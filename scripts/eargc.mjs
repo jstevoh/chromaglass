@@ -51,7 +51,7 @@ import { BarGrid } from '../src/lib/barGrid.ts';
 import { BeatClock } from '../src/lib/beatClock.ts';
 import * as chroma from '../src/lib/chroma.ts';
 import { chromaAgainstSort } from './eargcchroma.mjs';
-import { busyBubbles, busyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS } from './eargcbubbles.mjs';
+import { busyBubbles, busyAlone, mergeHeavyAlone, plateSampler, BUSY_BUBBLES, BUSY_STEPS, MERGE_PAIRS, MERGE_STEPS } from './eargcbubbles.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -364,6 +364,41 @@ if (!gc) {
       t.error === undefined && t.during === 0 && t.per < 20 && t.n === BUSY_BUBBLES && t.merges >= 2 && t.moved
         && c.error === undefined && c.per > 20 && c.n === BUSY_BUBBLES && c.merges >= 2,
       t.error ?? c.error ?? `${t.per.toFixed(1)} B a bubble a step at 800 (${t.merges} merges, ${t.during} collections), ${c.per.toFixed(1)} B at 300`);
+
+    /*
+      PLAN 46j-4c: a merge-every-step field alone (40 pairs = 80 bubbles, two
+      merges on every step of a 20-step window), with TurboFan's inlining
+      budget cut from 920 to 800 bytes (`scripts/eargcbubbles.mjs` says how
+      it is laid). Before 46j-4c, `stepBubbleMerges` asked for 1,209 bytes of
+      callees (929 even without `commit`), so `commit` stayed out-of-line at
+      920 and the second `sampleRingLiquid` dropped out at 800, boxing its
+      three floats on every touching pair. After 46j-4c its callees fit in 764
+      bytes (499 when no species snapshot is set), so the cut budget no longer
+      drops anything that allocates.
+
+      Why the line compares the cut budget with a generous one rather than
+      with a fixed number of bytes. The field still allocates a few hundred
+      bytes a merge at any budget (the merge event and `splice`'s array,
+      46j-4d), and that floor moves with the machine: on the owner's Mac the
+      reading was 776 B a merge at 800 before 46j-4c, but a cloud Linux
+      runner read 473, under the 600 bar the first version of this line used,
+      so a fixed bar passed on the code it was written to catch. The floor is
+      what the field makes when nothing is left out-of-line, so the line reads
+      it at a budget of 3000 bytes, where every callee fits (361 B a merge in
+      the cloud before and after 46j-4c, five runs each), and asks the cut
+      budget for no more than 10% over it: before 46j-4c 800 read 1.31x the
+      floor in the cloud (473 every run), after it 1.00x. V8's own 920 is not
+      the reference because before 46j-4c it was itself on the edge, reading
+      361 on most runs and 521 on some, depending on when the concurrent
+      compiler finished. The control at 300 must read over 1.5x the floor
+      (4.1x in the cloud), proving the flag reaches `stepBubbleMerges`.
+    */
+    const m = mergeHeavyAlone(800), m0 = mergeHeavyAlone(3000), mc = mergeHeavyAlone(300);
+    const fair = (r) => r.error === undefined && r.n === MERGE_PAIRS * 2 && r.stepsWithMerge === MERGE_STEPS && r.merges === MERGE_PAIRS;
+    check(`46j-4c: the merge-every-step field alone (${MERGE_PAIRS} pairs merging on every step of ${MERGE_STEPS}), with V8's inlining budget cut to 800 bytes, makes within 10% of its bytes a merge with every callee inlined (budget 3000; 1.31x before 46j-4c); at 300 it makes over 1.5x`,
+      fair(m) && fair(m0) && fair(mc) && m.during === 0 && m.left === MERGE_PAIRS && m0.perMerge > 0
+        && m.perMerge <= 1.1 * m0.perMerge && mc.perMerge > 1.5 * m0.perMerge,
+      m.error ?? m0.error ?? mc.error ?? `${m.perMerge.toFixed(1)} B a merge at 800 against ${m0.perMerge.toFixed(1)} at 3000 (${(m.perMerge / m0.perMerge).toFixed(2)}x; ${m.merges} merges on ${m.stepsWithMerge}/${MERGE_STEPS} steps, ${m.during} collections), ${mc.perMerge.toFixed(1)} B at 300 (${(mc.perMerge / m0.perMerge).toFixed(2)}x)`);
   }
   {
     /*

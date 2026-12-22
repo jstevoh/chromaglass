@@ -15,3 +15,5 @@ floors, and `npm run guidenames` walks the two performer markdown files (2026-12
    read their lit-plate lines).
 2. Owner's call: should `stageMode` survive Back with no `laterWrites` stamp? If yes, add
    `'stageMode'` to `SETUP_KEYS` (src/lib/lookFade.ts) and `SETUP` (scripts/rowfade.mjs).
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run layout` 106 of 106. `npm run phone` 495 of 496: "portrait: with the microphone on, Recalibrate room listens to the room again" failed with the room never calibrated ("Waiting for audio"). A headless browser hearing silence is the likely cause; that was not checked.

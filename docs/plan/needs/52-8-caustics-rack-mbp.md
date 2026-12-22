@@ -11,3 +11,5 @@ With a head racked off the liquid the trace now runs where it used to stop (Focu
 look with Projector Focus 0.5 and the head knob at +0.3 and -0.3, on one page for the owner:
 are the caustics where a real lamp would throw them, and is the frame time still inside the
 governor's reserve on the top tier?
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `npm run caustics` 11 of 11 ok. Line 11: racked Up at Focus 0.5 traced 4.17% off the fallback, Down 4.91% (10.44% off Up). The before/after film for the owner is still owed.

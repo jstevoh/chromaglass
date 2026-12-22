@@ -53,6 +53,9 @@ import { magnetSizeEnds, MAGNET_SIZE_TOP } from './phoneMagnet.mjs';
 import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
 import { lookControlsLines } from './phoneLookControls.mjs';
+import { analyzerSheetLines } from './phoneAnalyzer.mjs';
+import { patchListLines, settingsPatchLines } from './phonePatches.mjs';
+import { deskBrightnessLines } from './phoneDeskBrightness.mjs';
 import { cleanScreenLines } from './phoneClean.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
@@ -627,6 +630,7 @@ try {
       await tap(page, 'phone-mixer-film-up');
       const back = await rowsOf();
       check('portrait: and back up again with the other arrow', back === before, back);
+      await analyzerSheetLines(page, tap, check);
       await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
       await page.waitForTimeout(250);
 
@@ -858,46 +862,12 @@ try {
       check('the phone\'s Settings strip names the seven groups, each heading drawn',
         headings.map(x => x.text).join() === 'Play,Pour,Feed,Motion,Chemistry,Look,Stage' && headings.every(x => x.w > 20 && x.h > 8),
         headings.map(x => `${x.text} ${x.w}×${x.h}`).join(' · ') || 'no headings');
-      await tap(page, 'settings-nav-patches');
-      const mappings = () => page.evaluate(() => window.chromaglassDebug?.().settings?.sceneMappings ?? null);
-      const patchesBefore = (await mappings())?.length ?? null;
-      await tap(page, 'scene-map-add');
-      const patchAt = patchesBefore ?? 0;
-      const featureSelect = page.getByTestId(`patch-feature-${patchAt}`);
-      const featurePicked = [];
-      let featureFits = false, hitPicked = null;
-      if (await visible(page, `patch-feature-${patchAt}`)) {
-        const fb = await box(page, `patch-feature-${patchAt}`);
-        featureFits = !!fb && fb.x >= 0 && fb.x + fb.width <= (page.viewportSize()?.width ?? 0);
-        for (const f of ['motionHighFreq', 'motionOverTime']) {
-          await featureSelect.selectOption(f);
-          await page.waitForTimeout(200);
-          featurePicked.push((await mappings())?.[patchAt]?.feature ?? null);
-        }
-        /*
-          And the hits (PLAN 28f): the same patch switched to the Hits source
-          and pointed at the kick's hit, read back from the show's patch as
-          the source and the feature together, since a select that changed
-          only its own words, or a source left on the room with a hit's name,
-          would read nothing at all.
-        */
-        await page.getByTestId(`patch-source-${patchAt}`).selectOption('hits');
-        await page.waitForTimeout(200);
-        await featureSelect.selectOption('kickHit');
-        await page.waitForTimeout(200);
-        const m = (await mappings())?.[patchAt];
-        hitPicked = m ? `${m.source}:${m.feature}` : null;
-        await page.getByTestId(`patch-remove-${patchAt}`).tap();
-        await page.waitForTimeout(250);
-      }
-      const patchesAfter = (await mappings())?.length ?? null;
-      await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
-      check('the room\'s How sudden and How busy, lately are patched from the phone\'s Settings: each lands in the show\'s patch, the select inside the screen, and the patch comes off again',
-        patchesBefore !== null && featureFits && featurePicked.join() === 'motionHighFreq,motionOverTime' && patchesAfter === patchesBefore,
-        `${patchesBefore} patches before; ${featureFits ? 'the select fits' : 'the select is off the screen or missing'}; the show's patch says ${featurePicked.join(', ') || 'nothing'}; ${patchesAfter} patches after`);
-      check('and a hit is patched from the phone too: the Hits source, Kick hit, lands in the show\'s patch as both',
-        hitPicked === 'hits:kickHit', `the show's patch says ${hitPicked ?? 'nothing'}`);
+      // The patch bay's room and hit sources from the phone (20c, 28f): scripts/phonePatches.mjs.
+      await settingsPatchLines(page, tap, visible, box, check);
+      // Every cord of a look on the Sound sheet, and its Depth the desk's (38x-6): scripts/phonePatches.mjs.
+      await patchListLines(page, tap, visible, check);
+      // Desk brightness dims the chrome and never the plate (55-16): scripts/phoneDeskBrightness.mjs.
+      await deskBrightnessLines(page, phonePage, tap, check);
 
       /*
         A back plate added and taken off from the Play sheet, on a look with

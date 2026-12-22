@@ -10,3 +10,5 @@ Any build error in `CGMetalWall.mm` (`onRefresh`) or `DawnPlate.swift` is this P
 builds in the cloud. The cloud check is `npm run dawnplateclock`.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): wall clock ok at 512/768/1024 (100/100/98.5% whole refreshes); the view-clock control FAILs at 768² and 1024² (it reads as clean as the wall when locked). Take again unlocked; Air run owed.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): wall clock at 512²: 118.8 frames a second, 100% whole refreshes, paint-to-light 57 ms; 768²: 24.3 a second (124 ms); 1024²: 8.1 a second (294 ms). The view-clock control told the clocks apart at 512² and 768² but not at 1024²: "FAIL control … 95.4% whole (bar: under 90%)". Air run still owed.

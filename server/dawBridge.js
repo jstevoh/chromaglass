@@ -17,6 +17,8 @@ const DAW_QUIET_MS = 3000;
 const DAW_MAX_BPM = 999;
 /** The longest slot name sent back to the plugin, in characters. */
 const DAW_NAME_MAX = 64;
+/** Upper bound on live bridge instances remembered at once (guards loopback spam). */
+const DAW_MAX_INSTANCES = 16;
 
 function readBridgeString(buf, offset) {
   const end = buf.indexOf(0, offset);
@@ -88,33 +90,76 @@ export function startDawBridge({
   onMessage = () => {},
   onBinary = () => {},
 } = {}) {
+  /*
+    Every live instance that has said hello is kept in `instances`, keyed by
+    its random instance id; `followed` names the one whose slots, transport and
+    audio are forwarded. Tracking the others lets the operator see a second
+    plugin (e.g. a second track or the self-test host while Live keeps saying
+    hello every second) and switch to it from the desk or phone instead of
+    dropping it silently (PLAN 13.7b-hostfirst).
+  */
+  const instances = new Map();
   let followed = null;
   let names = Array(DAW_SLOTS).fill('');
   let socket = null;
   let bridgeStatus = port > 0 ? 'starting' : 'off';
   let bindError = null;
 
-  const sendNames = () => {
-    if (!followed || !socket) return;
-    const pkt = encodeDawNames(names);
-    socket.send(pkt, followed.port, followed.address, () => {});
+  const followedEntry = () => (followed ? instances.get(followed) ?? null : null);
+
+  const listInstances = () => [...instances.values()].map(({ instance, host, sampleRate, latency }) => ({
+    instance,
+    host,
+    sampleRate,
+    latency,
+  }));
+
+  const findByRinfo = (address, rinfoPort) => {
+    for (const entry of instances.values()) {
+      if (entry.address === address && entry.port === rinfoPort) return entry;
+    }
+    return null;
   };
 
-  const state = () => (followed
-    ? {
+  const sendNames = () => {
+    const cur = followedEntry();
+    if (!cur || !socket) return;
+    const pkt = encodeDawNames(names);
+    socket.send(pkt, cur.port, cur.address, () => {});
+  };
+
+  const state = () => {
+    const cur = followedEntry();
+    if (cur) {
+      return {
         type: 'daw',
         on: true,
-        instance: followed.instance,
-        host: followed.host,
-        sampleRate: followed.sampleRate,
-        latency: followed.latency,
-      }
-    : {
-        type: 'daw',
-        on: false,
-        ...(homeLinks() ? {} : { locked: true }),
-        ...(bindError ? { error: bindError } : {}),
-      });
+        instance: cur.instance,
+        host: cur.host,
+        sampleRate: cur.sampleRate,
+        latency: cur.latency,
+        instances: listInstances(),
+      };
+    }
+    const allowed = homeLinks();
+    return {
+      type: 'daw',
+      on: false,
+      ...(allowed ? {} : { locked: true }),
+      ...(bindError ? { error: bindError } : {}),
+      ...(allowed && instances.size > 0 ? { instances: listInstances() } : {}),
+    };
+  };
+
+  const follow = (instance) => {
+    if (!homeLinks() || typeof instance !== 'string' || !instance) return false;
+    if (!instances.has(instance)) return false;
+    if (followed === instance) return true;
+    followed = instance;
+    onMessage(state());
+    sendNames();
+    return true;
+  };
 
   const setNames = (next) => {
     if (!Array.isArray(next)) return;
@@ -129,14 +174,15 @@ export function startDawBridge({
   };
 
   const onTierChange = () => {
-    if (!homeLinks() && followed) {
+    if (!homeLinks() && (followed || instances.size > 0)) {
       followed = null;
+      instances.clear();
       onMessage({ type: 'daw', on: false, locked: true });
     }
   };
 
   if (!(port > 0)) {
-    return { port: 0, status: () => bridgeStatus, ready: Promise.resolve(bridgeStatus), state, setNames, onTierChange, close: () => {} };
+    return { port: 0, status: () => bridgeStatus, ready: Promise.resolve(bridgeStatus), state, setNames, follow, onTierChange, close: () => {} };
   }
 
   // Loopback unicast socket: never share the port across two servers on the same host.
@@ -157,8 +203,9 @@ export function startDawBridge({
     try { socket?.close(); } catch { /* already closed */ }
     socket = null;
     settleReady(bridgeStatus);
-    if (followed) {
+    if (followed || instances.size > 0) {
       followed = null;
+      instances.clear();
     }
     onMessage(state());
   });
@@ -176,7 +223,10 @@ export function startDawBridge({
     for (const { address, args } of msgs) {
       if (!address.startsWith('/chromaglass/bridge/')) continue;
       if (!homeLinks()) {
-        if (followed) followed = null;
+        if (followed || instances.size > 0) {
+          followed = null;
+          instances.clear();
+        }
         if (address === '/chromaglass/bridge/hello') {
           onMessage({ type: 'daw', on: false, locked: true });
         }
@@ -193,15 +243,16 @@ export function startDawBridge({
           typeof latency !== 'number' || !(latency >= 0)
         ) continue;
 
-        if (followed && (followed.address !== rinfo.address || followed.port !== rinfo.port || followed.instance !== instance)) {
-          continue;
-        }
-        const changed = !followed ||
-          followed.instance !== instance ||
-          followed.host !== host ||
-          followed.sampleRate !== sampleRate ||
-          followed.latency !== latency;
-        followed = {
+        const prev = instances.get(instance);
+        // Do not let another socket hijack a live instance id.
+        if (prev && (prev.address !== rinfo.address || prev.port !== rinfo.port)) continue;
+        if (!prev && instances.size >= DAW_MAX_INSTANCES) continue;
+
+        const metaChanged = !prev ||
+          prev.host !== host ||
+          prev.sampleRate !== sampleRate ||
+          prev.latency !== latency;
+        instances.set(instance, {
           address: rinfo.address,
           port: rinfo.port,
           instance,
@@ -209,20 +260,45 @@ export function startDawBridge({
           sampleRate,
           latency,
           lastSeen: Date.now(),
-        };
-        if (changed) onMessage(state());
-        sendNames();
+        });
+
+        const cur = followedEntry();
+        if (!cur) {
+          followed = instance;
+          onMessage(state());
+          sendNames();
+        } else if (cur.instance === instance) {
+          if (metaChanged) onMessage(state());
+          sendNames();
+        } else if (metaChanged) {
+          onMessage(state());
+        }
         continue;
       }
 
-      if (!followed || rinfo.address !== followed.address || rinfo.port !== followed.port) continue;
-      followed.lastSeen = Date.now();
+      const cur = followedEntry();
+      if (!cur || rinfo.address !== cur.address || rinfo.port !== cur.port) {
+        const other = findByRinfo(rinfo.address, rinfo.port);
+        if (other) {
+          other.lastSeen = Date.now();
+          if (address === '/chromaglass/bridge/bye') {
+            const [instance] = args;
+            if (typeof instance !== 'string' || instance === other.instance) {
+              instances.delete(other.instance);
+              onMessage(state());
+            }
+          }
+        }
+        continue;
+      }
+      cur.lastSeen = Date.now();
 
       if (address === '/chromaglass/bridge/bye') {
         const [instance] = args;
-        if (typeof instance === 'string' && instance !== followed.instance) continue;
+        if (typeof instance === 'string' && instance !== cur.instance) continue;
+        instances.delete(cur.instance);
         followed = null;
-        onMessage({ type: 'daw', on: false });
+        onMessage(state());
       } else if (address === '/chromaglass/bridge/slot') {
         const [slot, value] = args;
         if (!Number.isInteger(slot) || slot < 0 || slot >= DAW_SLOTS || typeof value !== 'number' || !Number.isFinite(value)) continue;
@@ -279,10 +355,16 @@ export function startDawBridge({
   socket.bind(port, '127.0.0.1');
 
   const timer = setInterval(() => {
-    if (followed && Date.now() - followed.lastSeen >= DAW_QUIET_MS) {
-      followed = null;
-      onMessage({ type: 'daw', on: false });
+    const now = Date.now();
+    let changed = false;
+    for (const [id, entry] of instances) {
+      if (now - entry.lastSeen >= DAW_QUIET_MS) {
+        instances.delete(id);
+        if (followed === id) followed = null;
+        changed = true;
+      }
     }
+    if (changed) onMessage(state());
   }, 200);
   timer.unref?.();
 
@@ -292,10 +374,12 @@ export function startDawBridge({
     ready,
     state,
     setNames,
+    follow,
     onTierChange,
     close: () => {
       clearInterval(timer);
       followed = null;
+      instances.clear();
       try { socket?.close(); } catch { /* already closed */ }
       socket = null;
       settleReady(bridgeStatus);

@@ -12,3 +12,5 @@ within 2% of the plate's own rate, dropped under 1%, copyMsMedian under 4 ms, th
 present and its peak above zero with music playing.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the page take is HEVC Main10 HLG but 13.7 s: the helper ended (11) after 81 frames (13-native-9e); the take without `--from-page` came out h264 bt709 SDR, 28.6 s; SDR take h264 28.6 s; no audio stream (no track played).
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): hdr take: h264 bt709, 30 s, still SDR (13-native-9e); page take (`--from-page`): HEVC HLG 28.4 s of 30 (13.7 s the night before, no crash this time); sdr take: h264 30 s. No take has an audio stream (13-native-9f).

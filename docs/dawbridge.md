@@ -70,12 +70,13 @@ Logic differ in whether a lane's title follows.
 
 ## The show server (`server/dawBridge.js`, beside `abletonLink.js`)
 
-- **One plugin at a time.** The first instance to say hello is followed, by the address
-  and port its datagrams come from (each instance has its own socket; the slots, the
-  transport and the audio carry no instance id). Anything from another address is
-  ignored until the followed one says bye or is quiet (no datagram of any kind from
-  its address) for 3 seconds, after which the
-  next hello is followed.
+- **One plugin at a time, with switching.** The first instance to say hello is followed,
+  by the address and port its datagrams come from (each instance has its own socket; the
+  slots, the transport and the audio carry no instance id). Other instances that say hello
+  are remembered (up to 16, each pruned on its own bye or after 3 seconds quiet) and
+  listed in `daw.instances`, while their slots, transport and audio are ignored until
+  the display switches to them (`daw-follow`) or the followed one says bye or goes quiet
+  for 3 seconds, after which the next hello is followed.
 - **Home or Pro**, through `homeLinks()` (`showTier === 'home' || showTier === 'pro'`). On a Free show the
   server takes nothing from the bridge and tells the page `locked`.
 - **Localhost only**: the socket is bound to `127.0.0.1`.
@@ -86,11 +87,11 @@ Logic differ in whether a lane's title follows.
 JSON, as every other message on the relay:
 
 ```js
-{ type: 'daw', on: true, instance, host, sampleRate, latency }   // on the followed hello's first arrival, and to a display when it joins
-{ type: 'daw', on: false }                                     // on bye, or 3 s quiet
-{ type: 'daw', on: false, locked: true }                       // a hello on a Free show
-{ type: 'daw-slot', slot, value }                              // value as the plugin sent it, a float32 widened
-{ type: 'daw-transport', playing, bpm, beat, barBeat, num, den, ahead }   // playing a boolean; beat = whole + fraction, as a double
+{ type: 'daw', on: true, instance, host, sampleRate, latency, instances }  // on hello, switch, or instance list change; and to a display when it joins
+{ type: 'daw', on: false, instances? }                                            // on bye, or 3 s quiet (instances omitted when none remain)
+{ type: 'daw', on: false, locked: true }                                          // a hello on a Free show
+{ type: 'daw-slot', slot, value }                                                 // value as the plugin sent it, a float32 widened
+{ type: 'daw-transport', playing, bpm, beat, barBeat, num, den, ahead }           // playing a boolean; beat = whole + fraction, as a double
 ```
 
 The audio as a **binary** WebSocket frame, to displays only (phones never see it):
@@ -105,8 +106,10 @@ The audio as a **binary** WebSocket frame, to displays only (phones never see it
 | 16– | the samples, float32 little-endian, interleaved, as the plugin sent them |
 
 The page sends `{ type: 'daw-names', names: [32 strings] }` when the bindings change, and
-the server sends them on as `/chromaglass/bridge/names`. None of the `daw` messages is
-relayed to phones, either way.
+the server sends them on as `/chromaglass/bridge/names`. To switch which live instance is
+followed, the page sends `{ type: 'daw-follow', instance }`; the server switches only to
+a live instance it has heard hello from and resends the slot names to it. None of the
+`daw` messages is relayed to phones, either way.
 
 ## The page (`src/lib/dawBridge.ts`, `src/lib/tempo.ts`, `src/lib/midi.ts`)
 

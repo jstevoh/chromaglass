@@ -7,3 +7,5 @@ Waits: every line ok at Metal's step rate (a cloud session reaches the app only 
 Added: 2026-12-19
 
 2026-12-21, the Air at `5a4c720df`: `npm run bubbles` exit 1 at Metal's rate (WebGPU 384², 12 bubbles on the thickest cells): every line ok but two, the same two on both passes. "no dye left under it" 1.188 under the bubbles against 1.025 around (the red bubbles.mjs itself names as waiting on the divergence source, H6), and "a bubble keeps the colour of the liquid it is in" 53% of the local saturation lost at the rim, 98% in the core. Neither is a hypot-swap regression on its face, but this file asks every line ok, so it waits; a read of the same two lines from before the swaps would settle whether they moved.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run bubbles` FAIL, 16 of 18, the same two: "no dye left under it" 1.190 under against 1.017 around, and "keeps the colour" 58% of the local saturation lost at the rim, 99% in the core.

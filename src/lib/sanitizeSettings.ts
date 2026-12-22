@@ -205,6 +205,8 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         }
         if (m.role !== undefined && !(MUSIC_ROLES as readonly string[]).includes(String(m.role))) delete out.role;
         if (m.liquid !== undefined && !VALID_LIQUIDS.has(String(m.liquid))) delete out.liquid;
+        // Transient look-fade reading crossfade (PLAN 38x-7): never persisted or accepted from outside.
+        if (out.readingFade !== undefined) delete out.readingFade;
         return out;
       }).slice(0, 32);
       out.sceneMappings = validMappings;

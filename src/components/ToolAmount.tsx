@@ -6,7 +6,8 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SlidersHorizontal } from 'lucide-react';
-import { Toggle } from './ui';
+import { isAmountTool, AMOUNT_TOOL_LABELS, type AmountTool } from '../lib/padTarget';
+import { Toggle, LIT } from './ui';
 import { usePortalBody } from './portalBody';
 import { TOOL_AMOUNT, TOOL_AMOUNT_MEANS } from '../lib/toolAmount';
 import { PIN_RANGE } from '../lib/deskPins';
@@ -42,10 +43,105 @@ export function ToolAmount({ tool, value, onChange, className = '' }: {
   );
 }
 
+/** What a tool's Amount MIDI Learn control needs from MIDI state (PLAN 47f-5). */
+export interface ToolAmountMidi {
+  canLearn: boolean;
+  learningTool: AmountTool | null;
+  ccForTool: (tool: string) => number | null;
+  onLearnTool: (tool: AmountTool) => void;
+  onCancelLearn: () => void;
+}
+
+/** Build a `ToolAmountMidi` handle from the MIDI controller props the phone already holds. */
+export function toolMidiOf(
+  midi: {
+    enabled: boolean;
+    learning: { target: { kind: string; tool?: string } } | null;
+    map: { bindings: { source: { kind: string; number: number }; target: { kind: string; tool?: string } }[] };
+    learn: (target: { kind: 'toolAmount'; tool: AmountTool }, mode?: 'absolute' | 'relative') => void;
+    cancelLearn: () => void;
+  },
+  dawOn: boolean,
+): ToolAmountMidi {
+  return {
+    canLearn: midi.enabled || dawOn,
+    learningTool: midi.learning?.target.kind === 'toolAmount' && isAmountTool(midi.learning.target.tool) ? midi.learning.target.tool : null,
+    ccForTool: (tool: string) => {
+      const b = midi.map.bindings.find(x => x.target.kind === 'toolAmount' && x.target.tool === tool && x.source.kind === 'cc');
+      return b && b.source.kind === 'cc' ? b.source.number : null;
+    },
+    onLearnTool: (tool: AmountTool) => midi.learn({ kind: 'toolAmount', tool }, 'absolute'),
+    onCancelLearn: () => midi.cancelLearn(),
+  };
+}
+
+/**
+ * MIDI Learn control for one tool's Amount (PLAN 47f-5). Compact chip mode
+ * sits beside the desk's Amount slider; row mode sits inside ToolOptions and
+ * the phone's Amount sheet.
+ */
+export function ToolAmountLearn({ tool, midi, row = false, testId = 'tool-amount-learn' }: {
+  tool: string;
+  midi: ToolAmountMidi;
+  row?: boolean;
+  testId?: string;
+}) {
+  if (!isAmountTool(tool)) return null;
+  const label = AMOUNT_TOOL_LABELS[tool];
+  const isLearning = midi.learningTool === tool;
+  const cc = midi.ccForTool(tool);
+  const onClick = () => (isLearning ? midi.onCancelLearn() : midi.onLearnTool(tool));
+  const title = isLearning
+    ? `Move a MIDI knob or fader for ${label} Amount, or click to cancel`
+    : !midi.canLearn
+      ? 'Turn MIDI on in Settings → Controller to learn this tool’s Amount'
+      : cc !== null
+        ? `MIDI CC ${cc} sets ${label} Amount. Click to re-learn.`
+        : `Learn a MIDI knob or fader for ${label} Amount`;
+  const btnCls = `inline-flex h-7 pointer-coarse:min-h-11 shrink-0 items-center justify-center rounded-md border px-2 font-mono text-[12px] transition-colors disabled:opacity-65 ${
+    isLearning ? `${LIT} animate-pulse` : 'border-border-strong text-muted hover:bg-hover hover:text-text'
+  }`;
+  if (!row) {
+    return (
+      <button
+        type="button"
+        aria-pressed={isLearning}
+        disabled={!midi.canLearn && !isLearning}
+        onClick={onClick}
+        title={title}
+        aria-label={isLearning ? `Cancel MIDI learn for ${label} Amount` : `MIDI learn ${label} Amount`}
+        className={btnCls}
+        data-testid={testId}
+      >
+        {isLearning ? 'Touch…' : cc !== null ? `CC ${cc}` : 'MIDI'}
+      </button>
+    );
+  }
+  return (
+    <div className="mt-2.5 flex items-center justify-between gap-2 text-[12px]" data-testid={`${testId}-row`}>
+      <span className="truncate text-muted">
+        MIDI {cc !== null && <span className="font-mono text-text-2">· CC {cc}</span>}
+      </span>
+      <button
+        type="button"
+        aria-pressed={isLearning}
+        disabled={!midi.canLearn && !isLearning}
+        onClick={onClick}
+        title={title}
+        className={btnCls}
+        data-testid={testId}
+      >
+        {isLearning ? 'Move a knob…' : cc !== null ? 'Re-learn' : 'Learn'}
+      </button>
+    </div>
+  );
+}
+
 /** Each tool's name, as the popover titles it. */
 const TOOL_NAMES: Record<string, string> = {
   dropper: 'Drop', spray: 'Spray', splatter: 'Splat', pour: 'Pour', streak: 'Streak',
   blow: 'Blow', press: 'Press', finger: 'Finger', magnet: 'Magnet', spin: 'Spin',
+  rings: 'Rings', stirbar: 'Stir bar',
 };
 
 /**
@@ -57,7 +153,7 @@ const TOOL_NAMES: Record<string, string> = {
  * as a dot that could not be seen or clicked. This gives it a slider of its
  * own at a size a hand can use, for any tool, not only the one in hand.
  */
-export function ToolOptions({ tool, value, onChange, at, onClose, magnetSize, onMagnetSize, fingering, onFingering, thinGap, onThinGap }: {
+export function ToolOptions({ tool, value, onChange, at, onClose, magnetSize, onMagnetSize, fingering, onFingering, thinGap, onThinGap, toolMidi }: {
   tool: string;
   value: number;
   onChange: (v: number) => void;
@@ -75,6 +171,8 @@ export function ToolOptions({ tool, value, onChange, at, onClose, magnetSize, on
   onFingering?: (v: number) => void;
   thinGap?: number;
   onThinGap?: (v: number) => void;
+  /** Optional MIDI learn handle for this tool's Amount (PLAN 47f-5). */
+  toolMidi?: ToolAmountMidi;
 }) {
   const cardRef = useRef<HTMLDivElement | null>(null);
   useEscape(onClose);
@@ -90,7 +188,7 @@ export function ToolOptions({ tool, value, onChange, at, onClose, magnetSize, on
   const means = TOOL_AMOUNT_MEANS[tool] ?? 'amount';
   const sized = tool === 'magnet' && magnetSize !== undefined && !!onMagnetSize;
   const pressOpts = tool === 'press' && fingering !== undefined && !!onFingering;
-  const W = 280, H = sized ? 210 : pressOpts ? 250 : 150;
+  const W = 280, H = (sized ? 210 : pressOpts ? 250 : 150) + (toolMidi && isAmountTool(tool) ? 40 : 0);
   // The window it opens in: the page's, or a Tools panel's own (PLAN.md 8g).
   const body = usePortalBody();
   const view = body.ownerDocument.defaultView ?? window;
@@ -187,6 +285,7 @@ export function ToolOptions({ tool, value, onChange, at, onClose, magnetSize, on
           )}
         </div>
       )}
+      {toolMidi && <ToolAmountLearn tool={tool} midi={toolMidi} row testId="tool-options-learn" />}
       <div className="mt-3 flex items-center justify-between">
         <span className="text-[12px] text-faint">[ and ] step it · double-click resets</span>
         <button

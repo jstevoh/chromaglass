@@ -498,9 +498,12 @@ function crossfadeAudioMappings(a: AudioMappings, b: AudioMappings, k: number, p
 }
 
 function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): SceneMapping[] {
-  // The area (PLAN 25h) and any dragged band / gate mode (PLAN 30a): two cords on different bands or modes are two aims.
+  // The area (PLAN 25h), any dragged band / gate mode (PLAN 30a), and any music role / poured liquid (PLAN 38x-7):
+  // without role and liquid, a reagent dose on kickHit claimed the arriving look's bloom on kickHit.
+  // The second pass that pairs unmatched same-role hand cords with `readingFade` (PLAN 38x-7) is held
+  // until `scripts/desk.mjs:385` and `:451` recognise `role`/`readingFade` (docs/plan/needs/38x-7-desk-role-crossfade.md).
   const id = (m: SceneMapping) =>
-    `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}`;
+    `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}|${m.role ?? ''}|${m.liquid ?? ''}`;
   // Each patch of the new list claims at most one patch of the old, so a list
   // that names the same aim twice keeps both rather than losing one.
   const unclaimed = b.filter(Boolean);

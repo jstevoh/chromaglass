@@ -240,6 +240,15 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       its inputs still stand (the scratch buffers inside may be the very ones the dye stood in),
       the passes inside write their field rows but no gapd row, and the join's gapd row is the
       split's whole opening against that.
+
+      The fused share carry (bodyAdvectSplit in carrySubsteps, 12-tv-loops-5u-d) has the same
+      hazard in the other direction: bodyAdvectSplitSub and bodyAdvectSplitOnSub run directly
+      (not through run/runTo), swap oilDye, and overwrite both oilDye buffers before splitJoin
+      runs. Without bracketing carrySubsteps, splitJoin compared the pre-carry dye against the
+      overwritten second-to-last substep's oil share (a large fake pre-carry gap of +400 to
+      +3,200 blue, reported as gapd splitJoin#1 -400 to -3,200) and left latest.od stale for
+      airShedSplit (reporting about -1). Taking the pre-carry gap before carrySubsteps and
+      updating latest.od to oilDye.read at splitJoin keeps both rows on the real buffers.
     */
     let latest = null, split = -1;
     const after = (pass, name, dsts) => {
@@ -249,15 +258,24 @@ fn main(@builtin(local_invocation_index) li: u32, @builtin(workgroup_id) wg: vec
       if (name === 'bodyWater' && gp.oilDye) { split = gap(armed, pass, gp.dye.read, gp.oilDye.read); armed.rows.push(['gap', name, split, -2]); }
       if (!gp.oilDye || name === 'bodyWater' || name === 'dyeDisperse') return;
       const fs = dsts.map((t) => t && fieldOf(t)).filter(Boolean);
-      if (!fs.length || (split >= 0 && name !== 'bodyJoin')) return;
+      if (!fs.length || (split >= 0 && name !== 'bodyJoin' && name !== 'splitJoin')) return;
       if (!latest) latest = { dye: gp.dye.read, od: gp.oilDye.read };
       const was = split >= 0 ? split : gap(armed, pass, latest.dye, latest.od);
       split = -1;
       fs.forEach((f, i) => { latest[f[0]] = dsts.filter((t) => t && fieldOf(t))[i]; });
-      // bodyJoin read the share from od.read and left it there; od.write holds the spread water.
-      if (name === 'bodyJoin') latest.od = gp.oilDye.read;
+      // bodyJoin read the share from od.read and left it there (od.write holds the spread water);
+      // splitJoin read the carried share from od.read after carrySubsteps' direct dispatches swapped it.
+      if (name === 'bodyJoin' || name === 'splitJoin') latest.od = gp.oilDye.read;
       armed.rows.push(['gapd', name, gap(armed, pass, latest.dye, latest.od), was]);
     };
+    const cs = gp.carrySubsteps;
+    if (typeof cs === 'function') {
+      gp.carrySubsteps = function (...a) {
+        const mark = armed && !depth && a[1] === 'bodyAdvectSplit' && a[4] && gp.oilDye;
+        if (mark) { split = gap(armed, a[0], gp.dye.read, gp.oilDye.read); armed.rows.push(['gap', 'bodyAdvectSplit', split, -2]); }
+        try { return cs.apply(this, a); } finally { if (mark && split >= 0) split = -1; }
+      };
+    }
     for (const [m, dstsOf] of [['run', (a) => [a[2]]], ['runTo', (a) => a[2]], ['runPressed', (a) => [a[2]]], ['runPressed2', (a) => [a[2], a[3]]], ['runThinFaced', (a) => [a[2]]],
       // The slump's own dispatch (runSlump): only slumpApply writes a field, its textures' second (dye.write).
       ['runSlump', (a) => (a[1] === 'slumpApply' ? [a[3][1]] : [])]]) {
