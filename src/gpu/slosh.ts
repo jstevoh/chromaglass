@@ -28,6 +28,15 @@ export class WebGPUSlosh {
   private readonly W: GPUTexture[];
   private readonly O: GPUTexture[];
   private cur = 0;
+  /**
+   * The rim's cut-cell geometry (wgsl/slosh.ts GEOM): alpha, centroid and
+   * whether cut; and each cell's host. A function of the grid alone, so
+   * `sloshGeom` writes them once, on the first step whose pipeline is built,
+   * and every step reads them instead of working the rim out again.
+   */
+  private readonly geo: GPUTexture;
+  private readonly host: GPUTexture;
+  private geomDone = false;
   /** The two layers' velocities for `addSlosh` (water xy, oil zw). */
   readonly flow: GPUTexture;
   /** The depth of both layers over the rest depth (red) and the oil's share (green), for the plate. */
@@ -54,6 +63,8 @@ export class WebGPUSlosh {
     this.O = [tex('slosh oil 0'), tex('slosh oil 1'), tex('slosh oil 2')];
     this.flow = tex('slosh flow');
     this.depth = tex('slosh depth');
+    this.geo = tex('slosh rim geometry');
+    this.host = tex('slosh rim host');
     const ub = (label: string) => this.disposer.track(device.createBuffer({ label, size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.uni = [ub('slosh stage 1'), ub('slosh stage 2')];
   }
@@ -113,6 +124,11 @@ export class WebGPUSlosh {
     const pass = enc.beginComputePass({ label: 'slosh', timestampWrites: timing });
     const [u1, u2] = this.uni;
     const next = () => (this.cur + 1) % 3;
+    // Once. Until the geometry is written the step would read zero as every cell's area, so with its pipeline not yet built the dish does not move (ready() holds the plate's step off the same way).
+    if (!this.geomDone) {
+      this.geomDone = this.dispatch(pass, 'sloshGeom', [u1, this.geo, this.host]);
+      if (!this.geomDone) { pass.end(); return; }
+    }
     // The oil read from the plate, the water carried alongside. With no oil the depth texture stands in for the mix, and is not read (S.c.w is 0).
     this.dispatch(pass, 'sloshOil', [u1, this.W[this.cur], this.O[this.cur], oil ? oil.tex : this.depth, this.W[next()], this.O[next()]]);
     this.cur = next();
@@ -122,8 +138,8 @@ export class WebGPUSlosh {
     }
     for (let s = 0; s < subs; s++) {
       const b0 = this.cur, b1 = (this.cur + 1) % 3, b2 = (this.cur + 2) % 3;
-      this.dispatch(pass, 'sloshStep', [u1, this.W[b0], this.O[b0], this.W[b0], this.O[b0], this.W[b1], this.O[b1]]);
-      this.dispatch(pass, 'sloshStep', [u2, this.W[b1], this.O[b1], this.W[b0], this.O[b0], this.W[b2], this.O[b2]]);
+      this.dispatch(pass, 'sloshStep', [u1, this.W[b0], this.O[b0], this.W[b0], this.O[b0], this.W[b1], this.O[b1], this.geo, this.host]);
+      this.dispatch(pass, 'sloshStep', [u2, this.W[b1], this.O[b1], this.W[b0], this.O[b0], this.W[b2], this.O[b2], this.geo, this.host]);
       this.cur = b2;
     }
     this.dispatch(pass, 'sloshOut', [u1, this.W[this.cur], this.O[this.cur], this.flow, this.depth]);
