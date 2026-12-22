@@ -264,7 +264,7 @@ fn pastHole(r: f32, rim: f32, hole: f32) -> f32 {
 const COLUMN_HOLE: f32 = 3.0;
 fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let none = vec3f(fuv, 1.0);
-  if (U.bubbleStrength <= 0.001 || dropCam >= 0.999) { return none; }
+  if (U.bubbleStrength <= 0.001) { return none; }
   let h = airHere(fuv, textureGather(3, air0, samp, fuv), textureSampleLevel(air0, samp, fuv, 0.0), spx, 0.0);
   if (h.rim <= 0.0) { return none; }
   let off = fuv - h.centre;
@@ -274,12 +274,14 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   if (r >= reach) { return none; }
   let at = h.centre + off / max(r, 1e-6) * pastHole(r, h.rim, hole);
   /*
-    Outside the rim, across the hole's ramp (PLAN 38h-18): the liquid there is
-    the liquid, whole up to the meniscus, and what the grid has is its hole's
-    edge, thinned dye a texel or two past the rim with a facet per texel. In
-    the lab with the bubble drawn off, that ramp was a pale glowing ring round
-    a polygon; drawn on, it was the halo every bubble wore. So it is read
-    radially out past the hole too, at full depth, as the relief is
+    Outside the rim, across the hole's ramp (PLAN 38h-18, 38h-9): the liquid
+    there is the liquid, whole up to the meniscus, and what the grid has is
+    its hole's edge, thinned dye a texel or two past the rim with a facet per
+    texel. In the lab with the bubble drawn off, that ramp was a pale glowing
+    ring round a polygon; on the lamp ground in the closeup it read 119
+    against the liquid's 105 just past an 18-cell bubble's contact (measured
+    2026-11-01). So it is read radially out past the hole in both views
+    (projector and closeup alike), at full depth, as the relief is
     (bubbleRelief), and like the relief not where that point lies by another
     bubble, eased back over a texel past the other's reach so no line runs
     between the two.
@@ -290,6 +292,9 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
     let keep = clamp((distance(at, o.centre) - o.rim - hole) * f32(textureDimensions(air0).x), 0.0, 1.0);
     return vec3f(mix(fuv, at, keep), 1.0);
   }
+  // Inside the rim, the closeup camera keeps the field's hole until airlens
+  // is re-derived for a traced ray through a ball (38h-16's rest, 38h-18e).
+  if (dropCam >= 0.999) { return none; }
   /*
     Inside the rim the projector no longer reads this decode (38h-18: its
     bubble is the meniscus traced, wgsl/bubbleOptics.ts); only the closeup's
@@ -355,13 +360,15 @@ fn bubbleColumn(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
 const RELIEF_HOLE: f32 = 3.0;
 fn bubbleRelief(fuv: vec2f, spx: f32, dropCam: f32) -> vec3f {
   let none = vec3f(fuv, 1.0);
-  if (U.bubbleStrength <= 0.001 || dropCam >= 0.999) { return none; }
+  if (U.bubbleStrength <= 0.001) { return none; }
   let h = airHere(fuv, textureGather(3, air0, samp, fuv), textureSampleLevel(air0, samp, fuv, 0.0), spx, 0.0);
   if (h.rim <= 0.0) { return none; }
   let off = fuv - h.centre;
   let r = length(off);
   let hole = RELIEF_HOLE / f32(textureDimensions(air0).x);
   if (r >= h.rim + hole) { return none; }
+  // Inside the rim, the closeup camera keeps the field's read as bubbleColumn does (38h-9, 38h-18e).
+  if (dropCam >= 0.999 && r < h.rim) { return none; }
   let at = h.centre + off / max(r, 1e-6) * select(h.rim + hole, pastHole(r, h.rim, hole), r >= h.rim);
   // The point read lies by another bubble: no relief from the grid there, eased over a texel so no hard line runs between the two.
   let o = airHere(at, textureGather(3, air0, samp, at), textureSampleLevel(air0, samp, at, 0.0), spx, 0.0);

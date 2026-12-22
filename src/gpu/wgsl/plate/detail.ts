@@ -55,7 +55,25 @@ fn pigmentGrain(grainTex: texture_2d<f32>, fuv: vec2f) -> f32 {
   var a = fuv;
   var b = fuv;
   if (U.grainOn > 0.5) { let g = tex2(grainTex, fuv); a = g.rg; b = g.ba; }
-  return mix(grainAt(a * U.grainScale), grainAt(b * U.grainScale), U.grainMix) - 0.5;
+  // Past 1x zoom, step the lattice up with the camera's magnification so
+  // pigment speckle stays at screen scale instead of growing into coarse
+  // cell-sized blobs at zoom 4 and over (PLAN 38h-9). Adjacent power-of-two
+  // octaves crossfade on equal-power weights (cos^2 + sin^2 = 1) so variance
+  // stays level and nothing pops or swims while zooming; at zoom <= 1 this
+  // evaluates only the single base octave, identical to before.
+  let oct = clamp(log2(max(U.camZoom, 1.0)), 0.0, 6.0);
+  let k0 = floor(oct);
+  let f = oct - k0;
+  let s0 = U.grainScale * exp2(k0);
+  let o0 = vec2f(k0 * 17.3, k0 * 29.7);
+  let g0 = mix(grainAt(a * s0 + o0), grainAt(b * s0 + o0), U.grainMix) - 0.5;
+  if (f < 0.001) { return g0; }
+  let k1 = k0 + 1.0;
+  let s1 = s0 * 2.0;
+  let o1 = vec2f(k1 * 17.3, k1 * 29.7);
+  let g1 = mix(grainAt(a * s1 + o1), grainAt(b * s1 + o1), U.grainMix) - 0.5;
+  let t = f * f * (3.0 - 2.0 * f) * 1.5707963;
+  return g0 * cos(t) + g1 * sin(t);
 }
 
 /*
