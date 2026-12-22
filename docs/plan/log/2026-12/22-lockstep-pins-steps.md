@@ -1,6 +1,6 @@
 # Lockstep pins the step rate (the Dawn plate's hands check, red on main 12-22)
 
-Ships: 13-native-6b-15 (fix)
+Ships: 13-native-6b-15
 
 On the morning of 12-22 two Mac GPU checks went red after one deploy: "Hands and ear reach
 the Dawn plate, timed" (`npm run enginehop`: the finger line, "two bare runs differ by
@@ -23,5 +23,5 @@ helperfilm passed 30 of 30 here, before and after; its red was that deploy's loa
 
 ## Notes
 
-- 13-native-6b-15: enginehop's bare-vs-bare floor now 0 on lavapipe in repeated runs (numbers
+- **13-native-6b-15** enginehop's bare-vs-bare floor now 0 on lavapipe in repeated runs (numbers
   in the commit).
