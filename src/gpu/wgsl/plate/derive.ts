@@ -52,7 +52,9 @@ fn deriveTexel(in: VsOut) -> vec4f {
   // camLap (PLAN 18e-7; plateTransmit.ts says why).
   if (isCamera) {
     var path = 0.0;
-    if (closeup) { path = calcOpl(decodeDensity(tex2(src, in.uv).a) * 0.015, vec3f(0.0, 0.03, 0.0), 0.0); }
+    // Whole-cell mean density (cellDensity, PLAN 31s-3 / 31s-8): a single texel
+    // read at 768 (4 texels/cell) combed thin rims when camLap sampled derived.w.
+    if (closeup) { path = calcOpl(cellDensity(src, airSrc, in.uv, 0.0, false) * 0.015, vec3f(0.0, 0.03, 0.0), 0.0); }
     var shMm = 0.0;
     if (U.cameraOn > 1) {
       let shN = i32(textureDimensions(surfaceSrc).x);

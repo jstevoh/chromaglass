@@ -144,20 +144,31 @@ fn camLap(t: texture_2d<f32>, air: texture_2d<f32>, uv: vec2f, dz: f32) -> f32 {
   let airy = textureDimensions(air).x > 1u;
   var near = 0.0;
   if (airy) { near = camAir(air, uv); }
+  // Scale ring tap counts to circumference in cells (<= 1 cell apart; PLAN
+  // 31s-3) so neither the Laplacian rings nor the inner air mask draw 8/16-lobe
+  // ghost copies around a narrow drop or bubble.
+  let rCells = R * U.logicalGrid;
+  let nOuter = clamp(i32(ceil(6.2831853 * rCells)), 16, 64);
+  let nInner = clamp(i32(ceil(6.2831853 * rCells / 3.0)), 8, 24);
   var outer = 0.0;
-  var inner = 0.0;
-  for (var k = 0; k < 16; k++) {
-    let d = vec2f(cos(f32(k) * 0.3926991), sin(f32(k) * 0.3926991));
+  let stepO = 6.2831853 / f32(nOuter);
+  for (var k = 0; k < nOuter; k++) {
+    let ang = f32(k) * stepO;
+    let d = vec2f(cos(ang), sin(ang));
     var o = tex2(t, uv + d * R).w;
     if (airy) { o = mix(o, c, camAir(air, uv + d * R)); }
     outer += o;
-    if (k % 2 == 1) {
-      var i = tex2(t, uv + d * (R / 3.0)).w;
-      if (airy) { let a = camAir(air, uv + d * (R / 3.0)); i = mix(i, c, a); near = max(near, a); }
-      inner += i;
-    }
   }
-  let lap = (outer / 16.0 - inner / 8.0) * 4.0 / (R * R * (8.0 / 9.0)) * 50.0 * e * e;
+  var inner = 0.0;
+  let stepI = 6.2831853 / f32(nInner);
+  for (var k = 0; k < nInner; k++) {
+    let ang = (f32(k) + 0.5) * stepI;
+    let d = vec2f(cos(ang), sin(ang));
+    var i = tex2(t, uv + d * (R / 3.0)).w;
+    if (airy) { let a = camAir(air, uv + d * (R / 3.0)); i = mix(i, c, a); near = max(near, a); }
+    inner += i;
+  }
+  let lap = (outer / f32(nOuter) - inner / f32(nInner)) * 4.0 / (R * R * (8.0 / 9.0)) * 50.0 * e * e;
   return lap / c * (1.0 - near);
 }
 
@@ -349,14 +360,25 @@ const CAMERA_DEFOCUS: f32 = 0.75;
 fn pathLap(t: texture_2d<f32>, uv: vec2f, dz: f32) -> f32 {
   let e = 3.0 / U.logicalGrid;
   let R = e * (1.0 + 4.0 * abs(dz));
+  // Fallback shadowgraph when tracedLight is unavailable (PLAN 31s-3): scale
+  // ring tap counts to circumference in cells (<= 1 cell apart) so a far
+  // defocus (R up to 12 cells) does not split a narrow drop into 16/8 spots.
+  let rCells = R * U.logicalGrid;
+  let nOuter = clamp(i32(ceil(6.2831853 * rCells)), 16, 96);
+  let nInner = clamp(i32(ceil(6.2831853 * rCells / 3.0)), 8, 32);
   var outer = 0.0;
-  var inner = 0.0;
-  for (var k = 0; k < 16; k++) {
-    let d = vec2f(cos(f32(k) * 0.3926991), sin(f32(k) * 0.3926991));
-    outer += tex2(t, uv + d * R).w;
-    if (k % 2 == 1) { inner += tex2(t, uv + d * (R / 3.0)).w; }
+  let stepO = 6.2831853 / f32(nOuter);
+  for (var k = 0; k < nOuter; k++) {
+    let ang = f32(k) * stepO;
+    outer += tex2(t, uv + vec2f(cos(ang), sin(ang)) * R).w;
   }
-  return (outer / 16.0 - inner / 8.0) * 4.0 / (R * R * (8.0 / 9.0)) * 50.0 * e * e / N_WATER;
+  var inner = 0.0;
+  let stepI = 6.2831853 / f32(nInner);
+  for (var k = 0; k < nInner; k++) {
+    let ang = (f32(k) + 0.5) * stepI;
+    inner += tex2(t, uv + vec2f(cos(ang), sin(ang)) * (R / 3.0)).w;
+  }
+  return (outer / f32(nOuter) - inner / f32(nInner)) * 4.0 / (R * R * (8.0 / 9.0)) * 50.0 * e * e / N_WATER;
 }
 fn camShadow(lapK: f32, relief: f32) -> f32 {
   return clamp(exp(-relief * CAMERA_DEFOCUS * lapK), 0.2, 2.5);
