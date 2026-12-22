@@ -531,7 +531,7 @@ export class FluidSimulation {
       if (!g.addMix) return;
       const oilOn = (s.oilTension ?? 0) > 0.001;
       let oil = oilOn && !filmOn ? clearOil : 0;
-      const soap = (s.surfactantFlow ?? 0) > 0.001 ? (what.soap ?? 0) * Math.min(1, amount) : 0;
+      const soap = (what.soap ?? 0) * Math.min(1, amount);
       const acid = (s.phIndicator ?? 0) > 0.001 ? (what.acid ?? 0) * Math.min(1, amount) : 0;
       const L = this.size;
       /*
@@ -552,9 +552,7 @@ export class FluidSimulation {
         oil = 0;
       }
 
-      if (g.addLiquidDrop) {
-        g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, what, amount, seconds);
-      }
+      if (g.addLiquidDrop) g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, soap > 0 ? { ...what, soap: 0 } : what, amount, seconds);
 
       if (oil <= 0 && soap <= 0 && acid === 0) return;
       g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid, of: what });

@@ -1064,7 +1064,7 @@ export class FluidInputs extends FluidPasses {
     this.simF[0] = this.N; this.simF[1] = this.L;
     this.simWrite();
     this.run(pass, 'liquidSplat0', this.liquids0.write, [this.liquids0.read],
-      this.arg('liquid splat 0', [x, y, radius, take, soap, body, repel, Math.max(0, weight)]));
+      this.arg('liquid splat 0', [x, y, radius, take, 0, body, repel, Math.max(0, weight)]));
     this.liquids0.swap();
     this.run(pass, 'liquidSplat1', this.liquids1.write, [this.liquids1.read],
       this.arg('liquid splat 1', [x, y, radius, take, Math.max(0, polar), Math.max(0, -weight), Math.max(0, -polar), 0]));
@@ -1072,6 +1072,12 @@ export class FluidInputs extends FluidPasses {
     pass.end();
     this.submit(enc);
     this.liquidsLive = true;
+    // A bottle's soap lands only in mix.g, never in liquids0.r (PLAN 38c-2):
+    // liquids0.r ran a gradient body force deleted by projection and erased
+    // dye via soapThin, whereas mix.g moves dye conservatively by marangoniFlux
+    // and keeps its total. FluidSimulation zeroes what.soap when calling here
+    // because it lays soap via addMix once; direct callers still reach mix.g.
+    if (soap > 0) this.addMix(x, y, radius, { soap });
   }
 
   protected ensureSurfaceHeight(): SurfaceHeight {
