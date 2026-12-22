@@ -450,6 +450,7 @@ async function makeAll() {
   const { AUTOPLAY, untilRunning } = await import('./recorder.mjs');
   const { untilFlowerFree } = await import('./flowergate.mjs');
   const { isGpuEngine } = await import('./frame.mjs');
+  const { workerQuery } = await import('./engineside.mjs');
   const loops = TV_LOOPS.filter((l) => !ONLY || ONLY.includes(l.id));
   if (!loops.length) throw new Error(`no loop called ${ONLY}`);
   fs.mkdirSync(OUT, { recursive: true });
@@ -518,7 +519,7 @@ async function makeAll() {
         };
       });
       await page.route('**/__tvloops/silence.wav', (r) => r.fulfill({ status: 200, contentType: 'audio/wav', body: silence }));
-      await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${loop.look}&seed=${loop.seed}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
+      await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${loop.look}&seed=${loop.seed}${SIM ? `&sim=${SIM}` : ''}${workerQuery()}`, { waitUntil: 'load' });
       let engine = null;
       for (let i = 0; i < 60 && !isGpuEngine(engine); i++) {
         await page.waitForTimeout(1000);

@@ -5,6 +5,7 @@ import { DROPPER_COLORS } from '../constants';
 import { DIFFUSION_CEILING } from './deskPins';
 import { stream } from './rng';
 import { GLASS_TRAVEL, withGlassSlide } from './glassSlide';
+import { macroZoomForScale, plateScaleOf } from './plateScale.ts';
 
 /**
  * The backdrop's two colours, which have to be two.
@@ -313,16 +314,16 @@ export function luckyLook(
     filmRing: current.filmRing,
     glossiness: rand() < 0.8 ? 0 : rand() * 0.4,
     postBlurRadius: rand() * 0.7,
-    // One roll in four goes closeup — a magnified chase is its own happy
-    // accident. The zoom decides now, so the roll lands on the zoom and the
-    // flag follows it rather than the two disagreeing.
-    ...(rand() < 0.25
-      // 4 to 12 was a range nobody had chosen: the three macro looks in the
-      // tree sit at 3.5, 4.0 and 4.5, and past about five the closeup is a
-      // small dark patch of one bead. It was the second thing separating a
-      // dark random look from a watchable one once the vignette was fixed.
-      ? { macroMode: true, macroZoom: 3.5 + rand() * 1.5 }
-      : { macroMode: false, macroZoom: 1 }),
+    // Stay inside the current scale (PLAN 58-1): Lucky never crosses between
+    // Regular (1..2×) and Macro (8..16×).
+    ...(() => {
+      const plateScale = plateScaleOf(current);
+      const z = plateScale === 'macro'
+        ? 1 + rand() * 0.5
+        : (rand() < 0.25 ? 1.2 + rand() * 0.8 : 1);
+      const macroZoom = macroZoomForScale(plateScale, z);
+      return { plateScale, macroZoom, macroMode: macroZoom > 1.05 };
+    })(),
     macroChase: 0.35 + rand() * 0.65,
     macroHold: 2.5 + rand() * 7,
     macroCells: 0,

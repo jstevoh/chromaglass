@@ -440,7 +440,8 @@
       "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
-        "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
+        "every slider and knob draws the same bare track, no snail or hare on the pace",
+        "controls (35d-2 reversed by the owner, 2026-12-22), Auto Spin and",
         "Spin Direction are picked from their named answers and not a stepped slider",
         "(Settings and the remote), the remote's looks and cue strip and the Sequencer's",
         "stages draw a look's slide mount, and the phone's Show, Evolve and Spin rows",
@@ -610,6 +611,11 @@
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
+        "And 19ak-72 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
+        "Mac (its own words, run 51087046406) is asked for again, both at once or the one alone",
+        "beside a real failure; a failure, a newer push's cancel, a cancel by hand, one that began,",
+        "a closed or moved-on pull request, a newer run on the branch, a run going again, a",
+        "release and a third attempt are left as they are; macretry.yml's cap is MAX_ATTEMPTS.",
         "And 19ak-50 (scripts/harnessreap.mjs): a check past its timeout, or a cancelled",
         "shard, leaves no server it started detached (control: the group alone leaves it,",
         "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
@@ -1313,7 +1319,8 @@
         "modelled in node and the ear's worker tick driven by hand (PLAN 14a-timers),",
         "and useGamepad's timers with no pad, the real hook on a stand-in React",
         "(14j-gamepad). Both owed until their builds; the visible fade's line holds",
-        "on main and keeps a pump from doubling a fade's writes."
+        "on main and keeps a pump from doubling a fade's writes. And every",
+        "gamepad blow and drop carries the pad's own report time (PLAN 54i-2f)."
       ]
     },
     {
@@ -7688,7 +7695,7 @@
     {
       "name": "A drop of soap sends its front out at a real Marangoni speed",
       "shard": "lab45",
-      "run": "npm run soapfront -- --owed=front,slows,carry",
+      "run": "npm run soapfront",
       "minutes": 0.7,
       "timeout": 5,
       "env": {

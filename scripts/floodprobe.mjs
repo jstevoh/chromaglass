@@ -26,6 +26,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
 import { isGpuEngine } from './frame.mjs';
+import { workerQuery } from './engineside.mjs';
 import { AUTOPLAY, untilRunning } from './recorder.mjs';
 
 const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -60,7 +61,7 @@ await new Promise((r) => setTimeout(r, 2500));
 const browser = await launchChromium(chromium, { args: [AUTOPLAY] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
-await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
+await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${LOOK}&seed=${SEED}${SIM ? `&sim=${SIM}` : ''}${workerQuery()}`, { waitUntil: 'load' });
 let engine = null;
 for (let i = 0; i < 60 && !isGpuEngine(engine); i++) { await page.waitForTimeout(1000); engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); }
 if (!isGpuEngine(engine)) { console.error('floodprobe: no GPU solver (needs a Mac)'); process.exit(1); }

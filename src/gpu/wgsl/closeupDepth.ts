@@ -22,7 +22,11 @@
 /** The softbox: how far off the lens's axis its centre sits, and its half-width, in radians of the air above the glass. */
 export const SOFTBOX_TILT = 0.61;
 export const SOFTBOX_HALF = 0.35;
-/** The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle). */
+/**
+ * The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle).
+ * Combined in linear light in plate/bubblesDrops.ts (PLAN 38h-12) and already in linear light in glint.ts.
+ * Kept at 80 pending re-tuning against the macro reference photos (drops/references, outside the repo).
+ */
 export const SOFTBOX_GAIN = 80;
 
 export const CLOSEUP_DEPTH_WGSL = /* wgsl */ `
@@ -158,6 +162,47 @@ fn airWallSeen(t: f32, soft: f32, dn: vec2f) -> vec4f {
   let mid = airWallAt(t, dn);
   let side = 0.5 * (airWallAt(t - 0.5 * soft, dn) + airWallAt(t + 0.5 * soft, dn));
   return vec4f(0.5 * (mid.xyz + side.xyz), mid.w);
+}
+/*
+  The same wall under Dark Field (PLAN 47b-5): Snell, Fresnel and total
+  internal reflection, but the light beneath arrives from the dark-field ring
+  (darkLight, plateDarkField.ts) rather than the bright-field diffuser pad.
+  Returns RGB for the refracted light (through) and the reflected light
+  (bounced), plus the softbox share and refraction tangent as airWall does.
+*/
+struct WallDark { through: vec3f, bounced: vec3f, front: f32, turn: f32 };
+fn airWallDark(s: f32, dn: vec2f) -> WallDark {
+  let ci = inverseSqrt(1.0 + s * s);
+  let th = acos(ci);
+  let R = fresnelR(ci, N_WATER, N_AIR);
+  var through = vec3f(0.0);
+  var turn = 0.0;
+  if (R < 1.0) {
+    turn = asin(min(1.0, N_WATER * sin(th))) - th;
+    let lamp = (1.0 - fresnelR(cos(th + turn), N_AIR, N_WATER)) * darkLight(N_WATER * sin(2.0 * turn) / DROP_NA);
+    through = (1.0 - R) * mix(vec3f(1.0), lamp, U.lampGround);
+  }
+  let back = 3.14159265 - 2.0 * th;
+  let backLamp = select(vec3f(0.0), darkLight(N_WATER * sin(back) / DROP_NA), back < 1.5707963);
+  let bounced = R * mix(vec3f(1.0), backLamp, U.lampGround);
+  let up = vec3f(dn * sin(2.0 * th), cos(2.0 * th));
+  let front = R * softboxSeen(up);
+  return WallDark(through, bounced, front, tan(min(turn, 1.4)));
+}
+fn airWallDarkAt(t: f32, dn: vec2f) -> WallDark {
+  let st = clamp(t, 0.0, 0.9995);
+  return airWallDark(st * inverseSqrt(1.0 - st * st), dn);
+}
+fn airWallDarkSeen(t: f32, soft: f32, dn: vec2f) -> WallDark {
+  let mid = airWallDarkAt(t, dn);
+  let lo = airWallDarkAt(t - 0.5 * soft, dn);
+  let hi = airWallDarkAt(t + 0.5 * soft, dn);
+  return WallDark(
+    0.5 * (mid.through + 0.5 * (lo.through + hi.through)),
+    0.5 * (mid.bounced + 0.5 * (lo.bounced + hi.bounced)),
+    0.5 * (mid.front + 0.5 * (lo.front + hi.front)),
+    mid.turn,
+  );
 }
 /*
   The liquid above and below the pocket. A bubble wider than the gap is a

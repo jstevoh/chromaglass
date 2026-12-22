@@ -23,6 +23,7 @@ import type { useShowSequencer } from '../hooks/useShowSequencer';
 import type { useHand } from './useHand';
 import { usePadHits } from './usePadHits';
 import { useProjectorNow } from './projectorNow';
+import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.ts';
 
 /**
  * The controllers: MIDI (`hooks/useMidi.ts`), the gamepad and the projector
@@ -79,8 +80,18 @@ export function useControllers({
   const projectorNow = useProjectorNow();
   const midi = useMidi(
     {
-      getSetting: (key) => ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>),
-      setSetting: rideSetting,
+      getSetting: (key) => {
+        const raw = ride.read(String(key), settingsRef.current as unknown as Record<string, unknown>);
+        if (key === 'macroZoom') return scaleZoomOf({ plateScale: settingsRef.current.plateScale, macroZoom: raw });
+        return raw;
+      },
+      setSetting: (key, value) => {
+        if (key === 'macroZoom') {
+          rideSetting(key, macroZoomForScale(plateScaleOf(settingsRef.current), value));
+          return;
+        }
+        rideSetting(key, value);
+      },
       action: runAction,
       applyPreset: cuePreset,
       playSetItem,
@@ -101,7 +112,7 @@ export function useControllers({
       },
       paletteColor: (i) => PALETTE_RGB[i] ?? null,
       padColor: pads.padColor, inHand: pads.inHand, handKey: pads.handKey,
-      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test },
+      toggles: { play: isActive, automate: isAutomated, overlays: overlaysVisible, sequencer: sequencer.status.running, blackout, record: recorder.recording, performance: !!musicIntel.performance.live, wallTest: !!projectorNow.wall?.test, plateScaleMacro: plateScaleOf(settings) === 'macro' },
     },
     allPresetIds,
     // The tempo, if the desk is sending it. Straight into the tempo source:
@@ -149,7 +160,8 @@ export function useControllers({
     runTrigger(b, { action: runAction, preset: cuePreset, setlist: playSetItem, dye: colourDye });
   };
   const gamepad = useGamepad({
-    gesture: (tool, x, y, amount, dx, dy) => visualizerRef.current?.applyGesture({ tool, x, y, amount, dx, dy, layer: activeLayer, ...(tool === 'drop' ? laidColour(selectedLiquid) : {}) }),
+    // `at` is the pad's own timestamp (PLAN 54i-2f): the hold counts from the hand, not the poll.
+    gesture: (tool, x, y, amount, dx, dy, at) => visualizerRef.current?.applyGesture({ tool, x, y, amount, dx, dy, layer: activeLayer, ...(tool === 'drop' ? laidColour(selectedLiquid) : {}) }, at),
     action: runAction,
     cycleDye: (dir) => selectDye((selectedDyeIndex < 0 ? 0 : selectedDyeIndex) + dir),
     cycleLayer: (dir) => setActiveLayer(l => Math.max(0, Math.min(stageLayers - 1, l + dir))),

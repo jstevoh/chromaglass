@@ -40,6 +40,7 @@ import { BeatClock } from '../lib/beatClock';
 import type { FlashGuard } from '../lib/flashGuard';
 import { levelHandTilt } from '../lib/handTilt';
 import { type HitSource, beatAt } from '../lib/hitSource';
+import { type InkTitleRun, newInkTitleRun } from '../lib/inkTitleRun';
 import type { MacroCamera, MacroShot } from '../lib/macroCamera';
 import type { MelodyDrop, MelodyWalk } from '../lib/melodyWalk';
 import type { Modulators } from '../lib/modulators';
@@ -73,6 +74,7 @@ export interface ClockRefs {
   emit: Emit;
   externalTiltRef: Box<{ x: number; y: number; at: number }>;
   handTiltRef: Box<Float64Array>;
+  inkTitleRef: Box<InkTitleRun>;
   journeyRef: Box<{ lead: number; lastAt: number }>;
   flashRef: Box<FlashGuard>;
   flashGainRef: Box<number>;
@@ -139,7 +141,7 @@ export function makeClocks(refs: ClockRefs): Clocks {
   const {
     lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
     magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef,
-    backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, journeyRef,
+    backDyesRef, backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef,
     flashRef, flashGainRef, fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef,
     songShapeRef, hitSourceRef, melodyWalkRef, melodyQueueRef, barGridRef, accentRef,
     noteVoicesRef, voiceDropsRef, songEventsRef, simulationTimeRef, stepClockRef, wanderClockRef,
@@ -223,6 +225,9 @@ export function makeClocks(refs: ClockRefs): Clocks {
     }
     externalTiltRef.current = { x: 0, y: 0, at: -1e9 };
     levelHandTilt(handTiltRef.current);
+    // An ink title, melted logo or Logo Reveal in flight belongs to the run being left:
+    // neither a live show's nor an earlier render's may wash over the next film or leak back (PLAN 37x-11a).
+    inkTitleRef.current = newInkTitleRun();
     journeyRef.current.lastAt = -1;
     flashRef.current.reset();
     flashGainRef.current = 1;

@@ -16,13 +16,15 @@ import {
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
 import { canUseHomeFeature } from '../../lib/tierGates';
-import { Slider, Segmented, LIT, LIVE } from '../ui';
+import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
+import { plateScaleOf, scaleZoomOf } from '../../lib/plateScale';
+import type { PlateScale } from '../../types';
 
 /** Phone test ids kept per source so existing harnesses keep targeting them. */
 const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
@@ -226,7 +228,9 @@ export interface PhoneStageProps {
     something played, not set up.
   */
   spin: { auto: number; rpm: number; beats: number; /** The tempo the dish's Tempo mode is lit by, bpm, or 0. */ bpm: number; onChange: (patch: Partial<VisualizerSettings>) => void };
-  // The closeup: the Macro Zoom, the one way in and out of it (PLAN QA-32c).
+  // The closeup: two discrete scales (Regular / Macro) with a 1..2× zoom in each (PLAN 58-1).
+  plateScale?: PlateScale;
+  onPlateScale?: (scale: PlateScale) => void;
   zoom: number;
   onZoom: (zoom: number) => void;
   camera: 'hold' | 'follow' | 'auto';
@@ -443,7 +447,9 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
     setAmountOpen(false);
   }, []);
   const liquid = p.liquids.find(l => l.id === p.selectedLiquidId);
-  const zoomed = p.zoom > 1.05;
+  const activeScale = plateScaleOf({ plateScale: p.plateScale, macroZoom: p.zoom });
+  const zoomInMode = scaleZoomOf({ plateScale: activeScale, macroZoom: p.zoom });
+  const zoomed = activeScale === 'macro' || p.zoom > 1.05;
   /*
     The Macro Zoom's row, opened by the microscope at the top. That button used
     to be the closeup's on/off (4x in, the plate out); the owner asked for the
@@ -506,12 +512,22 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       />
 
       {zoomOpen && (
-        <div className="pointer-events-auto mx-3 mt-2 rounded-xl border border-border-strong bg-surface/90 px-4 pt-3 backdrop-blur-xl" data-testid="phone-zoom-panel">
+        <div className="pointer-events-auto mx-3 mt-2 rounded-xl border border-border-strong bg-surface/90 px-4 pb-2 pt-3 backdrop-blur-xl" data-testid="phone-zoom-panel">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-text-2">Scale</span>
+            <Segmented
+              value={activeScale}
+              options={[['regular', 'Regular'], ['macro', 'Macro']]}
+              onChange={(v) => p.onPlateScale?.(v as PlateScale)}
+              testId="phone-scale"
+              settingKey="plateScale"
+            />
+          </div>
           <Slider
             label="Macro Zoom"
-            value={Math.max(1, p.zoom)}
-            {...pinSlider('macroZoom', Math.max(1, p.zoom))}
-            step={0.1}
+            value={zoomInMode}
+            {...pinSlider('macroZoom', zoomInMode)}
+            step={0.05}
             onChange={p.onZoom}
             touch
             testId="phone-zoom-slider"
@@ -1441,7 +1457,17 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       {sheet === 'tabs' && p.deskTabs && (
         <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs" initialStop="half">
           <PanelGuard name="The Tabs sheet" inline onClose={close}>
-            <PhoneTabsBody t={p.deskTabs} openSheet={open} />
+            <PhoneTabsBody
+              t={p.deskTabs}
+              host={{
+                liquids: p.liquids, selectedLiquidId: p.selectedLiquidId, dyeRoom: p.dyeRoom, onLiquid: p.onLiquid,
+                dyeColors: p.dyeColors, onDyeColor: p.onDyeColor, palettes: p.palettes, paletteLock: p.paletteLock,
+                onPalette: p.onPalette, onPicturePalette: p.onPicturePalette, onImageDye: p.onImageDye,
+                onVideoDye: p.onVideoDye, video: p.video, tool: p.tool, onTool: (t) => p.onTool(t as PhoneTool),
+                amount: p.amount, onAmount: p.onAmount, evolving: p.evolving, onEvolve: p.onEvolve,
+                onDrain: p.onDrain, onLucky: p.onLucky, score: p.score, mixer: p.mixer,
+              }}
+            />
           </PanelGuard>
         </PhoneSheet>
       )}
@@ -1776,8 +1802,8 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           aria-label="No sound: pick a source"
           className="pointer-events-auto inline-flex h-12 self-start items-center"
         >
-          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-black/55 px-2.5 text-[12px] font-medium text-text-2 backdrop-blur-xl active:bg-black/70">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--color-knob-off)' }} aria-hidden="true" />
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2.5 text-[12px] font-medium text-warn backdrop-blur-xl active:bg-warn/25">
+            <AttentionGlyph />
             <span>No sound · pick a source</span>
           </span>
         </button>

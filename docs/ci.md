@@ -185,5 +185,11 @@ nothing (the build step fails first).
   `film.yml` (every look filmed and measured against real shows: swells, calm,
   black, sync by section) run by hand; the first three also on a PR labelled
   `gallery`, `controls` or `pixels`, which a session can add.
+- A pull request's Mac app job (`desktop.yml`) that GitHub cancels because it never got
+  a Mac ("The job was not acquired by Runner of type hosted even after multiple
+  attempts", GitHub's macOS arm64 capacity, 64 of 68 such cancels on 2026-12-22) is
+  asked for again by `macretry.yml` (`scripts/macretry.mjs`, 19ak-72), up to three
+  attempts of the run, only while the pull request is open at that commit. A job that
+  ran and failed, or was replaced by a newer push, keeps its result.
 
 When CI is red, use the `steward` skill.

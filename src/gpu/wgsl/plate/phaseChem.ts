@@ -305,17 +305,24 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
       column's light traced to the wall with the dye's, the pour's and the
       gap's (wallLight0, caustic.ts, PLAN 31s-2).
     */
+    let cameraDark = isCamera && U.derivedOn > 0.5 && U.darkField > 0.001 && U.cameraOn <= 1;
     if (view.oil > 0.004) {
       if (isCamera || U.derivedOn <= 0.5) {
         let e = 1.2 / U.logicalGrid;
         let og = vec2f(viewAt(fuvBase + vec2f(e, 0.0)).oil - viewAt(fuvBase - vec2f(e, 0.0)).oil,
                        viewAt(fuvBase + vec2f(0.0, e)).oil - viewAt(fuvBase - vec2f(0.0, e)).oil);
         let rim = clamp(length(og) * 2.2, 0.0, 1.0);
-        outColor = outColor * (1.0 - 0.55 * rim);
+        // Under Dark Field on the camera's derived path, the ring lights the
+        // meniscus below instead of bright field's dark rim cutting it out.
+        outColor = outColor * mix(1.0 - 0.55 * rim, 1.0, select(0.0, U.darkField, cameraDark));
       }
     }
     if (!isCamera && U.derivedOn > 0.5) {
       outColor *= pupilLight(near0, normal0, plateOn, plateAmt, phaseCover) * wallLight0(fuv0);
+    } else if (cameraDark) {
+      // The camera's bright-field edges belong to the oil rim, meniscus and macroDetail;
+      // under Dark Field the ring lights the optical path's bend as on the plate (PLAN 47b-5).
+      outColor *= mix(fieldLight(1.0, oplTheta(near0.z, near0.xy, normal0) / DROP_NA), vec3f(1.0), phaseCover);
     }
     /*
       A pH indicator in the dye (red cabbage's anthocyanin). The indicator

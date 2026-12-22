@@ -137,9 +137,19 @@ function kEff(d, r) {
   return K / I;
 }
 
+/*
+  The water held. Since 22o each rim cell is a merged cut cell whose wetted area is
+  alpha[k] of a whole cell (0.52 to 1.46; the fractions sum to the disc's true area
+  to 5e-13), and h[k] is a depth, so the water in it is alpha[k] h[k]. Summing bare
+  depths, as this did when every wet cell was a whole square, weights a rim cell as
+  if it were a whole one: it read a drift of 5.9e-4 (test 1) and 2.1e-3 (test 8, water
+  at 9.4 rad/s) only because spun water heaps against the rim, where alpha is not 1.
+  Read by area, the same runs hold to 6e-8. The sum is the solver's own d.mass(); it
+  is written out here so the check does not take the solver's word for it.
+*/
 function mass(d) {
   let s = 0;
-  for (let k = 0; k < d.h.length; k++) if (d.wet[k]) s += d.h[k];
+  for (let k = 0; k < d.h.length; k++) if (d.wet[k]) s += d.alpha[k] * d.h[k];
   return s;
 }
 
@@ -224,19 +234,32 @@ const W = 2;
   const before = relSpin(d);
   const rim0 = ringDepth(d, 0, 0.06).h;
   // Stopped dead (0.05 s): how far the liquid goes on past the glass, and the middle's depth after.
-  let angle = 0, firstAfter = null, midSoon = null, midLate = 0;
+  let angle = 0, firstAfter = null, midSoon = null, midLate = 0, odeW = 0, angleOde = 0;
   run(d, 16, omega, WATER_R, st, (dd, t) => {
     if (t <= 16.05) return;
     const s = relSpin(dd);
-    if (firstAfter === null) firstAfter = s;
+    if (firstAfter === null) { firstAfter = s; odeW = s; }
     angle += s * DT;
+    angleOde += odeW * DT;
+    odeW *= Math.exp(-kEff(dd, WATER_R) * DT);
     if (midSoon === null && t >= 16.25) midSoon = ringDepth(dd, 0, 0.06).h;
     midLate = ringDepth(dd, 0, 0.06).h;
   });
   const angleWant = W / WATER_R;
-  // It carries on the positive way (6), never faster than it went (nothing pushes it on), through 0.6 to 0.9 of Ω/k (22o's rim takes a quarter).
-  check('4. stopped suddenly, water overshoots: it carries on past the stopped glass (and 6, the way it was going)', firstAfter > 0.8 * W && firstAfter <= W + before + 1e-3 && angle / angleWant > 0.6 && angle / angleWant < 0.9,
-    `just after the stop it turns ${firstAfter.toFixed(3)} rad/s (it was ${(W + before).toFixed(3)} with the glass); it went on ${angle.toFixed(2)} rad (${(angle * 180 / Math.PI).toFixed(0)}°) past the glass, ${(angle / angleWant * 100).toFixed(0)}% of Ω/k = ${angleWant.toFixed(2)} rad`);
+  /*
+    How far it goes on. Water slowed only by the floor's drag, dω/dt = -k ω, coasts
+    Ω/k past the stopped glass. The bar was 0.6 to 0.9 of Ω/k while the rim was a
+    staircase: its corners dragged the turning water (a fifth of the turn lost at the
+    centre by 0.4 s), and the comment here said the rim took a quarter. 22o made the
+    rim a smooth cut-cell circle, the staircase drag went (-20.8% to -0.4%), and the
+    water coasts the 104% real water does: heaped against the rim it is deeper there,
+    so its own drag k_eff (12ν/h² weighted by where the turn is) is 0.302/s, not 0.333.
+    So the bar is now the drag law itself, integrated through the run with the k_eff
+    the water has at each step: the solver's coast within 5% of that. A rim that drags
+    again (the staircase read 0.74 of Ω/k) or a stop that leaks or adds spin misses it.
+  */
+  check('4. stopped suddenly, water overshoots: it carries on past the stopped glass (and 6, the way it was going)', firstAfter > 0.8 * W && firstAfter <= W + before + 1e-3 && angle > 0.6 * angleWant && Math.abs(angle / angleOde - 1) < 0.05,
+    `just after the stop it turns ${firstAfter.toFixed(3)} rad/s (it was ${(W + before).toFixed(3)} with the glass); it went on ${angle.toFixed(2)} rad (${(angle * 180 / Math.PI).toFixed(0)}°) past the glass, ${(angle / angleWant * 100).toFixed(0)}% of Ω/k = ${angleWant.toFixed(2)} rad; the floor's drag at the water's own k_eff coasts ${angleOde.toFixed(2)} rad (${(angle / angleOde).toFixed(3)}x)`);
   const dip = SLOSH_REST_DEPTH - rim0;
   check('5. the heap is the liquid\'s: the middle stays thinned just after the stop, and fills back as the liquid\'s turn runs down',
     dip > 0.1 * SLOSH_REST_DEPTH && SLOSH_REST_DEPTH - midSoon > 0.8 * dip && Math.abs(midLate - SLOSH_REST_DEPTH) < 0.1 * dip,

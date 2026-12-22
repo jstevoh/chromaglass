@@ -103,3 +103,34 @@ When we win half against a film twice running, swap it for a harder one.
 |---|---|---|---|---|---|
 | 0 | the November marks read as pairs, 12 takes against 7 cuts of real shows | about 14%, an estimate | not asked | not asked | |
 | 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs; wide shows 5.5 of 12, macro 0 of 4 | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
+| 2 | Soap Film in seven new versions: movement, lens, close-up | wide shows 3 of 10, macro 0 of 3 | ours 0 of 57 showings, the macro films 3 of 3 | the owner's own words, below: depth, two kinds of movement, texture, waves | the sloshing version, 6 of 6 |
+
+**Round two, 2026-12-22.** Seven wide versions of Soap Film and one close-up, 39 pairs on the
+five-point scale (4 of them repeats, never contradicted: three the same way, one moved to no
+preference). Our wide clips were all shown at 30 frames a second, so a version's stutter could not
+decide it. The owner was the judge; both models wrote their guesses down first.
+
+| version | what it changes | won, of its pairs (a tie is half) |
+|---|---|---|
+| slosh | the plate sloshes | **6 of 6** |
+| pours | bigger pours | 7.5 of 10 |
+| curls | more turning | 4 of 8 |
+| oldfilm | pours, through old film | 1 of 2 |
+| sharp | pours, through a sharper lens | 3.5 of 7 |
+| fast | faster flow | 2.5 of 8 |
+| wild (close-up) | the same liquid from close | 0 of 3 |
+| soap-film | the look as it ships | 0.5 of 13 |
+
+- **Against the wide shows: 3 of 10.** Not a fall from round one's 5.5 of 12: other looks met other
+  films. Level 1 is still ahead. **Against the macro films: 0 of 3**, and those three films took the
+  round's only Wows.
+- **Speed alone is not the answer.** `fast` moved more than `slosh` and `pours` (4.9% of the width a
+  second against 3.4% and 3.5%) and came below both. The live look, at 1.0%, came last.
+- **What the owner wrote**, in 14 notes: layers at different depths; more than one kind of movement
+  at once ("dynamic movement that is not just flow"); texture ("we probably don't lean into that
+  enough"); waves that speed up and slow down; fluid through channels. Against ours: too smooth,
+  blurry, and bubble rims that blink, named in three notes.
+- **The judges.** On the 20 decided pairs of two versions the autorater had 15 right, 2 wrong and 3
+  ties, and the taste model 15 right and 5 wrong. Most of that is the live look losing: without it
+  they had 5, 2 and 3, and 7 and 3. Against the wide shows they had 6 and 5 of 10, where always
+  naming the show gets 7. So neither ranks a round alone.

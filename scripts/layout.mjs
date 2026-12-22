@@ -23,6 +23,7 @@ import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
 import { deskOwedLines } from './layoutOwed.mjs';
 import { dockWindowLines } from './layoutDock.mjs';
+import { plateBarRead } from './layoutPlateBar.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
 
 const PORT = port(4179, 'LAYOUT_PORT');
@@ -425,14 +426,13 @@ try {
     // looked for, once and visible, in all three. Send to wall is the
     // header's Wall since the owner took the plate bar's button away
     // (2026-10-29), so it is the Wall that is looked for.
-    const ACTIONS = ['dot-wall', 'save-look', 'plate-mode-segmented', 'blackout-button', 'panel-browser-button', 'layer-segmented'];
+    // Load-in's switch differs (8e-2): scripts/layoutPlateBar.mjs says how.
     for (const mode of ['perform', 'sequence', 'setup']) {
       await clickOn(`mode-segmented-${mode}`);
       await settle(800);
-      const counts = await Promise.all(ACTIONS.map(shown));
-      const wrong = ACTIONS.filter((_, i) => counts[i] !== 1);
+      const bar = await plateBarRead(mode, shown);
       check(`on ${mode}, the plate bar and the header carry the same actions`,
-        (await layoutIs(mode)) && wrong.length === 0, wrong.length ? wrong.map(t => `${t} ×${counts[ACTIONS.indexOf(t)]}`).join(', ') : ACTIONS.length + ' actions');
+        (await layoutIs(mode)) && bar.ok, bar.detail);
       /*
         One control, one place on a tab (PLAN 35c-4): the owner saw Speed,
         Turbulence and four more twice on Perform, on the Rides and the

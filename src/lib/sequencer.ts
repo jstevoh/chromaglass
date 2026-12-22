@@ -16,7 +16,8 @@
  * as a hand slowly turning a knob, never a cut.
  */
 
-import type { VisualizerSettings } from '../types';
+import type { PlateScale, VisualizerSettings } from '../types';
+import { clampZoomToScale, MACRO_BASE_ZOOM, plateScaleOf, SCALE_ZOOM_MAX } from './plateScale.ts';
 import type { SongRef } from './songRef';
 import { onSettingStep } from './deskPins';
 import type { StagePace } from './scenePacing';
@@ -85,15 +86,25 @@ let idCounter = 0;
 export const STAGE_CLOSEUP_ZOOM = 4;
 
 /**
- * A stage's Closeup on or off, as the zoom (PLAN QA-32c): the Macro Zoom is
- * all the frame reads, so the flag alone would do nothing. On keeps a zoom
- * the stage or its look already asks for past 1.05, or takes
- * STAGE_CLOSEUP_ZOOM; off is the plate. Writes into `target`, the stage's glide.
+ * A stage's Closeup on or off, staying strictly inside `currentScale`
+ * (PLAN QA-32c, 58-1): Regular stays within 1..2× and Macro stays within
+ * 8..16×, never crossing between the two modes.
  */
-export function stageCloseup(target: Partial<VisualizerSettings>, macro: boolean): void {
-  target.macroMode = macro;
-  if (!macro) target.macroZoom = 1;
-  else if (!((target.macroZoom ?? 1) > 1.05)) target.macroZoom = STAGE_CLOSEUP_ZOOM;
+export function stageCloseup(target: Partial<VisualizerSettings>, macro: boolean, currentScale?: PlateScale): void {
+  const scale = currentScale ?? plateScaleOf(target);
+  target.plateScale = scale;
+  if (scale === 'macro') {
+    target.macroMode = true;
+    target.macroZoom = clampZoomToScale('macro', macro ? (target.macroZoom ?? MACRO_BASE_ZOOM) : MACRO_BASE_ZOOM);
+    return;
+  }
+  if (!macro) {
+    target.macroMode = false;
+    target.macroZoom = 1;
+  } else {
+    target.macroMode = true;
+    target.macroZoom = clampZoomToScale('regular', (target.macroZoom ?? 1) > 1.05 ? target.macroZoom! : SCALE_ZOOM_MAX);
+  }
 }
 
 export const stageId = (): string => `st-${Date.now().toString(36)}-${(idCounter++).toString(36)}`;
@@ -193,7 +204,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['lumia', 0.05],
   ['chemistry', 0.05],
   ['gelWheel', 0.05],
-  ['macroZoom', 0.5],
+  ['macroZoom', 0.05],
   ['macroSync', 0.05],
   // How much a stage plays as a scene: swells, rests, a dark ending. A set can
   // open flat and grow into its shape, or a stage can hold still for a song.
@@ -227,6 +238,7 @@ export function lerpSettings(
         whole transition. The ends are left exactly where the stages put them.
       */
       // A dial that is a place round a circle glides the short way: from 350° to 10° through 0, not back through every hue or round the far side of the stage.
+      if (key === 'macroZoom' && plateScaleOf(from) !== plateScaleOf(to)) { out[key] = k > 0.5 ? b : a; continue; }
       const d = ROUND_THE_CIRCLE.has(key) ? ((((b - a) % 360) + 540) % 360) - 180 : b - a;
       const v = !ROUND_THE_CIRCLE.has(key) ? a + d * k : k >= 1 ? b : (((a + d * k) % 360) + 360) % 360;
       out[key] = k > 0 && k < 1 ? onSettingStep(String(key), v) : v;

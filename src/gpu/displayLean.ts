@@ -125,6 +125,11 @@ const GATES: readonly Gate[] = [
   // (-817 B from every shipped look, since none sets `filmRing > 0`); `filmRing` is in `NOT_A_TARGET`
   // (`src/lib/sceneMap.ts`), like `ledPlatform`, so no cord can raise it.
   { test: 'U.filmRing != 0', may: above('filmRing'), corded: [] },
+  // 47b-9: Dark Field (`fieldLight` and `darkWall` in `plateDarkField.ts`). Both sites were written
+  // `<= 0.001` with early returns, which this list cannot fold; they now test `> 0.001` first, so
+  // shutting this gate folds both to `false` and `wgslStrip.ts` drops their branches. Default is 0
+  // (only Foam Light sets it), and `darkField` is a cordable target (`src/lib/midi.ts`).
+  { test: 'U.darkField > 0.001', may: above('darkField'), corded: ['darkField'] },
 ];
 
 /** All of them on: the whole display. */

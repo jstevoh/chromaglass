@@ -126,8 +126,9 @@ import { hypot } from './hypot.ts';
  *   (a) The lens holds its capillary thickness e; inside a lens there is no
  *       inner wave, and a lens thinner than e does not pull back (dewet). Its
  *       outline is the plate's (PLAN 18a-13g).
- *   (b) Free-slip rim, on the grid's own staircase of the circle (no cut cells);
- *       the wall's boundary layer is left out (18a-13b).
+ *   (b) Free-slip rim, using merged cut cells along the circular boundary so a
+ *       turning flow meets the circle's normal rather than staircase steps (22o);
+ *       the wall's boundary layer is left out (22p / 18a-13b).
  *   (c) The drag is the steady laminar profile's. At slosh frequencies water's
  *       Stokes layer, √(2ν/ω) ≈ 0.7 mm, is thinner than the gap, so a real dish
  *       of water rings with less drag than this (18a-13b again: it moves the
@@ -605,6 +606,146 @@ export function pressHead(p: SloshPress, x: number, y: number): number {
 /** A Riemann flux across one face, normal component n and tangential t: [mass, normal momentum, tangential momentum]. */
 const flux = new Float64Array(3);
 
+// 4-point Gauss-Legendre nodes and weights on [-1, 1], used by boxCircleQuadrant so
+// cut-cell areas and centroids have no asin/sin cancellation between float64 and float32.
+const GL4_P = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
+const GL4_W = [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538];
+
+/** Exact fraction of segment [a, b] at fixed coordinate c inside the circular dish of radius SLOSH_RADIUS. */
+function faceFrac(c: number, a: number, b: number): number {
+  const d2 = SLOSH_RADIUS * SLOSH_RADIUS - c * c;
+  if (d2 <= 0) return 0;
+  const x = Math.sqrt(d2);
+  const lo = Math.max(a, -x), hi = Math.min(b, x);
+  return hi > lo ? (hi - lo) / (b - a) : 0;
+}
+
+/** Whether cell (i, j)'s centre lies inside the circular dish, tested in integers (same test as wgsl/slosh.ts inDish). */
+function isWetCenter(i: number, j: number, n: number): boolean {
+  if (i < 0 || j < 0 || i >= n || j >= n) return false;
+  const a = 2 * i + 1 - n, b = 2 * j + 1 - n;
+  return a * a + b * b <= n * n;
+}
+
+/** Whether all four corners of cell (i, j) lie inside the circular dish. */
+function isRawFull(i: number, j: number, n: number): boolean {
+  const dx = 1 / n;
+  const x0 = i * dx - 0.5, x1 = (i + 1) * dx - 0.5;
+  const y0 = j * dx - 0.5, y1 = (j + 1) * dx - 0.5;
+  const fx = Math.max(Math.abs(x0), Math.abs(x1));
+  const fy = Math.max(Math.abs(y0), Math.abs(y1));
+  return fx * fx + fy * fy <= SLOSH_RADIUS * SLOSH_RADIUS;
+}
+
+/** Whether cell (i, j) lies wholly outside the circular dish. */
+function isRawEmpty(i: number, j: number, n: number): boolean {
+  if (i < 0 || j < 0 || i >= n || j >= n) return true;
+  const dx = 1 / n;
+  const x0 = i * dx - 0.5, x1 = (i + 1) * dx - 0.5;
+  const y0 = j * dx - 0.5, y1 = (j + 1) * dx - 0.5;
+  const nx = x0 > 0 ? x0 : x1 < 0 ? -x1 : 0;
+  const ny = y0 > 0 ? y0 : y1 < 0 ? -y1 : 0;
+  return nx * nx + ny * ny >= SLOSH_RADIUS * SLOSH_RADIUS;
+}
+
+/**
+ * The host wet-centre cell that owns cell (i, j), or -1 if cell (i, j) lies
+ * wholly outside the circle (PLAN 22o). Wet-centre cells own themselves; each
+ * small outside-centre cut cell (area < 0.46 at n = 64) merges into the
+ * orthogonal wet-centre neighbour sharing the longest wetted edge, keeping
+ * every merged cell's area above 0.52 and the rim's exact divergence-theorem
+ * normal without small-cell CFL collapse.
+ */
+function hostCellOf(i: number, j: number, n: number): number {
+  if (isRawEmpty(i, j, n)) return -1;
+  if (isWetCenter(i, j, n)) return j * n + i;
+  const dx = 1 / n;
+  const x0 = i * dx - 0.5, x1 = (i + 1) * dx - 0.5;
+  const y0 = j * dx - 0.5, y1 = (j + 1) * dx - 0.5;
+  let best = -1, bestF = 0;
+  const fW = faceFrac(x0, y0, y1), fE = faceFrac(x1, y0, y1);
+  const fS = faceFrac(y0, x0, x1), fN = faceFrac(y1, x0, x1);
+  if (fW > bestF && isWetCenter(i - 1, j, n)) { bestF = fW; best = j * n + i - 1; }
+  if (fE > bestF && isWetCenter(i + 1, j, n)) { bestF = fE; best = j * n + i + 1; }
+  if (fS > bestF && isWetCenter(i, j - 1, n)) { bestF = fS; best = (j - 1) * n + i; }
+  if (fN > bestF && isWetCenter(i, j + 1, n)) { bestF = fN; best = (j + 1) * n + i; }
+  return best;
+}
+
+/**
+ * Area and first moments [A, Mx, My] of a first-quadrant sub-box [p0, p1] x [q0, q1]
+ * clipped to the dish circle, swapping axes when closer to the x-axis so the
+ * integrand sqrt(R^2 - t^2) is never steep and the rule stays 8-fold symmetric.
+ */
+function boxMomentsQ1(p0: number, p1: number, q0: number, q1: number, out: number[]): void {
+  const R = SLOSH_RADIUS, R2 = R * R;
+  if (p0 + p1 > q0 + q1) {
+    boxMomentsQ1(q0, q1, p0, p1, out);
+    const t = out[1]; out[1] = out[2]; out[2] = t;
+    return;
+  }
+  const xLow = q0 < R ? Math.sqrt(Math.max(0, R2 - q0 * q0)) : 0;
+  const hi = Math.min(p1, xLow);
+  if (hi <= p0) { out[0] = 0; out[1] = 0; out[2] = 0; return; }
+  const xHigh = q1 < R ? Math.sqrt(Math.max(0, R2 - q1 * q1)) : 0;
+  let A = 0, Mx = 0, My = 0;
+  const r1b = Math.min(hi, xHigh);
+  if (r1b > p0) {
+    const a = (q1 - q0) * (r1b - p0);
+    A += a;
+    Mx += a * 0.5 * (p0 + r1b);
+    My += a * 0.5 * (q0 + q1);
+  }
+  const r2a = Math.max(p0, xHigh);
+  if (hi > r2a) {
+    const mid = 0.5 * (r2a + hi), half = 0.5 * (hi - r2a);
+    for (let k = 0; k < 4; k++) {
+      const x = mid + half * GL4_P[k];
+      const w = half * GL4_W[k];
+      const y = Math.sqrt(Math.max(0, R2 - x * x));
+      const h = Math.max(0, y - q0);
+      const da = w * h;
+      A += da;
+      Mx += da * x;
+      My += da * 0.5 * (y + q0);
+    }
+  }
+  out[0] = A; out[1] = Mx; out[2] = My;
+}
+
+/** Exact wetted area and first moments [A, Mx, My] of cell (i, j) in centred coordinates. */
+function boxCircleMoments(i: number, j: number, n: number, out: number[]): void {
+  const dx = 1 / n;
+  const x0 = i * dx - 0.5, x1 = (i + 1) * dx - 0.5;
+  const y0 = j * dx - 0.5, y1 = (j + 1) * dx - 0.5;
+  if (isRawFull(i, j, n)) {
+    const a = dx * dx;
+    out[0] = a; out[1] = a * (x0 + 0.5 * dx); out[2] = a * (y0 + 0.5 * dx);
+    return;
+  }
+  if (isRawEmpty(i, j, n)) { out[0] = 0; out[1] = 0; out[2] = 0; return; }
+  const tmp = [0, 0, 0];
+  let A = 0, Mx = 0, My = 0;
+  // Split only if a cell straddles an axis (never happens for even n such as 64).
+  const nx = x0 < 0 && x1 > 0 ? 2 : 1;
+  const ny = y0 < 0 && y1 > 0 ? 2 : 1;
+  for (let ix = 0; ix < nx; ix++) {
+    const xa = nx === 2 && ix === 1 ? 0 : x0;
+    const xb = nx === 2 && ix === 0 ? 0 : x1;
+    const sx = xb <= 0 ? -1 : 1;
+    const p0 = Math.min(Math.abs(xa), Math.abs(xb)), p1 = Math.max(Math.abs(xa), Math.abs(xb));
+    for (let iy = 0; iy < ny; iy++) {
+      const ya = ny === 2 && iy === 1 ? 0 : y0;
+      const yb = ny === 2 && iy === 0 ? 0 : y1;
+      const sy = yb <= 0 ? -1 : 1;
+      const q0 = Math.min(Math.abs(ya), Math.abs(yb)), q1 = Math.max(Math.abs(ya), Math.abs(yb));
+      boxMomentsQ1(p0, p1, q0, q1, tmp);
+      A += tmp[0]; Mx += sx * tmp[1]; My += sy * tmp[2];
+    }
+  }
+  out[0] = A; out[1] = Mx; out[2] = My;
+}
+
 /**
  * HLL across a face whose two sides, after the hydrostatic reconstruction, are
  * (hL, uL, vL) and (hR, uR, vR), u normal to the face. The wave speeds are each
@@ -667,6 +808,8 @@ export class SloshDish {
   readonly oy: Float32Array;
   /** 1 where the cell is in the dish. */
   readonly wet: Uint8Array;
+  /** Merged cut-cell area fraction (1 for interior cells, 0 outside the dish, ~0.52..1.46 along the rim; PLAN 22o). */
+  readonly alpha: Float64Array;
   readonly restDepth: number;
   /** Cells in the dish, for the mass check. */
   readonly cells: number;
@@ -719,6 +862,17 @@ export class SloshDish {
   private readonly vv: Float64Array;
   private readonly sx: Float64Array[];
   private readonly sy: Float64Array[];
+  // Merged cut-cell geometry (PLAN 22o): centroids, wall normal * length / dx, and faces touching any cut host.
+  private readonly totalAlpha: number;
+  private readonly cx: Float64Array;
+  private readonly cy: Float64Array;
+  private readonly isCut: Uint8Array;
+  private readonly lnx: Float64Array;
+  private readonly lny: Float64Array;
+  private readonly cutFaceL: Int32Array;
+  private readonly cutFaceR: Int32Array;
+  private readonly cutFaceDir: Uint8Array;
+  private readonly cutFaceF: Float64Array;
   private readonly drag = new Float64Array(4);
   /** True from rest() until the next forced step: lets a still dish cost nothing. */
   private resting = true;
@@ -737,6 +891,12 @@ export class SloshDish {
     this.ox = new Float32Array(nn);
     this.oy = new Float32Array(nn);
     this.wet = new Uint8Array(nn);
+    this.alpha = new Float64Array(nn);
+    this.cx = new Float64Array(nn);
+    this.cy = new Float64Array(nn);
+    this.isCut = new Uint8Array(nn);
+    this.lnx = new Float64Array(nn);
+    this.lny = new Float64Array(nn);
     this.s0 = [0, 1, 2, 3, 4].map(() => new Float32Array(nn));
     this.rate = [0, 1, 2, 3, 4].map(() => new Float64Array(nn));
     this.z = new Float64Array(nn);
@@ -749,10 +909,69 @@ export class SloshDish {
     // In the dish: the cell's centre within the inscribed circle, decided in integers, (2i + 1 − n)² + (2j + 1 − n)² ≤ n²,
     // so the GPU (wgsl/slosh.ts inDish) puts the rim on the same cells and not on two roundings of a square root.
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const a = 2 * i + 1 - n, b = 2 * j + 1 - n;
-      if (a * a + b * b <= n * n) { this.wet[j * n + i] = 1; cells++; }
+      if (isWetCenter(i, j, n)) { this.wet[j * n + i] = 1; cells++; }
     }
     this.cells = cells;
+    // Merged cut-cell rim geometry (PLAN 22o), matching wgsl/slosh.ts cell by cell.
+    const dx = this.dx, dx2 = dx * dx;
+    const host = new Int32Array(nn);
+    const mx = new Float64Array(nn), my = new Float64Array(nn);
+    const mom = [0, 0, 0];
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      const h = hostCellOf(i, j, n);
+      host[k] = h;
+      if (h < 0) continue;
+      boxCircleMoments(i, j, n, mom);
+      this.alpha[h] += mom[0] / dx2;
+      mx[h] += mom[1] / dx2;
+      my[h] += mom[2] / dx2;
+      if (!isRawFull(i, j, n) || h !== k) this.isCut[h] = 1;
+    }
+    let totalAlpha = 0;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const k = j * n + i;
+      if (this.alpha[k] > 0) {
+        this.cx[k] = mx[k] / this.alpha[k];
+        this.cy[k] = my[k] / this.alpha[k];
+        totalAlpha += this.alpha[k];
+      } else {
+        this.cx[k] = (i + 0.5) * dx - 0.5;
+        this.cy[k] = (j + 0.5) * dx - 0.5;
+      }
+    }
+    this.totalAlpha = totalAlpha;
+    const cL: number[] = [], cR: number[] = [], cD: number[] = [], cF: number[] = [];
+    for (let j = 0; j < n; j++) for (let i = 0; i <= n; i++) {
+      const x = i * dx - 0.5;
+      const f = faceFrac(x, j * dx - 0.5, (j + 1) * dx - 0.5);
+      if (f <= 0) continue;
+      const hL = i > 0 ? host[j * n + i - 1] : -1;
+      const hR = i < n ? host[j * n + i] : -1;
+      if (hL === hR) continue;
+      if (hL >= 0) this.lnx[hL] -= f;
+      if (hR >= 0) this.lnx[hR] += f;
+      if (hL >= 0 && hR >= 0 && (this.isCut[hL] || this.isCut[hR])) {
+        cL.push(hL); cR.push(hR); cD.push(0); cF.push(f);
+      }
+    }
+    for (let j = 0; j <= n; j++) for (let i = 0; i < n; i++) {
+      const y = j * dx - 0.5;
+      const f = faceFrac(y, i * dx - 0.5, (i + 1) * dx - 0.5);
+      if (f <= 0) continue;
+      const hL = j > 0 ? host[(j - 1) * n + i] : -1;
+      const hR = j < n ? host[j * n + i] : -1;
+      if (hL === hR) continue;
+      if (hL >= 0) this.lny[hL] -= f;
+      if (hR >= 0) this.lny[hR] += f;
+      if (hL >= 0 && hR >= 0 && (this.isCut[hL] || this.isCut[hR])) {
+        cL.push(hL); cR.push(hR); cD.push(1); cF.push(f);
+      }
+    }
+    this.cutFaceL = Int32Array.from(cL);
+    this.cutFaceR = Int32Array.from(cR);
+    this.cutFaceDir = Uint8Array.from(cD);
+    this.cutFaceF = Float64Array.from(cF);
     this.rest();
   }
 
@@ -808,10 +1027,10 @@ export class SloshDish {
     return this.presses.some((p) => p.depth > 0 && p.radius > 0);
   }
 
-  /** The water held, in cell-depths. Conserved. */
+  /** The water held, in cell-depths (weighted by each cell's wetted area fraction alpha). Conserved. */
   mass(): number {
     let m = 0;
-    for (let k = 0; k < this.h.length; k++) m += this.h[k];
+    for (let k = 0; k < this.h.length; k++) m += this.alpha[k] * this.h[k];
     return m;
   }
 
@@ -822,7 +1041,7 @@ export class SloshDish {
 
   /** Kinetic energy of both layers plus the potential of the head's departure from its mean, per unit (water) density, plate widths⁴ per second². */
   energy(): number {
-    const { n, dx } = this;
+    const { n, dx, alpha } = this;
     const mean = this.meanHead();
     let e = 0;
     for (let k = 0; k < n * n; k++) {
@@ -830,15 +1049,15 @@ export class SloshDish {
       const h = this.h[k];
       const u = h > SLOSH_DRY ? this.qx[k] / h : 0, v = h > SLOSH_DRY ? this.qy[k] / h : 0;
       const dh = this.head(k) - mean;
-      e += (0.5 * h * (u * u + v * v) + 0.5 * this.oilDensity * this.h1[k] * (this.ox[k] ** 2 + this.oy[k] ** 2) + 0.5 * SLOSH_G * dh * dh) * dx * dx;
+      e += alpha[k] * (0.5 * h * (u * u + v * v) + 0.5 * this.oilDensity * this.h1[k] * (this.ox[k] ** 2 + this.oy[k] ** 2) + 0.5 * SLOSH_G * dh * dh) * dx * dx;
     }
     return e;
   }
 
   private meanHead(): number {
     let s = 0;
-    for (let k = 0; k < this.h.length; k++) if (this.wet[k]) s += this.head(k);
-    return s / this.cells;
+    for (let k = 0; k < this.h.length; k++) if (this.wet[k]) s += this.alpha[k] * this.head(k);
+    return s / this.totalAlpha;
   }
 
   /** The largest departure of the head from its mean, as a share of the rest depth. */
@@ -936,7 +1155,7 @@ export class SloshDish {
    * of dish, and this is all of its time.
    */
   private rates(ax: number, ay: number, dt: number): void {
-    const { n, dx, h, qx, qy, ox, oy, h1, wet, z, eta, uu, vv, sx, sy, rate } = this;
+    const { n, dx, h, qx, qy, ox, oy, h1, wet, alpha, cx, cy, isCut, lnx, lny, z, eta, uu, vv, sx, sy, rate } = this;
     const g = SLOSH_G, r = this.oilDensity, inv = 1 / dx;
     const [dh, dqx, dqy, dox, doy] = rate;
     const press = this.presses.filter((p) => p.depth > 0 && p.radius > 0);
@@ -945,36 +1164,75 @@ export class SloshDish {
       const k = j * n + i;
       dh[k] = 0; dqx[k] = 0; dqy[k] = 0; dox[k] = 0; doy[k] = 0;
       if (!wet[k]) { z[k] = 0; eta[k] = 0; uu[k] = 0; vv[k] = 0; continue; }
-      const x = (i + 0.5) / n - 0.5, y = (j + 0.5) / n - 0.5;
+      const x = cx[k], y = cy[k];
       let p = 0;
-      for (let q = 0; q < press.length; q++) p += pressHead(press[q], (i + 0.5) / n, (j + 0.5) / n);
+      for (let q = 0; q < press.length; q++) p += pressHead(press[q], x + 0.5, y + 0.5);
       // The water's floor: the tilt (b = −a·x/g), the spin's paraboloid (−Ω²r²/2g, PLAN 22n), the oil's weight on it, the glass pressing it.
       z[k] = -(ax * x + ay * y) / g - (0.5 * w2 * (x * x + y * y)) / g + r * h1[k] + p;
       eta[k] = h[k] + z[k];
       uu[k] = h[k] > SLOSH_DRY ? qx[k] / h[k] : 0;
       vv[k] = h[k] > SLOSH_DRY ? qy[k] / h[k] : 0;
     }
-    // Slopes, limited (MC); a cell beside the rim (either neighbour out of the dish) is first order.
+    // Slopes, limited (MC); cut cells and cells beside a cut cell are first order so both sides of a rim face agree.
     const [sxh, sxe, sxu, sxv] = sx, [syh, sye, syu, syv] = sy;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
-      if (wet[k] && i > 0 && i < n - 1 && wet[k - 1] && wet[k + 1]) {
+      if (wet[k] && !isCut[k] && i > 0 && i < n - 1 && wet[k - 1] && wet[k + 1] && !isCut[k - 1] && !isCut[k + 1]) {
         sxh[k] = limit(h[k] - h[k - 1], h[k + 1] - h[k]);
         sxe[k] = limit(eta[k] - eta[k - 1], eta[k + 1] - eta[k]);
         sxu[k] = limit(uu[k] - uu[k - 1], uu[k + 1] - uu[k]);
         sxv[k] = limit(vv[k] - vv[k - 1], vv[k + 1] - vv[k]);
       } else { sxh[k] = 0; sxe[k] = 0; sxu[k] = 0; sxv[k] = 0; }
-      if (wet[k] && j > 0 && j < n - 1 && wet[k - n] && wet[k + n]) {
+      if (wet[k] && !isCut[k] && j > 0 && j < n - 1 && wet[k - n] && wet[k + n] && !isCut[k - n] && !isCut[k + n]) {
         syh[k] = limit(h[k] - h[k - n], h[k + n] - h[k]);
         sye[k] = limit(eta[k] - eta[k - n], eta[k + n] - eta[k]);
         syu[k] = limit(uu[k] - uu[k - n], uu[k + n] - uu[k]);
         syv[k] = limit(vv[k] - vv[k - n], vv[k + n] - vv[k]);
       } else { syh[k] = 0; sye[k] = 0; syu[k] = 0; syv[k] = 0; }
     }
-    // The faces, x then y, each in its own call so V8 compiles each loop for the arrays it is handed.
-    const cx = this.faces(true, sxh, sxe, 1, dqx, dqy, uu, vv, sxu, sxv);
-    const cy = this.faces(false, syh, sye, n, dqy, dqx, vv, uu, syv, syu);
-    const courant = Math.max(cx, cy);
+    // Interior full-full faces, x then y, each in its own call so V8 compiles each loop for the arrays it is handed.
+    const cxC = this.faces(true, sxh, sxe, 1, dqx, dqy, uu, vv, sxu, sxv);
+    const cyC = this.faces(false, syh, sye, n, dqy, dqx, vv, uu, syv, syu);
+    let courant = Math.max(cxC, cyC);
+    // Cut-cell faces (all faces touching any cut host, weighted by exact aperture f and area fraction alpha).
+    const { cutFaceL, cutFaceR, cutFaceDir, cutFaceF } = this;
+    for (let fi = 0; fi < cutFaceL.length; fi++) {
+      const L = cutFaceL[fi], R = cutFaceR[fi], f = cutFaceF[fi];
+      const X = cutFaceDir[fi] === 0;
+      const un = X ? uu : vv, ut = X ? vv : uu;
+      const dqn = X ? dqx : dqy, dqt = X ? dqy : dqx;
+      const hL = h[L], eL = eta[L], uL = un[L], vL = ut[L];
+      const hR = h[R], eR = eta[R], uR = un[R], vR = ut[R];
+      const zs = Math.max(eL - hL, eR - hR);
+      const hLs = Math.max(0, eL - zs), hRs = Math.max(0, eR - zs);
+      hll(g, hLs, uL, vL, hRs, uR, vR);
+      const cL = Math.abs(uL) + Math.sqrt(g * hLs), cR = Math.abs(uR) + Math.sqrt(g * hRs);
+      if (cL > courant) courant = cL;
+      if (cR > courant) courant = cR;
+      const wL = f * inv / alpha[L], wR = f * inv / alpha[R];
+      dh[L] -= flux[0] * wL;
+      dqn[L] -= (flux[1] - 0.5 * g * hLs * hLs) * wL;
+      dqt[L] -= flux[2] * wL;
+      dh[R] += flux[0] * wR;
+      dqn[R] += (flux[1] - 0.5 * g * hRs * hRs) * wR;
+      dqt[R] += flux[2] * wR;
+    }
+    // Cut-cell wall excess momentum flux along the circle's outward normal (PLAN 22o).
+    // With hydrostatic pressure ½ g h² subtracted from every face and the wall, the constant
+    // pressure cancels identically by the divergence theorem; a tangential flow (u·n = 0) and
+    // a lake at rest (u = 0) both get exactly zero wall force.
+    for (let k = 0; k < n * n; k++) {
+      if (!isCut[k] || h[k] <= SLOSH_DRY) continue;
+      const nxL = lnx[k], nyL = lny[k];
+      const lw = hypot(nxL, nyL);
+      if (lw <= 0) continue;
+      const hk = h[k];
+      const un = (uu[k] * nxL + vv[k] * nyL) / lw;
+      const f1ex = hk * un * (un + Math.abs(un) + Math.sqrt(g * hk));
+      const scale = inv / alpha[k];
+      dqx[k] -= nxL * f1ex * scale;
+      dqy[k] -= nyL * f1ex * scale;
+    }
     // The raft: pushed down the slope of the head under it (central, so a level head pushes nothing), its momentum upwind.
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
@@ -1010,12 +1268,12 @@ export class SloshDish {
    * plate the way the solver's angle grows (wgsl/fluid/forces.ts spinSwirl).
    */
   private frameForces(w: number, wd: number): void {
-    const { n, h, qx, qy, ox, oy, h1, wet, rate } = this;
+    const { n, h, qx, qy, ox, oy, h1, wet, cx, cy, rate } = this;
     const [, dqx, dqy, dox, doy] = rate;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const k = j * n + i;
       if (!wet[k]) continue;
-      const x = (i + 0.5) / n - 0.5, y = (j + 0.5) / n - 0.5;
+      const x = cx[k], y = cy[k];
       dqx[k] += h[k] * wd * y + 2 * w * qy[k];
       dqy[k] += -h[k] * wd * x - 2 * w * qx[k];
       if (h1[k] > 0) {
@@ -1026,13 +1284,15 @@ export class SloshDish {
   }
 
   /**
-   * The faces along one axis: face (i, j) along x lies between cells i − 1 and
-   * i; along y, between rows j − 1 and j. Adds each face's fluxes to the two
-   * cells it joins and the cells' own sources, and returns the fastest wave.
+   * The interior full-full faces along one axis: face (i, j) along x lies between
+   * cells i − 1 and i; along y, between rows j − 1 and j. Faces touching any cut
+   * cell are handled in `rates` with their exact wetted apertures and area fractions.
+   * Uses flux[1] − ½ g h_s² (algebraically equal to the hydrostatic correction minus
+   * ½ g h_c² on every face, canceling the constant pressure identically at rest).
    */
   private faces(X: boolean, sH: Float64Array, sE: Float64Array, step: number, dqn: Float64Array, dqt: Float64Array,
     un: Float64Array, ut: Float64Array, sun: Float64Array, sut: Float64Array): number {
-    const { n, h, eta, wet } = this;
+    const { n, h, eta, wet, isCut } = this;
     const dh = this.rate[0];
     const g = SLOSH_G, inv = 1 / this.dx;
     const rows = X ? n : n + 1, cols = X ? n + 1 : n;
@@ -1040,32 +1300,24 @@ export class SloshDish {
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const R = j * n + i, L = R - step;
       const wL = (X ? i > 0 : j > 0) && wet[L] === 1, wR = (X ? i < n : j < n) && wet[R] === 1;
-      if (!wL && !wR) continue;
-      let hL = 0, eL = 0, uL = 0, vL = 0, hR = 0, eR = 0, uR = 0, vR = 0;
-      if (wL) { hL = h[L] + 0.5 * sH[L]; eL = eta[L] + 0.5 * sE[L]; uL = un[L] + 0.5 * sun[L]; vL = ut[L] + 0.5 * sut[L]; }
-      if (wR) { hR = h[R] - 0.5 * sH[R]; eR = eta[R] - 0.5 * sE[R]; uR = un[R] - 0.5 * sun[R]; vR = ut[R] - 0.5 * sut[R]; }
-      // The rim: the wall's ghost is the cell mirrored, the normal speed turned round.
-      if (!wR) { hR = hL; eR = eL; uR = -uL; vR = vL; }
-      if (!wL) { hL = hR; eL = eR; uL = -uR; vL = vR; }
+      if (!wL || !wR || isCut[L] || isCut[R]) continue;
+      const hL = h[L] + 0.5 * sH[L], eL = eta[L] + 0.5 * sE[L], uL = un[L] + 0.5 * sun[L], vL = ut[L] + 0.5 * sut[L];
+      const hR = h[R] - 0.5 * sH[R], eR = eta[R] - 0.5 * sE[R], uR = un[R] - 0.5 * sun[R], vR = ut[R] - 0.5 * sut[R];
       const zs = Math.max(eL - hL, eR - hR);
       const hLs = Math.max(0, eL - zs), hRs = Math.max(0, eR - zs);
       hll(g, hLs, uL, vL, hRs, uR, vR);
       const cL = Math.abs(uL) + Math.sqrt(g * hLs), cR = Math.abs(uR) + Math.sqrt(g * hRs);
       if (cL > courant) courant = cL;
       if (cR > courant) courant = cR;
-      if (wL) {
-        dh[L] -= flux[0] * inv;
-        dqn[L] -= (flux[1] + 0.5 * g * (hL * hL - hLs * hLs)) * inv;
-        dqt[L] -= flux[2] * inv;
-      }
-      if (wR) {
-        dh[R] += flux[0] * inv;
-        dqn[R] += (flux[1] + 0.5 * g * (hR * hR - hRs * hRs)) * inv;
-        dqt[R] += flux[2] * inv;
-      }
+      dh[L] -= flux[0] * inv;
+      dqn[L] -= (flux[1] - 0.5 * g * hLs * hLs) * inv;
+      dqt[L] -= flux[2] * inv;
+      dh[R] += flux[0] * inv;
+      dqn[R] += (flux[1] - 0.5 * g * hRs * hRs) * inv;
+      dqt[R] += flux[2] * inv;
     }
-    // The cell's own source from its reconstruction: −g h (z_E − z_W)/dx, with z_E − z_W = (slope of the head) − (slope of the depth).
-    for (let k = 0; k < n * n; k++) if (wet[k]) dqn[k] -= g * h[k] * (sE[k] - sH[k]) * inv;
+    // The cell's own source from its reconstruction: −g h (z_E − z_W)/dx (with the sH part canceled by subtracting ½ g h_L²).
+    for (let k = 0; k < n * n; k++) if (wet[k] && !isCut[k]) dqn[k] -= g * h[k] * sE[k] * inv;
     return courant;
   }
 

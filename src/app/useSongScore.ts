@@ -6,6 +6,7 @@ import { publishScore, publishScorePosition, publishSongs, setSongsDoor, showBri
 import { showSongTitle } from './songTitle';
 import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
+import { clampZoomToScale, plateScaleOf } from '../lib/plateScale.ts';
 import { useSongShows } from '../hooks/useSongShows';
 import { PRESETS } from '../presets';
 import type { SongScoreProps, SongScoreSequence } from '../components/SongScore';
@@ -77,10 +78,15 @@ export function useSongScore({
       case 'clear': runActionRef.current?.('clear'); break;
       case 'seed': runActionRef.current?.('seed'); break;
       case 'burst': v?.applyGesture({ tool: 'press', x: 0.5, y: 0.5, layer: 0, amount: 1 }); break;
-      case 'zoom':
-        if (a.zoom > 1.05) { setSettings(p => ({ ...p, macroMode: true })); glideSetting('macroZoom', a.zoom, a.over); }
-        else glideSetting('macroZoom', 1, a.over, { macroMode: false });
+      case 'zoom': {
+        setSettings(p => {
+          const scale = plateScaleOf(p);
+          const mz = clampZoomToScale(scale, a.zoom);
+          glideSetting('macroZoom', mz, a.over, { plateScale: scale, macroMode: mz > 1.05 });
+          return p;
+        });
         break;
+      }
       case 'kaleidoscope': setSettings(p => ({ ...p, kaleidoscope: a.folds })); break;
       case 'dyes': v?.stepDyes(); break;
       case 'blackout': glideSetting('dimmer', 0, a.over); break;

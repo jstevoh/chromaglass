@@ -121,7 +121,7 @@ export function useSongShows(a: Args): SongShowRuntime {
     if (run && run.show.id === show.id && run.trackIsrc === a.track.isrc) return;
     skipRef.current = new Set();
     durationRef.current = null;
-    begin(show, false, Math.max(0, a.positionSec));
+    begin(show, false, Math.max(0, a.positionNow?.() ?? a.positionSec));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.follow, a.track?.isrc, a.shows]);
 

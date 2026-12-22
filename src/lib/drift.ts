@@ -111,6 +111,10 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   // The liquid under the cover and the cover's weight (PLAN 38r-5) set the whole dish's gap as one,
   // and a wander down either spills liquid over the rim for good: a hand's, never Evolve's.
   'liquidMl', 'coverWeight',
+  // And the glasses' own curve (Plate Shape), for the same reason and because glass does not bend:
+  // a wander of it reshapes the gap under the whole plate at once, and since every look is dished
+  // (0.5, PLAN 42a-1) the "a look's zero is off" rule no longer kept Evolve off it.
+  'plateCurve',
 ]);
 /*
   And what Evolve does itself, so it does not also wander: the palette moves at

@@ -83,7 +83,11 @@ const BEFORE = {
       let src = readFileSync(a.path, 'utf8');
       const swaps = [
         ['  return mix(fieldLight(keep, select(0.0, oplTheta(near.z, near.xy, normal) / DROP_NA, plateOn)), vec3f(1.0), cover);', '  return vec3f(mix(keep, 1.0, cover));'],
-        ['  if (U.darkField <= 0.001) { return cp; }', '  return cp;'],
+        // darkWall's own test reads > 0.001 since PLAN 47b-9 (so the lean
+        // displays fold it to false when Dark Field is off), which leaves no
+        // one-line early return to swap: the control returns cp at the top
+        // instead, the same plate the old swap drew (nothing after it runs).
+        ['fn darkWall(cp: vec3f, rimCol: vec3f, tB: f32) -> vec3f {\n', 'fn darkWall(cp: vec3f, rimCol: vec3f, tB: f32) -> vec3f {\n  return cp;\n'],
       ];
       for (const [from, to] of swaps) {
         if (src.split(from).length !== 2) throw new Error(`darkfield: the control found ${src.split(from).length - 1} of 1 "${from.trim()}"`);

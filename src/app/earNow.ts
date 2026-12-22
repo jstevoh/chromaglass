@@ -27,6 +27,7 @@
  * pause in the music and would re-send the state each time.
  */
 import { useSyncExternalStore } from 'react';
+import type { EarView } from '../hooks/useEarView';
 import type { AudioData } from '../lib/audioData';
 import type { RoomCalibration } from '../lib/audioCalibration';
 import type { ListenPhase } from '../lib/songDesign';
@@ -54,6 +55,8 @@ let calibrateDoor: (() => void) | null = null;
 let detectorDoor: ((on: boolean) => void) | null = null;
 let listenDoor: ListenDoor | null = null;
 let liveReader: (() => AudioData | null) | null = null;
+let earViewStore: EarView | null = null;
+const earViewListeners = new Set<() => void>();
 const listeners = new Set<() => void>();
 
 function publish(next: EarNow): void {
@@ -67,6 +70,20 @@ export function setListenDoor(d: ListenDoor | null): void { listenDoor = d; }
 export function setLiveAudioReader(r: (() => AudioData | null) | null): void { liveReader = r; }
 /** Latest reading from the sound engine (or song render), read inside animation frames from refs. */
 export function readLiveAudio(): AudioData | null { return liveReader ? liveReader() : null; }
+/** Set by `useCastFeed` so shell leaves like `DeskHeader`'s Sound pill subscribe to `earView` without growing `App()`. */
+export function setEarView(v: EarView | null): void {
+  if (earViewStore === v) return;
+  earViewStore = v;
+  for (const l of earViewListeners) l();
+}
+export function subscribeEarView(l: () => void): () => void {
+  earViewListeners.add(l);
+  return () => { earViewListeners.delete(l); };
+}
+export function readEarView(): EarView | null { return earViewStore; }
+export function useEarViewStore(): EarView | null {
+  return useSyncExternalStore(subscribeEarView, () => earViewStore, () => null);
+}
 
 /** The ear's reading, taken only at the moments named above (useCastFeed calls it on each reading React is shown). */
 export function publishRoom(c: RoomCalibration | null | undefined): void {

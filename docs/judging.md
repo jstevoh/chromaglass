@@ -1785,18 +1785,19 @@ On the desk (Build, with Recipe, Fluid Physics, Lens and Tools open):
    green, Chemistry teal, Look yellow, Stage grey. The same colour is the small tick before a panel's
    title and the dot on a Settings rail heading. Violet still means on and red still means live; no cap
    should read as either.
-2. Speed and Evolve Speed (and Gel Speed, Chase Speed, Kaleido Spin where you pin them) have a snail
-   at the slow end of the ring and a hare at the fast end, faint until the knob is at that end. Kaleido
-   Spin has a hare at each end, since it turns either way.
+2. Speed and Evolve Speed (and Gel Speed, Chase Speed, Kaleido Spin where you pin them) are drawn
+   exactly like every other knob and slider: no snail or hare. The owner asked for the animals to go on
+   2026-12-22 ("the sliders should all be the same"), so a pace slider's track, ends and thumb now line
+   up with the one beside it.
 3. The Tools panel is ten keycaps: a drawn picture, the name, the letter in the corner. The held tool
    is lit violet and sits 2 px lower. Press a letter on the keyboard and the held key moves.
 
 On the phone: the dock's ten tools carry the same pictures (the held one lit and 2 px lower); Motion's
-Evolve speed and Play's Speed have the snail and hare at the ends of the track, and the thumb takes its
-group's colour.
+Evolve speed and Play's Speed are the same full-width track as every other slider, and the thumb takes
+its group's colour.
 
 Bad: a cap you read as "on" or "live", a colour you cannot tell from its neighbour at arm's length, a
-picture that does not say what its tool does, or a snail and hare you do not see until you look for them.
+picture that does not say what its tool does, or a speed slider shorter or taller than its neighbours.
 
 
 ## 78. Bottles that tip, drops that fall, a bulb in kelvin (PLAN 35e)

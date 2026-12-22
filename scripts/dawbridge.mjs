@@ -403,6 +403,62 @@ const heartA = setInterval(() => { pa.hello('inst-a'); }, 1000);
   const theirs = display.inbox.slice(at).filter((x) => (x.type === 'daw-slot' && x.slot === 7) || (x.type === 'daw' && x.instance === 'inst-b'));
   line('app', 'a second plugin is ignored, its hello and its slot, while the first is followed',
     !!ours && theirs.length === 0, `followed still moves: ${!!ours}; from the second: ${theirs.map((x) => x.type).join(', ') || 'nothing'}`);
+  // Ignored, but not hidden (PLAN 13.7b-hostfirst): the display is told a second
+  // plugin is there, so the desk and the phone can offer it, while the followed
+  // one stays the one named.
+  const listed = display.inbox.slice(at).filter((x) => x.type === 'daw' && Array.isArray(x.instances)).at(-1);
+  const ids = listed?.instances?.map((x) => x.instance).sort().join() ?? '';
+  line('app', 'the display is told of the second plugin (daw.instances), still following the first',
+    listed?.on === true && listed.instance === 'inst-a' && ids === 'inst-a,inst-b' && listed.instances.find((x) => x.instance === 'inst-b')?.host === 'Ableton Live 12',
+    listed ? `following ${listed.instance}, instances ${ids}` : 'no daw message with instances');
+}
+{
+  // Switching (13.7b-hostfirst): only the display may choose, only a plugin
+  // that said hello, and the chosen one is then followed in full: its slots
+  // reach the plate, the other's no longer do, and it is sent the slot names
+  // the page set, which it had not been told while it was ignored.
+  await pb.hello('inst-b');   // keep it fresh: the second plugin has no heartbeat of its own
+  // The names the page holds now (the part above left long ones): these go to
+  // the followed plugin only, and to the second one once it is chosen.
+  const namesB = pb.heard.length;
+  display.ws.send(JSON.stringify({ type: 'daw-names', names: Array.from({ length: SLOTS }, (_, k) => (k === 7 ? 'Go: Fillmore' : '')) }));
+  await waitFor(pa.heard, (x) => x.address === A('names') && x.args?.[7] === 'Go: Fillmore' && x.args?.[0] === '', 300, 0);
+  let at = display.inbox.length;
+  phone.ws.send(JSON.stringify({ type: 'daw-follow', instance: 'inst-b' }));
+  display.ws.send(JSON.stringify({ type: 'daw-follow', instance: 'inst-zz' }));
+  display.ws.send(JSON.stringify({ type: 'daw-follow', instance: '' }));
+  await sleep(200);
+  const moved = display.inbox.slice(at).filter((x) => x.type === 'daw' && x.instance !== 'inst-a');
+  const toldB = pb.heard.slice(namesB).some((x) => x.address === A('names'));
+  line('app', 'daw-follow from a phone, for an id that never said hello, or for none, moves nothing',
+    moved.length === 0 && !toldB, moved.length ? `moved to ${moved.map((x) => x.instance ?? 'off').join(', ')}` : toldB ? 'the second plugin was sent names' : '');
+
+  at = display.inbox.length;
+  display.ws.send(JSON.stringify({ type: 'daw-follow', instance: 'inst-b' }));
+  const switched = await waitFor(display.inbox, (x) => x.type === 'daw' && x.instance === 'inst-b', 300, at);
+  const names = await waitFor(pb.heard, (x) => x.address === A('names') && x.args?.[7] === 'Go: Fillmore', 300, namesB);
+  at = display.inbox.length;
+  await pa.slot(5, 0.125);
+  await pb.slot(7, 0.875);
+  const fromB = await waitFor(display.inbox, (x) => x.type === 'daw-slot' && x.slot === 7 && x.value === 0.875, 300, at);
+  await sleep(100);
+  const fromA = display.inbox.slice(at).some((x) => x.type === 'daw-slot' && x.slot === 5 && x.value === 0.125);
+  line('app', 'daw-follow from the display switches: the new plugin\'s slots pass, the old one\'s stop, and the new one is sent the names',
+    switched?.on === true && !!names && !!fromB && !fromA,
+    `switched ${!!switched}, names ${names ? `"${names.args[7]}"` : 'not sent'}, its slot ${!!fromB}, the old one's ${fromA ? 'still passes' : 'held'}`);
+
+  // Back to the first, which the rest of this part follows.
+  at = display.inbox.length;
+  display.ws.send(JSON.stringify({ type: 'daw-follow', instance: 'inst-a' }));
+  const back = await waitFor(display.inbox, (x) => x.type === 'daw' && x.instance === 'inst-a', 300, at);
+  // A plugin that is not followed and says bye leaves the list at once, and the
+  // followed one is not let go with it.
+  at = display.inbox.length;
+  await pb.bye('inst-b');
+  const pruned = await waitFor(display.inbox, (x) => x.type === 'daw' && Array.isArray(x.instances) && !x.instances.some((y) => y.instance === 'inst-b'), 300, at);
+  line('app', 'a plugin that is not followed is taken off the list on its own bye, the followed one kept',
+    !!back && pruned?.on === true && pruned.instance === 'inst-a' && pruned.instances.length === 1,
+    pruned ? `following ${pruned.instance}, instances ${pruned.instances.map((x) => x.instance).join()}` : `back to inst-a ${!!back}; no list without inst-b`);
 }
 {
   const late = await join_(PORT, 'display', info.displayKey);
