@@ -362,6 +362,32 @@ function stageLadder(
 }
 
 /**
+ * The finest pixel ratio a ladder offers: what a fixed grid draws at, and
+ * what the readout measures a rung's pixels against.
+ *
+ * Reported from a show on the MacBook Pro (2026-12-21): "it's really damn
+ * blurry". The Fluid Grid set to anything but Auto handed the plate a pixel
+ * ratio of 1, written when 1 meant "the whole stage" and never revisited for
+ * the laptop's own screen, where it is half the pixels each way: a 3024×1652
+ * Retina canvas drawn at 1512×826 and stretched, a quarter of the pixels, on
+ * every look, with nothing on any panel to say so. Picking a grid by hand is
+ * a choice about the solver, not about the pixels, so the pixels go to the
+ * best this machine's ladder ever offers: 2 on a Retina laptop, the hosted
+ * tier's 1.5 cap on the web (a phone at 3x is not asked for 3), 1 on a
+ * stage (the whole wall) and 1 under software rendering. Taken from the
+ * ladder rather than from `devicePixels()` so the caps the ladder already
+ * holds stay the only place those caps are written.
+ *
+ * A loop, not a spread over `map`: the frame calls this, and the frame does
+ * no allocation it can avoid (`.claude/rules/gpu.md`).
+ */
+export function ladderTopDpr(rungs: readonly QualityRung[]): number {
+  let top = 1;
+  for (let i = 0; i < rungs.length; i++) if (rungs[i].dpr > top) top = rungs[i].dpr;
+  return top;
+}
+
+/**
  * How many pixels the canvas should have, for a rung.
  *
  * A rung is a solver grid *and* a share of the display's pixels, and the two
@@ -388,8 +414,9 @@ function stageLadder(
  * laptop draw a 4K wall at full size on every rung (PLAN.md §14c). A stage's
  * rungs are shares of the stage now (`stageLadder`), so the share is the
  * rung's own number and the laptop's ratio is no longer an argument. A
- * fixed grid (the governor off) asks for 1, which is now the whole stage on
- * any laptop, where on a Retina one it was half of it.
+ * fixed grid (the governor off) asks for its ladder's top share
+ * (`ladderTopDpr`, 1 on a stage), which is the whole stage on any laptop,
+ * where on a Retina one it was once half of it.
  */
 export function canvasPixelsFor(
   dpr: number,
@@ -520,6 +547,13 @@ export interface EngineStatus {
    * solver, and does not fall when the grid does.
    */
   otherMs: number;
+  /**
+   * The finest pixel ratio this machine's ladder offers (`ladderTopDpr`):
+   * what `dpr` is read against, so the readout can say when the plate is
+   * drawn at fewer pixels than the screen or wall has, which nothing on any
+   * panel said before the blurry show of 2026-12-21.
+   */
+  fullDpr?: number;
   /**
    * Under `?debug` only: every GPU pass, costliest first, in ms a frame
    * (`gpuPasses.ts`, PLAN.md 14ab-17). Absent when the page is not asking (the show never

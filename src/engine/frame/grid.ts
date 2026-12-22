@@ -37,7 +37,7 @@
  * reordered. The arrow's signature and its `return leadGpu;` are the only
  * new lines.
  */
-import { renderScale } from '../../lib/platform';
+import { ladderTopDpr, renderScale } from '../../lib/platform';
 import { showNow } from '../../lib/showClock';
 import { DICE } from '../../sim/dice';
 import type { FluidSimulation } from '../../sim/fluidSimulation';
@@ -106,7 +106,15 @@ export function makeGrid(refs: GridRefs) {
     // `renderScale()` is the `?dpr=` diagnostic override and 1 on every
     // real visit. It multiplies the rung rather than replacing it so the
     // governor keeps choosing, and keeps reporting what it chose.
-    const wantDpr = (governed ? governor.rung.dpr : 1) * renderScale();
+    //
+    // A fixed grid draws at the ladder's finest pixels, not at 1. It was 1,
+    // which on a stage is the whole wall but on a Retina laptop is half the
+    // pixels each way: the owner ran a show on the MacBook Pro with the
+    // Fluid Grid set by hand and saw a plate "really damn blurry", 1512×826
+    // stretched over a 3024×1652 screen. Choosing the solver's grid is not
+    // choosing to lose three pixels in four (`ladderTopDpr` says why the
+    // ladder's top rather than the display's own ratio).
+    const wantDpr = (governed ? governor.rung.dpr : ladderTopDpr(governor.rungs)) * renderScale();
     if (wantDpr !== dprRef.current) {
       dprRef.current = wantDpr;
       gpu.renderer?.resize();
