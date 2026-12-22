@@ -40,7 +40,6 @@ import { seedDyes } from '../lib/pinnedDyes';
 import { depositRim, fillHole, type DyeTarget } from '../lib/bubbleDye';
 import { DeltaRows, packRows, restRows } from '../lib/deltaRows';
 import { LiquidPhase } from '../lib/liquidPhase';
-import { pourShare, speciesOf } from '../lib/liquidProps';
 import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
@@ -58,6 +57,7 @@ import { DROP_AMOUNT, DROP_DISC } from '../lib/dropImpact';
 import { layDrop, stepPlateDrops } from './dropSplash';
 import { laySpray, laySplatter, layStreak, layVolumeDisc } from './spraySplatter';
 import { layLift, layPress, type SpokesLay } from './pressLay';
+import { pourToGpu } from './pourLay';
 import { SolverSeeds, captureWithOil, shareWithOil, scaledWithOil, clearCarriedArrays, dropFromGpu, OwedLay, dishMean, layPlainPreset, layOilCrowdPreset } from './solverLay';
 import { makeDropQueue, dropsLive } from '../lib/dropImpact';
 import { besideStep } from '../gpu/besidePlate';
@@ -520,22 +520,8 @@ export class FluidSimulation {
         const L = this.size;
         if (solvent > 0 || clearOil > 0) g.addFilm!(cx / L, cy / L, Math.max(1.5, radius) / L, { film: FILM_POUR * Math.min(1, clearOil), solvent });
       }
-      /*
-        On a thin gap every bottle's pour is volume (PLAN 18c): it pushes the
-        liquid there out of its way, radially, and what reaches the rim leaves
-        the dish. A liquid that mixes with the clear one (glycerine, syrup,
-        milk, alcohol) also lands in the species field as its share of the
-        column, where the thin gap's drag takes its viscosity (PLAN 18d,
-        lib/liquidProps.ts); a clear-liquid pour dilutes what it lands in. A
-        held bottle puts down what its stream lets go in the step, a dose its
-        amount (pourShare). Only on a thin gap: the old plate has no volume
-        to push and no viscosity a cell.
-      */
-      if (this.thinGap && g.pour && push !== false) {
-        const L = this.size;
-        const r = Math.max(1.5, radius) / L;
-        g.pour(cx / L, cy / L, r, pourShare(r, amount, seconds, g.coverMetres), speciesOf(what), true, what);
-      }
+      // Volume on a thin gap, the pour's surfactant film on an open dish's pool (sim/pourLay.ts, PLAN 18c, 47g-9).
+      pourToGpu(g, this.thinGap, s.layerDepth ?? 0, cx / this.size, cy / this.size, Math.max(1.5, radius) / this.size, amount, seconds, what, push);
       if (('active' in what) && (g as any).addActive) {
         (g as any).addActive(cx / this.size, cy / this.size, Math.max(1.5, radius) / this.size, (what.active as number) * amount);
       }

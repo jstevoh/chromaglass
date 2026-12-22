@@ -54,6 +54,15 @@
  *                 excess is the rim not yet self-similar at 3 to 4 pour
  *                 radii and the rest the deeper rim's slump (gravity's
  *                 flux grows as h₀³). Bar 2 to 2.8.
+ *  5.  app pour  The app's own bottles start it (PLAN 47g-9): milk and
+ *                glycerine held for a second at Amount 1 through
+ *                sim/pourLay.ts, as the sim's onDeposit pours them on an
+ *                open dish (a stream every step). Milk thins the
+ *                layer and runs a rim out past the pour, glycerine (a third
+ *                of milk's spreading pressure) stands nearer, and at Pool
+ *                Depth 0 no film is laid and no layer is made. Before
+ *                47g-9 the open dish laid no film and readLayer stayed
+ *                null.
  *
  *   npm run marangonidrop
  *
@@ -78,7 +87,7 @@ try {
      TIMES and read the layer's radial profile, its sum, the dye's sum and the
      dye at the centre. Profiles are averaged in one-cell rings in the page so
      only a few hundred numbers come back. */
-  const run = (depth, times) => page.evaluate(async ([N, STEP, R0, depth, times]) => {
+  const run = (depth, times, how = null) => page.evaluate(async ([N, STEP, R0, depth, times, how]) => {
     await lab.create(N, N);
     lab.dyeDisc(0.5, 0.5, 1, [1, 1, 1], 1);
     lab.flush();
@@ -99,9 +108,19 @@ try {
       return { sum, centre: centre / cn, prof: Array.from(bins, (s, k) => (counts[k] ? s / counts[k] : 0)) };
     };
     const dye0 = await dyeAt();
-    lab.solver().pourOilSpread(0.5, 0.5, R0);
-    const reads = [];
+    /* A held bottle, as the app pours one (sim/tools.ts layBottle): its
+       dose every step for `how.steps` steps, each with the step's seconds,
+       so pourShare takes the pour as stream over the pool's column. */
     let t = 0;
+    if (how) {
+      for (let k = 0; k < how.steps; k++) {
+        lab.pourBottle(0.5, 0.5, R0, how.amount, how.bottle, depth, STEP);
+        await lab.step(1, { magnetSeconds: STEP, layerDepth: depth });
+      }
+      t = how.steps * STEP;
+    } else lab.solver().pourOilSpread(0.5, 0.5, R0);
+    const film = lab.solver().pourFilmSeconds();
+    const reads = [];
     for (const target of times) {
       const steps = Math.round((target - t) / STEP);
       await lab.step(steps, { magnetSeconds: STEP, layerDepth: depth });
@@ -125,8 +144,8 @@ try {
       const prof = Array.from(bins, (s, k) => (counts[k] ? s / counts[k] : 1));
       reads.push({ t, n, meanH: sumH / (n * n), moved: moved / (n * n), hCentre: hc / hn, prof, dye });
     }
-    return { dye0, reads };
-  }, [N, STEP, R0, depth, times]);
+    return { dye0, film, reads };
+  }, [N, STEP, R0, depth, times, how]);
 
   /* The rim: the radial profile's peak inside the plate's inscribed circle,
      with a parabola through the peak bin and its neighbours for a sub-cell
@@ -215,6 +234,36 @@ try {
   check('4. a deeper layer spreads farther in the same time',
     rD > rS && grow >= 2 && grow <= 2.8,
     `rim at 4 s: ${rS.toFixed(3)} on 0.15 mm, ${rD.toFixed(3)} on 0.3 mm; r⁴ − r₀⁴ ×${grow.toFixed(2)} (bar 2–2.8; 2 in the similarity solution)`);
+
+  /* The app's own pour (PLAN 47g-9). Every line above starts the layer with
+     the check's own pourOilSpread; the app's bottles reach the solver
+     through sim/pourLay.ts, which until 47g-9 laid a pour's surfactant film
+     only on a thin gap, so on an open dish milk did nothing to the pool.
+     Each bottle is held for a second at Amount 1 (the Dropper's default
+     dose), every step with the step's seconds, as sim/tools.ts layBottle
+     pours it: so the take is the stream over the pool's column and Pool
+     Depth's millimetres reach the film's coverage. Milk's spreading
+     pressure against water is 0.027 N/m (σ 45 mN/m), glycerine's 0.009
+     (σ 63), so milk's rim must run out past the pour and glycerine's stand
+     nearer it. At Pool Depth 0 the pour lays no film at all (its clock
+     reads 0, so RM-D's old spread is not started either), no layer is made
+     and the centre keeps its dye. */
+  const HELD = { amount: 1, steps: Math.round(1 / STEP) };
+  const milk = await run(0.3, [8], { bottle: 'milk', ...HELD });
+  const gly = await run(0.3, [8], { bottle: 'glycerine', ...HELD });
+  const dry = await run(0, [2], { bottle: 'milk', ...HELD });
+  const made = (x) => !!x.reads[0].prof;
+  const rM = made(milk) ? rim(milk.reads[0]) : null, tM = made(milk) ? thin(milk.reads[0]) : null;
+  const rG = made(gly) ? rim(gly.reads[0]) : null;
+  const dryCentre = dry.reads[0].dye.centre / dry.dye0.centre;
+  const dryOk = dry.film === 0 && dry.reads[0].layer === null && dryCentre >= 0.95;
+  const dryText = `Pool Depth 0: film ${dry.film.toFixed(1)} s, readLayer ${dry.reads[0].layer === null ? 'null' : 'made'}, centre dye ×${dryCentre.toFixed(3)}`;
+  check('5. the app\'s own held pour starts the drop on an open dish: milk spreads, glycerine less, none at Pool Depth 0',
+    !!rM && !!rG && tM.h < 0.9 && rM.peak > 1.03 && rM.r >= edge && rG.r < rM.r && dryOk,
+    (rM && rG
+      ? `milk at 8 s: min H ${tM.h.toFixed(3)}, rim H ${rM.peak.toFixed(3)} at r ${rM.r.toFixed(3)}; glycerine rim at r ${rG.r.toFixed(3)} (H ${rG.peak.toFixed(3)})`
+      : `readLayer after milk ${made(milk) ? 'made' : 'null'}, after glycerine ${made(gly) ? 'made' : 'null'}: the app's pour laid no film on the open dish`)
+      + `; ${dryText} (bars min < 0.9, rim > 1.03 at r ≥ ${edge.toFixed(3)}, glycerine's rim inside milk's; at 0 no film, no layer, centre ≥ 0.95)`);
 } finally {
   await close();
 }
