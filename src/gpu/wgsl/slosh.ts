@@ -59,6 +59,134 @@ fn inDish(i: i32, j: i32) -> bool {
   let b = 2 * j + 1 - n;
   return a * a + b * b <= n * n;
 }
+// Merged cut-cell rim geometry (PLAN 22o; matches lib/slosh.ts cell by cell).
+const DISH_R: f32 = 0.5;
+fn faceFrac(c: f32, a: f32, b: f32) -> f32 {
+  let d2 = DISH_R * DISH_R - c * c;
+  if (d2 <= 0.0) { return 0.0; }
+  let x = sqrt(d2);
+  let lo = max(a, -x);
+  let hi = min(b, x);
+  return select(0.0, (hi - lo) / (b - a), hi > lo);
+}
+fn isRawFull(i: i32, j: i32) -> bool {
+  let dx = 1.0 / f32(nOf());
+  let x0 = f32(i) * dx - 0.5; let x1 = f32(i + 1) * dx - 0.5;
+  let y0 = f32(j) * dx - 0.5; let y1 = f32(j + 1) * dx - 0.5;
+  let fx = max(abs(x0), abs(x1));
+  let fy = max(abs(y0), abs(y1));
+  return fx * fx + fy * fy <= DISH_R * DISH_R;
+}
+fn isRawEmpty(i: i32, j: i32) -> bool {
+  let n = nOf();
+  if (i < 0 || j < 0 || i >= n || j >= n) { return true; }
+  let dx = 1.0 / f32(n);
+  let x0 = f32(i) * dx - 0.5; let x1 = f32(i + 1) * dx - 0.5;
+  let y0 = f32(j) * dx - 0.5; let y1 = f32(j + 1) * dx - 0.5;
+  let nx = select(select(0.0, -x1, x1 < 0.0), x0, x0 > 0.0);
+  let ny = select(select(0.0, -y1, y1 < 0.0), y0, y0 > 0.0);
+  return nx * nx + ny * ny >= DISH_R * DISH_R;
+}
+fn hostOf(i: i32, j: i32) -> vec2i {
+  if (isRawEmpty(i, j)) { return vec2i(-1, -1); }
+  if (inDish(i, j)) { return vec2i(i, j); }
+  let dx = 1.0 / f32(nOf());
+  let x0 = f32(i) * dx - 0.5; let x1 = f32(i + 1) * dx - 0.5;
+  let y0 = f32(j) * dx - 0.5; let y1 = f32(j + 1) * dx - 0.5;
+  var best = vec2i(-1, -1);
+  var bestF = 0.0;
+  let fW = faceFrac(x0, y0, y1);
+  let fE = faceFrac(x1, y0, y1);
+  let fS = faceFrac(y0, x0, x1);
+  let fN = faceFrac(y1, x0, x1);
+  if (fW > bestF && inDish(i - 1, j)) { bestF = fW; best = vec2i(i - 1, j); }
+  if (fE > bestF && inDish(i + 1, j)) { bestF = fE; best = vec2i(i + 1, j); }
+  if (fS > bestF && inDish(i, j - 1)) { bestF = fS; best = vec2i(i, j - 1); }
+  if (fN > bestF && inDish(i, j + 1)) { bestF = fN; best = vec2i(i, j + 1); }
+  return best;
+}
+fn ownsKid(hi: i32, hj: i32, ki: i32, kj: i32) -> bool {
+  if (isRawEmpty(ki, kj) || inDish(ki, kj)) { return false; }
+  let h = hostOf(ki, kj);
+  return h.x == hi && h.y == hj;
+}
+fn isCutCell(i: i32, j: i32) -> bool {
+  if (!inDish(i, j)) { return false; }
+  if (!isRawFull(i, j)) { return true; }
+  return ownsKid(i, j, i - 1, j) || ownsKid(i, j, i + 1, j) || ownsKid(i, j, i, j - 1) || ownsKid(i, j, i, j + 1);
+}
+fn boxMomentsQ1(p0: f32, p1: f32, q0: f32, q1: f32) -> vec3f {
+  let swap = (p0 + p1) > (q0 + q1);
+  let a0 = select(p0, q0, swap);
+  let a1 = select(p1, q1, swap);
+  let b0 = select(q0, p0, swap);
+  let b1 = select(q1, p1, swap);
+  let R2 = DISH_R * DISH_R;
+  let xLow = select(0.0, sqrt(max(0.0, R2 - b0 * b0)), b0 < DISH_R);
+  let hi = min(a1, xLow);
+  if (hi <= a0) { return vec3f(0.0); }
+  let xHigh = select(0.0, sqrt(max(0.0, R2 - b1 * b1)), b1 < DISH_R);
+  var A = 0.0;
+  var Mx = 0.0;
+  var My = 0.0;
+  let r1b = min(hi, xHigh);
+  if (r1b > a0) {
+    let a = (b1 - b0) * (r1b - a0);
+    A += a;
+    Mx += a * 0.5 * (a0 + r1b);
+    My += a * 0.5 * (b0 + b1);
+  }
+  let r2a = max(a0, xHigh);
+  if (hi > r2a) {
+    var glP = array<f32, 4>(-0.8611363116, -0.3399810436, 0.3399810436, 0.8611363116);
+    var glW = array<f32, 4>(0.3478548451, 0.6521451549, 0.6521451549, 0.3478548451);
+    let mid = 0.5 * (r2a + hi);
+    let half = 0.5 * (hi - r2a);
+    for (var k = 0; k < 4; k++) {
+      let x = mid + half * glP[k];
+      let w = half * glW[k];
+      let y = sqrt(max(0.0, R2 - x * x));
+      let da = w * max(0.0, y - b0);
+      A += da;
+      Mx += da * x;
+      My += da * 0.5 * (y + b0);
+    }
+  }
+  return select(vec3f(A, Mx, My), vec3f(A, My, Mx), swap);
+}
+fn boxCircleMoments(i: i32, j: i32) -> vec3f {
+  let dx = 1.0 / f32(nOf());
+  let x0 = f32(i) * dx - 0.5; let x1 = f32(i + 1) * dx - 0.5;
+  let y0 = f32(j) * dx - 0.5; let y1 = f32(j + 1) * dx - 0.5;
+  if (isRawFull(i, j)) {
+    let a = dx * dx;
+    return vec3f(a, a * (x0 + 0.5 * dx), a * (y0 + 0.5 * dx));
+  }
+  if (isRawEmpty(i, j)) { return vec3f(0.0); }
+  let sx = select(1.0, -1.0, x1 <= 0.0);
+  let sy = select(1.0, -1.0, y1 <= 0.0);
+  let p0 = min(abs(x0), abs(x1));
+  let p1 = max(abs(x0), abs(x1));
+  let q0 = min(abs(y0), abs(y1));
+  let q1 = max(abs(y0), abs(y1));
+  let m = boxMomentsQ1(p0, p1, q0, q1);
+  return vec3f(m.x, sx * m.y, sy * m.z);
+}
+// Returns (alpha, cx, cy) for a host cell (i, j) (exact merged polygon for cut cells).
+fn cellGeom(i: i32, j: i32) -> vec3f {
+  let dx = 1.0 / f32(nOf());
+  if (!isCutCell(i, j)) {
+    return vec3f(1.0, (f32(i) + 0.5) * dx - 0.5, (f32(j) + 0.5) * dx - 0.5);
+  }
+  let dx2 = dx * dx;
+  var m = boxCircleMoments(i, j);
+  if (ownsKid(i, j, i - 1, j)) { m += boxCircleMoments(i - 1, j); }
+  if (ownsKid(i, j, i + 1, j)) { m += boxCircleMoments(i + 1, j); }
+  if (ownsKid(i, j, i, j - 1)) { m += boxCircleMoments(i, j - 1); }
+  if (ownsKid(i, j, i, j + 1)) { m += boxCircleMoments(i, j + 1); }
+  let a = m.x / dx2;
+  return vec3f(a, m.y / m.x, m.z / m.x);
+}
 fn pressHead(p: vec4f, x: f32, y: f32) -> f32 {
   if (!(p.w > 0.0) || !(p.z > 0.0)) { return 0.0; }
   let d = length(vec2f(x - p.x, y - p.y)) / p.z;
@@ -88,12 +216,10 @@ fn base(i: i32, j: i32) -> vec4f {
   if (!inDish(i, j)) { return vec4f(0.0); }
   let w = textureLoad(Wc, vec2i(i, j), 0);
   let h1 = textureLoad(Oc, vec2i(i, j), 0).z;
-  let n = f32(nOf());
-  let x = (f32(i) + 0.5) / n - 0.5;
-  let y = (f32(j) + 0.5) / n - 0.5;
-  let px = (f32(i) + 0.5) / n;
-  let py = (f32(j) + 0.5) / n;
-  let p = pressAt(px, py);
+  let g = cellGeom(i, j);
+  let x = g.y;
+  let y = g.z;
+  let p = pressAt(x + 0.5, y + 0.5);
   let z = -(S.a.y * x + S.a.z * y) / S.b.x - 0.5 * S.s.x * S.s.x * (x * x + y * y) / S.b.x + S.b.y * h1 + p;
   let h = depth(w);
   var u = 0.0;
@@ -106,12 +232,12 @@ fn limit(a: vec4f, b: vec4f) -> vec4f {
   let m = min(min(2.0 * abs(a), 2.0 * abs(b)), 0.5 * abs(a + b));
   return select(vec4f(0.0), sign(a) * m, a * b > vec4f(0.0));
 }
-// The slope along x (dir 0) or y (dir 1) at a cell: limited, and none beside the rim.
+// The slope along x (dir 0) or y (dir 1) at a cell: limited, and none on or beside a cut cell.
 fn slope(i: i32, j: i32, dir: i32) -> vec4f {
   let o = select(vec2i(0, 1), vec2i(1, 0), dir == 0);
   let b = vec2i(i, j) - o;
   let f = vec2i(i, j) + o;
-  if (!inDish(i, j) || !inDish(b.x, b.y) || !inDish(f.x, f.y)) { return vec4f(0.0); }
+  if (!inDish(i, j) || isCutCell(i, j) || !inDish(b.x, b.y) || isCutCell(b.x, b.y) || !inDish(f.x, f.y) || isCutCell(f.x, f.y)) { return vec4f(0.0); }
   let c = base(i, j);
   return limit(c - base(b.x, b.y), base(f.x, f.y) - c);
 }
@@ -148,8 +274,9 @@ fn face(L: vec4f, R: vec4f, g: f32) -> Face {
     out.speed = max(abs(uL) + cL, abs(uR) + cR);
   }
   out.mass = f0;
-  out.momL = f1 + 0.5 * g * (hL * hL - a * a);
-  out.momR = f1 + 0.5 * g * (hR * hR - b * b);
+  // Hydrostatic pressure ½ g h² subtracted so constant pressure cancels identically at rest (PLAN 22o).
+  out.momL = f1 - 0.5 * g * a * a;
+  out.momR = f1 - 0.5 * g * b * b;
   out.tang = select(f0 * vR, f0 * vL, f0 >= 0.0);
   return out;
 }
@@ -212,20 +339,77 @@ const STEP = /* wgsl */ `${HEAD}${SCHEME}
   let dt = S.a.x;
   let w = textureLoad(Wc, vec2i(i, j), 0);
   let o = textureLoad(Oc, vec2i(i, j), 0);
-  // The water: the faces east, west, north, south, each as this cell sees it.
-  let fe = faceAt(i, j, 0, g);
-  let fw = faceAt(i - 1, j, 0, g);
-  let fN = faceAt(i, j, 1, g);
-  let fs = faceAt(i, j - 1, 1, g);
-  let sx = slope(i, j, 0);
-  let sy = slope(i, j, 1);
-  var dh = -(fe.mass - fw.mass + fN.mass - fs.mass) / dx;
-  var dqx = -(fe.momL - fw.momR) / dx - (fN.tang - fs.tang) / dx;
-  var dqy = -(fN.momL - fs.momR) / dx - (fe.tang - fw.tang) / dx;
-  // The cell's own source: −g h (slope of the head − slope of the depth)/dx.
+  // The water: interior fast path, or merged cut-cell rim (PLAN 22o).
   let hc = depth(w);
-  dqx -= g * hc * (sx.y - sx.x) / dx;
-  dqy -= g * hc * (sy.y - sy.x) / dx;
+  var dh = 0.0;
+  var dqx = 0.0;
+  var dqy = 0.0;
+  if (!isCutCell(i, j)) {
+    let fe = faceAt(i, j, 0, g);
+    let fw = faceAt(i - 1, j, 0, g);
+    let fN = faceAt(i, j, 1, g);
+    let fs = faceAt(i, j - 1, 1, g);
+    let sx = slope(i, j, 0);
+    let sy = slope(i, j, 1);
+    dh = -(fe.mass - fw.mass + fN.mass - fs.mass) / dx;
+    dqx = -(fe.momL - fw.momR) / dx - (fN.tang - fs.tang) / dx - g * hc * sx.y / dx;
+    dqy = -(fN.momL - fs.momR) / dx - (fe.tang - fw.tang) / dx - g * hc * sy.y / dx;
+  } else {
+    let geom = cellGeom(i, j);
+    let alpha = geom.x;
+    let bc = base(i, j);
+    var lnx = 0.0;
+    var lny = 0.0;
+    var offs = array<vec2i, 5>(vec2i(0, 0), vec2i(-1, 0), vec2i(1, 0), vec2i(0, -1), vec2i(0, 1));
+    for (var m = 0; m < 5; m++) {
+      let si = i + offs[m].x;
+      let sj = j + offs[m].y;
+      if (m > 0 && !ownsKid(i, j, si, sj)) { continue; }
+      let x0 = f32(si) * dx - 0.5; let x1 = f32(si + 1) * dx - 0.5;
+      let y0 = f32(sj) * dx - 0.5; let y1 = f32(sj + 1) * dx - 0.5;
+      let fE = faceFrac(x1, y0, y1);
+      if (fE > 0.0) {
+        let q = hostOf(si + 1, sj);
+        if (q.x >= 0 && (q.x != i || q.y != j)) {
+          let fc = face(bc, base(q.x, q.y), g);
+          dh -= fE * fc.mass; dqx -= fE * fc.momL; dqy -= fE * fc.tang; lnx -= fE;
+        }
+      }
+      let fW = faceFrac(x0, y0, y1);
+      if (fW > 0.0) {
+        let q = hostOf(si - 1, sj);
+        if (q.x >= 0 && (q.x != i || q.y != j)) {
+          let fc = face(base(q.x, q.y), bc, g);
+          dh += fW * fc.mass; dqx += fW * fc.momR; dqy += fW * fc.tang; lnx += fW;
+        }
+      }
+      let fN = faceFrac(y1, x0, x1);
+      if (fN > 0.0) {
+        let q = hostOf(si, sj + 1);
+        if (q.x >= 0 && (q.x != i || q.y != j)) {
+          let fc = face(bc.xywz, base(q.x, q.y).xywz, g);
+          dh -= fN * fc.mass; dqy -= fN * fc.momL; dqx -= fN * fc.tang; lny -= fN;
+        }
+      }
+      let fS = faceFrac(y0, x0, x1);
+      if (fS > 0.0) {
+        let q = hostOf(si, sj - 1);
+        if (q.x >= 0 && (q.x != i || q.y != j)) {
+          let fc = face(base(q.x, q.y).xywz, bc.xywz, g);
+          dh += fS * fc.mass; dqy += fS * fc.momR; dqx += fS * fc.tang; lny += fS;
+        }
+      }
+    }
+    let lw = length(vec2f(lnx, lny));
+    if (lw > 0.0 && hc > DRY) {
+      let un = (w.y * lnx + w.z * lny) / (hc * lw);
+      let f1ex = hc * un * (un + abs(un) + sqrt(g * hc));
+      dqx -= lnx * f1ex;
+      dqy -= lny * f1ex;
+    }
+    let invA = 1.0 / (alpha * dx);
+    dh *= invA; dqx *= invA; dqy *= invA;
+  }
   // The raft: down the head's slope (central where both sides are in the dish), its momentum upwind.
   var dox = 0.0;
   var doy = 0.0;
@@ -255,8 +439,9 @@ const STEP = /* wgsl */ `${HEAD}${SCHEME}
   }
   // The turning frame's Euler and Coriolis forces (lib/slosh.ts frameForces): zero unless the dish spins.
   if (S.s.x != 0.0 || S.s.y != 0.0) {
-    let xc = (f32(i) + 0.5) / f32(n) - 0.5;
-    let yc = (f32(j) + 0.5) / f32(n) - 0.5;
+    let cg = cellGeom(i, j);
+    let xc = cg.y;
+    let yc = cg.z;
     dqx += hc * S.s.y * yc + 2.0 * S.s.x * w.z;
     dqy += -hc * S.s.y * xc - 2.0 * S.s.x * w.y;
     if (o.z > 0.0) {
