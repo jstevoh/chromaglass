@@ -4,6 +4,7 @@
 //   npm run culprit -- --check splitcarry --line "whole dye same both ways"
 //   npm run culprit -- --check "<name>" --run <deploy run id> --back 60 --json
 //   npm run culprit -- --reds <run id>     (every check a run printed red; the sweep's)
+//   npm run culprit -- --standing [--run <id>] [--back 40]   (which reds are new, which stand; scripts/standingreds.mjs)
 //   node scripts/culprit.mjs --selftest
 //
 // What was asked (the owner, 2026-12-16, from a paper on scaling teams of
@@ -182,7 +183,7 @@ export function verdict(walk, ranked) {
 
 // ─── GitHub (REST only, token never on a command line) ───────────────────────
 
-async function api(path, raw = false) {
+export async function api(path, raw = false) {
   const endpoint = path.startsWith('repos/') ? path : `repos/${REPO}/${path}`;
   try {
     const { stdout } = await execFileAsync('gh', ['api', endpoint], { maxBuffer: 1 << 28 });
@@ -197,7 +198,7 @@ async function api(path, raw = false) {
   }
 }
 
-async function jobLog(id) {
+export async function jobLog(id) {
   mkdirSync(CACHE, { recursive: true });
   const f = join(CACHE, `job-${id}.txt`);
   if (existsSync(f)) return readFileSync(f, 'utf8');
@@ -206,7 +207,7 @@ async function jobLog(id) {
   return text;
 }
 
-async function pool(items, n, fn) {
+export async function pool(items, n, fn) {
   const out = new Array(items.length);
   let next = 0;
   await Promise.all(Array.from({ length: n }, async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]); } }));
@@ -290,14 +291,9 @@ export function newestFirst(lists) {
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
 }
 
-async function walkOne(check, man, { at, back, line }) {
-  const mac = man.shards.mac.includes(check.shard);
-  const jobName = `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${check.shard}`;
-  // Since PLAN.md 19ak-70 a deploy runs only the lab and browser checks its
-  // merge reaches, and only when they are few; the rest run in the nightly
-  // sweep (sweep.yml), which calls the same checks.yml, so its jobs carry the
-  // same names. Both are read, newest first, so a red first seen by the sweep
-  // walks back through the deploys that ran the check and the sweeps before.
+// Main's completed deploys and sweeps, newest first, from the run `at` (an
+// id) back, `back` of them. Shared by walkOne and --standing.
+export async function mainRuns(back, at = null) {
   const runs = [];
   for (const wf of WORKFLOWS) {
     const mine = [];
@@ -318,6 +314,18 @@ async function walkOne(check, man, { at, back, line }) {
   }
   if (at) { const i = list.findIndex((r) => String(r.id) === String(at)); if (i < 0) throw new Error(`run ${at} is not among the last ${list.length} deploys and sweeps of main`); list = list.slice(i); }
   list = list.slice(0, back);
+  return list;
+}
+
+async function walkOne(check, man, { at, back, line }) {
+  const mac = man.shards.mac.includes(check.shard);
+  const jobName = `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${check.shard}`;
+  // Since PLAN.md 19ak-70 a deploy runs only the lab and browser checks its
+  // merge reaches, and only when they are few; the rest run in the nightly
+  // sweep (sweep.yml), which calls the same checks.yml, so its jobs carry the
+  // same names. Both are read, newest first, so a red first seen by the sweep
+  // walks back through the deploys that ran the check and the sweeps before.
+  const list = await mainRuns(back, at);
   const read = await pool(list, 6, async (run) => {
     const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
     const job = jobs.find((j) => j.name === jobName);
@@ -420,8 +428,13 @@ async function main() {
   const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
   if (args.includes('--selftest')) return selftest();
   if (opt('--reds')) return reds(opt('--reds'), Number(opt('--back') ?? 40));
+  if (args.includes('--standing')) {
+    const { standingReport } = await import('./standingreds.mjs');
+    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool });
+    return;
+  }
   const text = opt('--check');
-  if (!text) { console.log('usage: npm run culprit -- --check "<name or text>" [--line "<FAIL text>"] [--run <id>] [--back 40] [--json]\n       npm run culprit -- --reds <run id>   (every check that run printed red)'); return; }
+  if (!text) { console.log('usage: npm run culprit -- --check "<name or text>" [--line "<FAIL text>"] [--run <id>] [--back 40] [--json]\n       npm run culprit -- --reds <run id>   (every check that run printed red)\n       npm run culprit -- --standing [--run <id>] [--back 40]   (which of a run\'s reds are new, which stand)'); return; }
   const { man, list } = pickChecks(text);
   if (!list.length) { console.log(`no check in scripts/checks.json matches "${text}"`); return; }
   if (list.length > 4) { console.log(`"${text}" matches ${list.length} checks; narrow it:`); for (const c of list) console.log(`  ${c.name} (${c.shard})`); return; }
@@ -513,6 +526,8 @@ async function selftest() {
   say(real.reads('scripts/ghapi.mjs') && !real.reads('src/gpu/fluid.ts') && !real.reads('scripts/README.md') && real.reads('package-lock.json'), 'a real entry reads what it imports, not an unrelated source file or prose, and the lock file');
   say(real.ownEntry({ sha: '0000000000000000000000000000000000000000' }) === false, 'a commit whose tree is not here is not claimed to have changed the entry');
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
+  const { standingSelftest } = await import('./standingreds.mjs');
+  standingSelftest(say);
   console.log(bad ? `${bad} FAIL` : 'culprit: all ok');
   process.exitCode = bad ? 1 : 0;
 }

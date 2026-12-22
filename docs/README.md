@@ -20,6 +20,7 @@ Start with the [full guide](guide.md): every feature, control and setup, and how
 - CI on the owner's Mac: [mac-runner.md](mac-runner.md)
 - The live show (where the Mac app can stream, and how): [live-show.md](live-show.md)
 - The link watcher (`npm run watch`): reelreader, an npm package made in its own repository (jstevoh/reelreader); how this repository uses it, its config and the checks that stay here: [watch.md](watch.md); its old packaging plan (history) [watch-plugin-plan.md](watch-plugin-plan.md)
+- Amazing visuals, the eval we climb (blind duels against a bar, `npm run duel`): [amazing.md](amazing.md)
 - The App Store and Google Play listings, ready to paste: [store-listings.md](store-listings.md); the press kit is the site's `/press` (`public/press.html`)
 
 **Handoffs for finished pieces**: [handoff-signin.md](handoff-signin.md), [handoff-phone-link-qr.md](handoff-phone-link-qr.md), [handoff-switches.md](handoff-switches.md), [handoff-macro-ferro-drop.md](handoff-macro-ferro-drop.md)

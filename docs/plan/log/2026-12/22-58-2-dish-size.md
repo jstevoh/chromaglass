@@ -30,8 +30,8 @@ D·t/cell² within a fraction of a percent at both sizes.
   lab's and lookstills' own constructions. Each must read the solver's dish before Macro's
   solver (58-3) turns on the ferrofluid, the maze, the soap or the spikes at 25 mm. Today they
   are right only at the default.
-- **58-2c** Of the kernels, only the air edge, the film's drain and the capillary fin read
-  `S.dish` today; the rest take their metres from the CPU side (as the dye's molecular diffusion
+- **58-2c** Of the kernels, only the air edge, the film's drain, the capillary fin and the
+  labyrinth's per-cell period (38d-2's, which merged beside this) read `S.dish` today; the rest take their metres from the CPU side (as the dye's molecular diffusion
   does, which is what `npm run dishsize` measures). A check that a kernel's own metres follow
   `S.dish` (say the air edge's curvature on a 25 mm solver) is owed with 58-3.
 
