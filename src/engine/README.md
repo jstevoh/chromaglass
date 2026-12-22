@@ -407,7 +407,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   (50d) these are the worker's and cannot cross a message.
 - `solverSwap.ts`: `makeSolverSwap(device, build, failed, dropStaged?)` (`SolverSwap`: `move`,
   `drop`, `building`, `made`, `SwapBuildOpts`), a grid move made beside the show (PLAN
-  47p-7c-2t, 47p-7c-2t-c): the new solver built and prewarmed (`skipClear`, `prewarmFrom`,
+  47p-7c-2t, 47p-7c-2t-c): the new solver built and prewarmed (`skipClear`, `prewarmFrom`, `dishMetres`, the new solver's dish width, the old one's when not asked, PLAN 58-2,
   `plate.prepareLayers`) while the old one plays on, cleared and faulted in slice by slice
   across frames (`clearSlice`), and the plate carried across once the GPU has made it; one
   layer's solver at a time, and an allocation that fails leaves the old one playing.

@@ -18,7 +18,7 @@ import { LIQUID_SIGMA } from '../../lib/bubbles';
 import { interfacialTension } from '../../lib/liquidProps';
 import type { LiquidBehaviour } from '../../types';
 import { GARDEN_DOME_CELLS, METAL_MOLAR, SILICATE_MOLAR } from '../../lib/garden';
-import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, PLATE_METRES, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
+import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, LIES_GRID, R32, REST_GAP, RG32, RGBA32, VEL, type FieldCarry } from './constants';
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
@@ -40,7 +40,7 @@ export class FluidInputs extends FluidPasses {
     const pipe = this.pipeline('addFaraday', VEL);
     if (!pipe) return false;
     const { zu, n, id } = this.faradayPlate.meanFlow;
-    const args = this.arg('add faraday', [n, 0, 0, perSecond / PLATE_METRES]);
+    const args = this.arg('add faraday', [n, 0, 0, perSecond / this.dishMetres]);
     const key = `addFaraday:${src.label}:${dst.label}:${id}`;
     let group = this.groups.get(key);
     if (!group) {

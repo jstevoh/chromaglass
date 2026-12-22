@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
@@ -519,7 +519,7 @@ export class FluidPasses extends FluidFields {
     if (!this.boilAlpha) {
       this.boilAlpha = new PingPong(this.device, this.disposer, [this.N, this.N], RG32, 'boil alpha');
       this.boilFresh = true;
-      const { dTnuc } = seedBoilSites({ n: this.N, width: PLATE_METRES });
+      const { dTnuc } = seedBoilSites({ n: this.N, width: this.dishMetres });
       this.boilSites = this.disposer.track(this.device.createBuffer({
         label: 'boil sites',
         size: dTnuc.byteLength,
@@ -553,7 +553,7 @@ export class FluidPasses extends FluidFields {
     f32[4] = Math.max(0, Math.min(1, p.dimmer ?? 1));
     f32[5] = REST_GAP;
     f32[6] = REST_GAP_METRES;
-    f32[7] = PLATE_METRES;
+    f32[7] = this.dishMetres;
     f32[8] = upX;
     f32[9] = upY;
     u32[10] = holdCount;
@@ -659,7 +659,7 @@ export class FluidPasses extends FluidFields {
       a step, speciesDisp, in plates, over the step's seconds) and the
       cell's width.
     */
-    const pa = 1000 * 12 * this.gardenNu / (DISH_GAP_METRES * DISH_GAP_METRES) * (this.speciesDisp * PLATE_METRES / Math.max(1e-6, this.gardenSeconds)) * (PLATE_METRES / this.N);
+    const pa = 1000 * 12 * this.gardenNu / (DISH_GAP_METRES * DISH_GAP_METRES) * (this.speciesDisp * this.dishMetres / Math.max(1e-6, this.gardenSeconds)) * (this.dishMetres / this.N);
     this.run(pass, 'gardenReact', g.write, [g.read, this.velForced], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, pa, GARDEN_TEAR_PA, (this.gardenSteps = (this.gardenSteps + 1) % 4096)]));
     g.swap();
     this.writeGardenView(pass);
@@ -1465,7 +1465,7 @@ export class FluidPasses extends FluidFields {
       over the plate's width and disp, as the breath's), and the liquid
       dragged toward half of it.
     */
-    const toFlow = seconds / (PLATE_METRES * Math.max(disp, 1e-9));
+    const toFlow = seconds / (this.dishMetres * Math.max(disp, 1e-9));
     // A slide that is not a number is none: glassFlow keeps what it is given, and the plate would keep the NaN.
     const slide = (v: number | undefined) => (Number.isFinite(v) ? v as number : 0);
     const glassX = 0.25 * p.smearX + 0.5 * slide(p.coverX) * toFlow;

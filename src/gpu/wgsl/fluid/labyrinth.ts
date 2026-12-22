@@ -9,7 +9,7 @@
 
 import { HEAD, MAGNET_WGSL, NOISE_WGSL, STAND_ASIDE, W } from './shared';
 import { MAZE_SIGMA, MAZE_WIDEST } from '../../fluid/mazeBond';
-import { DISH_GAP_FIELD_METRES, DISH_METRES } from '../../../lib/turntable';
+import { DISH_GAP_FIELD_METRES } from '../../../lib/turntable';
 import { FERRO_CHI, FERRO_MS_TESLA, MAGNET_BR, SPIKE_B_REF } from '../spikes';
 
 const MU0 = 4e-7 * Math.PI;
@@ -81,8 +81,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let m = mazeLayerM(b0);
   let nb = ${MU0} * m * m * h / ${MAZE_SIGMA};
   var period = f32(${MAZE_WIDEST});
+  // The period comes out in metres and is kept as a share of the dish, so it
+  // divides by this solver's own dish (S.dish, 58-2), not the 200 mm clock glass:
+  // a 25 mm Macro dish shows the same labyrinth eight times wider in its frame.
   if (nb > ${FOUR_PI_OVER_50}) {
-    period = min(f32(${MAZE_WIDEST}), (h / ${DISH_METRES}) * (1.906 * exp(${FOUR_PI} / nb) - 0.5));
+    period = min(f32(${MAZE_WIDEST}), (h / S.dish) * (1.906 * exp(${FOUR_PI} / nb) - 0.5));
   }
   period = period / max(A.b.y, 1.0);
   let k = 6.2831853 / max(period * S.n, 12.0);

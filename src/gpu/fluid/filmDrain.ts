@@ -151,7 +151,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       m.swap();
     }
     this.stepFilmDrain(pass, p, thin);
-    const acid = mixAcidStep(p.magnetSeconds, this.N);
+    const acid = mixAcidStep(p.magnetSeconds, this.N, this.dishMetres);
     if (!(oil > 0)) {
       this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix update', [0, sp[4], soapRim, acid, sp[5], +sealed]));
       m.swap();
@@ -202,7 +202,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
     }
     const pipe = this.pipeline('mixPhase', m.format);
     if (!pipe) return;
-    const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums);
+    const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums, this.dishMetres);
     const vel = thin ? this.ride() : this.velForced;
     const sq = thin ? this.squeeze.read : this.blank('r');
     const subThin = thin && !!this.carrySub && !!this.carryInd;

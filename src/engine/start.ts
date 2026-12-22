@@ -285,6 +285,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
           float32Filterable: s.gpu.float32Filterable,
           timestamps: s.gpu.timestamps,
           skipClear: opts?.skipClear,
+          dishMetres: opts?.dishMetres ?? opts?.prewarmFrom?.dishMetres,
         });
         if (opts?.prewarmFrom) {
           solver.prewarmFrom(opts.prewarmFrom);

@@ -5667,6 +5667,16 @@
       ]
     },
     {
+      "name": "The dish size",
+      "shard": "plate",
+      "run": "npm run dishsize",
+      "why": [
+        "Each solver carries its dish's width (PLAN 58-2): made as always it is",
+        "today's 200 mm, made at 25 mm water's capillary length is about twenty",
+        "cells, and the same diffusivity spreads dye 64 times as far in cells²."
+      ]
+    },
+    {
       "name": "The drop lens",
       "shard": "plate",
       "run": "npm run droplens",
