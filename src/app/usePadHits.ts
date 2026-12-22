@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { PALETTE, hexToRgb } from '../constants';
 import { laidColour } from '../lib/liquidColour';
 import { makePadHolds, padOff, padOn, padPressure, placeHit, releaseAllPads, stepPads, PAD_TICK_HZ, type PadGesture } from '../lib/padHits';
-import { isPadTool, LAYING_PAD_TOOLS, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
+import { isPadTool, LAYING_PAD_TOOLS, type AmountTool, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
 import { stream } from '../lib/rng';
 import { setPadDoor } from '../lib/padDoor';
 import { LIQUIDS_BY_ID } from '../presetPlate';
@@ -158,8 +158,8 @@ export function usePadHits(deps: {
     }
     return () => { setPadDoor(null); delete window.chromaglassPadHolds; };
   }, [start, pickHand]);
-  const toolAmount = useCallback((tool: PadTool) => live.current.hand.toolAmounts[tool] ?? 1, []);
-  const setToolAmount = useCallback((tool: PadTool, a: number) => live.current.hand.setToolAmount(tool, a), []);
+  const toolAmount = useCallback((tool: AmountTool) => live.current.hand.toolAmounts[tool] ?? 1, []);
+  const setToolAmount = useCallback((tool: AmountTool, a: number) => live.current.hand.setToolAmount(tool, a), []);
 
   /** A pad's LED: the colour it lays now, or none for a hand that lays nothing. */
   const padColor = useCallback((t: PadTarget) => {

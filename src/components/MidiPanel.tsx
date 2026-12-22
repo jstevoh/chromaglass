@@ -1,4 +1,5 @@
 import { HIT_FEATURES } from '../lib/hitSource';
+import { ACTIVE_AMOUNT_TOOLS, AMOUNT_TOOL_LABELS } from '../lib/padTarget';
 import { VOICE_DEFAULTS, type VoiceTool } from '../lib/noteVoices';
 import { DEFAULT_LIQUID_TYPES } from '../types';
 import { useEffect, useRef, useState } from 'react';
@@ -72,6 +73,7 @@ function whyNotMusic(target: MidiTarget): string | null {
   if (target.kind === 'setting') return soundMappable(target.key) ? null : 'This one sets how hard a source drives the plate, so the music cannot ride it';
   if (target.kind === 'action') return triggerable(target.action) ? null : 'Not on a beat: pressed on every hit it would toggle twice a second';
   if (target.kind === 'voices') return 'Notes as voices is played from a MIDI channel';
+  if (target.kind === 'toolAmount') return 'Tool Amount is driven by a MIDI knob or fader';
   return null;
 }
 
@@ -148,7 +150,7 @@ function SoundLearnEditor({ target, label, existing, onBind }: {
 }
 
 export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, onSetup, onClose, embed = false, dawStatus }: MidiPanelProps) {
-  const [tab, setTab] = useState<'settings' | 'actions' | 'presets' | 'setlist' | 'dyes' | 'voices'>('settings');
+  const [tab, setTab] = useState<'settings' | 'actions' | 'presets' | 'setlist' | 'dyes' | 'tools' | 'voices'>('settings');
   const lastEvent = useMidiLastEvent(midi);
   const canLearn = midi.enabled || !!dawStatus?.on;
   /*
@@ -198,7 +200,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
           </span>
           <button
             aria-pressed={!!isLearning}
-            onClick={() => (isLearning ? midi.cancelLearn() : midi.learn(target, encoder && target.kind === 'setting' ? 'relative' : 'absolute'))}
+            onClick={() => (isLearning ? midi.cancelLearn() : midi.learn(target, encoder && (target.kind === 'setting' || target.kind === 'toolAmount') ? 'relative' : 'absolute'))}
             disabled={!canLearn}
             className={`px-2 py-1 pointer-coarse:min-h-11 rounded-md border text-[12px] font-medium disabled:opacity-65 ${isLearning ? `${LIT} animate-pulse` : 'bg-white/5 border-white/10 hover:bg-white/10'}`}
             data-testid={`midi-learn-${key}`}
@@ -411,8 +413,8 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
 
       {/* Learn targets */}
       <div className="flex flex-wrap gap-1 mb-3" role="tablist" aria-label="Learn targets">
-        {(['settings', 'actions', 'presets', 'setlist', 'dyes', 'voices'] as const).map(t => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`${chip(tab === t)} flex-1`} data-testid={`midi-tab-${t}`}>{{ settings: 'Settings', actions: 'Actions', presets: 'Looks', setlist: 'Set list', dyes: 'Dyes', voices: 'Voices' }[t]}</button>
+        {(['settings', 'actions', 'presets', 'setlist', 'dyes', 'tools', 'voices'] as const).map(t => (
+          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`${chip(tab === t)} flex-1`} data-testid={`midi-tab-${t}`}>{{ settings: 'Settings', actions: 'Actions', presets: 'Looks', setlist: 'Set list', dyes: 'Dyes', tools: 'Tools', voices: 'Voices' }[t]}</button>
         ))}
       </div>
       {midi.learning && (
@@ -426,6 +428,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
           ? setItems.map(item => learnButton({ kind: 'setlist', index: item.index }, `#${item.index + 1} · ${item.name}`, `setlist-${item.index}`))
           : <p className="text-[12px] text-dim">No items in the set list.</p>)}
         {tab === 'dyes' && PALETTE.map((c, i) => learnButton({ kind: 'dye', paletteIndex: i }, c.name, `dye-${i}`))}
+        {tab === 'tools' && ACTIVE_AMOUNT_TOOLS.map(t => learnButton({ kind: 'toolAmount', tool: t }, `${AMOUNT_TOOL_LABELS[t]} Amount`, `toolAmount-${t}`))}
         {tab === 'voices' && (
           <div>
             {learnButton(
@@ -449,7 +452,7 @@ export function MidiPanel({ midi, presets, setItems = [], activity, onActivity, 
             <div className="flex items-center gap-2">
               <span className="font-mono text-muted w-28 shrink-0">{b.target.kind === 'voices' ? `Ch ${b.source.channel + 1}` : sourceLabel(b.source)}</span>
               <span className="flex-1 truncate">{targetLabel(b.target, presetName, setItemName)}</span>
-              {b.target.kind === 'setting' && b.source.kind === 'cc' && (
+              {(b.target.kind === 'setting' || b.target.kind === 'toolAmount') && b.source.kind === 'cc' && (
                 <button onClick={() => midi.setBindingMode(b.id, b.mode === 'relative' ? 'absolute' : 'relative')} className="text-[12px] uppercase text-dim hover:text-white" title="Absolute fader or endless encoder">{b.mode === 'relative' ? 'enc' : 'abs'}</button>
               )}
               <button
