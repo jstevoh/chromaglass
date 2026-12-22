@@ -49,18 +49,23 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let isCamera = U.photo > 0.5 || closeup;
   // The camera's views keep their own slope. The closeup's .w is the dye's
   // path alone, whole, its stand-in index at 0.015 (no dial moves it), for
-  // camLap (PLAN 18e-7; plateTransmit.ts says why).
+  // camLap (PLAN 18e-7; plateTransmit.ts says why). Under Dark Field (with no
+  // physical camera height competing for .z) it falls through to the same
+  // optical-path stencil the projector uses, keeping camPath in .w (PLAN 47b-5).
+  var camPath = 0.0;
+  let cameraDark = isCamera && U.darkField > 0.001 && U.cameraOn <= 1;
   if (isCamera) {
-    var path = 0.0;
     // Whole-cell mean density (cellDensity, PLAN 31s-3 / 31s-8): a single texel
     // read at 768 (4 texels/cell) combed thin rims when camLap sampled derived.w.
-    if (closeup) { path = calcOpl(cellDensity(src, airSrc, in.uv, 0.0, false) * 0.015, vec3f(0.0, 0.03, 0.0), 0.0); }
-    var shMm = 0.0;
-    if (U.cameraOn > 1) {
-      let shN = i32(textureDimensions(surfaceSrc).x);
-      shMm = select(-1.0, surfaceAt(in.uv, shN) * 1000.0, shN >= 4);
+    if (closeup) { camPath = calcOpl(cellDensity(src, airSrc, in.uv, 0.0, false) * 0.015, vec3f(0.0, 0.03, 0.0), 0.0); }
+    if (!cameraDark) {
+      var shMm = 0.0;
+      if (U.cameraOn > 1) {
+        let shN = i32(textureDimensions(surfaceSrc).x);
+        shMm = select(-1.0, surfaceAt(in.uv, shN) * 1000.0, shN >= 4);
+      }
+      return vec4f(sobelGrad(src, airSrc, in.uv), shMm, camPath);
     }
-    return vec4f(sobelGrad(src, airSrc, in.uv), shMm, path);
   }
 
   let cell = 1.0 / U.logicalGrid;
@@ -161,6 +166,7 @@ fn deriveTexel(in: VsOut) -> vec4f {
   let more = select(0.0, ${RELIEF_GAIN.toFixed(1)} * U.glossiness, U.glossiness >= 0.005);
   let oplGrad = length((go + more * gd) * (3.0 / m2) * dyeHere);
 
-  return vec4f(g, oplGrad, surfacePath(oC, vC, in.uv) - N_CLEAR);
+  let outW = select(surfacePath(oC, vC, in.uv) - N_CLEAR, camPath, isCamera);
+  return vec4f(g, oplGrad, outW);
 }
 `;
