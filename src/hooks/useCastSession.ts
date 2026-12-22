@@ -6,6 +6,7 @@ import { windowFills } from '../lib/windowFill';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
 import { showWarningElapsed } from '../lib/showWarning';
+import { pickProjector, type ProjectorScreen } from './useProjector';
 
 /**
  * The sender side of casting.
@@ -47,6 +48,8 @@ export function useCastSender(
   const connectionRef = useRef<PresentationConnectionLike | null>(null);
   const channelRef = useRef<BroadcastChannel | null>(null);
   const checkIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const screenDetailsRef = useRef<ScreenDetailsLike | null>(null);
+  const screenDetachRef = useRef<(() => void) | null>(null);
   const readyRef = useRef(onReceiverReady);
   readyRef.current = onReceiverReady;
   const stageRef = useRef(onStage);
@@ -56,11 +59,52 @@ export function useCastSender(
   /** Bumped per open, so a fresh window never reuses a stale window's name. */
   const openSeq = useRef(0);
 
+  const detachScreenWatch = useCallback(() => {
+    screenDetachRef.current?.();
+    screenDetachRef.current = null;
+    screenDetailsRef.current = null;
+  }, []);
+
+  /**
+   * Move a live popup projector window back onto the external screen after a
+   * knocked HDMI cable comes back (PLAN.md 14g, 24.2). Skips the Metal wall
+   * (not a browser Window) and Presentation connections (driven by the OS).
+   */
+  const moveWindowToProjector = useCallback((details: ScreenDetailsLike) => {
+    const live = windowRef.current;
+    if (!live || live.closed || isMetalWall(live) || connectionRef.current) return;
+    const asScreen = (sc: ScreenLike): ProjectorScreen => ({ ...sc, label: sc.label ?? '' });
+    const target = pickProjector({
+      screens: details.screens.map(asScreen),
+      currentScreen: asScreen(details.currentScreen),
+    });
+    if (!target) return;
+    try {
+      live.moveTo(target.availLeft, target.availTop);
+      live.resizeTo(target.availWidth, target.availHeight);
+    } catch { /* window closed or cross-origin */ }
+  }, []);
+
+  const attachScreenWatch = useCallback((details: ScreenDetailsLike) => {
+    detachScreenWatch();
+    screenDetailsRef.current = details;
+    const onChange = () => moveWindowToProjector(details);
+    if (details.addEventListener) {
+      details.addEventListener('screenschange', onChange);
+      screenDetachRef.current = () => details.removeEventListener?.('screenschange', onChange);
+    } else {
+      const prev = details.onscreenschange ?? null;
+      details.onscreenschange = () => { prev?.(); onChange(); };
+      screenDetachRef.current = () => { details.onscreenschange = prev; };
+    }
+  }, [detachScreenWatch, moveWindowToProjector]);
+
   const cleanup = useCallback(() => {
     if (checkIntervalRef.current) {
       clearInterval(checkIntervalRef.current);
       checkIntervalRef.current = null;
     }
+    detachScreenWatch();
     windowRef.current = null;
     connectionRef.current = null;
     channelRef.current?.close();
@@ -72,7 +116,7 @@ export function useCastSender(
     receiverBuildRef.current = null;
     setReceiverBuild(null);
     setBuildDismissed(false);
-  }, []);
+  }, [detachScreenWatch]);
 
   /** A receiver's hello: compare its build with ours, then send it everything. */
   const onHello = useCallback((build: string | undefined) => {
@@ -282,14 +326,15 @@ export function useCastSender(
     }
     hold(castWindow);
     try {
-      const w = window as unknown as { getScreenDetails?: () => Promise<{ screens: ScreenLike[]; currentScreen: ScreenLike }> };
+      const w = window as unknown as { getScreenDetails?: () => Promise<ScreenDetailsLike> };
       if (w.getScreenDetails) {
         const details = await w.getScreenDetails();
-        const cur = details.currentScreen;
-        // The projector is the screen that is not built in; failing that, any other screen.
-        const notHere = (sc: ScreenLike) => sc.left !== cur.left || sc.top !== cur.top;
-        const other = details.screens.find((sc) => (sc as ScreenLike & { isInternal?: boolean }).isInternal === false && notHere(sc))
-          ?? details.screens.find(notHere);
+        if (!castWindow.closed) attachScreenWatch(details);
+        const asScreen = (sc: ScreenLike): ProjectorScreen => ({ ...sc, label: sc.label ?? '' });
+        const other = pickProjector({
+          screens: details.screens.map(asScreen),
+          currentScreen: asScreen(details.currentScreen),
+        });
         const target = screen ?? other;
         if (target && !castWindow.closed) {
           castWindow.moveTo(target.availLeft, target.availTop);
@@ -300,7 +345,7 @@ export function useCastSender(
       // Permission refused or no such API: the window stays where it opened.
     }
     return true;
-  }, [hold]);
+  }, [hold, attachScreenWatch]);
 
   // (Auto-fill on next click was removed to let users interact with settings while windowed)
 
@@ -353,6 +398,28 @@ export function useCastSender(
     channelRef.current?.postMessage(msg);
   }, []);
 
+  // If the cast window was adopted after a reload or opened before screenschange
+  // was watched, subscribe without prompting when permission is already granted.
+  useEffect(() => {
+    if (!isCasting || screenDetailsRef.current) return;
+    const live = windowRef.current;
+    if (!live || live.closed || isMetalWall(live) || connectionRef.current) return;
+    let alive = true;
+    (async () => {
+      const w = window as unknown as { getScreenDetails?: () => Promise<ScreenDetailsLike> };
+      const perms = (navigator as unknown as { permissions?: { query: (d: { name: string }) => Promise<{ state: string }> } }).permissions;
+      if (!w.getScreenDetails || !perms) return;
+      let state = 'prompt';
+      try { state = (await perms.query({ name: 'window-management' })).state; } catch { try { state = (await perms.query({ name: 'window-placement' })).state; } catch { return; } }
+      if (!alive || state !== 'granted' || screenDetailsRef.current) return;
+      try {
+        const details = await w.getScreenDetails();
+        if (alive && windowRef.current && !windowRef.current.closed) attachScreenWatch(details);
+      } catch { /* permission revoked or unavailable */ }
+    })();
+    return () => { alive = false; };
+  }, [isCasting, attachScreenWatch]);
+
   useEffect(() => () => { cleanup(); }, [cleanup]);
 
   /*
@@ -397,6 +464,13 @@ export interface ScreenLike {
   isPrimary?: boolean;
   isInternal?: boolean;
   label?: string;
+}
+interface ScreenDetailsLike {
+  screens: ScreenLike[];
+  currentScreen: ScreenLike;
+  onscreenschange?: (() => void) | null;
+  addEventListener?: (type: string, cb: () => void) => void;
+  removeEventListener?: (type: string, cb: () => void) => void;
 }
 interface PresentationConnectionLike {
   state: 'connecting' | 'connected' | 'closed' | 'terminated';
