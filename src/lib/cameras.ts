@@ -112,7 +112,7 @@ export async function openCamera(
  * `useCameras` updates every picker at once (browsers do not fire
  * `devicechange` when permission is granted, only when hardware changes).
  */
-export const CAMERAS_CHANGED_EVENT = 'chromaglass-cameras-changed';
+export const CAMERAS_CHANGED_EVENT = 'cg-cameras-changed';
 
 /**
  * Ask the browser for camera permission once and close the camera at once, so
