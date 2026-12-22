@@ -32,7 +32,6 @@ import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type Visualize
 import { PIN_RANGE } from './deskPins';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
-import { isHandCord } from './areaCords';
 
 /**
  * What belongs to the room rather than to a look.
@@ -498,65 +497,22 @@ function crossfadeAudioMappings(a: AudioMappings, b: AudioMappings, k: number, p
   return { ...clean, rotationFade: { from: a.rotation, to: b.rotation, k } };
 }
 
-function readingEnd(m: SceneMapping): NonNullable<SceneMapping['readingFade']>['from'] {
-  const end: NonNullable<SceneMapping['readingFade']>['from'] = { feature: m.feature };
-  if (m.source !== undefined) end.source = m.source;
-  if (m.band !== undefined) end.band = m.band;
-  if (m.gain !== undefined) end.gain = m.gain;
-  return end;
-}
-
 function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): SceneMapping[] {
   // The area (PLAN 25h), any dragged band / gate mode (PLAN 30a), and any music role / poured liquid (PLAN 38x-7):
   // without role and liquid, a reagent dose on kickHit claimed the arriving look's bloom on kickHit.
+  // The second pass that pairs unmatched same-role hand cords with `readingFade` (PLAN 38x-7) is held
+  // until `scripts/desk.mjs:385` and `:451` recognise `role`/`readingFade` (docs/plan/needs/38x-7-desk-role-crossfade.md).
   const id = (m: SceneMapping) =>
     `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}|${m.role ?? ''}|${m.liquid ?? ''}`;
-  /*
-    Hands of the same music `role` on the same act, plate, area, mode and
-    liquid (PLAN 38x-7): two looks whose Color route differs (a treble Bottle
-    cord and a timbre one) used to cross as two separate cords, fading one out
-    and the other in. Crossing them as one cord walks the depth linearly and
-    carries both readings in `readingFade` (`AreaHands.step` blends them `1 - k`
-    and `k` into the one act), so a route change stays one hand and `timbre`
-    no longer needs its depth held to 0.6 to stay under `npm run desk`'s tick
-    bar against another Bottle look.
-  */
-  const roleId = (m: SceneMapping): string | null =>
-    m.role && isHandCord(m)
-      ? `${m.role}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}|${m.liquid ?? ''}`
-      : null;
   // Each patch of the new list claims at most one patch of the old, so a list
   // that names the same aim twice keeps both rather than losing one.
   const unclaimed = b.filter(Boolean);
   const out: SceneMapping[] = [];
-  const unmatchedA: SceneMapping[] = [];
   for (const m of a) {
     if (!m) continue;
     const at = unclaimed.findIndex(n => id(n) === id(m));
-    if (at < 0) { unmatchedA.push(m); continue; }
-    const n = unclaimed.splice(at, 1)[0];
-    const then = n.depth || 0;
+    const then = at < 0 ? 0 : (unclaimed.splice(at, 1)[0].depth || 0);
     out.push({ ...m, depth: (m.depth || 0) + (then - (m.depth || 0)) * k });
-  }
-  for (const m of unmatchedA) {
-    const rid = roleId(m);
-    const at = rid ? unclaimed.findIndex(n => roleId(n) === rid) : -1;
-    if (at < 0) {
-      out.push({ ...m, depth: (m.depth || 0) + (0 - (m.depth || 0)) * k });
-      continue;
-    }
-    const n = unclaimed.splice(at, 1)[0];
-    const depth = (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k;
-    const next: SceneMapping = {
-      ...m,
-      depth,
-      readingFade: { from: readingEnd(m), to: readingEnd(n), k },
-    };
-    if (k >= SWITCH_AT) {
-      if (n.wander !== undefined) next.wander = n.wander;
-      else delete next.wander;
-    }
-    out.push(next);
   }
   for (const m of unclaimed) out.push({ ...m, depth: (m.depth || 0) * k });
   return out;

@@ -238,16 +238,18 @@ export function musicCordsFor(s: Partial<VisualizerSettings>, areas: readonly Pl
   if (r.color !== 'none') {
     /*
       The block's colour: timbre picked the bottle outright, its share of the
-      family (depth 1, reaching all five of five bottles); every other route
-      walked the family a bottle every ten seconds and shifted it by the
-      reading × π, about three bottles at full (depth 0.6), which is a Roam
-      Bottle cord (AreaHands pickOf). Timbre was held at 0.6 until PLAN 38x-7
-      because a look change crossed two different Color routes as two cords;
-      now `lookFade.ts` crosses a hand of the same `role` as one cord with its
-      reading blended, so timbre is laid back at 1.
+      family; every other route walked the family a bottle every ten seconds
+      and shifted it by the reading × π, about three bottles at full, which
+      is a Roam Bottle cord (AreaHands pickOf). Depth 0.6 for both until
+      `scripts/desk.mjs:385` and `:451` recognise same-role `readingFade`
+      crossfades (PLAN 38x-7, `docs/plan/needs/38x-7-desk-role-crossfade.md`):
+      the treble's three of five, and the most a cord may differ by between
+      two looks for a one-second Go to cross it under `npm run desk`'s 0.03
+      depth-per-tick bar. So timbre reaches the fourth of five bottles until
+      the desk check moves and `lookFade.ts`'s same-role pass turns on.
     */
     const timbre = r.color === 'timbre';
-    out.push({ source: 'sound', feature: r.color, setting: 'areaHue', depth: timbre ? 1 : 0.6, mode: 'follow', role: 'bottle', ...(timbre ? {} : { wander: 1 }) });
+    out.push({ source: 'sound', feature: r.color, setting: 'areaHue', depth: 0.6, mode: 'follow', role: 'bottle', ...(timbre ? {} : { wander: 1 }) });
   }
   return out;
 }

@@ -12,7 +12,7 @@ import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
-import { ToolAmountChip, ToolOptions, toolUnder } from '../ToolAmount';
+import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
 import { TOOL_AMOUNT } from '../../lib/toolAmount';
 import { readSetting } from '../../lib/readout';
 import { settingDisabledReason } from '../../lib/settingGate';
@@ -1044,6 +1044,7 @@ const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
           />
           {/* The value, and the door to the tool's own options (Magnet Size, Press Fingering & Thin Gap). */}
           <ToolAmountChip tool={p.tool} value={p.toolAmount ?? 1} onOpen={(at) => setToolMenu({ tool: p.tool, at })} />
+          {p.toolMidi && <ToolAmountLearn tool={p.tool} midi={p.toolMidi} testId="tool-amount-learn" />}
         </div>
       )}
       {toolMenu && p.amountOf && p.onAmountFor && (
@@ -1059,6 +1060,7 @@ const ToolsBody = memo(function ToolsBody({ p }: { p: DeskProps }) {
           onFingering={(v) => p.onSetting({ fingering: v })}
           thinGap={p.settings.thinGap ?? 1}
           onThinGap={(v) => p.onSetting({ thinGap: v })}
+          toolMidi={p.toolMidi}
         />
       )}
     </div>

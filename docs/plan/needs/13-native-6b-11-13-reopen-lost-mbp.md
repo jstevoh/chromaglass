@@ -12,3 +12,5 @@ The Swift edits (DawnPlate.swift: forward a second open re-targeted, forward clo
 `ready`, count `kept`) were written in the cloud and not built.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): enginehelper 31 ok, 2 FAIL (13-native-6b-11a); second open ok (8 frames in 0.3 s), lost-device recovery ok (8 frames in 1.3 s), app run 0 errors. Reload owed.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `npm run enginehelper`: "a second open after a close" ok (0.3 s), "a device lost mid-run comes back" ok (1.3 s); one FAIL, the control: "FAIL control (Lamp Warmth set to its own value, a desk patch, a clock ping): the frame matches the bare run's, no block more than 0.99 levels apart (bar ≤ 0.5; every pixel the same: no), desk taken, clock answered". The debug app paced at 4.7 fps (13-native-6b-22). The mid-run reload is still owed.

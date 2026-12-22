@@ -1,13 +1,17 @@
 # 28j-5: the plate's turn across a rotation-route change, read on a GPU
-Need: check
+Need: mac
+Mac: air
+Run: npm run rotationfade
 Item: 28j-5
-Waits: a check line, then one GPU run, reading the plate's angle rate through a one-second Go from a look turning with the bass to one with rotation 'none'
-Added: 2026-12-19
+Waits: one `npm run rotationfade` on the Mac reading green, then `rotation-fade` out of `--owed` in scripts/checks.json
+Added: 2026-12-19 (the line landed 2026-12-22, owed: Antigravity brief 3600-28j-5-rotationfade)
 
 `npm run desk` holds the fade's weights and a mirror of `house.ts`'s formula, not a frame: the
 road from the fade to the frame (setSettings, never `sanitizePatch`, which drops `rotationFade`)
-is not measured in a cloud session, and no script reads it yet. Write one (beside `desk` or in the
-lab) that, on the Mac with `PW_WEBGPU=1`, Goes from a look with
-`audioMappings.rotation: 'bass'` to the same look with `'none'` under steady bass and reads the
-layers' turn per frame: it should ease to still over the second with no jump at the middle
-(on the old switch it dropped in one frame at 0.5). Delete this file once it reads green there.
+is what `scripts/rotationfade.mjs` reads. Under a steady 55 Hz tone it Goes from Lava Pop with
+`audioMappings.rotation: 'bass'` to Lava Pop itself (route 'none') over one second and reads the
+front plate's turn rate in 100 ms windows: no step past 30% of the drop, with a hand-made switch
+as the control that must put 40% or more in one step. In a cloud session no window has a rate
+(0.4 solver steps a second), so it prints owed. On the Mac: if it reads green, take
+`rotation-fade` out of `--owed` and delete this file; if the control fails, the bar needs work,
+not the road.

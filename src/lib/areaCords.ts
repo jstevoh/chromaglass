@@ -123,6 +123,42 @@ export const isPlateHand = (m: SceneMapping): boolean => m.area === undefined &&
 /** Any cord that is a hand, in an area or on the whole plate. */
 export const isHandCord = (m: SceneMapping): boolean => isAreaCord(m) || isPlateHand(m);
 
+/*
+  Which plate each hand cord works (PLAN 25h-3), filled into `out[li]`, one
+  list a plate, cleared first. A cord pinned to a plate (`layer` a number)
+  works that plate, in that plate's own areas, even when a back plate has a
+  look of its own. An unpinned cord (`layer` unset or 'all') works the plate
+  being played (`active`); but when that is a back plate (active 1 or more)
+  and the back plates have a look of their own (`backOwnLook`, the frame
+  loop's backDyesRef set), an unpinned area cord is skipped, because its area index was
+  written against the front look's areas and would land in a different place
+  in the back look's. A whole-plate hand has no index, so it still goes.
+
+  Lifted out of the frame loop (stepMusic) unchanged so `npm run areacords`
+  reads the routing the plate runs, not a copy of it; the loop still calls it
+  only when the cords, the active plate, `backOwnLook` or the plate count
+  change. The "is the played plate a back plate" decision is made here, not
+  by the caller, so the check reads that decision too (a caller that passed
+  its own answer could get it wrong where no check looks).
+*/
+export function routeHandCords(
+  cords: readonly (SceneMapping | null | undefined)[], active: number, backOwnLook: boolean, plates: number, out: SceneMapping[][],
+): void {
+  const own = active >= 1 && backOwnLook;
+  for (let li = 0; li < plates; li++) (out[li] ??= []).length = 0;
+  for (let i = 0; i < cords.length; i++) {
+    const m = cords[i];
+    if (!m || !isHandCord(m)) continue;
+    if (typeof m.layer === 'number') {
+      const li = Math.round(m.layer);
+      if (li >= 0 && li < plates) out[li].push(m);
+    } else if (active >= 0 && active < plates) {
+      if (own && isAreaCord(m)) continue;
+      out[active].push(m);
+    }
+  }
+}
+
 /**
  * The whole plate as an area: its middle, out to its rim, its bottles the
  * look's `dyes` dyes (indices 0 to dyes − 1 into the look's working set, which

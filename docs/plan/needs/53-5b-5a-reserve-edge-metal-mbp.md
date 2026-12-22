@@ -11,3 +11,5 @@ replays in `npm run rungs` hold only from 2.0 to 2.05. A Metal run that misses a
 where the browser did not is what would raise it.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): browser half only: Lava Lamp held 512² (0 missed), Chemical Clock settled at 768² (93.8 missed a minute). Native half has no driver.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): browser half again, screen on: Lava Lamp held 512² (768² asked "16.24 of 11 ms"); Chemical Clock held 768² (1024² "14.09 of 11 ms"). Native half still has no driver.
