@@ -370,6 +370,20 @@ export interface SceneMapping {
   role?: MusicRole;
   /** Optional bottle/reagent id poured by an areaPour cord (`38v-3`, e.g. `'soap'` or `'reagent'`). */
   liquid?: string;
+  /**
+   * Transient crossfade of a hand cord's reading during a look fade
+   * (`lib/lookFade.ts` `crossfadePatches`, PLAN 38x-7): when two looks carry a
+   * hand of the same `role` aimed at the same act and place with different
+   * readings (a treble Bottle cord and a timbre Bottle cord), the fade carries
+   * them as one cord whose depth walks linearly and whose reading blends `from`
+   * weighted `1 - k` and `to` weighted `k`. Absent at both ends of the fade and
+   * dropped by `sanitizePatch`.
+   */
+  readingFade?: {
+    from: { source?: PatchSource; feature: SceneMapping['feature']; band?: [number, number]; gain?: number };
+    to: { source?: PatchSource; feature: SceneMapping['feature']; band?: [number, number]; gain?: number };
+    k: number;
+  };
 }
 
 export interface VisualizerSettings {

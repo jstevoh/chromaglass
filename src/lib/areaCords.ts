@@ -425,14 +425,22 @@ export function fluidSink<F extends AreaFluid>(f: F, gridScale: number, pour?: (
 
 interface CordState {
   key: string; seenGen: number;
-  gate: CordGate; band: BandRange; angle: number; dir: number;
+  gate: CordGate; band: BandRange; bandTo: BandRange | null; angle: number; dir: number;
   /** Where this hand's roam starts on its path (38v-1): its key's own, so two hands roam apart. */
   phase: number;
   /** The bottle a gated pour took up when its gate opened, which it pours from until the next opening. */
   held: number | null;
 }
+/*
+  Music role cords are keyed by their role, act, area and liquid rather than
+  by their reading (PLAN 38x-7), so crossing a route during a look fade (or
+  landing on the arriving look's cord at k = 1) keeps the same CordState
+  (gate, envelope, held bottle, phase, paddle angle, BandRange).
+*/
 const keyOf = (m: SceneMapping): string =>
-  `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
+  m.role
+    ? `role:${m.role}|${m.setting}|${m.area}|${m.liquid ?? ''}`
+    : `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${m.setting}|${m.area}|${m.liquid ?? ''}`;
 
 /**
  * Every area cord of a look, stepped and laid.
@@ -456,8 +464,24 @@ const keyOf = (m: SceneMapping): string =>
   an edit, or each frame of a look fade, which builds its cords again), and
   by slot on every step and lay.
 */
-const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10;
-const CORD_NUMS = 11;
+const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
+const CORD_NUMS = 12;
+
+type ReadingFadeEnd = NonNullable<SceneMapping['readingFade']>['from'];
+function writeFadeEnd(dst: SceneMapping, base: SceneMapping, end: ReadingFadeEnd): void {
+  dst.source = end.source;
+  dst.feature = end.feature;
+  dst.band = end.band;
+  dst.gain = end.gain;
+  dst.setting = base.setting;
+  dst.depth = base.depth;
+  dst.layer = base.layer;
+  dst.area = base.area;
+  dst.mode = base.mode;
+  dst.masters = base.masters;
+  dst.role = base.role;
+  dst.liquid = base.liquid;
+}
 
 function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_DEPTH] = m.depth;
@@ -473,6 +497,8 @@ function readCordNums(m: SceneMapping, out: Float64Array, o: number): void {
   out[o + N_THRESH] = g ? gateThreshold(m) : 0;
   out[o + N_ATTACK] = g ? Math.max(0, m.attack ?? 0) : 0;
   out[o + N_RELEASE] = g ? Math.max(0, m.release ?? 0) : 0;
+  const rf = m.readingFade;
+  out[o + N_FADE_K] = rf && Number.isFinite(rf.k) ? Math.max(0, Math.min(1, rf.k)) : -1;
 }
 
 export class AreaHands {
@@ -513,6 +539,9 @@ export class AreaHands {
   private readonly keys: (string | null)[] = [];
   /** `keyedCords`' numbers, `CORD_NUMS` a cord by position (`readCordNums`); grown, never shrunk. */
   private nums = new Float64Array(8 * CORD_NUMS);
+  /** Reused reading descriptors for cords carrying `readingFade` (PLAN 38x-7), populated in `keysFor`. */
+  private readonly fadeFrom: SceneMapping[] = [];
+  private readonly fadeTo: SceneMapping[] = [];
   /*
     The acts' objects, kept and written in place (PLAN 50c-7c-6): a step
     hands out the first of them, so a step makes none once a look's hands
@@ -576,13 +605,22 @@ export class AreaHands {
         const index = onPlate ? PLATE_INDEX : m.area!;
         let s = this.state.get(k);
         if (!s) {
-          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), angle: 0, dir: 1, held: null, phase: phaseOf(k) };
+          s = { key: k, seenGen: gen, gate: new CordGate(), band: new BandRange(), bandTo: null, angle: 0, dir: 1, held: null, phase: phaseOf(k) };
           this.state.set(k, s);
           this.entries.push(s);
         } else {
           s.seenGen = gen;
         }
-        const reading = read(m, s.band);
+        const o = i * CORD_NUMS, fadeK = nums[o + N_FADE_K];
+        let reading: number | null;
+        if (fadeK >= 0) {
+          // Crossfaded route (PLAN 38x-7): blend departing (1 - k) and arriving (k) readings into the one act.
+          const rf = read(this.fadeFrom[i], s.band);
+          const rt = read(this.fadeTo[i], s.bandTo ??= new BandRange());
+          reading = rf === null && rt === null ? null : (rf ?? 0) * (1 - fadeK) + (rt ?? 0) * fadeK;
+        } else {
+          reading = read(m, s.band);
+        }
         let amount: number, drop = 0, hit = 0;
         /*
           A note's name is not a level (hitSource.ts noteClass): no gate, and
@@ -594,7 +632,7 @@ export class AreaHands {
           if (reading === null) continue;
           amount = Math.max(0, Math.min(1, reading));
         } else {
-          const o = i * CORD_NUMS, isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
+          const isGated = nums[o + N_GATED] === 1, depth = nums[o + N_DEPTH];
           const gate = s.gate, before = gate.fires;
           gate.x = reading ?? 0; gate.th = nums[o + N_THRESH]; gate.attack = nums[o + N_ATTACK]; gate.release = nums[o + N_RELEASE];
           gate.stepIn(dt, isGated);
@@ -654,6 +692,12 @@ export class AreaHands {
       refs[i] = m;
       if (!m || !m.depth || !isHandCord(m)) { keys[i] = null; continue; }
       readCordNums(m, nums, i * CORD_NUMS);
+      if (m.readingFade) {
+        const f = this.fadeFrom[i] ??= { source: m.readingFade.from.source, feature: m.readingFade.from.feature, setting: m.setting, depth: m.depth };
+        writeFadeEnd(f, m, m.readingFade.from);
+        const t = this.fadeTo[i] ??= { source: m.readingFade.to.source, feature: m.readingFade.to.feature, setting: m.setting, depth: m.depth };
+        writeFadeEnd(t, m, m.readingFade.to);
+      }
       const base = keyOf(m), turn = twins.get(base) ?? 0;
       twins.set(base, turn + 1);
       keys[i] = turn ? `${base}#${turn}` : base;
