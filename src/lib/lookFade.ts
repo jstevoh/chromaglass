@@ -32,6 +32,7 @@ import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type Visualize
 import { PIN_RANGE } from './deskPins';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
+import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
 
 /**
  * What belongs to the room rather than to a look.
@@ -107,6 +108,7 @@ export const LOOK_BASE: Readonly<Partial<VisualizerSettings>> = (() => {
     if (!RIG_KEYS.has(key as keyof VisualizerSettings)) base[key] = value;
   }
   Object.assign(base, {
+    plateScale: 'regular',
     macroMode: false,
     macroZoom: 1,
     renderStyle: 'show',
@@ -133,6 +135,9 @@ export function lookOf(look: Partial<VisualizerSettings>): Partial<VisualizerSet
   }
   for (const [key, value] of Object.entries(look)) {
     if (!RIG_KEYS.has(key as keyof VisualizerSettings)) out[key] = value;
+  }
+  if (look.plateScale !== undefined || look.macroZoom !== undefined) {
+    Object.assign(out, migrateLegacyScale(look));
   }
   return out as Partial<VisualizerSettings>;
 }
@@ -363,7 +368,7 @@ export const STRUCTURE: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vi
     A control split across two settings has to be held as one thing or not at
     all.
   */
-  'macroMode', 'macroZoom',
+  'plateScale', 'macroMode', 'macroZoom',
   'renderStyle',
   'viscosity',
   'kaleidoscope',
@@ -420,6 +425,8 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
       // halves reads as a lurch at the start and a crawl at the end, where
       // the same ratio each moment reads as one steady push.
       if (key === 'macroZoom' && a > 0 && b > 0) {
+        if (a === b) { out[key] = b; continue; }
+        if (plateScaleOf(from) !== plateScaleOf(to)) { out[key] = past ? b : a; continue; }
         out[key] = k >= 1 ? b : Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * k);
         continue;
       }

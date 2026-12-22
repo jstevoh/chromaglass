@@ -55,6 +55,7 @@
 import { stream, type Rng } from './rng';
 import { clearLanding, newLanding, settledLanding, steerLanding } from './macroLanding';
 import { hypot } from './hypot.ts';
+import { isScaleCut } from './plateScale.ts';
 
 export interface MacroField {
   /** Total dye density per cell. */
@@ -408,9 +409,10 @@ export class MacroCamera {
     const push = 1 + energy * (0.05 + sync * 0.05) * sway;
     const punch = 1 + this.punchLeft * this.punchLeft * 0.06;
     const wantZoom = Math.max(1, opts.zoom * this.eased(opts.zoom, breathe * dolly * push * punch));
-    // The punch is quicker in than out; everything eases.
+    // The punch is quicker in than out; everything eases — except a cut between Regular and Macro (PLAN 58-1).
     const zoomRate = wantZoom > this.smoothZoom ? 4 + sync * 4 : 3;
-    this.smoothZoom += (wantZoom - this.smoothZoom) * (1 - Math.exp(-zoomRate * step));
+    if (isScaleCut(this.smoothZoom, opts.zoom)) this.smoothZoom = wantZoom;
+    else this.smoothZoom += (wantZoom - this.smoothZoom) * (1 - Math.exp(-zoomRate * step));
 
     // ── Keep the frame on the plate ────────────────────────────────
     const halfX = clamp(opts.spanX / this.smoothZoom, 0, 1) * 0.5;
@@ -483,7 +485,8 @@ export class MacroCamera {
     const punch = 1 + this.punchLeft * this.punchLeft * 0.06;
     const wantZoom = Math.max(1, opts.zoom * this.eased(opts.zoom, push * punch));
     const zoomRate = wantZoom > this.smoothZoom ? 4 + m.move * 4 : 3;
-    this.smoothZoom += (wantZoom - this.smoothZoom) * (1 - Math.exp(-zoomRate * step));
+    if (isScaleCut(this.smoothZoom, opts.zoom)) this.smoothZoom = wantZoom;
+    else this.smoothZoom += (wantZoom - this.smoothZoom) * (1 - Math.exp(-zoomRate * step));
 
     const halfX = clamp(opts.spanX / this.smoothZoom, 0, 1) * 0.5;
     const halfY = clamp(opts.spanY / this.smoothZoom, 0, 1) * 0.5;

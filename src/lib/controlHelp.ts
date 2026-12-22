@@ -174,7 +174,7 @@ export const CONTROL_HELP: Record<string, string> = {
   tankHue: 'The colour the dye glows.',
 
   // Macro
-  macroZoom: 'How close the camera looks into the plate. One is the whole plate, sixteen is a single bead.',
+  macroZoom: 'Zoom inside the current scale, from 1× to 2×. Switch between Regular and Macro to cut between the whole dish and the close-up.',
   macroSync: 'How much the close-up camera follows the music: cuts on kicks, with bass, energy and treble moving the frame.',
   macroChase: 'How fast the camera follows what it is looking at, from a lazy drift to a whip.',
   macroHold: 'Seconds spent on one bead before the camera cuts to the next. Auto camera only.',

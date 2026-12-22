@@ -73,7 +73,7 @@ const LAYERS_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 // Cross-section reads: controls a section shows or greys on another section's
 // claimed knob (directly or via `settingDisabledReason`, PLAN 46h-2).
 const LOOK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'stock', 'layerCount', 'renderStyle', 'macroZoom', 'gooeyEffect',
+  'stock', 'layerCount', 'renderStyle', 'plateScale', 'macroZoom', 'gooeyEffect',
 ];
 
 const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -81,7 +81,7 @@ const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const CAMERA_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'renderStyle', 'macroZoom', 'iridescence', 'lensType',
+  'renderStyle', 'plateScale', 'macroZoom', 'iridescence', 'lensType',
 ];
 
 const MACRO_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -132,7 +132,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'plateUpright', 'tiltDirection', 'plateTiltX', 'plateTiltY', 'plateSpring', 'slosh',
   'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
-  'automateRate', 'macroZoom', 'spinRpm', 'spinBeats',
+  'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
   'deskBrightness',
@@ -487,6 +487,7 @@ export function phoneStageEqual(a: PhoneStageProps, b: PhoneStageProps): boolean
     a.onLayer !== b.onLayer || a.onAddLayer !== b.onAddLayer || a.onRemoveLayer !== b.onRemoveLayer ||
     a.onClear !== b.onClear || a.onDrain !== b.onDrain || a.onSpin !== b.onSpin || a.onLucky !== b.onLucky ||
     a.spin !== b.spin || a.zoom !== b.zoom || a.onZoom !== b.onZoom ||
+    a.plateScale !== b.plateScale || a.onPlateScale !== b.onPlateScale ||
     a.camera !== b.camera || a.onCamera !== b.onCamera || a.cameraShot !== b.cameraShot || a.tilt !== b.tilt ||
     a.audioSource !== b.audioSource || a.onAudioSource !== b.onAudioSource || a.onMusicFile !== b.onMusicFile ||
     a.tracks !== b.tracks || a.nowPlaying !== b.nowPlaying || a.musicPlaying !== b.musicPlaying ||
