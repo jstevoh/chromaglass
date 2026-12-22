@@ -19,6 +19,7 @@ import {
   TrackIdentity, SongMap, TrackEvolutionState, MusicSettings,
   LyricTrigger, SongSection, LyricLine, GestureEvent, SavedPerformance,
 } from '../lib/musicTypes';
+import type { AutomationLane } from '../lib/automationLanes';
 import { songStartMs, finishTake, takeSong, replayPosition, dueGestures, type TakeSong } from '../lib/performanceTake';
 import { ListenRecorder, generateSongMap, sectionAt } from '../lib/songMap';
 import { songSecAt } from '../lib/songMapLead';
@@ -116,6 +117,8 @@ export interface MusicIntelResult {
   positionNow: () => number;
   /** Forget `song`'s stored map and fingerprint so the next play maps it afresh (PLAN 28h-11). */
   forgetSongMap: (song: SongRef) => Promise<string[]>;
+  /** Persist drawn automation lanes onto the active song map (PLAN 34e). */
+  saveAutomationLanes: (lanes: AutomationLane[]) => void;
 }
 
 export function useMusicIntelligence(
@@ -666,6 +669,17 @@ export function useMusicIntelligence(
     return forgotten;
   }, []);
 
+  const saveAutomationLanes = useCallback((lanes: AutomationLane[]) => {
+    const cur = songMapRef.current;
+    if (!cur) return;
+    const next: SongMap = { ...cur };
+    if (lanes.length > 0) next.automationLanes = lanes;
+    else delete next.automationLanes;
+    songMapRef.current = next;
+    setSongMap(next);
+    void putSongMap(next);
+  }, []);
+
   const performanceState = useMemo<PerformanceState>(() => ({
     live: livePerformance, saved: savedPerformances,
     replayingId: replayingPerformance?.id ?? null, lastStop,
@@ -682,5 +696,6 @@ export function useMusicIntelligence(
     manualTag, clearTrack, replayListen, stopReplay, refreshTracks,
     nudgePosition, nudgeToSection, resetNudge, positionNow,
     forgetSongMap,
+    saveAutomationLanes,
   };
 }
