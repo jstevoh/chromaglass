@@ -16,7 +16,7 @@ import {
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
 import { canUseHomeFeature } from '../../lib/tierGates';
-import { Slider, Segmented, LIT, LIVE } from '../ui';
+import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
@@ -1786,8 +1786,8 @@ const PhoneHeader = memo(function PhoneHeader(p: {
           aria-label="No sound: pick a source"
           className="pointer-events-auto inline-flex h-12 self-start items-center"
         >
-          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-black/55 px-2.5 text-[12px] font-medium text-text-2 backdrop-blur-xl active:bg-black/70">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--color-knob-off)' }} aria-hidden="true" />
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2.5 text-[12px] font-medium text-warn backdrop-blur-xl active:bg-warn/25">
+            <AttentionGlyph />
             <span>No sound · pick a source</span>
           </span>
         </button>
