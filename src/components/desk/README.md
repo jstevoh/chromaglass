@@ -5,11 +5,11 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 ## Start here
 
 - `Desk.tsx` (44 KB, grep it): `Desk`, the layout, its slots and panels.
-- `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in. `Cue.lookId` is the look an item's chip pictures (PLAN 34b-6); the Cues panel draws the set and the saved looks as `LookChip`s (`../ui/LookChip.tsx`), shared with the phone.
+- `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in (including optional `toolMidi` for MIDI-learning the tool's Amount, PLAN 47f-5). `Cue.lookId` is the look an item's chip pictures (PLAN 34b-6); the Cues panel draws the set and the saved looks as `LookChip`s (`../ui/LookChip.tsx`), shared with the phone.
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
 - `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots (and the "No sound · pick a source" chip while Silent, PLAN 55-4).
 - `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
-- `TabStrip.tsx`: `TabStrip`, the tabs and their editor.
+- `TabStrip.tsx`: `TabStrip`, the tabs (draggable along the strip to reorder, PLAN 8-tabs-c) and their editor.
 - `HomeGhost.tsx`: `HomeGhost`, `HomeGhostItem`, `HOME_GHOST_SNAP_PX`, `findHomeGhostHit`, `interleaveGhosts`: dashed Perform home-spot ghosts in edit mode and while dragging, clicking or dropping on/near one snaps the panel back to its Perform place (PLAN 55-44).
 
 ## Contracts

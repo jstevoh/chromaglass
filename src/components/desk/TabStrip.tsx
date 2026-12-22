@@ -1,10 +1,68 @@
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Pencil, Plus, Copy, Trash2 } from 'lucide-react';
-import { Segmented } from '../ui';
 import { TAB_NAME_MAX, TABS_MAX } from '../../lib/deskTabs';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import { useEscape } from '../../hooks/useEscape';
+
+/** Pixels of horizontal travel before a press becomes a reorder drag. */
+const DRAG_THRESHOLD_PX = 6;
+/** On an overflowing touch strip, hold this long before taking the swipe from scroll. */
+const TOUCH_HOLD_MS = 250;
+
+interface ChipRect {
+  left: number;
+  width: number;
+}
+
+interface ChipDrag {
+  id: string;
+  pointerId: number;
+  pointerType: string;
+  x0: number;
+  y0: number;
+  fromIndex: number;
+  targetIndex: number;
+  dx: number;
+  moved: boolean;
+  waitingHold: boolean;
+  rects: ChipRect[];
+  span: number;
+  minDx: number;
+  maxDx: number;
+  order: string;
+}
+
+/**
+ * Where a dragged chip lands given rects snapshotted before any transform.
+ * Comparing the dragged chip's leading edge to each neighbour's midpoint keeps
+ * the target monotonic and lets a shorter chip still reach either end when
+ * clamped inside the strip.
+ */
+function tabDropIndex(rects: ChipRect[], fromIndex: number, dx: number): number {
+  const from = rects[fromIndex];
+  if (!from) return fromIndex;
+  if (dx < 0) {
+    const lead = from.left + dx;
+    for (let i = 0; i < fromIndex; i++) {
+      if (lead < rects[i].left + rects[i].width / 2) return i;
+    }
+  } else if (dx > 0) {
+    const lead = from.left + from.width + dx;
+    for (let i = rects.length - 1; i > fromIndex; i--) {
+      if (lead > rects[i].left + rects[i].width / 2) return i;
+    }
+  }
+  return fromIndex;
+}
+
+/** Horizontal slide for a resting chip opening the slot the dragged chip aims at. */
+function tabChipShift(index: number, fromIndex: number, targetIndex: number, span: number): number {
+  if (index === fromIndex || targetIndex === fromIndex) return 0;
+  if (fromIndex < targetIndex && index > fromIndex && index <= targetIndex) return -span;
+  if (fromIndex > targetIndex && index >= targetIndex && index < fromIndex) return span;
+  return 0;
+}
 
 /**
  * The desk's tabs, and the editor that makes them the owner's.
@@ -12,15 +70,16 @@ import { useEscape } from '../../hooks/useEscape';
  * The chips were Build, Gig, Load-in, Sequence and Sound, fixed. The owner
  * asked (2026-10-27) for every tab to be a set of the same panels, to be
  * renamed, reordered, added and taken away, with three that ship as examples
- * (lib/deskTabs.ts). The chips are the switch they always were; the pencil
- * beside them opens the list of tabs to edit. Which panels a tab holds is
- * what it always was: + Panel (⌘P) puts one on the tab that is up, and a
+ * (lib/deskTabs.ts). The chips are the switch they always were, and dragging
+ * one along the strip reorders it beside the editor's arrows (8-tabs-c); the
+ * pencil beside them opens the list of tabs to edit. Which panels a tab holds
+ * is what it always was: + Panel (⌘P) puts one on the tab that is up, and a
  * panel's × takes it off, never losing a control, since every panel is in
  * the browser whichever tabs it is on.
  *
- * The editor is a list rather than chips that drag or rename in place: a
- * chip renamed by a double click is a chip that a double click mid-show
- * renames, and arrows are what a touch screen and a keyboard both have.
+ * Double-clicking a chip still does not rename in place: a double click
+ * mid-show must not leave a tab half renamed, and arrows stay in the editor
+ * for a keyboard and a screen reader.
  */
 export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, onEditingChange, height = 32, touch = false }: {
   tabs: { id: string; name: string }[];
@@ -36,27 +95,241 @@ export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAdd
   touch?: boolean;
 }) {
   const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; dx: number; fromIndex: number; targetIndex: number; span: number } | null>(null);
   const pencil = useRef<HTMLButtonElement | null>(null);
+  const scrollerRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<ChipDrag | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef<string | null>(null);
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  const onEditRef = useRef(onEdit);
+  onEditRef.current = onEdit;
+
   useEffect(() => { onEditingChange?.(open !== null); }, [open, onEditingChange]);
   useEffect(() => () => onEditingChange?.(false), [onEditingChange]);
+
+  const cancelDrag = () => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    cleanupRef.current?.();
+    cleanupRef.current = null;
+    dragRef.current = null;
+    setDrag(null);
+  };
+
+  useEffect(() => () => { cancelDrag(); }, []);
+
+  // Cancel cleanly if the tab list changes externally (e.g. cloud sync) mid-drag.
+  const orderKey = tabs.map(t => t.id).join('\0');
+  useEffect(() => {
+    if (dragRef.current && dragRef.current.order !== orderKey) cancelDrag();
+  }, [orderKey]);
+
+  const startChipDrag = (id: string, fromIndex: number) => (e: ReactPointerEvent<HTMLButtonElement>) => {
+    suppressClickRef.current = null;
+    if (e.button !== 0 || tabsRef.current.length <= 1) return;
+    const list = listRef.current;
+    if (!list) return;
+    const buttons = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    if (buttons.length !== tabsRef.current.length || !buttons[fromIndex]) return;
+    cancelDrag();
+
+    const rects: ChipRect[] = buttons.map(b => {
+      const r = b.getBoundingClientRect();
+      return { left: r.left, width: r.width };
+    });
+    const gap = rects.length > 1 ? Math.max(0, rects[1].left - (rects[0].left + rects[0].width)) : 0;
+    const from = rects[fromIndex];
+    const last = rects[rects.length - 1];
+    const span = from.width + gap;
+    const minDx = rects[0].left - from.left;
+    const maxDx = last.left + last.width - (from.left + from.width);
+    const scroller = scrollerRef.current;
+    const overflows = !!scroller && scroller.scrollWidth > scroller.clientWidth + 1;
+    const waitingHold = e.pointerType === 'touch' && overflows;
+
+    const d: ChipDrag = {
+      id,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      x0: e.clientX,
+      y0: e.clientY,
+      fromIndex,
+      targetIndex: fromIndex,
+      dx: 0,
+      moved: false,
+      waitingHold,
+      rects,
+      span,
+      minDx,
+      maxDx,
+      order: tabsRef.current.map(t => t.id).join('\0'),
+    };
+    dragRef.current = d;
+
+    const activate = () => {
+      if (dragRef.current !== d || d.moved) return;
+      d.waitingHold = false;
+      d.moved = true;
+      setDrag({ id: d.id, dx: d.dx, fromIndex: d.fromIndex, targetIndex: d.targetIndex, span: d.span });
+    };
+
+    const finish = (commit: boolean) => {
+      if (dragRef.current !== d) return;
+      const shouldCommit = commit && d.moved && tabsRef.current.map(t => t.id).join('\0') === d.order;
+      const moved = d.moved;
+      const by = d.targetIndex - d.fromIndex;
+      cancelDrag();
+      if (moved) suppressClickRef.current = d.id;
+      if (shouldCommit && by !== 0) onEditRef.current({ op: 'move', id: d.id, by });
+    };
+
+    const onMove = (ev: PointerEvent) => {
+      if (dragRef.current !== d || ev.pointerId !== d.pointerId) return;
+      if (d.pointerType === 'mouse' && (ev.buttons & 1) === 0) {
+        finish(false);
+        return;
+      }
+      const rawDx = ev.clientX - d.x0;
+      const rawDy = ev.clientY - d.y0;
+      if (!d.moved) {
+        if (d.waitingHold) {
+          if (Math.abs(rawDx) > DRAG_THRESHOLD_PX || Math.abs(rawDy) > DRAG_THRESHOLD_PX) finish(false);
+          return;
+        }
+        if (d.pointerType === 'touch' && Math.abs(rawDy) > DRAG_THRESHOLD_PX && Math.abs(rawDy) > Math.abs(rawDx)) {
+          finish(false);
+          return;
+        }
+        if (Math.abs(rawDx) <= DRAG_THRESHOLD_PX) return;
+        activate();
+      }
+      if (d.pointerType === 'touch' && ev.cancelable) ev.preventDefault();
+      const clampedDx = Math.max(d.minDx, Math.min(d.maxDx, rawDx));
+      const targetIndex = tabDropIndex(d.rects, d.fromIndex, clampedDx);
+      d.dx = clampedDx;
+      d.targetIndex = targetIndex;
+      setDrag({ id: d.id, dx: clampedDx, fromIndex: d.fromIndex, targetIndex, span: d.span });
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      if (dragRef.current !== d || ev.pointerId !== d.pointerId) return;
+      finish(true);
+    };
+
+    const onCancel = (ev: PointerEvent) => {
+      if (dragRef.current !== d || ev.pointerId !== d.pointerId) return;
+      finish(false);
+    };
+
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' && d.moved) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        finish(false);
+      }
+    };
+
+    const onBlur = () => finish(false);
+
+    if (waitingHold) {
+      holdTimerRef.current = setTimeout(() => {
+        holdTimerRef.current = null;
+        if (dragRef.current !== d) return;
+        // Re-snapshot once the hold completes in case the strip settled during the press.
+        const fresh = [...list.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map(b => {
+          const r = b.getBoundingClientRect();
+          return { left: r.left, width: r.width };
+        });
+        if (fresh.length === d.rects.length) {
+          d.rects = fresh;
+          const f = fresh[d.fromIndex];
+          const l = fresh[fresh.length - 1];
+          const g = fresh.length > 1 ? Math.max(0, fresh[1].left - (fresh[0].left + fresh[0].width)) : 0;
+          d.span = f.width + g;
+          d.minDx = fresh[0].left - f.left;
+          d.maxDx = l.left + l.width - (f.left + f.width);
+        }
+        activate();
+      }, TOUCH_HOLD_MS);
+    }
+
+    window.addEventListener('pointermove', onMove, { passive: false });
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('blur', onBlur);
+    cleanupRef.current = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  };
+
   const toggle = () => {
     const r = pencil.current?.getBoundingClientRect();
     setOpen(o => (o ? null : { top: (r?.bottom ?? 48) + 6, left: Math.max(8, Math.min(window.innerWidth - 328, (r?.left ?? 8) - 140)) }));
   };
-  const tabOptions = useMemo(() => tabs.map(t => [t.id, t.name] as const), [tabs]);
+  const fill = touch && tabs.length <= 4;
+  const tight = !touch;
+  const canReorder = tabs.length > 1;
   return (
     <div className="flex min-w-0 items-center gap-1" data-testid="desk-tabs">
       {/* Half the header at most on the desk, where it is centred between two clusters; the sheet's width on the phone or when wrapped below 768 px. */}
-      <div className={`min-w-0 overflow-x-auto scrollbar-hide ${touch ? 'flex-1' : 'max-w-full md:max-w-[min(52vw,720px)]'}`}>
-        <Segmented
-          value={tab}
-          options={tabOptions}
-          onChange={onTab}
-          height={height}
-          tight={!touch}
-          fill={touch && tabs.length <= 4}
-          testId="mode-segmented"
-        />
+      <div ref={scrollerRef} className={`min-w-0 overflow-x-auto scrollbar-hide ${touch ? 'flex-1' : 'max-w-full md:max-w-[min(52vw,720px)]'}`}>
+        {/* Styled identically to ui/Segmented so resting tabs stay pixel-matched while chips can drag to reorder. */}
+        <div
+          ref={listRef}
+          className={`${fill ? 'flex w-full min-w-0' : 'inline-flex'} items-center rounded-md border border-border bg-elevated p-0.5`}
+          role="tablist"
+          data-testid="mode-segmented"
+          data-drop-index={drag ? drag.targetIndex : undefined}
+        >
+          {tabs.map((t, i) => {
+            const isDragged = drag?.id === t.id;
+            const shift = drag ? tabChipShift(i, drag.fromIndex, drag.targetIndex, drag.span) : 0;
+            const style: CSSProperties = { height: height - 4 };
+            if (isDragged) {
+              style.transform = `translateX(${drag.dx}px)`;
+            } else if (drag) {
+              style.transform = shift ? `translateX(${shift}px)` : undefined;
+              style.transitionProperty = 'color, background-color, border-color, transform';
+              style.transitionDuration = '120ms';
+            }
+            return (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                draggable={false}
+                onPointerDown={startChipDrag(t.id, i)}
+                onClick={(e) => {
+                  if (suppressClickRef.current === t.id && e.detail > 0) {
+                    suppressClickRef.current = null;
+                    return;
+                  }
+                  onTab(t.id);
+                }}
+                style={style}
+                data-testid={`mode-segmented-${t.id}`}
+                data-dragging={isDragged ? 'true' : undefined}
+                title={canReorder ? 'Drag along the strip to reorder' : undefined}
+                className={`inline-flex select-none items-center gap-1.5 rounded-sm ${fill ? 'min-w-0 flex-1 justify-center px-1 text-[12px]' : tight ? 'px-2.5 text-[13px] xl:px-3.5' : 'px-4 text-[13px]'} font-medium ${drag ? '' : 'transition-colors duration-[120ms]'} ${
+                  isDragged ? 'relative z-10 cursor-grabbing ring-1 ring-accent-border shadow-[0_4px_16px_rgba(0,0,0,.5)]' : ''
+                } ${tab === t.id ? 'bg-lit text-on-lit' : 'text-muted hover:bg-hover hover:text-text-2'} ${canReorder && touch && fill ? 'touch-pan-y' : ''}`}
+              >
+                {t.name}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <button
         ref={pencil}

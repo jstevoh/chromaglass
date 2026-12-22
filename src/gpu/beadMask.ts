@@ -22,10 +22,24 @@ import type { BeadField } from '../lib/beads';
 /** A storage buffer that grows to what it is asked to hold (never shrinks: a show's bead count comes and goes). */
 class Grown {
   buffer: GPUBuffer | null = null;
-  constructor(private readonly device: GPUDevice, private readonly disposer: Disposer, private readonly label: string) {}
+  /**
+   * `least` is the smallest binding the shaders will take, which is one
+   * element of the array they read: a runtime-sized `array<T>` binds only if
+   * the buffer holds one T. 16 bytes covers the walls (`vec4f`) and the tiles
+   * (`u32`), but a bead is BEAD_FLOATS floats, 96 bytes, and the list was
+   * floored at 16 like the others. So a field with no beads in it (cleared,
+   * or opened before the first bead) bound a 16-byte list, the bead-rings
+   * pass and the display both failed validation, and the frame's command
+   * buffer went invalid: the whole frame dropped, not just the beads. The
+   * MacBook Pro's readings of 2026-12-22 found it on every page-engine run
+   * (13-native-6b-23); `npm run beadmask` draws an empty list as rings and as
+   * drops and counts the device's validation errors.
+   */
+  constructor(private readonly device: GPUDevice, private readonly disposer: Disposer,
+    private readonly label: string, private readonly least = 16) {}
   write(data: ArrayBufferView & { buffer: ArrayBufferLike }, bytes: number): GPUBuffer {
-    // Never empty: a binding has to have something behind it.
-    const need = Math.max(16, Math.ceil(bytes / 16) * 16);
+    // Never empty: a binding has to have one element behind it.
+    const need = Math.max(this.least, Math.ceil(bytes / 16) * 16);
     if (!this.buffer || this.buffer.size < need) {
       if (this.buffer) this.disposer.release(this.buffer);
       this.buffer = this.disposer.track(this.device.createBuffer({
@@ -53,7 +67,7 @@ export class BeadMask {
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
     this.args = disposer.track(device.createBuffer({ label: 'bead args', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
-    this.beads = new Grown(device, disposer, 'bead list');
+    this.beads = new Grown(device, disposer, 'bead list', BEAD_FLOATS * 4);
     this.cuts = new Grown(device, disposer, 'bead walls');
     this.tiles = new Grown(device, disposer, 'bead tiles');
   }

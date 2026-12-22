@@ -70,6 +70,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
 var<workgroup> tcMu: array<f32, 100>;
 var<workgroup> tcClose: f32;
+var<workgroup> tcGather: array<f32, 64>;
+var<workgroup> tcGate: f32;
+// Classic's hand-driven push waits until a pool fills the pole face (PLAN 9o).
+const GATHER_RADIUS = 0.08;
+const GATHER_FROM = 0.5;
+const GATHER_FULL = 0.75;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) local_id: vec3u, @builtin(workgroup_id) wg_id: vec3u) {
   let lid = vec2i(local_id.xy);
   let tid = local_id.y * 8u + local_id.x;
@@ -83,6 +89,30 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   }
   workgroupBarrier();
   let close = workgroupUniformLoad(&tcClose);
+  var gate = 1.0;
+  if (A.b.z <= 1e-6 && close > 0.0) {
+    let rf = sqrt((f32(tid) + 0.5) / 64.0) * GATHER_RADIUS;
+    let ang = f32(tid) * 2.39996323;
+    let suv = clamp(A.a.xy + vec2f(cos(ang), sin(ang)) * rf, vec2f(0.0), vec2f(1.0));
+    tcGather[tid] = clamp(textureLoad(src, clampP(vec2i(suv * n), n), 0).r, 0.0, 1.0);
+    workgroupBarrier();
+    if (tid < 32u) { tcGather[tid] += tcGather[tid + 32u]; }
+    workgroupBarrier();
+    if (tid < 16u) { tcGather[tid] += tcGather[tid + 16u]; }
+    workgroupBarrier();
+    if (tid < 8u) { tcGather[tid] += tcGather[tid + 8u]; }
+    workgroupBarrier();
+    if (tid < 4u) { tcGather[tid] += tcGather[tid + 4u]; }
+    workgroupBarrier();
+    if (tid < 2u) { tcGather[tid] += tcGather[tid + 2u]; }
+    workgroupBarrier();
+    if (tid == 0u) {
+      let meanFill = (tcGather[0] + tcGather[1]) / 64.0;
+      tcGate = smoothstep(GATHER_FROM, GATHER_FULL, meanFill);
+    }
+    workgroupBarrier();
+    gate = workgroupUniformLoad(&tcGate);
+  }
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let ic = (lid.y + 1) * 10 + (lid.x + 1);
@@ -91,7 +121,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let uv = uvOf(id);
   let e = magnetsEnergy(uv, A.a);
   let sat = e / (e + 800.0);
-  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
+  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * gate * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
   let w = textureLoad(psi, p, 0).r;
   /*
     Under the hand's magnet the push moves the liquid by flow and not by
@@ -107,10 +137,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     So μ is written twice: .r, all of it, for that flow; .g, for the
     separation, without the push in the share the hand's magnet is in
     (spikesClose), so with no hand every look's maze is as it was. With no
-    Labyrinth there is no push (α, A.b.y, is 0) and the two are the same;
-    the step() on A.b.z keeps it so if the hand's push ever runs there
-    again, where a magnet short of full spikes would otherwise send the
-    rest of it down the diffusion that makes the grey.
+    Labyrinth there is no coil (A.b.z is 0), so the step() keeps all of the
+    hand's push out of the diffusion; and gate holds the push off until
+    the liquid has gathered under the magnet (PLAN.md §9o), so scattered
+    drops gather first rather than pushing apart.
 
     And the double well steepened as the push grows, so what the flow
     carries out stays past half full: a stripe survives the push where
@@ -123,7 +153,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     and pulled the fingers back in.
   */
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
-  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close);
+  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close * gate);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
   let repel = A.b.y * chi * w;

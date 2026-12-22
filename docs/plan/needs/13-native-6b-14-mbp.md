@@ -18,3 +18,5 @@ a new size is read here first: after the window resize, the report's `resizes` â
 `misfit` and the plate still moving.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the `--under-page` launch wrote no report and nothing on stdout or stderr (13-native-6b-14l); nothing read.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `--under-page` again wrote no report, now with the screen on, so 13-native-6b-14l is not the lock.
