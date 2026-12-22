@@ -531,8 +531,11 @@ export interface VisualizerSettings {
     no dye on the glass.
 
     So: it cannot be shown to be safe on every look, and it costs nothing to
-    leave off, because `plateCurve` is zero in all thirty-two presets and the
-    dome is opt-in regardless. Turn it up with the plate shape.
+    leave off, because `plateCurve` was zero in all thirty-two presets when
+    that was measured. Every look has a dome now (0.5, below), and this stays
+    off with it: the A/B above was never repeated on the curved plate, so
+    turning it on everywhere is its own measured change. Turn it up with the
+    plate shape.
   */
   depthDrag: number;
   /*
@@ -1342,18 +1345,43 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   },
   platePressure: 0.4,       // glass plate squeeze — drives radial spreading
   /*
-    Flat, which is what it was before this existed.
+    A shallow pair of clock glasses: about 3 mm of liquid in the middle and
+    1 mm at the rim, where it was flat 2 mm (the owner, 2026-12-22: "let's
+    simulate sizes/depths a little more accurately to the real thing so we
+    can have varying depths that are more realistic", and the pick "Curve
+    every dish a little").
 
-    Two glasses that are not parallel is the right idea and the default was
-    wrong twice over. The sign was documented backwards — **negative opens the
-    gap at the middle and tightens it at the rim**, not the other way — and a
-    domed plate measured 10-20% more inward flow than a flat one, reported
-    from the front as everything being pulled toward a drain in the centre.
-    Part of that was a plate filled flat and then sprung toward the dome,
-    which is fixed; the rest is that a dome is a real change to every look and
-    no measurement yet says it earns its place. So it is a control, off.
+    Why a curve is the real thing. A light show's plate is two watch glasses,
+    the top one floating convex side down in the bottom one. Two spherical
+    caps of radius R_b (bottom) and R_t (top) leave a gap that grows with the
+    square of the distance from the middle, h(r) = h0 + r²/2·(1/R_t − 1/R_b)
+    (PLAN 42a), and the shop's glasses are never one radius: a top glass a
+    little flatter than the bottom one leaves the liquid pooled in the middle
+    and the two glasses nearly touching at the rim. `gapRest` already draws
+    that r², so the shape needs no new code, only a real amount of it.
+
+    Why 0.5. The gap moves GAP_REST·curve either side of the cover's mean,
+    DISH_GAP_METRES (2 mm) at this default, so 0.5 is +1 mm in the middle and
+    −1 mm at the rim, the mean kept so the poured volume is the same. On the
+    eight-inch glass (DISH_METRES, 20 cm) that is 2 mm less gap over a 10 cm
+    radius, so 1/R_b − 1/R_t = 2·2 mm / (100 mm)² = 4·10⁻⁴ per mm: a bottom
+    glass of 40 cm radius under a top one of about 48 cm, the top the flatter.
+    Two glasses sold as one size differ by that much; Clock Glass (0.6), Splodascope (0.45) and Saffron Lace (0.2)
+    keep their own curves, and the Plate Shape dial still ramps past any
+    real pair either way.
+
+    What stood in the way before. This was flat for two reasons, and both are
+    gone. A domed plate measured 10–20% more inward flow than a flat one,
+    reported from the front as a drain in the centre; part of that was a
+    plate filled flat and then sprung toward the dome (fixed: the gap is laid
+    in its shape), and the dome's own pull on oil to the deep middle is real
+    (`domeCurve`, `npm run domedrift`). And a held Press on a dome never came
+    to rest (38w-19): the old plate's squeeze pushed a depth-weighted flow
+    whose curl piled up, fixed in `squeezeVelBuf` (`npm run heldpress`).
+    The sign, for the record: **above zero the middle is deep and the rim
+    tight**, below zero the glasses touch in the middle (`npm run depth`).
   */
-  plateCurve: 0,
+  plateCurve: 0.5,
   depthDrag: 0,
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above

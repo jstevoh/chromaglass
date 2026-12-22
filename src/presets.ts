@@ -89,7 +89,12 @@ export const PRESETS: Preset[] = [
       secondLamp: 0.0,
       hueJourney: 0,
       dyeBudget: 0.8,            // the whole dish is dye; 0.18 kept black glass (28i-2)
-      plateCurve: 0,             // flat: at 0.2 a held Press never rests (heldpress, 38w-19)
+      /*
+        The default clock glass (types.ts, 0.5: 3 mm in the middle, 1 mm at
+        the rim). It was held flat because a held Press on a dome never came
+        to rest; 38w-19 fixed that (`npm run heldpress`), and the owner's pick
+        of 2026-12-22 curves every dish, this one too.
+      */
       depthDrag: 1.2,
       plateSpring: 0.35,
       /*

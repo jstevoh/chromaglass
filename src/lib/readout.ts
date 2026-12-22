@@ -27,7 +27,7 @@ import { curveOf, travelOf } from './midi';
 import { MIX_CONTROLS, MIX_FADE_KEYS } from './mixer';
 import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_SHAPES, LFO_TRIGGERS } from './modulators';
 import type { EngineStatus } from './platform';
-import { SPIN_AUTO_NAMES } from './turntable';
+import { DISH_GAP_METRES, SPIN_AUTO_NAMES } from './turntable';
 import { lensTypeLabelAt } from './lensUi';
 
 const signedZero = (v: number, digits = 1): number => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v);
@@ -75,7 +75,20 @@ const UNITS: Record<string, (v: number) => string> = {
   kaleidoSpin: v => `${Math.round(v * 200)}%`,
   plateTiltX: v => `${Math.round(v * 100)}%`,
   plateTiltY: v => `${Math.round(v * 100)}%`,
-  plateCurve: v => `${Math.round(v * 100)}%`,
+  /*
+    How much deeper the middle is than the plate's mean gap, in millimetres,
+    and so how much thinner the rim: the dome moves the rest gap by
+    DISH_GAP_METRES × the curve either side of the mean (gapRest, types.ts).
+    A share of the travel said nothing a person pictures; a depth is what the
+    owner asked to see vary (2026-12-22). Said against the mean rather than
+    as two depths because the cover's own height (Liquid, Cover Weight) moves
+    both ends together and this dial does not.
+  */
+  plateCurve: v => {
+    const mm = v * DISH_GAP_METRES * 1000;
+    if (Math.abs(mm) < 0.05) return 'Flat';
+    return `${mm > 0 ? '+' : '−'}${Math.abs(mm).toFixed(1)} mm mid`;
+  },
   tiltDirection: v => `${Math.round(v)}°`,
   cometAngle: v => `${Math.round(v)}°`,
   glassSmearAngle: v => `${Math.round(v)}°`,
