@@ -14,10 +14,11 @@ import { LIT } from '../ui';
  * each one is shown in, with a box to type in — because a flat ninety is the
  * problem this is meant to solve, not a smaller copy of it.
  */
-export function PickList({ chosen, onChange, testId }: {
+export function PickList({ chosen, onChange, testId, touch = false }: {
   chosen: (keyof VisualizerSettings)[];
   onChange: (keys: (keyof VisualizerSettings)[]) => void;
   testId: string;
+  touch?: boolean;
 }) {
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
@@ -41,14 +42,14 @@ export function PickList({ chosen, onChange, testId }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="relative shrink-0 px-2 pb-2">
-        <Search size={13} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
+        <Search size={touch ? 16 : 13} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" />
         <input
           type="search"
           value={q}
           onChange={e => setQ(e.target.value)}
           placeholder="Find a control…"
           aria-label="Find a control"
-          className="h-8 w-full rounded-md border border-border-strong bg-elevated pl-7 pr-2 text-[13px] text-text outline-none placeholder:text-faint focus:border-text/40"
+          className={`w-full rounded-md border border-border-strong bg-elevated pr-2 text-text outline-none placeholder:text-faint focus:border-text/40 ${touch ? 'h-12 pl-9 text-[14px]' : 'h-8 pl-7 text-[13px]'}`}
           data-testid={`${testId}-search`}
         />
       </div>
@@ -70,17 +71,17 @@ export function PickList({ chosen, onChange, testId }: {
                   onClick={() => onChange(on ? chosen.filter(k => k !== spec.key) : [...chosen, spec.key].slice(0, MAX_PINS))}
                   disabled={!on && full}
                   title={!on && full ? `A strip holds ${MAX_PINS}. Take one off first.` : undefined}
-                  className={`flex min-h-[40px] w-full items-center gap-2.5 rounded-md px-2.5 text-left transition-colors disabled:opacity-65 ${
+                  className={`flex w-full items-center gap-2.5 rounded-md px-2.5 text-left transition-colors disabled:opacity-65 ${touch ? 'min-h-[48px]' : 'min-h-[40px]'} ${
                     on ? LIT : 'text-muted hover:bg-hover hover:text-text'
                   }`}
                   data-testid={`${testId}-${String(spec.key)}`}
                 >
-                  <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                  <span className={`flex shrink-0 items-center justify-center rounded border ${touch ? 'h-5 w-5' : 'h-4 w-4'} ${
                     on ? 'border-text bg-text text-bg' : 'border-border-strong'
                   }`}>
-                    {on && <Check size={11} strokeWidth={3} />}
+                    {on && <Check size={touch ? 13 : 11} strokeWidth={3} />}
                   </span>
-                  <span className="text-[13px]">{spec.label}</span>
+                  <span className={touch ? 'text-[14px]' : 'text-[13px]'}>{spec.label}</span>
                 </button>
               );
             })}

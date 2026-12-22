@@ -36,7 +36,8 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).
 - `PhonePatches.tsx`: `PhonePatches`, every patch cord on the active look on the phone's Sound sheet (Depth, plus Size and Volume for hands; PLAN 38x-6).
 - `PhoneVortex.tsx`: `PhoneVortex`, the Vortex Rings on the phone's Sound sheet while the look has them on (Fire, Hold, Edge, Ring Speed, Collision Angle, Spin Light, Ring Dye A and B; PLAN 56-1b).
-- `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, the desk's tabs stack inside More › Tabs.
+- `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, `PhoneOwnDeskData`, `PhoneOwnHost`, the desk's tabs stack inside More › Tabs (draws desk-own panels in place via `PhoneOwnPanels.tsx`, PLAN 8-tabs-b).
+- `PhoneOwnPanels.tsx`: `renderPhoneOwnPanel`, `PhoneOwnDeskData`, `PhoneOwnHost`, touch-sized in-place bodies for the desk's own panels (`bottles`, `dyes`, `tools`, `cues`, `rides`, `recipe`, `score`, `mixer`) inside More › Tabs, sharing desk libs and components (PLAN 8-tabs-b).
 - `PhoneStatusStrip.tsx`: `PhoneStatusStrip`, `PhoneStatusStripProps` — compact fixed status strip inside `PhoneDock` and `PhonePlay` tray mirroring the desk's five slots (PLAN 54i-11).
 - `PhoneStage.tsx`: the stage. Its microscope opens the Macro Zoom (`onZoom(zoom)`, the slider's value; it was the closeup's on/off until PLAN QA-32c).
 - `PhonePads.tsx`: `PhonePads`, the APC40's three pad layouts on Motion → Pads (PLAN 30c) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's.

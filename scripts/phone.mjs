@@ -61,6 +61,7 @@ import { TOOLS, heldRings } from './phoneTools.mjs';
 import { fingerDownLines, slowPageDrag } from './phoneSlowDrag.mjs';
 import { heldDropsRead } from './phoneDrops.mjs';
 import { sheetLines } from './phoneSheets.mjs';
+import { tabBottlesRead } from './phoneTabs.mjs';
 
 const PORT = port(4183, 'PHONE_PORT');
 const HEADED = process.argv.includes('--head');
@@ -964,7 +965,7 @@ try {
         The desk's tabs on the phone (PLAN 8-tabs): More › Tabs has the same
         chips, each tab's panels stacked in the sheet. Setup's Wall is drawn in
         place (its section, not a frame with nothing in it); Perform's bottles
-        are a button to the phone's own Dye sheet; a panel taken off goes, and
+        are drawn in place too, and a tap picks one (phoneTabs.mjs); a panel taken off goes, and
         one put on from the list comes, and both are the desk's: the stored
         tabs say so.
       */
@@ -984,13 +985,10 @@ try {
       const stored = await page.evaluate(() => localStorage.getItem('chromaglass-desk-tabs'));
       await tap(page, 'mode-segmented-perform');
       await page.waitForTimeout(400);
-      const bottlesButton = await visible(page, 'phone-tab-open-bottles');
-      if (bottlesButton) await tap(page, 'phone-tab-open-bottles');
-      const dyeOpened = await visible(page, 'phone-sheet-dye');
-      if (dyeOpened) await tap(page, 'phone-sheet-scrim');
-      check('More › Tabs has the desk\'s three tabs; Setup draws its Wall in place, takes it off and puts it back; Perform\'s bottles open the Dye sheet',
-        chips === 3 && wallDrawn > 0 && wallGone && wallBack && (() => { try { return JSON.parse(stored).tabs.find(x => x.id === 'setup')?.layout?.deck?.includes('projectors') === true; } catch { return false; } })() && bottlesButton && dyeOpened,
-        `${chips} chips; Wall drawn ${wallDrawn}, off ${wallGone}, back ${wallBack}, stored ${!!stored}; bottles button ${bottlesButton}, Dye ${dyeOpened}`);
+      const bt = await tabBottlesRead(page, tap);
+      check('More › Tabs has the desk\'s three tabs; Setup draws its Wall in place, takes it off and puts it back; Perform draws its bottles in place and a tap picks one',
+        chips === 3 && wallDrawn > 0 && wallGone && wallBack && (() => { try { return JSON.parse(stored).tabs.find(x => x.id === 'setup')?.layout?.deck?.includes('projectors') === true; } catch { return false; } })() && bt.ok,
+        `${chips} chips; Wall drawn ${wallDrawn}, off ${wallGone}, back ${wallBack}, stored ${!!stored}; ${bt.detail}`);
 
       // "Full layout" is the laptop's, for the visit.
       await tap(page, 'phone-open-more');
