@@ -65,6 +65,10 @@ const NOT_STORES = new Set([
   // (13-train-5). It is shaped like a dotted key only because the domain is the
   // app's name; nothing stores under it.
   'chromaglass.art',
+  // A window event, not a store: the Mac app fires it when it takes the plate
+  // back from a dead native helper, and the page swaps its engine in place
+  // (src/components/plateMac.ts, 13-native-6b-14i). Nothing is saved under it.
+  'chromaglass:plate-taken-back',
 ]);
 const files = [];
 (function walk(dir) {
