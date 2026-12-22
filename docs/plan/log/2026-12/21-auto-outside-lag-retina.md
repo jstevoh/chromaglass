@@ -32,10 +32,14 @@ fewer pixels than the screen has. The phone passes no engine status, so it needs
 
 ## Found
 
-- Real reading owed: the MacBook Pro's `lagMs` with and without the wall window on the
-  projector, to see how much of the show's lag was outside (docs/plan/needs).
+- **47p-7c-2n-b** (S, Claude) *Auto tells the plate's own lag from lag outside it (2026-12-21).*
+  The lag verdict tests its own moves down the ladder and, when a walk to the floor buys
+  nothing, undoes them and judges only the lag above `lagOutside`. Owed: the MacBook Pro's
+  `lagMs` with and without the wall window on the projector (docs/plan/needs).
+- **47p-7c-2n-c** (S, Claude) *A fixed quality draws at the screen's dpr (2026-12-21).*
+  `ladderTopDpr`, and the readout's `· N% pixels` when the plate draws fewer than the screen.
 
 ## Notes
 
-- 47p-7c-2n: the Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,
+- **47p-7c-2n** The Lava Lamp fix still holds; its 47.5 ms fed-lag case still sinks, rightly,
   because there the plate's own work is what is fed.
