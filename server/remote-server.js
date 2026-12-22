@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
-import { encodeBundle, encodeOsc, feedMessages, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { encodeBundle, encodeOsc, feedMessages, oscHandAt, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -494,7 +494,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -793,6 +793,16 @@ wss.on('connection', (socket, req) => {
     const from = roles.get(socket);
     // Nothing is relayed for a socket that never said hello with the key.
     if (from === 'unknown' || from === 'pairing' || RELAY_ONLY.has(message.type)) return;
+    // The relay clock (PLAN 54i-2b, src/lib/relayClock.ts): a display or a
+    // phone asks this clock's time and keeps the offset from its quickest
+    // answer, so a phone's hand stamped on its own clock can be laid on the
+    // display's. Answered to the asker alone, before anything is relayed, as
+    // fast as the socket allows: every millisecond spent here before t1 is
+    // read counts against the half-RTT the estimate is good to.
+    if (message.type === 'clock-ping') {
+      if (Number.isFinite(message.t0)) sendTo(socket, { type: 'clock-pong', t0: message.t0, t1: performance.now() });
+      return;
+    }
     // The laptop's answer to a TV asking to pair, and its Forget. From the
     // laptop's own page only: a phone remote is a guest's as often as not.
     if (message.type === 'tv-allow' || message.type === 'tv-refuse' || message.type === 'tv-forget') {
@@ -1096,11 +1106,19 @@ export function setOsc(port, host = '127.0.0.1') {
   });
   udp.on('message', (buf, rinfo) => {
     if (!isPrivateAddress(rinfo.address) || !proLinks()) return;
+    // Read the clocks first: the hands below are stamped on this server's
+    // clock (PLAN 54i-2b), from the bundle's time tag when it has one young
+    // enough to trust and from this moment when not (server/osc.js oscHandAt).
+    const receivedAt = performance.now();
+    const unixNow = Date.now();
     let msgs;
     try { msgs = readOsc(buf); } catch { return; }
     for (const m of msgs) {
       const out = oscToMessage(m, OSC_IN);
-      if (out) { guard.onPerformer(out); broadcastTo('display', JSON.stringify(out)); }
+      if (!out) continue;
+      if (out.type === 'blow' || out.type === 'drop' || out.type === 'press') out.at = oscHandAt(m.time, receivedAt, unixNow);
+      guard.onPerformer(out);
+      broadcastTo('display', JSON.stringify(out));
     }
   });
   return new Promise((done) => {

@@ -138,7 +138,7 @@ export function usePadHits(deps: {
   */
   useEffect(() => {
     setPadDoor({
-      hit: (key, t, squeeze) => start(PHONE_CHANNEL, key, squeeze, t),
+      hit: (key, t, squeeze, at) => start(PHONE_CHANNEL, key, squeeze, t, at),
       press: (key, squeeze) => padPressure(holds.current, PHONE_CHANNEL, key, squeeze),
       lift: (key) => padOff(holds.current, PHONE_CHANNEL, key),
       pick: (t) => (t.kind === 'dye' ? live.current.selectDye(t.paletteIndex) : pickHand(t)),

@@ -11,8 +11,13 @@
 import type { HandTarget, PadTarget } from './padTarget.ts';
 
 export interface PadDoor {
-  /** A pad pressed: `key` names it while held, `squeeze` 0..1 is how hard. */
-  hit: (key: number, target: PadTarget, squeeze: number) => void;
+  /**
+   * A pad pressed: `key` names it while held, `squeeze` 0..1 is how hard.
+   * `at`, when given, is when it was pressed on this page's clock: a phone
+   * remote's pad, stamped on the phone and mapped through the relay clock
+   * (PLAN 54i-2b), so Input Delay lays it after the press, not the arrival.
+   */
+  hit: (key: number, target: PadTarget, squeeze: number, at?: number) => void;
   /** Pressed harder or softer while held (a pen's pressure). */
   press: (key: number, squeeze: number) => void;
   lift: (key: number) => void;

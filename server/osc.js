@@ -23,7 +23,42 @@
 //   /press x y [amount]              press the glass at a point
 //   /tilt x y                        rock the plate (-1..1)
 //   /dye <#rrggbb>                   the dropper's colour
-export const readOsc = (buf) => {
+//
+// A bundle's time tag is kept, as `time` in unix milliseconds on each message
+// inside it (PLAN 54i-2b). A controller app that stamps its bundles (TouchOSC,
+// Max's [udpsend] with timetags, a sequencer's OSC out) says when the hand
+// moved, before the Wi-Fi and the OS queues added their jitter, so the display
+// can lay the gesture on the same input-time line as MIDI and the phone remote
+// (src/lib/inputStamp.ts) instead of on whenever the packet happened to land.
+// The tag "immediately" (0 or 1 in the 64-bit field, OSC 1.0) adds no key, so
+// a loose message and an immediate bundle read exactly as before. An inner
+// bundle's own tag wins over the one it sits in; an immediate inner bundle
+// inherits its parent's.
+/** Seconds between the NTP epoch (1900-01-01) and the unix one (1970-01-01): RFC 5905 §6. */
+export const NTP_UNIX_OFFSET_S = 2208988800;
+/** An OSC/NTP time tag, seconds and 2^-32 fractions since 1900, in unix milliseconds; undefined for "immediately". */
+export const oscTimeToUnixMs = (sec, frac) =>
+  sec === 0 && frac <= 1 ? undefined : (sec - NTP_UNIX_OFFSET_S) * 1000 + (frac / 2 ** 32) * 1000;
+/** Why a stamp older than this falls back to the receive time: the same bar as src/lib/inputStamp.ts's STAMP_TRUST_MS. */
+export const OSC_STAMP_TRUST_MS = 1000;
+/**
+ * Where on the server's own clock (`performance.now()`) an OSC hand moved.
+ * `time` is the bundle's tag in unix ms, `receivedAt` the server clock when
+ * the datagram arrived and `unixNow` the wall clock then. The tag's age
+ * (`unixNow - time`) is taken back from the receive time, so the two clocks
+ * are compared only through a difference and the server's monotonic clock
+ * stays the one the display maps from (src/lib/relayClock.ts). No tag, a tag
+ * in the future (a sender asking for later, or a sender's clock ahead of
+ * this Mac's: both are laid at once, as the reader always did) and a tag a
+ * second or more old (a sender's clock behind, or a stale packet) give the
+ * receive time: a wrong clock must never hold a hand back or drop it.
+ */
+export const oscHandAt = (time, receivedAt, unixNow) => {
+  if (!Number.isFinite(time)) return receivedAt;
+  const age = unixNow - time;
+  return age >= 0 && age < OSC_STAMP_TRUST_MS ? receivedAt - age : receivedAt;
+};
+export const readOsc = (buf, time) => {
   let off = 0;
   const str = () => {
     const end = buf.indexOf(0, off);
@@ -32,12 +67,14 @@ export const readOsc = (buf) => {
     return s;
   };
   if (buf.length >= 8 && buf.toString('utf8', 0, 7) === '#bundle') {
-    off = 16;   // skip "#bundle\0" and the time tag
+    const own = buf.length >= 16 ? oscTimeToUnixMs(buf.readUInt32BE(8), buf.readUInt32BE(12)) : undefined;
+    const tag = own ?? time;
+    off = 16;   // past "#bundle\0" and the time tag
     const out = [];
     while (off + 4 <= buf.length) {
       const size = buf.readInt32BE(off); off += 4;
       if (size <= 0 || off + size > buf.length) break;
-      out.push(...readOsc(buf.subarray(off, off + size))); off += size;
+      out.push(...readOsc(buf.subarray(off, off + size), tag)); off += size;
     }
     return out;
   }
@@ -59,7 +96,7 @@ export const readOsc = (buf) => {
     else if (t === 'c' || t === 'r' || t === 'm') { args.push(buf.readUInt32BE(off)); off += 4; }
     else if (t === 't') { off += 8; }
   }
-  return [{ address, args }];
+  return [time === undefined ? { address, args } : { address, args, time }];
 };
 
 const finite = (s) => {
