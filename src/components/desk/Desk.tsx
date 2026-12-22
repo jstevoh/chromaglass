@@ -29,6 +29,7 @@ import { useEscape } from '../../hooks/useEscape';
 import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
+import { WallTestBar } from './WallTestBar';
 import { readEngineStatus } from '../../lib/readout';
 import { StageStatusStrip } from './StageStatusStrip';
 import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
@@ -654,6 +655,8 @@ export function Desk(p: DeskProps) {
   const nPanels = openPanels(l).length;
 
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  // Setup is Load-in (deskTabs.ts); keep `loadin` for tabs upgraded from Desk v2.
+  const loadinBar = p.tab === 'setup' || p.tab === 'loadin';
   const openLiveShow = useCallback(() => {
     set((x) => {
       const next = whereIs(x, 'live') ? x : dockToDeck(x, 'live');
@@ -848,8 +851,20 @@ export function Desk(p: DeskProps) {
           layers, Live | Preview and Save.
         */}
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
-          {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
-          <span className="flex min-w-[100px] flex-1 items-center gap-2">
+          {/*
+            The name gives way first, so the bar is one row wherever the plate
+            is wider than about 930 px. On Load-in it gives way further: that
+            bar's switch is Live | Test pattern with Identify beside it (8e-2,
+            the owner's call of 2026-12-22 that Load-in's bar may differ),
+            110 px wider than Wall | Preview, and at 1440×900 the plate is
+            665 px, the bar's other pieces 576 px, so a 100 px floor wrapped
+            Load-in's bar to two rows and dropped its plate 42 px below
+            Perform's (`npm run layout`, "the same box"). The floor is a
+            wrap point, not a width: the name still takes all the room left,
+            89 px there, and truncates only on a plate narrower than that.
+            64 leaves 25 px for a Mac's wider type before the wrap comes back.
+          */}
+          <span className={`flex ${loadinBar ? 'min-w-[64px]' : 'min-w-[100px]'} flex-1 items-center gap-2`}>
             <span
               aria-hidden
               className={`h-2 w-2 shrink-0 rounded-full ${
@@ -880,7 +895,16 @@ export function Desk(p: DeskProps) {
             layerReport={p.layerReport}
             report={!live}
           />
-          <span className="flex shrink-0 items-center gap-2">
+          {/*
+            ml-auto: Save sits at the bar's right end whether the bar is one
+            row or two. On one row the name's flex already pushes it there;
+            on two (every tab at 1280×800, where the plate is 550 px) this
+            group starts the second row, and left there Save's place was the
+            width of the switch before it: x 509 behind Wall | Preview, 619
+            behind Live | Test pattern and Identify, so switching to Load-in
+            moved the button under a hand that had found it on Perform.
+          */}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
             {/*
               Live | Preview: the whole of the old Perform/Design split.
               Preview holds the sequencer, a song's show and a new song's
@@ -894,13 +918,17 @@ export function Desk(p: DeskProps) {
               projector; only in Preview with a wall up did the button do
               something of its own, and Wall does that now (`wallSends`).
             */}
-            <Segmented
-              value={l.plateMode}
-              options={PLATE_MODE_OPTIONS}
-              onChange={onPlateMode}
-              height={32}
-              testId="plate-mode-segmented"
-            />
+            {loadinBar ? (
+              <WallTestBar />
+            ) : (
+              <Segmented
+                value={l.plateMode}
+                options={PLATE_MODE_OPTIONS}
+                onChange={onPlateMode}
+                height={32}
+                testId="plate-mode-segmented"
+              />
+            )}
             {/*
               The dirty mark takes no width. It used to be "Save •", 11 px
               wider than "Save", and at 1280 in Build this bar is one row with
