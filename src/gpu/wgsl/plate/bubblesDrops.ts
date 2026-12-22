@@ -274,11 +274,20 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         wall the ground, the liquid left above and below and the film, by
         reflection the liquid round it, and Light Play's softbox.
       */
+      var throughW = vec3f(wall.x);
+      var bouncedW = vec3f(wall.y);
+      if (dropCam > 0.001 && U.darkField > 0.001) {
+        let wallD = airWallDarkSeen(tB, softB, outward);
+        throughW = mix(throughW, wallD.through, U.darkField);
+        bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
+      }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * wall.x + camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho) * wall.y + vec3f(wall.z * softboxRadiance()), wallB);
+      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * throughW + camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho) * bouncedW + vec3f(wall.z * softboxRadiance()), wallB);
       let inside = smoothstep(0.0, 0.2, h);
-      // The camera's bubble as it was (38h-7); the projector's whole (above).
-      let camOut = mix(outColor, c, opac * U.bubbleStrength * mix(0.7, 1.0, filmT));
+      // The camera's bubble as it was (38h-7); under Dark Field on the lamp ground,
+      // drawn whole as the projector's is so zooming across dropCam does not dim the ring (47b-5).
+      let camMix = mix(opac * U.bubbleStrength * mix(0.7, 1.0, filmT), opac, U.darkField * U.lampGround);
+      let camOut = mix(outColor, c, camMix);
       outColor = select(mix(cp, camOut, dropCam), camOut, dropCam >= 0.999);
       /*
         The camera pass (wgsl/camera.ts) bends the screen along this normal,

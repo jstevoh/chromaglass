@@ -435,7 +435,11 @@ fn macroDetail(colIn: vec3f, alpha: f32, grainTex: texture_2d<f32>, fuv: vec2f, 
     let r3 = U.macroRelief;
     let field = gridNormal.xy / max(gridNormal.z, 1e-3) - vec2f(0.0, lace * 0.6) * r3 * 2.2;
     let nC = normalize(vec3f(field - cellSlope * 1.6 * r3 * 2.2, 1.0));
-    let through = mix(edgePass(dyeBend(normalize(vec3f(field, 1.0))), 1.0), edgePass(dyeBend(nC), 1.0), clamp(k * seeWall, 0.0, 1.0));
+    let throughRaw = mix(edgePass(dyeBend(normalize(vec3f(field, 1.0))), 1.0), edgePass(dyeBend(nC), 1.0), clamp(k * seeWall, 0.0, 1.0));
+    // Under Dark Field on the derived path, phaseChem lights the bend with the
+    // ring directly; easing bright field's light-box attenuation out keeps the
+    // steep walls lit instead of pre-darkened (PLAN 47b-5).
+    let through = mix(throughRaw, 1.0, select(0.0, U.darkField, U.derivedOn > 0.5 && U.cameraOn <= 1));
     // Recessed cores and grooves sit in their own shadow.
     let ao = 1.0 - clamp(core * k * 0.55 + fineCore * k * 0.25 + lace * 0.4, 0.0, 1.0) * 0.45;
     col *= mix(1.0, through * ao, r3 * paint) * mix(1.0, camShadow(lapK, r3), paint);
