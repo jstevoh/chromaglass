@@ -1,6 +1,6 @@
 # 38c-1: real Marangoni front speed (inertial Couette–Poiseuille wave)
 
-Ships: 38c-1 (code, F1-F7 pass; the owner's eyes on the looks are in `docs/plan/needs/38c-1-soap-looks.md`)
+Ships: 38c-1
 
 Replaced the tuned explicit shortcut in `src/gpu/fluid/soap.ts` (`SOAP_SPREAD` 1.04e-4 m²/s, `SOAP_FRONT` 15 mm/s cap, `SOAP_SPREAD_MAX` 3.9e-6 m²/s) with the shallow-layer Couette–Poiseuille inertial surface-velocity wave (`marangoniVel` + staggered-velocity `marangoniFlux` in `src/gpu/wgsl/fluid/oil.ts`, wired through `src/gpu/fluid/alcohol.ts` with zero edits to `src/gpu/fluid.ts`):
 
