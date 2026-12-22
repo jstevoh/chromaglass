@@ -20,18 +20,17 @@
  * surface flows away from it, carrying the dye, the soap and the alcohol
  * itself, until the tension is level.
  *
- * The flow's speed is the soap's (SOAP_SPREAD, its named shortcut, PLAN
- * 38c-1: some seven hundred times under the real K, capped at SOAP_FRONT),
- * per unit of the tension's drop, so a drop of alcohol pulls as a soap would
- * that lowered the tension as far, and burst fronts are as slow as the
- * soap's. The real speed is 38c-1's to give both.
+ * The flow's acceleration is the soap's (SOAP_ACCEL and SOAP_DRAG, PLAN
+ * 38c-1), per unit of the tension's drop, so a drop of alcohol pulls as a
+ * soap would that lowered the tension as far, and burst fronts run at the
+ * real Marangoni wave speed.
  */
 
 import type { GpuStepParams } from '../solverTypes';
-import type { PingPong } from '../kit';
-import { FIELD_USAGE } from '../kit';
+import { PingPong, FIELD_USAGE } from '../kit';
 import { RGBA32 } from './constants';
 import { FluidFilmDrain } from './filmDrain';
+import { SOAP_ACCEL } from './soap';
 import { AIR_DENSITY, WALL_JET_FRICTION } from '../../lib/breath';
 import { airTransfer, BREATH_LENGTH, ROOM_AIR, ROOM_LENGTH } from '../../lib/alcohol';
 
@@ -44,15 +43,19 @@ const TAU_U2 = 2 / (AIR_DENSITY * WALL_JET_FRICTION);
 
 export class FluidAlcohol extends FluidFilmDrain {
   static alcoholBuilds(): [string, GPUTextureFormat[], boolean][] {
-    // Behind the show: nothing runs them until a look with the dial up pours alcohol.
+    // Behind the show: nothing runs them until a look with the dial up pours alcohol or soap.
     return [
       ['alcoholEvaporate', [RGBA32], false],
       ['tensionDrive', [RGBA32], false],
+      ['marangoniVel', [RGBA32], false],
     ];
   }
 
   /** The tension the flow reads (tensionDrive's .g), made at the first step with alcohol on the plate. */
   private drive: GPUTexture | null = null;
+  /** Staggered Marangoni surface velocity (m/s, east face .x, north face .y), made on first use and zeroed on clear(). */
+  private surfVel: PingPong | null = null;
+  private marangoniCleared = -1;
 
   /**
    * The step's Alcohol Bursts, 0 when it is off or there is no alcohol to
@@ -78,20 +81,37 @@ export class FluidAlcohol extends FluidFilmDrain {
   }
 
   /**
-   * The Marangoni flow (marangoniFlux): what rides the surface carried away
-   * from where the tension is lowest. `sp` is soapPlan's, at the soap's own
-   * dial when there is no alcohol (and then exactly the soap's flow as it
-   * was), at full when there is, with the soap's share in the drive instead.
-   * `alc` is the step's Alcohol Bursts (alcoholDial), `rim` the open rim.
+   * The Marangoni flow (`marangoniVel` + `marangoniFlux`): what rides the
+   * surface carried away from where the tension is lowest. `sp` is
+   * soapPlan's, at the soap's own dial when there is no alcohol (and then
+   * exactly the soap's flow), at full when there is, with the soap's
+   * share in the drive instead. `alc` is the step's Alcohol Bursts
+   * (alcoholDial), `rim` the open rim.
    */
   protected surfaceFlow(pass: GPUComputePassEncoder, sp: Float64Array, soap: number, alc: number, rim: number): void {
+    if (!(sp[1] > 0)) return;
     const mix = this.mix && this.mixLive ? this.mix : null;
-    const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], sp[3], rim, sp[7], 0, 0]);
-    const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], sp[3], rim, 0, 0, 0]);
+    if (!this.surfVel || this.surfVel.read.width !== this.N) {
+      this.surfVel?.read.destroy();
+      this.surfVel?.write.destroy();
+      this.surfVel = new PingPong(this.device, this.disposer, [this.N, this.N], RGBA32, 'marangoni vel');
+      this.marangoniCleared = -1;
+    }
+    if (this.marangoniCleared !== this.speciesClears) {
+      this.run(pass, 'fill', this.surfVel.read, [], this.arg('marangoni zero', [0, 0, 0, 0, this.N, this.N, 0, 0]));
+      this.marangoniCleared = this.speciesClears;
+    }
+    const sv = this.surfVel;
+    const effDial = alc > 0 ? 1 : Math.max(0, soap);
+    const kVel = this.arg('marangoni vel', [effDial * SOAP_ACCEL * sp[1], sp[3], sp[2] / sp[1], rim, 0, 0, 0, 0]);
+    const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
+    const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], 0, rim, 0, 0, 0]);
     if (!(alc > 0)) {
       for (let s = 0; s < sp[0]; s++) {
-        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, mix!.read], k); this.dye.swap(); }
-        this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, mix!.read], kMix);
+        this.run(pass, 'marangoniVel', sv.write, [sv.read, mix!.read], kVel);
+        sv.swap();
+        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
+        this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, sv.read], kMix);
         mix!.swap();
       }
       return;
@@ -103,12 +123,14 @@ export class FluidAlcohol extends FluidFilmDrain {
     }
     const drive = this.drive;
     const kDrive = this.arg('tension drive', [soap, alc, 0, 0]);
-    const kAlc = this.arg('marangoni alcohol', [sp[1] / sp[6], 2, sp[2] / sp[6], sp[3], rim, sp[7], 0, 0]);
+    const kAlc = this.arg('marangoni alcohol', [sp[1] / sp[6], 2, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     for (let s = 0; s < sp[0]; s++) {
       this.run(pass, 'tensionDrive', drive, [mix ? mix.read : this.blank('rgba'), v.read, this.squeeze.read], kDrive);
-      for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, drive], k); this.dye.swap(); }
-      if (mix) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, drive], kMix); mix.swap(); }
-      for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', v.write, [v.read, drive], kAlc); v.swap(); }
+      this.run(pass, 'marangoniVel', sv.write, [sv.read, drive], kVel);
+      sv.swap();
+      for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
+      if (mix) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kMix); mix.swap(); }
+      for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', v.write, [v.read, sv.read], kAlc); v.swap(); }
     }
   }
 }
