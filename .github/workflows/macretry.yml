@@ -1,7 +1,7 @@
 name: Mac app retry
 
 # When GitHub never gives a pull request's Mac app job a Mac, ask for it again
-# (PLAN.md 19ak-71). On 2026-12-22, 64 of desktop.yml's jobs were cancelled by
+# (PLAN.md 19ak-72). On 2026-12-22, 64 of desktop.yml's jobs were cancelled by
 # GitHub itself ("The job was not acquired by Runner of type hosted even after
 # multiple attempts", with its notice of capacity constraints on macOS arm64)
 # after a median 15 minutes in the queue, with no step run, while the
@@ -17,7 +17,7 @@ name: Mac app retry
 # secrets after a branch's run), and a run cannot re-run itself while it is
 # going. This one holds no secret, checks out main (never the branch) for its
 # one script, and its token can only read and re-run Actions runs. If a
-# re-run's completion starts this again (not yet seen, 19ak-71a: GitHub starts
+# re-run's completion starts this again (not yet seen, 19ak-72a: GitHub starts
 # nothing from its job token's own events), a second shortage is met too, up to
 # the attempt cap; the selftest holds the cap below equal to MAX_ATTEMPTS.
 on:
