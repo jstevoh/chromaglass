@@ -119,8 +119,11 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
     o.rim = bestIn + length(fuv - o.centre);
     o.film = clamp(rim.w, 0.0, 1.0);
     o.id = (floor(fract(rim.z / 6.2831853) * 7.99) + 0.5) / 8.0;
-    // An edge one screen pixel wide, on the rim, in both views.
-    o.opac = clamp(d.w, 0.0, 1.0) * clamp(0.5 + bestIn / spx, 0.0, 1.0);
+    // An edge one screen pixel wide, on the rim, in both views. d.w is the
+    // pocket's share of its column (bubbles.ts voidShare), which the solver
+    // takes the liquid by; a ball filling a third of its column is still a
+    // whole ball to look through, so any share draws it whole.
+    o.opac = select(0.0, 1.0, d.w > 0.0) * clamp(0.5 + bestIn / spx, 0.0, 1.0);
     return o;
   }
   // Air the list did not lay: drawn from the field, as every bubble was.
@@ -206,15 +209,17 @@ fn airLiquid(uv: vec2f, h: AirHere) -> vec4f {
   (38h-16's tried list), and outside the rim the liquid really is the
   whole gap. The rim itself stays the one-pixel edge airHere draws.
 
-  A shortcut, named (38h-16b): a ball narrower than the gap is drawn as if
-  it spanned it, its middle all air. Really it rides up against the top
-  glass with liquid under it, 1 − (R/ρ)·√(1 − t²) of the column at its
-  middle, which would dim the pin-point of light at a small bubble's centre
-  by what that liquid absorbs. The solver's column has no liquid there
-  either (it takes the whole footprint out), npm run airlens holds the
-  pin-point as bright as a big bubble's window, and the camera's airColumn
-  is where the liquid above and below is put back; the three move together
-  in 38h-16b.
+  A ball narrower than the gap (38h-16b, shipped for the projector
+  2026-12-22 after the owner's report that small bubbles "white/black out"
+  what is under them). It rides up against the top glass with liquid under
+  it, 1 − (R/ρ)·√(1 − t²) of the column at its middle. The solver now takes
+  only the ball's share of its column out (voidShare, bubbles.ts: 2R/3ρ for
+  a ball), so the dye under and over it is still in the grid, and the
+  projector's bubble reads that column at the pixel itself, stood back up
+  to one gap, as the liquid bubbleLight's share sits in (bubblesDrops.ts).
+  The pin-point at a small bubble's centre is dimmed by what that liquid
+  absorbs, as a real one is. The camera's airColumn still puts the liquid
+  above and below back its own way.
 
   The camera's bubble (dropCam) reads its own wall (airLiquid, airColumn)
   and keeps the field's hole inside the rim for now, its npm run airlens
