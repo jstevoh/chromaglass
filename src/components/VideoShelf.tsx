@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef } from 'react';
-import { Camera, Disc3, Droplets, Film, Lamp, MonitorPlay, Square, SquareStack } from 'lucide-react';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Camera, Disc3, Droplets, Film, Lamp, MonitorPlay, Palette, Square, SquareStack } from 'lucide-react';
 import { LIT } from './ui';
 import { filmPlaceOf, filmPlacePatch, type FilmPlace } from '../lib/mixer';
 import type { VisualizerSettings } from '../types';
@@ -50,6 +50,8 @@ export interface VideoShelfProps {
   pourName?: string | null;
   onFilm: () => void;
   onPour: () => void;
+  /** Take the four main colours of this loaded video file as the palette (PLAN 43d-1). */
+  onColours?: () => Promise<unknown>;
   /** The picture to show in the row's little screen, read each tenth of a second; null shows none. */
   preview?: () => HTMLVideoElement | null;
 }
@@ -107,7 +109,8 @@ export function videoDoing(filming: boolean, place: FilmPlace, pouring: boolean,
   return shown || pour || 'loaded, not showing';
 }
 
-export const VideoShelf = memo(function VideoShelf({ name, kind = 'file', filming, pouring, pourName, onFilm, onPour, preview, mixOrder, filmRing, onPlace, size = 'desk', prefix = '' }: VideoShelfProps & PlaceProps & { size?: 'desk' | 'phone'; prefix?: string }) {
+export const VideoShelf = memo(function VideoShelf({ name, kind = 'file', filming, pouring, pourName, onFilm, onPour, onColours, preview, mixOrder, filmRing, onPlace, size = 'desk', prefix = '' }: VideoShelfProps & PlaceProps & { size?: 'desk' | 'phone'; prefix?: string }) {
+  const [reading, setReading] = useState(false);
   if (!name) return null;
   const place = filmPlaceOf(mixOrder, filmRing);
   const phone = size === 'phone';
@@ -148,7 +151,7 @@ export const VideoShelf = memo(function VideoShelf({ name, kind = 'file', filmin
           </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Where the video shows">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Where the video shows and its actions">
         {places.filter(([id]) => id === 'plate' || onPlace).map(([id, label, Icon, testId, tipOff, tipOn]) => {
           const lit = filming && place === id;
           return (
@@ -173,6 +176,18 @@ export const VideoShelf = memo(function VideoShelf({ name, kind = 'file', filmin
         >
           {pouring ? <Square size={icon} /> : <Droplets size={icon} />} {pouring ? 'Stop' : 'Pour'}
         </button>
+        {onColours && (
+          <button
+            type="button"
+            disabled={reading}
+            onClick={() => { setReading(true); void onColours().finally(() => setReading(false)); }}
+            className={`${btn} ${off} disabled:opacity-65`}
+            title="Take the four main colours of this video as the palette. Only the dye colours change; the liquids move as before."
+            data-testid={`${prefix}video-colours`}
+          >
+            <Palette size={icon} /> {reading ? 'Reading…' : 'Use its colours'}
+          </button>
+        )}
       </div>
     </div>
   );
