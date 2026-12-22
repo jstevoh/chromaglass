@@ -10,6 +10,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots (and the "No sound · pick a source" chip while Silent, PLAN 55-4).
 - `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
 - `TabStrip.tsx`: `TabStrip`, the tabs (draggable along the strip to reorder, PLAN 8-tabs-c) and their editor.
+- `HomeGhost.tsx`: `HomeGhost`, `HomeGhostItem`, `HOME_GHOST_SNAP_PX`, `findHomeGhostHit`, `interleaveGhosts`: dashed Perform home-spot ghosts in edit mode and while dragging, clicking or dropping on/near one snaps the panel back to its Perform place (PLAN 55-44).
 
 ## Contracts
 
