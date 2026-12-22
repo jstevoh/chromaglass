@@ -453,6 +453,12 @@ export class FluidWet extends FluidCover {
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
     }
+    if (old.mazeKT) {
+      this.mazeKT ??= this.disposer.track(this.device.createTexture({
+        label: 'maze k', size: [this.N, this.N], format: RG32,
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
     if (old.air) this.ensureAir();
   }
 

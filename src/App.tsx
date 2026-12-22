@@ -2344,7 +2344,7 @@ export default function App() {
           wandering={isAutomated}
           onWander={dh.handlers.onAutomate}
           onClear={dh.handlers.onClear}
-          recording={dh.phonePlayRecording}
+          recording={phoneRecording}
           onAllControls={dh.handlers.onAllControls}
           onOpenAccount={openAccount ? dh.handlers.onOpenAccount : undefined}
         />

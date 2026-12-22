@@ -8,6 +8,15 @@
  */
 
 import { HEAD, MAGNET_WGSL, NOISE_WGSL, STAND_ASIDE, W } from './shared';
+import { MAZE_SIGMA, MAZE_WIDEST } from '../../fluid/mazeBond';
+import { DISH_GAP_FIELD_METRES, DISH_METRES } from '../../../lib/turntable';
+import { FERRO_CHI, FERRO_MS_TESLA, MAGNET_BR, SPIKE_B_REF } from '../spikes';
+
+const MU0 = 4e-7 * Math.PI;
+const MAZE_MS = FERRO_MS_TESLA / MU0;
+const FOUR_PI = 4 * Math.PI;
+const FOUR_PI_OVER_50 = FOUR_PI / 50;
+const TESLA_PER_SHARE = SPIKE_B_REF * MAGNET_BR;
 
 export const LABYRINTH_KERNELS: Record<string, string> = {
   /*
@@ -31,14 +40,71 @@ export const LABYRINTH_KERNELS: Record<string, string> = {
     A.a = the magnet, A.b.x = M × dt, A.b.y = α.
   */
   /*
+    Per-cell Ohta–Kawasaki screening m² and repulsion α from the magnetic Bond
+    number (PLAN 38d-2, matching fluid/mazeBond.ts): each cell reads its own
+    gap h from the squeeze field and its own normal field B_z from the coil
+    plus all active magnets (A.a and S.mags). 24 bisection steps on the
+    demagnetised Langevin curve agree with mazeBond.ts to ≤ 2.8e-7 in f32.
+    A.a = primary magnet, A.b = (coilTesla, detailScale, m2f, 0).
+  */
+  mazePeriod: `${HEAD}${MAGNET_WGSL}
+@group(0) @binding(2) var sq: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rg32float, write>;
+fn mazeLangevin(x: f32) -> f32 {
+  if (x < 0.2) {
+    let x2 = x * x;
+    return x * (0.33333334 - x2 * (0.022222223 - x2 * 0.0021164022));
+  }
+  if (x > 15.0) { return 1.0 - 1.0 / x; }
+  return 1.0 / tanh(x) - 1.0 / x;
+}
+fn mazeLayerM(b0: f32) -> f32 {
+  let mu0 = ${MU0};
+  let ms = ${MAZE_MS};
+  let h0 = b0 / mu0;
+  var lo = 0.0;
+  var hi = min(ms, h0);
+  for (var i = 0; i < 24; i++) {
+    let m = 0.5 * (lo + hi);
+    let x = ${3 * FERRO_CHI} * (h0 - m) / ms;
+    if (ms * mazeLangevin(x) > m) { lo = m; } else { hi = m; }
+  }
+  return 0.5 * (lo + hi);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let uv = uvOf(id);
+  let h = max(textureLoad(sq, p, 0).r, 0.004) * ${DISH_GAP_FIELD_METRES};
+  let bMagZ = magnetsVec(uv, A.a, S.mags).z * ${TESLA_PER_SHARE};
+  let b0 = abs(A.b.x + bMagZ);
+  let m = mazeLayerM(b0);
+  let nb = ${MU0} * m * m * h / ${MAZE_SIGMA};
+  var period = f32(${MAZE_WIDEST});
+  if (nb > ${FOUR_PI_OVER_50}) {
+    period = min(f32(${MAZE_WIDEST}), (h / ${DISH_METRES}) * (1.906 * exp(${FOUR_PI} / nb) - 0.5));
+  }
+  period = period / max(A.b.y, 1.0);
+  let k = 6.2831853 / max(period * S.n, 12.0);
+  let kk = k * k;
+  let m2f = A.b.z;
+  let m2 = m2f * kk;
+  let rootA = (1.0 + m2f) * kk;
+  let alpha = rootA * rootA;
+  let outVal = vec2f(m2, alpha);
+  textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0), finite2(outVal)));
+}`,
+
+  /*
     ψ, the ferrofluid's long-range repulsion: (−∇² + m²) ψ = c, a screened
     Poisson equation, relaxed a few Jacobi sweeps a step from where it was
-    (it changes slowly). A.a.x = m², in cells.
+    (it changes slowly). m² is read per cell from mazeK.r (PLAN 38d-2).
   */
   screenJacobi: `${HEAD}
 @group(0) @binding(2) var psi: texture_2d<f32>;
 @group(0) @binding(3) var phase: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var mazeK: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 fn ps(p: vec2i, n: f32) -> f32 { return textureLoad(psi, clampP(p, n), 0).r; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -46,7 +112,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let n = S.n;
   let s = ps(p + vec2i(1, 0), n) + ps(p - vec2i(1, 0), n) + ps(p + vec2i(0, 1), n) + ps(p - vec2i(0, 1), n);
   let c = clamp(textureLoad(phase, p, 0).r, 0.0, 1.0);
-  let outVal = (s + c) / (4.0 + A.a.x);
+  let m2 = textureLoad(mazeK, p, 0).r;
+  let outVal = (s + c) / (4.0 + m2);
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
 }`,
 
@@ -60,13 +127,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     so the maze covers the plate and is finest over the magnet; with a
     slow noise on it, because a real labyrinth's disorder comes from noise
     (Kent-Dobias & Bernoff 2015) and without it the pattern copies the
-    magnet's symmetry into rings. A.a = the magnet, A.b = (M dt, α, uniform
-    share, time).
+    magnet's symmetry into rings. α is read per cell from mazeK.g and scaled
+    by A.b.y (the step's field factor, 0 when off; PLAN 38d-2).
+    A.a = the magnet, A.b = (M dt, α scale, uniform share, time).
   */
   phaseMu: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var psi: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rg32float, write>;
+@group(0) @binding(4) var mazeK: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<rg32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return clamp(textureLoad(src, clampP(p, n), 0).r, 0.0, 1.0); }
 var<workgroup> tcMu: array<f32, 100>;
 var<workgroup> tcClose: f32;
@@ -152,11 +221,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     finger's tip and left the rest grey: the surface tension goes as √W,
     and pulled the fingers back in.
   */
+  let alpha = textureLoad(mazeK, p, 0).g * A.b.y;
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
-  let wellNeed = mix(baseWell, 2.0 * sqrt(max(A.b.y * chi, 0.0)) / STRIPE_CURVE, close * gate);
+  let wellNeed = mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
-  let repel = A.b.y * chi * w;
+  let repel = alpha * chi * w;
   let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
 }`,
