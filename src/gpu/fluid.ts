@@ -56,7 +56,7 @@ import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
-import { phaseCHPlan, phaseCapillaryPull, phaseWellOf, phaseTiltDrive, planStandingPatches, writeExtraMagnets } from './fluid/phase';
+import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseMazeK, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -526,15 +526,13 @@ export class WebGPUFluid extends FluidAlcohol {
     if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
-    const field = maze > 0.001 ? Math.max(maze, spikeAmt) : 0;
+    const field = phaseMazeField(maze, spikeAmt);
     // The period from the coil's field as the maze feels it, by the Bond number
     // (mazeBond.ts); Maze Detail divides it by up to three. Never under
     // twelve cells: on 192² (8.6 cells) the stripes washed out to grey.
     this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
     const period = (maze > 0.001 ? mazePeriodOf(this.mazeMean) : MAZE_PERIOD) / Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
-    const kk = (2 * Math.PI / Math.max(period * N, 12)) ** 2;
-    const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
-    const mazeK = { m2: m2f * kk, alpha: ((1 + m2f) * kk) ** 2 };
+    const mazeK = phaseMazeK(period, N, spikeAmt, HAND_SCREEN);
     if (maze <= 0.001 && !spikes) this.mazeReady = false;
     const thin = this.thinGapOn(p);
     if (!thin) this.hsPrimed = false;
@@ -1325,7 +1323,7 @@ export class WebGPUFluid extends FluidAlcohol {
         }
       }
       // Paced in real seconds and grid spacing (phaseCHPlan, PLAN 9ae).
-      const ch = phaseCHPlan(p.phaseSharp ?? 0.35, p.magnetSeconds, N, this.phaseNums);
+      const ch = phaseCHPlan(phaseSharpForHand(p.phaseSharp ?? 0.35, maze, spikeAmt), p.magnetSeconds, N, this.phaseNums);
       const args = this.arg('phase ch', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
         ch[1], field > 0.001 ? mazeK.alpha * (0.5 + 0.5 * field) : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
       for (let k = 0; k < ch[0]; k++) {
