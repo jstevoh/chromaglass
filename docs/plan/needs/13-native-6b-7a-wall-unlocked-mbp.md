@@ -15,3 +15,5 @@ session. `~/cg-scratch/needs-2026-12-18-mbp/6b7b-run.sh` on that Mac launches wh
 is already under `mac/.build` and does not build it, so run `swift build` in `mac/` first.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): 206 frames, 5.1 fps at 7.9 Hz, 238 missed a minute: the lock again, not a reading.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): galaxy with the toolAmount hooks: 178 frames, 4.4 fps at a refresh the report reads as 7.2 Hz, 220 missed a minute, GPU 8.26 ms, 2 errors (the "bead list" binding, 16 of 96 bytes, then an invalid command buffer: 13-native-6b-23). A screenshot at 15 s shows the app in front and the page plate still on "Starting the graphics · 0 s". So the slow pace was not the lock: 13-native-6b-22.

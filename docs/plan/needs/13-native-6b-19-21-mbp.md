@@ -11,3 +11,5 @@ half-float scaler) or `DawnPlate.swift` (`--upscale`, `--metalfx`, `gamut`) or `
 them builds in the cloud. The cloud check is `npm run enginehelper -- --grab-only`.
 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): P3 grab ok (display-p3, rgba16float, lit 0.97), then the helper ended (11) after 147 frames (13-native-9e). GPU 4.83 ms MetalFX off, 8.85 ms on, 0 errors.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): P3: the grab reads display-p3 rgba16float, lit 0.999, no helper crash this time. MetalFX at `--size 1024 --upscale 2`: 119.7 fps off and on at 120 Hz, GPU 2.26 ms off and 2.38 ms on. The P3 patch compare, the Record take and the still beside the wall still need eyes at the Mac.
