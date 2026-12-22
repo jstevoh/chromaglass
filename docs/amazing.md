@@ -76,10 +76,11 @@ When we win half against a film twice running, swap it for a harder one.
 - **The owner** decides, and is enough (their words, 2026-12-22: "This is my art. One person is
   enough"). When a round leaves a question open, the next one has more pairs, not more people.
 - **The autorater**, a model, judges the same pairs from pictures and says why each clip lost. Its
-  picks never count. Shown the owner's November marks and nothing else, it picked what the owner
-  picked on 11 of the 15 round-one pairs both decided (9 of 16 when shown nothing). It may drop
-  weak versions before the owner sees them once it has matched them better than a coin over twenty
-  pairs; the score says when.
+  picks never count. Shown the owner's November marks, it matched them on 16 of 22 pairs of two
+  of our own takes (11 of 24 when shown nothing). In round one it took the real show all 16 times
+  and missed the four the owner gave to us, so its accounts of a loss are useful and its ranking is
+  not yet. It may drop weak versions once it has matched the owner better than a coin over twenty
+  pairs of two versions; the score says when.
 
 ## What the numbers are not for
 
