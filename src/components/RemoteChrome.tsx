@@ -136,19 +136,37 @@ export function RemoteLinkBanner({
       data-phase={phase}
       className={`flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl border px-3 py-1 ${tone} ${compact ? 'flex-1' : 'w-full'}`}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2" data-testid={lookTestId}>
-        {phase === 'linked' ? <Wifi size={14} className="shrink-0" /> : <WifiOff size={14} className="shrink-0" />}
-        <span className="shrink-0 text-[12px] font-bold tracking-wide">{label}</span>
-        {lookText && (
-          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">
-            · {lookText}
-          </span>
-        )}
-        {address && (
-          <span className="min-w-0 max-w-[44%] shrink-0 truncate font-mono text-[12px] text-white/75" data-testid="remote-desk-address">
-            {address}
-          </span>
-        )}
+      {/*
+        47f-8: the look's name before the desk's address. In one line the name
+        was what gave way: the address kept up to 44% and the name took what
+        was left, which in Draw's upright header (the banner 257 px wide once
+        the layer tile moved in beside it) was 3 px of the 58 "Lava Pop" wants.
+        So where this block is narrow (a container query on its own width, not
+        the screen's, because it is the header's other tiles that squeeze it)
+        a banner that has a look to name takes two lines: the link and the
+        address on the first, the name with the whole of the second. Two 16 px
+        lines sit inside the 44 px Retry already holds, so the header is no
+        taller. Controls and Songs name no look and are one line as before.
+      */}
+      <div className="@container min-w-0 flex-1" data-testid={lookTestId}>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 leading-4">
+          {phase === 'linked' ? <Wifi size={14} className="shrink-0" /> : <WifiOff size={14} className="shrink-0" />}
+          <span className="shrink-0 text-[12px] font-bold tracking-wide">{label}</span>
+          {lookText && (
+            <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white @max-[20rem]:order-last @max-[20rem]:basis-full" data-testid="remote-look-name">
+              {/* The dot only separates it from "Linked": on its own line it would lead with nothing. */}
+              <span className="@max-[20rem]:hidden">· </span>{lookText}
+            </span>
+          )}
+          {address && (
+            // Beside a look on a narrow block it takes what "Linked" leaves,
+            // from a basis of nothing, so a long address is cut short rather
+            // than wrapped onto a third line.
+            <span className={`min-w-0 max-w-[44%] shrink-0 truncate font-mono text-[12px] text-white/75 ${lookText ? '@max-[20rem]:max-w-none @max-[20rem]:flex-1' : ''}`} data-testid="remote-desk-address">
+              {address}
+            </span>
+          )}
+        </div>
       </div>
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         {action}

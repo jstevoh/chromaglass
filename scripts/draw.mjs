@@ -159,6 +159,21 @@ const boxes = (page, sel) => page.$$eval(sel, els => els.map(e => { const r = e.
 const overlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 const spills = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+/**
+ * How much of the look's name the link banner really shows (47f-8). Reading the
+ * banner's innerText cannot tell: a name cut to nothing by `truncate` is still
+ * all there in the text, which is how "phone: it names the look" stayed green
+ * while the upright phone showed nine pixels of it. So measure the box: how wide
+ * the name is, how wide it wants to be, and what it cost in banner height.
+ */
+const lookName = (page) => page.evaluate(() => {
+  const name = document.querySelector('[data-testid="remote-look-name"]');
+  const address = document.querySelector('[data-testid="remote-desk-address"]');
+  const banner = document.querySelector('[data-testid="remote-link-banner"]');
+  return { shows: name?.clientWidth ?? 0, needs: name?.scrollWidth ?? 0, address: address?.clientWidth ?? 0, height: banner?.getBoundingClientRect().height ?? 0 };
+});
+const readName = (n) => `name ${n.shows} of ${n.needs} px, address ${n.address} px, banner ${n.height.toFixed(0)} px tall`;
+
 /** The wall's frame, and a point in it in the plate's own terms (y up). */
 const wallPoint = (w, fx, fy) => [w.x + fx * w.width, w.y + (1 - fy) * w.height];
 
@@ -182,6 +197,10 @@ async function wallChecks(d, label) {
   check('phone: and is linked', await linked(page));
   check('phone: the phone layout', (await page.getByTestId('remote-draw').getAttribute('data-layout')) === 'phone');
   check('phone: it names the look', (await page.getByTestId('draw-linked').innerText()).includes('Lava Pop'), await page.getByTestId('draw-linked').innerText());
+  // 54 is the banner as it was: Retry's 44 and the padding and border round it.
+  const upright = await lookName(page);
+  check('phone: the look\'s name shows whole in the banner, no taller, with the address still there',
+    upright.needs > 0 && upright.shows >= upright.needs && upright.address >= 40 && upright.height <= 54.5, readName(upright));
   const w = await wallChecks(d, 'phone');
 
   // Sizes and rails.
@@ -365,6 +384,8 @@ async function wallChecks(d, label) {
   await shoot(d.page, 'draw-phone-side');
   check('landscape: still the phone layout', (await d.page.getByTestId('remote-draw').getAttribute('data-layout')) === 'phone');
   const lw = await wallChecks(d, 'landscape');
+  const sideways = await lookName(d.page);
+  check('landscape: the look\'s name shows whole in the banner', sideways.needs > 0 && sideways.shows >= sideways.needs && sideways.height <= 54.5, readName(sideways));
   // 316 wide with the portrait bottom bar on a side-held phone, before the bar went to one row.
   check('landscape: the wall gets the height (frame at least 420 wide)', lw.width >= 420, `${lw.width.toFixed(0)}×${lw.height.toFixed(0)}`);
   const rails = await boxes(d.page, '[data-testid="draw-dyes"], [data-testid="draw-tools"], footer, header');
@@ -382,6 +403,8 @@ for (const [vw, vh, label] of [[1180, 820, 'iPad'], [820, 1180, 'iPad upright']]
   check(`${label}: opens on Draw, linked`, await linked(page));
   check(`${label}: the iPad layout`, (await page.getByTestId('remote-draw').getAttribute('data-layout')) === 'tablet');
   const w = await wallChecks(d, label);
+  const wide = await lookName(page);
+  check(`${label}: the look's name shows whole in the banner`, wide.needs > 0 && wide.shows >= wide.needs, readName(wide));
   const tools = await d.box('draw-tools'), dyes = await d.box('draw-dyes');
   check(`${label}: tools on the left (104), dyes on the right (88)`, near(tools.x, 0, 1) && near(tools.width, 104, 1) && near(dyes.x + dyes.width, vw, 1) && near(dyes.width, 88, 1));
   const tiles = await boxes(page, '[data-testid^="draw-tool-"]');
