@@ -10,7 +10,7 @@
 
 import { HEAD, W } from './shared';
 import { OPEN_RIM } from '../../../lib/turntable';
-import { HEAT_ROOM } from '../../fluid/constants';
+import { GAP_METRES, GLASS_METRES, HEAT_ROOM, RHOC_GLASS, RHOC_WATER } from '../../fluid/constants';
 
 export const DYE_KERNELS: Record<string, string> = {
   /** Press ring move on live dye (PLAN §15d): same area-preserving ring map as mixCarry, reading and writing live dye directly. */
@@ -214,7 +214,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     (heatSlots): S.heatAir the air's, taken exactly (it is linear), S.heatRad
     the radiation's, explicitly (a few W/m²K, far inside its stability), and
     S.lampHeat the lamp's, times a, the share the dye takes (Beer–Lambert,
-    18b). (T₀ + ΔT)⁴ − T₀⁴ is factored as ΔT(2T₀ + ΔT)(T₀² + (T₀ + ΔT)²):
+    18b), all three at the cover's mean gap so the kernel scales them by
+    cMean / cLocal for the cell's own gap and air share (PLAN 38f-3b).
+    (T₀ + ΔT)⁴ − T₀⁴ is factored as ΔT(2T₀ + ΔT)(T₀² + (T₀ + ΔT)²):
     the fourth powers themselves are 7e9, where a float32 keeps a few hundred,
     and their difference for a hundredth of a kelvin is a million.
   */
@@ -379,12 +381,14 @@ function decayKernel(bodies: boolean): string {
   return `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
-${bodies ? `@group(0) @binding(4) var od: texture_2d<f32>;
-@group(0) @binding(5) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(6) var dstVel: texture_storage_2d<rgba16float, write>;
-@group(0) @binding(7) var dstOd: texture_storage_2d<DYE_FORMAT, write>;
-` : `@group(0) @binding(4) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(5) var dstVel: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var sq: texture_2d<f32>;
+@group(0) @binding(5) var airTex: texture_2d<f32>;
+${bodies ? `@group(0) @binding(6) var od: texture_2d<f32>;
+@group(0) @binding(7) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(8) var dstVel: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(9) var dstOd: texture_storage_2d<DYE_FORMAT, write>;
+` : `@group(0) @binding(6) var dstDye: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(7) var dstVel: texture_storage_2d<rgba16float, write>;
 `}
 /*
   The temperature to a half float, at random (PLAN 38f-3): the half below
@@ -472,11 +476,25 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let sp = length(v.xy);
   if (sp > S.maxSpeed) { v = vec4f(v.xy * (S.maxSpeed / sp), v.z, v.w); }
   if (A.a.x <= 0.0) {
+    // Local sandwich heat capacity (PLAN 38f-3b): water fills the cell's own gap
+    // less any air pocket's share (air carries none of water's volumetric heat),
+    // while both glasses stay above and below. heatSlots divides by the cover's
+    // mean gap, so scaling by cMean / cLocal puts each term on this cell's C.
+    let hGap = max(textureLoad(sq, p, 0).r, 0.0) * ${GAP_METRES};
+    var air = 0.0;
+    if (A.a.y > 0.0) {
+      air = clamp(textureLoad(airTex, p, 0).r, 0.0, 1.0) * clamp(A.a.y, 0.0, 1.0);
+    }
+    let hWater = hGap * (1.0 - air);
+    let cGlass = ${(2 * RHOC_GLASS * GLASS_METRES).toFixed(1)};
+    let cMean = ${RHOC_WATER.toFixed(1)} * max(S.cover, 0.0) * ${GAP_METRES} + cGlass;
+    let cLocal = ${RHOC_WATER.toFixed(1)} * hWater + cGlass;
+    let cScale = cMean / cLocal;
     // The air's loss, exact over the step, and the two faces' radiation (the header):
-    var temp = v.z * exp(-S.heatAir);
+    var temp = v.z * exp(-S.heatAir * cScale);
     let tk = ${(HEAT_ROOM + 273.15).toFixed(2)};
     let tw = max(tk + temp, 1.0);
-    temp -= S.heatRad * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
+    temp -= S.heatRad * cScale * (tw - tk) * (tw + tk) * (tw * tw + tk * tk);
     // Heat source ∝ lamp intensity × per-channel absorbed fraction (Beer–Lambert, 18b / 18f-1):
     // evaluating exp(-outD.rgb) directly per channel avoids clamping unit transmission at 1e-4
     // when dye density outD.a is small.
@@ -489,7 +507,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     // liquid evenly, and the hot-spot is light the lens's aperture turns away
     // after it has gone through the liquid (wgsl/lampField.ts). The old
     // 1 / (1 + 2.5 r²) here was a shortcut, centred on the plate, not the lamp.
-    temp += S.lampHeat * absorbed;
+    temp += S.lampHeat * cScale * absorbed;
     v.z = heatRound(temp, p);
   }
   textureStore(dstVel, p, vec4f(v.xyz, 0.0));
