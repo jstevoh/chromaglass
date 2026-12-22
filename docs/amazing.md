@@ -28,15 +28,21 @@ Beside it, the **wow rate**: how often a clip earned a Wow on its own. It keeps 
 honest, since the better of two dull clips still wins.
 
 Where we start: the November marks, read as pairs, give our takes about **14%** against real shows
-(a tie counted as half). Round one, with real picks, put it at **40%** (90% range 25% to 56%).
+(a tie counted as half). Round one, with real picks, put it at **40%** (90% range 25% to 56%). That mixed two kinds: against wide shows ours was picked
+5.5 times of 12 (range 33% to 69%, so about even already), and against the one macro film 0 of 4.
 
 ## The goals
 
 | Level | What it means | Reached when |
 |---|---|---|
 | 1. Holds its own | Our best looks are as good to watch as a real show | the top five looks win 50% or more against the real shows in the bar |
-| 2. Stops people | As good as the best films of any kind | the top five win 50% or more against the whole bar, and wow in one showing in three |
-| 3. Best thing I've seen | The one people drag a friend over to see | one look wins 65% or more against the whole bar, and earns the owner's Wow in at least half its showings |
+| 2. Stops people | As good as the best films of any kind | the top five win 50% or more against the best films of their own kind, macro for a macro look, and wow in one showing in three |
+| 3. Best thing I've seen | The one people drag a friend over to see | one look wins 65% or more against the best films of its own kind, and earns the owner's Wow in at least half its showings |
+
+**Macro is only put beside macro** (the owner, 2026-12-22: "They are too different"). Macro is a
+close-up lens on the material itself: grain, glitter, the edge of a bead, shallow focus. Wide is
+the plate, the projection or the room as an audience sees it, a plate that fills the frame
+included. Each kind has its own bar and its own win rate, and level 1 is about the wide one.
 
 A level is reached when the **low end** of the printed range clears the number, or the same
 result comes twice, not when the middle figure touches it once. Level 1 for the looks that open
@@ -96,4 +102,4 @@ When we win half against a film twice running, swap it for a harder one.
 | Round | What was tried | Bar win rate (90% range) | Wow | The bar won on | Kept |
 |---|---|---|---|---|---|
 | 0 | the November marks read as pairs, 12 takes against 7 cuts of real shows | about 14%, an estimate | not asked | not asked | |
-| 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
+| 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs; wide shows 5.5 of 12, macro 0 of 4 | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
