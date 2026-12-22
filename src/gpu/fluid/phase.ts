@@ -116,6 +116,37 @@ export function phaseWellOf(sharp: number | undefined): number {
   return 1.0;
 }
 
+/** Minimum Phase Edge separation speed while a close magnet drives fingers with no Labyrinth (PLAN 9o). */
+export const HAND_CH_SHARP = 0.75;
+
+/**
+ * Effective maze field strength for the solver step. On a look with no
+ * Labyrinth, a magnet past the spikes' onset brings its own push field,
+ * gated in `phaseMu` to once liquid has gathered under the hand (PLAN 9o).
+ */
+export function phaseMazeField(maze: number, spikeAmt: number): number {
+  return Math.max(maze, spikeAmt);
+}
+
+/**
+ * Effective Phase Edge for `phaseCHPlan`: raises Classic's slow default
+ * (0.35) toward `HAND_CH_SHARP` while a close magnet's push runs with no
+ * Labyrinth, so separation keeps up with the flow pulling fingers out.
+ */
+export function phaseSharpForHand(sharp: number, maze: number, spikeAmt: number): number {
+  return maze > 0.001 ? sharp : Math.max(sharp, HAND_CH_SHARP * spikeAmt);
+}
+
+/**
+ * Compute Ohta-Kawasaki screening `m²` and repulsion `α` from `period`, grid
+ * `n`, `spikeAmt`, and `handScreen` (`HAND_SCREEN` from `constants.ts`).
+ */
+export function phaseMazeK(period: number, n: number, spikeAmt: number, handScreen: number): { m2: number; alpha: number } {
+  const kk = (2 * Math.PI / Math.max(period * n, 12)) ** 2;
+  const m2f = 0.16 + (handScreen - 0.16) * spikeAmt;
+  return { m2: m2f * kk, alpha: ((1 + m2f) * kk) ** 2 };
+}
+
 /**
  * Compute Cahn-Hilliard substeps `[0]` and per-substep dimensionless `M * dt` `[1]`
  * into `out` (zero per-frame allocations), scaled by real `seconds` and `1 / dx^2`.
