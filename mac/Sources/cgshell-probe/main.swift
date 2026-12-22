@@ -394,6 +394,7 @@ case "platefallback":
     // every input, so the probe holds no answer of its own:
     //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
     //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
+    //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -423,6 +424,8 @@ case "platefallback":
     case ("script", 1):
         // Any text, for the harness's hard cases (quotes, backslashes, a closing script tag).
         out(json(["script": PlateFallback.noteScript(rest[0])]))
+    case ("takeback", 0):
+        out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
     default:
         exit(64)
     }

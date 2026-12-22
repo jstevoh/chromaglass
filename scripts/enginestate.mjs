@@ -416,7 +416,10 @@ const stateImports = (stateText.match(/^import [^;]*;$/gm) || []).filter((l) => 
 const asRefs = stateImports.join('\n') + '\n' + component.replace(take[0], '\n' + body + '  const state = ' + returned + '\n');
 
 async function bundle(contents, name) {
-  const entry = `export { LiquidVisualizer } from './__lv'; export * as React from 'react'; export { DEFAULT_SETTINGS } from '../types';`;
+  // The plate itself, not the exported `LiquidVisualizer`: since 13-native-6b-14i that is a wrapper that
+  // remounts the plate when the Mac app takes it back, and one render of it makes a few hundred bytes whatever
+  // the plate does. The name is kept so the lines below read as before; a renamed plate fails the bundle aloud.
+  const entry = `export { LiquidPlate as LiquidVisualizer } from './__lv'; export * as React from 'react'; export { DEFAULT_SETTINGS } from '../types';`;
   const r = await build({
     ...esopts,
     stdin: { contents: entry, resolveDir: join(ROOT, 'src/components'), loader: 'ts' },

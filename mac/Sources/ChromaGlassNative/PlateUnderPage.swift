@@ -48,6 +48,7 @@ final class PlateUnderPage {
     static let clearScript = """
     (() => {
       const s = document.createElement('style');
+      s.id = '\(PlateFallback.clearStyleId)';
       s.textContent = 'html, body, *:has(#liquid-canvas), #liquid-canvas, *:has(#liquid-canvas-draft), #liquid-canvas-draft { background: transparent !important; }';
       (document.head || document.documentElement).appendChild(s);
     })();
@@ -407,11 +408,16 @@ final class PlateByMetalChoice: NSObject {
 /// Here rather than in ShowWindow.swift, which is near the size where new code moves beside it.
 @available(macOS 14.0, *)
 extension ShowWindow {
-    /// The page picks its engine once, at its plate's first open, from the doors the scripts at
+    /// The page picks its engine at its plate's first open, from the doors the scripts at
     /// document start put in (engine.js, the Preview's word, the clear canvas). So the doors
     /// come out of the scripts by source (PlateFallback.keptScripts: every other script stays,
-    /// in its order), and the page is loaded again: its next first open finds no door and
-    /// opens its own WebGPU engine. The note goes up once the reload has finished.
+    /// in its order), so that any later load of the page opens its own WebGPU engine.
+    ///
+    /// Then the page is asked to take the plate back where it is (13-native-6b-14i,
+    /// PlateFallback.takeBackScript): it shuts its doors and mounts its plate again on its own
+    /// engine, keeping the set's place and an open desk, which the reload lost. Only a page
+    /// that does not answer `true` (one from before that item, or a script that failed) is
+    /// loaded again, as 6b-14e did. Either way the note goes up once the page is drawing.
     func takePlateBack(note: String) {
         let scripts = web.configuration.userContentController
         let plates: Set<String> = [PlateUnderPage.draftDoorScript, (try? Bridge.engineScript()) ?? "", PlateUnderPage.clearScript]
@@ -419,9 +425,17 @@ extension ShowWindow {
         let kept = PlateFallback.keptScripts(all.map(\.source), plates: plates).map { all[$0] }
         scripts.removeAllUserScripts()
         for script in kept { scripts.addUserScript(script) }
-        AppLog.say("metal", "the page takes the plate back: \(all.count - kept.count) of \(all.count) scripts out, reloading")
-        afterLoad = { [weak self] in self?.note(note) }
-        web.reload()
+        web.evaluateJavaScript(PlateFallback.takeBackScript) { [weak self] value, _ in
+            guard let self else { return }
+            if (value as? Bool) == true {
+                AppLog.say("metal", "the page takes the plate back in place: \(all.count - kept.count) of \(all.count) scripts out, no reload")
+                self.note(note)
+                return
+            }
+            AppLog.say("metal", "the page takes the plate back: \(all.count - kept.count) of \(all.count) scripts out, reloading (the page did not take it in place)")
+            self.afterLoad = { [weak self] in self?.note(note) }
+            self.web.reload()
+        }
     }
 
     /// A short note over the page that fades by itself (PlateFallback.noteScript).
