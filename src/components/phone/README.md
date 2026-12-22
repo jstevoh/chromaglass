@@ -30,6 +30,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
 - `PhoneRecordExtras.tsx`: `PhoneRecordExtras`, the More › Record sheet's Sound in the video, Quality, Frame rate, Format and saved Takes (Replay, Stop and delete) through `app/recordNow.ts` (`useRecordNow`, `askRecord`, PLAN 44k-11a).
+- `TurnPhoneNote.tsx`: `TurnPhoneNote`, warns when a phone is held sideways with Portrait 9:16 selected (`phone-record-turn`, `play-record-turn`), using `lib/clipFrame.ts` (`phoneTurnNote`, PLAN 34f-4).
 - `PhoneSoundEar.tsx`: `PhoneSoundEar`, the Sound sheet's Song Detection, Listen (with Title, Artist and Name it) and Recalibrate room through `app/earNow.ts` (`useEarNow`, `askEar`, PLAN 44k-10b).
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).

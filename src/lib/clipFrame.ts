@@ -45,6 +45,36 @@ export function isPortrait(width: number, height: number, tolerance = 0.02): boo
   return width > 0 && height > 0 && Math.abs(width / height - PORTRAIT_ASPECT) <= tolerance * PORTRAIT_ASPECT;
 }
 
+/**
+ * Whether a phone screen is turned sideways (wider than tall), where a 9:16
+ * slice keeps only a narrow vertical strip (31.6% at 16:9, 26.0% at 844 × 390).
+ */
+export function isSideways(width: number, height: number): boolean {
+  return width > 0 && height > 0 && width > height;
+}
+
+/**
+ * The share of the cropped side kept when slicing a `srcW × srcH` frame to
+ * `aspect`, as a whole percentage (0–100): width when wider than the clip,
+ * height when taller.
+ */
+export function clipKeptPercent(srcW: number, srcH: number, aspect = PORTRAIT_ASPECT): number {
+  const w = Math.max(2, srcW), h = Math.max(2, srcH);
+  const c = coverCrop(w, h, aspect);
+  return w / h > aspect ? Math.round((100 * c.sw) / w) : Math.round((100 * c.sh) / h);
+}
+
+/**
+ * What the phone tells the performer when held sideways with Portrait 9:16
+ * chosen (PLAN 34f-4): null when upright, square, or recording the screen as
+ * it is; otherwise the turn-the-phone note with the share of the width the
+ * slice keeps.
+ */
+export function phoneTurnNote(shape: ClipShape, width: number, height: number): string | null {
+  if (shape !== 'portrait' || !isSideways(width, height)) return null;
+  return `Turn the phone upright for a full 9:16 clip — held sideways, it keeps only ${clipKeptPercent(width, height)}% of the width.`;
+}
+
 export interface CoverCrop {
   /** The slice of the source to draw. */
   sx: number; sy: number; sw: number; sh: number;
