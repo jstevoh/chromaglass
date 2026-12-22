@@ -9,3 +9,5 @@ Added: 2026-12-21
 The fix was built from a model of a constant outside lag (25 ms, the case that reproduces the
 owner's "scaled to 256² to hold 30 fps"). The real figure and whether it is constant are not
 measured yet.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): not taken: it needs the projector window up with the owner there.

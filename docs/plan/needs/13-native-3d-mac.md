@@ -2,9 +2,11 @@
 Need: mac
 Mac: any
 Item: 13-native-3d
-Run: with a controller plugged in, open the Electron app, choose it under Settings → MIDI as the input and the lights' output, quit, then open the native app on the same Mac and read the two pickers
+Run: echo 'Not run. This reading is taken by hand, see its need file.'; false
 Waits: Gate A row 31's native proof: the controller chosen in the Electron app is the one chosen in the native app, with no pick made there
 Added: 2026-12-19
+
+By hand: with a controller plugged in, open the Electron app, choose it under Settings → MIDI as the input and the lights' output, quit, then open the native app on the same Mac and read the two pickers.
 
 Gate A row 31 (PLAN 54n-A). The page now saves a chosen port's name beside its id and, when a
 saved id is not among the ports the host lists, takes the one port of that name, once, and
@@ -25,3 +27,5 @@ name then. The native app shares Electron's stored settings only if the hand-ove
 them (rows 9, 29, 30), so this reading comes after those.
 
 2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): not taken. The batch wrote this need's hand step as a shell line; it needs a controller and a person.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: not taken; the steps need a person.

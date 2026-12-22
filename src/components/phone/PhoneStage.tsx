@@ -40,6 +40,8 @@ import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
+import { InputLostNote } from '../InputLostNote';
+import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -70,6 +72,7 @@ import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { TOOL_AMOUNT, TOOL_AMOUNT_MEANS } from '../../lib/toolAmount';
+import { ToolAmountLearn, toolMidiOf } from '../ToolAmount';
 import type { Track } from '../../lib/musicLibrary';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import { SiteLink } from '../SiteLink';
@@ -588,6 +591,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             touch
             testId="phone-amount-slider"
           />
+          {p.midiProps && <ToolAmountLearn tool={p.tool} midi={toolMidiOf(p.midiProps.midi, !!p.midiProps.dawStatus?.on)} row testId="phone-amount-learn" />}
           {/*
             The Press's three under its Amount: one under another in portrait,
             side by side in landscape, where four rows pushed the dock off the
@@ -1117,6 +1121,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </p>
           )}
           <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
+          <InputLostNote className="mt-3 text-[13px]" testId="phone-sound-input-lost" />
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}
@@ -1693,6 +1698,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
   onHide: () => void;
 }) {
   const { signedOut } = p;
+  const inputLost = useInputLost();
   return (
     <div className="pointer-events-none flex flex-col gap-1.5 px-3 landscape:gap-1 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
       <div className="pointer-events-none flex items-start justify-between gap-2">
@@ -1757,7 +1763,20 @@ const PhoneHeader = memo(function PhoneHeader(p: {
         The 48 px outer button matches PhonePlay's touch target around a 32 px
         visible pill matching the desk's "No sound · pick a source" chip.
       */}
-      {!p.audioOn && (
+      {!p.audioOn && (inputLost ? (
+        <button
+          type="button"
+          onClick={p.onOpenSound}
+          data-testid="phone-input-lost-chip"
+          aria-label={inputLostWords(inputLost)}
+          className="pointer-events-auto inline-flex h-12 self-start items-center"
+        >
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2.5 text-[12px] font-semibold text-warn backdrop-blur-xl active:bg-warn/25">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+            <span>Input lost</span>
+          </span>
+        </button>
+      ) : (
         <button
           type="button"
           onClick={p.onOpenSound}
@@ -1770,7 +1789,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
             <span>No sound · pick a source</span>
           </span>
         </button>
-      )}
+      ))}
     </div>
   );
 });

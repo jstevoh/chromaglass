@@ -822,6 +822,21 @@
       ]
     },
     {
+      "name": "The Mixer's analyzer draws what the ear heard, without React",
+      "shard": "browser",
+      "run": "npm run analyzer",
+      "why": [
+        "PLAN 34c: the analyzer's four views had no check that any of them draws what",
+        "was heard. A test tone made by the ear's own path (songAudioTrack) is fed to",
+        "MixerAnalyzer and its canvases read back: a 1 kHz sine's tallest bar is its",
+        "band and a 5 kHz control moves it; a mono tone is the goniometer's vertical",
+        "line and an inverted channel spreads it sideways; a second of fresh readings",
+        "redraws the canvases with no DOM mutation and no React commit, while one tap",
+        "on the phone picker (the control) is seen by both counters; each phone tab",
+        "leaves only its own view. Under a minute."
+      ]
+    },
+    {
       "name": "Watching footage, report card & settings",
       "shard": "sound2",
       "run": "npm run watchcard",
@@ -7331,6 +7346,22 @@
         "Performances start and stop by hand (reported: \"the performance auto",
         "detect doesn't work well\"): T starts one, nothing painted keeps",
         "nothing, and what is painted is kept, on its own clock with no song."
+      ]
+    },
+    {
+      "name": "A Go that changes the rotation route eases the plate's turn",
+      "shard": "plate",
+      "run": "node scripts/rotationfade.mjs --owed=rotation-fade",
+      "why": [
+        "A look's rotation route is a name, and a look fade switched it whole at",
+        "the middle, a lurch in the plates' spin halfway through a Go (PLAN 28j-5).",
+        "The fade now carries both routes (rotationFade) and the frame blends",
+        "them; desk holds the weights, this reads the frame: a steady bass, a",
+        "one-second Go from the bass route to none, the front plate's turn rate in",
+        "100 ms windows, no step past 30% of the drop, with a hand-made switch as",
+        "the control that must put 40% in one. Owed until it reads green on the",
+        "Mac (docs/plan/needs/28j-5-rotation-fade-plate.md): a cloud plate draws",
+        "too few frames in a second to have a rate."
       ]
     },
     {

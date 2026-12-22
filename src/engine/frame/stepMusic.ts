@@ -32,7 +32,7 @@
  */
 import type { StepRefs } from './stepRefs';
 import { PALETTE_RGB } from '../../constants';
-import { isAreaCord, isHandCord, plateArea, type PressAt } from '../../lib/areaCords';
+import { plateArea, routeHandCords, type PressAt } from '../../lib/areaCords';
 import type { PlateArea } from '../../lib/plateAreas';
 import type { BandRange } from '../../lib/audioFeatures';
 import { lookTarget as dyeLookTarget } from '../../lib/dyeTarget';
@@ -135,21 +135,10 @@ export function makeStepMusic(refs: StepRefs) {
         const cords = currentSettings.sceneMappings;
         if (cords && cords.length > 0) {
           const active = activeLayerRef.current;
-          const own = active >= 1 && !!backDyesRef.current;
+          const own = !!backDyesRef.current;
           if (cords !== cachedCords || active !== cachedActive || own !== cachedOwn || plates.length !== cachedPlates) {
             cachedCords = cords; cachedActive = active; cachedOwn = own; cachedPlates = plates.length;
-            for (let li = 0; li < plates.length; li++) (layerCords[li] ??= []).length = 0;
-            for (let i = 0; i < cords.length; i++) {
-              const m = cords[i];
-              if (!m || !isHandCord(m)) continue;
-              if (typeof m.layer === 'number') {
-                const li = Math.round(m.layer);
-                if (li >= 0 && li < plates.length) layerCords[li].push(m);
-              } else if (active >= 0 && active < plates.length) {
-                if (own && isAreaCord(m)) continue;
-                layerCords[active].push(m);
-              }
-            }
+            routeHandCords(cords, active, own, plates.length, layerCords);
           }
           curPatchCtx = patchCtx;
           curPatchNow = patchNow;

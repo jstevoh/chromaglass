@@ -11,7 +11,7 @@ The phone's `More › Tabs` sheet (`PhoneTabsBody.tsx`) previously drew every de
 - `src/components/desk/deskEqual.ts`: `samePhoneStageSettings` accepts optional `extraOwnKeys` so `PhoneStage` redraws when a setting on `rideKeys` / `recipeKeys` moves while `rides` or `recipe` is open on the active tab, while keeping 46h memoisation skips when closed.
 - `src/app/useDeskHandlers.ts` & `src/App.tsx`: added memoised `phoneOwnData` (no `settings` dependency, preserving 46h) carrying desk-own cue/ride/recipe state into `phoneDeskTabs.own`, and reused `{...dh.phoneOwnData}` on `<Desk>` so `src/App.tsx` shrinks instead of growing past its size budget.
 
-Verification run in this session (node checks passed; `npm run phone` was cancelled waiting in `maclock` behind deploy shards and still needs to run, along with moving `scripts/phone.mjs:1017-1022`):
+Verification run in this session (node checks passed; `npm run phone` was cancelled waiting in `maclock` behind deploy shards and still needs to run, along with moving `scripts/phone.mjs:987-992`):
 - `npm run panel` → `275/275 checks passed`
 - `npm run desk` → `59/59 checks passed`
 - `npm run panelkinds` → `21/21 panel-kind checks passed`
@@ -21,4 +21,4 @@ Verification run in this session (node checks passed; `npm run phone` was cancel
 - `npm run lint` → `exit 0`
 
 ## Notes
-- **8-tabs-b**: check move owed in `scripts/phone.mjs:1017-1022` (see `docs/plan/needs/8-tabs-b-phone-check.md`): it still pins `phone-tab-open-bottles` opening `phone-sheet-dye`, whereas Perform's `bottles` card now renders `phone-tab-bottles` in place. `phone` and `live` remain `"On the laptop's desk."` because they are laptop/Mac-app-specific surfaces.
+- **8-tabs-b**: check move owed in `scripts/phone.mjs:987-992` (see `docs/plan/needs/8-tabs-b-phone-check.md`): it still pins `phone-tab-open-bottles` opening `phone-sheet-dye`, whereas Perform's `bottles` card now renders `phone-tab-bottles` in place. `phone` and `live` remain `"On the laptop's desk."` because they are laptop/Mac-app-specific surfaces.

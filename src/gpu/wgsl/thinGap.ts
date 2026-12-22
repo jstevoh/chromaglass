@@ -509,14 +509,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     /*
       The tipped dish's closed circulation (hsBody says why): the
-      right-hand side of −∇·(B∇Ψ_a) = ∂φ/∂a, φ = wd + κc, the water's colour
-      and the oil's lift over the colour's weight per unit (κ), on a grid of
-      its own, m on a side (the solver's, coarser past LIFT_MOST in fluid.ts,
-      which says why), each cell's c and wd the mean of the cells under it.
+      right-hand side of −∇·(B∇Ψ_a) = ∂φ/∂a, φ = wd + κc + κ_l w_eff, the
+      water's colour, the oil's lift over the colour's weight per unit (κ),
+      and a poured bottle's weight over that same weight (κ_l, PLAN 15e-12:
+      w_eff = (liquids0.a − liquids1.g)·max(1 − oil − ph, 0), keeping the
+      guard against double-counting an oil lens poured into both fields,
+      which \`npm run liquidfall\` line 5 checks, or ferrofluid buoyancy from
+      phaseTilt). On a grid of its own, m on a side (the solver's, coarser
+      past LIFT_MOST in fluid.ts, which says why), each cell's c, wd and w_eff
+      are the mean of the cells under it.
       Written as h²·∂φ/∂a, h = 1/m, by central differences: h·(φ₊ − φ₋)/2,
       the term the relaxation adds. And each cell's B, the oil's drag over
       the clear liquid's at its c (hsPrep's oilBody), for hsLiftRelaxOil's
-      faces. A.a = (m, ln B per unit of oil, κ, 0).
+      faces. A.a = (m, ln B per unit of oil, κ, κ_l).
     */
     hsLiftSource: `${HEAD}
 @group(0) @binding(2) var mixT: texture_2d<f32>;
@@ -524,6 +529,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var<storage, read_write> liftB: array<f32>;
 @group(0) @binding(5) var dye: texture_2d<f32>;
 @group(0) @binding(6) var oilDye: texture_2d<f32>;
+@group(0) @binding(7) var liquids0: texture_2d<f32>;
+@group(0) @binding(8) var liquids1: texture_2d<f32>;
+@group(0) @binding(9) var phase: texture_2d<f32>;
 ${LIFT_GRID}
 ${WATER_DYE}
 // The block of a texture n on a side under lift cell q.
@@ -540,13 +548,30 @@ fn oilOf(q: vec2i, m: i32) -> f32 {
   } }
   return s / f32((b.z - b.x) * (b.w - b.y));
 }
+fn liquidOf(q: vec2i, m: i32) -> f32 {
+  if (A.a.w == 0.0) { return 0.0; }
+  let ld = vec2i(textureDimensions(liquids0));
+  if (ld.x <= 1) { return 0.0; }
+  let md = vec2i(textureDimensions(mixT));
+  let pd = vec2i(textureDimensions(phase));
+  let b = block(q, m, ld);
+  var s = 0.0;
+  for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
+    let p = vec2i(i, j);
+    let oil = select(0.0, clamp(textureLoad(mixT, min(p * md / ld, md - 1), 0).r, 0.0, 1.0), md.x > 1);
+    let ph = select(0.0, clamp(textureLoad(phase, min(p * pd / ld, pd - 1), 0).r, 0.0, 1.0), pd.x > 1);
+    let w = textureLoad(liquids0, p, 0).a - textureLoad(liquids1, p, 0).g;
+    s += w * max(1.0 - oil - ph, 0.0);
+  } }
+  return s / f32((b.z - b.x) * (b.w - b.y));
+}
 fn coarse(q: vec2i, m: i32) -> f32 {
   let b = block(q, m, vec2i(textureDimensions(dye)));
   var s = 0.0;
   for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
     s += waterDye(vec2i(i, j), textureLoad(dye, vec2i(i, j), 0).a);
   } }
-  return s / f32((b.z - b.x) * (b.w - b.y)) + A.a.z * oilOf(q, m);
+  return s / f32((b.z - b.x) * (b.w - b.y)) + A.a.z * oilOf(q, m) + A.a.w * liquidOf(q, m);
 }
 /*
   A neighbour past the rim is read as this cell: the force is the liquid

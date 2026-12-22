@@ -2739,14 +2739,7 @@ export default function App() {
           onImageDye={dh.handlers.onImageDye}
           onVideoDye={dh.handlers.onVideoDye}
           video={video}
-          tool={activeTool}
-          onTool={dh.handlers.onTool}
-          toolAmount={toolAmount}
-          onToolAmount={dh.handlers.onToolAmount}
-          amountOf={dh.amountOf}
-          onAmountFor={dh.handlers.onAmountFor}
-          magnetSize={settings.magnetSize ?? 0.5}
-          onMagnetSize={dh.handlers.onMagnetSize}
+          {...dh.toolProps}
         />
         </PanelGuard>
       )}
