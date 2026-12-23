@@ -1461,7 +1461,7 @@ export const PRESETS: Preset[] = [
       iridescence: 0.6,
       thinFilm: 0,
       secondLamp: 0,
-      // Steady: a cord here blinks every bead's rim on the beat (59-2, `musiccords` 9).
+      // Steady: a cord here blinks every bead's rim on the beat (59-6, `musiccords` 9).
       beads: 0.28,
       // Soap sheet cords (38v-3): kicks pour soap, level pulls it a little, highs swirl fringes.
       sceneMappings: [

@@ -1,6 +1,6 @@
-# 59-2: bead rims hold still under a beat, on Soap Film and five more looks
+# 59-6: bead rims hold still under a beat, on Soap Film and five more looks
 
-Ships: none
+Ships: 59-6
 
 Judging round two of the duels, the owner asked why the bubble rims "go light and dark constantly"
 and twice more called the blinking distracting. A bead's rim is drawn at twice Oil Beads
