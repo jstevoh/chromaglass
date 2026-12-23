@@ -58,8 +58,12 @@
  *      18g-8e the oil's own edge is held below the water's under the
  *      standard glass (e_o far under p = 0), so a pour, which raises the
  *      pressure behind the rim, opens the oil's edge first and the lens
- *      drains several times its share of the crossing: 4.8 weak and 4.7 at
- *      the looks' tension on SwiftShader. The owner chose, on 2026-12-23,
+ *      drains more than its share of the crossing: the pour leaves where
+ *      the oil is. (It read 4.8 weak and 4.7 at the looks' tension on
+ *      SwiftShader, and 2.11 and 5.00 on Metal, while the dye carry still
+ *      let trough oil ride the returning water back in and hold the rim's
+ *      valves open to the squeeze; with the inflow carrying only the oil's
+ *      open share, lipIn in fluid.ts, 2.37 and 1.06.) The owner chose, on 2026-12-23,
  *      to keep the floors and replace the ceiling with the order the
  *      tension gives: the lens at the looks' tension, whose interface pushes
  *      back on the pour and whose own edge holds more, loses less than the

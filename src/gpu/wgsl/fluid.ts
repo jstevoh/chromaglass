@@ -632,7 +632,30 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let phi0 = clamp((c - b) / max(1.0 - b, 1e-6), 0.0, 1.0);
   let phi = clamp(phi0 + om * (1.0 - phi0), 0.0, 1.0);
   return clamp(phi / max(c, 1e-6), 0.0, 2.0);
+}
+fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
+  let nn = n * n;
+  if (arrayLength(&mob) < u32(2 * nn)) { return 1.0; }
+  let c = clamp(mx(d, n).r, 0.0, 1.0);
+  let b = clamp(mob[nn + d.x + d.y * n], 0.0, 1.0);
+  let phi = clamp((c - b) / max(1.0 - b, 1e-6), 0.0, 1.0);
+  return clamp(phi / max(clamp(mx(t, n).r, 0.0, 1.0), 1e-6), 0.0, 1.0);
 }`)
+    /*
+      And back in over the rim (PLAN 18g-8e). The solve shut the oil's share
+      b of the face both ways, so what comes in through a shut share is the
+      trough's water: the oil it carries in is the open share's oil,
+      φ = (c − b)/(1 − b) of the volume with c the dish cell's, at most the
+      trough's own c (the carry moves the trough's c of it, so it is given
+      φ / c_t). Shut (b = c) or a cell of water beside a trough bead (c = 0),
+      none comes in. Before, every inflowing face carried the trough's whole
+      oil: \`npm run rimhold\` on Metal at 7f0de9e, a lens on the diagonal
+      under the standard glass (past what its edge holds) was squeezed to
+      95.2% in its first second and then took it all back from the trough,
+      100.1% at six seconds, and under the light glass, its edge shut
+      throughout, it rose to 100.3% on the trough oil it was laid with.
+    */
+    .replace('  if ((c >= 0.0) == ra) { return 1.0; }', '  if ((c >= 0.0) == ra) { return lipIn(dish, select(a + e, a, ra), n); }')
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {
