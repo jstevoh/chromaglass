@@ -28,6 +28,12 @@ is the empty page until 13-native-9c.
   key is CI-only); a packed-app soak needs a check door in a signed build.
 - **54r-1n-b** performance.memory is absent in WebKit, so the page's heap is not read; memory comes
   from `ps` (the app's process tree plus com.apple.WebKit.* processes).
+- **54r-1n-c** the Measure parts' bound in checks.yml is 35 minutes, not 25, from 12-23: GitHub's
+  Linux runners ran every check about 1.7 times slower from the first step (lint 42 s for 31,
+  slosh 260 s for 147, desk 194 s for 107), and the logic part was cut at 25 on this PR, on the
+  stream sound fix's PR three times, and on five of seven PR runs in that hour, with no check red.
+  The checks' own room lines (18 minutes per part, a warning past 21) are unchanged. Bring the
+  bound back to 25 once a week of PR runs shows the logic part under 20 minutes again.
 
 ## Notes
 
