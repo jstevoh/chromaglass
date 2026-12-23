@@ -18,6 +18,7 @@ import {
   Smartphone,
 } from 'lucide-react';
 import { Sheet, Button, SwitchPill, Toggle, LIT } from './ui';
+import { MetalRecord } from './MetalRecord';
 import type { Recorder, VideoQuality, VideoFormat } from '../hooks/useRecorder';
 import type { SavedPerformance } from '../lib/musicTypes';
 import { clockText } from '../lib/performanceTake';
@@ -403,6 +404,9 @@ export function RecordPanel({
                   </div>
                 </div>
               </div>
+
+              {/* What the Mac app filmed on the Metal plate (13-native-9b). */}
+              <MetalRecord />
 
               {/* Last Recorded Take */}
               {recorder.lastTake && (

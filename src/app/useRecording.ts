@@ -6,6 +6,8 @@ import { isFreeTierGated } from '../lib/tierGates';
 import { type RecordChoice, loadRecordChoice, normalizeChoice, saveRecordChoice, recordMove } from '../lib/recordChoice';
 import type { MusicIntelResult } from '../hooks/useMusicIntelligence';
 import { publishRecord, setRecordDoor, TAKES_LISTED } from './recordNow';
+import { useMacTake } from './useMacTake';
+import { macEngineDoor } from '../components/plateMac';
 
 /**
  * The one Record button (`lib/recordChoice.ts`): R, the desk, the phone, MIDI
@@ -31,7 +33,24 @@ export function useRecording({
   audioStream, perfLive, stopPerformance, startPerformance, musicIntel, perfNow, wallRef, stageRef, phone,
 }: RecordingDeps) {
   // ── Recording ──
-  const recorder = useRecorder({ shape: phone ? 'portrait' : 'plate' });
+  const pageRecorder = useRecorder({ shape: phone ? 'portrait' : 'plate' });
+  /*
+    Under the Metal plate the page's canvas is empty, so the Plate video is the
+    app's take of its own surfaces (13-native-9b, useMacTake.ts). Everything
+    that reads the recorder (the Record panel, the overlay's clock, the phone,
+    the status line) reads this one: the page recorder's options and methods,
+    with the app's take folded into whether a video runs, its clock, whether a
+    video can be made at all, and the last refusal. The page's recorder itself
+    is used only where the page's canvas is what is recorded.
+  */
+  const mac = useMacTake();
+  const recorder = useMemo(() => (mac.door || mac.recording ? {
+    ...pageRecorder,
+    recording: pageRecorder.recording || mac.recording,
+    seconds: mac.recording ? mac.seconds : pageRecorder.seconds,
+    supported: true,
+    error: mac.error ?? pageRecorder.error,
+  } : pageRecorder), [pageRecorder, mac.door, mac.recording, mac.seconds, mac.error]);
   const [showRecordPanel, setShowRecordPanel] = useState(false);
   /*
     The one Record button (lib/recordChoice.ts). R, the desk's button, the
@@ -54,6 +73,13 @@ export function useRecording({
     wallRef.current?.setStage(stageRef.current);
   }, [wallRef, stageRef]);
   const toggleVideo = useCallback(() => {
+    // The wall on the app's door, or the app's take still running: the app makes it. A
+    // portrait clip is not cut from the app's take (13-native-9b-2): it is the wall's shape.
+    if ((macEngineDoor() && !pageRecorder.recording) || mac.recording) {
+      mac.toggle(pageRecorder.options.includeAudio);
+      return;
+    }
+    const recorder = pageRecorder;
     const canvas = document.getElementById('liquid-canvas') as HTMLCanvasElement | null;
     if (!recorder.recording && canvas && recorder.options.shape === 'portrait' && !stageRef.current && !phone && wallRef.current) {
       clipStageRef.current = true;
@@ -66,12 +92,12 @@ export function useRecording({
       return;
     }
     recorder.toggle(canvas, audioStream);
-  }, [recorder, audioStream, phone, endClipStage, wallRef, stageRef]);
+  }, [pageRecorder, mac, audioStream, phone, endClipStage, wallRef, stageRef]);
   const wasRecordingRef = useRef(false);
   useEffect(() => {
-    if (wasRecordingRef.current && !recorder.recording) endClipStage();
-    wasRecordingRef.current = recorder.recording;
-  }, [recorder.recording, endClipStage]);
+    if (wasRecordingRef.current && !pageRecorder.recording) endClipStage();
+    wasRecordingRef.current = pageRecorder.recording;
+  }, [pageRecorder.recording, endClipStage]);
   const [recordChoice, setRecordChoiceState] = useState<RecordChoice>(loadRecordChoice);
   const setRecordChoice = useCallback((c: RecordChoice) => {
     const next = normalizeChoice(c);
@@ -101,8 +127,8 @@ export function useRecording({
     video changes; never the clock, which the remote state has already.
   */
   const perf = musicIntel.performance;
-  const live = useRef({ setRecordChoice, recorder, musicIntel });
-  live.current = { setRecordChoice, recorder, musicIntel };
+  const live = useRef({ setRecordChoice, recorder, musicIntel, mac });
+  live.current = { setRecordChoice, recorder, musicIntel, mac };
   /*
     A delete is IndexedDB's and then a refresh of the list, so for a moment
     the Take deleted is still listed: a second `take delete` in that moment
@@ -118,11 +144,19 @@ export function useRecording({
       replay: (id) => { if (!has(id)) return false; live.current.musicIntel.replayPerformance(id); return true; },
       stopReplay: () => live.current.musicIntel.stopPerformanceReplay(),
       remove: (id) => { if (!has(id)) return false; leaving.current.add(id); live.current.musicIntel.deletePerformance(id); return true; },
+      still: () => live.current.mac.still(),
     });
     return () => setRecordDoor(null);
   }, []);
   const opts = recorder.options;
-  const last = recorder.lastTake;
+  /*
+    The last video is whichever was made last: the app's take while the wall is
+    on its door (the page's canvas is empty then, so the page made none), else
+    the page's, falling back to the other so a take made before a take-back is
+    still named.
+  */
+  const pageLast = pageRecorder.lastTake;
+  const last = mac.door ? (mac.last ?? pageLast) : (pageLast ?? mac.last);
   useEffect(() => {
     for (const id of leaving.current) if (!perf.saved.some((p) => p.id === id)) leaving.current.delete(id);
     const listed = perf.saved.slice(0, TAKES_LISTED);
@@ -135,8 +169,14 @@ export function useRecording({
       takes: listed.map((p, i) => ({ n: i + 1, id: p.id, title: p.title ?? null, artist: p.artist ?? null, seconds: Math.round(p.durationSec), gestures: p.gestures.length, clock: p.clock, date: p.date })),
       takeCount: perf.saved.length,
       replaying: replaying >= 0 ? replaying + 1 : null,
+      metal: mac.door || mac.last || mac.lastStill ? {
+        door: mac.door,
+        lastTake: mac.last,
+        lastStill: mac.lastStill,
+        error: mac.error,
+      } : null,
     });
-  }, [recordChoice, opts, recorder.supported, last, perf.saved, perf.replayingId]);
+  }, [recordChoice, opts, recorder.supported, last, perf.saved, perf.replayingId, mac.door, mac.last, mac.lastStill, mac.error]);
 
   // What the phone's More sheet shows of Record: the clock, the choice, the clip's frame (a portrait
   // pick also asks for sound, which a Reels clip without it would not be) and the last take to share.
