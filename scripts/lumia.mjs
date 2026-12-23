@@ -25,14 +25,18 @@
  *   5. the display draws that wall: the kernel's coarse grid, read back by the
  *      display's own function, is the light worked out at each place, within
  *      TOL, on a wide picture and a phone's upright one
+ *   6. the metal turns by the show's seconds and not by the look's slowed clock.
  *
  * Control: rays off a sheet whose bends are a tenth deeper are not the shader's.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { LUMIA_LAMP, LUMIA_LEVEL, LUMIA_RATE, LUMIA_SHEETS, lumiaRay } from '../src/lib/lumia.ts';
+import { UniformPack } from '../src/gpu/uniforms.ts';
+import { PLATE_LAYOUT } from '../src/gpu/wgsl/plateFields.ts';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { LUMIA_BYTES, LUMIA_COLUMNS, LUMIA_KERNEL, LUMIA_LAW, LUMIA_ROWS, LUMIA_WGSL } from '../src/gpu/wgsl/plate/lumia.ts';
 
 let failed = 0;
@@ -209,6 +213,20 @@ ${LUMIA_WGSL}
     far.push(Math.sqrt(d / (2 * N)) / (m / (2 * N)));
   }
   check('5. the display draws that wall, from the coarse grid', far.every((x) => x <= TOL), `${far.map((x) => `${(x * 100).toFixed(1)}%`).join(' wide and ')} upright of the mean light away from the law, root mean square (bar ${TOL * 100}%)`);
+}
+{
+  /*
+    The metal turns by the show's seconds. It was handed `time`, the look's own clock, and Drifting Light runs at
+    a Speed of 0.008: the first films of it (2026-12-23) had the light handsome and stock still, ten frames alike
+    over twenty seconds, with line 4 above green, since that one hands the law its seconds itself. So this
+    asks the uniforms the plate is given, as the app fills them, ten seconds into a slow look.
+  */
+  // Read here and not at the top: its modules name the GPU's own constants, which Dawn has only just brought.
+  const { fillPlateHarmonyPart } = await import('../src/gpu/plateUniformsParts.ts');
+  const pack = new UniformPack(PLATE_LAYOUT), view = { time: 0.08, seconds: 10, harmony: [0, 1, 2, 3], gelAngle: 0 };
+  fillPlateHarmonyPart(pack, DEFAULT_SETTINGS, view);
+  const got = pack.scalar('lumiaSeconds'), plate = readFileSync('src/gpu/plate.ts', 'utf8');
+  check('6. the metal turns by the show\'s seconds, however slow the look', got === 10 && /throwLumia\([^;]*scalar\('lumiaSeconds'\)\)/.test(plate), `${got} s where the look's own clock has run ${view.time}`);
 }
 console.log(`\n${failed ? `FAIL  ${failed} failed` : 'ok  all passed'}`);
 process.exit(failed ? 1 : 0);

@@ -46,6 +46,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'ledColor', type: 'vec3f' },
   { name: 'lumiaA', type: 'vec3f' },
   { name: 'lumiaB', type: 'vec3f' },
+  { name: 'lumiaSeconds', type: 'f32', note: "the show's own seconds, which the lumia's bent metal turns by (gpu/lumia.ts), not `time`, which Speed slows" },
   { name: 'paperA', type: 'vec3f' },
   { name: 'paperB', type: 'vec3f' },
   { name: 'sideColor', type: 'vec3f', note: "the side lamp's colour, linear" },

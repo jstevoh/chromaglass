@@ -14,6 +14,9 @@ art and was drawn, the sine of a noise field sharpened into bands.
   through a smooth spline. Worked out at every pixel it took 432 ms a 1024 frame on software
   against the noise's 16. The display's eight storage buffers and sixteen textures are all taken,
   so the grid crosses as a uniform. It runs only while the row is up.
+- **It turns by the show's own seconds** (`lumiaSeconds`). The first films of Drifting Light in the
+  app had ten frames alike over twenty seconds: the metal was handed the look's clock, and at a Speed
+  of 0.008 that had run a tenth of a second. The check's line 6 asks the uniforms the plate is given.
 - **`npm run lumia`** (new) throws a million rays a row at the same metal: the shader is within
   5.9% of the row's mean (bar 8%), the total within 0.23% (bar 3%), and the display's grid within
   3.7% of the law, wide and upright (bar 8%). Metal bent a tenth deeper reads 29.7% apart (bar over
