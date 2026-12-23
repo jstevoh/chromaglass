@@ -199,9 +199,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
 
-      // Its wall as the projector's band reads it, a half-round meniscus
-      // half the gap wide: sin θ is how far across it a point is.
-      let rho = dropHalfGap(fuvAir);
+      // Its wall as the camera's bubble trace reads it; kept at the old 6 mm
+      // half gap until PLAN 38h-18e moves it to airHalfGap with its checks.
+      let rho = camBubbleHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);
       let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
       let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);

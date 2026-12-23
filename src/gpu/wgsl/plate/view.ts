@@ -197,21 +197,32 @@ const DROP_CORE: f32 = DROP_X / sqrt(1.0 + DROP_X * DROP_X);
 const DROP_MAG: f32 = 1.23;
 /*
   Half the gap at rest, as a radius in plate uv: the size at which a drop
-  stops being a ball and starts being a pancake. Before the gap set it, a
-  drop was round up to three cells of the 192 grid, the common bead, and
-  mostly flat by six and a half; three cells at rest keeps the common bead
-  a ball (at 2.3 it came out a fifth flat, and the camera's view through it
-  lost a third of its turn: npm run droplens). The gap (0.03 in the
-  solver's units at rest) scales it: a press to half the gap halves every
+  stops being a ball and starts being a pancake. Half of the real 2 mm rest
+  gap on the 0.2 m plate (DISH_GAP_METRES / 2 / DISH_METRES = 0.005, matching
+  airHalfGap in wgsl/bubbleOptics.ts; PLAN 38r-2). It was 0.016, half the old
+  6 mm gap, which kept a three-cell bead (6.25 mm wide at 192) a ball. At
+  0.005 (0.96 cells at 192) only droplets under a cell are balls, and the
+  median and common beads touch both glasses as pancakes. The gap (0.03 in
+  the solver's units at rest) scales it: a press to half the gap halves every
   meniscus.
 */
-const DROP_HALF_GAP: f32 = 0.016;
+const DROP_HALF_GAP: f32 = 0.005;
 /** Half the gap where the last dropLens call found a drop (it reads it only there). */
 var<private> dropRho: f32 = DROP_HALF_GAP;
 /** Half the gap at uv, in plate uv. */
 fn dropHalfGap(uv: vec2f) -> f32 {
   let g = viewAt(uv).gap;
   return DROP_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
+}
+/*
+  The closeup camera's bubble wall still uses the old 6 mm half gap until
+  PLAN 38h-18e moves both bubblesDrops.ts and bubbleShape.ts to airHalfGap
+  together with airlens and closeupdepth.
+*/
+const CAM_BUBBLE_HALF_GAP: f32 = 0.016;
+fn camBubbleHalfGap(uv: vec2f) -> f32 {
+  let g = viewAt(uv).gap;
+  return CAM_BUBBLE_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
 }
 // The beads, read at the screen's resolution where a list is bound (38h-17).
 ${BEAD_SHAPE_WGSL}
