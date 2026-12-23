@@ -476,6 +476,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[57] = phaseWellOf(p.phaseSharp ?? 0.35);
     // The plate's width in metres (FluidCore.dishMetres, PLAN 58-2), slot 58: S.dish, for the kernels that turn a cell into a length.
     f[58] = this.dishMetres;
+    f[59] = fin(p.glassGrooves, 0);
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();

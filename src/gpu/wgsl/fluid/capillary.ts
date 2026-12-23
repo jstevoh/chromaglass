@@ -404,10 +404,10 @@ fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
   pressed look and is its own item (PLAN 12-tv-loops-5q).
 */
 fn domeCurve(q: vec2f, n: f32) -> f32 {
-  if (S.thinGap < 0.5 || S.plateCurve == 0.0) { return 0.0; }
+  if (S.thinGap < 0.5 || (S.plateCurve == 0.0 && S.groove <= 0.0)) { return 0.0; }
   let d = (q + vec2f(0.5)) / n - vec2f(0.5);
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
-  let rest = clamp(S.cover - ${DISH_REST_GAP} * S.plateCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
+  let rest = grooved(clamp(S.cover - ${DISH_REST_GAP} * S.plateCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]}), d + vec2f(0.5), S.groove);
   let flat = clamp(S.cover, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
   let cells = ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
   return 2.0 / (rest * cells) - 2.0 / (flat * cells);

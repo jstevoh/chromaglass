@@ -69,6 +69,15 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
           settingKey="plateCurve"
         />
         <Slider
+          label="Grooved Glass"
+          value={settings.glassGrooves ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ glassGrooves: v })}
+          settingKey="glassGrooves"
+        />
+        <Slider
           label="Depth Drag"
           value={settings.depthDrag ?? 0}
           min={0}

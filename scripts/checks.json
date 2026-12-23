@@ -6153,6 +6153,19 @@
       ]
     },
     {
+      "name": "The liquid runs through the grooves in the glass",
+      "shard": "plate",
+      "run": "npm run grooves",
+      "timeout": 15,
+      "why": [
+        "PLAN 59-9: Grooved Glass presses winding channels into the glass, and the",
+        "thin gap's own law sends the liquid along them. The channels are 1.65 of",
+        "the cover's gap, the land 0.35, every one runs rim to rim, the liquid in",
+        "them goes at least three times as fast, dye and oil are kept, and plain",
+        "glass is untouched bit for bit."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",

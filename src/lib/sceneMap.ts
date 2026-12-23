@@ -155,7 +155,7 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   'dimmer', 'dyeBudget', 'evaporationRate', 'glassSmear', 'glassSmearAngle', 'globalSpeed', 'heat', 'heatDecay', 'holdApart',
   // The two glasses are this plate's own pair: their dome and how fast a
   // press on them lifts. Each layer is a separate dish.
-  'plateCurve', 'plateSpring', 'depthDrag',
+  'plateCurve', 'glassGrooves', 'plateSpring', 'depthDrag',
   // The water layer under a poured drop (PLAN 47g): each plate's own dish.
   'layerDepth',
   // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a).
