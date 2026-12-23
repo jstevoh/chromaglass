@@ -289,6 +289,7 @@ export class BubbleField {
     this.bubbles.length = 0;
     this.events.length = 0;
     this.strawBubble = null;
+    this.scratch.mergeEventsUsed = 0;
     this.scratch.drain.clear();
     this.snap = null;
     this.poured = null;
@@ -315,6 +316,7 @@ export class BubbleField {
     for (const b of s.bubbles) this.bubbles.push({ ...b });
     this.events.length = 0;
     this.strawBubble = null;
+    this.scratch.mergeEventsUsed = 0;
     this.scratch.drain.clear();
     this.nextId = s.nextId;
     this.areaGap = s.areaGap;
@@ -574,9 +576,14 @@ export class BubbleField {
     const bs = this.bubbles;
     const m = this.dishMetres / N;            // metres a cell
     const gap = this.areaGap;
-    this.events.length = 0;
+    // Pop instead of `length = 0`: V8 discards an array's backing store on
+    // `length = 0`, which forced a fresh backing-store allocation on the next
+    // step's first `events.push` (measured ~69 B/merge saved in steady state,
+    // PLAN 46j-4d).
+    while (this.events.length > 0) this.events.pop();
 
     const scratch = this.scratch;
+    scratch.mergeEventsUsed = 0;
     const sp = scratch.params;
     sp[0] = dt;
     sp[1] = plateSin(tiltX, 0);
