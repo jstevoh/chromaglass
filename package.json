@@ -582,6 +582,7 @@
     "enginehelper": "esbuild scripts/enginehelper.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/enginehelper.mjs && node node_modules/.cache/enginehelper.mjs",
     "enginehop": "esbuild scripts/enginehop.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/enginehop.mjs && node node_modules/.cache/enginehop.mjs",
     "helperfilm": "esbuild scripts/helperfilm.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/helperfilm.mjs && node node_modules/.cache/helperfilm.mjs",
+    "macstep": "esbuild scripts/macstep.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/macstep.mjs && node node_modules/.cache/macstep.mjs",
     "helperstep": "esbuild scripts/helperstep.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/helperstep.mjs && node node_modules/.cache/helperstep.mjs",
     "enginewire": "esbuild scripts/enginewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/enginewire.mjs && node node_modules/.cache/enginewire.mjs",
     "enginerun": "esbuild scripts/enginerun.mjs --bundle --platform=node --format=esm --log-level=warning --external:esbuild --outfile=node_modules/.cache/enginerun.mjs && node node_modules/.cache/enginerun.mjs",

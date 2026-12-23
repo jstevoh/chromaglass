@@ -361,7 +361,9 @@ check('the layer pickers offer the back plate while it has a look (the desk, pho
   && /setStageLayers\(stageLayers\)/.test(app) && /setActiveLayer\(l => \(l >= n \? Math\.max\(0, n - 1\) : l\)\)/.test(app) && !/settings\.layerCount - 1/.test(app));
 check('Follow the front keeps the back plate on the stage while it fades back, then lets it go',
   /setBackLook\(b => \(b && seconds > 0 \? \{ \.\.\.b, leaving: true \} : null\)\);/.test(app)
-  && /setTimeout\(\(\) => \{ backLeavingTimer\.current = null; setBackLook\(null\); \}, seconds \* 1000\)/.test(app));
+  // On the show clock since 13-native-film-1c, so a stepped film lets it go at the film's second,
+  // not the wall's: a one-shot showInterval that clears itself, then lets the back look go.
+  && /const once = showInterval\(\(\) => \{\s*clearShowInterval\(once\);\s*if \(backLeavingTimer\.current === once\) backLeavingTimer\.current = null;\s*setBackLook\(null\);\s*\}, seconds \* 1000, 'back-look-leaving'\);\s*backLeavingTimer\.current = once;/.test(app));
 check('App sends the look a Go would send (targetLook over the live settings) with a user look\'s dyes, and spends the cue',
   /visualizerRef\.current\?\.sendBack\(next\.id, targetLook\(settingsRef\.current, next\.settings\), seconds, next\.name, backExtras\(next\.id\)\)/.test(app)
   // The user look's dyes, read in one place since the deck Go (PLAN 51c-2) sends them too.

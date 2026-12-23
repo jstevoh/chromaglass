@@ -447,8 +447,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const mac = macEngineDoor(draft);
     let w: EngineThread;
+    let macW: ReturnType<typeof macThread> | null = null;
     bitmapsCross = !mac;
-    if (mac) w = macThread(mac, hear);
+    if (mac) w = macW = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
       real.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
@@ -557,8 +558,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     // The fader's ride, laid on every page frame; what it changes goes as `source: 'ride'`.
     ridden = {};
     let frame = 0;
-    const rideFrame = () => {
-      frame = requestAnimationFrame(rideFrame);
+    // Laid on the page's frame, and once more after each show step of a
+    // stepped film from the Mac app (plateMacStep.ts, 13-native-film-1c),
+    // so a look fade the step moved reaches the helper before its frame.
+    const layRide = () => {
       pictures.pump();
       const lay = props.ride();
       const base = props.settings();
@@ -567,7 +570,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       ridden = over;
       post({ type: 'settings', at: now(), source: 'ride', patch: over });
     };
+    const rideFrame = () => { frame = requestAnimationFrame(rideFrame); layRide(); };
     frame = requestAnimationFrame(rideFrame);
+    if (macW) macW.afterStep = layRide;
 
     /*
       The projector's and the checks' frame ask (PLAN 50d-5e-3), as the page's
@@ -668,6 +673,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       mine.detach();
       if (pointer === mine) pointer = null;
       cancelAnimationFrame(frame);
+      if (macW) macW.afterStep = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);

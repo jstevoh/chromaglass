@@ -19,6 +19,7 @@
  * helper (a DEBUG build's `--dawn-plate … --from-page`), so the web, the
  * phone and the Electron app never see this and their worker stays as it is.
  */
+import { macStepLine } from './plateMacStep';
 import { wireOf } from '../engine/macWire';
 import type { ToWorker, FromWorker } from '../engine/workerLane';
 
@@ -127,17 +128,12 @@ export interface MacThreadCounts { sent: Record<string, number>; kept: Record<st
  * as the worker's `onmessage` would; a line that is not JSON is counted and
  * dropped (the helper's own stray output is 13-native-6b-12's).
  */
-export function macThread(door: MacEngineDoor, hear: (m: FromWorker) => void, log: (s: string) => void = (s) => console.info(s)): EngineThread & { counts: MacThreadCounts } {
+export function macThread(door: MacEngineDoor, hear: (m: FromWorker) => void, log: (s: string) => void = (s) => console.info(s)): EngineThread & { counts: MacThreadCounts; afterStep: (() => void) | null } {
   const counts: MacThreadCounts = { sent: {}, kept: {}, heard: 0, unread: 0 };
-  door.listen((line) => {
-    let m: FromWorker;
-    try { m = JSON.parse(line) as FromWorker; } catch { counts.unread++; return; }
-    if (!m || typeof m !== 'object' || typeof (m as { type?: unknown }).type !== 'string') { counts.unread++; return; }
-    counts.heard++;
-    hear(m);
-  });
-  return {
+  const thread = {
     counts,
+    /** Laid after each show step of a stepped film (plateWorker's ride lane; plateMacStep.ts). */
+    afterStep: null as (() => void) | null,
     postMessage(m: ToWorker) {
       const w = wireOf(m);
       if ('drop' in w) {
@@ -149,4 +145,14 @@ export function macThread(door: MacEngineDoor, hear: (m: FromWorker) => void, lo
       door.post(JSON.stringify(w.line));
     },
   };
+  door.listen((line) => {
+    let m: FromWorker;
+    try { m = JSON.parse(line) as FromWorker; } catch { counts.unread++; return; }
+    if (!m || typeof m !== 'object' || typeof (m as { type?: unknown }).type !== 'string') { counts.unread++; return; }
+    counts.heard++;
+    // A stepped film's clock words are the app's, not the engine's (13-native-film-1c).
+    if (macStepLine(m as { type: string }, (l) => door.post(l), thread.afterStep)) return;
+    hear(m);
+  });
+  return thread;
 }

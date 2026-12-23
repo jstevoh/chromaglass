@@ -282,7 +282,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   the page: the draft then plays on a second helper in a layer of its own, opened with
   `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
   the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
-  `npm run metalpage`.
+  `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
+  the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
+  film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
+  (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
+  ride after each step through the thread's `afterStep`, so `macThread` now returns
+  `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
   `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
   `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,

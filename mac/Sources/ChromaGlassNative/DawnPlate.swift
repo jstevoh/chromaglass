@@ -379,6 +379,13 @@ final class DawnPlate: NSObject {
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
     private var film: FilmFrames?
+    /// A stepped film's `--film`, read in order at the show's time instead of played on the
+    /// wall's (FilmStep.swift, 13-native-film-1e), and the stepped film's asks (13-native-film-1c,
+    /// 1f). Both `frames`' own once the helper is up; `filmSteps` is set once, here.
+    private var filmSteps: FilmSteps?
+    private var filmStep = FilmStep(fps: 0)
+    private var stepRetry = false
+    private var filmGiven: Bool { film != nil || filmSteps != nil }
     private var filmHeard: [String: Any] = [:]
     private var pageFilmLines = 0
     /// The desk's own film, following the page's transport (`filmPlay`, FilmFollow.swift, 13-native-6b-3b).
@@ -446,7 +453,10 @@ final class DawnPlate: NSObject {
             wall.useDisplayP3(true)
             gamut = "p3"
         }
-        if options.page, let url = options.film { film = FilmFrames(url: url) }
+        if options.page, let url = options.film {
+            if options.filmStep > 0 { filmSteps = FilmSteps(url: url) } else { film = FilmFrames(url: url) }
+        }
+        filmStep = FilmStep(fps: options.filmStep)
         guard makeSurfaces(width: options.size, height: options.size) else { return nil }
         let env = ProcessInfo.processInfo.environment
         let script: URL, bundle: String
@@ -616,6 +626,10 @@ final class DawnPlate: NSObject {
             // the same surfaces, and the lines after it wait for that engine's `ready`.
             if opened { reopens += 1 }
             opened = true
+            // A stepped film fixes the page's own show clock at the film's rate too, and steps it
+            // to each frame before the helper draws it (FilmStep.swift, 13-native-film-1c). A
+            // reopened page's clock is still fixed: its answer says the frame it stands at.
+            if options.filmStep > 0 { fixPageClock() }
             engineReady = false
             frames.async { [weak self] in self?.asking = false }
             // Under the page the open waits for the canvas's box, which the page posts next.
@@ -670,7 +684,16 @@ final class DawnPlate: NSObject {
             // app's decoder follows. The helper never hears it; it gets the frames (tick).
             // Under the harness's `--film` that film is the one shown, so no second decoder.
             // `follow` is the frames queue's (tick reads its frames there), so it hears there too.
-            if film == nil { frames.sync { follow.heard(m) }; filmShown() }
+            if !filmGiven { frames.sync { follow.heard(m) }; filmShown() }
+        case "steppedPage", "showStepped":
+            // The page's answers to `stepped` and `showStep` (src/components/plateMacStep.ts):
+            // this app's own, never the helper's. The next frame is asked from them.
+            let frame = (m["frame"] as? NSNumber)?.intValue ?? -1
+            frames.async { [weak self] in
+                guard let self else { return }
+                if type == "steppedPage" { self.filmStep.pageSays(frame) } else { self.filmStep.pageStepped(frame) }
+                self.stepAsk()
+            }
         case "still":
             // The helper's grab, written by the helper to the file named here.
             guard engineReady else { say(["type": "still", "error": "no engine to grab a frame from"]); return }
@@ -678,7 +701,7 @@ final class DawnPlate: NSObject {
             grabFor.append(url.path)
             send(["grab": url.path])
         default:
-            if type == "film", film != nil { pageFilmLines += 1; return }
+            if type == "film", filmGiven { pageFilmLines += 1; return }
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
         }
     }
@@ -840,6 +863,8 @@ final class DawnPlate: NSObject {
                 filmFrames = Int((options.recordSeconds * step).rounded())
             }
         }
+        // A stepped film's first frame is asked now, not at the next refresh (stepAsk).
+        if step > 0 { frames.async { [weak self] in self?.stepAsk() } }
         // A stepped film ends when its last frame is kept (tookFrame), however long that takes
         // in wall time; the timer here only catches one that stalls. It waits on progress, not on
         // a total: the first MacBook Pro run (13-native-film-1, 12-23) drew the page-mode wall at
@@ -921,11 +946,12 @@ final class DawnPlate: NSObject {
                 waiting = []
                 // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
                 // its frames follow on the refreshes (tick).
-                if let film {
+                // A stepped film's is read at the show's time (stepAsk), so nothing plays.
+                if filmGiven {
                     send(["type": "film", "kind": "file"])
-                    film.play()
+                    film?.play()
                 }
-                if !begun { begin() } else { frames.async { [weak self] in self?.asking = true } }
+                if !begun { begin() } else { frames.async { [weak self] in self?.asking = true; self?.stepAsk() } }
             } else if type == "fault", errors.count < 20, let e = m["message"] as? String {
                 errors.append("fault: \(e)")
             }
@@ -935,7 +961,7 @@ final class DawnPlate: NSObject {
             begin()
         } else if m.keys.contains("resized") {
             // The helper's engine took the new size and the new surfaces: frames again.
-            frames.async { [weak self] in self?.resizing = false }
+            frames.async { [weak self] in self?.resizing = false; self?.stepAsk() }
             resizes += 1
             if !(m["resized"] is [String: Any]) { errors.append("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
@@ -969,6 +995,7 @@ final class DawnPlate: NSObject {
         // frame than the wall's, so it is not put up; the wall keeps the one it has.
         if m["kept"] as? Bool == true {
             kept += 1
+            stepAsk()
             return
         }
         drawn += 1
@@ -1011,14 +1038,61 @@ final class DawnPlate: NSObject {
                 guard let self else { return }
                 let back: () -> Void = { [weak self] in
                     guard let self else { return }
-                    self.frames.async { _ = self.holding.remove(i) }
+                    self.frames.async { _ = self.holding.remove(i); self.stepAsk() }
                 }
                 // Let go at once (no take now, the copies behind, the take closing): back at once.
                 if !(self.recorder?.push(surface, at: at, release: { back() }) ?? false) { back() }
                 // After its push, so the take holds the last frame before it closes.
                 if self.options.filmStep > 0, self.frames.sync(execute: { self.filmEnded }) { self.filmEnd() }
             }
+        } else {
+            stepAsk()
         }
+    }
+
+    /// The page is told the stepped film's rate (main thread); its answer, `steppedPage`, says
+    /// whether it fixed its show clock and at which frame it stands (fromPage).
+    private func fixPageClock() {
+        say(["type": "stepped", "fps": options.filmStep])
+    }
+
+    /// A stepped film's next ask (on `frames`), made the moment the last frame was handed over
+    /// (its answer, the take's release of its surface, the page's step) rather than on the
+    /// wall's next refresh: the film's pace is the helper's and the take's, not the screen's
+    /// (13-native-film-1f; FilmStep.swift says what was measured). One frame at a time, as the
+    /// take copies one at a time. The page is stepped to the frame first when it steps
+    /// (13-native-film-1c), and `--film`'s frame under it is named before the ask (1e). A
+    /// surface the wall still holds is waited for a couple of milliseconds, once at a time, so
+    /// the pace never falls back to the refresh's; the refresh (tick) still calls here too.
+    private func stepAsk() {
+        guard options.filmStep > 0, asking, !resizing, !filmEnded, asked.isEmpty, holding.isEmpty else { return }
+        let k: Int
+        switch filmStep.next() {
+        case .wait: return
+        case .tellPage(let f):
+            DispatchQueue.main.async { [weak self] in self?.say(["type": "showStep", "frame": f]) }
+            return
+        case .draw(let f): k = f
+        }
+        let busy = Set(wall.busy().map { $0.uint32Value })
+        let order = carried.indices.sorted { carried[$0] < carried[$1] }
+        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else {
+            busyWaits += 1
+            if !stepRetry {
+                stepRetry = true
+                frames.asyncAfter(deadline: .now() + 0.002) { [weak self] in self?.stepRetry = false; self?.stepAsk() }
+            }
+            return
+        }
+        let now = CACurrentMediaTime()
+        if let steps = filmSteps {
+            if let picture = steps.picture(atShowSeconds: filmStep.seconds(k), sentAt: now) { send(picture) }
+        } else if let picture = follow.picture(forHostTime: now) {
+            send(picture)
+        }
+        asked[free] = now
+        send(["draw": free, "sent": now * 1000])
+        filmStep.drew()
     }
 
     /// The control clock (`--clock view`): the view's link on the main thread, unstamped.
@@ -1038,6 +1112,8 @@ final class DawnPlate: NSObject {
         refreshes += 1
         if lastTarget > 0 { keep(&refreshGaps, (target - lastTarget) * 1000) }
         lastTarget = target
+        // A stepped film asks on its own pace (stepAsk); a refresh only catches an ask it missed.
+        if options.filmStep > 0 { stepAsk(); return }
         // `--film`: the film's frame due at this refresh, named before any frame is asked, so a
         // frame the plate could not draw in time is replaced and counted (the helper's `skipped`).
         // Named here on `frames`, with the display link's own target time, so the film's frame
@@ -1124,7 +1200,8 @@ final class DawnPlate: NSObject {
         if !options.page || helperEnded || filmDone { stopAsking() }
         let c = counts()
         let filmCounts: [String: Any] = frames.sync {
-            ["fps": options.filmStep, "warm": filmWarmFrames, "wanted": filmFrames, "seen": filmSeen, "kept": filmKept, "held": filmHeld, "whole": filmEnded]
+            ["fps": options.filmStep, "warm": filmWarmFrames, "wanted": filmFrames, "seen": filmSeen, "kept": filmKept, "held": filmHeld, "whole": filmEnded,
+             "page": filmStep.counts]
         }
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
         // The first frames build pipelines; the medians are of the rest.
@@ -1153,7 +1230,8 @@ final class DawnPlate: NSObject {
             "reopens": reopens, "closes": closes, "kept": c.kept, "dropped": dropped, "waiting": waiting.count,
             "format": format, "gamut": gamut, "upscale": options.upscale, "metalFX": options.metalFX, "headroom": Double(headroomScreen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1),
             "extendedRange": wall.extendedRange,
-            "film": (film.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
+            "film": (film.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?)
+                ?? (filmSteps.map { f in ["source": frames.sync { f.counts }, "helper": filmHeard, "pageFilmLines": pageFilmLines] as [String: Any] } as Any?) ?? NSNull(),
             "follow": frames.sync { follow.counts },
             "grabs": grabs.suffix(3).map { g in g.filter { $0.key != "thumb" } },
             // Under the page (6b-14): where the page said its canvas is, where the layer is in
