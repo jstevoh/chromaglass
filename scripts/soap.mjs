@@ -16,9 +16,15 @@
  * on a grid half as fine, line 4).
  *
  *   1. a closed plate keeps its soap for a minute, stirred and bursting
- *   2. with Soap Bursts at 0 the soap stays where it was put (its spread is
- *      a surfactant's molecular diffusion, a few ulps of f32 in a minute, so
- *      the rate itself is asserted on soapPlan's numbers, in node)
+ *   2. a poured soap spreads with Surfactant Flow at 0, at the floor's
+ *      share of Δσ (BOTTLE_SOAP), and the dial adds on top (PLAN 38c-2, the
+ *      owner's answer "Soap always spreads", 2026-12-22: until then this line
+ *      asked that at 0 the soap stay where it was put, since nothing but a
+ *      surfactant's molecular diffusion moved it, and a bottle poured at the
+ *      default spread only through the CPU's liquids0 path 38c-2 retires);
+ *      the control is the same soap with its pour forgotten, which stays
+ *      put as before, and the molecular rate itself is asserted on
+ *      soapPlan's numbers, in node
  *   3. a drop on a plate already soaped all over does next to nothing,
  *      where the same drop on clean water blows its own colour out onto it:
  *      the surface is full and its tension is level (the plate remembers);
@@ -82,14 +88,24 @@ try {
   check('a closed plate keeps its soap for a minute, stirred and bursting', Math.abs(kept1.total / kept0.total - 1) < 0.01,
     `${kept0.total.toFixed(5)} → ${kept1.total.toFixed(5)} of a monolayer over the plate (${((kept1.total / kept0.total - 1) * 100).toFixed(2)}%)`);
 
-  // ── 2: molecular diffusion alone ──
-  await page.evaluate(() => lab.create(128, 128));
-  await page.evaluate(() => lab.solver().addMix(0.5, 0.5, 0.08, { soap: 1 }));
-  const still0 = await soapStats();
-  await page.evaluate((s) => lab.step(1200, { surfactantFlow: 0, magnetSeconds: s }), SECONDS);
-  const still1 = await soapStats();
-  check('with Soap Bursts at 0 the soap stays where it was put', Math.abs(still1.r2 - still0.r2) < 0.002 * still0.r2 && Math.abs(still1.total / still0.total - 1) < 0.01,
-    `second moment ${still0.r2.toFixed(6)} → ${still1.r2.toFixed(6)} (the old 0.08 cells² a step would have added ${(4 * 0.08 * 1200 / 128 ** 2).toFixed(4)})`);
+  // ── 2: a poured soap spreads at the dial's 0 ──
+  // The same soap, 80 steps (4 s), three ways: Surfactant Flow 0, Surfactant Flow 1, and Surfactant Flow 0
+  // with the solver told no bottle poured it (soapPoured, the floor's switch, cleared after the lay): that
+  // last is the plate before 38c-2, where only molecular diffusion moved it, and says the floor is what
+  // moves the first.
+  const spreadAt = async (flow, forget) => {
+    await page.evaluate(() => lab.create(128, 128));
+    await page.evaluate((forget) => { lab.solver().addMix(0.5, 0.5, 0.08, { soap: 1 }); if (forget) lab.solver().soapPoured = false; }, forget);
+    const a = await soapStats();
+    await page.evaluate(([flow, s]) => lab.step(80, { surfactantFlow: flow, magnetSeconds: s }), [flow, SECONDS]);
+    const b = await soapStats();
+    return { r2: a.r2, grow: b.r2 - a.r2, kept: b.total / a.total };
+  };
+  const at0 = await spreadAt(0, false), at1 = await spreadAt(1, false), unpoured = await spreadAt(0, true);
+  check('a poured soap spreads with Surfactant Flow at 0, and the dial adds on top', at0.grow > 10 * at0.r2 * 0.002 && at0.grow > 0.2 * at1.grow && at0.grow < at1.grow && Math.abs(at0.kept - 1) < 0.01 && Math.abs(at1.kept - 1) < 0.01,
+    `second moment grows ${at0.grow.toExponential(3)} in 4 s at 0, ${at1.grow.toExponential(3)} at 1 (${(at0.grow / at1.grow).toFixed(2)} of it; bars over 0.2 and under 1), from ${at0.r2.toFixed(6)}; kept ${at0.kept.toFixed(4)}, ${at1.kept.toFixed(4)}`);
+  check('control: the same soap with no bottle behind it stays where it was put at 0', Math.abs(unpoured.grow) < 0.002 * unpoured.r2 && Math.abs(unpoured.kept - 1) < 0.01,
+    `second moment ${unpoured.r2.toFixed(6)} → ${(unpoured.r2 + unpoured.grow).toFixed(6)}`);
   // The molecular rate, on the numbers the solver is handed: D·t/dx² at two grids and two steps.
   const molecular = [[128, 0.05], [384, 1 / 60], [512, 1 / 30]].map(([n, t]) => plan.soapPlan(0, t, n, new Float64Array(5))[4] / (D_SOAP * t / (PLATE / n) ** 2));
   check('and the soap diffuses at a surfactant\'s own 5e-10 m²/s on every grid and step', plan.SOAP_D === D_SOAP && molecular.every((r) => Math.abs(r - 1) < 1e-9),

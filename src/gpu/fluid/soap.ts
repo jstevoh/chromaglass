@@ -190,3 +190,33 @@ export function soapPlan(dial: number, seconds: number | undefined, n: number, o
   }
   return out;
 }
+
+/*
+  The share of Δσ the Marangoni stage runs at (PLAN 38c-2). Surfactant Flow
+  alone used to be it, so at its default of 0 a poured soap bottle laid its
+  soap in the mix and nothing moved it: the old CPU soap path (liquids0.r
+  and its 6 s fade) was what made a pour spread, and 38c-2 retires that path
+  for this one. The owner's answer on 2026-12-22 ("Soap always spreads"):
+  a poured soap drives the real spread at Surfactant Flow 0 and the dial
+  adds more on top. So once a bottle has poured soap the strength starts at
+  BOTTLE_SOAP and the dial carries it the rest of the way to the full drop:
+  dial 1 is the full SOAP_DROP as before, so every look that sets the dial
+  high is unchanged, and a plate with no soap poured runs exactly as before
+  (the stage stays off at dial 0 and costs nothing).
+
+  Why half and not the whole drop: a dish soap above its critical micelle
+  concentration does take water from 72 to about 37 mN/m, the whole of
+  SOAP_DROP, so a real pour is at 1. At 1 the dial would add nothing for any
+  soap that is poured, and soap only arrives by pouring, so the dial would
+  stop doing anything; the owner's "the dial adds more on top" keeps it
+  live. Half the drop is what a soap well below its micelle point gives
+  (Szyszkowski: the drop rises with the log of concentration), so the base
+  is a real, dilute soap and the dial runs it up to a concentrated one.
+*/
+export const BOTTLE_SOAP = 0.5;
+
+/** The Marangoni stage's share of Δσ for Surfactant Flow `dial` (0..1), floored at BOTTLE_SOAP once a bottle has poured soap. */
+export function soapStrength(dial: number | undefined, poured: boolean): number {
+  const d = Math.max(0, Math.min(1, dial ?? 0));
+  return poured ? BOTTLE_SOAP + (1 - BOTTLE_SOAP) * d : d;
+}

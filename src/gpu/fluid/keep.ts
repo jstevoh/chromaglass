@@ -77,7 +77,7 @@ export type KeptName = typeof KEPT_FIELDS[number];
 export interface KeptField { w: number; h: number; format: GPUTextureFormat; row: number; bytes: ArrayBuffer }
 
 /** A carry's numbers, kept as they are. */
-type KeptScalars = Pick<FieldCarry, 'mixBeads' | 'oilPoured' | 'oilSigma' | 'oilNuPoured' | 'oilRhoPoured' | 'speciesPoured' | 'reagentLive'>;
+type KeptScalars = Pick<FieldCarry, 'mixBeads' | 'oilPoured' | 'soapPoured' | 'oilSigma' | 'oilNuPoured' | 'oilRhoPoured' | 'speciesPoured' | 'reagentLive'>;
 
 /** The plate's liquid at one moment, in plain memory: what a new device opens on. */
 export interface KeptLiquid {
@@ -141,7 +141,7 @@ export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiqui
   }
   device.queue.submit([enc.finish()]);
   const scalars: KeptScalars = {
-    mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
+    mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, soapPoured: carry.soapPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
     speciesPoured: carry.speciesPoured ? { ...carry.speciesPoured } : null, reagentLive: carry.reagentLive,
   };
   try {
