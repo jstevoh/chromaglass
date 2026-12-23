@@ -13,6 +13,13 @@ import { layOut, wgslStruct, type Field } from '../uniforms';
 
 /** Places along the slit, and rows of film kept: 16 MB at half floats. */
 export const SLIT_WIDE = 1024, SLIT_ROWS = 2048;
+/**
+ * Rows printed ahead of the newest, off the picture as it is now, for the next
+ * frame to print over by degrees: at Slit Speed 4 and thirty frames a second,
+ * 26 rows run between two frames. Past the end of the film anything shows
+ * (the longest run in view is 2,000 rows).
+ */
+export const SLIT_AHEAD = 40;
 /** Rows of film to one tunnel half-width of depth. */
 export const SLIT_DEEP = 400;
 /** Rows of film to one swing of the slit out and back: three and a half seconds at Slit Speed 1. */
@@ -35,6 +42,7 @@ const SLIT_FIELDS: Field[] = [
   { name: 'turnRow', type: 'f32', note: 'and how much of it one row brought' },
   { name: 'last', type: 'f32', note: 'the newest row being exposed' },
   { name: 'exposure', type: 'f32', note: 'the lamp behind the slit' },
+  { name: 'ran', type: 'f32', note: 'rows run since the last frame, each to be a moment between the two; 0 when there is none to go from' },
 ];
 export const SLIT_LAYOUT = layOut(SLIT_FIELDS);
 
@@ -47,6 +55,7 @@ const TAU: f32 = 6.28318530718;
 const ROWS: f32 = ${SLIT_ROWS}.0;
 const WIDE: f32 = ${SLIT_WIDE}.0;
 const SWING: f32 = ${SLIT_SWING}.0;
+const AHEAD: f32 = ${SLIT_AHEAD}.0;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
   return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
@@ -62,8 +71,9 @@ fn seen(p: vec2f) -> vec3f {
 }
 @fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let u = pos.x / WIDE;
-  // Rows older than the newest one, round the ring.
-  let behind = (S.last - floor(pos.y) + ROWS) % ROWS;
+  // Rows older than the newest one, round the ring; the ones ahead of it are below 0.
+  let round = (S.last - floor(pos.y) + ROWS) % ROWS;
+  let behind = select(round, round - ROWS, round >= ROWS - AHEAD);
   // The swing is by the row and not the frame, so a fast film is a smooth one.
   let place = clamp(S.place + 0.5 * S.sweep * sin(S.phase - behind * TAU / SWING), 0.0, 1.0);
   var p = vec2f(0.0);
@@ -83,7 +93,16 @@ fn seen(p: vec2f) -> vec3f {
   // A slit has a width, and takes in all the light across it.
   let w = across * 0.0025;
   let c = 0.5 * seen(p) + 0.25 * (seen(p - w) + seen(p + w));
-  return vec4f(c * S.exposure, 1.0);
+  /*
+    Film does not stop for a frame. The rows that ran since the last one saw
+    every moment between the two pictures, so each is a mix of them: the last
+    picture is what these rows already hold, printed ahead, and this one is
+    laid over by how far along the row came. All of them off this picture, the
+    liquid jumped once a frame, and a film (the Mac app's, 2026-12-23) showed
+    the near walls as a staircase, a tread for every frame.
+  */
+  let mine = select(1.0, 1.0 - behind / S.ran, S.ran > 0.0 && behind >= 0.0);
+  return vec4f(c * S.exposure, mine);
 }
 `;
 
@@ -93,13 +112,15 @@ export const SLIT_VIEW_WGSL = `${SLIT_HEAD}
 /**
  * The film at a place along the slit, some rows ago, averaged over the rows one
  * pixel covers: far down a tunnel that is thirty, and one of them picked out
- * of the thirty changed every frame and the far end crawled.
+ * of the thirty changed every frame and the far end crawled. Never fewer than
+ * four, about a frame's worth: the near wall is the film held closest, a row is
+ * several pixels there, and one alone showed its edge.
  */
 fn printed(u: f32, ago: f32, span: f32) -> vec3f {
   var c = vec3f(0.0);
-  let w = clamp(span, 0.0, 48.0);
+  let w = clamp(span, 4.0, 48.0);
   for (var i = 0; i < 8; i++) {
-    let row = S.at - clamp(ago + ((f32(i) + 0.5) / 8.0 - 0.5) * w, 1.0, ROWS - 3.0);
+    let row = S.at - clamp(ago + ((f32(i) + 0.5) / 8.0 - 0.5) * w, 1.0, ROWS - AHEAD - 3.0);
     c += textureSampleLevel(film, samp, vec2f(u, (row + 0.5) / ROWS), 0.0).rgb;
   }
   return c / 8.0;
