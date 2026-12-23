@@ -29,3 +29,4 @@ oldest picture there was, which made them too short (a young loop films a dark s
 - **59-19b** (M, open): analogue video, the other 42 films: scan lines, bands, smears, lost hold.
 - **59-19c** (S, open): a Trap button and the phone pad as the camera's tiller (docs/filters-plan.md E1).
 - **59-19d** (M, open): two coupled loops, each filming the other (docs/filters-plan.md E1c).
+- **59-19e** (S, open): what the loop costs a frame on a real GPU (`docs/plan/needs/59-19a-video-feedback-ms.md`).
