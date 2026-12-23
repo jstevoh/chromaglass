@@ -5,7 +5,8 @@ import { LIVE } from '../ui';
 
 const SENDING_PILL = 'border-live-border bg-live-bg text-live hover:bg-live-bg';
 
-function destinationInTrouble(d: LiveDestinationHealth): boolean {
+/** A destination retrying, refused or lost: the light turns solid red. The strip's On air slot reads it too. */
+export function destinationInTrouble(d: LiveDestinationHealth): boolean {
   return (
     d.phase === 'waiting'
     || d.phase === 'lost'
@@ -16,7 +17,8 @@ function destinationInTrouble(d: LiveDestinationHealth): boolean {
   );
 }
 
-function formatDuration(seconds: number): string {
+/** Seconds on air as m:ss. */
+export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const mins = Math.floor(s / 60);
   const secs = String(s % 60).padStart(2, '0');
