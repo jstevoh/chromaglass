@@ -74,7 +74,7 @@ export const CUT_LOOKS: readonly {
     id: 'black-card',
     name: 'Black Card',
     description: 'The lamp stopped by black card, and the liquid seen only through what is cut out of it: a disc in a ring, a half disc, a triangle, slots and a row of punched holes, sliding from one arrangement to the next. The kick lifts the disc, the snare fans the slots, the hats hop the holes.',
-    from: 'red-cabbage',
+    from: 'soap-film',
     settings: {
       cutGels: 1, glassSmear: 0, cutKind: 'card', cutSpeed: 0.8, cutCount: 0.6, cutSize: 0.85,
       cutLiquid: 1, cutLift: 0.08, sceneMappings: parts(0.6, 0.6, 0.6),
