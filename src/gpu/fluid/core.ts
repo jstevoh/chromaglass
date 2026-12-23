@@ -97,6 +97,8 @@ export class FluidCore {
   protected readonly squeeze: PingPong;
   /** The plate shape the gap was last laid at; a change re-seeds it. */
   protected lastCurve: number | null = null;
+  /** Grooved Glass as the gap last had it laid (gapShape). */
+  protected lastGroove = 0;
   /** The cover glass's gap on its liquid, in gap units (0.03 is 2 mm): the uniform S.cover, stepped by fluid/cover.ts (PLAN 38r-5). */
   protected coverGap = REST_GAP;
   protected readonly phase: PingPong;
@@ -188,6 +190,8 @@ export class FluidCore {
   protected liquidsLive = false;
   protected boilFresh = false;
   protected boilTail = 0;
+  /** Rolling counter seeding stochastic temperature rounding in `deltaFold` (PLAN 38f-3c). */
+  protected heatFoldSeq = 0;
   /** velForced less the glass's drift this step, when there is one (driftCells): what the thin carries ride. */
   protected readonly velRide: GPUTexture;
   protected readonly scratchA: GPUTexture;
@@ -332,6 +336,8 @@ export class FluidCore {
   protected carryMost: GPUBuffer | null = null;
   protected carryInd: GPUBuffer | null = null;
   protected carrySub: GPUBuffer | null = null;
+  /** The sealed bottle's stand-in for carrySub at hsPrep: the lip's overflow share (word 31) at 1, its rim face held whole (thinFace.ts). */
+  protected rimShut: GPUBuffer | null = null;
   /** Each cell's east and north face as the carries cross them, and the solve's P, kept by carryCourant for the step's planned carries (PREBUILT_FACE, PLAN 52-13a-1). */
   protected carryFaces: GPUBuffer | null = null;
   /*
@@ -519,6 +525,12 @@ export class FluidCore {
     when the plate is full of them.
   */
   protected oilPoured = 0;
+  /*
+    Whether a bottle has poured soap into the mix since it was last cleared
+    (PLAN 38c-2, the owner's answer "Soap always spreads"): with it the
+    Marangoni stage runs at soapStrength's floor even at Surfactant Flow 0.
+  */
+  protected soapPoured = false;
   /*
     The oil's tension against the water, N/m (PLAN 38e): each pour's own
     (lib/liquidProps.ts interfacialTension), averaged by the plate it
@@ -1065,6 +1077,7 @@ export class FluidCore {
     this.boilLive = false;
     this.boilFresh = true;
     this.boilTail = 0;
+    this.heatFoldSeq = 0;
     this.airPush = 0;
     this.airCover = 0;
     this.airCoverPrev = 0;
@@ -1083,6 +1096,7 @@ export class FluidCore {
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;
     this.oilRhoPoured = null;
+    this.soapPoured = false;
     this.mixLive = false;
     this.rxnLive = false;
     this.liesLive = false;

@@ -66,20 +66,23 @@ export interface Bead {
   the size stays drawn out eight times as long; big merged drops linger as
   ovals and small ones snap round.
 
-  In units of half the gap, which is three cells of the 192 grid at rest
-  (DROP_HALF_GAP in wgsl/plate.ts), the physics leaves one constant: the
+  In units of half the real gap (DISH_GAP_METRES / 2 / DISH_METRES = 0.005
+  of the plate, 0.96 cells of the 192 grid at rest, matching DROP_HALF_GAP
+  in wgsl/plate/view.ts; PLAN 38r-2), the physics leaves one constant: the
   time a drop of that size takes, which carries the oil's viscosity and
   tension. Real oil under glass a millimetre apart takes milliseconds at
-  that size, too quick to see; a light show's oils run thicker, and this is
-  set, as an inference rather than a measurement, so the field's biggest
-  drops (five and six cells) linger for most of a second to a second and a
-  half, a common three-cell bead loses most of its stretch in about a fifth
-  of a second, and a two-cell one is round within a few frames.
+  that size, too quick to see; a light show's oils run thicker, and the
+  0.18 s tuned for a three-cell bead is kept here in the real half-gap
+  unit (scaled by (0.005 / (3 / 192))^3) so the biggest drops (five and six
+  cells) still linger for most of a second to a second and a half, a common
+  three-cell bead loses most of its stretch in about a fifth of a second,
+  and a two-cell one is round within a few frames.
 */
-const MERGE_TAU_S = 0.18;
+const HALF_GAP_UV = (0.5 * DISH_GAP_METRES) / DISH_METRES;
+const MERGE_TAU_S = 0.18 * (HALF_GAP_UV / (3 / 192)) ** 3;
 /** The seconds a merged drop of radius r cells, on a grid of `grid`, takes to lose all but 1/e of its stretch. */
 export function mergeRelax(r: number, grid: number): number {
-  const u = r / (3 * grid / 192);
+  const u = r / (HALF_GAP_UV * grid);
   return MERGE_TAU_S * u * u * u;
 }
 /*
@@ -1023,6 +1026,8 @@ export class BeadField {
 /** Pixels inside a drop's circle but past one of its walls (see the holes in `rasterDrops`), and their list, kept between calls. */
 let holes = new Uint8Array(0);
 let holeList = new Int32Array(0);
+/** Each hole pass's fills, a pixel and the neighbour it takes, found before any is written. */
+let fills = new Int32Array(0);
 /*
   The wall between two pressed drops, as the drop of radius R sees it, its
   neighbour of radius Rj a distance D away along a unit direction e.
@@ -1074,7 +1079,7 @@ export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out
   new Uint32Array(out.buffer, out.byteOffset, W * S).fill(0xff000000);
   own.fill(0);
   ids.fill(0);
-  if (holes.length !== S * S) { holes = new Uint8Array(S * S); holeList = new Int32Array(S * S); }
+  if (holes.length !== S * S) { holes = new Uint8Array(S * S); holeList = new Int32Array(S * S); fills = new Int32Array(2 * S * S); }
   holes.fill(0);
   let nHoles = 0;
   const k = S / grid;
@@ -1228,8 +1233,23 @@ export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out
     `npm run drops` found a passenger drawn in one. A pixel inside some drop's
     circle that nobody owns takes its neighbour's, twice over, which closes
     the triangles (a pixel or two across) without moving any wall.
+
+    Each pass reads its neighbours as they stood before it, as the GPU's
+    (gpu/wgsl/beadMask.ts HOLES) must, all its pixels at once. This loop used
+    to take a neighbour it had filled a moment before in the same pass, so a
+    hole a pixel below another hole took its colour from the left on the CPU
+    and from above on the GPU: on `npm run beadmask`'s drops field that was 13
+    bytes of the 1024 × 512 mask more than 8 levels apart (up to 142), and
+    once the real 2 mm gap (PLAN 38r-2) made the drops pancakes, whose rim
+    bends the light over a pixel or two, those bytes moved 26 values of the
+    plate drawn from it more than 4 levels (up to 72), past the line's 20.
+    Read the pass before, the two masks are the same pixels (0 bytes past 8
+    levels, and 1 plate value past 4, most 5, against 111123 with no beads). The fills are
+    found first and written after, which needs no copy: a pixel a fill reads
+    is owned, so no fill of this pass writes it.
   */
   for (let pass = 0; pass < 2; pass++) {
+    let nFills = 0;
     for (let h = 0; h < nHoles; h++) {
       const p = holeList[h];
       if (ids[p] !== 0) continue;
@@ -1237,6 +1257,11 @@ export function rasterDrops(beads: readonly Bead[], grid: number, S: number, out
       const q = x + 1 < S && ids[p + 1] ? p + 1 : x > 0 && ids[p - 1] ? p - 1
         : y + 1 < S && ids[p + S] ? p + S : y > 0 && ids[p - S] ? p - S : -1;
       if (q < 0) continue;
+      fills[2 * nFills] = p; fills[2 * nFills + 1] = q; nFills++;
+    }
+    for (let f = 0; f < nFills; f++) {
+      const p = fills[2 * f], q = fills[2 * f + 1];
+      const x = p % S, y = (p - x) / S;
       const o = (y * W + x) * 4, oq = ((q - (q % S)) / S * W + (q % S)) * 4;
       for (let c = 0; c < 3; c++) { out[o + c] = out[oq + c]; out[o + S * 4 + c] = out[oq + S * 4 + c]; }
       own[p] = own[q]; ids[p] = ids[q];

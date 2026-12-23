@@ -10,9 +10,9 @@
 import { PingPong, bindGroup } from '../kit';
 import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
-import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
+import type { GpuStepParams, SolverCarry, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { type FieldCarry, LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
@@ -25,6 +25,18 @@ import { carrierDensity } from '../../lib/liquidProps';
  */
 export function airEdgeBuilds(dye: string): [string, string][] {
   return [...AIR_EDGE_KERNELS.map(([name, f]): [string, string] => [`${name}:${f}`, kernel(name, f)]), [`wetShedDye:${dye}`, kernel('wetShedDye', dye)]];
+}
+
+/** The gap a move hands over (FluidCover.handOver, PLAN 42a-9): the squeeze field, the shape it was laid at and the cover's ledger. */
+interface GapCarry {
+  readonly squeeze: GPUTexture;
+  readonly curve: number;
+  readonly groove: number;
+  readonly coverGap: number;
+  readonly coverLaid: number;
+  readonly cover: CoverState | null;
+  readonly coverMl: number;
+  readonly coverPoured: number;
 }
 
 /** The over-relaxation of the carry's channel of the stir's Φ: Gauss–Seidel (carryMomentum says why). */
@@ -119,6 +131,87 @@ export class FluidCover extends FluidReads {
     this.cover = null;
   }
 
+  /**
+   * A move (a new solver at a new grid) takes the gap with it (PLAN 42a-9).
+   *
+   * What was reported: `npm run oilkept` ask 5 read 0.8% more oil on the
+   * curved dish after a move's first step than just before it, owed as a
+   * "lay" since the dish landed (42a-1). What was measured, in the cloud lab
+   * on a pressed Classic dish: the move carried every field but the gap
+   * (`squeeze`). The new solver started with the clear's flat gap, its first
+   * step saw `lastCurve === null` and laid the dish's rest outright, and so
+   * threw away the press's dent and the floor's owed while the oil's share,
+   * which was carried, stayed as it was. Oil is share times gap, so the move
+   * made oil: +0.6% against the flat read ask 5 compared with, and +46%
+   * against the plate as it was before the move, since a pressed middle
+   * (0.56 of rest) snapped back to rest under the same share. The rhythm
+   * sheet, which lives on the CPU and so survived, then disagreed with the
+   * gap it had laid.
+   *
+   * So the gap goes with the plate, resampled by area as the share is (the
+   * same `carryArea`, so the liquid under the glass is kept to within a cell
+   * of the coarser grid), and with it the shape it was laid at (curve,
+   * grooves, the cover's gap) and the cover's ledger. The new solver's first
+   * step then only shifts it by a real change, as any other step would.
+   * Nothing new is modelled: this is the move keeping what it already kept
+   * for every other field. A keep against a lost device (`handOver(at)`,
+   * keep.ts, any `at` above 0) copies no gap and still comes back at rest;
+   * that is 42a-9b.
+   */
+  handOver(at = 0): FieldCarry | null {
+    const carry = super.handOver(at);
+    if (!carry || at > 0 || this.lastCurve === null) return carry;
+    const [w, h] = this.squeeze.size;
+    const t = this.device.createTexture({
+      label: 'carried gap', size: [w, h], format: this.squeeze.format,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    });
+    const enc = this.device.createCommandEncoder({ label: 'hand over gap' });
+    enc.copyTextureToTexture({ texture: this.squeeze.read }, { texture: t }, [w, h]);
+    this.submit(enc);
+    const gap: GapCarry = {
+      squeeze: t,
+      curve: this.lastCurve,
+      groove: this.lastGroove,
+      coverGap: this.coverGap,
+      coverLaid: this.coverLaid,
+      cover: this.cover ? { ...this.cover } : null,
+      coverMl: this.coverMl,
+      coverPoured: this.coverPoured,
+    };
+    const destroy = carry.destroy;
+    return { ...carry, gap, destroy: () => { destroy(); t.destroy(); } } as FieldCarry;
+  }
+
+  /** Lay the carried gap first, so the mix's bead oil (mixBeadLay, in super) is laid back over the gap it was folded from. */
+  takeOver(c: SolverCarry): boolean {
+    const carry = c as FieldCarry & { gap?: GapCarry };
+    const g = carry.gap;
+    if (g && carry.device === this.device && !this.disposed) {
+      this.simF[0] = this.N; this.simF[1] = this.L;
+      this.simWrite();
+      const enc = this.device.createCommandEncoder({ label: 'take over gap' });
+      const pass = enc.beginComputePass({ label: 'take over gap' });
+      for (let i = 0; i < 2; i++) {
+        this.run(pass, 'carryArea', this.squeeze.write, [g.squeeze], this.arg('carry gap', [carry.n, this.N, 0, 0]));
+        this.squeeze.swap();
+      }
+      pass.end();
+      this.submit(enc);
+      this.lastCurve = g.curve;
+      this.lastGroove = g.groove;
+      this.coverGap = g.coverGap;
+      this.coverLaid = g.coverLaid;
+      this.cover = g.cover ? { ...g.cover } : null;
+      this.coverMl = g.coverMl;
+      this.coverPoured = g.coverPoured;
+      this.hsPrimed = false;
+      this.phaseGapPrimed = false;
+      this.mixGapPrimed = false;
+    }
+    return super.takeOver(c);
+  }
+
   /** Copy every live GPU field and cover state for plate-level Undo (PLAN 49a). */
   takeSnapshot(): SolverSnapshot | null {
     return this.captureFieldSnapshot({
@@ -142,7 +235,7 @@ export class FluidCover extends FluidReads {
 
   /** Whether `gapShape` will dispatch anything on this step (47p-7c-2g-2: avoid opening an empty `squeeze` pass). */
   protected gapNeedsShape(p: GpuStepParams): boolean {
-    return this.lastCurve === null || this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid;
+    return this.lastCurve === null || this.lastCurve !== p.plateCurve || this.lastGroove !== (p.glassGrooves ?? 0) || this.coverGap !== this.coverLaid;
   }
 
   /** The gap's shape: laid on a new plate, shifted on a new curve (the squeeze stage's first job). */
@@ -164,6 +257,7 @@ export class FluidCover extends FluidReads {
       per-plate patch target, so a sound or camera mapping can drive it every
       frame, and a reset would wipe a live press sixty times a second.
     */
+    const groove = p.glassGrooves ?? 0;
     if (this.lastCurve === null) {
       /*
         A plate that has just appeared is laid at the shape it is meant to
@@ -183,9 +277,9 @@ export class FluidCover extends FluidReads {
       this.hsPrimed = false;
       this.phaseGapPrimed = false;
       this.mixGapPrimed = false;
-    } else if (this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid) {
+    } else if (this.lastCurve !== p.plateCurve || this.lastGroove !== (p.glassGrooves ?? 0) || this.coverGap !== this.coverLaid) {
       this.run(pass, 'gapReshape', this.squeeze.write, [this.squeeze.read],
-        this.arg('gap reshape', [this.lastCurve, p.plateCurve, this.coverLaid, this.coverGap]));
+        this.arg('gap reshape', [this.lastCurve, p.plateCurve, this.coverLaid, this.coverGap, this.lastGroove, groove, 0, 0]));
       this.squeeze.swap();
       /*
         New glasses, not a press: a thin gap takes the new shape as it is. A
@@ -194,13 +288,14 @@ export class FluidCover extends FluidReads {
         gap from before, into flow: liquid drawn in at the rim under a rising
         glass that nothing poured, pushed out over it under a settling one.
       */
-      if (this.lastCurve !== p.plateCurve) {
+      if (this.lastCurve !== p.plateCurve || this.lastGroove !== groove) {
         this.hsPrimed = false;
         this.phaseGapPrimed = false;
       this.mixGapPrimed = false;
       }
       this.lastCurve = p.plateCurve;
     }
+    this.lastGroove = groove;
     this.coverLaid = this.coverGap;
   }
 

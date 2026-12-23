@@ -1,0 +1,33 @@
+# Archive: 58. Two scales: Regular and Macro, a short zoom in each (asked 2026-12-22)
+
+The closed items of [`docs/plan/58-two-scales.md`](../58-two-scales.md), moved here whole by `node scripts/planarchive.mjs`
+and kept for reference. Ids are unchanged: `grep -rn '<id>' docs/plan/` finds an item here or
+in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`, under the same numbers.
+- **58-1** — **Shipped** 2026-12-22, #1979 (`docs/plan/log/2026-12/22-58-1-twoscales.md`). *(S, Antigravity; 8)* The Regular/Macro switch and the short zoom, built on today's
+  engine. A setting `plateScale` ('regular' | 'macro', default 'regular') and a zoom of 1 to 2 in
+  each. The engine keeps reading `macroZoom` as the magnification it is today: Regular at zoom z
+  sets `macroZoom = z`; Macro at zoom z sets `macroZoom = 8z` (today's closeup, until 58-3 gives
+  Macro its own solver). The switch is a cut: the new magnification lands in one frame, with the
+  plate's fade to hide it. The switch and the zoom on both desks, MIDI (a toggle and a 1 to 2
+  zoom), the remote, and the phone (a switch beside the pinch, the pinch held to 1 to 2).
+  Sequencer, Lucky, slow evolve and the auto map move the zoom only inside the mode and never flip
+  the mode. Saved looks and the built-in presets map by their `macroZoom`: at most 2 is Regular at
+  that zoom, above 2 is Macro at `macroZoom / 8` held to 1 to 2. Default keeps today's look
+  (Regular at 1). docs/guide.md's Macro Zoom paragraphs rewritten.
+  Pass mark: `npm run desk`, `npm run panel`, `npm run panelkinds`, `npm run phone` and
+  `npm run lint` green, and a saved look at `macroZoom` 1, 1.6, 3.5 and 16 loads as Regular 1,
+  Regular 1.6, Macro 1, Macro 2.
+  - 2026-12-22, #1979: the saved-look scale mapping (`macroZoom` 1, 1.6, 3.5, 16 → Regular 1, Regular 1.6, Macro 1, Macro 2) is now pinned in `npm run camerahand` 2e–2f, through `cleanSettings` and through `lookOf`.
+  - 2026-12-22, #1979: built-in Cell Bloom was 3.5x and the legacy map would make it Macro at 8x, one pool in the frame; it is set to Regular at 2x instead, which keeps its three pools. Macro Bead and Lace Run were 2.1x and are Regular at 2x. They name no `plateScale`: a look takes `LOOK_BASE`'s Regular for every key it leaves out, and `src/presets.ts` is over 100 KB, so it may not grow (`npm run sizes`). The owner can flip Cell Bloom to Macro there with `plateScale: 'macro', macroZoom: 1`.
+  - 2026-12-22, #1937: goes to Antigravity: the switch on today's engine, proved by the desk, panel and phone   checks. 58-2 and 58-3 are solver work and stay with Claude.
+  - 2026-12-22, #1937: Three built-in presets sit in the closeup today (`macroZoom` 2.1, 3.5, 2.1 in   `src/presets.ts`); the mapping puts them in Macro.
+
+- **58-2** — **Shipped** 2026-12-22, #1959 (`docs/plan/log/2026-12/22-58-2-dish-size.md`). *(M, Claude)* The dish size as a value each solver carries. `DISH_METRES` /
+  `PLATE_METRES` is a compile-time 0.2 m read in about fifty files, so every quantity in real
+  units (surface tension, viscosity, capillary length, film thickness) converts to cells through
+  one fixed number. Make it a field of the solver, set when the solver is made, default 0.2 m.
+  An export between domains changes shape: `src/gpu/fluid`, `src/sim`, `src/engine` and their
+  READMEs. Pass mark: every lab check reads the same numbers as main at the default, and a lab line
+  that a solver made at 25 mm reports a capillary length of about twenty cells (water).
+  - 2026-12-22, #1979: `macroZoom = 8z` stays until Macro gets its own solver.
+  - 2026-12-22, #1959: reached `src/gpu` and `src/engine` only: `src/sim` has no use of the dish's size,   so it needed no change.

@@ -13,6 +13,8 @@ export interface SnapshotScalars {
   mixLive: boolean;
   filmDrainLive?: boolean;
   oilPoured: number;
+  /** Soap poured into the mix (FluidCore.soapPoured, PLAN 38c-2). */
+  soapPoured?: boolean;
   /** The oil's tension, N/m (FluidCore.oilSigma, PLAN 38e). */
   oilSigma: number;
   oilNuPoured: number | null;
@@ -50,6 +52,7 @@ export interface SnapshotScalars {
   heatSeconds: number;
   coverGap: number;
   lastCurve: number | null;
+  lastGroove: number;
   thinLive: boolean;
   hsPrimed: boolean;
   phaseGapPrimed: boolean;

@@ -47,6 +47,8 @@ export interface FieldCarry extends SolverCarry {
   readonly surfaceHeight: GPUTexture | null;
   /** Oil Bodies' tally of the oil poured: the oil is carried, so its tally is. */
   readonly oilPoured: number;
+  /** Soap poured into the mix (PLAN 38c-2): the soap is carried in the mix, so its flag is. */
+  readonly soapPoured?: boolean;
   /** And the oil's tension against water, N/m (oilSigma, PLAN 38e): the oil's, so carried with it. */
   readonly oilSigma: number;
   /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when laid with no bottle (PLAN 38s). */
@@ -1590,5 +1592,9 @@ export const R32 = 'r32float';
 export const RG32 = 'rg32float';
 export const RGBA32 = 'rgba32float';
 
+/** Grooved Glass (PLAN 59-9, wgsl/fluid/shared.ts grooved()): channels across the dish, and how far each side of the cover's gap they go at full depth, 1.65 in a channel, 0.35 on the land. */
+export const GROOVE_ACROSS = 13;
+export const GROOVE_DEPTH = 0.65;
+
 /** The Sim uniform, laid out as WGSL sees it (see SIM_STRUCT). */
-export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), the plate's width in metres at 58 (FluidCore.dishMetres, PLAN 58-2), 59 padding: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240
+export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), the plate's width in metres at 58 (FluidCore.dishMetres, PLAN 58-2), Grooved Glass at 59 (PLAN 59-9), the last free one: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240

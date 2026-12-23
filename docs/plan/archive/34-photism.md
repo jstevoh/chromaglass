@@ -101,3 +101,17 @@ look's Save and Delete under its name. Checks: `desk`, `setlist`, `saves`, `swit
   owner's patch rule). Phone: the same row in the Mixer sheet.
   - 2026-12-19, #1781: The live ear (`useAudioAnalyzer.ts`, out of territory) produces mono `timeDomainData` from a single `AnalyserNode`, so `MixerAnalyzer` plots `L = R` along the Mid axis until optional `leftTimeDomainData`/`rightTimeDomainData` channels are provided on `AudioData`. Permanent browser check lines for the Mixer analyzer and phone `Segmented` picker are tracked in `docs/plan/needs/34c-analyzer-checks.md`.
 - **34b-1s** — **Shipped** 2026-12-20, #1829 (`docs/plan/log/2026-12/20-19k-21-inktitle-thin-split.md`). (S, Claude, shipped here) stills for the stacked looks draw both plates.
+- **34e. A drawn automation lane per setting.** — **Shipped** 2026-12-22, #1982 (`docs/plan/log/2026-12/22-34e-drawn-automation-lane.md`). *(M–L.)* Photism lets a user draw a
+  curve for a setting and play it with the song. §13's DAW bridge covers a DAW's own
+  lanes, and the sequencer (§10) covers cues; neither lets a user draw a curve on the
+  site. A lane on a song's timeline, bound to a setting by the same learn flow as MIDI
+  (§5), saved with the song map. Phone: lanes are read and switched there, drawn on
+  the desk. Waits on the sequencer's cue model; no default look changes.
+  - 2026-12-22, #1982: the owed node checks are in `npm run score` (10 lane checks:   clamp, normalise, sampling, steps, a drag both ways, a slow drag, parse,   `withParsedLanes` with a raw-lane control, `shiftSongMap`). Still owed in   `docs/plan/needs/34e-automation-lanes-check.md`: the desk and phone render of   `AutomationLanes` and the remote score map's lane round trip.
+  - 2026-12-22, #1982: check owed in `docs/plan/needs/34e-automation-lanes-check.md` (Claude   writes permanent checks). Measured via `scratch/check-34e.mjs`, plus `score`,   `songs`, `learn`, `panel`, `desk`, `panelkinds`, `phone`, `lint`, `sizes`.
+
+- **34f-4.** — **Shipped** 2026-12-22, #1956 (`docs/plan/log/2026-12/22-34f-4.md`). *(S.)* The clip on the phone is the same slice (a phone screen is nearly 9:16, so it
+  loses about 18% of its height). Where a phone is held in landscape it is the 16:9 case:
+  tell it to turn the phone, or draw the stage at 9:16 as the desk does.
+  - 2026-12-22, #1956: Browser checks (`npm run phone`, `npm run clip -- --app`, and the browser half of our   scratch check) waited more than 15 minutes on the Mac deploy/runner queue (`run 51096057387` on   `owner-mac`, then `run 51106200315` on `reelreader-mac-2`), so they were stopped and listed   under Left for a follow-up run once the Mac is free.
+  - 2026-12-22, #1956: check owed: assert `phone-record-turn` and `play-record-turn` appear at 844 × 390 with   Portrait 9:16 (26%), update to 32% at 667 × 375, and hide upright (390 × 844) or on Screen as it   is.

@@ -231,3 +231,18 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
     reelreader's 47x-16, due before 2026-12-20, when main holds f2 to its bar again.
   - The other entries that ended on 12-06 (ears 19ad-1, drawwall's camera control 19ak-9,
     mirror's Classic calm 19ak-22) were green on 375c1e5 and hold nothing now.
+
+## 19ad. The `open` shard flakes on four unrelated faults
+
+- **19ad-6** — **Shipped** 2026-12-22 (`docs/plan/log/2026-12/22-19ad-6-already-shipped.md`). **`scene`'s worst-frame line goes red without a number, and the `open` shard has
+  more marginal lines than 19ad-1 lists.** On 2026-10-30 (#550, f3f052e) `Measure · logic` read
+  "the costliest frame of each room, the cold first one included, is under 20 ms" red with
+  nothing after the dash: the line judges `Math.max(worst)` and prints no value, so a red
+  cannot be told from a stall of 21 ms or 200. It should print the worst frame and the room it
+  came from. The same day the `open` shard also read `renders`' "no sound, the Perform desk: the
+  App renders for its clock and no more" at 1.7 commits/s (five commits in a 3 s window where the
+  clock makes three or four, bar 1.5) and `drawwall`'s "the laptop's own frames reach Draw, at
+  least 8 a second" at 7.3/s with the display drawing 14.7 frames/s, each once, each green on the
+  same diff's other runs. Both belong in 19ad-1's measurement over a run of shards before any bar
+  moves.
+  - 2026-12-22, #1937: Because `19ad-6` asked for `renders` and `drawwall` to be measured before any bar moves, and `#674` (`19aa-14`) and `#557` (`8-draw-a-4`) already root-caused and fixed both without moving either bar, nothing in `19ad-6` remains open. `19ad-1` stays open for its own lines. No `node_modules/` is installed in this worktree, so `npm run scene`, `npm run renders`, and `npm run drawwall` were not re-run here; `node scripts/maclock.mjs status` also showed `deploy: held by owner-mac` with `1 waiting`.

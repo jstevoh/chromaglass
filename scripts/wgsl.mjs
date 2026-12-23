@@ -39,9 +39,12 @@ try {
   const time = process.argv.includes('--time');
   const lines = await page.evaluate((t) => window.runWgsl(t), time);
   for (const l of lines) console.log(l);
-  // A pass is the count and the lean displays' bytes, and nothing else: any other line is a compile error.
-  const said = (l) => l.startsWith('checked') || l.startsWith('lean displays:');
-  failed = time ? !lines.every(said) : !lines.some((l) => l.startsWith('checked')) || !lines.every(said);
+  // A pass is the count, the lean displays' bytes, the pipelines built and the red controls' "control ok:" lines, and nothing else: any other line is a compile or pipeline error.
+  const said = (l) => l.startsWith('checked') || l.startsWith('lean displays:') || l.startsWith('pipelines:') || l.startsWith('control ok:');
+  // Both red controls must have said they were refused, and pipelines must really have been built (a reader that finds no entry builds none).
+  const built = /^pipelines: (\d+) compute and (\d+) render built$/.exec(lines.find((l) => l.startsWith('pipelines:')) ?? '');
+  const controls = lines.filter((l) => l.startsWith('control ok:')).length;
+  failed = time ? !lines.every(said) : !lines.some((l) => l.startsWith('checked')) || !lines.every(said) || !built || +built[1] < 1 || +built[2] < 1 || controls !== 2;
 } finally {
   await browser.close();
   server.close();

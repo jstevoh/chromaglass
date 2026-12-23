@@ -119,7 +119,8 @@ const BARE = [
   /['"]--port['"]\s*,\s*String\(\s*\d{4,5}/g,
 ];
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const SELF = fileURLToPath(import.meta.url);
+const HERE = path.dirname(SELF);
 const scripts = () => readdirSync(HERE).filter((f) => f.endsWith('.mjs') && f !== 'ports.mjs')
   .map((f) => ({ f, text: readFileSync(path.join(HERE, f), 'utf8') }));
 
@@ -132,10 +133,20 @@ export function harnessPorts() {
   return bases;
 }
 
-if (process.argv.includes('--list')) {
+// Run as a command only when this file is the entry script under its own name.
+// Because scripts/lab.mjs imports ./chromium.mjs, which re-exports from here,
+// an unguarded argv check hijacks any script that statically imports one of
+// those three and is invoked with --selftest or --list (PLAN 32c-2a: observed
+// on soapgpu before 32c-2 and on boilgpu). Checking the basename as well keeps
+// an esbuild bundle whose import.meta.url is the bundle's own URL from running
+// this branch, matching diskfloor.mjs and maclock.mjs.
+const isMain = Boolean(process.argv[1])
+  && path.resolve(process.argv[1]) === SELF
+  && path.basename(SELF) === 'ports.mjs';
+if (isMain && process.argv.includes('--list')) {
   const shift = portShift();
   console.log([...harnessPorts().keys()].sort((a, b) => a - b).map((b) => b + shift).join(','));
-} else if (process.argv.includes('--selftest')) {
+} else if (isMain && process.argv.includes('--selftest')) {
   let fails = 0;
   const check = (n, ok, d = '') => { if (!ok) fails++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${n}${d ? ' — ' + d : ''}`); };
 

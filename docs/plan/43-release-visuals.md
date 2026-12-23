@@ -103,16 +103,10 @@ nothing. A loop that needs less of a crossfade (a periodic stir locked to the ba
   "Palette from a picture or video" on the Dyes panel and the phone's Dye sheet takes any
   picture or video file's four main colours as the dyes, "From picture" in the palette list
   (lib/picturePalette.ts). The story is in `docs/plan-shipped.md` §43d. Open from it:
-  - **43d-1. The loaded video's colours.** *(S, after 14ag, PR #850.)* The Video panel's
-    loaded video and the film that drives the plate get a "Use its colours" beside Play and
-    Pour, calling `paletteFromFile` with the file already loaded, so a person does not pick
-    it twice. *Measure:* `picturepalette`'s video line, through the panel.
+  - **43d-1a** (S, open): a video loaded by the assistant arrives as `/assistant-media/<token>` with no file extension (`src/app/mediaNow.ts`), and `paletteOfFile` detects videos by file extension when handed a string URL (`src/lib/picturePalette.ts`). Pass the media kind or inspect content-type so served videos can offer **Use its colours** too (and optionally sample the current frame of a live camera or shared window).
   - **43d-2. The song's own cover.** *(S, with 17's files.)* A played file's embedded cover
     art (ID3 APIC, MP4 `covr`, FLAC picture) as the palette when the song starts, behind a
     switch, off by default. *Measure:* a test file's cover gives the cover's colours.
-  - **43d-3. The assistant's picture palette.** *(S.)* `hand` takes "From picture" by name
-    (deskNow's palette lookup knows only the named 21) and a picture or video by path or
-    address, through the same call (44k). *Measure:* `npm run assistant`.
   - **43d-4. The cover poured first, for a loop.** *(S, after 43b.)* The second half of 43d
     as first written: on a Release kit render the cover can also be poured in as the first
     dye (`injectImage`) so a loop opens on it, as Apple's motion art asks. *Measure:* the

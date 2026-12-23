@@ -188,7 +188,7 @@ export default function App() {
   // absent on a plain-http LAN address.
   const wakeLock = useWakeLock(isActive);
 
-  const { output, setOutput, resetOutput, wallTest, setWallTest, shownOutput } = useOutput();
+  const { output, setOutput, wallTest, setWallTest, shownOutput, wallPanel } = useOutput();
 
   const { tempoRef, tempoLabel, tapTempo, readTempo, clearTempo, linkProps, tempoPanel } = useTempo();
 
@@ -474,15 +474,13 @@ export default function App() {
   const { toastItem, setToast, showToast, triggerToastAction } = useToast({ setToastRef });
 
   const {
-    filmSource, filmName, loadFilm, cameras, filmCameraId, filmCamera, filmCameraLost,
-    startFilmCamera, chooseFilmCamera, startFilmWindow, clearFilm, video,
+    filmSource, filmName, cameras, filmCameraId, filmCamera, filmCameraLost, video, filmPanel,
   } = useFilm({
     wallRef, setToast, loaded, setLoaded, pourName, pourLoaded, stopPour, live,
   });
 
   const {
-    sceneOn, sceneResume, setSceneResume, sceneDeviceId, scenePreviewRef, toggleScene,
-    chooseSceneDevice, scene,
+    sceneOn, sceneResume, setSceneResume, sceneDeviceId, toggleScene, scene, scenePanel,
   } = useSceneSource({
     cameras, settings,
   });
@@ -1942,13 +1940,9 @@ export default function App() {
       projectorMode={projector.mode}
       onProjectorMode={projector.setMode}
       projectorName={projector.projector?.label ?? null}
-      output={output}
-      onOutput={setOutput}
-      onOutputReset={resetOutput}
+      wall={wallPanel}
       wakeLock={wakeLock}
-      wallTest={wallTest}
-      onWallTest={setWallTest}
-      {...tempoPanel}
+      tempo={tempoPanel}
       oscOut={oscOut}
       onOscOut={onOscOut}
       readTempo={readTempo}
@@ -1968,24 +1962,9 @@ export default function App() {
       dawStatus={dawStatus}
       onOpenMidi={() => { setShowSettings(false); setShowMidi(true); setShowSequencer(false); }}
       soundSources={soundScreen}
-      sceneOn={sceneOn}
-      onSceneToggle={toggleScene}
-      sceneState={scene.state}
+      scene={scenePanel}
       cameras={cameras.devices}
-      sceneDeviceId={sceneDeviceId}
-      onSceneDevice={chooseSceneDevice}
-      scenePreviewRef={scenePreviewRef}
-      filmSource={filmSource}
-      filmName={filmSource === 'file' ? filmName : null}
-      video={video}
-      onFilmFile={loadFilm}
-      onFilmCamera={() => void startFilmCamera()}
-      filmCameraId={filmCameraId}
-      onFilmCameraDevice={chooseFilmCamera}
-      filmCamera={filmSource === 'camera' ? filmCamera : null}
-      filmCameraLost={filmCameraLost}
-      onFilmWindow={startFilmWindow}
-      onFilmClear={clearFilm}
+      film={filmPanel}
       markLoaded={markLoaded}
       onMarkFile={loadMark}
       onMarkClear={clearMark}

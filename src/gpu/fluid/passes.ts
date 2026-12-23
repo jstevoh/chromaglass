@@ -476,19 +476,18 @@ export class FluidPasses extends FluidFields {
    * every step sees the same arithmetic. On a thin gap only the drags are
    * left here (liquidForces says why); a heavy liquid's weight joins the
    * closed dish's circulation in hsLiftSource / hsBody (PLAN 15e-12), so
-   * a drop held against the downhill rim stays inside it. The thinning
-   * being an erasure and not a push is 15e-5.
+   * a drop held against the downhill rim stays inside it. Soap no longer runs
+   * here (PLAN 38c-2): it lands only in mix.g and moves dye conservatively
+   * via marangoniFlux.
    *
    * Nothing runs on a plate no bottle was poured on (`liquidsLive`).
    */
   protected stepLiquids(enc: GPUCommandEncoder, p: GpuStepParams): void {
     if (!this.liquidsLive) return;
-    // Real step seconds (PLAN 15e-2), not Speed's S.dt, so a bottle's thinning and drags match per-second physics.
+    // Real step seconds (PLAN 15e-2), not Speed's S.dt, so a bottle's drags match per-second physics.
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const pass = enc.beginComputePass({ label: 'liquids', timestampWrites: this.profiler.pass('liquids') });
-    this.run(pass, 'soapThin', this.dye.write, [this.dye.read, this.liquids0.read], this.arg('soap thin', [seconds, 0, 0, 0]));
-    this.dye.swap();
-    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [1.1, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
+    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [0, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
     this.vel.swap();
     pass.end();
   }
@@ -1495,10 +1494,21 @@ export class FluidPasses extends FluidFields {
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
+    /*
+      The lip's overflow share for the rim face's water-only coefficient
+      (thinFace.ts, hsRim): the open dish's carrySub[31]; the sealed bottle
+      (fluid.ts's sealed, the carry's A.a.x) holds its rim whole, s = 1.
+    */
+    const sealed = Math.max(0, Math.min(1, p.plateUpright ?? 0)) > 0.001 && this.sealReady();
+    if ((sealed || !this.carrySub) && !this.rimShut) {
+      this.rimShut = this.disposer.track(this.device.createBuffer({ label: 'rim shut', size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+      this.device.queue.writeBuffer(this.rimShut, 124, new Float32Array([1]));
+    }
+    const rimSub = sealed || !this.carrySub ? this.rimShut! : this.carrySub;
     this.hsRun(pass, 'hsPrep',
       this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
-      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
+      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix, rimSub]);
     this.vel.swap();
     /*
       The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as

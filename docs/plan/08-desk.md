@@ -15,13 +15,6 @@
     minute while the window is visible) loses the rename on both. Merge by tab id (each
     tab an item, the order its own item) once someone loses a tab to it. The first
     meeting is not this: that merges (`mergeStoredTabs`, check 14d to 14g).
-- **8-tabs-b** (S) The phone draws a desk-own panel (bottles, set list, rides) as a
-  button to its own sheet, not the panel itself. Draw them in place once each has a
-  touch-sized body, so a tab on the phone is the whole tab.
-- **8-tabs-c** (S) A chip dragged along the strip to reorder, beside the editor's arrows.
-
-Open from Desk v2, each its own thread (the UI lane):
-
 - **8-play-a** (S) The iPhone app's Laptop remote from Play. Play here lands on Play,
   and the way back to the remote is All controls › More › Laptop remote, two taps
   deeper than it was. Draw (8-draw, shipped) is the remote's new face; Play's tray
@@ -116,13 +109,9 @@ Open from Desk v2, each its own thread (the UI lane):
     window is painted from the wall's canvas and never the copy's, and which settings
     each engine was handed; a picture of the window against a look changed in Preview
     would be the last word (`docs/judging.md` §49 for the owner's eye meanwhile: judging skipped 2026-11-29, 54h-2).
-- ~~**8e** Load-in's Wall panel: the test pattern and Identify, and Output's Gain and Gamma
-  as knobs~~ (shipped; checks `npm run wallpattern`, `npm run map`, `npm run layout`).
-  - **8e-2** (S) The design's Load-in plate bar reads "Live | Test pattern" with
-    Identify beside it. Today the bar is the same in every layout (`npm run panel`, "the
-    same actions on both"), so the switch is in the Wall panel, which Load-in opens by
-    default. Moving it to the bar means deciding with the owner whether the bar may
-    differ by layout.
+- **8e-1b** (S, open): `8e-1` (#1731) shipped the `wall-test` toggle on the phone remote
+  (`remote-wall-test`), but the phone remote still has no button to run `Identify` or step the
+  projector's corners while standing at the wall.
 - ~~**8h** The header at 1024: its dots fold into one Status button when they do not
   fit~~ (shipped; check `npm run layout`).
   - **8h-1** (S) Folded, the Status button's one dot is green while anything is

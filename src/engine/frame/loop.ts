@@ -43,6 +43,7 @@ import { keepLiquid } from '../liquidRing';
 import type { StartRefs } from '../start';
 import * as crashLog from '../../lib/crashLog';
 import { PINNED_STEP_RATE } from '../../sim/stepping';
+import { clockIsFixed } from '../../lib/showClock';
 import type { ClockRefs } from '../clocks';
 import type { DebugRefs } from '../debug';
 import type { FaultState } from '../faults';
@@ -135,6 +136,18 @@ export function makeLoop(refs: LoopRefs) {
       chemistry — agrees with the solver about how long a step is.
     */
     const rendering = renderingRef.current;
+    /*
+      A stepped film (PLAN 13-native-film-1): the native Mac app's helper
+      holds the show clock fixed and draws one frame a step of it, as fast
+      as the encoder takes them, without the song render's `begin`, which
+      would lay the look again from its seed and throw away the show being
+      filmed. The governor must not read those frames: their wall-clock
+      cost is the encoder's wait as much as the GPU's, and a governor that
+      stepped the grid down halfway through a take would put a seam in the
+      film that the show never had. So while the clock is fixed it is left
+      as it was when the film began, the same as a render leaves it.
+    */
+    const governed = !rendering && !clockIsFixed();
     const stepRate = rendering?.stepRate ?? PINNED_STEP_RATE ?? governorRef.current?.stepRate ?? 60;
     const simStepS = 1 / stepRate;
     // The frame's sound, the faders' ride and the patch bay's fold, before the steps: in
@@ -159,7 +172,7 @@ export function makeLoop(refs: LoopRefs) {
       // picks the solver's grid, so a saved look landing before frame 1 does not allocate the
       // default look's grid first (PLAN 47p-7c-2x). The call at the bottom still updates
       // `setHandover` after `stepPlate`.
-      if (governorRef.current && !rendering) syncLook();
+      if (governorRef.current && governed) syncLook();
 
       // The grid and the governor's rung, and what a new solver is owed: in src/engine/frame/grid.ts
       // since PLAN 50c-7d-6, as they were. The lead plate's solver comes back for the chemistry.
@@ -208,7 +221,7 @@ export function makeLoop(refs: LoopRefs) {
     // interleaved, so the governor was fed two half-intervals for every
     // refresh: two clocks each managing thirty read as one holding sixty,
     // and it never stepped down while the wall was up.
-    if (frameS > 0 && governorRef.current && !rendering) {
+    if (frameS > 0 && governorRef.current && governed) {
       syncLook();
       // No heavy post pass yet; the carries' reading (53-2).
       governorRef.current.heavyPost = false;

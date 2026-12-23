@@ -58,7 +58,7 @@ import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
-import { soapPlan } from './fluid/soap';
+import { soapPlan, soapStrength } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
@@ -192,7 +192,6 @@ export class WebGPUFluid extends FluidAlcohol {
       ['liquidSplat0', [VEL], false],
       ['liquidSplat1', [VEL], false],
       ['liquidForces', [VEL], false],
-      ['soapThin', [dye], false],
       /*
         The dye across faces is also how the dye moves wherever the maze
         flows (the advect dye stage), from the maze's first step, so a look
@@ -476,6 +475,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[57] = phaseWellOf(p.phaseSharp ?? 0.35);
     // The plate's width in metres (FluidCore.dishMetres, PLAN 58-2), slot 58: S.dish, for the kernels that turn a cell into a length.
     f[58] = this.dishMetres;
+    f[59] = fin(p.glassGrooves, 0);
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();
@@ -691,7 +691,7 @@ export class WebGPUFluid extends FluidAlcohol {
       In real seconds: each strength is plate widths a second.
     */
     const oil = Math.max(0, Math.min(1, p.oilTension ?? 0));
-    const soap = Math.max(0, Math.min(1, p.surfactantFlow ?? 0));
+    const soap = soapStrength(p.surfactantFlow, this.soapPoured);
     /*
       Dye weighs something whether or not a look says how much, so standing
       the plate up (Gravity) pours it downhill on any look; Dye Weight, where

@@ -76,14 +76,15 @@ export interface LiquidDeposit {
 }
 
 /**
- * Seconds for each channel to fall to about a third of itself.
+ * Seconds for each fading channel to fall to about a third of itself.
  *
- * Soap goes first: a surfactant spreads until it is too thin to lower anything,
- * which is why a soap gesture is a moment rather than a state. Body and repel
- * are properties of a liquid that is still sitting there, so they last as long
- * as a plate of it plausibly would.
+ * Soap does not fade here (kept at 1 in step(), PLAN 38c-2), matching the GPU
+ * mix field's conserved surfactant (PLAN 38c): a real soap front stops where
+ * the tension goes level rather than disappearing. Body and repel are
+ * properties of a liquid that is still sitting there, so they last as long as
+ * a plate of it plausibly would.
  */
-const DECAY_SECONDS = { soap: 6, body: SPECIES_SECONDS, repel: 26, weight: 30, polarity: 30 };
+const DECAY_SECONDS = { body: SPECIES_SECONDS, repel: 26, weight: 30, polarity: 30 };
 
 /*
   The two forces the *kind* channels drive.
@@ -461,7 +462,7 @@ export class LiquidPhase {
   step(vx: Float32Array, vy: Float32Array, disp: number, dt: number): void {
     if (!this.live || this.gpuNative) return;
     const keep = {
-      soap: Math.exp(-dt / DECAY_SECONDS.soap),
+      soap: 1,
       body: Math.exp(-dt / DECAY_SECONDS.body),
       repel: Math.exp(-dt / DECAY_SECONDS.repel),
     };

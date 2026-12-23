@@ -748,9 +748,9 @@ export function createAssistantGuard(send, now = Date.now) {
         return { ok: true };
       }
 
-      // The desk (PLAN 44k-16, 44k-17): assistantDesk.js's rules; the tab up and the hand in Play, the rest Full.
+      // The desk (PLAN 44k-16, 44k-17): assistantDesk.js's rules; the tab up and the hand in Play, the rest (and a palette file path) Full.
       if (type === 'assistant-desk') {
-        const why = needs(mode, deskLeast(message.do)) ?? paced('patch', mode, t);
+        const why = needs(mode, deskLeast(message.do, message.hand)) ?? paced('patch', mode, t);
         if (why) return refuse(why);
         const call = deskGuard(message);
         if (call.reason) return refuse(call.reason);

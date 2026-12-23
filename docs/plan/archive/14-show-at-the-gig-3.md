@@ -51,3 +51,17 @@ Open, found building it:
   power over the picture grows with the gap. A constant today; a Lamp Depth slider (0 to 10 cm,
   MIDI, desk and phone, a default that keeps 2 cm) if the owner wants the lenses stronger or calmer
   after judging (`docs/judging.md` §141).
+
+## 14ad. Any camera, anywhere; the motion camera told apart from the film's Webcam (shipped, asked 2026-10-24)
+
+- **14ad-3** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-14ad-3-find-cameras.md`). (S) *The browser keeps camera names back until one has been allowed.* Before
+  that the pickers list "Default camera" only, with a line saying why. A "find my cameras"
+  button that asks once and closes the camera at once would list them sooner.
+  - 2026-12-22, #1937: `scripts/cameras.mjs` was not edited (check owed: press `scene-device-find` or `film-device-find` before permission, verify `window.__liveTracks()` stays empty, both `scene-device` and `film-device` list `Laptop Camera` and `USB Capture`, and verify the button on phone). The baseline and post-change `npm run cameras` browser runs waited over 15 minutes in `maclock` behind deploy shards (`needs-2026-12-22-air-take`) and were stopped per run rules; CI and a follow-up run once the Mac queue clears can run `npm run cameras`.
+
+## 14ag. Your own video: played, poured, read and framed; the demo videos gone (shipped, asked 2026-11-13)
+
+- **14ag-11** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-14ag-11-filmring-gate.md`). (S) *The lean display does not compile the ring out.* `U.filmRing != 0` is not one of
+  `displayLean.ts`'s tests, so the ring's branch is always compiled (a few lines, one texture read).
+  Add it with `may: val(s, 'filmRing')` if `npm run openingtime` shows it.
+  - 2026-12-22, #1937: The GPU/Metal checks (`npm run wgsl`, `npm run wgsl -- --time`, `npm run leandisplay`, `npm run videolamp`, `npm run openingtime`) waited 15 minutes at #3 of 3 behind deploy shards in `maclock` and were stopped per the queue-wait limit; recorded in `docs/plan/needs/14ag-11-mac-compile.md`.

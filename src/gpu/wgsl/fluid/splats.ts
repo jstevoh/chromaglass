@@ -8,6 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
+import { HEAT_ROUND_WGSL } from '../halfStore';
 import { BILERP_N, HEAD, W } from './shared';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
@@ -19,8 +20,9 @@ export const SPLAT_KERNELS: Record<string, string> = {
     A.a.y > 0.5: bilinear-sample mulT (cpuMulTex) on the fly;
     A.a.y in [-0.5, 0.5]: textureLoad(mulT, p, 0) (deltaMulTex);
     A.a.y < -0.5: dye-only (pourImage / pourInk), skip dstVel write.
+    A.a.z: rolling fold counter XORed with S.time to seed heatRoundSeed (PLAN 38f-3c).
   */
-  deltaFold: `${HEAD}${BILERP_N}
+  deltaFold: `${HEAD}${BILERP_N}${HEAT_ROUND_WGSL}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var addDyeT: texture_2d<f32>;
@@ -44,7 +46,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let dir = a.xy / sp;
     u = v0.xy + dir * max(0.0, sp - dot(v0.xy, dir));
   }
-  textureStore(dstVel, p, safeVel(vec4f(u, v0.z + a.z, 0.0)));
+  // Stochastic rounding on temperature changes (PLAN 38f-3c) so sub-half-ULP
+  // heat from a cord (e.g. AREA_HEAT_RATE * 0.1 * dt = 0.0025 K on a 10 K plate,
+  // where 0.5 ULP is 0.0039 K) accumulates instead of rounding away every step.
+  var v = safeVel(vec4f(u, v0.z + a.z, 0.0));
+  if (a.z != 0.0) {
+    v.z = heatRoundSeed(v.z, p, bitcast<u32>(S.time) ^ bitcast<u32>(A.a.z));
+  }
+  textureStore(dstVel, p, v);
 }`,
 
   /*

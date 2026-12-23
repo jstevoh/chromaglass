@@ -144,16 +144,18 @@ export class FluidFilmDrain extends FluidFilmCarry {
       this.runPressed(pass, 'mixAdvect', m.write, [m.read, this.velForced], this.arg('mix advect', [0, 0, 0, 0, 0, disp, 1, 0]));
       m.swap();
     }
+    // The gap the oil's shares are shares of: mixUpdate and mixPhase move volumes, c·h.
+    const sq = thin ? this.squeeze.read : this.blank('r');
     const relax = mixRelaxPlan(p.magnetSeconds, this.N, this.relaxNums);
     const relaxArgs = relax[0] > 0 ? this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, relax[1]]) : null;
     for (let k = 0; k < relax[0]; k++) {
-      this.run(pass, 'mixUpdate', m.write, [m.read], relaxArgs!);
+      this.run(pass, 'mixUpdate', m.write, [m.read, sq], relaxArgs!);
       m.swap();
     }
     this.stepFilmDrain(pass, p, thin);
     const acid = mixAcidStep(p.magnetSeconds, this.N, this.dishMetres);
     if (!(oil > 0)) {
-      this.run(pass, 'mixUpdate', m.write, [m.read], this.arg('mix update', [0, sp[4], soapRim, acid, sp[5], +sealed]));
+      this.run(pass, 'mixUpdate', m.write, [m.read, sq], this.arg('mix update', [0, sp[4], soapRim, acid, sp[5], +sealed]));
       m.swap();
       return;
     }
@@ -191,7 +193,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       for (let k = 0; k < subs; k++) {
         this.run(pass, 'mixMu', m.write, [m.read, drain], none);
         m.swap();
-        this.run(pass, 'mixUpdate', m.write, [m.read], upd);
+        this.run(pass, 'mixUpdate', m.write, [m.read, sq], upd);
         m.swap();
       }
     }
@@ -204,7 +206,6 @@ export class FluidFilmDrain extends FluidFilmCarry {
     if (!pipe) return;
     const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums, this.dishMetres);
     const vel = thin ? this.ride() : this.velForced;
-    const sq = thin ? this.squeeze.read : this.blank('r');
     const subThin = thin && !!this.carrySub && !!this.carryInd;
     const sub = subThin ? this.carrySub! : this.oilSubFallback();
     const filmStep = hold > 0 ? pace[2] : 0;

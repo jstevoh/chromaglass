@@ -504,6 +504,8 @@ export interface VisualizerSettings {
     most of why pressing did not feel like much.
   */
   plateCurve: number;
+  /** Grooved Glass, 0..1: winding channels pressed into the glass, which the liquid runs along (PLAN 59-9). 0 is plain glass. */
+  glassGrooves: number;
   plateSpring: number;
   /*
     How hard the gap resists the flow through it (F).
@@ -1386,6 +1388,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
     tight**, below zero the glasses touch in the middle (`npm run depth`).
   */
   plateCurve: 0.5,
+  glassGrooves: 0,
   depthDrag: 0,
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above

@@ -452,3 +452,92 @@ written first. Line numbers are as read on main at d07ac31.
   and a sheet with no lip (about 0.57) would pass it; the 25% half catches that sheet (1.0 against
   0.71). Ask the falloff against the stamp instead (the lip keeps some back).
   - 2026-12-19, #1775: with the `FINGER_SIGMA` (5 mm) Gaussian load-weight shortcut alone, a 9-step sprung   kick (`APP_SPRING = 0.00048`) on `the default oil def` holds `97.00%` of `stampedVolume` in   `heldNow()` and `97.48%` in `volumeWithin()` (against `98.93%` / `100.32%` on `main`), because   suction still pulls outside the 5 mm fingertip across the 25 mm dent; check work owed in   `docs/plan/needs/38r-11-sheet-checks.md`.
+
+## The top picks
+
+- **38c-1. The Marangoni front at its real speed** — **Shipped** 2026-12-21, #1977 (`docs/plan/log/2026-12/21-38c-1-soapfront.md`). (M; High on the soap and milk looks).
+  The named shortcut in `src/gpu/fluid/soap.ts`: K is SOAP_SPREAD, 1.04e-4 m²/s, the
+  old tuned pull, where h·Δσ/μ is about 0.07 on a 2 mm gap; and the surface speed is
+  capped at SOAP_FRONT, 15 mm/s, and the soap's self-spread at 3.9e-6 m²/s, the
+  explicit flux's limits, where a drop of dish soap sends its front out at 0.1 to
+  0.3 m/s (Jensen 1995: r ∝ t^¾). An implicit self-spread, or the similarity
+  solution laid ahead of the explicit one, then the dye's carry on that flow.
+  Also: the surface flow is only where θ has a gradient, so clean surface ahead of a
+  front is not pushed, where on real water the whole surface moves ahead of it.
+  *Measure:* a drop's front radius against Jensen's law at two grids; and `npm run physics`'s
+  burst line measured at a tenth of the plate again, not the drop's own radius (moved in #609).
+  - 2026-12-21, #1845: its known answer is `npm run soapfront`'s `front`, `slows` and `carry` lines; the PR   that answers them also moves `npm run soap` line 4 (written on the explicit cap's 4·D_cap·t)   and asks the owner's eyes on the soap and milk looks through a needs file.
+  - 2026-12-21, #1977: code is built, typechecked and `soapfront` passes F1–F7. `docs/plan/needs/38c-1-soap-looks.md` asks for the owner's eyes on Soap Burst and the milk looks at the real speed. Named shortcuts remaining: fixed `REST_GAP_METRES` (2 mm) and water `SOAP_MU` (1 mPa·s) rather than per-cell live cover gap and Thickness; compressible surface velocity (no 2D pressure projection across clean water far ahead of the front).
+  - 2026-12-21, #1937: its known answer is `npm run soapfront`'s `front`, `slows` and `carry` lines; the PR   that answers them also moves `npm run soap` line 4 (written on the explicit cap's 4·D_cap·t)   and asks the owner's eyes on the soap and milk looks through a needs file.
+  - 2026-12-22, #1994: with this, soap 12/12, alcohol 6/6, soapheap 6/6, soapfront and physics pass on   software WebGPU (numbers above). The owner's eyes on Soap Burst and the milk looks   (`docs/plan/needs/38c-1-soap-looks.md`) still wait.
+- **38c-1a** — **Shipped** 2026-12-22, #1994 (`docs/plan/log/2026-12/22-38c-1a-soap-alcohol-reds.md`). (S, open): run `npm run soap`, `npm run physics`, `npm run alcohol`, `npm run soapheap` (expected `check move owed:` on `soap` line 4, `soap` line 3 where 0.754 mean monolayer over the plate spreads evenly to `θ = 0.754` in 10 s instead of staying piled above 1.0, and `alcohol` line 3 where a 10% ethanol pool reaches `r > 0.45` well within 120 s).
+- **38c-2. One soap, not three** — **Shipped** 2026-12-22, #1993 (`docs/plan/log/2026-12/22-38c-2-one-soap.md`). (M). A bottle's soap lands twice on a GPU plate:
+  in the mix (.g, this item's) and in the poured liquids' `liquids0.r`, which has its
+  own Marangoni as a body force (`liquidForces`, `wgsl/fluid/forces.ts:42`) that the
+  projection deletes as a pure gradient (the reason marangoniFlux exists), no
+  diffusion, and is carried by MacCormack off a thin gap, which does not conserve.
+  The CPU's `LiquidPhase` (no WebGPU) still fades its soap in 6 s
+  (`DECAY_SECONDS`, `src/lib/liquidPhase.ts:79`). *Measure:* a bottle of soap moves
+  the dye once, by the mix's flux, and its total is kept as `npm run soap` keeps it.
+  - 2026-12-22, #1993: Check moves owed (left untouched per feed rules):   - `scripts/encode-owed.mjs`: `LIQUIDS_DISPATCHES` `8` → `7`, `LIQUIDS_THIN` `68` → `67`, `LIQUIDS_PRESSED` `4` → `3` (one fewer dispatch per step without `soapThin`).   - `scripts/liquidpush.mjs`: pins `soapThin` dye thinning with `surfactantFlow` unset (heavy drop slide passed on open plate `1.13e-1` and thin gap `3.75e-1`, `alone`/`two`/`clear` `1.000×`).   - `scripts/regrid.mjs`: line 306 (`named` includes `['l0', 0]`) pins soap in `liquids0.r`; all other channels and `mix` soap (`0.804% → 0.804%`) passed.   - `scripts/liquidsgpu.mjs`: pins `liquids0.r` (`landed(0)`) and `soapThin` dye erasure with `surfactantFlow` unset; glycerine, milk, and all three `carryLiquids` travel checks passed.
+  - 2026-12-22, #1993: the check moves Antigravity left owed are made here, on the owner's card: `encode-owed.mjs` counts (8 → 7, 68 → 67, 4 → 3), `liquidpush.mjs` reads the soap's spread from `mix.g`, `regrid.mjs` carries `mix` soap where it carried `liquids0.r`, `soap.mjs` check 2 is now `a poured soap spreads with Surfactant Flow at 0, and the dial adds on top` with its no-bottle control, and `liquidsgpu.mjs`'s two `as strong as the stand-in` lines are gone with the stand-in.
+  - 2026-12-22, #1993: the line above that once said soap lands "regardless of surfactantFlow, while marangoniFlux stays gated" no longer holds: the stage runs whenever a bottle has poured.
+- **38f-3b. The sandwich's heat at the local gap** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-38f-3b-local-gap-heat.md`). (S, nil). `heatSlots` takes C at the
+  cover's mean gap; a press that thins the liquid to half leaves C at three quarters, and a
+  pocket of air holds none of the water's share. Bind the squeeze to the decay pass and read
+  h per cell, as #614's decayVel did. *Measure:* `npm run heat` line 10 under a press and at another cover gap (the lab's cover sits at exactly 2 mm, so a C fixed at 2 mm passes today), and line 8 at a cell where the dye's amount is about 0.5 (at 1, a decode that drops the amount reads the same).
+  - 2026-12-22, #1937: `scripts/bodydecay.mjs:140-141` invokes `decay` and `decayBodies` directly with the old 2-read / 3-read bindings (without `sq` and `airTex`), and `scripts/heat.mjs` lines 8 and 10 still need the dye-amount-0.5, pressed-gap, alternate-cover-gap, and air-pocket assertions. Filed as `docs/plan/needs/38f-3b-heat-checks.md`.
+- **38f-3c. The hand's heat and the other writers of the temperature round to the nearest** — **Shipped** 2026-12-22, #1991 (`docs/plan/log/2026-12/22-38f-3c.md`).
+  (S, nil). Only the decay pass rounds the heat at random (`heatRound`); the hand's Heat
+  cord (`AREA_HEAT_RATE`, 1.5 K/s), the boil's hand-over and `heatVisc` store through the
+  texture's own rounding, so a slow warmth from any of them below half a bit a step is
+  lost as the lamp's was. `npm run dispersion` line 5 (heat spreads at water's κ) is red on
+  main for this: a 5 K spot's peak drops 0.31% in 1.5 s where water's κ drops it 0.66%
+  (κ read 6.7e-8 against the bar's 0.7e-7 to 2.1e-7, SwiftShader, 2026-11-29), each Jacobi
+  sweep's sub-bit change rounded off. It reads 1.67e-8 after 38f-3 because it runs with
+  the lamp on (the lab's dimmer is 1) over a dyed spot, whose warmth now lands; the line
+  wants Dimmer 0 as well, named when this is built. *Measure:* that line, and a Heat cord
+  held at a tenth of its depth on a 10 K plate warms by the law's amount.
+  - 2026-12-22, #1991: Mac GPU harnesses (`npm run wgsl`, `npm run dispersion`, `npm run heat`, and   a Heat-cord GPU check at depth 0.1 on a 10 K plate) could not run in this session because   `reelreader-mac-2` held the Mac GPU queue for over 15 minutes (`scripts/runnerhold.mjs`).   Check owed: a Heat cord held at 0.1 depth on a 10 K plate warms by `AREA_HEAT_RATE * 0.1 * t`   (both with boil off and boil on).
+  - 2026-12-22, #1991: `jacobi` keeps `storeRound_rgba16float` (nearest half) rather than stochastic   rounding so it adds no per-sweep noise; whether tiny `doubleDiffusion > 0` (`heatA < 0.02`   in `heatViscPlan`) also loses sub-bit spread stays unmeasured until run on GPU.
+- **38h-9. The closeup's dye hole and the grain at zoom, found doing 38h-7 part 2** — **Shipped** 2026-12-22, #1939 (`docs/plan/log/2026-12/22-38h-9-closeup-dye-hole-grain.md`). (S,
+  nil). The bubble's rim is now exact, but the solver cuts the dye's hole on its own grid:
+  a soft lighter fringe a cell or two wide sits outside each small bubble (the cleared
+  dye's antialiasing; on the lamp ground only, 119 against the liquid's 105 just past an
+  18-cell bubble's contact, none on black, measured 2026-11-01), and the dye's grain is a cell-sized noise that reads as coarse at
+  zoom 4 and over. Cut the dye's hole in the plate at the fitted rim instead (the solver
+  keeps its own for the flow), and draw the grain at screen scale past the solver's cell.
+  *Measure:* the fringe's excess brightness 1 to 1.5 radii out in `npm run closeupdepth`.
+  - 2026-12-22, #1939: GPU checks (`npm run closeupdepth`, `npm run wgsl`, `npm run airlens`, `npm run bubbleround`, `npm run grainedge`) could not run on this Mac during this run because deploy run `51069978402` (`show` shard, 26+ min) held the Mac GPU lock for over 15 minutes. Check owed: `npm run closeupdepth` should also print and assert the fringe's excess brightness 1 to 1.5 radii out (outside the rim on the lamp ground).
+- **38h-12. The bubbles' walls reflect display values, found doing 29a-13** — **Shipped** 2026-12-22, #1980 (`docs/plan/log/2026-12/22-38h-12.md`). (S, nil).
+  The closeup's ferrofluid now works its reflection in light and encodes it as a camera
+  records it (29a-13): multiplied straight into the display's values, 2% of a white came
+  out 5 of 255 rather than about 39. `closeupDepth.ts` multiplies the plate's colour by
+  Fresnel's reflectance the same way (the wall's bounce, `camBounce`, the second wall's
+  loss), with the softbox's gain (80 times the pad) tuned by eye on top of it. Take the
+  same step there, then set the softbox's gain again against the photos, since the eye's
+  tuning absorbed part of the curve. *Measure:* `npm run closeupdepth`'s wall lines before
+  and after, and a bubble's dark band against encode(R x the liquid behind it).
+  - 2026-12-22, #1980: Carried by Claude onto main after 47b-5 (PR 1960) landed. The one conflict, in `bubblesDrops.ts`, keeps 47b-5's dark-field weights (`throughW`, `bouncedW`, the wall's light past the camera's stop) and `camBounce`'s new arguments, both now multiplying decoded light: `displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()))`, then `mixLight(c * fm, wallCol, wallB)`. Cloud lab (SwiftShader): `closeupdepth` `5/5 passed` (middle 245.1 against the lamp 254.9, 0.961; meniscus 26.2 against -60.6; Light Play 11943 levels added, 0 outside, 0 pixels darker), `stillcloseup` `all 14 ok`, `nolight` `16/16 passed`, `filmlook` `9/9 checks passed`, `wgsl` 73 lean displays compiled. Still owed: re-tuning `SOFTBOX_GAIN` against the drop references (outside the repo), and the Mac reading (docs/plan/needs/38h-12-softbox.md).
+- **38h-11** — **Shipped** 2026-12-22 (`docs/plan/log/2026-12/22-38h-11-cam-bounce-path.md`). **The lamp ground's reflected ray crosses half the liquid, found doing 38h-7 on
+  black** (S, nil). The camera's reflection in a bubble's wall (`camBounce`) takes the
+  liquid's transmission over half the gap on the lamp ground, as tuned by eye; traced, a
+  ray turned back off the upper meniscus crosses rho (1 - cos θ) above and rho (1 + cos θ)
+  over |cos 2θ| below, past the critical angle more than the whole gap. The black ground
+  now takes the whole depth; work the path out per point on both grounds and let the lamp
+  ground's contact line darken to what it is. *Measure:* `npm run closeupdepth` line 2's
+  line before the contact, and the lamp ground's contact against the liquid.
+  - 2026-12-22, #1937: (GPU reading pending): `npm run closeupdepth` queued for over 15 minutes behind active deploys on the owner's Mac (`51060603458` then `51069978402`). Non-locked checks (`npm run lint`, `npm run sizes`, `npm run build`, `npm run planlog`) pass, and the exact path curve was verified analytically in Node. A follow-up Mac GPU run is owed to record `npm run closeupdepth` line 2's line before the contact and the lamp ground's contact against the liquid.
+- **38h-12** — **Shipped** 2026-12-22 (`docs/plan/log/2026-12/22-38h-12.md`). **The back plate is drawn brighter than the front, so its grain moves its edges
+  more** (S–M, nil; Low: the back plate shows only with two plates on). Found building
+  38h-4. Drawn alone (front level 0) over the lab's plate, the back plate's grainless
+  picture is 11 levels from the front's on average in Poster 1969 and 66 in Chemical
+  Clock, whose bare glass reads 255 alone against the front's 137: the back plate's
+  branch lacks some of the front's pieces (the chemistry's colour, the gap's scale and
+  the film, the contact shadow). With the same T^grain the brighter picture moves more of
+  its edge past 40 levels: Poster 1969 10%, Milk Marble 4.5% (the front 0.01%), 85% of
+  them in patches, the grain's mottle and not one-pixel flecks. Find which pieces the
+  back branch is missing and give it what is physical for a second dish (its own gap,
+  no contact shadow on the front's screen). *Measure:* `npm run grainedge` line 4 prints
+  the back plate's edge moves; ask them under line 1's bar once the pictures agree.
+  - 2026-12-22, #1980: Carried by Claude onto main after 47b-5 (PR 1960) landed. The one conflict, in `bubblesDrops.ts`, keeps 47b-5's dark-field weights (`throughW`, `bouncedW`, the wall's light past the camera's stop) and `camBounce`'s new arguments, both now multiplying decoded light: `displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()))`, then `mixLight(c * fm, wallCol, wallB)`. Cloud lab (SwiftShader): `closeupdepth` `5/5 passed` (middle 245.1 against the lamp 254.9, 0.961; meniscus 26.2 against -60.6; Light Play 11943 levels added, 0 outside, 0 pixels darker), `stillcloseup` `all 14 ok`, `nolight` `16/16 passed`, `filmlook` `9/9 checks passed`, `wgsl` 73 lean displays compiled. Still owed: re-tuning `SOFTBOX_GAIN` against the drop references (outside the repo), and the Mac reading (docs/plan/needs/38h-12-softbox.md).

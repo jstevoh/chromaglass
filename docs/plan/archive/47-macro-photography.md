@@ -717,3 +717,41 @@ blur.
   0.8 mm; the film used `pourOilSpread` at the centre instead, as `npm run marangonidrop` does.
   Fix: lay the pour film on the open dish too when Pool Depth is above 0 (no volume push), and
   extend `marangonidrop` with a line that pours through the app's path.
+
+## 47b. Dark-field and Rheinberg lighting for the closeup (S–M)
+
+- **47b-9. Dark Field in the lean display.** — **Shipped** 2026-12-22, #1978 (`docs/plan/log/2026-12/22-47b-9-darkfield-gate.md`). Its two tests (`U.darkField`) are not in
+  `displayLean.ts`'s list, so the opening look compiles them though it cannot reach them;
+  about the size of the side lamp's. *Measure:* `npm run leandisplay` finds both.
+
+*Seen:* a black ground on which only edges, fronts, pores and threads glow. *Physics:*
+dark-field illumination: the lamp lies outside the lens's acceptance cone, so undeviated
+light misses the lens and only light bent by a gradient of refractive index or scattered by
+a particle reaches it. It is the complement of the shadowgraph and schlieren the plate
+already draws (38h-3, `pupilPass`/`edgePass`, `plateTransmit.ts`). Rheinberg illumination
+is the coloured form: a coloured centre stop and a differently coloured ring, so bent light
+takes one colour and the ground another. *Today:* every lamp in the closeup sits inside the
+pupil. *Build:* a Lighting choice in the closeup, Bright field (today) / Dark field /
+Rheinberg (two colours), computed from the same bend the pupil law already reads, with the
+lamp's cone set as an annulus outside the pupil. *Measure:* `nolight`-style lab lines: in
+Dark field a flat dye with no gradient reads black within 2 levels, a front's ring reads
+brighter than either side by at least 30 levels, and Rheinberg's ring takes the ring's hue.
+  - 2026-12-22, #1978: `scripts/darkfield.mjs`'s `BEFORE` control swapped the old one-line early return `if (U.darkField <= 0.001) { return cp; }`, which this change removes, so the control threw before drawing. Carried with the control now returning `cp` at the top of `darkWall`: the same bright-field plate the old swap drew. Check changes: that one control swap, no bar moved.
+  - 2026-12-22, #1978: `npm run wgsl`, `npm run leandisplay -- --looks classic,foam-light`, and `npm run darkfield` waited 15 minutes behind deploy run `51096057387` (`owner-mac`) and were stopped per the queue-wait limit; recorded in `docs/plan/needs/47b-9-mac-compile.md`.
+
+## 47z. Found doing this: a crowd of oil drops in vivid colour, against our drop looks (M–L)
+
+- **47f-5** — **Shipped** 2026-12-21, #1937 (`docs/plan/log/2026-12/21-47f-5-tool-amount-learn.md`). (S, open): no tool's Amount outside the eight pad tools can be MIDI-learned: the
+  toolAmount bindings come only from `PAD_TOOLS` (`lib/midi.ts`) and the desk's Amount slider has
+  no learn hook, so the Stir bar's rate (like Spin's and Magnet's) is set only on the desk, the
+  phone and the remote. A learn path for the Amount in the hand would cover them all.
+  - 2026-12-21, #1937: `PAD_TOOLS` and the APC40 mkII factory map's eight device knobs (CC 16–23) stay   unchanged as the eight grid tools; `stirbar`, `magnet` and `spin` are learned onto any CC   through the desk Amount row, Tool Options, the phone Amount sheet, the MIDI panel's Tools   tab or the controller picture. No existing check covers learning `toolAmount` for non-pad   tools end to end yet (noted as check owed in the PR body).
+
+- **47f-7** — **Shipped** 2026-12-21, #1937 (`docs/plan/log/2026-12/21-phone-draw-twelve-tiles.md`). (S, shipped here): the phone's Draw screen held twelve tiles (eleven tools and the
+  layer) in a 564 rail that fits eleven; `npm run draw` went red 2 of 90 on main. The layer tile
+  moved to the header and the rail fits the eleven tools.
+
+- **47f-8** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-phone-link-look-name.md`). (S, open): with the layer beside it the upright link banner is 257 wide (329 before),
+  and the look's name, already cut to "Lava …" at 329, no longer shows: the desk address keeps
+  its 44% and Retry its width first. On a phone the banner should give the look the room before
+  the address (a `RemoteLinkBanner` change, shared with Controls and Songs).

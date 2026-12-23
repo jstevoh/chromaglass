@@ -115,3 +115,5 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
   never cancelled, `culprit --reds` on a red.
 
 - **19ak-70c** — **Shipped** 2026-12-21, #1859 (`docs/plan/log/2026-12/21-ci-diet-main.md`). (S, open): `deploy.yml`'s watchdog and its every-part `hosted` re-runs removed.
+- **19ak-72** — **Shipped** 2026-12-22, #1974 (`docs/plan/log/2026-12/22-19ak-72-mac-app-retry.md`). (S, open): a pull request's Mac app job that GitHub cancels because it never got a
+  Mac is asked for again by `macretry.yml`, up to three attempts, only at the open pull request's head.

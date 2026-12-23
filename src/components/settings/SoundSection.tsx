@@ -76,10 +76,11 @@ function RoomReadout({ view }: { view: EarView }) {
 export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate,
-    audioSource, onAudioSource, audioInputs, audioInputId, onAudioInput, tempo, onTap, readTempo, onTempoClear,
-    onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked, timecode, focusSection, midi, dawStatus, soundSources, keep, shown, goTo, listens,
+    audioSource, onAudioSource, audioInputs, audioInputId, onAudioInput, tempo: tempoPanel, readTempo,
+    oscOut, onOscOut, midiClocked, timecode, focusSection, midi, dawStatus, soundSources, keep, shown, goTo, listens,
     CARD, GRID, TITLE,
   } = c;
+  const { tempo, onTap, onTempoClear, onTempoBpm, onLink, onLinkTransport } = tempoPanel ?? {};
   /* The input: a USB interface fed from the desk, not the laptop's own microphone.
      Drawn under the Mic tile when the sources are here (PLAN 35c-7), else on its own. */
   const inputPicker = onAudioInput && (
