@@ -23,3 +23,8 @@ file, byte for byte (before, they differed).
 ## Found
 - **59-24** (S, shipped here): `scripts/appfilm.mjs`, and docs/filming.md says when to use it.
 - **59-24a** (S, shipped here): Song films and streams from the Mac app carry a sound header players can read.
+
+## Notes
+- **59-20**: the owner, 2026-12-23: no lasers; only physical objects and camera effects, as analogue
+  as possible. The laser part is dropped, and shapes and tunnels are built as physical things.
+- **59-21**: the same rule: the fractal comes only from video feedback, not from a drawn dive.
