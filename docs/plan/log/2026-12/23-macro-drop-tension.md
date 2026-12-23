@@ -50,3 +50,7 @@ oil 100%, the step's cost 1.0 times the plate's (main 5.8 times). The other thre
 - **47k**: `npm run pinch` line 4 is red on main 4bdf8d1 on software WebGPU, number for number as
   on this branch (24, 22, 24, 17 beads; the fourth noisy thread 6.75 widths a bead against
   4.7 within 25%, all four pooled 4.71). This PR does not move it; not looked into here.
+- **53-3k**: `npm run joinpace` lines 2 and 3 are red on main 4bdf8d1 on software WebGPU,
+  number for number as on this branch (60 joins in 0.360 s against 0.5 to 1 s; 30 takes
+  1.046 of 60's, 30 1.068 of 120's against 1.05). So is `npm run encode`'s H2c-2 (2 V-cycles a
+  projection, 193 dispatches a thin step against at most 184). This PR moves none of them.
