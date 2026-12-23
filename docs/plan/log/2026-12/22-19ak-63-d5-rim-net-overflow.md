@@ -55,9 +55,11 @@ In a sealed bottle the hsPrep pass binds a buffer with the share at 1, so b = 0 
 | `oilkept` ask 2, largest share (bar ≤ 1.05) | 1.4892 | 1.0216 |
 | `oilkept` ask 1, volume kept | | −0.002% |
 | `oilkept` ask 3, middle third gap | red on main (1.28 of rest) | 0.401, ok |
-| `rimhold` (edge lens, diagonal, pours) | 99.1%, 100.3%, 0.71 / 0.79 | (reading in the cloud lab, filled in before merge) |
+| `rimhold` edge lens kept at 6 s (bar > 92%) | 99.1% | 100.0%, last 3 s 0.0 pt |
+| `rimhold` diagonal lens | 100.3% | 100.3% |
+| `rimhold` weak pour (0.6–1.5) / full pour (0.25–1.5) | 0.71 / 0.79 | 0.72 / 0.80 |
 
-Checks run here: `npm run wgsl` (367 shaders), `lint`, `sizes`, `oilkept` (4/4 ok).
+Checks run here: `npm run wgsl` (367 shaders), `lint`, `sizes`, `planlog`; lab `oilkept` 4/4, `rimhold` 7/7, `sealed` 5/5, `gridnull` 4/4, `thincurrent` 10/10, `onepass` 35/35, `airedge` 4/4.
 
 ## Found
 
@@ -67,7 +69,7 @@ Checks run here: `npm run wgsl` (367 shaders), `lint`, `sizes`, `oilkept` (4/4 o
   the interface at the cover glass's sharp edge by Gibbs' criterion up to about 2σ/h and let it
   over locally past that. Replace it with the contact-line condition at the cover's edge
   (18g-8), then take the share out (lipShare in carry.ts, carrySub slot 31, and the face share b in hsPrep).
-- **18g-8c** (S, open): a sealed bottle's rim face still carries the old harmonic face (hsPrep binds a share of 1 there, so b = 0). A sealed rim is a wall, not a lip: the real physics is no flux at all across it, which the sealed path now gets from its own hold; check whether the face share should read 1 (shut) there and what `npm run sealed` says.
+- **18g-8c** (S, open): a sealed bottle binds a net share of 1 in hsPrep, so its rim faces keep the old full face (b = 0) and the sealed path's own hold does the work, as before this change. Check whether a sealed rim should instead read as shut to both water and oil (b = 1, a wall) and what `npm run sealed` reads then.
 
 ## Notes
 
