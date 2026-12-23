@@ -1120,12 +1120,12 @@
   "help": "Which way the top glass slides when Glass Smear moves it, in degrees from the right."
  },
  "glitch": {
-  "label": "Glitch",
+  "label": "Lost Sync",
   "min": 0,
   "max": 1,
   "section": "signal",
   "learnable": true,
-  "help": "Blocks of the picture read from the wrong place, their colours out of step. 0 is off."
+  "help": "The set loses its sync: stretches of the picture lean away in a curve and come back, ghosted, their hues running. 0 is off."
  },
  "glitter": {
   "label": "Glitter",

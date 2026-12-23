@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — the video looks as analogue as the machines they copy (PLAN 59-19g)
+
+- **Glitch** is now **Lost Sync**. It cut the picture into rectangles, which is how a file breaks; now stretches of the picture lean away in a curve and come back, ghosted, their hues running, as on a set that has lost its place. Broken Signal is that look, and saved shows and MIDI maps that use the dial keep it
+- The **Colouriser**'s colours run into each other instead of meeting at a drawn edge, and False Colour and Screen Maze are seen on a tube set
+
 ### Changed — the settings panel regrouped (PLAN 35c-8)
 
 - A new group, **Effects**, holds what is done to the whole picture: Kaleidoscope (was in Motion), Video Feedback, Analogue Video, Moiré Sheets and Film Stock (were in Look)
@@ -16,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — analogue video and glitch (PLAN 59-19b)
 
-- **Analogue Video**, a section in Settings → Effects, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Glitch**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
+- **Analogue Video**, a section in Settings → Effects, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Lost Sync**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
 - Four looks: **Worn Tape**, **Scan Relief**, **False Colour** and **Broken Signal**
 
 ### Added — video feedback fed by the plate (PLAN 59-19a)

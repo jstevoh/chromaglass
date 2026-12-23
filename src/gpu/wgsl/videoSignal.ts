@@ -9,7 +9,8 @@
  * picture: lines cross, bunch up into light and leave black where they part.
  *
  * `SIGNAL_WGSL` is everything that happens to the picture on the wire, in the
- * order it happens: the glitch slips blocks of it, the colouriser (Paik and
+ * order it happens: the set loses its sync and a stretch of
+ * lines leans away, the colouriser (Paik and
  * Abe, 1969; Sandin, 1973) throws its colours away and gives each step of
  * brightness one of its own, and the tape records what is left. A tape is
  * worn the way tapes are:
@@ -24,7 +25,7 @@
  *   lines   the tube's beam, thinner where it is dim
  *
  * All of it is a function of the settings, the seconds the show has played
- * and the pixel: nothing here is a recording of a glitch, and a frame drawn
+ * and the pixel: nothing here is a recording of a fault, and a frame drawn
  * twice is the same frame. The noise is re-rolled thirty times a second, a
  * frame of video, and not at the display's rate.
  *
@@ -40,7 +41,7 @@ export const SIGNAL_FIELDS: Field[] = [
   { name: 'raster', type: 'f32', note: 'how much of the picture is drawn by the deflected beam' },
   { name: 'rasterLines', type: 'f32', note: 'the scan lines it is drawn with' },
   { name: 'rasterHeight', type: 'f32', note: 'how far full white lifts a line, frame heights' },
-  { name: 'glitch', type: 'f32', note: 'how much of the picture is slipped' },
+  { name: 'glitch', type: 'f32', note: 'how often and how far the set loses its sync (the dial is Lost Sync)' },
   { name: 'colorizer', type: 'f32' },
   { name: 'bands', type: 'f32', note: 'the steps of brightness that get a colour each' },
   { name: 'bandTurn', type: 'f32', note: 'the colours turned round the wheel, 0 to 1' },
@@ -148,25 +149,34 @@ fn wander(x: f32, salt: u32) -> f32 {
   return mix(dice(u32(i32(i) + 65536), salt, 7u), dice(u32(i32(i) + 65537), salt, 7u), k) * 2.0 - 1.0;
 }
 
-/* The glitch: some of the picture's rows of blocks are read from the wrong
-   place, held for a sixth of a second and dealt again. Which rows and how far
-   are the dice's; how many are the dial's, so at a kick more of it lets go. */
-fn slipped(uv: vec2f) -> vec3f {
-  if (U.glitch <= 0.001) { return vec3f(uv, 0.0); }
-  let deal = u32(U.seconds * 6.0);
-  var p = uv; var hit = 0.0;
-  for (var k = 0u; k < 2u; k = k + 1u) {
-    let rows = select(9.0, 34.0, k == 1u);
-    let row = u32(floor(uv.y * rows));
-    let col = u32(floor(uv.x * select(3.0, 7.0, k == 1u) + dice(row, deal, 40u + k)));
-    if (dice(row, deal + k * 977u, col) < U.glitch * 0.45) {
-      // Round the end of the line for a slipped block alone; anything else reads past the edge as the edge.
-      p.x = fract(p.x + (dice(row, deal, 60u + k) - 0.5) * 0.5 * U.glitch);
-      hit = max(hit, dice(col, row, deal + 90u));
-    }
+/* Sync lost (the Lost Sync dial, the glitch setting). A set finds the start of each line
+   by a pulse in the signal, and when it misses some the lines below start late,
+   further each line, until its flywheel pulls them home: so a break is a place
+   where the picture leans away in one curve and comes back, and never a
+   rectangle. The first of these was rectangles, blocks read from the wrong
+   place six times a second. That is how a file breaks, and the owner wants
+   effects as analogue as they can be (2026-12-23). Three breaks at most, each
+   with its own place, length and side for the second or so it lasts.
+
+   x is how far the line has gone, y how far this line is out of lock, 0 to 1.
+   A function of the line alone, so it is read once a pixel and not once a tap. */
+fn breakAt(down: f32) -> vec2f {
+  if (U.glitch <= 0.001) { return vec2f(0.0); }
+  var off = 0.0; var loose = 0.0;
+  for (var k = 0u; k < 3u; k = k + 1u) {
+    let t = U.seconds / (0.85 + 0.31 * f32(k)) + 0.37 * f32(k);
+    let life = u32(t); let a = fract(t);
+    let much = clamp(U.glitch * 1.7 - 0.75 * dice(life, k, 60u), 0.0, 1.0)
+      * smoothstep(0.0, 0.16, a) * (1.0 - smoothstep(0.3, 1.0, a));
+    let d = max((down - 1.1 * dice(life, k, 61u) + 0.15) / (0.05 + 0.10 * dice(life, k, 62u)), 0.0);
+    let bend = d * exp(1.0 - d);
+    off += select(-1.0, 1.0, dice(life, k, 63u) > 0.4) * 0.24 * much * bend * bend;
+    loose = max(loose, min(1.6 * much * bend, 1.0));
   }
-  return vec3f(p, hit);
+  let line = floor(down * ${TAPE_LINES}.0);
+  return vec2f(off + 0.012 * loose * wander(line * 0.33 + U.seconds * 17.0, 67u), loose);
 }
+var<private> broken: vec2f = vec2f(0.0);
 
 /* Each step of brightness its own colour, black left black: a wall lit to
    its corners by a machine is a lamp, and there is no liquid in it. */
@@ -178,27 +188,42 @@ fn stepOf(c: vec3f) -> f32 {
 var<private> stepWidth: f32 = 0.05;
 fn colorize(c: vec3f) -> vec3f {
   let x = stepOf(c);
-  let w = clamp(stepWidth, 0.02, 1.0);
+  /* The upper part of a step runs into the next. A colouriser's comparators are
+     amplifiers driven hard and not switches, and an edge a pixel wide between
+     two flat colours is a computer's map of a thing (2026-12-23). */
+  let w = clamp(stepWidth, 0.6, 1.0);
   let i = floor(x);
-  // The last step has nothing above it to blend into: past it was one colour more than the dial asked for.
-  let band = min(i + smoothstep(1.0 - w, 1.0, x - i), U.bands - 1.0);
-  // A little of the shading is left in each step, or the liquid is a paper cut-out.
+  // The last step has none above it to run into, and keeps its shading to white.
+  let on = select(smoothstep(1.0 - w, 1.0, x - i), 0.0, i >= U.bands - 1.0);
+  let band = i + on;
+  // A little of the shading is left in each step, or the liquid is a paper cut-out; it has gone by the step's end, or each edge is a dark line.
+  let shade = 0.82 + min(0.5 * (x - i), 0.26) * (1.0 - on);
   let t = band / max(U.bands - 1.0, 1.0);
   let hue = fract(U.bandTurn + 0.60 + t * 0.56);
   let rgb = clamp(abs(fract(vec3f(hue) + vec3f(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, vec3f(0.0), vec3f(1.0));
-  return mix(vec3f(1.0), rgb, 0.94 - 0.35 * t * t) * smoothstep(0.0, 1.0, band) * (0.42 + 0.6 * t) * (0.82 + 0.26 * (x - i));
+  return mix(vec3f(1.0), rgb, 0.94 - 0.35 * t * t) * smoothstep(0.0, 1.0, band) * (0.42 + 0.6 * t) * shade;
 }
 
 /* The picture before the tape, at a place on it. */
 fn source(uv: vec2f) -> vec3f {
-  let s = slipped(uv);
-  var c = at(s.xy);
-  if (s.z > 0.0) {
-    // A block out of step has its colours out of step too.
-    let d = 0.012 * U.glitch * (1.0 + 2.0 * s.z);
-    c = vec3f(at(s.xy + vec2f(d, 0.0)).r, c.g, at(s.xy - vec2f(d, 0.0)).b);
-    if (s.z > 0.72) { c = c.brg; }
-  }
+  var c: vec3f;
+  if (U.glitch > 0.001) {
+    // Off the side of the picture is the blanking between two lines, and then the next line's start.
+    // The tape's own reads past the edge are the edge, as they are with no break: only a break brings the blanking in.
+    let u = clamp(uv.x, 0.0, 1.0);
+    let x = select(u, fract((u - broken.x) / 1.05) * 1.05, abs(broken.x) > 0.0002);
+    let lit = 1.0 - smoothstep(1.0, 1.006, x);
+    // The same signal come a second way, a little later: a ghost to the right of everything.
+    let g = 0.16 * U.glitch + 0.34 * broken.y;
+    c = (at(vec2f(min(x, 1.0), uv.y)) + g * at(vec2f(max(x - 0.028, 0.0), uv.y))) / (1.0 + g) * lit;
+    /* Colour is a phase against a burst at the head of the line. A line out of
+       lock has none to go by, and its hues run round the wheel along it and
+       down. Grey has no hue to lose, and where the wheel stands
+       opposite the true hue the two cancel and the dye goes pale. */
+    let q = yiq(c); let turn = 6.2831853 * (uv.y * 5.0 + uv.x * 0.7 + U.seconds * 0.8);
+    let spun = vec2f(q.y * cos(turn) - q.z * sin(turn), q.y * sin(turn) + q.z * cos(turn));
+    c = max(rgbOf(vec3f(q.x, mix(q.yz, spun, 0.85 * broken.y))), vec3f(0.0));
+  } else { c = at(uv); }
   if (U.colorizer > 0.001) { c = mix(c, colorize(c), U.colorizer); }
   return c;
 }
@@ -230,6 +255,7 @@ fn rgbOf(c: vec3f) -> vec3f {
     }
     let line = floor(down * ${TAPE_LINES}.0);
     let tear = U.tear * tape;
+    broken = breakAt(down);
     // Where the heads change over, the first lines lean; where tracking is lost, a band of them lets go.
     let lean = exp(-down * 26.0) * (0.10 + 0.04 * wander(U.seconds * 2.3, 3u));
     let where_ = fract(U.seconds * 0.071 + 0.15 * wander(U.seconds * 0.31, 5u));
@@ -277,6 +303,7 @@ fn rgbOf(c: vec3f) -> vec3f {
     let deep = U.lines * tape * hold * (0.85 - 0.45 * clamp(luma, 0.0, 1.0));
     c *= 1.0 + deep * 0.9 * cos(phase * 6.2831853);
   } else {
+    broken = breakAt(down);
     c = source(uv);
   }
   return out3(c);

@@ -10,7 +10,7 @@ export interface VideoSignalSettings {
   tapeSmear: number;      // how far colour runs to the right of what it belongs to
   tapeSnow: number;       // noise and dropouts
   tapeLines: number;      // the tube's scan lines
-  glitch: number;         // blocks of the picture read from the wrong place
+  glitch: number;         // Lost Sync: stretches of the picture lean away and come back (the key is what the first build did)
   colorizer: number;      // each step of brightness given a colour of its own
   colorizerBands: number; // how many steps
   colorizerTurn: number;  // those colours turned round the wheel, degrees
