@@ -71,7 +71,7 @@
  * keeps both.
  */
 
-import { FERRO_MS_TESLA, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY, SPIKE_PITCH } from '../wgsl/spikes';
+import { FERRO_MS_TESLA, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY, FERRO_LC_METRES } from '../wgsl/spikes';
 import { DISH_METRES, DISH_GAP_METRES } from '../../lib/turntable';
 
 const MU0 = 4e-7 * Math.PI;
@@ -80,7 +80,7 @@ export const COIL_TESLA = 0.0075;
 /** The widest period, in plate widths: past it the plate holds under one stripe, a pool. */
 export const MAZE_WIDEST = 1;
 /** σ of the ferrofluid against the water, N/m: the spikes' capillary length, l_c = SPIKE_PITCH / 2π of the dish. */
-export const MAZE_SIGMA = (FERRO_DENSITY - WATER_DENSITY) * 9.81 * (SPIKE_PITCH * DISH_METRES / (2 * Math.PI)) ** 2;
+export const MAZE_SIGMA = (FERRO_DENSITY - WATER_DENSITY) * 9.81 * FERRO_LC_METRES ** 2;
 
 /*
   How long the maze takes to feel a change in the coil, in seconds. The
@@ -126,9 +126,16 @@ export function mazeBond(field: number): number {
   return MU0 * m * m * DISH_GAP_METRES / MAZE_SIGMA;
 }
 
-/** The labyrinth's period in plate widths at this Labyrinth (0–1), from the Bond number; MAZE_WIDEST at most. */
-export function mazePeriodOf(field: number): number {
+/**
+ * The labyrinth's period in plate widths at this Labyrinth (0–1), from the
+ * Bond number; MAZE_WIDEST at most. The period is a length in metres (a
+ * multiple of the layer's depth), so as a share of the field it goes as one
+ * over the field's width: `plate` is the solver's dish, as the kernel's
+ * `h / S.dish` (labyrinth.ts) has read it since PLAN 58-2; this copy kept the
+ * 0.2 m dish until 58-2b.
+ */
+export function mazePeriodOf(field: number, plate = DISH_METRES): number {
   const nb = mazeBond(field);
   if (!(nb > 4 * Math.PI / 50)) return MAZE_WIDEST;
-  return Math.min(MAZE_WIDEST, (DISH_GAP_METRES / DISH_METRES) * (1.906 * Math.exp(4 * Math.PI / nb) - 0.5));
+  return Math.min(MAZE_WIDEST, (DISH_GAP_METRES / plate) * (1.906 * Math.exp(4 * Math.PI / nb) - 0.5));
 }

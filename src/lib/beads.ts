@@ -167,6 +167,8 @@ const TINY_SHARE = 0.8;
 export interface BeadLiquid {
   /** Live gap between the glasses, metres. */
   gapMetres: number;
+  /** The solver's field width, metres (PLAN 58-2b): the beads live on its grid, so a cell is this over the grid. 0.2 m when left out. */
+  dishMetres?: number;
   /** Dynamic viscosity of the surrounding carrier liquid, Pa·s. */
   muOut: number;
   /** Dynamic viscosity of the drop liquid, Pa·s. */
@@ -233,6 +235,7 @@ export class BeadField {
    */
   viscosityRatio = 1.5;
   private gapMetres = DISH_GAP_METRES;
+  private dishMetres = DISH_METRES;
   private muOut = 0.001;
   private muIn = 0.0015;
   private deltaRho = -80;
@@ -246,6 +249,7 @@ export class BeadField {
    */
   setLiquid(liquid: BeadLiquid): void {
     if (Number.isFinite(liquid.gapMetres) && liquid.gapMetres > 0) this.gapMetres = liquid.gapMetres;
+    this.dishMetres = Number.isFinite(liquid.dishMetres) && liquid.dishMetres! > 0 ? liquid.dishMetres! : DISH_METRES;
     if (Number.isFinite(liquid.muOut) && liquid.muOut > 0) this.muOut = liquid.muOut;
     if (Number.isFinite(liquid.muIn) && liquid.muIn >= 0) this.muIn = liquid.muIn;
     if (Number.isFinite(liquid.deltaRho)) this.deltaRho = liquid.deltaRho;
@@ -283,7 +287,7 @@ export class BeadField {
 
   /** Paterson's Hele-Shaw shape/coalescence relaxation time 2 μ R³ / (b² σ). */
   private patersonTau(rCells: number): number {
-    const R = Math.max(0.1, rCells) * (DISH_METRES / this.grid);
+    const R = Math.max(0.1, rCells) * (this.dishMetres / this.grid);
     const mu = Math.max(this.muOut, this.muIn);
     return Math.max(1e-6, (2 * mu * R * R * R) / (this.gapMetres * this.gapMetres * this.sigma));
   }
@@ -530,7 +534,7 @@ export class BeadField {
     const N = this.grid;
     const bs = this.beads;
     if (bs.length === 0) return;
-    const m = DISH_METRES / N;
+    const m = this.dishMetres / N;
     const dropSpeed = 2 / (1 + this.viscosityRatio);
     /*
       Signed Hele-Shaw pancake buoyancy/gravity slide (PLAN 18i-2):
