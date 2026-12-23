@@ -2094,7 +2094,11 @@
       "shard": "browser",
       "run": "npm run wgsl",
       "why": [
-        "Every shader compiles, on SwiftShader, in two seconds (PLAN.md 19b).",
+        "Every shader compiles on SwiftShader (PLAN.md 19b), and now every entry",
+        "point is built into a real pipeline too (PLAN 19ai-8, scripts/",
+        "wgsl-entry.ts): about 290 compute and 85 render pipelines, which takes",
+        "minutes, not the old two seconds. Controls: a reserved word is refused",
+        "by the module report and five storage textures only by the pipeline.",
         "It runs again on the Mac's show shard, against Metal; here it is found",
         "before the Mac queue rather than after it."
       ]
@@ -4778,6 +4782,44 @@
       ]
     },
     {
+      "name": "The sound words",
+      "shard": "browser2",
+      "run": "npm run soundwords",
+      "why": [
+        "The words for what the plate hears are one pair of functions (src/app/",
+        "soundNow.ts, PLAN.md 14ae-4) and three surfaces use them: the desk",
+        "header's dot, the Record panel's Sound switch and the phone Record",
+        "sheet's (scripts/soundwords.mjs). Every source on the web and in the",
+        "Mac app is read as text, then the dot, the switch's label and its",
+        "description are read in a page after Band, the Plate drone, the",
+        "microphone with an input picked and Silent, and in a phone-sized page",
+        "after Band and the Plate. Controls: every source has its own short word",
+        "and Band reads differently from the Plate on every surface, so one word",
+        "for all would fail. The recording status line is checked in the source",
+        "text, not by recording. Media, not the plate, so no GPU; same dist/."
+      ]
+    },
+    {
+      "name": "The knocked cable",
+      "shard": "browser2",
+      "run": "npm run knocked",
+      "why": [
+        "A cable knocked out mid-show (scripts/knocked.mjs, PLAN 14g, 14ad-1,",
+        "24.2). The microphone's track ends, the device leaves the list and",
+        "devicechange fires: the source must fall to none with a loud warning on",
+        "the desk and on the phone, reopen by the saved id when the device comes",
+        "back, and stay put if the operator picked another source meanwhile.",
+        "The projector's screen list is edited under a live window opened by the",
+        "palette: screenschange moves it back and sizes it to the projector, and",
+        "does nothing with the screen gone or the window closed. The decode part",
+        "bundles songMap.ts for Node and counts the AudioContext's close on a",
+        "recording that cannot decode (a copy with the close taken out is the",
+        "control). Controls: devicechange while the device is still gone, and",
+        "screenschange with no second screen. App logic, not the plate, so no",
+        "GPU; same dist/."
+      ]
+    },
+    {
       "name": "A set from files: the second song is heard",
       "shard": "browser2",
       "run": "npm run secondsong",
@@ -5909,11 +5951,14 @@
     {
       "name": "The ferrofluid's fingers",
       "shard": "plate",
-      "run": "npm run fingers",
+      "run": "npm run fingers -- --owed=far",
       "why": [
         "Past the spikes, the held magnet pulls a big pool's edge out in black",
         "fingers, on Classic and on Magnet Garden; with no magnet or the look's",
-        "own far one the edge stays put."
+        "own far one the edge stays put. Half way up the spike ramp a few short",
+        "fingers stand and no blob forms. Owed (9p): a maze look's labyrinth far",
+        "from the held hand magnet is the one it grows with none (it reads 0.59",
+        "of the free width now); take far out of --owed when it is built."
       ]
     },
     {
