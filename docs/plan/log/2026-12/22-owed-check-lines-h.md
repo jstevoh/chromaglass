@@ -48,7 +48,7 @@ that measured red on main (9p's far labyrinth) lands as an owed line, with what 
   of `--owed` in scripts/checks.json (the line then says it is no longer owed).
 - **14g**: no check can pull a real USB cable in a cloud session; the owner's Mac run of an
   actual unplug is still the proof of the three events.
-- **fingers**: one case is about 50 minutes under SwiftShader with two lab runs side by side
+- **9p**: the fingers harness: one case is about 50 minutes under SwiftShader with two lab runs side by side
   (the far line is two lab runs of 76 minutes together): the check is a plate-shard
   read on main, not a PR check.
 
