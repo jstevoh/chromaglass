@@ -25,6 +25,7 @@ import {
   shouldAdvanceSectionStage, stageWindowsOnSong, stageAtSongOffset, stageAtOffset, describeStageAdvance,
 } from '../src/lib/sequencer.ts';
 import { scoreStages } from '../src/lib/songScore.ts';
+import { showSure } from '../src/lib/followedPlace.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongScore } from '../src/components/SongScore.tsx';
@@ -247,6 +248,33 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
   const sure = run(mk(), () => true);
   check('control: sure throughout, the cues fire as with no follower', sure('second') === '[90]' && sure('choruses') === '[40,90,134]',
     `${sure('second')} ${sure('choruses')}`);
+
+  /*
+    The app's half (28g-7a): what the show is handed as `sure`, from the music
+    hook's `follow` ({ sure, confidence } or null) and the song map, through
+    `showSure`. The trap is a map made before 28g-1, which has no harmony and
+    so never has a follower: `follow` stays null for the whole song, and a
+    rule that read null as unsure would hold its every section cue for good.
+    So the same show is played on both kinds of map with `follow` null
+    throughout: the old map fires as it always did ([90]), and a followable
+    map with no reading yet holds. Then a follower lost 88–95 s, through the
+    same function, gives the hold above ([95]).
+  */
+  const oldMap = { sections: MAP.map(([start, end, label]) => ({ start, end, label })) };
+  const harmonyMap = { ...oldMap, chroma: new Float32Array(24) };
+  const via = (followAt, map) => run(mk(), (t) => showSure(followAt(t), map));
+  const never = via(() => null, oldMap);
+  check('a map with no harmony (no follower, follow null) fires its section cues on its clock as before', never('second') === '[90]' && never('choruses') === '[40,90,134]',
+    `${never('second')} ${never('choruses')}`);
+  const unheard = via(() => null, harmonyMap);
+  check('a followable map not yet heard (follow null) holds its section cues', unheard('second') === '[]' && unheard('time') === '[92]',
+    `${unheard('second')} time ${unheard('time')}`);
+  const heard = via((t) => ({ sure: !(t >= 88 && t < 95), confidence: 0.8 }), harmonyMap);
+  check('the follower\'s own word reaches the scheduler: lost 88–95 s, the second chorus fires at 95', heard('second') === '[95]', heard('second'));
+  check('control: no map at all reads sure (nothing to cue, nothing held)', showSure(null, null) === true && showSure(undefined, undefined) === true);
+  const scoreSrc = readFileSync('src/app/useSongScore.ts', 'utf8');
+  check('and the app hands it to the show: useSongShows gets sure from showSure(musicIntel.state.follow, musicIntel.state.songMap)',
+    /sure: showSure\(musicIntel\.state\.follow, musicIntel\.state\.songMap\),/.test(scoreSrc));
 }
 
 // ── 7. A take carries the listen's nudge (PLAN 28h-7) ─────────────────
