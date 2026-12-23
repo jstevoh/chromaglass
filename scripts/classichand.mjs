@@ -297,17 +297,17 @@ async function run(settings, press, render, label, secs = SECONDS) {
       way down and still sat above it. Judging the least gap against its own
       cell's rest asked the stamp's edge to be as deep as its middle.
     */
-    let press = null;
+    let deepest = null;
     if (least?.all) {
-      press = { depth: -Infinity, i: 0, j: 0, rest: null };
+      deepest = { depth: -Infinity, i: 0, j: 0, rest: null };
       for (let j = 0; j < least.n; j++) for (let i = 0; i < least.n; i++) {
         const x = (i + 0.5) / least.n, y = (j + 0.5) / least.n;
         if (Math.hypot(x - 0.5, y - 0.5) >= 1 / 3) continue;
         const rest = app.plateRest(x, y, curve), d = rest - least.all[i + j * least.n];
-        if (d > press.depth) press = { depth: d, i, j, rest };
+        if (d > deepest.depth) deepest = { depth: d, i, j, rest };
       }
     }
-    const res = { oil, total0, totals, gaps, restMid, least: least?.gap ?? null, leastRest, press, curve, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
+    const res = { oil, total0, totals, gaps, restMid, least: least?.gap ?? null, leastRest, deepest, curve, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
     if (render) {
       const ds = designSummary(design, pacc);
       const ps = physicsSummary(phys, { rate: RATE, cut: design.map(() => false), W, scale: ds.scaleX?.med ?? null });
@@ -385,8 +385,8 @@ check('2. the water sheared, not slid: twice main\'s pace or more, the slide und
 */
 const g = now.glass, want = glassDepthOf(now.depth?.a ?? 0);
 check('3. the glass pressed on every kick, as deep as the stamp, and let back up',
-  !!g && g.kicks === now.kicks && now.kicks === 2 * SECONDS && g.deepest >= 0.9 * want && !!now.press && fin(now.press.depth) && now.press.depth >= 0.5 * want && g.opened > 0 && g.opened <= g.closed,
-  g ? `${g.kicks} of ${now.kicks} kicks on the glass (${2 * SECONDS} beats), ${r(g.deepest, 4)} deep at the middle (the stamp ${r(want, 4)}), at the first kick's bottom the deepest press ${r(now.press?.depth, 4)} under its cell's own rest ${r(now.press?.rest, 4)} (at least half the stamp, ${r(0.5 * want, 4)}, at Plate Shape ${now.curve}; the least gap ${r(now.least, 4)} where the dish rests at ${r(now.leastRest, 4)}), ${r(g.opened, 1)} opened against ${r(g.closed, 1)} closed` : 'no glass');
+  !!g && g.kicks === now.kicks && now.kicks === 2 * SECONDS && g.deepest >= 0.9 * want && !!now.deepest && fin(now.deepest.depth) && now.deepest.depth >= 0.5 * want && g.opened > 0 && g.opened <= g.closed,
+  g ? `${g.kicks} of ${now.kicks} kicks on the glass (${2 * SECONDS} beats), ${r(g.deepest, 4)} deep at the middle (the stamp ${r(want, 4)}), at the first kick's bottom the deepest press ${r(now.deepest?.depth, 4)} under its cell's own rest ${r(now.deepest?.rest, 4)} (at least half the stamp, ${r(0.5 * want, 4)}, at Plate Shape ${now.curve}; the least gap ${r(now.least, 4)} where the dish rests at ${r(now.leastRest, 4)}), ${r(g.opened, 1)} opened against ${r(g.closed, 1)} closed` : 'no glass');
 const own = stillDrift(0, now.oil.length - 1);
 const kept = now.oil.at(-1) - now.oil[0] - own;
 /*
