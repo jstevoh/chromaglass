@@ -7,6 +7,7 @@ import { createNoise2D } from 'simplex-noise';
 import { WebGPUFluid } from '../src/gpu/fluid';
 import { WebGPUPlate, setLeanDisplay } from '../src/gpu/plate';
 import { WebGPUPostChain } from '../src/gpu/post';
+import { loopOn } from '../src/gpu/videoLoop';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { PRESETS } from '../src/presets';
 import { stackBackOf } from '../src/presetsStacked';
@@ -272,7 +273,7 @@ const lookStillsApi = {
     const solver = new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable });
     const backSolver = backSettings ? new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable }) : null;
     const plate = new WebGPUPlate(device, 'rgba8unorm');
-    const wantStock = (settings.stock ?? 0) > 0.001;
+    const wantStock = ((settings.stock ?? 0) > 0.001) || loopOn(settings);
     const post = wantStock ? new WebGPUPostChain(device, 'rgba8unorm') : null;
 
     // One plate's run: seed, pour, hands and steps, as the app runs a layer.
@@ -426,7 +427,7 @@ const lookStillsApi = {
         stepSettings = patchBay.layer(0);
         setMasters(cordMasters, picSettings, audio);
 
-        // Ambient seeding, which the app has since dropped (PLAN 59-24). A look laid on
+        // Ambient seeding, which the app has since dropped (PLAN 59-35). A look laid on
         // clean glass (a plain seed of no discs: Drifting Light, Spark Field) gets none
         // of it: the only dye in its picture was this, a pink streak across black that
         // the look never lays. The other looks keep it until their cards are all redrawn.
@@ -751,10 +752,25 @@ const lookStillsApi = {
         format: 'rgba8unorm',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
       });
-      const enc = device.createCommandEncoder();
+      let enc = device.createCommandEncoder();
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
+        /*
+          A video look's still (PLAN 59-19) needs the loop run in, and this
+          draws one frame: so the camera films the finished plate, held still,
+          for three seconds of its own clock. Each trip is a submit of its own,
+          because the loop's uniforms are written once a submit.
+        */
+        for (let trip = 0; loopOn(picSettings) && trip < 90; trip++) {
+          if (trip) {
+            post.finish(enc, target.createView(), { dimmer: 0, markOn: 0, markRect: [0.5, 0.5, 0.5, 0.5], markGrade: [1, 1, 1, 0], markBlend: 0 });
+            device.queue.submit([enc.finish()]);
+            enc = device.createCommandEncoder();
+            plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
+          }
+          post.videoLoop(enc, picSettings, trip / 30);
+        }
         post.stock(enc, 7, {
           stock: picSettings.stock ?? 0,
           stockType: picSettings.stockType ?? 0,

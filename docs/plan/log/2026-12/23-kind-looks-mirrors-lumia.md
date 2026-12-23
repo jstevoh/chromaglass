@@ -23,12 +23,12 @@ look on its own).
 - The stills were drawn with Dawn in Node on Mesa's software Vulkan. `npm run lookstills` loses its
   device in a cloud session's Chromium (the GPU process exits with code 11 at the plate's draw).
 
-The rest of 59-18 (opened by PR #1996, not on main yet): sparks, loose bubbles, the full press and Lava
+The rest of 59-18: sparks, loose bubbles, the full press and Lava
 Lamp come next.
 
 ## Found
-- **59-22** (S, open): `npm run lookstills` cannot draw in a cloud session: Chromium's GPU process
+- **59-33** (S, open): `npm run lookstills` cannot draw in a cloud session: Chromium's GPU process
   crashes at the plate's draw. The same entry under Dawn in Node (`webgpu` 0.6.2, `mesa-vulkan-drivers`,
   an unlimited stack) draws every look, about 40 s the first time and less after. Give the script that way.
-- **59-23** (S, open): the mirror's control stops at 8 folds and the shader takes 12. A 12-way Saffron
+- **59-34** (S, open): the mirror's control stops at 8 folds and the shader takes 12. A 12-way Saffron
   Lace was the finest of the stills.

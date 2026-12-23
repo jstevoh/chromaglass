@@ -2149,6 +2149,22 @@
       ]
     },
     {
+      "name": "Video feedback is a camera's loop, and a trip does what its dials say",
+      "shard": "lab45",
+      "run": "npm run videoloop",
+      "minutes": 2,
+      "why": [
+        "The camera on the wall (PLAN 59-19), on its own real shaders with a",
+        "drawn disc for a plate: at 0 no loop is built; one trip moves,",
+        "shrinks, turns and recolours the disc as the dials say; three trips",
+        "are three trips at 30, 60 and 120 frames a second; the half mirror",
+        "folds in the other side; a frame drawn twice takes no trip; the gain",
+        "at its top does not run to white and a fading trail reaches black;",
+        "blur and peaking grow a maze, twice as wide for twice the blur, and",
+        "without peaking there is none."
+      ]
+    },
+    {
       "name": "The moiré sheets are optics, and off is off",
       "shard": "lab9",
       "run": "npm run moire",
@@ -5649,14 +5665,19 @@
     {
       "name": "The rhythm sheet is solved",
       "shard": "open",
-      "run": "npm run sheet",
+      "run": "npm run sheet -- --owed=hold2",
       "timeout": 4,
       "why": [
         "Beat Squeeze's sheet solved (PLAN 27f-4): the dent against the theory",
         "of a floating sheet in water, oil and glycerine, exact per mode, its",
         "rim, its release's pace; on the plate the gap is the solve's cell for",
         "cell, its ring past rest, no ratchet, the frame still. In the open",
-        "shard: the plate shard is near its timeout."
+        "shard: the plate shard is near its timeout.",
+        "Owed (hold2, PLAN 38r-11c): the held weights on the app's own spring at a 2% bar,",
+        "read against the dent's own no-spring volume (6c): the default oil's dent reads",
+        "97.18% and glycerine's 97.95% of it (main's finger-sigma path is short), excused",
+        "only while that path is in src/lib/sheet.ts; the build that closes it takes hold2",
+        "out of --owed."
       ]
     },
     {

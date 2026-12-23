@@ -18,10 +18,10 @@ Drifting Light, `23-kind-looks-mirrors-lumia.md`).
   of show asked for on 2026-12-23. The check names it alone (new line 3b) and still holds every
   other look to 0 or 0.2 (line 3 unchanged for them).
 - `npm run kindlooks`: 10 lines to 13, four of them controls. `npm run lookair`: 7 lines to 8.
-- **A random pick counts a kind look and its house look as one choice** (`src/lib/lookPick.ts`). Seven
+- **A random pick counts looks that share a liquid as one choice** (`src/lib/lookPick.ts`). Seven
   new entries at a full weight each doubled five liquids and took the moiré pack to 4.0% of picks,
-  under `panel`'s floor of one in twenty-five. A house look and its kind look now weigh 1 between
-  them, as a pack's looks do.
+  under `panel`'s floor of one in twenty-five. Looks on one liquid (a house look, its kind look, its
+  video or stacked look) now weigh 1 between them, as a pack's looks do.
 - Judged from stills only. How the sparks rush on a kick, and how the air climbs, waits for films
   on a real GPU.
 
@@ -30,7 +30,7 @@ Lava Pop already presses the whole glass at Beat Squeeze 1, and a stronger press
 shards) and a better Lava Lamp (on stills its wax is thin worms, not round bodies).
 
 ## Found
-- **59-24** (S, open): the still renderer (`scripts/lookstills-entry.ts`) still sprinkles dye by
+- **59-35** (S, open): the still renderer (`scripts/lookstills-entry.ts`) still sprinkles dye by
   itself, the "ambient seeding" the app no longer does, so Spark Field's still had a pink
   streak the look never lays. Fixed here for the two looks on clean glass; the other cards keep it
   until they are all drawn again.

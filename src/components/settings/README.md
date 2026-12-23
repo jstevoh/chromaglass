@@ -20,6 +20,7 @@ holds the three longest:
 | `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
+| `VideoLoopSection.tsx` | `feedback`: `VideoLoopSection`, the camera on the wall (PLAN 59-19) |
 | `MoireSection.tsx` | `moire`, the moiré pack's sheets (PLAN 45a) |
 | `MotionSections.tsx` | `kaleidoscope`, `tilt`, `spin`, `physics`, `automation` |
 | `ChemistrySections.tsx` | `squish`, `oil`, `ferro`, `reactions` |

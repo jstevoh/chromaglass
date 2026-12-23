@@ -87,6 +87,9 @@
 import { readFileSync } from 'node:fs';
 import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
 import { CarryWatch, CARRY_FIT, PEAK_HALF_S } from '../src/lib/carryWatch';
+import { magnetPeakGrad } from '../src/gpu/fluid/phase';
+import { MAGNET_RADIUS, discFieldVec, discGap } from '../src/gpu/wgsl/magnetDisc';
+import { MAGNET_BS, MAGNET_E, SPIKE_B_REF } from '../src/gpu/wgsl/spikes';
 import { CARRY_COURANT, CARRY_SUBSTEPS, CARRY_PAIRS, CARRY_GRID, CARRY_RATE, carrySubstepsAt, carryPairsFor, carryShareOf } from '../src/gpu/fluid/constants';
 
 const checks = [];
@@ -399,6 +402,36 @@ function reader(perSecond = false) {
       && reads.includes('carryPairsFor(this.pairsPeak, (this.capNow - 1) / 2)')
       && fields.includes("label: 'phase substeps', size: 12 * this.substepMost"),
     'a reading with no capRate, a step that plans against a sixtieth\'s cap at thirty, or a buffer sized for sixty');
+  // 10. The magnet's own speed (PLAN 29c-5): the peak slope `phaseForce` can ask of a magnet, found by the
+  // solver's coarse scan and three halvings, against a scan ten times finer (a step of 0.0001 of the plate,
+  // the same central difference over one cell). It was first measured in a scratch script that was removed
+  // after the run; this is that measure kept, so the cap that sets `handSubs` can be checked again. The
+  // slope has to agree to a twentieth of a percent, since a peak missed low lets a fast magnet ask more
+  // cells a step than the substeps carry, and several magnets must bound each of their own peaks.
+  const peakDense = (strength, height, r, n) => {
+    const eps = 1 / Math.max(1, n);
+    const bAt = (rho) => { const v = discFieldVec(rho, height, r); return (strength * Math.hypot(v[0], v[1])) / SPIKE_B_REF; };
+    const psi = (b) => (MAGNET_E * b * b) / (1 + b / MAGNET_BS);
+    let best = 0;
+    for (let rho = 0; rho <= Math.min(0.5, r + 5 * discGap(height)); rho += 0.0001) {
+      const rp = rho + eps, rm = Math.max(0, rho - eps);
+      best = Math.max(best, Math.abs(psi(bAt(rp)) - psi(bAt(rm))) / (rp - rm));
+    }
+    return best;
+  };
+  const cases = [[1, 0.5, 384], [2, 0.3, 768], [0.6, 0.8, 512]];
+  const errs = cases.map(([st, ht, n]) => {
+    const asked = magnetPeakGrad([{ strength: st, height: ht }], MAGNET_RADIUS, n);
+    const dense = peakDense(st, ht, MAGNET_RADIUS, n);
+    return Math.abs(asked - dense) / dense;
+  });
+  const one = magnetPeakGrad([{ strength: 1, height: 0.5 }], MAGNET_RADIUS, 384);
+  const two = magnetPeakGrad([{ strength: 1, height: 0.5 }, { strength: 2, height: 0.3 }], MAGNET_RADIUS, 384);
+  const solo2 = magnetPeakGrad([{ strength: 2, height: 0.3 }], MAGNET_RADIUS, 384);
+  check('the magnet\'s peak slope agrees with a dense scan to a twentieth of a percent on three magnets, and two magnets together bound either alone',
+    errs.every((e) => e < 5e-4) && two >= one && two >= solo2 && magnetPeakGrad([], MAGNET_RADIUS, 384) === 0,
+    `error ${errs.map((e) => (e * 100).toFixed(4) + '%').join(', ')}; two ${two.toFixed(3)} against ${one.toFixed(3)} and ${solo2.toFixed(3)}`);
+
 }
 
 console.log(`  the cap ${CAP.toFixed(1)} cells a step up to ${CARRY_GRID}², in proportion above it, a move taken under ${CARRY_FIT} of it; rates ${STEP_RATES.join('/')}`);

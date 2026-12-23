@@ -136,15 +136,21 @@ for (const p of PRESETS) {
     // and at the look's own setting, where it must cross the solver's 0.1 airVelocity gate
     // and move the control by at least 3% of its travel (milk-marble's 0.02 moved 1.6% to 0.016).
     const mid = travel ? (travel.min + travel.max) / 2 : 0.5;
-    const base = { ...DEFAULT_SETTINGS, ...p.settings, [m.setting]: mid, sceneMappings: [m], layerCount: 1 };
-    const bay = new PatchBay(base, 1);
-    bay.fold(base, ctx, 1, 0);
-    const own = { ...DEFAULT_SETTINGS, ...p.settings, sceneMappings: [m], layerCount: 1 };
-    const ownBay = new PatchBay(own, 1);
-    ownBay.fold(own, ctx, 1, 0);
+    // A cord aimed at one plate moves that plate's settings and not the
+    // picture's (PatchBay.out), so it is read there, on a stack as deep as the
+    // look's own: one aimed at a plate the look does not lay moves nothing.
+    const plate = typeof m.layer === 'number' ? m.layer : -1;
+    const layers = plate < 0 ? 1 : p.settings.layerCount ?? 1;
+    const base = { ...DEFAULT_SETTINGS, ...p.settings, [m.setting]: mid, sceneMappings: [m], layerCount: layers };
+    const bay = new PatchBay(base, layers);
+    bay.fold(base, ctx, layers, 0);
+    const own = { ...DEFAULT_SETTINGS, ...p.settings, sceneMappings: [m], layerCount: layers };
+    const ownBay = new PatchBay(own, layers);
+    ownBay.fold(own, ctx, layers, 0);
+    const moved = bay.out[1 + plate] ?? base, ownMoved = ownBay.out[1 + plate] ?? own;
     const span = travel ? travel.max - travel.min : 1;
-    const gated = m.setting === 'airVelocity' && ownBay.global.airVelocity <= 0.1;
-    if (!travel || bay.global[m.setting] === mid || Math.abs(ownBay.global[m.setting] - own[m.setting]) < 0.03 * span || gated)
+    const gated = m.setting === 'airVelocity' && ownMoved.airVelocity <= 0.1;
+    if (!travel || moved[m.setting] === mid || Math.abs(ownMoved[m.setting] - own[m.setting]) < 0.03 * span || gated)
       dead.push(`${p.id} ${m.source ?? 'room'}:${m.feature} on ${m.setting}`);
   }
 }

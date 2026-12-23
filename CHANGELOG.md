@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — video feedback fed by the plate (PLAN 59-19a)
+
+- **Video Feedback** (`feedback`, 0 to 1, default 0) and its camera: **Loop Zoom, Turn, Slide, Lift, Delay, Blur, Peaking, Contrast, Gain, Hue, Key**, a **Half Mirror** and its **Turn**. A camera films the wall and its picture goes back on it, so the liquid draws tunnels, spirals, mazes and snowflakes of itself. In Settings → Look, on the desk, the phone's Looks sheet and the remote, and by MIDI; at 0 nothing of it is built
+- Three looks: **Howlround**, **Screen Maze** and **Mirror Loop**. The music turns the loop's colours and sharpens its screen; it never moves the camera
+
 ### Added — the Marangoni drop on a shallow pool (PLAN 47g)
 
 - **Pool Depth** (`layerDepth`, 0 to 1 mm, default 0): how deep the water under a pour is. On a shallow pool a low-tension pour (milk, glycerine) or a spreading oil drop drags the water out with its surface, so the middle thins to a pale hole, a raised, darker rim travels out and slows as it goes (its radius grows as the fourth root of time), and gravity levels the pool back once the film is spent. Settings → Chemistry → Squish Plate, the phone's liquid sheet, the desks' pins and MIDI learn. At 0 every look is as it was.

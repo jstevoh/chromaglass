@@ -70,7 +70,7 @@ export type PresentRefs = Pick<StepRefs, 'c01' | 'fluidsRef' | 'noise2D' | 'harm
   | 'isActiveRef' | 'beatClockRef' | 'kickRef' | 'phraseRef' | 'macroCamRef'>
   & Pick<ClockRefs, 'kaleidoPhaseRef' | 'lampRef' | 'fxFrameRef' | 'flashRef' | 'flashGainRef' | 'modRef'
   | 'audioDataRef' | 'tempoMulRef' | 'loudnessRef' | 'kickCountRef' | 'filmLevelRef' | 'filmGainRef' | 'magnetLookRef'
-  | 'clocks'>
+  | 'clocks' | 'wanderClockRef'>
   & Pick<DebugRefs, 'bubbleDebugRef' | 'outputCfgRef' | 'filmRef' | 'spinVelRef'>
   & Pick<StartRefs, 'isDraftRef' | 'postForceRef' | 'postTestRef' | 'fxSeedRef' | 'fxHoldRef' | 'liquidRingRef'>
   & Pick<PointerRefs, 'layer1ViewRef'> & {
@@ -96,6 +96,7 @@ export function makePresent(refs: PresentRefs) {
     lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
     filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
     postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
+    wanderClockRef,
   } = refs;
   return (rendering: PresentRendering | null, currentSettings: VisualizerSettings,
     currentAudioData: Folded['currentAudioData'], realDt: number, time: number, simSteps: number,
@@ -281,7 +282,7 @@ export function makePresent(refs: PresentRefs) {
       };
     }
     const seen = gpu.renderer?.drawFrame({
-      settings: currentSettings, time, shot,
+      settings: currentSettings, time, seconds: wanderClockRef.current, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
       rotations: rotationAnglesRef.current,

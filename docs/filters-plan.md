@@ -163,6 +163,12 @@ The effects can't be built cleanly without this. One PR, with no visible change.
 
 ## E1 — The camera on the wall (video feedback)
 
+> **Built, 2026-12-23** (PLAN 59-19): `src/gpu/videoLoop.ts`, `npm run videoloop`. The loop, the
+> screen's and the camera's knobs, the luma key, the delay and the half mirror are in. A trip takes the
+> delay in seconds, so there is no separate rate. Peaking was added: with the blur it is what grows the
+> mazes. The hold assist is the camera's automatic gain, always on. Trap is Loop Key at its end. Not
+> built: chroma key, glide, detents, a trap action, the coupled loops (E1c).
+
 **What it is:** a camera films the projection and feeds itself back. Each frame is the
 last one refilmed: zoomed, turned, blurred, brightened. The BBC called it *howlround* and
 built the 1963 *Doctor Who* titles from it. It is 60s–70s video art; and James

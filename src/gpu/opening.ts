@@ -70,6 +70,8 @@ export interface Opening {
   camera: boolean;
   /** The film stock (home-movie). */
   stock: boolean;
+  /** Video feedback's loop, which opens the chain as the stock does (videoLoop.ts, PLAN 59-19). */
+  videoLoop: boolean;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -281,6 +283,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     particles: on(s.particles),
     camera: on(s.camera),
     stock: on(s.stock),
+    videoLoop: on(s.feedback),
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),
