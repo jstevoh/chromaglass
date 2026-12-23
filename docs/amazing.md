@@ -70,18 +70,24 @@ means several different looks exist, not that anyone has judged them.
 | Soft drifting light | 32 | Lumia is a setting; only Soapy Mess wears it | thin |
 | Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
 | Magnetic field light | 12 | none | missing |
-| Laser lines | 6 | none | missing |
+| Laser lines | 6 | none | left out |
 | Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
 | Tunnels and starbursts | 14 | Zoom Tunnel | thin |
 | Line patterns | 17 | the moiré pack | covered |
-| Fractals | 7 | none | missing |
-| Flat shapes in motion | 31 | none | missing |
+| Fractals | 7 | none; only by video feedback | missing |
+| Flat shapes in motion | 31 | none; as cut paper and gels on the plate | missing |
 | Video feedback | 23 | none | missing |
 | Analogue video and glitch | 43 | none | missing |
 | Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
 | Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
 | Standing waves | 5 | Night Sea; no sand figures | thin |
 | Heat cells | 4 | none (48h) | missing |
+
+Every look is a physical object or a camera effect, as analogue as possible (the owner, 2026-12-23: "I
+don't want lasers in chromaglass. Only physical objects like moire sheets and camera effects"). So
+lasers stay out though shows have them, and the kinds still missing are built as the thing itself:
+shapes as cut paper and gels on the light table, tunnels and fractals as a camera filming its own
+screen or a mirror tube, magnetic light as a tube's beam bent by a magnet.
 
 Ours alone, seen in none of the collected films: Turing Print, Chemical Clock, Chemical Garden, Red
 Cabbage, Night Sea's glow and Quasicrystal Garden.

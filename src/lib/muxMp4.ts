@@ -112,6 +112,39 @@ export function aacConfig(sampleRate: number, channels: number): Uint8Array {
   return new Uint8Array([(2 << 3) | (idx >> 1), ((idx & 1) << 7) | (channels << 3)]);
 }
 
+/**
+ * The AudioSpecificConfig out of whatever an AAC encoder gave as its description.
+ *
+ * WebCodecs says the description is the AudioSpecificConfig itself, two bytes for AAC-LC, and
+ * Chrome's is. WebKit's (the Mac app and Safari) is the whole ES descriptor an `esds` box holds,
+ * with those two bytes nested inside. Wrapped a second time, a player reads the outer
+ * descriptor's first byte as the config: object type 0, no channels, and so a film whose sound
+ * will not play. Found 2026-12-23 on the first Song film read back from the Mac app: ffmpeg could
+ * not open its sound at all. An RTMP stream's header carries the same bytes with the same fault.
+ *
+ * The two cannot be confused: an AudioSpecificConfig opens with a five-bit object type, and 0x03,
+ * 0x04 and 0x05, the tags a descriptor opens with, would all be type 0, which means none.
+ */
+export function audioSpecificConfig(desc: Uint8Array): Uint8Array {
+  let at = 0, end = desc.length;
+  while (at < end && desc[at] >= 0x03 && desc[at] <= 0x05) {
+    const tag = desc[at++];
+    // A length is one to four bytes of seven bits, the top bit saying another follows.
+    let len = 0;
+    for (let i = 0; i < 4 && at < end; i++) { const b = desc[at++]; len = (len << 7) | (b & 0x7f); if (!(b & 0x80)) break; }
+    end = Math.min(end, at + len);
+    if (tag === 0x05) return desc.slice(at, end);
+    if (tag === 0x03) {
+      const flags = desc[at + 2];
+      at += 3;
+      if (flags & 0x80) at += 2; // dependsOn_ES_ID
+      if (flags & 0x40) at += 1 + desc[at]; // a URL
+      if (flags & 0x20) at += 2; // OCR_ES_ID
+    } else at += 13; // DecoderConfigDescriptor's fixed part, then the config
+  }
+  return desc;
+}
+
 /** An MPEG-4 descriptor: tag, length (one byte: everything here is short), body. */
 function descriptor(tag: number, body: Uint8Array): Uint8Array {
   if (body.length > 127) throw new Error('descriptor too long for a one-byte length');
@@ -137,7 +170,7 @@ function dOps(head: Uint8Array): Uint8Array {
 function audioEntry(a: Mp4AudioConfig): Uint8Array {
   const fixed = new Bytes().zeros(6).u16(1).zeros(8).u16(a.channels).u16(16).u16(0).u16(0)
     .u32((a.sampleRate << 16) >>> 0).done();
-  if (a.codec === 'aac') return box('mp4a', fixed, esds(a.description?.length ? a.description : aacConfig(a.sampleRate, a.channels), a.bitrate ?? 0));
+  if (a.codec === 'aac') return box('mp4a', fixed, esds(a.description?.length ? audioSpecificConfig(a.description) : aacConfig(a.sampleRate, a.channels), a.bitrate ?? 0));
   const head = a.description && a.description.length >= 19 ? a.description : opusHead(a.channels, a.sampleRate);
   return box('Opus', fixed, dOps(head));
 }
