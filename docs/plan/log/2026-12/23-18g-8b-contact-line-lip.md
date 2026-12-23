@@ -1,6 +1,8 @@
 # 18g-8b: a local Gibbs lip at the cover's edge, built and measured; it cannot pass the pour meter
 
-Ships: none (18g-8b stays open; the owner's choice is in docs/plan/needs/18g-8b-edge-owner.md)
+Ships: none
+
+18g-8b stays open: the owner's choice of edge is in docs/plan/needs/18g-8b-edge-owner.md.
 
 The brief: replace the rim's one net-overflow share (carrySub[31], lipShare, the carryCourant rim
 tally, hsPrep's b = c·(1 − s)) with the contact-line condition at the cover's sharp edge: the oil
