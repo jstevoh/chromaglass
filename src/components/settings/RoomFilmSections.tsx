@@ -19,9 +19,9 @@ import type { SectionCtx } from './props';
 */
 export const RoomSection = ({ c }: { c: SectionCtx }) => {
   const {
-    settings, onUpdate, sceneOn, onSceneToggle, sceneState, cameras, sceneDeviceId, onSceneDevice,
-    scenePreviewRef, focusSection, keep, shown, goTo, listens, CARD, GRID, TITLE,
+    settings, onUpdate, scene, cameras, focusSection, keep, shown, goTo, listens, CARD, GRID, TITLE,
   } = c;
+  const { sceneOn = false, onSceneToggle, sceneState = null, sceneDeviceId = '', onSceneDevice, scenePreviewRef } = scene ?? {};
   return (
     <>
 
@@ -179,11 +179,13 @@ export const RoomSection = ({ c }: { c: SectionCtx }) => {
 
 export const FilmSection = ({ c }: { c: SectionCtx }) => {
   const {
-    settings, onUpdate, cameras, filmSource, filmName, onFilmFile,
-    onFilmCamera, filmCameraId, onFilmCameraDevice, filmCamera, filmCameraLost,
-    onFilmWindow, onFilmClear, focusSection, video, filmInputRef, canCaptureWindow, keep,
+    settings, onUpdate, cameras, film, focusSection, filmInputRef, canCaptureWindow, keep,
     shown, goTo, listens, CARD, GRID, TITLE,
   } = c;
+  const {
+    filmSource = 'none', filmName = null, onFilmFile, onFilmCamera, filmCameraId = '',
+    onFilmCameraDevice, filmCamera = null, filmCameraLost = false, onFilmWindow, onFilmClear, video,
+  } = film ?? {};
   /*
     What the film's dials need (PLAN 14ag). How it shows (Mix, Key) and where
     it lands (Zoom, Across, Up) need a film on the projector; what it does
