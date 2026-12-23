@@ -1,6 +1,6 @@
 # Camera and window films on the Metal plate (13-native-3e, 6b-3e..3i)
 
-Ships: 13-native-3e (code; the MacBook Pro reading is owed), 13-native-6b-3e, 13-native-6b-3f, 13-native-6b-3g, 13-native-6b-3h, 13-native-6b-3i
+Ships: 13-native-3e, 13-native-6b-3e, 13-native-6b-3f, 13-native-6b-3g, 13-native-6b-3h, 13-native-6b-3i
 
 Gate A row 27 (filming a window) had no path in the native app: WKWebView refuses
 `getDisplayMedia` from a script (`InvalidStateError`, no picker), and the Metal plate could show
@@ -44,5 +44,6 @@ controls already pick the film kind and are unchanged.
   nothing yet asks a 120 Hz camera to slow down while the plate draws at 60.
 
 ## Notes
-- 13-native-6b-3d (HDR film surfaces) is not in this PR: the pool is 8-bit BGRA. A 10-bit pool
+- **13-native-3e** ships as code; its MacBook Pro reading is owed (13-native-3e-b).
+- **13-native-6b-3d** (HDR film surfaces) is not in this PR: the pool is 8-bit BGRA. A 10-bit pool
   wants the helper's film texture format to follow it.
