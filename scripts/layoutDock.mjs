@@ -16,6 +16,7 @@
   unmount (Desk.tsx) instead.
 */
 import { clickAt } from './layoutProbe.mjs';
+import { homeGhostLines } from './layoutHome.mjs';
 
 /** A desk at a window size, on one of the three tabs, loaded and settled. */
 async function openDesk(browser, URL, { w, h, mode }) {
@@ -588,4 +589,6 @@ export async function dockWindowLines({ browser, URL, check }) {
       fails.length === 0, out.join(' | '));
     await ctx.close();
   }
+  // 55-44's home ghosts, in a module of their own (this file is near 40 KB).
+  await homeGhostLines({ browser, URL, check });
 }

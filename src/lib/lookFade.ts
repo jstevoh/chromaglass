@@ -507,20 +507,51 @@ function crossfadeAudioMappings(a: AudioMappings, b: AudioMappings, k: number, p
 function crossfadePatches(a: SceneMapping[], b: SceneMapping[], k: number): SceneMapping[] {
   // The area (PLAN 25h), any dragged band / gate mode (PLAN 30a), and any music role / poured liquid (PLAN 38x-7):
   // without role and liquid, a reagent dose on kickHit claimed the arriving look's bloom on kickHit.
-  // The second pass that pairs unmatched same-role hand cords with `readingFade` (PLAN 38x-7) is held
-  // until `scripts/desk.mjs:385` and `:451` recognise `role`/`readingFade` (docs/plan/needs/38x-7-desk-role-crossfade.md).
   const id = (m: SceneMapping) =>
     `${m.source ?? 'room'}|${m.source === 'bands' && m.band ? `${m.band[0]}-${m.band[1]}` : m.feature}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}|${m.role ?? ''}|${m.liquid ?? ''}`;
+  /*
+    A hand with a music role, aimed at the same act and place, is one hand on
+    the plate whatever it reads (`keyOf` in areaCords.ts keys it `role:`): the
+    treble look's Bottle cord and the timbre look's are the same hand reading
+    another thing. Faded as two patches, one dying and one born, the plate held
+    two hands of one key for the length of the Go (the second a twin, `#1`,
+    with a gate and a walk of its own from nothing), and the arriving one could
+    not be laid deeper than the departing one could fall in a tick. So a role
+    cord with no exact partner is paired with the arriving look's unclaimed
+    cord of the same role and aim, and carried as one: its depth walks, and its
+    reading blends departing (1 - k) and arriving (k) through `readingFade`,
+    which AreaHands reads into the one act on the one CordState. Its other
+    fields (Roam, a gate's shape) are a switch, not a number, so they turn at
+    the middle with the rest of the look's switches. Exact matches are claimed
+    first, so a role cord that is on both looks unchanged is never paired off.
+  */
+  const aim = (m: SceneMapping) =>
+    `${m.role}|${String(m.setting)}|${m.layer ?? 'all'}|${m.area ?? ''}|${m.mode ?? 'follow'}|${m.liquid ?? ''}`;
+  const reading = (m: SceneMapping) => ({ source: m.source, feature: m.feature, band: m.band, gain: m.gain });
   // Each patch of the new list claims at most one patch of the old, so a list
   // that names the same aim twice keeps both rather than losing one.
   const unclaimed = b.filter(Boolean);
-  const out: SceneMapping[] = [];
-  for (const m of a) {
-    if (!m) continue;
+  const olds = a.filter(Boolean);
+  const partner: (SceneMapping | null)[] = olds.map(m => {
     const at = unclaimed.findIndex(n => id(n) === id(m));
-    const then = at < 0 ? 0 : (unclaimed.splice(at, 1)[0].depth || 0);
+    return at < 0 ? null : unclaimed.splice(at, 1)[0];
+  });
+  const handed: (SceneMapping | null)[] = olds.map((m, i) => {
+    if (partner[i] || !m.role) return null;
+    const at = unclaimed.findIndex(n => n.role === m.role && aim(n) === aim(m));
+    return at < 0 ? null : unclaimed.splice(at, 1)[0];
+  });
+  const out: SceneMapping[] = [];
+  olds.forEach((m, i) => {
+    const n = handed[i];
+    if (n) {
+      const { readingFade: _from, ...was } = m, { readingFade: _to, ...will } = n;
+      out.push({ ...(k < 0.5 ? was : will), depth: (m.depth || 0) + ((n.depth || 0) - (m.depth || 0)) * k, readingFade: { from: reading(m), to: reading(n), k } });
+      return;
+    }
+    const then = partner[i] ? (partner[i]!.depth || 0) : 0;
     out.push({ ...m, depth: (m.depth || 0) + (then - (m.depth || 0)) * k });
-  }
+  });
   for (const m of unclaimed) out.push({ ...m, depth: (m.depth || 0) * k });
   return out;
 }

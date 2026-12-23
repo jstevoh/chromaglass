@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { SongMap } from '../lib/musicTypes';
-import type { ActionWhat, ActionWhen, SongShow } from '../lib/songShows';
+import { COMMON_ACTIONS, type ActionWhat, type ActionWhen, type SongShow } from '../lib/songShows';
 import type { ShowStage } from '../lib/sequencer';
 import type { AutomationLane } from '../lib/automationLanes';
 import { AutomationLanes } from './AutomationLanes';
@@ -64,8 +64,15 @@ export interface SongScoreProps {
   touch?: boolean;
 }
 
+// Match the Songs panel menu's default pour entry so a one-tap quick-pin uses
+// the same starting dye and amount (adjustable afterward in the Songs panel).
+const DEFAULT_POUR: Extract<ActionWhat, { do: 'pour' }> = (() => {
+  const found = COMMON_ACTIONS.find((c): c is typeof c & { what: Extract<ActionWhat, { do: 'pour' }> } => c.what.do === 'pour');
+  return found ? { ...found.what } : { do: 'pour', color: '#4da3ff', amount: 0.6 };
+})();
+
 /** What a cue pinned on the score can do: the song show's own actions, the ones a section change asks for. */
-const PIN_WHATS: { label: string; what: ActionWhat }[] = [
+const PIN_WHATS: { label: string; what: ActionWhat; title?: string }[] = [
   { label: 'Burst', what: { do: 'burst' } },
   { label: 'Next dyes', what: { do: 'dyes' } },
   { label: 'Zoom in', what: { do: 'zoom', zoom: 4, over: 3 } },
@@ -75,6 +82,11 @@ const PIN_WHATS: { label: string; what: ActionWhat }[] = [
   { label: 'Drain', what: { do: 'drain' } },
   { label: 'To black', what: { do: 'blackout', over: 4 } },
   { label: 'Lights up', what: { do: 'lights-up', over: 3 } },
+  {
+    label: 'Pour dye',
+    what: DEFAULT_POUR,
+    title: `Pin a drop of dye (${DEFAULT_POUR.color}, amount ${DEFAULT_POUR.amount}); edit colour or amount in Songs`,
+  },
 ];
 
 /** A section's fill by its kind: the chorus is the lit one, the edges of the song the dim ones. */
@@ -311,8 +323,9 @@ export function SongScore(p: SongScoreProps) {
           )}
           <div className="flex flex-wrap gap-1.5" data-testid="score-pin">
             {PIN_WHATS.map(w => (
-              <button key={w.label} type="button" className={btn} data-testid={`score-pin-${w.label.toLowerCase().replace(/\s+/g, '-')}`}
-                onClick={() => p.onPin(pinWhen(sel, every && !!sel.kind && sel.kind !== 'any'), w.what)}>
+              <button key={w.label} type="button" className={btn} title={w.title}
+                data-testid={`score-pin-${w.label.toLowerCase().replace(/\s+/g, '-')}`}
+                onClick={() => p.onPin(pinWhen(sel, every && !!sel.kind && sel.kind !== 'any'), { ...w.what })}>
                 + {w.label}
               </button>
             ))}
