@@ -71,6 +71,7 @@ import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
+import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
 import type { TempoSource, TempoReading } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
@@ -109,7 +110,7 @@ interface WorkerProps {
   film: () => SceneReading | null | undefined;
   tempo: () => TempoSource | null | undefined;
   /** The ear's port lending (PLAN 50d-5e-6), asked once the worker is made. */
-  earPorts: () => ((make: () => MessagePort | null) => () => void) | undefined;
+  earPorts: () => ((make: EarPortMaker) => () => void) | undefined;
 }
 
 /** Where the worker's voice goes on the page. */
@@ -508,9 +509,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const ear = mac ? makeMacEar(wireEar) : null;
     macEar = ear;
-    const unEar = props.earPorts()?.(() => {
+    const unEar = props.earPorts()?.((heard) => {
       const ch = new MessageChannel();
-      if (ear) ear.port(ch.port2);
+      // The tap's heard clock goes with the port, so the Mac's lines say when the Mac heard each reading (54i-13a).
+      if (ear) ear.port(ch.port2, heard);
       else post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
       return ch.port1;
     });
