@@ -216,7 +216,7 @@ export const CONTROL_HELP: Record<string, string> = {
   tapeSmear: 'How far colour runs to the right of the thing it belongs to. Needs Worn Tape above 0.',
   tapeSnow: 'Noise in the picture, and white dropouts where the tape has shed. Needs Worn Tape above 0.',
   tapeLines: 'The set\'s scan lines, thinner where the picture is dim. Needs Worn Tape above 0.',
-  glitch: 'Blocks of the picture read from the wrong place, their colours out of step. 0 is off.',
+  glitch: 'The set loses its sync: stretches of the picture lean away in a curve and come back, ghosted, their hues running. 0 is off.',
   colorizer: 'Throws the dye\'s colours away and gives each step of brightness one of its own. 0 is off.',
   colorizerBands: 'How many steps of brightness get a colour. Needs Colouriser above 0.',
   colorizerTurn: 'Turns the colouriser\'s colours round the wheel. Needs Colouriser above 0.',

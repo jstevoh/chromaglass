@@ -39,11 +39,13 @@ export const VIDEO_LOOKS: readonly {
   {
     id: 'screen-maze',
     name: 'Screen Maze',
-    description: 'The camera a little out of focus and the screen a little too sharp: the loop grows a glowing maze of its own out of whatever the liquid leaves in it, and the liquid ploughs through. A kick sharpens the screen.',
+    description: 'The camera a little out of focus and the screen a little too sharp: the loop grows a maze of its own, glowing as a tube glows, out of whatever the liquid leaves in it, and the liquid ploughs through. A kick sharpens the screen.',
     from: 'neon-coral-reef',
     settings: {
-      feedback: 1, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackDelay: 0.033, feedbackGain: 1.05, feedbackPeaking: 1.5,
-      feedbackContrast: 0.7, feedbackFocus: 5, feedbackHue: 1, feedbackKey: 0.75,
+      feedback: 1, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackDelay: 0.033, feedbackGain: 1.05, feedbackPeaking: 1.2,
+      feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 0.6, feedbackKey: 0.75,
+      // Seen on the tube the camera films, or the maze's edges are drawn with a pen: a set's bandwidth, its lines and the colour running off them.
+      tape: 1, tapeTear: 0, tapeSmear: 0.8, tapeSnow: 0.2, tapeLines: 0.6,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'feedbackPeaking', depth: 0.2 }],
     },
   },
@@ -85,13 +87,15 @@ export const VIDEO_LOOKS: readonly {
     from: 'neon-coral-reef',
     settings: {
       colorizer: 1, colorizerBands: 8, colorizerTurn: 0,
+      // On the set the synthesizer was watched on, as Screen Maze's.
+      tape: 0.6, tapeTear: 0, tapeSmear: 0.35, tapeSnow: 0.15, tapeLines: 0.5,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.1 }],
     },
   },
   {
     id: 'broken-signal',
     name: 'Broken Signal',
-    description: 'A clean plate on a bad cable: on every kick blocks of the picture slip sideways with their colours out of step, and between kicks it nearly holds.',
+    description: 'A clean plate on an old set with a bad aerial: on every kick stretches of the picture lean away in a curve, ghosted, their colours running, and between kicks it nearly holds.',
     from: 'splodascope',
     settings: {
       // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).

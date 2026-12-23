@@ -678,14 +678,14 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
-  // Analogue video (PLAN 59-19b): the tape, the glitch, the colouriser and the scan processor.
+  // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
   { key: 'tapeRoll', label: 'Tape Roll', min: -1, max: 1 },
   { key: 'tapeSmear', label: 'Colour Smear', min: 0, max: 1 },
   { key: 'tapeSnow', label: 'Tape Snow', min: 0, max: 1 },
   { key: 'tapeLines', label: 'Tube Lines', min: 0, max: 1 },
-  { key: 'glitch', label: 'Glitch', min: 0, max: 1 },
+  { key: 'glitch', label: 'Lost Sync', min: 0, max: 1 },
   { key: 'colorizer', label: 'Colouriser', min: 0, max: 1 },
   { key: 'colorizerBands', label: 'Colour Steps', min: 2, max: 16, step: 1, wanderSpan: 6 },
   { key: 'colorizerTurn', label: 'Colour Turn', min: -180, max: 180, wanderSpan: 60 },

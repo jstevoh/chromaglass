@@ -1,5 +1,5 @@
 /**
- * Analogue video (PLAN 59-19b): the raster, the glitch, the colouriser and the
+ * Analogue video (PLAN 59-19b): the raster, the lost sync, the colouriser and the
  * tape. The shaders and why they are what they are: wgsl/videoSignal.ts.
  *
  * After the feedback loop and before the film stock: a wall filmed off a tube
@@ -24,7 +24,7 @@ const up = (v: number | undefined): boolean => (v ?? 0) > 0.001;
 export const signalOn = (s: SignalSettings): boolean => up(s.tape) || up(s.glitch) || up(s.colorizer) || up(s.raster);
 
 /**
- * Whether a cord plays one of these from 0. A kick on Glitch over a clean plate
+ * Whether a cord plays one of these from 0. A kick on Lost Sync over a clean plate
  * asks for the chain for a third of a second at a time, and a chain built and
  * let go on every kick is two full pictures of memory a beat: it is kept while
  * the cord is there.

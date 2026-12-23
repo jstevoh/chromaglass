@@ -11,7 +11,7 @@ const MACHINES = [
     { key: 'tapeRoll', label: 'Tape Roll', rest: 0, step: 0.01, more: true },
     { key: 'tapeLines', label: 'Tube Lines', rest: 0.4, step: 0.05, more: true },
   ] },
-  { key: 'glitch', label: 'Glitch', step: 0.05, dials: [] },
+  { key: 'glitch', label: 'Lost Sync', step: 0.05, dials: [] },
   { key: 'colorizer', label: 'Colouriser', step: 0.05, dials: [
     { key: 'colorizerBands', label: 'Colour Steps', rest: 7, step: 1, more: false },
     { key: 'colorizerTurn', label: 'Colour Turn', rest: 0, step: 1, more: false },

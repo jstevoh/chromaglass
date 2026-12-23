@@ -20,7 +20,7 @@ export const VideoSignalSection = ({ c }: { c: SectionCtx }) => {
         <Tv size={12} /> Analogue Video
       </h3>
       <Info>
-        The plate put down a video cable and through the machines of the seventies: a worn tape on an old set, blocks of the picture slipping, a colouriser that gives each step of brightness its own colour, and a scan processor whose beam is lifted by the light, so the liquid stands up as a landscape of lines.
+        The plate put down a video cable and through the machines of the seventies: a worn tape on an old set, a set that loses its sync, so stretches of the picture lean away and their colours run, a colouriser that gives each step of brightness its own colour, and a scan processor whose beam is lifted by the light, so the liquid stands up as a landscape of lines.
       </Info>
       <Slider label="Worn Tape" value={settings.tape ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ tape: v })} settingKey="tape" />
@@ -34,7 +34,7 @@ export const VideoSignalSection = ({ c }: { c: SectionCtx }) => {
         onChange={(v: number) => onUpdate({ tapeSnow: v })} settingKey="tapeSnow" />
       <Slider label="Tube Lines" disabled={settingDisabledReason('tapeLines', settings)} value={settings.tapeLines ?? 0.4} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ tapeLines: v })} settingKey="tapeLines" />
-      <Slider label="Glitch" value={settings.glitch ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Lost Sync" value={settings.glitch ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ glitch: v })} settingKey="glitch" />
       <Slider label="Colouriser" value={settings.colorizer ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ colorizer: v })} settingKey="colorizer" />

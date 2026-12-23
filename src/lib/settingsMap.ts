@@ -224,7 +224,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
   /* Analogue video (PLAN 59-19b): the machines the wall's picture is put through, after the loop and before the stock. */
   { id: 'signal', name: 'Analogue Video', category: 'effects',
-    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch datamosh colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
+    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch sync ghost colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
   /*
     The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
     seen through the liquid. Its own section, not a Mixer row: the sheets lie
