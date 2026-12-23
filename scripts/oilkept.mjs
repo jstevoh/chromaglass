@@ -78,17 +78,15 @@
  *      gap it had is kept within MOVE_KEPT, beads and all (dropped, they
  *      were 2.5% of it); then on to MOVE_N², what a move carries kept
  *      within MOVE_KEPT: the share by its area over the plate (carryArea)
- *      and the beads' oil, both over the plate's area. A new solver starts
- *      at the rest gap (the glass lays its press again at the next step),
- *      so bead oil the new grid folds into a cell's share is the same
- *      number there, and the sum is what the move must keep. That sum is read
- *      the moment the move is made, while the new solver's gap is still the
- *      cover's flat 2 mm: a solver lays its dome on its first step (cover.ts,
- *      the lastCurve branch), and the mix re-primes its share to the new gap
- *      then (c·h kept, so the share's area moves with the dome: 0.088% on
- *      Plate Shape 0.5, measured, which is the dome's doing, not the move's).
- *      Its gap is read after that first step, a millionth of a second long,
- *      against the dish's own rest: a new grid must come to the dome.
+ *      and the beads' oil, both over the plate's area. The move carries the
+ *      gap too, press and all (cover.ts handOver, PLAN 42a-9), resampled by
+ *      area as the share is, so the new grid's first step, a millionth of a
+ *      second long, must find the middle third's gap where the old grid left
+ *      it, within GAP_KEPT: a new grid that comes back at rest, as every one
+ *      did until 42a-9, fails here.
+ *   5. A grid move and its first step keep the oil's volume: Σ c·h per cell
+ *      of the plate, from before the move to after the new grid's first
+ *      step, within MOVE_KEPT.
  *
  *   npm run oilkept                      (any adapter that computes: scripts/lab.mjs)
  *   SECS=2 N=256 node scripts/oilkept.mjs
@@ -135,6 +133,14 @@ const BEAD_OIL = 0.005;
 */
 const MOVE_KEPT = 0.0002;
 const MOVE_N = 192;
+/*
+  The middle third's gap, as a share of the dish's rest there, across a move
+  and its first step (ask 4). Measured in the cloud lab with the glass
+  pressed to 0.558 of its rest at 256²: 0.5582 before, 0.5585 straight after
+  the move to 192² (the resample, +0.06%), 0.5593 after the first step
+  (+0.19%). Before 42a-9 the first step laid the rest outright, 1.0000 (+79%).
+*/
+const GAP_KEPT = 0.005;
 const PRESSED = 0.6;
 const SPREAD = 0.2;
 const REST = 0.03;
@@ -268,8 +274,9 @@ try {
     }, { P, kicks: kicks.slice(s, s + READ), a, radii: kp.radii, dome }));
   }
   /*
-    Ask 4: the same grid at once, read with the gap the old solver had (the
-    new one starts at rest), then on to MOVE_N, read as what a move carries.
+    Ask 4: the same grid at once, read with the gap the old solver had and
+    with its own (the same, since the move carries the gap), then on to
+    MOVE_N, read as what a move carries and after its first step.
   */
   moves = await page.evaluate(async ({ P, N, dome, to }) => {
     const was = await __read(dome);
@@ -304,56 +311,40 @@ ok(Math.abs(laid.gap - 1) < 0.01 && least < PRESSED && spread > SPREAD,
   `3. the glass pressed and the oil spread: laid at rest (the middle third's gap ${laid.gap.toFixed(4)} of its own rest, Plate Shape ${dome.curve}), the middle third's gap down to ${least.toFixed(3)} of its rest (under ${PRESSED}), the oil's area ${laid.area.toFixed(0)} → ${after.at(-1).area.toFixed(0)} cells (${pct(spread)}, past ${pct(SPREAD)}): the area a sum of the share reads, which a press should change and ask 1's volume should not`);
 const sameKept = moves ? moves.same.vol / moves.was.vol - 1 : NaN;
 const carried = (r) => (r.area + r.beadOil) / r.n ** 2;
-const movedKept = moves ? carried(moves.moved) / carried(moves.calm) - 1 : NaN;
 /*
-  The volume across the move, read on the dish's own rest at both ends. The
-  new grid's solver starts at the flat cover, so the read straight after the
-  regrid (moved) weighs the carried share by a flat gap, and its volume is
-  not one to compare: on the 0.5 dish it reads 0.8% under the read after the
-  first step (domed), which is the dome being laid under the same share, not
-  oil made. Before the move (calm, at rest on the old grid) and after that
-  first step (domed, at rest on the new one) both weigh the share by the
-  dish's own rest, so per cell of the plate they must agree to MOVE_KEPT: a
-  regrid or a first step that loses oil on a curved dish reads here, which
-  the area alone (movedKept) would not see, since the step re-primes c·h.
+  What the move itself carries (calm, the old grid, to moved, the new one
+  before any step), per cell of the plate. Until 42a-9 this was the area
+  and the beads' oil, Σ c + B, which a move kept only because the new grid
+  came back at the flat cover gap: a bead the new grid folds into a cell's
+  share (mixBeadLay, where its rim circle falls across other cells) adds
+  B / h to c, and at h = 1 that is B again. With the gap carried, a fold on
+  the dome's thin flank (h near half its rest) adds twice its bead to the
+  area and keeps its volume, which is the physics: the oil's volume is what
+  a plate keeps (ask 1), its area is not. Measured at 1 s: the area and
+  beads +2.871% across the move, the volume (below) kept. So the line reads
+  the volume, Σ c·h + B, as ask 1 does, and prints the area beside it.
 */
-const perCell = (r) => r.vol / r.n ** 2;
-const domedKept = moves ? perCell(moves.domed) / perCell(moves.calm) - 1 : NaN;
-ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= MOVE_KEPT && moves.domed.off < 1e-5 && moves.calm.beadOil >= BEAD_OIL * laid.vol && Math.abs(movedKept) <= MOVE_KEPT,
-  `4. a grid move keeps the beads' oil: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}² (its gap at the dish's own rest after its first step within ${moves ? moves.domed.off.toExponential(1) : '-'}, the area through the step ${moves ? pct(carried(moves.domed) / carried(moves.moved) - 1) : '-'}), the share's area and the beads' oil over the plate ${pct(movedKept)}, ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
+const volCell = (r) => r.vol / r.n ** 2;
+const areaMoved = moves ? carried(moves.moved) / carried(moves.calm) - 1 : NaN;
+const movedKept = moves ? volCell(moves.moved) / volCell(moves.calm) - 1 : NaN;
 /*
-  Ask 5, owed (42a-9): on the curved dish the regrid's first step makes oil.
-  Read on the dish's own rest before the move (calm) and after the new
-  solver's first step (domed), the oil's volume per cell of the plate rose
-  +0.804% on the 0.5 dish in the cloud, with the share's area through that
-  step -0.088%, and the same script on main with 42a-1 reverted (flat,
-  Plate Shape 0) read -0.000% and -0.000%. So it is the dish's, not the
-  read's. Why is not yet known. The new solver starts at the flat cover and
-  its first step lays the dome, with the volume carry not yet primed
-  (mixVolumed's A.a.z), and a flat dish, whose cover is its rest, never has
-  a gap to lay; but a share kept whole while the gap moved would read the
-  same volume as before the move, and this one moved (its area -0.088%), so
-  something in that first step (the beads, a fifth of the oil here, or the
-  resample) is the likelier place. Not fixed here: it is a solver change,
-  for its own PR, which starts by reading the beads and the share apart
-  across that one step.
-
-  So the line is owed, the way onepress's are: with --owed=lay
-  (scripts/checks.json) it prints owed while it reads in main's own way,
-  LAY_MAIN, about a fifth either side of the cloud's +0.804%, on a curved
-  dish; any other reading is red, and a fix that brings it within MOVE_KEPT
-  fails until "lay" is taken out of --owed. Without the flag it is red.
+  The volume across the move (ask 5), per cell of the plate, from before it
+  (was, the old grid as it stood, its glass pressed) to after the new grid's
+  first step (domed). The area alone (the old move line) would not see a
+  change of the gap under a kept share, and that is how a move made oil until 42a-9:
+  the new solver started at the clear's flat gap and its first step laid the
+  dish's rest outright, under the same share. Read against the flat gap
+  straight after the move, that was +0.80% (the line owed as "lay"); read
+  against the plate before the move, as it is now, it was about +46%, a
+  pressed middle springing back to rest under oil that had not moved.
+  Measured with the gap carried: +0.012% after 0.2 s of kicks, +0.018% after
+  the whole second (cloud lab).
 */
-const LAY_MAIN = [0.0064, 0.0097];
-const flag = process.argv.find((a) => a.startsWith('--owed='));
-const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
-const unknownOwed = [...owed].filter((id) => id !== 'lay');
-if (unknownOwed.length) ok(false, `every id in --owed is a line of this check: unknown ${unknownOwed.join(', ')} (known: lay)`);
-const layKept = Number.isFinite(domedKept) && Math.abs(domedKept) <= MOVE_KEPT;
-const layLine = `5. a grid move's first step on the dish keeps the oil: the volume per cell on the dish's own rest from before the move to after the new grid's first step ${pct(domedKept)} (within ${pct(MOVE_KEPT)}), Plate Shape ${dome.curve}`;
-if (!owed.has('lay')) ok(layKept, layLine);
-else if (layKept) ok(false, `${layLine}; it passes, so it is no longer owed: take "lay" out of --owed`);
-else if (!(dome.curve > 0 && domedKept >= LAY_MAIN[0] && domedKept <= LAY_MAIN[1])) ok(false, `${layLine}; owed, but not in main's way (${pct(LAY_MAIN[0])} to ${pct(LAY_MAIN[1])} on a curved dish): red`);
-else console.log(`owed ${layLine} (owed while it reads ${pct(LAY_MAIN[0])} to ${pct(LAY_MAIN[1])} on a curved dish, 42a-9; flat -0.000%)`);
+const domedKept = moves ? volCell(moves.domed) / volCell(moves.was) - 1 : NaN;
+const gapKept = moves ? moves.domed.gap / moves.was.gap - 1 : NaN;
+ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= MOVE_KEPT && moves.was.gap < PRESSED && Math.abs(gapKept) <= GAP_KEPT && moves.calm.beadOil >= BEAD_OIL * laid.vol && Math.abs(movedKept) <= MOVE_KEPT,
+  `4. a grid move keeps the beads' oil and the gap: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}², the middle third's gap ${moves ? moves.was.gap.toFixed(4) : '-'} of its rest before (pressed, under ${PRESSED}) and ${moves ? moves.domed.gap.toFixed(4) : '-'} after the new grid's first step (${pct(gapKept)}, within ${pct(GAP_KEPT)}), the area through the step ${moves ? pct(carried(moves.domed) / carried(moves.moved) - 1) : '-'}, the oil's volume over the plate across the move ${pct(movedKept)} (its area and beads ${pct(areaMoved)}, not asked), ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
+ok(Number.isFinite(domedKept) && Math.abs(domedKept) <= MOVE_KEPT,
+  `5. a grid move and its first step keep the oil: the volume per cell of the plate from before the move (pressed) to after the new grid's first step ${pct(domedKept)} (within ${pct(MOVE_KEPT)}), Plate Shape ${dome.curve}`);
 console.log(fails ? `oilkept: ${fails} FAIL` : 'oilkept: all ok');
 process.exit(fails ? 1 : 0);

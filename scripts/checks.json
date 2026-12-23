@@ -5535,7 +5535,7 @@
     {
       "name": "The glass pressed on the oil every step keeps every drop of it",
       "shard": "open",
-      "run": "npm run oilkept -- --owed=lay",
+      "run": "npm run oilkept",
       "timeout": 6,
       "why": [
         "PLAN 47p-7c-2w-d-3d: Classic's glass kicked every step drives its oil over",
@@ -5544,8 +5544,8 @@
         "one second (1.04% in two). Read as a volume (the sum of the share reads its",
         "area, which a press spreads +66%), the oil must be kept within 0.05%.",
         "About 1.5 minutes on SwiftShader.",
-        "42a-9: on the curved dish a regrid's first step makes +0.8% of the oil (flat 0.000%);",
-        "line 5 is owed while it reads that way (scripts/oilkept.mjs), red any other way."
+        "42a-9: a grid move carries the gap (cover.ts handOver), so line 4 asks the new grid's",
+        "gap is the old one's and line 5 that the oil per cell is kept across the move."
       ]
     },
     {
