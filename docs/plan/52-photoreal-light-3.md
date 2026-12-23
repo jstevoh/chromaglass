@@ -63,6 +63,11 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-17, #1822: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
   - 2026-12-18, #1822: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
   - 2026-12-18, #1822: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
+  - 2026-12-17, #1937: Exact JS simulation of `camHash`/`sensorPoisson`/`sensorChannel` (`G = 128`, `t = 0.137, 0.711`, `S = 0.0174..0.5017`) measured `a = 1.66e-4`, `b = 1.15e-7 ± 8.95e-8` (`floor = true`), `worst = 1.4%`, `topShare = 100%`, and `768x768` black (`t = 0`) `mean = 0.0068 / 255`, `max = 2 / 255` (`<= 3`). Live GPU runs (`npm run wgsl`, `npm run sensornoise`, `npm run thinlens`, `npm run hdr`, `npm run linearlight`) waited >15 min on `owner-mac` behind `deploy.yml` runs `50140649859`/`50148573071` and are left for Mac CI / review.
+    - 2026-12-17, #1937: Unchanged; tracked separately from `52-10`.
+  - 2026-12-17, #1937: `scripts/mitsubaref.mjs` reads linear-light `lab.scene()` (`lightModel = 1`, `camera = 1`) along with `52-8` `lab.surfaceHeight()` and `52-9` physical dye absorbances (`2.2 * DYE_PATH / gapMetres`), pairing `52-2b`/`52-2c` optical indices with the `52-4` (`50 mm f/4`) thin-lens camera framing.
+  - 2026-12-18, #1937: a pointwise curve on the noisy count cannot both crush black and keep the mean at   every level (the Poisson family is complete), so a toe in light always costs the dim tails;   the plan's "linear toe and a black point" belongs in the display's encode, not in light.
+  - 2026-12-18, #1937: #1704 (19ak-65b) landed while this was open and took the pedestal and toe out: the noise   is now held off where the signal is under about three noise widths, so black measures exactly 0   and the old control (read noise visible at black) could no longer pass. The control now reads   fresh noise on the darkest grey instead. On the toe sensor black's max sat at the bar (3 of 255).
 
 - **52-10c** (S, open): sensornoise line 4's made sensors are worked in Node from the shader's
   constants, so they show the bar can tell the #1578 draft from today's held noise but line 5 has
@@ -147,6 +152,8 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-19, #1792: moved into tier N, before the launch, taken in the MBP readings batch.
   - 2026-12-19, #1822: macOS 27 adds `metalperftrace`, a command-line GPU trace that WWDC26 says   exports per-shader limiter counters, which `xctrace` would not (the block since 12-06). Dawn's   shaders also need labels or every one shows as `dawn_entry_point`. Before launch, in the MBP   readings: `docs/plan/needs/52-13a-5-metalperftrace-mbp.md`. Its table decides 53-59, 53-60 and   53-8 (stage B row 8: pass fusion and half precision).
   - 2026-12-19, #1822: moved into tier N, before the launch, taken in the MBP readings batch.
+  - 2026-12-19, #1937: macOS 27 adds `metalperftrace`, a command-line GPU trace that WWDC26 says   exports per-shader limiter counters, which `xctrace` would not (the block since 12-06). Dawn's   shaders also need labels or every one shows as `dawn_entry_point`. Before launch, in the MBP   readings: `docs/plan/needs/52-13a-5-metalperftrace-mbp.md`. Its table decides 53-59, 53-60 and   53-8 (stage B row 8: pass fusion and half precision).
+  - 2026-12-19, #1937: moved into tier N, before the launch, taken in the MBP readings batch.
 - **52-13a-7. The oil ride line sits on its bar on main** (found by 52-13a-1): `npm run
   oilride`'s "the oil's colour stays in the oil" reads 99.0% against a bar of 99.0% and
   fails, on main c594a3fc as on the branch, in the cloud lab. Find which way it rounds and
@@ -378,6 +385,7 @@ Part 3 of 3 of §52; it begins at 52-10. The section starts in `52-photoreal-lig
   - 2026-12-19, #1787: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
   - 2026-12-19, #1792: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
   - 2026-12-19, #1822: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
+  - 2026-12-19, #1937: MetalFX's denoiser takes a mask of pixels already clean; the liquid's still   regions could pass it to save denoise work on a moving plate.
 - **52-13r. Rays without the Metal projector, and on the show's own screen** (found by
   52-13d): the rays draw only on the projector drawn by Metal. A rehearsal with no wall
   plugged in opens that window on the laptop's screen, which works; the show's own plate

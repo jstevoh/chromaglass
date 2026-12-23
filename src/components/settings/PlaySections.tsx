@@ -19,9 +19,10 @@ import type { SectionCtx } from './props';
 */
 export const MasterSection = ({ c }: { c: SectionCtx }) => {
   const {
-    settings, onUpdate, blackout, onBlackout, output, onOutput, focusSection, embed, keep, shown,
+    settings, onUpdate, blackout, onBlackout, wall, focusSection, embed, keep, shown,
     CARD, GRID, TITLE,
   } = c;
+  const { output, onOutput } = wall ?? {};
   return (
     <>
       {/* The presets live on the title, not here. One menu opened from the
@@ -136,9 +137,10 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
 
 export const MixerSection = ({ c }: { c: SectionCtx }) => {
   const {
-    settings, onUpdate, filmSource, markLoaded, mixTakes, backLook, focusSection, keep, shown, CARD,
+    settings, onUpdate, film, markLoaded, mixTakes, backLook, focusSection, keep, shown, CARD,
     TITLE,
   } = c;
+  const filmSource = film?.filmSource ?? 'none';
   return (
     <>
 

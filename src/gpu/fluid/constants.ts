@@ -47,6 +47,8 @@ export interface FieldCarry extends SolverCarry {
   readonly surfaceHeight: GPUTexture | null;
   /** Oil Bodies' tally of the oil poured: the oil is carried, so its tally is. */
   readonly oilPoured: number;
+  /** Soap poured into the mix (PLAN 38c-2): the soap is carried in the mix, so its flag is. */
+  readonly soapPoured?: boolean;
   /** And the oil's tension against water, N/m (oilSigma, PLAN 38e): the oil's, so carried with it. */
   readonly oilSigma: number;
   /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when laid with no bottle (PLAN 38s). */

@@ -291,9 +291,14 @@ export async function linesHeld({ check, ladderAt }) {
     // the held one. The engine's frame cannot run in node (and `npm run rungs` runs a bundle from the
     // repository's root, so the path is the working folder's), so this reads the frame's source and holds the
     // order: the `syncLook()` call comes before the `gridFrame(` call in the frame body, and the call is
-    // still there (a refactor that drops it, or moves it below the grid, is what turns this red).
+    // still there (a refactor that drops it, or moves it below the grid, is what turns this red). The call is
+    // guarded by `governed`, which is `!rendering` and, since 13-native-film-1, also "the clock is not fixed"
+    // (a stepped film freezes the governor so a take keeps one grid), so the guard's definition is held too:
+    // a live frame still runs the call, and only a film or a render skips it.
     const loopSrc = readFileSync(`${process.cwd()}/src/engine/frame/loop.ts`, 'utf8');
-    const syncAt = loopSrc.indexOf('if (governorRef.current && !rendering) syncLook();');
+    const guardAt = loopSrc.indexOf('const governed = !rendering && !clockIsFixed();');
+    const syncFound = loopSrc.indexOf('if (governorRef.current && governed) syncLook();');
+    const syncAt = guardAt >= 0 && guardAt < syncFound ? syncFound : -1;
     const gridAt = loopSrc.indexOf('const leadGpu = gridFrame(rendering');
     check('47p-7c-2x: the frame matches the governor to the live look (syncLook) before gridFrame picks the solver\'s grid (src/engine/frame/loop.ts)',
       syncAt >= 0 && gridAt >= 0 && syncAt < gridAt,

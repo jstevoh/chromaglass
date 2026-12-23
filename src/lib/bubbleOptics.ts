@@ -205,3 +205,44 @@ export function meniscusLight(s: number, n: number, a: number, ball = 1): { lamp
   const glow = thin * (1 - ray.guided) + deep * ray.guided;
   return { lamp, glow };
 }
+
+/**
+ * Where a ball shows the liquid beneath it (PLAN 38h-16c, the owner's
+ * question of 2026-12-23: "why the bubbles don't show what's underneath
+ * through like a distorted lens"). Returned as a distance from the ball's
+ * axis in ball radii, for the line at `s` (its distance from the axis, in
+ * radii, which is also the sine of the sphere's tilt there), in liquid of
+ * index n, for a ball `ball` = R/ρ of the half gap.
+ *
+ * A ball narrower than the gap floats: the air is lighter than the liquid, so
+ * it rises against the upper glass and the rest of the gap, 2ρ − 2R on its
+ * axis, is liquid beneath it. Traced back from the lens, a line comes down
+ * through the upper glass, through the thin wedge of liquid round the top of
+ * the sphere, into the air at incidence θ = asin s, where it bends away from
+ * the normal to θa = asin(n s); it crosses the sphere on a chord that turns
+ * it π − 2θa round the centre, so it leaves at the angle 2θa − θ from the
+ * bottom, out of the axis by R sin(2θa − θ), and bends away again into the
+ * liquid. It has turned 2(θa − θ) outward in all (the same bend meniscusRay
+ * gives the lamp), and runs on through the liquid beneath to the lower glass.
+ * The dye there is a column, mixed through its depth, so the line sees it
+ * along its whole path under the sphere: read at the middle of that path,
+ * half the depth below the exit at the bend's tangent.
+ *
+ * So a ball is a diverging lens and what it shows is the liquid under and
+ * around it, upright and squeezed toward the middle: at water's index the
+ * line half way out lands about twice as far out (s 0.5 → 1.1 radii on the
+ * 3 mm middle of the dish for a ball of 0.7 ρ). This is why a real bubble
+ * is a little window onto the dye with the dye's own patterns shrunk in it,
+ * not a white dot. Past the critical angle (n s ≥ 1) nothing gets through
+ * (meniscusRay gives no lamp there): the line is held at its last crossing,
+ * and a chord that would leave through the upper half is held at the
+ * equator, where it leaves sideways into the liquid round the ball.
+ */
+export function ballSeen(s: number, n: number, ball: number): number {
+  const ss = Math.min(Math.max(s, 0), (1 - 1e-4) / n);
+  const th = Math.asin(ss);
+  const ta = Math.asin(n * ss);
+  const e = Math.min(2 * ta - th, Math.PI / 2);
+  const below = Math.max(0, 2 / Math.max(ball, 1e-3) - 1 - Math.cos(e));
+  return Math.sin(e) + 0.5 * below * Math.tan(2 * (ta - th));
+}

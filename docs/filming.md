@@ -37,9 +37,25 @@ moves is the same in each. What differs is what happens around the solver:
   are rendered in Chromium, so they are SDR sRGB; that suits the website. An HDR, P3 film for
   the channel would come from the native app's engine-side take (PLAN 13-native-film-2).
 
+## Filming from the native app
+
+`npm run nativefilm` (PLAN 13-native-film-1) films the native app's own plate on the MacBook Pro,
+frame-stepped: it builds the page, the Dawn helper and a debug build of the app, opens the look
+(`-- --look classic --seed 5`), and records `--seconds` of film at `--fps` (60 by default) after
+`--warm` seconds of show. Each frame is one step of a fixed show clock, drawn and handed to the
+encoder as it is drawn however long that takes, so the take has no dropped or doubled frame and
+moves exactly as the show would at that rate. The take is the engine's own surface: HEVC Main 10,
+BT.2020 primaries, HLG (`--sdr` for H.264 BT.709). It checks the frame count, rate and colour tags
+with ffprobe and, with `--watch`, runs `npm run watch` on the take. Run it under maclock.
+
+What it does not do yet: the page's own automations (tours, timed looks) still run on the wall's
+clock, so a film of one is not stepped; a stepped take has no sound (the encoder is not fed in
+real time, so the Mac's sound would not line up); the wall draws what the encoder is given, so
+the screen runs at the film's pace while it records. The cloud half is `npm run helperstep`.
+
 ## What does not exist yet
 
-No harness drives the native app through a film (PLAN 13-native-film-1): `film.mjs`, `sitefilms.mjs`, `jitter.mjs`,
-`smooth.mjs` and `clipApp.mjs` all open Chromium (`scripts/chromium.mjs`). Until one does, a
-native film is made by hand on the MacBook Pro: open the look in the native app, Record (a take),
-and run `npm run watch` on the file.
+`film.mjs`, `sitefilms.mjs`, `jitter.mjs`, `smooth.mjs` and `clipApp.mjs` still open Chromium
+(`scripts/chromium.mjs`): native jitter and smoothness readings are PLAN 13-native-film-3, and an
+HDR, P3 YouTube film from the native take is 13-native-film-2.
+

@@ -24,9 +24,10 @@
  * CPU did keeps the passenger's arithmetic the CPU's.
  *
  * Where it can differ from the CPU, and by how much, is `npm run beadmask`'s
- * to say: the hole fill reads its neighbours as they stood before the pass
- * (two passes, as the CPU's two), where the CPU's loop could take a
- * neighbour it had filled a moment before in the same pass.
+ * to say. The hole fill reads its neighbours as they stood before the pass
+ * (two passes, as the CPU's two); the CPU's loop once took a neighbour it had
+ * filled a moment before in the same pass, which left 13 bytes of the drops
+ * field apart, and since 38r-2 it reads the pass before too.
  */
 
 import { BEAD_TILE } from '../../lib/beadPack';

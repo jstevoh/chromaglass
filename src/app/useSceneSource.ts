@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import { useSceneCamera } from '../hooks/useSceneCamera';
 import type { VisualizerSettings } from '../types';
 import type { useCameras } from '../hooks/useCameras';
@@ -97,8 +97,18 @@ export function useSceneSource({
   const camKey = cameras.devices.map(d => `${d.deviceId}\n${d.label}`).join('\n');
   useEffect(() => { publishMedia({ room: { on: sceneOn, camera: cameraName(sceneDeviceId), resume: sceneResume } }); }, [sceneOn, sceneDeviceId, sceneResume, camKey]);
 
+  /** Handed whole to `SettingsPanel` (PLAN 19ai-9a). */
+  const scenePanel = useMemo(() => ({
+    sceneOn,
+    onSceneToggle: toggleScene,
+    sceneState: scene.state,
+    sceneDeviceId,
+    onSceneDevice: chooseSceneDevice,
+    scenePreviewRef,
+  }), [sceneOn, toggleScene, scene.state, sceneDeviceId, chooseSceneDevice]);
+
   return {
     sceneOn, sceneResume, setSceneResume, sceneDeviceId, scenePreviewRef, toggleScene,
-    chooseSceneDevice, scene,
+    chooseSceneDevice, scene, scenePanel,
   };
 }

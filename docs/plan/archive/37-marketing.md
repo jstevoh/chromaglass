@@ -159,3 +159,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `pro.html`, `privacy.html` and `terms.html`, and a line under the manual's last paragraph in
   About ChromaGlass. The link names the art only: the AI tools on omnibrains.org (reelreader,
   sendreel) are never named or linked from chromaglass.art.
+- **37x-11a. Song films (the offline render) open on it too.** — **Shipped** 2026-12-22, #1923 (`docs/plan/log/2026-12/22-37x-11a-logo-melt-song-film.md`). *(S.)* The render
+  (`app/useSongRendering.ts`) steps the show on its own clock from a seed and is not a
+  Record take, so it does not melt the logo; pour it on the render's first step, inside
+  the seed's determinism (`npm run render-app` hashes frames twice).
+  - 2026-12-22, #1923: `npm run logomelt` waited >15 min in `maclock` (`#3 of 4`, deploy shards on `owner-mac`) and was stopped per the 15-minute queue limit; `node scripts/render-app.mjs` and `npm run phone` draw on the Mac too and were not queued after that. Static wiring assertions from `scripts/logomelt.mjs` were verified in node alongside `npm run build`, `npm run lint`, `npm run sizes`, `npm run rowfade`, `npm run panelkinds`, `npm run desk`, `npm run enginestate`, `npm run musiccords`, and `npm run backplate`.
+  - 2026-12-22, #1923: Check owed: `render-app` (or a companion check) rendering a song film twice with `logoMelt: true` and against `logoMelt: false` (opening frames differ starting at frame 0; same seed matches hash for hash), plus a truncated `logoMelt: true` render leaving no wash on a following `logoMelt: false` render.

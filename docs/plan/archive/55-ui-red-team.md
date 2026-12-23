@@ -234,3 +234,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   one menu under the look's name (Looks grid, Save, Save as new), with New at the foot under a
   rule. Pass mark: `npm run desk`, `npm run looksgrid` green.
   - 2026-12-18, #1823: the owed opener moves in `looksgrid`, `qaDesk` and `readable` and the one-look-menu line (`docs/plan/needs/55-27-looksgrid-opener.md`) are done in this PR; the needs file is removed.
+
+## Show safety and what the performer sees (ranked)
+
+- **55-15b** — **Shipped** 2026-12-22, #1971 (`docs/plan/log/2026-12/22-55-15b-sound-pill.md`). (S, open): Pass `audioSource` label ("Mic", "Band", etc.) and live `earView` level from `DeskHeader.tsx` to `StatusDot` (`level`), and align `DeskHeader.tsx`'s `no-sound-chip` with the warn attention tone.
+  - 2026-12-22, #1971: `scripts/layout.mjs:337` still filters out `dot-sound` from the 1440×900 pill check with a comment saying to drop that filter once 55-15b ships; left untouched per check rules (`check move owed`).
+  - 2026-12-22, #1971: A check asserting `dot-sound`'s live `data-level` bar moves with `earView` volume while sound is on, and that `DeskHeader` does not re-render on audio ticks, is owed.
+
+## Smaller, all surfaces
+
+- **55-24b** — **Shipped** 2026-12-22, #1964 (`docs/plan/log/2026-12/22-ag-notes.md`). (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
+  - 2026-12-22, #1964: already shipped by #1706 (`76a242e6a`, 2026-12-18): moved the clean-screen check from `scripts/phone.mjs` into `scripts/phoneClean.mjs` (called at `scripts/phone.mjs:962`), replaced the 1-finger hold with a 2-finger tap (with drag, hold, and 1-finger-tap negatives), and asserts `clean-hint` fits within `390×844` at `>= 12` px and `>= 80 %` opacity and names the two-finger tap; #1706 deleted `docs/plan/needs/55-24-clean-hint-check.md` with `Ships: none`, so `docs/plan/55-ui-red-team.md:134` remained open. (Note: `phoneClean.mjs:68` matches `/two-finger tap/i` and checks `hintFits`, `>= 12` px, `>= 0.795` opacity rather than asserting the exact literal `"Two-finger tap brings the controls back"` or line-wrapping.)

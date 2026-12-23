@@ -24,6 +24,58 @@ import type { DawBridgeStatus } from '../../lib/dawBridge';
   the object the panel builds; the typecheck says when one is missing.
 */
 
+export interface FilmPanelProps {
+  /** The film projector: what's playing, and how to change it. */
+  filmSource?: 'none' | 'file' | 'camera' | 'window';
+  /** The file playing as the film (its name), while the source is a file. */
+  filmName?: string | null;
+  onFilmFile?: (file: File) => void;
+  onFilmCamera?: () => void;
+  /** The film's Webcam: which camera it shows, what opened, and whether it was unplugged. */
+  filmCameraId?: string;
+  onFilmCameraDevice?: (id: string) => void;
+  filmCamera?: { label: string | null; fellBack: boolean } | null;
+  filmCameraLost?: boolean;
+  /** Another tab, window or screen, through the browser's own picker. */
+  onFilmWindow?: () => void;
+  onFilmClear?: () => void;
+  /** The video loaded and its Play and Pour, for the Video section (VideoShelf, PLAN 14ag). */
+  video?: VideoShelfProps;
+}
+
+export interface TempoPanelProps {
+  /** Where the tempo is coming from, and the three ways to say it by hand. */
+  tempo?: TempoLabel;
+  onTap?: () => void;
+  onTempoClear?: () => void;
+  /** Ableton Link on or off at the show server (PLAN.md 13.5-link); offered only while one is there (`tempo.link.available`). */
+  onLink?: (on: boolean) => void;
+  /** Live's play and stop move the Sequence (PLAN.md 13.5-link-transport). */
+  onLinkTransport?: (on: boolean) => void;
+  onTempoBpm?: (bpm: number) => void;
+}
+
+export interface ScenePanelProps {
+  /** The motion camera: whether it is watching, which one, and what it is seeing. */
+  sceneOn?: boolean;
+  onSceneToggle?: (on: boolean) => void;
+  sceneState?: { active: boolean; error: string | null; device: string | null; fellBack?: boolean; lost?: boolean; ms: number; energy: number; raw: number; people: number } | null;
+  sceneDeviceId?: string;
+  onSceneDevice?: (id: string) => void;
+  /** Where the sensor draws what it sees, so the camera can be aimed. */
+  scenePreviewRef?: React.RefObject<HTMLCanvasElement | null>;
+}
+
+export interface WallPanelProps {
+  /** The projector's geometry and grade, and how to change it. */
+  output?: OutputConfig;
+  onOutput?: (next: OutputConfig) => void;
+  onOutputReset?: () => void;
+  /** The wall test (PLAN.md 8e): Load-in's test pattern and Identify, for the Wall section. */
+  wallTest?: WallTest;
+  onWallTest?: (t: WallTest) => void;
+}
+
 export interface SettingsPanelProps {
   settings: VisualizerSettings;
   /**
@@ -45,30 +97,12 @@ export interface SettingsPanelProps {
   engineStatus?: EngineStatus | null;
   /** The live reading (frame time), polled while the panel is open. */
   getLiveEngineStatus?: () => EngineStatus | null;
-  /** The motion camera: whether it is watching, which one, and what it is seeing. */
-  sceneOn?: boolean;
-  onSceneToggle?: (on: boolean) => void;
-  sceneState?: { active: boolean; error: string | null; device: string | null; fellBack?: boolean; lost?: boolean; ms: number; energy: number; raw: number; people: number } | null;
+  /** The motion camera: whether it is watching, which one, what it is seeing, and its preview canvas (`useSceneSource().scenePanel`). */
+  scene?: ScenePanelProps;
   /** The cameras plugged in (`useCameras`), for both cameras' pickers. */
   cameras?: readonly MediaDeviceInfo[];
-  sceneDeviceId?: string;
-  onSceneDevice?: (id: string) => void;
-  /** Where the sensor draws what it sees, so the camera can be aimed. */
-  scenePreviewRef?: React.RefObject<HTMLCanvasElement | null>;
-  /** The film projector: what's playing, and how to change it. */
-  filmSource?: 'none' | 'file' | 'camera' | 'window';
-  /** The file playing as the film (its name), while the source is a file. */
-  filmName?: string | null;
-  onFilmFile?: (file: File) => void;
-  onFilmCamera?: () => void;
-  /** The film's Webcam: which camera it shows, what opened, and whether it was unplugged. */
-  filmCameraId?: string;
-  onFilmCameraDevice?: (id: string) => void;
-  filmCamera?: { label: string | null; fellBack: boolean } | null;
-  filmCameraLost?: boolean;
-  /** Another tab, window or screen, through the browser's own picker. */
-  onFilmWindow?: () => void;
-  onFilmClear?: () => void;
+  /** The film projector and the video loaded (`useFilm().filmPanel`). */
+  film?: FilmPanelProps;
   /** The mark: a logo or title card over the finished frame, and whether one is loaded. */
   markLoaded?: boolean;
   /** The Mixer rows' take buttons (lib/mixFade.ts). */
@@ -99,15 +133,10 @@ export interface SettingsPanelProps {
   /** The house lights. */
   blackout?: boolean;
   onBlackout?: () => void;
-  /** The projector's geometry and grade, and how to change it. */
-  output?: OutputConfig;
-  onOutput?: (next: OutputConfig) => void;
-  onOutputReset?: () => void;
+  /** The projector's geometry, grade and wall test (`useOutput().wallPanel`). */
+  wall?: WallPanelProps;
   /** Whether this machine is keeping its screen awake, and whether it can. */
   wakeLock?: { supported: boolean; held: boolean };
-  /** The wall test (PLAN.md 8e): Load-in's test pattern and Identify, for the Wall section. */
-  wallTest?: WallTest;
-  onWallTest?: (t: WallTest) => void;
   /**
    * Open showing this section. This is what the command palette's per-section
    * rows use, so "the room" typed into ⌘K lands on the room rather than on the
@@ -129,25 +158,18 @@ export interface SettingsPanelProps {
    * its own.
    */
   soundSources?: (inputPicker: React.ReactNode) => React.ReactNode;
-  /** Where the tempo is coming from, and the three ways to say it by hand. */
-  tempo?: TempoLabel;
-  onTap?: () => void;
+  /** Where the tempo is coming from, and the ways to set it (`useTempo().tempoPanel`). */
+  tempo?: TempoPanelProps;
   /** The tempo source's reading, for the tap pad's beat light (it polls this itself). */
   readTempo?: () => TempoReading | null;
   /** The analyser's live reading, polled by the patch bay's spectrum strip (`BandStrip`, PLAN 30a). */
   readEar?: () => AudioReading | null;
   /** The tempo the dish's Tempo mode is lit by (tapped, clocked or heard), bpm, or 0. */
   spinBpm?: number;
-  onTempoClear?: () => void;
-  /** Ableton Link on or off at the show server (PLAN.md 13.5-link); offered only while one is there (`tempo.link.available`). */
-  onLink?: (on: boolean) => void;
-  /** Live's play and stop move the Sequence (PLAN.md 13.5-link-transport). */
-  onLinkTransport?: (on: boolean) => void;
   /** OSC out at the show server (PLAN.md 13.5-osc); null or absent until one is there to send it. */
   oscOut?: OscOutLabel | null;
   /** Switch it, or move it with a target ("address:port"); false if the target is refused. */
   onOscOut?: (on: boolean, target?: string) => boolean;
-  onTempoBpm?: (bpm: number) => void;
   /** Whether MIDI clock is arriving on the open port, for the note that says so. */
   midiClocked?: boolean;
   /** Where a desk says we are, formatted, or null when nothing is sending timecode. */
@@ -170,8 +192,6 @@ export interface SettingsPanelProps {
   scope?: 'all' | 'stage';
   /** On a desk panel, where a link to another section goes: the sheet, at that section. */
   onGoTo?: (id: string) => void;
-  /** The video loaded and its Play and Pour, for the Video section (VideoShelf, PLAN 14ag). */
-  video?: VideoShelfProps;
   /** Live DAW bridge status from `useRemote`, when active. */
   dawStatus?: DawBridgeStatus;
   /**
@@ -182,8 +202,8 @@ export interface SettingsPanelProps {
   phone?: boolean;
 }
 
-export type SectionCtx = Pick<SettingsPanelProps, 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'onSceneToggle' | 'onSceneDevice' | 'scenePreviewRef' | 'onFilmFile' | 'onFilmCamera' | 'onFilmCameraDevice' | 'onFilmWindow' | 'onFilmClear' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'output' | 'onOutput' | 'onOutputReset' | 'wakeLock' | 'wallTest' | 'onWallTest' | 'tempo' | 'onTap' | 'readTempo' | 'readEar' | 'onTempoClear' | 'onTempoBpm' | 'onLink' | 'oscOut' | 'onOscOut' | 'onLinkTransport' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'video' | 'dawStatus'>
-  & Required<Pick<SettingsPanelProps, 'sceneOn' | 'sceneState' | 'cameras' | 'sceneDeviceId' | 'filmSource' | 'filmName' | 'filmCameraId' | 'filmCamera' | 'filmCameraLost' | 'markLoaded' | 'audioSource' | 'audioInputs' | 'audioInputId' | 'blackout' | 'projectorMode' | 'projectorName' | 'spinBpm' | 'midiClocked' | 'timecode' | 'focusSection' | 'embed' | 'phone'>>
+export type SectionCtx = Pick<SettingsPanelProps, 'settings' | 'onUpdate' | 'songDetection' | 'onSongDetection' | 'earView' | 'onRecalibrate' | 'engineStatus' | 'scene' | 'film' | 'mixTakes' | 'backLook' | 'onMarkFile' | 'onMarkClear' | 'onAudioSource' | 'onAudioInput' | 'onBlackout' | 'onProjectorMode' | 'wall' | 'wakeLock' | 'tempo' | 'readTempo' | 'readEar' | 'oscOut' | 'onOscOut' | 'liquids' | 'pins' | 'midi' | 'onOpenMidi' | 'soundSources' | 'onFlickPlate' | 'dawStatus'>
+  & Required<Pick<SettingsPanelProps, 'cameras' | 'markLoaded' | 'audioSource' | 'audioInputs' | 'audioInputId' | 'blackout' | 'projectorMode' | 'projectorName' | 'spinBpm' | 'midiClocked' | 'timecode' | 'focusSection' | 'embed' | 'phone'>>
   & {
     filmInputRef: React.RefObject<HTMLInputElement | null>;
     markInputRef: React.RefObject<HTMLInputElement | null>;

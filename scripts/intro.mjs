@@ -70,6 +70,13 @@ const server = createServer((req, res) => {
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
+// Not `{ present: true }` (PLAN 14v-12b asked): on Linux's software WebGPU the plain
+// headless launch ran this whole script in a cloud session, 16 of 16 with no
+// "device lost" line (the log line `open()` keeps for a loss), while asking
+// the browser to present put the first plate step at 39 s instead of 16 s and turned
+// line 4 red (the plate stepped on the frame the intro was already leaving for it, no
+// fade). The loss this guards against is the watchdog's, which a CI run on the Linux
+// sweep would print beside any failure; if one ever does, try present there, not here.
 const browser = await launchChromium(chromium);
 
 /*

@@ -48,6 +48,21 @@ fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
 }
 /*
+  Where a ball shows the liquid beneath it, in ball radii from its axis, for
+  the line at s (radii from the axis), index n, ball = R/ρ: lib ballSeen,
+  where the trace is written out (PLAN 38h-16c). A ball floats against the
+  upper glass, a diverging lens over the liquid under it, so each line lands
+  further out than it went in and the dye beneath shows upright, squeezed.
+*/
+fn ballSeen(s: f32, n: f32, ball: f32) -> f32 {
+  let ss = clamp(s, 0.0, (1.0 - 1e-4) / n);
+  let th = asin(ss);
+  let ta = asin(n * ss);
+  let e = min(2.0 * ta - th, 1.5707963);
+  let below = max(0.0, 2.0 / max(ball, 1e-3) - 1.0 - cos(e));
+  return sin(e) + 0.5 * below * tan(2.0 * (ta - th));
+}
+/*
   The light the lens takes from a point of a pocket's meniscus.
   s: the sine of the meniscus's tilt there (dropBand: 0 on the flat middle,
   1 at the outline); ball: R/ρ for a pocket narrower than the gap, 1 for a

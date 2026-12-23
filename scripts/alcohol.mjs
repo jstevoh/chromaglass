@@ -119,7 +119,8 @@ try {
   /*
     One pool of dilute alcohol over the middle of the plate, laid without a
     push, and clear of the open rim: its own Marangoni spread takes its edge
-    out about a fifth of the plate in two minutes, and what reaches the rim
+    over the whole dish within seconds at the real front speed (PLAN 38c-1;
+    a fifth of the plate in two minutes before it), and what reaches the rim
     leaves the dish there (a pool laid out to 0.42 lost 0.9% of its ethanol
     that way on top of the air's 1.96%), which is the rim's and not the air's.
   */
@@ -141,9 +142,31 @@ try {
     const losses = arms.map((a) => a.loss);
     const want = 1 - Math.exp(-lambda(A.surfaceTransfer(0)) * 120);
     restRate = losses[1] / 120;
-    const ok = losses.every((l) => Math.abs(l / want - 1) < 0.03) && arms.every((a) => a.rim < 1e-4);
+    /*
+      What the rim took is what left the plate beyond the air's own share:
+      the loss over the law's, never below none. Until the real Marangoni
+      front speed (PLAN 38c-1) this line read the share of the ethanol past
+      0.45 of the plate, because the old capped spread took the pool's edge
+      out only a fifth of the plate in two minutes, so anything out there
+      was on its way to the rim. At the real speed the ethanol covers the
+      whole dish in seconds, as alcohol on water does, and 17% of it sits
+      between 0.45 and the rim with none of it lost (the loss 1.950% and
+      1.939% against the law's 1.955%): that share now measures the spread,
+      not the rim, so it is printed and the bar of 1e-4 is kept as it was,
+      not changed, on what the rim took (the owner's choice, 2026-12-22).
+      While the surface flow still fed the grid's edge cells the rest lost
+      33.4% at 0.5 s steps, and this measure reads that as 0.31 taken.
+      What it cannot see is a small leak hidden in a shortfall of the
+      air's own share: both arms sit just under the law (5e-5 and 1.6e-4
+      at 120 s), so a rim that took less than that would read as none.
+      The signed loss less the law's is printed beside it so a reader can
+      see how much room there is; a plate with its air shut, where every
+      loss is the rim's, would close the gap (PLAN 38c-1c).
+    */
+    const took = arms.map((a) => Math.max(0, a.loss - want));
+    const ok = losses.every((l) => Math.abs(l / want - 1) < 0.03) && took.every((t) => t < 1e-4);
     check('3. at rest the plate loses its alcohol as the law says, per real second', ok,
-      `${losses.map((l) => `${(l * 100).toFixed(3)}%`).join(' and ')} lost in 120 s in steps of 0.5 s and 0.1 s; the law ${(want * 100).toFixed(3)}% (bar within 3% of it); share of the ethanol past 0.45 of the plate ${arms.map((a) => a.rim.toExponential(1)).join(", ")} (bar under 1e-4: the rim took none)`);
+      `${losses.map((l) => `${(l * 100).toFixed(3)}%`).join(' and ')} lost in 120 s in steps of 0.5 s and 0.1 s; the law ${(want * 100).toFixed(3)}% (bar within 3% of it); the rim took ${took.map((t) => t.toExponential(1)).join(', ')} of the ethanol over the law's loss (bar under 1e-4: the rim took none), the loss less the law's ${arms.map((a) => (a.loss - want).toExponential(1)).join(', ')} signed; share past 0.45 of the plate ${arms.map((a) => a.rim.toExponential(1)).join(', ')} (the spread, printed only)`);
   }
 
   // ── 4. blow (lab) ──

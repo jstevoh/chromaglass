@@ -49,26 +49,18 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
 
 - ~~**38c**~~ Soap is conserved: no decay, no grid-rate spreading. Shipped 2026-10-30
   (`npm run soap`); story in `docs/plan-shipped.md` §38c. What it left:
-  - **38c-1. The Marangoni front at its real speed** (M; High on the soap and milk looks).
-    The named shortcut in `src/gpu/fluid/soap.ts`: K is SOAP_SPREAD, 1.04e-4 m²/s, the
-    old tuned pull, where h·Δσ/μ is about 0.07 on a 2 mm gap; and the surface speed is
-    capped at SOAP_FRONT, 15 mm/s, and the soap's self-spread at 3.9e-6 m²/s, the
-    explicit flux's limits, where a drop of dish soap sends its front out at 0.1 to
-    0.3 m/s (Jensen 1995: r ∝ t^¾). An implicit self-spread, or the similarity
-    solution laid ahead of the explicit one, then the dye's carry on that flow.
-    Also: the surface flow is only where θ has a gradient, so clean surface ahead of a
-    front is not pushed, where on real water the whole surface moves ahead of it.
-    *Measure:* a drop's front radius against Jensen's law at two grids; and `npm run physics`'s
-    burst line measured at a tenth of the plate again, not the drop's own radius (moved in #609).
-    - 2026-12-21, #1845: its known answer is `npm run soapfront`'s `front`, `slows` and `carry` lines; the PR   that answers them also moves `npm run soap` line 4 (written on the explicit cap's 4·D_cap·t)   and asks the owner's eyes on the soap and milk looks through a needs file.
-  - **38c-2. One soap, not three** (M). A bottle's soap lands twice on a GPU plate:
-    in the mix (.g, this item's) and in the poured liquids' `liquids0.r`, which has its
-    own Marangoni as a body force (`liquidForces`, `wgsl/fluid/forces.ts:42`) that the
-    projection deletes as a pure gradient (the reason marangoniFlux exists), no
-    diffusion, and is carried by MacCormack off a thin gap, which does not conserve.
-    The CPU's `LiquidPhase` (no WebGPU) still fades its soap in 6 s
-    (`DECAY_SECONDS`, `src/lib/liquidPhase.ts:79`). *Measure:* a bottle of soap moves
-    the dye once, by the mix's flux, and its total is kept as `npm run soap` keeps it.
+  - **38c-1b** (S, open): `src/gpu/wgsl/fluid/oil.ts` is 41.5 KB, over the 40 KB warning; the two
+    Marangoni passes (`marangoniVel`, `marangoniFlux`) would read apart as their own module.
+  - **38c-1c** (S, open): `alcohol` line 3's "the rim took none" is the loss over the law, so a
+    leak smaller than the air's own shortfall (5e-5 and 1.6e-4 at 120 s) reads as none. An arm with
+    the air shut, where every loss is the rim's, would close it; the signed loss less the law's is
+    printed meanwhile.
+  - **38c-1d** (S, open): `soapheap` lines 1 and 2 now only hold that the old front has not come
+    back: today's front with the carry's limit out never heaps (0.42×, teeth 0.000). A setup where
+    today's front heaps without the limit would let them prove today's limit is needed.
+  - **38c-1e** (S, open): `soap` lines 4a and 4b compare a second moment of 8.7e-2 against an even
+    spread's ceiling of about 0.165, which squeezes the grid and step gaps they compare; read them
+    at fewer steps. And `soapfront`'s `why` in `scripts/checks.json` still calls F5 to F7 owed.
   - **38c-4. Acidity diffuses at a grid rate** (S). The same mix update spreads the
     acidity at 0.04 cells² a step (`fluid.ts`, 'mix update'), about 6.5e-7 m²/s at 384²
     and 60 Hz, where H⁺ and OH⁻ are 9.3e-9 and 5.3e-9 (and a pH indicator's dye, 4e-10):
@@ -108,6 +100,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     only through their stronger push, and the gap's dome (38r-5) does not reach it. The
     Ohta–Kawasaki solve takes one m² and one α; a per-cell k* means α and m² as fields
     (`labyrinth.ts`, screenJacobi and phaseMu read them from a texture).
+    - 2026-12-22, #1962: GPU checks owed once the Mac lock clears: `npm run wgsl`, `npm run maze`, `npm run fingers`, `npm run domes`, and re-running the dome/magnet/flat measurement script (`dome(curve=-0.6, coil=0.7)` should show wider stripes/pool in the thin `0.96mm` centre than in the `2.20mm` outer ring, whereas `flat(curve=0, coil=1.0)` should match baseline). Also note: `m2f` still uses global `spikeAmt` (`0.16` vs `HAND_SCREEN = 0.04`) rather than a per-cell screening field; check owed for verifying local period varies across a dome and across a hand magnet over a coil on `main`.
   - **38d-3. The dipoles' own kernel, not a screened stand-in** (M-L). The repulsion is still
     α/(k² + m²), set so its fastest wavelength is 38d-1's period; the real one is
     (μ0M²/2)·h·(1 − f(kh)) on the layer's Fourier modes, through the standing film's FFT.
@@ -185,6 +178,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     Film Hold's push at the faces, and `rimhold` and `airblow` on the Air, where main's own
     reds on them are what the branch was fixing.
     - 2026-12-17, #1680: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
+    - 2026-12-17, #1937: its faces' P reaches main here (with `capPrevious`); its Film Hold push is not in this PR.
   - **38e-2e, open. One law where a thread leaves a pool** (from 38e-2c). A thread's pull is
     slowed by THREAD_PULL (the frame cannot follow a pinch past about a tenth a step) and a
     wide body's is not, so where a thread meets a pool the two sides are on two laws, now
@@ -212,27 +206,13 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   - ~~**The heat is not carried on a thin gap.**~~ **Shipped** (38f-1, 2026-11-11): the heat
     rides the liquid as the colour does, h·T beside h through the thin solve's faces
     (`carryHeat`, heatPack in `wgsl/fluid/dye.ts`). Story in `docs/plan-shipped.md` §38f-1.
-  - **38f-3b. The sandwich's heat at the local gap** (S, nil). `heatSlots` takes C at the
-    cover's mean gap; a press that thins the liquid to half leaves C at three quarters, and a
-    pocket of air holds none of the water's share. Bind the squeeze to the decay pass and read
-    h per cell, as #614's decayVel did. *Measure:* `npm run heat` line 10 under a press and at another cover gap (the lab's cover sits at exactly 2 mm, so a C fixed at 2 mm passes today), and line 8 at a cell where the dye's amount is about 0.5 (at 1, a decode that drops the amount reads the same).
-  - **38f-3c. The hand's heat and the other writers of the temperature round to the nearest**
-    (S, nil). Only the decay pass rounds the heat at random (`heatRound`); the hand's Heat
-    cord (`AREA_HEAT_RATE`, 1.5 K/s), the boil's hand-over and `heatVisc` store through the
-    texture's own rounding, so a slow warmth from any of them below half a bit a step is
-    lost as the lamp's was. `npm run dispersion` line 5 (heat spreads at water's κ) is red on
-    main for this: a 5 K spot's peak drops 0.31% in 1.5 s where water's κ drops it 0.66%
-    (κ read 6.7e-8 against the bar's 0.7e-7 to 2.1e-7, SwiftShader, 2026-11-29), each Jacobi
-    sweep's sub-bit change rounded off. It reads 1.67e-8 after 38f-3 because it runs with
-    the lamp on (the lab's dimmer is 1) over a dyed spot, whose warmth now lands; the line
-    wants Dimmer 0 as well, named when this is built. *Measure:* that line, and a Heat cord
-    held at a tenth of its depth on a 10 K plate warms by the law's amount.
 - **38g-2. Facets and Plateau borders drawn** (M, GPU; Medium-High for the straw's rafts).
   The air field still draws every pocket as a disc (`gpu/wgsl/air.ts`), so two big ones
   pressed together overlap rather than meet in a wall, and a stretched one is drawn round
   (`packedShape` is read by no shader). The wall between unequal pockets is an arc of
   curvature 1/R_s − 1/R_b (`dropWall` in `beads.ts`); the stretch is an ellipse; a pocket
   stretched past SPLIT_D necks before it tears. *Measure:* facets on a jammed raft in the lab.
+  - 2026-12-22, #1931: Verified open on `origin/main` (`61b617d60`) and not yet shipped in any PR (only PR #603 references it, from the original `38g` split).   - Tracked in `docs/plan/needs/38g-2-jammed-raft-check.md`.   - Open PR `#1870` (`claude/project-thread-u3h0hh`, `38h-16b`) currently modifies `src/gpu/wgsl/bubbleShape.ts`, `src/gpu/wgsl/plate/bubblesDrops.ts`, `src/lib/bubbles.ts`, `scripts/bubblelook.mjs`, `scripts/bubblephysics.mjs`, and `scripts/bubbleround.mjs`.
 
 - ~~**38h**~~ *shipped 2026-10-31.* Nothing on a lit-from-below plate makes light: the
   satellite droplets are lenses (a dark band past DROP_CORE, no dot), the oil's 8% moved onto
@@ -240,22 +220,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
   Gel Wheel, no 1.5, no floor), Glossiness is the dye surface's relief gain (1 to 4× the
   real slope; no Lambert, Blinn or Schlick), the dish's and the projectors' rims are dark
   lines, and the plate draws no grain. `npm run nolight`. Story in `docs/plan-shipped.md` §38.
-  - **38h-11. The lamp ground's reflected ray crosses half the liquid, found doing 38h-7 on
-    black** (S, nil). The camera's reflection in a bubble's wall (`camBounce`) takes the
-    liquid's transmission over half the gap on the lamp ground, as tuned by eye; traced, a
-    ray turned back off the upper meniscus crosses rho (1 - cos θ) above and rho (1 + cos θ)
-    over |cos 2θ| below, past the critical angle more than the whole gap. The black ground
-    now takes the whole depth; work the path out per point on both grounds and let the lamp
-    ground's contact line darken to what it is. *Measure:* `npm run closeupdepth` line 2's
-    line before the contact, and the lamp ground's contact against the liquid.
-  - **38h-9. The closeup's dye hole and the grain at zoom, found doing 38h-7 part 2** (S,
-    nil). The bubble's rim is now exact, but the solver cuts the dye's hole on its own grid:
-    a soft lighter fringe a cell or two wide sits outside each small bubble (the cleared
-    dye's antialiasing; on the lamp ground only, 119 against the liquid's 105 just past an
-    18-cell bubble's contact, none on black, measured 2026-11-01), and the dye's grain is a cell-sized noise that reads as coarse at
-    zoom 4 and over. Cut the dye's hole in the plate at the fitted rim instead (the solver
-    keeps its own for the flow), and draw the grain at screen scale past the solver's cell.
-    *Measure:* the fringe's excess brightness 1 to 1.5 radii out in `npm run closeupdepth`.
   - **38h-10. filmlook's projected bubble tint is read mostly on the dark band, found doing
     38h-7's film** (S, nil). `npm run filmlook` line 9 holds the projector's light through the
     film at yellow over blue -1.0, but thickening every pocket's film to the most it keeps
@@ -275,15 +239,6 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     box it first carried went to #707 and #699. *Re-carry:* `bubbleedge` first, red on
     main, then the shader hunks onto today's plate shader, with a `look` render of a held
     bubble at three zooms. Updates 38h-8.
-  - **38h-12. The bubbles' walls reflect display values, found doing 29a-13** (S, nil).
-    The closeup's ferrofluid now works its reflection in light and encodes it as a camera
-    records it (29a-13): multiplied straight into the display's values, 2% of a white came
-    out 5 of 255 rather than about 39. `closeupDepth.ts` multiplies the plate's colour by
-    Fresnel's reflectance the same way (the wall's bounce, `camBounce`, the second wall's
-    loss), with the softbox's gain (80 times the pad) tuned by eye on top of it. Take the
-    same step there, then set the softbox's gain again against the photos, since the eye's
-    tuning absorbed part of the curve. *Measure:* `npm run closeupdepth`'s wall lines before
-    and after, and a bubble's dark band against encode(R x the liquid behind it).
   - **38h-8. The rest of the closeup's depth, found doing 38h-7** (M, nil). The owner's
     photos (drops/references) have two more cues the bubbles now show and the rest of the
     closeup does not. *The beads:* an oil drop in water is traced the same way (Snell into
@@ -378,6 +333,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     from a traced ray comes first. The owner's "dark-cored holes with serrated rims" in Macro
     Bead's closeup are this item: the ring between a bubble's dark core and its round rim is
     that inside read, its edge the grid's at a dozen screen pixels a texel.
+    - 2026-12-22, #1870: the projector's read of the liquid under a ball narrower than the gap shipped   (above). Still open: the camera's inside-rim read (`airColumn` puts liquid back its own   way), the back plate's relief and the video in the lamp's bend. The comment in   `src/gpu/wgsl/shared.ts` near line 143 still says the gap is 6 mm; it is 2 mm.
   - ~~**38h-18. The projected bubble traced through its meniscus**~~ *shipped 2026-12-10* (M, high).
     The owner (2026-12-10): the bubbles are "2 color gray white things that are pixelated and
     weird... They've never been good." Measured in the lab: the projected bubble was mixed in at
@@ -540,18 +496,27 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     - **38h-19f. Beads pushed out to a pocket's rim** (S, Low). 38h-19 hides the part of a
       bead past the pocket's rim; the bead itself should be carried out to the meniscus and
       held there (flotation), on the CPU where both lists live (lib/beads.ts, lib/bubbles.ts).
-  - **38h-12. The back plate is drawn brighter than the front, so its grain moves its edges
-    more** (S–M, nil; Low: the back plate shows only with two plates on). Found building
-    38h-4. Drawn alone (front level 0) over the lab's plate, the back plate's grainless
-    picture is 11 levels from the front's on average in Poster 1969 and 66 in Chemical
-    Clock, whose bare glass reads 255 alone against the front's 137: the back plate's
-    branch lacks some of the front's pieces (the chemistry's colour, the gap's scale and
-    the film, the contact shadow). With the same T^grain the brighter picture moves more of
-    its edge past 40 levels: Poster 1969 10%, Milk Marble 4.5% (the front 0.01%), 85% of
-    them in patches, the grain's mottle and not one-pixel flecks. Find which pieces the
-    back branch is missing and give it what is physical for a second dish (its own gap,
-    no contact shadow on the front's screen). *Measure:* `npm run grainedge` line 4 prints
-    the back plate's edge moves; ask them under line 1's bar once the pictures agree.
+- **38h-16c** (S, open): the bent ray's sideways shift inside a ball. The plate reads one
+  point under a ball, not the point the refracted ray reaches; at 2 mm the shift is under a dye
+  texel, so it shows only once the dish is deeper in the middle (the curved-dish piece).
+
+- **38h-16d** (M, open): a ball's own volume in the bookkeeping. `syncGap`, `inject` and the
+  dissolve's Laplace pressure still treat every pocket as a pancake (V = πr²b, 2σ/b); a ball's
+  are 4/3πr³ and 2σ/r.
+
+- **38h-16e** (S, open): `pack()` takes the half-gap from the dish's rest gap, the shader's
+  `airHalfGap` from the gap where the pocket sits. On a curved dish they disagree; pack should
+  read the local gap.
+
+- **38h-16f** (S, open): off the thin gap, `airExclude` multiplies the dye by
+  `1 − bubbleClear·air` every step, so a column a ball fills a third of drains to nothing in
+  about a second. It did the same before (with share 1); it should keep 1 − share.
+
+- **38h-16g** (S, open): the solver's splat lays a pocket's share evenly over its disc, not
+  the chord profile a ball has (deepest in the middle, nothing at its edge).
+
+- **38h-16h** (S, open): the ring deposit (`fluidSimulation.ts`) skips pockets under 0.7 cells,
+  which are now most of the music's.
 - **38i. Milk's forward scatter takes light from the beam, it does not add it** (S–M, low;
   Medium on the milk looks: today a bright rim rings every pool). After **18j**; sharpens
   **18d-7** and **18d-12c**. *Now:* the direct beam is extinguished by
@@ -818,6 +783,7 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
       4 mm (`DISH_GAP_RANGE[1]`, a weightless glass on more than 125 mL) the ledger overflows
       over the rim (`lib/cover.ts` coverSettleTop), because raising the ceiling moves the spun
       dish's swirl tail (`fields.ts` swirlTail). Raise it with that re-measured.
+      - 2026-12-22, #1872: the 4 mm ceiling holds; Clock Glass's middle is 3.2 mm.
     - **38r-19. A press spills, and the bead is a capillary ring** (S to decide). A light press
       (20 Pa) on the default plate pushes 6 mL out, past the 3.6 mL bead, and it does not come
       back: the physics of a flat glass on a flat plate. A watch-glass pair's bowl keeps the
@@ -839,10 +805,12 @@ The glass and the grain at rest (38u-8, 38u-11, shipped) left two:
     film's suction, so a held fingertip balances the suction across the full dent rather than
     only inside `FINGER_SIGMA`.
     - 2026-12-20, #1833: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+    - 2026-12-20, #1937: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
   - **38r-11c** (S, open): `npm run sheet` 6b asks the sprung volume to 3% while 38r-11's hold covers
     only the fingertip's Gaussian; once 38r-11b spreads the load through the sheet, put it back to
     the 2% §6 keeps, and tighten 8b's half (water keeps 63% of its spring share at 25 cells, the
     subtraction of the press's own run being inexact on a cubed gap).
+    - 2026-12-22, #1937: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
   - **38r-13. The open rim makes a source the solve then has to remove** (M; found in #655's
     38r-12). A divergence-free flow dying under an even drag needs no pressure, yet on the check's
     plate three quarters of b's square sits in the last 2% of the radius inside the rim (0.49 to
@@ -1004,3 +972,4 @@ a cord, or still a shortcut, each for its own PR:
   0.6 for that, and timbre reaches four of five bottles where the block reached five.
   Cross a hand of the same `role` as one cord (its depth walking, its reading crossfaded
   as two readings into one act), and lay it back at 1.
+  - 2026-12-22, #1937: `readingFade` blending, `CordState` role keying, `sanitizePatch` stripping, and the `role`/`liquid` exact-aim `id` fix are in place with `npm run desk` green. Enabling the same-role pass in `lookFade.ts` and `timbre` depth `1` in `musicCords.ts` awaits `docs/plan/needs/38x-7-desk-role-crossfade.md`.

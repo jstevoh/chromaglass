@@ -336,6 +336,8 @@ export class FluidCore {
   protected carryMost: GPUBuffer | null = null;
   protected carryInd: GPUBuffer | null = null;
   protected carrySub: GPUBuffer | null = null;
+  /** The sealed bottle's stand-in for carrySub at hsPrep: the lip's overflow share (word 31) at 1, its rim face held whole (thinFace.ts). */
+  protected rimShut: GPUBuffer | null = null;
   /** Each cell's east and north face as the carries cross them, and the solve's P, kept by carryCourant for the step's planned carries (PREBUILT_FACE, PLAN 52-13a-1). */
   protected carryFaces: GPUBuffer | null = null;
   /*
@@ -523,6 +525,12 @@ export class FluidCore {
     when the plate is full of them.
   */
   protected oilPoured = 0;
+  /*
+    Whether a bottle has poured soap into the mix since it was last cleared
+    (PLAN 38c-2, the owner's answer "Soap always spreads"): with it the
+    Marangoni stage runs at soapStrength's floor even at Surfactant Flow 0.
+  */
+  protected soapPoured = false;
   /*
     The oil's tension against the water, N/m (PLAN 38e): each pour's own
     (lib/liquidProps.ts interfacialTension), averaged by the plate it
@@ -1088,6 +1096,7 @@ export class FluidCore {
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;
     this.oilRhoPoured = null;
+    this.soapPoured = false;
     this.mixLive = false;
     this.rxnLive = false;
     this.liesLive = false;
