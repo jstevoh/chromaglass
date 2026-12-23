@@ -22,6 +22,16 @@ import type { VisualizerSettings } from '../types';
  */
 export const STACK_KEYS = ['layerCount', 'blendMode', 'twoProjectors', 'backDepth'] as const;
 
+/**
+ * Guidance shown in the looks browser's Stack view and Stacked group (PLAN
+ * 16a-stacks-c). Macro Bead over Cyberpunk Neon blew out pink-white when filmed
+ * on the Mac (2026-12-19): two bright looks under Two Projectors add their
+ * light on one wall, whereas a dark-ground look over a lighter one keeps
+ * contrast.
+ */
+export const STACK_PAIRING_NOTE =
+  'Stack a dark-ground look over a lighter one. Two bright looks under Two Projectors add together and blow out pink-white (Macro Bead over Cyberpunk Neon).';
+
 /** `target` with the dish's stack kept from `now`, when the back plate holds a look and `target` is a one-plate look. */
 export function keepStack<T extends Partial<VisualizerSettings>>(target: T, now: Partial<VisualizerSettings>, backHeld: boolean): T {
   if (!backHeld || (target.layerCount ?? 1) >= 2) return target;
