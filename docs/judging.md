@@ -1708,16 +1708,16 @@ Once the licence Worker is deployed with `/sync` (23.18-deploy), signed in to th
 Bad: a look that comes back after being deleted, a set list replaced by an empty one, or the
 plate stuttering when a sync lands mid-show.
 
-## 73. The seven groups (PLAN 35b)
+## 73. The eight groups (PLAN 35b, 35c-8)
 
 On the desk, press ⌘P (the panel browser) in Load-in, then in Build, and open Settings (⌘K, All settings…):
 
-1. The panel browser's headings are Play, Pour, Feed, Motion, Chemistry, Look, Stage, in that order,
+1. The panel browser's headings are Play, Pour, Feed, Motion, Chemistry, Look, Effects, Stage, in that order,
    and the desk's own panels (Cues, Rides, Recipe, Score under Play; Bottles, Dyes, Tools under Pour)
    sit under the same headings as the settings sections. In Build and Gig there is no Stage heading.
-2. Settings' rail shows the same seven. Each section is where you would look for it: Film under Feed,
-   Kaleidoscope under Motion, Lamp & Light under Look.
-3. On the phone, More → Settings: the strip names the same seven above their tabs, and every tab still
+2. Settings' rail shows the same eight. Each section is where you would look for it: Film under Feed,
+   Kaleidoscope under Effects, Lamp & Light under Look.
+3. On the phone, More → Settings: the strip names the same eight above their tabs, and every tab still
    takes a tap.
 
 Bad: a section where you would not look first (tell me which and where it should be), a heading that
@@ -1727,8 +1727,8 @@ cuts a name short on the phone, or a saved layout whose panels came back in a di
 
 On the desk, open Settings (⌘K, All settings…) and look under Chemistry and Motion:
 
-1. Chemistry now lists Squish Plate, Oil & Soap, Ferrofluid and Reactions; Motion lists Tilt & Rock
-   beside Kaleidoscope, Automation and Fluid Physics. Squish Plate holds only the glass (pressure,
+1. Chemistry now lists Squish Plate, Oil & Soap, Ferrofluid, Reactions and Glow, Film & Tank; Motion lists Tilt & Rock
+   beside Automation and Fluid Physics. Squish Plate holds only the glass (pressure,
    shape, gap, smear, rain, viscosity).
 2. Every control you used to find under Squish Plate is in one of them: Oil Tension, Oil Bodies,
    Soap Bursts, Clear Film and Polarity in Oil & Soap; the ferrofluid and the magnet in Ferrofluid;
@@ -3341,7 +3341,7 @@ Border from 0 to 1.
 
 ## 162. Where Light rests (PLAN 52-2, 52-2a)
 
-Light (Settings → Look → Film Stock and Lens, above Lens) at 0 is today's picture. Turned up,
+Light (Settings → Look → Lens, above Lens) at 0 is today's picture. Turned up,
 light brighter than the lamp (Glitter, the side lamp on a wall of dye, the thin film's sheen)
 should keep its shape and its colour and roll off to white as in a photograph, where at 0 it is
 a flat patch with a hard edge; and the further up, the lower the lamp's own white sits (240 of

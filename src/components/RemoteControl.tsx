@@ -1002,8 +1002,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
-            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} />}
-            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} />}
+            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
           </div>

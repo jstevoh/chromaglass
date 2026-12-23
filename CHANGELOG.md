@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — the settings panel regrouped (PLAN 35c-8)
+
+- A new group, **Effects**, holds what is done to the whole picture: Kaleidoscope (was in Motion), Video Feedback, Analogue Video, Moiré Sheets and Film Stock (were in Look)
+- **Lens** goes from 32 controls to 17: Soap Film, Glow, Glitter and Tank are liquids, and are now **Chemistry → Glow, Film & Tank**. **Lamp & Light** goes from 32 to 18, with **Dark Field & Polarisers** beside it. **Light Show Look** goes from 24 to 11, with **Liquid Texture** beside it. No control is renamed or removed; saved looks, pins and MIDI maps are as they were
+- Fixed: Settings opened Video Feedback and the Feedback page together
+- The remote has all 27 video feedback and analogue video dials; it had 18
+
 ### Added — analogue video and glitch (PLAN 59-19b)
 
-- **Analogue Video**, a section in Settings → Look, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Glitch**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
+- **Analogue Video**, a section in Settings → Effects, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Glitch**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
 - Four looks: **Worn Tape**, **Scan Relief**, **False Colour** and **Broken Signal**
 
 ### Added — video feedback fed by the plate (PLAN 59-19a)

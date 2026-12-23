@@ -258,7 +258,7 @@ const unkept = SETTINGS_SECTIONS.filter(s => !new RegExp(`\\{keep\\('${s.id}'\\)
 check('every settings section is a panel the browser can open, with its markup kept for it', unkept.length === 0 && SETTINGS_SECTIONS.every(s => PANEL_BY_ID.has(s.id)),
   unkept.length ? `not kept: ${unkept.map(s => s.id).join(', ')}` : `${SETTINGS_SECTIONS.length} sections`);
 /*
-  The seven groups (PLAN 35b), one vocabulary for the rail, the panel browser,
+  The eight groups (PLAN 35b), one vocabulary for the rail, the panel browser,
   the sections' own `data-group` and the desk's own panels. What could drift is
   each of those four being edited alone: a panel left on a retired group name
   would sort to the top of the browser under a heading nobody drew, and a
@@ -266,8 +266,8 @@ check('every settings section is a panel the browser can open, with its markup k
   And the Stage group is also a gate (`isStagePanel`: Build and Gig keep it in
   the Stage sheet), so the regroup must not move a panel in or out of it.
 */
-const GROUPS = ['play', 'pour', 'feed', 'motion', 'chemistry', 'look', 'stage'];
-check('the groups are the seven, in order', SETTINGS_CATEGORIES.map(c => c.id).join() === GROUPS.join(), SETTINGS_CATEGORIES.map(c => c.name).join(' · '));
+const GROUPS = ['play', 'pour', 'feed', 'motion', 'chemistry', 'look', 'effects', 'stage'];
+check('the groups are the eight, in order', SETTINGS_CATEGORIES.map(c => c.id).join() === GROUPS.join(), SETTINGS_CATEGORIES.map(c => c.name).join(' · '));
 const offGroup = PANELS.filter(p => !GROUPS.includes(p.category));
 check('every panel, the desk\'s own included, is in one of them', offGroup.length === 0, offGroup.map(p => `${p.id} → ${p.category}`).join(', ') || `${PANELS.length} panels`);
 const wrongMarkup = SETTINGS_SECTIONS.filter(s => !new RegExp(`data-group=\\{groupOf\\('${s.id}'\\)\\} data-section="${s.id}"`).test(panelSrc));
@@ -405,6 +405,8 @@ console.log('\n The operations');
     setupThen.left.join() === 'midi,audio-input' && placesOf(setupThen).doubled.length === 0
     && playerOnly.right.join() === 'audio-input' && playerOnly.collapsed.join() === 'audio-input',
     `Setup left ${setupThen.left.join()} · alone: right ${playerOnly.right.join()}, folded ${playerOnly.collapsed.join()}`);
+  const loop = sanitizeLayout({ left: [], right: ['feedback'], deck: ['look'], floating: [], collapsed: [], deckCollapsed: false, plateMode: 'preview' }, baseLayout('perform'));
+  check('and a desk saved with Video Feedback out under its first id keeps the panel (35c-8)', loop.right.join() === 'videoloop' && loop.deck.join() === 'look', `${loop.right.join() || 'none'} · ${loop.deck.join()}`);
   check('the old ids are not panels any more', !PANEL_BY_ID.has('audio-mappings') && !PANEL_BY_ID.has('heat') && !PANEL_BY_ID.has('player'));
 }
 
