@@ -36,5 +36,5 @@ turns two lines red (51/53), `?? true` turns the unheard-map line red (52/53, fi
   `followedPlace`. It reads only `sure`, to hold cues on the map's own sections; the plate, sound
   learn and a look's patches still may not. Without it the line went red on this diff (stray
   useSongScore.ts); with it, `npm run songfollow` 41 ok, 0 failed.
-- The songs wiring line is anchored and also reads useSongShows' SongClock spread: commenting out
+- **28g-7a**: the songs wiring line is anchored and also reads useSongShows' SongClock spread: commenting out
   either link turns it red (52/53 each); before the anchors both stayed green.
