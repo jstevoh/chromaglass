@@ -203,7 +203,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         if launch.checkFile != nil, ProcessInfo.processInfo.environment["CHROMAGLASS_CHECK_ON_TOP"] == "1" { window.level = .floating }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        let choice = MetalProjectorChoice { [weak self] on in self?.metalChoiceChanged(on) }
+        let choice = MetalProjectorChoice(dataDir: launch.dataDir) { [weak self] on in self?.metalChoiceChanged(on) }
         choice.install()
         metalChoice = choice
 

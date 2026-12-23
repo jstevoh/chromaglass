@@ -199,6 +199,38 @@ export function plateCore({ check, probeSays, scratch, root }) {
   check('a packed app\'s build is its version and number; one run from the repository is its binary\'s date, so a rebuild is a new build',
     same(names, ['1.3.2808 (2808)', '1.3.2808', 'repository 1766000000', 'repository 1766000060', 'repository 1766000000', 'repository 0']), names.join(' | '));
 
+  // ── a build's name is one commit's (PLAN 13-native-6g-4) ──
+  // A refusal is kept against the build's name, so the question was whether two different
+  // binaries can ever carry one name: if a re-run of the signed job reused it, a helper that
+  // failed in the first binary would hold the plate off in the second, and the fix would be
+  // to name a build by its binary's hash. Read from the workflow, the answer is no and the
+  // hash is not needed. A packed build's version is `<major.minor>.<run number>`, and a
+  // re-run of a GitHub run keeps its run number AND its commit (only the attempt changes),
+  // so one name is always one commit. The release train never re-runs: it dispatches a new
+  // run, which takes a new number. Two attempts of one run do make two binaries of one
+  // commit under one name, but the publish step refuses a version already released, so at
+  // most one of them ever reaches a performer. Each of those three facts is a line of the
+  // workflow, held here so a change to any of them turns this line red and asks the
+  // question again (macpack's own check holds that both bundle keys carry the version).
+  const flow = readFileSync(join(root, '.github/workflows/desktop.yml'), 'utf8');
+  const nativeAt = flow.indexOf('ChromaGlass Native is version');
+  const versionStep = nativeAt < 0 ? '' : flow.slice(flow.lastIndexOf('- name: Which version', nativeAt), nativeAt);
+  const byRun = /cut -d\. -f1-2\)\.\$\{GITHUB_RUN_NUMBER\}/.test(versionStep) && !/ATTEMPT|run_attempt|github\.sha/i.test(versionStep);
+  const refusesTwice = /tag="native-v\$VERSION"[\s\S]*?gh release view "\$tag"[^\n]*already released"; exit 1/.test(flow);
+  // A build that is not a release keeps package.json's version, one name for many commits,
+  // and that is safe only because such a build is never published. So the run number must be
+  // taken under exactly the condition the publishing job runs on: read both, and the branch
+  // that picks between them, or a release with RELEASE left empty would pass this line.
+  const releaseWhen = "inputs.native_release && github.ref == 'refs/heads/main'";
+  const takesNumberWhenReleased = versionStep.includes(`RELEASE: \${{ ${releaseWhen} && 'yes' || '' }}`)
+    && /if \[ -n "\$RELEASE" \]; then v="\$\(echo "\$base" \| cut -d\. -f1-2\)\.\$\{GITHUB_RUN_NUMBER\}"; else v="\$base"; fi/.test(versionStep);
+  const publishAt = flow.indexOf('\n  native-release:');
+  const publishWhen = publishAt < 0 ? '' : flow.slice(publishAt, flow.indexOf('runs-on:', publishAt));
+  const publishesOnlyThen = publishWhen.includes(`if: \${{ ${releaseWhen} }}`);
+  check('a released build\'s name is one commit\'s: a release takes the run\'s number (kept by a re-run, with its commit) on the very condition the publish job runs on, and a version already released is never published again',
+    byRun && takesNumberWhenReleased && publishesOnlyThen && refusesTwice,
+    `version from the run number and nothing else: ${byRun}, taken when released: ${takesNumberWhenReleased}, published only then: ${publishesOnlyThen}, publish refuses an existing native-v tag: ${refusesTwice}`);
+
   try {
     fallbackCore({ check, probeSays, root });
   } catch (err) {

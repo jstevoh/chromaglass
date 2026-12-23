@@ -66,6 +66,10 @@ import Foundation
 //       View → Plate Drawn by Metal's rule (PlateChoice.swift): the name a build's failure
 //       is kept under; or the steps done in order as that build on that folder's show.json,
 //       then what is kept and what a launch (a check's, with `check`) plays.
+//   cgshell-probe projectorchoice <data dir> [on|off|adopt-on|adopt-off|NAME=value]...
+//       View → Projector Drawn by Metal's rule (ProjectorChoice.swift, 13-native-6g-3): the
+//       steps done in order on that folder's show.json (`on`/`off` the performer's word,
+//       `adopt-…` the old defaults key carried over), then what is kept and what a run plays.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -386,6 +390,29 @@ case "platechoice":
     var said: [String: Any] = ["default": PlateChoice.onByDefault, "next": choice.next, "plays": choice.plays(forced: forced, check: check)]
     if let word = kept.word { said["word"] = word }
     if let refusedBy = kept.refusedBy { said["refusedBy"] = refusedBy }
+    if let forced { said["forced"] = forced }
+    out(json(said))
+case "projectorchoice":
+    // View → Projector Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g-3,
+    // ProjectorChoice.swift). A word with `=` is the environment's; any other is a step.
+    guard let dir = args.first else { exit(64) }
+    let choice = ProjectorChoice(store: ShowStore(dataDir: URL(fileURLWithPath: dir)))
+    var pairs: [String: String] = [:]
+    var adopted: [Bool] = []
+    for word in args.dropFirst() {
+        let cut = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        if cut.count > 1 { pairs[String(cut[0])] = String(cut[1]); continue }
+        switch word {
+        case "on": choice.set(true)
+        case "off": choice.set(false)
+        case "adopt-on": adopted.append(choice.adopt(old: true))
+        case "adopt-off": adopted.append(choice.adopt(old: false))
+        default: exit(64)
+        }
+    }
+    let forced = ProjectorChoice.forced(environment: pairs)
+    var said: [String: Any] = ["default": ProjectorChoice.onByDefault, "chosen": choice.chosen(forced: forced), "adopted": adopted]
+    if let word = choice.word() { said["word"] = word }
     if let forced { said["forced"] = forced }
     out(json(said))
 case "platefallback":
