@@ -97,6 +97,8 @@ export class FluidCore {
   protected readonly squeeze: PingPong;
   /** The plate shape the gap was last laid at; a change re-seeds it. */
   protected lastCurve: number | null = null;
+  /** Grooved Glass as the gap last had it laid (gapShape). */
+  protected lastGroove = 0;
   /** The cover glass's gap on its liquid, in gap units (0.03 is 2 mm): the uniform S.cover, stepped by fluid/cover.ts (PLAN 38r-5). */
   protected coverGap = REST_GAP;
   protected readonly phase: PingPong;

@@ -319,6 +319,7 @@ const FROM_PANEL: DeskSpec[] = [
   { key: 'magnetY', label: "Magnet Up", min: 0, max: 1, section: 'ferro' },
   { key: 'magnetWalk', label: "Magnet Walk", min: 0, max: 1, section: 'ferro' },
   { key: 'plateCurve', label: "Plate Shape", min: -1, max: 1, section: 'squish' },
+  { key: 'glassGrooves', label: "Grooved Glass", min: 0, max: 1, section: 'squish' },
   { key: 'depthDrag', label: "Depth Drag", min: 0, max: 3, section: 'squish' },
   { key: 'tempoSync', label: "Tempo Sync", min: 0, max: 1.6, section: 'master', wanderSpan: 1 },
   { key: 'vorticityConfinement', label: "Swirl", min: 0, max: 2, section: 'physics', wanderSpan: 1 },

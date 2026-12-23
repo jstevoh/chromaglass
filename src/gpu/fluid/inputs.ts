@@ -1702,6 +1702,7 @@ export class FluidInputs extends FluidPasses {
         heatSeconds: this.heatSeconds,
         coverGap: this.coverGap,
         lastCurve: this.lastCurve,
+        lastGroove: this.lastGroove,
         thinLive: this.thinLive,
         hsPrimed: this.hsPrimed,
         phaseGapPrimed: this.phaseGapPrimed,
@@ -1762,6 +1763,7 @@ export class FluidInputs extends FluidPasses {
     this.heatSeconds = s.heatSeconds;
     this.coverGap = s.coverGap;
     this.lastCurve = s.lastCurve;
+    this.lastGroove = s.lastGroove;
     this.thinLive = s.thinLive;
     this.hsPrimed = s.hsPrimed;
     this.phaseGapPrimed = s.phaseGapPrimed;

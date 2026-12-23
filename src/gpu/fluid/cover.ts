@@ -142,7 +142,7 @@ export class FluidCover extends FluidReads {
 
   /** Whether `gapShape` will dispatch anything on this step (47p-7c-2g-2: avoid opening an empty `squeeze` pass). */
   protected gapNeedsShape(p: GpuStepParams): boolean {
-    return this.lastCurve === null || this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid;
+    return this.lastCurve === null || this.lastCurve !== p.plateCurve || this.lastGroove !== (p.glassGrooves ?? 0) || this.coverGap !== this.coverLaid;
   }
 
   /** The gap's shape: laid on a new plate, shifted on a new curve (the squeeze stage's first job). */
@@ -164,6 +164,7 @@ export class FluidCover extends FluidReads {
       per-plate patch target, so a sound or camera mapping can drive it every
       frame, and a reset would wipe a live press sixty times a second.
     */
+    const groove = p.glassGrooves ?? 0;
     if (this.lastCurve === null) {
       /*
         A plate that has just appeared is laid at the shape it is meant to
@@ -183,9 +184,9 @@ export class FluidCover extends FluidReads {
       this.hsPrimed = false;
       this.phaseGapPrimed = false;
       this.mixGapPrimed = false;
-    } else if (this.lastCurve !== p.plateCurve || this.coverGap !== this.coverLaid) {
+    } else if (this.lastCurve !== p.plateCurve || this.lastGroove !== (p.glassGrooves ?? 0) || this.coverGap !== this.coverLaid) {
       this.run(pass, 'gapReshape', this.squeeze.write, [this.squeeze.read],
-        this.arg('gap reshape', [this.lastCurve, p.plateCurve, this.coverLaid, this.coverGap]));
+        this.arg('gap reshape', [this.lastCurve, p.plateCurve, this.coverLaid, this.coverGap, this.lastGroove, groove, 0, 0]));
       this.squeeze.swap();
       /*
         New glasses, not a press: a thin gap takes the new shape as it is. A
@@ -194,13 +195,14 @@ export class FluidCover extends FluidReads {
         gap from before, into flow: liquid drawn in at the rim under a rising
         glass that nothing poured, pushed out over it under a settling one.
       */
-      if (this.lastCurve !== p.plateCurve) {
+      if (this.lastCurve !== p.plateCurve || this.lastGroove !== groove) {
         this.hsPrimed = false;
         this.phaseGapPrimed = false;
       this.mixGapPrimed = false;
       }
       this.lastCurve = p.plateCurve;
     }
+    this.lastGroove = groove;
     this.coverLaid = this.coverGap;
   }
 

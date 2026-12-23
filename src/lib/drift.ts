@@ -115,6 +115,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   // a wander of it reshapes the gap under the whole plate at once, and since every look is dished
   // (0.5, PLAN 42a-1) the "a look's zero is off" rule no longer kept Evolve off it.
   'plateCurve',
+  // The same for the grooves in the glass (PLAN 59-9): another pair of glasses, not a drift.
+  'glassGrooves',
 ]);
 /*
   And what Evolve does itself, so it does not also wander: the palette moves at

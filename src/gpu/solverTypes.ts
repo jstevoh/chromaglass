@@ -153,6 +153,8 @@ export interface GpuStepParams {
   /** Water Glass: the silicate the dish's own water holds, a share of the Water Glass bottle's, for a metal salt poured in to grow a chemical garden from (PLAN 48t, lib/garden.ts). The front plate's only. */
   waterGlass?: number;
   plateCurve: number;
+  /** Grooved Glass, 0..1: winding channels in the glass (wgsl/fluid/shared.ts grooved(), PLAN 59-9); 0 or left out, plain glass. */
+  glassGrooves?: number;
   /** Hele-Shaw wall drag, keyed to how far the gap is from nominal (F). */
   depthDrag: number;
   /**

@@ -50,6 +50,7 @@ export interface SnapshotScalars {
   heatSeconds: number;
   coverGap: number;
   lastCurve: number | null;
+  lastGroove: number;
   thinLive: boolean;
   hsPrimed: boolean;
   phaseGapPrimed: boolean;

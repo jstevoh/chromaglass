@@ -2920,10 +2920,10 @@ export class FluidSimulation {
     p.phaseDisplace = c01(settings.phaseDisplace, 2);
     p.bzReaction = c01(settings.bzReaction); p.liesegang = c01(settings.liesegang);
     p.plateCurve = Math.max(-1, Math.min(1, settings.plateCurve ?? 0));
-    p.depthDrag = c01(settings.depthDrag, 3);
-    // A drop on a layer of finite depth, mm (PLAN 47g; 0 off).
+    p.glassGrooves = c01(settings.glassGrooves); p.depthDrag = c01(settings.depthDrag, 3);
+    // Finite layer depth, mm (PLAN 47g; 0 off).
     p.layerDepth = c01(settings.layerDepth);
-    // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
+    // The plate as a Hele-Shaw cell (PLAN 18a), its thickness.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
     p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
     p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;
