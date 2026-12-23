@@ -37,11 +37,19 @@
  *     of the size. With the masters inside the reading the gate compared
  *     them against its 0.3 threshold, and Kick Bloom under about 0.3 let no
  *     kick through (the review of 38v-1).
+ *  9. Soap Film's bead rims hold still under a beat (59-2b): a bead's rim is
+ *     drawn at min(1, 2 x Oil Beads), so a sound cord on Oil Beads darkens
+ *     every rim on the plate at once. Kicks, hats and a pad at 120 bpm go
+ *     through the real ear and patch bay; the rims' swing on the beat is 0,
+ *     and with the old level cord put back it is not (the control). No
+ *     built-in look rides Oil Beads on the sound.
  */
 import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
 import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
-import { cordReading } from '../src/lib/sceneMap.ts';
+import { cordReading, PatchBay } from '../src/lib/sceneMap.ts';
+import { songAudioTrack } from '../src/lib/songTrack.ts';
+import { stream } from '../src/lib/rng.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -360,6 +368,41 @@ REF.sceneMappings = musicCordsFor(REF, null);
   check('a render forgets the hands: the same song twice lays the same, step for step, and the show\'s gates left on would not',
     steps(first, second) === 0 && steps(first, fresh) === 0 && steps(first, carried) > 0 && forgets,
     `${steps(first, second)} and ${steps(first, fresh)} of ${first.length} steps differ after forget, ${steps(first, carried)} without it; resetPlateClocks ${forgets ? 'forgets them' : 'DOES NOT forget them'}`);
+}
+
+// ── 9. Soap Film's bead rims hold still under a beat (59-2b) ──
+{
+  const SR = 44100, FPS = 60, SECS = 12, LEAD = 4;
+  const pcm = new Float32Array(SR * SECS), noise = stream('musiccords.rims').float;
+  for (let i = 0; i < pcm.length; i++) {
+    const t = i / SR, k = t % 0.5, h = t % 0.25;
+    pcm[i] = 0.6 * Math.sin(2 * Math.PI * 55 * k) * Math.exp(-k / 0.12) + 0.12 * (noise() * 2 - 1) * Math.exp(-h / 0.03)
+      + 0.03 * (Math.sin(2 * Math.PI * 220 * t) + Math.sin(2 * Math.PI * 331 * t));
+  }
+  const frames = songAudioTrack(pcm, SR, FPS);
+  /** The rims' darkness each frame: its mean, and the travel within a beat, averaged over the beats after the lead. */
+  const rims = (settings) => {
+    const bay = new PatchBay(settings, 1), ink = [];
+    for (let i = 0; i < SECS * FPS && i < frames.length; i++) {
+      bay.fold(settings, { room: null, film: null, sound: frames[i], shape: null, hits: null, roomImpact: 1, filmImpact: 1, soundImpact: 1, shapeImpact: 1 }, 1, i * 1000 / FPS);
+      if (i >= LEAD * FPS) ink.push(Math.min(1, 2 * (bay.global.beads ?? 0)));
+    }
+    let swing = 0, n = 0;
+    for (let b = 0; b + 30 <= ink.length; b += 30, n++) { const w = ink.slice(b, b + 30); swing += Math.max(...w) - Math.min(...w); }
+    return { mean: ink.reduce((a, v) => a + v, 0) / Math.max(1, ink.length), swing: swing / Math.max(1, n), n };
+  };
+  const full = (p) => ({ ...DEFAULT_SETTINGS, ...p.settings });
+  const soap = full(PRESETS.find(p => p.id === 'soap-film'));
+  const now = rims(soap);
+  const was = rims({ ...soap, beads: DEFAULT_SETTINGS.beads, sceneMappings: [...soap.sceneMappings, { source: 'bands', feature: 'level', setting: 'beads', depth: 0.2 }] });
+  check('Soap Film\'s bead rims hold still under a beat, and with a level cord on Oil Beads they would not',
+    now.n >= 10 && now.mean > 0.1 && now.swing === 0 && was.swing > 0.05,
+    `rim darkness ${f3(now.mean)}, swing a beat ${f3(now.swing)}; with the old cord ${f3(was.mean)}, swing ${f3(was.swing)}`);
+  // Five more built-in looks carried the same cord. No look on the shelf may: Oil Beads is how dark every rim is, not how many there are.
+  const swings = PRESETS.map(p => ({ id: p.id, ...rims(full(p)) })).filter(r => !(r.swing < 1e-9));
+  const corded = PRESETS.filter(p => (p.settings.sceneMappings ?? []).some(m => m.setting === 'beads')).map(p => p.id);
+  check('and on no built-in look does a sound cord ride Oil Beads', PRESETS.length >= 30 && !swings.length && !corded.length,
+    [...swings.map(r => `${r.id} swings ${f3(r.swing)}`), ...corded.map(id => `${id} is corded`)].join('; ') || `${PRESETS.length} looks`);
 }
 
 const failed = checks.filter(c => !c.ok);
