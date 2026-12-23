@@ -5677,6 +5677,17 @@
       ]
     },
     {
+      "name": "Macro's own dish",
+      "shard": "plate",
+      "run": "npm run macrodish",
+      "why": [
+        "Macro's own solver is a 25 mm dish (PLAN 58-3): a resting oil drop stays still and in",
+        "place on today's plate, and with the oil's tension off on the small dish; a stir on the",
+        "thin gap keeps the same share on both. The gap line reports the tension's runaway on",
+        "the small dish until PLAN 58-3a holds it."
+      ]
+    },
+    {
       "name": "The drop lens",
       "shard": "plate",
       "run": "npm run droplens",
