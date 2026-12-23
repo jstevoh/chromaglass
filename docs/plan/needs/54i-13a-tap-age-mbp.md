@@ -1,7 +1,7 @@
 # 54i-13a: how old the tap's sound is when the helper hears it, on the MacBook Pro
 Need: mac
 Mac: mbp
-Item: 54i-13a
+Item: 54i-13a-mbp
 Run: npm run macshell; the native app with the Metal plate, System audio on, a click track playing
 Waits: a reading on the MBP of a click through the tap, the "before" number for 54i-13
 Added: 2026-12-23

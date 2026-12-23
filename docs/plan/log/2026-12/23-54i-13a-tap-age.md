@@ -23,14 +23,18 @@ lines stamped 30 ms back, and none for lines with no stamp; `npm run macshell` (
 frames stamped at 5 s in chunks of 300 and wants two packets at 5 s and 5 s + 21333333 ns, the wall
 offset added.
 
+54i-16b (the AG harness for cues on the tap's host time) builds on this stamp: the wire shape is
+`host` (ns) and `hostToWallMs` on the payload, `{host, wall}` on the page. No phone version: the
+tap is the Mac app's alone, nothing a phone sees changed.
+
 ## Found
+- **54i-13a** (S, Claude Mac, open): **Stamp the tap and measure how old its sound is.** Carry the
+  tap's host time on every `system-audio-pcm` packet through the page to the helper's `ear` lines,
+  and read tap-to-helper age (min/median/p95) beside `earHop`; the host-to-wall offset refit each
+  minute. The first step of 54i-13, split out so it can ship before the Swift ear.
 - **54i-13a-mbp** (S, Claude, open): the MBP reading of a click through the tap,
   docs/plan/needs/54i-13a-tap-age-mbp.md. The "before" number for 54i-13.
 - **54i-13a-loop** (S, Claude, idea): the age reads short by the MediaStreamDestination→Source loop
   in the page (a render quantum or more). A second stamp at the ear worklet's input (its
   `currentTime` against the scheduled buffer's) would measure the loop itself; 13b/c removes it.
 
-## Notes
-- 54i-16b (the AG harness for cues on the tap's host time) builds on this stamp: the wire shape is
-  `host` (ns) and `hostToWallMs` on the payload, `{host, wall}` on the page.
-- No phone version: the tap is the Mac app's alone, nothing a phone sees changed.
