@@ -1,4 +1,5 @@
 import type { Preset } from '../presets';
+import { drawnOn } from './drawn.ts';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
 
@@ -40,6 +41,13 @@ import { STACK_BASE } from '../presetsStacked';
  */
 export const PACK_WEIGHT = 2;
 export const RECENT = 6;
+
+/**
+ * The looks a visit may open on. A first impression is the liquid, so none of
+ * the ones that draw shapes or lasers over it (Drawn Light, lib/drawn.ts), some
+ * of which show no liquid at all. They stay in every later random pick.
+ */
+export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !drawnOn(p.settings));
 
 /** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look. */
 const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE]);

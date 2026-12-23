@@ -3,10 +3,9 @@ import { type MusicSettings, DEFAULT_MUSIC_SETTINGS } from '../lib/musicTypes';
 import { findPreset, PRESETS } from '../presets';
 import { RIG_KEYS } from '../lib/lookFade';
 import { stream } from '../lib/rng';
-import { pickLook } from '../lib/lookPick';
+import { openingPool, pickLook } from '../lib/lookPick';
 import { isPackLocked } from '../lib/tierGates';
 import type { VisualizerSettings } from '../types';
-import { drawnOn } from '../lib/drawn';
 
 /**
  * What App and its hooks both read (PLAN 19ai-8): the look the page opens on,
@@ -94,7 +93,7 @@ export const OPENING_LOOK: string = (() => {
   // this copy has the pack is not read yet when the first look is chosen, and
   // a first impression is the liquid, not the sheets laid on it, nor the shapes
   // and lasers drawn over it (lib/drawn.ts), some of which show none at all.
-  return pickLook(PRESETS.filter(p => !drawnOn(p.settings)), stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
+  return pickLook(openingPool(PRESETS), stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
 })();
 
 /**

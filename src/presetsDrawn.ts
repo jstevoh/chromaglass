@@ -24,7 +24,10 @@ import type { Preset } from './presets';
  * liquid): three things on the drums is as many as can be read on a wall
  * (PLAN 28i-3b). The music's stir and its hands, which every look is given, are
  * laid after these and move the liquid as they do anywhere. The three figures
- * over Classic take its air bubbles off: nobody can see them.
+ * over Classic take its air bubbles off: nobody can see them. The three over
+ * other looks leave out the glass's slide and Aurora's walking melody: a slow
+ * drift under a figure that is itself always moving is not seen, and the look
+ * would carry a cord with nothing to show for it.
  */
 const parts = (kick: number, snare: number, hats: number): SceneMapping[] => [
   { source: 'hits', feature: 'kickHit', setting: 'drawnKick', depth: kick },
@@ -54,7 +57,7 @@ export const DRAWN_LOOKS: readonly {
     description: 'A wall of quarter circles, half circles and triangles that turn a quarter at a time in a wave. Two in three are windows onto the liquid, which turns with them. The kick swells the discs, the snare kicks the half circles.',
     from: 'neon-coral-reef',
     settings: {
-      drawnLight: 1, drawnKind: 'tiles', drawnSpeed: 0.8, drawnCount: 0.4, drawnSize: 0.5, drawnHue: 30, drawnSpread: 1,
+      drawnLight: 1, glassSmear: 0, drawnKind: 'tiles', drawnSpeed: 0.8, drawnCount: 0.4, drawnSize: 0.5, drawnHue: 30, drawnSpread: 1,
       drawnGround: 0, drawnLiquid: 1, drawnGlow: 0.6, sceneMappings: parts(0.6, 0.6, 0.48),
     },
   },
@@ -84,7 +87,7 @@ export const DRAWN_LOOKS: readonly {
     description: 'A winding tunnel with the liquid running along its walls and rings of light coming down it, round, then six-sided, then square. It runs faster as the song builds; the kick lights the rings and the snare twists it.',
     from: 'neon-coral-reef',
     settings: {
-      drawnLight: 1, drawnKind: 'tunnel', drawnSpeed: 0.7, drawnCount: 0.6, drawnSize: 0.45, drawnHue: 190, drawnSpread: 1,
+      drawnLight: 1, glassSmear: 0, drawnKind: 'tunnel', drawnSpeed: 0.7, drawnCount: 0.6, drawnSize: 0.45, drawnHue: 190, drawnSpread: 1,
       drawnGround: 0, drawnLiquid: 0.8, drawnGlow: 0.6, drawnTwist: 0.6, sceneMappings: [...parts(0.54, 0.36, 0), build(0.3)],
     },
   },
@@ -94,7 +97,7 @@ export const DRAWN_LOOKS: readonly {
     description: 'Streaks of coloured light racing down two walls of liquid that meet at a line, rolling slowly from level to upright. It runs faster as the song builds; the kick lights the line.',
     from: 'aurora-borealis',
     settings: {
-      drawnLight: 1, drawnKind: 'gate', drawnSpeed: 0.7, drawnCount: 0.8, drawnSize: 0.5, drawnHue: 200, drawnSpread: 1,
+      drawnLight: 1, glassSmear: 0, melodyWalk: 0, drawnKind: 'gate', drawnSpeed: 0.7, drawnCount: 0.8, drawnSize: 0.5, drawnHue: 200, drawnSpread: 1,
       drawnGround: 0, drawnLiquid: 0.5, drawnGlow: 0.5, drawnTwist: 0.6, sceneMappings: [...parts(0.54, 0.3, 0), build(0.3)],
     },
   },
