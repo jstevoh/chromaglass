@@ -307,8 +307,15 @@ export interface EarBands { volume: number; bass: number; mid: number; treble: n
  * render step's is: the plate reads "no sound" differently from a silent one
  * (no music air, no bass on the dish, the debug hook's `heard: null`), so a
  * reading of zeros would not say the same thing (PLAN 50d-5d-2).
+ *
+ * `heard` (PLAN 54i-13a), on the same clock as `at`: when the Mac heard the
+ * sample the reading ends on, from the native app's tap stamp
+ * (`tapClock.ts`). Only the Mac's own ear sends it (`macEar.ts`), and only
+ * while the source is the System audio tap, so the helper can read how old
+ * the sound is when it lands (`tapAge` in its readback). Absent everywhere
+ * else, which is the line as it always was.
  */
-export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands | null; reading: WireReading | null }
+export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands | null; reading: WireReading | null; heard?: SenderMs }
 
 /** The tempo when it is not the microphone's (MIDI clock, tap, Link, the DAW): sent when its beat or period changes, `beatAt` on the sender's clock. */
 export interface TempoMsg { type: 'tempo'; at: SenderMs; reading: TempoReading | null }

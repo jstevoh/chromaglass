@@ -20,8 +20,14 @@ holds the three longest:
 | `HandControls.tsx` | none of its own: a hand cord's Size, Roam, Volume, Drops and masters, under its row in `patches` (PLAN 38v-1) |
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
-| `VideoLoopSection.tsx` | `feedback`: `VideoLoopSection`, the camera on the wall (PLAN 59-19) |
+| `TextureSection.tsx` | `texture`: `TextureSection`, the dye up close: turbulence, grain, particles, lacing, air (PLAN 35c-8) |
+| `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, dark field, foam optics and the polarisers (PLAN 35c-8) |
+| `SpecialSection.tsx` | `special`, in Chemistry: `SpecialSection`, soap film, glow, glitter and the tank (PLAN 35c-8) |
+| `VideoSignalSection.tsx` | `signal`: `VideoSignalSection`, the old video machines (PLAN 59-19b) |
+| `VideoLoopSection.tsx` | `videoloop`: `VideoLoopSection`, the camera on the wall (PLAN 59-19) |
 | `MoireSection.tsx` | `moire`, the moiré pack's sheets (PLAN 45a) |
+| `CutGelsSection.tsx` | `cutgels`: `CutGelsSection`, gel and card on the glass (PLAN 59-20) |
+| `SlitScanSection.tsx` | `slitscan`: `SlitScanSection`, the slit-scan camera (PLAN 59-20) |
 | `MotionSections.tsx` | `kaleidoscope`, `tilt`, `spin`, `physics`, `automation` |
 | `ChemistrySections.tsx` | `squish`, `oil`, `ferro`, `reactions` |
 | `PourSections.tsx` | `interaction`, `liquids` |

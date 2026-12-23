@@ -25,6 +25,8 @@
  * steps, for a pipeline that was left for later.
  */
 
+import { gelsOn } from '../lib/cutGels';
+import { slitOn } from '../lib/slitScan';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
 import { closeupFine } from './closeupWindow';
@@ -70,8 +72,14 @@ export interface Opening {
   camera: boolean;
   /** The film stock (home-movie). */
   stock: boolean;
+  /** Gels or card on the glass (Cut Gels, PLAN 59-20), which also open on the chain's finish. */
+  gels: boolean;
+  /** The slit-scan camera, the same (slitScan.ts, PLAN 59-20). */
+  slit: boolean;
   /** Video feedback's loop, which opens the chain as the stock does (videoLoop.ts, PLAN 59-19). */
   videoLoop: boolean;
+  /** Analogue video's passes, which open it the same way (videoSignal.ts, PLAN 59-19b). */
+  videoSignal: boolean;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -283,7 +291,10 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     particles: on(s.particles),
     camera: on(s.camera),
     stock: on(s.stock),
+    gels: gelsOn(s),
+    slit: slitOn(s),
     videoLoop: on(s.feedback),
+    videoSignal: on(s.tape) || on(s.glitch) || on(s.colorizer) || on(s.raster),
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),

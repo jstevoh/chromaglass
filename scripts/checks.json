@@ -1380,6 +1380,15 @@
       ]
     },
     {
+      "name": "The looks for each kind of visual: mandalas, loose bubbles, sparks and the soft light",
+      "shard": "logic",
+      "run": "npm run kindlooks",
+      "why": [
+        "A look laid over a house look keeps its plate, its cords and its pace, its mirror turns slowly and never on the beat,",
+        "Drifting Light has nothing in front of the light, Spark Field is points on black and Fizz is all air (PLAN 59-18, scripts/kindlooks.mjs)."
+      ]
+    },
+    {
       "name": "The whole show in one file",
       "shard": "logic",
       "run": "npm run showkit",
@@ -2137,6 +2146,21 @@
         "is lampzero, bubblelook and the four account checks) it shares a runner",
         "with those, about ten minutes, and `lab` keeps the slosh dish, the soap",
         "film and holeline, about twelve."
+      ]
+    },
+    {
+      "name": "The old video machines do to a picture what the real ones did",
+      "shard": "lab45",
+      "run": "npm run videosignal",
+      "minutes": 2,
+      "why": [
+        "Analogue video (PLAN 59-19b), on its own real shaders with drawn",
+        "pictures for a plate: off is off; the relief draws the lines it is",
+        "asked for and light lifts them; the colouriser sees brightness alone;",
+        "the tape smears colour and not brightness, leans at the top, rolls by",
+        "the second, re-rolls its snow thirty times a second and draws the",
+        "tube's lines for the same light; Lost Sync leans stretches of it",
+        "away in a curve, never a block, and the rest stays where it was."
       ]
     },
     {
@@ -5047,10 +5071,10 @@
     {
       "name": "The back plate's lights through the front surface, per band",
       "shard": "plate",
-      "run": "npm run backband -- --owed=fringe",
+      "run": "npm run backband",
       "why": [
-        "PLAN 52-4b (scripts/backband.mjs, owed line fringe): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground. Today those lights are read at the green ray and the fringe reads 0.65 of Cauchy's.",
-        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray. The PR that builds 52-4b takes fringe out of --owed."
+        "PLAN 52-4b (scripts/backband.mjs): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground.",
+        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray."
       ]
     },
     {
@@ -5205,6 +5229,22 @@
         "over its first tenth of a second; its spin fades at the drag time; two pairs head on",
         "swap partners and leave sideways; and the control, the step without the liquid's",
         "momentum carried, stands still. About four minutes on SwiftShader (cloud, 2026-12-06)."
+      ]
+    },
+    {
+      "name": "Cut gels and the slit-scan camera",
+      "shard": "plate",
+      "run": "npm run cutgels",
+      "why": [
+        "PLAN 59-20, scripts/cutgels.mjs: every arrangement finite and inside its",
+        "buffer at every dial's ends, wide and upright; each drum moves its own",
+        "pieces; a new speed never jumps the clock; at 0 the frame is the same to the",
+        "byte; the dimmer blacks them out; nothing gives off light; pieces crossed let",
+        "through the product of both; black card is black and its holes show the",
+        "liquid untouched; the slit's film shows each moment as far down the tunnel",
+        "as has run since, at 30 and 120 frames a second alike; no look flashes over a",
+        "quarter of the frame under a full drum kit; and a change of look never swaps",
+        "kinds in the light. Half a minute on SwiftShader (cloud, 2026-12-23)."
       ]
     },
     {

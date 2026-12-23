@@ -93,6 +93,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'tank',
   // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
   'vortexRings', 'vortexHold',
+  // Cut Gels and Slit-Scan (PLAN 59-20): on or off is a hand's; the beat plays the pieces' three parts and the slit's lamp. Nor where the slit camera stands, points or how far it sees: the sound moving the whole picture.
+  'cutGels', 'slitScan', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).
@@ -105,6 +107,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'lensType',
   // Where the feedback camera points (PLAN 59-19): on the beat, every copy in the loop jumps at once, the sound moving the whole picture.
   'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
+  // And the tape's vertical hold and the relief's lift: the whole picture moving.
+  'tapeRoll', 'rasterHeight', 'rasterLines',
   'stageMode',
   // Desk brightness dims the UI chrome, never modulated on the beat.
   'deskBrightness',
