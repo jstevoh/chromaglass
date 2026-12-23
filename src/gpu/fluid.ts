@@ -525,7 +525,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const spikes = spikeAmt > 0;
     this.filmHeld = patchPlan.filmHeld;
     const filmMags = patchPlan.filmMags;
-    if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
+    if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N, this.dishMetres);
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
     const field = phaseMazeField(maze, spikeAmt);

@@ -138,7 +138,14 @@ export class FaradayPlate {
     return Object.entries(FARADAY_KERNELS).map(([k, code]) => cache.computePrep(k, code, !open.faraday));
   }
 
-  constructor(private readonly device: GPUDevice) {
+  /*
+    `dishMetres` is the solver's field width (FluidCore.dishMetres, PLAN
+    58-2): the waves are solved in metres over the same field the flow is,
+    so the field's width and the flow's metres a unit are the dish, not the
+    0.2 m plate they were until 58-2b. The faraday caustic reads the same
+    width from the solver's fields entry (plate.ts).
+  */
+  constructor(private readonly device: GPUDevice, private readonly dishMetres = PLATE_METRES) {
     const n = FARADAY_N;
     const store = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     this.spec = this.disposer.track(device.createBuffer({ label: 'faraday spectrum', size: n * n * 8, usage: store }));
@@ -284,12 +291,12 @@ export class FaradayPlate {
       a[10] = faradayCubicScale(kw);
     }
     const n = FARADAY_N;
-    a[0] = n; a[1] = PLATE_METRES; a[2] = dt; a[3] = Math.log2(n);
+    a[0] = n; a[1] = this.dishMetres; a[2] = dt; a[3] = Math.log2(n);
     a[4] = accel;
     a[5] = f; a[6] = FARADAY_DEPTH; a[7] = FARADAY_NU; a[8] = FARADAY_G; a[9] = FARADAY_SIGMA / FARADAY_RHO;
     a[12] = kw; a[13] = FARADAY_NOISE; a[15] = coupled && vel ? 1 : 0;
     // The plate's flow in m/s a unit: what it moves the dye a step, over the step's seconds.
-    a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * PLATE_METRES) / total : 0;
+    a[16] = vel && Number.isFinite(travel) && travel > 0 ? (travel * this.dishMetres) / total : 0;
     a[28] = FARADAY_PROG_MUL;
     const slip = 2 * Math.PI * Math.max(-FARADAY_ROCK_MAX, Math.min(FARADAY_ROCK_MAX, Number.isFinite(rock) ? rock : 0));
     const pass = enc.beginComputePass({ label: 'faraday' });
