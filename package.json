@@ -79,6 +79,7 @@
     "seed": "esbuild scripts/seed.mjs --bundle --platform=node --format=esm --log-level=warning --external:typescript --external:playwright --external:esbuild --outfile=node_modules/.cache/seed.mjs && node node_modules/.cache/seed.mjs",
     "record": "node --experimental-strip-types scripts/record.mjs",
     "lookair": "esbuild scripts/lookair.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lookair.mjs && node node_modules/.cache/lookair.mjs",
+    "kindlooks": "esbuild scripts/kindlooks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kindlooks.mjs && node node_modules/.cache/kindlooks.mjs",
     "showkitapp": "npm run build && node scripts/showkitapp.mjs",
     "handover": "esbuild scripts/handover.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handover.mjs && node node_modules/.cache/handover.mjs",
     "showkit": "esbuild scripts/showkit.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/showkit.mjs && node node_modules/.cache/showkit.mjs",

@@ -1,6 +1,7 @@
 import type { Preset } from '../presets';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
+import { KIND_BASE } from '../presetsKinds';
 import { VIDEO_BASE } from '../presetsVideo';
 
 /**
@@ -24,6 +25,11 @@ import { VIDEO_BASE } from '../presetsVideo';
  *  - an art pack weighs `PACK_WEIGHT` looks *in all*, shared among its looks,
  *    so the moiré pack comes up about once in sixteen picks however many looks
  *    it grows to, and it is still there to be found;
+ *  - looks that share a liquid weigh 1 between them, for the pack's reason:
+ *    Pop Mandala (presetsKinds.ts) is Lava Pop's dish in a mirror and Howlround
+ *    (presetsVideo.ts) is Galaxy with a camera on it. At 1 each such a liquid
+ *    came up twice as often as any other, and pushed the pack down to one pick
+ *    in twenty-five (59-18);
  *  - a pack this copy does not have weighs nothing (`locked`, which the
  *    callers answer from `isPackLocked` in tierGates: this lib does not read
  *    the licence).
@@ -42,8 +48,8 @@ import { VIDEO_BASE } from '../presetsVideo';
 export const PACK_WEIGHT = 2;
 export const RECENT = 6;
 
-/** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films. */
-const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE]);
+/** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look. */
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**
@@ -63,7 +69,9 @@ export function pickLook(
   const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
   const packSize = new Map<string, number>();
   for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1);
+  const dishSize = new Map<string, number>();
+  for (const p of playable) if (!p.pack) dishSize.set(liquidOf(p.id), (dishSize.get(liquidOf(p.id)) ?? 0) + 1);
+  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1 / (dishSize.get(liquidOf(p.id)) ?? 1));
 
   const away = new Set(recent);
   if (currentId) away.add(liquidOf(currentId));
