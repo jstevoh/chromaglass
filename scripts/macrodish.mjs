@@ -37,14 +37,28 @@
  *    does not hang on the dish's width. So the width reaches the drag
  *    soundly, and what runs away below is the tension.
  *
- * The gap (printed as `gap`, not ok/FAIL, until PLAN 58-3a closes it):
- * on the 25 mm dish the resting drop's edge current runs away, a fast flow
- * from a still start, which is what makes the clock glass's step there
- * about six times dearer (the carries take as many substeps as the flow
- * asks). 58-3a turns that line into an ok line: a resting drop still on
- * the 25 mm dish, with the tension at the oil's real σ. Until it does,
- * Macro's own solver would show the one look it is for wrong, so 58-3's
- * engine cut waits on it.
+ * And the drop at the oil's real tension on the 25 mm dish stays still
+ * and does not grow (PLAN 58-3a). Until 58-3a this line was printed as
+ * `gap`: the drop's edge current ran away, 143 then 860 mm/s from a still
+ * start, which made the clock glass's step there about six times dearer
+ * (the carries take as many substeps as the flow asks). It was not the
+ * explicit capillary step failing at these cells, as first thought, but
+ * two terms written for the 200 mm plate's cells:
+ *  - the dome's part of the meniscus (domeCurve) and a thread's 2/h
+ *    (threadCurve) took the gap in cells as the gap field times the 200 mm
+ *    plate's widths, so on the 25 mm dish a 2 mm gap read 1.9 cells where
+ *    it is 15.4, and its 2/h came eight times too strong;
+ *  - Film Hold took every edge cell with oil both ways along a line within
+ *    FILM_REACH for a film's, the oil's own side of a lone drop's edge too,
+ *    and read and laid those cells by a thread's law, not the body's.
+ * Either alone runs the drop away on the small dish (47.9 and 45.6 mm/s at
+ * the sixth step of scratch's probe); on the plate both were too small
+ * against its cells to show. With both read as the physics says, the
+ * drop's current on the small dish is a tenth of the plate's staircase
+ * current, as a drop resolved by twenty cells should be.
+ *
+ * A floor too: with the tension off the small dish reads nought, so a
+ * current under LAID_SMALL there means the tension never reached the step.
  *
  *   npm run macrodish  (any adapter that computes: scripts/lab.mjs)
  */
@@ -68,6 +82,10 @@ const STILL = 4;
 // current is there only when the drop was laid and its tension reached the
 // step, so a reading of nought there means the run measured nothing.
 const LAID = 0.2;
+// The same floor on the 25 mm dish, where the drop is resolved (about twenty
+// cells across its radius) and its staircase current is a tenth of the
+// plate's (measured 0.10 to 0.12 mm/s): a fifth of that.
+const LAID_SMALL = 0.02;
 
 const { page, close } = await openLab();
 try {
@@ -149,11 +167,14 @@ try {
     `${(wide.left * 100).toFixed(1)}% and ${(small.left * 100).toFixed(1)}% left`);
   // The staircase's current alone would be 64 times the 200 mm plate's in
   // mm/s (σh²/μdx², dx an eighth), and less, since the drop is resolved on
-  // the small dish where it is a staircase on the plate: past that, and
-  // growing step on step, it is the step itself that does not hold the
-  // tension at these cells.
-  const times = plate.most > LAID ? (macro.most / plate.most).toFixed(0) : 'n/a';
-  console.log(` gap  on the 25 mm dish the resting drop's edge current (PLAN 58-3a) — ${macro.half.toPrecision(3)} then ${macro.most.toPrecision(3)} mm/s, ${times} times the 200 mm plate's, where the staircase alone gives at most 64; ${(macro.ms / Math.max(plate.ms, 1)).toFixed(1)} times its step's cost`);
+  // the small dish where it is a staircase on the plate; what it measures
+  // (a tenth) is the resolved drop's. The step's cost is printed, not
+  // checked: a runaway showed there as six times the plate's, but a time on
+  // a shared runner is not a bar.
+  const times = plate.most > LAID ? (macro.most / plate.most).toFixed(2) : 'n/a';
+  check('on the 25 mm dish a resting oil drop at the real tension stays still, and does not grow (PLAN 58-3a)',
+    macro.most > LAID_SMALL && macro.most < STILL && macro.most <= 1.5 * macro.half && Math.abs(macro.oil - 1) < 0.3,
+    `${macro.half.toPrecision(3)} then ${macro.most.toPrecision(3)} mm/s (laid and still: ${LAID_SMALL} to ${STILL}), ${times} times the 200 mm plate's, oil ${(macro.oil * 100).toFixed(0)}% of the disc; ${(macro.ms / Math.max(plate.ms, 1)).toFixed(1)} times its step's cost`);
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
