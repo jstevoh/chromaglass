@@ -278,16 +278,27 @@ fn chemOnGround(c: vec3f, painted: vec3f, tint: vec3f, w: f32) -> vec3f {
 
 /** The blur the gooey edge is made of, and the decode every plate goes through. */
 export const DECODE = /* wgsl */ `
-const W5 = array<f32, 25>(
-  0.00296902, 0.01330621, 0.02193823, 0.01330621, 0.00296902,
-  0.01330621, 0.05963430, 0.09832033, 0.05963430, 0.01330621,
-  0.02193823, 0.09832033, 0.16210282, 0.09832033, 0.02193823,
-  0.01330621, 0.05963430, 0.09832033, 0.05963430, 0.01330621,
-  0.00296902, 0.01330621, 0.02193823, 0.01330621, 0.00296902
-);
+// Standard deviation of the 5x5 truncated Gaussian W5 (in units of blurFluid),
+// matching the 3x3 narrow branch's variance (2 * 0.19138 * 1.554^2 = 0.9243).
+const BLUR_W5_SIGMA: f32 = 0.9614115;
+// Maximum bilinear-paired taps per axis in the exact texel-dense branch (2 * 11 = 22
+// consecutive texels, covering up to sigma = 4.0 / bTex = 4.16 at 121 taps max).
+const BLUR_MAX_PAIRS: i32 = 11;
+
+/*
+  Exact 1D Gaussian weight with a 1-texel C1 smoothstep taper at the integer
+  window boundary h (tCount - 0.5). Subtracting dMin2 inside the exponential
+  keeps the closest texel at weight 1 so exp never underflows to zero when sig
+  is very small (e.g. U.derivedOn <= 0.5 with tiny blur).
+*/
+fn blurPairWeight(d: f32, dMin2: f32, inv2s2: f32, h: f32) -> f32 {
+  let u = clamp(h - abs(d), 0.0, 1.0);
+  return exp(-(d * d - dMin2) * inv2s2) * (u * u * (3.0 - 2.0 * u));
+}
 
 fn blurAlpha(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32) -> f32 {
-  if (U.derivedOn > 0.5 && blurFluid * U.gridSize < 0.5) {
+  let bTex = blurFluid * U.gridSize;
+  if (U.derivedOn > 0.5 && bTex < 0.5) {
     let d = blurFluid * 1.554;
     let k = vec3f(0.19138, 0.61724, 0.19138);
     var acc = 0.0;
@@ -298,17 +309,109 @@ fn blurAlpha(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32) -> f32 {
     }
     return acc;
   }
-  var result = 0.0;
-  for (var j = -2; j <= 2; j++) {
-    for (var i = -2; i <= 2; i++) {
-      let offset = vec2f(f32(i), f32(j)) * blurFluid;
-      // Plain bilinear here, not the bicubic: twenty-five taps whose whole
-      // purpose is to blur.
-      let a = tex2(t, fuv + offset).a;
-      result += a * W5[(j + 2) * 5 + (i + 2)];
+  /*
+    Wide branch (PLAN 31s-3b): the old 5x5 stencil stepped by blurFluid, which
+    exceeds 1 texel whenever bTex > 1.0 (e.g. 1.08 in filmrings' wide shot,
+    1.26 at 640 px defaults, 2.67 at 1920 px max). Any drop or rim narrower
+    than the stride slipped between taps and spawned a 5x5 ghost lattice, while
+    plain bilinear taps centred on fuv stacked every slope jump on the texel
+    centres (knot ratios 4 to >999 in the filmrings fold).
+
+    When wantT <= BLUR_MAX_PAIRS (all bTex <= 4.16, covering every shipped
+    preset, 640 px defaults, and 1920 px max Gooey*PostBlur at grid 768), the
+    blur evaluates an exact separable Gaussian over the integer texel grid
+    using hardware bilinear tap pairing: each tap spans two adjacent integer
+    texels (k0, k0 + 1) with exact weights (w0, w1). Every texel in the
+    2*tCount-wide footprint is counted once with its true Gaussian weight,
+    eliminating sparse-stencil ghosting (azimuthal max/min 1.00-1.03 on a
+    1-texel spike) and bilinear knot spikes (<= 1.35 across bTex 0.5..4.0),
+    using fewer taps than the old 5x5 at moderate blur (9 at bTex <= 0.8,
+    16 at bTex = 1.08, 25 at bTex = 1.26).
+
+    Past BLUR_MAX_PAIRS (bTex > 4.16, only reachable at high Gooey and Post
+    Blur on small windows with large grids), a fixed 11x11 separable Gaussian
+    spans +-2.2*sigma uniformly so tap count stays bounded at 121 instead of
+    attempting invalid bilinear pairing across strides > 1 texel.
+  */
+  let sig = bTex * BLUR_W5_SIGMA;
+  let inv2s2 = 1.0 / (2.0 * max(sig * sig, 1e-6));
+  let wantT = i32(ceil(2.5 * sig + 1.0));
+  if (wantT <= BLUR_MAX_PAIRS) {
+    let tCount = max(2, wantT);
+    let h = f32(tCount) - 0.5;
+    let invGrid = 1.0 / U.gridSize;
+    let p = fuv * U.gridSize;
+    let ix = floor(p.x - 0.5);
+    let iy = floor(p.y - 0.5);
+    let fx = p.x - (ix + 0.5);
+    let fy = p.y - (iy + 0.5);
+    let dMinX = min(fx, 1.0 - fx);
+    let dMinY = min(fy, 1.0 - fy);
+    let dMinX2 = dMinX * dMinX;
+    let dMinY2 = dMinY * dMinY;
+    var xs: array<f32, 11>;
+    var wxs: array<f32, 11>;
+    var ys: array<f32, 11>;
+    var wys: array<f32, 11>;
+    var wxSum = 0.0;
+    var wySum = 0.0;
+    for (var m = 0; m < tCount; m++) {
+      let k0 = f32(-(tCount - 1) + 2 * m);
+      let k1 = k0 + 1.0;
+
+      let wx0 = blurPairWeight(k0 - fx, dMinX2, inv2s2, h);
+      let wx1 = blurPairWeight(k1 - fx, dMinX2, inv2s2, h);
+      let wxsM = wx0 + wx1;
+      let tx = select(0.5, wx1 / wxsM, wxsM > 1e-12);
+      xs[m] = (ix + k0 + tx + 0.5) * invGrid;
+      wxs[m] = wxsM;
+      wxSum += wxsM;
+
+      let wy0 = blurPairWeight(k0 - fy, dMinY2, inv2s2, h);
+      let wy1 = blurPairWeight(k1 - fy, dMinY2, inv2s2, h);
+      let wysM = wy0 + wy1;
+      let ty = select(0.5, wy1 / wysM, wysM > 1e-12);
+      ys[m] = (iy + k0 + ty + 0.5) * invGrid;
+      wys[m] = wysM;
+      wySum += wysM;
     }
+    let invWx = 1.0 / max(wxSum, 1e-12);
+    let invWy = 1.0 / max(wySum, 1e-12);
+    var result = 0.0;
+    for (var j = 0; j < tCount; j++) {
+      let yPos = ys[j];
+      var row = 0.0;
+      for (var i = 0; i < tCount; i++) {
+        row += wxs[i] * tex2(t, vec2f(xs[i], yPos)).a;
+      }
+      result += wys[j] * row;
+    }
+    return result * invWx * invWy;
   }
-  return result;
+
+  let rFallback = 5;
+  let stepTex = 2.2 * sig / f32(rFallback);
+  let step = stepTex / U.gridSize;
+  var wf: array<f32, 11>;
+  var wfSum = 0.0;
+  for (var i = -rFallback; i <= rFallback; i++) {
+    let d = f32(i) * stepTex;
+    let w = exp(-(d * d) * inv2s2);
+    wf[i + rFallback] = w;
+    wfSum += w;
+  }
+  let invWf = 1.0 / max(wfSum, 1e-12);
+  var result = 0.0;
+  for (var j = -rFallback; j <= rFallback; j++) {
+    let wy = wf[j + rFallback];
+    let dy = f32(j) * step;
+    var row = 0.0;
+    for (var i = -rFallback; i <= rFallback; i++) {
+      row += wf[i + rFallback] * tex2(t, fuv + vec2f(f32(i) * step, dy)).a;
+    }
+    result += wy * row;
+  }
+  return result * invWf * invWf;
 }
 
 /*
