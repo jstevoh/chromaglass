@@ -68,6 +68,11 @@ the launch show (2027-01-19) is the first target. The owner may move any of thes
    npm run duel -- versions/ --bar bar/ --champion <look> --picks last/picks.json --mute --out round-7
    npm run duel -- --score round-7/picks.json
    ```
+   Add `--views views.json` (a word for each version or clip: macro, wide, room) so two kinds never
+   meet, and bring our takes to one frame rate first, or a version's stutter decides its pairs.
+   `npm run duel -- round-7 --reads` then measures every clip: rims that blink in step, kinds of
+   movement at once, how fine the texture is, waves. The score lists which of them the winners had
+   more of, a lead to test and never a target.
    Different songs on the two sides make it a duel of songs, so rounds are silent unless every
    clip, the bar's too, has the same music on it.
 6. **Keep or drop** by the printed verdict: a version replaces the champion at 90%. An even one
