@@ -387,7 +387,7 @@ const shots = await page.evaluate(async (controls) => {
   }
   // The back plate on Own under another Blend Mode: Multiply, whose formula is the row's Multiply.
   out.blend.back.ownMultiply = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), blendMode: 'multiply' }, ROWS.back.cam);
-  // Filter (59-15): the look's own way to the picture the mixer's row draws at Multiply, bright 1.4, colour 1.3.
+  // Filter (59-22): the look's own way to the picture the mixer's row draws at Multiply, bright 1.4, colour 1.3.
   out.blend.back.ownFilter = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1, blendMode: 'filter' }, ROWS.back.cam);
   out.blend.back.rowFilter = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1.4, backSat: 1.3, backBlend: 'multiply' }, ROWS.back.cam);
   out.blend.back.rowPlain = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1, backBlend: 'multiply' }, ROWS.back.cam);

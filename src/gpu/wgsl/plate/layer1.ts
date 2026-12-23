@@ -111,7 +111,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       review).
     */
     /*
-      Filter (blendMode 5, 59-15) is the back plate as coloured glass in the
+      Filter (blendMode 5, 59-22) is the back plate as coloured glass in the
       front's light: Multiply's sum, with the ground left dark. Multiply as a
       look's Blend Mode also turns the whole ground white and thins both dyes
       (darkBlend), which is a different picture; the mixer's Multiply row does
