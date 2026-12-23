@@ -46,6 +46,7 @@ import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS, RETIRED_PRESETS, findPreset } from '../src/presets.ts';
 import { DRIFTING_LIGHT, KIND_LOOKS, SPARK_FIELD } from '../src/presetsKinds.ts';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed, plateLook } from '../src/presetPlate.ts';
+import { kickSqueeze } from '../src/lib/musicCords.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { liquidOf } from '../src/lib/lookPick.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
@@ -67,11 +68,31 @@ check('1. every kind look is on the shelf once, after its house look', ids.lengt
 const drift = (k, settings) => {
   const from = look(k.from).settings;
   return [...new Set([...Object.keys(from), ...Object.keys(settings)])]
-    .filter((key) => !same(settings[key], key in k.settings ? k.settings[key] : from[key]));
+    .filter((key) => !same(settings[key], key in k.settings ? k.settings[key] : k.still && key in unpoured(from) ? unpoured(from)[key] : from[key]));
 };
+/** What a row's `still` changes, said here apart from the look's own code: Kick Bloom 0 with both kick pours under it, no pour between beats, the press a gate on the kick, and the kick's stir for the mids' (in the place of its Plate Pressure). */
+const unpoured = (from) => ({
+  kickBloom: 0,
+  sceneMappings: from.sceneMappings.filter((m) => !['stream', 'swell'].includes(m.role) && !(m.setting === 'turbulenceScale' && m.feature === 'mid' && !m.role))
+    .map((m) => (m.role === 'pulse' ? { ...m, masters: [...new Set([...(m.masters ?? []), 'kickBloom'])] }
+      : m.role === 'press' ? { ...kickSqueeze('bass', m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), size: m.size }
+        : m.setting === 'platePressure' && m.feature === 'kickHit' ? { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.15 } : m)),
+});
 const drifted = KIND_LOOKS.map((k) => [k.id, drift(k, look(k.id).settings)]).filter(([, d]) => d.length);
 check('2. each is its house look but for the settings its row names', drifted.length === 0, drifted.map(([id, d]) => `${id}: ${d.join(' ')}`).join('; ') || `${KIND_LOOKS.length} looks`);
 check('2c. control: one key drifted is seen', drift(KIND_LOOKS[0], { ...look(KIND_LOOKS[0].id).settings, globalSpeed: 0.5 }).join() === 'globalSpeed');
+
+/*
+  2d. On a look the music only presses, no cord can pour: every one on the pour is held by a dial at 0. Its first
+  film lost its colours to those pours in eight seconds (PLAN 59-42). And the press is still there to be seen.
+*/
+{
+  const open = (s) => s.sceneMappings.filter((m) => m.setting === 'areaPour' && !(m.masters ?? []).some((d) => s[d] === 0));
+  const still = KIND_LOOKS.filter((k) => k.still), poured = still.filter((k) => open(look(k.id).settings).length).map((k) => k.id);
+  const unpressed = still.filter((k) => !look(k.id).settings.sceneMappings.some((m) => m.role === 'press')).map((k) => k.id);
+  check('2d. the music pours nothing on a look it only presses, and does press it', still.length >= 3 && !poured.length && !unpressed.length, [...poured, ...unpressed].join(', ') || still.map((k) => k.id).join(', '));
+  check('2e. control: their house looks pour', still.every((k) => open(look(k.from).settings).length > 0), still.map((k) => `${k.from} ${open(look(k.from).settings).length}`).join(', '));
+}
 
 /** The looks that say their own dyes: any other whose dyes are not its house look's was missed by a table. */
 const OWN_DYES = ['fizz'];

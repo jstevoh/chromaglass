@@ -82,6 +82,7 @@
     "kindlooks": "esbuild scripts/kindlooks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kindlooks.mjs && node node_modules/.cache/kindlooks.mjs",
     "lumia": "esbuild scripts/lumia.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/lumia.mjs && node node_modules/.cache/lumia.mjs",
     "waxglow": "esbuild scripts/waxglow.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/waxglow.mjs && node node_modules/.cache/waxglow.mjs",
+    "mirrors": "esbuild scripts/mirrors.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/mirrors.mjs && node node_modules/.cache/mirrors.mjs",
     "showkitapp": "npm run build && node scripts/showkitapp.mjs",
     "handover": "esbuild scripts/handover.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handover.mjs && node node_modules/.cache/handover.mjs",
     "showkit": "esbuild scripts/showkit.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/showkit.mjs && node node_modules/.cache/showkit.mjs",

@@ -9,12 +9,13 @@ import { DISPLAY_MIXER_WGSL } from './mixer';
 import { DISPLAY_BENDAY_WGSL } from './benDay';
 import { DISPLAY_LAYER0_WGSL } from './layer0';
 import { DISPLAY_PHASE_CHEM_WGSL } from './phaseChem';
+import { MIRRORS_WGSL } from './mirrors';
 import { WAX_WGSL } from './wax';
 import { DISPLAY_LAYER1_WGSL } from './layer1';
 import { DISPLAY_BUBBLES_DROPS_WGSL } from './bubblesDrops';
 
 /** The display pass: the plate as it reaches the wall. */
-export const DISPLAY_MAIN = /* wgsl */ `${WAX_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
+export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${DISPLAY_MIXER_WGSL}${DISPLAY_BENDAY_WGSL}${DISPLAY_LAYER0_WGSL}${DISPLAY_PHASE_CHEM_WGSL}${DISPLAY_LAYER1_WGSL}${DISPLAY_BUBBLES_DROPS_WGSL}
   // ── The projectors' rims ─────────────────────────────────────────
   if (U.dishSpread > 0.001) {
     var other = 0.0;

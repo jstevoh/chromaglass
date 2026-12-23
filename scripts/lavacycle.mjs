@@ -33,7 +33,8 @@
  * LAMP_GLASS in constants.ts and the warm end of mixForce's conduction, the
  * mirror of 27f-9e's cool end; the kick is left only for a wax that is dye.
  *
- * The wax is laid cold at 0.35 of the height, so it sinks first (to 0.15 by
+ * The wax is laid cold here, its centre at 0.31 of the height (0.35 until PLAN 59-37; the app lays the bodies
+ * off the floor warm, LAVA_WARM, which this leaves out so the rise is the floor's), so it sinks first (to 0.15 by
  * 8 s), and its first rise is the floor's, not the lay's: the first lines
  * read the first minute and not the first 30 s, and the fall is read at 40 s
  * and not 16 s. The heights they ask are the ones 27f-9e wrote.
@@ -76,7 +77,7 @@
  *      (0.6, over the 0.5 an evenly spread disc reads), and the gap is
  *      measured from the lit lamp's own low. The owner chose this rewrite,
  *      2026-12-06.
- *   2. And goes round again: after that fall, from its lowest point the
+ *   2. And goes round again: after that fall, from the low (goesRound) the
  *      centre of mass rises at least 0.06 by 60 s (measured: 0.19 at 42 s,
  *      0.64 at 56 s), and the no-warm-floor lab's does not. Until 38f-3 the
  *      no-cold lab had to fail this line's own test, a fall of 0.15 and a
@@ -295,14 +296,27 @@ const [look, cold, warm, swell] = await Promise.all([
 ]);
 const f2 = (v) => v.toFixed(2);
 const peakOf = (t) => t.slice(0, FALL_BY + 1).reduce((b, y, k) => (y > t[b] ? k : b), 0);
-/** Line 2's test, on the first minute: a fall of 0.15 from the highest by FALL_BY, then a rise of 0.06 from the lowest after it. */
+/**
+ * Line 2's test, on the first minute: some low after the highest that is 0.15 under a height before it and 0.06 under
+ * one after it, the low whose smaller side is the largest. It read the lowest second after the highest until PLAN
+ * 59-37, which is the same low while a minute holds one turn. With 2.7 times the wax the lamp turned twice in it
+ * (0.63 at 22 s, 0.21 at 32 s, 0.53 at 48 s, 0.19 at 57 s), and the lowest second was the second fall's, 0.02 under
+ * the first and three seconds from the end: a lamp going round faster read as one that had stopped.
+ */
 function goesRound(all) {
   const t = all.slice(0, FIRST + 1);
   const peakAt = peakOf(t);
-  let lowAt = peakAt;
-  for (let k = peakAt; k < t.length; k++) if (t[k] < t[lowAt]) lowAt = k;
-  const after = Math.max(...t.slice(lowAt));
-  return { ok: lowAt > peakAt && t[lowAt] <= t[peakAt] - 0.15 && after >= t[lowAt] + 0.06, peakAt, lowAt, after };
+  let best = { ok: false, peakAt, lowAt: peakAt, fall: 0, rise: 0, after: t[peakAt] };
+  for (let l = peakAt + 1; l < t.length; l++) {
+    const after = Math.max(...t.slice(l)), fall = Math.max(...t.slice(peakAt, l + 1)) - t[l], rise = after - t[l];
+    if (Math.min(fall, rise) > Math.min(best.fall, best.rise)) best = { ok: fall >= 0.15 && rise >= 0.06, peakAt, lowAt: l, fall, rise, after };
+  }
+  // The largest smaller side can stand on a low whose fall is short: any low that passes both bars passes the line.
+  for (let l = peakAt + 1; l < t.length && !best.ok; l++) {
+    const after = Math.max(...t.slice(l)), fall = Math.max(...t.slice(peakAt, l + 1)) - t[l], rise = after - t[l];
+    if (fall >= 0.15 && rise >= 0.06) best = { ok: true, peakAt, lowAt: l, fall, rise, after };
+  }
+  return best;
 }
 /** Line 5's test, on the second minute alone: some low that is 0.2 under a height before it and 0.2 under a height after it. */
 function keepsRound(all) {
@@ -356,9 +370,9 @@ const swellOut = plain && swells(look.js) && swells(cold.js) && swells(warm.js) 
   // The no-cold lab's lowest from its own highest to FIRST, printed and not barred (PLAN 19ak-28c): line 5 is that
   // control's, on the second minute, where the lamp's rhythm is the cool glass's and not the first sag's.
   const cAt = peakOf(cold.t), cLow = Math.min(...cold.t.slice(cAt, FIRST + 1));
-  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, where with the warm floor taken out it does not`,
+  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from the low by ${FIRST} s, where with the warm floor taken out it does not`,
     warmOut && g.ok && !gw.ok,
-    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no warm floor: ${gw.ok ? 'went round' : 'did not'}; no cool glass (not barred): lowest ${f2(cLow)} from its highest at ${cAt} s`);
+    `down ${f2(g.fall)} to ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no warm floor: ${gw.ok ? 'went round' : 'did not'}, down ${f2(gw.fall)} and up ${f2(gw.rise)} at its best low; no cool glass (not barred): lowest ${f2(cLow)} from its highest at ${cAt} s`);
 }
 // 3.
 {

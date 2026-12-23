@@ -2,7 +2,7 @@ import type { Preset } from './presets';
 import { kickSqueeze, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 import { STACK_BASE } from './presetsStacked';
-import { KIND_BASE } from './presetsKinds';
+import { KIND_BASE, KIND_LOOKS } from './presetsKinds';
 import { VIDEO_BASE } from './presetsVideo';
 
 /*
@@ -114,6 +114,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
 export const PRESS_ONLY: Readonly<Record<string, number>> = {
   ...PRESS_OWN,
   ...Object.fromEntries([...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE].filter(([, front]) => PRESS_OWN[front] !== undefined).map(([id, front]) => [id, PRESS_OWN[front]])),
+  // And the mandalas the music only presses (finishKindLooks), at the Sound Drive their house looks have.
+  ...Object.fromEntries(KIND_LOOKS.filter(k => k.still && PRESS_OWN[k.from] === undefined).map(k => [k.id, 0.5])),
 };
 
 /*
@@ -235,18 +237,51 @@ export function prepBeatLooks(looks: Preset[]): void {
   for (const p of looks) { const b = BEAT_LOOKS[p.id]; if (b?.set) Object.assign(p.settings, b.set); }
 }
 
+/** A look's cords with the always-on pours out, the press as a squeeze on the kick, and the pulse under Kick Bloom where that is 0. */
+function pressedOnly(s: Preset['settings']): SceneMapping[] {
+  return (s.sceneMappings ?? [])
+    .filter(m => !(m.role && POURS.includes(m.role)))
+    // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
+    .map(m => m.role === 'press' && m.source === 'sound'
+      ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
+    .map((m): SceneMapping => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
+      ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
+}
+
+/**
+ * The mandalas the music only presses (presetsKinds.ts `still`, PLAN 59-42),
+ * once they are laid: a squeeze on the kick, the warmth, and no pour at all
+ * (Kick Bloom 0, which the bloom and the pulse both answer to, as on the
+ * foams). The stir on the mids is traded for a small one on the kick, in the
+ * place of the kick's cord on Plate Pressure, which the squeeze already is.
+ *
+ * What was seen, on the first films of these looks to a song (2026-12-23, the
+ * Mac app): Pop Mandala's yellow and orange cells covered 29% of the picture
+ * at the start and 2% six seconds in, all gone to magenta; Bead Mandala's
+ * drops broke into grain and dimmed; Lace Mandala washed out white. The house
+ * looks take the same hands and hold longer, because a pour lands in the
+ * middle of a wide dish and has the rest of it to spread in. A mirror shows
+ * that middle six or eight times over, so the bloom's eight drops on each
+ * kick were the whole picture. What a mirror wants of the music is the
+ * squeeze: one press read as eight.
+ */
+export function finishKindLooks(looks: Preset[]): void {
+  for (const k of KIND_LOOKS) {
+    const s = k.still ? looks.find(p => p.id === k.id)?.settings : undefined;
+    if (!s) continue;
+    s.kickBloom = 0;
+    s.sceneMappings = pressedOnly(s)
+      .filter(m => m.role || !(m.setting === MIDS_STIR.setting && m.feature === MIDS_STIR.feature))
+      .map(m => m.source === 'hits' && m.feature === 'kickHit' && m.setting === 'platePressure' ? { ...KICK_STIR, depth: 0.15 } : m);
+  }
+}
+
 /** After them: the silent looks' always-on pours taken out, and the three looks' own hands. */
 export function finishBeatLooks(looks: Preset[]): void {
   for (const p of looks) {
     const s = p.settings;
     if (PRESS_ONLY[p.id] !== undefined) {
-      s.sceneMappings = (s.sceneMappings ?? [])
-        .filter(m => !(m.role && POURS.includes(m.role)))
-        // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
-        .map(m => m.role === 'press' && m.source === 'sound'
-          ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
-        .map(m => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
-          ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
+      s.sceneMappings = pressedOnly(s);
     }
     const b = BEAT_LOOKS[p.id];
     if (!b) continue;

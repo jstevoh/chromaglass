@@ -6181,6 +6181,21 @@
       ]
     },
     {
+      "name": "The kaleidoscope never draws the picture's edge out into bars",
+      "shard": "fifth",
+      "run": "npm run mirrors",
+      "timeout": 4,
+      "why": [
+        "The first films of the mandalas to a song had straight bars swinging in from the sides",
+        "(PLAN 59-42): a turned wedge reaches past the frame it folds, and each place past it was",
+        "handed the nearest one on the edge. This runs the display's own fold (plate/mirrors.ts) for",
+        "every look that wears the mirror over a minute of its turn: at most 0.05% of the picture on an",
+        "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
+        "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
       "name": "Lava Lamp's wax is lit from the bulb under it",
       "shard": "fifth",
       "run": "npm run waxglow",
