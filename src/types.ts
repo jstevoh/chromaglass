@@ -1,3 +1,4 @@
+import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts';
 import type { SourceName } from './lib/audioFeatures';
 import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
@@ -389,7 +390,7 @@ export interface SceneMapping {
   };
 }
 
-export interface VisualizerSettings {
+export interface VisualizerSettings extends VideoSignalSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -1335,6 +1336,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackKey: 0.6,
   feedbackGlass: 0,
   feedbackGlassTurn: 0,
+  ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it

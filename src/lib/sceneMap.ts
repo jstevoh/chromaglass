@@ -105,6 +105,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'lensType',
   // Where the feedback camera points (PLAN 59-19): on the beat, every copy in the loop jumps at once, the sound moving the whole picture.
   'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
+  // And the tape's vertical hold and the relief's lift: the whole picture moving.
+  'tapeRoll', 'rasterHeight', 'rasterLines',
   'stageMode',
   // Desk brightness dims the UI chrome, never modulated on the beat.
   'deskBrightness',

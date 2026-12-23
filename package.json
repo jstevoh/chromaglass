@@ -442,6 +442,7 @@
     "lampzero": "node scripts/lampzero.mjs",
     "moire": "node scripts/moire.mjs",
     "videoloop": "node scripts/videoloop.mjs",
+    "videosignal": "node scripts/videosignal.mjs",
     "lampfield": "node scripts/lampfield.mjs",
     "projectors": "node scripts/projectors.mjs",
     "focus": "node scripts/focus.mjs",

@@ -2140,6 +2140,21 @@
       ]
     },
     {
+      "name": "The old video machines do to a picture what the real ones did",
+      "shard": "lab45",
+      "run": "npm run videosignal",
+      "minutes": 2,
+      "why": [
+        "Analogue video (PLAN 59-19b), on its own real shaders with drawn",
+        "pictures for a plate: off is off; the relief draws the lines it is",
+        "asked for and light lifts them; the colouriser sees brightness alone;",
+        "the tape smears colour and not brightness, leans at the top, rolls by",
+        "the second, re-rolls its snow thirty times a second and draws the",
+        "tube's lines for the same light; the glitch grows with its dial and",
+        "holds each slip a sixth of a second."
+      ]
+    },
+    {
       "name": "Video feedback is a camera's loop, and a trip does what its dials say",
       "shard": "lab45",
       "run": "npm run videoloop",

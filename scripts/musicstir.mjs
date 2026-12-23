@@ -111,6 +111,7 @@ await build({
       "export * as stir from './src/lib/stir';",
       "export { PRESETS } from './src/presets';",
       "export { BEAT_LOOKS } from './src/presetsBeat';",
+      "export { VIDEO_BASE } from './src/presetsVideo';",
       "export { DEFAULT_SETTINGS } from './src/types';",
       "export { AnalyserEmulator, AudioFeatures } from './src/lib/audioFeatures';",
       "export { SoundLevels, bytesFromDb, smoothLevels, waveBytes } from './src/lib/soundLevels';",
@@ -121,7 +122,7 @@ await build({
   },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { FluidSimulation, PatchBay, stir, saved, readSetListFile, PRESETS, BEAT_LOOKS, DEFAULT_SETTINGS, AnalyserEmulator, AudioFeatures, SoundLevels, bytesFromDb, smoothLevels, waveBytes }
+const { FluidSimulation, PatchBay, stir, saved, readSetListFile, PRESETS, BEAT_LOOKS, VIDEO_BASE, DEFAULT_SETTINGS, AnalyserEmulator, AudioFeatures, SoundLevels, bytesFromDb, smoothLevels, waveBytes }
   = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 // Named one by one, so the script runs (red) on a tree from before the cord.
 const { stirOf, stirCord, isStirCord, stirCordDepth, musicStirBefore, musicStirOf, withMusicStir, STIR_REF } = stir;
@@ -381,8 +382,10 @@ else {
       Cyberpunk Neon, whose neons the stir blended to one (PLAN 34a-9i). Such a
       look carries no stir cord at all, and must stir on the drums instead (a
       hit's cord on Turbulence), or the band would leave its water still.
+      A video look (Worn Tape) is its house look's liquid and cords, so it is
+      its house look's trade that is asked for, and the same hit in its place.
     */
-    if ((BEAT_LOOKS[p.id]?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) {
+    if ((BEAT_LOOKS[VIDEO_BASE.get(p.id) ?? p.id]?.drop ?? []).some((d) => d.setting === 'turbulenceScale' && d.feature === 'mid')) {
       const onHit = (base.sceneMappings ?? []).some((m) => m.source === 'hits' && m.setting === 'turbulenceScale' && m.depth > 0);
       if (mine.length !== 0 || !onHit) wrong.push(`${p.id}: does without the music's stir, so wants none and a stir on a hit; has ${mine.length} and ${onHit ? 'a' : 'no'} hit's stir`);
       continue;
