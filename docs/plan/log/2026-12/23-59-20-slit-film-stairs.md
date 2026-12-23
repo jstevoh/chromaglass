@@ -23,3 +23,10 @@ every fourth frame reads 2.67.
   where the grid filter does not run because `npm run gridnull` and section 7 of `npm run grating`
   found nothing for it to do (`fluid/constants.ts`, GRID_DAMP); neither asks a look with pours
   driven by the drums.
+- **59-20g** (M, open): a thin bright streak on the near wall still beads, once a frame. Filmed again
+  with this fix the wall is 0.07 to 0.09 uneven from row to row where it was 0.42 to 1.15, and what is
+  left is sideways: a streak that moved further than its own width between two pictures is two
+  streaks laid over each other. Reading one whole frame of film at a pixel (six rows at the speed a
+  loud part drives it to) was tried and changed nothing to see. What would close it is following the
+  liquid along the slit: matching the last line to this one, a place at a time, and carrying each
+  row's sample by how far along it came.
