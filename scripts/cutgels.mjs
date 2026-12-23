@@ -36,6 +36,9 @@
  *      half the speed puts the edge elsewhere. The slit sees the line it
  *      stands on: a ring held inside a disc sees the disc and one held outside
  *      does not, and a swept one sees both; left stays left.
+ *      And no frame shows in it: under a light that rises and falls smoothly
+ *      the near wall does too, where film printed a whole frame at a time was
+ *      a staircase. Control: the same light, changed every fourth frame.
  *  (k) A kick on the slit's lamp is a bright band, that runs down the walls.
  *  (l) Every look moves with the drums silent, and none strobes: with kick and snare by turns, five
  *      hits a second, and hats at eight, over a bright liquid, no more than a
@@ -186,6 +189,14 @@ try {
       return bytes(s, { seconds: n / fps, pic: BLUE });
     };
     out.film = { a: await film(HELD, 60, 0.5, 0.5), b: await film(HELD, 60, 0.5, 1), slow: await film(HELD, 30, 0.5, 1), fast: await film(HELD, 120, 0.5, 1), half: await film({ ...HELD, slitSpeed: 0.5 }, 60, 0.5, 1), paused: await film(HELD, 60, 0.5, 1, 20) };
+    // A light going smoothly up and down, long enough that it has run to the near wall; `hold` frames to each of its steps.
+    const swell = async hold => {
+      L.cut();
+      const at = i => ({ seconds: i / 60, pic: `vec3f(${(0.5 + 0.4 * Math.sin(Math.floor(i / hold) * hold / 60 * 9)).toFixed(5)})` });
+      for (let i = 0; i < 170; i++) await L.frame(SW, SH, HELD, at(i), false);
+      return bytes(HELD, at(170));
+    };
+    out.swell = { smooth: await swell(1), held: await swell(4) };
     const seen = async (s, pic) => { L.cut(); return bytes({ ...HELD, ...s }, { seconds: 1, pic }); };
     const DISC = `select(${BLUE}, ${RED}, length(p) < 0.28)`, SIDES = `select(${BLUE}, ${RED}, p.x < 0)`;
     out.slit = { inside: await seen({ slitAt: 0.2 }, DISC), outside: await seen({ slitAt: 0.8 }, DISC), swept: await seen({ slitSweep: 1, slitReach: 1 }, DISC), sides: await seen({}, SIDES) };
@@ -199,7 +210,7 @@ try {
   }, { W, H, BW, BH, T, HELD });
   const open = v => (typeof v === 'string' && v.startsWith('px:') ? new Uint8Array(Buffer.from(v.slice(3), 'base64')) : Array.isArray(v) ? v.map(open) : v);
   for (const k of ['gels', 'tiles', 'card', 'halfCard', 'under', 'kick']) r[k] = open(r[k]);
-  for (const o of [r.film, r.slit]) for (const k of Object.keys(o)) o[k] = open(o[k]);
+  for (const o of [r.film, r.slit, r.swell]) for (const k of Object.keys(o)) o[k] = open(o[k]);
   check('the shaders compile and draw without a validation error', r.errors.length === 0, r.errors.join(' | ').slice(0, 300));
   check('(e) at 0 the frame is the same to the byte; at 1 it is not', Math.max(...r.off) === 0 && Math.min(...r.on) > 0.2, `changed at 0: ${Math.max(...r.off)}; at 1, at least ${pct(Math.min(...r.on))} of the frame`);
   check('(f) the dimmer blacks them out', Math.max(...r.dark) <= 1 && Math.min(...r.lit) > 20, `brightest byte at dimmer 0: ${Math.max(...r.dark)}; mean at full ${r.lit.map(v => v.toFixed(0)).join(', ')}`);
@@ -278,6 +289,11 @@ try {
     const [i, o, s] = [red(r.slit.inside), red(r.slit.outside), red(r.slit.swept)];
     check('(j) the slit sees the line it stands on, and swept it sees the rest', i > 0.99 && o < 0.01 && s > 0.15 && s < 0.85 && Math.min(side(true), side(false)) > 0.98,
       `a red disc on blue: a ring inside it ${pct(i)} red, outside ${pct(o)}, swept across ${pct(s)}; red on the left stays left at ${pct(side(true))} of points`);
+    // The bar is 1.5 thousandths: 0.74 here, and 5.29 when every row of a frame was printed off one picture.
+    // How far each pixel is off the line through its two neighbours, on the ray to the right, over the whole swell.
+    const stairs = px => { const v = []; for (let x = Math.round(0.72 * BW); x < BW; x++) { let t = 0; for (let y = -6; y <= 6; y++) t += px[((BH / 2 + y) * BW + x) * 4]; v.push(t / 13); } let worst = 0; for (let i = 4; i < v.length - 4; i++) worst += Math.abs(v[i] - (v[i - 1] + v[i + 1]) / 2); return worst / (v.length - 8) / (Math.max(...v) - Math.min(...v)); };
+    const [even, steps] = [stairs(r.swell.smooth), stairs(r.swell.held)];
+    check('(j) no frame shows in the film: a light that swells smoothly is smooth down the near wall', even < 0.0015 && steps > 0.002, `${(1000 * even).toFixed(2)} thousandths of the swell off the smooth line at a pixel; a light that steps every fourth frame ${(1000 * steps).toFixed(2)}`);
     // (k) The bright band: where along a ray it is brightest, against the wall's own fall of light.
     const band = (px, ran) => { let best = 0, at = 0, floor = Infinity; for (let d = 0.17; d < 0.45; d += 0.002) { let v = 0, n = 0; for (let k = 0; k < 24; k++) { const q = ray(px, ran, k / 24 * 2 * Math.PI, d); if (q !== null) { v += px[q]; n++; } } v /= n; if (v > best) { best = v; at = d; } floor = Math.min(floor, v); } return [at, best / floor]; };
     const [k1, k2] = [band(r.kick[0], 25 / 60 * RATE), band(r.kick[1], 45 / 60 * RATE)];

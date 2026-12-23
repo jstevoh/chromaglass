@@ -15,3 +15,8 @@ read both on both Macs. If a line is red on the dish and green on a build with 4
 
 classichand now runs three labs (the hand, the old discs and a still dish) and its timeout went
 25 to 35 minutes on a cloud guess: the `time` line sets the real timeout from a Mac's run.
+
+12-23, the Air at b2ca18b, curved against a flat build (42a-10): pools 82.5/94.5/49.5% curved,
+94.5/96.1/91.0% flat (bar 85); neonmix held dye 99 to 85% and hue 28.6 to 19.2 deg curved, 99 to
+89% and 28.4 to 25.8 deg flat. Both are the dome's (42a-5), read; fx, ferrodrift, albumplate and
+classichand's time are still owed.
