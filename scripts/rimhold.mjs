@@ -50,11 +50,21 @@
  *      lens laid across the rim loses what crosses the rim where it lies,
  *      each pour's volume times the oil's share of the rim's cells then,
  *      less what the same lens loses over those steps unpoured. With the
- *      tension weak that is the meter's own check: within 0.6 and 1.5 (0.81
- *      on SwiftShader). At the looks' tension the lens has drawn itself in
- *      off the rim and its interface pushes back on the pour, so it loses
- *      less (0.44 on SwiftShader), and the bar is a quarter: a rim closed to
- *      the oil, the other way to hold it, would lose none.
+ *      tension weak that is the meter's own check: past 0.6 (0.81 on
+ *      SwiftShader before 18g-8e). At the looks' tension the bar is a
+ *      quarter: a rim closed to the oil, the other way to hold it, would
+ *      lose none. Both had a ceiling of 1.5, written when the rim had one
+ *      edge and the oil could leave only with the water crossing it. Since
+ *      18g-8e the oil's own edge is held below the water's under the
+ *      standard glass (e_o far under p = 0), so a pour, which raises the
+ *      pressure behind the rim, opens the oil's edge first and the lens
+ *      drains several times its share of the crossing: 4.8 weak and 4.7 at
+ *      the looks' tension on SwiftShader. The owner chose, on 2026-12-23,
+ *      to keep the floors and replace the ceiling with the order the
+ *      tension gives: the lens at the looks' tension, whose interface pushes
+ *      back on the pour and whose own edge holds more, loses less than the
+ *      weak one. The light glass (LIGHT_G), whose oil edge holds, cannot
+ *      carry this meter: there the oil's drive is about nothing.
  *   And any GPU validation error fails the run: a pass that never ran would
  *   read as a held lens.
  *
@@ -249,10 +259,10 @@ check('the hold is the oil\'s tension: under the light glass, the lens at the ed
   const ratio = ({ before, after, want, still }) => (before.amount - after.amount - still) / Math.max(want, 1e-12);
   const show = (p) => `lost ${(p.before.amount - p.after.amount - p.still).toExponential(3)} of the plate (less ${p.still.toExponential(2)} it loses unpoured) against ${p.want.toExponential(3)}, ${ratio(p).toFixed(2)}; the oil's share of the rim's cells ${pct(Math.min(...p.shares))} to ${pct(Math.max(...p.shares))}`;
   const weak = r.pourWeak, full = r.pour;
-  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak, as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), within 0.6 to 1.5',
-    ratio(weak) > 0.6 && ratio(weak) < 1.5, `${show(weak)}; poured ${weak.V.toFixed(4)}`);
-  check('and the rim is open to the oil at the looks\' tension: the same pour pushes it out over a quarter of that (a rim closed to the oil would push none; its own surface tension holds some back)',
-    ratio(full) > 0.25 && ratio(full) < 1.5, show(full));
+  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak, at least as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), past 0.6',
+    ratio(weak) > 0.6, `${show(weak)}; poured ${weak.V.toFixed(4)}`);
+  check('and the rim is open to the oil at the looks\' tension: the same pour pushes it out over a quarter of that (a rim closed to the oil would push none), and less than with the tension weak (its interface pushes back on the pour and its own edge holds more)',
+    ratio(full) > 0.25 && ratio(full) < ratio(weak), `${show(full)}; weak ${ratio(weak).toFixed(2)}`);
 }
 
 const failed = checks.filter((c) => !c.ok);

@@ -23,7 +23,8 @@ and 2 restated to that (light glass keeps > 92%, standard < 80%, middle > 99%).
 
 The pours (rimhold check 3): the oil's edge now drains first under the standard glass, so a pour
 loses 4.4–4.8 times the oil's share of the rim (lost 2.47e-3 against 5.20e-3 wanted × share); the
-1.5 ceiling assumed one edge. Its restatement waits on the owner's card in the thread (needs file).
+1.5 ceiling assumed one edge. The owner chose (2026-12-23) to keep the floors and replace the
+ceiling with "full tension loses less than weak" (4.7 < 4.8). A Metal reading is in docs/plan/needs/.
 
 The grid move (oilkept line 5, −0.034% at first on this branch, bar 0.020%, main −0.019%): not
 the valve. mixBeadLay folded bead oil the area resample smeared onto dish-side cells (r ≈ 0.4995)
