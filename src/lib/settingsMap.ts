@@ -232,6 +232,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   */
   { id: 'moire', name: 'Moiré Sheets', category: 'effects',
     terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
+  /* Cut Gels (PLAN 59-20): pieces of gel and card a hand moves on the glass. */
+  { id: 'cutgels', name: 'Cut Gels', category: 'effects',
+    terms: 'cut gels gel cellophane coloured colored paper card shapes geometric bauhaus discs triangle strips dots tiles mask holes silhouette overhead hand kick snare hats part' },
+  /* The slit-scan camera (PLAN 59-20): the first camera on the plate. */
+  { id: 'slitscan', name: 'Slit-Scan', category: 'effects',
+    terms: 'slit scan slitscan camera tunnel star gate stargate 2001 trumbull whitney streaks corridor strip photo finish time film' },
   { id: 'stock', name: 'Film Stock', category: 'effects',
     terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
 

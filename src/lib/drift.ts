@@ -262,6 +262,13 @@ const NOT_THE_LOOK = new Set([
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
+    Cut Gels and the slit-scan camera (PLAN 59-20): the pieces are composed
+    and the hand's, where a camera stands is its operator's, and the parts are
+    the music's.
+  */
+  'cutGels', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
+  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would
     change the physics under a collision the room is watching. The dyes too:
