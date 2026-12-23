@@ -21,3 +21,7 @@ CPU verification:
 
 ## Notes
 - **29c-5**: GPU checks owed once the Mac lock clears: `npm run magnetgain`, `npm run ferrodrag`, `npm run ferrohold`, `npm run ferrorest`, `npm run ferro`, `npm run magnet`, `npm run fingers`, `npm run domes`, `npm run spikes`, `npm run maze`, plus a deep-plate (`thin=0`) velocity-advection check at 6–13.2 cells/step on 384² (and 26.8 on 768²).
+
+## Notes
+
+- The CPU read of `magnetPeakGrad` against a dense scan was first a scratch script that was removed after its run, so the PR body could name no command that repeats it. It is now check 10 of `npm run carrycap` (error under 0.05% on three magnets; two magnets bound either alone), so the claim can be run again.
