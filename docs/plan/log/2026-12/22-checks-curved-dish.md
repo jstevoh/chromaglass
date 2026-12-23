@@ -22,9 +22,9 @@ the dish's own rest gap (`plateRest` in `src/lib/sheet.ts`, the CPU copy of `gap
   ask 4's "back at rest" by the middle third's own rest. Asks 4, 6 and 7 judge the oil against a
   third run, the same dish with no kick and no rock: on the dome the oil drifts inward on its own
   (+8.7 points in 5 s on the still dish), so "the hand kept the oil" means "no more than the
-  still dish moved it". Main red on asks 2, 3, 4 and 6; after asks 1, 4, 5 and 6 ok (the hand's
-  own -0.8 points, the discs' +7.4), ask 2 red as the owner's call (42a-5); ask 3's new reading
-  and ask 7 are on the cloud's re-run and the Mac's (42a-7 needs).
+  still dish moved it". Main red on asks 2, 3, 4 and 6; after asks 1, 3, 4, 5 and 6 ok in the
+  cloud (the deepest press 0.0137 under its cell's 0.0432 rest, bar 0.0073; the hand's own -0.8
+  points, the discs' +7.4), ask 2 red as the owner's call (42a-5); ask 7 is the Mac's (42a-7).
 - **oilride** and **oilride --plate=air**: "no oil made or lost" summed the share, its area,
   which a body carried from the deep middle to the shallow rim changes while its volume holds.
   It now sums Σ c·h over the cover and the beads' oil (the old plate sums its area, as it
