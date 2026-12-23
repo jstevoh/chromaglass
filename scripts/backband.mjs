@@ -3,7 +3,7 @@
  * The back plate's lights through the front surface, per band, on the black ground (PLAN 52-4b).
  *
  *   npm run backband                     (the solver and the plate, in the lab: any adapter that computes and renders)
- *   npm run backband -- --owed=fringe    (as checks.json runs it until PLAN 52-4b is built)
+ *   npm run backband -- --owed=fringe    (the owed form: checks.json ran it until PLAN 52-4b was built, 2026-12-23)
  *
  * The phenomenon. Water's index falls with wavelength (Cauchy: about 1.339 at
  * 465 nm, 1.331 at 610 nm), so a ray through a tilted surface bends blue more
@@ -28,9 +28,9 @@
  * The measure. surface.mjs (f)'s scene, with only the ground changed: a top
  * tilted by 0.15 for 12 mm either side of the back disc's ray, the back plate
  * 75 mm down, the disc's image drawn under Classic (no surface, no fringe) and
- * under Physical. Each channel's image is found by its weight above the
- * window's middle level (on black the disc is light, where on white it is a
- * shadow), its shift is Physical's centroid less Classic's, and the fringe is
+ * under Physical. Each channel's image is found by its weight: on black,
+ * where the disc is light, all its light above the ground; on white, where
+ * it is a shadow, how far it stands under the window's middle level. Its shift is Physical's centroid less Classic's, and the fringe is
  * blue's shift less red's. Cauchy's answer is the CPU trace of the two rays
  * (Snell into the water at the top, out the flat floor, down the 75 mm), the
  * same function surface.mjs checks the green ray against.
@@ -49,8 +49,8 @@
  *     Physical is over half of Classic's, and the green image moves by its own
  *     ray within 20% (the scene's geometry is the one (f) checks).
  *
- * Owed. While the black ground's fringe falls short of the bar (under 0.8 of
- * Cauchy's: lights that land with green can only pull it short, never past),
+ * Owed. While the black ground's fringe falls short of the bar (under 0.5 of
+ * Cauchy's by the centroid read: lights that land with green can only pull it short, never past),
  * an owed `fringe` prints as owed. If it passes while owed, the check fails
  * and asks for "fringe" to come out of --owed in scripts/checks.json; if it
  * reads past 1.2 of Cauchy's, something was built and overshoots, and it
@@ -147,12 +147,30 @@ try {
     where the disc is light (the black ground) and below it where it is a
     shadow (the white ground). The ground and its gentle shading weigh
     nothing.
+
+    On the black ground the light disc is weighed by all its light above the
+    ground (v - lo, the window's darkest pixel), not by what stands above the
+    middle level. 52-4b puts the edge and gooey lights on each band's own
+    ray, and they draw the disc as a bright one-pixel rim (248) round a
+    dimmer middle (140). The middle level, (248 + 0) / 2 = 124, then sits
+    only 16 under the middle, so the read weighs little but the rim's upper
+    half, and which rim pixels clear 124 turns on where the rim falls across
+    the pixel grid. Measured in the lab on the build (scratch sweep of the
+    disc by quarter pixels, 2026-12-23, over 31s-3e's tent-area blur): the
+    middle-level read gave 1.45, 1.41, 1.17 and 1.11 of Cauchy's at phases 0,
+    1/4, 1/2 and 3/4 of a pixel, the plain centroid 1.03, 1.05, 1.03 and 0.95
+    (under 31s-3b's sampled blur, which moved edges under a texel, the same
+    centroid read swung 0.95 to 1.25). On main, where the lights
+    still land with green, the same two reads gave 0.53 to 0.65 and 0.29 to
+    0.33: the centroid still tells a build that splits the lights from one
+    that does not, by more. The white ground keeps the middle level: there
+    the disc is a shadow with no rim, and the read was steady (1.01).
   */
   const chan = (p, k, light) => {
     const x0 = Math.round(S * 0.1), x1 = Math.round(S * 0.3), y0 = Math.round(S * 0.4), y1 = Math.round(S * 0.6);
     let hi = 0, lo = 255;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const v = p[4 * (y * S + x) + k]; hi = Math.max(hi, v); lo = Math.min(lo, v); }
-    const g = (hi + lo) / 2;
+    const g = light ? lo : (hi + lo) / 2;
     let w = 0, sy = 0;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
       const v = p[4 * (y * S + x) + k], d = Math.max(0, light ? v - g : g - v);
@@ -180,8 +198,9 @@ try {
     level.seen && Math.abs(level.fringe) < 0.1 * want, `blue past red by ${level.fringe.toFixed(3)} px; the tilt's answer ${want.toFixed(3)}`);
   /*
     Owed while the lights still land with green, which pulls the fringe short
-    of Cauchy's, never past it: 0.65 of it on 2026-12-19. Owed only between
-    0.4 and 0.8 of it, so a build that loses the fringe altogether (0, or
+    of Cauchy's, never past it: 0.65 of it on 2026-12-19 by the middle-level
+    read, 0.29 to 0.33 by the centroid read (2026-12-23). Owed only between
+    0.2 and 0.5 of it, so a build that loses the fringe altogether (0, or
     blue landing short of red) fails as built and missing rather than
     staying owed for ever. And the pass needs the lights still there: each
     channel's weight on the black ground under Physical within 20% of
@@ -190,7 +209,7 @@ try {
     any light landing per band.
   */
   const kept = black.sh.every((s) => s.w > 0 && Math.abs(s.wq - s.w) < 0.2 * s.w);
-  absent.fringe = black.fringe > 0.4 * want && black.fringe < 0.8 * want;
+  absent.fringe = black.fringe > 0.2 * want && black.fringe < 0.5 * want;
   owedCheck('fringe', `on the black ground, through a top tilted by ${STEEP}, the back disc's blue lands past its red by their two rays' difference (Cauchy's water), within 20%, with every channel's weight within 20% of Classic's: every light from behind goes where its own band's ray goes, none dropped`,
     black.seen && kept && Math.abs(black.fringe - want) < 0.2 * want, `${say(black)}; Physical's weights ${black.sh.map((s) => (s.wq / s.w).toFixed(2)).join(', ')} of Classic's`);
 } finally { await close(); }

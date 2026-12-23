@@ -1,0 +1,141 @@
+/**
+ * The slit-scan camera in WGSL (PLAN 59-20): one text, two passes. What the
+ * camera is: gpu/slitScan.ts.
+ *
+ * `SLIT_EXPOSE_WGSL` prints the slit onto the rows of film that ran past it
+ * since the last frame. `SLIT_VIEW_WGSL` shows the film: every pixel is a
+ * place along the slit and a length of film ago, and the picture is only that
+ * lookup. Nothing in it is drawn.
+ *
+ * (No backticks inside the WGSL: one ends the template literal holding it.)
+ */
+import { layOut, wgslStruct, type Field } from '../uniforms';
+
+/** Places along the slit, and rows of film kept: 16 MB at half floats. */
+export const SLIT_WIDE = 1024, SLIT_ROWS = 2048;
+/** Rows of film to one tunnel half-width of depth. */
+export const SLIT_DEEP = 400;
+/** Rows of film to one swing of the slit out and back: three and a half seconds at Slit Speed 1. */
+export const SLIT_SWING = 680;
+/** A tunnel wall's distance from the eye, in the frame's units (the short side is 1): what is one half-width deep stands this far from the middle. */
+export const SLIT_WALL = 0.2;
+
+const SLIT_FIELDS: Field[] = [
+  { name: 'hs', type: 'vec2f', note: 'half the frame, its short side 1' },
+  { name: 'eye', type: 'vec2f', note: 'where the tunnel\'s far end stands' },
+  { name: 'px', type: 'f32', note: 'one pixel in those units' },
+  { name: 'shape', type: 'f32', note: 'an index into SLIT_SHAPES' },
+  { name: 'amount', type: 'f32', note: 'how much of the wall is film' },
+  { name: 'place', type: 'f32', note: 'where the slit stands, 0 to 1' },
+  { name: 'sweep', type: 'f32', note: 'how far it is carried either side of there' },
+  { name: 'phase', type: 'f32', note: 'and where in that swing the newest row was, radians' },
+  { name: 'at', type: 'f32', note: 'the film\'s position, in rows, within the ring' },
+  { name: 'reach', type: 'f32', note: 'rows in view' },
+  { name: 'turn', type: 'f32', note: 'the camera\'s turn now, radians' },
+  { name: 'turnRow', type: 'f32', note: 'and how much of it one row brought' },
+  { name: 'last', type: 'f32', note: 'the newest row being exposed' },
+  { name: 'exposure', type: 'f32', note: 'the lamp behind the slit' },
+];
+export const SLIT_LAYOUT = layOut(SLIT_FIELDS);
+
+const SLIT_HEAD = /* wgsl */ `
+${wgslStruct('Slit', SLIT_LAYOUT)}
+@group(0) @binding(0) var<uniform> S: Slit;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var live: texture_2d<f32>;
+const TAU: f32 = 6.28318530718;
+const ROWS: f32 = ${SLIT_ROWS}.0;
+const WIDE: f32 = ${SLIT_WIDE}.0;
+const SWING: f32 = ${SLIT_SWING}.0;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+  let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+  return vec4f(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+export const SLIT_EXPOSE_WGSL = `${SLIT_HEAD}
+/** The picture's own light at a place in the frame's units, mirrored at the edge. */
+fn seen(p: vec2f) -> vec3f {
+  let uv = (p / S.hs + 1.0) * 0.5;
+  let m = abs(fract(uv * 0.5 + 0.5) * 2.0 - 1.0);
+  return max(textureSampleLevel(live, samp, m, 0.0).rgb, vec3f(0.0));
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let u = pos.x / WIDE;
+  // Rows older than the newest one, round the ring.
+  let behind = (S.last - floor(pos.y) + ROWS) % ROWS;
+  // The swing is by the row and not the frame, so a fast film is a smooth one.
+  let place = clamp(S.place + 0.5 * S.sweep * sin(S.phase - behind * TAU / SWING), 0.0, 1.0);
+  var p = vec2f(0.0);
+  var across = vec2f(0.0);
+  if (S.shape < 0.5) {
+    let a = u * TAU + S.turn - behind * S.turnRow;
+    across = vec2f(cos(a), sin(a));
+    p = across * mix(0.08, 0.49, place);
+  } else if (S.shape < 1.5) {
+    let up = select(-1.0, 1.0, u >= 0.5);
+    p = vec2f((fract(u * 2.0) * 2.0 - 1.0) * S.hs.x, up * mix(0.02, 0.96, place) * S.hs.y);
+    across = vec2f(0.0, 1.0);
+  } else {
+    p = vec2f((place * 2.0 - 1.0) * 0.96 * S.hs.x, (u * 2.0 - 1.0) * S.hs.y);
+    across = vec2f(1.0, 0.0);
+  }
+  // A slit has a width, and takes in all the light across it.
+  let w = across * 0.0025;
+  let c = 0.5 * seen(p) + 0.25 * (seen(p - w) + seen(p + w));
+  return vec4f(c * S.exposure, 1.0);
+}
+`;
+
+export const SLIT_VIEW_WGSL = `${SLIT_HEAD}
+@group(0) @binding(3) var film: texture_2d<f32>;
+
+/**
+ * The film at a place along the slit, some rows ago, averaged over the rows one
+ * pixel covers: far down a tunnel that is thirty, and one of them picked out
+ * of the thirty changed every frame and the far end crawled.
+ */
+fn printed(u: f32, ago: f32, span: f32) -> vec3f {
+  var c = vec3f(0.0);
+  let w = clamp(span, 0.0, 48.0);
+  for (var i = 0; i < 8; i++) {
+    let row = S.at - clamp(ago + ((f32(i) + 0.5) / 8.0 - 0.5) * w, 1.0, ROWS - 3.0);
+    c += textureSampleLevel(film, samp, vec2f(u, (row + 0.5) / ROWS), 0.0).rgb;
+  }
+  return c / 8.0;
+}
+fn mirrored(v: f32) -> f32 { return abs(fract(v * 0.5 + 0.5) * 2.0 - 1.0); }
+
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let was = max(textureLoad(live, vec2i(pos.xy), 0).rgb, vec3f(0.0));
+  let p = (pos.xy / vec2f(textureDimensions(live)) * 2.0 - 1.0) * S.hs;
+  let co = cos(S.turn);
+  let si = sin(S.turn);
+  let q = vec2f(co * p.x + si * p.y, co * p.y - si * p.x);
+  // Half a place in from each end of a line, so the filter does not reach round to the other.
+  let inset = 1.0 / WIDE;
+  var c = vec3f(0.0);
+  if (S.shape < 1.5) {
+    let d = p - S.eye;
+    let round = S.shape < 0.5;
+    // How far from the middle, or from the line the two walls meet at.
+    let r = max(select(abs(q.y), length(d), round), 0.25 * S.px);
+    // One half-width of depth stands SLIT_WALL out, two at half of that: a wall seen in perspective.
+    let z = ${SLIT_WALL} / r;
+    let rows = z * ${SLIT_DEEP}.0;
+    var u = atan2(d.y, d.x) / TAU;
+    if (!round) {
+      let along = mirrored(0.5 + 0.5 * q.x * z * 0.9 / S.hs.x);
+      u = mix(inset, 0.5 - inset, along) + select(0.0, 0.5, q.y > 0.0);
+    }
+    c = printed(u, S.reach - rows, rows / r * S.px);
+    // The light thins with the length of the run, and the end of it is the dark the camera started in.
+    c *= exp(-0.16 * z) * (1.0 - smoothstep(0.8, 1.0, rows / S.reach));
+  } else {
+    let u = mix(inset, 1.0 - inset, mirrored(0.5 + 0.5 * q.y / S.hs.y));
+    let long = length(S.hs);
+    c = printed(u, abs(q.x) / long * 0.6 * S.reach, 0.6 * S.reach / long * S.px);
+  }
+  return vec4f(mix(was, c, S.amount), 1.0);
+}
+`;

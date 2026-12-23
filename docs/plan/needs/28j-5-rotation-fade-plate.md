@@ -15,3 +15,5 @@ as the control that must put 40% or more in one step. In a cloud session no wind
 (0.4 solver steps a second), so it prints owed. On the Mac: if it reads green, take
 `rotation-fade` out of `--owed` and delete this file; if the control fails, the bar needs work,
 not the road.
+
+2026-12-23, the Air at `7047bbc84`, under maclock: red, two FAILs. The turn rate reads in only 21 of the 35 windows, with a gap across the fade itself, and the Go's biggest step is 0.0023, 34% of the drop (bar 30%). The hand-made switch, the control, put only 30% in one step against the 40% it must, so by this file's own rule the bar needs work before the road is judged. `rotation-fade` stays in `--owed`.

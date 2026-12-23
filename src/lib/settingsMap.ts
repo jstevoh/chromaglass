@@ -224,7 +224,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
   /* Analogue video (PLAN 59-19b): the machines the wall's picture is put through, after the loop and before the stock. */
   { id: 'signal', name: 'Analogue Video', category: 'effects',
-    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch datamosh colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
+    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch sync ghost colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
   /*
     The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
     seen through the liquid. Its own section, not a Mixer row: the sheets lie
@@ -232,6 +232,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   */
   { id: 'moire', name: 'Moiré Sheets', category: 'effects',
     terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
+  /* Cut Gels (PLAN 59-20): pieces of gel and card a hand moves on the glass. */
+  { id: 'cutgels', name: 'Cut Gels', category: 'effects',
+    terms: 'cut gels gel cellophane coloured colored paper card shapes geometric bauhaus discs triangle strips dots tiles mask holes silhouette overhead hand kick snare hats part' },
+  /* The slit-scan camera (PLAN 59-20): the first camera on the plate. */
+  { id: 'slitscan', name: 'Slit-Scan', category: 'effects',
+    terms: 'slit scan slitscan camera tunnel star gate stargate 2001 trumbull whitney streaks corridor strip photo finish time film' },
   { id: 'stock', name: 'Film Stock', category: 'effects',
     terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
 

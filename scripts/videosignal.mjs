@@ -17,12 +17,15 @@
  *      and not by the frame, with a black bar between two pictures; re-rolls
  *      its snow thirty times a second; and draws its tube's lines for the same
  *      light, and not at all on a wall too small to hold them;
- *   5. the glitch slips more of the picture the higher it is, and holds a slip
- *      for a sixth of a second rather than boiling;
+ *   5. Lost Sync leans more of the picture away the higher it is; each break is
+ *      one curve, line to line and frame to frame, and never the edge of a
+ *      block; the lines clear of it stay where they were; and the hues run in
+ *      a break while grey stays grey;
  *   6. the same moment drawn twice is the same picture.
  */
 import { openLab } from './lab.mjs';
 
+const mean2 = (l) => l.reduce((a, b) => a + b, 0) / l.length;
 let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const W = 480, H = 360, f = (v, n = 3) => v.toFixed(n);
@@ -64,6 +67,8 @@ try {
   // Red and blue of one luma: 200 of red is 59.8, and so is 59.8 of grey.
   const [blind] = await run({ colorizer: 1 }, (u) => (u < 0.5 ? [200, 0, 0] : [60, 60, 60]));
   check('two dyes of one brightness come out one colour', px(blind, 100, 100).every((v, i) => Math.abs(v - px(blind, 380, 100)[i]) <= 3) && lum(px(blind, 100, 100)) > 5, `${px(blind, 100, 100)} and ${px(blind, 380, 100)}`);
+  const peak = Array.from({ length: 60 }, (_, i) => lum(px(wheel, W - 60 + i, 100)));
+  check('the brightest dye is the brightest colour', Math.max(...peak) - peak.at(-1) < 2, `${f(peak.at(-1), 0)} at white, ${f(Math.max(...peak), 0)} the most in the last eighth`);
   const [turned] = await run({ colorizer: 1, colorizerBands: 6, colorizerTurn: 120 }, ramp), tx = 300;
   check('Colour Turn at 120° turns them 120°', away(hue(px(turned, tx, 100)), hue(px(wheel, tx, 100)) + 120) < 6, `${f(hue(px(wheel, tx, 100)), 0)}° to ${f(hue(px(turned, tx, 100)), 0)}°`);
 
@@ -123,11 +128,33 @@ try {
 
   // 5
   const cells = (u, v) => [255 * (Math.floor(u * 16) % 2), 255 * (Math.floor(v * 12) % 2), 128 + 100 * Math.sin(u * 40)];
-  const plain = Array.from({ length: W * H * 4 }, (_, i) => { const p = i >> 2, q = cells((p % W + 0.5) / W, (Math.floor(p / W) + 0.5) / H); return i % 4 === 3 ? 255 : Math.floor(q[i % 4]); });
-  const slip = []; for (const g of [0.1, 0.4, 1]) slip.push(changed((await run({ glitch: g }, cells))[0], plain));
-  check('Glitch slips more of the picture the higher it is', slip[0] > 0.005 && slip[0] < 0.15 && slip[1] > slip[0] * 1.8 && slip[2] > slip[1] * 1.5 && slip[2] < 0.9, slip.map((v) => `${f(v * 100, 0)}%`).join(', '));
-  const [g0, g1, g2] = await run({ glitch: 0.6 }, cells, [1.01, 1.15, 1.18]);
-  check('and holds a slip for a sixth of a second', changed(g0, g1) === 0 && changed(g0, g2) > 0.1, `140 ms on ${f(changed(g0, g1) * 100, 0)}% has moved, 170 ms on ${f(changed(g0, g2) * 100, 0)}%`);
+  /* A white bar down the middle, read line by line: how far each line has gone.
+     The first build of this dial cut the picture into rectangles, which is a
+     file breaking and not a set (the owner, 2026-12-23), so what is held here
+     is that no line is far from the one above it. */
+  const strut = (u) => (Math.abs(u - 0.5) < 0.05 ? [255, 255, 255] : [0, 0, 0]);
+  const lean = (p) => Array.from({ length: H }, (_, y) => { let s = 0, n = 0; for (let x = 0; x < 120; x++) if (lum(px(p, x, y, 120)) > 120) { s += x; n++; } return n ? (s / n + 0.5) / 120 - 0.5 : NaN; });
+  const often = Array.from({ length: 16 }, (_, i) => 1 + i * 0.57);
+  const gone = []; for (const g of [0.1, 0.4, 1]) gone.push((await run({ glitch: g }, strut, often, undefined, 120)).map(lean));
+  const share = gone.map((ps) => mean2(ps.flat().map((o) => (Math.abs(o) > 0.01 ? 1 : 0)))), most = Math.max(...gone[1].flat().map(Math.abs));
+  check('Lost Sync leans more of the picture away the higher it is, and leaves the rest where it was', share[0] < 0.1 && share[1] > share[0] + 0.05 && share[1] < 0.5 && share[2] > share[1] * 1.3 && share[2] < 0.95 && most > 0.08, `${share.map((v) => `${f(v * 100, 0)}%`).join(', ')} of the lines gone by a hundredth of the width or more; the furthest at 0.4 is ${f(most)}`);
+  const kink = Math.max(...gone[1].concat(gone[2]).map((o) => Math.max(...o.slice(1).map((v, y) => Math.abs(v - o[y]) || 0))));
+  // At the top of the dial, twenty frames from each of three places in the show: more whole pictures in one answer than that and the page falls over.
+  const films = []; for (const at of [1, 4.7, 9.1]) films.push((await run({ glitch: 1 }, strut, Array.from({ length: 20 }, (_, i) => at + i / 60), undefined, 120)).map(lean));
+  const hop = Math.max(...films.flatMap((film) => film.slice(1).map((o, i) => Math.max(...o.map((v, y) => Math.abs(v - film[i][y]) || 0)))));
+  check('a break is a curve and not a block: no line far from the one above it, nor from itself a frame ago', !gone.concat(films).flat(2).some(Number.isNaN) && kink > 0.004 && kink < 0.06 && hop > 0.002 && hop < 0.09, `at most ${f(kink)} of the width from line to line and ${f(hop)} a sixtieth of a second on`);
+  const wheelOf = (p) => { const n = new Set(); for (let i = 0; i < p.length; i += 4 * 37) { const c = p.slice(i, i + 3); if (Math.max(...c) - Math.min(...c) > 30) n.add(Math.floor(hue(c) / 30)); } return n.size; };
+  const red = await run({ glitch: 1 }, () => [170, 70, 60], often.slice(0, 6), undefined, 120), dull = await run({ glitch: 1 }, grey, often.slice(0, 6), undefined, 120);
+  const tint = Math.max(...dull.map((p) => { let m = 0; for (let i = 0; i < p.length; i += 4) m = Math.max(m, Math.abs(p[i] - p[i + 1]), Math.abs(p[i + 2] - p[i + 1])); return m; }));
+  const spins = red.map(wheelOf);
+  check('the hues run round the wheel in a break, and grey has none to lose', Math.max(...spins) >= 9 && wheelOf((await run({}, () => [170, 70, 60]))[0]) === 1 && tint <= 2, `one red comes out as up to ${Math.max(...spins)} of 12 hues; grey is off grey by ${tint} levels at most`);
+  // A break shows the blanking between two lines and a ghost; the tape's own lean, with no break, shows neither at the edges.
+  const white = () => [255, 255, 255], share2 = (p, a, b) => { let n = 0; for (let i = 0; i < p.length; i += 4) if (p[i] >= a && p[i] <= b) n++; return n / (p.length / 4); };
+  const wide = await run({ glitch: 1 }, white, often.slice(0, 6), undefined, 120), twice = await run({ glitch: 1 }, strut, often.slice(0, 6), undefined, 120);
+  const bare = Math.max(...wide.map((p) => share2(p, 0, 20))), ghost = Math.max(...twice.map((p) => share2(p, 30, 110)));
+  const TORN = { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 0, tapeLines: 0 }, sides = [0, 0.002].map((g) => run({ ...TORN, glitch: g }, white));
+  const [calm, just] = (await Promise.all(sides)).map((r) => r[0].reduce((a, v, i) => (i % 4 === 3 ? a : Math.min(a, v)), 255));
+  check('a break brings in the blanking and a ghost, and the tape alone brings neither to the edges', bare > 0.005 && bare < 0.2 && ghost > 0.01 && calm > 200 && just > 200, `black on ${f(bare * 100, 1)}% of a white picture, a ghost on ${f(ghost * 100, 1)}%; the darkest on a torn white one ${calm} without the dial and ${just} as it leaves 0`);
 
   // 6
   const ALL = { tape: 1, tapeTear: 0.5, tapeRoll: 0.2, tapeSmear: 0.6, tapeSnow: 0.5, tapeLines: 0.5, glitch: 0.4, colorizer: 0.5, raster: 0.7 };
