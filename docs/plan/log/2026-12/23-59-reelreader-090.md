@@ -15,3 +15,5 @@ own was red on `npm run watchconfig` (it named Homebrew's folder), which is why 
   and in 7 of 10 between our versions with the live look left out (9 of 20 with it in). Our wide
   versions read 0.27 to 0.41 on fineness, the real shows 0.38 to 0.63. Found after the picks, so
   round three tested it with one grainier version, all else the same: level in all 4 pairs, no lead.
+
+`npm run jittermarks` (e) planted its gap at the take's first frame, which 0.9.0 no longer lists (reelreader R-196), so the line read 0 where it needs 1. It now plants the gap at 0.1 s, inside the first quarter second this repository leaves out (read 1, kept 0), and checks the first frame's own gap beside it.
