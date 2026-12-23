@@ -27,7 +27,8 @@
  *      against this file's own sum of every piece over a point. Control: the
  *      top piece alone, which is how paint would look.
  *  (i) Black card stops the lamp and its holes show the liquid under them
- *      untouched, where the pieces are and nowhere else.
+ *      untouched, where the pieces are and nowhere else, and as much with
+ *      the card half laid, which is every fade to or from it.
  *  (j) The slit-scan film. A plate that goes from red to blue is blue as far
  *      out as the film that ran since then reaches, and no further, and the
  *      edge comes toward you; the same at thirty frames a second and a hundred
@@ -36,7 +37,7 @@
  *      stands on: a ring held inside a disc sees the disc and one held outside
  *      does not, and a swept one sees both; left stays left.
  *  (k) A kick on the slit's lamp is a bright band, that runs down the walls.
- *  (l) Every look moves, and none strobes: with kick and snare by turns, five
+ *  (l) Every look moves with the drums silent, and none strobes: with kick and snare by turns, five
  *      hits a second, and hats at eight, over a bright liquid, no more than a
  *      quarter of the frame flashes over three times in any second (WCAG
  *      2.3.1's general flash: a pair of opposing changes of a tenth in relative
@@ -44,8 +45,9 @@
  *      and off with the drums, and a wall blinking at five a second.
  *  (m) A change of look, by the desk's fade and by a sequencer's glide, never
  *      shows pieces or a slit neither look has, and swaps one kind for another
- *      only when there is none of it. Control: the kind switched at the
- *      middle, as other choices are.
+ *      only when there is none of it. Control: this file's own sum of the kind
+ *      switched at the middle, as other choices are; it shows the bar can
+ *      fail, not what the app once did.
  *
  * What it cannot see is whether the app calls any of this (engine/frame/draw.ts):
  * that needs the app on a real GPU (PLAN 59-20d).
@@ -67,7 +69,7 @@ const pct = v => `${(100 * v).toFixed(1)}%`;
 {
   let bad = 0, most = 0, least = Infinity, tried = 0;
   const DIALS = Object.keys(CUT_DEFAULTS).filter(k => typeof CUT_DEFAULTS[k] === 'number' && k !== 'cutGels');
-  for (const { id } of CUT_KINDS) for (const [w, h] of [[1920, 1080], [390, 844], [3840, 1080]]) {
+  for (const { id } of CUT_KINDS) for (const [w, h] of [[1920, 1080], [390, 844], [3840, 1080], [7680, 1080], [1080, 5760]]) {
     const cases = [{}, ...DIALS.flatMap(k => [{ [k]: 0 }, { [k]: k === 'cutHue' ? 360 : k === 'cutSpeed' ? 4 : 1 }]), Object.fromEntries(DIALS.map(k => [k, 1])), Object.fromEntries(DIALS.map(k => [k, 0]))];
     for (const c of cases) for (const t of [0, 0.37, 7.7, 803.21, 39999.5]) {
       const f = fill({ ...c, cutKind: id }, t, w, h);
@@ -153,7 +155,7 @@ try {
     const mean = a => { let t = 0; for (let i = 0; i < a.length; i += 4) t += a[i] + a[i + 1] + a[i + 2]; return t / (a.length / 4 * 3); };
     // A picture with something in it, for the looks to change.
     const PIC = 'vec3f(0.5 + 0.4 * sin(p.x * 23), 0.4 + 0.3 * cos(p.y * 31), 0.5 + 0.4 * sin(p.x * 7 + p.y * 11))';
-    out.off = []; out.on = []; out.dark = []; out.lit = []; out.none = []; out.brighter = [];
+    out.off = []; out.on = []; out.dark = []; out.lit = []; out.none = []; out.brighter = []; out.lamp = [];
     for (const l of looks) {
       const s = l.settings, at = { turn: T, seconds: 1, pic: PIC };
       L.cut(); const plain = await L.frame(W, H, s, { ...at, skip: true });
@@ -162,6 +164,7 @@ try {
       out.on.push(diff(plain, on)); out.lit.push(mean(on));
       L.cut(); out.dark.push(top(await L.frame(W, H, s, { ...at, dimmer: 0 })));
       L.cut(); out.none.push(top(await L.frame(W, H, { ...s, cutLiquid: 1 }, { ...at, pic: 'vec3f(0)' })));
+      L.cut(); out.lamp.push(top(await L.frame(W, H, s, { ...at, pic: 'vec3f(0)' })));
       if (s.cutGels > 0) { const g = await L.frame(W, H, { ...s, cutLiquid: 1 }, at); let m = -255; for (let i = 0; i < g.length; i++) if (i % 4 < 3) m = Math.max(m, g[i] - plain[i]); out.brighter.push(m); }
     }
     L.cut();
@@ -171,6 +174,7 @@ try {
     out.tiles = await bytes({ ...looks.find(l => l.id === 'gel-tiles').settings, cutLiquid: 1, cutLift: 0 }, { turn: T, pic: LIT });
     out.card = await bytes({ ...looks.find(l => l.id === 'black-card').settings, cutLift: 0 }, { turn: T, pic: PIC });
     out.under = await bytes({}, { turn: T, pic: PIC });
+    out.halfCard = await bytes({ ...looks.find(l => l.id === 'black-card').settings, cutLift: 0, cutGels: 0.5 }, { turn: T, pic: PIC });
     // A frame nobody looks at is drawn small: the film is the same size whatever the wall's is.
     const SW = 64, SH = 36;
     /** Film run at `fps`: red for `red` seconds, then blue for `blue`; the last frame. */
@@ -194,13 +198,13 @@ try {
     return out;
   }, { W, H, BW, BH, T, HELD });
   const open = v => (typeof v === 'string' && v.startsWith('px:') ? new Uint8Array(Buffer.from(v.slice(3), 'base64')) : Array.isArray(v) ? v.map(open) : v);
-  for (const k of ['gels', 'tiles', 'card', 'under', 'kick']) r[k] = open(r[k]);
+  for (const k of ['gels', 'tiles', 'card', 'halfCard', 'under', 'kick']) r[k] = open(r[k]);
   for (const o of [r.film, r.slit]) for (const k of Object.keys(o)) o[k] = open(o[k]);
   check('the shaders compile and draw without a validation error', r.errors.length === 0, r.errors.join(' | ').slice(0, 300));
   check('(e) at 0 the frame is the same to the byte; at 1 it is not', Math.max(...r.off) === 0 && Math.min(...r.on) > 0.2, `changed at 0: ${Math.max(...r.off)}; at 1, at least ${pct(Math.min(...r.on))} of the frame`);
   check('(f) the dimmer blacks them out', Math.max(...r.dark) <= 1 && Math.min(...r.lit) > 20, `brightest byte at dimmer 0: ${Math.max(...r.dark)}; mean at full ${r.lit.map(v => v.toFixed(0)).join(', ')}`);
   check('(g) nothing gives off light: over a dark plate every look is dark, and a gel makes nothing brighter', Math.max(...r.none.filter((_, i) => looks[i].id !== 'black-card')) === 0 && r.none[looks.findIndex(l => l.id === 'black-card')] <= 5 && Math.max(...r.brighter) <= 1,
-    `brightest byte over a dark plate ${looks.map((l, i) => `${l.id} ${r.none[i]}`).join(', ')} (the card's own, 5 at most, is what leaks through it); the most a piece raised a byte ${Math.max(...r.brighter)}`);
+    `brightest byte over a dark plate ${looks.map((l, i) => `${l.id} ${r.none[i]}`).join(', ')} (the card's own, 5 at most, is what leaks through it); the most a piece raised a byte ${Math.max(...r.brighter)}; all this with the liquid all there: as the looks ship, the bare lamp shows where they wipe it off, ${looks.map((l, i) => `${l.id} ${r.lamp[i]}`).join(', ')}`);
 
   // ── (h), (i): what lies over each point, from this file's own geometry ──
   const hx = BW / BH / 2, toByte = v => Math.round(255 * Math.min(1, Math.max(0, v)));
@@ -242,12 +246,12 @@ try {
   }
   {
     const f = fill({ ...looks.find(l => l.id === 'black-card').settings, cutLift: 0 }, T, BW, BH);
-    let holes = 0, clear = 0, card = 0, black = 0;
+    let holes = 0, clear = 0, card = 0, black = 0, mid = 0;
     walk(f, (o, over) => {
-      if (over.length) { holes++; if (Math.max(...[0, 1, 2].map(k => Math.abs(r.card[o + k] - r.under[o + k]))) <= 1) clear++; }
+      if (over.length) { holes++; if (Math.max(...[0, 1, 2].map(k => Math.abs(r.card[o + k] - r.under[o + k]))) <= 1) clear++; if (Math.max(...[0, 1, 2].map(k => Math.abs(r.halfCard[o + k] - r.under[o + k]))) <= 1) mid++; }
       else { card++; if (Math.max(r.card[o], r.card[o + 1], r.card[o + 2]) <= 5) black++; }
     });
-    check('(i) black card is black, and its holes show the liquid under them untouched', holes > 1000 && card > 1000 && clear / holes > 0.995 && black / card > 0.995, `${pct(clear / holes)} of ${holes} points in holes, ${pct(black / card)} of ${card} on the card`);
+    check('(i) black card is black, and its holes show the liquid under them untouched, halfway through a fade too', holes > 1000 && card > 1000 && clear / holes > 0.995 && mid / holes > 0.995 && black / card > 0.995, `${pct(clear / holes)} of ${holes} points in holes, ${pct(mid / holes)} with the card half laid, ${pct(black / card)} of ${card} on the card`);
   }
 
   // ── (j), (k): the film ───────────────────────────────────────────────
@@ -292,7 +296,7 @@ try {
   // ── (l) Motion and flashes ───────────────────────────────────────────
   {
     const FPS = 30, SEC = 3, w = 160, h = 90, G = 10;
-    const { film, errors } = await lab.page.evaluate(async ({ FPS, SEC, w, h, G }) => {
+    const { film, quiet, errors } = await lab.page.evaluate(async ({ FPS, SEC, w, h, G }) => {
       const L = window.gelLab, lin = new Float32Array(256).map((_, i) => ((i / 255) <= 0.04045 ? i / 255 / 12.92 : ((i / 255 + 0.055) / 1.055) ** 2.4));
       const tiles = px => { const t = new Array(16 * 9).fill(0); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; t[Math.floor(y / G) * 16 + Math.floor(x / G)] += (0.2126 * lin[px[o]] + 0.7152 * lin[px[o + 1]] + 0.0722 * lin[px[o + 2]]) / (G * G); } return t; };
       const hit = (t, every, from) => { const a = ((t - from) % every + every) % every; return t < from ? 0 : Math.exp(-a / 0.12); };
@@ -315,7 +319,13 @@ try {
           if (i >= 0) out[l.id].push(tiles(px));
         }
       }
-      return { film: out, errors: L.errors() };
+      // And with nobody drumming, for a second: what moves then is the hand's clock or the film, and nothing else can stand in for it.
+      const quiet = {};
+      for (const l of looks) {
+        quiet[l.id] = []; L.cut();
+        for (let i = 0; i < FPS; i++) quiet[l.id].push(tiles(await L.frame(w, h, { ...l.settings, cutKick: 0, cutSnare: 0, cutHats: 0, slitFlash: 0 }, { turn: 3 + i / FPS * 0.5 * (l.settings.cutSpeed ?? 1), seconds: 4 + i / FPS, pic: l.settings.slitScan > 0 ? 'mix(vec3f(0.95, 0.9, 0.85), vec3f(0.6, 0.55, 0.5), 0.5 + 0.5 * sin(length(p) * 60))' : 'vec3f(0.95, 0.9, 0.85)' })));
+      }
+      return { film: out, quiet, errors: L.errors() };
     }, { FPS, SEC, w, h, G });
     /** The largest share of the frame flashing over three times in any one second. */
     const flashing = frames => {
@@ -335,8 +345,8 @@ try {
     const blink = Array.from({ length: FPS * SEC }, (_, i) => new Array(144).fill(Math.floor(i / FPS * 10) & 1 ? 0.6 : 0));
     const { strobe, ...ours } = film, blinks = flashing(strobe);
     check('the film drew without a validation error either', errors.length === 0, errors.join(' | ').slice(0, 300));
-    const share = Object.entries(ours).map(([id, f]) => [id, flashing(f), still(f)]);
-    check('(l) under a full drum kit every look moves and none flashes over a quarter of the frame', share.every(([, f, m]) => f < 0.25 && m > 0.0005) && flashing(blink) === 1 && blinks > 0.25,
+    const share = Object.entries(ours).map(([id, f]) => [id, flashing(f), still(quiet[id])]);
+    check('(l) every look moves with no drums at all, and under a full kit none flashes over a quarter of the frame', share.every(([, f, m]) => f < 0.25 && m > 0.0005) && flashing(blink) === 1 && blinks > 0.25,
       `${share.map(([id, f, m]) => `${id} ${(100 * f).toFixed(0)}% (moves ${(1000 * m).toFixed(1)})`).join(', ')}; Black Card taken off and on by the drums ${(100 * blinks).toFixed(0)}%, a wall blinking at five a second ${100 * flashing(blink)}%`);
   }
 } finally { await lab.close(); }

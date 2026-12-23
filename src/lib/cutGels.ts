@@ -98,7 +98,7 @@ export const blendGels = (out: Partial<CutSettings>, from: Partial<CutSettings>,
   blendKind(CUT_DEFAULTS, 'cutGels', 'cutKind', out, from, to, k);
 
 /** The most pieces a frame lays: tiles seven deep on a wall four times as wide as it is high are 392. */
-export const CUT_MAX = 512;
+export const CUT_MAX = 1024;
 /** Floats a piece takes: (cx, cy, half w, half h), (turn, shape, a ring's half width, lift), (r, g, b, how much). */
 export const CUT_FLOATS = 12;
 /** The stage's uniforms, as `GelU` in wgsl/cutGels.ts lays them out. */
@@ -234,7 +234,7 @@ function looseGels(t: number, s: CutSettings, hx: number, hy: number): void {
   const dots = 5 + Math.round(s.cutCount * 14);
   const t4 = t * 0.5, k4 = Math.floor(t4), e4 = move(t4 - k4), row = (k4 & 1) ? e4 : 1 - e4;
   for (let i = 0; i < dots; i++) {
-    const u = i / dots, a = u * TAU + t * 0.35, hop = H * (0.3 + 0.7 * hash(i, Math.floor(t * 2)));
+    const u = i / dots, a = u * TAU + t * 0.35, hop = H * (0.3 + 0.7 * hash(i, 37));
     const rx = (u * 2 - 1 + 1 / dots) * hx * 0.9, ry = -hy * 0.78 + 0.03 * Math.sin(t * 2 + i * 0.8) + 0.05 * hop;
     const ring = r0 * (1.85 + 0.3 * hop), ox = x0 + Math.cos(a) * ring, oy = y0 + Math.sin(a) * ring;
     lay(P_DISC, ox + (rx - ox) * row, oy + (ry - oy) * row, 0.02, 0.02, 0, holes ? 0 : CARD, 0.8 * hop);

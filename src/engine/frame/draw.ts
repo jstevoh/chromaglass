@@ -438,7 +438,9 @@ export function makeDraw(
           );
         }
         if (post) {
-          // The gels on the glass: with the liquid, so in front of every camera, the stock and the finish.
+          // The gels on the glass: with the liquid, so before the slit, the loop, the stock and the finish.
+          // The one thing they miss is the Camera setting's own lens (`cam.draw` above): its blur, bloom and
+          // grain are on the liquid and not on the cut edges, as if the gels lay on the lens (PLAN 59-20e).
           post.gels(encoder, view.settings, view.cutTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
           post.slitScan(encoder, view.settings, view.seconds);

@@ -111,19 +111,26 @@ fn coverOf(in: VsOut) -> Cover {
   let much = 1.0 - smoothstep(-0.5 * soft, 0.5 * soft, d);
   // A cut edge turns the lamp's light out of the lens, so a sheet in focus is outlined by a hair of dark; out of focus it is spread away.
   let hair = 0.0016 + 0.5 * soft;
-  return Cover(much * pieces[in.id * 3u + 2u].a * G.amount, max(0.0, 1.0 - abs(d + 0.5 * hair) / hair) * 0.0016 / hair);
+  return Cover(much * pieces[in.id * 3u + 2u].a, max(0.0, 1.0 - abs(d + 0.5 * hair) / hair) * 0.0016 / hair);
 }
 
 /** What the gel lets through, for a pipeline that multiplies by it. */
 @fragment fn gel(in: VsOut) -> @location(0) vec4f {
   let c = coverOf(in);
   let through = lit(pieces[in.id * 3u + 2u].rgb) * (1.0 - 0.5 * c.edge);
-  return vec4f(mix(vec3f(1.0), through, c.much), 1.0);
+  return vec4f(mix(vec3f(1.0), through, c.much * G.amount), 1.0);
 }
 
-/** The glass seen through a hole in the card, laid over it. */
+/**
+ * The glass seen through a hole in the card, laid over it. The hole covers as
+ * much as it is cut, whatever the amount: the amount is in what is seen there,
+ * the liquid on its way to the glass. Multiplied into the cover as well, it
+ * let the half-faded card under it show, and the holes went a quarter dark
+ * halfway through every fade to or from Black Card.
+ */
 @fragment fn hole(in: VsOut) -> @location(0) vec4f {
   let c = coverOf(in).much;
-  return vec4f(glass(in.pos.xy) * c, c);
+  let pic = max(textureLoad(picture, vec2i(in.pos.xy), 0).rgb, vec3f(0.0));
+  return vec4f(mix(pic, glass(in.pos.xy), G.amount) * c, c);
 }
 `;

@@ -4,7 +4,7 @@
  *
  * Why in the chain and not into the plate's own shader, as the moiré sheets
  * are. The sheets cover the whole stage and are two texture-free sums; these
- * are up to 500 separate pieces, which one shader would ask every pixel about,
+ * are up to 1,000 separate pieces, which one shader would ask every pixel about,
  * and the plate's shader has no uniforms to spare. A gel only multiplies, so
  * multiplying the finished picture is the same light as multiplying the lamp
  * under it. And in the chain the dimmer, the flash guard's gain and the logo
