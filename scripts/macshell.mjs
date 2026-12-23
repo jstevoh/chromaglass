@@ -292,6 +292,8 @@ if (electronApi && nativeApi) {
     ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000 }, '[[0.25,-0.5],48000,1]'],
     // Two channels to a frame, as the app's own tap sends since 13-native-3b: the count reaches the page.
     ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000, channels: 2 }, '[[0.25,-0.5],48000,2]'],
+    // And stamped with when the tap heard it (54i-13a): the page gets host ns and the wall ms it maps to.
+    ['onSystemAudioPcm', 'system-audio-pcm', { samples: [0.25, -0.5], sampleRate: 48000, channels: 2, host: 5000000000, hostToWallMs: 1000 }, '[[0.25,-0.5],48000,2,{"host":5000000000,"wall":6000}]'],
   ];
   for (const [member, channel, payload, wantArgs] of channels) {
     const heard = [];

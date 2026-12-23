@@ -48,7 +48,10 @@ import Foundation
 //       Print the Web MIDI shim exactly as the app injects it.
 //   cgshell-probe pcm <rate> <channels> <interleaved|planar> <sample>...
 //       The `system-audio-pcm` payloads for those samples, one JSON a line, as the
-//       JavaScript the app would evaluate.
+//       JavaScript the app would evaluate. With `--host <ns> --split <frames>` (54i-13a)
+//       the samples go in as callbacks of that many frames, each stamped with the host
+//       time of its own first frame (nanoseconds, so a tick is 1 ns here), and `--wall
+//       <ms>` is the offset to the wall the app would have read.
 //   cgshell-probe screensjs
 //       Print the Window Management shim exactly as the app injects it.
 //   cgshell-probe screens <json displays> [--current <id>]
@@ -309,9 +312,24 @@ case "midi":
 case "midijs":
     do { out(try Bridge.midiScript()) } catch { out("midi.js failed: \(error)"); exit(1) }
 case "pcm":
+    let host = option("--host").flatMap { Double($0) }
+    let split = option("--split").flatMap { Int($0) } ?? 0
+    let wall = option("--wall").flatMap { Double($0) }
     guard args.count >= 3, let rate = Double(args[0]), let channels = Int(args[1]) else { exit(64) }
     var packer = PcmPacker(sampleRate: rate)
-    packer.add(args.dropFirst(3).map { Float($0) ?? .nan }, channels: channels, interleaved: args[2] == "interleaved")
+    packer.hostToWallMs = wall
+    let samples = args.dropFirst(3).map { Float($0) ?? .nan }
+    if let host, split > 0, channels > 0, args[2] == "interleaved" {
+        var frame = 0
+        while frame * channels < samples.count {
+            let end = min(samples.count, (frame + split) * channels)
+            let stamp = UInt64((host + Double(frame) * 1e9 / rate).rounded())
+            packer.add(Array(samples[(frame * channels)..<end]), channels: channels, host: stamp)
+            frame += split
+        }
+    } else {
+        packer.add(samples, channels: channels, interleaved: args[2] == "interleaved")
+    }
     for payload in packer.drain() { out(Bridge.emit(channel: "system-audio-pcm", payload: payload)) }
 case "screensjs":
     do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
