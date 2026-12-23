@@ -1,9 +1,12 @@
+import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts';
 import type { SourceName } from './lib/audioFeatures';
 import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
 import type { ModulatorFeature } from './lib/modulators';
+import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
+import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 
-export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'] as const;
+export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
 /** How a mixer row is laid over what is under it (lib/mixer.ts, `MixBlend`). */
 export const MIX_BLENDS = ['own', 'screen', 'add', 'multiply', 'key'] as const;
@@ -389,7 +392,8 @@ export interface SceneMapping {
   };
 }
 
-export interface VisualizerSettings {
+/** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -409,6 +413,26 @@ export interface VisualizerSettings {
   stockGrainSize: number;
   stockWeave: number;
   stockGate: number;
+  /*
+    Video feedback (docs/filters-plan.md E1, PLAN 59-19; gpu/videoLoop.ts): a
+    camera on the wall, filming the plate with its own picture round it. Zoom,
+    turn, hue and gain are each what one trip round the loop does, and a trip
+    takes the delay.
+  */
+  feedback: number;           // how much of the wall is the loop: 0 off
+  feedbackZoom: number;       // the picture's size when it comes back: under 1 it recedes, over 1 it comes at you
+  feedbackTurn: number;       // the camera's turn on its axis, degrees a trip
+  feedbackShiftX: number;     // the camera off centre, frame widths a trip
+  feedbackShiftY: number;     // and frame heights
+  feedbackDelay: number;      // seconds a trip
+  feedbackFocus: number;      // the lens's blur, in 720ths of the frame height
+  feedbackPeaking: number;    // the screen's overshoot at an edge: with blur, what draws the mazes
+  feedbackContrast: number;   // how steep the screen is in its middle
+  feedbackGain: number;       // brightness kept a trip
+  feedbackHue: number;        // the colour knob, degrees a trip
+  feedbackKey: number;        // how bright the plate must be to cover the loop; below 0, how dark; at either end it is cut out
+  feedbackGlass: number;      // the half-silvered glass: a second, mirrored view folded in
+  feedbackGlassTurn: number;  // that view's own turn, degrees
   onNewSong: OnNewSongMode;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
@@ -1292,6 +1316,8 @@ export interface VisualizerSettings {
 }
 
 export const DEFAULT_SETTINGS: VisualizerSettings = {
+  ...CUT_DEFAULTS,
+  ...SLIT_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room
@@ -1301,6 +1327,21 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   stockGrainSize: 2,
   stockWeave: 0.6,
   stockGate: 0.35,
+  feedback: 0,              // off, and nothing of the loop is built
+  feedbackZoom: 0.9,
+  feedbackTurn: 8,
+  feedbackShiftX: 0,
+  feedbackShiftY: 0,
+  feedbackDelay: 0.08,
+  feedbackFocus: 1,
+  feedbackPeaking: 0,
+  feedbackContrast: 0,
+  feedbackGain: 1.02,
+  feedbackHue: 7,
+  feedbackKey: 0.6,
+  feedbackGlass: 0,
+  feedbackGlassTurn: 0,
+  ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it

@@ -203,8 +203,8 @@ function namedRetired(t) {
 }
 
 // ── The walk proves itself on a made-up guide ────────────────────────────
-check('the map reads as the rail draws it: seven groups and every section in one of them',
-  CATEGORIES.size === 7 && SECTIONS.length >= 25 && SECTIONS.every(s => [...CATEGORIES.values()].includes(s.category)),
+check('the map reads as the rail draws it: eight groups and every section in one of them',
+  CATEGORIES.size === 8 && SECTIONS.length >= 25 && SECTIONS.every(s => [...CATEGORIES.values()].includes(s.category)),
   `${CATEGORIES.size} groups, ${SECTIONS.length} sections`);
 {
   const fake = [

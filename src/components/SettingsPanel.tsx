@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BlendMode, PatchSource } from '../types';
+import { BLEND_MODES, BlendMode, PatchSource } from '../types';
 import { factoryFor } from '../lib/midi';
 import { plateAreas, areaFamily, areaDye } from '../lib/plateAreas';
 import { PRESET_CONTRACTS } from '../presetPlate';
@@ -16,6 +16,13 @@ import { LookSection, ShowSection, CameraSection, StockSection, LampSection, Mac
 import { KaleidoscopeSection, TiltSection, SpinSection, PhysicsSection, AutomationSection } from './settings/MotionSections';
 import { RoomSection, FilmSection } from './settings/RoomFilmSections';
 import { MoireSection } from './settings/MoireSection';
+import { CutGelsSection } from './settings/CutGelsSection';
+import { SlitScanSection } from './settings/SlitScanSection';
+import { VideoLoopSection } from './settings/VideoLoopSection';
+import { VideoSignalSection } from './settings/VideoSignalSection';
+import { TextureSection } from './settings/TextureSection';
+import { DarkFieldSection } from './settings/DarkFieldSection';
+import { SpecialSection } from './settings/SpecialSection';
 import { PatchesSection } from './settings/PatchesSection';
 import { MidiSection } from './settings/MidiSection';
 import { SquishSection, OilSection, FerroSection, ReactionsSection } from './settings/ChemistrySections';
@@ -54,11 +61,17 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   mixer: MixerSection,
   'audio-input': AudioInputSection,
   look: LookSection,
+  texture: TextureSection,
   show: ShowSection,
   camera: CameraSection,
+  videoloop: VideoLoopSection,
+  signal: VideoSignalSection,
   stock: StockSection,
   kaleidoscope: KaleidoscopeSection,
   lamp: LampSection,
+  cutgels: CutGelsSection,
+  slitscan: SlitScanSection,
+  darkfield: DarkFieldSection,
   moire: MoireSection,
   room: RoomSection,
   film: FilmSection,
@@ -73,6 +86,7 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   oil: OilSection,
   ferro: FerroSection,
   reactions: ReactionsSection,
+  special: SpecialSection,
   interaction: InteractionSection,
   liquids: LiquidsSection,
   tilt: TiltSection,
@@ -101,7 +115,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
   /** `?debug` puts the frame's cost split under the engine readout. */
   const showFrameSplit = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).has('debug');
-  const blendModes: BlendMode[] = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'];
+  const blendModes: BlendMode[] = [...BLEND_MODES];
   /**
    * Which section is in the pane.
    *
@@ -277,11 +291,17 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       <MixerSection c={c} />
       <AudioInputSection c={c} />
       <LookSection c={c} />
+      <TextureSection c={c} />
       <ShowSection c={c} />
       <CameraSection c={c} />
+      <VideoSignalSection c={c} />
+      <VideoLoopSection c={c} />
       <StockSection c={c} />
       <KaleidoscopeSection c={c} />
       <LampSection c={c} />
+      <CutGelsSection c={c} />
+      <SlitScanSection c={c} />
+      <DarkFieldSection c={c} />
       <MoireSection c={c} />
       <RoomSection c={c} />
       <FilmSection c={c} />
@@ -296,6 +316,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       <OilSection c={c} />
       <FerroSection c={c} />
       <ReactionsSection c={c} />
+      <SpecialSection c={c} />
       <InteractionSection c={c} />
       <LiquidsSection c={c} />
       <TiltSection c={c} />
@@ -384,7 +405,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
             )}
             {railGroups.map(group => (
               <div key={group.id} className="shrink-0 sm:shrink" data-testid={`rail-group-${group.id}`} data-group={group.id}>
-                {/* The seven headings are drawn on a phone too (PLAN 35b): the strip was one flat run of 26 tabs with these hidden, so the phone had no way to see that Squish Plate is chemistry or that Film is a feed. */}
+                {/* The eight headings are drawn on a phone too (PLAN 35b): the strip was one flat run of 26 tabs with these hidden, so the phone had no way to see that Squish Plate is chemistry or that Film is a feed. */}
                 <div className="whitespace-nowrap px-2 pb-1 pt-0.5 text-[12px] font-semibold uppercase tracking-[0.12em] text-dim sm:px-3 sm:pb-1 sm:pt-2.5" title={group.hint} data-testid={`rail-heading-${group.id}`}>
                   <span className="mr-1.5 inline-block h-[7px] w-[7px] rounded-full align-[0.5px]" style={{ background: 'var(--cap)' }} aria-hidden />
                   {group.name}
@@ -409,7 +430,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
               </div>
             ))}
             {/*
-              Feedback, under the seven groups and apart from them: it is not a
+              Feedback, under the eight groups and apart from them: it is not a
               setting, so it is not a row of `SETTINGS_SECTIONS` (no desk panel,
               no pin, no search hit), and its test id is not `settings-nav-…`,
               which the checks count as sections with markup. Not in the Stage

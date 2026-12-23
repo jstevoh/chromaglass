@@ -314,25 +314,28 @@ const SECTIONS: Section[] = [
     icon: <Aperture size={13} />,
     body: (
       <>
-        <H>Light Show Look</H>
+        <H>Liquid Texture</H>
         <Rows items={[
           ['Turbulence Scale / Detail', <>Multi-octave curl noise added to the velocity field. Scale is how strong, Detail is how many octaves — structure from whole-blob motion down to ripple and filament trails.</>],
-          ['Sharpness', <>How hard the boundary between two dyes is held. High values keep a boundary a boundary instead of letting diffusion soften it into a gradient.</>],
           ['Granulation / Grain Fineness', <>Pigment that separates the way real pigment does, and travels <Em>with</Em> the dye rather than sitting on the screen. Fineness up is smaller grain.</>],
           ['Dye Budget', <>How full the plate is allowed to get. As it fills toward saturation, evaporation ramps up hard, so injection and removal find an equilibrium with empty glass left. A saturated plate has no boundaries and reads as a flat colour wash.</>],
-          ['Edge Relief', <>The meniscus: the little bright lip where dye meets clear glass.</>],
           ['Lacing', <>The dark dendritic threads that outline a boundary, drawn by the strain across it.</>],
           ['Bubbles', <>Air between the plates. A bubble is not drawn over the dye — it is a standing squeeze on its own footprint, so the dye pumps out to its rim and the field flows round it.</>],
+          ['Boundary Glow', <>A bright line where two distinct dyes meet — the oil-water interface, without a multi-fluid solve.</>],
+        ]} />
+        <H>Light Show Look</H>
+        <Rows items={[
+          ['Sharpness', <>How hard the boundary between two dyes is held. High values keep a boundary a boundary instead of letting diffusion soften it into a gradient.</>],
+          ['Edge Relief', <>The meniscus: the little bright lip where dye meets clear glass.</>],
           ['Plate Rock', <>A hand tipping the dish with the music: one way on the one, back on three, the axis turning a little each time. The heavier colour runs downhill through the clear liquid each way. It never jolts on the kick; that is Beat Squeeze and Kick Bloom.</>],
           ['Beat Squeeze', <>Each kick presses a thin sheet laid on the liquid where the kick lands. The dent is as wide as the sheet bends over the liquid while it is held: wide on a thin oil, a fingertip on syrup. Let go, the colour runs back in, fingering where Fingering is up. On a look that may move the frame (Frame Sway) it is the whole glass pressed instead.</>],
           ['Slosh', <>Tip the plate one way and then back (the Tip pad beside the tools, Gravity and Tilt Direction, or the phone's tilt) and the liquid piles to the low side, runs back past the middle and mixes. Only your hand drives it, never the sound; thin liquid rings, thick liquid creeps.</>],
-          ['Boundary Glow', <>A bright line where two distinct dyes meet — the oil-water interface, without a multi-fluid solve.</>],
           ['Saturation / Glossiness / Post Blur', <>The final grade. Glossiness steepens the liquid's surface as the lens sees it: zero is the real surface, and up from there its slopes bend more of the lamp out of the lens, so ripples and edges darken. Lit from beneath, nothing on the plate shines.</>],
         ]} />
         <H>Film Stock &amp; Lens: two render styles</H>
         <P>
           <Em>Light show</Em> is dye as light on black — the projected image. <Em>Photograph</Em> is
-          a two-pass render with a camera over the plate and lit paper behind it (Settings → Look → Film Stock),
+          a two-pass render with a camera over the plate and lit paper behind it (Settings → Effects → Film Stock),
           which is what the Oil on Water and Colorful Cosmos looks are. <Em>Lens</Em> (Settings → Look → Lens)
           is how much of a camera is over either: Focus, Aperture, Bloom, Chromatic Aberration and
           Refraction are its controls, and do nothing with it at zero.
@@ -498,7 +501,7 @@ const SECTIONS: Section[] = [
           ['Evolve', <>Dye drops and air blows driven by the music. <Em>Evolve Speed</Em> is how often: small drops and soft breaths, from one every several seconds to about one a second. Evolve drifts; it never floods the plate.</>],
           ['Sequencer', <>Script how the show evolves over a song or a set: stages with their own presets and durations, saved as <C>.chromaglass-sequence.json</C> with any of your presets it needs, so it arrives whole on another laptop.</>],
           ['Mixer', <>Every picture on the wall in one stack: the LED ring, the gel wheel, the lumia, the front and back plates, the video and the logo. Move a source up or down the stack, and give each its own <Em>level</Em>, <Em>brightness</Em>, <Em>contrast</Em>, <Em>saturation</Em> and <Em>hue</Em>. What is under the front plate is the lamp; above it, the LED ring and the lumia are beams of their own and the gel is a filter on the lens. On the Perform desk under <Em>Rides → Mixer</Em>, in Settings → Play → Mixer, and on the phone's Mix sheet. Each row but the front plate also has a <Em>blend</Em>, in its Grade drawer: its own way in, or screen, add, multiply or key. Pads can raise a source a row at a time, or step its blend. The <Em>Fade</Em> button beside a row's level takes it out over its <Em>fade time</Em>, in bars (in the Grade drawer; 0 is a cut), and brings it back to where it was; a pad does the same.</>],
-          ['Plates & LED', <>A second plate composited over the first with screen, lighter, exclusion, multiply or overlay, each turning its own way. <Em>Layer Scale Variety</Em> gives the second its own magnification, which is what two projectors at different throws actually look like.</>],
+          ['Plates & LED', <>A second plate composited over the first with screen, lighter, exclusion, multiply, overlay or filter (coloured glass in the front plate’s light), each turning its own way. <Em>Layer Scale Variety</Em> gives the second its own magnification, which is what two projectors at different throws actually look like.</>],
           ['Music intelligence', <>The first listen to a song is recorded and analysed offline into a map — verse and chorus structure, pitch and energy curves — cached locally. On every later listen the show is driven by known structure rather than by the last half-second: choruses surge, intros and outros calm. Lyrics come from LRCLIB, with themed word triggers and a per-section sentiment arc.</>],
         ]} />
         <H>Changing look mid-song, step by step</H>

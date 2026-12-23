@@ -18,6 +18,80 @@ is run, what the numbers have to reach, and what has been tried. The tool is ree
 
 So we ask for a choice. Two clips, no names: which would you stop and watch?
 
+## Range first
+
+The owner, 2026-12-23, after round three: "it seems like you assume we're looking for a single type
+of show visual. I'm looking to make sure we have the building blocks to make different types of
+visuals that are interested and fit with different types of music and different venues." Rounds two
+and three had climbed one look, Soap Film, and only 4 of the app's 50 looks had been judged at all.
+A single win rate rewards that: it finds the best picture and says nothing about what is missing.
+So three questions, in this order:
+
+1. **Range.** For each kind of music in each kind of room, how many kinds of visual would the owner
+   use? The goal is three in every pairing. Fewer is a gap, and the gaps choose what is built next.
+2. **Blocks.** A block (a second plate, a slosh, a speed that swells, liquids kept apart, a full
+   press) is tried with and without on looks of three different kinds. One that helps on most is a
+   block for everything; one that helps on a single kind belongs to that kind.
+3. **Best of its kind.** Each kind keeps its own champion, beside real footage of the same kind. The
+   levels below are read for each kind, never across kinds: a calm look does not have to beat a loud one.
+
+**Every round shows pairs within a kind and pairs between kinds** (the owner, 2026-12-23), and scores
+them apart, because they ask different things. Within a kind: two looks of the same kind, the same
+song; which is the better one? That moves the kind's champion. Between kinds: two different kinds, the
+same song and a named room; which would you play here? That fills in the map and never says one kind
+is better than another. The rule on views still holds: a close-up only meets a close-up.
+
+The music: slow and quiet, a live band, a steady beat, a build with a drop. The rooms: a dark club, a
+stage behind a band, a gallery or seated room, a living-room TV. Both lists are the owner's to change.
+
+**Never more than 20 things to rate in one sitting** (the owner, 2026-12-23), pairs and single clips
+counted together. A single clip answers what a pair cannot: whether both were weak, and what is
+missing. For one the owner says whether they would use it in a show, for which music and rooms, and
+what would make it great. A round takes the kinds we know least about; it does not try to show all.
+
+## The kinds of visual
+
+The owner, 2026-12-23: sort the collected shows and all our looks into light show categories, and
+have a look for every one, "but we should be able to do all the categories as well" as the ones that
+are ours alone. 359 collected films (965 clips, from two stills of each) and our 50 looks, by what is on the screen. The
+counts say what was collected, mostly from archive.org's video art, not what is popular. "Covered"
+means several different looks exist, not that anyone has judged them.
+
+| Kind | Films | Ours | State |
+|---|---|---|---|
+| Oil and water drops | 11 | Lava Pop, Clock Glass, Splodascope, Oil & Water, Foam Cells | covered |
+| Marbled colour | 8 | Soap Film, Classical Vibe, Acid Trip, Neon Coral Reef and more | covered |
+| Pressed glass | 5 | the Press tool and Fingering; Saffron Lace is nearest | thin |
+| Ink clouds in water | 6 | Louche, flat on the plate | thin |
+| Close-up paint and glitter | 7 | Macro Bead, Foam Light, Lens Pools | thin |
+| Black magnetic liquid | 5 | Ferro Paint, Magnet Garden, a stack | covered |
+| Lava lamp | 15 | Lava Lamp | thin |
+| Bubbles | 7 | Foam Light, packed foam only | thin |
+| Soft drifting light | 32 | Lumia is a setting; only Soapy Mess wears it | thin |
+| Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
+| Magnetic field light | 12 | none | missing |
+| Laser lines | 6 | none | left out |
+| Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
+| Tunnels and starbursts | 14 | Zoom Tunnel | thin |
+| Line patterns | 17 | the moiré pack | covered |
+| Fractals | 7 | none; only by video feedback | missing |
+| Flat shapes in motion | 31 | none; as cut paper and gels on the plate | missing |
+| Video feedback | 23 | none | missing |
+| Analogue video and glitch | 43 | none | missing |
+| Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
+| Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
+| Standing waves | 5 | Night Sea; no sand figures | thin |
+| Heat cells | 4 | none (48h) | missing |
+
+Every look is a physical object or a camera effect, as analogue as possible (the owner, 2026-12-23: "I
+don't want lasers in chromaglass. Only physical objects like moire sheets and camera effects"). So
+lasers stay out though shows have them, and the kinds still missing are built as the thing itself:
+shapes as cut paper and gels on the light table, tunnels and fractals as a camera filming its own
+screen or a mirror tube, magnetic light as a tube's beam bent by a magnet.
+
+Ours alone, seen in none of the collected films: Turing Print, Chemical Clock, Chemical Garden, Red
+Cabbage, Night Sea's glow and Quasicrystal Garden.
+
 ## The number
 
 **Bar win rate: how often a ChromaGlass clip is picked over a clip from the bar.** The bar is six
@@ -68,6 +142,11 @@ the launch show (2027-01-19) is the first target. The owner may move any of thes
    npm run duel -- versions/ --bar bar/ --champion <look> --picks last/picks.json --mute --out round-7
    npm run duel -- --score round-7/picks.json
    ```
+   Add `--views views.json` (a word for each version or clip: macro, wide, room) so two kinds never
+   meet, and bring our takes to one frame rate first, or a version's stutter decides its pairs.
+   `npm run duel -- round-7 --reads` then measures every clip: rims that blink in step, kinds of
+   movement at once, how fine the texture is, waves. The score lists which of them the winners had
+   more of, a lead to test and never a target.
    Different songs on the two sides make it a duel of songs, so rounds are silent unless every
    clip, the bar's too, has the same music on it.
 6. **Keep or drop** by the printed verdict: a version replaces the champion at 90%. An even one
@@ -104,6 +183,7 @@ When we win half against a film twice running, swap it for a harder one.
 | 0 | the November marks read as pairs, 12 takes against 7 cuts of real shows | about 14%, an estimate | not asked | not asked | |
 | 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs; wide shows 5.5 of 12, macro 0 of 4 | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
 | 2 | Soap Film in seven new versions: movement, lens, close-up | wide shows 3 of 10, macro 0 of 3 | ours 0 of 57 showings, the macro films 3 of 3 | the owner's own words, below: depth, two kinds of movement, texture, waves | the sloshing version, 6 of 6 |
+| 3 | the sloshing Soap Film with a second plate, a changing speed or finer grain, against round two's wide films | 58% (38% to 76%), 10 pairs: 5 won, 2 level, 3 lost | ours 2 of 50 showings | layers, liquids that stay apart, more ideas at once | the second plate moving underneath: 6 won, 1 level, none lost |
 
 **Round two, 2026-12-22.** Seven wide versions of Soap Film and one close-up, 39 pairs on the
 five-point scale (4 of them repeats, never contradicted: three the same way, one moved to no
@@ -134,3 +214,30 @@ decide it. The owner was the judge; both models wrote their guesses down first.
   ties, and the taste model 15 right and 5 wrong. Most of that is the live look losing: without it
   they had 5, 2 and 3, and 7 and 3. Against the wide shows they had 6 and 5 of 10, where always
   naming the show gets 7. So neither ranks a round alone.
+
+**Round three, 2026-12-23.** Five wide versions from the sloshing Soap Film, its rims no longer
+blinking, in 33 pairs (3 of them repeats: one the same, one level both times, one from a pick to
+level). The same nine clips of wide shows as round two, all takes evened to 30 frames a second.
+
+| version | what it changes | our versions: won, level, lost | wide shows: won, level, lost |
+|---|---|---|---|
+| deep-multiply | a second plate moving underneath | **6, 1, 0** | 0, 1, 1 |
+| pace-soft | the speed swells and rests | 2, 3, 1 | 2, 0, 0 |
+| grain-pace | grain and changing speed | 1, 3, 3 | 2, 0, 0 |
+| grain | fine grain, all else the same | 1, 7, 1 | 0, 1, 1 |
+| slosh-steady | the control | 0, 6, 5 | 1, 0, 1 |
+
+- **The wide shows are level with us for the first time**: 5 won, 2 level, 3 lost, from 3 won of 10
+  against the same clips. Ten pairs leave the low end at 38%, so level 1 waits for a second round
+  like it.
+- **Finer grain made no difference.** `grain` against the control was level in all 4 pairs, though
+  fine detail covered twice as much of the picture. Round two's lead, that winners had finer detail,
+  did not survive the round made to test it. What the owner calls texture is something else.
+- **What the owner wrote**, in 9 notes: "complex layering"; colours that mix go muddy where the real
+  shows keep liquids and drops apart (three notes); two of ours looked blurry; many ideas in one
+  picture; "an extreme full plate press that we should make sure we can do", for the shapes that
+  last a moment (two notes).
+- **No pick was by a lot**, and 12 of 30 were level: these versions are near one another.
+- **The autorater did no better than a coin.** Of the 10 pairs of our versions the owner decided it
+  had 3 right, 4 wrong and 3 level. Round two's 15 of 20 was mostly one weak look losing. It may
+  still say why a clip lost; it does not sort versions.

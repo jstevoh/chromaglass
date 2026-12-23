@@ -70,7 +70,7 @@ export type PresentRefs = Pick<StepRefs, 'c01' | 'fluidsRef' | 'noise2D' | 'harm
   | 'isActiveRef' | 'beatClockRef' | 'kickRef' | 'phraseRef' | 'macroCamRef'>
   & Pick<ClockRefs, 'kaleidoPhaseRef' | 'lampRef' | 'fxFrameRef' | 'flashRef' | 'flashGainRef' | 'modRef'
   | 'audioDataRef' | 'tempoMulRef' | 'loudnessRef' | 'kickCountRef' | 'filmLevelRef' | 'filmGainRef' | 'magnetLookRef'
-  | 'clocks'>
+  | 'clocks' | 'wanderClockRef'>
   & Pick<DebugRefs, 'bubbleDebugRef' | 'outputCfgRef' | 'filmRef' | 'spinVelRef'>
   & Pick<StartRefs, 'isDraftRef' | 'postForceRef' | 'postTestRef' | 'fxSeedRef' | 'fxHoldRef' | 'liquidRingRef'>
   & Pick<PointerRefs, 'layer1ViewRef'> & {
@@ -96,6 +96,7 @@ export function makePresent(refs: PresentRefs) {
     lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
     filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
     postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
+    wanderClockRef,
   } = refs;
   return (rendering: PresentRendering | null, currentSettings: VisualizerSettings,
     currentAudioData: Folded['currentAudioData'], realDt: number, time: number, simSteps: number,
@@ -281,14 +282,14 @@ export function makePresent(refs: PresentRefs) {
       };
     }
     const seen = gpu.renderer?.drawFrame({
-      settings: currentSettings, time, shot,
+      settings: currentSettings, time, seconds: wanderClockRef.current, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
       rotations: rotationAnglesRef.current,
       harmony: harmonyRef.current,
       lamp: lampRef.current,
       magnets: magnetsOnPlate(fluidsRef.current[0]?.lastStep ?? null),
-      gelAngle: clocks.gel, moireTurn: clocks.moire, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
+      gelAngle: clocks.gel, moireTurn: clocks.moire, cutTurn: clocks.cut, shutters: clocks.shutters, lamps: clocks.lamps, rack: clocks.rack.share,
       kaleidoPhase: kaleidoPhaseRef.current,
       layer1: layer1ViewRef.current,
       bubbles: bubbleDebugRef.current,

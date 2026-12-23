@@ -20,6 +20,10 @@ import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
+import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneSlitScan } from './phone/PhoneSlitScan';
+import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
+import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
 import { PhonePads } from './phone/PhonePads';
 import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
@@ -1000,6 +1004,10 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
           </div>
