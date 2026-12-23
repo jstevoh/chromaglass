@@ -678,3 +678,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   report copy does not carry, so it waits its whole 45 s limit and goes on; dyeprobe now hands it
   the engine's side. `film` and the other callers still pass it the page: hand them `engineSide(page)` too.
   - 2026-12-20, #1830: the item's wording was wrong about the cause (a missing method); the cause is the 500 ms carry of the frame count, and the fold should say so. Done in code; the real before/after start time needs a Mac (`docs/plan/needs/20-recorder-engine-side-mac.md`), because a cloud run shows beats 0 on software WebGPU either way.
+- **50c-2g** — **Shipped** 2026-12-21, #1855 (`docs/plan/log/2026-12/21-worker-films.md`). (S, open): `film`, `moving`, `showreel`, `jitter`, `floodprobe`, `halfhour`, `sitefilms` and `tvloops` cannot load the worker at all today, because `engineQuery()` in `scripts/frame.mjs` never adds `engine=worker`; they were never hit by 50c-2f, and a blanket `engineSide(page)` in them would throw. Make `engineQuery()` add `workerQuery()` under a `--worker` flag so a film of the worker's plate can be recorded. Only `framecost`, `gridmove` and `toprung` take `--query` extras that can load it today.
+  - 2026-12-21, #1855: the cloud proof is that each harness's address carries `engine=worker` under `--worker` and the worker's plate answers (`gridmove`'s two runs are in the commit); on software WebGPU the heartbeat stays near 0, so the film starts are timed on a Mac (`docs/plan/needs/50c-2g-worker-films-mac.md`).
+
+- **50c-2h** — **Shipped** 2026-12-21, #1855 (`docs/plan/log/2026-12/21-worker-films.md`). (S, open): `gridmove`'s SOFTWARE branch has its own inline beat loop that still reads through the page, so on the worker path it sees the coarse 500 ms copy; route it through `untilRunning` or `engineSideOf`.
+  - 2026-12-21, #1855: the beat loop was the same text, moved to where the engine is; the cloud run cannot tell it passes (beats 0 on software either way).
+
+- **50d-5e-1b** — **Shipped** 2026-12-22, #1875 (`docs/plan/log/2026-12/22-50d-5e-1b-cover-message.md`). *(S, the owner's word)*: the cover glass's press as an engine message
+  (today the lane's `cover`, `workerLane.ts`): `HandSample` cannot carry it and the set
+  the owner OK'd has no word for it. Proposed: `{ type: 'cover'; layer: number | null;
+  hand: number }` beside `hands`.

@@ -146,19 +146,134 @@ async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string
   return out;
 }
 
+/**
+ * The entry points a WGSL text declares, by stage. A kernel text here is
+ * the plain source, so the attribute and the next `fn` name is all it takes;
+ * a text with a `@workgroup_size` line between them is handled by reading up
+ * to the first `fn`.
+ */
+function entriesOf(code: string): { compute: string[]; vertex: string[]; fragment: { name: string; targets: GPUTextureFormat[]; returns: boolean }[] } {
+  const compute: string[] = [], vertex: string[] = [];
+  const fragment: { name: string; targets: GPUTextureFormat[]; returns: boolean }[] = [];
+  /*
+    The attribute, then the next `fn name(`, then the parameter list read to
+    its matching parenthesis (a parameter's own `@builtin(vertex_index)` has
+    parentheses a `[^)]*` would stop at, which is how a first reading found
+    3 of 700-odd entries), then an optional `-> type` up to the body's brace.
+  */
+  const re = /@(compute|vertex|fragment)\b[^{;]*?\bfn\s+(\w+)\s*\(/g;
+  for (let m: RegExpExecArray | null; (m = re.exec(code));) {
+    const [, stage, name] = m;
+    let depth = 1, i = re.lastIndex;
+    for (; i < code.length && depth > 0; i++) depth += code[i] === '(' ? 1 : code[i] === ')' ? -1 : 0;
+    const arrow = /^\s*->\s*([^{]+)\{/.exec(code.slice(i, i + 200));
+    if (stage === 'compute') compute.push(name);
+    else if (stage === 'vertex') vertex.push(name);
+    else fragment.push({ name, targets: fragmentTargets(code, arrow?.[1] ?? ''), returns: !!arrow });
+  }
+  return { compute, vertex, fragment };
+}
+
+/** A render target for each `@location` a fragment returns, of the sort its type asks for (a float one unless it writes integers). */
+function fragmentTargets(code: string, ret: string): GPUTextureFormat[] {
+  const r = ret.trim();
+  /*
+    A target's component count has to match what the fragment writes (a
+    one-component output into rgba8unorm is a pipeline error, which this
+    check found in plate.derive on its first run), so the format follows the
+    type's width: a scalar is r, a vec2 rg, anything wider rgba, and an
+    integer type takes the 32-bit integer formats of the same width.
+  */
+  const format = (type: string): GPUTextureFormat => {
+    const t = type.trim();
+    const width = /vec2/.test(t) ? 2 : /vec[34]/.test(t) ? 4 : 1;
+    const kind = /\bu32\b|vec\d?u\b|vec\d<u32>/.test(t) ? 'uint' : /\bi32\b|vec\d?i\b|vec\d<i32>/.test(t) ? 'sint' : 'unorm';
+    if (kind === 'unorm') return width === 1 ? 'r8unorm' : width === 2 ? 'rg8unorm' : 'rgba8unorm';
+    return (width === 1 ? `r32${kind}` : width === 2 ? `rg32${kind}` : `rgba32${kind}`) as GPUTextureFormat;
+  };
+  const direct = /@location\((\d+)\)\s*(.*)$/.exec(r);
+  if (direct) return [format(direct[2])];
+  const struct = new RegExp(`struct\\s+${r.replace(/[^\w]/g, '')}\\s*\\{([^}]*)\\}`).exec(code);
+  if (!struct) return [];
+  const targets: GPUTextureFormat[] = [];
+  for (const f of struct[1].matchAll(/@location\((\d+)\)[^:]*:\s*([^,\n]+)/g)) targets[Number(f[1])] = format(f[2]);
+  return Array.from(targets, (t) => t ?? 'rgba8unorm');
+}
+
+/**
+ * Every pipeline a module's entries make (PLAN 19ai-8), as the error lines
+ * the check prints: none when the device builds them all. The async builders
+ * reject with the validation message, so a limit or an interface fault
+ * is a line naming the shader and the entry rather than an uncaptured
+ * error on a console nobody reads.
+ */
+const made = { compute: 0, render: 0 };
+
+async function pipelinesOf(device: GPUDevice, label: string, code: string, module: GPUShaderModule): Promise<string[]> {
+  const out: string[] = [];
+  const { compute, vertex, fragment } = entriesOf(code);
+  /*
+    The text's own count of entry attributes against the ones read: an entry
+    the reader missed (a signature it did not match) would be a pipeline
+    never asked for, and a check that quietly builds fewer pipelines than
+    the shaders declare has stopped saying what it says.
+  */
+  const declared = (code.match(/@(compute|vertex|fragment)\b/g) ?? []).length;
+  if (declared !== compute.length + vertex.length + fragment.length) out.push(`${label}: read ${compute.length + vertex.length + fragment.length} entry points of ${declared} declared`);
+  // A fragment that returns a value yet read no target would be built against no colour attachment and so
+  // against nothing the shader writes: its output type was not understood, which is a line, not a quiet pass.
+  for (const f of fragment) if (f.returns && f.targets.length === 0) out.push(`${label}: fragment ${f.name} returns a value but no output target could be read from its type`);
+  const asked: Promise<unknown>[] = [];
+  const ask = (what: string, p: Promise<unknown>) => asked.push(p.catch((e: unknown) => { out.push(`${label}: ${what}: ${String((e as Error)?.message ?? e).split('\n')[0]}`); }));
+  for (const entryPoint of compute) { made.compute++; ask(`compute ${entryPoint}`, device.createComputePipelineAsync({ layout: 'auto', compute: { module, entryPoint } })); }
+  for (const v of vertex) {
+    for (const f of fragment) {
+      made.render++;
+      ask(`render ${v}+${f.name}`, device.createRenderPipelineAsync({
+        layout: 'auto', primitive: { topology: 'triangle-list' },
+        vertex: { module, entryPoint: v },
+        fragment: { module, entryPoint: f.name, targets: f.targets.map((format) => ({ format })) },
+      }));
+    }
+  }
+  await Promise.all(asked);
+  return out;
+}
+
 (window as unknown as { runWgsl: (time?: boolean) => Promise<string[]> }).runWgsl = async (time = false) => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
   if (time) return timeStrip(adapter, device);
   const out: string[] = [];
-  const check = async (label: string, code: string) => {
+  /*
+    Each shader is built twice (PLAN 19ai-8). The module's own report (the
+    parse, the types, a reserved word, a missing name) is what this check
+    always read; but a pipeline is where the device's limits and the
+    entry's interface are first held against the module: more storage
+    textures, sampled textures or workgroup memory than the device grants, a
+    workgroup larger than its invocation limit, an `override` with no value,
+    a fragment output with no matching target. None of those is a module
+    error, so a shader could pass the report above and still be the blank
+    plate that the first harness with a presenting GPU finds ten minutes
+    in. So every compute entry gets a compute pipeline, and every vertex
+    entry with a fragment entry beside it a render pipeline, on an
+    automatic layout (the shader's own bindings are the layout, which is
+    what a bind-group mismatch would be checked against later) and with
+    the targets the fragment's own outputs declare.
+  */
+  const checkInto = async (sink: string[], label: string, code: string) => {
     const m = device.createShaderModule({ code, label });
     const info = await m.getCompilationInfo();
+    let bad = false;
     for (const msg of info.messages) {
-      if (msg.type === 'error') out.push(`${label}:${msg.lineNum}:${msg.linePos} ${msg.message}`);
+      if (msg.type === 'error') { sink.push(`${label}:${msg.lineNum}:${msg.linePos} ${msg.message}`); bad = true; }
     }
+    // A module the report already refused has no pipeline to ask for: one line per fault, not two.
+    if (!bad) sink.push(...await pipelinesOf(device, label, code, m));
+    return bad;
   };
+  const check = async (label: string, code: string) => { await checkInto(out, label, code); };
   for (const name of Object.keys(KERNELS)) await check(`fluid.${name}`, kernel(name, FORMATS[name] ?? 'rgba16float'));
   await check('plate.display', plateWgsl(DISPLAY_MAIN));
   await check('plate.derive', DERIVE_WGSL);
@@ -219,6 +334,28 @@ async function timeStrip(adapter: GPUAdapter, device: GPUDevice): Promise<string
   // The projector's head lens and prism (PLAN 31f-2), built behind the show: it runs only off Classic,
   // so no harness that draws the default plate ever compiles it.
   await check('projector.lens', PROJECTOR_LENS_WGSL);
+  out.push(`pipelines: ${made.compute} compute and ${made.render} render built`);
+  /*
+    The red controls (PLAN 19ai-8): a check that cannot fail says nothing, so
+    two texts known to be wrong are put through the very same path as the
+    shaders above, and the run says so only when each one is refused. One
+    uses a reserved word (`enum`), which the module's own report refuses.
+    The other is clean to that report and refused only by a pipeline: five
+    write-only storage textures in one compute stage, one more than the
+    four the default device grants, so only the pipeline can tell it from
+    a good shader (the module report is asked first and must stay empty,
+    or this control would be proving the report again and not the pipeline).
+    A control the device accepts is an error line, which fails the run.
+  */
+  const word: string[] = [];
+  await checkInto(word, 'control.reserved', '@compute @workgroup_size(1) fn main() { let enum = 1; }');
+  out.push(word.length ? 'control ok: reserved word refused by the module report' : 'control.reserved: a reserved word was accepted');
+  const limitCode = Array.from({ length: 5 }, (_, i) => `@group(0) @binding(${i}) var t${i}: texture_storage_2d<rgba8unorm, write>;`).join('\n')
+    + '\n@compute @workgroup_size(1) fn main() { textureStore(t0, vec2u(0), vec4f(1)); textureStore(t1, vec2u(0), vec4f(1)); textureStore(t2, vec2u(0), vec4f(1)); textureStore(t3, vec2u(0), vec4f(1)); textureStore(t4, vec2u(0), vec4f(1)); }';
+  const over: string[] = [];
+  const reported = await checkInto(over, 'control.limit', limitCode);
+  if (reported) out.push(`control.limit: the module report refused it (${over[0]}), so the pipeline was never the test`);
+  else out.push(over.length && /storage/i.test(over[0]) ? `control ok: over-limit storage textures refused by the pipeline only (${over[0].slice(0, 90)})` : over.length ? `control.limit: refused, but not for the storage textures (${over[0]})` : 'control.limit: five storage textures were accepted');
   out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
   return out;
 };

@@ -94,3 +94,23 @@ row; the cast state's size is unchanged.
   phone-sized window) still closes every panel window; the clean screen does not.
   - 2026-12-18, #1714: No `scripts/layout.mjs` check line covers layout-switch Bring-it-back docking or `PanelGuard` Close on a popped window yet; owed in `docs/plan/needs/8g-panelwindows-checks.md`.
   - 2026-12-18, #1742: the check it was owed is written, Bring it back, failed-card Close and the desk going (`npm run layout`).
+- **8-tabs-b** — **Shipped** 2026-12-22, #1940 (`docs/plan/log/2026-12/22-8-tabs-b.md`). (S) The phone draws a desk-own panel (bottles, set list, rides) as a
+  button to its own sheet, not the panel itself. Draw them in place once each has a
+  touch-sized body, so a tab on the phone is the whole tab.
+  - 2026-12-22, #1940: the bottles line in `scripts/phone.mjs` is moved (above). The other seven in-place panels (dyes, tools, cues, rides, recipe, score, mixer) have no phone line yet; that is narrowed into `docs/plan/needs/8-tabs-b-phone-check.md`. `phone` and `live` remain `"On the laptop's desk."` because they are laptop/Mac-app-specific surfaces.
+- **8-tabs-c** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-8-tabs-c.md`). (S) A chip dragged along the strip to reorder, beside the editor's arrows.
+
+Open from Desk v2, each its own thread (the UI lane):
+  - 2026-12-22, #1937: `TabStrip` renders its `role="tablist"` with the exact same classes, heights, `data-testid="mode-segmented"`, and `data-testid="mode-segmented-<id>"` attributes as `ui/Segmented`, leaving `ui/Segmented` untouched and keeping resting geometry identical.
+  - 2026-12-22, #1937: Check owed: desktop mouse drag reorder + click suppression + Escape cancel, and phone touch drag reorder + overflowing hold-to-drag. The throwaway Playwright probe (`scratch/probe-8-tabs-c.mjs`) waited 15 minutes on `maclock` behind deploy shards (`#4 of 4`) and was stopped per the queue rule; pure-node checks (`lint`, `sizes`, `planlog`, `desklayout`, `states`, `panelkinds`, `deskmemo`, `desk`, `panel`, `readmes`, `build`, and a node math probe of `tabDropIndex`/`tabChipShift`) all ran and passed.
+
+- ~~**8e** Load-in's Wall panel: the test pattern and Identify, and Output's Gain and Gamma
+  as knobs~~ (shipped; checks `npm run wallpattern`, `npm run map`, `npm run layout`).
+- **8e-2** — **Shipped** 2026-12-21, #1973 (`docs/plan/log/2026-12/21-8e-2-loadin-plate-bar.md`). (S) The design's Load-in plate bar reads "Live | Test pattern" with
+  Identify beside it. Today the bar is the same in every layout (`npm run panel`, "the
+  same actions on both"), so the switch is in the Wall panel, which Load-in opens by
+  default. Moving it to the bar means deciding with the owner whether the bar may
+  differ by layout.
+  - 2026-12-21, #1973: the owner said on 2026-12-22 that Load-in's plate bar may differ from the other tabs.   So `npm run layout`'s "the plate bar and the header carry the same actions" holds each tab to its   own switch (`scripts/layoutPlateBar.mjs`): `plate-mode-segmented` once on Perform and Sequence,   `plate-wall-test-segmented` and `plate-identify` once on Load-in, and the other tab's switch   drawn nowhere. It moved out of `scripts/layout.mjs` because that file sits at the 100 KB budget.
+  - 2026-12-21, #1973: Live | Test pattern and Identify are 110 px wider than Wall | Preview, so at 1440×900   Load-in's bar wrapped to two rows and dropped the plate 42 px below the other tabs. The name's   floor is 64 px on Load-in (100 px elsewhere), which keeps the bar one row there, and the   switch+Save group is pushed to the bar's right end (`ml-auto`), so Save sits in the same place   on every tab whether the bar is one row or two. Measured: plate preview y142 h414 on Perform   and Load-in at 1440×900, y184 h272 on both at 1280×800; Save at x842 on both at 1280×800   (Perform's Save was at x509 before, Load-in's at x619).
+  - 2026-12-21, #1973: `scripts/panel.mjs`'s `"and they are the same actions on both"` only checks   `layoutName`, so it stays green.

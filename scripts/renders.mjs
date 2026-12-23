@@ -179,6 +179,22 @@ const FADER_MAP = JSON.stringify({
   ],
 });
 
+/** The frames a second a plate has to hold, once the page is open, before a window is measured (PLAN 19aa-14b): the floor `heldOpen` can fill its 45 frames at inside WINDOW_CAP_MS. */
+const PLATE_UP_PER_S = 5;
+/**
+ * Wait, a second at a time and at most `limit` of them, until a second of
+ * `drawn()` (the plate's frame count) moves by PLATE_UP_PER_S; true if it did.
+ * A plate that never draws, or draws under the floor, runs out the limit and
+ * gets false, and the caller measures it anyway so the lines below fail it.
+ */
+async function plateUp(drawn, sleep, limit = 30) {
+  for (let k = 0; k < limit; k++) {
+    const a = await drawn();
+    await sleep(1000);
+    if ((await drawn()) - a >= PLATE_UP_PER_S) return true;
+  }
+  return false;
+}
 async function open(browser, screen, { source, desk, fader = false, pad = false }) {
   const ctx = await browser.newContext({ viewport: screen.viewport, isMobile: screen.touch, hasTouch: screen.touch, deviceScaleFactor: screen.touch ? 2 : 1 });
   const page = await ctx.newPage();
@@ -372,31 +388,38 @@ async function open(browser, screen, { source, desk, fader = false, pad = false 
   await page.waitForTimeout(5000);
   /*
     And, where a plate draws, until it draws: a second at a time, at most
-    thirty, until one second holds fifteen frames, the rate at which the
-    lines below fill a three-second window (on a slower plate they hold
-    a window open past three seconds for their 45 frames: `heldOpen`).
-    What was seen (`npm run flakes`, the week to 2026-10-24): the laptop's band lines red on 8 of 191 Mac runs, every one
+    thirty, until one second holds PLATE_UP_PER_S frames (PLAN 19aa-14b).
+    That was fifteen, the rate at which the lines below fill a three-second
+    window, until `heldOpen` (19aa-13) took that job: a window is now held
+    open, past three seconds and up to WINDOW_CAP_MS, until the plate has
+    drawn the 45 frames a line asks, so a slow plate no longer needs to be
+    waited for here at the rate that fills a short window, only to be
+    waited for until it is drawing at all. Waiting for fifteen a second cost
+    up to thirty seconds a screen on a runner that settles at ten or twelve
+    (GitHub's Macs draw this page at 11 to 19) and ended with a "never drew"
+    note over a plate that was drawing. The bar is the floor `heldOpen` can
+    still meet: 45 frames in the cap is 4.5 a second, so a plate that
+    holds five a second is one whose windows fill, and one that does not is
+    still measured and still fails, as before. What was seen (`npm run
+    flakes`, the week to 2026-10-24): the laptop's band lines red on 8 of 191 Mac runs, every one
     in the first window and every second window fine, the plate drawing 0.0,
     1.7, 1.9, 9.9, 10.8, 12.2, 13.6 and 14.5 frames a second there against
     16.5 to 28.4 in the next. Five seconds in, the page was still opening on
     a cold runner (this runs on the open shard after startup, which empties
     the Mac's shader cache), so those windows measured the opening, not the
-    ear. As squeeze.mjs does for its steps: a plate that never gets there is
-    still measured, and fails; a warm one passes this at once. How long it
-    waited is printed.
+    ear: the 0.0, 1.7 and 1.9 are still caught here (under five a second),
+    and the ones from 9.9 up are the rates `heldOpen` now holds a window
+    open for. How long it waited is printed. `plateUp` below is the wait
+    itself, with its two counters passed in so the lines at the top of the
+    run can put fake plates through it.
   */
   if (PLATE) {
     const t0 = Date.now();
     const drawn = () => page.evaluate(() => window.chromaglassDebug?.()?.riding?.frames ?? 0);
-    let up = false;
-    for (let k = 0; k < 30 && !up; k++) {
-      const a = await drawn();
-      await page.waitForTimeout(1000);
-      up = (await drawn()) - a >= 15;
-    }
+    const up = await plateUp(drawn, (ms) => page.waitForTimeout(ms));
     const waited = (Date.now() - t0) / 1000;
-    if (!up) console.log(`  (${screen.name}: the plate never drew fifteen frames in a second, ${waited.toFixed(1)} s after the five-second wait; measured anyway)`);
-    else if (waited > 1.5) console.log(`  (${screen.name}: the plate came up to fifteen frames a second ${waited.toFixed(1)} s after the five-second wait)`);
+    if (!up) console.log(`  (${screen.name}: the plate never drew ${PLATE_UP_PER_S} frames in a second, ${waited.toFixed(1)} s after the five-second wait; measured anyway)`);
+    else if (waited > 1.5) console.log(`  (${screen.name}: the plate came up to ${PLATE_UP_PER_S} frames a second ${waited.toFixed(1)} s after the five-second wait)`);
   }
   return { page, ctx };
 }
@@ -535,6 +558,29 @@ const WORK_QUIET = 10;
 const quietPage = (screen, renders, commits) => renders <= QUIET_APP
   && (screen.touch ? commits <= QUIET_APP : commits >= 0.6 * CLOCK && commits <= 1.5 * CLOCK);
 const quietSays = (screen) => (screen.touch ? `at most ${QUIET_APP} App renders and commits a second` : `at most ${QUIET_APP} App renders a second, 0.6 to 1.5 commits for the desk's clock`);
+
+/*
+  Red controls for the wait above (PLAN 19aa-14b): fake plates, each a frame
+  counter that moves with a fake clock, put through `plateUp` itself. A
+  plate that never draws and one that draws under the floor (three a second:
+  the 1.7 and 1.9 the week to 2026-10-24 saw) must come back false after the
+  whole limit; one still opening (nothing for twelve seconds, then twenty a
+  second) must be waited for, thirteen seconds and not one more, and not
+  given up on early; a warm one must pass in the first second. A wait that
+  returns true for every plate, or false for every one, fails one of these.
+*/
+function fakePlate(rate, silentFor = 0) {
+  let t = 0;
+  return { drawn: async () => Math.max(0, t - silentFor) * rate, sleep: async (ms) => { t += ms / 1000; }, clock: () => t };
+}
+for (const [name, rate, silent, want, seconds] of [
+  ['never draws', 0, 0, false, 30], ['draws 3 a second', 3, 0, false, 30],
+  ['opens after 12 s, then 20 a second', 20, 12, true, 13], ['warm at 20 a second', 20, 0, true, 1], ['draws 6 a second', 6, 0, true, 1],
+]) {
+  const p = fakePlate(rate, silent);
+  const got = await plateUp(p.drawn, p.sleep);
+  check(`the wait for the plate: a plate that ${name} is ${want ? 'waited for' : 'given up on'} after ${seconds} s`, got === want && p.clock() === seconds, `returned ${got} after ${p.clock()} s`);
+}
 
 const browser = await launchChromium(chromium);
 let failed = 0;

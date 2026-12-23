@@ -122,10 +122,20 @@ try {
     0.05 s, soap.mjs's), is read inside r 0.05, and must clear over a fifth of
     it, soap.mjs's bar for the same drop on clean water. The second line, the
     carry making or losing none, is as it was.
+
+    Its control is the same drop with no soap behind it. It was the soap
+    poured with Surfactant Flow at 0, which until 38c-2 (#1993) moved nothing;
+    since the owner's card of 2026-12-22 ("Soap always spreads") a poured
+    soap drives the real Marangoni spread at 0 and the dial adds on top, so
+    that control spread too and the line read the dial's extra over the
+    soap's own (6.2% on the Air at deploy 2066, red on both Macs since 2065)
+    where it asks what the soap does. soap.mjs's and liquidsgpu.mjs's lines
+    took the same control, no bottle behind it, in #1993 on the same card.
+    The bar, over a fifth, is as it was.
   */
-  const soapDrop = async (on) => {
+  const soapDrop = async (on, soap = true) => {
     await page.evaluate(() => lab.create(128));
-    await page.evaluate(() => { lab.dye(0.5, 0.5, 0.06, [1, 1, 1], 1); lab.flush(); lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); });
+    await page.evaluate((soap) => { lab.dye(0.5, 0.5, 0.06, [1, 1, 1], 1); lab.flush(); if (soap) lab.solver().addMix(0.5, 0.5, 0.06, { soap: 1 }); }, soap);
     await page.evaluate((s) => lab.step(40, { surfactantFlow: s, magnetSeconds: 0.05 }), on);
     return page.evaluate(async () => {
       const d = await lab.field('dye'); const L = Math.round(Math.sqrt(d.length / 4)); let inner = 0, tot = 0;
@@ -133,9 +143,9 @@ try {
       return { inner, tot };
     });
   };
-  const still = await soapDrop(0), burst = await soapDrop(1);
+  const still = await soapDrop(0, false), burst = await soapDrop(1);
   check('soap drives the dye away from where it lands', burst.inner < still.inner * 0.8,
-    `dye within the drop's radius ${still.inner.toFixed(0)} without the flow, ${burst.inner.toFixed(0)} with it (${((1 - burst.inner / still.inner) * 100).toFixed(1)}% gone in 2 s, bar over a fifth)`);
+    `dye within the drop's radius ${still.inner.toFixed(0)} with no soap behind it, ${burst.inner.toFixed(0)} with it (${((1 - burst.inner / still.inner) * 100).toFixed(1)}% gone in 2 s, bar over a fifth)`);
   check('and carries it rather than making or losing any', Math.abs(burst.tot / still.tot - 1) < 0.01,
     `${still.tot.toFixed(0)} → ${burst.tot.toFixed(0)}`);
 

@@ -80,7 +80,12 @@ export function useOutput() {
     return () => setWallDoor(null);
   }, [setOutput, resetOutput]);
 
+  /** Handed whole to `SettingsPanel` (PLAN 19ai-9a). */
+  const wallPanel = useMemo(() => ({
+    output, onOutput: setOutput, onOutputReset: resetOutput, wallTest, onWallTest: setWallTest,
+  }), [output, setOutput, resetOutput, wallTest]);
+
   return {
-    output, setOutput, resetOutput, wallTest, setWallTest, shownOutput,
+    output, setOutput, resetOutput, wallTest, setWallTest, shownOutput, wallPanel,
   };
 }

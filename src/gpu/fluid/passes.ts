@@ -1494,10 +1494,21 @@ export class FluidPasses extends FluidFields {
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
+    /*
+      The lip's overflow share for the rim face's water-only coefficient
+      (thinFace.ts, hsRim): the open dish's carrySub[31]; the sealed bottle
+      (fluid.ts's sealed, the carry's A.a.x) holds its rim whole, s = 1.
+    */
+    const sealed = Math.max(0, Math.min(1, p.plateUpright ?? 0)) > 0.001 && this.sealReady();
+    if ((sealed || !this.carrySub) && !this.rimShut) {
+      this.rimShut = this.disposer.track(this.device.createBuffer({ label: 'rim shut', size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+      this.device.queue.writeBuffer(this.rimShut, 124, new Float32Array([1]));
+    }
+    const rimSub = sealed || !this.carrySub ? this.rimShut! : this.carrySub;
     this.hsRun(pass, 'hsPrep',
       this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
-      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
+      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix, rimSub]);
     this.vel.swap();
     /*
       The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as

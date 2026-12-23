@@ -113,7 +113,12 @@ const run = (kick) => page.evaluate(async ({ N, P, amount, kick, X, R, STEPS }) 
   let deepest = start;
   for (let k = 0; k < STEPS; k++) {
     if (k === 0 && kick) lab.glassPress(0.5, 0.5, amount);
-    lab.glassStep(1 / 60, P.gapSpring, 0);
+    /* The glass springs back to the dish's own rest, as the app's press does
+       (src/sim/fluidSimulation.ts passes lastStep.plateCurve to glassPress.step). This
+       passed 0 until 42a-8, so on the curved dish the glass came back to the flat rest
+       while the plate under it was laid on the dome's: the pool came back 0.00148 in;
+       pressed on the dome's own rest, 0.00109 (cloud lab, 12-23). */
+    lab.glassStep(1 / 60, P.gapSpring, P.plateCurve ?? 0);
     lab.flush();
     await lab.step(1, P, true);
     if (k === 8) deepest = await centres();

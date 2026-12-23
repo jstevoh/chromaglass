@@ -182,3 +182,21 @@ work. The audio visualizer's spectrum bars.
   by an open PR (smear). Register it (node harness, cloud shard) once that merges
   (`docs/plan/needs/31f-5b-lensfile-manifest-check.md`).
   - 2026-12-20, #1839: closed by this entry's registration of `lensfile`.
+
+## 31p. Polarised light: the owner's photograph of dishes between polarisers (2026-11-14)
+
+- **31p-3b-size** — **Shipped** 2026-12-22, #1941 (`docs/plan/log/2026-12/22-31p-3b-size.md`). (S, open): `scripts/polar.mjs` is 58 KB, over the 40 KB warning. Its lab block is one `page.evaluate`; the
+  next part added should go in a file of its own (`scripts/polar*.mjs`), not here.
+
+## 31s. The surface is drawn from the dye, not traced from the liquid (2026-11-22)
+
+- **31s-11. Open, found 2026-11-23 filming PR #946: the gate calls a fixed dev server old.** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-31s-11-flowergate-vite-modules.md`).
+  `pageHasFix` (`scripts/flowergate.mjs:75`) finds the plate's module through
+  `performance.getEntriesByType('resource')`, and the browser keeps only 250 resource entries by
+  default. Under vite's dev server the page loads every module as its own file, so the list stops
+  at about 244 scripts before `plateSlope.ts`, and the gate refuses a build that does carry the
+  fix (curl of both servers showed `fn cellDensity`). The built site bundles its modules, so it is
+  not affected. Fix: raise the buffer before the page loads (`performance.setResourceTimingBufferSize`
+  in an init script) or fetch the module by its path and look for the marker there. *Measure:* the
+  gate passes a vite server of main and still refuses one checked out before #933.
+  - 2026-12-22, #1937: No `checks.json` entry covers `pageHasFix` directly; the existing filming checks reached by `scripts/flowergate.mjs` (`untilrunning`, `halfhour -- --controls`, `tvloops -- --judge`) stay unchanged.

@@ -20,6 +20,7 @@ package `chromaglass-mcp` (PLAN 44l), and the show admits it only with a Home or
   notes are a file outside the repo (`CHROMAGLASS_ASSISTANT_NOTES`, default
   `~/.chromaglass/assistant-notes.md`).
 
+- `assistant-settings.json`: each pinnable setting's travel (`min`, `max`, optional `step` and `curve`), `section`, `label`, `learnable` flag and help line, generated at build time (`vite.config.ts` `assistantSettings()`) from `PIN_RANGE`, `LEARNABLE_SETTINGS` / `curveOf` and `helpFor` (`src/lib/controlHelp.ts`) so `get_settings` returns them under `info` (PLAN 44c-3).
 - `editTools.js`: `set_list_edit` and `sequence_edit` (Full; a sequence read and a file
   written out from Suggest), the set list and the sequences built, PLAN 44k-16a (`fade`
   and `capture` on a set item, PLAN 44k-16b):

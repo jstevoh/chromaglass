@@ -66,6 +66,7 @@
 import { wallAsked, plateFrame } from '../../lib/earClock';
 import { imageGate, refreshStamp } from '../../lib/drawGate';
 import { SELF_HEAL_FRAMES } from '../../sim/stepping';
+import { clockIsFixed, showNow } from '../../lib/showClock';
 import type { Box } from '../types';
 import type { makeGuards } from '../guards';
 import type { LoopRefs } from './loop';
@@ -156,7 +157,15 @@ export function makeRun(refs: RunRefs) {
   */
   const render = (ts?: number) => {
     if (renderingRef.current) return;
-    if (!drawGate.offer('frame', refreshStamp(ts, performance.now()))) {
+    /*
+      A stepped film holds the show clock fixed and hands each frame its
+      step's time (PLAN 13-native-film-1, scripts/dawnplate-host.mjs), a
+      million milliseconds from the wall's, which `refreshStamp` would
+      turn down as a stale clock and replace with the wall's time: the
+      frame's interval would then be the encoder's wait, not 1/fps. The
+      stamp is judged against the clock it was read from.
+    */
+    if (!drawGate.offer('frame', refreshStamp(ts, clockIsFixed() ? showNow() : performance.now()))) {
       scheduler.cancel(animationFrameId);
       animationFrameId = scheduler.ask(render);
       return;

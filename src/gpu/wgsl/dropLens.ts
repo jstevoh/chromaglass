@@ -8,7 +8,8 @@
 export const DROP_LENS_WGSL = `
 fn dropLens(uv: vec2f, cam: f32) -> vec4f {
   // One texel of the plate either way; the height is the plate's in both shapes.
-  let px = 1.0 / f32(textureDimensions(beadTex).y);
+  // The scale the dome is read over: the picture's texel, or a screen pixel on the list (beadEdge, 38r-2b).
+  let px = beadEdge();
   let m = beadAt(uv);
   if (m.r < 0.02) { return vec4f(0.0, 0.0, -1.0, 0.0); }
   // The gap, read only under a drop: four packed texels, too many for every
