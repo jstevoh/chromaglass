@@ -37,8 +37,8 @@ import {
   toggleCollapsed, whereIs, drawnElsewhere,
 } from '../src/lib/deskLayout.ts';
 import {
-  DEFAULT_TABS, TABS_KEY, TAB_KEY, TABS_MAX, TAB_NAME_MAX, addTab, baseLayout, defaultTabs, deleteTab, loadTabId, loadTabs, moveTab,
-  renameTab, sanitizeTabs, saveTabs, setTabLayout, storedForm, tabForStored,
+  DEFAULT_TABS, TABS_KEY, TAB_KEY, TABS_MAX, TAB_NAME_MAX, addTab, baseLayout, defaultTabs, deleteTab, homeGhostsForLayout, loadTabId, loadTabs, moveTab,
+  renameTab, snapToPerformHome, sanitizeTabs, saveTabs, setTabLayout, storedForm, tabForStored,
 } from '../src/lib/deskTabs.ts';
 import { SETTINGS_SECTIONS, SETTINGS_CATEGORIES, groupOf } from '../src/lib/settingsMap.ts';
 import { PINNABLE, PIN_RANGE, DEFAULT_RIDES, DEFAULT_RECIPE, MAX_PINS, loadPins } from '../src/lib/deskPins.ts';
@@ -116,9 +116,61 @@ console.log('\n Editing the tabs');
   check('a move puts it where it was asked, and past the end is the end', t.map(x => x.id).join() === 'setup,perform,sequence'
     && moveTab(t, 'setup', 5).map(x => x.id).join() === 'perform,sequence,setup' && moveTab(t, 'sequence', 5) === t, t.map(x => x.id).join());
   const added = addTab(t, { id: 'mine' });
-  check('a new tab is empty, last, and named so it is not mistaken for another',
-    added.id === 'mine' && added.tabs[3].name === 'New tab' && openPanels(added.tabs[3].layout).length === 0
-    && addTab(added.tabs, { id: 'mine' }).tabs[4].name === 'New tab 2' && addTab(added.tabs, { id: 'mine' }).id !== 'mine');
+  // PLAN 55-44: a new tab starts from Perform's places, not an empty desk, so
+  // a panel opened on it lands where the owner's hands already look for it.
+  // "Perform's places" is the live Perform tab (renamed here, so the id and
+  // not the name finds it, and moved, so not its position either); with no
+  // Perform tab left, the shipped Perform layout. Before 55-44 this line
+  // expected an empty desk (`openPanels(...).length === 0`).
+  const performNow = t.find(x => x.id === 'perform').layout;
+  check('a new tab starts from Perform\'s places, is last, and is named so it is not mistaken for another',
+    added.id === 'mine' && added.tabs[3].name === 'New tab' && sameLayout(added.tabs[3].layout, performNow)
+    && openPanels(added.tabs[3].layout).length === openPanels(performNow).length && openPanels(performNow).length > 0
+    && addTab(added.tabs, { id: 'mine' }).tabs[4].name === 'New tab 2' && addTab(added.tabs, { id: 'mine' }).id !== 'mine',
+    `${openPanels(added.tabs[3].layout).length} panels open on the new tab, ${openPanels(performNow).length} on Perform`);
+  {
+    // The owner's Perform, not the shipped one: move the bottles to the deck
+    // on Perform first and the new tab follows; and it is a copy, so moving a
+    // panel on the new tab leaves Perform where it was.
+    const edited = setTabLayout(t, 'perform', l => dockPanel(l, 'bottles', 'deck', 0));
+    const fromEdited = addTab(edited, { id: 'e' });
+    const mine = fromEdited.tabs.find(x => x.id === 'e');
+    const moved = setTabLayout(fromEdited.tabs, 'e', l => closePanel(l, 'cues'));
+    // With no Perform tab at all, the shipped Perform.
+    const noPerform = addTab(t.filter(x => x.id !== 'perform'), { id: 'n' });
+    check('a new tab follows the owner\'s own Perform, is its own copy, and falls back to the shipped Perform when there is none',
+      whereIs(mine.layout, 'bottles') === 'deck' && sameLayout(mine.layout, edited.find(x => x.id === 'perform').layout)
+      && moved.find(x => x.id === 'perform').layout.left.join() === 'cues'
+      // The layout calls never mutate, so the line above cannot see a shared
+      // object: the copy is asked for by identity, every list its own.
+      && ['left', 'right', 'deck'].every(k => mine.layout[k] !== edited.find(x => x.id === 'perform').layout[k])
+      && sameLayout(noPerform.tabs.find(x => x.id === 'n').layout, baseLayout('perform')),
+      `bottles on the new tab: ${whereIs(mine.layout, 'bottles')}`);
+  }
+  {
+    // PLAN 55-44's other half: the edit mode draws a ghost where each panel
+    // sits on Perform, and a click on it, or a drop on or near it, docks the
+    // panel there. These are the rules the ghosts are drawn from; the ghosts
+    // drawn and clicked are `npm run layout` (scripts/layoutHome.mjs).
+    const home = baseLayout('perform');
+    const away = dockPanel(home, 'bottles', 'deck', 0);
+    const ghosts = homeGhostsForLayout(away);
+    const back = snapToPerformHome(away, 'bottles');
+    // Same slot, wrong order: the rides above the bottles on the right.
+    const swapped = dockPanel(home, 'rides', 'right', 0);
+    const unswapped = homeGhostsForLayout(swapped).reduce((l, g) => snapToPerformHome(l, g.id), swapped);
+    const notOnPerform = openPanel(home, 'midi', 'right');
+    check('on Perform itself no panel is away from home, so the edit mode draws no ghost there', homeGhostsForLayout(home).length === 0,
+      JSON.stringify(homeGhostsForLayout(home)));
+    check('a panel moved off its Perform slot gets one ghost at its Perform slot and place, and snapping it puts Perform back',
+      ghosts.length === 1 && ghosts[0].id === 'bottles' && ghosts[0].slot === 'right' && ghosts[0].index === 0
+      && sameLayout(back, home) && homeGhostsForLayout(back).length === 0, JSON.stringify(ghosts));
+    check('a panel in its Perform slot but out of Perform\'s order is away too, and snapping keeps Perform\'s order',
+      homeGhostsForLayout(swapped).length > 0 && unswapped.right.join() === home.right.join() && homeGhostsForLayout(unswapped).length === 0,
+      `${swapped.right.join()} -> ${unswapped.right.join()}`);
+    check('a panel Perform does not hold has no home: no ghost, and a snap leaves the desk alone',
+      !homeGhostsForLayout(notOnPerform).some(g => g.id === 'midi') && snapToPerformHome(notOnPerform, 'midi') === notOnPerform);
+  }
   const copy = addTab(added.tabs, { id: 'cp', copyOf: 'perform', after: 'perform' });
   check('a copy has the panels of the tab it copies, beside it, and moving them does not move the original',
     copy.tabs[2].id === 'cp' && sameLayout(copy.tabs[2].layout, t[1].layout)
