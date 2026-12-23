@@ -313,7 +313,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
-  `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
+  `wireReading`, `wireEar` (an `ear` line with its bands, reading and the tap's `heard`), `wireScene`,
+  `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
   (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
   report's GPU and frame parts, which only the engine's thread holds, as `reportGpu` and
   `reportGrab` (a thinned frame as pixels, 50c-2e). Checked by `npm run enginewire` against

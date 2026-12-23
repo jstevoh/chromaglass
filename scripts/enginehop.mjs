@@ -77,7 +77,7 @@ import { makeFingerLane, hopStats } from '../src/engine/fingerLane.ts';
 import { makeMacEar } from '../src/engine/macEar.ts';
 import { makeHeardClock, bindHeardClock, heardClockOf, TAP_CLOCK_PIECES } from '../src/lib/tapClock.ts';
 import { ALL_HANDS } from '../src/engine/hands.ts';
-import { wireReading } from '../src/engine/messages.ts';
+import { wireReading, wireEar } from '../src/engine/messages.ts';
 import { pointerOnPlate } from '../src/lib/pointerPlate.ts';
 import { attachPagePointer } from '../src/engine/pointer.ts';
 import { GRID_SIZE } from '../src/sim/constants.ts';
@@ -312,6 +312,13 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
   const want = W + 10 - ORIGIN;
   line(sent.length === 2 && near(sent[0].heard, want, 1e-6) && !('heard' in sent[1]) && plain.length === 1 && !('heard' in plain[0]),
     `the Mac ear's line says when the Mac heard it: heard ${sent[0]?.heard?.toFixed(3)} on the page's clock (want ${want.toFixed(3)}, ${(now - sent[0]?.heard).toFixed(1)} ms before the line); a reading in a gap has none, nor has a line with no tap clock (${JSON.stringify(Object.keys(plain[0] ?? {}))})`);
+  // The page sends each of those lines through wireEar on its way to the helper (plateWorker.ts postEar). The
+  // first MacBook Pro reading found that copy dropped `heard`, so tapAge read null in the app: the line must
+  // come out of the wire form with its `heard`, and a line with none must not gain one.
+  const onWire = sent[0] && JSON.parse(JSON.stringify(wireEar(sent[0])));
+  const bare = plain[0] && wireEar(plain[0]);
+  line(onWire && onWire.heard === sent[0].heard && !('heard' in bare),
+    `the Mac ear's line keeps its heard on the wire: ${onWire?.heard?.toFixed(3)} (sent ${sent[0]?.heard?.toFixed(3)}); a line with none crosses with none (${JSON.stringify(Object.keys(bare ?? {}))})`);
   ear.close(); ch.port1.close(); ear2.close(); ch2.port1.close();
 }
 
