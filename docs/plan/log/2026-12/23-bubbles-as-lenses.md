@@ -44,7 +44,7 @@ lamp because there is nothing under it to show. Real footage agrees on that (pal
 ## Notes
 - **38h-16c**: shipped for the projector's read. The camera's inside-rim read (`airColumn`)
   still reads at the pixel.
-- `npm run bubbleround` has one red on main at 4bdf8d1, the same to the digit with and without
+- **38h-16c**: `npm run bubbleround` has one red on main at 4bdf8d1, the same to the digit with and without
   this change: "in oil, no grid in the relief by a bubble", the ring 8.8 levels past a round
   picture's against a bar of 8. The bubbles in that check are pancakes (4 cells across a
   1.44-cell half gap), so this change's ball read never reaches them.
