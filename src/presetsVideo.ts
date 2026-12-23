@@ -94,6 +94,8 @@ export const VIDEO_LOOKS: readonly {
     description: 'A clean plate on a bad cable: on every kick blocks of the picture slip sideways with their colours out of step, and between kicks it nearly holds.',
     from: 'splodascope',
     settings: {
+      // A clean plate: the Splodascope's few bubbles are its own (`npm run lookair` names the looks made for air).
+      bubbles: 0,
       glitch: 0.06, tape: 0.35, tapeTear: 0.25, tapeSmear: 0.4, tapeSnow: 0.15, tapeLines: 0.2,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.4 }],
     },
