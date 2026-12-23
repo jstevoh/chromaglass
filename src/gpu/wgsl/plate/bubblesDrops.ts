@@ -146,11 +146,48 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let liqAt = centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x));
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
-      for (var ri = 0; ri < 7; ri++) {
+      /*
+        The eighth read, a ball's (38h-16b, the owner's report of 2026-12-21:
+        "shouldn't they be bubbles and just warp what's under them?"). A
+        pocket narrower than the gap is a ball with liquid above and below
+        it, and that liquid is this pixel's own column, not the ring beside
+        it: the solver took out only the ball's share of the column
+        (voidShare, bubbles.ts), so the dye is still there, coloured, at
+        1 - v of its depth. Read here and stood back up to one full gap
+        (below), it is what bubbleLight's share (1 - ball·cos) of liquid
+        on the line through the ball is made of. A pancake's middle is all
+        air on a thin gap, emptied, so it keeps the rim's liquid (liqB).
+
+        Read where the line lands, not at the pixel (38h-16c, the owner,
+        2026-12-23: "why the bubbles don't show what's underneath through
+        like a distorted lens"). A ball floats against the upper glass with
+        the liquid beneath it, and bends every line outward on its way
+        down (ballSeen, bubbleOptics.ts), so it shows the dye under and
+        round it, upright and squeezed into it: read at the pixel, it showed
+        one flat colour, the column it sits on. On the curved dish's 3 mm
+        middle a ball of a cell lands its window's edge (s 0.35) about 0.7
+        of a cell out, twice its own distance, and its band past the rim:
+        the shift is a texel there, and with the dye's own patterns a few
+        cells across it is what makes the ball a lens. The pocket's own
+        share of the column is taken where the line lands too, so a line
+        landing past the ball reads the full column there.
+      */
+      let ballSide = rimB < airHalfGap(fuvAir) && dropCam < 0.999;
+      if (dropCam < 0.999) {
+        bubbleOil = viewAt(liqAt).oil;
+      }
+      let ballR = rB / max(rimB, 1e-6);
+      let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(airHalfGap(fuvAir), 1e-6))), ballSide);
+      var liqIn = vec4f(0.0);
+      var inThrough = vec3f(1.0);
+      for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
-        let at = select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6);
+        let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
         let rf = decodeFluid(layer0, at, 0.0, false);
-        if (ri == 6) {
+        if (ri == 7) {
+          liqIn = rf;
+          inThrough = dyeThrough;
+        } else if (ri == 6) {
           liqB = rf;
           liqThrough = dyeThrough;
         } else {
@@ -160,13 +197,26 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         }
       }
       rimCol /= 6.0;
+      /*
+        The ball's column back to one gap: the lamp's share through it is
+        exp(-k·amount), and the amount held is the full column's times the
+        liquid left, 1 - v, so the full gap's is that share to the power
+        1 / (1 - v); the opacity likewise, its thickness linear in the
+        amount. v is the air field here, the pocket's share (held under 0.9
+        so a rounding near a full column cannot blow it up).
+      */
+      if (ballSide) {
+        let up = 1.0 / (1.0 - clamp(textureSampleLevel(air0, samp, ballAt, 0.0).r, 0.0, 0.9));
+        inThrough = pow(max(inThrough, vec3f(1e-6)), vec3f(up));
+        liqIn = vec4f(liqIn.rgb, 1.0 - pow(1.0 - clamp(liqIn.a, 0.0, 0.999), up));
+      }
       let rimF = vec4f(rimCol, rimA / 6.0);
       let filmT = smoothstep(0.02, 0.28, rimF.a);
       let tint = mix(vec3f(1.0), rimCol / max(max(rimCol.r, max(rimCol.g, rimCol.b)), 1e-3), filmT);
 
-      // Its wall as the projector's band reads it, a half-round meniscus
-      // half the gap wide: sin θ is how far across it a point is.
-      let rho = dropHalfGap(fuvAir);
+      // Its wall as the camera's bubble trace reads it; kept at the old 6 mm
+      // half gap until PLAN 38h-18e moves it to airHalfGap with its checks.
+      let rho = camBubbleHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);
       let curvedB = max((1.0 - dropFlat(R, rho)) * R, spx);
       let softB = clamp(0.7 * spx / curvedB, 0.02, 0.3);
@@ -254,15 +304,18 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       if (dropCam < 0.999) {
         let rhoA = airHalfGap(fuvAir);
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
+        // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
+        let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
+        let liqUse = mix(liqIn, liqB, toRim);
+        let thrUse = mix(inThrough, liqThrough, toRim);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
-        bubbleOil = viewAt(liqAt).oil;
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
             cp += outColor;
           } else {
             let sk = dropBand(rk / max(rimB, 1e-6), rimB, rhoA);
-            cp += projectorFilm(bubbleLight(sk, ball, liqB, liqThrough, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
+            cp += projectorFilm(bubbleLight(sk, ball, liqUse, thrUse, bgColor, lampBg) * hotSpot, filmC, filmP, iridP);
           }
         }
         cp *= 0.125;
@@ -273,12 +326,38 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         The camera's bubble, traced (38h-7, closeupDepth.ts): through the
         wall the ground, the liquid left above and below and the film, by
         reflection the liquid round it, and Light Play's softbox.
+
+        Combined in linear light and encoded once (PLAN 38h-12, matching
+        ferroDrop.ts 29a-13): wall.x (transmittance including the second
+        wall and pad cone), wall.y (Fresnel reflection), and wall.z
+        (softbox reflection, radiance in the pad's units as glint.ts
+        already uses it) are linear factors. Multiplied straight into
+        display values, a 2% reflection of white came out 5 of 255 instead
+        of about 43 (2.2 curve); in linear light the dark band, the
+        contact reflection, and the softbox add as light. SOFTBOX_GAIN
+        stays 80 here until re-tuned against drops/references (not in
+        the repo). wallB blends the curved wall into the flat window in
+        linear light as well (exact at both ends). Under the camera's
+        dark field (47b-5) throughW and bouncedW are the wall's light past
+        the stop, linear factors too, so they multiply light as well.
       */
+      var throughW = vec3f(wall.x);
+      var bouncedW = vec3f(wall.y);
+      if (dropCam > 0.001 && U.darkField > 0.001) {
+        let wallD = airWallDarkSeen(tB, softB, outward);
+        throughW = mix(throughW, wallD.through, U.darkField);
+        bouncedW = mix(bouncedW, wallD.bounced, U.darkField);
+      }
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
-      c = mix(c * fm, airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm * wall.x + camBounce(groundOf(bgColor), rimCol, rimS, rimA) * wall.y + vec3f(wall.z * softboxRadiance()), wallB);
+      let throughCol = airColumn(c, rimCol, rimS, rimA, tB, R, rho) * fm;
+      let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
+      let wallCol = displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()));
+      c = mixLight(c * fm, wallCol, wallB);
       let inside = smoothstep(0.0, 0.2, h);
-      // The camera's bubble as it was (38h-7); the projector's whole (above).
-      let camOut = mix(outColor, c, opac * U.bubbleStrength * mix(0.7, 1.0, filmT));
+      // The camera's bubble as it was (38h-7); under Dark Field on the lamp ground,
+      // drawn whole as the projector's is so zooming across dropCam does not dim the ring (47b-5).
+      let camMix = mix(opac * U.bubbleStrength * mix(0.7, 1.0, filmT), opac, U.darkField * U.lampGround);
+      let camOut = mix(outColor, c, camMix);
       outColor = select(mix(cp, camOut, dropCam), camOut, dropCam >= 0.999);
       /*
         The camera pass (wgsl/camera.ts) bends the screen along this normal,
@@ -349,13 +428,25 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let px = 1.0 / f32(textureDimensions(beadTex).y);
     /*
       The projector's band: black past DROP_CORE of the curved part. Its
-      inner edge is softened over about a texel of the plate, as a fraction
-      of the curved part's own width (the whole radius for a ball, gap/2 for
-      a pancake). R is 0 where the lens could not tell (a drop's very
-      centre), and there r is 0 too, well inside the core.
+      inner edge is softened over about a pixel of what the beads are read
+      at (beadEdge: the mask's texel from a picture, a screen pixel from the
+      list), as a fraction of the curved part's own width (the whole radius
+      for a ball, gap/2 for a pancake). R is 0 where the lens could not tell
+      (a drop's very centre), and there r is 0 too, well inside the core.
+
+      It was the mask's texel everywhere. Under the real 1 mm half gap
+      (PLAN 38r-2) a ball is at most 0.005 of the plate across its radius,
+      two and a half texels, so the softening came out near its widest (0.3
+      of the curved part) and smeared the band's inner edge over most of it,
+      though the list draws the edge sharp at any zoom: with the lens's taps
+      already fixed and only this left on the texel, npm run droplens read
+      the small ball's band 40% of the plate from 0.75 to 0.85 of its radius
+      and half as bright at 0.752 (the aperture says 15% and 0.712); on the
+      screen pixel, 15% and 0.728.
     */
-    let curved = max((1.0 - flat) * R, px);
-    let soft = clamp(0.7 * px / curved, 0.02, 0.3);
+    let edge = beadEdge();
+    let curved = max((1.0 - flat) * R, edge);
+    let soft = clamp(0.7 * edge / curved, 0.02, 0.3);
     let black = smoothstep(DROP_CORE - soft, DROP_CORE + soft, t);
     let projected = 1.0 - 0.85 * black;
     /*

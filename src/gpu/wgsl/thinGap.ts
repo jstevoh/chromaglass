@@ -88,7 +88,7 @@
 
 import { HAND_GRIP } from '../../lib/handSolid';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
-import { THIN_FACE_WGSL } from './thinFace';
+import { THIN_FACE_WGSL, thinRimWgsl } from './thinFace';
 import { WATER_NU, GLYCERINE_LN_NU, THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL_GLYCERINE_T0, THERMAL_OIL_E } from '../../lib/liquidProps';
 import { thinWarmKernels } from './thinWarm';
 import { thinKrylovKernels } from './thinKrylov';
@@ -509,14 +509,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 
     /*
       The tipped dish's closed circulation (hsBody says why): the
-      right-hand side of −∇·(B∇Ψ_a) = ∂φ/∂a, φ = wd + κc, the water's colour
-      and the oil's lift over the colour's weight per unit (κ), on a grid of
-      its own, m on a side (the solver's, coarser past LIFT_MOST in fluid.ts,
-      which says why), each cell's c and wd the mean of the cells under it.
+      right-hand side of −∇·(B∇Ψ_a) = ∂φ/∂a, φ = wd + κc + κ_l w_eff, the
+      water's colour, the oil's lift over the colour's weight per unit (κ),
+      and a poured bottle's weight over that same weight (κ_l, PLAN 15e-12:
+      w_eff = (liquids0.a − liquids1.g)·max(1 − oil − ph, 0), keeping the
+      guard against double-counting an oil lens poured into both fields,
+      which \`npm run liquidfall\` line 5 checks, or ferrofluid buoyancy from
+      phaseTilt). On a grid of its own, m on a side (the solver's, coarser
+      past LIFT_MOST in fluid.ts, which says why), each cell's c, wd and w_eff
+      are the mean of the cells under it.
       Written as h²·∂φ/∂a, h = 1/m, by central differences: h·(φ₊ − φ₋)/2,
       the term the relaxation adds. And each cell's B, the oil's drag over
       the clear liquid's at its c (hsPrep's oilBody), for hsLiftRelaxOil's
-      faces. A.a = (m, ln B per unit of oil, κ, 0).
+      faces. A.a = (m, ln B per unit of oil, κ, κ_l).
     */
     hsLiftSource: `${HEAD}
 @group(0) @binding(2) var mixT: texture_2d<f32>;
@@ -524,6 +529,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(4) var<storage, read_write> liftB: array<f32>;
 @group(0) @binding(5) var dye: texture_2d<f32>;
 @group(0) @binding(6) var oilDye: texture_2d<f32>;
+@group(0) @binding(7) var liquids0: texture_2d<f32>;
+@group(0) @binding(8) var liquids1: texture_2d<f32>;
+@group(0) @binding(9) var phase: texture_2d<f32>;
 ${LIFT_GRID}
 ${WATER_DYE}
 // The block of a texture n on a side under lift cell q.
@@ -540,13 +548,30 @@ fn oilOf(q: vec2i, m: i32) -> f32 {
   } }
   return s / f32((b.z - b.x) * (b.w - b.y));
 }
+fn liquidOf(q: vec2i, m: i32) -> f32 {
+  if (A.a.w == 0.0) { return 0.0; }
+  let ld = vec2i(textureDimensions(liquids0));
+  if (ld.x <= 1) { return 0.0; }
+  let md = vec2i(textureDimensions(mixT));
+  let pd = vec2i(textureDimensions(phase));
+  let b = block(q, m, ld);
+  var s = 0.0;
+  for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
+    let p = vec2i(i, j);
+    let oil = select(0.0, clamp(textureLoad(mixT, min(p * md / ld, md - 1), 0).r, 0.0, 1.0), md.x > 1);
+    let ph = select(0.0, clamp(textureLoad(phase, min(p * pd / ld, pd - 1), 0).r, 0.0, 1.0), pd.x > 1);
+    let w = textureLoad(liquids0, p, 0).a - textureLoad(liquids1, p, 0).g;
+    s += w * max(1.0 - oil - ph, 0.0);
+  } }
+  return s / f32((b.z - b.x) * (b.w - b.y));
+}
 fn coarse(q: vec2i, m: i32) -> f32 {
   let b = block(q, m, vec2i(textureDimensions(dye)));
   var s = 0.0;
   for (var j = b.y; j < b.w; j++) { for (var i = b.x; i < b.z; i++) {
     s += waterDye(vec2i(i, j), textureLoad(dye, vec2i(i, j), 0).a);
   } }
-  return s / f32((b.z - b.x) * (b.w - b.y)) + A.a.z * oilOf(q, m);
+  return s / f32((b.z - b.x) * (b.w - b.y)) + A.a.z * oilOf(q, m) + A.a.w * liquidOf(q, m);
 }
 /*
   A neighbour past the rim is read as this cell: the force is the liquid
@@ -710,6 +735,7 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
 @group(0) @binding(12) var air: texture_2d<f32>;
 @group(0) @binding(13) var airPrev: texture_2d<f32>;
 @group(0) @binding(14) var mixT: texture_2d<f32>;
+@group(0) @binding(15) var<storage, read> rimSub: array<f32>;
 /*
   The liquid a cell's air leaves to flow in, as a share of its mobility
   (PLAN 15g-8d). Between two glasses a pocket of air spanning the gap is
@@ -896,6 +922,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   if (pastOpenRim(q)) { mo = -mo; }
   mob[q.x + q.y * n] = mo;
+  // The share of the cell's rim face the oil holds shut, b = c·(1 − s) (thinFace.ts, hsRim); s from carrySub[31], the lip's net overflow.
+  let rimC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
+  if (arrayLength(&mob) >= u32(2 * n * n)) { mob[n * n + q.x + q.y * n] = select(rimC * (1.0 - select(rimSub[31], 0.0, rimC < 0.5)), 0.0, pastOpenRim(q)); }
   /*
     Under a hand what is stored is u* + K·Δt·U, which the gradient takes
     back down by c, and at a brisk hand's speed it is past VEL_BOUND: the
@@ -971,6 +1000,11 @@ ${THIN_FACE_WGSL}
 const DRY_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
 ${FACE_STAR}
 ${CAP_FACE_FLUX}
+// Cell q's star flux east (ax 0) or north (ax 1), on the open rim only its water and its overflow (thinFace.ts, hsRim).
+fn rimStar(q: vec2i, ax: i32, n: i32) -> f32 {
+  let b = q + select(vec2i(0, 1), vec2i(1, 0), ax == 0);
+  return (starFace(q, ax, n) + capFlux(q, ax, n)) * hsRim(q.x + q.y * n, b.x + b.y * n, n);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -989,12 +1023,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     capillary flux, laid at the faces with the pressure's own weights so a
     round drop's force is exactly a gradient (capFace, PLAN 38e-2b).
   */
-  let east = starFace(p, 0, n) + capFlux(p, 0, n);
-  let north = starFace(p, 1, n) + capFlux(p, 1, n);
+  let east = rimStar(p, 0, n);
+  let north = rimStar(p, 1, n);
   flowStar[p.x + p.y * n] = vec2f(east, north);
-  let west = vec2i(1, 0);
-  let south = vec2i(0, 1);
-  let div = east - starFace(p - west, 0, n) - capFlux(p - west, 0, n) + north - starFace(p - south, 1, n) - capFlux(p - south, 1, n);
+  let div = east - rimStar(p - vec2i(1, 0), 0, n) + north - rimStar(p - vec2i(0, 1), 1, n);
   let dry = mob[p.x + p.y * n] == 0.0;
   let now = clamp(textureLoad(air, p, 0).r, 0.0, 1.0);
   let was = clamp(textureLoad(airPrev, p, 0).r, 0.0, 1.0);
@@ -1129,12 +1161,13 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var<storage, read> ff: array<f32>;
 @group(0) @binding(4) var<storage, read_write> mc: array<f32>;
 @group(0) @binding(5) var<storage, read_write> fcOut: array<f32>;
-// The fine level's face toward +x (axis 0) or +y (axis 1) from (x, y); zero off the grid.
+${thinRimWgsl('mf')}
+// The fine level's face toward +x (axis 0) or +y (axis 1) from (x, y); zero off the grid; level 0's open rim as thinFace.ts.
 fn fineFace(x: i32, y: i32, axis: i32, n: i32) -> f32 {
   let qx = x + select(0, 1, axis == 0);
   let qy = y + select(0, 1, axis == 1);
   if (!hsIn(x, y, n) || !hsIn(qx, qy, n)) { return 0.0; }
-  if (A.a.y > 0.5) { return hsHarm(abs(mf[x + y * n]), abs(mf[qx + qy * n])); }
+  if (A.a.y > 0.5) { return hsHarm(abs(mf[x + y * n]), abs(mf[qx + qy * n])) * hsRim(x + y * n, qx + qy * n, n); }
   return ff[axis * n * n + x + y * n];
 }
 // One row's conductance from a coarse centre to the next: three fine faces in series.

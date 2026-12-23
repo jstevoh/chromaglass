@@ -66,7 +66,7 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
       >
         <span className="flex flex-col">
           <span className="text-[13px] font-semibold text-text">Logo melt</span>
-          <span className="text-[12px] text-dim">The logo poured as ink when the stream or a recording starts, then melted away</span>
+          <span className="text-[12px] text-dim">The logo poured as ink when the stream, a recording or a song film starts, then melted away</span>
         </span>
         <SwitchPill on={melt} />
       </button>

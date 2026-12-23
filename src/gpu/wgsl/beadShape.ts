@@ -97,6 +97,33 @@ fn beadRingsAt(uv: vec2f) -> vec4f {
   return vec4f(col.r, min(rim, 1.0), col.b, 1.0);
 }
 
+/*
+  How fine the beads are resolved where they are read, in plate uv: the
+  scale the drop lens takes its dome's gradient over and the projector's
+  band is softened by (dropLens.ts, the Oil drops block in plate/bubblesDrops.ts).
+
+  Read from a picture, that is the picture's texel: finer taps would only
+  read the bilinear filter's ramp between two texels. Read from the list it
+  was a texel too, until the real 1 mm half gap (PLAN 38r-2) made a round
+  drop at most 0.005 of the plate across its radius, two and a half texels
+  of the 512² mask. Central differences a texel either way then straddle
+  the apex over the inner two fifths of the radius (the dome reads level, no
+  size at all) and the contact over the outer two fifths (past it the dome
+  reads 0 where the cone would go on falling, so the slope halves and the
+  size it implies doubles, and a ball reads as a pancake whose dark band is
+  a sliver): npm run droplens measured no dark ring round the small drop at
+  all (its half point "Infinity"). The list is exact at any point, so there
+  the scale is the edge's own antialiasing, a screen pixel (beadRingsAt's w),
+  never wider than the texel.
+*/
+fn beadEdge() -> f32 {
+  let texel = 1.0 / f32(textureDimensions(beadTex).y);
+  if (beadArgs.S > 0u && beadArgs.wide == 0u) {
+    return min(texel, 1.0 / (max(U.resolution.x, U.resolution.y) * 1.5 * U.camZoom));
+  }
+  return texel;
+}
+
 /** Plate uv to the mask's own. Wide, the read is kept off the seam, where a
     bilinear tap would pick up the colour half's first column as a drop. */
 fn beadAt(uv: vec2f) -> vec4f {

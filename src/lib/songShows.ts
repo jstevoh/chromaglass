@@ -159,6 +159,8 @@ export const COMMON_ACTIONS: CommonAction[] = [
   { label: 'Drain 8 s before the end', when: { at: 'before-end', sec: 8 }, what: { do: 'drain' } },
   { label: 'Show the name 6 s before the end', when: { at: 'before-end', sec: 6 }, what: { do: 'signoff' } },
   { label: 'Fade to black 4 s before the end', when: { at: 'before-end', sec: 4 }, what: { do: 'blackout', over: 4 } },
+  // Appended after the built-in sets' indices so BUILT_IN_SETS keeps picking the same entries.
+  { label: 'Pour dye on every drop', when: { at: 'section', section: 'drop' }, what: { do: 'pour', color: '#4da3ff', amount: 0.6 } },
 ];
 
 export const actionFrom = (c: { when: ActionWhen; what: ActionWhat }): SongAction => ({
@@ -544,8 +546,11 @@ export function dueActions(show: SongShow, clock: SongClock, fired: FiredState):
         if (!matches) break;
         const count = w.section === 'any' ? clock.section.index + 1 : (clock.sectionCounts[w.section] ?? 0);
         if (w.nth !== undefined && count !== w.nth) break;
-        // Once per section it matches: keyed by the section's index.
-        if (last !== clock.section.index) { fired.set(a.id, clock.section.index); due.push(a); }
+        // Once per section it matches, and never again when the position steps
+        // back across an edge (a follower's resync, a nudge or jitter at 60 Hz):
+        // only a section further into the song than the last one that fired,
+        // matching the beats-ahead branch above.
+        if (last === undefined || clock.section.index > last) { fired.set(a.id, clock.section.index); due.push(a); }
         break;
       }
       case 'last-beat': {

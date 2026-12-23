@@ -24,12 +24,15 @@ What the plate had when this was proposed, and what was missing:
   repelling within a surface), and stays the magnet's.
 
 Steps:
-- **26c. Where it grows: the poured liquid is the reagent (shipped in part, #327, #331).**
+- **26c. Where it grows: the poured liquid is the reagent (shipped in part, #327, #331).** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-26c-already-shipped.md`).
   A pour of Turing Reagent feeds and seeds the reaction where it lands on any look, with
   its own pattern baked in (`npm run turing`: 70% of a pour grows, specks with no reagent
   nothing).
   - **26c-1, open.** A shape, a word or the camera laying the reagent, as images already
     pour (`injectImage`): the owner's "grow mask".
+    - 2026-12-22, #1937: remains open as its own child item (laying reagent from a shape, word, or camera "grow mask", with no check written yet).
+
+- **26c-2** (S, open): in `src/gpu/wgsl/fluid/reactions.ts:127`, `addReagent` computes `c.a = mix(c.a, A.b.x, A.a.w * f / c.b)` after clamping `c.b = min(1.0, c.b + A.a.w * f)`. If a single pour passes `amount > 1` (e.g., `src/engine/gesture.ts:222` when `amt > 1` or a MIDI pad sends `gain > 1`), `A.a.w * f / c.b` exceeds `1.0` and WGSL `mix` extrapolates linearly past `A.b.x`. Needs `clamp(..., 0.0, 1.0)` on the mix factor with a check covering `amount > 1` and a separate check asserting the baked-in `c.a` pattern differs from `bath = 0` defaults (`scripts/turing.mjs:294` currently passes `pattern_val = 1` with `FEED = 0.04, KILL = 0.06`, which is also pattern 1).
 - **26d. The look: "Turing Print" (shipped).** Story in `docs/plan-shipped.md` §26;
   the owner's eyes owed (`docs/judging.md` §46).
   - **26d-1, open: the print's cost at 512².** The reaction takes as many substeps as its

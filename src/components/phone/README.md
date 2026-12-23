@@ -13,7 +13,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 
 - `App.tsx` owns the settings and passes them in as props, like the desk.
 - What a finger does is read in `lib/playGesture.ts`; the touch handlers on the plate are in `engine/pointer.ts`; tilt is `hooks/useDeviceTilt`.
-- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
+- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `InputLostNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
 - `settings/PatchesSection.tsx` reuses `BandStrip` and `AreaPicker` on the laptop.
 - Every feature ships its phone version in the same PR.
 
@@ -22,7 +22,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `AreaPicker.tsx`: area picked on a plate thumbnail.
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
-- `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch and slot bindings (PLAN 13.7a).
+- `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`) on the Looks sheet (PLAN 31f-4).
@@ -30,12 +30,14 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
 - `PhoneRecordExtras.tsx`: `PhoneRecordExtras`, the More › Record sheet's Sound in the video, Quality, Frame rate, Format and saved Takes (Replay, Stop and delete) through `app/recordNow.ts` (`useRecordNow`, `askRecord`, PLAN 44k-11a).
+- `TurnPhoneNote.tsx`: `TurnPhoneNote`, warns when a phone is held sideways with Portrait 9:16 selected (`phone-record-turn`, `play-record-turn`), using `lib/clipFrame.ts` (`phoneTurnNote`, PLAN 34f-4).
 - `PhoneSoundEar.tsx`: `PhoneSoundEar`, the Sound sheet's Song Detection, Listen (with Title, Artist and Name it) and Recalibrate room through `app/earNow.ts` (`useEarNow`, `askEar`, PLAN 44k-10b).
 - `PhoneSaveForm.tsx`: `PhoneSaveForm`, shared mobile save form for `PhoneStage` and `PhonePlay` (overwrite, description, song binding, duplicate warning).
 - `PhoneShaker.tsx`: `PhoneShaker`, the dish on a speaker on the phone's Sound sheet (Shaker, Shake, Second Tone, Second Shake, Rock, Wave Strength, Music Shake and Music Pitch, PLAN 48f, 48f-4, 48f-5).
 - `PhonePatches.tsx`: `PhonePatches`, every patch cord on the active look on the phone's Sound sheet (Depth, plus Size and Volume for hands; PLAN 38x-6).
 - `PhoneVortex.tsx`: `PhoneVortex`, the Vortex Rings on the phone's Sound sheet while the look has them on (Fire, Hold, Edge, Ring Speed, Collision Angle, Spin Light, Ring Dye A and B; PLAN 56-1b).
-- `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, the desk's tabs stack inside More › Tabs.
+- `PhoneTabsBody.tsx`: `PhoneTabsBody`, `PhoneTabs`, `PhoneSheetKey`, `PhoneOwnDeskData`, `PhoneOwnHost`, the desk's tabs stack inside More › Tabs (draws desk-own panels in place via `PhoneOwnPanels.tsx`, PLAN 8-tabs-b).
+- `PhoneOwnPanels.tsx`: `renderPhoneOwnPanel`, `PhoneOwnDeskData`, `PhoneOwnHost`, touch-sized in-place bodies for the desk's own panels (`bottles`, `dyes`, `tools`, `cues`, `rides`, `recipe`, `score`, `mixer`) inside More › Tabs, sharing desk libs and components (PLAN 8-tabs-b).
 - `PhoneStatusStrip.tsx`: `PhoneStatusStrip`, `PhoneStatusStripProps` — compact fixed status strip inside `PhoneDock` and `PhonePlay` tray mirroring the desk's five slots (PLAN 54i-11).
 - `PhoneStage.tsx`: the stage. Its microscope opens the Macro Zoom (`onZoom(zoom)`, the slider's value; it was the closeup's on/off until PLAN QA-32c).
 - `PhonePads.tsx`: `PhonePads`, the APC40's three pad layouts on Motion → Pads (PLAN 30c) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's.

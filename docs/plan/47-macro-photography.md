@@ -184,6 +184,10 @@ stays open:
   `dropCam` takes over. The owner's third film is the rig itself: a small lit dish under a
   macro lens, which is the closeup. *Measure:* the same lines as `npm run darkfield` at
   Macro Zoom 3.
+  - 2026-12-22, #1960: `npm run lint`, `npm run sizes`, and `npm run build` passed. `node scripts/darkfield.mjs` passed its 5 node-law lines before waiting on `scripts/runnerhold.mjs` for 15 minutes. Waiting on GPU measurement for `npm run darkfield` and Macro Zoom 3 (`scratch/darkfield-closeup.mjs`), plus a repo check (`check owed`) mirroring `npm run darkfield` at Macro Zoom 3.
+  - 2026-12-22, #1978: landed (PR 1960). In the cloud on main + that head: `npm run closeupdepth` 5/5, `npm run stillcloseup` 14/14. Its log's `Ships: none` stays until the Macro Zoom 3 foam and bubble lines are read.
+
+- **47b-5b** (S, open): physical camera height (`U.cameraOn > 1`) still shares `derived.z` with `shMm`, so the closeup's dark-field `oplGrad` skips that combination and keeps the camera's bright-field edges when a physical camera lens is active.
 - **47b-7b. The borders' own water.** Named shortcut in 47b-7: the wall is the wet limit the
   gap sets, so a four-cell film reads as about 6.5 cells of water in the column, and the
   volume the solver holds is not moved. Needs the film carried as its own thin field (28k-2
@@ -254,23 +258,6 @@ stays open:
   outline under the ring. `npm run darkfield` does not hold it: at 480 px the band is under a
   pixel, and a shader that lit it passed (the check-skeptic, 2026-11-28). *Measure:* at a zoom
   where the band is several pixels wide, the outline's brightest pixel under 0.6 of the ring's.
-- **47b-9. Dark Field in the lean display.** Its two tests (`U.darkField`) are not in
-  `displayLean.ts`'s list, so the opening look compiles them though it cannot reach them;
-  about the size of the side lamp's. *Measure:* `npm run leandisplay` finds both.
-
-*Seen:* a black ground on which only edges, fronts, pores and threads glow. *Physics:*
-dark-field illumination: the lamp lies outside the lens's acceptance cone, so undeviated
-light misses the lens and only light bent by a gradient of refractive index or scattered by
-a particle reaches it. It is the complement of the shadowgraph and schlieren the plate
-already draws (38h-3, `pupilPass`/`edgePass`, `plateTransmit.ts`). Rheinberg illumination
-is the coloured form: a coloured centre stop and a differently coloured ring, so bent light
-takes one colour and the ground another. *Today:* every lamp in the closeup sits inside the
-pupil. *Build:* a Lighting choice in the closeup, Bright field (today) / Dark field /
-Rheinberg (two colours), computed from the same bend the pupil law already reads, with the
-lamp's cone set as an annulus outside the pupil. *Measure:* `nolight`-style lab lines: in
-Dark field a flat dye with no gradient reads black within 2 levels, a front's ring reads
-brighter than either side by at least 30 levels, and Rheinberg's ring takes the ring's hue.
-
 - **47b-2. Open: the side lamp casts no shadows.** Its light reaches every height of the
   dye undimmed: a thick blob should shade the dye behind it from a lamp this low, and the
   lit side of a front should be brighter than its far side by the dye's own transmission
@@ -481,6 +468,7 @@ a curling head need).
   axisymmetric solve about the jet's axis, replaces it). Glitter (47e) and the side light
   (47v-7's red rake) carried and lit in the tank once they exist; two or three dyes of
   their own colours and weights, each a concentration the flux form carries.
+  - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on missing checks on `main`, cross-domain export changes, and owner design decisions across all three parts: (1) a round jet (`(Q/v)^½`) requires choosing axisymmetric (loses off-axis `tankNozzle` and Cartesian lock exchange) vs. 3D tank, plus a new check (`scripts/tank.mjs` and `scripts/tankgpu.mjs` test only the 2D sheet); (2) glitter (`47e`) and side light (`47b-1`; the item cites `47v-7`'s red rake, which on `main` is "watching where the file can't be fetched") exist only in the dish's `PlateGlint` pass (skipped when `drawTank` runs), so carrying them in the tank needs `TankField`/`TankPlateField` to expose velocity buffers and a new check; (3) 2–3 dyes with separate weights and colours need new settings/defaults, `Tank`/`TankField`/`TankPlateField`/`TankStepParams` export changes, and a new check. A Claude Code brief choosing the scope/defaults and landing checks for the first sub-piece clears it.
 - **47n-6. Open: the dish's solver rests while the tank shows.** With Tank up the plate's
   own solver still steps under it, unseen. Skipping it would hand the tank the frame's
   whole budget; it has to come back where it was when Tank goes off. Touches and pours land
@@ -503,6 +491,8 @@ a curling head need).
   - 2026-12-19, #1792: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
   - 2026-12-20, #1833: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
   - 2026-12-19, #1822: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-19, #1937: `docs/plan/needs/47n-8-tankglow-chroma.md` records the owed check line (`tank, chroma at glow 0.25 within 5% of the dye's`).
+  - 2026-12-20, #1937: , **51a-5**, **29a-9**, **54i-3e**, **55-13b**, **30a-4**, **8e-1**, **28h-5**, **28h-11**: owed check lines landed (see above); their needs files are deleted.
 
 ## 47w. Found doing this: the watch tool keeps the audio and stops (S)
 
@@ -541,6 +531,7 @@ a curling head need).
   a script the watch skill keeps (`scripts/watchpage.js`, pasted into the page), printing the
   same names as `watch.mjs` so `--vs` can compare, with the run's own numbers checked
   against `watch.mjs` on one clip both can read.
+  - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the watch tool having moved out of this repository to `jstevoh/reelreader` (47p-7, #1081, pinned at `0.7.0` in `package.json`; `docs/watch.md` and `.claude/skills/watch/SKILL.md` send new watch scripts/measures there, not forked in `scripts/` or patched in `node_modules`) and no check existing in `scripts/checks.json` for `scripts/watchpage.js`. Checked `jstevoh/reelreader`: no `watchpage.js` or `47v-7` PR or PLAN entry exists there yet, and this run may only work inside this folder. A PR in `jstevoh/reelreader` adding `watchpage.js` checked against `watch.mjs` on a clip both can read, a release there, and a pin bump here (or a decision to keep a ChromaGlass-only copy with a check) clears it.
 
 ## 47x. Watching in words, and what changed between two films (S–M)
 
@@ -701,6 +692,7 @@ The physics, in the order to build (each its own thread and PR):
   - 2026-12-17, #1772: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1792: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
   - 2026-12-17, #1822: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
+  - 2026-12-17, #1937: `stircount` is the pass mark for its solver work (53-16's row, rung 2, the conservative   phase field, first). It runs   with no Film Hold and no oil bodies, so 53-16a does not block it.
 - **47z-2e** (S, bug): `npm run filmhold`'s "the hold makes and loses no oil" is red on main
   on SwiftShader (8d69dd5: 9377.2 → 9041.8, 3.6%; its no-hold control loses 4.3%), the same to
   the digit on this branch, whose 60-step plate is unchanged. Find where the crowd's oil goes.
@@ -814,12 +806,14 @@ number it moves printed before and after.
 - **47f-4** (S, open): pulsed sources and sinks (Jones & Aref 1988), the other textbook chaotic
   stirrer in a Hele-Shaw cell, which the Straw and the Pour could make by alternating.
 
-- **47f-5** (S, open): no tool's Amount outside the eight pad tools can be MIDI-learned: the
-  toolAmount bindings come only from `PAD_TOOLS` (`lib/midi.ts`) and the desk's Amount slider has
-  no learn hook, so the Stir bar's rate (like Spin's and Magnet's) is set only on the desk, the
-  phone and the remote. A learn path for the Amount in the hand would cover them all.
-
 - **47f-6** (S, open): with Thin Gap off the bar stirs nothing: it is laid only as a solid the
   thin gap's solve holds, and `fingerDrag`'s other path pushes by the hand's strength, which the
   bar lays as 0. No shipped look turns Thin Gap off; if one does, the bar needs a push on that
   path (a rigid-body velocity laid as a force), said in the guide meanwhile.
+
+- **47f-9** (S, open): Vortex Rings back (`VORTEX_ON_HOLD` false) makes twelve tools, 620 of
+  rail where the upright phone has 576: the rail would scroll and `npm run draw`'s "last tool
+  tile sits above the bottom bar" goes red. Rings' return needs the rail's next layout.
+  - 2026-12-22, #1937: unchanged; the banner fix does not touch the tool rail.
+
+- **47b-19**: Dark Field foam red on main. `npm run darkfield` fails two foam lines on main itself (d5da869, before PR 1960): cell middles mean 213.09 over 116734 pixels (bar: black), and 48880 of 194783 lit pixels on an edge. The 12-22 17:57Z sweep on 320fb98 passed lab37, so the red came in between; likely 38h-16b (PR 1870) or the clock-glass dish (PR 1872). Owed: `npm run culprit -- --check 'darkfield'`.

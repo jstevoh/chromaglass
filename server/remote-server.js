@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
-import { encodeBundle, encodeOsc, feedMessages, oscHandAt, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { encodeBundle, encodeOsc, feedMessages, oscHandAt, oscLeadOf, OSC_HELD_MAX, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -779,7 +779,7 @@ wss.on('connection', (socket, req) => {
           const dawState = dawBridge?.state();
           // Locked too: a display joining a Free show heard nothing until the plugin's
           // next hello, so its DAW switch read as off rather than locked (review of #694).
-          if (dawState && (dawState.on || dawState.error || dawState.locked)) socket.send(JSON.stringify(dawState));
+          if (dawState && (dawState.on || dawState.error || dawState.locked || dawState.instances?.length)) socket.send(JSON.stringify(dawState));
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
         }
@@ -1005,6 +1005,10 @@ wss.on('connection', (socket, req) => {
       if (from === 'display') dawBridge.setNames(message.names);
       return;
     }
+    if (message.type === 'daw-follow') {
+      if (from === 'display') dawBridge.follow(message.instance);
+      return;
+    }
     if (from === 'mirror') return;   // a display only listens
     // A phone that dropped a delta it could not lay on what it holds (PLAN
     // 46p, the 12-06 review of #1205) asks for one whole snapshot. The relay
@@ -1090,6 +1094,10 @@ let oscSocket = null;
  * app's menu change who can drive the show without dropping the phones that
  * are already connected to it. Resolves to `oscState()` once the socket has bound or failed.
  */
+/** OSC messages waiting for their time tag (PLAN 54i-2e), counted against OSC_HELD_MAX. */
+let oscHeld = 0;
+/** One OSC message, read and stamped, to the display. */
+const passOsc = (out) => { guard.onPerformer(out); broadcastTo('display', JSON.stringify(out)); };
 export function setOsc(port, host = '127.0.0.1') {
   const old = oscSocket;
   oscSocket = null;
@@ -1116,9 +1124,22 @@ export function setOsc(port, host = '127.0.0.1') {
     for (const m of msgs) {
       const out = oscToMessage(m, OSC_IN);
       if (!out) continue;
-      if (out.type === 'blow' || out.type === 'drop' || out.type === 'press') out.at = oscHandAt(m.time, receivedAt, unixNow);
-      guard.onPerformer(out);
-      broadcastTo('display', JSON.stringify(out));
+      // A tag ahead of now is a time to act, not a time that has passed
+      // (PLAN 54i-2e, server/osc.js oscLeadOf): the message waits here for its
+      // lead and its hand is stamped with the moment it was due, which is
+      // when it goes. Every message is held, settings and cues too, so a
+      // bundle that sets a colour and then drops keeps its order. Past
+      // OSC_HELD_MAX held at once a message goes at arrival, as before.
+      const lead = oscHeld < OSC_HELD_MAX ? oscLeadOf(m.time, unixNow) : 0;
+      const hand = out.type === 'blow' || out.type === 'drop' || out.type === 'press';
+      if (lead > 0) {
+        if (hand) out.at = receivedAt + lead;
+        oscHeld++;
+        setTimeout(() => { oscHeld--; passOsc(out); }, Math.max(0, receivedAt + lead - performance.now())).unref?.();
+        continue;
+      }
+      if (hand) out.at = oscHandAt(m.time, receivedAt, unixNow);
+      passOsc(out);
     }
   });
   return new Promise((done) => {
@@ -1249,6 +1270,7 @@ let dawSlotTimer = null;
 let dawTransportSentAt = -Infinity;
 let dawPendingTransport = null;
 let dawTransportTimer = null;
+let dawFollowedInstance = null;
 const flushDawSlots = () => {
   dawSlotTimer = null;
   const now = Date.now();
@@ -1300,12 +1322,15 @@ const dawBridge = startDawBridge({
       }
       return;
     }
-    if (!m.on) {
+    if (!m.on || m.instance !== dawFollowedInstance) {
       if (dawSlotTimer) { clearTimeout(dawSlotTimer); dawSlotTimer = null; }
       if (dawTransportTimer) { clearTimeout(dawTransportTimer); dawTransportTimer = null; }
       dawPendingSlots.clear();
       dawPendingTransport = null;
+      dawSlotSentAt.clear();
+      dawTransportSentAt = -Infinity;
     }
+    dawFollowedInstance = m.on ? (m.instance ?? null) : null;
     broadcastTo('display', JSON.stringify(m));
   },
   onBinary: (frame) => sendToDisplays(frame, { binary: true }),

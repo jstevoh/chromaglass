@@ -137,8 +137,15 @@ try {
     const once = async (bodies) => {
       const enc = s.device.createCommandEncoder();
       const pass = enc.beginComputePass();
-      if (bodies) s.runTo(pass, 'decayBodies', [s.dye.write, s.vel.write, s.oilDye.write], [s.dye.read, s.vel.read, s.oilDye.read], none);
-      else s.run2(pass, 'decay', s.dye.write, s.vel.write, [s.dye.read, s.vel.read], none);
+      /*
+        The reads in the order the kernel binds them (wgsl/fluid/dye.ts, PLAN 38f-3): dye, vel, then the squeeze
+        film's gap (@binding(4)) and the air's field (@binding(5), a blank one here: no bubbles are up), and for the
+        bodies build the oil's share last (@binding(6)). The step's own call (fluid.ts, stage 'decay') passes the
+        same list; with the two inserted heat bindings left out these dispatches failed bind-group validation.
+      */
+      const rd = [s.dye.read, s.vel.read, s.squeeze.read, s.blank('rgba')];
+      if (bodies) s.runTo(pass, 'decayBodies', [s.dye.write, s.vel.write, s.oilDye.write], [...rd, s.oilDye.read], none);
+      else s.run2(pass, 'decay', s.dye.write, s.vel.write, rd, none);
       pass.end();
       s.device.queue.submit([enc.finish()]);
       s.dye.swap(); s.vel.swap(); if (bodies) s.oilDye.swap();

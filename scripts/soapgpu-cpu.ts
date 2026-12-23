@@ -19,6 +19,8 @@
 //                     reference's f.h, f.uf, f.vf: uf and vf are the face flows
 //                     (m/s) the last step moved the thickness with; it maps a buffer
 //                     (counted: a read that maps nothing is a solver on the CPU)
+//     marks()         optional → Promise<Uint32Array>, the rupture marks (1 = black
+//                     film); a solver without it is read through buffers.ruptured
 //     destroy()       optional
 //   }
 import { createSoapFilm, stepSoapFilm, type SoapFilm, type SoapFilmStepOptions } from '../src/lib/soapFilm';
@@ -38,6 +40,10 @@ export function createSoapFilmGpu(_device: GPUDevice, opts: { nx: number; ny: nu
     },
     async read() {
       return { h: Float32Array.from(f.h), uf: Float32Array.from(f.uf), vf: Float32Array.from(f.vf) };
+    },
+    // The marks ride with the black film as it rises (src/lib/soapFilm.ts swaps them with the cell above).
+    async marks() {
+      return Uint32Array.from(f.ruptured);
     },
   };
 }

@@ -34,16 +34,28 @@
  *    and computes the CFL sub-step count `steps = max(1, ceil(uMax * dt / (0.45 * dx)))`
  *    and sub-step size `subDt = dt / steps`.
  *
- * 4. `soapTransport`: advances `h` through `steps` conservative flux-form
- *    sub-steps using second-order upwind reconstruction with the minmod slope
- *    limiter (`sx`, `sy`). Each interior face flux `fx`, `fy` is computed once
- *    into a shared face buffer and used by both adjacent cells, with inflow
- *    into any black cell blocked so a black spot never refills. Then the frame's
- *    Plateau border drains the film through a conservative flux boundary driven
- *    by Laplace suction sigma / r with a growing border radius in stats[7]
- *    (53-20a, 32f-2), optional evaporation (`evap` nm/s) thins the film, and
- *    black spots turn on Vrij's clock and hand their liquid to a rim (32g), as
- *    `src/lib/soapFilm.ts` does.
+ * 4. `soapThickProject`: when any black cell is present (`stats[8] > 0`),
+ *    re-projects the masked velocity onto `div u = 0` inside the non-ruptured
+ *    film (`u_n = 0` on every wall and face touching a black cell), preventing
+ *    the fake divergence that drained cells above a black spot to 0 nm. When no
+ *    black cell is present it copies `(uf, vf)` straight into `velT`.
+ *
+ * 5. `soapTransport`: advances `h` (minmod) and Vrij's clock `age` (upwind)
+ *    through `stepsT` conservative flux-form sub-steps on the ordinary film
+ *    using `velT`.
+ *
+ * 6. `soapBlackMove`: when any black cell is present, advances each black
+ *    cell's sub-cell offset with the full buoyant velocity `(u, v)`, shares
+ *    displacement across neighbouring black cells (surface shear viscosity /
+ *    cohesion), and swaps whole parcels front-to-back across columns and rows
+ *    (with a lateral line-tension guard) so liquid volume, black area and
+ *    every parcel's clock are conserved exactly (PLAN 32g-2b).
+ *
+ * 7. `soapBorderAndSpots`: drains the frame's Plateau border by its Laplace
+ *    suction `sigma / r` with growing radius in `stats[7]` (53-20a, 32f-2),
+ *    applies optional evaporation down to the DLVO equilibrium black thickness,
+ *    and turns black spots on Vrij's clock into that DLVO thickness while
+ *    handing their excess liquid to the rim (32g, 32g-2b).
  */
 
 const ARGS = /* wgsl */ `
@@ -59,12 +71,19 @@ struct SoapArgs {
   // border r0 (m, 0 for none), sigma (N/m), mu (Pa s),
   // vrij = 96 pi^2 sigma mu / A^2 for h in nm (1e-45 of the SI value)
   film: vec4f,
+  // vdwCoef = A / (6 pi * 1e-27) in Pa nm^3, 0, 0, 0
+  dlvo: vec4f,
 };
 @group(0) @binding(0) var<uniform> U: SoapArgs;
 
 const RHO_WATER: f32 = 1000.0;
 const DEFAULT_ZETA: f32 = 1.5;
-const NEWTON_BLACK_NM: f32 = 8.0;
+const STERIC_BLACK_FLOOR_NM: f32 = 4.0;
+const DLVO_DEBYE_NM: f32 = 1.5;
+const DLVO_REPULSION_PA: f32 = 7.5e5;
+const DLVO_BISECT_LO_NM: f32 = 4.5;
+const DLVO_MAX_NM: f32 = 30.0;
+const BLACK_COHESION_SWEEPS: u32 = 2u;
 const PLATEAU_AREA_FACTOR: f32 = 0.42920367;
 const BORDER_SUCTION_COEF: f32 = 2.8e-6;
 const BORDER_DIFFUSIVITY: f32 = 5e-7;
@@ -72,6 +91,28 @@ const BORDER_DIFFUSIVITY: f32 = 5e-7;
 fn minmod(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
   return select(b, a, abs(a) < abs(b));
+}
+
+fn dlvoPi(hNm: f32, vdwCoef: f32, pc: f32) -> f32 {
+  return DLVO_REPULSION_PA * exp(-hNm / DLVO_DEBYE_NM) - vdwCoef / (hNm * hNm * hNm) - pc;
+}
+
+fn dlvoBlackThicknessNm(sigma: f32, borderRadius: f32, vdwCoef: f32) -> f32 {
+  var pc = 0.0;
+  if (borderRadius > 0.0) { pc = sigma / borderRadius; }
+  if (dlvoPi(DLVO_BISECT_LO_NM, vdwCoef, pc) <= 0.0) { return STERIC_BLACK_FLOOR_NM; }
+  var lo = DLVO_BISECT_LO_NM;
+  var hi = 15.0;
+  for (var k = 0u; k < 8u; k++) {
+    if (dlvoPi(hi, vdwCoef, pc) <= 0.0 || hi >= DLVO_MAX_NM) { break; }
+    hi *= 1.25;
+  }
+  if (dlvoPi(hi, vdwCoef, pc) > 0.0) { return hi; }
+  for (var k = 0u; k < 24u; k++) {
+    let mid = 0.5 * (lo + hi);
+    if (dlvoPi(mid, vdwCoef, pc) > 0.0) { lo = mid; } else { hi = mid; }
+  }
+  return 0.5 * (lo + hi);
 }
 `;
 
@@ -90,6 +131,7 @@ const SETUP = /* wgsl */ `${ARGS}
 @group(0) @binding(8) var<storage, read> ext: array<f32>;
 
 var<workgroup> wgScratch: array<vec2f, 256>;
+var<workgroup> wgBlack: array<u32, 256>;
 var<workgroup> wgMeans: vec2f;
 var<workgroup> wgMaxStar: f32;
 
@@ -102,23 +144,30 @@ var<workgroup> wgMaxStar: f32;
 
   var hSum = 0.0;
   var pSum = 0.0;
+  var localBlack = 0u;
   for (var i = t; i < n; i += 256u) {
     let hi = h[i];
     hSum += hi;
+    if (ruptured[i] != 0u) { localBlack = 1u; }
     if (resetP == 0u) {
       pSum += p[i];
     }
   }
   wgScratch[t] = vec2f(hSum, pSum);
+  wgBlack[t] = localBlack;
   workgroupBarrier();
   for (var w = 128u; w > 0u; w >>= 1u) {
-    if (t < w) { wgScratch[t] += wgScratch[t + w]; }
+    if (t < w) {
+      wgScratch[t] += wgScratch[t + w];
+      wgBlack[t] = max(wgBlack[t], wgBlack[t + w]);
+    }
     workgroupBarrier();
   }
   if (t == 0u) {
     let means = wgScratch[0] / f32(n);
     wgMeans = means;
     stats[0] = means.x;
+    stats[8] = f32(wgBlack[0]);
   }
   workgroupBarrier();
   let means = workgroupUniformLoad(&wgMeans);
@@ -316,21 +365,234 @@ var<workgroup> wgMaxStar: f32;
 }
 `;
 
+const THICK_PROJECT = /* wgsl */ `${ARGS}
+@group(0) @binding(1) var<storage, read> uf: array<f32>;
+@group(0) @binding(2) var<storage, read> vf: array<f32>;
+@group(0) @binding(3) var<storage, read_write> velT: array<f32>;
+@group(0) @binding(4) var<storage, read_write> pT: array<f32>;
+@group(0) @binding(5) var<storage, read_write> rhsT: array<f32>;
+@group(0) @binding(6) var<storage, read> ruptured: array<u32>;
+@group(0) @binding(7) var<storage, read_write> stats: array<f32>;
+
+var<workgroup> wgAnyBlack: f32;
+var<workgroup> wgMax: f32;
+var<workgroup> wgScratch: array<f32, 256>;
+var<workgroup> wgStop: u32;
+
+@compute @workgroup_size(256) fn main(@builtin(local_invocation_index) t: u32) {
+  let nx = U.grid.x;
+  let ny = U.grid.y;
+  let n = U.grid.z;
+  let resetP = U.grid.w;
+  if (nx == 0u || ny == 0u) { return; }
+  let nUf = (nx + 1u) * ny;
+  let nVf = nx * (ny + 1u);
+
+  if (t == 0u) {
+    wgAnyBlack = stats[8];
+    wgMax = stats[1];
+  }
+  workgroupBarrier();
+  let anyBlack = workgroupUniformLoad(&wgAnyBlack);
+  let maxStar = workgroupUniformLoad(&wgMax);
+
+  if (maxStar <= 1e-18) {
+    if (t == 0u) {
+      stats[9] = 0.0;
+      stats[10] = 0.0;
+      stats[11] = 0.0;
+      stats[12] = 0.0;
+    }
+    return;
+  }
+
+  if (anyBlack == 0.0) {
+    for (var idx = t; idx < nUf; idx += 256u) { velT[idx] = uf[idx]; }
+    for (var idx = t; idx < nVf; idx += 256u) { velT[nUf + idx] = vf[idx]; }
+    if (t == 0u) {
+      stats[9] = stats[3];
+      stats[10] = stats[4];
+      stats[11] = stats[5];
+      stats[12] = maxStar;
+    }
+    return;
+  }
+
+  // Mask uf, vf on faces touching black cells into velT.
+  var localMaxStar = 0.0;
+  for (var idx = t; idx < nUf; idx += 256u) {
+    let j = idx / (nx + 1u);
+    let i = idx % (nx + 1u);
+    var val = 0.0;
+    if (i > 0u && i < nx) {
+      let row = j * nx;
+      if (ruptured[row + i - 1u] == 0u && ruptured[row + i] == 0u) {
+        val = uf[idx];
+        localMaxStar = max(localMaxStar, abs(val));
+      }
+    }
+    velT[idx] = val;
+  }
+  for (var idx = t; idx < nVf; idx += 256u) {
+    let j = idx / nx;
+    let i = idx % nx;
+    var val = 0.0;
+    if (j > 0u && j < ny) {
+      if (ruptured[(j - 1u) * nx + i] == 0u && ruptured[j * nx + i] == 0u) {
+        val = vf[idx];
+        localMaxStar = max(localMaxStar, abs(val));
+      }
+    }
+    velT[nUf + idx] = val;
+  }
+  wgScratch[t] = localMaxStar;
+  storageBarrier();
+  workgroupBarrier();
+  for (var w = 128u; w > 0u; w >>= 1u) {
+    if (t < w) { wgScratch[t] = max(wgScratch[t], wgScratch[t + w]); }
+    workgroupBarrier();
+  }
+  if (t == 0u) {
+    wgMax = wgScratch[0];
+    stats[12] = wgScratch[0];
+  }
+  workgroupBarrier();
+  let maxStarT = workgroupUniformLoad(&wgMax);
+  if (maxStarT <= 1e-18) {
+    for (var c = t; c < n; c += 256u) { pT[c] = 0.0; }
+    if (t == 0u) {
+      stats[9] = 0.0;
+      stats[10] = 0.0;
+      stats[11] = 0.0;
+    }
+    return;
+  }
+
+  for (var c = t; c < n; c += 256u) {
+    if (ruptured[c] != 0u) {
+      rhsT[c] = 0.0;
+      pT[c] = 0.0;
+      continue;
+    }
+    let j = c / nx;
+    let i = c % nx;
+    let uRow = j * (nx + 1u);
+    let vSouth = select(0.0, velT[nUf + (j + 1u) * nx + i], j + 1u < ny);
+    let vNorth = select(0.0, velT[nUf + j * nx + i], j > 0u);
+    let uEast = select(0.0, velT[uRow + i + 1u], i + 1u < nx);
+    let uWest = select(0.0, velT[uRow + i], i > 0u);
+    rhsT[c] = vSouth - vNorth + uEast - uWest;
+    if (resetP != 0u) { pT[c] = 0.0; }
+  }
+  storageBarrier();
+  workgroupBarrier();
+
+  let omega = U.phys.y;
+  let tol = 5e-5 * maxStarT;
+  let halfNx = U.sor.z;
+  let nHalf = halfNx * ny;
+  for (var iter = 0u; iter < 160u; iter++) {
+    var localRes = 0.0;
+    for (var parity = 0u; parity < 2u; parity++) {
+      for (var idx = t; idx < nHalf; idx += 256u) {
+        let j = idx / halfNx;
+        let hx = idx % halfNx;
+        let i = 2u * hx + ((j + parity) & 1u);
+        if (i >= nx) { continue; }
+        let c = j * nx + i;
+        if (ruptured[c] != 0u) { continue; }
+        var sumQ = 0.0;
+        var deg = 0.0;
+        if (i > 0u && ruptured[c - 1u] == 0u) { sumQ += pT[c - 1u]; deg += 1.0; }
+        if (i + 1u < nx && ruptured[c + 1u] == 0u) { sumQ += pT[c + 1u]; deg += 1.0; }
+        if (j > 0u && ruptured[c - nx] == 0u) { sumQ += pT[c - nx]; deg += 1.0; }
+        if (j + 1u < ny && ruptured[c + nx] == 0u) { sumQ += pT[c + nx]; deg += 1.0; }
+        if (deg == 0.0) { continue; }
+        let diff = (sumQ - rhsT[c]) / deg - pT[c];
+        pT[c] += omega * diff;
+        localRes = max(localRes, abs(diff * deg));
+      }
+      storageBarrier();
+      workgroupBarrier();
+    }
+    if (iter >= 8u) {
+      wgScratch[t] = localRes;
+      workgroupBarrier();
+      for (var w = 128u; w > 0u; w >>= 1u) {
+        if (t < w) { wgScratch[t] = max(wgScratch[t], wgScratch[t + w]); }
+        workgroupBarrier();
+      }
+      if (t == 0u) { wgStop = select(0u, 1u, wgScratch[0] < tol); }
+      workgroupBarrier();
+      if (workgroupUniformLoad(&wgStop) != 0u) { break; }
+    }
+  }
+
+  var localUMax = 0.0;
+  for (var idx = t; idx < nUf; idx += 256u) {
+    let j = idx / (nx + 1u);
+    let i = idx % (nx + 1u);
+    var val = 0.0;
+    if (i > 0u && i < nx) {
+      let row = j * nx;
+      if (ruptured[row + i - 1u] == 0u && ruptured[row + i] == 0u) {
+        val = velT[idx] - (pT[row + i] - pT[row + i - 1u]);
+        localUMax = max(localUMax, abs(val));
+      }
+    }
+    velT[idx] = val;
+  }
+  for (var idx = t; idx < nVf; idx += 256u) {
+    let j = idx / nx;
+    let i = idx % nx;
+    var val = 0.0;
+    if (j > 0u && j < ny) {
+      let cN = (j - 1u) * nx + i;
+      let cS = j * nx + i;
+      if (ruptured[cN] == 0u && ruptured[cS] == 0u) {
+        val = velT[nUf + idx] - (pT[cS] - pT[cN]);
+        localUMax = max(localUMax, abs(val));
+      }
+    }
+    velT[nUf + idx] = val;
+  }
+  wgScratch[t] = localUMax;
+  workgroupBarrier();
+  for (var w = 128u; w > 0u; w >>= 1u) {
+    if (t < w) { wgScratch[t] = max(wgScratch[t], wgScratch[t + w]); }
+    workgroupBarrier();
+  }
+  if (t == 0u) {
+    let uMax = wgScratch[0];
+    let dt = U.step.x;
+    let dx = U.step.y;
+    if (dt > 0.0) {
+      let steps = max(1.0, ceil((uMax * dt) / (0.45 * dx)));
+      let subDt = dt / steps;
+      stats[9] = steps;
+      stats[10] = subDt;
+      stats[11] = subDt / dx;
+    } else {
+      stats[9] = 0.0;
+      stats[10] = 0.0;
+      stats[11] = 0.0;
+    }
+  }
+}
+`;
+
 const TRANSPORT = /* wgsl */ `${ARGS}
 @group(0) @binding(1) var<storage, read_write> h: array<f32>;
-@group(0) @binding(2) var<storage, read> uf: array<f32>;
-@group(0) @binding(3) var<storage, read> vf: array<f32>;
-@group(0) @binding(4) var<storage, read_write> ruptured: array<u32>;
-@group(0) @binding(5) var<storage, read_write> stats: array<f32>;
-@group(0) @binding(6) var<storage, read_write> slopes: array<vec2f>;
-@group(0) @binding(7) var<storage, read_write> fluxes: array<f32>;
-@group(0) @binding(8) var<storage, read_write> age: array<f32>;
+@group(0) @binding(2) var<storage, read> velT: array<f32>;
+@group(0) @binding(3) var<storage, read> ruptured: array<u32>;
+@group(0) @binding(4) var<storage, read> stats: array<f32>;
+@group(0) @binding(5) var<storage, read_write> slopes: array<vec2f>;
+@group(0) @binding(6) var<storage, read_write> fluxes: array<f32>;
+@group(0) @binding(7) var<storage, read_write> age: array<f32>;
 
 var<workgroup> wgSteps: u32;
 var<workgroup> wgSubDt: f32;
 var<workgroup> wgDtdx: f32;
-var<workgroup> wgRadius: f32;
-var<workgroup> wgDrain: array<f32, 256>;
 
 @compute @workgroup_size(256) fn main(@builtin(local_invocation_index) t: u32) {
   let nx = U.grid.x;
@@ -338,18 +600,18 @@ var<workgroup> wgDrain: array<f32, 256>;
   let n = U.grid.z;
   let dt = U.step.x;
   let dx = U.step.y;
-  let evap = U.step.w;
   if (nx == 0u || ny == 0u || dt <= 0.0) { return; }
 
   if (t == 0u) {
-    wgSteps = u32(stats[3]);
-    wgSubDt = stats[4];
-    wgDtdx = stats[5];
+    wgSteps = u32(stats[9]);
+    wgSubDt = stats[10];
+    wgDtdx = stats[11];
   }
   workgroupBarrier();
   let steps = workgroupUniformLoad(&wgSteps);
   let subDt = workgroupUniformLoad(&wgSubDt);
   let dtdx = workgroupUniformLoad(&wgDtdx);
+  if (steps == 0u) { return; }
   let nUf = (nx + 1u) * ny;
   let nVf = nx * (ny + 1u);
 
@@ -357,31 +619,33 @@ var<workgroup> wgDrain: array<f32, 256>;
     for (var c = t; c < n; c += 256u) {
       let j = c / nx;
       let i = c % nx;
-      let hc = h[c];
       var sx = 0.0;
       var sy = 0.0;
-      if (i > 0u && i + 1u < nx) {
-        sx = minmod(hc - h[c - 1u], h[c + 1u] - hc);
-      }
-      if (j > 0u && j + 1u < ny) {
-        sy = minmod(hc - h[c - nx], h[c + nx] - hc);
+      if (ruptured[c] == 0u) {
+        let hc = h[c];
+        if (i > 0u && i + 1u < nx && ruptured[c - 1u] == 0u && ruptured[c + 1u] == 0u) {
+          sx = minmod(hc - h[c - 1u], h[c + 1u] - hc);
+        }
+        if (j > 0u && j + 1u < ny && ruptured[c - nx] == 0u && ruptured[c + nx] == 0u) {
+          sy = minmod(hc - h[c - nx], h[c + nx] - hc);
+        }
       }
       slopes[c] = vec2f(sx, sy);
     }
     storageBarrier();
     workgroupBarrier();
 
+    // Thickness fluxes (minmod second-order upwind on non-ruptured faces).
     for (var idx = t; idx < nUf; idx += 256u) {
       let j = idx / (nx + 1u);
       let i = idx % (nx + 1u);
       var fVal = 0.0;
       if (i > 0u && i < nx) {
         let row = j * nx;
-        let vel = uf[idx];
         let cL = row + i - 1u;
         let cR = row + i;
-        let blocked = ((ruptured[cR] != 0u && vel > 0.0) || (ruptured[cL] != 0u && vel < 0.0));
-        if (!blocked) {
+        if (ruptured[cL] == 0u && ruptured[cR] == 0u) {
+          let vel = velT[idx];
           let cfl = min(1.0, (abs(vel) * subDt) / dx);
           let hFace = select(
             h[cR] - 0.5 * (1.0 - cfl) * slopes[cR].x,
@@ -401,9 +665,8 @@ var<workgroup> wgDrain: array<f32, 256>;
       if (j > 0u && j < ny) {
         let cN = (j - 1u) * nx + i;
         let cS = j * nx + i;
-        let vel = vf[idx];
-        let blocked = ((ruptured[cS] != 0u && vel > 0.0) || (ruptured[cN] != 0u && vel < 0.0));
-        if (!blocked) {
+        if (ruptured[cN] == 0u && ruptured[cS] == 0u) {
+          let vel = velT[nUf + idx];
           let cfl = min(1.0, (abs(vel) * subDt) / dx);
           let hFace = select(
             h[cS] - 0.5 * (1.0 - cfl) * slopes[cS].y,
@@ -419,6 +682,7 @@ var<workgroup> wgDrain: array<f32, 256>;
     workgroupBarrier();
 
     for (var c = t; c < n; c += 256u) {
+      if (ruptured[c] != 0u) { continue; }
       let j = c / nx;
       let i = c % nx;
       let uRow = j * (nx + 1u);
@@ -430,7 +694,233 @@ var<workgroup> wgDrain: array<f32, 256>;
     }
     storageBarrier();
     workgroupBarrier();
+
+    // Upwind advection of Vrij's clock age on the ordinary film.
+    for (var idx = t; idx < nUf; idx += 256u) {
+      let j = idx / (nx + 1u);
+      let i = idx % (nx + 1u);
+      var fVal = 0.0;
+      if (i > 0u && i < nx) {
+        let row = j * nx;
+        let cL = row + i - 1u;
+        let cR = row + i;
+        if (ruptured[cL] == 0u && ruptured[cR] == 0u) {
+          let vel = velT[idx];
+          fVal = vel * select(age[cR], age[cL], vel >= 0.0);
+        }
+      }
+      fluxes[idx] = fVal;
+    }
+
+    for (var idx = t; idx < nVf; idx += 256u) {
+      let j = idx / nx;
+      let i = idx % nx;
+      var fVal = 0.0;
+      if (j > 0u && j < ny) {
+        let cN = (j - 1u) * nx + i;
+        let cS = j * nx + i;
+        if (ruptured[cN] == 0u && ruptured[cS] == 0u) {
+          let vel = velT[nUf + idx];
+          fVal = vel * select(age[cS], age[cN], vel >= 0.0);
+        }
+      }
+      fluxes[nUf + idx] = fVal;
+    }
+    storageBarrier();
+    workgroupBarrier();
+
+    for (var c = t; c < n; c += 256u) {
+      if (ruptured[c] != 0u) { continue; }
+      let j = c / nx;
+      let i = c % nx;
+      let uRow = j * (nx + 1u);
+      let fxE = fluxes[uRow + i + 1u];
+      let fxW = fluxes[uRow + i];
+      let fyS = fluxes[nUf + (j + 1u) * nx + i];
+      let fyN = fluxes[nUf + j * nx + i];
+      age[c] = max(0.0, age[c] - dtdx * (fxE - fxW + fyS - fyN));
+    }
+    storageBarrier();
+    workgroupBarrier();
   }
+}
+`;
+
+const BLACK_MOVE = /* wgsl */ `${ARGS}
+@group(0) @binding(1) var<storage, read_write> h: array<f32>;
+@group(0) @binding(2) var<storage, read> uf: array<f32>;
+@group(0) @binding(3) var<storage, read> vf: array<f32>;
+@group(0) @binding(4) var<storage, read_write> ruptured: array<u32>;
+@group(0) @binding(5) var<storage, read> stats: array<f32>;
+@group(0) @binding(6) var<storage, read_write> age: array<f32>;
+@group(0) @binding(7) var<storage, read_write> blackPos: array<vec2f>;
+@group(0) @binding(8) var<storage, read_write> slopes: array<vec2f>;
+
+var<workgroup> wgAnyBlack: f32;
+var<workgroup> wgMaxStar: f32;
+
+fn blackNeighbours(nx: u32, ny: u32, c: u32, skip: u32) -> u32 {
+  let j = c / nx;
+  let i = c % nx;
+  var k = 0u;
+  if (i > 0u && c - 1u != skip && ruptured[c - 1u] != 0u) { k++; }
+  if (i + 1u < nx && c + 1u != skip && ruptured[c + 1u] != 0u) { k++; }
+  if (j > 0u && c - nx != skip && ruptured[c - nx] != 0u) { k++; }
+  if (j + 1u < ny && c + nx != skip && ruptured[c + nx] != 0u) { k++; }
+  return k;
+}
+
+fn swapBlack(a: u32, b: u32, off: vec2f) {
+  let hTmp = h[a]; h[a] = h[b]; h[b] = hTmp;
+  let rTmp = ruptured[a]; ruptured[a] = ruptured[b]; ruptured[b] = rTmp;
+  let aTmp = age[a]; age[a] = age[b]; age[b] = aTmp;
+  let pNew = blackPos[a] - off;
+  blackPos[a] = vec2f(0.0, 0.0);
+  blackPos[b] = pNew;
+}
+
+@compute @workgroup_size(256) fn main(@builtin(local_invocation_index) t: u32) {
+  let nx = U.grid.x;
+  let ny = U.grid.y;
+  let n = U.grid.z;
+  let dt = U.step.x;
+  let dx = U.step.y;
+  if (nx == 0u || ny == 0u || dt <= 0.0) { return; }
+
+  // Keep sub-cell black-spot offsets synced with external writes to ruptured.
+  for (var c = t; c < n; c += 256u) {
+    if (ruptured[c] == 0u) { blackPos[c] = vec2f(0.0, 0.0); }
+  }
+  if (t == 0u) {
+    wgAnyBlack = stats[8];
+    wgMaxStar = stats[1];
+  }
+  storageBarrier();
+  workgroupBarrier();
+  let anyBlack = workgroupUniformLoad(&wgAnyBlack);
+  let maxStar = workgroupUniformLoad(&wgMaxStar);
+  if (anyBlack == 0.0 || maxStar <= 1e-18) { return; }
+
+  let dtdx = dt / dx;
+  for (var c = t; c < n; c += 256u) {
+    if (ruptured[c] == 0u) { continue; }
+    let j = c / nx;
+    let i = c % nx;
+    let uRow = j * (nx + 1u);
+    let uc = 0.5 * (uf[uRow + i] + uf[uRow + i + 1u]);
+    let vc = 0.5 * (vf[j * nx + i] + vf[(j + 1u) * nx + i]);
+    blackPos[c] += vec2f(uc, vc) * dtdx;
+  }
+  storageBarrier();
+  workgroupBarrier();
+
+  for (var it = 0u; it < BLACK_COHESION_SWEEPS; it++) {
+    for (var c = t; c < n; c += 256u) {
+      if (ruptured[c] == 0u) { slopes[c] = vec2f(0.0, 0.0); continue; }
+      let j = c / nx;
+      let i = c % nx;
+      var sumP = blackPos[c];
+      var cnt = 1.0;
+      if (i > 0u && ruptured[c - 1u] != 0u) { sumP += blackPos[c - 1u]; cnt += 1.0; }
+      if (i + 1u < nx && ruptured[c + 1u] != 0u) { sumP += blackPos[c + 1u]; cnt += 1.0; }
+      if (j > 0u && ruptured[c - nx] != 0u) { sumP += blackPos[c - nx]; cnt += 1.0; }
+      if (j + 1u < ny && ruptured[c + nx] != 0u) { sumP += blackPos[c + nx]; cnt += 1.0; }
+      slopes[c] = sumP / cnt;
+    }
+    storageBarrier();
+    workgroupBarrier();
+    for (var c = t; c < n; c += 256u) {
+      if (ruptured[c] != 0u) { blackPos[c] = slopes[c]; }
+    }
+    storageBarrier();
+    workgroupBarrier();
+  }
+
+  // Front-to-back column sweeps (each column owned by one thread: race-free).
+  for (var i = t; i < nx; i += 256u) {
+    for (var j = 1u; j < ny; j++) {
+      let c = j * nx + i;
+      let nb = c - nx;
+      if (ruptured[c] != 0u && ruptured[nb] == 0u && blackPos[c].y <= -0.5) {
+        swapBlack(c, nb, vec2f(0.0, -1.0));
+      }
+    }
+    for (var j = i32(ny) - 2; j >= 0; j--) {
+      let c = u32(j) * nx + i;
+      let nb = c + nx;
+      if (ruptured[c] != 0u && ruptured[nb] == 0u && blackPos[c].y >= 0.5) {
+        swapBlack(c, nb, vec2f(0.0, 1.0));
+      }
+    }
+  }
+  storageBarrier();
+  workgroupBarrier();
+
+  // Two-colour row sweeps (even rows then odd rows) so blackNeighbours reads
+  // rows j-1 and j+1 without racing against concurrent lateral swaps.
+  for (var parity = 0u; parity < 2u; parity++) {
+    for (var j = t; j < ny; j += 256u) {
+      if ((j & 1u) != parity) { continue; }
+      let row = j * nx;
+      for (var i = 1u; i < nx; i++) {
+        let c = row + i;
+        let nb = c - 1u;
+        if (ruptured[c] != 0u && ruptured[nb] == 0u && blackPos[c].x <= -0.5) {
+          if (blackNeighbours(nx, ny, nb, c) >= blackNeighbours(nx, ny, c, nb)) {
+            swapBlack(c, nb, vec2f(-1.0, 0.0));
+          }
+        }
+      }
+      for (var i = i32(nx) - 2; i >= 0; i--) {
+        let c = row + u32(i);
+        let nb = c + 1u;
+        if (ruptured[c] != 0u && ruptured[nb] == 0u && blackPos[c].x >= 0.5) {
+          if (blackNeighbours(nx, ny, nb, c) >= blackNeighbours(nx, ny, c, nb)) {
+            swapBlack(c, nb, vec2f(1.0, 0.0));
+          }
+        }
+      }
+    }
+    storageBarrier();
+    workgroupBarrier();
+  }
+
+  for (var c = t; c < n; c += 256u) {
+    if (ruptured[c] == 0u) { continue; }
+    let j = c / nx;
+    let i = c % nx;
+    var bp = blackPos[c];
+    if (i == 0u && bp.x < 0.0) { bp.x = 0.0; }
+    if (i + 1u == nx && bp.x > 0.0) { bp.x = 0.0; }
+    if (j == 0u && bp.y < 0.0) { bp.y = 0.0; }
+    if (j + 1u == ny && bp.y > 0.0) { bp.y = 0.0; }
+    blackPos[c] = clamp(bp, vec2f(-0.5, -0.5), vec2f(0.5, 0.5));
+  }
+}
+`;
+
+const BORDER_AND_SPOTS = /* wgsl */ `${ARGS}
+@group(0) @binding(1) var<storage, read_write> h: array<f32>;
+@group(0) @binding(2) var<storage, read_write> ruptured: array<u32>;
+@group(0) @binding(3) var<storage, read_write> stats: array<f32>;
+@group(0) @binding(4) var<storage, read_write> slopes: array<vec2f>;
+@group(0) @binding(5) var<storage, read_write> fluxes: array<f32>;
+@group(0) @binding(6) var<storage, read_write> age: array<f32>;
+
+var<workgroup> wgRadius: f32;
+var<workgroup> wgDrain: array<f32, 256>;
+
+@compute @workgroup_size(256) fn main(@builtin(local_invocation_index) t: u32) {
+  let nx = U.grid.x;
+  let ny = U.grid.y;
+  let n = U.grid.z;
+  let dt = U.step.x;
+  let dx = U.step.y;
+  let g = U.step.z;
+  let evap = U.step.w;
+  if (nx == 0u || ny == 0u || dt <= 0.0) { return; }
+  let nUf = (nx + 1u) * ny;
+  let nVf = nx * (ny + 1u);
 
   // Marginal regeneration at the frame's Plateau border as a flux boundary
   // (src/lib/soapFilm.ts drainToBorder, PLAN 53-20a and 32f-2): the border's
@@ -439,9 +929,9 @@ var<workgroup> wgDrain: array<f32, 256>;
   // side and bottom borders (bottom flips when g < 0), and conservative exchange
   // flux (BORDER_DIFFUSIVITY) couples that suction across the interior.
   let r0 = U.film.x;
-  let g = U.step.z;
+  let sigma = U.film.y;
+  let vdwCoef = U.dlvo.x;
   if (r0 > 0.0) {
-    let sigma = U.film.y;
     let zeta = U.phys.w;
     let areaCoef = PLATEAU_AREA_FACTOR * f32(nx);
     if (t == 0u) {
@@ -452,6 +942,7 @@ var<workgroup> wgDrain: array<f32, 256>;
     }
     workgroupBarrier();
     let r = workgroupUniformLoad(&wgRadius);
+    let hBlackBorder = dlvoBlackThicknessNm(sigma, r, vdwCoef);
     let vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
     let dSteps = max(1u, u32(ceil(max((BORDER_DIFFUSIVITY * dt) / (0.2 * dx * dx), (vb * dt) / (0.2 * dx)))));
     let dSubDt = dt / f32(dSteps);
@@ -467,13 +958,13 @@ var<workgroup> wgDrain: array<f32, 256>;
         var fVal = 0.0;
         if (i == 0u) {
           let cW = j * nx;
-          if (ruptured[cW] == 0u && h[cW] > NEWTON_BLACK_NM) {
-            fVal = -(h[cW] - NEWTON_BLACK_NM) * fOut;
+          if (ruptured[cW] == 0u && h[cW] > hBlackBorder) {
+            fVal = -(h[cW] - hBlackBorder) * fOut;
           }
         } else if (i == nx) {
           let cE = j * nx + nx - 1u;
-          if (ruptured[cE] == 0u && h[cE] > NEWTON_BLACK_NM) {
-            fVal = (h[cE] - NEWTON_BLACK_NM) * fOut;
+          if (ruptured[cE] == 0u && h[cE] > hBlackBorder) {
+            fVal = (h[cE] - hBlackBorder) * fOut;
           }
         } else {
           let cL = j * nx + i - 1u;
@@ -490,13 +981,13 @@ var<workgroup> wgDrain: array<f32, 256>;
         let i = idx % nx;
         var fVal = 0.0;
         if (j == 0u) {
-          if (!bottomAtMaxY && ruptured[i] == 0u && h[i] > NEWTON_BLACK_NM) {
-            fVal = -(h[i] - NEWTON_BLACK_NM) * fOut;
+          if (!bottomAtMaxY && ruptured[i] == 0u && h[i] > hBlackBorder) {
+            fVal = -(h[i] - hBlackBorder) * fOut;
           }
         } else if (j == ny) {
           let cB = (ny - 1u) * nx + i;
-          if (bottomAtMaxY && ruptured[cB] == 0u && h[cB] > NEWTON_BLACK_NM) {
-            fVal = (h[cB] - NEWTON_BLACK_NM) * fOut;
+          if (bottomAtMaxY && ruptured[cB] == 0u && h[cB] > hBlackBorder) {
+            fVal = (h[cB] - hBlackBorder) * fOut;
           }
         } else {
           let cN = (j - 1u) * nx + i;
@@ -550,10 +1041,14 @@ var<workgroup> wgDrain: array<f32, 256>;
     workgroupBarrier();
   }
 
-  // Evaporation, a real loss to the air; never past Newton black.
+  if (t == 0u) { wgRadius = select(0.0, stats[7], r0 > 0.0); }
+  workgroupBarrier();
+  let hBlack = dlvoBlackThicknessNm(sigma, workgroupUniformLoad(&wgRadius), vdwCoef);
+
+  // Evaporation, a real loss to the air; never past the DLVO black thickness.
   if (evap > 0.0) {
     for (var c = t; c < n; c += 256u) {
-      if (ruptured[c] == 0u) { h[c] = max(NEWTON_BLACK_NM, h[c] - evap * dt); }
+      if (ruptured[c] == 0u) { h[c] = max(hBlack, h[c] - evap * dt); }
     }
   }
 
@@ -590,7 +1085,7 @@ var<workgroup> wgDrain: array<f32, 256>;
         if (age[nb] > a || (age[nb] == a && nb > c)) { top = false; }
       }
       if (top && film > 0u) {
-        share = vec2f(max(0.0, h[c] - NEWTON_BLACK_NM) / f32(film), 1.0);
+        share = vec2f(max(0.0, h[c] - hBlack) / f32(film), 1.0);
       }
     }
     slopes[c] = share;
@@ -615,7 +1110,7 @@ var<workgroup> wgDrain: array<f32, 256>;
   workgroupBarrier();
   for (var c = t; c < n; c += 256u) {
     if (slopes[c].y != 0.0) {
-      h[c] = NEWTON_BLACK_NM;
+      h[c] = hBlack;
       ruptured[c] = 1u;
     }
   }
@@ -627,7 +1122,10 @@ export const SOAP_KERNELS = {
   soapSorRed: SOR_RED,
   soapSorBlack: SOR_BLACK,
   soapProject: PROJECT,
+  soapThickProject: THICK_PROJECT,
   soapTransport: TRANSPORT,
+  soapBlackMove: BLACK_MOVE,
+  soapBorderAndSpots: BORDER_AND_SPOTS,
 } as const;
 
 export type SoapKernel = keyof typeof SOAP_KERNELS;

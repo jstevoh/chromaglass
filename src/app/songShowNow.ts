@@ -50,6 +50,7 @@ export interface SongsDoor {
   nudgeBy: (seconds: number) => string | null;
   resetNudge: () => string | null;
   hearAgain?: (song: SongRef) => Promise<string[]>;
+  setLaneEnabled?: (laneId: string, enabled: boolean) => void;
 }
 
 /** What `song_show` answers with: one show whole, its actions in words and with their ids. */
@@ -119,6 +120,7 @@ export function publishScorePosition(sec: number): void {
   for (const l of listeners) l();
 }
 export function pinScore(when: ActionWhen, what: ActionWhat): void { door?.pin?.(when, what); }
+export function setScoreLaneEnabled(laneId: string, enabled: boolean): void { door?.setLaneEnabled?.(laneId, enabled); }
 export function setSongsDoor(d: SongsDoor | null): void { door = d; }
 export function setFollowDoor(d: ((on: boolean) => void) | null): void { followDoor = d; }
 

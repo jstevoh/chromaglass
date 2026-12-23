@@ -285,6 +285,8 @@ try {
     sp: sums(await page.evaluate(() => lab.field('species'))),
     l0: sums(await page.evaluate(() => lab.field('liquids0'))),
     l1: sums(await page.evaluate(() => lab.field('liquids1'))),
+    // A bottle's soap lands in the mix's surfactant (.g) since 38c-2, where liquids0.r held it before (now always 0).
+    mx: sums(await page.evaluate(() => lab.field('mix'))),
     poured: await page.evaluate(() => lab.solver()['speciesPoured']),
   });
   await page.evaluate(() => lab.create(192));
@@ -302,7 +304,9 @@ try {
   await page.evaluate((t) => lab.step(3, t), THIN);
   const lqC = await liquids();
   // Each channel named: its total to 1% and its middle within a coarse cell (L/128 lab cells) across the move.
-  const named = [['sp', 0], ['sp', 1], ['l0', 0], ['l0', 1], ['l0', 2], ['l0', 3], ['l1', 1], ['l1', 2]];
+  // The bottle's soap is read in the mix's .g, where addLiquidDrop lays it since 38c-2 (liquids0.r, which
+  // held it until then, is written 0 and would fail `t > 1e-3` for having nothing to carry, not for losing it).
+  const named = [['sp', 0], ['sp', 1], ['mx', 1], ['l0', 1], ['l0', 2], ['l0', 3], ['l1', 1], ['l1', 2]];
   const coarse = lqA.sp.L / 128;
   const keptAll = named.every(([f, c]) => {
     const a = lqA[f], b = lqB[f];
@@ -312,7 +316,7 @@ try {
   const playsOn = named.every(([f, c]) => lqC[f].t[c] > 0.9 * lqB[f].t[c]);
   const pouredKept = !!lqA.poured && !!lqB.poured && lqB.poured.sigma === lqA.poured.sigma && lqB.poured.rho === lqA.poured.rho;
   const lost = lqCtl.sp.t[0] < 1e-3 * lq0.sp.t[0] && lqCtl.l0.t[1] < 1e-3 * lq0.l0.t[1] && lqCtl.l1.t[2] < 1e-3 * lq0.l1.t[2];
-  check('the poured liquids come across: the species, all four of liquids0\'s and the oil\'s lightness and nonpolar sign, each to 1% and within a coarse cell of where they were, the last bottle\'s tension and density, and they play on; the control loses them',
+  check('the poured liquids come across: the species, the bottle\'s soap in the mix, liquids0\'s body, repel and weight, and the oil\'s lightness and nonpolar sign, each to 1% and within a coarse cell of where they were, the last bottle\'s tension and density, and they play on; the control loses them',
     keptAll && playsOn && pouredKept && lost && lqA.l1.t[2] > 0.9 * lqLaid.l1.t[2] && lqLaid.l1.t[2] > 1e-3,
     `species share ${lqA.sp.t[0].toFixed(2)} → ${lqB.sp.t[0].toFixed(2)}, body ${lqA.l0.t[1].toFixed(2)} → ${lqB.l0.t[1].toFixed(2)}, worst channel off by ${(100 * worst).toFixed(3)}%; `
       + `nonpolar ${lqLaid.l1.t[2].toFixed(2)} laid, ${lqA.l1.t[2].toFixed(2)} after three carried steps, ${lqB.l1.t[2].toFixed(2)} moved, ${lqC.l1.t[2].toFixed(2)} three steps on; `

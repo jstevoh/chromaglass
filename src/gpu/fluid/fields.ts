@@ -723,7 +723,8 @@ export class FluidFields extends FluidCore {
         label: 'thin gap after body forces', size: [this.N, this.N], format: VEL,
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
-      this.hsMob = buf('thin gap mobility', this.N);
+      // Each cell's mobility, then the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5).
+      this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 2 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
       // The tipped dish's closed circulation (PLAN 27f-5, hsBody): its Ψ, its right-hand side and the oil's drag.
       this.liftN = liftGrid(this.N);
       this.hsLiftSrc = this.disposer.track(this.device.createBuffer({ label: 'oil lift source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));

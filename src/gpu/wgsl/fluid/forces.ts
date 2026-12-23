@@ -56,23 +56,11 @@ fn boilLift(rawTemp: f32) -> vec2f {
 
 export const FORCE_KERNELS: Record<string, string> = {
   /*
-    A poured soap thins the dye it lies on, once a step (stepLiquids,
-    PLAN 15e-1, 15e-2). A.a.x is the step's real seconds (magnetSeconds), not
-    the solver's Speed-scaled S.dt, so the bottle's rate is per second as the
-    stand-in's was. It erases where a soap should push the dye out of its
-    way; that is PLAN 15e-5's to replace.
+    Soap thinning (soapThin) and liquidForces' own Marangoni gradient term
+    lived here on liquids0.r; both were retired in PLAN 38c-2. A bottle's
+    soap now lands only in the mix (.g), where marangoniFlux moves the dye
+    conservatively and keeps its total.
   */
-  soapThin: `${HEAD}
-@group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var liquids0: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let soap = textureLoad(liquids0, p, 0).r;
-  let soapMul = 1.0 - min(0.5, soap * soap * 0.22 * A.a.x * 60.0);
-  textureStore(dst, p, capDye(textureLoad(dye, p, 0) * soapMul));
-}`,
 
   liquidForces: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
@@ -87,13 +75,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let l0 = textureLoad(liquids0, p, 0);
   let l1 = textureLoad(liquids1, p, 0);
   
-  let soap = l0.r;
+  // liquids0.r (soap) is unused since PLAN 38c-2: soap lives in mix.g.
   let body = l0.g;
   let repel = l0.b;
   let heavy = l0.a - l1.g;   // a heavy liquid's w, less a light one's lightness (addLiquidDrop)
   let polar = l1.r - l1.b;   // a polar bottle's polarity, less a nonpolar one's (addLiquidDrop, PLAN 15e-13)
   
-  if (soap == 0.0 && body == 0.0 && repel == 0.0 && heavy == 0.0 && polar == 0.0) {
+  if (body == 0.0 && repel == 0.0 && heavy == 0.0 && polar == 0.0) {
     textureStore(dst, p, safeVel(v));
     return;
   }
@@ -105,19 +93,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   
   /*
     On a thin gap (A.a.y) only the drags stay here, acting on the flow the
-    liquid already had: the soap's pull and the polar keeping-apart have no
-    place between two glasses (no free surface for a Marangoni stress, and
-    the oil's own tension is the mix's), and the heavy liquid's weight is a
-    drive the thin solve reads after it keeps the flow (liquidDrive, PLAN
-    15e-10).
+    liquid already had: the polar keeping-apart has no place between two
+    glasses (the oil's own tension is the mix's), and the heavy liquid's
+    weight is a drive the thin solve reads in the closed dish's circulation
+    (hsLiftSource / hsBody, PLAN 15e-10, 15e-12).
   */
   let open = A.a.y == 0.0;
-  if (soap > 0.0 && open) {
-    let gx = (textureLoad(liquids0, p + vec2i(1, 0), 0).r - textureLoad(liquids0, p - vec2i(1, 0), 0).r) * 0.5;
-    let gy = (textureLoad(liquids0, p + vec2i(0, 1), 0).r - textureLoad(liquids0, p - vec2i(0, 1), 0).r) * 0.5;
-    fx -= gx * A.a.x * dt * s;
-    fy -= gy * A.a.x * dt * s;
-  }
   
   if (body > 0.0 && A.a.y == 0.0) {
     let k = min(0.9, body * A.a.z * dt);
@@ -160,45 +141,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   fy = clamp(fy, -maxf, maxf);
   
   textureStore(dst, p, safeVel(vec4f(v.x + fx, v.y + fy, v.z, v.w)));
-}`,
-
-  /*
-    A heavy liquid's weight down a rocked thin gap (PLAN 15e-10,
-    driveLiquids). The liquids' fields carry w, the column's density over
-    the water's less one (a heavy liquid's in liquids0.a, a light one's
-    lightness in liquids1.g: addLiquidDrop says why), and a plate tipped by θ puts w ρ g sinθ on that
-    column more than on the liquid round it. Laid after the thin gap keeps
-    its flow ('thin gap keep') and before it keeps the body forces, it is
-    read as every body force is there: the speed it drives the reference
-    liquid to at the rest gap, which the solve then turns into the flow
-    a weight between two glasses makes. The drop goes as its own viscosity
-    lets it (the species field, in hsPrep's drag), the water goes round it
-    (the pressure), and on balance nothing else moves.
-
-    Where the mix holds oil this step's lift already weighs it (hsBody,
-    OIL_LIFT): the same oil, laid by the same pour into both fields, would
-    otherwise rise twice. So the weight here is the column's less the oil's
-    share. `mixT` is the mix while the look has Oil Tension on, else 1×1
-    and empty.
-
-    A.a.xy is the drive per unit of w: LIQUID_FALL at the cover's gap,
-    times Plate Rock's tilt and gain, in the flow's per-step speeds.
-  */
-  liquidDrive: `${HEAD}
-@group(0) @binding(2) var vel: texture_2d<f32>;
-@group(0) @binding(3) var liquids0: texture_2d<f32>;
-@group(0) @binding(4) var liquids1: texture_2d<f32>;
-@group(0) @binding(5) var mixT: texture_2d<f32>;
-@group(0) @binding(6) var phase: texture_2d<f32>;
-@group(0) @binding(7) var dst: texture_storage_2d<rgba16float, write>;
-${W} fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (!inGrid(id)) { return; }
-  let p = vec2i(id.xy);
-  let v = textureLoad(vel, p, 0);
-  let oil = clamp(textureLoad(mixT, min(p, vec2i(textureDimensions(mixT)) - 1), 0).r, 0.0, 1.0);
-  let ph = clamp(textureLoad(phase, min(p, vec2i(textureDimensions(phase)) - 1), 0).r, 0.0, 1.0);
-  let w = (textureLoad(liquids0, p, 0).a - textureLoad(liquids1, p, 0).g) * max(1.0 - oil - ph, 0.0);
-  textureStore(dst, p, safeVel(vec4f(v.xy + A.a.xy * w, v.z, v.w)));
 }`,
 
   /*

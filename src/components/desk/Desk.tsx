@@ -21,13 +21,15 @@ import {
   placeFloating, raiseFloating, restoreClosedPanel, snapshotPanelSpot, toggleCollapsed, whereIs,
   type DeskLayout, type Slot,
 } from '../../lib/deskLayout';
-import { DEFAULT_TABS } from '../../lib/deskTabs';
+import { DEFAULT_TABS, homeGhostsForLayout, homeInsertIndex, snapToPerformHome } from '../../lib/deskTabs';
+import { HomeGhost, findHomeGhostHit, interleaveGhosts, type HomeGhostItem } from './HomeGhost';
 import { getEffectiveTier } from '../../lib/tierGates';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { useEscape } from '../../hooks/useEscape';
 import { matchesShortcut } from '../../lib/shortcuts';
 import type { DeskProps } from './deskProps';
 import { LiveFor } from './LiveFor';
+import { WallTestBar } from './WallTestBar';
 import { readEngineStatus } from '../../lib/readout';
 import { StageStatusStrip } from './StageStatusStrip';
 import { buildStageStatus, countMissingCues, isStageMode } from './stageMode';
@@ -105,7 +107,7 @@ const columnWidth = (slot: 'left' | 'right', windowW: number): number =>
   Math.max(COLUMN_W[slot], Math.min(Math.round(windowW * 0.28), DEFAULT_COLUMN_ASK[slot]));
 
 /** What is being dragged by its grip, and where the pointer is. */
-interface Drag { id: string; x: number; y: number; x0: number; y0: number; moved: boolean }
+interface Drag { id: string; x: number; y: number; x0: number; y0: number; moved: boolean; snappingHome?: boolean }
 
 export function Desk(p: DeskProps) {
   const l = p.layout;
@@ -385,13 +387,22 @@ export function Desk(p: DeskProps) {
   */
   useEffect(() => {
     if (!drag) return;
-    const move = (e: PointerEvent) => setDrag(d => d && ({ ...d, x: e.clientX, y: e.clientY, moved: d.moved || hypot(e.clientX - d.x0, e.clientY - d.y0) > 4 }));
+    const move = (e: PointerEvent) => setDrag(d => {
+      if (!d) return null;
+      const moved = d.moved || hypot(e.clientX - d.x0, e.clientY - d.y0) > 4;
+      const snappingHome = moved && !!findHomeGhostHit(e.clientX, e.clientY, d.id);
+      return { ...d, x: e.clientX, y: e.clientY, moved, snappingHome };
+    });
     const up = (e: PointerEvent) => {
       setDrag(d => {
         if (!d || !d.moved) return null;
+        const set = latest.current.set;
+        if (findHomeGhostHit(e.clientX, e.clientY, d.id)) {
+          set(x => snapToPerformHome(x, d.id));
+          return null;
+        }
         const hits = document.elementsFromPoint(e.clientX, e.clientY);
         const zone = hits.find(h => (h as HTMLElement).dataset?.slot) as HTMLElement | undefined;
-        const set = latest.current.set;
         if (zone) {
           const slot = zone.dataset.slot as Slot;
           const across = slot === 'deck';
@@ -510,6 +521,21 @@ export function Desk(p: DeskProps) {
 
   const dropping = !!drag?.moved;
   const dashed = dropping ? 'outline-dashed outline-1 outline-offset-[-4px] outline-accent-border' : '';
+  const snapHome = useCallback((id: string) => set(x => snapToPerformHome(x, id)), [set]);
+  const homeGhosts = useMemo<HomeGhostItem[]>(() => {
+    if (dropping && drag) {
+      const target = homeInsertIndex(l, drag.id);
+      return target ? [{ id: drag.id, slot: target.slot, index: target.index }] : [];
+    }
+    return editMode ? homeGhostsForLayout(l) : [];
+  }, [dropping, drag, editMode, l]);
+  const ghostsBySlot = useMemo(() => ({
+    left: homeGhosts.filter(g => g.slot === 'left'),
+    right: homeGhosts.filter(g => g.slot === 'right'),
+    deck: homeGhosts.filter(g => g.slot === 'deck'),
+  }), [homeGhosts]);
+  const dragHome = dropping && drag ? (homeGhosts[0] ?? null) : null;
+  const activeGhostId = drag?.snappingHome ? drag.id : null;
 
   const sideIds = narrow ? [...l.left, ...l.right] : [];
 
@@ -552,7 +578,7 @@ export function Desk(p: DeskProps) {
   const column = (slot: 'left' | 'right') => {
     const ids = l[slot];
     if (ids.length === 0) return null;
-    return <DeskColumn key={slot} slot={slot} ids={ids} collapsed={l.collapsed} dashed={dashed} renderFrame={frame} style={slot === 'right' ? sideSpan : undefined} />;
+    return <DeskColumn key={slot} slot={slot} ids={ids} collapsed={l.collapsed} dashed={dashed} ghosts={ghostsBySlot[slot]} activeGhostId={activeGhostId} onSnapHome={snapHome} renderFrame={frame} style={slot === 'right' ? sideSpan : undefined} />;
   };
 
   /**
@@ -567,6 +593,10 @@ export function Desk(p: DeskProps) {
     if (sideIds.length === 0) return null;
     const expanded = sideIds.filter(id => !l.collapsed.includes(id));
     const one = expanded.length === 1;
+    const sideGhosts: HomeGhostItem[] = [
+      ...ghostsBySlot.left,
+      ...ghostsBySlot.right.map(g => ({ ...g, index: l.left.length + g.index })),
+    ];
     return (
       <aside
         className={`flex min-h-0 flex-col gap-2 overflow-y-auto overflow-x-hidden cg-scroll ${stacked ? 'border-t' : 'border-l'} border-border p-2 ${dashed}`}
@@ -574,7 +604,11 @@ export function Desk(p: DeskProps) {
         data-slot="right"
         data-testid="desk-right"
       >
-        {sideIds.map(id => {
+        {interleaveGhosts(sideIds, sideGhosts).map(item => {
+          if (item.kind === 'ghost') {
+            return <HomeGhost key={`ghost-${item.ghost.id}`} ghost={item.ghost} active={activeGhostId === item.ghost.id} onSnap={snapHome} />;
+          }
+          const id = item.id;
           const isOne = one && !l.collapsed.includes(id);
           const clampCues = id === 'cues' && !isOne && !l.collapsed.includes(id);
           return frame(id, {
@@ -621,6 +655,8 @@ export function Desk(p: DeskProps) {
   const nPanels = openPanels(l).length;
 
   const onPlateMode = useCallback((m: 'live' | 'preview') => set(x => ({ ...x, plateMode: m })), [set]);
+  // Setup is Load-in (deskTabs.ts); keep `loadin` for tabs upgraded from Desk v2.
+  const loadinBar = p.tab === 'setup' || p.tab === 'loadin';
   const openLiveShow = useCallback(() => {
     set((x) => {
       const next = whereIs(x, 'live') ? x : dockToDeck(x, 'live');
@@ -815,8 +851,20 @@ export function Desk(p: DeskProps) {
           layers, Live | Preview and Save.
         */}
         <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
-          {/* The name gives way first, so the bar is one row wherever the plate is wider than about 930 px. */}
-          <span className="flex min-w-[100px] flex-1 items-center gap-2">
+          {/*
+            The name gives way first, so the bar is one row wherever the plate
+            is wider than about 930 px. On Load-in it gives way further: that
+            bar's switch is Live | Test pattern with Identify beside it (8e-2,
+            the owner's call of 2026-12-22 that Load-in's bar may differ),
+            110 px wider than Wall | Preview, and at 1440×900 the plate is
+            665 px, the bar's other pieces 576 px, so a 100 px floor wrapped
+            Load-in's bar to two rows and dropped its plate 42 px below
+            Perform's (`npm run layout`, "the same box"). The floor is a
+            wrap point, not a width: the name still takes all the room left,
+            89 px there, and truncates only on a plate narrower than that.
+            64 leaves 25 px for a Mac's wider type before the wrap comes back.
+          */}
+          <span className={`flex ${loadinBar ? 'min-w-[64px]' : 'min-w-[100px]'} flex-1 items-center gap-2`}>
             <span
               aria-hidden
               className={`h-2 w-2 shrink-0 rounded-full ${
@@ -847,7 +895,16 @@ export function Desk(p: DeskProps) {
             layerReport={p.layerReport}
             report={!live}
           />
-          <span className="flex shrink-0 items-center gap-2">
+          {/*
+            ml-auto: Save sits at the bar's right end whether the bar is one
+            row or two. On one row the name's flex already pushes it there;
+            on two (every tab at 1280×800, where the plate is 550 px) this
+            group starts the second row, and left there Save's place was the
+            width of the switch before it: x 509 behind Wall | Preview, 619
+            behind Live | Test pattern and Identify, so switching to Load-in
+            moved the button under a hand that had found it on Perform.
+          */}
+          <span className="ml-auto flex shrink-0 items-center gap-2">
             {/*
               Live | Preview: the whole of the old Perform/Design split.
               Preview holds the sequencer, a song's show and a new song's
@@ -861,13 +918,17 @@ export function Desk(p: DeskProps) {
               projector; only in Preview with a wall up did the button do
               something of its own, and Wall does that now (`wallSends`).
             */}
-            <Segmented
-              value={l.plateMode}
-              options={PLATE_MODE_OPTIONS}
-              onChange={onPlateMode}
-              height={32}
-              testId="plate-mode-segmented"
-            />
+            {loadinBar ? (
+              <WallTestBar />
+            ) : (
+              <Segmented
+                value={l.plateMode}
+                options={PLATE_MODE_OPTIONS}
+                onChange={onPlateMode}
+                height={32}
+                testId="plate-mode-segmented"
+              />
+            )}
             {/*
               The dirty mark takes no width. It used to be "Save •", 11 px
               wider than "Save", and at 1280 in Build this bar is one row with
@@ -916,6 +977,9 @@ export function Desk(p: DeskProps) {
               {panelMeta(id, p) && <span className="font-mono text-[12px] text-faint">{panelMeta(id, p)}</span>}
             </button>
           ))}
+          {ghostsBySlot.deck.map(g => (
+            <HomeGhost key={`ghost-${g.id}`} ghost={g} compact active={activeGhostId === g.id} onSnap={snapHome} />
+          ))}
           <button
             onClick={() => set(x => ({ ...x, deckCollapsed: false }))}
             className="ml-auto inline-flex h-7 shrink-0 items-center gap-2 rounded-md px-2.5 text-[12px] text-muted hover:bg-hover hover:text-text"
@@ -947,13 +1011,17 @@ export function Desk(p: DeskProps) {
                 data-slot="deck"
                 data-testid="desk-deck"
               >
-                {l.deck.map((id, i) => {
+                {interleaveGhosts(l.deck, ghostsBySlot.deck).map(item => {
+                  if (item.kind === 'ghost') {
+                    return <HomeGhost key={`ghost-${item.ghost.id}`} ghost={item.ghost} compact={l.deck.length === 0} active={activeGhostId === item.ghost.id} onSnap={snapHome} />;
+                  }
+                  const id = item.id;
                   const spec = PANEL_BY_ID.get(id);
                   const folded = l.collapsed.includes(id);
                   const w = stacked
                     ? Math.min(spec?.deckWidth ?? 266, Math.max(220, windowW - 72))
                     : (spec?.deckWidth ?? 266);
-                  const growLast = !stacked && !folded && i === l.deck.length - 1;
+                  const growLast = !stacked && !folded && item.idx === l.deck.length - 1;
                   return frame(id, {
                     className: `${growLast ? '' : 'shrink-0'} ${folded ? 'self-start' : ''}`,
                     style: growLast ? { flexGrow: 1, flexShrink: 0, flexBasis: w, minWidth: w, maxWidth: w * 2 } : { width: w },
@@ -1114,16 +1182,53 @@ export function Desk(p: DeskProps) {
         </>,
         document.body,
       )}
+      {editMode && !dropping && !narrow && (!left && ghostsBySlot.left.length > 0 || !right && ghostsBySlot.right.length > 0) && createPortal(
+        <>
+          {!left && ghostsBySlot.left.length > 0 && (
+            <div className="fixed bottom-[64px] left-0 top-12 z-[62] flex w-14 flex-col items-center justify-center gap-2 p-1" data-testid="home-ghost-strip-left">
+              {ghostsBySlot.left.map(g => <HomeGhost key={g.id} ghost={g} vertical onSnap={snapHome} />)}
+            </div>
+          )}
+          {!right && ghostsBySlot.right.length > 0 && (
+            <div className="fixed bottom-[64px] right-0 top-12 z-[62] flex w-14 flex-col items-center justify-center gap-2 p-1" data-testid="home-ghost-strip-right">
+              {ghostsBySlot.right.map(g => <HomeGhost key={g.id} ghost={g} vertical onSnap={snapHome} />)}
+            </div>
+          )}
+        </>,
+        document.body,
+      )}
       {dropping && drag && createPortal(
         <>
           {/* An empty column, as a strip at the window's edge to drop on. */}
-          {!narrow && !left && <div className="fixed bottom-[64px] left-0 top-12 z-[62] flex w-14 items-center justify-center border-2 border-dashed border-accent-border bg-accent-bg text-[12px] text-accent-text [writing-mode:vertical-rl]" data-slot="left">Dock left</div>}
-          {(narrow ? sideIds.length === 0 : !right) && <div className="fixed bottom-[64px] right-0 top-12 z-[62] flex w-14 items-center justify-center border-2 border-dashed border-accent-border bg-accent-bg text-[12px] text-accent-text [writing-mode:vertical-rl]" data-slot="right">{narrow ? 'Dock column' : 'Dock right'}</div>}
+          {!narrow && !left && (
+            <div
+              className={`fixed bottom-[64px] left-0 top-12 z-[62] flex w-14 items-center justify-center border-2 border-accent-border bg-accent-bg text-[12px] text-accent-text [writing-mode:vertical-rl] ${dragHome?.slot === 'left' && drag.snappingHome ? 'border-solid' : 'border-dashed'}`}
+              data-slot="left"
+              data-home-ghost={dragHome?.slot === 'left' ? dragHome.id : undefined}
+              data-home-slot={dragHome?.slot === 'left' ? 'left' : undefined}
+              data-testid={dragHome?.slot === 'left' ? `home-ghost-${dragHome.id}` : undefined}
+            >
+              {dragHome?.slot === 'left' ? `${PANEL_BY_ID.get(dragHome.id)?.name} · home` : 'Dock left'}
+            </div>
+          )}
+          {(narrow ? sideIds.length === 0 : !right) && (
+            <div
+              className={`fixed bottom-[64px] right-0 top-12 z-[62] flex w-14 items-center justify-center border-2 border-accent-border bg-accent-bg text-[12px] text-accent-text [writing-mode:vertical-rl] ${dragHome && (narrow ? dragHome.slot !== 'deck' : dragHome.slot === 'right') && drag.snappingHome ? 'border-solid' : 'border-dashed'}`}
+              data-slot="right"
+              data-home-ghost={dragHome && (narrow ? dragHome.slot !== 'deck' : dragHome.slot === 'right') ? dragHome.id : undefined}
+              data-home-slot={dragHome && (narrow ? dragHome.slot !== 'deck' : dragHome.slot === 'right') ? dragHome.slot : undefined}
+              data-testid={dragHome && (narrow ? dragHome.slot !== 'deck' : dragHome.slot === 'right') ? `home-ghost-${dragHome.id}` : undefined}
+            >
+              {dragHome && (narrow ? dragHome.slot !== 'deck' : dragHome.slot === 'right')
+                ? `${PANEL_BY_ID.get(dragHome.id)?.name} · home`
+                : narrow ? 'Dock column' : 'Dock right'}
+            </div>
+          )}
           <div
             className="pointer-events-none fixed z-[63] rounded-md border border-border-strong bg-elevated px-2.5 py-1 text-[13px] font-medium text-text shadow-[0_20px_60px_rgba(0,0,0,.6)]"
             style={{ left: drag.x + 12, top: drag.y + 8 }}
           >
-            {PANEL_BY_ID.get(drag.id)?.name}
+            {drag.snappingHome ? `${PANEL_BY_ID.get(drag.id)?.name} → Perform home` : PANEL_BY_ID.get(drag.id)?.name}
           </div>
         </>,
         document.body,
@@ -1284,15 +1389,18 @@ const DeskPanelSlot = memo(function DeskPanelSlot({
   )),
 );
 
-function DeskColumn({ slot, ids, collapsed, dashed, renderFrame, style }: {
+function DeskColumn({ slot, ids, collapsed, dashed, ghosts, activeGhostId, onSnapHome, renderFrame, style }: {
   slot: 'left' | 'right';
   style?: CSSProperties;
   ids: string[];
   collapsed: string[];
   dashed: string;
+  ghosts: HomeGhostItem[];
+  activeGhostId: string | null;
+  onSnapHome: (id: string) => void;
   renderFrame: (id: string, opts?: { className?: string }) => ReactNode;
 }) {
-  const scroll = useScrollEdges<HTMLElement>('y', [ids.join('|'), collapsed.join('|')]);
+  const scroll = useScrollEdges<HTMLElement>('y', [ids.join('|'), collapsed.join('|'), ghosts.length]);
   const one = ids.length === 1 && !collapsed.includes(ids[0]);
   // Give the last scrollable panel (e.g. Rides under Bottles, Sound under Controller) remaining column height so its footer stays pinned on screen.
   let flexIdx = -1;
@@ -1310,7 +1418,11 @@ function DeskColumn({ slot, ids, collapsed, dashed, renderFrame, style }: {
         data-slot={slot}
         data-testid={`desk-${slot}`}
       >
-        {ids.map((id, i) => renderFrame(id, { className: i === flexIdx ? (one ? 'min-h-0 flex-1' : 'min-h-[180px] flex-1') : 'shrink-0' }))}
+        {interleaveGhosts(ids, ghosts).map(item => (
+          item.kind === 'ghost'
+            ? <HomeGhost key={`ghost-${item.ghost.id}`} ghost={item.ghost} active={activeGhostId === item.ghost.id} onSnap={onSnapHome} />
+            : renderFrame(item.id, { className: item.idx === flexIdx ? (one ? 'min-h-0 flex-1' : 'min-h-[180px] flex-1') : 'shrink-0' })
+        ))}
       </aside>
       {/*
         The fade over the column's last 32 px says it has more below

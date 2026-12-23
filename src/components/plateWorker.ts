@@ -43,7 +43,7 @@
  *     `hands` (PLAN 50d-5e-1). The closeup's Alt-drag and two-finger camera
  *     call the component's `onAim` and `onPinchZoom` here, with no round
  *     trip; a chord's lent tool goes as a `desk` change, the cover glass's
- *     press on the host's lane (`cover`). The pad's wall point
+ *     press as the engine's `cover` (50d-5e-1b). The pad's wall point
  *     (`wallToPlate`) and where the picture sits (`drawnRect`) are the
  *     pointer's maps, answered at once (50d-5e-4).
  *

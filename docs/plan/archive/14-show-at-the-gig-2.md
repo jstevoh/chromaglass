@@ -119,3 +119,12 @@ Open, found doing it:
   on a slow connection (`navigator.connection`) or the loading line saying "Loading" with
   the bytes so far.
   - 2026-12-19, #1819: every behaviour the first cut's needs file listed (bytes line, one row at 390 px, stall window reset by a late byte, 24 s on 3g) is now an intro check line (8b, 8c), so no needs file is left.
+
+## 14ae. One Record button (shipped, asked 2026-10-24)
+
+- **14ae-4** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-14ae-4-sound-source-in-words.md`). *Sound's source in the words.* The panel's Sound switch could name the source
+  ("Sound: Mic") the way the header's Sound dot does; with phase 1's renames.
+  - 2026-12-22, #1937: on `origin/main` (`fef825d6a`), `DeskHeader`'s Sound dot only read   `'Sound'` rather than naming the source, and phase 1's renames (`35a`, #461) had   already landed. Updating the dot, the desk Record panel, and the phone Record   sheet together keeps all three reading from `soundNow.ts`.
+- **14ae-5** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-14ae-5-already-shipped.md`). *The phone's Record sheet.* The phone has the choice in More and a Play pill;
+  Sound on/off and quality are desk-only.
+  - 2026-12-22, #1937: Four smaller items on `src/components/RecordPanel.tsx` are still desk-only (none named by `14ae-5`): `recorder.error` inline banner (line 152), free-site `TierLockBanner` (`full-record`, line 173), `record-download-last-take` (line 425; phone offers `phone-share-clip` only when `canShareClip` is true), and `record-section-song-film` (line 542, when a song is loaded in the music player). If any of those are wanted on the phone, they should be tracked as separate plan items.

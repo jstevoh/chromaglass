@@ -38,7 +38,8 @@
  *   2. OSC time tags: the NTP epoch to unix milliseconds, the immediate tag
  *      kept out, a tag's age trusted under a second only, and `readOsc`
  *      carrying a bundle's tag onto each message (an inner tag wins, an
- *      immediate inner bundle inherits its parent's).
+ *      immediate inner bundle inherits its parent's), and how long a tag ahead
+ *      of now is held (`oscLeadOf`, PLAN 54i-2e).
  *   3. The real show server (server/remote-server.js) spawned the way
  *      `npm run relay` spawns it: it answers a page's ping and only that page,
  *      drops a pong a phone tries to send through, passes a phone's `at` to
@@ -46,7 +47,9 @@
  *      drop stamped by `stampHand`, sent through it and mapped by `handAtOf`
  *      comes back to the moment it was sent; and it stamps OSC hands from UDP
  *      (a bundle tagged 30 ms ago lands 30 ms before it was sent; a tag in
- *      the future is laid at arrival; tilt carries no stamp, on purpose).
+ *      the future is held until its time and stamped with it, a dye before a
+ *      drop kept in order, one two seconds ahead laid at arrival as a wrong
+ *      clock (PLAN 54i-2e); tilt carries no stamp, on purpose).
  *   4. The measure. A phone tapping eight times a second through a modelled
  *      Wi-Fi hop, the relay, localhost and a busy display handler, on clocks
  *      that are a quarter of an hour apart and learned only by pinging, into
@@ -75,7 +78,7 @@ import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
 import { makeRelayClock, relayAtOf, stampHand, handAtOf, HAND_MESSAGES, RELAY_CLOCK_WINDOW, RELAY_PING_BURST, RELAY_PING_BURST_MS, RELAY_PING_MS } from '../src/lib/relayClock.ts';
 import { makeHeldGestures } from '../src/engine/heldGestures.ts';
-import { readOsc, encodeOsc, encodeBundle, oscTimeToUnixMs, oscHandAt, NTP_UNIX_OFFSET_S, OSC_STAMP_TRUST_MS } from '../server/osc.js';
+import { readOsc, encodeOsc, encodeBundle, oscTimeToUnixMs, oscHandAt, oscLeadOf, OSC_HELD_MAX, NTP_UNIX_OFFSET_S, OSC_STAMP_TRUST_MS } from '../server/osc.js';
 import { port } from './ports.mjs';
 
 const BREAK = process.argv.includes('--break');
@@ -167,6 +170,14 @@ console.log('\n1. the relay clock estimator');
     return end < 0 || !rest.slice(0, end).includes('handAt(message)');
   });
   check('every hand case in useRemote.ts passes handAt(message)', missing.length === 0, missing.join(', '));
+  // The gamepad's hand (54i-2f): useGamepad hands its pad's timestamp to the
+  // host as the gesture's seventh argument (npm run timers drives that); the
+  // host in useControllers must pass it on to applyGesture, or the stamp
+  // stops one call short of the line.
+  const ctl = readFileSync('src/app/useControllers.ts', 'utf8');
+  const pad = ctl.slice(ctl.indexOf('useGamepad({'), ctl.indexOf('useGamepad({') + 600);
+  const padOk = /^\s*gesture:\s*\(tool, x, y, amount, dx, dy, at\)\s*=>[^\n]*applyGesture\(\{[^\n]*\}, at\)/m.test(pad);
+  check('the gamepad host in useControllers.ts passes the pad\'s stamp on to applyGesture', padOk, padOk ? '' : 'no `, at)` on the gamepad gesture');
 }
 
 // ---------------------------------------------------------------- 2. OSC time tags
@@ -189,7 +200,12 @@ const bundle = (unixMs, elements) => {
   check('a known tag reads to its unix ms', Math.abs(oscTimeToUnixMs(U / 1000 + NTP_UNIX_OFFSET_S, 2 ** 31) - (U + 500)) < 1e-6);
   check('the immediate tag (0, 1) is no time', oscTimeToUnixMs(0, 1) === undefined && oscTimeToUnixMs(0, 0) === undefined);
   check('a tag 12 ms old moves the hand back 12 ms', oscHandAt(U - 12, 500, U) === 488);
-  check('a tag in the future is laid at arrival', oscHandAt(U + 5, 500, U) === 500);
+  check('a tag in the future is not moved back (the server holds it first, oscLeadOf)', oscHandAt(U + 5, 500, U) === 500);
+  // 54i-2e: how long a tag ahead of now is held, known answers.
+  check('a tag 200 ms ahead is held 200 ms', oscLeadOf(U + 200, U) === 200);
+  check(`a tag ${OSC_STAMP_TRUST_MS} ms or more ahead is a wrong clock, not held`, oscLeadOf(U + OSC_STAMP_TRUST_MS, U) === 0 && oscLeadOf(U + OSC_STAMP_TRUST_MS - 1, U) === OSC_STAMP_TRUST_MS - 1);
+  check('no tag, a tag now and a past tag are not held', oscLeadOf(undefined, U) === 0 && oscLeadOf(NaN, U) === 0 && oscLeadOf(U, U) === 0 && oscLeadOf(U - 30, U) === 0);
+  check('at most a few hundred held at once', OSC_HELD_MAX > 0 && OSC_HELD_MAX <= 1024, `OSC_HELD_MAX ${OSC_HELD_MAX}`);
   check(`a tag ${OSC_STAMP_TRUST_MS} ms old is not believed`, oscHandAt(U - OSC_STAMP_TRUST_MS, 500, U) === 500 && oscHandAt(U - OSC_STAMP_TRUST_MS + 1, 2000, U) === 1001);
   check('no tag is arrival', oscHandAt(undefined, 500, U) === 500 && oscHandAt(NaN, 500, U) === 500);
 
@@ -292,13 +308,28 @@ console.log('\n3. the show server');
     await send(bundle('now', [encodeOsc('/chromaglass/drop', [0.4, 0.5])]));
     await send(encodeOsc('/chromaglass/press', [0.6, 0.7]));
     await sleep(20);
-    await send(bundle(Date.now() + 500, [encodeOsc('/chromaglass/blow', [0.8, 0.8])]));
+    // 54i-2e: a bundle scheduled 200 ms ahead (a dye and then a drop, as a
+    // sequencer would cue a coloured hit) is held and goes at its time, in its
+    // own order; one tagged two seconds ahead is a sender's wrong clock and goes
+    // at once. The tilt after them is loose and passes the held one.
+    const aheadLocal = performance.now();
+    await send(bundle(Date.now() + 200, [encodeOsc('/chromaglass/dye', ['#00ff00']), encodeOsc('/chromaglass/drop', [0.8, 0.8])]));
+    await send(bundle(Date.now() + 2000, [encodeOsc('/chromaglass/blow', [0.9, 0.9])]));
     await send(encodeOsc('/chromaglass/tilt', [0.1, -0.1]));
-    for (let t = 0; t < 2000 && display.got.filter((m) => ['blow', 'drop', 'press', 'tilt'].includes(m.type)).length < 5; t += 20) await sleep(20);
-    const hands = display.got.filter((m) => ['blow', 'drop', 'press', 'tilt'].includes(m.type));
-    const [b1, d1, p1, b2, tl] = hands;
-    console.log(`     OSC on the server's clock: tagged blow ${b1?.at?.toFixed(1)}, immediate drop ${d1?.at?.toFixed(1)}, loose press ${p1?.at?.toFixed(1)}, future-tagged blow ${b2?.at?.toFixed(1)}`);
-    check('OSC hands arrive in order, every one', hands.map((m) => m.type).join() === 'blow,drop,press,blow,tilt', hands.map((m) => m.type).join());
+    const KINDS = ['blow', 'drop', 'press', 'tilt', 'dye'];
+    for (let t = 0; t < 2000 && display.got.filter((m) => KINDS.includes(m.type)).length < 7; t += 20) await sleep(20);
+    const hands = display.got.filter((m) => KINDS.includes(m.type));
+    const [b1, d1, p1, b2, tl, dy, d2] = hands;
+    console.log(`     OSC on the server's clock: tagged blow ${b1?.at?.toFixed(1)}, immediate drop ${d1?.at?.toFixed(1)}, loose press ${p1?.at?.toFixed(1)}, far-ahead blow ${b2?.at?.toFixed(1)}, held drop ${d2?.at?.toFixed(1)}`);
+    check('OSC hands arrive in order, the held bundle last and in its own order', hands.map((m) => m.type).join() === 'blow,drop,press,blow,tilt,dye,drop', hands.map((m) => m.type).join());
+    // The lower bar is the claim (main laid it 0.7 ms after the send); the
+    // upper one only catches a hold far past its time, with room for a timer
+    // and a ws hop on a loaded Windows runner.
+    const heldBy = d2?._rx - aheadLocal;
+    check('a bundle tagged 200 ms ahead reaches the display at its time', heldBy >= 190 && heldBy <= 350, `${heldBy?.toFixed(1)} ms after it was sent`);
+    const dueAt = dc.toLocal(d2?.at);
+    const dueBar = 2.5 + dc.rtt / 2;
+    check('and is stamped with the moment it was due, so Input Delay adds to it as to any hand', dueAt !== undefined && Math.abs(dueAt - (aheadLocal + 200)) <= dueBar && d2._rx - dueAt >= -dueBar, `${dueAt === undefined ? 'unmapped' : (dueAt - aheadLocal).toFixed(2) + ' ms from the send'} (bar 200 +- ${dueBar.toFixed(2)}), arrived ${(d2?._rx - dueAt).toFixed(2)} ms after its stamp`);
     // Where the tagged blow lands, mapped onto this process's clock with the
     // display's real clock: 30 ms before it was sent. Comparing it with the next
     // untagged message instead (the first version) also measured how long the
@@ -310,7 +341,7 @@ console.log('\n3. the show server');
     const tagBar = 2.5 + dc.rtt / 2;
     check('a bundle tagged 30 ms ago lands 30 ms before it was sent', taggedAt !== undefined && Math.abs(taggedAt - (taggedLocal - 30)) <= tagBar, `${taggedAt === undefined ? 'unmapped' : (taggedAt - taggedLocal).toFixed(2) + ' ms from the send'} (bar 30 +- ${tagBar.toFixed(2)})`);
     check('an immediate bundle and a loose message are stamped at arrival', p1?.at - d1?.at >= 0 && p1?.at - d1?.at <= 8, `${(p1?.at - d1?.at).toFixed(1)} ms apart`);
-    check('a tag in the future is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
+    check('a tag a second or more ahead is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60 && b2._rx - aheadLocal < 120, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
     check('tilt carries no stamp (undelayed on purpose)', tl && !('at' in tl));
   } catch (e) {
     check('the show server ran', false, String(e?.message ?? e).slice(0, 400));

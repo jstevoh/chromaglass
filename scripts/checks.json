@@ -440,7 +440,8 @@
       "run": "npm run clearleft",
       "why": [
         "PLAN 35a-2, 35d-2, 35f-2, 35g-2 written ahead of their build (scripts/clearleft.mjs):",
-        "the remote's Speed and Evolve Speed draw the snail and hare, Auto Spin and",
+        "every slider and knob draws the same bare track, no snail or hare on the pace",
+        "controls (35d-2 reversed by the owner, 2026-12-22), Auto Spin and",
         "Spin Direction are picked from their named answers and not a stepped slider",
         "(Settings and the remote), the remote's looks and cue strip and the Sequencer's",
         "stages draw a look's slide mount, and the phone's Show, Evolve and Spin rows",
@@ -610,6 +611,11 @@
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
+        "And 19ak-72 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
+        "Mac (its own words, run 51087046406) is asked for again, both at once or the one alone",
+        "beside a real failure; a failure, a newer push's cancel, a cancel by hand, one that began,",
+        "a closed or moved-on pull request, a newer run on the branch, a run going again, a",
+        "release and a third attempt are left as they are; macretry.yml's cap is MAX_ATTEMPTS.",
         "And 19ak-50 (scripts/harnessreap.mjs): a check past its timeout, or a cancelled",
         "shard, leaves no server it started detached (control: the group alone leaves it,",
         "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
@@ -1313,7 +1319,8 @@
         "modelled in node and the ear's worker tick driven by hand (PLAN 14a-timers),",
         "and useGamepad's timers with no pad, the real hook on a stand-in React",
         "(14j-gamepad). Both owed until their builds; the visible fade's line holds",
-        "on main and keeps a pump from doubling a fade's writes."
+        "on main and keeps a pump from doubling a fade's writes. And every",
+        "gamepad blow and drop carries the pad's own report time (PLAN 54i-2f)."
       ]
     },
     {
@@ -1475,7 +1482,22 @@
         "The score (PLAN 28h): each of a song show's cues drawn where the",
         "scheduler fires it, a cue pinned to a section firing on that section",
         "through a stretched live take, and the nudge putting a late map's cue",
-        "back on the song's turn without firing a section's cue twice."
+        "back on the song's turn without firing a section's cue twice; and a",
+        "song's drawn automation lanes (PLAN 34e) sampled where they were drawn,",
+        "a slow drag kept whole, and a bad lane from a file writing nothing."
+      ]
+    },
+    {
+      "name": "The assistant's settings table is current",
+      "shard": "logic",
+      "run": "npm run assistantsettings",
+      "why": [
+        "The assistant's get_settings answers each setting's travel and help",
+        "from mcp/assistant-settings.json (PLAN 44c-3), which the build writes:",
+        "a range, curve or help line changed and never built would leave it",
+        "telling the assistant the old travel. The table made now from the",
+        "app's own modules must equal the committed bytes, with every pinnable",
+        "setting in it, and a moved range or reworded help line must change it."
       ]
     },
     {
@@ -2085,7 +2107,11 @@
       "shard": "browser",
       "run": "npm run wgsl",
       "why": [
-        "Every shader compiles, on SwiftShader, in two seconds (PLAN.md 19b).",
+        "Every shader compiles on SwiftShader (PLAN.md 19b), and now every entry",
+        "point is built into a real pipeline too (PLAN 19ai-8, scripts/",
+        "wgsl-entry.ts): about 290 compute and 85 render pipelines, which takes",
+        "minutes, not the old two seconds. Controls: a reserved word is refused",
+        "by the module report and five storage textures only by the pipeline.",
         "It runs again on the Mac's show shard, against Metal; here it is found",
         "before the Mac queue rather than after it."
       ]
@@ -4769,6 +4795,44 @@
       ]
     },
     {
+      "name": "The sound words",
+      "shard": "browser2",
+      "run": "npm run soundwords",
+      "why": [
+        "The words for what the plate hears are one pair of functions (src/app/",
+        "soundNow.ts, PLAN.md 14ae-4) and three surfaces use them: the desk",
+        "header's dot, the Record panel's Sound switch and the phone Record",
+        "sheet's (scripts/soundwords.mjs). Every source on the web and in the",
+        "Mac app is read as text, then the dot, the switch's label and its",
+        "description are read in a page after Band, the Plate drone, the",
+        "microphone with an input picked and Silent, and in a phone-sized page",
+        "after Band and the Plate. Controls: every source has its own short word",
+        "and Band reads differently from the Plate on every surface, so one word",
+        "for all would fail. The recording status line is checked in the source",
+        "text, not by recording. Media, not the plate, so no GPU; same dist/."
+      ]
+    },
+    {
+      "name": "The knocked cable",
+      "shard": "browser2",
+      "run": "npm run knocked",
+      "why": [
+        "A cable knocked out mid-show (scripts/knocked.mjs, PLAN 14g, 14ad-1,",
+        "24.2). The microphone's track ends, the device leaves the list and",
+        "devicechange fires: the source must fall to none with a loud warning on",
+        "the desk and on the phone, reopen by the saved id when the device comes",
+        "back, and stay put if the operator picked another source meanwhile.",
+        "The projector's screen list is edited under a live window opened by the",
+        "palette: screenschange moves it back and sizes it to the projector, and",
+        "does nothing with the screen gone or the window closed. The decode part",
+        "bundles songMap.ts for Node and counts the AudioContext's close on a",
+        "recording that cannot decode (a copy with the close taken out is the",
+        "control). Controls: devicechange while the device is still gone, and",
+        "screenschange with no second screen. App logic, not the plate, so no",
+        "GPU; same dist/."
+      ]
+    },
+    {
       "name": "A set from files: the second song is heard",
       "shard": "browser2",
       "run": "npm run secondsong",
@@ -5534,7 +5598,9 @@
         "dish's runaway guard cut it at 1.25 and lost 0.42% of the oil's volume in",
         "one second (1.04% in two). Read as a volume (the sum of the share reads its",
         "area, which a press spreads +66%), the oil must be kept within 0.05%.",
-        "About 1.5 minutes on SwiftShader."
+        "About 1.5 minutes on SwiftShader.",
+        "42a-9: a grid move carries the gap (cover.ts handOver), so line 4 asks the new grid's",
+        "gap is the old one's and line 5 that the oil per cell is kept across the move."
       ]
     },
     {
@@ -5655,6 +5721,27 @@
       "run": "npm run microscope",
       "why": [
         "The closeup pushes in like a microscope: the cells come through as they resolve."
+      ]
+    },
+    {
+      "name": "The dish size",
+      "shard": "plate",
+      "run": "npm run dishsize",
+      "why": [
+        "Each solver carries its dish's width (PLAN 58-2): made as always it is",
+        "today's 200 mm, made at 25 mm water's capillary length is about twenty",
+        "cells, and the same diffusivity spreads dye 64 times as far in cells²."
+      ]
+    },
+    {
+      "name": "Macro's own dish",
+      "shard": "plate",
+      "run": "npm run macrodish",
+      "why": [
+        "Macro's own solver is a 25 mm dish (PLAN 58-3): a resting oil drop stays still and in",
+        "place on today's plate, and with the oil's tension off on the small dish; a stir on the",
+        "thin gap keeps the same share on both; and a drop at the oil's real tension stays still",
+        "on the small dish too (PLAN 58-3a: the gap's 2/h and Film Hold read at its own cells)."
       ]
     },
     {
@@ -5877,11 +5964,14 @@
     {
       "name": "The ferrofluid's fingers",
       "shard": "plate",
-      "run": "npm run fingers",
+      "run": "npm run fingers -- --owed=far",
       "why": [
         "Past the spikes, the held magnet pulls a big pool's edge out in black",
         "fingers, on Classic and on Magnet Garden; with no magnet or the look's",
-        "own far one the edge stays put."
+        "own far one the edge stays put. Half way up the spike ramp a few short",
+        "fingers stand and no blob forms. Owed (9p): a maze look's labyrinth far",
+        "from the held hand magnet is the one it grows with none (it reads 0.59",
+        "of the free width now); take far out of --owed when it is built."
       ]
     },
     {
@@ -6030,6 +6120,25 @@
       ]
     },
     {
+      "name": "A stepped film steps the helper's engine one frame at a time",
+      "shard": "fifth",
+      "run": "npm run helperstep",
+      "timeout": 6,
+      "why": [
+        "The native app's stepped film (PLAN 13-native-film-1): `--film-step <fps>` tells the",
+        "helper to run its engine on the fixed show clock, one 1/fps tick a drawn frame, so a take",
+        "encoded slower than real time still moves as the show does. Run on the helper itself with",
+        "frames paced 40 ms and more apart by the wall: at 60 and 30 fps every frame's stamp must",
+        "be the clock's origin plus whole frames, to within 1e-6 ms, and the solver's own count",
+        "must be exactly one and two steps a frame. The control (the wall's clock, no stepped",
+        "message) stamps frames at the pacing; a 30 fps film begun after live frames must still",
+        "take two a frame (it took one while the live pace capped its catch-up). On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan",
+        "(mesa-vulkan-drivers) in about 35 s. The encoded take itself is the MacBook Pro's",
+        "(`npm run nativefilm`, docs/plan/needs/13-native-film-1-mbp.md)."
+      ]
+    },
+    {
       "name": "Hands and ear reach the Dawn plate, timed",
       "shard": "fifth",
       "run": "npm run enginehop",
@@ -6134,6 +6243,19 @@
       ]
     },
     {
+      "name": "The liquid runs through the grooves in the glass",
+      "shard": "plate",
+      "run": "npm run grooves",
+      "timeout": 15,
+      "why": [
+        "PLAN 59-9: Grooved Glass presses winding channels into the glass, and the",
+        "thin gap's own law sends the liquid along them. The channels are 1.65 of",
+        "the cover's gap, the land 0.35, every one runs rim to rim, the liquid in",
+        "them goes at least three times as fast, dye and oil are kept, and plain",
+        "glass is untouched bit for bit."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",
@@ -6221,14 +6343,19 @@
       "name": "Lava Pop's hand presses the whole glass and keeps the oil",
       "shard": "plate",
       "run": "npm run classichand",
-      "timeout": 25,
+      "timeout": 35,
       "why": [
         "PLAN 38w-28, 38w-35: Lava Pop's water slid where a real dish shears. Lava",
         "Pop's own dish under 120 bpm kicks on the rigid clock glass and a real",
         "rock, read as npm run watch reads a film: twice main's own motion, the",
         "slide under a third, the oil kept in the middle third and the gap back",
-        "at rest, against the old disc kick, which must pump the oil out. Two",
-        "labs side by side, about nineteen minutes on software WebGPU at 256²."
+        "at rest, against the old disc kick, which must pump the oil the way the",
+        "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
+        "same look, no kick, no rock), since a curved dish draws the oil to its",
+        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "then the settled run: was two labs, about nineteen minutes on software",
+        "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
+        "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."
       ]
     },
     {
@@ -7660,7 +7787,7 @@
     {
       "name": "A draining soap film keeps one shape, fills its border and holds its black film",
       "shard": "logic",
-      "run": "npm run soapdrain -- --owed=black",
+      "run": "npm run soapdrain",
       "why": [
         "Soap film drainage (PLAN 53-speed row 20, its split 53-20a, with 32f-2 and 32g-2b; scripts/soapdrain.mjs),",
         "on src/lib/soapFilm.ts in node, about 38 s. Held now: the reader's known answer (a made power-law",
@@ -7678,7 +7805,7 @@
     {
       "name": "A drop of soap sends its front out at a real Marangoni speed",
       "shard": "lab45",
-      "run": "npm run soapfront -- --owed=front,slows,carry",
+      "run": "npm run soapfront",
       "minutes": 0.7,
       "timeout": 5,
       "env": {

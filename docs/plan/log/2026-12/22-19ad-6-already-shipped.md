@@ -1,0 +1,13 @@
+# 19ad-6: already shipped on main by #696 (19k-7), #674 (19aa-14), #673 (19aa-13), and #557 (8-draw-a-4)
+
+Ships: 19ad-6
+
+**19ad-6** (*"`scene`'s worst-frame line goes red without a number, and the `open` shard has more marginal lines than 19ad-1 lists."*, recorded 2026-10-30 from `#550`, `f3f052e73`) is already shipped on `origin/main` (`61b617d60`). No source or check files were changed in this PR; this log entry records `19ad-6` as shipped so `npm run planfold` closes it in `docs/plan/19-checks-build-plan-3.md`.
+
+Verified on `origin/main` (`61b617d60`):
+- **`scene`'s worst-frame line prints the duration and room** (`#696`, `374d054e4`, `19k-7`, merged 2026-11-07): `scripts/scene.mjs:369` now prints `(${stalliest.worst.toFixed(1)} ms, ${stalliest.name})` on the worst-frame line (and line 367 prints `(${costliest.ms.toFixed(2)} ms, ${costliest.name})` on the median line). It also switched timing from `process.cpuUsage()` to `process.threadCpuUsage()` (after a `process.cpuUsage()` call) and tightened the worst-frame bar from 20 ms to 12 ms.
+- **`renders`' quiet Perform desk extra commits** (`#674`, `bb7949d84`, `19aa-14`, merged 2026-11-07; `#673`, `982580402`, `19aa-13`, merged 2026-11-06): `LiveBottle` polled mean density into React state, causing extra commits without App renders (1.6–2.3 commits/s against 1.0–1.3 renders/s); moving its level to a ref writing the SVG directly brought it to 1.0 commits/s. `scripts/renders.mjs:809-811` also prints `heldFor(w)` (windows held until 45 frames under a 10 s cap, ceiling counts kept over the first 3 s) and `whoFor(w)` (the topmost components committing whenever commits exceed renders).
+- **`drawwall`'s laptop frames reaching Draw at 7.3/s** (`#557`, `531001337`, `8-draw-a-4`, 2026-10-30T04:13:53Z): `f3f052e73` (2026-10-29T15:32:32Z) did not contain `531001337` (`git merge-base --is-ancestor 531001337 f3f052e73` is false). `#557` raised `PAD_PICTURE_IN_FLIGHT` from 3 to 8 (shared by the sender and `src/gpu/padGrab.ts`), lifting the slow-runner rate from 6.0/s to 14.3/s at 14.3 frames/s, and added `traceSince(a.q, b.q)` beside the rate line at `scripts/drawwall.mjs:462`.
+
+## Notes
+- **19ad-6**: Because `19ad-6` asked for `renders` and `drawwall` to be measured before any bar moves, and `#674` (`19aa-14`) and `#557` (`8-draw-a-4`) already root-caused and fixed both without moving either bar, nothing in `19ad-6` remains open. `19ad-1` stays open for its own lines. No `node_modules/` is installed in this worktree, so `npm run scene`, `npm run renders`, and `npm run drawwall` were not re-run here; `node scripts/maclock.mjs status` also showed `deploy: held by owner-mac` with `1 waiting`.

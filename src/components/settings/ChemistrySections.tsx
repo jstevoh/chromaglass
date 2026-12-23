@@ -6,6 +6,7 @@ import { Slider } from './controls';
 import type { SectionCtx } from './props';
 import { COVER_FULL_ML, COVER_GLASS_G } from '../../lib/cover';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
+import { DEFAULT_SETTINGS } from '../../types';
 
 /*
   Chemistry: the liquid itself. The squish plate, oil and soap, the ferrofluid and
@@ -60,12 +61,21 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
         */}
         <Slider
           label="Plate Shape"
-          value={settings.plateCurve ?? 0}
+          value={settings.plateCurve ?? DEFAULT_SETTINGS.plateCurve}
           min={-1}
           max={1}
           step={0.05}
           onChange={(v: number) => onUpdate({ plateCurve: v })}
           settingKey="plateCurve"
+        />
+        <Slider
+          label="Grooved Glass"
+          value={settings.glassGrooves ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ glassGrooves: v })}
+          settingKey="glassGrooves"
         />
         <Slider
           label="Depth Drag"

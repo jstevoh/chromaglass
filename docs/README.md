@@ -8,6 +8,7 @@ Start with the [full guide](guide.md): every feature, control and setup, and how
 - [architecture.md](architecture.md): which domain owns what, how the code is split so a session loads one domain at a time, and the splits still to do
 - [checks-map.md](checks-map.md), [ci.md](ci.md): which checks to run for which files, and how CI and the deploy gate work
 - [judging.md](judging.md): what only the owner can judge, on a real GPU
+- [filming.md](filming.md): which app and which Mac to film each kind of footage in (native, Electron, Chrome)
 - [roadmap.md](roadmap.md): the engine's order of work (the whole plan is `../PLAN.md`, an index of one file a section in [plan/](plan/README.md); what shipped is in [plan-shipped.md](plan-shipped.md))
 - [evaluation-2026-09.md](evaluation-2026-09.md), [showreel-findings.md](showreel-findings.md): the September evaluation, and what rendering every look under music found
 
@@ -20,6 +21,7 @@ Start with the [full guide](guide.md): every feature, control and setup, and how
 - CI on the owner's Mac: [mac-runner.md](mac-runner.md)
 - The live show (where the Mac app can stream, and how): [live-show.md](live-show.md)
 - The link watcher (`npm run watch`): reelreader, an npm package made in its own repository (jstevoh/reelreader); how this repository uses it, its config and the checks that stay here: [watch.md](watch.md); its old packaging plan (history) [watch-plugin-plan.md](watch-plugin-plan.md)
+- Amazing visuals, the eval we climb (blind duels against a bar, `npm run duel`): [amazing.md](amazing.md)
 - The App Store and Google Play listings, ready to paste: [store-listings.md](store-listings.md); the press kit is the site's `/press` (`public/press.html`)
 
 **Handoffs for finished pieces**: [handoff-signin.md](handoff-signin.md), [handoff-phone-link-qr.md](handoff-phone-link-qr.md), [handoff-switches.md](handoff-switches.md), [handoff-macro-ferro-drop.md](handoff-macro-ferro-drop.md)

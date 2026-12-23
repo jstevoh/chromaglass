@@ -12,7 +12,8 @@ import { SPIN_AUTO_NAMES } from '../lib/turntable';
 import { LensCap, SlideMount, TapeReels, presetSwatch } from './ui/Playful';
 import { foldRemoteState, type HeldRemoteState, type RemoteAction, type RemoteState } from '../lib/remoteProtocol';
 import { PAD_PICTURE_RENEW_MS, type PadPictureMessage } from '../lib/padPicture';
-import type { VisualizerSettings } from '../types';
+import type { PlateScale, VisualizerSettings } from '../types';
+import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../lib/plateScale';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
@@ -1188,8 +1189,22 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               <span className="mb-3 flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">
                 <Microscope size={15} /> Macro Zoom
               </span>
-              <Slider label="Macro Zoom" field="macroZoom" step={0.5} value={value('macroZoom') as number | undefined} {...sliderProps} connected={connected} />
-              {((value('macroZoom') as number | undefined) ?? 1) > 1.05 && (
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">Scale</span>
+                <Segmented
+                  value={plateScaleOf({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined })}
+                  options={[['regular', 'Regular'], ['macro', 'Macro']]}
+                  onChange={(v) => onMixerSetting(withPlateScale({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined }, v as PlateScale))}
+                  disabled={!connected}
+                  testId="remote-plate-scale"
+                />
+              </div>
+              <Slider label="Macro Zoom" field="macroZoom" step={0.05}
+                value={scaleZoomOf({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined })}
+                onDrag={onSliderDrag}
+                onChange={(_field, v) => onMixerSetting(withScaleZoom({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined }, v))}
+                connected={connected} />
+              {(plateScaleOf({ plateScale: value('plateScale') as PlateScale | undefined, macroZoom: value('macroZoom') as number | undefined }) === 'macro' || ((value('macroZoom') as number | undefined) ?? 1) > 1.05) && (
                 <div>
                   <Slider label="Chase Speed" field="macroChase" step={0.05} value={value('macroChase') as number | undefined} {...sliderProps} connected={connected} />
                   <Slider label="Music Sync" field="macroSync" step={0.05} value={value('macroSync') as number | undefined} {...sliderProps} connected={connected} />

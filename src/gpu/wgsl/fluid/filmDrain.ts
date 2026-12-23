@@ -19,7 +19,7 @@
 
 import { HEAD, W } from './shared';
 import { FILM_REACH } from './capillary';
-import { GAP_METRES, PLATE_METRES } from '../../fluid/constants';
+import { GAP_METRES } from '../../fluid/constants';
 import { THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL_GLYCERINE_T0 } from '../../../lib/liquidProps';
 
 export const FILM_DRAIN_KERNELS: Record<string, string> = {
@@ -230,7 +230,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let r1 = dropRadius(p, bestE, n);
   let r2 = dropRadius(p, -bestE, n);
   let rEff = (2.0 * r1 * r2) / max(r1 + r2, 1e-3);
-  let rM = rEff * (${PLATE_METRES.toFixed(6)} / n);
+  // A cell in metres on this solver's plate (S.dish, PLAN 58-2), not the 0.2 m baked in: the pipeline cache is shared across solvers.
+  let rM = rEff * (S.dish / n);
   let spDims = vec2i(textureDimensions(species));
   let sp = textureLoad(species, min(p, spDims - 1), 0);
   let lnClear = A.b.y;

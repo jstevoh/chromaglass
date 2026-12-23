@@ -61,7 +61,7 @@ const WHEN_KINDS: [ActionWhen['at'], string][] = [
   ['start', 'On the first note'], ['time', 'At a time'], ['section', 'At a section'], ['kick', 'On kicks'], ['before-end', 'Before the end'],
 ];
 const WHAT_KINDS: [ActionWhat['do'], string][] = [
-  ['title', 'Pour the title'], ['burst', 'Burst'], ['zoom', 'Zoom'], ['kaleidoscope', 'Kaleidoscope'], ['dyes', 'Next dyes'],
+  ['title', 'Pour the title'], ['pour', 'Pour dye'], ['burst', 'Burst'], ['zoom', 'Zoom'], ['kaleidoscope', 'Kaleidoscope'], ['dyes', 'Next dyes'],
   ['look', 'Switch look'], ['drain', 'Drain'], ['clear', 'Clear'], ['seed', 'Lay the look again'],
   ['blackout', 'Fade to black'], ['lights-up', 'Lights up'], ['signoff', 'Show the name'],
   ['logo', 'Reveal the logo'],
@@ -93,6 +93,7 @@ function defaultWhat(d: ActionWhat['do'], looks: LookChoice[]): ActionWhat {
     case 'blackout': return { do: 'blackout', over: 4 };
     case 'logo': return { do: 'logo', beats: 8 };
     case 'lights-up': return { do: 'lights-up', over: 2 };
+    case 'pour': return { do: 'pour', color: '#4da3ff', amount: 0.6 };
     case 'set': return { do: 'set', key: 'globalSpeed', value: 0.018, over: 2 };
     default: return { do: d } as ActionWhat;
   }
@@ -508,8 +509,37 @@ function ActionRow({ action, looks, index, count, onChange, onRemove, onMove, lo
       <select className={inputCls} value={a.do} onChange={(e) => onChange({ what: defaultWhat(e.target.value as ActionWhat['do'], looks) })} data-testid={`songs-action-${index}-what`}>
         {WHAT_KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         {a.do === 'set' && <option value="set">{describeWhat(a)}</option>}
-        {a.do === 'pour' && <option value="pour">{describeWhat(a)}</option>}
       </select>
+      {a.do === 'pour' && (
+        <>
+          <input
+            type="color"
+            aria-label="Pour colour"
+            title={`Pour colour (${a.color})`}
+            value={a.color}
+            onChange={(e) => onChange({ what: { ...a, color: e.target.value.toLowerCase() } })}
+            className="h-8 w-8 cursor-pointer rounded border border-white/10 bg-transparent p-0"
+            data-testid={`songs-action-${index}-pour-color`}
+          />
+          <span className="text-[12px] text-dim">amount</span>
+          <input
+            className={`${inputCls} w-14`}
+            type="number"
+            aria-label="Pour amount"
+            min={0.05}
+            max={1}
+            step={0.05}
+            value={a.amount}
+            onChange={(e) => onChange({ what: { ...a, amount: num(e.target.value, 0.05, 1, 0.6) } })}
+            data-testid={`songs-action-${index}-pour-amount`}
+          />
+          {a.x !== undefined && a.y !== undefined && (
+            <span className="text-[12px] text-dim" data-testid={`songs-action-${index}-pour-at`}>
+              at {Math.round(a.x * 100)}%, {Math.round(a.y * 100)}%
+            </span>
+          )}
+        </>
+      )}
       {a.do === 'look' && (
         <>
           <select className={`${inputCls} max-w-[160px]`} value={lookKey(a.look)}

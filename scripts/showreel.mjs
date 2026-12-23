@@ -53,6 +53,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
+import { workerQuery } from './engineside.mjs';
 import { PRESETS } from '../src/presets.ts';
 import { watchVideo, WatchError, findFfmpeg } from 'reelreader/scripts/watch.mjs';
 import { AUTOPLAY, withBand, untilRunning } from './recorder.mjs';
@@ -138,7 +139,7 @@ try {
       // The band keeps the microphone from being asked for; the render plays
       // the song's own readings, not whatever the page is hearing.
       await withBand(page);
-      await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look.id}&seed=${SEED}${engineQuery()}`, { waitUntil: 'load' });
+      await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look.id}&seed=${SEED}${engineQuery()}${workerQuery()}`, { waitUntil: 'load' });
       // The opening freeze of a fresh runner, waited out as the film does.
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);

@@ -200,6 +200,8 @@ setting, Classic (today's picture) or Physical, until the owner judges the films
   - 2026-12-19, #1792: moved into tier N, before the launch if L5b has room.
   - 2026-12-19, #1822: on the Dawn plate the fix is small: `DawnPlate.swift` reads only   `maximumPotentialExtendedDynamicRangeColorComponentValue`, once at open (6b-10), and   `screenRange.ts` still reports `null`. Send the live `maximumExtendedDynamicRangeColorComponentValue`   to the helper whenever the screen changes it, and tone-map to that. Fits L5b (P3) if it has   room this week, else first after launch.
   - 2026-12-19, #1822: moved into tier N, before the launch if L5b has room.
+  - 2026-12-19, #1937: on the Dawn plate the fix is small: `DawnPlate.swift` reads only   `maximumPotentialExtendedDynamicRangeColorComponentValue`, once at open (6b-10), and   `screenRange.ts` still reports `null`. Send the live `maximumExtendedDynamicRangeColorComponentValue`   to the helper whenever the screen changes it, and tone-map to that. Fits L5b (P3) if it has   room this week, else first after launch.
+  - 2026-12-19, #1937: moved into tier N, before the launch if L5b has room.
 - **52-3b. Colours wider than sRGB**: nothing in the scene is outside sRGB yet (every pass clamps
   light at none in sRGB primaries), so the P3 canvas shows the same colours. The thin film's
   interference, dispersion and the dyes' own spectra are wider; carry them in a wide space (or

@@ -45,6 +45,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
+import { workerQuery } from './engineside.mjs';
 import { PRESETS } from '../src/presets.ts';
 import { watchVideo, WatchError } from 'reelreader/scripts/watch.mjs';
 import { AUTOPLAY, withBand, recordTake, untilRunning } from './recorder.mjs';
@@ -285,7 +286,7 @@ try {
         const page = await context.newPage();
         page.on('pageerror', e => t.problems.push(`page error: ${e.message.slice(0, 120)}`));
         await withBand(page);
-        await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look.id}&seed=${seed}${engineQuery()}`, { waitUntil: 'load' });
+        await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=${look.id}&seed=${seed}${engineQuery()}${workerQuery()}`, { waitUntil: 'load' });
         // The opening freeze of a fresh runner is waited out, not filmed
         // (`untilRunning` in recorder.mjs says why), and how long it took is
         // printed with the take. Nine seconds first, as `npm run depth` does:

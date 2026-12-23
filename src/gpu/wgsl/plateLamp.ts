@@ -63,13 +63,48 @@ fn lampDepthAt(fuv: vec2f) -> f32 {
 // (n - 1)h: the delay of a ray through the column against air, in rest gaps.
 fn lampDelayAt(fuv: vec2f) -> f32 { return tex2(derived0, fuv).w - lampDepthAt(fuv); }
 
+// Mean of lampDelayAt over one logical cell (matching cellDye in derive.ts) so
+// a grid finer than logicalGrid (e.g. 768 at 4 texels/cell) cannot comb a rim.
+fn cellLampDelay(uv: vec2f) -> f32 {
+  let dims = vec2f(textureDimensions(derived0));
+  let s = dims.x / U.logicalGrid;
+  let side = cellSide(s);
+  if (side == 0.0) { return lampDelayAt(uv); }
+  let a = (s / 3.0) / dims;
+  var acc = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    let wj = select(side, 1.0, j == 0);
+    for (var i = -1; i <= 1; i++) {
+      let wi = select(side, 1.0, i == 0);
+      acc += wi * wj * lampDelayAt(uv + vec2f(f32(i), f32(j)) * a);
+    }
+  }
+  let n = 1.0 + 2.0 * side;
+  return acc / (n * n);
+}
+
 fn lampBendAt(fuv: vec2f, c: f32, s: f32) -> vec2f {
-  let e = 2.0 / U.logicalGrid;
-  let gx = lampDelayAt(fuv + vec2f(e, 0.0)) - lampDelayAt(fuv - vec2f(e, 0.0));
-  let gy = lampDelayAt(fuv + vec2f(0.0, e)) - lampDelayAt(fuv - vec2f(0.0, e));
+  // Derivative of Gaussian at one-cell spacing (same dense disc as sobelGrad,
+  // plateSlope.ts; PLAN 31s-3), replacing a 4-tap cross at ±2 cells that
+  // deflected narrow drops and ridges four times around them.
+  let cell = 1.0 / U.logicalGrid;
+  var gs = vec2f(0.0);
+  var m2 = 0.0;
+  for (var j = -3; j <= 3; j++) {
+    for (var i = -3; i <= 3; i++) {
+      let r2 = i * i + j * j;
+      if (r2 == 0 || r2 > SLOPE_REACH2) { continue; }
+      let w = slopeWeight(r2);
+      let k = vec2f(f32(i), f32(j));
+      gs += k * (w * cellLampDelay(fuv + k * cell));
+      m2 += f32(i * i) * w;
+    }
+  }
   // grad((n - 1)h) per unit of the dish's uv, then the ray's tilt in radians:
   // h is in rest gaps (${DISH_REST_GAP} of the dish), the dish ${DISH_METRES} m.
-  let tilt = vec2f(gx, gy) / (2.0 * e) * ${DISH_REST_GAP};
+  // For a linear ramp a·uv, Σ k_x w (a_x k_x cell) = a_x cell m2, so dividing by
+  // m2 * cell recovers the exact slope.
+  let tilt = gs / (m2 * cell) * ${DISH_REST_GAP};
   // How far along the picture the tilted ray lands, in the dish's uv.
   let dFuv = tilt * ${(VIDEO_LAMP_DEPTH_M / DISH_METRES).toFixed(4)};
   // Back to the screen's uv: uvToFluid's scale and rotation undone.

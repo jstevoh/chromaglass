@@ -1,6 +1,6 @@
 # 19. The checks, the build and the plan itself (continued)
 
-Part 4 of 5 of §19; it begins at 19al. The section starts in `19-checks-build-plan.md`; 19ak-50 on is in `19-checks-build-plan-5.md`.
+Part 4 of 6 of §19; it begins at 19al. The section starts in `19-checks-build-plan.md`; 19ak-50 on is in `19-checks-build-plan-5.md`.
 
 ## 19al. The handoff between the two tools waits on whoever notices (2026-11-07)
 

@@ -55,8 +55,9 @@
  *     solver a sample slower is then measured as a sample slower, and it is
  *     the "by 120 s" line, the reference's own bar, that says whether that is
  *     too slow.
- *   - A hole torn in the film: never refilled, and the black that spreads
- *     from it within 15% of the reference's count of black cells at 10 s.
+ *   - A hole torn in the film: its black is kept as it rises (no rupture mark
+ *     lost, no marked cell over 30 nm), and the black at 10 s is within 15%
+ *     of the reference's count of black cells.
  *   - Float32 storage moves two of soapfilm.mjs's float64 bars, and only those:
  *     the total thickness is conserved to 1e-6 (not 1e-9; a flux form in
  *     float32 rounds each cell to about 3e-5 nm of 800 a step, 1e-8 of the
@@ -89,9 +90,89 @@
  * committed first so the build has something to be held to, as soapfilm.mjs was.
  */
 import { build } from 'esbuild';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { openLab } from './lab.mjs';
+
+/*
+  One film, stepped `steps` times at dt with the step options. Read back after
+  each step named in `reads` (thickness, and the face flows when `flows`), and
+  every `watch` steps for the rupture marks, read from the solver's own marks.
+  Shared verbatim by the Node `--selftest` control and the browser lab page
+  (via `toString()`).
+
+  The marks are asked about where the black film is, not where it was: since
+  32g-2b a black spot is lighter than the film around it and rises with the
+  buoyant flow (the solver swaps a black cell with the thick cell above it,
+  trading thickness, mark and Vrij clock), so a fixed grid cell that was black
+  is thick again once the spot has moved on, and that is the physics, not a
+  refill (the owner chose, 2026-12-22, to follow the black film). What a refill
+  would be is a marked cell that has thickened, or a mark that vanished:
+  `markedThick` counts reads of a marked cell at or over 30 nm, `lost` counts
+  reads where the marked count fell. The fixed-cell count is kept as
+  `fixedRefills`, only for the detail text.
+
+  The marks come from `film.marks()` when the solver has one (the CPU control
+  does), else from a copy of `film.buffers.ruptured` mapped here, so the GPU
+  solver is asked through its own buffer and carries no extra readback path.
+*/
+async function stepFilm(soapGpu, dev, count, work, s) {
+  const film = soapGpu.createSoapFilmGpu(dev, { nx: s.nx, ny: s.ny, dx: 1e-3 });
+  film.write(new Float32Array(s.h));
+  const reads = {};
+  let fixedRefills = 0, markedThick = 0, lost = 0, maxMarked = 0, steps = 0, readsDone = 0, idleSteps = 0, idleReads = 0;
+  // The film it was handed is the first word on which cells are black: a hole refilled in the first step counts.
+  const black = Uint8Array.from(s.h, (v) => (v < 30 ? 1 : 0));
+  let marked = black.reduce((a, v) => a + v, 0);
+  const marks0 = marked;
+  const markBuf = s.watch && !film.marks ? dev.createBuffer({ size: Math.max(16, s.h.length * 4), usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }) : null;
+  const readMarks = async (n) => {
+    if (film.marks) return film.marks();
+    const enc = dev.createCommandEncoder({ label: 'soapgpu marks' });
+    enc.copyBufferToBuffer(film.buffers.ruptured, 0, markBuf, 0, n * 4);
+    dev.queue.submit([enc.finish()]);
+    await markBuf.mapAsync(GPUMapMode.READ);
+    const m = new Uint32Array(markBuf.getMappedRange()).slice(0, n);
+    markBuf.unmap();
+    return m;
+  };
+  for (let k = 1; k <= s.steps; k++) {
+    const n0 = count.submit;
+    await film.step(s.dt, s.opts);
+    steps++; if (count.submit === n0) idleSteps++;
+    const keep = s.reads.includes(k), watch = s.watch && k % s.watch === 0;
+    if (!keep && !watch) continue;
+    const m0 = count.map;
+    const r = await film.read();
+    readsDone++; if (count.map === m0) idleReads++;
+    if (watch) {
+      for (let i = 0; i < r.h.length; i++) { if (r.h[i] < 30) black[i] = 1; else if (black[i]) fixedRefills++; }
+      const m = await readMarks(r.h.length);
+      let now = 0;
+      for (let i = 0; i < r.h.length; i++) if (m[i]) { now++; if (r.h[i] >= 30) markedThick++; if (r.h[i] > maxMarked) maxMarked = r.h[i]; }
+      if (now < marked) lost++;
+      marked = now;
+    }
+    if (keep) reads[k] = { h: Array.from(r.h), uf: s.flows ? Array.from(r.uf) : null, vf: s.flows ? Array.from(r.vf) : null };
+  }
+  film.destroy?.(); markBuf?.destroy();
+  work.steps += steps; work.idleSteps += idleSteps; work.reads += readsDone; work.idleReads += idleReads;
+  return { reads, fixedRefills, markedThick, lost, maxMarked, marks0, marked };
+}
+
+async function timeStep(soapGpu, dev) {
+  const n = 256, film = soapGpu.createSoapFilmGpu(dev, { nx: n, ny: n, dx: 1e-3 });
+  const h = new Float32Array(n * n);
+  for (let i = 0; i < h.length; i++) h[i] = 800 + 200 * Math.sin(i * 0.37) * Math.cos(i * 0.011);
+  film.write(h);
+  for (let k = 0; k < 3; k++) await film.step(1 / 60, {});
+  await dev?.queue.onSubmittedWorkDone();
+  const t0 = performance.now();
+  for (let k = 0; k < 10; k++) await film.step(1 / 60, {});
+  await film.read();
+  const t = (performance.now() - t0) / 10;
+  film.destroy?.();
+  return t;
+}
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -120,70 +201,76 @@ const { createSoapFilm, stepSoapFilm } = await import(`../${refOut}`);
 const meta = await build({ entryPoints: [modulePath], bundle: true, format: 'esm', write: false, metafile: true, logLevel: 'silent', outdir: 'node_modules/.cache/soapgpu-meta' });
 const carriesReference = Object.values(meta.metafile.outputs).some((o) => (o.inputs['src/lib/soapFilm.ts']?.bytesInOutput ?? 0) > 0);
 
-// The page: the solver's module and a device, nothing else of the plate's.
 mkdirSync('node_modules/.cache', { recursive: true });
-// One entry, and so one bundle, per solver module, so two runs at once never load each other's.
-const entry = `node_modules/.cache/soapgpu-${modulePath.replace(/[^A-Za-z0-9]+/g, '-')}.ts`;
-writeFileSync(entry, `import * as S from ${JSON.stringify(resolve(modulePath))};
+let adapter = '', hasSolver, init, gpu, errors, getWork, measureCost, close = async () => { rmSync(refOut, { force: true }); };
+if (selftest) {
+  // Run the CPU reference control directly in Node so `--selftest` never opens
+  // Chromium or requests a WebGPU adapter (PLAN 32c-2). Importing ./lab.mjs
+  // lazily also avoids pulling in scripts/ports.mjs at top level, whose own
+  // `--selftest` check otherwise hijacks this process and exits before any
+  // soapgpu line runs.
+  const controlOut = `node_modules/.cache/soapgpu-control-${process.pid}.mjs`;
+  await build({
+    entryPoints: [modulePath],
+    bundle: true, format: 'esm', platform: 'node', outfile: controlOut, logLevel: 'warning',
+  });
+  const soapGpu = await import(`../${controlOut}`);
+  const count = { submit: 0, map: 0 };
+  const work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
+  hasSolver = async () => typeof soapGpu.createSoapFilmGpu === 'function';
+  init = async () => { adapter = 'node (no browser)'; };
+  gpu = (s) => stepFilm(soapGpu, null, count, work, s);
+  errors = async () => [];
+  getWork = async () => work;
+  measureCost = () => timeStep(soapGpu, null);
+  close = async () => { rmSync(controlOut, { force: true }); rmSync(refOut, { force: true }); };
+} else {
+  const { openLab } = await import('./lab.mjs');
+  // The page: the solver's module and a device, nothing else of the plate's.
+  // One entry, and so one bundle, per solver module, so two runs at once never load each other's.
+  const entry = `node_modules/.cache/soapgpu-${modulePath.replace(/[^A-Za-z0-9]+/g, '-')}.ts`;
+  writeFileSync(entry, `import * as S from ${JSON.stringify(resolve(modulePath))};
 (window as any).soapGpu = S;
 // Count the GPU work the solver does, so a solver that steps on the CPU cannot pass as one that steps on the GPU.
 const count = ((window as any).__gpuCount = { submit: 0, map: 0 });
 const submit = GPUQueue.prototype.submit, mapAsync = GPUBuffer.prototype.mapAsync;
 GPUQueue.prototype.submit = function (...a: any[]) { count.submit++; return (submit as any).apply(this, a); };
 GPUBuffer.prototype.mapAsync = function (...a: any[]) { count.map++; return (mapAsync as any).apply(this, a); };
+(window as any).stepFilm = ${stepFilm.toString()};
+(window as any).timeStep = ${timeStep.toString()};
 (window as any).labReady = true;
 `);
-const { page, close } = await openLab({ entry });
+  const lab = await openLab({ entry });
+  const { page } = lab;
+  hasSolver = () => page.evaluate(() => typeof window.soapGpu.createSoapFilmGpu === 'function');
+  init = async () => {
+    adapter = await page.evaluate(async () => {
+      const a = await navigator.gpu.requestAdapter();
+      if (!a) throw new Error('no adapter');
+      window.__dev = await a.requestDevice();
+      window.__errors = [];
+      window.__work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
+      window.__dev.addEventListener('uncapturederror', (e) => window.__errors.push(e.error.message.slice(0, 300)));
+      return `${a.info.vendor} ${a.info.architecture}`.trim();
+    });
+  };
+  gpu = (s) => page.evaluate((s) => window.stepFilm(window.soapGpu, window.__dev, window.__gpuCount, window.__work, s), s);
+  errors = () => page.evaluate(() => window.__errors.splice(0));
+  getWork = () => page.evaluate(() => window.__work);
+  measureCost = () => page.evaluate(() => window.timeStep(window.soapGpu, window.__dev));
+  close = async () => { await lab.close(); rmSync(refOut, { force: true }); };
+}
 
 let exitCode = 1;
 try {
-  const has = await page.evaluate(() => typeof window.soapGpu.createSoapFilmGpu === 'function');
+  const has = await hasSolver();
   if (!has) {
     check(`${modulePath} exports createSoapFilmGpu(device, { nx, ny, dx })`, false, 'the contract is in scripts/soapgpu-cpu.ts');
     throw new Error('no solver');
   }
-  const adapter = await page.evaluate(async () => {
-    const a = await navigator.gpu.requestAdapter();
-    if (!a) throw new Error('no adapter');
-    window.__dev = await a.requestDevice();
-    window.__errors = [];
-    window.__work = { steps: 0, idleSteps: 0, reads: 0, idleReads: 0 };
-    window.__dev.addEventListener('uncapturederror', (e) => window.__errors.push(e.error.message.slice(0, 300)));
-    return `${a.info.vendor} ${a.info.architecture}`.trim();
-  });
+  await init();
   console.log(`  adapter: ${adapter || 'unnamed'}`);
 
-  /*
-    One film, stepped `steps` times at dt with the step options, in the page.
-    Read back after each step named in `reads` (thickness, and the face flows
-    when `flows`), and every `watch` steps for the rupture marks: a cell that
-    has been under 30 nm and is over it again is counted as refilled.
-  */
-  const gpu = (s) => page.evaluate(async (s) => {
-    const film = window.soapGpu.createSoapFilmGpu(window.__dev, { nx: s.nx, ny: s.ny, dx: 1e-3 });
-    film.write(new Float32Array(s.h));
-    const reads = {}, c = window.__gpuCount;
-    let refilled = 0, steps = 0, readsDone = 0, idleSteps = 0, idleReads = 0;
-    // The film it was handed is the first word on which cells are black: a hole refilled in the first step counts.
-    const black = Uint8Array.from(s.h, (v) => (v < 30 ? 1 : 0));
-    for (let k = 1; k <= s.steps; k++) {
-      const n0 = c.submit;
-      await film.step(s.dt, s.opts);
-      steps++; if (c.submit === n0) idleSteps++;
-      const keep = s.reads.includes(k), watch = s.watch && k % s.watch === 0;
-      if (!keep && !watch) continue;
-      const m0 = c.map;
-      const r = await film.read();
-      readsDone++; if (c.map === m0) idleReads++;
-      if (watch) {
-        for (let i = 0; i < r.h.length; i++) { if (r.h[i] < 30) black[i] = 1; else if (black[i]) refilled++; }
-      }
-      if (keep) reads[k] = { h: Array.from(r.h), uf: s.flows ? Array.from(r.uf) : null, vf: s.flows ? Array.from(r.vf) : null };
-    }
-    film.destroy?.();
-    window.__work.steps += steps; window.__work.idleSteps += idleSteps; window.__work.reads += readsDone; window.__work.idleReads += idleReads;
-    return { reads, refilled };
-  }, s);
   // The same on the CPU reference, in float64.
   const cpu = (s) => {
     const f = createSoapFilm({ nx: s.nx, ny: s.ny, noise: 0 });
@@ -215,7 +302,6 @@ try {
   const rms = (a, b = null) => { let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - (b ? b[i] : 0)) ** 2; return Math.sqrt(s / a.length); };
   const diff = (a, b) => a.map((x, i) => x - b[i]);
   const ROWS = 1.5;
-  const errors = async () => page.evaluate(() => window.__errors.splice(0));
 
   // ── The model, step for step: a noisy film, one step and twenty ──────
   {
@@ -404,7 +490,8 @@ try {
     check('C6 thin at the top, thick at the bottom, at every time after 30 s', rg.ordered, rg.ordered ? 'quarter means rise top to bottom' : rg.orderedAt);
     check('C6 the top reaches black first', rg.topFirst, rg.topFirst ? 'the bottom quarter had no black before the top was a tenth black' : 'black appeared at the bottom first');
     check('C6 the top does go black: a tenth of its cells under 30 nm by the end (120 s)', rg.topBlackAt >= 0 && rg.topBlackAt <= T6, rg.topBlackAt < 0 ? 'never' : `at ${rg.topBlackAt} s (the reference: ${rc.topBlackAt} s)`);
-    check('C6 a ruptured cell stays black', G.refilled === 0, G.refilled ? `${G.refilled} reads of a cell over 30 nm after it was under` : 'none refilled past 30 nm (read every 0.5 s)');
+    check('C6 the black film stays black wherever it rises: no mark lost, no marked cell over 30 nm', G.marked > 0 && G.lost === 0 && G.markedThick === 0,
+      `${G.marks0} → ${G.marked} black cells, ${G.lost} reads where the count fell, ${G.markedThick} reads of a marked cell over 30 nm (thickest ${G.maxMarked.toFixed(1)} nm; read every 0.5 s); ${G.fixedRefills} reads of a fixed cell thick again after the spot moved on`);
     let worst = 0, where = '';
     rg.means.forEach((m, s) => m.forEach((v, k) => { const e0 = Math.abs(v / rc.means[s][k] - 1), e = Number.isFinite(e0) ? e0 : Infinity; if (e > worst) { worst = e; where = `quarter ${k + 1} at ${s * 5} s: ${v.toFixed(1)} against ${rc.means[s][k].toFixed(1)} nm`; } }));
     const moved = Math.abs(rc.means.at(-1)[3] - rc.means.at(-1)[0]);
@@ -414,16 +501,19 @@ try {
   }
 
   /*
-    The drain above never puts thick film against black film hard enough to
-    refill it: the reference made to let thickness flow into a ruptured cell
-    read "none refilled" there too, measured. So the rupture marks are asked
-    for where they matter: a black hole (10 nm, four cells across) torn in the
-    middle of a noisy film, evaporating, for 10 s, read every step. The thick
-    film flowing at it must stop at its edge (shortcut d: black film is pinned
-    at 8 nm, it does not refill), and with the inflow stopped the film
-    downstream of it thins to black too, so the reference's black grows from
-    45 cells to 160. A solver without the marks refills the hole in a few
-    steps (no black left at 10 s, measured on the reference without them).
+    The rupture marks are asked for where they matter: a black hole (10 nm,
+    four cells across) torn in the middle of a noisy film, evaporating, for
+    10 s, read every step. Since 32g-2b the black film is buoyant: the marks
+    ride with it (a marked cell swaps with the thicker cell above it as the
+    spot rises), so a cell fixed in place may thicken again once the black
+    has moved on, and asking that of fixed cells failed on the real drain
+    (measured on this branch before the change). The owner chose on
+    2026-12-22 to follow the black film instead: no mark may be lost, no
+    marked cell may be over 30 nm, and the count of marks may not fall below
+    the hole's own. The black that is kept is held to the reference's count
+    at 10 s within 15%, and both must keep at least the hole. A solver
+    without the marks refills the hole in a few steps (no black left at 10 s,
+    measured on the reference without them), so it fails all three.
   */
   {
     const nx = 32, ny = 64, f = film({ noise: 0.3, seed: 11 });
@@ -431,8 +521,9 @@ try {
     const h0 = Array.from(f.h), sc = scenario({ nx, ny, h: h0, steps: 200, reads: [200], opts: { evap: 5 }, watch: 1 });
     const [G, C] = [await gpu(sc), cpu(sc)];
     const blackOf = (h) => h.filter((v) => v < 30).length, [bg, bc] = [blackOf(G.reads[200].h), blackOf(C.reads[200].h)];
-    check('C6 a hole torn in the film is not refilled', G.refilled === 0, G.refilled ? `${G.refilled} reads of a cell over 30 nm after it was under` : 'none refilled past 30 nm (read every step)');
-    check('C6 and the black spreads from it as the reference\'s does (within 15%)', bc > blackOf(h0) && Math.abs(bg / bc - 1) <= 0.15,
+    check('C6 a hole torn in the film is not refilled: no mark lost, no marked cell over 30 nm', G.lost === 0 && G.markedThick === 0 && G.marked >= G.marks0,
+      `${G.marks0} → ${G.marked} marked cells, ${G.lost} reads where the count fell, ${G.markedThick} reads of a marked cell over 30 nm (thickest ${G.maxMarked.toFixed(1)} nm; read every step); ${G.fixedRefills} reads of a fixed cell thick again as the hole rose`);
+    check('C6 and the black is kept as the reference keeps it (within 15%)', bg >= blackOf(h0) && bc >= blackOf(h0) && Math.abs(bg / bc - 1) <= 0.15,
       `${bg} black cells at 10 s against the reference's ${bc} (${blackOf(h0)} at the start)`);
   }
 
@@ -478,7 +569,7 @@ try {
       `step ${kg} against the reference's ${kc} (dt 0.01 s)`);
   }
 
-  const work = await page.evaluate(() => window.__work);
+  const work = await getWork();
   check('the work is the GPU\'s: every step submits to the GPU and every read maps a buffer', selftest || (work.steps > 0 && work.idleSteps === 0 && work.idleReads === 0),
     selftest ? 'not asked of the control, which is the CPU reference by design' : `${work.idleSteps} of ${work.steps} steps submitted nothing, ${work.idleReads} of ${work.reads} reads mapped nothing`);
   check('and the solver does not carry the CPU reference', selftest || !carriesReference, selftest ? 'the control is the reference' : carriesReference ? `${modulePath}'s bundle includes src/lib/soapFilm.ts's code` : 'src/lib/soapFilm.ts is not in its bundle');
@@ -486,20 +577,7 @@ try {
   check('no WebGPU errors', errs.length === 0, errs.length ? errs.slice(0, 3).join(' | ') : 'none raised');
 
   // The pass's cost at the plate's grid: printed, not judged.
-  const ms = await page.evaluate(async () => {
-    const n = 256, film = window.soapGpu.createSoapFilmGpu(window.__dev, { nx: n, ny: n, dx: 1e-3 });
-    const h = new Float32Array(n * n);
-    for (let i = 0; i < h.length; i++) h[i] = 800 + 200 * Math.sin(i * 0.37) * Math.cos(i * 0.011);
-    film.write(h);
-    for (let k = 0; k < 3; k++) await film.step(1 / 60, {});
-    await window.__dev.queue.onSubmittedWorkDone();
-    const t0 = performance.now();
-    for (let k = 0; k < 10; k++) await film.step(1 / 60, {});
-    await film.read();
-    const t = (performance.now() - t0) / 10;
-    film.destroy?.();
-    return t;
-  });
+  const ms = await measureCost();
   console.log(`  cost: ${ms.toFixed(2)} ms a step at 256 × 256 on ${adapter || 'this adapter'} (printed, not judged)`);
 } catch (e) {
   if (e.message !== 'no solver') { console.log(` FAIL ${e.message}`); checks.push({ ok: false }); }

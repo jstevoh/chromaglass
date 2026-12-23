@@ -182,12 +182,6 @@ story is in `docs/plan-shipped.md` under 48f. Open:
   real; story in `docs/plan-shipped.md` under 48f-9.*
 - **48f-10. The streaming carries the dye** (M). *Shipped 2026-11-28: `FaradayPlate.meanFlow` (`zu`, m/s) scaled by `perSecond / PLATE_METRES` into `addFaraday` (`wgsl/fluid/forces.ts`, `fluid/passes.ts` `applyFaradayForce`) on `forces` before `thinProject` (and on `!thin`), with `coupled` skipping duplicate `zu` self-advection inside `faradayCubic`; `scratch/measure-faraday.mjs`: `90 Hz 1.4 g 4 s stillVel=0, shakenVel=0.02183, dyeMeanDiff=0.0015, dyeMaxDiff=0.1579`, and `npm run faraday` `again: mean |Δ| 9.16 levels`. Check update owed on `scripts/faraday.mjs` (`again`).*
 - **48f-12. Lasting defect chaos** (M). *Shipped 2026-11-28: complex envelope + VKM progressive streaming keeps defects forming and gliding at `12×` past 10 s instead of locking (`npm run faraday`: `12× late 0.733 (0.940 without mean flow)`; `scratch/measure-faraday.mjs`: `4× late=0.997, 12× late=0.749`). Check update owed on `scripts/faraday.mjs` (`late < 0.8` instead of `> 0.9`).*
-- **48f-11. Folds drawn as caustics** (S). Where the waves are steep enough to fold the
-  light (det(I + D′H) below nought) the plate draws dark (wgsl/plateFaraday.ts); a real
-  caustic is the sum of the sheets that land there, brighter not darker. At Strength 4 the
-  mean brightness falls 3.5% (`npm run faraday`), part the aperture's real loss and part
-  this. Sum the folded sheets' light instead of zeroing it.
-
 ## ~~48c. Bioluminescent trails: the water glows where it is sheared~~ (shipped 2026-11-21)
 - **48c-4. The display's fragment stage is at its storage-buffer limit.** The glow's light
   (binding 26) is the display's eighth read-only storage buffer in its fragment stage, after

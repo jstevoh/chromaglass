@@ -641,7 +641,27 @@ export function DrawScreen(p: DrawScreenProps) {
         >
           {dyes(44)}
         </div>
-        <div className="absolute right-3 top-1 flex w-16 flex-col gap-1 overflow-y-auto py-1" style={{ bottom: foot, scrollbarWidth: 'none' }} data-testid="draw-tools">
+        {/*
+          47f-9: upright, the tools sit in a 4-column grid anchored above the
+          bottom bar rather than one vertical column down the right edge. Once
+          Vortex Rings returns there are twelve tools, and twelve 64 × 48 tiles
+          with 4 px gaps need 620 px of rail where a 390 × 844 phone has 576
+          below its header. A 4 × 3 grid is 268 × 152: the same height for
+          eleven or twelve tools, 8 px above the footer (bottom: foot 136 vs
+          the 128 px bar), 54 px clear of the left dye rail (x 110–378 vs 12–56), and
+          below both a 16:9 wall (bottom ~519) and a 4:3 wall (~552), leaving
+          the right edge of the wall uncovered. Sideways, the phone keeps the
+          narrow vertical rail so the wall keeps its width.
+        */}
+        <div
+          className={side
+            ? 'absolute right-3 top-1 flex w-16 flex-col gap-1 overflow-y-auto py-1'
+            : 'absolute right-3 grid grid-cols-[repeat(4,64px)] gap-1 overflow-y-auto'}
+          style={side
+            ? { bottom: foot, scrollbarWidth: 'none' }
+            : { bottom: foot, maxHeight: `calc(100% - ${foot + 4}px)`, scrollbarWidth: 'none' }}
+          data-testid="draw-tools"
+        >
           {REMOTE_TOOLS.map(t => tile(t, 48, 64))}
         </div>
         <footer data-testid="draw-footer" className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pb-3 ${side ? 'flex items-center gap-4 pt-3' : 'pt-3'}`}>

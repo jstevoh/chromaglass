@@ -387,6 +387,8 @@ function TabEditor({ tabs, tab, onEdit, onAddPanel, onClose, at, pencilRef, touc
         window.addEventListener('pointerup', () => setTimeout(onClose, 0), { once: true });
         return;
       }
+      // Let clicks on Perform home ghosts snap panels without closing edit mode (PLAN 55-44).
+      if ((t as Element | null)?.closest?.('[data-home-ghost]')) return;
       onClose();
     };
     window.addEventListener('pointerdown', away);

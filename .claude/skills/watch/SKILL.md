@@ -28,6 +28,10 @@ agent and the words guide (`node_modules/reelreader/skills/reelreader/watch-word
 answers (`node_modules/reelreader/skills/reelreader/testset/`, held by reelreader's own tests) and how to build an **eval
 set** from ratings (`node_modules/reelreader/skills/reelreader/evals.md`).
 
+The card says what is broken or dull; it cannot say what is amazing. Whether one version beats
+another, or beats a real show, is asked with blind pairs: `npm run duel`, and the process and
+goals in `docs/amazing.md`.
+
 This page is ChromaGlass's layer on top: the owner's links and the Mac route, our takes and
 the app's own output, the solver's terms and PLAN items in an account, the real shows and the
 reference library, our faults, the checks that film the app, and the settings map. Nothing
@@ -102,8 +106,8 @@ npm run watchcard               # footage robustness, report card & gap settings
    each against the stills, keep what holds.
 6. **Compare with ours.** Film or find the closest look of ours (the owner's
    Mac has takes under `~/chromaglass-films/presets-*/clips/`, `npm run film`
-   makes more, the Record button makes one) and watch it with `--vs` pointing
-   at the reference's out folder. The gaps come ranked, biggest first.
+   makes more, the Record button makes one; which app to film in is
+   `docs/filming.md`) and watch it with `--vs` pointing at the reference's out folder. The gaps come ranked, biggest first.
 7. **Write the account**: what happens; the design critique (palette and
    harmony, light, edges, scale and form, composition); the physics (what
    phenomenon makes each thing seen: immiscible drops and surface tension,

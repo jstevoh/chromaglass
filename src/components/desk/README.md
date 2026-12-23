@@ -7,27 +7,28 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `Desk.tsx` (44 KB, grep it): `Desk`, the layout, its slots and panels.
 - `deskProps.ts`: `DeskProps`, `Cue`, `SetAction`, `SetItemAction`: everything `App.tsx` passes in (including optional `toolMidi` for MIDI-learning the tool's Amount, PLAN 47f-5). `Cue.lookId` is the look an item's chip pictures (PLAN 34b-6); the Cues panel draws the set and the saved looks as `LookChip`s (`../ui/LookChip.tsx`), shared with the phone.
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
-- `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status dots (and the "No sound · pick a source" chip while Silent, PLAN 55-4).
+- `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status pills (`SoundStatusDot` subscribes to `earView` through `app/earNow.ts` while sound is on to pass a 0..1 `level` bar to `StatusDot`, and the "No sound · pick a source" chip uses `StatusDot`'s warn attention tone and glyph while Silent, PLAN 55-4, 55-15b).
 - `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
 - `TabStrip.tsx`: `TabStrip`, the tabs (draggable along the strip to reorder, PLAN 8-tabs-c) and their editor.
+- `HomeGhost.tsx`: `HomeGhost`, `HomeGhostItem`, `HOME_GHOST_SNAP_PX`, `findHomeGhostHit`, `interleaveGhosts`: dashed Perform home-spot ghosts in edit mode and while dragging, clicking or dropping on/near one snaps the panel back to its Perform place (PLAN 55-44).
 
 ## Contracts
 
 - `App.tsx` owns settings and show state, with the hooks in `src/app/`, and hands them down through `DeskProps`; the desk changes them only through those callbacks.
 - One panel, one kind of control (PLAN 8d-3): `RidesBody` draws sliders, `ControlGrid` (the Recipe and every section's knobs panel) draws knobs, whatever a control is learned to. `DeskProps.kindFor` is gone with that rule; `controlKindOf` in `lib/midi.ts` still names a board's faders but nothing draws by it. `ControlGrid` sets three knobs to a row when narrow, four in a 352 px panel, and six in a panel 370 px wide inside (the Macro panel, PLAN 35c-6b, 55-13).
 - Layout and tabs come from `lib/deskLayout`, `lib/deskTabs` via `hooks/useDeskLayout`.
-- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `MidiActivity`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`). Never `src/gpu` or `LiquidVisualizer`.
+- Imports `src/lib`, `src/types`, `src/brand`, `../ui` and a few siblings (`MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `MidiActivity`, `CrashReportButton`, `ToolAmount`, `AlphaBadge`, `portalBody`), plus `app/projectorNow` from `WallTestBar` (the same holder pattern as `phone/PhoneRecordExtras`). Never `src/gpu` or `LiquidVisualizer`.
 - `phone/PhoneStage.tsx` reuses `TabStrip`. `App.tsx` and the hooks in `src/app/` import the desk's types (`Cue`, `SetAction`, `Command`).
 
 ## Files
 
 - `AddToSetSheet.tsx`: add a look to a set list.
 - `CommandPalette.tsx`: the Cmd-K box (`Command`).
-- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, PLAN 34b-1; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
+- `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, `looks-view-all`, `looks-view-stack`, `looks-stack-page`, `looks-stack-note`, PLAN 34b-1, 16a-stacks-c; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
 - `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
 - `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused; clicking it opens the Live Show panel.
-- `PickList.tsx`: what rides on a strip.
+- `PickList.tsx`: what rides on a strip (optional `touch` prop for 48 px phone rows, PLAN 8-tabs-b).
 - `RecordControls.tsx`: the one Record button.
 - `SaveLookSheet.tsx`: save a look, tied to a song.
 - `tools.ts`: `DESK_TOOLS`, tools and their letters.
@@ -35,6 +36,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `StageStatusStrip.tsx`: `StageStatusStrip`, `StageStatusStripProps` — fixed single-row status strip (`stage-status-strip`) across every desk tab for live, armed, ear, wall and lost, with Stage mode switch.
 - `LaptopRemote.tsx`: `LaptopRemoteButton`, the status bar's Laptop remote in the iPhone/iPad app only (`desk-laptop-remote`, PLAN 12 step 4a), the same `goRemote()` as the phone's More tile.
 - `LiveFor.tsx`: `LiveFor`, the plate bar's "live for m:ss" clock on its own one-second tick (`DeskProps.liveSince`; PLAN 46f: it was a string from `App()`, which rendered once a second for it).
+- `WallTestBar.tsx`: `WallTestBar`, Load-in's (`setup`/`loadin`) plate bar `Live | Test pattern` switch (`plate-wall-test-segmented`) and `Identify` button (`plate-identify`), driving `useOutput`'s one `WallTest` state via `app/projectorNow.ts` (PLAN 8e-2).
 - `Desk.tsx`, `deskProps.ts`, `DeskPanels.tsx`, `DeskHeader.tsx`, `TabStrip.tsx`: above. `DeskProps.status.audio` is a node, not a string: the level in it is `EarPercent`, which renders itself. `DeskProps` includes `onBack`/`canBack` (Cues panel Back button), `onPanelClosed` (panel close Undo toast, PLAN 49a), and optional `note` / `description` on `Cue` and `savedLooks` so Cues and Your saved looks show saved-look notes (PLAN 49d); `SaveLookSheet` warns on duplicate names (`existingLooks`, `onReplaceExisting`).
 - `deskEqual.ts`: per-panel and per-settings-slice comparators (`panelBodyEqual`, `phoneStageEqual`, `cuesEqual`, `ridesEqual`, `recipeEqual`, `bottlesEqual`, `dyesEqual`, `toolsEqual`, `knobsEqual`, `mixerBodyEqual`, `sectionBodyEqual`, `sameMixerSettings`, `samePhoneStageSettings`, `sameSettingsKeys`, `sameSettingsBut`, `sectionOwnKeys`, `patchesEmbedEqual` (the docked Patches panel's, PLAN 53-13-2b), `SECTION_SETTING_KEYS`, `MIXER_SETTING_KEYS`, `PHONE_STAGE_SETTING_KEYS`) for `React.memo` on the desk and phone (PLAN 46h). Settings sections and the phone skip a render only for a setting another panel claims (`sameSettingsBut`), so a switch, a picker or a new setting always redraws; `npm run deskmemo` holds that and the phone's list against what its files read.
 

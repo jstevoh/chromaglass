@@ -57,7 +57,7 @@
  *  -0.42% at 1 s on main, 13,816.39 kept through the first five steps).
  *  About 1.5 minutes on SwiftShader at 256².
  *
- *   1. The oil's volume, Σ c·h / rest over every cell, kept within VOL_KEPT
+ *   1. The oil's volume, Σ c·h / REST over every cell, kept within VOL_KEPT
  *      of what was laid, at every read (main read −0.42% at 1 s).
  *   2. No column packed past full, and the case was there: no cell's share
  *      past FULL at any read (main before 2w-d-3e: 3.95 in the trough's
@@ -68,7 +68,7 @@
  *      -0.25 (a deficit there and a surplus elsewhere would sum to a kept
  *      volume).
  *   3. The glass pressed and the oil spread: the middle third's gap under
- *      PRESSED of rest, and the sum of the share (the oil's area) grew past
+ *      PRESSED of the dish's own rest there (see restOf below), and the sum of the share (the oil's area) grew past
  *      SPREAD, while ask 1's volume held. This is why the total is read as
  *      a volume here and in classichand: the area is not kept, and should
  *      not be.
@@ -77,11 +77,16 @@
  *      once to the same grid, the glass still pressed, the oil read with the
  *      gap it had is kept within MOVE_KEPT, beads and all (dropped, they
  *      were 2.5% of it); then on to MOVE_N², what a move carries kept
- *      within MOVE_KEPT: the share by its area over the plate (carryArea)
- *      and the beads' oil, both over the plate's area. A new solver starts
- *      at the rest gap (the glass lays its press again at the next step),
- *      so bead oil the new grid folds into a cell's share is the same
- *      number there, and the sum is what the move must keep.
+ *      within MOVE_KEPT: the oil's volume, the share times the gap it sits
+ *      in plus the beads' oil (Σ c·h + B), both over the plate's area. The move carries the
+ *      gap too, press and all (cover.ts handOver, PLAN 42a-9), resampled by
+ *      area as the share is, so the new grid's first step, a millionth of a
+ *      second long, must find the middle third's gap where the old grid left
+ *      it, within GAP_KEPT: a new grid that comes back at rest, as every one
+ *      did until 42a-9, fails here.
+ *   5. A grid move and its first step keep the oil's volume: Σ c·h per cell
+ *      of the plate, from before the move to after the new grid's first
+ *      step, within MOVE_KEPT.
  *
  *   npm run oilkept                      (any adapter that computes: scripts/lab.mjs)
  *   SECS=2 N=256 node scripts/oilkept.mjs
@@ -128,15 +133,51 @@ const BEAD_OIL = 0.005;
 */
 const MOVE_KEPT = 0.0002;
 const MOVE_N = 192;
+/*
+  The middle third's gap, as a share of the dish's rest there, across a move
+  and its first step (ask 4). Measured in the cloud lab (lavapipe, the
+  check as it runs, glass pressed 1 s at 256², moved to 192²): 0.4516 of
+  the rest before, 0.4524 after the first step (+0.179%). Before 42a-9 the
+  first step laid the rest outright, 1.0000 (+79% in an earlier, lighter
+  press at 0.558).
+*/
+const GAP_KEPT = 0.005;
 const PRESSED = 0.6;
 const SPREAD = 0.2;
 const REST = 0.03;
+/*
+  The dish's own rest gap, cell by cell. Until PR 1872 every look rested
+  flat at REST, and this file read the gap against that one number. PR 1872
+  (PLAN 42a-1) curved every dish a little: the default Plate Shape is 0.5,
+  3 mm in the middle and 1 mm at the rim with the same mean, so Classic's
+  middle third rests at 1.2778 of REST, and ask 3 read "laid at rest" as
+  28% open and went red on a glass that was doing nothing wrong (measured
+  on the owner's Mac, deploy 2037, and here: 1.2778 of 0.03, the press down
+  to 0.566 of REST). Flattening the check's dish back to 0 would hide what
+  the app now ships, so the gap is read against the dome the solver lays,
+  the same line gapRest runs (wgsl/fluid/gap.ts):
+
+    rest = clamp(cover − DISH_REST_GAP · curve · (r² − 0.5) · 2, floor, top)
+
+  with r² four times the squared distance from the middle, clamped to 1,
+  at each cell's centre. The page cannot import it, so it is written out
+  again there and checked here against lib/sheet.ts plateRest, the CPU's
+  copy of the same dome, at every cell of a 64² grid before the lab opens:
+  a dome changed in one place and not the other fails the run at once
+  rather than reading every gap a little wrong. The volume in ask 1 stays
+  Σ c·gap / REST, a true volume in units of the flat gap, since a volume
+  over a varying rest would weigh the middle's oil less than the rim's.
+*/
+const restOf = ({ cover, base, floor, top, curve }, x, y) => {
+  const r2 = Math.max(0, Math.min(1, ((x - 0.5) ** 2 + (y - 0.5) ** 2) * 4));
+  return Math.max(floor, Math.min(top, cover - base * curve * (r2 - 0.5) * 2));
+};
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'oilkept', 'app.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity } from './src/gpu/fluid/constants.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export { kickDepth, kickPress } from './src/lib/squish.ts'; export { thinGapViscosity } from './src/gpu/fluid/constants.ts'; export { plateRest } from './src/lib/sheet.ts'; export { DISH_REST_GAP, DISH_GAP_RANGE } from './src/lib/turntable.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -145,6 +186,17 @@ globalThis.GPUMapMode ??= { READ: 1, WRITE: 2 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const app = await import(pathToFileURL(out).href);
 const settings = { ...app.DEFAULT_SETTINGS, ...app.PRESETS.find((p) => p.id === 'classic').settings, beatSqueeze: 1 };
+const dome = { cover: REST, base: app.DISH_REST_GAP, floor: app.DISH_GAP_RANGE[0], top: app.DISH_GAP_RANGE[1], curve: settings.plateCurve };
+// A dish read with no curve would fall back to flat on both sides (the check's rest and the solver's) and pass on a dish the app does not ship.
+if (!Number.isFinite(dome.curve)) throw new Error(`oilkept: the settings carry no Plate Shape (${settings.plateCurve})`);
+{
+  let worstDome = 0;
+  for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) {
+    const x = (i + 0.5) / 64, y = (j + 0.5) / 64;
+    worstDome = Math.max(worstDome, Math.abs(restOf(dome, x, y) - app.plateRest(x, y, dome.curve)));
+  }
+  if (!(worstDome < 1e-12)) throw new Error(`oilkept: the page's dome is not plateRest's (off by ${worstDome})`);
+}
 
 // Classic's dish as the app lays it, and the step it hands the solver (classichand's layLook).
 app.setShowSeed(1);
@@ -160,6 +212,8 @@ let t = 0;
 for (let k = 0; k < 120; k++) { t += 1 / 60; sim.step(settings, t, () => 0); }
 const P = {};
 for (const [k, v] of Object.entries(sim.lastStep)) if (typeof v !== 'object' || Array.isArray(v)) P[k] = v;
+// The solver's step must carry the dish's curve: without it the check's rest and the solver's would both fall back to flat and pass on a dish the app does not ship (PLAN 42a-4).
+if (!Number.isFinite(P.plateCurve) || P.plateCurve !== settings.plateCurve) throw new Error(`oilkept: the solver's step carries Plate Shape ${P.plateCurve}, the settings ${settings.plateCurve}`);
 
 // Classic's own kick, landed every step where the app lands the glass's (within 30 cells of 128 of the middle).
 const kp = app.kickPress(app.thinGapViscosity(settings.gapThickness), settings.frameSway ?? 0, undefined, true);
@@ -171,7 +225,7 @@ const { page, close } = await openLab();
 const reads = [];
 let moves = null;
 try {
-  await page.evaluate(async ({ N, P, lay }) => {
+  await page.evaluate(async ({ N, P, lay, restOfSrc }) => {
     await lab.create(N, N);
     await lab.step(1, { ...P, dt: 1e-6 });
     const sv = lab.solver();
@@ -183,13 +237,17 @@ try {
       plate keeps), with the largest share and where, and the middle
       third's gap. The squeeze's grid is read at each mix cell's centre.
     */
-    globalThis.__read = async (rest, gapWas) => {
+    globalThis.__restOf = new Function(`return ${restOfSrc}`)();
+    globalThis.__read = async (dome, gapWas) => {
       const m = await lab.chemistry('mix'); const M = m.n; const q = gapWas ?? await lab.squeeze(); const b = await lab.mixBead();
       if (!q) throw new Error('oilkept: no squeeze to read the gap from');
       let area = 0, vol = 0, most = -Infinity, least = Infinity, at = null, gm = 0, gn = 0, beadOil = 0, tallest = 0, beadAt = null, off = 0;
       for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
         const c = m.data[(i + j * M) * 4];
-        const h = q.gap[Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)) + Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M)) * q.n] / rest;
+        // The squeeze cell under this mix cell, its gap over the flat REST (h, for the volume) and over the dome's rest there (hr).
+        const gi = Math.min(q.n - 1, Math.floor((i + 0.5) * q.n / M)), gj = Math.min(q.n - 1, Math.floor((j + 0.5) * q.n / M));
+        const g = q.gap[gi + gj * q.n];
+        const h = g / dome.cover, hr = g / __restOf(dome, (gi + 0.5) / q.n, (gj + 0.5) / q.n);
         const r = Math.hypot((i + 0.5) / M - 0.5, (j + 0.5) / M - 0.5);
         const bo = b ? b.oil[i + j * M] : 0;
         const e = b ? b.bead[i + j * M] : 0;
@@ -197,39 +255,42 @@ try {
         if (e > tallest) { tallest = e; beadAt = { i, j, r }; }
         if (c > most) { most = c; at = { i, j, r }; }
         if (c < least) least = c;
-        if (r < 1 / 3) { gm += h; gn++; }
-        off = Math.max(off, Math.abs(h - 1));
+        if (r < 1 / 3) { gm += hr; gn++; }
+        off = Math.max(off, Math.abs(hr - 1));
       }
       return { area, vol, most, least, at, gap: gn ? gm / gn : null, beadOil, tallest, beadAt, off, n: M, q };
     };
-  }, { N, P, lay });
-  reads.push(await page.evaluate(async (rest) => { const r = await __read(rest); delete r.q; return r; }, REST));
+  }, { N, P, lay, restOfSrc: restOf.toString() });
+  reads.push(await page.evaluate(async (dome) => { const r = await __read(dome); delete r.q; return r; }, dome));
   for (let s = 0; s < kicks.length; s += READ) {
-    reads.push(await page.evaluate(async ({ P, kicks, a, radii, rest }) => {
+    reads.push(await page.evaluate(async ({ P, kicks, a, radii, dome }) => {
       for (const k of kicks) {
         lab.glassPress(k.x, k.y, a, radii);
-        lab.sheetStep(1 / 60, P.gapSpring, P.plateCurve ?? 0);
-        lab.glassStep(1 / 60, P.gapSpring, P.plateCurve ?? 0);
+        lab.sheetStep(1 / 60, P.gapSpring, P.plateCurve);
+        lab.glassStep(1 / 60, P.gapSpring, P.plateCurve);
         lab.flush();
         await lab.step(1, P, true);
       }
-      const r = await __read(rest); delete r.q; return r;
-    }, { P, kicks: kicks.slice(s, s + READ), a, radii: kp.radii, rest: REST }));
+      const r = await __read(dome); delete r.q; return r;
+    }, { P, kicks: kicks.slice(s, s + READ), a, radii: kp.radii, dome }));
   }
   /*
-    Ask 4: the same grid at once, read with the gap the old solver had (the
-    new one starts at rest), then on to MOVE_N, read as what a move carries.
+    Ask 4: the same grid at once, read with the gap the old solver had and
+    with its own (the same, since the move carries the gap), then on to
+    MOVE_N, read as what a move carries and after its first step.
   */
-  moves = await page.evaluate(async ({ P, N, rest, to }) => {
-    const was = await __read(rest);
+  moves = await page.evaluate(async ({ P, N, dome, to }) => {
+    const was = await __read(dome);
     await lab.regrid(N, true);
-    const same = await __read(rest, was.q);
-    const calm = await __read(rest);
+    const same = await __read(dome, was.q);
+    const calm = await __read(dome);
     await lab.regrid(to, true);
-    const moved = await __read(rest);
-    for (const r of [was, same, calm, moved]) delete r.q;
-    return { was, same, calm, moved };
-  }, { P, N, rest: REST, to: MOVE_N });
+    const moved = await __read(dome);
+    await lab.step(1, { ...P, dt: 1e-6 });
+    const domed = await __read(dome);
+    for (const r of [was, same, calm, moved, domed]) delete r.q;
+    return { was, same, calm, moved, domed };
+  }, { P, N, dome, to: MOVE_N });
 } finally { await close(); }
 
 let fails = 0;
@@ -248,11 +309,43 @@ ok(packed.most <= FULL && low >= OLD_FLOOR && beady.beadOil >= BEAD_OIL * laid.v
 const least = Math.min(...after.map((x) => x.gap));
 const spread = after.at(-1).area / laid.area - 1;
 ok(Math.abs(laid.gap - 1) < 0.01 && least < PRESSED && spread > SPREAD,
-  `3. the glass pressed and the oil spread: laid at rest (the middle third's gap ${laid.gap.toFixed(4)} of ${REST}), the middle third's gap down to ${least.toFixed(3)} of rest (under ${PRESSED}), the oil's area ${laid.area.toFixed(0)} → ${after.at(-1).area.toFixed(0)} cells (${pct(spread)}, past ${pct(SPREAD)}): the area a sum of the share reads, which a press should change and ask 1's volume should not`);
+  `3. the glass pressed and the oil spread: laid at rest (the middle third's gap ${laid.gap.toFixed(4)} of its own rest, Plate Shape ${dome.curve}), the middle third's gap down to ${least.toFixed(3)} of its rest (under ${PRESSED}), the oil's area ${laid.area.toFixed(0)} → ${after.at(-1).area.toFixed(0)} cells (${pct(spread)}, past ${pct(SPREAD)}): the area a sum of the share reads, which a press should change and ask 1's volume should not`);
 const sameKept = moves ? moves.same.vol / moves.was.vol - 1 : NaN;
 const carried = (r) => (r.area + r.beadOil) / r.n ** 2;
-const movedKept = moves ? carried(moves.moved) / carried(moves.calm) - 1 : NaN;
-ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= MOVE_KEPT && moves.moved.off < 1e-5 && moves.calm.beadOil >= BEAD_OIL * laid.vol && Math.abs(movedKept) <= MOVE_KEPT,
-  `4. a grid move keeps the beads' oil: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}² (its gap at rest within ${moves ? moves.moved.off.toExponential(1) : '-'}), the share's area and the beads' oil over the plate ${pct(movedKept)}, ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
+/*
+  What the move itself carries (calm, the old grid, to moved, the new one
+  before any step), per cell of the plate. Until 42a-9 this was the area
+  and the beads' oil, Σ c + B, which a move kept only because the new grid
+  came back at the flat cover gap: a bead the new grid folds into a cell's
+  share (mixBeadLay, where its rim circle falls across other cells) adds
+  B / h to c, and at h = 1 that is B again. With the gap carried, a fold on
+  the dome's thin flank (h near half its rest) adds twice its bead to the
+  area and keeps its volume, which is the physics: the oil's volume is what
+  a plate keeps (ask 1), its area is not. Measured at 1 s: the area and
+  beads +2.871% across the move, the volume (below) kept. So the line reads
+  the volume, Σ c·h + B, as ask 1 does, and prints the area beside it.
+*/
+const volCell = (r) => r.vol / r.n ** 2;
+const areaMoved = moves ? carried(moves.moved) / carried(moves.calm) - 1 : NaN;
+const movedKept = moves ? volCell(moves.moved) / volCell(moves.calm) - 1 : NaN;
+/*
+  The volume across the move (ask 5), per cell of the plate, from before it
+  (was, the old grid as it stood, its glass pressed) to after the new grid's
+  first step (domed). The area alone (the old move line) would not see a
+  change of the gap under a kept share, and that is how a move made oil until 42a-9:
+  the new solver started at the clear's flat gap and its first step laid the
+  dish's rest outright, under the same share. Read against the flat gap
+  straight after the move, that was +0.80% (the line owed as "lay"); read
+  against the plate before the move, as it is now, it was about +46%, a
+  pressed middle springing back to rest under oil that had not moved.
+  Measured with the gap carried: +0.012% after 0.2 s of kicks, +0.018% after
+  the whole second (cloud lab).
+*/
+const domedKept = moves ? volCell(moves.domed) / volCell(moves.was) - 1 : NaN;
+const gapKept = moves ? moves.domed.gap / moves.was.gap - 1 : NaN;
+ok(!!moves && moves.was.beadOil >= BEAD_OIL * laid.vol && Math.abs(sameKept) <= MOVE_KEPT && moves.was.gap < PRESSED && Math.abs(gapKept) <= GAP_KEPT && moves.calm.beadOil >= BEAD_OIL * laid.vol && Math.abs(movedKept) <= MOVE_KEPT,
+  `4. a grid move keeps the beads' oil and the gap: at once to ${N}², pressed, ${moves ? moves.was.vol.toFixed(2) : '-'} → ${moves ? moves.same.vol.toFixed(2) : '-'} (${pct(sameKept)}, the beads ${moves ? moves.was.beadOil.toFixed(1) : '-'} → ${moves ? moves.same.beadOil.toFixed(1) : '-'}); on to ${MOVE_N}², the middle third's gap ${moves ? moves.was.gap.toFixed(4) : '-'} of its rest before (pressed, under ${PRESSED}) and ${moves ? moves.domed.gap.toFixed(4) : '-'} after the new grid's first step (${pct(gapKept)}, within ${pct(GAP_KEPT)}), the area through the step ${moves ? pct(carried(moves.domed) / carried(moves.moved) - 1) : '-'}, the oil's volume over the plate across the move ${pct(movedKept)} (its area and beads ${pct(areaMoved)}, not asked), ${moves ? moves.calm.beadOil.toFixed(1) : '-'} in beads before (each within ${pct(MOVE_KEPT)})`);
+ok(Number.isFinite(domedKept) && Math.abs(domedKept) <= MOVE_KEPT,
+  `5. a grid move and its first step keep the oil: the volume per cell of the plate from before the move (pressed) to after the new grid's first step ${pct(domedKept)} (within ${pct(MOVE_KEPT)}), Plate Shape ${dome.curve}`);
 console.log(fails ? `oilkept: ${fails} FAIL` : 'oilkept: all ok');
 process.exit(fails ? 1 : 0);

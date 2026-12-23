@@ -204,7 +204,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const { resetStamps, resetPlateClocks } = makeClocks({
     lastTimeRef, lastStampRef, lastThinRef, lastFloodRef, musicDropsRef, bzSeedAtRef, liesSeedAtRef,
     magnetWalkAtRef, magnetHandRef, remoteHoldsRef, handoffRef, backLookRef, backDyesRef,
-    backHandoffRef, emit, externalTiltRef, handTiltRef, journeyRef, flashRef, flashGainRef,
+    backHandoffRef, emit, externalTiltRef, handTiltRef, inkTitleRef, journeyRef, flashRef, flashGainRef,
     fluidsRef, beatClockRef, heardKicksRef, audioDataRef, soundLearnRef, songShapeRef, hitSourceRef,
     melodyWalkRef, melodyQueueRef, barGridRef, accentRef, noteVoicesRef, voiceDropsRef, songEventsRef,
     simulationTimeRef, stepClockRef, wanderClockRef, loudnessRef, evolveLoudRef, tempoMulRef, kickRef,

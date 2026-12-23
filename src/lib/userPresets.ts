@@ -13,6 +13,7 @@
 import { PALETTE } from '../constants';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { sanitizePatch } from './sanitizeSettings.ts';
+import { macroZoomForScale, migrateLegacyScale, plateScaleOf, scaleZoomOf } from './plateScale.ts';
 import { withStirCordOnce } from './stir.ts';
 import { withBeatHandsOnce, withMusicCordsOnce } from './musicCords.ts';
 import type { ShowSequence, ShowStage, StageSectionTarget } from './sequencer';
@@ -136,13 +137,15 @@ export function makeUserPreset(
     description: description.trim() || undefined,
     createdAt: new Date().toISOString(),
     /*
-      Saved as it is drawn: the frame reads the Macro Zoom alone (PLAN QA-32c),
-      and a zoom set from the remote or a fader arrives without the flag, so
-      the flag is written from the zoom here. Left as it stood, cleanSettings'
-      rule for looks saved before the zoom was the control (flag off, zoom
-      back to 1) put a closeup saved at 3x back at the plate.
+      Saved as it is drawn: normalize into the active scale (Regular 1..2,
+      Macro 8..16) and keep `macroMode` matched to the resulting zoom (PLAN
+      QA-32c, 58-1).
     */
-    settings: cleanSettings({ ...settings, macroMode: (settings.macroZoom ?? 1) > 1.05 }),
+    settings: (() => {
+      const plateScale = plateScaleOf(settings);
+      const macroZoom = macroZoomForScale(plateScale, scaleZoomOf(settings));
+      return cleanSettings({ ...settings, plateScale, macroZoom, macroMode: macroZoom > 1.05 });
+    })(),
     contract: contract && contract.length ? [...contract] : undefined,
     injectStyles: injectStyles && injectStyles.length ? [...injectStyles] : undefined,
     liquids: liquids && liquids.length ? [...liquids] : undefined,
@@ -159,18 +162,18 @@ export function cleanSettings(raw: Partial<VisualizerSettings>): VisualizerSetti
   const out = { ...DEFAULT_SETTINGS, ...sanitized } as Record<string, unknown>;
   out.simResolution = 'auto';
   /*
-    The macro zoom used to be inert unless `macroMode` was on.
-
-    It is the control now — a look is at the plate at 1x and travels into the
-    closeup as it rises — which means a look saved back when the zoom did
-    nothing would come back magnified by whatever the slider happened to be
-    left at. Under the old rules that look rendered plate-wide, so that is what
-    it is restored as. A look that had the camera on keeps its zoom, and one
-    saved with the camera on but no zoom of its own gets the framing that
-    always meant.
+    Map saved looks into the two scales (PLAN 58-1). A saved look without
+    `plateScale` maps by its `macroZoom`: at most 2 loads as Regular at that
+    zoom; above 2 loads as Macro at `macroZoom / 8`, held to 1..2.
   */
-  if (out.macroMode !== true) out.macroZoom = 1;
-  else if (typeof out.macroZoom !== 'number' || out.macroZoom <= 1) out.macroZoom = 4;
+  const scale = migrateLegacyScale({
+    plateScale: sanitized.plateScale,
+    macroZoom: sanitized.macroZoom,
+    macroMode: sanitized.macroMode,
+  });
+  out.plateScale = scale.plateScale;
+  out.macroZoom = scale.macroZoom;
+  out.macroMode = scale.macroMode;
   return out as unknown as VisualizerSettings;
 }
 

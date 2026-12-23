@@ -1,4 +1,4 @@
-import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { OnAirPill } from './OnAirPill';
@@ -8,6 +8,12 @@ import { LOCKUP_URL, MARK_URL } from '../../brand';
 import { AlphaBadge } from '../AlphaBadge';
 import { CrashReportButton } from '../CrashReportButton';
 import { PanelGuard } from '../PanelGuard';
+import { useInputLost, inputLostWords } from '../../app/inputLostNow';
+import { useEarViewStore } from '../../app/earNow';
+import { useSoundNow, soundSourceShort, soundSourceWords } from '../../app/soundNow';
+import { useEarView, type EarView } from '../../hooks/useEarView';
+import type { AudioData } from '../../lib/audioData';
+import { isDesktopApp } from '../../lib/platform';
 
 /**
  * The bar across the top of both desks.
@@ -75,6 +81,25 @@ type DeskHeaderProps = {
   trailing?: ReactNode;
 };
 
+/** Quantize `AudioData.volume` (0..100) to 5% steps in 0..1 so a steady room skips re-renders. */
+const soundLevelOf = (a: AudioData | null): number | undefined => {
+  if (!a || !Number.isFinite(a.volume)) return undefined;
+  return Math.round(Math.max(0, Math.min(100, a.volume)) / 5) * 0.05;
+};
+
+/** Leaf that subscribes to `earView` so audio ticks never re-render `DeskHeader`. */
+function EarStatusDot({ view, ...props }: Omit<ComponentProps<typeof StatusDot>, 'level'> & { view: EarView }) {
+  const level = useEarView(view, soundLevelOf);
+  return <StatusDot {...props} level={level} />;
+}
+
+/** Sound pill that reads `earView` only while a source is active. */
+function SoundStatusDot({ on, ...props }: Omit<ComponentProps<typeof StatusDot>, 'on' | 'level'> & { on: boolean }) {
+  const view = useEarViewStore();
+  if (!on || !view) return <StatusDot on={on} {...props} />;
+  return <EarStatusDot view={view} on={on} {...props} />;
+}
+
 function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
   for (const key of Object.keys(a) as (keyof DeskHeaderProps)[]) {
     if (key === 'trailing') continue;
@@ -106,6 +131,11 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     back when the cluster as it was with them fits again.
   */
   const headerRef = useRef<HTMLElement>(null);
+  const inputLost = useInputLost();
+  const soundNow = useSoundNow();
+  const desktop = isDesktopApp();
+  const soundShort = soundSourceShort(soundNow.source, desktop);
+  const soundWords = soundSourceWords(soundNow, desktop);
   const leftRef = useRef<HTMLDivElement>(null);
   const switchRef = useRef<HTMLDivElement>(null);
   const clusterRef = useRef<HTMLDivElement>(null);
@@ -192,7 +222,8 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
     not its clock: the clock ticks every second and would re-measure with it.
   */
   const soundOn = !!(dots.sound ?? dots.mic);
-  const dotSet = `${soundOn}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
+  const soundKey = soundOn ? soundShort ?? '' : '';
+  const dotSet = `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
   const lastSet = useRef(dotSet);
   const lastRec = useRef(!!dots.rec);
   const levelRef = useRef(level);
@@ -200,7 +231,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   useLayoutEffect(() => {
     if (lastSet.current === dotSet) return;
     const onlyRecAdded = !lastRec.current && !!dots.rec
-      && lastSet.current === `${soundOn}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
+      && lastSet.current === `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
     lastSet.current = dotSet;
     lastRec.current = !!dots.rec;
     saved.current = [0, 0, 0];
@@ -229,30 +260,43 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   const dotsAt = (t: boolean, inFold = false) => (
     <>
       {soundOn || inFold ? (
-        <StatusDot
+        <SoundStatusDot
           on={soundOn}
-          label={soundOn ? 'Sound' : 'No sound'} tight={t}
+          label={soundOn ? (soundShort ? `Sound: ${soundShort}` : 'Sound') : inputLost ? 'Input lost' : 'No sound'} tight={t}
           onClick={onSound}
-          title={soundOn ? 'Sound is coming in — click to choose the input' : 'Nothing is listening. Click to pick a microphone or another source.'}
+          title={soundOn
+            ? (soundShort ? `Sound is coming in (${soundWords}) — click to choose the input` : 'Sound is coming in — click to choose the input')
+            : inputLost ? inputLostWords(inputLost) : 'Nothing is listening. Click to pick a microphone or another source.'}
           testId="dot-sound"
         />
-      ) : (
-        /*
-          While the source is Silent, the 6 px grey dot and its hover tip give
-          a touch screen or a first visitor nothing to read. A labelled chip in
-          its place says sound is off and opens Sound on click (PLAN 55-4).
-        */
+      ) : inputLost ? (
         <button
           type="button"
           onClick={onSound}
           disabled={!onSound}
-          title="Nothing is listening. Click to pick a microphone or another source."
+          title={inputLostWords(inputLost)}
           data-testid="dot-sound"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-border-strong bg-elevated px-2 text-[12px] font-medium text-text-2 transition-colors hover:bg-hover hover:text-text"
+          className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2 text-[12px] font-semibold text-warn transition-colors hover:bg-warn/25"
         >
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: 'var(--color-knob-off)' }} aria-hidden="true" />
-          <span data-testid="no-sound-chip">No sound · pick a source</span>
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+          <span data-testid="input-lost-chip">Input lost</span>
         </button>
+      ) : (
+        /*
+          While the source is Silent, the labelled chip says sound is off and
+          opens Sound on click (PLAN 55-4), drawn on StatusDot's warn attention
+          pill so shape, glyph and tone match the folded list (PLAN 55-15b).
+        */
+        <StatusDot
+          on={false}
+          tone="attention"
+          label="No sound · pick a source"
+          labelTestId="no-sound-chip"
+          tight={t}
+          onClick={onSound}
+          title="Nothing is listening. Click to pick a microphone or another source."
+          testId="dot-sound"
+        />
       )}
       <StatusDot
         on={!!dots.video}

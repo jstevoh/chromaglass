@@ -148,9 +148,21 @@ try {
       // them. Left on, their lines are every edge on the plate (Moiré Ripple
       // on 2026-11-07: 36254 edge pixels and 13671 body, under the 3% floor),
       // and the edges asked about would be the sheets' and not the dye's.
+      // Foam Light's dark field (PLAN 47b-6) likewise: a stop under the lamp
+      // that lets through only the light the liquid bends, so a pool of dye,
+      // level and still, draws black in it whatever its grain, and only the
+      // slopes are lit. It is the one look that sets it, and it lays no dye of
+      // its own (Pure White twice, presetPlate.ts), so the nine dyed pools
+      // below drew 8576 edge and 14806 body pixels of 518400 on the Air (1.7%
+      // and 2.9%: only the slopes the bent light caught, not the dye's), the
+      // check threw at its 3% floor on both and no line was read for any look
+      // (red on every deploy since at least 1869, 2026-12-19). The grain is in
+      // the dye whatever stop the lamp has, so the plate under the stop is the
+      // one asked: the same light, the same dye, with the lamp let through.
       const under = {
         ...((Lk.settings.benDay ?? 0) > 0 ? { benDay: 0 } : {}),
         ...((Lk.settings.moireAmount ?? 0) > 0 ? { moireAmount: 0 } : {}),
+        ...((Lk.settings.darkField ?? 0) > 0 ? { darkField: 0 } : {}),
       };
       // The back plate alone: two plates, the front's level at 0 (the mixer
       // fades it to the bare lamp, so the back plate filters the lamp itself),
@@ -204,7 +216,7 @@ try {
       }
       if (e < 0.03 * P || b < 0.03 * P) throw new Error(`${id}: ${e} edge and ${b} body pixels: too few to measure`);
       const f = (v, k = 2) => +v.toFixed(k);
-      return { id: `${id}${under.benDay === 0 ? ' (under its print)' : ''}${under.moireAmount === 0 ? ' (under its sheets)' : ''}${back ? ' (back plate)' : ''}`, back, g0, eff: f(eff), edge: f(100 * e / P, 1), body: f(100 * b / P, 1), flecks: f(100 * eF / e), edgeMove: f(eD / e), texture: f(Math.sqrt(bT / b), 3), texture2: f(Math.sqrt(bT2 / b), 3), dense: f(100 * dn / P, 1), logTex: f(Math.sqrt(dT / Math.max(1, dn)), 4), lone: f(100 * lone / e) };
+      return { id: `${id}${under.benDay === 0 ? ' (under its print)' : ''}${under.moireAmount === 0 ? ' (under its sheets)' : ''}${under.darkField === 0 ? ' (under its stop)' : ''}${back ? ' (back plate)' : ''}`, back, g0, eff: f(eff), edge: f(100 * e / P, 1), body: f(100 * b / P, 1), flecks: f(100 * eF / e), edgeMove: f(eD / e), texture: f(Math.sqrt(bT / b), 3), texture2: f(Math.sqrt(bT2 / b), 3), dense: f(100 * dn / P, 1), logTex: f(Math.sqrt(dT / Math.max(1, dn)), 4), lone: f(100 * lone / e) };
     }, { id, SIZE, FLECK, back, CONTROL_GRAIN });
     rows.push(row);
     console.log(`  ${row.id.padEnd(20)} grain ${row.eff}  edges ${row.edge}%  body ${row.body}%  flecks ${row.flecks}%  edge moved ${row.edgeMove}  body texture ${row.texture} (x2 grain: ${row.texture2})  dense ${row.dense}% log texture ${row.logTex}  lone flecks ${row.lone}%`);

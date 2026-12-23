@@ -70,7 +70,7 @@
 import { MacroCamera } from '../src/lib/macroCamera.ts';
 import { stream } from '../src/lib/rng.ts';
 import { BARE_SHARE, LAND_FULL_ZOOM } from '../src/lib/macroLanding.ts';
-import { macroZoomOf, MACRO_FULL_ZOOM, MACRO_PRESET_ZOOM } from '../src/sim/constants.ts';
+import { macroZoomOf, MACRO_FULL_ZOOM } from '../src/sim/constants.ts';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? ' ok ' : ' FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -79,6 +79,19 @@ const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; cons
 const BARE = BARE_SHARE;
 /** Share of the app's 4x frame that must be lit (pixels over 24 of 255); measured 0.00 before, 0.32 with the landing before it was centred. */
 const LIT_SHARE = 0.15;
+/**
+ * The zoom the centring bar (the pool under a third of a half-frame off the
+ * shot's middle) was set at: seven + presses walked the one free zoom to
+ * 4.3x before the owner's two scales (2026-12-22, PLAN 58-1). Since then the
+ * same walk ends in Macro at 16x, whose half-frame is 0.013 of the plate up
+ * and down, about 2.5 of the plate's 192 cells, so a third of it is under one
+ * cell: the cloud run landed on the pool's cell in x and one cell below it in
+ * y, 100% of the frame lit, and read 0.400 of a half-frame off. That reading
+ * is the grid, not the landing. So the centring is read in the 4.3x frame it
+ * was set in, the same 0.026 by 0.016 of the plate as before, and not a frame
+ * four times tighter that the change of zoom alone made.
+ */
+const CENTRE_ZOOM = 4.3;
 
 const fx = (v) => v.toFixed(3);
 
@@ -228,6 +241,23 @@ if (process.argv.includes('--node')) {
     const miss = Math.hypot(stopped.cx - 0.5, stopped.cy - 0.5);
     check('the control: the same presses stopped at 2.07x, the pool in the frame, stay on the aim', miss < 1e-6,
       `the frame ${miss.toExponential(1)} of the plate from the aim (under 1e-6 wanted), the pool showing ${fx(at207)} of the plate's average there`);
+    // 6e. The lens cut (the owner's two scales, 2026-12-22, PLAN 58-1). +
+    // now stops at Regular's 2x, whose frame shows the pool's edge, so the
+    // landing asked when the closeup opened stands on the aim; the chip's
+    // Macro is then a cut to Macro at 2 of 2, the engine's 16x, whose frame
+    // on the aim is bare. The app's half read the cut sitting on bare glass
+    // (the pool 8.2 half-frames off) until the camera asked again on a cut in.
+    // Held at 2x for a second first, as the app's half settles the plate
+    // there: the landing finishes (half a second at 2x or more) on the aim,
+    // and only then does the cut come. Cut straight from the presses, the
+    // landing is still being asked and comes in either way.
+    const regular = [...steps(7).map((z) => Math.min(2, z)), ...Array(20).fill(2)];
+    for (const mode of ['hold', 'follow']) {
+      const shot = press([...regular, 16], mode);
+      const r = read(edge, shot, 0.3, 0.5);
+      check(`${mode}, a cut from Regular at 2x to Macro at 16x lands on the pool the 2x frame showed`, r.off < 1 / 3 && r.share >= 0.5,
+        `the pool ${fx(r.off)} of a 4x half-frame off the middle (under 0.333 wanted), the frame ${fx(r.share)} of the fullest's dye (0.5 wanted); at ${fx(shot.cx)}, ${fx(shot.cy)}`);
+    }
   }
 
   // 6c. A switch from Auto to Hold during the closeup is a hand on the
@@ -321,22 +351,31 @@ if (process.argv.includes('--node')) {
     const { PRESETS } = await import('../src/presets.ts');
     const flagged = PRESETS.filter((p) => p.settings.macroMode === true);
     const bare = flagged.filter((p) => !((p.settings.macroZoom ?? 1) > 1.05)).map((p) => p.id);
-    // A look saved as it is drawn: a zoom from the remote or a fader comes
-    // without the flag, and saving it at 3x must not bring it back at the plate
-    // (cleanSettings' rule for looks from before the zoom was the control).
+    // A look saved as it is drawn keeps its frame. Since the owner's two
+    // scales (2026-12-22, PLAN 58-1) a live zoom is always inside one of them,
+    // so the save asked for is Macro at 12x (its 1.5), which must come back at
+    // 12x and Macro, not at the plate and not clamped into Regular. Before
+    // 58-1 this case was 3x with the flag off: 3x is in neither scale now, and
+    // a legacy look at 3x loads as Macro at 8x (camerahand 2e reads that map).
     const { makeUserPreset } = await import('../src/lib/userPresets.ts');
     const { DEFAULT_SETTINGS } = await import('../src/types.ts');
-    const saved = makeUserPreset('z', '', { ...DEFAULT_SETTINGS, macroZoom: 3, macroMode: false }, null, null).settings;
+    const saved = makeUserPreset('z', '', { ...DEFAULT_SETTINGS, plateScale: 'macro', macroZoom: 12, macroMode: false }, null, null).settings;
     const savedFlat = makeUserPreset('p', '', { ...DEFAULT_SETTINGS, macroZoom: 1, macroMode: true }, null, null).settings;
-    // A show's stage that says Closeup with no zoom of its own glides the zoom.
-    const { stageCloseup, STAGE_CLOSEUP_ZOOM } = await import('../src/lib/sequencer.ts');
-    const on = {}, kept = { macroZoom: 6 }, offStage = { macroZoom: 6 };
-    stageCloseup(on, true); stageCloseup(kept, true); stageCloseup(offStage, false);
-    check('the frame\'s zoom is the Macro Zoom on every flag, every closeup look carries its own, a save keeps it and a stage moves it',
+    // A show's stage that says Closeup glides the zoom, and stays inside the
+    // scale it is in (58-1: a show never cuts between lenses by itself). On
+    // a stage with no zoom of its own it comes in to Regular's top, 2x; on
+    // Macro at 12x it keeps 12x; off in Regular it goes to the plate, 1x; off in
+    // Macro it goes to Macro's widest, 8x, rather than out of Macro.
+    const { stageCloseup } = await import('../src/lib/sequencer.ts');
+    const { SCALE_ZOOM_MAX, MACRO_BASE_ZOOM } = await import('../src/lib/plateScale.ts');
+    const on = {}, kept = { plateScale: 'macro', macroZoom: 12 }, offStage = { plateScale: 'regular', macroZoom: 2 }, offMacro = { plateScale: 'macro', macroZoom: 12 };
+    stageCloseup(on, true); stageCloseup(kept, true); stageCloseup(offStage, false); stageCloseup(offMacro, false);
+    check('the frame\'s zoom is the Macro Zoom on every flag, every closeup look carries its own, a save keeps it and a stage moves it inside its scale',
       wrong === 0 && flagAtOne === 1 && flagged.length > 0 && bare.length === 0
-      && macroZoomOf(saved) === 3 && macroZoomOf(savedFlat) === 1
-      && on.macroZoom === MACRO_PRESET_ZOOM && STAGE_CLOSEUP_ZOOM === MACRO_PRESET_ZOOM && kept.macroZoom === 6 && offStage.macroZoom === 1,
-      `${wrong} of ${cases} flag and zoom pairs read otherwise${off.length ? ` (${off.join(', ')})` : ''}; macroMode on at 1x reads ${flagAtOne}x (1 wanted: it was 4); ${flagged.length} shipped closeup looks, ${bare.length ? `with no zoom: ${bare.join(', ')}` : 'each with a zoom past 1.05'}; saved at 3x with the flag off it reads ${macroZoomOf(saved)}x (3 wanted), at 1x with it on ${macroZoomOf(savedFlat)}x (1 wanted); a stage's Closeup on ${on.macroZoom}x (${MACRO_PRESET_ZOOM} wanted), on over 6x ${kept.macroZoom}x, off ${offStage.macroZoom}x`);
+      && macroZoomOf(saved) === 12 && saved.plateScale === 'macro' && macroZoomOf(savedFlat) === 1
+      && on.macroZoom === SCALE_ZOOM_MAX && on.plateScale === 'regular' && kept.macroZoom === 12 && kept.plateScale === 'macro'
+      && offStage.macroZoom === 1 && offMacro.macroZoom === MACRO_BASE_ZOOM && offMacro.plateScale === 'macro',
+      `${wrong} of ${cases} flag and zoom pairs read otherwise${off.length ? ` (${off.join(', ')})` : ''}; macroMode on at 1x reads ${flagAtOne}x (1 wanted: it was 4); ${flagged.length} shipped closeup looks, ${bare.length ? `with no zoom: ${bare.join(', ')}` : 'each with a zoom past 1.05'}; saved at Macro 12x it reads ${saved.plateScale} ${macroZoomOf(saved)}x (macro 12 wanted), at 1x with the flag on ${macroZoomOf(savedFlat)}x (1 wanted); a stage's Closeup on ${on.plateScale} ${on.macroZoom}x (regular ${SCALE_ZOOM_MAX} wanted), on Macro 12x ${kept.plateScale} ${kept.macroZoom}x, off in Regular ${offStage.macroZoom}x (1 wanted), off in Macro ${offMacro.plateScale} ${offMacro.macroZoom}x (macro ${MACRO_BASE_ZOOM} wanted)`);
   }
 
   // 9. The landing's full zoom is the solver's, and no Close-up press is left in src/.
@@ -439,7 +478,7 @@ if (process.argv.includes('--node')) {
       lit.top = top;
       return n / (px.length / 4);
     };
-    const state = () => page.evaluate(([px, py]) => {
+    const state = () => page.evaluate(([px, py, centreZoom]) => {
       const d = window.chromaglassDebug(); const rd = d.fluids[0].readDensity; const N = d.gridSize; const s = d.settings;
       // The 4x frame on the aim, as the camera reads it (a 16:10 canvas, the frame 1/1.5 of the plate across at 1x).
       const hx = (1 / 1.5) / 4 * 0.5 * N, hy = hx / 1.6;
@@ -449,10 +488,10 @@ if (process.argv.includes('--node')) {
       for (let j = Math.floor(cy - hy); j <= Math.ceil(cy + hy); j++) for (let i = Math.floor(cx - hx); i <= Math.ceil(cx + hx); i++) { frame += Math.max(0, rd[i + j * N]); n++; }
       // How far the shot is from the pool, in halves of the frame it shows.
       const c = document.querySelector('#liquid-canvas') ?? document.querySelector('canvas');
-      const w = c?.width || 16, h = c?.height || 10, maxDim = Math.max(w, h) * 1.5, z = Math.max(1, d.shot.zoom);
+      const w = c?.width || 16, h = c?.height || 10, maxDim = Math.max(w, h) * 1.5, z = Math.min(Math.max(1, d.shot.zoom), centreZoom);
       const off = Math.max(Math.abs(d.shot.cx - px) / (w / maxDim / z * 0.5), Math.abs(d.shot.cy - py) / (h / maxDim / z * 0.5));
-      return { onAim: (frame / n) / (all / rd.length), off, zoom: d.shot.zoom, macroMode: s.macroMode, macroZoom: s.macroZoom, aimX: s.macroAimX ?? 0.5, aimY: s.macroAimY ?? 0.5 };
-    }, POOL);
+      return { onAim: (frame / n) / (all / rd.length), off, zoom: d.shot.zoom, macroMode: s.macroMode, macroZoom: s.macroZoom, plateScale: s.plateScale, aimX: s.macroAimX ?? 0.5, aimY: s.macroAimY ?? 0.5 };
+    }, [...POOL, CENTRE_ZOOM]);
     let before = null;
     for (let tries = 0; tries < 4 && !(before?.onAim < BARE); tries++) {
       await layPool();
@@ -466,11 +505,18 @@ if (process.argv.includes('--node')) {
       `${flat === null ? 'no frame read' : fx(flat)} of the frame lit, its brightest pixel ${Math.round(lit.top ?? 0)} of 255 (over 0.005 wanted: a frame that could not be read is black too)`);
     check('the control: the frame on the aim is bare glass', before.onAim < BARE,
       `the 4x frame on the aim holds ${fx(before.onAim)} of the plate's average dye (under ${BARE} wanted)`);
-    // In by the zoom, the closeup's one control, as a hand does: + seven
-    // times from the plate (1.2x a step from 1.2, to 4.3x), the app's own
-    // zoom code (zoomMacro, the − / + chip's and the wheel's too).
+    // In by the zoom, as a hand does: + seven times from the plate, the
+    // app's own zoom code (zoomMacro, the − / + chip's and the wheel's too).
+    // Since the owner's two scales (2026-12-22, PLAN 58-1) + stays inside
+    // Regular, so it stops at Regular's top, 2x (1.2x a step: 1.2, 1.44,
+    // 1.73, 2); the chip's Macro is then the lens cut to Macro at the same
+    // place in its own travel, 2 of 2, the engine's 16x. Before 58-1 the
+    // same seven presses walked one free zoom to 4.3x.
     await page.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur());
     for (let k = 0; k < 7; k++) { await page.keyboard.press('+'); await page.waitForTimeout(50); }
+    await settlePlate(page, 800);
+    const regularTop = await state();
+    await page.locator('[data-testid="macro-scale-macro"]').evaluate((b) => b.click()).catch(() => null);
     await settlePlate(page, 1500);
     const inside = await state();
     const chip = await page.locator('[data-testid="macro-zoom-value"]').textContent().catch(() => null);
@@ -482,12 +528,18 @@ if (process.argv.includes('--node')) {
     const aimToPool = Math.hypot(inside.aimX - POOL[0], inside.aimY - POOL[1]);
     check('the zoom pushed in lands on the liquid, not on bare glass, and the aim says where',
       close !== null && close > LIT_SHARE && inside.off < 1 / 3 && aimToPool < 0.05,
-      `${close === null ? 'no frame read' : fx(close)} of the 4x frame lit (over ${LIT_SHARE} wanted), the pool ${fx(inside.off)} of a half-frame off its middle (under 0.333 wanted), the aim at ${fx(inside.aimX)}, ${fx(inside.aimY)}, ${fx(aimToPool)} of the plate from the pool (under 0.05 wanted)`);
-    check('and the zoom chip reads the zoom, the frame there', chip?.trim() === `${(inside.macroZoom ?? 1).toFixed(1)}×` && inside.macroZoom > 4 && inside.zoom > 3,
-      `the chip reads ${chip ?? 'nothing'}, Macro Zoom ${inside.macroZoom} (past 4 wanted), the frame at ${fx(inside.zoom)}x`);
-    // Out by the zoom too: the chip's − (the − key's step) until it is gone,
-    // with no switch to find. Clicked in the page: a software plate's frames
-    // outlast Playwright's own wait after a click.
+      `${close === null ? 'no frame read' : fx(close)} of the Macro frame lit (over ${LIT_SHARE} wanted), the pool ${fx(inside.off)} of a ${CENTRE_ZOOM}x half-frame off its middle (under 0.333 wanted), the aim at ${fx(inside.aimX)}, ${fx(inside.aimY)}, ${fx(aimToPool)} of the plate from the pool (under 0.05 wanted)`);
+    // The chip reads the zoom inside the scale (1x..2x), not the engine's.
+    const inScale = (inside.macroZoom ?? 1) / (inside.plateScale === 'macro' ? 8 : 1);
+    check('and the zoom chip reads the zoom in its scale, + stopping at Regular\'s 2x and the chip\'s Macro cutting to 16x', chip?.trim() === `${inScale.toFixed(1)}×`
+      && regularTop.plateScale === 'regular' && Math.abs(regularTop.macroZoom - 2) < 1e-6
+      && inside.plateScale === 'macro' && Math.abs(inside.macroZoom - 16) < 1e-6 && inside.zoom > 3,
+      `after seven + presses ${regularTop.plateScale} at ${regularTop.macroZoom}x (regular 2 wanted); after the chip's Macro the chip reads ${chip ?? 'nothing'}, ${inside.plateScale} at ${inside.macroZoom}x (macro 16 wanted), the frame at ${fx(inside.zoom)}x`);
+    // Out: the chip's Reg (the cut back, to Regular's 2x), then its − (the −
+    // key's step) until it is gone. Clicked in the page: a software plate's
+    // frames outlast Playwright's own wait after a click.
+    await page.locator('[data-testid="macro-scale-regular"]').evaluate((b) => b.click()).catch(() => null);
+    await page.waitForTimeout(100);
     let presses = 0;
     for (; presses < 20; presses++) {
       const minus = page.locator('[data-testid="macro-zoom-out"]');

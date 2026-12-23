@@ -22,7 +22,11 @@
 /** The softbox: how far off the lens's axis its centre sits, and its half-width, in radians of the air above the glass. */
 export const SOFTBOX_TILT = 0.61;
 export const SOFTBOX_HALF = 0.35;
-/** The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle). */
+/**
+ * The softbox's radiance against the light pad's at Light Play 1 (it rises as the square, so the dial's low half is gentle).
+ * Combined in linear light in plate/bubblesDrops.ts (PLAN 38h-12) and already in linear light in glint.ts.
+ * Kept at 80 pending re-tuning against the macro reference photos (drops/references, outside the repo).
+ */
 export const SOFTBOX_GAIN = 80;
 
 export const CLOSEUP_DEPTH_WGSL = /* wgsl */ `
@@ -160,6 +164,47 @@ fn airWallSeen(t: f32, soft: f32, dn: vec2f) -> vec4f {
   return vec4f(0.5 * (mid.xyz + side.xyz), mid.w);
 }
 /*
+  The same wall under Dark Field (PLAN 47b-5): Snell, Fresnel and total
+  internal reflection, but the light beneath arrives from the dark-field ring
+  (darkLight, plateDarkField.ts) rather than the bright-field diffuser pad.
+  Returns RGB for the refracted light (through) and the reflected light
+  (bounced), plus the softbox share and refraction tangent as airWall does.
+*/
+struct WallDark { through: vec3f, bounced: vec3f, front: f32, turn: f32 };
+fn airWallDark(s: f32, dn: vec2f) -> WallDark {
+  let ci = inverseSqrt(1.0 + s * s);
+  let th = acos(ci);
+  let R = fresnelR(ci, N_WATER, N_AIR);
+  var through = vec3f(0.0);
+  var turn = 0.0;
+  if (R < 1.0) {
+    turn = asin(min(1.0, N_WATER * sin(th))) - th;
+    let lamp = (1.0 - fresnelR(cos(th + turn), N_AIR, N_WATER)) * darkLight(N_WATER * sin(2.0 * turn) / DROP_NA);
+    through = (1.0 - R) * mix(vec3f(1.0), lamp, U.lampGround);
+  }
+  let back = 3.14159265 - 2.0 * th;
+  let backLamp = select(vec3f(0.0), darkLight(N_WATER * sin(back) / DROP_NA), back < 1.5707963);
+  let bounced = R * mix(vec3f(1.0), backLamp, U.lampGround);
+  let up = vec3f(dn * sin(2.0 * th), cos(2.0 * th));
+  let front = R * softboxSeen(up);
+  return WallDark(through, bounced, front, tan(min(turn, 1.4)));
+}
+fn airWallDarkAt(t: f32, dn: vec2f) -> WallDark {
+  let st = clamp(t, 0.0, 0.9995);
+  return airWallDark(st * inverseSqrt(1.0 - st * st), dn);
+}
+fn airWallDarkSeen(t: f32, soft: f32, dn: vec2f) -> WallDark {
+  let mid = airWallDarkAt(t, dn);
+  let lo = airWallDarkAt(t - 0.5 * soft, dn);
+  let hi = airWallDarkAt(t + 0.5 * soft, dn);
+  return WallDark(
+    0.5 * (mid.through + 0.5 * (lo.through + hi.through)),
+    0.5 * (mid.bounced + 0.5 * (lo.bounced + hi.bounced)),
+    0.5 * (mid.front + 0.5 * (lo.front + hi.front)),
+    mid.turn,
+  );
+}
+/*
   The liquid above and below the pocket. A bubble wider than the gap is a
   pancake: its middle is air from glass to glass and the camera sees the
   ground through it, clear. One narrower than the gap is a ball, and the
@@ -191,7 +236,8 @@ fn liquidPart(c: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32, frac: f32, fracBl
   let lit = c * pow(T, vec3f(frac));
   if (U.lampGround >= 0.999) { return lit; }
   let a = clamp(rimA / 6.0, 0.0, 1.0);
-  let aL = 1.0 - pow(1.0 - a, fracBlack);
+  var aL = 0.0;
+  if (fracBlack > 0.0) { aL = select(1.0 - pow(1.0 - a, fracBlack), 1.0, a >= 1.0); }
   var base = c;
   if (milkScatter > 0.001) { base = mix(c, vec3f(1.0), milkDiffuseReflectance(milkScatter, milkGap * fracBlack)); }
   let painted = mix(base, rimS / max(rimA, 1e-4), aL);
@@ -202,20 +248,38 @@ fn airColumn(c: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32, tB: f32, R: f32, r
   return liquidPart(c, rimCol, rimS, rimA, left, left);
 }
 /*
-  The ground by reflection in the wall (airWall's y). On the lamp ground,
-  sqrt(rimCol * lamp): the liquid's transmission over half the depth, as it
-  was tuned against the macro photographs. On black the share is the whole
-  depth: a ray turned back off the upper meniscus has the liquid above that
-  point, rho (1 - cos θ), behind it and goes on down through the rest of the
-  gap, rho (1 + cos θ) over |cos 2θ| of path, which past the critical angle
-  is already more than the gap. So the bright line at the contact is the
-  liquid's own light at its full opacity, the line a black-ground bubble
-  had lost (it read sqrt(rimCol * 0)). Counting the oblique path whole would
-  make the line brighter than the liquid; one depth is the floor of it, and
-  the lamp's half is to be measured the same way (38h-11).
+  The ground by reflection in the wall (airWall's y), traced per point on
+  both grounds (PLAN 38h-11). A ray coming straight down from the top glass
+  meets the upper meniscus (vertical half-height min(R, rho) at sin θ = tB)
+  after crossing rho - min(R, rho) cos θ of liquid above it, then leaves at
+  2θ from the vertical:
+
+  - Past 45 degrees (cos 2θ < 0) it heads down to the bottom glass, crossing
+    (rho + min(R, rho) cos θ) / |cos 2θ| of liquid below. Past the critical
+    angle that is more than the whole gap: 1.36 gaps at the pad cone's edge
+    (65.7 degrees), easing to exactly 1.0 at the contact (90 degrees).
+  - Short of 45 degrees (cos 2θ > 0) it heads back up to the top glass,
+    crossing (rho - min(R, rho) cos θ) / cos 2θ. (On the lamp ground padLight
+    is already 0 there; on black the liquid is its own light.)
+
+  Near 45 degrees the oblique leg grows without bound as the ray runs
+  nearly flat along the gap, so the path is capped at 64 full gaps (roughly
+  a dish radius at a 2 mm gap, past which both laws have already settled:
+  pow(T, frac) toward 0 on the lamp ground, full dye opacity on black).
+
+  Before 38h-11 the lamp ground used a fixed half-gap (0.5, tuned by eye),
+  so the contact line came out brighter than the liquid round it; black
+  used a fixed whole gap (1.0). Both now take the same traced path length.
 */
-fn camBounce(ground: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32) -> vec3f {
-  return liquidPart(ground, rimCol, rimS, rimA, 0.5, 1.0);
+fn camBounce(ground: vec3f, rimCol: vec3f, rimS: vec3f, rimA: f32, tB: f32, R: f32, rho: f32) -> vec3f {
+  let a = min(R, rho) / max(rho, 1e-6);
+  let ct = sqrt(max(0.0, 1.0 - tB * tB));
+  let c2 = 2.0 * ct * ct - 1.0;
+  let above = 0.5 * (1.0 - a * ct);
+  let below = 0.5 * (1.0 + a * ct);
+  let leg = select(above, below, c2 < 0.0);
+  let frac = min(above + leg / max(abs(c2), 1e-3), 64.0);
+  return liquidPart(ground, rimCol, rimS, rimA, frac, frac);
 }
 /*
   The film on the glass over a pocket (the one its own speed laid,

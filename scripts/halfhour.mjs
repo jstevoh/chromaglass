@@ -263,6 +263,7 @@ async function run() {
   const { AUTOPLAY, untilRunning } = await import('./recorder.mjs');
   const { untilFlowerFree } = await import('./flowergate.mjs');
   const { isGpuEngine } = await import('./frame.mjs');
+  const { workerQuery } = await import('./engineside.mjs');
   fs.mkdirSync(OUT, { recursive: true });
   const DIST = path.join(OUT, 'dist'), PORT = port(4367, 'HALFHOUR_PORT');
   console.log('halfhour: building the site with no sign-in…');
@@ -316,7 +317,7 @@ async function run() {
       };
     });
     const seed = 1201 + LAUNCH_LOOKS.indexOf(look);
-    await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${look}&seed=${seed}${SIM ? `&sim=${SIM}` : ''}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&gpu=strong&tier=local&look=${look}&seed=${seed}${SIM ? `&sim=${SIM}` : ''}${workerQuery()}`, { waitUntil: 'load' });
     let engine = null;
     for (let i = 0; i < 60 && !isGpuEngine(engine); i++) { await page.waitForTimeout(1000); engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null); }
     if (!isGpuEngine(engine)) throw new Error(`${id}: the GPU solver never came up (${engine ?? 'no debug hook'}); this needs a Mac`);

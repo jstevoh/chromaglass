@@ -82,7 +82,7 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   layers: LayersSection,
 };
 
-export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, engineStatus, getLiveEngineStatus, sceneOn = false, onSceneToggle, sceneState = null, cameras = [], sceneDeviceId = '', onSceneDevice, scenePreviewRef, filmSource = 'none', filmName = null, onFilmFile, onFilmCamera, filmCameraId = '', onFilmCameraDevice, filmCamera = null, filmCameraLost = false, onFilmWindow, onFilmClear, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, output, onOutput, onOutputReset, wakeLock, wallTest, onWallTest, tempo, onTap, readTempo, readEar, spinBpm = 0, onTempoClear, onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, video, dawStatus, phone = false,
+export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, engineStatus, getLiveEngineStatus, scene, cameras = [], film, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, wall, wakeLock, tempo, readTempo, readEar, spinBpm = 0, oscOut, onOscOut, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, dawStatus, phone = false,
 }) => {
   const filmInputRef = useRef<HTMLInputElement>(null);
   /*
@@ -263,15 +263,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
   */
   const c: SectionCtx = {
     settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate,
-    engineStatus, sceneOn, onSceneToggle, sceneState, cameras, sceneDeviceId, onSceneDevice,
-    scenePreviewRef, filmSource, filmName, onFilmFile,
-    onFilmCamera, filmCameraId, onFilmCameraDevice, filmCamera, filmCameraLost, onFilmWindow,
-    onFilmClear, markLoaded, mixTakes, backLook, onMarkFile, onMarkClear, audioSource,
+    engineStatus, scene, cameras, film, markLoaded, mixTakes, backLook, onMarkFile, onMarkClear, audioSource,
     onAudioSource, audioInputs, audioInputId, onAudioInput, blackout, onBlackout, projectorMode,
-    onProjectorMode, projectorName, output, onOutput, onOutputReset, wakeLock, wallTest,
-    onWallTest, tempo, onTap, readTempo, readEar, spinBpm, onTempoClear, onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport,
+    onProjectorMode, projectorName, wall, wakeLock, tempo, readTempo, readEar, spinBpm, oscOut, onOscOut,
     midiClocked, timecode, focusSection, liquids, pins, midi, onOpenMidi, soundSources,
-    onFlickPlate, embed, video, dawStatus, phone, filmInputRef, markInputRef, lookAreas, areaColours,
+    onFlickPlate, embed, dawStatus, phone, filmInputRef, markInputRef, lookAreas, areaColours,
     canCaptureWindow, live, showFrameSplit, blendModes, keep, shown, detectedFactory, goTo,
     listens, CARD, GRID, TITLE,
   };

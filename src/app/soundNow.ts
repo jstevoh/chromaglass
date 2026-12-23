@@ -90,3 +90,36 @@ export const subscribeSound = (fn: () => void) => { listeners.add(fn); return ()
 /** The copy the state carries, for the check. */
 export const readSound = (): SoundNow => now;
 export const useSoundNow = () => useSyncExternalStore(subscribeSound, () => now, () => now);
+
+/**
+ * Short label for the active sound source, shared by the header's Sound dot
+ * and the Record panel / phone Record sheet's Sound switch (PLAN 14ae-4).
+ * Returns null while Silent so callers keep their bare label.
+ */
+export function soundSourceShort(source: AudioSource, desktop = false): string | null {
+  switch (source) {
+    case 'none': return null;
+    case 'microphone': return 'Mic';
+    case 'system': return desktop ? 'System' : 'Tab';
+    case 'file': return 'File';
+    case 'simulated': return 'Band';
+    case 'drone': return 'Plate';
+    case 'daw': return 'DAW';
+  }
+}
+
+/**
+ * Plain-English description of the active sound source, naming the chosen
+ * microphone input or loaded music file when known (PLAN 14ae-4).
+ */
+export function soundSourceWords(s: Pick<SoundNow, 'source' | 'file' | 'input'>, desktop = false): string {
+  switch (s.source) {
+    case 'none': return 'silent';
+    case 'microphone': return s.input ? `Mic (${s.input})` : 'Mic';
+    case 'system': return desktop ? 'System audio' : 'Another tab';
+    case 'file': return s.file ? `File (${s.file})` : 'Your file';
+    case 'simulated': return 'A band in a box';
+    case 'drone': return 'The plate';
+    case 'daw': return 'DAW';
+  }
+}

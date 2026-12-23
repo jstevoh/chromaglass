@@ -531,7 +531,7 @@ export class FluidSimulation {
       if (!g.addMix) return;
       const oilOn = (s.oilTension ?? 0) > 0.001;
       let oil = oilOn && !filmOn ? clearOil : 0;
-      const soap = (s.surfactantFlow ?? 0) > 0.001 ? (what.soap ?? 0) * Math.min(1, amount) : 0;
+      const soap = (what.soap ?? 0) * Math.min(1, amount);
       const acid = (s.phIndicator ?? 0) > 0.001 ? (what.acid ?? 0) * Math.min(1, amount) : 0;
       const L = this.size;
       /*
@@ -552,9 +552,7 @@ export class FluidSimulation {
         oil = 0;
       }
 
-      if (g.addLiquidDrop) {
-        g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, what, amount, seconds);
-      }
+      if (g.addLiquidDrop) g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, soap > 0 ? { ...what, soap: 0 } : what, amount, seconds);
 
       if (oil <= 0 && soap <= 0 && acid === 0) return;
       g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid, of: what });
@@ -2920,10 +2918,10 @@ export class FluidSimulation {
     p.phaseDisplace = c01(settings.phaseDisplace, 2);
     p.bzReaction = c01(settings.bzReaction); p.liesegang = c01(settings.liesegang);
     p.plateCurve = Math.max(-1, Math.min(1, settings.plateCurve ?? 0));
-    p.depthDrag = c01(settings.depthDrag, 3);
-    // A drop on a layer of finite depth, mm (PLAN 47g; 0 off).
+    p.glassGrooves = c01(settings.glassGrooves); p.depthDrag = c01(settings.depthDrag, 3);
+    // Finite layer depth, mm (PLAN 47g; 0 off).
     p.layerDepth = c01(settings.layerDepth);
-    // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
+    // The plate as a Hele-Shaw cell (PLAN 18a), its thickness.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
     p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
     p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;

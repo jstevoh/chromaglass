@@ -38,9 +38,25 @@
  *
  * - **Tension from coverage.** σ = σ₀ − Δσ·θ, the dilute end of the
  *   Szyszkowski law (18d-5 owes its curve). The Marangoni surface flow is
- *   u = −K ∇θ, the surface carrying the dye and its own monolayer θ (never
- *   the micelles below it) away from the soap, in plate units per second,
- *   so it is the same flow on every grid.
+ *   accelerated by that tension gradient against the shallow layer's viscous
+ *   drag (PLAN 38c-1): on a layer of thickness h with zero depth-averaged
+ *   flux (the return flow underneath brings back what the surface takes),
+ *   the Couette–Poiseuille profile u(z) = u_s·(z/h)(3z/h − 2) has an upper
+ *   outflowing layer of thickness δ = h/3 and free-surface shear stress
+ *   4μ·u_s/h, so
+ *     ρ·δ·∂u_s/∂t = −Δσ·∇θ − (4μ/h)·u_s
+ *   with semi-implicit viscous drag. That single equation gives both
+ *   regimes with no artificial front cap and no clock:
+ *   - Early time (t ≪ ρ·δ·h/(4μ) ≈ 0.33 s on 2 mm of water): the surface
+ *     launches at the elastic Marangoni wave speed c_M = √(Δσ/(ρ·δ))
+ *     ≈ 0.23 m/s (right in the 0.1–0.3 m/s range of dish soap on water),
+ *     carrying its own monolayer θ and the dye under it outward, and
+ *     slowing as the same tension drop spreads across a wider ring
+ *     (Jensen 1995).
+ *   - Late time (t ≫ 0.33 s): viscous drag balances tension, recovering
+ *     the steady lubrication flow u_s = −(h·Δσ/(4μ))·∇θ (K = 0.0175 m²/s
+ *     on a 2 mm water layer, a quarter of the open-Couette h·Δσ/μ because
+ *     the return flow shears the surface four times harder).
  *
  * - **Molecular diffusion at its own rate.** SOAP_D, a surfactant
  *   monomer's diffusivity, converted to cells² a step through the plate's
@@ -49,58 +65,63 @@
  *   Marangoni flow's, as it is in a dish.
  *
  * The Soap Bursts dial scales Δσ (how far the soap drops the tension), so
- * K with it; at full it is SOAP_SPREAD. The default looks keep the pull they
- * were tuned with: at the grid they were tuned on (SOAP_GRID) and 60 Hz this
- * is exactly the old pull, caps and substeps. Turning it up past the tuned
- * value is a stronger soap, not a different law.
+ * the surface acceleration scales with it and the wave speed with √dial.
  *
- * **The named shortcut (PLAN 38c-1).** The real K, for a surface stress
- * Δσ/L over a layer h of water (u = h·∇σ/μ), is about 0.07 m²/s on a 2 mm
- * gap with Δσ 35 mN/m: SOAP_SPREAD is some seven hundred times under it,
- * and the surface speed is capped at SOAP_FRONT, 15 mm/s, where a drop of
- * dish soap on clean water sends its front out at 0.1 to 0.3 m/s. Both
- * because the flux is explicit: its stable step is a quarter of a cell
- * (SOAP_CELLS) and its self-spread, a diffusion of K·θ, under an eighth of a
- * cell² (SOAP_SPREAD_CELLS), and the real numbers would want hundreds of
- * substeps a frame. So the caps are in metres and seconds, and the
- * substeps are as many as the grid and step need to stay under them (up to
- * SOAP_SUBSTEPS): the front is too slow, but slow by the same amount on
- * every grid and at every frame rate. Past SOAP_SUBSTEPS (a grid over about
- * 720 at 60 Hz, or a step longer than a thirtieth of a second at 512) the
- * front is slower still. An implicit spread, or the burst as a similarity
- * solution laid ahead of the explicit one, is the way to the real speed.
+ * **What replaced the explicit shortcut (PLAN 38c-1).** Until now K was
+ * SOAP_SPREAD (1.04e-4 m²/s, some 170× under h·Δσ/(4μ) and 670× under
+ * h·Δσ/μ), the surface speed was capped at SOAP_FRONT (15 mm/s), and the
+ * soap's self-spread was capped at SOAP_SPREAD_MAX (3.9e-6 m²/s), because
+ * the flux was explicit in diffusion form. Moving the surface velocity onto
+ * a staggered face field stepped by the inertial momentum equation lets
+ * substeps follow the finite elastic wave speed c_M ≈ 0.23 m/s at the
+ * explicit staggered-grid CFL (SOAP_CELLS, up to SOAP_SUBSTEPS), instead
+ * of the parabolic diffusion limit ~K·dt/dx².
+ *
+ * **Named shortcuts remaining.** Two: (1) the layer depth and viscosity
+ * are fixed at REST_GAP_METRES (2 mm) and water's SOAP_MU (1 mPa·s) rather
+ * than reading each cell's live cover gap and Thickness (a dish-soap burst
+ * runs on water, whose viscous diffusion time h²/ν ≈ 4 s exceeds the burst);
+ * (2) the surface velocity field is compressible (no 2D pressure projection
+ * across clean water far ahead of the front), so clean water begins moving
+ * as the front and its momentum reach it rather than instantaneously across
+ * the whole dish.
  */
-import { PLATE_METRES, REST_GAP_METRES } from './constants';
+import { LIQUID_DENSITY, PLATE_METRES, REST_GAP_METRES } from './constants';
 
 /**
  * How far a full monolayer of soap pulls the surface tension under clean
- * water's, N/m: the Δσ the header's real K is written for, and the unit the
- * Marangoni flow is driven in. Alcohol's pull is written in it too
+ * water's, N/m: the Δσ the Marangoni acceleration is written for, and the
+ * unit the flow is driven in. Alcohol's pull is written in it too
  * (wgsl/fluid/alcohol.ts tensionDrive, PLAN 42n-1).
  */
 export const SOAP_DROP = 0.035;
 /** A surfactant monomer's diffusivity in water, m²/s (SDS about 7.7e-10; dish soap's mixed ones 4–8e-10). */
 export const SOAP_D = 5e-10;
-/** The grid the soap's pull and caps were tuned on: on it, at 60 Hz, they are the old per-cell numbers exactly. */
-export const SOAP_GRID = 384;
+/** Water's dynamic viscosity at 20 °C, Pa·s: dish-soap bursts run on water. */
+export const SOAP_MU = 0.001;
 /**
- * K at full Soap Bursts: surface speed per unit coverage gradient, m²/s
- * (about 1.04e-4). The old pull was 0.5 × the step's seconds × the grid,
- * in cells a substep per cell of difference, at SOAP_GRID and 60 Hz in two
- * substeps each given the step's whole time, which is what the looks were
- * tuned on: written here as the same pull per metre of gradient over a
- * substep's own time, a 120th of a second (see the header for the real K).
+ * Upper outflowing layer thickness δ = h/3 (m) of the zero-net-flux
+ * Couette–Poiseuille profile u(z) = u_s·(z/h)(3z/h − 2) on REST_GAP_METRES.
  */
-export const SOAP_SPREAD = 0.5 * (1 / 60) * SOAP_GRID * (PLATE_METRES / SOAP_GRID) ** 2 * 120;
-/** The surface speed's cap, m/s: 0.24 cells a substep, two substeps a 60 Hz step, on SOAP_GRID. */
-export const SOAP_FRONT = 0.48 * (PLATE_METRES / SOAP_GRID) * 60;
-/** The self-spread's cap, m²/s: 0.12 cells² a substep, two a 60 Hz step, on SOAP_GRID. */
-export const SOAP_SPREAD_MAX = 0.24 * (PLATE_METRES / SOAP_GRID) ** 2 * 60;
-/** The explicit flux's limits per substep: a face's speed in cells, and the self-spread in cells². */
+export const SOAP_LAYER = REST_GAP_METRES / 3;
+/**
+ * Linear viscous damping rate 4μ/(ρ·h·δ) (1/s) on the surface velocity u_s
+ * (3.0 s⁻¹ on 2 mm of water, timescale τ = 0.33 s).
+ */
+export const SOAP_DRAG = (4 * SOAP_MU) / (LIQUID_DENSITY * REST_GAP_METRES * SOAP_LAYER);
+/** Surface acceleration Δσ/(ρ·δ) (m²/s² per unit ∇θ) at full Soap Bursts. */
+export const SOAP_ACCEL = SOAP_DROP / (LIQUID_DENSITY * SOAP_LAYER);
+/** Elastic Marangoni wave speed √(Δσ/(ρ·δ)) (m/s, ≈ 0.229 m/s on 2 mm of water). */
+export const SOAP_WAVE_SPEED = Math.sqrt(SOAP_ACCEL);
+/**
+ * Steady-state lubrication K = h·Δσ/(4μ) at full Soap Bursts, m²/s
+ * (0.0175 m²/s on 2 mm of water, replacing the old 1.04e-4 shortcut).
+ */
+export const SOAP_SPREAD = (REST_GAP_METRES * SOAP_DROP) / (4 * SOAP_MU);
+/** The explicit staggered-grid CFL limit per substep (cells), keeping upwind soap positive on all 4 faces. */
 export const SOAP_CELLS = 0.24;
-export const SOAP_SPREAD_CELLS = 0.12;
-/** The most substeps a step may take for the soap. */
-export const SOAP_SUBSTEPS = 8;
+/** The most substeps a step may take for the soap's Marangoni wave. */
+export const SOAP_SUBSTEPS = 64;
 /**
  * The dye's carry under the soap (PLAN 34a-9e). The dye is dissolved
  * through the liquid's depth, so a surface flow cannot heap it: where the
@@ -137,9 +158,10 @@ export function soapBreakdownRate(dial: number): number {
 
 /**
  * The step's soap numbers, written into `out` (no object a frame):
- *   [0] substeps, [1] k (cells a substep per unit θ across a face),
- *   [2] the face speed's cap in cells a substep, [3] the self-spread's cap in
- *   cells² a substep, [4] the molecular diffusion in cells² for the step,
+ *   [0] substeps, [1] h/dx (s/m, converts m/s face speed to cells a substep),
+ *   [2] the explicit staggered-grid CFL limit (cells a substep),
+ *   [3] the semi-implicit drag factor 1/(1 + h·SOAP_DRAG),
+ *   [4] the molecular diffusion in cells² for the step,
  *   [5] the step's retention exp(−k·seconds) for Soap Breakdown (1 at 0),
  *   [6] the dye's passes per soap substep, [7] the exchange's reach in cells
  *   (SOAP_EXCHANGE_METRES over dx), both for the dye's carry (PLAN 34a-9e).
@@ -149,18 +171,17 @@ export function soapBreakdownRate(dial: number): number {
  * out). Both defaults live here, not at the call in `../fluid.ts`, which sits
  * at its 100 KB limit (`npm run sizes`).
  */
-export function soapPlan(dial: number, seconds: number | undefined, n: number, out: Float64Array, breakdown = 0): Float64Array {
+export function soapPlan(dial: number, seconds: number | undefined, n: number, out: Float64Array, breakdown = 0, plate = PLATE_METRES): Float64Array {
   seconds ??= 1 / 60;
-  const dx = PLATE_METRES / n;
+  const dx = plate / n;
   const s = Math.max(0, seconds);
-  const front = SOAP_FRONT * s / dx;
-  const spread = SOAP_SPREAD_MAX * s / (dx * dx);
-  const subs = Math.max(1, Math.min(SOAP_SUBSTEPS, Math.ceil(Math.max(front / SOAP_CELLS, spread / SOAP_SPREAD_CELLS) - 1e-9)));
+  const cWave = SOAP_WAVE_SPEED * Math.sqrt(Math.max(0, dial));
+  const subs = Math.max(1, Math.min(SOAP_SUBSTEPS, Math.ceil((cWave * s) / (SOAP_CELLS * dx) - 1e-9)));
   const h = s / subs;
   out[0] = subs;
-  out[1] = Math.max(0, dial) * SOAP_SPREAD * h / (dx * dx);
-  out[2] = Math.min(SOAP_CELLS, SOAP_FRONT * h / dx);
-  out[3] = Math.min(SOAP_SPREAD_CELLS, SOAP_SPREAD_MAX * h / (dx * dx));
+  out[1] = h / dx;
+  out[2] = SOAP_CELLS;
+  out[3] = 1 / (1 + h * SOAP_DRAG);
   out[4] = SOAP_D * s / (dx * dx);
   out[5] = breakdown > 0 ? Math.exp(-soapBreakdownRate(breakdown) * s) : 1;
   if (out.length > 7) {
@@ -168,4 +189,34 @@ export function soapPlan(dial: number, seconds: number | undefined, n: number, o
     out[6] = Math.max(1, Math.ceil(4 * out[2] * out[7] - 1e-9));
   }
   return out;
+}
+
+/*
+  The share of Δσ the Marangoni stage runs at (PLAN 38c-2). Surfactant Flow
+  alone used to be it, so at its default of 0 a poured soap bottle laid its
+  soap in the mix and nothing moved it: the old CPU soap path (liquids0.r
+  and its 6 s fade) was what made a pour spread, and 38c-2 retires that path
+  for this one. The owner's answer on 2026-12-22 ("Soap always spreads"):
+  a poured soap drives the real spread at Surfactant Flow 0 and the dial
+  adds more on top. So once a bottle has poured soap the strength starts at
+  BOTTLE_SOAP and the dial carries it the rest of the way to the full drop:
+  dial 1 is the full SOAP_DROP as before, so every look that sets the dial
+  high is unchanged, and a plate with no soap poured runs exactly as before
+  (the stage stays off at dial 0 and costs nothing).
+
+  Why half and not the whole drop: a dish soap above its critical micelle
+  concentration does take water from 72 to about 37 mN/m, the whole of
+  SOAP_DROP, so a real pour is at 1. At 1 the dial would add nothing for any
+  soap that is poured, and soap only arrives by pouring, so the dial would
+  stop doing anything; the owner's "the dial adds more on top" keeps it
+  live. Half the drop is what a soap well below its micelle point gives
+  (Szyszkowski: the drop rises with the log of concentration), so the base
+  is a real, dilute soap and the dial runs it up to a concentrated one.
+*/
+export const BOTTLE_SOAP = 0.5;
+
+/** The Marangoni stage's share of Δσ for Surfactant Flow `dial` (0..1), floored at BOTTLE_SOAP once a bottle has poured soap. */
+export function soapStrength(dial: number | undefined, poured: boolean): number {
+  const d = Math.max(0, Math.min(1, dial ?? 0));
+  return poured ? BOTTLE_SOAP + (1 - BOTTLE_SOAP) * d : d;
 }

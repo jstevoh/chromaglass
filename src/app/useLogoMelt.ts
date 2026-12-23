@@ -15,21 +15,32 @@ import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
  * loaded on the first film, not at boot: most shows never open one, and the
  * file is the one the page's intro already showed, so it is in the cache.
  */
+/**
+ * The intro wordmark loaded once and cached for every film edge (Live Show,
+ * Record take, or Song film render, PLAN 37x-11 / 37x-11a). Loaded on the
+ * first film rather than at boot: most shows never open one, and the file is
+ * the one the page's intro already showed, so it is in the cache. Cleared on
+ * error so a transient failure lets a later film try again.
+ */
+let cachedLogoArt: Promise<LogoArt | null> | null = null;
+export function loadLogoMeltArt(): Promise<LogoArt | null> {
+  cachedLogoArt ??= new Promise<LogoArt | null>((done) => {
+    const img = new window.Image();
+    img.onload = () => done({ source: img, aspect: LOGO_MELT_ASPECT });
+    // Without the picture there is no logo to melt, and nothing else changes: the film starts as it always did.
+    img.onerror = () => { cachedLogoArt = null; done(null); };
+    img.src = LOGO_MELT_SRC;
+  });
+  return cachedLogoArt;
+}
+
 export function useLogoMelt(wallRef: RefObject<LiquidVisualizerHandle | null>, now: LogoMeltEdge, on: boolean): void {
   const was = useRef<LogoMeltEdge>({ live: false, recording: false });
-  const art = useRef<Promise<LogoArt | null> | null>(null);
   const { live, recording } = now;
   useEffect(() => {
     const cue = logoMeltCue(was.current, { live, recording }, on);
     was.current = { live, recording };
     if (!cue) return;
-    art.current ??= new Promise<LogoArt | null>((done) => {
-      const img = new window.Image();
-      img.onload = () => done({ source: img, aspect: LOGO_MELT_ASPECT });
-      // Without the picture there is no logo to melt, and nothing else changes: the film starts as it always did.
-      img.onerror = () => { art.current = null; done(null); };
-      img.src = LOGO_MELT_SRC;
-    });
-    void art.current.then((logo) => { if (logo) wallRef.current?.pourText([], { logo }); });
+    void loadLogoMeltArt().then((logo) => { if (logo) wallRef.current?.pourText([], { logo }); });
   }, [live, recording, on, wallRef]);
 }

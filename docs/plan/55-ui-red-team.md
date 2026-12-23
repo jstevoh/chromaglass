@@ -45,6 +45,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 - **55-3b** (S, open): Update `scripts/phone.mjs:799,825` to open `phone-look-controls-toggle` before reading `phone-ben-day` and `phone-projector-focus`, and add a 390×844 pass-mark line checking that the first look chip sits inside the first screen of `phone-sheet-looks`.
 - **55-4a** (S, open): add a permanent check line for `55-4` asserting the desk's three-line `desk-plate-hint` on first visit (gone at first canvas stroke and on reload) and the visible `No sound · pick a source` header chip opening Sound (`docs/plan/needs/55-4a-deskintro-check.md`).
+  - 2026-12-22, #1937: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -77,7 +78,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
 - **55-11b** (S, open): Update `scripts/qa.mjs:2012` to toggle `set-edit` before clicking `cue-remove-*`, remove the at-rest hover-reveal `MUSTS` entry at `scripts/readable.mjs:494-497` (since `55-11` moves `cue-remove-*` to edit mode and `55-38` folds `perform-saved-list` by default), and add assertions for `set-edit`, `data-fade-progress` ring fill on double-click, and `Back` restoring the previous cue.
 - **55-13c**: real cuts outside 55-13's targets, reported by the new line and not failed (settings label column, patch bay envelope rows, phone pads, phone DAW line): `docs/plan/needs/55-13c-clipped-elsewhere.md`.
-- **55-15b** (S, open): Pass `audioSource` label ("Mic", "Band", etc.) and live `earView` level from `DeskHeader.tsx` to `StatusDot` (`level`), and align `DeskHeader.tsx`'s `no-sound-chip` with the warn attention tone.
 ## The Mac apps (read in the code; verify on the Mac)
 
 - **55-17** *(M, Claude; 9)* *Pick the wall's screen, and confirm a new one.* Auto sends
@@ -122,6 +122,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-19, #1794: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1792: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1822: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-19, #1937: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall
@@ -131,7 +132,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 
 ## Smaller, all surfaces
 
-- **55-24b** (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
 - **55-25b** the Blackout checks read the app's side of the gain (the dimmer setting kept, the chip, the `capBlackout` multiply in `src/app/useWallLook.ts`), not the plate's: no check hook reads the dimmer the plate actually draws with during a blackout. A hook that reports the plate's effective dimmer, and a `layout` line that it reads 0 while the chip shows and the saved value after lights-up, would close it (owed, not this PR's territory).
 - **55-26a** (S, open): `npm run readable` on the MacBook Pro: after the two self-test lines, `reset()`
   (`scripts/readable.mjs:372`, from `walkClosed` at :261 and :377) times out at 60 s waiting for
@@ -195,6 +195,8 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts
   from Perform's places, and the edit mode shows a panel's place on Perform as a ghost it snaps
   to.
+  - 2026-12-22, #1937: `check move owed:` `scripts/desklayout.mjs:119-121` pins `openPanels(added.tabs[3].layout).length === 0` (`a new tab is empty, last, and named so it is not mistaken for another`); tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`. Once moved, flip `addTab` in `src/lib/deskTabs.ts` to clone the live `perform` tab (falling back to `baseLayout('perform')`).
+  - 2026-12-22, #1937: `check owed:` add a desk check covering Perform home ghosts in edit mode (click-to-snap) and drag-to-snap to a panel's Perform home spot; also tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`.
 - **55-46** *(M, Claude; 13-native-touch)* *Controls a fingertip can hit on the touch-screen
   Mac.* The owner's 14-inch MacBook Pro takes touch on its screen (13-native-touch), and the
   desks were sized for a mouse pointer: a fingertip's contact is about 7 to 10 mm across, and

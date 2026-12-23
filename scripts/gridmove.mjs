@@ -59,6 +59,7 @@ import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
 import { engineQuery } from './frame.mjs';
+import { engineSideOf, workerQuery } from './engineside.mjs';
 import { withBand, untilRunning } from './recorder.mjs';
 import { resolveChromium, startPreviewServer } from './stutter.mjs';
 import { openLab } from './lab.mjs';
@@ -270,14 +271,25 @@ try {
       climb, or a pin) would put the move's pipelines in the cache before
       anything judged it, and the old way would pass (the check-skeptic).
     */
-    await page.goto(`http://localhost:${PORT}/?debug&tier=local&sim=${grids[0]}&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&sim=${grids[0]}&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${/(^|&)engine=/.test(EXTRA) ? '' : workerQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
     await page.waitForTimeout(6000);
     /*
       Running: on a GPU the loop's heartbeat steady for two seconds
       (untilRunning); on software WebGPU a frame is seconds long, so a grid
       reported and the heartbeat moving at all.
+
+      Both read the engine where it is (PLAN 50c-2h). With `--query
+      engine=worker` (or `--worker`) the loop's frames are counted in the
+      worker, and the page's `chromaglassDebug()` carries only the worker's
+      last report, handed over every 500 ms: this loop read that copy through
+      the page, so its "moving at all" was the hand-over's own twice-a-second
+      tick, and a plate that had stopped in the worker would still have
+      passed. `engineSideOf(page)` is the worker's own global for a page whose
+      address says `engine=worker`, and the page itself for any other, so the
+      software branch is unchanged where the engine is on the page.
     */
-    const running = SOFTWARE ? await page.evaluate(async () => {
+    const eng = engineSideOf(page);
+    const running = SOFTWARE ? await eng.evaluate(async () => {
       const t0 = performance.now();
       const beats = () => window.chromaglassDebug?.()?.crash?.beats?.() ?? null;
       let first = null;
@@ -287,7 +299,7 @@ try {
         await new Promise((r) => setTimeout(r, 500));
       }
       return { ok: false };
-    }) : await untilRunning(page, { limit: 90000 });
+    }) : await untilRunning(eng, { limit: 90000 });
     // Everything the show builds behind it, in: a move before that could find a build still owed and make it on the frame, which is the opening's business.
     const behind = await page.evaluate(async () => {
       const t0 = performance.now();

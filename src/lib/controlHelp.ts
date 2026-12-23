@@ -174,7 +174,7 @@ export const CONTROL_HELP: Record<string, string> = {
   tankHue: 'The colour the dye glows.',
 
   // Macro
-  macroZoom: 'How close the camera looks into the plate. One is the whole plate, sixteen is a single bead.',
+  macroZoom: 'Zoom inside the current scale, from 1× to 2×. Switch between Regular and Macro to cut between the whole dish and the close-up.',
   macroSync: 'How much the close-up camera follows the music: cuts on kicks, with bass, energy and treble moving the frame.',
   macroChase: 'How fast the camera follows what it is looking at, from a lazy drift to a whip.',
   macroHold: 'Seconds spent on one bead before the camera cuts to the next. Auto camera only.',
@@ -248,7 +248,8 @@ export const CONTROL_HELP: Record<string, string> = {
   liquidMl: 'How much liquid is under the cover glass. More lifts the glass; past what its edge holds, the extra squeezes out over the rim.',
   coverWeight: 'How heavy the cover glass is. A heavier glass sits lower and squeezes out what its edge cannot hold.',
   dryTime: 'Seconds for the clear liquid to dry to bare glass, lowering its wet film and refractive path. Off keeps the dish wet.',
-  plateCurve: 'The shape of the gap between the glasses. Below zero they touch in the middle, above it the liquid pools there.',
+  plateCurve: 'How much deeper the liquid lies between the two clock glasses in the middle than at the rim. Below zero they touch in the middle.',
+  glassGrooves: 'How deep the winding channels in the glass are. Liquid runs along them and creeps over the ridges between. 0 is plain glass.',
   depthDrag: 'How much the gap\'s depth slows the liquid, so it creeps where the glasses are close.',
   layerDepth: 'How deep the pool under a poured drop is, in mm. Shallow, and the drop drags the water out into a ring. 0 is deep water.',
   platePressure: 'How hard the top glass presses the liquid when it is squeezed.',

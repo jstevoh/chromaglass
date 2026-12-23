@@ -18,6 +18,7 @@ import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
 import type { SongSection } from './musicTypes';
+import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
 import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
@@ -114,6 +115,8 @@ export interface RemoteScoreMap {
   durationSec: number;
   sections: SongSection[];
   energyCurve: number[];
+  /** Drawn automation lanes on the song map (PLAN 34e), omitted when empty. */
+  automationLanes?: AutomationLane[];
 }
 
 /**
@@ -532,13 +535,15 @@ export type RemoteMessage =
   /** Display → relay: switch Link on or off. The relay takes it from the laptop's own page only. */
   | { type: 'link-enable'; on: boolean }
   /** Relay → display: the DAW bridge plugin's status (`server/dawBridge.js`, `docs/dawbridge.md`). */
-  | { type: 'daw'; on: boolean; instance?: string; host?: string; sampleRate?: number; latency?: number; locked?: boolean; error?: string }
+  | { type: 'daw'; on: boolean; instance?: string; host?: string; sampleRate?: number; latency?: number; locked?: boolean; error?: string; instances?: { instance: string; host: string; sampleRate: number; latency: number }[] }
   /** Relay → display: a DAW bridge automation slot (0..31) at full float32 resolution (0..1). */
   | { type: 'daw-slot'; slot: number; value: number }
   /** Relay → display: the DAW's transport, with beat position rebuilt in double precision. */
   | { type: 'daw-transport'; playing: boolean; bpm: number; beat: number; barBeat: number; num: number; den: number; ahead: number }
   /** Display → relay: what each of the 32 DAW bridge slots is bound to (`""` when unbound). */
   | { type: 'daw-names'; names: string[] }
+  /** Display → relay: switch which live DAW bridge instance is followed (PLAN 13.7b-hostfirst). */
+  | { type: 'daw-follow'; instance: string }
   /** Display → network displays: the show itself, the same messages a cast receiver gets. */
   | { type: 'cast'; message: CastMessage }
   /**
@@ -756,6 +761,8 @@ export type RemoteMessage =
   | { type: 'song-score'; do: 'nudge-reset' }
   | { type: 'song-score'; do: 'pin'; when: ActionWhen; what: ActionWhat }
   | { type: 'song-score'; do: 'remove'; actionId: string }
+  /** Switch a drawn automation lane on or off from the phone (PLAN 34e). */
+  | { type: 'song-lane'; do: 'toggle'; laneId: string; enabled: boolean }
   /**
    * The phone as a projectionist: a finger on its pad blows air or drops dye
    * at that point of the plate (normalised, y up), on the layer it holds;

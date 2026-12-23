@@ -7,8 +7,8 @@ import { curveOf, handValueAt, travelOf } from '../../lib/midi';
 import { KNOB_PX, onRing, ringTravel } from '../../lib/knobDrag';
 import { helpFor } from '../../lib/controlHelp';
 import { useControlTip } from './ControlTip';
-import { groupOfSetting, paceOf } from '../../lib/settingsMap';
-import { Hare, PaceTrack, Snail } from './Pace';
+import { groupOfSetting } from '../../lib/settingsMap';
+import { PaceTrack } from './Pace';
 import { SlideMount } from './Playful';
 import type { VisualizerSettings } from '../../types';
 
@@ -301,8 +301,19 @@ export const Swatch = memo(function Swatch({ hex, selected, onClick, midiKey, cl
 
 // ── Status pill ──────────────────────────────────────────────────────
 
+/** Exclamation triangle glyph shared by `StatusDot` and the phone's `No sound` chip (PLAN 55-15, 55-15b). */
+export function AttentionGlyph() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
+      <path d="M6 1.5L10.8 10H1.2L6 1.5Z" />
+      <path d="M6 5v2.2" />
+      <circle cx="6" cy="8.7" r="0.4" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export const StatusDot = memo(function StatusDot({
-  on, label, short, tone = 'ok', level, testId, onClick, title, tight = false,
+  on, label, short, tone = 'ok', level, testId, labelTestId, onClick, title, tight = false,
 }: {
   on: boolean;
   label: string;
@@ -313,6 +324,8 @@ export const StatusDot = memo(function StatusDot({
   /** Optional 0..1 level shown as a bar inside an active pill. */
   level?: number;
   testId?: string;
+  /** Optional `data-testid` placed on a single label span (e.g. `no-sound-chip`). */
+  labelTestId?: string;
   /** Little room: the header has measured that full labels/padding do not fit (DeskHeader). */
   tight?: boolean;
   /**
@@ -345,16 +358,16 @@ export const StatusDot = memo(function StatusDot({
           : 'border-ok/45 bg-ok/15 text-text hover:bg-ok/25')
       : 'border-dashed border-border-strong bg-transparent text-dim hover:bg-hover hover:text-text-2';
   const indicator = attention ? (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
-      <path d="M6 1.5L10.8 10H1.2L6 1.5Z" />
-      <path d="M6 5v2.2" />
-      <circle cx="6" cy="8.7" r="0.4" fill="currentColor" stroke="none" />
-    </svg>
+    <AttentionGlyph />
   ) : on ? (
     tone === 'live' ? (
       <span className="h-2 w-2 shrink-0 rounded-[2px] bg-live" aria-hidden />
     ) : level !== undefined ? (
-      <span className="inline-flex h-2 w-4 shrink-0 overflow-hidden rounded-full bg-bg/60" aria-hidden>
+      <span
+        className="inline-flex h-2 w-4 shrink-0 overflow-hidden rounded-full bg-bg/60"
+        data-level={Math.max(0, Math.min(1, level)).toFixed(2)}
+        aria-hidden
+      >
         <span
           className="h-full rounded-full bg-ok"
           style={{ width: `${Math.round(Math.max(0.1, Math.min(1, level)) * 100)}%` }}
@@ -368,11 +381,13 @@ export const StatusDot = memo(function StatusDot({
     <>
       {indicator}
       {tight ? (
-        <span className="text-[12px] font-medium leading-none">{smallLabel}</span>
+        <span className="text-[12px] font-medium leading-none" data-testid={labelTestId}>{smallLabel}</span>
+      ) : labelTestId && smallLabel === fullLabel ? (
+        <span className="text-[12px] font-medium leading-none" data-testid={labelTestId}>{fullLabel}</span>
       ) : (
         <>
           <span className="text-[12px] font-medium leading-none min-[1100px]:hidden">{smallLabel}</span>
-          <span className="hidden text-[12px] font-medium leading-none min-[1100px]:inline">{fullLabel}</span>
+          <span className="hidden text-[12px] font-medium leading-none min-[1100px]:inline" data-testid={labelTestId}>{fullLabel}</span>
         </>
       )}
     </>
@@ -679,9 +694,8 @@ export function Knob(props: KnobProps) {
 }
 
 const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange, display, mapping, resetTo, disabled, midiKey, testId, size = 40, help }: KnobProps) {
-  // The setting's own name even where no controller can learn it (Gel Speed): its group and its pace are by name.
+  // The setting's own name even where no controller can learn it (Gel Speed): its group and its curve are by name.
   const bareKey = midiKey?.startsWith('setting:') ? midiKey.slice('setting:'.length) : midiKey;
-  const pace = paceOf(bareKey);
   // By the bare name too, as the Slider's: a panel dial's own curve (`PANEL_CURVES`).
   const curve = bareKey ? curveOf(bareKey as keyof VisualizerSettings) : 1;
   const travel = (v: number) => Math.max(0, Math.min(1, curve === 1 ? (v - min) / (max - min || 1) : travelOf(v, min, max, curve)));
@@ -798,17 +812,6 @@ const KnobBody = memo(function KnobBody({ label, value, min, max, step, onChange
           <line x1="20" y1="15" x2="20" y2="10" strokeWidth="2" strokeLinecap="round" style={{ stroke: 'var(--cap-mark, #fff)' }}
             transform={`rotate(${-135 + 270 * at} 20 20)`} />
         </svg>
-        {pace && (
-          // At the two ends of the ring, in the margin the 58 px cell leaves either side of the 40 px knob.
-          <>
-            <span className={`pointer-events-none absolute transition-colors duration-[120ms] ${at < 0.06 ? 'text-text-2' : 'text-faint'}`} style={{ left: '-24%', top: '66%' }} data-pace-end={pace.bipolar ? 'hare' : 'snail'}>
-              {pace.bipolar ? <Hare size={size * 0.28} flip /> : <Snail size={size * 0.28} />}
-            </span>
-            <span className={`pointer-events-none absolute transition-colors duration-[120ms] ${at > 0.94 ? 'text-text-2' : 'text-faint'}`} style={{ right: '-24%', top: '66%' }} data-pace-end="hare">
-              <Hare size={size * 0.28} />
-            </span>
-          </>
-        )}
         {/*
           touch-none: on an iPad the browser would take a finger's drag as a
           page pan and cancel the pointer, so neither the ring nor the cap

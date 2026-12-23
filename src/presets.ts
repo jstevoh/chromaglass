@@ -89,7 +89,12 @@ export const PRESETS: Preset[] = [
       secondLamp: 0.0,
       hueJourney: 0,
       dyeBudget: 0.8,            // the whole dish is dye; 0.18 kept black glass (28i-2)
-      plateCurve: 0,             // flat: at 0.2 a held Press never rests (heldpress, 38w-19)
+      /*
+        The default clock glass (types.ts, 0.5: 3 mm in the middle, 1 mm at
+        the rim). It was held flat because a held Press on a dome never came
+        to rest; 38w-19 fixed that (`npm run heldpress`), and the owner's pick
+        of 2026-12-22 curves every dish, this one too.
+      */
       depthDrag: 1.2,
       plateSpring: 0.35,
       /*
@@ -178,6 +183,7 @@ export const PRESETS: Preset[] = [
     description: 'Spiral arms of starlight swirl through the void — galaxies colliding in slow motion.',
     settings: {
       vorticityConfinement: 0.5,
+      beads: 0.295,
       globalSpeed: 0.007805,
       surge: 0.5,        // stately cosmic drift
       layerCount: 2,
@@ -220,12 +226,10 @@ export const PRESETS: Preset[] = [
       secondLamp: 0.08,
       /*
         Sound on the liquid, not the frame (PLAN 28i-3): the energy reading
-        that swayed the dish's rotation now raises star-mote beads across the
-        spiral arms, a kick lifts the warm core plume, and high overtones
-        tighten the arms' curl.
+        that swayed the dish's rotation is gone, a kick lifts the warm core
+        plume, and high overtones tighten the arms' curl.
       */
       sceneMappings: [
-        { source: 'bands', feature: 'level', setting: 'beads', depth: 0.25 },
         { source: 'hits', feature: 'kickHit', setting: 'buoyancy', depth: 0.1 },
         { source: 'bands', feature: 'tonalHigh', setting: 'vorticityConfinement', depth: 0.25 },
       ],
@@ -673,7 +677,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.02147,
       boundaryContrast: 0.6,
-      beads: 0.3,
+      beads: 0.39,
       surge: 0.8,
       layerCount: 2,
       blendMode: 'screen',
@@ -705,12 +709,10 @@ export const PRESETS: Preset[] = [
       dishVignette: 0.5,
       /*
         Sound on the liquid, not the frame (PLAN 28i-3): the treble reading
-        that swayed the dish's rotation now scatters silicone beads across the
-        mirrored rings, the snare curls the ring edges, and high overtones
-        tighten the silicone drops.
+        that swayed the dish's rotation is gone, the snare curls the ring
+        edges, and high overtones tighten the silicone drops.
       */
       sceneMappings: [
-        { source: 'bands', feature: 'hats', setting: 'beads', depth: 0.3 },
         { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
         { source: 'bands', feature: 'tonalHigh', setting: 'oilTension', depth: 0.2 },
       ],
@@ -809,7 +811,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.01831,
       boundaryContrast: 0.5,
-      beads: 0.3,
+      beads: 0.38,
       surge: 0.5,
       layerCount: 2,
       blendMode: 'screen',
@@ -839,13 +841,12 @@ export const PRESETS: Preset[] = [
       /*
         Sound on the liquid, not the frame (PLAN 28i-3): the timbre reading
         that swayed the dish's rotation now pulls the soap-and-silicone
-        Marangoni coral branches (surfactantFlow), the snare opens lace polyps
-        along the branches, and the hats release bright reef motes.
+        Marangoni coral branches (surfactantFlow), and the snare opens lace
+        polyps along the branches.
       */
       sceneMappings: [
         { source: 'bands', feature: 'tonalMid', setting: 'surfactantFlow', depth: 0.3 },
         { source: 'hits', feature: 'snareHit', setting: 'lacing', depth: 0.25 },
-        { source: 'bands', feature: 'hats', setting: 'beads', depth: 0.25 },
       ],
       audioMappings: {
         velocity: 'mid',
@@ -862,7 +863,7 @@ export const PRESETS: Preset[] = [
     settings: {
       globalSpeed: 0.02616,
       boundaryContrast: 0.65,
-      beads: 0.3,
+      beads: 0.38,
       surge: 0.85,
       layerCount: 2,
       blendMode: 'lighter',
@@ -897,13 +898,11 @@ export const PRESETS: Preset[] = [
       /*
         Sound on the liquid, not the frame (PLAN 28i-3): the bass reading that
         swayed the dish's rotation now presses the soap ring on the collapse
-        (platePressure), kicks tighten the infalling eddies, and hats brighten
-        the dust motes.
+        (platePressure), and kicks tighten the infalling eddies.
       */
       sceneMappings: [
         { source: 'bands', feature: 'bass', setting: 'platePressure', depth: 0.25 },
         { source: 'hits', feature: 'kickHit', setting: 'vorticityConfinement', depth: 0.3 },
-        { source: 'bands', feature: 'hats', setting: 'beads', depth: 0.25 },
       ],
       audioMappings: {
         velocity: 'bass',
@@ -1071,7 +1070,7 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
-      macroZoom: 2.1,            // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
+      macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
       macroChase: 0.7,           // a quick follow with a whip on each cut
       macroHold: 2.5,
       macroCells: 0,
@@ -1139,7 +1138,7 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'hold',       // sits on the middle, where its three pools turn (lib/plateAreas.ts); was follow, which rode one pool
-      macroZoom: 3.5,
+      macroZoom: 2,
       macroChase: 0.45,          // slower drift — this one lingers on a pool
       macroHold: 7.0,
       macroCells: 0,
@@ -1207,7 +1206,7 @@ export const PRESETS: Preset[] = [
     settings: {
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: matches the description ("the camera cuts on the kick") so short takes traverse ≥2 hues and ≥6 colour changes/min
-      macroZoom: 2.1,            // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting lacing tongues (>=2 hues/frame)
+      macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting lacing tongues (>=2 hues/frame)
       macroChase: 0.75,          // the liveliest of the three
       macroHold: 2.4,            // short takes
       macroCells: 0,
@@ -1301,7 +1300,7 @@ export const PRESETS: Preset[] = [
       saturationBoost: 1.45,
       dyeBudget: 1.0,
       edgeRelief: 0.15,
-      beads: 0.2,
+      beads: 0.29,
       fingering: 0.6,              // a palm on the glass lifts into spokes as they move on
       plateRock: 0.35,
       beatSqueeze: 0.3,
@@ -1323,9 +1322,9 @@ export const PRESETS: Preset[] = [
         // More people, more dye on the plate.
         { feature: 'crowd', setting: 'dyeBudget', depth: 0.25 },
         // And the music's own hands on the soap film: kicks pull the soap
-        // rims open and hats scatter beads across the wash.
+        // rims open and high notes curl the wash a little.
         { source: 'hits', feature: 'kickHit', setting: 'surfactantFlow', depth: 0.25 },
-        { source: 'bands', feature: 'hats', setting: 'beads', depth: 0.25 },
+        { source: 'bands', feature: 'tonalHigh', setting: 'vorticityConfinement', depth: 0.1 },
       ],
       audioMappings: { velocity: 'bass', density: 'bass', color: 'treble', rotation: 'none' },
     }
@@ -1462,10 +1461,12 @@ export const PRESETS: Preset[] = [
       iridescence: 0.6,
       thinFilm: 0,
       secondLamp: 0,
-      // Soap sheet cords (38v-3): kicks pour soap, level beads rims, highs swirl fringes.
+      // Steady: a cord here blinks every bead's rim on the beat (59-6, `musiccords` 9).
+      beads: 0.28,
+      // Soap sheet cords (38v-3): kicks pour soap, level pulls it a little, highs swirl fringes.
       sceneMappings: [
         { source: 'hits', feature: 'kickHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, wander: 0.7, role: 'dose', masters: ['audioImpact'] },
-        { source: 'bands', feature: 'level', setting: 'beads', depth: 0.2 },
+        { source: 'bands', feature: 'level', setting: 'surfactantFlow', depth: 0.05 },
         { source: 'bands', feature: 'tonalHigh', setting: 'vorticityConfinement', depth: 0.25 },
       ],
       audioMappings: { velocity: 'mid', density: 'bass', color: 'treble', rotation: 'none' },
