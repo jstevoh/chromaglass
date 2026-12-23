@@ -42,6 +42,13 @@ import { VIDEO_BASE } from '../presetsVideo';
  */
 export const PACK_WEIGHT = 2;
 export const RECENT = 6;
+/**
+ * A look drawn over its liquid (Drawn Light, lib/drawn.ts) weighs half: they
+ * come two to a kind of visual, and a tour of the looks is a tour of the kinds.
+ * At one each, six more looks also thinned the moiré pack's share of the picks
+ * to 4.0%, the floor of what `npm run panel` holds it to.
+ */
+const DRAWN_WEIGHT = 0.5;
 
 /**
  * The looks a visit may open on. A first impression is the liquid, so none of
@@ -71,7 +78,7 @@ export function pickLook(
   const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
   const packSize = new Map<string, number>();
   for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1);
+  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : drawnOn(p.settings) ? DRAWN_WEIGHT : 1);
 
   const away = new Set(recent);
   if (currentId) away.add(liquidOf(currentId));
