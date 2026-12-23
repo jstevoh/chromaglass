@@ -33,6 +33,7 @@
  *         4·κ·t with the sandwich's κ, and the same at Double Diffusion 0 and 1
  */
 import { openLab } from './lab.mjs';
+import { DISH_GAP_FIELD_METRES } from '../src/lib/turntable.ts';
 import { WATER_NU, glycerineThermalViscRatio, waterThermalViscRatio } from '../src/lib/liquidProps.ts';
 
 const checks = [];
@@ -374,7 +375,16 @@ try {
     await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
     const tempPale = (await lab.field('vel'))[midIdx + 2];
 
-    return { tempDark, tempPale, ratio: tempDark / Math.max(tempPale, 1e-6) };
+    // The dark colour at half the amount (PLAN 38f-3b): at amount 1 a decode that divides the stored
+    // colour by the density reads the same as the right one; at 0.5 it takes 1 − e^−2 where the light's
+    // own law takes 1 − e^−0.5, so only here does the decode show.
+    await lab.create(N, N);
+    lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 0.5);
+    lab.flush();
+    await lab.step(60, { dimmer: 1.0, dt: 1 / 60 });
+    const tempHalf = (await lab.field('vel'))[midIdx + 2];
+
+    return { tempDark, tempPale, tempHalf, ratio: tempDark / Math.max(tempPale, 1e-6) };
   });
 
   /*
@@ -389,6 +399,13 @@ try {
     'per-channel spectral absorption: dark dye absorbs significantly more heat than pale dye, and the pale its Beer–Lambert share',
     spectralHeating.ratio > 8.0 && Math.abs(spectralHeating.tempPale / Math.max(spectralHeating.tempDark, 1e-9) / paleShare - 1) < 0.15,
     `dark dye ${spectralHeating.tempDark.toFixed(4)} K, pale dye ${spectralHeating.tempPale.toFixed(4)} K, ratio ${spectralHeating.ratio.toFixed(2)} (total density alone would give 1.00x); pale over dark ${(spectralHeating.tempPale / Math.max(spectralHeating.tempDark, 1e-9)).toFixed(3)}, Beer–Lambert ${paleShare.toFixed(3)} (bar ±15%)`
+  );
+
+  const halfShare = (1 - Math.exp(-0.5)) / (1 - Math.exp(-1));
+  check(
+    'the same dark dye at half the amount takes its own Beer–Lambert share of the lamp, not the dark amount\'s (PLAN 38f-3b)',
+    Math.abs(spectralHeating.tempHalf / Math.max(spectralHeating.tempDark, 1e-9) / halfShare - 1) < 0.1,
+    `amount 0.5 ${spectralHeating.tempHalf.toFixed(4)} K, amount 1 ${spectralHeating.tempDark.toFixed(4)} K, ratio ${(spectralHeating.tempHalf / Math.max(spectralHeating.tempDark, 1e-9)).toFixed(3)}, the law ${halfShare.toFixed(3)} (a decode by the density would read ${((1 - Math.exp(-2)) / (1 - Math.exp(-1))).toFixed(3)}; bar ±10%)`
   );
 
   // ── 9: The heat rides the liquid on a thin gap (PLAN 38f) ──
@@ -481,8 +498,13 @@ try {
     edge, and the dish is the thin gap the looks run on.
   */
   {
-    const law = (t0, a, dimmer, v, seconds) => {
-      const C = 4.18e6 * 0.002 + 2 * 2500 * 840 * 0.002, T0 = 293.15, h = 5 + 7200 * -Math.log(v);
+    /*
+      The water's depth is a number of the case (PLAN 38f-3b): the cell's own gap, as the
+      squeeze film reads it back (field units times the field's metres), less the air
+      pocket's share of it, because air carries none of water's heat. Both glasses stay.
+    */
+    const law = (t0, a, dimmer, v, seconds, gapM = 0.002, air = 0) => {
+      const C = 4.18e6 * gapM * (1 - air) + 2 * 2500 * 840 * 0.002, T0 = 293.15, h = 5 + 7200 * -Math.log(v);
       const f = (t) => (1000 * dimmer * a - 2 * h * t - 2 * 0.9 * 5.670e-8 * ((T0 + t) ** 4 - T0 ** 4)) / C;
       let t = t0;
       const dt = 1e-3, n = Math.round(seconds / dt);
@@ -492,33 +514,58 @@ try {
       }
       return t;
     };
-    const run = (over, steps, warm, dyed) => page.evaluate(async ({ over, steps, warm, dyed }) => {
+    const run = (over, steps, warm, dyed, extra = {}) => page.evaluate(async ({ over, steps, warm, dyed, extra }) => {
       const N = 128;
+      const { amount = 1, press = 1, bubble = 0 } = extra;
       const cells = [];
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (((i + 0.5) / N - 0.5) ** 2 + ((j + 0.5) / N - 0.5) ** 2 < 0.1 * 0.1) cells.push(j * N + i);
       await lab.create(N, N);
-      if (dyed) lab.dye(0.5, 0.5, 0.25, [1, 1, 1], 1.0);
+      if (dyed) lab.dye(0.5, 0.5, 0.25, [1, 1, 1], amount);
       if (warm) lab.vel(0.5, 0.5, 0.25, [0, 0, warm, 0]);
       lab.flush();
       const p = { thinGap: 1, plateUpright: 0, advection: 0, diff: 0, nu: 0, ...over };
       // One step with the lamp off and no air lays the start (the flush's own rounding) without changing it.
-      await lab.step(1, { ...p, dimmer: 0, heatDecay: 1, magnetSeconds: 0 });
+      const off = { ...p, dimmer: 0, heatDecay: 1, magnetSeconds: 0 };
+      await lab.step(1, off);
+      // A cover at another gap (the liquid poured under it) takes a few steps to settle at its own height.
+      if (over.liquidMl) await lab.step(3, { ...off, magnetSeconds: 1 / 60 });
+      const coverStart = lab.coverMetres();
+      // The glass pressed down to a fraction of its gap, laid straight into the film's texture and held there (no spring).
+      if (press !== 1) {
+        const sq = await lab.squeeze();
+        const f = new Float32Array(N * N * 4);
+        for (let i = 0; i < N * N; i++) f[i * 4] = sq.gap[i] * press;
+        const s = lab.solver();
+        s.device.queue.writeTexture({ texture: s.squeeze.read }, f, { bytesPerRow: N * 16 }, [N, N]);
+        p.gapSpring = 0;
+      }
+      // An air pocket bigger than the disc read, stamped by a step with the lamp off; its share of the cell is the look's Bubble Clear.
+      if (bubble > 0) {
+        lab.solver().setBubbles(new Float32Array([0.5, 0.5, 0.2, 1]), 1, 0.05, new Float32Array(4));
+        await lab.step(1, off);
+        p.bubbleClear = bubble;
+      }
       const v0 = await lab.field('vel');
       const d = await lab.field('dye');
+      const sq0 = await lab.squeeze();
       await lab.step(steps, p);
       const v1 = await lab.field('vel');
-      return cells.map((c) => {
+      const sq1 = await lab.squeeze();
+      const coverEnd = lab.coverMetres();
+      const rows = cells.map((c) => {
         // Beer–Lambert in its plain form, 1 − mean e^(−d_k), not the shader's decode retyped (the check-skeptic's pass).
         let s = 0;
         for (let k = 0; k < 3; k++) s += Math.exp(-Math.max(d[c * 4 + k], 0));
         const absorbed = d[c * 4 + 3] > 1e-4 ? 1 - s / 3 : 0;
-        return [v0[c * 4 + 2], v1[c * 4 + 2], absorbed];
+        return [v0[c * 4 + 2], v1[c * 4 + 2], absorbed, sq0.gap[c], sq1.gap[c]];
       });
-    }, { over, steps, warm, dyed });
+      return { rows, coverStart, coverEnd };
+    }, { over, steps, warm, dyed, extra });
     const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
-    const against = (rows, dimmer, v, seconds) => ({
-      got: mean(rows.map((r) => r[1] - r[0])),
-      want: mean(rows.map((r) => law(r[0], r[2], dimmer, v, seconds) - r[0])),
+    // gapOf turns a cell's film gap (field units) into metres of water; the old lines (no extras) read 2 mm.
+    const against = (res, dimmer, v, seconds, air = 0, local = false) => ({
+      got: mean(res.rows.map((r) => r[1] - r[0])),
+      want: mean(res.rows.map((r) => law(r[0], r[2], dimmer, v, seconds, local ? r[3] * DISH_GAP_FIELD_METRES : 0.002, air) - r[0])),
     });
 
     // 10: one real second under the lamp warms the dye by the law's amount, at the lab's dt and at the app's.
@@ -526,6 +573,45 @@ try {
     const atApp = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.002, magnetSeconds: 1 / 60 }, 60, 0, true), 1, 1, 1);
     // And the same second in 120 steps of 1/120 s (a 120 Hz screen): heat laid per step, not per real second, reads twice.
     const at120 = against(await run({ dimmer: 1, heatDecay: 1, dt: 0.001, magnetSeconds: 1 / 120 }, 120, 0, true), 1, 1, 1);
+    // PLAN 38f-3b: the same second where the cell's C is not the cover's mean. Each case reads the gap back from the
+    // film's own texture, so the law is run on what the shader's cell had, not on what the case meant to lay.
+    const gapLines = [];
+    const lamp = { dimmer: 1, heatDecay: 1, dt: 0.002, magnetSeconds: 1 / 60, gapSpring: 0 };
+    const cases = [
+      ['glass pressed to half its gap (cover stays 2 mm, C ≈ 3/4 of the mean)', { press: 0.5 }, 0],
+      ['a thicker cover, 85 ml under it', { liquidMl: 85 }, 0],
+      ['a thinner cover, 30 ml under it', { liquidMl: 30 }, 0],
+      ['an air pocket filling the cell (Bubble Clear 1)', { bubble: 1 }, 1],
+      ['an air pocket half filling the cell (Bubble Clear 0.5)', { bubble: 0.5 }, 0.5],
+    ];
+    // The cover's height is the liquid over the dish's area (src/lib/cover.ts: 62.83 ml is a full 2 mm), read back
+    // from the lab before this line was written: 85 ml 2.69 mm, 30 ml 0.95 mm (60 ml is 1.91 mm, only 2.3% off the plain
+    // 2 mm, inside the ±8% bar, so it could not fail and is not used). Each liquid case must show that gap in the
+    // film's own texture (within 15%) and be more than 25% off 2 mm, or the cover was never moved and the law and the
+    // shader both read 2 mm and agree on nothing.
+    const wantGapM = { 85: 0.00269, 30: 0.00095 };
+    let coverMoved = true, coverNote = [];
+    for (const [name, extra, air] of cases) {
+      const res = await run(extra.liquidMl ? { ...lamp, liquidMl: extra.liquidMl } : lamp, 60, 0, true, extra);
+      const r = against(res, 1, 1, 1, air, true);
+      const gaps = mean(res.rows.map((x) => x[3]));
+      gapLines.push({ name, r, gaps, cover: res.coverEnd });
+      if (extra.liquidMl) {
+        const gm = gaps * DISH_GAP_FIELD_METRES, w = wantGapM[extra.liquidMl];
+        coverMoved = coverMoved && Math.abs(gm / w - 1) < 0.15 && Math.abs(gm / 0.002 - 1) > 0.25;
+        coverNote.push(`${extra.liquidMl} ml read a ${(gm * 1000).toFixed(2)} mm gap (expected ${(w * 1000).toFixed(2)})`);
+      }
+    }
+    // The control: the same law with the cell's C taken as the plain 2 mm, which main's cMean-only heat would have read.
+    const plain = await run(lamp, 60, 0, true, { press: 0.5 });
+    const asMean = against(plain, 1, 1, 1, 0, false);
+    const pressed = gapLines[0].r;
+    check(
+      'the lamp warms a cell at I·a/C of its own gap, whatever the glass pressed it to, the cover\'s height or an air pocket (PLAN 38f-3b)',
+      gapLines.every((g) => Math.abs(g.r.got / g.r.want - 1) < 0.08) && Math.abs(asMean.got / asMean.want - 1) > 0.15 && coverMoved,
+      gapLines.map((g) => `${g.name}: ${g.r.got.toFixed(4)} K, the law ${g.r.want.toFixed(4)} K (gap ${g.gaps.toFixed(4)})`).join('; ') + `; control, the pressed case read at the plain 2 mm: ${asMean.got.toFixed(4)} K against ${asMean.want.toFixed(4)} K (bar: cases ±8%, control off by more than 15%); the cover moved: ${coverNote.join(', ')}`
+    );
+
     check(
       'the lamp warms the dye at I·a/C in real seconds, whatever the look\'s clock or the step (PLAN 38f-3)',
       [atLab, atApp, at120].every((r) => Math.abs(r.got / r.want - 1) < 0.05),

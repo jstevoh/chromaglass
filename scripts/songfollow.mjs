@@ -590,11 +590,15 @@ check('silence before the song reports no place', lead.length > 0 && lead.every(
 
   // Not a source for a look's sound patches (PLAN.md 28g: patches read fast
   // readings only). What reads the followed place is the map's own readers:
-  // the music hook, and the desk's and phone's line about it.
+  // the music hook, and the desk's and phone's line about it. The song score
+  // joined them with PLAN 28g-7a: it reads only the follower's sure (through
+  // followedPlace's showSure) to hold a song show's section cues while the place
+  // is lost. Those cues are the map's own sections, so it is a map reader; the
+  // plate, sound learn and a look's patches still may not read the follower.
   {
     const { readdirSync, readFileSync, statSync } = await import('node:fs');
     const walk = (d) => readdirSync(d).flatMap(f => { const p = `${d}/${f}`; return statSync(p).isDirectory() ? walk(p) : [p]; });
-    const allowed = new Set(['src/lib/followedPlace.ts', 'src/lib/songMapWorker.ts', 'src/hooks/useMusicIntelligence.ts', 'src/components/TrackPanel.tsx', 'src/components/phone/PhoneStage.tsx', 'src/App.tsx']);
+    const allowed = new Set(['src/lib/followedPlace.ts', 'src/lib/songMapWorker.ts', 'src/hooks/useMusicIntelligence.ts', 'src/components/TrackPanel.tsx', 'src/components/phone/PhoneStage.tsx', 'src/App.tsx', 'src/app/useSongScore.ts']);
     const reads = /(?:from\s*|import\s*\(\s*)["'][^"']*\/(songFollow|followedPlace)(\.[jt]sx?)?["']/;
     const readers = walk('src').filter(f => /\.(ts|tsx)$/.test(f) && reads.test(readFileSync(f, 'utf8')));
     const stray = readers.filter(f => !allowed.has(f));

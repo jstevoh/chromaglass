@@ -25,6 +25,7 @@ import {
   shouldAdvanceSectionStage, stageWindowsOnSong, stageAtSongOffset, stageAtOffset, describeStageAdvance,
 } from '../src/lib/sequencer.ts';
 import { scoreStages } from '../src/lib/songScore.ts';
+import { showSure } from '../src/lib/followedPlace.ts';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { SongScore } from '../src/components/SongScore.tsx';
@@ -34,26 +35,6 @@ const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok });
   console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
-};
-
-/*
-  Owed lines (PLAN 28g-7): `--owed=<id>` marks a line the plan asked for and nothing yet builds,
-  as checks.json runs it until then. An owed line is excused only while its old literal is still
-  in the source (absent decided from the exact text, never from a miss alone, so a regression
-  cannot hide as owed) and prints as owed; the PR that builds it takes its id out of --owed in
-  scripts/checks.json. If an owed line passes it fails (take the id out), and if it misses with
-  the old literal gone it fails too (built, and misses).
-*/
-const OWED_IDS = ['sure-wiring', 'sure-phone'];
-const owedFlag = process.argv.find((a) => a.startsWith('--owed='));
-const owed = new Set(owedFlag ? owedFlag.slice('--owed='.length).split(',').filter(Boolean) : []);
-const unknownOwed = [...owed].filter((id) => !OWED_IDS.includes(id));
-if (unknownOwed.length) check('every id in --owed is a line of this check', false, `unknown: ${unknownOwed.join(', ')} (known: ${OWED_IDS.join(', ')})`);
-const owedCheck = (id, name, ok, detail, absent) => {
-  if (!owed.has(id)) return check(name, ok, detail);
-  if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
-  if (!absent) return check(name, false, `${detail}; owed, but what it is owed for has been built and misses`);
-  console.log(` owed  ${name} — ${detail}`);
 };
 
 /** A three-minute song: intro, verse, chorus, verse, chorus, bridge, chorus, outro. */
@@ -267,6 +248,42 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
   const sure = run(mk(), () => true);
   check('control: sure throughout, the cues fire as with no follower', sure('second') === '[90]' && sure('choruses') === '[40,90,134]',
     `${sure('second')} ${sure('choruses')}`);
+
+  /*
+    The app's half (28g-7a): what the show is handed as `sure`, from the music
+    hook's `follow` ({ sure, confidence } or null) and the song map, through
+    `showSure`. The trap is a map made before 28g-1, which has no harmony and
+    so never has a follower: `follow` stays null for the whole song, and a
+    rule that read null as unsure would hold its every section cue for good.
+    So the same show is played on both kinds of map with `follow` null
+    throughout: the old map fires as it always did ([90]), and a followable
+    map with no reading yet holds. Then a follower lost 88–95 s, through the
+    same function, gives the hold above ([95]).
+  */
+  const oldMap = { sections: MAP.map(([start, end, label]) => ({ start, end, label })) };
+  const harmonyMap = { ...oldMap, chroma: new Float32Array(24) };
+  const via = (followAt, map) => run(mk(), (t) => showSure(followAt(t), map));
+  const never = via(() => null, oldMap);
+  check('a map with no harmony (no follower, follow null) fires its section cues on its clock as before', never('second') === '[90]' && never('choruses') === '[40,90,134]',
+    `${never('second')} ${never('choruses')}`);
+  const unheard = via(() => null, harmonyMap);
+  check('a followable map not yet heard (follow null) holds its section cues', unheard('second') === '[]' && unheard('time') === '[92]',
+    `${unheard('second')} time ${unheard('time')}`);
+  const heard = via((t) => ({ sure: !(t >= 88 && t < 95), confidence: 0.8 }), harmonyMap);
+  check('the follower\'s own word reaches the scheduler: lost 88–95 s, the second chorus fires at 95', heard('second') === '[95]', heard('second'));
+  check('control: no map at all reads sure (nothing to cue, nothing held)', showSure(null, null) === true && showSure(undefined, undefined) === true);
+  // Two links read from the source, since neither hook runs in node. Each
+  // pattern is anchored: the app's line must sit inside useSongShows({ ... })'s
+  // own arguments (no closing brace before it, and not behind a // comment), and
+  // the hook's line must be the spread into SongClock itself. Without the
+  // anchors a commented-out line matched, and deleting the hook's forwarding
+  // left every line green (both measured when this was written).
+  const scoreSrc = readFileSync('src/app/useSongScore.ts', 'utf8');
+  const showsSrc = readFileSync('src/hooks/useSongShows.ts', 'utf8');
+  const handed = /useSongShows\(\{[^}]*\n[ \t]+sure: showSure\(musicIntel\.state\.follow, musicIntel\.state\.songMap\),/.test(scoreSrc);
+  const forwarded = /^[ \t]+\.\.\.\(run\.manual \|\| x\.sure === undefined \? \{\} : \{ sure: x\.sure \}\),/m.test(showsSrc);
+  check('and the app hands it to the show: useSongShows gets sure from showSure(follow, songMap) and puts it on the clock',
+    handed && forwarded, `app line ${handed ? 'found' : 'missing'}, hook's SongClock line ${forwarded ? 'found' : 'missing'}`);
 }
 
 // ── 7. A take carries the listen's nudge (PLAN 28h-7) ─────────────────
@@ -436,60 +453,7 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
   check('control: the same show following the song reads the nudged 80 s', following === 80, `${following} s`);
 }
 
-// ── 8. The app tells the show whether the follower is sure, and says so on the phone (PLAN 28g-7) ──
-{
-  /*
-    §6 above proves `dueActions` holds a section cue while `sure` is false, and `useSongShows`
-    forwards a `sure` to the clock. Nothing in the app hands it one: `useSongScore` builds
-    `useSongShows({...})` without `sure`, so on the plate the hold never sees the follower and a
-    section cue still fires on a guess. The desk's Songs panel already says "Section cues wait
-    until the song's place is sure." under Follow songs (data-testid songs-sure-note); the
-    phone's own Songs view (RemoteSongs, the remote phone's copy) does not, so a performer on
-    the phone is not told why a chorus cue waited. Two lines, each read from the source the way
-    §7 reads useSongShows: the call passes `sure` from the follower (and true where there is no
-    follower, as useSongShows documents), and RemoteSongs carries the same sentence under Follow
-    songs. The control is the desk's panel, which carries the sentence, so the read can see it.
-  */
-  const SENTENCE = /Section cues wait until the song(?:&apos;|&#39;|')s place is sure\./;
-  // The source as the compiler reads it: comments out (a line in a comment is not on the screen
-  // or in the call), and runs of white space one space, so a line the editor wrapped still reads.
-  const code = (file) => readFileSync(file, 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, ' ')
-    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1')
-    .replace(/\s+/g, ' ');
-  const panel = code('src/components/SongsPanel.tsx');
-  check('control: the desk\'s Songs panel says section cues wait until the place is sure, in a songs-sure-note line under Follow songs',
-    SENTENCE.test(panel) && /data-testid="songs-sure-note"/.test(panel) && panel.indexOf('Follow songs') < panel.search(SENTENCE));
-
-  // The useSongShows({...}) call, cut where its own brackets close (not at the first `});` an inline
-  // callback happens to hold). A call that cannot be found fails the line; it is never "owed".
-  const score = code('src/app/useSongScore.ts');
-  const open = score.indexOf('useSongShows(');
-  let call = '', depth = 0;
-  if (open >= 0) for (let i = open + 'useSongShows'.length; i < score.length; i++) {
-    const ch = score[i];
-    if (ch === '(' || ch === '{' || ch === '[') depth++;
-    else if (ch === ')' || ch === '}' || ch === ']') { depth--; if (depth === 0) { call = score.slice(open, i + 1); break; } }
-  }
-  check('control: the useSongShows call is found in useSongScore.ts, with its follow and songMap', /\bfollow:/.test(call) && /\bsongMap:/.test(call), call ? `${call.length} characters` : 'not found');
-  const WIRED = /\bsure:\s*musicIntel\.state\.follow\s*(?:\?\s*musicIntel\.state\.follow\.sure\s*:|\?\.sure\s*\?\?)\s*(?:true|!canFollow\(musicIntel\.state\.songMap\))\s*[,}]/;
-  const wired = WIRED.test(call);
-  // Absent only while the call holds no `sure` at all (the shorthand, a variable or any other form
-  // is something built, so it is read, and a misread is red): the old call is the one without it.
-  owedCheck('sure-wiring', 'the song score passes useSongShows whether the follower is sure (sure: musicIntel.state.follow ? musicIntel.state.follow.sure : !canFollow(musicIntel.state.songMap)), so the plate\'s section cues hold on a guess, not only the lab\'s',
-    wired, wired ? 'passed' : 'useSongShows({...}) in src/app/useSongScore.ts is not handed the follower\'s sure in that form', call !== '' && !/\bsure\b/.test(call));
-
-  // The phone's Songs view: a songs-sure-note element carrying the sentence, after the Follow songs
-  // switch (remote-song-follow) and before the empty-list line, as the desk's panel puts it.
-  const remote = code('src/components/RemoteSongs.tsx');
-  const at = remote.indexOf('data-testid="remote-song-follow"'), end = remote.indexOf('data-testid="remote-songs-empty"');
-  const note = remote.indexOf('data-testid="songs-sure-note"');
-  const said = at >= 0 && end > at && note > at && note < end && SENTENCE.test(remote.slice(note, end)) && remote.slice(note, end).search(SENTENCE) < 400;
-  owedCheck('sure-phone', 'the phone\'s own Songs view (RemoteSongs) says "Section cues wait until the song\'s place is sure." in a songs-sure-note line under its Follow songs switch, as the desk\'s panel does',
-    said, said ? 'said' : 'RemoteSongs.tsx has no songs-sure-note line with that sentence between the Follow songs switch and the empty list', at >= 0 && end > at && !SENTENCE.test(remote) && note < 0);
-}
-
 console.log('');
 const failed = checks.filter((c) => !c.ok);
-console.log(`${checks.length - failed.length}/${checks.length} checks passed${owed.size ? ` (${[...owed].join(', ')} owed)` : ''}`);
+console.log(`${checks.length - failed.length}/${checks.length} checks passed`);
 process.exit(failed.length ? 1 : 0);

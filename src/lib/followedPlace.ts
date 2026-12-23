@@ -196,6 +196,31 @@ export class FollowedPlace {
 }
 
 /**
+ * Whether a song's show may fire its section cues now (PLAN 28g-7): what the
+ * scheduler's `SongClock.sure` is handed, from the music hook's `follow` and
+ * the song map.
+ *
+ * The follower's own word when it has one. With none (`follow` is null) it
+ * depends on why. A map with no harmony to follow (made before 28g-1) is
+ * never followed, so its clock is all there is and has always been trusted:
+ * true, or every old map's section cues would stop firing for good, which
+ * is what `follow?.sure ?? false` would do. A map that can be followed but
+ * has no word yet (the instant between a song being named and the
+ * follower's first reading, or a map swapped under a running place) is a
+ * place nobody has heard: false, so a chorus cue due in that instant waits
+ * the moment it takes rather than firing on a clock the follower is about
+ * to correct. No map at all has no sections to cue, so true costs nothing.
+ *
+ * This is not `readSection`'s rule, which treats a null `confidence` as the
+ * clock's (and so trusted) even on a followable map: there the cost of a
+ * wrong answer is a label on the track panel for a frame, here it is a look
+ * change on the plate the audience sees.
+ */
+export function showSure(follow: Pick<Place, 'sure'> | null | undefined, map: Parameters<typeof canFollow>[0]): boolean {
+  return follow ? follow.sure : !canFollow(map);
+}
+
+/**
  * The map's section the show reads at a place: the map's own, unless the map
  * is being followed and the place is not sure, when it is none, and the show
  * leans on the song's shape heard live (see the header).
