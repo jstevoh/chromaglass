@@ -34,6 +34,15 @@ commits, because the caption fix sits on that PR's PhonePads.
   400 ms; `doherty` holds 400 ms only. A frame bar needs the Mac's real frame clock, and the
   cloud's software plate takes 59 ms where Metal takes a few.
 
+- **19ak-75** (S, claude): `npm run phone` stops on main (7047bbc) in the cloud: after
+  phone.mjs:988 picks a bottle in More › Tabs, the half-height Tabs sheet stays up and
+  covers the dock, so the tap on `phone-open-more` at phone.mjs:994 waits 60 s and throws.
+  With the sheet closed first (a local trial only, not shipped) the run goes on to 192 ok
+  lines and stops again at phone.mjs:310, landscape, where `phone-tool-magnet` never
+  settles after its Amount opens. Decide whether a picked bottle should close the sheet
+  or the check should close it, then fix the landscape stall. The portrait plate share
+  (66% of 67%) is red on main too.
+
 ## Notes
 - **55-47c**: the Mac reading with the plate running is owed (needs/55-47c-doherty-mac.md); the
   cloud figures above are with the software plate.
