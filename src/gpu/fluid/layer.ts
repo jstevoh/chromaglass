@@ -27,10 +27,14 @@
  * Not carried across a regrid: a new grid starts with the layer at rest (PLAN 47g-3).
  */
 
-import { PingPong } from '../kit';
-import { R32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { FIELD_USAGE, PingPong } from '../kit';
+import { R32, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import type { GpuStepParams } from '../solverTypes';
 import { WATER_DENSITY } from '../wgsl/spikes';
+import { OPEN_RIM } from '../../lib/turntable';
+import { ETHANOL_SIGMA, WATER_SIGMA } from '../../lib/alcohol';
+import { ALCOHOL_BURST_MAX } from './alcohol';
+import { SOAP_DROP, soapStrength } from './soap';
 import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
 
 /** Pool Depth's top, in mm: past about 0.7 mm the gravity face cap starts to slow the levelling. */
@@ -48,23 +52,51 @@ export function layerSettleSeconds(h0: number, mu: number): number {
 
 export class FluidLayer extends FluidWet {
   protected dropLayer: PingPong | null = null;
+  private layerDrive: GPUTexture | null = null;
   private layerLive = false;
   private layerSettle = 0;
+  private layerThin = false;
+
+  private driveShares(p: GpuStepParams, thin: boolean): [number, number] {
+    const soap = this.mix && this.mixLive ? soapStrength(p.surfactantFlow, this.soapPoured) : 0;
+    const alcRaw = Math.max(0, Math.min(ALCOHOL_BURST_MAX, p.alcoholBurst ?? 0));
+    const alc = thin && this.solvent && this.solventLive && alcRaw > 0.001 ? alcRaw : 0;
+    return [soap > 0.001 ? soap : 0, alc];
+  }
 
   protected override layerWanted(p: GpuStepParams): boolean {
-    return this.layerLive && (p.layerDepth ?? 0) > 0;
+    if (!((p.layerDepth ?? 0) > 0)) return false;
+    if (this.layerLive) return true;
+    const [soap, alc] = this.driveShares(p, (p.thinGap ?? 0) > 0.5);
+    return soap > 0 || alc > 0;
+  }
+
+  protected override stepCarrierWet(pass: GPUComputePassEncoder, p: GpuStepParams, thin: boolean): void {
+    this.layerThin = thin;
+    super.stepCarrierWet(pass, p, thin);
+    // When no RM-D/pour film exists, FluidWet skips stepLayer; invoke it here so
+    // soap and ethanol pulls still drive the shallow layer (PLAN 47g-7).
+    if (!this.oilSpread && (p.layerDepth ?? 0) > 0) {
+      const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
+      if (seconds > 0) {
+        const wet = this.carrierWetLive && this.carrierWet ? this.carrierWet.read : this.blank('r');
+        this.stepLayer(pass, p, seconds, thin ? OPEN_RIM : 0, wet);
+      }
+    }
   }
 
   protected override stepLayer(pass: GPUComputePassEncoder, p: GpuStepParams, seconds: number, rim: number, wet: GPUTexture): boolean {
     const depthMm = Math.min(LAYER_DEPTH_MAX_MM, p.layerDepth ?? 0);
     const sp = this.oilSpread;
-    if (!(depthMm > 0) || !sp) {
+    const [soap, alc] = this.driveShares(p, this.layerThin);
+    const hasDrive = soap > 0 || alc > 0;
+    if (!(depthMm > 0) || (!sp && !hasDrive && !this.layerLive)) {
       this.layerLive = false;
       return false;
     }
     const h0 = depthMm / 1000;
     const mu = Math.max(1000 * thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), 0.05);
-    if (this.oilSpreadLive) {
+    if (this.oilSpreadLive || hasDrive) {
       if (!this.layerLive || !this.dropLayer || this.dropLayer.size[0] !== this.N) this.restLayer(pass);
       this.layerLive = true;
       this.layerSettle = layerSettleSeconds(h0, mu);
@@ -77,24 +109,48 @@ export class FluidLayer extends FluidWet {
         return false;
       }
     }
+    // Build soap's and ethanol's combined σ drop (tensionDrive, PLAN 42n-1, 47g-7)
+    // in soap units; layer.ts multiplies by SOAP_DROP to add it to Π in N/m.
+    let driveTex = this.blank('rgba');
+    if (hasDrive) {
+      if (!this.layerDrive || this.layerDrive.width !== this.N) {
+        this.layerDrive?.destroy();
+        this.layerDrive = this.disposer.track(this.device.createTexture({
+          label: 'layer tension drive', size: [this.N, this.N], format: RGBA32, usage: FIELD_USAGE,
+        }));
+      }
+      const mixTex = this.mix && this.mixLive ? this.mix.read : this.blank('rgba');
+      const solvTex = this.solvent && this.solventLive ? this.solvent.read : this.blank('rgba');
+      this.run(pass, 'tensionDrive', this.layerDrive, [mixTex, solvTex, this.squeeze.read], this.arg('layer drive', [soap, alc, 0, 0]));
+      driveTex = this.layerDrive;
+    }
     const dx = this.dishMetres / this.N;
     const kM = (h0 * seconds) / (2 * mu * dx * dx);
     const kG = (WATER_DENSITY * 9.81 * h0 ** 3 * seconds) / (3 * mu * dx * dx);
-    // Enough sub-steps that the Marangoni face stays under 0.16 for a front's ΔΠ of 0.016 N/m
-    // (RM-D's own bound) and gravity's under its cap at a 1.5× rim (1.5³ ≈ 3.4).
-    const subs = Math.max(1, Math.min(LAYER_MAX_SUBS, Math.ceil(Math.max((kM * 0.016) / 0.16, (kG * 3.4) / 0.12))));
+    // Enough sub-steps that the Marangoni face stays under 0.16 for the strongest active ΔΠ
+    // (0.016 N/m for RM-D/pour films, up to SOAP_DROP for soap or ethanol's drop for Alcohol Bursts)
+    // and gravity's under its cap at a 1.5× rim (1.5³ ≈ 3.4).
+    const maxPi = Math.max(
+      this.oilSpreadLive ? 0.016 : 0,
+      soap * SOAP_DROP,
+      alc * (WATER_SIGMA - ETHANOL_SIGMA),
+    ) || 0.016;
+    const subs = Math.max(1, Math.min(LAYER_MAX_SUBS, Math.ceil(Math.max((kM * maxPi) / 0.16, (kG * 3.4) / 0.12))));
     const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
     const dyeArgs = this.arg('layer dye', [kM / subs, kG / subs, 0, 0, rim, 0, 0, 0]);
     const covArgs = this.arg('layer cov', [kM / subs, kG / subs, keep, 1, rim, 0, 0, 0]);
     const h = this.dropLayer!;
     for (let s = 0; s < subs; s++) {
-      // Every kernel reads the sub-step's old H and film, so all three swap together.
-      this.run(pass, 'layerMove', this.dye.write, [h.read, sp.read, wet, this.dye.read], dyeArgs);
-      this.run(pass, 'layerH', h.write, [h.read, sp.read, wet], dyeArgs);
-      this.run(pass, 'layerMove', sp.write, [h.read, sp.read, wet, sp.read], covArgs);
+      // Every kernel reads the sub-step's old H and film, so all active fields swap together.
+      const spTex = sp && this.oilSpreadLive ? sp.read : this.blank('rgba');
+      this.run(pass, 'layerMove', this.dye.write, [h.read, spTex, wet, driveTex, this.dye.read], dyeArgs);
+      this.run(pass, 'layerH', h.write, [h.read, spTex, wet, driveTex], dyeArgs);
+      if (sp && this.oilSpreadLive) {
+        this.run(pass, 'layerMove', sp.write, [h.read, sp.read, wet, driveTex, sp.read], covArgs);
+        sp.swap();
+      }
       this.dye.swap();
       h.swap();
-      sp.swap();
     }
     return true;
   }
