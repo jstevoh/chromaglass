@@ -76,7 +76,18 @@ const AS_IT_WAS = swap('as-it-was', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 
   ['export const SEALED_TENSION = 4;', 'export const SEALED_TENSION = 1;'],
   ['export const SEALED_CELLS = 1;', 'export const SEALED_CELLS = 0.5;'],
 ]);
-const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return true; }', '']]);
+/*
+  The lip-open control takes out the one line by which lipShare (carry.ts)
+  shuts the rim to oil on a sealed dish, so the lamp's wax meets the open
+  dish's lip and has to be seen leaving. The line returned `true` while the
+  lip was a yes or no; PLAN 19ak-63 d-5 (#2014, 12-23) made lipShare the
+  share of the outflow the lip lets over, an f32, and the same line now
+  returns 0.0. Its old text matched nothing, so on the Mac the bundle died in
+  esbuild before the lamp was laid ("found 0 of 1 of its line"), which is a
+  check fault and not a reading. Only the returned value changed; the
+  control still removes the same seal.
+*/
+const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return 0.0; }', '']]);
 /*
   The guard's line as mixUpdate writes it now. It was a select between the
   open dish's -0.25..1.25 and the sealed bottle's ±8 (A.b.y the sealed flag)
