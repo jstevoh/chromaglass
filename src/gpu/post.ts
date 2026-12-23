@@ -26,6 +26,8 @@ import { DrawnPass, prepareDrawn } from './drawnPass';
 import { type DrawnSettings, drawnOn, fillDrawn } from '../lib/drawn';
 import { UniformPack } from './uniforms';
 import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
+import type { SceneMapping } from '../types';
+import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
 /**
@@ -147,6 +149,8 @@ export class WebGPUPostChain {
   private toned = false;
   /** Video feedback's loop (videoLoop.ts), while a look has one up. */
   private loop: VideoLoop | null = null;
+  /** Analogue video's passes (videoSignal.ts), while a look has one up. */
+  private signal: VideoSignal | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -165,9 +169,10 @@ export class WebGPUPostChain {
     // and the finish into a texture (a camera behind the film) come later.
     return [
       ...VideoLoop.prepare(device, PICTURE_FORMAT, open.videoLoop),
+      ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.drawn),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.drawn),
       ...prepareDrawn(device, cache, PICTURE_FORMAT, open.drawn),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
     ];
@@ -341,12 +346,23 @@ export class WebGPUPostChain {
    * `time` is the seconds the show has played (`FrameView.seconds`), never the
    * look's own slowed clock: a delay in seconds is one a hand can hear.
    */
-  videoLoop(encoder: GPUCommandEncoder, s: LoopSettings, time: number): void {
-    if (!loopOn(s)) { if (this.loop) { this.loop.dispose(); this.loop = null; } return; }
+  videoLoop(encoder: GPUCommandEncoder, s: LoopSettings & { sceneMappings?: SceneMapping[] }, time: number): void {
+    if (!loopOn(s) && !corded(s, ['feedback'])) { if (this.loop) { this.loop.dispose(); this.loop = null; } return; }
     if (this.targets.length !== 2) return;
     this.loop ??= new VideoLoop(this.device, PICTURE_FORMAT);
     const out = 1 - this.cur;
     if (this.loop.draw(encoder, this.targets[this.cur], this.targets[out], s, time, this.light > 0)) this.cur = out;
+  }
+
+  /**
+   * Analogue video (videoSignal.ts, PLAN 59-19b), after the loop, which it
+   * plays back off a tape, and before the stock, which photographs the tube.
+   */
+  videoSignal(encoder: GPUCommandEncoder, s: SignalSettings, seconds: number): void {
+    if (!signalOn(s)) { if (this.signal) { this.signal.dispose(); this.signal = null; } return; }
+    if (this.targets.length !== 2) return;
+    this.signal ??= new VideoSignal(this.device, PICTURE_FORMAT);
+    this.cur = this.signal.draw(encoder, this.targets, this.cur, s, seconds, this.light > 0);
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {
@@ -528,6 +544,8 @@ export class WebGPUPostChain {
   dispose(): void {
     this.loop?.dispose();
     this.loop = null;
+    this.signal?.dispose();
+    this.signal = null;
     this.disposer.dispose();
     this.targets = [];
     this.ring = null;

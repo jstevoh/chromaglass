@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — analogue video and glitch (PLAN 59-19b)
+
+- **Analogue Video**, a section in Settings → Look, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Glitch**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
+- Four looks: **Worn Tape**, **Scan Relief**, **False Colour** and **Broken Signal**
+
 ### Added — video feedback fed by the plate (PLAN 59-19a)
 
 - **Video Feedback** (`feedback`, 0 to 1, default 0) and its camera: **Loop Zoom, Turn, Slide, Lift, Delay, Blur, Peaking, Contrast, Gain, Hue, Key**, a **Half Mirror** and its **Turn**. A camera films the wall and its picture goes back on it, so the liquid draws tunnels, spirals, mazes and snowflakes of itself. In Settings → Look, on the desk, the phone's Looks sheet and the remote, and by MIDI; at 0 nothing of it is built

@@ -222,6 +222,20 @@ export const CONTROL_HELP: Record<string, string> = {
   sceneDeadzone: 'Movement below this counts as the room breathing, not a person.',
   sceneSmooth: 'How much the room\'s motion is smoothed over time.',
 
+  // Analogue video
+  tape: 'The picture played off a worn tape on an old set: soft, smeared and torn. 0 is off.',
+  tapeTear: 'How badly the lines are timed: the lean at the top, and a band that has lost its tracking. Needs Worn Tape above 0.',
+  tapeRoll: 'The vertical hold let go: the picture slides up or down past its black bar. Needs Worn Tape above 0.',
+  tapeSmear: 'How far colour runs to the right of the thing it belongs to. Needs Worn Tape above 0.',
+  tapeSnow: 'Noise in the picture, and white dropouts where the tape has shed. Needs Worn Tape above 0.',
+  tapeLines: 'The set\'s scan lines, thinner where the picture is dim. Needs Worn Tape above 0.',
+  glitch: 'Blocks of the picture read from the wrong place, their colours out of step. 0 is off.',
+  colorizer: 'Throws the dye\'s colours away and gives each step of brightness one of its own. 0 is off.',
+  colorizerBands: 'How many steps of brightness get a colour. Needs Colouriser above 0.',
+  colorizerTurn: 'Turns the colouriser\'s colours round the wheel. Needs Colouriser above 0.',
+  raster: 'The picture drawn in scan lines that its own light lifts, so the liquid stands up as a landscape. 0 is off.',
+  rasterLines: 'How many lines the relief is drawn with. Needs Scan Relief above 0.',
+  rasterHeight: 'How far bright liquid lifts a line. Needs Scan Relief above 0.',
   // Video feedback
   feedback: 'A camera pointed at the wall and its picture shown on it: the plate films itself. 0 is off.',
   feedbackZoom: 'The size the picture comes back at each trip: under 100% it recedes, over it comes at you. Needs Video Feedback above 0.',

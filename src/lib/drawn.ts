@@ -293,6 +293,8 @@ function turningTiles(t: number, s: DrawnSettings, hx: number, hy: number): void
 export const SCAN_POINTS = 520;
 /** The figures a scanner is set to: two circles' turns, and the second's size. Whole numbers, so each one closes. */
 const FIGURES = [[3, -7, 0.62], [2, -5, 0.8], [1, 12, 0.3], [5, -8, 0.7], [3, 10, 0.45], [2, -11, 0.5], [5, -6, 0.95], [1, -9, 0.4], [4, 9, 0.6], [3, -4, 0.85]] as const;
+/** Half a line's width, of the short side. At 0.0017 the figure lit so little of a wall that its menu picture was as good as black: its light spread 14.5 levels of 255 where `npm run looksgrid` asks 20. */
+const SCAN_WIDTH = 0.0032;
 const scanAt = new Float64Array(3);
 function scanFigure(k: number, u: number, wob: number): void {
   const f = FIGURES[((k % FIGURES.length) + FIGURES.length) % FIGURES.length];
@@ -309,12 +311,12 @@ function laserFigure(t: number, s: DrawnSettings, hx: number, hy: number): void 
   const reach = Math.min(hx, hy * 1.25) * (0.6 + 0.9 * s.drawnSize) * (1 + 0.16 * K);
   const points = echoes > 3 ? 480 : SCAN_POINTS;
   for (let c = echoes - 1; c >= 0; c--) {
-    const tc = t * 0.25 - c * (0.035 + 0.05 * S), k = Math.floor(tc), e = tc - k;
+    const tc = t * 0.25 - c * (0.05 + 0.05 * S), k = Math.floor(tc), e = tc - k;
     // A long morph with a short hold, eased both ways: the scanner's dials turned by hand.
     const m = c01((e - 0.45) / 0.55), mm = m * m * (3 - 2 * m);
     const wob = tc * 1.9, spin = tc * 0.8 + c * 0.05, lean = (0.25 + 1.1 * s.drawnTwist) * Math.sin(tc * 1.7), lean2 = tc * 1.1;
     const cs = Math.cos(spin), sn = Math.sin(spin), cl = Math.cos(lean), sl = Math.sin(lean), c2 = Math.cos(lean2), s2 = Math.sin(lean2);
-    const bright = (c === 0 ? 1 : 0.42 * 0.72 ** (c - 1)) * (1 + 0.35 * K);
+    const bright = (c === 0 ? 1 : 0.7 * 0.82 ** (c - 1)) * (1 + 0.35 * K);
     let px = 0, py = 0;
     for (let i = 0; i <= points; i++) {
       const u = i / points;
@@ -336,7 +338,7 @@ function laserFigure(t: number, s: DrawnSettings, hx: number, hy: number): void 
         // The hats' part is the chopper: a wheel that cuts the beam into dashes.
         const cut = H > 0.02 ? 1 - 0.85 * H * (((u * 48 + t * 2) % 1 + 1) % 1 < 0.45 ? 1 : 0) : 1;
         laser(s.drawnHue + s.drawnSpread * (150 * Math.abs(u * 2 - 1) + c * 26 + t * 6));
-        line(px, py, qx, qy, 0.0017, 0.0017, bright * dwell * cut);
+        line(px, py, qx, qy, SCAN_WIDTH, SCAN_WIDTH, bright * dwell * cut);
       }
       px = qx; py = qy;
     }

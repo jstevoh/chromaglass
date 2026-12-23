@@ -174,6 +174,8 @@ export function luckyLook(
     // Video feedback (PLAN 59-19) comes off for the same reason: its key is set
     // to one look's brightness, and over a rolled plate it is all or nothing.
     feedback: 0,
+    // And the old video machines (PLAN 59-19b), which are a look and not a seasoning.
+    tape: 0, glitch: 0, colorizer: 0, raster: 0,
     // Lamp Ground (PLAN 18b) is kept: a roll is a variation on the look on
     // the plate, and which ground it is seen on is that look's choice.
     // Clear Film (PLAN §20b) is kept as the lamp is: it is liquid on the

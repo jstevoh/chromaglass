@@ -53,6 +53,7 @@ import { WebGPUFrameProbe } from '../../gpu/probe';
 import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { loopOn } from '../../gpu/videoLoop';
+import { corded, SIGNAL_AMOUNTS, signalOn } from '../../gpu/videoSignal';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize, liveFrameWanted } from '../../lib/liveFrame';
@@ -213,7 +214,7 @@ export function makeDraw(
       // A look asking for film stock is what builds the chain, the same
       // as the harness's test effect is (F1).
       const wantStock = (view.settings.stock ?? 0) > 0.001;
-      const wantLoop = loopOn(view.settings);
+      const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
       // So does a drawn figure, which is laid over the plate inside the chain (gpu/drawnPass.ts says why, PLAN 59-20).
       const wantPost = view.postForce || drawnOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
@@ -440,6 +441,7 @@ export function makeDraw(
           post.drawn(encoder, view.settings, view.drawnTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
           post.videoLoop(encoder, view.settings, view.seconds);
+          post.videoSignal(encoder, view.settings, view.seconds);
           /*
             The stock last, over whatever the effects left.
 

@@ -24,7 +24,8 @@ import { VIDEO_BASE } from '../presetsVideo';
  *  - a house look weighs 1;
  *  - an art pack weighs `PACK_WEIGHT` looks *in all*, shared among its looks,
  *    so the moiré pack comes up about once in sixteen picks however many looks
- *    it grows to, and it is still there to be found;
+ *    it grows to, and it is still there to be found. It was 2 among about forty
+ *    house looks; at fifty-one that had fallen to 3.9%, so it is 3 (5.7%);
  *  - a pack this copy does not have weighs nothing (`locked`, which the
  *    callers answer from `isPackLocked` in tierGates: this lib does not read
  *    the licence).
@@ -40,15 +41,8 @@ import { VIDEO_BASE } from '../presetsVideo';
  * Every pick is a whole shipped look, tuned by hand, so a random pick is as
  * physically plausible as choosing one from the menu: nothing here mixes them.
  */
-export const PACK_WEIGHT = 2;
+export const PACK_WEIGHT = 3;
 export const RECENT = 6;
-/**
- * A look drawn over its liquid (Drawn Light, lib/drawn.ts) weighs half: they
- * come two to a kind of visual, and a tour of the looks is a tour of the kinds.
- * At one each, six more looks also thinned the moiré pack's share of the picks
- * to 4.0%, the floor of what `npm run panel` holds it to.
- */
-const DRAWN_WEIGHT = 0.5;
 
 /**
  * The looks a visit may open on. A first impression is the liquid, so none of
@@ -78,7 +72,7 @@ export function pickLook(
   const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
   const packSize = new Map<string, number>();
   for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : drawnOn(p.settings) ? DRAWN_WEIGHT : 1);
+  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1);
 
   const away = new Set(recent);
   if (currentId) away.add(liquidOf(currentId));

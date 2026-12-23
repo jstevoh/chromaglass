@@ -1,3 +1,4 @@
+import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts';
 import type { SourceName } from './lib/audioFeatures';
 import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
@@ -390,8 +391,8 @@ export interface SceneMapping {
   };
 }
 
-/** With Drawn Light's fourteen (lib/drawn.ts, PLAN 59-20), kept beside the figures they shape. */
-export interface VisualizerSettings extends DrawnSettings {
+/** With Drawn Light's fourteen (lib/drawn.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
+export interface VisualizerSettings extends DrawnSettings, VideoSignalSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -1338,6 +1339,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackKey: 0.6,
   feedbackGlass: 0,
   feedbackGlassTurn: 0,
+  ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it

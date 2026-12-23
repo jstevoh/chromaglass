@@ -64,11 +64,11 @@ export const DRAWN_LOOKS: readonly {
   {
     id: 'laser-loom',
     name: 'Laser Loom',
-    description: 'One laser beam scanned round a looping figure faster than the eye, its echoes trailing in other colours, over the faintest liquid. The kick opens it, the snare throws the echoes wide, the hats chop the beam into dashes.',
+    description: 'One laser beam scanned round a looping figure faster than the eye, its echoes trailing in other colours, over dim liquid. The kick opens it, the snare throws the echoes wide, the hats chop the beam into dashes.',
     from: 'classic',
     settings: {
-      drawnLight: 1, drawnKind: 'scan', drawnSpeed: 0.9, drawnCount: 0.65, drawnSize: 0.5, drawnHue: 130, drawnSpread: 1,
-      bubbles: 0, drawnGround: 0.07, drawnGlow: 0.6, drawnTwist: 0.45, sceneMappings: parts(0.54, 0.48, 0.27),
+      drawnLight: 1, drawnKind: 'scan', drawnSpeed: 0.9, drawnCount: 1, drawnSize: 0.5, drawnHue: 130, drawnSpread: 1,
+      bubbles: 0, drawnGround: 0.2, drawnGlow: 0.9, drawnTwist: 0.45, sceneMappings: parts(0.54, 0.48, 0.27),
     },
   },
   {

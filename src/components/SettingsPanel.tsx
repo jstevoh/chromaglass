@@ -18,6 +18,7 @@ import { RoomSection, FilmSection } from './settings/RoomFilmSections';
 import { MoireSection } from './settings/MoireSection';
 import { DrawnSection } from './settings/DrawnSection';
 import { VideoLoopSection } from './settings/VideoLoopSection';
+import { VideoSignalSection } from './settings/VideoSignalSection';
 import { PatchesSection } from './settings/PatchesSection';
 import { MidiSection } from './settings/MidiSection';
 import { SquishSection, OilSection, FerroSection, ReactionsSection } from './settings/ChemistrySections';
@@ -59,6 +60,7 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   show: ShowSection,
   camera: CameraSection,
   feedback: VideoLoopSection,
+  signal: VideoSignalSection,
   stock: StockSection,
   kaleidoscope: KaleidoscopeSection,
   lamp: LampSection,
@@ -283,6 +285,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       <LookSection c={c} />
       <ShowSection c={c} />
       <CameraSection c={c} />
+      <VideoSignalSection c={c} />
       <VideoLoopSection c={c} />
       <StockSection c={c} />
       <KaleidoscopeSection c={c} />

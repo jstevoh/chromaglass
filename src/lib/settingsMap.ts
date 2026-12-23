@@ -167,6 +167,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   */
   { id: 'moire', name: 'Moiré Sheets', category: 'look',
     terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
+  /* Analogue video (PLAN 59-19b): the machines the wall's picture is put through, after the loop and before the stock. */
+  { id: 'signal', name: 'Analogue Video', category: 'look',
+    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch datamosh colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
   /* Video feedback (PLAN 59-19): the camera on the wall. Beside the stock, which photographs whatever the loop leaves. */
   { id: 'feedback', name: 'Video Feedback', category: 'look',
     terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
