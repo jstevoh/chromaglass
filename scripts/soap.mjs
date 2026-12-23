@@ -29,8 +29,9 @@
  *      landed in a pool r 0.3 and this line asked that it clear 20% of the
  *      pool under it in 2 s, 99.5% on 2026-12-09)
  *   4. a burst's spread is the same on two grids and at two step lengths,
- *      the soap's and the dye's it carries, and the soap's is what its
- *      metres-and-seconds cap says (4·D_cap·t on its second moment)
+ *      the soap's and the dye's it carries, and all of the soap is kept
+ *      (until PLAN 38c-1 it was also held to its cap, 4·D_cap·t; the real
+ *      front speed is `npm run soapfront`'s)
  *   5. on a thin gap the open rim takes what the liquid carries past it, as
  *      it takes the dye, and no surface flow crosses it
  */
@@ -44,7 +45,7 @@ const check = (name, ok, detail = '') => {
 };
 
 // The caps' and the diffusivity's numbers, as the solver has them.
-const PLATE = 0.2, D_SOAP = 5e-10, D_CAP = 0.24 * (PLATE / 384) ** 2 * 60;
+const PLATE = 0.2, D_SOAP = 5e-10;
 const SECONDS = 0.05; // a step's time: 20 Hz, so a minute is 1200 steps on SwiftShader
 
 // soapPlan itself, bundled from the source the solver imports.
@@ -100,7 +101,19 @@ try {
   const burst = async (soaped, pool = false) => {
     await page.evaluate(() => lab.create(128, 128));
     if (soaped) {
-      await page.evaluate(() => lab.solver().addMix(0.5, 0.5, 0.4, { soap: 3 }));
+      /*
+        Five monolayers in a dome of radius 0.4, 1.26 of a monolayer over
+        the whole plate once spread, so that ten seconds later the surface
+        is full everywhere, which is what this line is about. It was three
+        (0.754 over the plate) until the real Marangoni front speed (PLAN
+        38c-1): under the old capped spread the middle was still over a
+        monolayer ten seconds on, but at the real speed three level to
+        0.754 everywhere within five seconds (measured 2026-12-22),
+        a surface a quarter short of full, and the drop's own monolayer
+        burst on it at a quarter strength (22.1% against 50.9% on clean
+        water). The bar is kept as it was, not changed.
+      */
+      await page.evaluate(() => lab.solver().addMix(0.5, 0.5, 0.4, { soap: 5 }));
       await page.evaluate((s) => lab.step(200, { surfactantFlow: 1, magnetSeconds: s }), SECONDS);
     }
     const pre = (await soapStats()).total;
@@ -141,23 +154,37 @@ try {
     return { grow: b.r2 - a.r2, dye: db - da, kept: b.total / a.total };
   };
   const coarse = await spread(128, SECONDS, 80), fine = await spread(256, SECONDS, 80), quick = await spread(128, 1 / 60, 240);
-  const want4 = 4 * D_CAP * 80 * SECONDS / (PLATE * PLATE);
+  /*
+    This line also held the soap's spread to 4·D_cap·t, D_cap the 3.9e-6
+    m²/s cap on its self-spread (SOAP_SPREAD_MAX), within a fifth. The real
+    Marangoni front speed (PLAN 38c-1) took that cap out of the solver, and
+    the burst now grows its second moment by 8.7e-2 in 4 s where the cap
+    gave 1.56e-3; the front's real speed is soapfront's to judge (`npm run
+    soapfront`, Jensen's law). What is left here is that all of it is kept,
+    bar kept as it was, not changed (the owner's choice, 2026-12-22).
+  */
   const near = (a, b) => Math.abs(a / b - 1) < 0.1;
   check('a burst spreads the same on a grid twice as fine, the soap and the dye it carries', near(fine.grow, coarse.grow) && near(fine.dye, coarse.dye),
     `soap's second moment grows ${coarse.grow.toExponential(3)} at 128², ${fine.grow.toExponential(3)} at 256²; the dye's ${coarse.dye.toExponential(3)}, ${fine.dye.toExponential(3)}`);
   check('and the same in steps a third as long', near(quick.grow, coarse.grow) && near(quick.dye, coarse.dye),
     `soap ${quick.grow.toExponential(3)}, dye ${quick.dye.toExponential(3)} at 60 Hz against 20 Hz`);
-  check('and the soap\'s by what its cap in metres and seconds says, all of it kept', [coarse, fine, quick].every((r) => Math.abs(r.grow / want4 - 1) < 0.2 && Math.abs(r.kept - 1) < 0.01),
-    `4·D_cap·t is ${want4.toExponential(3)}; kept ${[coarse, fine, quick].map((r) => r.kept.toFixed(4)).join(', ')}`);
+  check('and all of the soap kept, on both grids and at both steps', [coarse, fine, quick].every((r) => Math.abs(r.kept - 1) < 0.01),
+    `kept ${[coarse, fine, quick].map((r) => r.kept.toFixed(4)).join(', ')} (bar within 1%); its second moment grew ${coarse.grow.toExponential(3)} in 4 s (soapfront judges the speed)`);
 
   // ── 5: the open rim ──
   // Soap well inside, pushed outward every step (a thin gap's drag stops a
   // single stir within a second): what the liquid carries past the rim leaves.
+  // With Soap Bursts at 0, so that what moves the soap is the liquid alone:
+  // at the real Marangoni front speed (PLAN 38c-1) a burst levels this drop
+  // over the whole dish inside a second, and the push at the corner then
+  // carried only 13% of it out in 2 s (0.00566 → 4.92e-3 left), a reading of
+  // the spread and not of the rim. The bar is kept as it was, not changed;
+  // that no surface flow crosses the rim is the next line's, with it on.
   await page.evaluate(() => lab.create(128, 128));
   await page.evaluate(() => lab.solver().addMix(0.8, 0.8, 0.06, { soap: 1 }));
   const out0 = await soapStats();
   for (let k = 0; k < 40; k++) {
-    await page.evaluate((s) => { lab.vel(0.8, 0.8, 0.12, [3, 3, 0, 0]); lab.flush(); return lab.step(1, { thinGap: 1, surfactantFlow: 1, magnetSeconds: s }); }, SECONDS);
+    await page.evaluate((s) => { lab.vel(0.8, 0.8, 0.12, [3, 3, 0, 0]); lab.flush(); return lab.step(1, { thinGap: 1, surfactantFlow: 0, magnetSeconds: s }); }, SECONDS);
   }
   const out1 = await soapStats();
   check('on a thin gap the open rim takes the soap the liquid carries past it', out0.out === 0 && out1.out < 1e-6 && out1.total < out0.total * 0.5,

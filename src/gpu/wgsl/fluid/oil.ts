@@ -460,7 +460,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     A.a.z = the face speed's CFL cap, cells a substep (soapPlan);
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
     face across it carries, since the trough beyond holds the same soapy
-    overflow and there is no clean surface there to pull toward.
+    overflow and there is no clean surface there to pull toward. The grid's
+    own edge cells count as past the rim too, as pastOpenRim
+    (./shared.ts) counts them: on a square grid some sixteen cells a side
+    at the middle of each edge sit inside the 0.5 circle, and the ouzo's
+    solvent pass and the rim's own kernels empty them every step. While
+    rimmed() left them out, the real 38c-1 front speed poured ethanol into
+    them and the rim drained it at once: a resting pool lost 33% in two
+    minutes where Henry's law gives 1.96% (`npm run alcohol` line 3).
     A.b.y = the dye's exchange reach, H over dx (the dye's pass only).
   */
   /*
@@ -476,14 +483,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     A.a.x = Δσ · dial · h / (ρ · δ · dx), m/s per unit Δθ;
     A.a.y = 1 / (1 + h · drag), semi-implicit drag factor;
     A.a.z = explicit CFL limit in m/s (cfl · dx / h);
-    A.a.w = open rim radius on a thin gap (0 for a closed plate).
+    A.a.w = open rim radius on a thin gap (0 for a closed plate), the
+    grid's edge cells counted past it as in the flux below.
   */
   marangoniVel: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var mix: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
 fn gm(p: vec2i, n: i32) -> f32 { return clamp(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 0.0, 1.0); }
-fn rimmed(q: vec2i) -> bool { return A.a.w > 0.0 && length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w; }
+fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.a.w > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -513,7 +521,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
-fn rimmed(q: vec2i) -> bool { return A.b.x > 0.0 && length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x; }
+fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.b.x > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
 fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let b = a + e;
   if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
