@@ -305,6 +305,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   second and on every hit, with the page's last bands; the page's own ten-a-second ear is held
   back while the port is live, and goes again when the worklet hears the room or falls stale.
   Its page half is `components/plateWorker.ts`. Checked by `npm run enginehop`.
+- `macTake.ts` (13-native-9b): the page's Record and Save a still on the Mac app's door, `recordLine`, `STILL_LINE`, and the app's answers (`MacTakeAnswer`, `MAC_TAKE_ANSWERS`, `isTakeAnswer`, `fileName`). Pure; no answer is named like an engine message. `components/plateMac.ts` routes the answers to `hearMacTake`; checked by `npm run enginewire`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,
