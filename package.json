@@ -100,6 +100,8 @@
     "showcursor": "npm run build && node scripts/showcursor.mjs",
     "rewall": "npm run build && node scripts/rewall.mjs",
     "inputpick": "node scripts/inputpick.mjs",
+    "soundwords": "node scripts/soundwords.mjs",
+    "knocked": "node scripts/knocked.mjs",
     "secondsong": "node scripts/secondsong.mjs",
     "midiports": "node scripts/midiports.mjs",
     "systemheard": "node scripts/systemheard.mjs",
