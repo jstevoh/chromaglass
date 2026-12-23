@@ -15,6 +15,7 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   are the reel's scratch `measure.mjs` (in this PR's body). The measure is general (anyone's
   footage: does the picture ride its sound), so it belongs in reelreader as a read; send it to
   the reelreader project as a gap.
+  - 2026-12-22, #1887: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
 - **57-5** Acid Trip's paddle on the kick (the reel's stir move, beat lock 0.03 to 0.17): needs a
   music role for a paddle, since a whole-plate hand that is not one of the music's hands is one
   no one finds on the desk (`npm run musiccords` 2); adding a role changes `MUSIC_ROLES`, read by

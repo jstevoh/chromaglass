@@ -252,15 +252,6 @@ again ten times a second for three meters and a percentage.
   three stale panels (Songs/Sequences clocks, Simulation's tier lock, the phone's settings
   list and Tabs) by turning section and phone comparators round: a body skips a render
   only for a setting another panel claims (`sameSettingsBut`), held by `npm run deskmemo`.
-- **46h-2b · What the section scan still cannot see** (S, after launch). From the check-skeptic
-  read of 2026-12-09, none a miss on today's tree: reads in child components and helpers in
-  other files (`TipPad`, `HandControls`, `MixerPanel`, `featuresFor`); destructured or aliased
-  `settings`, `settings[...]` and a variable gate key; a gate key `settingGate.ts`'s parser does
-  not know yields no reads silently, and `twoLayers`/`camera` are mapped by hand; the
-  "redraws its comparator" line cannot fail once the unlisted line passes (compare through
-  `sectionBodyEqual` instead). Best route: render each section with react-dom/server under a
-  few settings states and log the `settings` fields it touches (the skeptic's throwaway run
-  agreed with the regex on all 29 non-mixer sections).
 - **46i · State nobody reads, set many times a second** (S, partly shipped in 50g): ~~`useFilmSense` sets
   `{energy, ms}` every 150 ms though the App reads only its ref~~ (shipped, 50g); `useSceneCamera` sets its
   readout every 120 ms though only Settings' Room section shows it; ~~`ControllerSurface`
@@ -287,10 +278,13 @@ again ten times a second for three meters and a percentage.
 - **46j-2c** (S, open): Swap `src/lib/vortexFilaments.ts` (`ringLength`, `relay`, `ringRadius`) to `hypot` / `hypot3` once `56-1b-2` (curved-segment kernel) removes the thin-core `a = R/22.5` instability in `npm run vortexrings` `(b)`.
   - 2026-12-19, #1778: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
   - 2026-12-19, #1822: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
+  - 2026-12-19, #1937: **46j-2c audit (2026-12-19, no code changed)**: blocked on `56-1b-2` (`56-1h` curved-segment kernel) which is held under `56-1k` awaiting an owner decision to reopen Vortex Rings; without `56-1b-2`, swapping `ringLength` to `hypot3` shifts the unstable `a = R/22.5` trajectory in `npm run vortexrings` `(b)` (`-20.62%` / `-11.90%` on Mac, `-11.3%` / `-12.3%` on Linux CI in `#1710`, failing `< 12%`), and `vortexFilaments.ts` does not run while `VORTEX_ON_HOLD` is active. Reopening `56-1` and shipping `56-1b-2` (or deciding to decouple `46j-2c` from the hold) clears it.
 
 - **46j-2d-b**: four files keep per-frame `Math.hypot` because an open PR owns them: `src/components/phone/PhonePlay.tsx` (#1764), `src/gpu/fluid/inputs.ts` (#1671), `src/lib/vortexFilaments.ts` (#1778), `src/gpu/uniforms/plateUniforms.ts` (#1712). Swap them once those merge; the linthypot table holds them.
 
-- **46j-4c**: `commit` in `stepBubbleMerges` is still not inlined; it runs once a merge, not per bubble, so it was left.
+- **46j-4d** (S, open): `stepBubbleMerges` still allocates ~254 B a merge on the steady-state path from `events.push({ kind: 'merge', x, y, r })` (~203 B) and the discarded 1-element return array of `bs.splice(j, 1)` (~139 B standalone; ~254 B combined with the event object). Replacing `bs.splice(j, 1)` with an in-place shift loop removes the splice array allocation without changing the API.
+
+- **46j-4e** (S, open): when a live species snapshot (`snap && poured`) is passed to `BubbleField`, `sampleRingLiquid` already carries an inlined `liquidAtCell` (426 bytes, 691 in all), so `commit` (280) still falls outside the 920-byte budget in `stepBubbleMerges` (`691 + 152 + 67 = 910`). `commit` takes no float arguments and returns `void`, so it allocates nothing there; folding it into `stepBubbleMerges` would only be needed if it moves onto a hot per-pair path.
 - **46l · Taps the display takes and throws away** (S each): the milk's five taps a layer
   where the lamp ground is off (ten a pixel on Classic); the ferrofluid dome's curvature
   loading again the four neighbours it holds; the projector's `scene` sample overwritten
@@ -394,6 +388,7 @@ again ten times a second for three meters and a percentage.
   - 2026-12-17, #1772: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1792: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
   - 2026-12-17, #1822: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
+  - 2026-12-17, #1937: Their Mac reading is queued in   `docs/plan/needs/`; the item stays open until a Mac's log is read into a log entry.
 
 - **46u-b** (S, open, Mac): on the Air at `6bc42b922` comet and saffron-lace now read the lean
   display equal to the whole one, but the full table has three others off: milk-marble (plate, 3

@@ -221,6 +221,7 @@ name; `npm run phone` for two fingers; a load with storage blocked in `npm run p
   "WebGPU device lost" (the app's loss line does not say ChromaGlass, so it never showed
   in "the app said"). **Open:** read the next run that prints it and find why software
   WebGPU loses its device during the opening, or what else re-runs the effect.
+  - 2026-12-22, #1937: PR #900 (`9806e52eb`, 2026-11-21) is still intact on `origin/main` (`d473522cc`): `pipelines: pipelinesSeen` sits at the top level of `debugState()` (`src/engine/debug.ts:213`, moved from `src/components/LiquidVisualizer.tsx` in 50c-2b) and `scripts/intro.mjs:168` keeps `/ChromaGlass|device lost/` in `page.cgSaid`. Nothing else on the page path re-runs the setup effect: `src/components/LiquidVisualizer.tsx:481` depends only on `[noise2D, glEpoch]`, `noise2D` is made once via `useState(() => makePlate(state, inbox))[0]` (`LiquidVisualizer.tsx:350-351`), and `setGlEpoch` on the page path is called only from `src/engine/start.ts:213` (post-loss retry), `src/engine/start.ts:346,349` (`s.lost.then(...)` when `!gpu.cancelled`; `s.lost` logs `WebGPU device lost:` without `ChromaGlass` at line 321), and `src/components/LiquidVisualizer.tsx:547` (`NeedsWebGpu` Retry button). `healStage` (`src/engine/guards.ts:97`) calls `stage.device.destroy()` and logs `ChromaGlass: ...; rebuilding the stage.` first. Likely cause in `scripts/intro.mjs`: line 70 calls `launchChromium(chromium)` without `{ present: true }`, so on Linux `PW_WEBGPU=1` it runs headless with the GPU watchdog enabled — the exact setup `scripts/chromium.mjs:79-96` documents as losing the SwiftShader WebGPU device at the first present (`"A valid external Instance reference no longer exists"`) or on a watchdog kill during opening compiles/first steps. Tracked in `docs/plan/needs/14v-12b-intro-device-lost.md`.
 - **14v-13. Found: the phone's own numbers are unread.** Every number in 14v-12 is software
   WebGPU's (all CPU, the nearest thing to a phone's compiler in a cloud session) or a Mac's.
   The loading line now prints the seconds beside each stage; read them on the owner's
@@ -435,11 +436,8 @@ Open:
 - **14ae-1** *Song film still lives in the music player too.* Its film icon stays beside the
   song it renders; the panel's row opens the same sheet. Phase 3 of the Clear Controls audit
   (one home per setting) decides which stays.
+  - 2026-12-22, #1937: Checked on `origin/main` (`2d2c85ff5`) and PR history (#463 shipped `14ae` leaving `14ae-1` open; no open PR touches `14ae-1`).   - Music player icon: `src/App.tsx:2181-2189` (`data-testid="render-song"`), pinned by `scripts/tiersRender.mjs:31`.   - Record panel row: `src/components/RecordPanel.tsx:542-567` (`data-testid="record-song-film"`, wired at `src/App.tsx:2592`), pinned by `scripts/record.mjs:60-61`.   - Both entry points open the same `RenderPanel` sheet (`setRenderOpen(true)` and `setLibraryOpen(false)`).   - Tracked in `docs/plan/needs/14ae-1-song-film-home.md`.
 - **14ae-2** *A still of the plate.* There is no "Save picture" (only the crash report's
   screenshot). A fourth card in the Record panel; the plate's frame is one `toBlob` away.
 - **14ae-3** *Recording MIDI or automation.* Nothing records a controller's or a ride's
   movements; the Take keeps only the hands on the plate. Wanted only if the owner asks.
-- **14ae-4** *Sound's source in the words.* The panel's Sound switch could name the source
-  ("Sound: Mic") the way the header's Sound dot does; with phase 1's renames.
-- **14ae-5** *The phone's Record sheet.* The phone has the choice in More and a Play pill;
-  Sound on/off and quality are desk-only.

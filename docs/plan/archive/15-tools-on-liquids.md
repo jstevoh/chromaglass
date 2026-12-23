@@ -180,3 +180,52 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   lab's page to one file in `node_modules/.cache` for every run, so two lab checks started
   together (`npm run quick` runs them side by side) can load a bundle the other is writing.
   Name the file per run (the process id), or build once before the runs start.
+- **15e-5. Soap and silicone erase the dye they should push (both plates).** — **Shipped** 2026-12-22, #1993 (`docs/plan/log/2026-12/22-38c-2-one-soap.md`). What clears
+  soap's spot is the multiply on the dye under it (the CPU's `mul`; the GPU's `deltaDye`,
+  `soap² · 0.22 · dt · 60` a fold), "the film it broke thinning": of the dye that leaves
+  the spot none is still on the plate, on either plate. The push is there and does
+  nothing: liquidForces adds −MARANGONI·∇soap to the depth-mean velocity, a pure gradient,
+  which the plate's projection takes away whole. With liquidForces made a no-op every soap
+  and silicone reading stays as it was (89.0%, 71.6%, 61.3%); with the multiply made 1 the
+  spot keeps all its dye, and so it does with the multiply off and the fold at 1/60 s
+  (99.8%, 98.7%). The plate already knows this: `marangoniFlux`'s comment (wgsl/fluid.ts)
+  records the same gradient deleted whole for the mix's soap, which since moves what rides
+  the surface away from the soap in flux form (u = −k∇Γ, nothing made or lost), every
+  step by the step's seconds. But a bottle's soap reaches the mix only when Surfactant Flow
+  is over 0.001 (onDeposit), 0 in the defaults. So: a soap or silicone bottle's soap goes
+  into the mix and moves the surface by marangoniFlux; liquidForces' soap term and the
+  dye's multiply are deleted; and the GPU's liquid fields, which never fade (liquidPhase.ts
+  fades soap over 6 s), stop erasing for as long as soap sits. Left for the owner: what
+  Surfactant Flow means once every poured soap moves the surface (today it is the pull's
+  strength, and at 0 a bottle of soap would move nothing). *Measure:* liquidsgpu's
+  "moves the dye rather than erasing it" lines, over half of what left still on the plate.
+  This is 18d's "soap into the surfactant field" for the GPU's liquid fields; the σ(Γ)
+  law itself stays 18d's.
+  - 2026-12-22, #1993: `soapThin` is removed and `liquidForces`'s soap term is gone. On `npm run liquidsgpu`, the four `15e-5` owed lines now print `passes now` only because `surfactantFlow` is 0 and dye stays put (`0.938` / `0.930` from tiny float drift, not soap motion). What `Surfactant Flow` should mean once every poured soap moves the surface at 0 was the owner's to decide; the answer is in the next note.
+  - 2026-12-22, #1993: shipped by this carry. The four owed `15e-5` lines in `scripts/liquidsgpu.mjs` gate now: soap and silicone push their dye out of the spot through the real Marangoni stage and keep every bit of it. The old lines read `liquids0.r` and an erasing of dye; they read `mix.g` and a 10× margin over the same pour with no bottle behind it (the control).
+- **15e-11. The CPU's stand-aside copy of the first pour (found with 15e-1).** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-15e-11-cpu-stand-aside.md`).
+  `FluidSimulation.stepLiquid` sets `gpuNative` only after its `active` test, so the first
+  pour on a new solver lands in the CPU's copy too, which then never decays
+  (`LiquidPhase.step` returns early), so `stepLiquid` runs its tilt and its species poll on
+  every step until a Clear for a copy nobody reads. The fold it also asked for each step
+  **shipped** with 14ab-11 (the step asks for no flush; `npm run frameuploads`). Left: set
+  `gpuNative` before the pour can land and return from `stepLiquid` when the GPU has the
+  liquids.
+  - 2026-12-22, #1937: check owed for the lifecycle invariants above (`gpuNative` set at `attachGpu` and cleared at `detachGpu`/`dropGpu`, first pour leaves CPU `LiquidPhase` inactive and zeroed, `stepLiquid` skips `setTilt`/`apply`/`step`/`dirty`, and `speciesPoll` still polls on a thin gap with `pour` before and after a Clear).
+  - 2026-12-22, #1937: `src/sim/fluidSimulation.ts` stayed inside its size ceiling.
+- **15e-12. A heavy bottle's weight goes through the dish's open rim (found with 15e-10).** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-15e-12-heavy-bottle-weight.md`).
+  `liquidDrive` lays w ρ g sinθ on every cell, as the colour's weight is laid (hsBody), and
+  the thin solve holds the rim open (p = 0, where a press's liquid leaves). A drop in the
+  middle is a Darcy dipole that closes inside the dish (`npm run liquidfall` reads it at
+  1.04× Hele-Shaw's speed), but a drop that reaches the downhill rim on a steady tilt goes
+  on out through it, where a clock glass's wall would hold it in a pool, and a plate mostly
+  full of syrup would translate through the rim. The oil's lift met the same and was laid as
+  the closed dish's circulation (27f-5: Ψ relaxed a few sweeps a step, ψ = 0 on the rim).
+  Lay the liquids' weight the same way, one Ψ for the column's whole Δρ/ρ (the oil's share
+  and the liquids' w together), which also retires the (1 − oil) guard `liquidDrive` keeps
+  against counting the oil twice. *Measure:* `oillift`'s rim line for a heavy drop held
+  against the downhill rim by a steady 6° tilt (keeps 98.5% over six readings), and
+  `liquidfall` unchanged.
+  - 2026-12-22, #1937: Retained `max(1 − oil − ph, 0)` in `liquidOf` because `scripts/liquidfall.mjs` check 5 pours an oil lens into both `mixT` and `liquids1.g` and requires it to rise once rather than twice, and `#1204` (`9x`/`9ac`) added `− ph` so ferrofluid buoyancy from `phaseTilt` is not double-counted.
+  - 2026-12-22, #1937: `npm run liquidfall` waited over 15 minutes behind deploy run `51014296609` (`open` and `show` shards active, `tools` and `plate` queued) and was stopped per instructions. `npm run wgsl`, `npm run liquidfall`, `npm run oillift`, `npm run liquidpush`, `npm run draught`, and the heavy-drop-at-rim measurement remain to run once the Mac runner is free (or in CI / review).
+  - 2026-12-22, #1937: Check owed: `oillift`'s rim line for a heavy drop held against the downhill rim by a steady 6° tilt (keeps 98.5% over six readings).

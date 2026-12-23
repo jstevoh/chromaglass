@@ -524,6 +524,7 @@ rest is routine and the owner's calls.
       back, or bring the ink back through `app/songTitle.ts`'s sink with its controls.
   - *Owed:* nothing: the Mac film of the ink (judging §114, §117) was cancelled with
     37x-10m.
+      - 2026-12-22, #1937: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
   - **37x-10b. The title from the album's queue.** *(S, after 37x-10.)* As above: the
     show's own track list and its clock, so the caption goes up on the song's first beat.
   - **37x-10c. Words poured from the phone, the show server and the assistant.**
@@ -538,10 +539,6 @@ rest is routine and the owner's calls.
   three fifths of the plate as the title's thick ink (37x-10g), and the rinse and wash melt
   it into the show's first colour. `npm run logomelt`; story in `docs/plan-shipped.md`
   §37x-11. Found building it:
-  - **37x-11a. Song films (the offline render) open on it too.** *(S.)* The render
-    (`app/useSongRendering.ts`) steps the show on its own clock from a seed and is not a
-    Record take, so it does not melt the logo; pour it on the render's first step, inside
-    the seed's determinism (`npm run render-app` hashes frames twice).
   - **37x-11b. A band's own mark melts instead.** *(S.)* Home and Pro can load their own
     logo (`loadMark`); the melt pours the ChromaGlass wordmark whatever is loaded. Pour the
     loaded mark when there is one, from its alpha, as `logoMeltMask` already takes any

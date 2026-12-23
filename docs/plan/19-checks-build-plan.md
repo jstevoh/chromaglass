@@ -343,6 +343,7 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   Apart aspect 2.500 → 2.493), surface ((f) disc moved −0.264 against 0.288), all red on every
   read back to deploy 1650 (12-14) on both Macs. Each needs its own look at whether the bar or
   the Mac's arithmetic moved; none is a regression from the 12-17 merges.
+  - 2026-12-22, #1980: `airlens`'s closeup line (the camera sees the liquid through the small bubble's wall, 0.85 to 1.05) is red on main before 47b-5 too (1.07 at 996e8b0 and at 7208699); with 38h-12's linear light it reads 1.10. Same direction, as expected: a 2% reflection of the bright bounce adds about 43 levels in linear light where it added 5 before. Whether the bar or the wall's light should move is still 19ak-66d's look; no bar moved here.
 
 - **19ak-66e** (S, Claude, open) fifth grating: worst channel 88.9% against < 75%, every read back to 1650.
 
@@ -386,3 +387,28 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ak-67f** (S, open): `npm run heldpress` on the MacBook Pro at main `394b352`, 19 of 20: "FAIL on
   every plate … squeeze film slows as it thins (Stefan) … (0.95 of it)". The flat-at-0.4 line #1754
   added (red at #1754 and #1755) passes on main. Bisect the Stefan line from #1755 to `394b352`.
+
+- **19ak-71** (S, shipped): the 12-21 PR salvage. #1849 (53-20a and 32f-2, Antigravity, `owed-claude`)
+  goes to a Claude landing thread: it is a day old, green but for `npm run soapfilm` C8 (three
+  lines that pin the old one-cell hydrostatic Frankel ring, which the new border flux replaces)
+  and `watchcard` (the 47x-16 quarantine, since extended), 16 commits behind main with a
+  conflict, its GPU checks unrun. #1804 (52-4b) and #1802 (38w-19e) stay open: both green and
+  ready, each held on a check bar only the owner may move. #1850 and #1853 are two live drafts
+  for 53-16a from two threads, not a re-carry pair; whichever lands closes the other.
+
+- **19ak-72a** (S, open): confirm on the next not-acquired cancel after merge that a re-run made with
+  `GITHUB_TOKEN` completes into a new `workflow_run` event, so a second shortage is met too; if it
+  does not chain, the one re-run still stands and the cap is simply never reached.
+
+- **19ak-72b** (S, idea): Antigravity's foreman also re-runs red PR runs by hand up to attempt 3;
+  with this in place it can leave a not-acquired cancel to `macretry.yml`.
+
+- **19ak-72c** (S, idea): `npm run planlog` passed with two log entries naming the same new id
+  (`21-19ak-71-pr-salvage.md` shipped 19ak-71 and this entry first named itself 19ak-71 too,
+  both merged 12-22 within a minute). It could fail when two entries each add the same id
+  under `## Found`, so the 10:17 PM fold never merges two items into one.
+
+- **19ak-67g** (S, open): a harness checked out from before the maclock bypass (`a92ee7ac`, #1677, 60
+  merges back) waits on maclock while a deploy shard on the same Mac waits on ours: the startup bisect's
+  60-back step held two deploys about 19 minutes until it was stopped. Bisect that far back only with no
+  deploy queued, or with the old tree's checks run outside maclock.

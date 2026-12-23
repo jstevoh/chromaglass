@@ -58,17 +58,11 @@ rate (or a rate controlled by some other factor, like music tempo); give me a co
     this change. Still over the check's half of the old plate's 0.534, but by 15% where it
     was by more than double. Find what moved it (#248 Thin Gap everywhere, #255 the thin
     forces, or the lab's own plate) and either restore it or write down why it moved.
-- **22o. The open dish's staircase rim brakes a turning flow.** The slosh dish is a
-  Cartesian 64² grid inside a circle; its rim is cell faces, and a flow going round
-  the rim meets each step face-on, is turned back and loses energy in the jumps it
-  makes there. With no drag at all a lag of 2 rad/s loses 12% of itself in its first
-  0.4 s, and a hard stop's overshoot is 74% of Ω/k on water and the default Thickness
-  (`npm run spinslosh` 4 prints the share). A cut-cell rim (the face's normal the
-  circle's, its length the wetted part) or a polar grid would take it out.
 - **22p. The open dish's rim has no wall drag.** A real dish's side wall holds the
   liquid beside it to the glass (a boundary layer √(ν/Ω) thick, under a millimetre);
   the slosh's rim is free-slip. It is small beside the floor's drag on 6 mm of water,
   and smaller than 22o's numerical loss, so it waits for 22o.
+  - 2026-12-22, #1951: The rim remains free-slip (no wall boundary layer drag); now that 22o's numerical rim loss is removed (`-0.39%` in `0.4 s` vs `-20.82%`), 22p is unblocked.
 - **22i. The hand reads its angle, not its grip.** A hand turns the dish at its
   angular speed round the middle, held to a turn and a half a second, because near
   the middle a small move is a large angle. A hand's real torque is its friction
