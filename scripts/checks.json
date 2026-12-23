@@ -2574,7 +2574,7 @@
     },
     {
       "name": "The live stream's sound through the worklet",
-      "shard": "lab",
+      "shard": "lab41",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
       "env": {"PW_WEBGPU":"1"},

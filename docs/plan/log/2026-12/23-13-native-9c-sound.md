@@ -29,12 +29,15 @@ processor (click −5..−1 ms, the new reader line says processor).
 
 ## Found
 
-- 13-native-9c-sound-b: the worklet's stamps run about 20 ms later than the processor's on the
+- **13-native-9c-sound** (S, Claude, shipped here) The native app's stream carries its sound:
+  the worklet reader in `src/lib/liveAudioRead.ts` where WebKit has no audio track processor,
+  and the silent-sound word on the Live Show panel, the On air pill and the phone's live chip.
+- **13-native-9c-sound-b** (S, Claude, open) the worklet's stamps run about 20 ms later than the processor's on the
   same lab (Chromium); within the bar, but the remaining lead is likely the gap between the
   rendering and `currentTime` read on the main thread. Read WebKit's on the MBP before tuning.
-- 13-native-9c-sound-c: the take's sound (`SurfaceRecorder`, 9b) and the stream's are now two
+- **13-native-9c-sound-c** (S, Claude, open) the take's sound (`SurfaceRecorder`, 9b) and the stream's are now two
   readers of two taps; one tap for both would keep a take and the stream in step.
 
 ## Notes
 
-- 13-native-9c: the stream still encodes in the page; riding the surface encoder is open.
+- **13-native-9c** the stream still encodes in the page; riding the surface encoder is open.
