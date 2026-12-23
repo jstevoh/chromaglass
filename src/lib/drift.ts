@@ -258,6 +258,12 @@ const NOT_THE_LOOK = new Set([
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
+    Drawn Light (PLAN 59-20): the figure is composed, its parts are the
+    music's, and its light and its window onto the liquid are a hand's.
+  */
+  'drawnLight', 'drawnSpeed', 'drawnCount', 'drawnSize', 'drawnHue', 'drawnSpread', 'drawnGround', 'drawnLiquid',
+  'drawnGlow', 'drawnTwist', 'drawnKick', 'drawnSnare', 'drawnHats',
+  /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would
     change the physics under a collision the room is watching. The dyes too:

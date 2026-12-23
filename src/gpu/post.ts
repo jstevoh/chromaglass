@@ -22,6 +22,8 @@
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { Opening } from './opening';
+import { DrawnPass, prepareDrawn } from './drawnPass';
+import { type DrawnSettings, drawnOn, fillDrawn } from '../lib/drawn';
 import { UniformPack } from './uniforms';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
@@ -128,6 +130,9 @@ export class WebGPUPostChain {
   private size = [0, 0];
   private cur = 0;
 
+  /** Drawn Light's pass (PLAN 59-20), made the first time a look has a figure up. */
+  private drawnPass: DrawnPass | null = null;
+
   /** The ring, allocated the first time an effect asks for it. */
   private ring: GPUTexture | null = null;
   /** A view of each of the ring's layers, made with it. */
@@ -158,7 +163,8 @@ export class WebGPUPostChain {
     return [
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.drawn),
+      ...prepareDrawn(device, cache, PICTURE_FORMAT, open.drawn),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
     ];
   }
@@ -309,6 +315,19 @@ export class WebGPUPostChain {
     pass.draw(6);
     pass.end();
     this.cur = out;
+  }
+
+  /**
+   * The drawn figure over the picture (PLAN 59-20, lib/drawn.ts), `turn` its
+   * clock in moves. First of the chain's passes: the figure is a second
+   * projector on the same wall, so the effects and the stock see both.
+   */
+  drawn(encoder: GPUCommandEncoder, settings: Partial<DrawnSettings>, turn: number): void {
+    if (!drawnOn(settings) || this.targets.length !== 2) return;
+    const p = this.drawnPass ??= new DrawnPass(this.device, this.pipelines, this.disposer, this.sampler);
+    const count = fillDrawn(p.list, p.uniforms, settings, turn, this.size[0], this.size[1], this.light > 0);
+    const out = 1 - this.cur;
+    if (p.run(encoder, this.targets[this.cur], this.targets[out], count)) this.cur = out;
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {

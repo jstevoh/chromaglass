@@ -59,6 +59,8 @@ const UNITS: Record<string, (v: number) => string> = {
   inputDelay: v => `${Math.round(v)} ms`,
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
+  drawnSpeed: v => `${v.toFixed(2)}×`,
+  drawnHue:   v => `${Math.round(v)}°`,
   moireAngle: v => `${signedZero(v, 1).toFixed(1)}°`,
   moireSpin:  v => `${signedZero(v, 1).toFixed(1)} rpm`,
   moireRatio: v => `${v.toFixed(2)}×`,

@@ -436,6 +436,102 @@
   "section": "physics",
   "help": "Heat spreads faster than dye, as in real water. With Dye Weight it makes salt fingers."
  },
+ "drawnCount": {
+  "label": "Drawn Count",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "How many bars, tiles, echoes, beams, rings or streaks the figure has."
+ },
+ "drawnGlow": {
+  "label": "Drawn Glow",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "The haze round a line of light, or the shadow under a paper shape."
+ },
+ "drawnGround": {
+  "label": "Drawn Ground",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "How much of the liquid shows round the figure: 0 is paper or a dark room."
+ },
+ "drawnHats": {
+  "label": "Hats Part",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "The part the hats play: the dots, the laser chopped into dashes, every other beam. Rests at 0 for a cord to move."
+ },
+ "drawnHue": {
+  "label": "Drawn Colour",
+  "min": 0,
+  "max": 360,
+  "section": "drawn",
+  "learnable": true,
+  "help": "The figure's first colour, round the wheel. The others follow it."
+ },
+ "drawnKick": {
+  "label": "Kick Part",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "The part the kick plays: the disc and its rings, the laser's size, the near light in a tunnel. Rests at 0 for a cord to move."
+ },
+ "drawnLight": {
+  "label": "Drawn Light",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "learnable": true,
+  "help": "A second projector over the liquid: shapes, lasers or a tunnel. 0 takes it off."
+ },
+ "drawnLiquid": {
+  "label": "Drawn Liquid",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "learnable": true,
+  "help": "How much of the liquid shows inside the shapes, or runs along the walls of a tunnel or gate."
+ },
+ "drawnSize": {
+  "label": "Drawn Size",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "learnable": true,
+  "help": "How large the figure is; how wide the tunnel or the gate."
+ },
+ "drawnSnare": {
+  "label": "Snare Part",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "The part the snare plays: the bars, the laser's echoes, the tunnel's twist. Rests at 0 for a cord to move."
+ },
+ "drawnSpeed": {
+  "label": "Drawn Speed",
+  "min": 0,
+  "max": 4,
+  "section": "drawn",
+  "learnable": true,
+  "help": "How fast the figure moves. A cord from the level makes a tunnel run faster as the song builds."
+ },
+ "drawnSpread": {
+  "label": "Drawn Colour Spread",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "How far the other colours sit from the first: 0 is one colour."
+ },
+ "drawnTwist": {
+  "label": "Drawn Twist",
+  "min": 0,
+  "max": 1,
+  "section": "drawn",
+  "help": "How far a tunnel winds, a laser fan opens, or a laser figure turns in depth."
+ },
  "dropHeight": {
   "label": "Drop Height",
   "min": 0,
@@ -870,6 +966,13 @@
   "section": "lamp",
   "learnable": true,
   "help": "A rotating four-colour gel over the lamp."
+ },
+ "glassGrooves": {
+  "label": "Grooved Glass",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "help": "How deep the winding channels in the glass are. Liquid runs along them and creeps over the ridges between. 0 is plain glass."
  },
  "glassSmear": {
   "label": "Glass Smear",

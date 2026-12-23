@@ -21,6 +21,7 @@ holds the three longest:
 | `MidiSection.tsx` | `midi` |
 | `LookSections.tsx` | `look`, `show`, `camera`, `stock`, `lamp`, `macro` |
 | `MoireSection.tsx` | `moire`, the moiré pack's sheets (PLAN 45a) |
+| `DrawnSection.tsx` | `DrawnSection`: `drawn`, Drawn Light: shapes, lasers and tunnels over the liquid (PLAN 59-20) |
 | `MotionSections.tsx` | `kaleidoscope`, `tilt`, `spin`, `physics`, `automation` |
 | `ChemistrySections.tsx` | `squish`, `oil`, `ferro`, `reactions` |
 | `PourSections.tsx` | `interaction`, `liquids` |

@@ -168,6 +168,7 @@ const SECTION_OF: Record<string, string> = {
   turingDrift: 'reactions',
   waterGlass: 'reactions',
   gelWheel: 'lamp',
+  drawnLight: 'drawn', drawnSpeed: 'drawn', drawnSize: 'drawn', drawnHue: 'drawn', drawnLiquid: 'drawn',
   moireAmount: 'moire',
   moireAngle: 'moire',
   moireSpin: 'moire',
@@ -282,6 +283,15 @@ const FROM_PANEL: DeskSpec[] = [
   { key: 'sceneDeadzone', label: "Deadzone", min: 0, max: 1, section: 'room' },
   { key: 'sceneSmooth', label: "Smoothing", min: 0, max: 1, section: 'room' },
   { key: 'gelSpeed', label: "Gel Speed (rpm)", min: 0, max: 30, section: 'lamp', wanderSpan: 3 },
+  // Drawn Light (PLAN 59-20); the light, speed, size, colour and liquid are MIDI's.
+  { key: 'drawnCount', label: "Drawn Count", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnSpread', label: "Drawn Colour Spread", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnGround', label: "Drawn Ground", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnGlow', label: "Drawn Glow", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnTwist', label: "Drawn Twist", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnKick', label: "Kick Part", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnSnare', label: "Snare Part", min: 0, max: 1, section: 'drawn' },
+  { key: 'drawnHats', label: "Hats Part", min: 0, max: 1, section: 'drawn' },
   // The moiré pack's sheets (PLAN 45a); the ink, turn and spin are MIDI's.
   { key: 'moireSlide', label: "Moiré Slide", min: -0.5, max: 0.5, section: 'moire' },
   { key: 'moireRatio', label: "Moiré Scale", min: 0.5, max: 2, section: 'moire' },

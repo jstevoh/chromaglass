@@ -25,6 +25,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
+- `PhoneDrawn.tsx`: `PhoneDrawn`, Drawn Light on the Looks sheet: the figure, its light, and its dials once it is up (PLAN 59-20).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`) on the Looks sheet (PLAN 31f-4).
 - `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Heat, Ben-Day Dots, Reaction, PLAN 55-3).
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.

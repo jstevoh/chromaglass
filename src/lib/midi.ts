@@ -341,6 +341,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'dryTime',
   // Vortex Rings on/off and Hold (PLAN 56-1b): switches, never the beat's; the kick fires rings itself (sceneMap NOT_A_TARGET).
   'vortexRings', 'vortexHold',
+  // Drawn Light (PLAN 59-20) is the whole second picture: a beat on it would flash the wall. Its parts are what the beat plays.
+  'drawnLight',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
   'stageMode',
@@ -653,6 +655,12 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turingPrint',     label: 'Turing Print',     min: 0, max: 1 },
   { key: 'turingInk',       label: 'Turing Print Ink', min: 0, max: 1 },
   { key: 'turingDrift',     label: 'Turing Print Drift', min: 0, max: 1 },
+  // Drawn Light (PLAN 59-20): how much of it there is, and the four a hand plays.
+  { key: 'drawnLight',      label: 'Drawn Light',      min: 0, max: 1 },
+  { key: 'drawnSpeed',      label: 'Drawn Speed',      min: 0, max: 4 },
+  { key: 'drawnSize',       label: 'Drawn Size',       min: 0, max: 1 },
+  { key: 'drawnHue',        label: 'Drawn Colour',     min: 0, max: 360 },
+  { key: 'drawnLiquid',     label: 'Drawn Liquid',     min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.

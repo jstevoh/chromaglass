@@ -1,6 +1,7 @@
 import { DEFAULT_SETTINGS } from './types';
 import type { Preset } from './presets';
 import { layMoireLooks } from './presetsMoire';
+import { layDrawnLooks } from './presetsDrawn';
 import { layPaceLooks } from './presetsPace';
 import { layRetuneLooks } from './presetsRetune';
 import { layGlowLooks } from './presetsGlow';
@@ -22,6 +23,7 @@ import { layStackedLooks } from './presetsStacked';
   (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
   PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
+  and the drawn looks the same way (presetsDrawn.ts, PLAN 59-20: shapes, lasers and tunnels),
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
@@ -53,6 +55,7 @@ export function layLooks(presets: Preset[]): void {
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);
   layMoireLooks(presets);
+  layDrawnLooks(presets);
   layPaceLooks(presets);
   layRetuneLooks(presets);
   prepBeatLooks(presets);

@@ -80,6 +80,7 @@ import { raysFrame } from './rays';
 import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
+import { drawnOn } from '../../lib/drawn';
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
 const EMPTY_SOURCES: SourceKind[] = [];
@@ -212,7 +213,8 @@ export function makeDraw(
       // as the harness's test effect is (F1).
       const wantStock = (view.settings.stock ?? 0) > 0.001;
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
-      const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock || cameraNeedsChain(physical, camAmt);
+      // So does a drawn figure, which is laid over the plate inside the chain (gpu/drawnPass.ts says why, PLAN 59-20).
+      const wantPost = view.postForce || drawnOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -432,6 +434,8 @@ export function makeDraw(
           );
         }
         if (post) {
+          // The second projector's picture: over the liquid and its lens, under the effects, the stock and the finish.
+          post.drawn(encoder, view.settings, view.drawnTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
           /*
             The stock last, over whatever the effects left.

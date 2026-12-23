@@ -18,12 +18,17 @@
 import { walkLamps, walkShutters, type BankSettings } from './projectorBank.ts';
 import { rackClock, startDeckRack, startRack, walkRack, type DissolvePlan, type RackClock } from './focusDissolve.ts';
 import { showNow } from './showClock.ts';
+import { DRAWN_PACE, drawnOn, type DrawnSettings } from './drawn.ts';
 
 export interface StageClocks {
   /** The gel wheel's turn (gelSpeed, turns a minute). */
   gel: number;
   /** The upper moiré sheet's spin (moireSpin, turns a minute; negative turns it back). */
   moire: number;
+  /** The drawn figure's moves (lib/drawn.ts): counted up and not wrapped, because which arrangement comes next is read off the whole number. */
+  drawn: number;
+  /** The speed the figure is going at, which follows Drawn Speed with some weight; below 0 while no figure is up. */
+  drawnPace: number;
   /** Each projector's shutter vane, 0 open to 1 shut: A's, then B's. */
   shutters: Float32Array;
   /** Each projector's lamp filament state as effective variac voltage, [0, VARIAC_MAX]: A's, then B's. */
@@ -33,13 +38,29 @@ export interface StageClocks {
 }
 
 export function stageClocks(): StageClocks {
-  return { gel: 0, moire: 0, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
+  return { gel: 0, moire: 0, drawn: 0, drawnPace: -1, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
 }
 
-export function turnClocks(c: StageClocks, realDt: number, s: { gelSpeed?: number; moireSpin?: number } & BankSettings): void {
+/** Seconds the drawn figure takes to come most of the way to a faster speed, and to a slower one. */
+const PACE_UP = 1.5, PACE_DOWN = 3;
+
+export function turnClocks(c: StageClocks, realDt: number, s: { gelSpeed?: number; moireSpin?: number } & Partial<DrawnSettings> & BankSettings): void {
   c.gel = (c.gel + realDt * (s.gelSpeed ?? 0.5) / 60) % 1;
   const m = (c.moire + realDt * (s.moireSpin ?? 0) / 60) % 1;
   c.moire = m < 0 ? m + 1 : m;
+  if (drawnOn(s)) {
+    /*
+      The figure has weight: it takes about a second and a half to come up to a
+      new speed and three to fall back. The two tunnels have the song's level on
+      Drawn Speed, which rises and falls with every bar; followed exactly, the
+      tunnel lurched on each beat, and this makes it a run-up through a build
+      and a coast after it. A figure just put up starts at its own speed.
+    */
+    const ask = s.drawnSpeed ?? 1;
+    if (c.drawnPace < 0) c.drawnPace = ask;
+    c.drawnPace += (ask - c.drawnPace) * (1 - Math.exp(-realDt / (ask > c.drawnPace ? PACE_UP : PACE_DOWN)));
+    c.drawn += realDt * c.drawnPace * DRAWN_PACE;
+  } else c.drawnPace = -1;
   walkShutters(c.shutters, s, realDt);
   walkLamps(c.lamps, s, realDt);
   walkRack(c.rack, showNow());

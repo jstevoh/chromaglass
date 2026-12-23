@@ -157,6 +157,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   */
   { id: 'lamp', name: 'Lamp & Light', category: 'look',
     terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep polariser polarisers analyser quarter wave birefringence dish stress cellophane' },
+  /* Drawn Light (PLAN 59-20): a second projector's picture, so its own section and not a Mixer row's. */
+  { id: 'drawn', name: 'Drawn Light', category: 'look',
+    terms: 'drawn shapes geometric paper cut bauhaus tiles laser lasers beams fan scan lissajous tunnel wormhole star gate stargate slit scan rings streaks lines second projector kick snare hats part' },
   /*
     The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
     seen through the liquid. Its own section, not a Mixer row: the sheets lie

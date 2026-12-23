@@ -93,6 +93,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'tank',
   // Vortex Rings (PLAN 56-1b): the rings on or held is a performer's call, never the beat's; the kick fires them through the layer itself.
   'vortexRings', 'vortexHold',
+  // Drawn Light (PLAN 59-20): the whole second picture on or off is a hand's; the beat plays its Kick, Snare and Hats Parts.
+  'drawnLight',
   // A hand's alone (midi.ts PATCH_MASTERS): the room never moves the frame.
   'frameSway',
   // A hand's alone too: the tilt is the owner's, and a kick routed to Slosh would be the sound rocking the liquid (lib/slosh.ts).

@@ -25,6 +25,7 @@
  * steps, for a pipeline that was left for later.
  */
 
+import { drawnOn } from '../lib/drawn';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
 import { closeupFine } from './closeupWindow';
@@ -70,6 +71,8 @@ export interface Opening {
   camera: boolean;
   /** The film stock (home-movie). */
   stock: boolean;
+  /** A drawn figure over the plate (Drawn Light, PLAN 59-20), which also opens on the chain's finish. */
+  drawn: boolean;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -281,6 +284,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     particles: on(s.particles),
     camera: on(s.camera),
     stock: on(s.stock),
+    drawn: drawnOn(s),
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),

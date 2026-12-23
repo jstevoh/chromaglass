@@ -125,6 +125,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   ...ROOM_EMBED_KEYS,
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
+  'drawnLight', 'drawnKind', 'drawnSpeed', 'drawnCount', 'drawnSize', 'drawnHue', 'drawnSpread', 'drawnGround', 'drawnLiquid', 'drawnGlow', 'drawnTwist',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',

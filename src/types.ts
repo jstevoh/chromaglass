@@ -2,6 +2,7 @@ import type { SourceName } from './lib/audioFeatures';
 import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
 import type { ModulatorFeature } from './lib/modulators';
+import { DRAWN_DEFAULTS, type DrawnSettings } from './lib/drawn.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -389,7 +390,8 @@ export interface SceneMapping {
   };
 }
 
-export interface VisualizerSettings {
+/** With Drawn Light's fourteen (lib/drawn.ts, PLAN 59-20), kept beside the figures they shape. */
+export interface VisualizerSettings extends DrawnSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -1292,6 +1294,7 @@ export interface VisualizerSettings {
 }
 
 export const DEFAULT_SETTINGS: VisualizerSettings = {
+  ...DRAWN_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room

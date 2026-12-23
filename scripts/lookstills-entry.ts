@@ -273,7 +273,7 @@ const lookStillsApi = {
     const backSolver = backSettings ? new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable }) : null;
     const plate = new WebGPUPlate(device, 'rgba8unorm');
     const wantStock = (settings.stock ?? 0) > 0.001;
-    const post = wantStock ? new WebGPUPostChain(device, 'rgba8unorm') : null;
+    const post = wantStock || (settings.drawnLight ?? 0) > 0 ? new WebGPUPostChain(device, 'rgba8unorm') : null;
 
     // One plate's run: seed, pour, hands and steps, as the app runs a layer.
     // `layer` 1 is the back plate (fluidSimulation.ts slows a back layer's
@@ -752,6 +752,7 @@ const lookStillsApi = {
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
+        post.drawn(enc, picSettings, 4.9);
         post.stock(enc, 7, {
           stock: picSettings.stock ?? 0,
           stockType: picSettings.stockType ?? 0,
