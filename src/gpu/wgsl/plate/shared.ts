@@ -281,19 +281,45 @@ export const DECODE = /* wgsl */ `
 // Standard deviation of the 5x5 truncated Gaussian W5 (in units of blurFluid),
 // matching the 3x3 narrow branch's variance (2 * 0.19138 * 1.554^2 = 0.9243).
 const BLUR_W5_SIGMA: f32 = 0.9614115;
-// Maximum bilinear-paired taps per axis in the exact texel-dense branch (2 * 11 = 22
-// consecutive texels, covering up to sigma = 4.0 / bTex = 4.16 at 121 taps max).
+// Maximum bilinear-paired taps per axis in the texel-dense branch (2 * 11 = 22
+// consecutive texels, covering up to sigma = 3.82 / bTex = 3.97 at 121 taps max).
 const BLUR_MAX_PAIRS: i32 = 11;
+// The wide branch's Gaussian is cut hard at BLUR_CUT of its own sigma (PLAN
+// 31s-3e). A cut keeps 0.9112564 of the variance at 2.5, so the Gaussian is
+// drawn BLUR_WIDEN wider (1 / sqrt(0.9112564)) and the blur has the sigma asked
+// for. BLUR_CUT_PHI and BLUR_CUT_CDF are the unit normal's density at 2.5 and
+// its tail below -2.5, which every texel's weight needs at the cut.
+const BLUR_CUT: f32 = 2.5;
+const BLUR_WIDEN: f32 = 1.0475619;
+const BLUR_CUT_PHI: f32 = 0.0175283;
+const BLUR_CUT_CDF: f32 = 0.0062097;
 
 /*
-  Exact 1D Gaussian weight with a 1-texel C1 smoothstep taper at the integer
-  window boundary h (tCount - 0.5). Subtracting dMin2 inside the exponential
-  keeps the closest texel at weight 1 so exp never underflows to zero when sig
-  is very small (e.g. U.derivedOn <= 0.5 with tiny blur).
+  The unit normal's cumulative distribution, from Abramowitz and Stegun's
+  erf 7.1.26 (absolute error under 1.5e-7, so a weight is good to about a
+  millionth of the whole kernel, far under one 8-bit step of the picture).
 */
-fn blurPairWeight(d: f32, dMin2: f32, inv2s2: f32, h: f32) -> f32 {
-  let u = clamp(h - abs(d), 0.0, 1.0);
-  return exp(-(d * d - dMin2) * inv2s2) * (u * u * (3.0 - 2.0 * u));
+fn blurCdf(z: f32) -> f32 {
+  let a = abs(z) * 0.70710678;
+  let t = 1.0 / (1.0 + 0.3275911 * a);
+  let poly = ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t;
+  let e = 1.0 - poly * exp(-a * a);
+  return 0.5 + 0.5 * select(e, -e, z < 0.0);
+}
+
+/*
+  J(x), the second integral of the cut Gaussian g (sigma s, cut at +-L =
+  BLUR_CUT * s): J(x) = integral from -inf to x of (x - y) g(y) dy, so J'' = g.
+  A texel at distance d from the sample then weighs J(d + 1) - 2 J(d) + J(d - 1),
+  which is the bilinear tent convolved with g, read at d (PLAN 31s-3e). Written
+  out: x (Phi(B/s) - Phi(-L/s)) + s (phi(B/s) - phi(L/s)) with B = min(x, L),
+  and 0 left of the cut; L/s is BLUR_CUT, so the cut's two terms are constants.
+*/
+fn blurRamp(x: f32, s: f32) -> f32 {
+  let L = BLUR_CUT * s;
+  if (x <= -L) { return 0.0; }
+  let z = min(x, L) / s;
+  return x * (blurCdf(z) - BLUR_CUT_CDF) + s * (0.39894228 * exp(-0.5 * z * z) - BLUR_CUT_PHI);
 }
 
 fn blurAlpha(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32) -> f32 {
@@ -315,60 +341,85 @@ fn blurAlpha(t: texture_2d<f32>, fuv: vec2f, blurFluid: f32) -> f32 {
     1.26 at 640 px defaults, 2.67 at 1920 px max). Any drop or rim narrower
     than the stride slipped between taps and spawned a 5x5 ghost lattice, while
     plain bilinear taps centred on fuv stacked every slope jump on the texel
-    centres (knot ratios 4 to >999 in the filmrings fold).
+    centres (knot ratios 4 to >999 in the filmrings fold). So the blur reads
+    every texel in its footprint once, two at a time through one bilinear tap
+    each (the pair's weights w0, w1 set where between them the tap lands).
 
-    When wantT <= BLUR_MAX_PAIRS (all bTex <= 4.16, covering every shipped
-    preset, 640 px defaults, and 1920 px max Gooey*PostBlur at grid 768), the
-    blur evaluates an exact separable Gaussian over the integer texel grid
-    using hardware bilinear tap pairing: each tap spans two adjacent integer
-    texels (k0, k0 + 1) with exact weights (w0, w1). Every texel in the
-    2*tCount-wide footprint is counted once with its true Gaussian weight,
-    eliminating sparse-stencil ghosting (azimuthal max/min 1.00-1.03 on a
-    1-texel spike) and bilinear knot spikes (<= 1.35 across bTex 0.5..4.0),
-    using fewer taps than the old 5x5 at moderate blur (9 at bTex <= 0.8,
-    16 at bTex = 1.08, 25 at bTex = 1.26).
+    What each texel weighs (PLAN 31s-3e). 31s-3b gave it the Gaussian's height
+    at the texel, exp(-d^2 / 2 sigma^2). That is the right weight when sigma is
+    several texels, and wrong under about 0.7 of one: a Gaussian sampled at
+    whole texels is not the same shape as the sample point moves between them,
+    so a smooth ramp blurred that way comes back moved toward the nearest texel
+    centre, up to 0.058 texel at sigma 0.43, 0.023 at 0.5 and 0.004 at 0.6.
+    The back plate's lights read their band's edge off this blur (backband,
+    PLAN 52-4b): at sigma near 0.5 the blue fringe read 0.317 px for Cauchy's
+    0.258, and moved by a quarter of its width as the edge slid a quarter
+    pixel. The dye field between texels is the bilinear one (the tent: what
+    every other read of it sees), so the blur here is that field blurred:
+    the tent convolved with the Gaussian, read at each texel. Its weights sum
+    to the same total wherever the sample sits and a ramp comes back exactly
+    where it was (1e-6 texel at every sigma, checked in Node before this was
+    written), it falls to plain bilinear as sigma goes to 0, and it is the
+    narrow branch's own model (bilinear taps of a 3-point stencil of the same
+    variance), so the two meet without a jump at bTex 0.5.
 
-    Past BLUR_MAX_PAIRS (bTex > 4.16, only reachable at high Gooey and Post
+    The Gaussian is cut hard at BLUR_CUT sigmas, not tapered: the tent smooths
+    the cut, so the kernel stays smooth in d (its slope is continuous) and is
+    already zero where a texel leaves the window, and a taper laid on top of
+    the kernel, as 31s-3b had, cut into the tent and moved the ramp again.
+
+    Past BLUR_MAX_PAIRS (bTex > 3.97, only reachable at high Gooey and Post
     Blur on small windows with large grids), a fixed 11x11 separable Gaussian
     spans +-2.2*sigma uniformly so tap count stays bounded at 121 instead of
     attempting invalid bilinear pairing across strides > 1 texel.
   */
   let sig = bTex * BLUR_W5_SIGMA;
   let inv2s2 = 1.0 / (2.0 * max(sig * sig, 1e-6));
-  let wantT = i32(ceil(2.5 * sig + 1.0));
+  let s = max(sig * BLUR_WIDEN, 1e-4);
+  let wantT = i32(ceil(BLUR_CUT * s + 1.0));
   if (wantT <= BLUR_MAX_PAIRS) {
     let tCount = max(2, wantT);
-    let h = f32(tCount) - 0.5;
     let invGrid = 1.0 / U.gridSize;
     let p = fuv * U.gridSize;
     let ix = floor(p.x - 0.5);
     let iy = floor(p.y - 0.5);
     let fx = p.x - (ix + 0.5);
     let fy = p.y - (iy + 0.5);
-    let dMinX = min(fx, 1.0 - fx);
-    let dMinY = min(fy, 1.0 - fy);
-    let dMinX2 = dMinX * dMinX;
-    let dMinY2 = dMinY * dMinY;
     var xs: array<f32, 11>;
     var wxs: array<f32, 11>;
     var ys: array<f32, 11>;
     var wys: array<f32, 11>;
     var wxSum = 0.0;
     var wySum = 0.0;
+    // J one texel left of the first and at the first, rolled one texel on per
+    // weight, so each texel costs one blurRamp per axis.
+    let k00 = f32(-(tCount - 1));
+    var jxm = blurRamp(k00 - 1.0 - fx, s);
+    var jx0 = blurRamp(k00 - fx, s);
+    var jym = blurRamp(k00 - 1.0 - fy, s);
+    var jy0 = blurRamp(k00 - fy, s);
     for (var m = 0; m < tCount; m++) {
-      let k0 = f32(-(tCount - 1) + 2 * m);
+      let k0 = k00 + f32(2 * m);
       let k1 = k0 + 1.0;
 
-      let wx0 = blurPairWeight(k0 - fx, dMinX2, inv2s2, h);
-      let wx1 = blurPairWeight(k1 - fx, dMinX2, inv2s2, h);
+      let jx1 = blurRamp(k1 - fx, s);
+      let jx2 = blurRamp(k1 + 1.0 - fx, s);
+      let wx0 = max(jxm - 2.0 * jx0 + jx1, 0.0);
+      let wx1 = max(jx0 - 2.0 * jx1 + jx2, 0.0);
+      jxm = jx1;
+      jx0 = jx2;
       let wxsM = wx0 + wx1;
       let tx = select(0.5, wx1 / wxsM, wxsM > 1e-12);
       xs[m] = (ix + k0 + tx + 0.5) * invGrid;
       wxs[m] = wxsM;
       wxSum += wxsM;
 
-      let wy0 = blurPairWeight(k0 - fy, dMinY2, inv2s2, h);
-      let wy1 = blurPairWeight(k1 - fy, dMinY2, inv2s2, h);
+      let jy1 = blurRamp(k1 - fy, s);
+      let jy2 = blurRamp(k1 + 1.0 - fy, s);
+      let wy0 = max(jym - 2.0 * jy0 + jy1, 0.0);
+      let wy1 = max(jy0 - 2.0 * jy1 + jy2, 0.0);
+      jym = jy1;
+      jy0 = jy2;
       let wysM = wy0 + wy1;
       let ty = select(0.5, wy1 / wysM, wysM > 1e-12);
       ys[m] = (iy + k0 + ty + 0.5) * invGrid;
