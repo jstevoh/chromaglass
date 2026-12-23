@@ -29,5 +29,5 @@ Measured on node (`SHEET_NODE=1 npm run sheet`, 192×192 plate, `SP = 0.00048`):
 (none)
 
 ## Notes
-- **38r-11c**: `scripts/sheet.mjs` and `scripts/checks.json` are untouched here. The `hold2` owed line (6c) lives in open draft PR #2018 and is not yet on `origin/main`; once `38r-11b` lands, Claude Code can close out `hold2` and tighten 6b (3% to 2%) and 8b (above 0.5) per `docs/plan/needs/38r-11c-sheet-bars.md`.
-- **38r-11b**: `src/lib/sheet.ts` is smaller than on `main` after moving the unheld spring branch into `applySprungSheetHold`.
+- **38r-11c**: `hold2` (6c) landed on `origin/main` in #2018 and is now removed from `scripts/checks.json` (`npm run sheet -- --owed=hold2` → `npm run sheet`), passing `14/14 ok` with all six 6c rows at `100.00%`. `scripts/sheet.mjs` is untouched; tightening 6b (3% to 2%) and 8b (above 0.5) stays with Claude Code per `docs/plan/needs/38r-11c-sheet-bars.md`.
+- **38r-11b**: `src/lib/sheet.ts` is smaller than on `main` after moving the unheld spring branch into `applySprungSheetHold`. `src/lib/README.md` now lists `sheetHold` and its four exports (`recordHeldRems`, `sumHeldSheetModes`, `copyPlateQuadrant`, `applySprungSheetHold`).

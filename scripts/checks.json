@@ -5640,19 +5640,14 @@
     {
       "name": "The rhythm sheet is solved",
       "shard": "open",
-      "run": "npm run sheet -- --owed=hold2",
+      "run": "npm run sheet",
       "timeout": 4,
       "why": [
         "Beat Squeeze's sheet solved (PLAN 27f-4): the dent against the theory",
         "of a floating sheet in water, oil and glycerine, exact per mode, its",
         "rim, its release's pace; on the plate the gap is the solve's cell for",
         "cell, its ring past rest, no ratchet, the frame still. In the open",
-        "shard: the plate shard is near its timeout.",
-        "Owed (hold2, PLAN 38r-11c): the held weights on the app's own spring at a 2% bar,",
-        "read against the dent's own no-spring volume (6c): the default oil's dent reads",
-        "97.18% and glycerine's 97.95% of it (main's finger-sigma path is short), excused",
-        "only while that path is in src/lib/sheet.ts; the build that closes it takes hold2",
-        "out of --owed."
+        "shard: the plate shard is near its timeout."
       ]
     },
     {
