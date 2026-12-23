@@ -44,6 +44,7 @@ import { PRESETS } from '../src/presets.ts';
 import { LOOK_BASE, targetLook } from '../src/lib/lookFade.ts';
 import { luckyLook } from '../src/lib/lucky.ts';
 import { MOIRE_LOOKS } from '../src/presetsMoire.ts';
+import { KIND_LOOKS } from '../src/presetsKinds.ts';
 import { PIN_RANGE, DEFAULT_RECIPE } from '../src/lib/deskPins.ts';
 
 let failed = 0, passed = 0;
@@ -52,8 +53,9 @@ const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; cons
 // The clock-glass sandwich: oil and water under a second glass, pressed or kicked.
 const AIR_LOOKS = ['classic', 'oil-and-water', 'clock-glass', 'splodascope'];
 const BEFORE = 0.2;
-// A pack look is its house look's dish under the sheets, so it has the house look's air.
-const madeForAir = (id) => AIR_LOOKS.includes(id) || MOIRE_LOOKS.some((m) => m.id === id && AIR_LOOKS.includes(m.from));
+// A pack look is its house look's dish under the sheets, and a kind look its house look's dish in a mirror, so each has the house look's air.
+const LAID_OVER = [...MOIRE_LOOKS, ...KIND_LOOKS];
+const madeForAir = (id) => AIR_LOOKS.includes(id) || LAID_OVER.some((m) => m.id === id && AIR_LOOKS.includes(m.from));
 
 const known = AIR_LOOKS.filter((id) => PRESETS.some((p) => p.id === id));
 check('every look named for air ships', known.length === AIR_LOOKS.length, AIR_LOOKS.filter((id) => !known.includes(id)).join(', ') || 'all found');
@@ -68,7 +70,7 @@ check('2. every other look lays no air over a plate full of it', stray.length ==
   stray.map((l) => `${l.name} ${l.air}`).join(', ') || `${laid.filter((l) => !madeForAir(l.id)).length} looks at 0`);
 
 const air = laid.filter((l) => madeForAir(l.id));
-const want = AIR_LOOKS.length + MOIRE_LOOKS.filter((m) => AIR_LOOKS.includes(m.from)).length;
+const want = AIR_LOOKS.length + LAID_OVER.filter((m) => AIR_LOOKS.includes(m.from)).length;
 check('3. the sandwich looks still lay air, no more than before', air.length === want && air.every((l) => l.air > 0 && l.air <= BEFORE),
   air.map((l) => `${l.name} ${l.air}`).join(', '));
 

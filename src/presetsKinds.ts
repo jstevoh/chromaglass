@@ -1,0 +1,166 @@
+import type { Preset } from './presets';
+import type { VisualizerSettings } from './types';
+
+/**
+ * Looks for the kinds of visual a real light show has and our list was thin on
+ * (PLAN 59-18, 59-16; the kinds are the table in docs/amazing.md).
+ *
+ * What was asked (the owner, 2026-12-23): sort the collected shows and our own
+ * looks into kinds, and have a look for every kind, because the aim is the
+ * building blocks for different visuals that fit different music and rooms and
+ * not one winner climbed for ever. Sorting 359 collected films found kinds the
+ * app can already draw and no look asks for: the mirror rig works over any
+ * liquid and one look in fifty turned it on; the lumia is a whole projector of
+ * its own and only Soapy Mess lit it, behind a soap film.
+ *
+ * So nothing here is a new effect. Each look is a house look's dish, copied
+ * once every other pass has laid it (its cords, its pace and its Light are the
+ * house look's, and retuning Clock Glass retunes its mandala), with the one
+ * machine put in front of it or behind it, as the moiré pack's looks are. The
+ * plate itself (dyes, pours, areas, liquids, the seed) is the house look's
+ * too, read under this look's id through `KIND_BASE`, as the stacked looks'
+ * is through `STACK_BASE`.
+ *
+ * The mirrors, what was chosen and why:
+ *
+ *   - Never in time with the music. Frame Sway stays 0 (the owner,
+ *     2026-10-11: a frame moving on the beat is nauseating). The music plays
+ *     the liquid, and the mirror makes one press into eight, which is the
+ *     whole charm of a real one: the hand is seen everywhere at once.
+ *   - The rig turns once in a minute and a half to three minutes, two of the
+ *     four backwards, so two of them in one set do not read as one wheel.
+ *   - Zoom near 1, not the 0.6 to 0.7 first tried. Stills of the real solver
+ *     and plate shader (2026-12-23): at 0.6 only the middle of the dish feeds
+ *     the wedge, and Clock Glass, Milk Marbling and Lava Pop each came out as
+ *     one star or one ring with nothing round it. From 0.9 there are two or
+ *     three rings of different shapes, which is what reads as a mandala.
+ *   - Four liquids that differ in kind: black against fire (ferrofluid), packed
+ *     drops, flat cells, soft lace. Milk Marbling was tried and dropped: its
+ *     white spots became thick white spokes, a blown-out snowflake.
+ */
+export const KIND_LOOKS: readonly {
+  id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
+}[] = [
+  {
+    id: 'iron-mandala',
+    name: 'Iron Mandala',
+    description: 'Ferro Paint through a six-way mirror: black magnetic liquid and hot paint folded into a stained-glass star whose lead lines crawl. Each kick is felt in all six arms at once.',
+    from: 'ferro-paint',
+    settings: { kaleidoscope: 6, kaleidoSpin: 0.01, kaleidoZoom: 0.9, dishVignette: 0 },
+  },
+  {
+    id: 'bead-mandala',
+    name: 'Bead Mandala',
+    description: 'Splodascope through an eight-way mirror: packed oil drops become the rings of a rose window, red in blue in gold, and every drop that slides past another slides eight times over.',
+    from: 'splodascope',
+    settings: { kaleidoscope: 8, kaleidoSpin: -0.008, kaleidoZoom: 1, dishVignette: 0 },
+  },
+  {
+    id: 'pop-mandala',
+    name: 'Pop Mandala',
+    description: 'Lava Pop through a six-way mirror: flat round cells of orange and blue oil in magenta water, dealt out like a poster and pressed together on the kick.',
+    from: 'classic',
+    settings: { kaleidoscope: 6, kaleidoSpin: 0.012, kaleidoZoom: 1.1 },
+  },
+  {
+    id: 'lace-mandala',
+    name: 'Lace Mandala',
+    description: 'Saffron Lace through an eight-way mirror: a yellow film over violet and cobalt opens as a slow sunflower. The quiet one of the four.',
+    from: 'saffron-lace',
+    settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
+  },
+];
+
+/**
+ * Drifting Light: the lumia on its own (PLAN 59-18), 33 of the 359 collected
+ * films being soft light with nothing in it, after Thomas Wilfred's.
+ *
+ * There was a look called Lumia. It was retired on the Mac film of 2026-11-11
+ * (PLAN 28i-5) as "a muddy teal fog under a red disc, its three veils rarely
+ * reading as pools": the light came through three areas of dye, and the dye
+ * was the mud. So this one is the light first and the dish second. The glass
+ * is black and bare: no dye laid (plainSeed; two wide faint veils were tried
+ * first and drew as a grey disc in front of the light) and no hand of the
+ * music's that pours (Sound Drive 0, Kick Bloom 0). A hand can still drop
+ * colour on it, and the light shines round it. The lumia's own
+ * Brightness and Contrast stay where the room has them: they are the Mixer's,
+ * and a look says nothing about the room (`npm run desk`).
+ *
+ * It is the quiet end of the list, for slow music, a gallery, a room where
+ * people sit down. The music does not beat in it: the mids bring the light
+ * up the last tenth, and the low notes lean on the glass, which moves whatever
+ * a hand has dropped there.
+ */
+export const DRIFTING_LIGHT: Preset = {
+  id: 'drifting-light',
+  name: 'Drifting Light',
+  description: 'Soft folded sheets of coloured light rising and turning over in the dark, with no beat and nothing on the glass: slow music, a gallery, the end of the night.',
+  settings: {
+    lumia: 0.9,
+    globalSpeed: 0.008,
+    surge: 0.2,
+    layerCount: 1,
+    blendMode: 'screen',
+    gooeyEffect: 0.4,
+    rotationSpeed: 0,
+    centerGravity: 0,
+    ledPlatform: false,
+    ledMode: 'single',
+    ledColor: '#000000',
+    ledSpeed: 0,
+    lampGround: 0,
+    dyeBudget: 0.1,
+    bubbles: 0,
+    beads: 0,
+    diffusionRate: 0.0002,
+    buoyancy: 0.1,
+    advection: 0.4,
+    damping: 0.99,
+    heatDecay: 0.995,
+    automateRate: 0,
+    platePressure: 0.2,
+    glassSmear: 0,
+    rainDrip: 0,
+    viscosity: 'thin',
+    evaporationRate: 0.002,
+    airVelocity: 0.02,
+    vibrationFrequency: 0,
+    audioImpact: 0,
+    kickBloom: 0,
+    hueJourney: 2,
+    boundaryContrast: 0.1,
+    saturationBoost: 1.5,
+    transmission: 0.4,
+    dishVignette: 0,
+    sceneMappings: [
+      { source: 'bands', feature: 'tonalMid', setting: 'lumia', depth: 0.1 },
+      { source: 'bands', feature: 'tonalLow', setting: 'platePressure', depth: 0.25 },
+    ],
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  },
+};
+
+/** Set Drifting Light among the house looks, after Night Sea, before the music's cords are laid on every look. */
+export function layDriftingLight(looks: Preset[]): void {
+  if (looks.some(p => p.id === DRIFTING_LIGHT.id)) return;
+  const at = looks.findIndex(p => p.id === 'night-sea');
+  looks.splice(at < 0 ? looks.length : at + 1, 0, DRIFTING_LIGHT);
+}
+
+/** A kind look's house look, the one every per-look table reads for it. */
+export const KIND_BASE: ReadonlyMap<string, string> = new Map(KIND_LOOKS.map(k => [k.id, k.from]));
+
+/** Lay the kind looks, each after its house look, from that look as laid. */
+export function layKindLooks(looks: Preset[]): void {
+  for (const k of KIND_LOOKS) {
+    if (looks.some(p => p.id === k.id)) continue;
+    const at = looks.findIndex(p => p.id === k.from);
+    if (at < 0) continue;
+    const from = looks[at];
+    looks.splice(at + 1, 0, {
+      id: k.id, name: k.name, description: k.description,
+      ...(from.pack ? { pack: from.pack } : {}),
+      settings: { ...from.settings, ...k.settings },
+    });
+  }
+}

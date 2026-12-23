@@ -46,6 +46,7 @@
 import type { Rng } from './rng';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
+import { KIND_BASE } from '../presetsKinds';
 
 /** Which of the music's hands land in an area. `any` takes whatever no area claims. */
 export type AreaBand = 'bass' | 'mid' | 'treble' | 'any';
@@ -229,7 +230,8 @@ export const PRESET_AREAS: Record<string, PlateArea[]> = {
 // and its dish (presetPlate.ts, PLAN 45a): its cords are the house look's.
 for (const m of MOIRE_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // A stacked look's front plate is its front look's (presetsStacked.ts).
-for (const [id, front] of STACK_BASE) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
+// A kind look's plate is its house look's (presetsKinds.ts).
+for (const [id, front] of [...STACK_BASE, ...KIND_BASE]) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
 
 /**
  * Looks whose areas take the music and the area cords but whose plate is laid

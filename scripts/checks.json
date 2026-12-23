@@ -1380,6 +1380,15 @@
       ]
     },
     {
+      "name": "The looks for each kind of visual: four mandalas and the soft light",
+      "shard": "logic",
+      "run": "npm run kindlooks",
+      "why": [
+        "A look laid over a house look keeps its plate, its cords and its pace, its mirror turns slowly and never on the beat,",
+        "and Drifting Light has nothing in front of the light (PLAN 59-18, scripts/kindlooks.mjs)."
+      ]
+    },
+    {
       "name": "The whole show in one file",
       "shard": "logic",
       "run": "npm run showkit",

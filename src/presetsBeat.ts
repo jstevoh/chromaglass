@@ -2,6 +2,7 @@ import type { Preset } from './presets';
 import { kickSqueeze, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 import { STACK_BASE } from './presetsStacked';
+import { KIND_BASE } from './presetsKinds';
 
 /*
   The looks that ride the beat (PLAN 57-2 to 57-4, 2026-12-10).
@@ -105,10 +106,11 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
   Star squeezes on the kick and pours nothing, as Lava Lamp does. Named here by
   its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
   sees the stack as the look it is in front, not as a look with every pour.
+  A kind look (presetsKinds.ts) rides it as its house look, for the same reason.
 */
 export const PRESS_ONLY: Readonly<Record<string, number>> = {
   ...PRESS_OWN,
-  ...Object.fromEntries([...STACK_BASE].filter(([, front]) => PRESS_OWN[front] !== undefined).map(([id, front]) => [id, PRESS_OWN[front]])),
+  ...Object.fromEntries([...STACK_BASE, ...KIND_BASE].filter(([, front]) => PRESS_OWN[front] !== undefined).map(([id, front]) => [id, PRESS_OWN[front]])),
 };
 
 /*
