@@ -35,6 +35,11 @@
  *      the column's own (a liquid seen edge-on through more of itself).
  *   7. The shader bakes in the module's numbers (its indices, GUIDE_GAPS,
  *      the ring's share on the dye ground), not a copy of its own.
+ *   7c. A ball (a pocket narrower than the gap, floating against the upper
+ *      glass) lands each line from the lens where a vector Snell trace
+ *      through a circle and the liquid under it does (ballSeen, 38h-16c):
+ *      outward, from 0 at its middle, at the thin lens's paraxial slope.
+ *      7d holds the shader to the same formula.
  *
  *   The lab (the real solver and plate shader, Oil & Water's settings):
  *   8. Whole: the same bubble at the dial's 0.2 and at 0.9 is the same
@@ -154,6 +159,70 @@ const nG = B.N_WATER_RGB[1];
   check('7b. oil\'s index from Cauchy (~1.47 at 589 nm) is baked into the shader and mixed at 0 and 1',
     noOk && Math.abs(wantOil - 1.47) < 0.002 && mixOk,
     `nOil ${B.N_OIL_RGB.map((v) => v.toFixed(4)).join(' / ')}, 589 nm ${wantOil.toFixed(4)}`);
+}
+// 7c. Where a ball shows the liquid beneath it (38h-16c).
+{
+  /*
+    ballSeen against a trace that shares nothing with it: vectors, not
+    angles. A circle of radius 1 touching the upper glass (centre at
+    z = -1), the lower glass at z = -2/ball; a line from the lens straight
+    down at x = s, refracted by Snell's law in vector form wherever it
+    crosses the circle (liquid n into air, air back into liquid), run to
+    the middle of the liquid under the ball. That middle's x is where the
+    dye the line sees sits; ballSeen must land it within a thousandth of a
+    radius. Then the paraxial slope, (2n - 1) + (1/ball - 1)·2(n - 1),
+    which a thin diverging lens of that power over that depth gives.
+  */
+  const refract = (d, nrm, eta) => {
+    // d unit, nrm unit facing against d, eta = n1/n2.
+    const c = -(d[0] * nrm[0] + d[1] * nrm[1]);
+    const k = 1 - eta * eta * (1 - c * c);
+    if (k < 0) return null;
+    const t = eta * c - Math.sqrt(k);
+    const v = [eta * d[0] + t * nrm[0], eta * d[1] + t * nrm[1]];
+    const l = Math.hypot(v[0], v[1]);
+    return [v[0] / l, v[1] / l];
+  };
+  const trace = (s, n, ball) => {
+    const zIn = -1 + Math.sqrt(1 - s * s);
+    const nIn = [s, zIn + 1];
+    let d = refract([0, -1], nIn, n);
+    if (!d) return null;
+    // The far crossing of the circle from (s, zIn) along d.
+    const ox = s, oz = zIn + 1;
+    const b = ox * d[0] + oz * d[1];
+    const t = -2 * b;
+    const ex = s + t * d[0], ez = zIn + t * d[1];
+    const nOut = [-ex, -(ez + 1)];
+    d = refract(d, nOut, 1 / n);
+    if (!d || d[1] >= 0) return null;
+    const bottom = -2 / ball;
+    const mid = (ez + bottom) / 2;
+    return ex + (mid - ez) / d[1] * d[0];
+  };
+  let worst = 0, at = 0, mono = true, under = false, prev = -1;
+  for (const ball of [0.3, 0.5, 0.7, 0.95]) {
+    for (let i = 0; i <= 60; i++) {
+      const s = (i / 60) * 0.6;
+      const want = trace(s, nG, ball);
+      const got = B.ballSeen(s, nG, ball);
+      if (want != null && Math.abs(got - want) > worst) { worst = Math.abs(got - want); at = s; }
+      if (i > 0 && got <= prev) mono = false;
+      if (got < s - 1e-12) under = true;
+      prev = got;
+    }
+    prev = -1;
+  }
+  const ball = 0.7, h = 1e-4;
+  const slope = B.ballSeen(h, nG, ball) / h;
+  const wantSlope = (2 * nG - 1) + (1 / ball - 1) * 2 * (nG - 1);
+  check('7c. a ball lands its lines where a vector trace through it does, outward, from 0 at its middle',
+    worst < 1e-3 && mono && !under && B.ballSeen(0, nG, 0.7) === 0 && Math.abs(slope / wantSlope - 1) < 1e-3,
+    `worst ${worst.toExponential(1)} radii at s ${f3(at)}; slope at the middle ${f3(slope)} (paraxial ${f3(wantSlope)}); s 0.5 at ball 0.7 lands ${f3(B.ballSeen(0.5, nG, 0.7))} radii out`);
+  const w = B.BUBBLE_OPTICS_WGSL;
+  check('7d. the shader has ballSeen\'s twin', /fn ballSeen\(s: f32, n: f32, ball: f32\) -> f32/.test(w)
+    && /let e = min\(2\.0 \* ta - th, 1\.5707963\);/.test(w)
+    && /return sin\(e\) \+ 0\.5 \* below \* tan\(2\.0 \* \(ta - th\)\);/.test(w), '');
 }
 
 if (!LAW_ONLY) {

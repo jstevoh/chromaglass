@@ -157,17 +157,32 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         (below), it is what bubbleLight's share (1 - ball·cos) of liquid
         on the line through the ball is made of. A pancake's middle is all
         air on a thin gap, emptied, so it keeps the rim's liquid (liqB).
-        Read at the pixel itself and not shifted along the bent ray: through
-        a ball of half a cell the shift is a fraction of the ball, under a
-        texel of the dye, which a shifted read could not resolve (named in
-        the log, 38h-16c, for the deeper dish where it would show).
+
+        Read where the line lands, not at the pixel (38h-16c, the owner,
+        2026-12-23: "why the bubbles don't show what's underneath through
+        like a distorted lens"). A ball floats against the upper glass with
+        the liquid beneath it, and bends every line outward on its way
+        down (ballSeen, bubbleOptics.ts), so it shows the dye under and
+        round it, upright and squeezed into it: read at the pixel, it showed
+        one flat colour, the column it sits on. On the curved dish's 3 mm
+        middle a ball of a cell lands its window's edge (s 0.35) about 0.7
+        of a cell out, twice its own distance, and its band past the rim:
+        the shift is a texel there, and with the dye's own patterns a few
+        cells across it is what makes the ball a lens. The pocket's own
+        share of the column is taken where the line lands too, so a line
+        landing past the ball reads the full column there.
       */
       let ballSide = rimB < airHalfGap(fuvAir) && dropCam < 0.999;
+      if (dropCam < 0.999) {
+        bubbleOil = viewAt(liqAt).oil;
+      }
+      let ballR = rB / max(rimB, 1e-6);
+      let ballAt = select(fuvAir, centreB + outB * (rimB * ballSeen(ballR, bubbleIndex(bubbleOil).g, rimB / max(airHalfGap(fuvAir), 1e-6))), ballSide);
       var liqIn = vec4f(0.0);
       var inThrough = vec3f(1.0);
       for (var ri = 0; ri < select(7, 8, ballSide); ri++) {
         let ang = f32(ri) * 1.0471976 + id * 6.2831853;
-        let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), fuvAir, ri == 7);
+        let at = select(select(centre + vec2f(cos(ang), sin(ang)) * (R * 1.5 + 0.004), liqAt, ri == 6), ballAt, ri == 7);
         let rf = decodeFluid(layer0, at, 0.0, false);
         if (ri == 7) {
           liqIn = rf;
@@ -191,7 +206,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         so a rounding near a full column cannot blow it up).
       */
       if (ballSide) {
-        let up = 1.0 / (1.0 - clamp(textureSampleLevel(air0, samp, fuvAir, 0.0).r, 0.0, 0.9));
+        let up = 1.0 / (1.0 - clamp(textureSampleLevel(air0, samp, ballAt, 0.0).r, 0.0, 0.9));
         inThrough = pow(max(inThrough, vec3f(1e-6)), vec3f(up));
         liqIn = vec4f(liqIn.rgb, 1.0 - pow(1.0 - clamp(liqIn.a, 0.0, 0.999), up));
       }
@@ -294,7 +309,6 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let liqUse = mix(liqIn, liqB, toRim);
         let thrUse = mix(inThrough, liqThrough, toRim);
         let iridP = clamp((U.iridescence - 0.25) / 0.75, 0.0, 1.0) * (0.4 + 0.6 * k3);
-        bubbleOil = viewAt(liqAt).oil;
         for (var k = 0; k < 8; k++) {
           let rk = max(rB + (f32(k) - 3.5) * 0.125 * spx, 0.0);
           if (rk >= rimB) {
