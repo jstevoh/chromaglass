@@ -422,7 +422,7 @@ check('the scan maps every Settings section and sees claimed reads (not measurin
   missingSections.length === 0 && totalSectionReads >= 100
     && !!sectionReads.get('macro')?.has('frameSway')
     && !!sectionReads.get('oil')?.has('lampGround')
-    && !!sectionReads.get('look')?.has('stock')
+    && !!sectionReads.get('texture')?.has('stock')
     && !!sectionReads.get('mark')?.has('markX')
     // Through a child component in another file and a table of rows (MixerPanel's
     // MIX_CONTROLS), and through a helper's spread argument (musicCordsFor).
@@ -437,10 +437,10 @@ check('every claimed setting a Settings section reads is in its comparator\'s li
     : `0 unlisted across ${sectionReads.size} sections (${totalSectionReads} reads)`);
 // The control runs the same loop the check above runs, on embed lists with one
 // read taken out each: Frame Sway from Macro (a plain `settings.frameSway` read)
-// and Film Stock from Look (a read that only arrives through Grain Fineness's
+// and Film Stock from Liquid Texture (a read that only arrives through Grain Fineness's
 // `settingDisabledReason` gate), so both the markup path and the gate path must
 // find exactly what was taken out; and the comparator must then skip a Film
-// Stock change on Look, the stale draw the list exists to stop. The Mixer is held
+// Stock change on Liquid Texture, the stale draw the list exists to stop. The Mixer is held
 // to its own list (MIXER_SETTING_KEYS), so it gets its own: Front Hue, read only
 // through MixerPanel's table of rows in another file, taken out of that list
 // (found by the check-skeptic read of 2026-12-22: without it no control could
@@ -449,12 +449,12 @@ const without = (sec, key) => (id) => (id === sec
   ? new Set([...sectionOwnKeys(id)].filter(k => k !== key)) : sectionOwnKeys(id));
 const sectionControl = [
   ...unlistedWith(without('macro', 'frameSway')),
-  ...unlistedWith(without('look', 'stock')),
+  ...unlistedWith(without('texture', 'stock')),
   ...unlistedWith(sectionOwnKeys, new Set([...MIXER_OWN].filter(k => k !== 'frontHue'))),
 ];
-const lookWithout = without('look', 'stock')('look');
-check('control: the section scan fails with Frame Sway taken out of Macro\'s list, Film Stock out of Look\'s and Front Hue out of the Mixer\'s',
-  sectionControl.join() === 'macro:frameSway,look:stock,mixer:frontHue' && sameSettingsBut(base, bump(base, 'stock'), lookWithout),
+const textureWithout = without('texture', 'stock')('texture');
+check('control: the section scan fails with Frame Sway taken out of Macro\'s list, Film Stock out of Liquid Texture\'s and Front Hue out of the Mixer\'s',
+  sectionControl.join() === 'macro:frameSway,texture:stock,mixer:frontHue' && sameSettingsBut(base, bump(base, 'stock'), textureWithout),
   sectionControl.join(', ') || 'passed: the scan measures nothing');
 
 // Through the section's own comparator, not `sameSettingsBut` on the list the
