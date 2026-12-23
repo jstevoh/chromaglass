@@ -387,6 +387,10 @@ const shots = await page.evaluate(async (controls) => {
   }
   // The back plate on Own under another Blend Mode: Multiply, whose formula is the row's Multiply.
   out.blend.back.ownMultiply = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), blendMode: 'multiply' }, ROWS.back.cam);
+  // Filter (59-15): the look's own way to the picture the mixer's row draws at Multiply, bright 1.4, colour 1.3.
+  out.blend.back.ownFilter = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1, blendMode: 'filter' }, ROWS.back.cam);
+  out.blend.back.rowFilter = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1.4, backSat: 1.3, backBlend: 'multiply' }, ROWS.back.cam);
+  out.blend.back.rowPlain = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), backBright: 1, backBlend: 'multiply' }, ROWS.back.cam);
   // And on paper, where the back plate is lit as a photograph whatever its blend.
   out.blend.back.photoOwn = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), renderStyle: 'photo' }, ROWS.back.cam);
   out.blend.back.photoAdd = await shot({ ...ROWS.back.set, ...ROWS.back.on(0.6), renderStyle: 'photo', backBlend: 'add' }, ROWS.back.cam);
@@ -805,6 +809,11 @@ const inRect = (x, y) => Math.abs(x / S - 0.5) <= 0.31 && Math.abs(y / S - 0.5) 
     check('the back plate\'s Own is its Blend Mode: at Screen the row\'s Screen, at Multiply the row\'s Multiply',
       diff(b.own, b.screen).max <= 1 && asMode.max <= 1 && fromScreen.mean > 10,
       `worst ${diff(b.own, b.screen).max} at Screen and ${asMode.max} at Multiply; ${f1(fromScreen.mean)} a channel between the two Blend Modes`);
+    // Soap Film was judged on the row; no look may set a row, so its Blend Mode has to be the same picture.
+    const asRow = diff(b.ownFilter, b.rowFilter), fromPlain = diff(b.ownFilter, b.rowPlain), fromNone = diff(b.ownFilter, b.c);
+    check('Filter is the row\'s Multiply at bright 1.4 and colour 1.3, and not the plain one',
+      asRow.max <= 1 && fromPlain.max > 5 && fromNone.max > 20,
+      `worst ${asRow.max} from the row; ${fromPlain.max} from it ungraded, ${fromNone.max} from no back plate`);
   }
   // On paper: the blend reaches the back plate's lit drops, and nothing where it has none.
   {

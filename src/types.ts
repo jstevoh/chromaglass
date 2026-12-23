@@ -3,7 +3,7 @@ import type { HitFeature } from './lib/hitSource';
 import type { NoteFeature } from './lib/noteVoices';
 import type { ModulatorFeature } from './lib/modulators';
 
-export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'] as const;
+export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
 /** How a mixer row is laid over what is under it (lib/mixer.ts, `MixBlend`). */
 export const MIX_BLENDS = ['own', 'screen', 'add', 'multiply', 'key'] as const;

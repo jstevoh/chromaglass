@@ -26,19 +26,17 @@ export const SOAP_FILM: Preset = {
     surge: 0.5,
     layerCount: 2,
     /*
-      The second glass: liquid of its own under the front one, multiplied
-      into the light so its shapes read as depth and not as haze (Screen
-      washed the pair to white), brighter and stronger in colour for the
-      light it takes. It moves another way, slower: a slow sweep that the
+      The second glass: liquid of its own under the front one, a filter
+      in its light so its shapes read as depth and not as haze (Screen washed
+      the pair to white). It was judged with the mixer's back row on Multiply,
+      bright 1.4 and colour 1.3; a row is the room's and no look may set it,
+      so Filter is that same sum as a Blend Mode. It moves another way, slower: a slow sweep that the
       four-bar LFO swells and rests, seen a little larger.
     */
-    backBlend: 'multiply',
-    backBright: 1.4,
-    backSat: 1.3,
     backgroundLoop: 0.3,
     cometAngle: 20,
     lfo1Bars: 4,
-    blendMode: 'screen',
+    blendMode: 'filter',
     gooeyEffect: 0.3,
     rotationSpeed: 0,
     centerGravity: 0.08,
@@ -104,7 +102,7 @@ export function finishSoapFilm(looks: Preset[]): void {
     ...(s.sceneMappings ?? []).map((m) => m.setting !== 'areaPour' ? m : {
       ...m, ...(m.volume !== undefined ? { volume: m.volume * POUR_VOLUME } : {}), ...(m.size !== undefined ? { size: m.size * POUR_SIZE } : {}),
     }),
-    { source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.3, wander: 1, layer: 1, size: 3, volume: 6, masters: ['audioImpact', 'kickBloom'], role: 'bloom' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.3, wander: 1, layer: 1, size: 1, volume: 6, masters: ['audioImpact', 'kickBloom'], role: 'bloom' },
     { source: 'shape', feature: 'lfo1', setting: 'cometSpeed', depth: 0.3, layer: 1 },
   ];
 }
