@@ -155,11 +155,12 @@ export class FluidCover extends FluidReads {
    * step then only shifts it by a real change, as any other step would.
    * Nothing new is modelled: this is the move keeping what it already kept
    * for every other field. A keep against a lost device (`handOver(at)`,
-   * keep.ts) still comes back at rest; that is 42a-9b.
+   * keep.ts, any `at` above 0) copies no gap and still comes back at rest;
+   * that is 42a-9b.
    */
   handOver(at = 0): FieldCarry | null {
     const carry = super.handOver(at);
-    if (!carry || (at > 0 && at < this.N) || this.lastCurve === null) return carry;
+    if (!carry || at > 0 || this.lastCurve === null) return carry;
     const [w, h] = this.squeeze.size;
     const t = this.device.createTexture({
       label: 'carried gap', size: [w, h], format: this.squeeze.format,

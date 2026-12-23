@@ -12,7 +12,7 @@ third's gap 0.558 of its rest before, 1.000 after, +79%).
 `FluidCover` (src/gpu/fluid/cover.ts) now carries the squeeze texture (the gap, its rate and
 what it owes) through `handOver`/`takeOver` like the other fields, with the curve, groove and
 cover it was laid for, so the new grid starts on the old grid's gap and only re-primes the
-volume carries. A small-grid keep (the same solver) and a solver that never laid a gap carry
+volume carries. A keep against a lost device (`handOver(at)`, any `at` above 0) and a solver that never laid a gap carry
 nothing new.
 
 - **oilkept**: 4 of 5 before (ask 5 owed with `--owed=lay`), now 5 of 5 with no owed line.

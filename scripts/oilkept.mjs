@@ -77,8 +77,8 @@
  *      once to the same grid, the glass still pressed, the oil read with the
  *      gap it had is kept within MOVE_KEPT, beads and all (dropped, they
  *      were 2.5% of it); then on to MOVE_N², what a move carries kept
- *      within MOVE_KEPT: the share by its area over the plate (carryArea)
- *      and the beads' oil, both over the plate's area. The move carries the
+ *      within MOVE_KEPT: the oil's volume, the share times the gap it sits
+ *      in plus the beads' oil (Σ c·h + B), both over the plate's area. The move carries the
  *      gap too, press and all (cover.ts handOver, PLAN 42a-9), resampled by
  *      area as the share is, so the new grid's first step, a millionth of a
  *      second long, must find the middle third's gap where the old grid left
@@ -135,10 +135,11 @@ const MOVE_KEPT = 0.0002;
 const MOVE_N = 192;
 /*
   The middle third's gap, as a share of the dish's rest there, across a move
-  and its first step (ask 4). Measured in the cloud lab with the glass
-  pressed to 0.558 of its rest at 256²: 0.5582 before, 0.5585 straight after
-  the move to 192² (the resample, +0.06%), 0.5593 after the first step
-  (+0.19%). Before 42a-9 the first step laid the rest outright, 1.0000 (+79%).
+  and its first step (ask 4). Measured in the cloud lab (lavapipe, the
+  check as it runs, glass pressed 1 s at 256², moved to 192²): 0.4516 of
+  the rest before, 0.4524 after the first step (+0.179%). Before 42a-9 the
+  first step laid the rest outright, 1.0000 (+79% in an earlier, lighter
+  press at 0.558).
 */
 const GAP_KEPT = 0.005;
 const PRESSED = 0.6;
