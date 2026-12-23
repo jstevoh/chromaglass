@@ -30,3 +30,7 @@ oldest picture there was, which made them too short (a young loop films a dark s
 - **59-19c** (S, open): a Trap button and the phone pad as the camera's tiller (docs/filters-plan.md E1).
 - **59-19d** (M, open): two coupled loops, each filming the other (docs/filters-plan.md E1c).
 - **59-19e** (S, open): what the loop costs a frame on a real GPU (`docs/plan/needs/59-19a-video-feedback-ms.md`).
+
+## Notes
+- The three menu stills are the loop's real shaders over frames of the house looks' own takes, not `npm run
+  lookstills`, which the software renderer could not finish; made again on the Mac with 59-19e's reading.
