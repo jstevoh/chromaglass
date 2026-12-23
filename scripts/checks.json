@@ -6181,6 +6181,22 @@
       ]
     },
     {
+      "name": "The Lumia row's light is a lamp's off bent metal",
+      "shard": "fifth",
+      "run": "npm run lumia",
+      "timeout": 4,
+      "why": [
+        "The Lumia row was drawn, bands cut from a noise field, until PLAN 59-36; the owner wants",
+        "physical objects only. Now it is two coloured lamps off three slowly turning sheets of bent",
+        "metal, worked out from the metal's shape. This throws a million rays a row at the same metal,",
+        "one at a time, and holds the shader's light to them within 8% of the row's mean (5.9% when",
+        "written), the total within 3%, and the display's coarse grid to the law within 8% on a wide",
+        "and an upright picture. The control, metal bent a tenth deeper, must read over 16% apart.",
+        "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
+        "software Vulkan (mesa-vulkan-drivers) in about 10 s."
+      ]
+    },
+    {
       "name": "A stepped film steps the helper's engine one frame at a time",
       "shard": "fifth",
       "run": "npm run helperstep",

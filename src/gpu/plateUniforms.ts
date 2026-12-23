@@ -72,6 +72,8 @@ export interface PlateView {
   settings: VisualizerSettings;
   /** The simulation clock, which the speed control governs. */
   time: number;
+  /** The show's own seconds, which Speed does not touch: what a motor beside the plate turns by. `time` where a caller has none. */
+  seconds?: number;
   /** Where the macro camera is parked, in fluid UV, and how far in it is. */
   shot: { cx: number; cy: number; zoom: number };
   /** How far into the macro closeup: 0 at the plate, 1 once it is in. */
