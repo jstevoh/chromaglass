@@ -50,7 +50,7 @@ ${CALC_OPL_WGSL}
   flat either way; on the clock glass (PLAN 42a-1, #1872, 3 mm in the
   middle to 1 mm at the rim) n·h counted the dish's own curve four times
   over, and its bend at the rim reached 0.64 of the aperture against the
-  ring's 1.1, so Dark Field lit the whole plate (npm run darkfield: the
+  ring's 1.1, so Dark Field lit the whole plate (in npm run darkfield the
   foam's cell middles read 213 levels where they read 0 flat; 78 with
   this, PLAN 19ak-74e for the rest).
 */
