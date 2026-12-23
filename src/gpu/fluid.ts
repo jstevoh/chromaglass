@@ -56,7 +56,7 @@ import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
-import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
+import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, magnetStepPlan, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { soapPlan, soapStrength } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
@@ -76,8 +76,8 @@ export class WebGPUFluid extends FluidAlcohol {
   static swirlHeldOff = false;
   /** The step's soap and heat diffusion numbers (`soapPlan`, `heatViscPlan`), kept so a frame makes none. */
   private readonly soapNums = new Float64Array(8);
-  /** The step's ferrofluid Cahn-Hilliard and tilt numbers, kept so a frame makes none. */
-  private readonly phaseNums = new Float64Array(6);
+  /** The step's ferrofluid Cahn-Hilliard, tilt and magnet speed numbers, kept so a frame makes none. */
+  private readonly phaseNums = new Float64Array(8);
   /** And the oil's (mixCHPlan, PLAN 53-3). */
   private readonly mixNums = new Float64Array(3);
   private readonly heatNums = new Float64Array(2);
@@ -498,17 +498,6 @@ export class WebGPUFluid extends FluidAlcohol {
     // And a Blow's breath, the same way (lib/breath.ts).
     const breath = this.breathLive ? this.breathTex : null;
     this.breathLive = false;
-    /*
-      The substeps a hand in the liquid needs of the carries that take a
-      fixed number (the ferrofluid's, and the colour's under a maze's flow):
-      a Finger on a thin gap carries the liquid it touches at the hand's own
-      speed (hsPrep), and a brisk hand is several cells a step on the
-      solver's grid, past what six substeps of 0.45 may carry, so a pool
-      under a fast stroke was left behind it (\`npm run fingerflow\`). 0.4 a
-      substep, as the colour's own plan (CARRY_COURANT), only for the steps
-      a hand is down.
-    */
-    const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(this.substepsNow, Math.ceil(handCells / CARRY_COURANT)));
     // The ferrofluid maze: how strong the coil's field is, and its constants on this grid.
     const maze = this.phaseLive ? Math.max(0, Math.min(1, p.ferroLabyrinth ?? 0)) : 0;
     /*
@@ -523,6 +512,11 @@ export class WebGPUFluid extends FluidAlcohol {
     const patchPlan = planStandingPatches(this.phaseLive, this.filmHeld, p);
     const spikeAmt = patchPlan.spikeAmt;
     const spikes = spikeAmt > 0;
+    // Substeps for a hand or a magnet in the liquid (PLAN 29c-5): at CARRY_COURANT
+    // each up to substepsNow, so resting looks stay at PHASE_SUBSTEPS.
+    const magnetOn = this.phaseLive && patchPlan.anyMagnet && (p.magnetSeconds ?? 0) > 0;
+    const magnetPull = magnetStepPlan(magnetOn, p, maze, spikeAmt, N, this.substepsNow, this.phaseNums);
+    const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(this.substepsNow, Math.ceil(Math.max(handCells, this.phaseNums[7]) / CARRY_COURANT)));
     this.filmHeld = patchPlan.filmHeld;
     const filmMags = patchPlan.filmMags;
     if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N, this.dishMetres);
@@ -651,22 +645,13 @@ export class WebGPUFluid extends FluidAlcohol {
       flow's own displacement is what makes the pull the same on a slow look
       as a fast one. Only with a magnet under a plate that has ferrofluid.
     */
-    const magnetOn = this.phaseLive && patchPlan.anyMagnet && (p.magnetSeconds ?? 0) > 0;
     if (magnetOn) {
       stage('magnet', (pass) => {
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
-        // Under a maze field the magnet's pull gives way to the dipoles'
-        // repulsion: pulled hard to one spot, the ferrofluid stacks into
-        // rings round it rather than a maze (the gradient orders the
-        // stripes across it). Still enough that the maze follows the hand.
-        const pull = (1 - 0.75 * maze) * (maze > 0.001 ? 1 - (1 - SPIKE_PULL) * spikeAmt : 1);
-        // The clear liquid's viscosity over the ferrofluid's, for the rim's
-        // force to be read against the ferrofluid's own drag (phaseForce, and
-        // why); hsPrep reads the same two (thinProject).
         const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
         this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, this.ensureStand()],
-          this.arg('magnet force', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * pull,
-            Math.min(MAGNET_CAP * perStep, MAGNET_CELLS / Math.max(disp * N, 1e-9)), nuRatio, 0]));
+          this.arg('magnet force', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * magnetPull,
+            Math.min(MAGNET_CAP * perStep, this.phaseNums[6] / Math.max(disp * N, 1e-9)), nuRatio, 0]));
         this.vel.swap();
       });
     }
