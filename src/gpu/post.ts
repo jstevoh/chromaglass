@@ -23,6 +23,7 @@ import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe }
 import { groupOf, viewOf } from './groupCache';
 import type { Opening } from './opening';
 import { UniformPack } from './uniforms';
+import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
 /**
@@ -139,6 +140,8 @@ export class WebGPUPostChain {
   light = 0;
   /** Whether this frame's picture has been through the stock's curve, which on Physical leaves the finish only the encode. */
   private toned = false;
+  /** Video feedback's loop (videoLoop.ts), while a look has one up. */
+  private loop: VideoLoop | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -156,9 +159,10 @@ export class WebGPUPostChain {
     // A film look opens on the stock and the finish to the canvas; the ring
     // and the finish into a texture (a camera behind the film) come later.
     return [
+      ...VideoLoop.prepare(device, PICTURE_FORMAT, open.videoLoop),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
     ];
   }
@@ -309,6 +313,21 @@ export class WebGPUPostChain {
     pass.draw(6);
     pass.end();
     this.cur = out;
+  }
+
+  /**
+   * Video feedback (videoLoop.ts, PLAN 59-19), after the camera and before the
+   * stock: the loop films the plate as the lens left it, and the stock
+   * photographs the wall with the loop on it (docs/filters-plan.md, the order).
+   * `time` is the seconds the show has played (`FrameView.seconds`), never the
+   * look's own slowed clock: a delay in seconds is one a hand can hear.
+   */
+  videoLoop(encoder: GPUCommandEncoder, s: LoopSettings, time: number): void {
+    if (!loopOn(s)) { if (this.loop) { this.loop.dispose(); this.loop = null; } return; }
+    if (this.targets.length !== 2) return;
+    this.loop ??= new VideoLoop(this.device, PICTURE_FORMAT);
+    const out = 1 - this.cur;
+    if (this.loop.draw(encoder, this.targets[this.cur], this.targets[out], s, time, this.light > 0)) this.cur = out;
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {
@@ -488,6 +507,8 @@ export class WebGPUPostChain {
   }
 
   dispose(): void {
+    this.loop?.dispose();
+    this.loop = null;
     this.disposer.dispose();
     this.targets = [];
     this.ring = null;
