@@ -283,6 +283,14 @@ if (electronApi && nativeApi) {
   const wrote = await nativeApi.saveHandoverKit('{"format":"chromaglass-show"}');
   check('the native app never writes a hand-over kit, and says so', wrote === false && page.posted.length === quiet, `answered ${JSON.stringify(wrote)}, ${page.posted.length - quiet} posted`);
 
+  // The Film panel's Window (PLAN 13-native-3e): only the native app captures it itself, and
+  // says so; Electron's member says it is not there, so the page asks its browser
+  // (src/lib/filmAppWindow.ts reads `available`). The pick reaches the app under its channel.
+  const pickedAt = page.posted.length;
+  const pickAnswer = await nativeApi.filmWindow?.pick();
+  const pickSent = page.posted.slice(pickedAt).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
+  check('the window picker is the native app\'s own, and Electron\'s bridge says it has none', nativeApi.filmWindow?.available === true && electronApi.filmWindow?.available === false && JSON.stringify(pickSent) === JSON.stringify(['film-window:{"op":"pick"}']) && pickAnswer === 'answer to film-window', `native ${nativeApi.filmWindow?.available}, Electron ${electronApi.filmWindow?.available}; sent ${pickSent.join(' | ') || 'nothing'}; answered ${JSON.stringify(pickAnswer)}`);
+
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
   const channels = [
