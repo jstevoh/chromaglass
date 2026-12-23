@@ -41,10 +41,50 @@ song; which is the better one? That moves the kind's champion. Between kinds: tw
 same song and a named room; which would you play here? That fills in the map and never says one kind
 is better than another. The rule on views still holds: a close-up only meets a close-up.
 
-The kinds, a first sort: flowing colour, drops and cells, black liquid, pattern and geometry, light
-in the dark, close-up, things that grow, print and film, big hits. The music: slow and quiet, a live
-band, a steady beat, a build with a drop. The rooms: a dark club, a stage behind a band, a gallery or
-seated room, a living-room TV. All three lists are the owner's to change.
+The music: slow and quiet, a live band, a steady beat, a build with a drop. The rooms: a dark club, a
+stage behind a band, a gallery or seated room, a living-room TV. Both lists are the owner's to change.
+
+**Never more than 20 things to rate in one sitting** (the owner, 2026-12-23), pairs and single clips
+counted together. A single clip answers what a pair cannot: whether both were weak, and what is
+missing. For one the owner says whether they would use it in a show, for which music and rooms, and
+what would make it great. A round takes the kinds we know least about; it does not try to show all.
+
+## The kinds of visual
+
+The owner, 2026-12-23: sort the collected shows and all our looks into light show categories, and
+have a look for every one, "but we should be able to do all the categories as well" as the ones that
+are ours alone. 359 collected films (965 clips, from two stills of each) and our 50 looks, by what is on the screen. The
+counts say what was collected, mostly from archive.org's video art, not what is popular. "Covered"
+means several different looks exist, not that anyone has judged them.
+
+| Kind | Films | Ours | State |
+|---|---|---|---|
+| Oil and water drops | 11 | Lava Pop, Clock Glass, Splodascope, Oil & Water, Foam Cells | covered |
+| Marbled colour | 8 | Soap Film, Classical Vibe, Acid Trip, Neon Coral Reef and more | covered |
+| Pressed glass | 5 | the Press tool and Fingering; Saffron Lace is nearest | thin |
+| Ink clouds in water | 6 | Louche, flat on the plate | thin |
+| Close-up paint and glitter | 7 | Macro Bead, Foam Light, Lens Pools | thin |
+| Black magnetic liquid | 5 | Ferro Paint, Magnet Garden, a stack | covered |
+| Lava lamp | 15 | Lava Lamp | thin |
+| Bubbles | 7 | Foam Light, packed foam only | thin |
+| Soft drifting light | 33 | Lumia is a setting; only Soapy Mess wears it | thin |
+| Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
+| Magnetic field light | 12 | none | missing |
+| Laser lines | 5 | none | missing |
+| Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
+| Tunnels and starbursts | 14 | Zoom Tunnel | thin |
+| Line patterns | 17 | the moiré pack | covered |
+| Fractals | 7 | none | missing |
+| Flat shapes in motion | 31 | none | missing |
+| Video feedback | 23 | none | missing |
+| Analogue video and glitch | 42 | none | missing |
+| Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
+| Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
+| Standing waves | 5 | Night Sea; no sand figures | thin |
+| Heat cells | 4 | none (48h) | missing |
+
+Ours alone, seen in none of the collected films: Turing Print, Chemical Clock, Chemical Garden, Red
+Cabbage, Night Sea's glow and Quasicrystal Garden.
 
 ## The number
 

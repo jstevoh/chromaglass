@@ -20,3 +20,12 @@ table and the notes are in `docs/amazing.md`.
 - **59-16** (S, open): an extreme full plate press, as on Liquid Light Lab's and the 1969 Joshua
   clips, for shapes that last a moment. Film what Press and Beat Squeeze make at their most, beside
   those clips, before building anything.
+- **59-18** (M, open): the kinds of visual we do a little of and can reach with settings we have. New
+  looks for kaleidoscopes over different liquids, soft drifting light (Lumia) on its own, sparks as
+  real points, a full plate press (with 59-16), loose bubbles, and Lava Lamp brought up to a real one.
+- **59-19** (L, open): video as a kind of visual. Video feedback fed by our own plate, then the scan
+  lines, bands and smears of analogue video. 65 of the 359 collected films are one or the other.
+- **59-20** (L, open): drawn shapes. Flat shapes in motion, each played by a part of the music; laser
+  lines; a tunnel that speeds up with a build. 50 of the collected films.
+- **59-21** (L, open): magnetic field light (the threads a thin film of ferrofluid makes round a
+  magnet), heat cells (48h) and a fractal dive.
