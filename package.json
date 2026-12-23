@@ -170,6 +170,7 @@
     "tvlink": "node scripts/tvlink.mjs",
     "tvswift": "node scripts/tvswift.mjs",
     "macshell": "node scripts/macshell.mjs",
+    "macworkers": "node scripts/macworkerstest.mjs",
     "dawnplate": "node scripts/dawnplate.mjs",
     "nativefilm": "node scripts/nativefilm.mjs",
     "updates": "node scripts/updates.mjs",
