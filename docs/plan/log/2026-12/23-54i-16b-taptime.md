@@ -39,7 +39,7 @@ No phone version: the system tap is Mac-app-only and no control changed. No Swif
   `docs/plan/needs/54i-16b-taptime-mac.md`.
 
 ## Notes
-- Follow-on step (not this PR): wiring the song follower and cue triggers (8e, 17-series) to read
+- **54i-16b**: Follow-on step (not this PR): wiring the song follower and cue triggers (8e, 17-series) to read
   `tapTimeOf(ctx)?.contextTimeOf(stamp.host)`.
-- `src/lib/tapTime.ts` uses a type-only import of `PcmStamp` from `src/lib/systemTap.ts` so there
+- **54i-16b**: `src/lib/tapTime.ts` uses a type-only import of `PcmStamp` from `src/lib/systemTap.ts` so there
   is no runtime cycle and `PcmStamp` is not forked.
