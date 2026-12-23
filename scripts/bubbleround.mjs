@@ -118,11 +118,34 @@ const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0
 /*
   The control: no texel names a bubble of the list, so every bubble is drawn
   from the field, as all were before 38h-15. Its one line must be found once.
+
+  Since 38h-16j it also draws the lamp as it was drawn before (LAMP_LINE):
+  the bulb alone, its pupil share multiplied as a screen value. A bubble
+  drawn from the field has no ring trapped past the critical angle, only the
+  field's soft slope, and 38h-16j lifts that slope twice: the condenser's
+  stray glow greys it from black to 0.15 of the lamp, and the pupil's share
+  now goes onto the screen's curve before it multiplies, so a band passing
+  half the light shows at 0.73 and not 0.5. Measured on this control, the
+  rays with a rim to read (more than 40 levels from the band to the lit
+  ring) fell from 42 of 96 to 11 on the 2.5 cell bubble with both, and to 31
+  with the glow alone pinned out, below the third the line asks, so the
+  control drew nothing it could call a polygon. Both are the lamp's, not the
+  outline's; pinning them keeps the control what it was, the field's
+  outline, and the bar where it was. The shader's own bubbles read 96 of 96
+  rays with both on.
 */
 const INDEX_LINE = 'fn airIndex(v: f32) -> i32 {\n';
+const LAMP_LINE = '  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));\n';
 const CONTROL = {
   name: 'field-outline',
   setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleOptics\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const s = readFileSync(a.path, 'utf8');
+      const found = s.split(LAMP_LINE).length - 1;
+      if (found !== 1) throw new Error(`bubbleround: the control found ${found} of 1 "${LAMP_LINE.trim()}" in wgsl/bubbleOptics.ts`);
+      return { contents: s.replace(LAMP_LINE, '  let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));\n'), loader: 'ts' };
+    });
     b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]bubbleShape\.ts$/ }, async (a) => {
       const { readFileSync } = await import('node:fs');
       const s = readFileSync(a.path, 'utf8');

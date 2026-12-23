@@ -40,6 +40,13 @@
  *      through a circle and the liquid under it does (ballSeen, 38h-16c):
  *      outward, from 0 at its middle, at the thin lens's paraxial slope.
  *      7d holds the shader to the same formula.
+ *  15. The lamp a ray bent off the bulb still finds is the bulb and the
+ *      condenser's stray glow round it (lampPass, 38h-16j): the glow's own
+ *      level is the drops' photographed 0.15 on the screen, it never rises
+ *      with the bend and still lights a ray just past the bulb, its edge inside the
+ *      condenser's cone, a level plate passes the whole lamp, and the
+ *      shader bakes the same numbers. (13 and 14 read the screen, so they
+ *      put meniscusLight's light share on the screen's curve.)
  *
  *   The lab (the real solver and plate shader, Oil & Water's settings):
  *   8. Whole: the same bubble at the dial's 0.2 and at 0.9 is the same
@@ -223,6 +230,28 @@ const nG = B.N_WATER_RGB[1];
   check('7d. the shader has ballSeen\'s twin', /fn ballSeen\(s: f32, n: f32, ball: f32\) -> f32/.test(w)
     && /let e = min\(2\.0 \* ta - th, 1\.5707963\);/.test(w)
     && /return sin\(e\) \+ 0\.5 \* below \* tan\(2\.0 \* \(ta - th\)\);/.test(w), '');
+  // 15. The lamp a ray bent off the bulb still finds (38h-16j): the
+  // condenser's stray glow. Its far floor is the drops' photographed 0.15 on
+  // the screen, its edge sits inside the condenser's cone (a 35-45 degree
+  // half-angle for the overhead's Fresnel lens, 30-45 allowed), a level
+  // plate still passes the whole lamp, and the shader bakes these numbers.
+  {
+    const floorDisplay = Math.pow(B.LAMP_STRAY_FLOOR, 1 / 2.2);
+    const glowDeg = (Math.asin(B.LAMP_STRAY_FILL * B.BUBBLE_NA) * 180) / Math.PI;
+    const level = B.lampPass(0);
+    // Past the bulb's image the ring still finds some glow, and the lamp
+    // never rises as the bend grows.
+    let mono = true, prev = 2;
+    for (let i = 0; i <= 400; i++) { const v = B.lampPass((i / 400) * (B.LAMP_STRAY_FILL + 1.2)); if (v > prev + 1e-12) mono = false; prev = v; }
+    const pastBulb = B.lampPass(B.BUBBLE_BULB_FILL + 1);
+    const w = B.BUBBLE_OPTICS_WGSL;
+    const baked = /fn lampPass\(d: vec3f\) -> vec3f/.test(w)
+      && w.includes(B.LAMP_BULB_W.toFixed(6)) && w.includes(B.LAMP_STRAY_W.toFixed(6)) && w.includes(B.LAMP_STRAY_FILL.toFixed(6))
+      && /displayOf\(lampW \* lampPass\(sinOut \/ DROP_NA\)\)/.test(w);
+    check('15. the ring sees the condenser\'s glow: its floor the drops\' 0.15 on the screen, its edge in the condenser\'s cone, a level plate whole, baked in the shader',
+      Math.abs(floorDisplay - 0.15) <= 0.01 && glowDeg >= 30 && glowDeg <= 45 && Math.abs(level - 1) < 1e-9 && mono && pastBulb > 0 && pastBulb < B.LAMP_STRAY_FLOOR && B.lampPass(B.LAMP_STRAY_FILL + 1.01) === 0 && baked,
+      `floor ${B.LAMP_STRAY_FLOOR.toFixed(5)} of the light, ${floorDisplay.toFixed(4)} on the screen; glow to ${glowDeg.toFixed(1)} deg; level plate ${level.toFixed(6)}; just past the bulb ${pastBulb.toFixed(5)}; shader ${baked ? 'baked' : 'NOT baked'}`);
+  }
 }
 
 if (!LAW_ONLY) {
@@ -450,7 +479,11 @@ if (!LAW_ONLY) {
   const cpuHalfWidth = (n) => {
     const l0 = B.meniscusLight(0, n, 0, Oball).lamp;
     let lo = 0, hi = 1;
-    for (let k = 0; k < 50; k++) { const m = 0.5 * (lo + hi); if (B.meniscusLight(m, n, 0, Oball).lamp > 0.5 * l0) lo = m; else hi = m; }
+    // Half the window on the screen is 0.5^2.2 of its light: the shader puts
+    // the lamp's share on the screen's curve since 38h-16j, and darkWidth
+    // reads the screen.
+    const half = Math.pow(0.5, 2.2);
+    for (let k = 0; k < 50; k++) { const m = 0.5 * (lo + hi); if (B.meniscusLight(m, n, 0, Oball).lamp > half * l0) lo = m; else hi = m; }
     return 1 - 0.5 * (lo + hi);
   };
   const dwWater = darkWidth(wShot), dwOil = darkWidth(oShot), dwCtrlOil = darkWidth(refO);
@@ -460,7 +493,7 @@ if (!LAW_ONLY) {
   const pupW = lumRgb(rgbCircle(wShot.px, wShot.u, wShot.v, r25));
   const pupO = lumRgb(rgbCircle(oShot.px, oShot.u, oShot.v, r25));
   const pupDrop = 1 - pupO / pupW;
-  const predPupDrop = 1 - B.meniscusLight(0.25, B.N_OIL_RGB[1], 0, Oball).lamp / B.meniscusLight(0.25, B.N_WATER_RGB[1], 0, Oball).lamp;
+  const predPupDrop = 1 - Math.pow(B.meniscusLight(0.25, B.N_OIL_RGB[1], 0, Oball).lamp / B.meniscusLight(0.25, B.N_WATER_RGB[1], 0, Oball).lamp, 1 / 2.2);
   check('13. a bubble wholly in oil has a >=10% wider dark ring and lower pupil light, matching meniscusRay within 15%',
     oShot.rimMix > 0.99 && wider >= 0.10 && Math.abs(wider / predWider - 1) <= 0.15 && Math.abs(pupDrop / predPupDrop - 1) <= 0.15 && dwCtrlOil / dwWater - 1 < 0.02,
     `dark ring ${(100 * wider).toFixed(2)}% wider (predicts ${(100 * predWider).toFixed(2)}%, ctrl ${(100 * (dwCtrlOil / dwWater - 1)).toFixed(2)}%), s=0.25 light ${(100 * pupDrop).toFixed(1)}% lower (predicts ${(100 * predPupDrop).toFixed(1)}%), rim oil ${oShot.rimMix.toFixed(3)}`);
@@ -473,16 +506,45 @@ if (!LAW_ONLY) {
         for (let ch = 0; ch < 3; ch++) out[ch] += 255 * 0.25;
       } else {
         const sk = Math.min(Math.max((rk - Oflat) / (1 - Oflat), 0), 1);
-        for (let ch = 0; ch < 3; ch++) out[ch] += 255 * B.meniscusLight(sk, nRgb[ch], 0, Oball).lamp * 0.25;
+        // meniscusLight's lamp is a share of the light; the screen shows it
+        // on its curve (38h-16j).
+        for (let ch = 0; ch < 3; ch++) out[ch] += 255 * Math.pow(B.meniscusLight(sk, nRgb[ch], 0, Oball).lamp, 1 / 2.2) * 0.25;
       }
+    }
+    return out;
+  };
+  // The picture is read round a circle with bilinear taps between pixel
+  // centres (rgbCircle), so the CPU side is read the same way: each pixel
+  // centre is drawn by cpuSample at its own radius and the circle
+  // interpolates between them. While the lamp's share was shown as it was
+  // the interpolation was nearly linear and a sample at the circle's radius
+  // stood for it; on the screen's curve (38h-16j) the dark part of an oil
+  // ring sits where the curve is steepest (about 1.2 levels at s = 0.5), and
+  // interpolating across a pixel there moves a channel by up to a level, a
+  // difference of reading, not of drawing.
+  const cpuCircle = (u, v, rad, nRgb) => {
+    const cx = OS / 2 + (u - 0.5) * OPER, cy = OS / 2 - (v - 0.5) * OPER;
+    const memo = new Map();
+    const pix = (i, j) => {
+      const key = i + j * OS;
+      if (!memo.has(key)) memo.set(key, cpuSample(Math.hypot(i + 0.5 - cx, j + 0.5 - cy) / OR, nRgb));
+      return memo.get(key);
+    };
+    const out = [0, 0, 0];
+    for (let k = 0; k < 192; k++) {
+      const t = (k / 192) * Math.PI * 2;
+      const x = cx + Math.cos(t) * rad, y = cy + Math.sin(t) * rad;
+      const ix = Math.floor(x - 0.5), iy = Math.floor(y - 0.5), fx = x - 0.5 - ix, fy = y - 0.5 - iy;
+      const a = pix(ix, iy), b = pix(ix + 1, iy), c = pix(ix, iy + 1), d = pix(ix + 1, iy + 1);
+      for (let ch = 0; ch < 3; ch++) out[ch] += ((a[ch] * (1 - fx) + b[ch] * fx) * (1 - fy) + (c[ch] * (1 - fx) + d[ch] * fx) * fy) / 192;
     }
     return out;
   };
   let worstW = 0, worstO = 0, worstCtrl = 0;
   for (const s of [0, 0.15, 0.20, 0.25, 0.50, 0.70]) {
     const rNorm = Oflat + s * (1 - Oflat);
-    const gW = rgbCircle(wShot.px, wShot.u, wShot.v, rNorm * OR), cW = cpuSample(rNorm, B.N_WATER_RGB);
-    const gO = rgbCircle(oShot.px, oShot.u, oShot.v, rNorm * OR), cO = cpuSample(rNorm, B.N_OIL_RGB);
+    const gW = rgbCircle(wShot.px, wShot.u, wShot.v, rNorm * OR), cW = cpuCircle(wShot.u, wShot.v, rNorm * OR, B.N_WATER_RGB);
+    const gO = rgbCircle(oShot.px, oShot.u, oShot.v, rNorm * OR), cO = cpuCircle(oShot.u, oShot.v, rNorm * OR, B.N_OIL_RGB);
     const gC = rgbCircle(refO.px, refO.u, refO.v, rNorm * OR);
     for (let ch = 0; ch < 3; ch++) {
       worstW = Math.max(worstW, Math.abs(gW[ch] - cW[ch]));

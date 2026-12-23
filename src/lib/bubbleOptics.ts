@@ -86,7 +86,10 @@
  *   the liquid's thickness crosses ~6 mm of liquid). A choice, not measured;
  *   PLAN 38h-18c traces it through the solver's dye.
  * - One ray per point at the bend's centre, the bulb's spread handled by the
- *   pupil overlap (as every slope on the plate is).
+ *   pupil overlap (as every slope on the plate is), and the condenser's
+ *   stray glow as a uniform disc round it (lampPass, PLAN 38h-16j), where a
+ *   real one fades toward its edge. The plate's own slopes and the
+ *   satellites still see the bulb alone: PLAN 38h-16m.
  * - The ray from the far face re-reflected inside the pocket (Fresnel's
  *   (1 − R)·R) is dropped: at most 4% at the band's inner edge.
  * - The liquid was water only until PLAN 38h-18b: `bubbleIndexRgb(oil)` mixes
@@ -191,6 +194,80 @@ export function pupilPass(d: number, fill: number): number {
   return Math.min(1, Math.max(0, (a1 + a2 - k) / (Math.PI * r * r)));
 }
 
+/*
+  The lamp's real angular size (PLAN 38h-16j). What was reported (the owner,
+  2026-12-23): bubbles "still suck", and the ring round each one is a thick
+  black outline. Measured: at zoom 1 the ring is about 13 px, half the
+  bubble's radius, and every pixel of it was exactly 0 on the lamp ground,
+  because the bulb's image was the only light a stage point was lit from: a
+  uniform disc 0.9 of the aperture across, so a ray bent past 1.9 apertures
+  found nothing at all. Drops on the same plate keep 0.15 of the plate in
+  their band (bubblesDrops.ts, matched to photographs), and two kinds of
+  pocket under one lamp cannot disagree about what is behind the lens.
+
+  What is really under a stage point: the condenser is a Fresnel lens, a
+  plate of concentric prisms. Each prism's slope bends the bulb's light up
+  toward the head; its riser (the draft facet) and its rounded tip send
+  part of that light the wrong way, by reflection off the riser (often total)
+  and by scatter off the groove's roughness. Published for such lenses: the
+  draft facets alone send up to 8% of the light astray (Opt. Rev. 2019,
+  s10043-019-00530-6), and an overhead projector's condenser is the classic
+  case, named in its patents as the light it loses to scatter. That light
+  leaves the stage across the cone the bulb fills on the condenser, which
+  for a stage 285 mm across over a bulb a couple of hundred millimetres
+  below reaches 35° to 45° at the corners. So a stage point is lit from two
+  things: the bulb's image, bright and small (the disc in the aperture), and
+  a dim glow filling a cone several apertures wide. A ray bent off the bulb
+  finds the glow, as a ray in the drops' band does, and the ring is grey.
+
+  As numbers: LAMP_STRAY of the light in the glow, uniform over LAMP_STRAY_FILL
+  aperture radii (in the sine of the angle, as the aperture is: 2.36 × 0.25,
+  36° half-angle, inside the condenser's cone). The share is the published
+  figure; the width is set so the glow's own level (what the aperture
+  passes while it lies wholly inside the glow) is the drops' photographed
+  0.15 of the plate as displayed (0.0154 of its light, 0.15 being a value on
+  the screen's curve), and that it lands inside the cone the geometry allows
+  is the check that the two agree (bubbleoptics law 15). Past that level the
+  aperture slides out of the glow as it slid out of the bulb, so the ring
+  greys from about 0.15 at its inner edge down to nothing.
+  Normalised so a level plate passes exactly what it did: the ground is 1.
+
+  Applied as light, not as a displayed value. pupilPass's share was
+  multiplied on the displayed colour before, which drew a band passing half
+  the lamp's light at half the screen's level (0.22 of the light): darker
+  than the lens sees it, and a floor of 0.015 of the light drawn as 0.015 on
+  the screen is black. The shader turns this share into the screen's curve
+  before it multiplies (bubbleLight).
+
+  What it leaves dark, and why that is real: a ray bent so far that the
+  head lens's pupil, slid off with it, no longer touches the glow (sinOut
+  past (2.36 + 1) × 0.25 = 0.84, for water s past about 0.62 of the
+  meniscus), and the trapped ring, whose ray
+  traced back runs along the liquid layer and never meets the lamp at all.
+  Light carried in the layer (lamp light coupled in by every other
+  meniscus and the dye's scatter) would light that part: PLAN 38h-16l.
+*/
+/** The share of the lamp's light that leaves the condenser astray, a dim glow round the bulb's image. */
+export const LAMP_STRAY = 0.08;
+/** The glow's half-width, in the head lens's aperture radii (sine of the angle over BUBBLE_NA). */
+export const LAMP_STRAY_FILL = 2.36;
+const LAMP_GROUND = 1 - LAMP_STRAY + LAMP_STRAY / (LAMP_STRAY_FILL * LAMP_STRAY_FILL);
+/** The bulb's weight in lampPass. */
+export const LAMP_BULB_W = (1 - LAMP_STRAY) / LAMP_GROUND;
+/** The glow's weight in lampPass. */
+export const LAMP_STRAY_W = LAMP_STRAY / LAMP_GROUND;
+/** The glow's own level, what the aperture passes lying wholly inside it, as a share of the level plate's; the drops' floor. */
+export const LAMP_STRAY_FLOOR = LAMP_STRAY_W / (LAMP_STRAY_FILL * LAMP_STRAY_FILL);
+
+/**
+ * The share of the lamp's light a ray bent `d` aperture radii off the axis
+ * brings to the lens: the bulb's disc and the condenser's glow, each by the
+ * pupil overlap, 1 on a level plate.
+ */
+export function lampPass(d: number): number {
+  return LAMP_BULB_W * pupilPass(d, BUBBLE_BULB_FILL) + LAMP_STRAY_W * pupilPass(d, LAMP_STRAY_FILL);
+}
+
 /**
  * The light at `s` on each ground, for one channel of index n: `lamp` the
  * bright field's share of the lamp (before the dye's filter), `glow` the
@@ -199,7 +276,7 @@ export function pupilPass(d: number, fill: number): number {
  */
 export function meniscusLight(s: number, n: number, a: number, ball = 1): { lamp: number; glow: number } {
   const ray = meniscusRay(s, n, ball);
-  const lamp = ray.lamp * pupilPass(ray.sinOut / BUBBLE_NA, BUBBLE_BULB_FILL);
+  const lamp = ray.lamp * lampPass(ray.sinOut / BUBBLE_NA);
   const thin = 1 - Math.pow(1 - a, ray.share);
   const deep = 1 - Math.pow(1 - a, GUIDE_GAPS);
   const glow = thin * (1 - ray.guided) + deep * ray.guided;
