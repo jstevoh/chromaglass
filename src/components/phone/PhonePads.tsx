@@ -5,6 +5,7 @@ import { DEFAULT_LIQUID_TYPES } from '../../types';
 import { padDoor, type PadDoor } from '../../lib/padDoor';
 import { PAD_LAYOUT_HELP, PAD_LAYOUT_LABELS, padLayoutBindings, type PadLayout } from '../../lib/padLayouts';
 import { PAD_TOOL_LABELS, padTargetLabel, type PadTarget } from '../../lib/padTarget';
+import { padCaption } from '../../lib/padCaption';
 import type { MidiTarget } from '../../lib/midi';
 
 /**
@@ -101,6 +102,13 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
         gap between swatches look exactly as before, and a strike between two
         pads plays the nearer one. Track Select under it the same way.
         `npm run fingertargets` measures both.
+
+        A caption is the whole name, on two lines when it is wider than its
+        swatch, broken at a syllable with a hyphen (lib/padCaption.ts): at
+        12 px in a 40.5 px swatch, one line with an ellipsis cut Splatter,
+        Streak, Alcohol, Orange and Ferrofluid, three on every layout (PLAN
+        55-47d). The caption has no side padding, so Streak, which has no
+        break, fits on its line.
       */}
       <div className="grid grid-cols-8 select-none" style={{ touchAction: 'none' }}>
         {grid.map((t, i) => t && (
@@ -122,7 +130,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
               style={{ backgroundColor: swatch(t) }}
               data-pad-swatch
             >
-              <span className="truncate px-0.5 pb-0.5">{i < COLS || layout !== 'liquids-tools' ? caption(t, layout) : ''}</span>
+              <span className="w-full pb-0.5 text-center" data-pad-caption>{i < COLS || layout !== 'liquids-tools' ? padCaption(caption(t, layout)) : ''}</span>
             </span>
           </button>
         ))}
@@ -155,7 +163,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
               className={`flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md border text-[12px] leading-tight ${picked === i ? LIT : 'border-white/10 text-text-2'}`}
               style={b.target.kind === 'dye' ? { boxShadow: `inset 0 -6px 0 ${swatch(b.target)}` } : undefined}
             >
-              <span className="block truncate px-0.5">{caption(b.target, layout)}</span>
+              <span className="block w-full text-center" data-pad-caption>{padCaption(caption(b.target, layout))}</span>
             </span>
           </button>
         ))}

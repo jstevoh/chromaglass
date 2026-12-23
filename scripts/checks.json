@@ -4249,7 +4249,11 @@
         "crash report mid-show. Every pad and Track Select button is 44 px or",
         "more, the swatches still draw 39-43 px apart by 3-5 px, a finger in a",
         "gap lands on a pad; the dot is drawn with no sheet up and is neither",
-        "drawn nor reachable with any of the six sheets up, at top and end."
+        "drawn nor reachable with any of the six sheets up, at top and end.",
+        "2026-12-23 (55-47d, scripts/padCaptions.mjs): on each of the three pad",
+        "layouts every pad and Track Select caption is its whole name, every",
+        "drawn line inside its swatch and its own padding, no more than two lines;",
+        "the one-line ellipsis captions cut 11 of 42 (Ferrofluid 52 px in 38.5)."
       ]
     },
     {

@@ -125,6 +125,9 @@ const differ = (page, a, b) => page.evaluate(async ([a, b]) => {
  * is not there to press.
  */
 async function timePress(page, id, touch) {
+  // The pointer off every control for both shots, so a hover style cannot
+  // stand in for the press's own drawn change.
+  if (!touch) await page.mouse.move(0, 0);
   const before = await shoot(page, id);
   if (!before) return null;
   await page.evaluate(({ id, WATCH_MS }) => {
@@ -137,7 +140,11 @@ async function timePress(page, id, touch) {
     window.addEventListener('pointerdown', down, { capture: true, once: true });
     const end = performance.now() + WATCH_MS + 2000;
     const frame = (t) => {
-      if (w.t0 !== null && sig() !== was) { w.ms = t - w.t0; return; }
+      // The frame whose DOM first differs runs this before its own layout
+      // and paint, so the clock stops at the next frame's start, when that
+      // paint is done: a change quick to commit and slow to lay out reads
+      // as slow.
+      if (w.t0 !== null && sig() !== was) { requestAnimationFrame((t2) => { w.ms = t2 - w.t0; }); return; }
       if (performance.now() < end) requestAnimationFrame(frame);
     };
     requestAnimationFrame(frame);
@@ -152,6 +159,7 @@ async function timePress(page, id, touch) {
     await page.waitForTimeout(50);
   }
   await page.waitForTimeout(250);
+  if (!touch) await page.mouse.move(0, 0);
   const after = await shoot(page, id);
   const px = after && after.q.width === before.q.width && after.q.height === before.q.height
     ? await differ(page, before.png, after.png) : Infinity;
@@ -229,10 +237,11 @@ try {
     for (const id of [...stage.keys()]) if (id.startsWith('phone-open-')) stage.delete(id);
     report('phone stage 390×844', stage, 8);
     const sheets = new Map();
+    const opens = new Map();
     let opened = 0;
     for (const id of openers) {
       const open = await timePress(page, id, true);
-      if (open) sheets.set(id, open);
+      if (open) opens.set(id, open);
       // The sheet's own controls, walked as the stage's were; then a tap above it closes it.
       const sheet = `[data-testid="phone-sheet-${id.slice('phone-open-'.length)}"]`;
       if (await page.locator(sheet).count()) opened++;
@@ -241,7 +250,11 @@ try {
       await page.waitForTimeout(400);
     }
     check(`phone 390×844: each of the dock's ${openers.length} openers opens its sheet (what the sheets' line walks is there)`, openers.length >= 6 && opened === openers.length, `${opened} of ${openers.length} opened`);
-    report('phone sheets 390×844', sheets, openers.length);
+    // The openers on their own line, so the sheets' floor counts only what
+    // is inside the sheets (21 on 2026-12-23; 18 leaves room for a control
+    // a sheet hides when its state is on, not for a sheet walked empty).
+    report('phone dock openers 390×844', opens, 6);
+    report('phone sheets 390×844', sheets, 18);
     await ctx.close();
   }
 } finally {
