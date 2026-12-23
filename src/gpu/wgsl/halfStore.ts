@@ -44,3 +44,49 @@ fn ${name}(v: f32) -> f32 {
   let sub = round(v * 16777216.0) * (1.0 / 16777216.0);
   return select(select(r, sub, abs(v) < 6.103515625e-5), v, abs(v) > 6e4);
 }`;
+
+/**
+ * The temperature to a half float, at random (PLAN 38f-3, 38f-3c): the half
+ * below it or the half above, the upper with the chance the remainder is of
+ * the step between them, so a change of a hundredth of the last bit lands, on
+ * average, in a hundredth of the steps. The store's own rounding (to the
+ * nearest, or toward zero on the Mac's Metal: heatPack's note) threw away
+ * every change under half a bit, which at the app's step is all of the
+ * cooling and, past a kelvin, all of the lamp (the note at HEAT_ROOM), and at
+ * a tenth of the Heat cord's depth on a 10 K plate (0.0025 K against half a
+ * step of 0.0039 K) all of the hand's warmth. Done on the magnitude, whose
+ * step below a power of two is half the step above it, with frexp and ldexp
+ * so the steps are exact. Under the least normal half (6.1e-5) the choice is
+ * that or zero: a store may flush the subnormals between, and quantizeToF16
+ * may, so a pale dye's warmth, 5e-5 K a step, was lost to zero every step
+ * until this said so (`npm run heat` line 8). The bits are a hash of the
+ * cell and the caller's seed (`S.time` in decay; `S.time ^ A.a.z` in
+ * `deltaFold`, so consecutive flushes at one `S.time` draw fresh bits), so
+ * two runs of one seed round alike. Requires `finite1` from `HEAD`.
+ */
+export const HEAT_ROUND_WGSL = /* wgsl */ `
+fn heatRoundSeed(t: f32, q: vec2i, seed: u32) -> f32 {
+  let a = abs(t);
+  if (a == 0.0 || !finite1(a) || a > 6e4) { return t; }
+  let r = quantizeToF16(a);
+  var lo = r;
+  var hi = r;
+  if (a < 6.103515625e-5) {
+    // Under the half float's least normal the store may flush to zero, and quantizeToF16 may too.
+    lo = 0.0;
+    hi = 6.103515625e-5;
+  } else if (r == a) {
+    return t;
+  } else if (r < a) {
+    hi = r + ldexp(1.0, frexp(r).exp - 11);
+  } else {
+    let f = frexp(r);
+    lo = max(r - ldexp(1.0, f.exp - select(11, 12, f.fract == 0.5)), 6.103515625e-5);
+  }
+  var h = (u32(q.x) * 73856093u) ^ (u32(q.y) * 19349663u) ^ seed;
+  h = (h ^ (h >> 16u)) * 0x7feb352du;
+  h = (h ^ (h >> 15u)) * 0x846ca68bu;
+  h = h ^ (h >> 16u);
+  let u = f32(h >> 8u) * (1.0 / 16777216.0);
+  return sign(t) * select(lo, hi, u < (a - lo) / (hi - lo));
+}`;

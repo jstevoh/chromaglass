@@ -6,8 +6,11 @@
 
 import { SPIKE_PITCH, SPIKES_WGSL } from '../spikes';
 import { FILM_H0 } from '../standing';
-import { DISH_GAP_FIELD_UV, OPEN_RIM } from '../../../lib/turntable';
+import { DISH_GAP_FIELD_UV, DISH_GAP_RANGE, OPEN_RIM } from '../../../lib/turntable';
 import { halfStored } from '../halfStore';
+import { GROOVE_ACROSS, GROOVE_DEPTH } from '../../fluid/constants';
+
+const TAU = (2 * Math.PI).toFixed(6);
 
 /**
  * What every pass gets: the grid, the step, and the forces. One buffer,
@@ -99,6 +102,10 @@ struct Sim {
   heatRad: f32,
   // Phase Edge's double-well height W for the ferrofluid's Cahn–Hilliard (phaseWellOf, PLAN QA-33b-3): 1 from 0.3 to 0.75, the edge every saved look has.
   phaseWell: f32,
+  // The plate's width in metres, 0.2 for the clock glass (FluidCore.dishMetres, PLAN 58-2): what a cell is in a real length, S.dish / S.n.
+  dish: f32,
+  // Grooved Glass, 0..1: how deep the channels pressed into the glass are (grooved(), PLAN 59-9). 0 is plain glass.
+  groove: f32,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 
@@ -108,6 +115,40 @@ struct Args {
   b: vec4f,            // jacobi's 1/(1+4a), or four more
 };
 @group(0) @binding(1) var<uniform> A: Args;
+
+/*
+  Grooved Glass (PLAN 59-9): winding channels pressed into the glass, so the
+  liquid runs along them and creeps over the land between.
+
+  The owner, on a reference film: "the detailed flow of fluids through channels
+  is awesome. Can we build that?" Nothing is painted and no force is added. The
+  groove is only a rest gap that differs from place to place, and the thin
+  gap's solve already moves liquid as h² (a film's mean speed under a given
+  push) and carries h³ of it: at full depth a channel is 1.65 of the cover's
+  gap and the land 0.35. A thick liquid pushed straight along would run up to
+  (1.65/0.35)², 22 times, as fast in the channel; in these bends, at the
+  default thickness, it measures 4 (npm run grooves). The mean stays the
+  cover's, so the glass holds the liquid it held.
+
+  The pattern is GROOVE_ACROSS stripes bent by three slow waves. The waves'
+  slopes along x add up to 7.8, under the stripes' own 13, so the phase only
+  grows across the dish at any height: no channel can close into a ring or end
+  inside the glass, each one runs from rim to rim and has somewhere to flow
+  to. (A noise field cut at a level looks as winding and is mostly closed
+  pools.) At 13 across, a channel and its land are 8% of the dish, 30 cells at
+  384, and never under 12 where the bends crowd them.
+*/
+fn grooveMap(uv: vec2f) -> f32 {
+  let p = uv - vec2f(0.5);
+  let turns = ${GROOVE_ACROSS.toFixed(1)} * p.x + 0.9 * sin(${TAU} * (1.3 * p.y + 0.17))
+    + 0.5 * sin(${TAU} * (2.7 * p.y + 1.1 * p.x)) + 0.3 * sin(${TAU} * (5.1 * p.y - 2.3 * p.x + 0.4));
+  return clamp(1.6 * sin(${TAU} * turns), -1.0, 1.0);
+}
+// A rest gap with the grooves in it. Plain glass (0) hands back the same number, so no look without them can move.
+fn grooved(rest: f32, uv: vec2f, depth: f32) -> f32 {
+  if (depth <= 0.0) { return rest; }
+  return clamp(rest * (1.0 + ${GROOVE_DEPTH.toFixed(2)} * min(depth, 1.0) * grooveMap(uv)), ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
+}
 
 fn uvOf(id: vec3u) -> vec2f { return (vec2f(id.xy) + 0.5) / S.n; }
 fn inGrid(id: vec3u) -> bool { return id.x < u32(S.n) && id.y < u32(S.n); }

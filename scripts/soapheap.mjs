@@ -39,7 +39,12 @@
  *  4. Control: the same plate built with the old program (the dye carried
  *     at the surface speed whatever the column it lands in already holds,
  *     one pass a soap substep) heaps past 2× and grows teeth past line 2's
- *     bars, so 1 and 2 see the fault; 4b, and the dye is kept to KEPT
+ *     bars, so the reader in 1 and 2 can see a heap when there is one.
+ *     Since 38c-1 that is all 1 and 2 prove: today's front with the carry's
+ *     limit taken out spreads the soap too fast to heap (0.42×, teeth
+ *     0.000, below), so on today's code they hold that the old front has
+ *     not come back, not that today's carry needs its limit; 4b, and the
+ *     dye is kept to KEPT
  *     soaped and not (a flux that lost dye would pass 1 and 3).
  *  5. No GPU pass failed validation.
  */
@@ -60,25 +65,54 @@ const LEAVES = 0.15;
 /** Line 4b: the dye on the plate after the run, against what was laid. */
 const KEPT = 0.02;
 
-/** One edit to a source the build loads, refused unless it matches exactly once. */
-const edit = (name, file, at, to) => ({
+/**
+ * One edit to a source the build loads, refused unless it matches exactly once. With `from`,
+ * the source is that frozen copy instead of the file on disk (line 4's control, below); with
+ * `at` null it is loaded as it stands.
+ */
+const edit = (name, file, at, to, from = null) => ({
   name,
   setup(b) {
     let hit = false;
     b.onEnd(() => { if (!hit) throw new Error(`soapheap: the ${name} edit matched no file the build loads`); });
     b.onLoad({ filter: new RegExp(`src[\\\\/]gpu[\\\\/]${file.split('/').map((p) => p.replace('.', '\\.')).join('[\\\\/]')}$`) }, (a) => {
-      const s = readFileSync(a.path, 'utf8');
+      const s = readFileSync(from ?? a.path, 'utf8');
+      hit = true;
+      if (at === null) return { contents: s, loader: 'ts' };
       const found = s.split(at).length - 1;
       if (found !== 1) throw new Error(`soapheap: the ${name} edit found ${found} of 1 in ${file}`);
-      hit = true;
       return { contents: s.replace(at, to), loader: 'ts' };
     });
   },
 });
-/** Line 4's control, the old program: the dye carried whatever its column holds, in one pass a soap substep. */
+/**
+ * Line 4's control, the old program: the soap front and the dye's carry as they stood before
+ * 38c-1, the dye carried whatever its column holds, in one pass a soap substep.
+ *
+ * Why a frozen copy and not two edits to today's files. Until 38c-1 the control was today's
+ * code with the carry's limit taken out (the two edits below), and that heaped 3.00× with
+ * teeth 1.889. 38c-1 replaced the soap front: the surface velocity is now stepped by its own
+ * inertia and reaches about 0.23 m/s (SOAP_WAVE_SPEED), where the old front was capped at
+ * 15 mm/s and spread by diffusion. With the new front the same two edits never heap: the soap
+ * evens out across the dish in a fraction of a second, so nothing converges on the stripe's
+ * edges for long enough to pile dye up. Measured on 2026-12-22 (240 steps unless said): soap
+ * 0.3, 0.42× teeth 0.000; soap 1.0, 0.38× teeth 0.000; soap 0.05 at 120 steps,
+ * 0.55× teeth 0.004; and with the old 15 mm/s cap clamped onto the new velocity, soap 0.3,
+ * 0.68× teeth 0.001. Line 4 needs at least 2×, so the control would show nothing and the
+ * check could no longer prove it can see a heap at all. The heap the check guards against
+ * belongs to the old front, so the control runs the old front: soap.ts, alcohol.ts and the
+ * oil kernels as main held them at 7ca0cd0 (scripts/fixtures/soapheap-old/, loaded in place
+ * of the files on disk), with the same two edits as before. Those three files are the only
+ * code 38c-1 changes, and they reach the rest of the solver only through soapPlan,
+ * FluidAlcohol, OIL_KERNELS and ALCOHOL_KERNELS, whose shapes it kept, so the copy builds
+ * against today's tree. If a later change to those exports breaks the copy's build, the
+ * build error names it; fix the copy, never drop line 4.
+ */
+const OLD = 'scripts/fixtures/soapheap-old/';
 const OLD_FLUX = [
-  edit('old-flux', 'wgsl/fluid/oil.ts', 'f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);', 'f *= 1.0;'),
-  edit('one-pass', 'fluid/soap.ts', 'out[6] = Math.max(1, Math.ceil(4 * out[2] * out[7] - 1e-9));', 'out[6] = 1;'),
+  edit('old-oil', 'wgsl/fluid/oil.ts', 'f *= select(1.0, clamp(A.b.y * (1.0 - taker / giver), 0.0, 1.0), giver > 1e-6);', 'f *= 1.0;', `${OLD}oil.ts.txt`),
+  edit('old-soap', 'fluid/soap.ts', 'out[6] = Math.max(1, Math.ceil(4 * out[2] * out[7] - 1e-9));', 'out[6] = 1;', `${OLD}soap.ts.txt`),
+  edit('old-alcohol', 'fluid/alcohol.ts', null, null, `${OLD}alcohol.ts.txt`),
 ];
 
 const checks = [];

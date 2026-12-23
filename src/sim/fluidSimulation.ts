@@ -531,7 +531,7 @@ export class FluidSimulation {
       if (!g.addMix) return;
       const oilOn = (s.oilTension ?? 0) > 0.001;
       let oil = oilOn && !filmOn ? clearOil : 0;
-      const soap = (s.surfactantFlow ?? 0) > 0.001 ? (what.soap ?? 0) * Math.min(1, amount) : 0;
+      const soap = (what.soap ?? 0) * Math.min(1, amount);
       const acid = (s.phIndicator ?? 0) > 0.001 ? (what.acid ?? 0) * Math.min(1, amount) : 0;
       const L = this.size;
       /*
@@ -552,9 +552,7 @@ export class FluidSimulation {
         oil = 0;
       }
 
-      if (g.addLiquidDrop) {
-        g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, what, amount, seconds);
-      }
+      if (g.addLiquidDrop) g.addLiquidDrop(cx / L, cy / L, Math.max(1.5, radius) / L, soap > 0 ? { ...what, soap: 0 } : what, amount, seconds);
 
       if (oil <= 0 && soap <= 0 && acid === 0) return;
       g.addMix(cx / L, cy / L, Math.max(1.5, radius) / L, { oil, soap, acid, of: what });
@@ -596,6 +594,7 @@ export class FluidSimulation {
   attachGpu(gpu: PlateSolver) {
     if (this.gpu) this.releaseGpu();      // resolution change: carry the field across
     this.gpu = gpu;
+    this.liquid.gpuNative = !!gpu.addLiquidDrop;
     gpu.clear();
     this.carried = !!this.carry && !!gpu.takeOver?.(this.carry);
     this.wait.play(gpu);
@@ -621,6 +620,7 @@ export class FluidSimulation {
     if (!this.gpu) return;
     this.releaseGpu(handOver);
     this.gpu = null;
+    this.liquid.gpuNative = false;
   }
 
   /**
@@ -667,6 +667,7 @@ export class FluidSimulation {
       () => this.restoreSeed(),
       () => { clearCarriedArrays(this.dye(), [this.vx, this.vy, this.temp]); this.restAfterRestore(); });
     this.gpu = null;
+    this.liquid.gpuNative = false;
     return kept;
   }
 
@@ -1155,24 +1156,18 @@ export class FluidSimulation {
    * own velocity on the CPU engine and one frame old on the GPU one.
    */
   stepLiquid(dt: number, disp: number) {
-    if (!this.liquid.active) return;
-    /*
-      Which way is downhill, so a weight difference has something to act on.
-
-      Tilt *and* rock: the tilt is where the plate is being held and the rock
-      is the projectionist moving it, and a liquid heavier than the one it is
-      in settles against both. On a plate that is perfectly level and still
-      this is zero and nothing separates by weight, which is correct — a level
-      dish separates by standing still.
-    */
-    this.liquid.setTilt(this.tiltX + this.rockX * 0.02, this.tiltY + this.rockY * 0.02);
-    this.liquid.thickOnGpu = this.thinGap && !!this.gpu?.pour;
     this.liquid.gpuNative = !!this.gpu?.addLiquidDrop;
-    this.speciesPoll.poll(this.liquid.thickOnGpu, this.gpu, this.liquid);
+    this.liquid.thickOnGpu = this.thinGap && !!this.gpu?.pour;
+    // The species poll reads the GPU for headroom (18d-2) and bubbles (33f), not the CPU copy.
+    if (this.liquid.thickOnGpu || this.speciesPoll.latest !== null || this.liquid.gpuShare !== null) {
+      this.speciesPoll.poll(this.liquid.thickOnGpu, this.gpu, this.liquid);
+    }
+    if (this.liquid.gpuNative || !this.liquid.active) return;
+    // Tilt and rock: a heavier liquid settles against both; level and still, nothing moves by weight.
+    this.liquid.setTilt(this.tiltX + this.rockX * 0.02, this.tiltY + this.rockY * 0.02);
     this.liquid.apply(this.vx, this.vy, this.mul, this.readVx, this.readVy, this.readDensity, dt);
     this.liquid.step(this.readVx, this.readVy, disp, dt);
-    // With the GPU holding the liquids nothing was written here and its step moves them itself (15e-1): no flush (14ab-11).
-    if (!this.liquid.gpuNative) this.dirty = true;
+    this.dirty = true;
   }
 
   /**
@@ -2923,10 +2918,10 @@ export class FluidSimulation {
     p.phaseDisplace = c01(settings.phaseDisplace, 2);
     p.bzReaction = c01(settings.bzReaction); p.liesegang = c01(settings.liesegang);
     p.plateCurve = Math.max(-1, Math.min(1, settings.plateCurve ?? 0));
-    p.depthDrag = c01(settings.depthDrag, 3);
-    // A drop on a layer of finite depth, mm (PLAN 47g; 0 off).
+    p.glassGrooves = c01(settings.glassGrooves); p.depthDrag = c01(settings.depthDrag, 3);
+    // Finite layer depth, mm (PLAN 47g; 0 off).
     p.layerDepth = c01(settings.layerDepth);
-    // The plate as a Hele-Shaw cell (PLAN §18a): a switch, and the liquid's thickness for it.
+    // The plate as a Hele-Shaw cell (PLAN 18a), its thickness.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
     p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
     p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;

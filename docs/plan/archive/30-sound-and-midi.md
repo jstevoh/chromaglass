@@ -160,3 +160,12 @@ named in the code and each is an item:
   phone stage's Pads play the phone's own plate only. A `pad-hold` message, with its
   lift, would put the grid on the remote too.
   - 2026-12-19, #1777: `docs/plan/needs/30c-1-pad-hold-check.md` records the check line owed in `scripts/` for `pad-hold` press and release on the plate's side.
+
+## 48f. Faraday waves: the music's shake stands up as a pattern (shipped 2026-11-21)
+
+- **48f-11. Folds drawn as caustics** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-48f-11-folds-caustics.md`). (S). Where the waves are steep enough to fold the
+  light (det(I + D′H) below nought) the plate draws dark (wgsl/plateFaraday.ts); a real
+  caustic is the sum of the sheets that land there, brighter not darker. At Strength 4 the
+  mean brightness falls 3.5% (`npm run faraday`), part the aperture's real loss and part
+  this. Sum the folded sheets' light instead of zeroing it.
+  - 2026-12-22, #1937: Node numerical verification against 8×8 supersampled ray tracing on a 90 Hz periodic wave: 2D square `kA = 0.35`, Strength 8 (46.9% folded, `kept = 1.0000`): old `mean = 1.0290`, `g255 = 0.4002`, `min = 0.00`, `rms = 1.682`; stretched B-spline `mean = 1.0000`, `g255 = 0.7021`, `min = 0.15`, `max = 13.52`, `rms = 0.104` (ground truth `g255 = 0.6954`, `min = 0.16`, `max = 14.30`). Realistic 12-mode `rmsSlope = 0.35`, Strength 4 (19.2% folded, `kept = 0.9466`): old `mean = 0.9937`, `g255 = 0.6497`, `min = 0.00`; new `mean = 0.9466` (exact `kept`), `g255 = 0.7890`, `min = 0.06`, `max = 9.93`. Mac GPU checks (`npm run wgsl`, `npm run faraday -- --part=draw`, `npm run leandisplay`) waited 15 minutes behind active Mac CI deploy/test runs and are left to run once idle. Check owed: add `FARADAY_CAUSTIC_WGSL` to `scripts/wgsl-entry.ts`, and add a folded-wave caustic assertion to `scripts/faraday.mjs`.

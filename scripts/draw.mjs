@@ -159,6 +159,21 @@ const boxes = (page, sel) => page.$$eval(sel, els => els.map(e => { const r = e.
 const overlap = (a, b) => a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
 const spills = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 
+/**
+ * How much of the look's name the link banner really shows (47f-8). Reading the
+ * banner's innerText cannot tell: a name cut to nothing by `truncate` is still
+ * all there in the text, which is how "phone: it names the look" stayed green
+ * while the upright phone showed nine pixels of it. So measure the box: how wide
+ * the name is, how wide it wants to be, and what it cost in banner height.
+ */
+const lookName = (page) => page.evaluate(() => {
+  const name = document.querySelector('[data-testid="remote-look-name"]');
+  const address = document.querySelector('[data-testid="remote-desk-address"]');
+  const banner = document.querySelector('[data-testid="remote-link-banner"]');
+  return { shows: name?.clientWidth ?? 0, needs: name?.scrollWidth ?? 0, address: address?.clientWidth ?? 0, height: banner?.getBoundingClientRect().height ?? 0 };
+});
+const readName = (n) => `name ${n.shows} of ${n.needs} px, address ${n.address} px, banner ${n.height.toFixed(0)} px tall`;
+
 /** The wall's frame, and a point in it in the plate's own terms (y up). */
 const wallPoint = (w, fx, fy) => [w.x + fx * w.width, w.y + (1 - fy) * w.height];
 
@@ -182,15 +197,20 @@ async function wallChecks(d, label) {
   check('phone: and is linked', await linked(page));
   check('phone: the phone layout', (await page.getByTestId('remote-draw').getAttribute('data-layout')) === 'phone');
   check('phone: it names the look', (await page.getByTestId('draw-linked').innerText()).includes('Lava Pop'), await page.getByTestId('draw-linked').innerText());
+  // 54 is the banner as it was: Retry's 44 and the padding and border round it.
+  const upright = await lookName(page);
+  check('phone: the look\'s name shows whole in the banner, no taller, with the address still there',
+    upright.needs > 0 && upright.shows >= upright.needs && upright.address >= 40 && upright.height <= 54.5, readName(upright));
   const w = await wallChecks(d, 'phone');
 
   // Sizes and rails.
   const dyes = await boxes(page, '[data-testid="draw-dye"]');
   check('phone: every dye is 44 square', dyes.length >= 8 && dyes.every(b => near(b.w, 44, 0.5) && near(b.h, 44, 0.5)), `${dyes.length} dyes`);
-  // 55-8: every tool the phone has, so eleven tiles in the rail (ten and the layer), 64 wide and
-  // 48 tall: 48 is the design system's floor for anything pressed, and 64 square would not fit
-  // eleven down a phone's rail above the bottom bar (the layer check below holds that).
-  check('the phone layout\'s tools and sheets were read from its source', PHONE_TOOLS.length === (VORTEX_ON_HOLD ? 10 : 11) && PHONE_SHEETS.length === 5, `${PHONE_TOOLS.join(' ')} · ${PHONE_SHEETS.join(' ')}`);
+  // 55-8: every tool the phone has, 64 wide and 48 tall: 48 is the design system's floor for
+  // anything pressed, and 64 square would not fit them down a phone's rail above the bottom bar
+  // (the rail check below holds that). The Stir bar (47f) made the tools eleven; eleven and the
+  // layer were 628 of rail where a 390 × 844 phone has 564, so the layer went to the header.
+  check('the phone layout\'s tools and sheets were read from its source', PHONE_TOOLS.length === (VORTEX_ON_HOLD ? 11 : 12) && PHONE_SHEETS.length === 5, `${PHONE_TOOLS.join(' ')} · ${PHONE_SHEETS.join(' ')}`);
   const tiles = await boxes(page, '[data-testid^="draw-tool-"], [data-testid="draw-layer"]');
   check(`phone: the ${PHONE_TOOLS.length} tools and the layer are 64 × 48 tiles`, tiles.length === PHONE_TOOLS.length + 1 && tiles.every(b => near(b.w, 64, 0.5) && near(b.h, 48, 0.5)), tiles.map(b => `${b.w}×${b.h}`).join(' '));
   const names = await page.locator('[data-testid="draw-tools"] [data-testid^="draw-tool-"] span').allInnerTexts();
@@ -209,8 +229,11 @@ async function wallChecks(d, label) {
   const pairs = [];
   for (let i = 0; i < rails.length; i++) for (let j = i + 1; j < rails.length; j++) if (overlap(rails[i], rails[j])) pairs.push(`${i}/${j}`);
   check('phone: the dyes, the tools, the header and the bottom bar overlap nothing', rails.length === 4 && pairs.length === 0, pairs.join(' ') + ' ' + JSON.stringify(rails));
-  const lastTile = tiles[tiles.length - 1], foot = await d.box('draw-footer');
-  check('phone: the layer tile sits above the bottom bar', lastTile.y + lastTile.h <= foot.y + 0.5);
+  // The last tool by the rail's own order, and the layer wherever it sits: each above the bar.
+  const lastTile = (await boxes(page, '[data-testid="draw-tools"] [data-testid^="draw-tool-"]')).at(-1), foot = await d.box('draw-footer');
+  const layerTile = tiles.find(b => b.id === 'draw-layer');
+  check('phone: the last tool tile sits above the bottom bar', !!lastTile && lastTile.y + lastTile.h <= foot.y + 0.5, lastTile && `${(lastTile.y + lastTile.h).toFixed(0)} / ${foot.y.toFixed(0)}`);
+  check('phone: the layer tile sits above the bottom bar', !!layerTile && layerTile.y + layerTile.h <= foot.y + 0.5, layerTile && `${(layerTile.y + layerTile.h).toFixed(0)} / ${foot.y.toFixed(0)}`);
 
   // The wall: where a touch lands.
   let got = await during(() => d.tapAt(...wallPoint(w, 0.5, 0.5)));
@@ -361,6 +384,8 @@ async function wallChecks(d, label) {
   await shoot(d.page, 'draw-phone-side');
   check('landscape: still the phone layout', (await d.page.getByTestId('remote-draw').getAttribute('data-layout')) === 'phone');
   const lw = await wallChecks(d, 'landscape');
+  const sideways = await lookName(d.page);
+  check('landscape: the look\'s name shows whole in the banner', sideways.needs > 0 && sideways.shows >= sideways.needs && sideways.height <= 54.5, readName(sideways));
   // 316 wide with the portrait bottom bar on a side-held phone, before the bar went to one row.
   check('landscape: the wall gets the height (frame at least 420 wide)', lw.width >= 420, `${lw.width.toFixed(0)}×${lw.height.toFixed(0)}`);
   const rails = await boxes(d.page, '[data-testid="draw-dyes"], [data-testid="draw-tools"], footer, header');
@@ -378,6 +403,8 @@ for (const [vw, vh, label] of [[1180, 820, 'iPad'], [820, 1180, 'iPad upright']]
   check(`${label}: opens on Draw, linked`, await linked(page));
   check(`${label}: the iPad layout`, (await page.getByTestId('remote-draw').getAttribute('data-layout')) === 'tablet');
   const w = await wallChecks(d, label);
+  const wide = await lookName(page);
+  check(`${label}: the look's name shows whole in the banner`, wide.needs > 0 && wide.shows >= wide.needs, readName(wide));
   const tools = await d.box('draw-tools'), dyes = await d.box('draw-dyes');
   check(`${label}: tools on the left (104), dyes on the right (88)`, near(tools.x, 0, 1) && near(tools.width, 104, 1) && near(dyes.x + dyes.width, vw, 1) && near(dyes.width, 88, 1));
   const tiles = await boxes(page, '[data-testid^="draw-tool-"]');

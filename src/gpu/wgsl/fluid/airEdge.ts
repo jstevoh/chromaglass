@@ -14,7 +14,6 @@ import { PLIC_DISTANCE_WGSL } from '../thinFace';
 import { EDGE_CURVATURE_WGSL } from './edgeCurvature';
 import { AIR_LOOK_BOIL } from '../air';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../../lib/turntable';
-import { PLATE_METRES } from '../../fluid/constants';
 
 export const AIR_EDGE_WGSL_KERNELS: Record<string, string> = {
   /** Initialise wet fraction: 1 inside the open rim when starting full, or sub-cell disc for a partial puddle. */
@@ -172,7 +171,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   - outNrm(q + vec2i(1, -1), n).y - 2.0 * outNrm(q + vec2i(0, -1), n).y - outNrm(q + vec2i(-1, -1), n).y
   ) * 0.125;
   let kHF = kappaHF(q, outNrm(q, n), n);
-  let kappaPhys = select(kappaCell, kHF, kHF < 1e8) * S.n / ${PLATE_METRES};
+  let kappaPhys = select(kappaCell, kHF, kHF < 1e8) * S.n / S.dish;
   let hM = max(textureLoad(sq, q, 0).r, 0.004) * ${DISH_GAP_FIELD_METRES};
   let pGammaPa = -2.0 * A.a.x * A.a.y / hM + A.a.x * kappaPhys;
   var rimOffNoise = 0.0;

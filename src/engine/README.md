@@ -102,7 +102,7 @@ that stood here is what it grew from. In short:
 |---|---|---|
 | page → engine | `hello` (the port's clock origin), `open`, `resize`, `close` | on an act |
 | page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
-| page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `gesture` (the phone, a pad, the assistant) | 60 |
+| page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port) | 60 |
 | page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
@@ -233,8 +233,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
-  canvas's box, the cover glass's press (`cover`, a stand-in until the message set has one,
-  50d-5e-1b), the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
+  canvas's box, the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
@@ -269,7 +268,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
   and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`cover`, `tilt`, `retry`, and since 13-native-6b-3 `film`, whose frames the app sends as
+  (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
   IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
@@ -314,7 +313,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,
   `EngineOut` and the shapes inside them (`Command`, `Ask`, `AnswerValue`, `EngineEvent`,
-  `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `WireReading`, `WireScene`),
+  `RenderAct`, `PictureRef`, `DeskState`, `HandSample`, `CoverMsg` (the cover glass's press,
+  the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
   `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
@@ -357,7 +357,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `phone` lines for -d), and `npm run phone` with `PW_WEBGPU=1` for the running plate.
 - `coverPinch.ts`: `attachCoverPinch`, `pinchSpan`, `applyZoomPinch`: the cover glass's
   pinch outside the closeup and the camera's pinch on it (moved from `components/`). Writes
-  the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers.
+  the glass through `cover(layer, v)` (50d-5e-1; `null` lets every layer go), not the solvers;
+  a worker's page posts it as the engine's `cover` (`CoverMsg`, 50d-5e-1b).
 - `debug.ts`: `attachDebug(refs, lets)`: the report `chromaglassDebug()` returns (its keys
   and their order are what the checks read: do not rename one here), the three hooks
   `?debug` puts on `window` (the Preview copy puts only `chromaglassDraftDebug()`, its clears, 50d-5b-3), and the crash log's provider and report part. `lets` is the
@@ -396,7 +397,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   single string check unless the look changed.
 - `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
   timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
-  melody walk, the back look let go) and `resetPlateClocks` (that, and everything the frame
+  melody walk, the back look let go, and `inkTitleRef` cleared so no live or earlier render's ink title/logo melt/reveal leaks across a render boundary, PLAN 37x-11a) and `resetPlateClocks` (that, and everything the frame
   integrates from one frame to the next: the rock, the cover glass, the gel wheel, the
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
@@ -410,7 +411,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   (50d) these are the worker's and cannot cross a message.
 - `solverSwap.ts`: `makeSolverSwap(device, build, failed, dropStaged?)` (`SolverSwap`: `move`,
   `drop`, `building`, `made`, `SwapBuildOpts`), a grid move made beside the show (PLAN
-  47p-7c-2t, 47p-7c-2t-c): the new solver built and prewarmed (`skipClear`, `prewarmFrom`,
+  47p-7c-2t, 47p-7c-2t-c): the new solver built and prewarmed (`skipClear`, `prewarmFrom`, `dishMetres`, the new solver's dish width, the old one's when not asked, PLAN 58-2,
   `plate.prepareLayers`) while the old one plays on, cleared and faulted in slice by slice
   across frames (`clearSlice`), and the plate carried across once the GPU has made it; one
   layer's solver at a time, and an allocation that fails leaves the old one playing.

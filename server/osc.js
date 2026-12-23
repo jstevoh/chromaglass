@@ -58,6 +58,36 @@ export const oscHandAt = (time, receivedAt, unixNow) => {
   const age = unixNow - time;
   return age >= 0 && age < OSC_STAMP_TRUST_MS ? receivedAt - age : receivedAt;
 };
+/**
+ * How long to hold an OSC message before it is passed to the display, in ms
+ * (PLAN 54i-2e). OSC 1.0 says a bundle whose time tag is ahead of now is
+ * dispatched at that time, not on arrival: a sequencer or a Max patch that
+ * schedules its bundles ahead sends them early on purpose, so the network's
+ * wander lands inside the lead instead of on the beat. Until this the reader
+ * laid such a bundle at once, a lead early, which for a patch scheduling
+ * 100 ms ahead put every hit 100 ms before the music. So the server holds the
+ * message for the tag's lead over the wall clock and then passes it on, and
+ * the hand is stamped with the moment it was due (receive time + lead, on the
+ * server's monotonic clock), which is the moment it is sent: to the display it
+ * looks like a hand that just moved, and Input Delay adds its constant on top
+ * exactly as for any other hand. Held here and not on the display because the
+ * display's line (src/lib/inputStamp.ts) trusts no stamp in its future, and
+ * holding there would make a scheduled hit wait for Input Delay's own bar.
+ *
+ * The same one-second bar as a tag's age: a lead of a second or more is a
+ * sender whose clock is far ahead of this Mac's, not a schedule, and is laid at
+ * once as before; so is no tag, an immediate one and a tag in the past. What a
+ * bar cannot tell apart is a sender a little ahead (a phone whose clock runs
+ * 40 ms fast): its hands are held 40 ms, the price of honouring the tag. The
+ * owner's network's reading of that is in docs/plan/needs/54i-2e-osc-ahead-mbp.md.
+ */
+export const oscLeadOf = (time, unixNow) => {
+  if (!Number.isFinite(time)) return 0;
+  const lead = time - unixNow;
+  return lead > 0 && lead < OSC_STAMP_TRUST_MS ? lead : 0;
+};
+/** Messages held for their time at once, at most: past it a new one is passed on at arrival, so a flood of scheduled packets cannot pile up timers. */
+export const OSC_HELD_MAX = 256;
 export const readOsc = (buf, time) => {
   let off = 0;
   const str = () => {

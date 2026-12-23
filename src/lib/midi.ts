@@ -45,7 +45,7 @@ export type MidiAction =
    * step the motor Off, Rate, Tempo. A reverse is a moment in a song, the
    * drop where the whole wall turns back on itself, and a moment wants a pad.
    */
-  | 'spin-reverse' | 'spin-auto' | 'lens-type'
+  | 'spin-reverse' | 'spin-auto' | 'lens-type' | 'plate-scale-toggle'
   /** The Vortex Rings look's Fire (PLAN 56-1b): two rings head on, on a pad. */
   | 'rings-fire'
   /** The Logo Reveal (PLAN 37x-12): the loaded logo poured as ink, held for the Logo hold's beats, let go on a kick. */
@@ -277,7 +277,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test', 'plate-scale-toggle',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -506,7 +506,7 @@ export function targetLabel(
 export const ACTION_LABELS: Record<MidiAction, string> = {
   'seed': 'Seed', 'clear': 'Clear', 'drain': 'Drain', 'lucky': 'Randomise',
   'spin-front': 'Spin Front Plate', 'spin-back': 'Spin Back Plate',
-  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next', 'lens-type': 'Lens Type: Next', 'rings-fire': 'Fire Rings', 'logo-reveal': 'Reveal Logo',
+  'spin-reverse': 'Reverse Spin', 'spin-auto': 'Auto Spin: Next', 'lens-type': 'Lens Type: Next', 'plate-scale-toggle': 'Scale: Regular / Macro', 'rings-fire': 'Fire Rings', 'logo-reveal': 'Reveal Logo',
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
@@ -639,7 +639,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'dyeIndexBoost',   label: 'Dye Index Boost',  min: 1, max: 4000, curve: 3 },
   { key: 'glassSmear',      label: 'Glass Smear',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'glassSmearAngle', label: 'Glass Direction',  min: 0, max: 360 },
-  { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 16, curve: 2 },
+  { key: 'macroZoom',       label: 'Macro Zoom',       min: 1, max: 2 },
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'hueJourney',      label: 'Hue Journey',      min: 0, max: 30, curve: 2, wanderSpan: 10 },

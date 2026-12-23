@@ -8,7 +8,7 @@
 import type { SolverCarry } from '../solverTypes';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
-import { OIL_THERMAL_DSIGMA } from '../../lib/liquidProps';
+import { OIL_THERMAL_DSIGMA, WATER_SIGMA } from '../../lib/liquidProps';
 
 /*
   How many bubbles the air field has room for.
@@ -47,6 +47,8 @@ export interface FieldCarry extends SolverCarry {
   readonly surfaceHeight: GPUTexture | null;
   /** Oil Bodies' tally of the oil poured: the oil is carried, so its tally is. */
   readonly oilPoured: number;
+  /** Soap poured into the mix (PLAN 38c-2): the soap is carried in the mix, so its flag is. */
+  readonly soapPoured?: boolean;
   /** And the oil's tension against water, N/m (oilSigma, PLAN 38e): the oil's, so carried with it. */
   readonly oilSigma: number;
   /** Bottle-poured oil kinematic viscosity (m²/s) and density (g/cm³), or null when laid with no bottle (PLAN 38s). */
@@ -536,10 +538,11 @@ export function oilLightnessOf(weight: number | undefined): number {
   with the chance the remainder is of the step between the two halves, so
   that a change under the last bit lands on average instead of never.
 
-  The shortcut kept, named (PLAN 38f-3b): C is at the cover's mean gap, not
-  the squeeze's local one; a press that thins the liquid to half leaves C at
-  three quarters, and the decay pass would need the gap's texture bound to
-  read it.
+  Local gap and air (PLAN 38f-3b): `heatSlots` divides by C at the cover's
+  mean gap (`S.cover * GAP_METRES`), and `decayKernel` (`wgsl/fluid/dye.ts`)
+  binds `squeeze.read` and the air field to scale all three terms by
+  cMean / cLocal, using `hWater = hGap * (1 - air)` so a press that halves
+  the liquid drops C to three quarters and an air pocket drops water's share.
 */
 export const HEAT_ROOM = 20;              // °C, the room the plate cools toward; ΔT is stored over it
 export const RHOC_WATER = 4.18e6;         // J/m³K, water's volumetric heat
@@ -630,7 +633,15 @@ export const LAMP_HEAT = 6;
   move with how hot the lamp runs.
 */
 export const KAPPA_WAX = 7e-8;       // m²/s: liquid paraffin, k ≈ 0.16 W/mK over ρc ≈ 780 kg/m³ × 2.9 kJ/kgK
-export const GLASS_FIN = 0.017 / DISH_METRES;
+/*
+  The fin in metres, 17 mm, is the physics; GLASS_FIN is that length in
+  plate widths on the default 0.2 m plate, kept for the readers that work
+  in plate units. The lamp's kernel divides the metres by the solver's own
+  width (S.dish, PLAN 58-2), so a narrower plate's glass warms a larger
+  share of it, as a real one would.
+*/
+export const GLASS_FIN_METRES = 0.017;
+export const GLASS_FIN = GLASS_FIN_METRES / DISH_METRES;
 export const LAMP_COOL_FROM = 0.5;
 /*
   The warm floor of a lamp (PLAN 27f-9h): the glass over the bulb, in the
@@ -997,6 +1008,44 @@ export const MAX_SPEED = 0.002;
   viscosity back out of 12ν/G² with that G (PLAN 18d) and the two must agree.
 */
 export const PLATE_METRES = DISH_METRES;
+/*
+  PLATE_METRES is now the default of a value each solver carries
+  (FluidCore.dishMetres, PLAN 58-2), not the one width every pass reads:
+  a pass inside the solver reads `this.dishMetres`, and a function here that
+  turns a real quantity into cells takes the width as its last argument,
+  PLATE_METRES when left out, so every caller outside the solver (the lab's
+  checks, the harnesses, the render side, which still draws the 0.2 m plate
+  until PLAN 58-2b) reads the same number it always did.
+
+  dishMetresOf is the one gate a width passes. Anything not a finite
+  positive length, and anything outside 5 mm to 1 m, comes back as the
+  default: a solver is never made at a width the kernels were not meant to
+  see. The narrowest a clock glass's patch can sensibly be is a few
+  capillary lengths of water (2.7 mm), so 5 mm; the widest is a tray a
+  projector cannot light past, so 1 m. Macro's 25 mm (PLAN 58-3) sits
+  inside, as does the Regular plate's 0.2 m.
+*/
+export const DISH_LEAST_METRES = 0.005;
+export const DISH_MOST_METRES = 1;
+export function dishMetresOf(metres: number | undefined): number {
+  if (typeof metres !== 'number' || !Number.isFinite(metres)) return PLATE_METRES;
+  if (metres < DISH_LEAST_METRES || metres > DISH_MOST_METRES) return PLATE_METRES;
+  return metres;
+}
+/*
+  Water's capillary length, √(σ/ρg) with σ = 72.8 mN/m (lib/liquidProps.ts
+  WATER_SIGMA), is 2.72 mm: the distance over which surface tension beats
+  gravity, the size of a meniscus's rise against a wall and of the neck a
+  drop pinches through. capillaryCells is how many of a solver's cells it
+  spans, the one number that says whether a grid can draw those things at
+  all. The 0.2 m plate on its 192 grid gives 2.6 cells, which is why a
+  zoomed Regular plate shows no meniscus; a 25 mm Macro field on the same
+  grid gives 20.9 (PLAN 58-2's pass mark, `npm run dishsize`).
+*/
+export const WATER_CAPILLARY_METRES = Math.sqrt(WATER_SIGMA / (1000 * 9.81)); // water's 1000 kg/m³ written out: LIQUID_DENSITY is declared further down, and a const read before its line throws
+export function capillaryCells(n: number, plate = PLATE_METRES): number {
+  return WATER_CAPILLARY_METRES / (plate / Math.max(1, n));
+}
 export const REST_GAP = DISH_REST_GAP;
 /** The rest gap in metres (2 mm), and metres per unit of the gap field. */
 export const REST_GAP_METRES = DISH_GAP_METRES;
@@ -1094,12 +1143,12 @@ export const HOLD_APART_CELLS = 0.5;
  * oil's tension across a sharp unit step of dye), the cover's h² (1 at the rest gap), seconds over the step's
  * displacement, and the logical grid (the stress's own is worked out from it here).
  */
-export function holdApartPull(holdApart: number, coverH2: number, perSecond: number, logical: number): number {
+export function holdApartPull(holdApart: number, coverH2: number, perSecond: number, logical: number, plate = PLATE_METRES): number {
   const dial = Number.isFinite(holdApart) ? Math.max(0, Math.min(1, holdApart)) : 0;
   if (dial <= 0) return 0;
   const mobility = (REST_GAP_METRES * REST_GAP_METRES) / (12 * NU_REF * LIQUID_DENSITY);
   const cells = logical * HOLD_APART_FINE;
-  return dial * 2 * Math.sqrt(Math.PI) * HOLD_APART_BLUR * HOLD_APART_SIGMA * (mobility / (PLATE_METRES ** 3)) * coverH2 * perSecond * cells * cells;
+  return dial * 2 * Math.sqrt(Math.PI) * HOLD_APART_BLUR * HOLD_APART_SIGMA * (mobility / (plate ** 3)) * coverH2 * perSecond * cells * cells;
 }
 /*
   Rain Drip's weight: the speed a unit of dye over the plate's mean drives
@@ -1268,7 +1317,7 @@ export function liftGrid(n: number): number { return Math.max(2, 2 * Math.floor(
 export const OIL_LIFT = SPIN_OIL_LIGHT * 9.81 * REST_GAP_METRES ** 2 / (12 * NU_REF);
 /*
   A bottle's heavy liquid sliding down the same tipped plate (PLAN 15e-10,
-  driveLiquids in fluid/passes.ts). The law is the oil's lift with the sign
+  15e-12, hsLiftSource / hsBody in wgsl/thinGap.ts). The law is the oil's lift with the sign
   and the density its own: a column whose density is ρ(1 + w) in a plate of
   the reference liquid, tipped by θ, feels w ρ g sinθ more than the liquid
   round it, and between two glasses that weight drives it at Darcy's
@@ -1366,15 +1415,15 @@ export const LIQUID_DENSITY = 1000;
   PLAN 38e-2b (OIL_CELLS says why); the sealed bottle keeps SEALED_CELLS
   for its haze (27f-9q).
 */
-export function oilMobility(sigma: number): number {
-  return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / PLATE_METRES ** 3;
+export function oilMobility(sigma: number, plate = PLATE_METRES): number {
+  return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / plate ** 3;
 }
 export { OIL_THERMAL_DSIGMA };
 /** The σ, N/m, that the lab's OIL_TENSION was on the 6 mm gap by oilMobility's law. */
 export const OIL_TENSION_SIGMA = OIL_TENSION * (REST_GAP_METRES / 0.006) ** 2 / oilMobility(1);
 /** mixForce's σ for an oil of tension `sigma` N/m: Darcy's on a thin gap, OIL_TENSION scaled by σ on the old plate. */
-export function oilTensionOf(sigma: number, thin: boolean): number {
-  return thin ? oilMobility(sigma) : OIL_TENSION * sigma / OIL_TENSION_SIGMA;
+export function oilTensionOf(sigma: number, thin: boolean, plate = PLATE_METRES): number {
+  return thin ? oilMobility(sigma, plate) : OIL_TENSION * sigma / OIL_TENSION_SIGMA;
 }
 /*
   The liquid's thickness, as a kinematic viscosity in m²/s, from the
@@ -1512,8 +1561,8 @@ export const BODY_PASSES = 2;
 */
 export const OIL_DYE_DIFFUSION = 1.0e-11;
 /** bodyPartition's inside rate, cells² a pass: the oil dye's own diffusion over a step of `dt` seconds on a grid of `n2` cells. */
-export function bodyInside(dt: number, n2: number): number {
-  return (OIL_DYE_DIFFUSION / (PLATE_METRES * PLATE_METRES)) * dt * n2 / BODY_PASSES;
+export function bodyInside(dt: number, n2: number, plate = PLATE_METRES): number {
+  return (OIL_DYE_DIFFUSION / (plate * plate)) * dt * n2 / BODY_PASSES;
 }
 /*
   How strongly colour astray from its liquid is steered back (bodyPartition):
@@ -1534,5 +1583,9 @@ export const R32 = 'r32float';
 export const RG32 = 'rg32float';
 export const RGBA32 = 'rgba32float';
 
+/** Grooved Glass (PLAN 59-9, wgsl/fluid/shared.ts grooved()): channels across the dish, and how far each side of the cover's gap they go at full depth, 1.65 in a channel, 0.35 on the land. */
+export const GROOVE_ACROSS = 13;
+export const GROOVE_DEPTH = 0.65;
+
 /** The Sim uniform, laid out as WGSL sees it (see SIM_STRUCT). */
-export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), 58..59 padding: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240
+export const SIM_FLOATS = 60;      // 36 scalars (33 is the vec2's alignment), the fingers' three magnets at 36..47, the magnets' radius at 48, surfaceClear at 49, lampHeat at 50, the cover's gap at 51, the oil's weight and expansion at 52..53 (PLAN 27f-9c), the lamp's glass cooling at 54 (PLAN 27f-9e), the oil's ln B over water at 55 (oilBodyLn, PLAN 38w-31), the heat's radiation at 56 (heatSlots, PLAN 38f-3), Phase Edge's double well at 57 (phaseWellOf, PLAN QA-33b-3), the plate's width in metres at 58 (FluidCore.dishMetres, PLAN 58-2), Grooved Glass at 59 (PLAN 59-9), the last free one: a uniform struct binds at a multiple of 16 bytes, so 54 floats (216) failed validation against the 224 it asks, and 57 floats ask 240

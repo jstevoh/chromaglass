@@ -16,6 +16,7 @@
   unmount (Desk.tsx) instead.
 */
 import { clickAt } from './layoutProbe.mjs';
+import { homeGhostLines } from './layoutHome.mjs';
 
 /** A desk at a window size, on one of the three tabs, loaded and settled. */
 async function openDesk(browser, URL, { w, h, mode }) {
@@ -46,8 +47,8 @@ async function clickHeadOn(pg, id, what) {
   await clickAt(pg, `panel-${id}-${what}`);
 }
 
-/** A panel into its own window: the window, or null if none came up drawing it. */
-async function popOut(pg, id) {
+/** A panel into its own window: the window, or null if none came up drawing it. Also `npm run take`'s (8g-1's R). */
+export async function popOut(pg, id) {
   try {
     const [win] = await Promise.all([pg.waitForEvent('popup', { timeout: 6000 }), clickHeadOn(pg, id, 'popout')]);
     await win.waitForSelector(`[data-panel="${id}"][data-popped="true"]`, { timeout: 6000 });
@@ -588,4 +589,6 @@ export async function dockWindowLines({ browser, URL, check }) {
       fails.length === 0, out.join(' | '));
     await ctx.close();
   }
+  // 55-44's home ghosts, in a module of their own (this file is near 40 KB).
+  await homeGhostLines({ browser, URL, check });
 }

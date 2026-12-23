@@ -27,9 +27,10 @@ import type { SectionCtx } from './props';
 */
 export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
   const {
-    projectorMode, onProjectorMode, projectorName, output, onOutput, onOutputReset, wakeLock,
-    wallTest, onWallTest, focusSection, keep, shown, CARD, GRID, TITLE,
+    projectorMode, onProjectorMode, projectorName, wall, wakeLock,
+    focusSection, keep, shown, CARD, GRID, TITLE,
   } = c;
+  const { output, onOutput, onOutputReset, wallTest, onWallTest } = wall ?? {};
   return (
     <>
 
@@ -79,7 +80,8 @@ export const ProjectorsSection = ({ c }: { c: SectionCtx }) => {
 };
 
 export const MappingSection = ({ c }: { c: SectionCtx }) => {
-  const { output, onOutput, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { wall, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { output, onOutput } = wall ?? {};
   return (
     <>
 
@@ -214,7 +216,7 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
           </Info>
           {/* The logo melted at the start of a film (PLAN 37x-11, lib/logoMelt.ts): the same ink and rinse as a title. */}
           <Toggle label="Logo melt" on={!!settings.logoMelt} onChange={(v) => onUpdate({ logoMelt: v })} testId="logo-melt-switch"
-            title="When the Live Show goes on air or a recording starts, the ChromaGlass logo is poured big across the plate as ink, then melts into the show" />
+            title="When the Live Show goes on air, a recording starts or a song film renders, the ChromaGlass logo is poured big across the plate as ink, then melts into the show" />
           {/*
             The Logo Reveal (PLAN 37x-12, lib/logoReveal.ts): the mark loaded above,
             poured into the plate as thick ink, held for Logo hold's beats, let go on

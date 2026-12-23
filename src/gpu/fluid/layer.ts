@@ -28,7 +28,7 @@
  */
 
 import { PingPong } from '../kit';
-import { R32, PLATE_METRES, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { R32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import type { GpuStepParams } from '../solverTypes';
 import { WATER_DENSITY } from '../wgsl/spikes';
 import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
@@ -77,7 +77,7 @@ export class FluidLayer extends FluidWet {
         return false;
       }
     }
-    const dx = PLATE_METRES / this.N;
+    const dx = this.dishMetres / this.N;
     const kM = (h0 * seconds) / (2 * mu * dx * dx);
     const kG = (WATER_DENSITY * 9.81 * h0 ** 3 * seconds) / (3 * mu * dx * dx);
     // Enough sub-steps that the Marangoni face stays under 0.16 for a front's ΔΠ of 0.016 N/m

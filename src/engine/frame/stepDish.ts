@@ -223,7 +223,8 @@ export function makeStepDish(refs: StepRefs) {
           const drop = DICE.music.pick(drops)!;
           const bx = Math.round(drop.x);
           const by = Math.round(drop.y);
-          bubbles.spawn(bx, by, (0.9 + bass01 * 1.2) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
+          // Half a millimetre of radius for most, a few to 3 mm on a hard bass: balls that bend the dye under them, the odd pancake (bubbles.ts `spawn`, 2026-12-22; they were 2 to 8 mm, every one a blot).
+          bubbles.spawn(bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
       }

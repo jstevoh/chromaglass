@@ -23,8 +23,8 @@
  */
 
 import {
-  LAYOUT_NAMES, LAYOUT_LABEL, OLD_LAYOUT_KEY, emptyLayout, sameLayout, sanitizeLayout,
-  type DeskLayout, type LayoutName,
+  LAYOUT_NAMES, LAYOUT_LABEL, OLD_LAYOUT_KEY, SLOTS, dockPanel, emptyLayout, sameLayout, sanitizeLayout, whereIs,
+  type DeskLayout, type LayoutName, type Slot,
 } from './deskLayout.ts';
 
 export interface DeskTab {
@@ -124,10 +124,103 @@ export function freeName(tabs: DeskTab[], want: string): string {
   for (let n = 2; ; n++) if (!names.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 
+/** Where a panel sits on Perform. */
+export interface HomeSpot {
+  slot: Slot;
+  /** 0-based index within `slot` on Perform itself. */
+  index: number;
+}
+
+const defaultPerform = (): DeskLayout => DEFAULT_BY_ID.get('perform')!.layout;
+
+/** Where a panel lives on Perform, or null if Perform does not hold it. */
+export function performHome(id: string, perform: DeskLayout = defaultPerform()): HomeSpot | null {
+  for (const slot of SLOTS) {
+    const index = perform[slot].indexOf(id);
+    if (index >= 0) return { slot, index };
+  }
+  return null;
+}
+
 /**
- * A new tab after `after` (at the end without one): empty, or a copy of a
- * tab's panels. Its id is new and never reused, so a tab deleted and made
- * again does not inherit anything stored under the old one.
+ * The index inside `current[slot]` (with `id` excluded) that preserves
+ * Perform's order: after the last panel that precedes `id` on Perform, or
+ * else before the first panel that follows it, clamped to the list's length.
+ */
+export function homeInsertIndex(current: DeskLayout, id: string, perform: DeskLayout = defaultPerform()): HomeSpot | null {
+  const home = performHome(id, perform);
+  if (!home) return null;
+  const order = perform[home.slot];
+  const without = current[home.slot].filter(x => x !== id);
+  let lastBefore = -1;
+  let firstAfter = -1;
+  for (let i = 0; i < without.length; i++) {
+    const pos = order.indexOf(without[i]);
+    if (pos < 0) continue;
+    if (pos < home.index) lastBefore = i;
+    else if (firstAfter < 0) firstAfter = i;
+  }
+  if (lastBefore >= 0) return { slot: home.slot, index: lastBefore + 1 };
+  if (firstAfter >= 0) return { slot: home.slot, index: firstAfter };
+  return { slot: home.slot, index: Math.min(home.index, without.length) };
+}
+
+/**
+ * True when `id` is out on `current` in a different slot than Perform or out
+ * of Perform's relative order with the other Perform panels in that slot.
+ */
+export function isOffPerformHome(current: DeskLayout, id: string, perform: DeskLayout = defaultPerform()): boolean {
+  const home = performHome(id, perform);
+  if (!home) return false;
+  const where = whereIs(current, id);
+  if (!where) return false;
+  if (where !== home.slot) return true;
+  const order = perform[home.slot];
+  const myIdx = current[home.slot].indexOf(id);
+  for (let i = 0; i < current[home.slot].length; i++) {
+    if (i === myIdx) continue;
+    const otherPos = order.indexOf(current[home.slot][i]);
+    if (otherPos < 0) continue;
+    if (i < myIdx && otherPos > home.index) return true;
+    if (i > myIdx && otherPos < home.index) return true;
+  }
+  return false;
+}
+
+/** Dock `id` directly into its Perform home spot on `current`. */
+export function snapToPerformHome(current: DeskLayout, id: string, perform: DeskLayout = defaultPerform()): DeskLayout {
+  const target = homeInsertIndex(current, id, perform);
+  if (!target) return current;
+  return dockPanel(current, id, target.slot, target.index);
+}
+
+/** Every panel out on `current` that sits away from its Perform home spot, with where it belongs. */
+export function homeGhostsForLayout(current: DeskLayout, perform: DeskLayout = defaultPerform()): { id: string; slot: Slot; index: number }[] {
+  const out: { id: string; slot: Slot; index: number }[] = [];
+  for (const slot of SLOTS) {
+    for (const id of perform[slot]) {
+      if (!isOffPerformHome(current, id, perform)) continue;
+      const target = homeInsertIndex(current, id, perform);
+      if (target) out.push({ id, slot: target.slot, index: target.index });
+    }
+  }
+  return out;
+}
+
+/**
+ * A new tab after `after` (at the end without one): a copy of a tab's
+ * panels, or, uncopied, a copy of Perform's places. Its id is new and never
+ * reused, so a tab deleted and made again does not inherit anything stored
+ * under the old one.
+ *
+ * Why Perform and not an empty desk (PLAN 55-44): the red team found that a
+ * new tab opened bare, so every panel the owner then opened on it landed in
+ * the deck wherever it fell, and the hands that know Perform had to hunt.
+ * Starting from Perform means a new tab is "Perform, which I will change",
+ * and the edit mode's home ghosts (`homeGhostsForLayout`) then show where
+ * each moved panel sits on Perform. It is the owner's live Perform tab when
+ * there is one (found by id, since it may be renamed or moved), so a desk the
+ * owner rearranged is the one copied; with Perform deleted, the shipped one.
  */
 export function addTab(tabs: DeskTab[], opts: { name?: string; copyOf?: string; after?: string; id?: string } = {}): { tabs: DeskTab[]; id: string } {
   if (tabs.length >= TABS_MAX) return { tabs, id: '' };
@@ -137,7 +230,7 @@ export function addTab(tabs: DeskTab[], opts: { name?: string; copyOf?: string; 
   const tab: DeskTab = {
     id,
     name: freeName(tabs, opts.name ?? (src ? `${src.name} copy` : 'New tab')),
-    layout: src ? structuredClone(src.layout) : emptyLayout(),
+    layout: structuredClone(src ? src.layout : (tabs.find(t => t.id === 'perform')?.layout ?? defaultPerform())),
   };
   const at = opts.after ? tabs.findIndex(t => t.id === opts.after) + 1 : tabs.length;
   const out = [...tabs];

@@ -5,6 +5,7 @@ import { clearLookFadeRing } from '../lib/lookFadeRing';
 import { flushSync } from 'react-dom';
 import { useSongRender } from '../hooks/useSongRender';
 import { useLoopRender } from './loopRender';
+import { loadLogoMeltArt } from './useLogoMelt';
 import { parseSeed, showSeed } from '../lib/rng';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import type { ShowSequence, SequencerStatus } from '../lib/sequencer';
@@ -127,7 +128,36 @@ export function useSongRendering({
       };
     },
   }), []);
-  const fullRender = useSongRender(renderHost);
+  /*
+    Song films (not seamless Canvas loops) open on the melted logo too when
+    Logo melt is on (PLAN 37x-11a). The wordmark is awaited after
+    `plate.begin`—never before `openRenderSink`, so Chrome's save dialog keeps
+    its user activation, and always before frame 0, so every seed stays
+    deterministic and never races the image cache. `plate.begin` has already
+    called `resetPlateClocks` (clearing any live-show title or logo run), so
+    queuing here lands cleanly on frame 0's first step.
+  */
+  const filmRenderHost = useMemo(() => ({
+    ...renderHost,
+    render: () => {
+      const plate = renderHost.render();
+      if (!plate) return null;
+      return {
+        ...plate,
+        begin: async (o: Parameters<typeof plate.begin>[0]) => {
+          const laid = await plate.begin(o);
+          if (settingsRef.current.logoMelt) {
+            const logo = await loadLogoMeltArt();
+            if (logo && renderHoldRef.current && wallRef.current?.render() === plate) {
+              wallRef.current?.pourText([], { logo });
+            }
+          }
+          return laid;
+        },
+      };
+    },
+  }), [renderHost]);
+  const fullRender = useSongRender(filmRenderHost);
   const loopRender = useLoopRender(renderHost);
   const [lastKind, setLastKind] = useState<'song' | 'loop'>('song');
   const activeRender = loopRender.running ? loopRender : fullRender.running ? fullRender : lastKind === 'loop' ? loopRender : fullRender;

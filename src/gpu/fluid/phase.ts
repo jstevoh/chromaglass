@@ -116,6 +116,37 @@ export function phaseWellOf(sharp: number | undefined): number {
   return 1.0;
 }
 
+/** Minimum Phase Edge separation speed while a close magnet drives fingers with no Labyrinth (PLAN 9o). */
+export const HAND_CH_SHARP = 0.75;
+
+/**
+ * Effective maze field strength for the solver step. On a look with no
+ * Labyrinth, a magnet past the spikes' onset brings its own push field,
+ * gated in `phaseMu` to once liquid has gathered under the hand (PLAN 9o).
+ */
+export function phaseMazeField(maze: number, spikeAmt: number): number {
+  return Math.max(maze, spikeAmt);
+}
+
+/**
+ * Effective Phase Edge for `phaseCHPlan`: raises Classic's slow default
+ * (0.35) toward `HAND_CH_SHARP` while a close magnet's push runs with no
+ * Labyrinth, so separation keeps up with the flow pulling fingers out.
+ */
+export function phaseSharpForHand(sharp: number, maze: number, spikeAmt: number): number {
+  return maze > 0.001 ? sharp : Math.max(sharp, HAND_CH_SHARP * spikeAmt);
+}
+
+/**
+ * Compute Ohta-Kawasaki screening `m²` and repulsion `α` from `period`, grid
+ * `n`, `spikeAmt`, and `handScreen` (`HAND_SCREEN` from `constants.ts`).
+ */
+export function phaseMazeK(period: number, n: number, spikeAmt: number, handScreen: number): { m2: number; alpha: number } {
+  const kk = (2 * Math.PI / Math.max(period * n, 12)) ** 2;
+  const m2f = 0.16 + (handScreen - 0.16) * spikeAmt;
+  return { m2: m2f * kk, alpha: ((1 + m2f) * kk) ** 2 };
+}
+
 /**
  * Compute Cahn-Hilliard substeps `[0]` and per-substep dimensionless `M * dt` `[1]`
  * into `out` (zero per-frame allocations), scaled by real `seconds` and `1 / dx^2`.
@@ -309,9 +340,9 @@ export const MIX_PHASE_SUBSTEPS = 15;
  * `out[1]` = baseline dimensionless `Gamma_0 * seconds / dx` for the step,
  * `out[2]` = Film Hold's chemical-potential step integral (`chStep`; `mixFilmMu` already scales by `FILM_MU`).
  */
-export function mixPhasePlan(seconds: number | undefined, n: number, out: Float64Array): Float64Array {
+export function mixPhasePlan(seconds: number | undefined, n: number, out: Float64Array, plate = PLATE_METRES): Float64Array {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
-  const dx = PLATE_METRES / Math.max(1, n);
+  const dx = plate / Math.max(1, n);
   const tau = (MIX_PHASE_GAMMA * s) / dx;
   const maxTau = MIX_PHASE_MAX_CFL / Math.max(MIX_PHASE_EPS, 0.25);
   const rawSubs = tau > 0 ? Math.max(1, Math.ceil(tau / maxTau - 1e-9)) : 1;
@@ -357,9 +388,9 @@ export const MIX_RELAX_MAX_K = 0.24;
 export const MIX_RELAX_SUBSTEPS = 48;
 
 /** Acidity diffusion `D * s / dx²` in cells² for one solver step, capped under the explicit limit. */
-export function mixAcidStep(seconds: number | undefined, n: number): number {
+export function mixAcidStep(seconds: number | undefined, n: number, plate = PLATE_METRES): number {
   const s = Math.max(0, Number.isFinite(seconds) ? (seconds as number) : 1 / 60);
-  const dx = PLATE_METRES / Math.max(1, n);
+  const dx = plate / Math.max(1, n);
   return Math.min(MIX_ACID_MAX_K, (MIX_ACID_D * s) / (dx * dx));
 }
 
@@ -376,9 +407,14 @@ export function mixRelaxPlan(seconds: number | undefined, n: number, out: Float6
   return out;
 }
 
-/** Pull scalar `A.a.x` passed to `phaseCapillary` on a thin gap. */
-export function phaseCapillaryPull(coverH2: number, perSecond: number, n: number): number {
-  return FERRO_TENSION_GAP * coverH2 * perSecond * n * n;
+/**
+ * Pull scalar `A.a.x` passed to `phaseCapillary` on a thin gap.
+ * FERRO_TENSION_GAP carries the default plate's L³; `plate` is this solver's
+ * width (FluidCore.dishMetres, PLAN 58-2), so the ratio is exactly 1 on the
+ * 0.2 m plate and a narrower one pulls harder per cell, as its cells are smaller.
+ */
+export function phaseCapillaryPull(coverH2: number, perSecond: number, n: number, plate = PLATE_METRES): number {
+  return FERRO_TENSION_GAP * (PLATE_METRES / plate) ** 3 * coverH2 * perSecond * n * n;
 }
 
 /**
@@ -406,6 +442,7 @@ export function phaseTiltDrive(
   oilOn: boolean,
   out: Float64Array,
   offset = 2,
+  plate = PLATE_METRES,
 ): boolean {
   const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
   if (!(seconds > 0)) return false;
@@ -423,7 +460,7 @@ export function phaseTiltDrive(
   // FERRO_FALL (defined against NU_REF) yields Δρ g b² / (12 μ_ff) in the
   // ferrofluid and Δρ g b² / (12 (μ_ff + μ_clear)) for a drop via thinProject.
   const scale = thin
-    ? (FERRO_FALL * coverH2 * seconds) / (PLATE_METRES * Math.max(disp, 1e-9))
+    ? (FERRO_FALL * coverH2 * seconds) / (plate * Math.max(disp, 1e-9))
     : (wWater * DYE_WEIGHT * seconds) / Math.max(disp, 1e-9);
   out[offset] = scale * tx;
   out[offset + 1] = scale * ty;

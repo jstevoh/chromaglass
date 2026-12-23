@@ -358,7 +358,19 @@ export function makeTick(refs: TickRefs) {
     // its moves, which read here as a GPU keeping up and owed four steps on
     // the next frame however slow the frames had just been (19ak-66i).
     const frameMsNow = governorRef.current?.paceMs ?? 16.7;
-    const catchUp = catchUpCap(frameMsNow, simMsRef.current, SIM_MAX_CATCHUP);
+    /*
+      A stepped film (the fixed clock without a render, PLAN 13-native-film-1)
+      owes every step its clock owes, as a render does: its frames are paced
+      by the encoder, not the display, so a slow frame there is the film
+      waiting for the encoder and not the GPU falling behind. The governor
+      stops reading frames while the clock is fixed (loop.ts), so its pace is
+      the live show's from before the film; capped by that, a 30 fps film
+      begun after a slow live stretch took one step a frame instead of two,
+      and its liquid ran at half speed in the take (`npm run helperstep`, the
+      film begun mid-show on the cloud's software GPU: 20 steps over 20
+      frames before this, 40 after, the bar).
+    */
+    const catchUp = clockIsFixed() ? SIM_MAX_CATCHUP : catchUpCap(frameMsNow, simMsRef.current, SIM_MAX_CATCHUP);
     catchUpRef.current = catchUp;
     // Counted by the refresh where the display's rate is a whole ratio of
     // the step's, by the accumulator elsewhere (`npm run cadence`).

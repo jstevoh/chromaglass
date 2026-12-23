@@ -70,10 +70,44 @@
  * period is at its twelve-cell floor (fluid.ts, MAZE_PERIOD) and the
  * fingers come out fewer and blunt. About half an hour in a cloud session.
  *
- * Not measured here: the magnet between no spikes and full (a lower Tool
- * Amount, or a Ferrofluid Scale that holds it higher), where the push is
- * ramped in with the spikes (fluid.ts, field); and a maze look's
- * labyrinth far from the hand while the hand is held. PLAN.md §9.
+ * The magnet between no spikes and full, and a maze look's labyrinth far
+ * from the hand while the hand is held, are measured below (PLAN.md 9p),
+ * the second as an owed line (`--owed=far`) until it is built.
+ *
+ * The ramp. `spikeAmp` runs from 0 at SPIKE_ONSET to 1 at SPIKE_FULL on the
+ * magnet's field on its axis, so a low Tool Amount or a higher Ferrofluid
+ * Scale lands between the two cases above. The case here is the magnet whose
+ * axis field is half way up the ramp, found in the page from the lab's own
+ * SPIKE_ONSET, SPIKE_FULL and fieldOnAxis, as FAR is found: the harness holds
+ * no number of its own for the ramp. The pool must neither be left round and
+ * smooth (as under the onset) nor take a different shape of finger than the
+ * hand's: it keeps a few short fingers, 8 on the first circle (0.06 past the
+ * poured edge) and none on the three beyond, where the full magnet's reach
+ * 7 or more out to 0.12, with the mass kept. The bar is at least 3 on the
+ * first circle and none on the third, whichever of a step in place of the
+ * ramp, or no ramp, would break it.
+ *
+ * The far labyrinth. A maze look (Magnet Garden: Ferro Labyrinth 1) grows its
+ * labyrinth out of a push that separates the two phases (labyrinth.ts,
+ * `repel`). Near the hand that push is taken away on purpose, where the spikes
+ * take over (`close`, from spikesClose), but `close` is one number for the
+ * whole plate, so with the hand held the maze of a drop on the far side of the
+ * plate (0.34 and more from the hand) loses it as well. The line grows
+ * fourteen drops on a ring 0.34 to 0.44 from the hand, holds the hand's magnet
+ * at the middle for as many steps as the pour case, and compares the far
+ * region's finger width (2A/P, the interface length P past half full, as
+ * maze.mjs) with the same plate with no magnet. Measured on main: 0.0324 with
+ * no magnet, 0.0191 with the hand held (0.59 of it, with more edge), so the
+ * line is red there and is owed (`--owed=far`); the band it asks of is 0.75
+ * to 1.33 of the free width. The control is the no-magnet plate itself, which
+ * must have grown a labyrinth to compare: a width between 0.02 and 0.06 over 10 to
+ * 40% of the region that is also under 0.75 of the width the fourteen drops are
+ * laid with (0.0542), because the laid drops alone already read 0.0542 over 25%,
+ * inside any bar a labyrinth could be asked for, and a plate that never stepped
+ * would otherwise pass as one.
+ *
+ * `FINGERS_ONLY=ramp,far` runs only those cases (a cloud session needs about
+ * ten minutes a case); with it unset every case runs, as checks.json does.
  */
 import { openLab } from './lab.mjs';
 
@@ -99,9 +133,35 @@ const POUR = 0.25;
 const GARDEN = { ferroLabyrinth: 1, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
 const S = 420;
 const CIRCLES = [0.06, 0.09, 0.12, 0.15];
+// Which cases to run: all, or FINGERS_ONLY=ramp,far (see the header).
+const ONLY = (process.env.FINGERS_ONLY || '').split(',').filter(Boolean);
+const want = (id) => ONLY.length === 0 || ONLY.includes(id);
+if (ONLY.some((id) => !['rings', 'ramp', 'far'].includes(id))) throw new Error(`FINGERS_ONLY names ${ONLY.join(',')}: known are rings, ramp, far`);
+// The owed lines, as compounddrop.mjs: `--owed=far` prints the far labyrinth line as
+// owed while the labyrinth is measured gone; the PR that builds the fix takes it out
+// of --owed in scripts/checks.json.
+const IDS = ['far'];
+const owedFlag = process.argv.find((a) => a.startsWith('--owed='));
+const owed = new Set(owedFlag ? owedFlag.slice('--owed='.length).split(',').filter(Boolean) : []);
+const unknown = [...owed].filter((id) => !IDS.includes(id));
 
+if (unknown.length) check('every id in --owed is a line of this check', false, `unknown: ${unknown.join(', ')} (known: ${IDS.join(', ')})`);
+const owedCheck = (id, name, ok, detail, absent) => {
+  if (!owed.has(id)) return check(name, ok, detail);
+  if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
+  if (!absent) return check(name, false, `${detail}; owed, but what it is owed for has been built and misses`);
+  console.log(` owed  ${name} — ${detail}`);
+};
+
+let FAR_READ = null;
 const { page, close } = await openLab();
 FAR = { ...FAR, magnetStrength: await page.evaluate((h) => 0.8 * lab.SPIKE_ONSET / lab.fieldOnAxis(1, h), FAR.magnetHeight) };
+// The magnet half way up the ramp from SPIKE_ONSET to SPIKE_FULL on its axis, at the
+// hand's own height.
+const ramp = await page.evaluate((h) => ({ on: lab.SPIKE_ONSET, full: lab.SPIKE_FULL, perStrength: lab.fieldOnAxis(1, h) }), HAND.magnetHeight);
+const MID = { ...HAND, magnetStrength: (ramp.on + ramp.full) / 2 / ramp.perStrength };
+if (!(MID.magnetStrength > 0.001 && Number.isFinite(MID.magnetStrength) && MID.magnetStrength < HAND.magnetStrength))
+  throw new Error(`the ramp's middle needs strength ${MID.magnetStrength} (the hand's is ${HAND.magnetStrength}): SPIKE_ONSET ${ramp.on}, SPIKE_FULL ${ramp.full}, field per strength ${ramp.perStrength}`);
 if (!(FAR.magnetStrength > 0.001 && Number.isFinite(FAR.magnetStrength))) throw new Error(`the control magnet's strength is ${FAR.magnetStrength}: the lab's SPIKE_ONSET or fieldOnAxis is missing`);
 try {
   const run = (over, look) => page.evaluate(async ({ over, look, AT, POUR, STEPS, S }) => {
@@ -150,9 +210,13 @@ try {
     ['Magnet Garden, no magnet', { ...GARDEN, magnetStrength: 0 }, 'magnet-garden'],
     ['Magnet Garden, the hand\'s magnet', { ...GARDEN, ...HAND }, 'magnet-garden'],
     ['Magnet Garden, a magnet under the onset', { ...GARDEN, ...FAR }, 'magnet-garden'],
+    ['Magnet Garden, a magnet half way up the ramp', { ...GARDEN, ...MID }, 'magnet-garden'],
   ];
+  // The three rings cases belong to 'rings', the ramp's middle to 'ramp'.
+  const group = (name) => (name.includes('half way up the ramp') ? 'ramp' : 'rings');
   const got = {};
   for (const [name, over, look] of cases) {
+    if (!want(group(name))) continue;
     const t0 = Date.now();
     const f = await run(over, look);
     let area0 = 0, mass0 = 0, mass = 0;
@@ -168,19 +232,108 @@ try {
   console.log('');
   const none = got['Magnet Garden, no magnet'], own = got['Magnet Garden, a magnet under the onset'];
   const garden = got['Magnet Garden, the hand\'s magnet'];
+  const mid = got['Magnet Garden, a magnet half way up the ramp'];
   const counts = (m) => m.on.map(c => c.fingers + c.wide).join('/');
-  check('held close, the magnet pulls the pool\'s edge out in fingers all round',
-    garden.on.slice(0, 2).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
-      [none, own].every(m => m.on.every(c => c.fingers + c.wide === 0)),
-    `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset`);
-  check('and they reach out',
-    garden.on[2].fingers >= 7,
-    `${garden.on[2].fingers} 0.12 past the poured edge`);
-  check('drawn black, with the dish lit between them',
-    garden.on[1].dark < 0.15 && garden.on[1].lit > 1 / 3,
-    `fingers ${(garden.on[1].dark * 100).toFixed(0)}%, gaps ${(garden.on[1].lit * 100).toFixed(0)}%`);
-  const drift = Math.max(...Object.values(got).map(m => Math.abs(m.mass / m.mass0 - 1)));
-  check('and none is made or lost', drift < 0.005, `worst ${(drift * 100).toFixed(3)}%`);
+  if (want('rings')) {
+    check('held close, the magnet pulls the pool\'s edge out in fingers all round',
+      garden.on.slice(0, 2).every(c => c.fingers >= 7 && c.wide === 0) && garden.on[1].sectors >= 5 &&
+        [none, own].every(m => m.on.every(c => c.fingers + c.wide === 0)),
+      `${counts(garden)} on the circles 0.06/0.09/0.12/0.15 out, in ${garden.on[1].sectors} sectors; ${counts(none)} with no magnet, ${counts(own)} under a magnet at 0.8 of the onset`);
+    check('and they reach out',
+      garden.on[2].fingers >= 7,
+      `${garden.on[2].fingers} 0.12 past the poured edge`);
+    check('drawn black, with the dish lit between them',
+      garden.on[1].dark < 0.15 && garden.on[1].lit > 1 / 3,
+      `fingers ${(garden.on[1].dark * 100).toFixed(0)}%, gaps ${(garden.on[1].lit * 100).toFixed(0)}%`);
+  }
+  if (mid) {
+    console.log(`  half way up the ramp: ${counts(mid)} fingers on the four circles in ${mid.on[1].sectors} sectors`);
+    // Half way between SPIKE_ONSET and SPIKE_FULL on the magnet's own axis the spikes are
+    // partly raised (spikeAmp 0.5): measured on the lab's 384 cells, 8 fingers on the
+    // first circle (0.06 out), none on the 0.09, 0.12 or 0.15, no blob, the pool's mass
+    // kept. So the ramp is neither off (the control under the onset draws none) nor
+    // full (the hand's draws 7 or more out to 0.12): a few short fingers. The bar asks
+    // for at least 3 on the first circle (8 measured) and none that reach the third,
+    // which the full magnet's must (the 'and they reach out' line), so a step in place
+    // of a ramp, either way, turns it red.
+    check('half way up the ramp the fingers stand, short, and no blob forms',
+      mid.on[0].fingers >= 3 && mid.on[0].wide === 0 && mid.on[2].fingers + mid.on[2].wide === 0,
+      `${counts(mid)} on the circles 0.06/0.09/0.12/0.15 out`);
+  }
+  const drift = Math.max(0, ...Object.values(got).map(m => Math.abs(m.mass / m.mass0 - 1)));
+  if (Object.keys(got).length) check('and none is made or lost', drift < 0.005, `worst ${(drift * 100).toFixed(3)}%`);
+
+  // The far labyrinth (PLAN 9p): fourteen drops on a ring 0.34 to 0.44 from the hand,
+  // grown by the maze look's own settings for as many steps as the pour, with the
+  // hand's magnet held at the middle and with none. The region read is every cell
+  // 0.34 or more from the hand and 0.03 in from the plate's edge.
+  const FAR_FROM = 0.34, EDGE = 0.03;
+  const farRun = (over) => page.evaluate(async ({ over, STEPS, AT, FAR_FROM, EDGE }) => {
+    await lab.create(384);
+    for (let k = 0; k < 14; k++) {
+      const a = k * 2.399963229728653, rad = FAR_FROM + 0.1 * ((k * 0.6180339887) % 1);
+      lab.addPhase(AT.x + Math.cos(a) * rad, AT.y + Math.sin(a) * rad, 0.088, 0.9);
+    }
+    lab.flush();
+    const before = await lab.phase();
+    for (let k = 0; k < STEPS; k += 4) await lab.step(4, { phaseDisplace: 1, magnetX: AT.x, magnetY: AT.y, ...over });
+    const after = await lab.phase();
+    const read = (f) => {
+      const n = f.n, d = f.data;
+      const inside = (x, y) => Math.hypot((x + 0.5) / n - AT.x, (y + 0.5) / n - AT.y) >= FAR_FROM && x >= EDGE * n && y >= EDGE * n && x < (1 - EDGE) * n && y < (1 - EDGE) * n;
+      let area = 0, edge = 0, cells = 0, mass = 0;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        if (!inside(x, y)) continue;
+        cells++; mass += d[x + y * n];
+        const v = d[x + y * n] > 0.5; if (v) area++;
+        if (x + 1 < n && inside(x + 1, y) && v !== (d[x + 1 + y * n] > 0.5)) edge++;
+        if (y + 1 < n && inside(x, y + 1) && v !== (d[x + (y + 1) * n] > 0.5)) edge++;
+      }
+      return { width: edge ? 2 * area / edge / n : NaN, cover: area / cells, edge: edge / cells, mass };
+    };
+    return { start: read(before), end: read(after) };
+  }, { over, STEPS, AT, FAR_FROM, EDGE });
+  if (want('far')) {
+    const t0 = Date.now();
+    const free = await farRun({ ...GARDEN, magnetStrength: 0 });
+    const held = await farRun({ ...GARDEN, ...HAND });
+    const f = (r) => `width ${r.end.width.toFixed(4)} (from ${r.start.width.toFixed(4)}), cover ${(r.end.cover * 100).toFixed(1)}%, interface ${r.end.edge.toFixed(4)} a cell`;
+    console.log(`  far region, no magnet: ${f(free)}\n  far region, the hand's magnet held: ${f(held)} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
+    FAR_READ = { free, held };
+    // Measured once on main under SwiftShader (the two runs took 4601 s): with no
+    // magnet the fourteen drops grow into a labyrinth 0.0324 wide (from 0.0542) over
+    // 23% of the region; with the hand's magnet held the same region reads 0.0191 wide
+    // over 19%, with more edge (0.0528 against 0.0374 a cell), 0.59 of the free width.
+    // Far from the hand the magnet's field is a small share of the look's own, so the
+    // labyrinth should be about the free one's. The suspect is `phaseMu`
+    // (src/gpu/wgsl/fluid/labyrinth.ts): `close = spikesClose(A.a)` is one value for
+    // the plate, so with the hand's magnet held the separating `repel` is taken out of
+    // the chemical potential everywhere, the uniform coil's share included. That is a
+    // suspect, not isolated: no run took the magnet's far field away and left `close`
+    // on, and one reading per arm is one reading.
+    // The control comes first and is never owed: the free run is a labyrinth (a width
+    // between 0.02 and 0.06, cover between 10 and 40%), or the ratio below is of
+    // nothing. The line proper asks the held region's width to stay within 0.75 to 1.33
+    // of the free one's. It is owed only for the fault measured: a ratio between 0.45
+    // and 0.7 with the held region still a labyrinth's cover (10 to 40%); a held region
+    // gone to specks (a ratio near 0.1) or coarsened to blobs (above 1.45) is some
+    // other fault, so that line fails and does not hide as owed. A reading between 0.7
+    // and 0.75 is the margin: it fails too, neither owed nor passing.
+    // The control also asks the free region to have moved: the fourteen drops laid on
+    // the plate read 0.0542 wide over 25% before one step (rebuilt from the splat law
+    // in node for the skeptic pass), which is inside the bars on width and cover, so a
+    // dead solver would pass them and make the ratio below 1.00; under 0.75 of the laid
+    // width is the change a labyrinth makes (measured 0.60).
+    check('the free far region grows a labyrinth, the control for the next line',
+      free.end.width > 0.02 && free.end.width < 0.06 && free.end.cover > 0.1 && free.end.cover < 0.4 &&
+        free.end.width < 0.75 * free.start.width,
+      `width ${free.end.width.toFixed(4)} from ${free.start.width.toFixed(4)} laid (needs under 0.75 of it), cover ${(free.end.cover * 100).toFixed(1)}%`);
+    const ratio = held.end.width / free.end.width;
+    owedCheck('far', 'a labyrinth far from the held hand magnet is the one it grows with none',
+      ratio >= 0.75 && ratio <= 1.33,
+      `held width ${held.end.width.toFixed(4)} against ${free.end.width.toFixed(4)}: ${ratio.toFixed(2)} of it (the band is 0.75 to 1.33); the repel is suspected gone plate-wide while close is 1`,
+      ratio > 0.45 && ratio < 0.7 && held.end.cover > 0.1 && held.end.cover < 0.4);
+  }
 } finally {
   await close();
 }

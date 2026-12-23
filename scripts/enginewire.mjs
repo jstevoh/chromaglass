@@ -225,8 +225,8 @@ check('control: a small film as pixels at its own rate breaks the lane bar many 
  * `scripts/dawnplate-engine.ts`). Each also has a lane of its own beside the
  * engine's: the worker's carries the page's globals, the frame ask, the
  * screen's retry and a few first cuts waiting on a word this set does not
- * have yet (`cover`, `film`, `pour`: adding a word is the owner's call,
- * 50d-5e-1b and 50d-5e-2b); the Mac host's is 6a's draw and drawn.
+ * have yet (`film`, `pour`: adding a word is the owner's call, 50d-5e-2b;
+ * `cover` was one until the set took it, 50d-5e-1b); the Mac host's is 6a's draw and drawn.
  *
  * What drifts there, and what this reads for, from the source with the
  * typecheck's own parser (no regular expressions over TypeScript):
@@ -323,7 +323,7 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
 
 // The readers' controls: each drift above, written into a lane of its own, is caught.
 {
-  const bad = parse('bad.ts', "type ToWorker = Exclude<EngineIn, OpenMsg> | { type: 'cover'; hand: number } | { type: 'settings'; patch: object };");
+  const bad = parse('bad.ts', "type ToWorker = Exclude<EngineIn, OpenMsg> | { type: 'tilt'; x: number } | { type: 'settings'; patch: object };");
   const lane = laneOf(bad, 'ToWorker');
   check('control: a side lane that re-declares an engine message is read as shadowing it', shadows(lane.own, ENGINE_TYPES).join() === 'settings', lane.own.join(', '));
   const copy = parse('copy.ts', "type FromWorker = { type: 'shot'; frame: number } | { type: 'store'; write: unknown };");
@@ -352,8 +352,9 @@ if (macSwitch) console.log(`  the Mac helper's lane serves ${macSwitch.labels.jo
  *   the helper has its own surfaces and no page; the counts go so a helper opened
  *   mid-show starts where the page stands, 50d-5b-5), with the settings, desk and
  *   counts unchanged.
- * - The worker's own words the helper acts on (cover, tilt, retry) cross, and the
- *   helper routes them past the engine's reader (dawnplate-host.mjs).
+ * - The worker's own words the helper acts on (tilt, retry, film) cross, and the
+ *   helper routes them past the engine's reader (dawnplate-host.mjs); the cover
+ *   glass's press crosses as the engine's `cover` (50d-5e-1b), read by it.
  * - The app's own word (`rect`, the canvas's box on the page, 6b-14) crosses for the
  *   Mac app, which places its Metal layer under the canvas with it and keeps it there.
  * - The door itself: engine.js run in a stand-in window, its line reaching the
@@ -377,7 +378,6 @@ const worker = {
     frame: null,
     calls: { aim: true, pinch: false },
   },
-  cover: { type: 'cover', layer: 1, hand: 0.6 },
   tilt: { type: 'tilt', x: 0.12, y: -0.3, at: 81234.567 },
   film: { type: 'film', kind: 'camera' },
   pour: { type: 'pour', frame: null },

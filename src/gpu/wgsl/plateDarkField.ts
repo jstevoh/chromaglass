@@ -113,8 +113,11 @@ fn meniscusBend(tB: f32) -> f32 {
   return airBend(tB / sqrt(max(1e-4, 1.0 - tB * tB)));
 }
 fn fieldLight(keep: f32, bend: f32) -> vec3f {
-  if (U.darkField <= 0.001) { return vec3f(keep); }
-  return mix(vec3f(keep), darkLight(bend), U.darkField);
+  // Tested as > 0.001 first so displayLean.ts can fold it to false when Dark Field is off (PLAN 47b-9).
+  if (U.darkField > 0.001) {
+    return mix(vec3f(keep), darkLight(bend), U.darkField);
+  }
+  return vec3f(keep);
 }
 /*
   The projected plate's light at a point (plate.ts's display, after the
@@ -157,8 +160,11 @@ fn backRingLight(near1: vec4f, normal1: vec3f) -> vec3f {
   ground, where there is no lamp of the look's own to filter).
 */
 fn darkWall(cp: vec3f, rimCol: vec3f, tB: f32) -> vec3f {
-  if (U.darkField <= 0.001) { return cp; }
-  let through = mix(vec3f(1.0), rimCol, clamp(U.lampGround, 0.0, 1.0));
-  return mix(cp, through * darkLight(meniscusBend(tB)), U.darkField);
+  // Tested as > 0.001 first so displayLean.ts can fold it to false when Dark Field is off (PLAN 47b-9).
+  if (U.darkField > 0.001) {
+    let through = mix(vec3f(1.0), rimCol, clamp(U.lampGround, 0.0, 1.0));
+    return mix(cp, through * darkLight(meniscusBend(tB)), U.darkField);
+  }
+  return cp;
 }
 `;

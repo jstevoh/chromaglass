@@ -1,4 +1,5 @@
 // Shared types for the music intelligence layer.
+import type { AutomationLane } from './automationLanes';
 
 export interface TrackIdentity {
   isrc: string;          // canonical key — falls back to a hash of artist+title when unknown
@@ -67,6 +68,8 @@ export interface SongMap {
    * a live take by (PLAN.md 28g). Absent on maps made before it existed.
    */
   chroma?: number[];
+  /** Drawn automation curves per setting, saved with the song map (PLAN 34e). */
+  automationLanes?: AutomationLane[];
   lyricLines?: LyricLine[];
   generatedAt: number;
 }

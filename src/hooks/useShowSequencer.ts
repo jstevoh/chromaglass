@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { VisualizerSettings } from '../types';
 import { PRESETS, livePresetId, type Preset } from '../presets';
 import { lookOf } from '../lib/lookFade';
+import { clampZoomToScale, plateScaleOf } from '../lib/plateScale.ts';
 import { clearShowInterval, showInterval, showNow } from '../lib/showClock';
 import {
   ShowSequence, ShowStage, SequencerStatus,
@@ -219,9 +220,18 @@ export function useShowSequencer(args: UseShowSequencerArgs) {
     // the stage's own settings over it. A stage with no look is a set of
     // changes to the one already playing, and glides only those.
     const target: Partial<VisualizerSettings> = { ...(preset ? lookOf(preset.settings) : {}), ...(stage.settings ?? {}) };
-    // Closeup on or off glides the zoom, the closeup's one control (PLAN QA-32c).
-    if (stage.macro !== undefined) stageCloseup(target, stage.macro);
     const current = a.getSettings();
+    // Stay strictly inside the current scale (PLAN 58-1): the sequencer never crosses Regular and Macro.
+    const curScale = plateScaleOf(current);
+    target.plateScale = curScale;
+    if (target.macroZoom !== undefined) {
+      target.macroZoom = clampZoomToScale(curScale, target.macroZoom);
+      target.macroMode = target.macroZoom > 1.05;
+    } else if (stage.macro === undefined && target.macroMode !== undefined) {
+      delete target.macroMode;
+    }
+    // Closeup on or off glides the zoom inside the current scale (PLAN QA-32c, 58-1).
+    if (stage.macro !== undefined) stageCloseup(target, stage.macro, curScale);
     const from: Partial<VisualizerSettings> = {};
     for (const key of Object.keys(target) as (keyof VisualizerSettings)[]) (from as Record<string, unknown>)[key] = current[key];
     a.setPaletteWindow(stage.paletteSize ?? null, stage.paletteLead ?? 0);

@@ -97,6 +97,7 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
               onResetNudge={() => send({ type: 'song-score', do: 'nudge-reset' })}
               onPin={(when, what) => send({ type: 'song-score', do: 'pin', when, what })}
               onRemoveCue={(actionId) => send({ type: 'song-score', do: 'remove', actionId })}
+              onToggleLane={(laneId, enabled) => send({ type: 'song-lane', do: 'toggle', laneId, enabled })}
               touch
             />
           </section>
@@ -148,6 +149,10 @@ export function RemoteSongs({ state, send, connected, status, onRetry, onSelectV
             </span>
             <SwitchPill on={!!songs?.follow} />
           </button>
+          {/* The Songs panel's songs-sure-note, word for word (PLAN 28g-7): the rule a section cue keeps. */}
+          <p className="-mt-1.5 mb-3 px-1 text-[12px] leading-relaxed text-dim" data-testid="remote-songs-sure-note">
+            Section cues wait until the song&apos;s place is sure.
+          </p>
           {!songs?.shows.length && <p className="text-[13px] text-dim" data-testid="remote-songs-empty">No song shows saved yet. Add a song in Songs on the laptop.</p>}
           <div className="flex flex-col gap-2">
             {songs?.shows.map((show) => {

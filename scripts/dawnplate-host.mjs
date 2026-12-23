@@ -289,6 +289,26 @@ const closedApps = [];
  */
 let size = 0, width = 0, height = 0, steps = 1, frame = 0, lastDone = 0;
 const clock = makeFrameClock(); // 13-native-7: each draw's frame time (scripts/dawnplate-clock.mjs)
+/*
+ * A stepped film (PLAN 13-native-film-1): `{"stepped": fps}` puts the show's
+ * clock on its fixed rate (src/lib/showClock.ts, the clock the Song films
+ * already step in Chromium), `{"stepped": 0}` gives it back to the wall.
+ * The app sends it before any `open`, because the engine reads the clock
+ * from its first frame: an engine that began on the wall clock would see its
+ * time leap back to the fixed clock's origin. While it is on, each frame the
+ * engine draws is one step of show time after the last, whatever the wall
+ * did meanwhile, and its time is the fixed clock's, not the display's: the
+ * engine's tick (src/engine/frame/tick.ts) then measures one 1/fps interval
+ * between frames both from the frame's time and from the clock, and steps
+ * the solver by exactly that. The first frame takes no step (the clock has
+ * not moved since the engine's warm frames read it), so it is not ticked;
+ * every later frame the engine draws ticks it once, and a frame answered
+ * undrawn (`kept`: no engine, or its device lost) does not, since the app
+ * does not count it as a frame of the film either. The classic plate
+ * (`open`) needs none of this: it steps a fixed number of solver steps a
+ * frame already.
+ */
+const stepped = { fps: 0, frames: 0 };
 const lines = createInterface({ input: process.stdin });
 let chain = Promise.resolve();
 lines.on('line', (line) => { chain = chain.then(() => handle(JSON.parse(line))).catch((e) => say({ error: String(e?.stack ?? e).slice(0, 600) })); });
@@ -300,6 +320,15 @@ async function handle(m) {
   if (m.resize !== undefined) return resizeTo(m.resize);
   if (m.grab !== undefined) return grabBack(m.grab);
   if (m.film !== undefined) { say(film.standIn(m.film)); return; }
+  if (m.stepped !== undefined) {
+    const fps = Number(m.stepped) || 0;
+    if (fps > 0) plate.beginFixedClock(fps);
+    else if (stepped.fps > 0) plate.endFixedClock();
+    stepped.fps = fps > 0 ? fps : 0;
+    stepped.frames = 0;
+    say({ stepped: stepped.fps });
+    return;
+  }
   if (m.open) {
     if (typeof dawn.importIOSurface !== 'function') throw new Error('this dawn.node has no importIOSurface: build it with mac/dawn/build.sh');
     ({ size, steps = 1 } = m.open);
@@ -368,14 +397,20 @@ async function handle(m) {
        * drew into the surface at all: it may hold a frame (its draw gate),
        * and then the surface keeps its last one.
        */
-      const f = app.frame(s.texture, ts);
+      let at = ts;
+      if (stepped.fps > 0) {
+        if (stepped.frames++ > 0) plate.tickFixedClock();
+        at = plate.showNow();
+      }
+      const f = app.frame(s.texture, at);
       s.end();
       if (f.threw) say({ type: 'fault', kind: 'crash', message: f.threw.slice(0, 600) });
       const submitted = performance.now();
       // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
       // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
       const dev = app.devices;
-      const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), { drew: f.drew, display: f.display, dev, ts });
+      const more = { drew: f.drew, display: f.display, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
+      const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), more);
       app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
     }
@@ -552,9 +587,11 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and four of its messages are the worker's and not the
-   * engine shape's (the cover glass's press, the phone's tilt, the sheet's
-   * retry, and the film's kind, 6b-3). The app's engine serves them as a worker does, so they go to it;
+   * worker's lane, and three of its messages are the worker's and not the
+   * engine shape's (the phone's tilt, the sheet's retry, and the film's kind,
+   * 6b-3). The cover glass's press was a fourth until the shape took it as
+   * `cover` (50d-5e-1b): the reader below reads it now, and it goes to the
+   * app's engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {

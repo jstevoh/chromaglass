@@ -24,6 +24,7 @@ import { chromium } from 'playwright';
 import { launchChromium, presentsInXvfb, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import { engineQuery, settlePlate, waitForEngine } from './frame.mjs';
+import { popOut } from './layoutDock.mjs';
 
 const PORT = port(4343);
 const checks = [];
@@ -141,6 +142,40 @@ try {
   await page.keyboard.press('r');
   await settlePlate(page, 800);
   check('and R stops it', !(await recording()));
+
+  // 1c. R from a panel's own window (PLAN 8g-1). With a panel out on a second
+  //     display the focus is that window's, and the desk's keys used to do
+  //     nothing there until the performer clicked back on the laptop. The
+  //     window now hands the show's keys to the desk; `npm run layout`
+  //     asks ⌘1–3, ⌘P, ?, B, Tab, Space and Esc, but not R, whose effect is
+  //     the recorder, which needs this lane's GPU. Asked the way the desk's R
+  //     is asked just above: the same Rec dot, started and then stopped, from
+  //     the set list's window with its body focused (a text field there keeps
+  //     its r, which the layout run asks). Run red if the window's key handler
+  //     drops R: the dot never comes.
+  {
+    const win = await popOut(page, 'cues');
+    // Nothing may be recording when the window's R is pressed: a take left
+    // running by the lines above would make the dot this line waits for
+    // already there, and the line would pass with the window's R dropped.
+    const idleBefore = !(await recording());
+    let started = '', stopped = false;
+    if (win && idleBefore) {
+      const body = () => win.evaluate(() => { document.activeElement?.blur?.(); document.body.focus(); });
+      await body();
+      await win.keyboard.press('r');
+      await settlePlate(page, 1200);
+      started = await recTitle().catch(() => '');
+      await body();
+      await win.keyboard.press('r');
+      await settlePlate(page, 800);
+      stopped = !(await recording());
+      await win.close().catch(() => {});
+    }
+    check('R pressed in a panel\'s own window starts a take, and R there stops it',
+      !!win && idleBefore && /^Recording Take /.test(started) && stopped,
+      !win ? 'the set list did not open in its own window' : !idleBefore ? 'a take was already recording before the window\'s R' : `${started.slice(0, 40) || 'no Rec dot'} · ${stopped ? 'stopped' : 'still recording'}`);
+  }
   await page.evaluate(() => localStorage.removeItem('chromaglass-record-choice'));
 
   // 2. Stopped with nothing painted.

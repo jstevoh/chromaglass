@@ -37,7 +37,8 @@
 import { useSyncExternalStore } from 'react';
 import { COLOR_HARMONY_NAMES } from '../constants';
 import type { DeskNow, DeskPanelNow } from '../lib/remoteProtocol';
-import { lockName } from '../lib/picturePalette';
+import { PICTURE_LOCK, PICTURE_PALETTE_NAME, lockName } from '../lib/picturePalette';
+import { isAssistantMediaUrl } from './mediaNow';
 import {
   PANELS, PANEL_BY_ID, SLOTS, closePanel, collapseAll, dockPanel, floatPanel, openPanel, whereIs,
   type DeskLayout, type Slot,
@@ -73,8 +74,13 @@ export function publishDesk(tabs: DeskTab[], up: string, rides: readonly string[
     pins: { rides: [...rides], recipe: [...recipe] },
   });
 }
+let hasPictureDyes = false;
 /** The palette lock, as an index into COLOR_HARMONIES or the picture's (usePaletteLock, PLAN 43d). */
-export function publishPalette(index: number | null): void { take({ ...now, palette: { lock: lockName(index) } }); }
+export function publishPalette(index: number | null, hasPicture?: boolean): void {
+  if (hasPicture !== undefined) hasPictureDyes = hasPicture;
+  else if (index === PICTURE_LOCK) hasPictureDyes = true;
+  take({ ...now, palette: { lock: lockName(index) } });
+}
 /** The tool in hand, its amount, and the plate in hand of those on the stage (useHand). */
 export function publishHand(tool: string, amount: number, layer: number, layers: number): void { take({ ...now, hand: { tool, amount, layer, layers } }); }
 /** Ambient TV mode (useAmbientMode). */
@@ -93,11 +99,15 @@ export interface DeskDoor {
 export interface HandDoor { tool: (t: string) => void; amount: (t: string, v: number) => void; layer: (n: number) => void }
 let deskDoor: DeskDoor | null = null;
 let handDoor: HandDoor | null = null;
+/** Reads a picture or video served by the show server into the "From picture" palette (usePaletteLock, PLAN 43d-3). */
+export type PaletteFileDoor = (file: string, kind?: 'image' | 'video', label?: string) => Promise<string | null>;
 let paletteDoor: ((index: number | null) => void) | null = null;
+let paletteFileDoor: PaletteFileDoor | null = null;
 let ambientDoor: ((on: boolean) => void) | null = null;
 export function setDeskDoor(d: DeskDoor | null): void { deskDoor = d; }
 export function setHandDoor(d: HandDoor | null): void { handDoor = d; }
 export function setPaletteDoor(d: ((index: number | null) => void) | null): void { paletteDoor = d; }
+export function setPaletteFileDoor(d: PaletteFileDoor | null): void { paletteFileDoor = d; }
 export function setAmbientDoor(d: ((on: boolean) => void) | null): void { ambientDoor = d; }
 
 /**
@@ -220,18 +230,41 @@ export async function askDesk(m: DeskMessage): Promise<string | null> {
 }
 
 /** The palette lock, the tool and its amount, the plate in hand: only what is named. */
-function hand(h: Record<string, unknown>): string | null {
+async function hand(h: Record<string, unknown>): Promise<string | null> {
+  if (h.palette !== undefined && h.paletteUrl !== undefined) return 'hand: name palette or palette_path, not both';
   let lock: number | null | undefined;
+  if (h.paletteUrl !== undefined) {
+    // Same rule as app/mediaNow.ts: a file reaches the page only through the show server's one-off address.
+    if (!isAssistantMediaUrl(h.paletteUrl)) return 'a picture or video reaches the palette only through the show server';
+    if (h.paletteKind !== 'image' && h.paletteKind !== 'video') return 'palette: a picture or a video';
+    if (!paletteFileDoor) return 'the picture palette is not running';
+  }
   if (h.palette !== undefined) {
-    lock = h.palette === null ? null : COLOR_HARMONY_NAMES.findIndex((n) => same(n, String(h.palette)));
-    if (lock === -1) return `no palette "${String(h.palette)}" (the palettes: ${COLOR_HARMONY_NAMES.join(', ')})`;
+    if (h.palette === null) {
+      lock = null;
+    } else if (same(PICTURE_PALETTE_NAME, String(h.palette))) {
+      if (!hasPictureDyes) return 'no picture palette yet: pass palette_path with a picture or video first, or pick one on the Dyes panel';
+      lock = PICTURE_LOCK;
+    } else {
+      lock = COLOR_HARMONY_NAMES.findIndex((n) => same(n, String(h.palette)));
+      if (lock === -1) {
+        const names = hasPictureDyes ? [...COLOR_HARMONY_NAMES, PICTURE_PALETTE_NAME] : COLOR_HARMONY_NAMES;
+        return `no palette "${String(h.palette)}" (the palettes: ${names.join(', ')})`;
+      }
+    }
     if (!paletteDoor) return 'the palette lock is not running';
   }
   if (h.tool !== undefined && !HAND_TOOLS.includes(String(h.tool))) return `no tool "${String(h.tool)}" (the tools: ${HAND_TOOLS.join(', ')})`;
   const layers = now.hand?.layers ?? 1;
   if (h.layer !== undefined && !(Number.isInteger(h.layer) && (h.layer as number) >= 0 && (h.layer as number) < layers)) return `layer: 0${layers > 1 ? ` to ${layers - 1}` : ''}, the plates on the stage (one, unless the look stacks two)`;
   if ((h.tool !== undefined || h.amount !== undefined || h.layer !== undefined) && !handDoor) return 'the tools are not running';
-  if (lock !== undefined) paletteDoor!(lock);
+  if (h.paletteUrl !== undefined) {
+    const label = typeof h.paletteName === 'string' && h.paletteName.trim() ? h.paletteName.trim().slice(0, 120) : undefined;
+    const why = await paletteFileDoor!(h.paletteUrl, h.paletteKind as 'image' | 'video', label);
+    if (why) return why;
+  } else if (lock !== undefined) {
+    paletteDoor!(lock);
+  }
   if (h.tool !== undefined) handDoor!.tool(String(h.tool));
   if (typeof h.amount === 'number') handDoor!.amount(String(h.tool ?? now.hand?.tool ?? 'dropper'), clampAmount(h.amount));
   if (h.layer !== undefined) handDoor!.layer(h.layer as number);

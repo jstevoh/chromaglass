@@ -78,6 +78,40 @@ an item.
   tolerance, and the liquid's volume conserved on each (extend `npm run gap`). Lands after
   #655 (38r part 2, 2 mm), whose rest gap it shapes; the owner's own glass, measured, answers
   38r's "a guess to confirm".
+  - 2026-12-22, #1872: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
+
+- **42a-5** (S, open): on the dome the oil drifts inward by itself, about 1.7 points of the middle
+  third a second on Lava Pop's still dish. That is `domeCurve()`'s confinement-gradient pull
+  (`capillary.ts`, Reyssat; Dangla and Baroud), real physics, but nobody has set its speed against
+  a real clock glass. It is why classichand's ask 2 is red (the water slides whole, 0.54 of what
+  moves against a bar of 0.3; flat 0.21): a look change, not a fault in the check, so the bar
+  stays. Settle the speed, then either the look or the bar moves, the owner's call.
+
+- **42a-6** (S, open): the old discs pump the oil inward on the dome (+7.2 points past the still
+  dish), where on the flat dish they pumped it out (64.8 → 58.6). The control line now asks only
+  that they pump it.
+
+- **42a-8** (S, open): ferrokick is red on the dome, 0.00141 inward by the centre of mass, most likely
+  (not yet proven by a run with the pull off) because the dome's confinement pull acts on the pool while the kick holds it out. To ask the check's own
+  question (does the press ratchet the pool) on a dome, the lab needs a way to take the dome's
+  pull off alone, the way `inertia: 0` takes the momentum off, keeping the dome's gap; or the owner
+  accepts the drift as the dome's and the bar is set from a real clock glass. Not done here.
+
+- **42a-9** (S, open): on the curved dish a regrid's first step makes oil, +0.804% of the volume
+  per cell (the share's area -0.088% through the step), flat -0.000%. oilkept's ask 5 reads it and
+  is owed while it does. Why is not known yet: the new solver starts at the flat cover and lays the
+  dome in its first step with its volume carry unprimed; read the beads and the share apart
+  across that one step, then fix the regrid (start the gap at the dish's rest, or prime the carry)
+  and take "lay" out of oilkept's --owed.
+
+- **42a-7** (S, open): Mac readings owed in `docs/plan/needs/42a-7-dome-reds-mbp.md` and `-air.md`: fx and
+  ferroband on both Macs, albumplate's Go control, pools and neonmix on the dish.
+
+- **42a-2** (S, open): the depthDrag A/B (types.ts) was measured with every preset flat. Re-run it
+  on the dished plate before anyone turns depthDrag up.
+
+- **42a-3** (S, idea): a saved user look from before this carries `plateCurve: 0` and stays flat.
+  That is the owner's saved choice, so it is left; a Load could say "flat dish" if that confuses.
 - **42b. Turn and slide the top glass by hand** (*proposed*, M). *The evidence:* "tight control
   over liquids in the right hands" (the shop, of the Fast top); the triple plate's "individual
   movement" of the top. *Today:* the Spin tool turns the dish (the bottom glass); the Press

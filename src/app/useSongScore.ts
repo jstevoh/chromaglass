@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useMemo, type RefObject, type Dispatch, type SetStateAction } from 'react';
 import { askLogoReveal } from '../lib/logoReveal';
-import { type SongAction, type SongLook, type SongShow, titleRows, showFor, type ActionWhen, type ActionWhat, newId, pourGesture } from '../lib/songShows';
+import { AUTOMATION_EPSILON, hasActiveAutomation, sampleLanesAt, toggleAutomationLane, type AutomationLane } from '../lib/automationLanes';
+import { clearShowInterval, showInterval } from '../lib/showClock';
+import { SONG_SHOW_TICK_MS, type SongAction, type SongLook, type SongShow, titleRows, showFor, type ActionWhen, type ActionWhat, newId, pourGesture } from '../lib/songShows';
 import { setSongCueSink } from './songCue';
 import { publishScore, publishScorePosition, publishSongs, setSongsDoor, showBrief, bumpSongMemory } from './songShowNow';
 import { showSongTitle } from './songTitle';
 import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
+import { clampZoomToScale, plateScaleOf } from '../lib/plateScale.ts';
 import { useSongShows } from '../hooks/useSongShows';
+import { showSure } from '../lib/followedPlace';
 import { PRESETS } from '../presets';
 import type { SongScoreProps, SongScoreSequence } from '../components/SongScore';
 import { sameSong, songLabel, type SongRef } from '../lib/songRef';
@@ -77,10 +81,15 @@ export function useSongScore({
       case 'clear': runActionRef.current?.('clear'); break;
       case 'seed': runActionRef.current?.('seed'); break;
       case 'burst': v?.applyGesture({ tool: 'press', x: 0.5, y: 0.5, layer: 0, amount: 1 }); break;
-      case 'zoom':
-        if (a.zoom > 1.05) { setSettings(p => ({ ...p, macroMode: true })); glideSetting('macroZoom', a.zoom, a.over); }
-        else glideSetting('macroZoom', 1, a.over, { macroMode: false });
+      case 'zoom': {
+        setSettings(p => {
+          const scale = plateScaleOf(p);
+          const mz = clampZoomToScale(scale, a.zoom);
+          glideSetting('macroZoom', mz, a.over, { plateScale: scale, macroMode: mz > 1.05 });
+          return p;
+        });
         break;
+      }
       case 'kaleidoscope': setSettings(p => ({ ...p, kaleidoscope: a.folds })); break;
       case 'dyes': v?.stepDyes(); break;
       case 'blackout': glideSetting('dimmer', 0, a.over); break;
@@ -111,6 +120,10 @@ export function useSongScore({
     positionSec: musicIntel.state.positionSec,
     positionNow: musicIntel.positionNow,
     songMap: musicIntel.state.songMap,
+    // A section cue waits while the follower has lost the place (PLAN 28g-7):
+    // fired on the guess clock it lands in the wrong part of the song. Time
+    // cues and the countdown keep time regardless (lib/songShows.ts dueActions).
+    sure: showSure(musicIntel.state.follow, musicIntel.state.songMap),
     isActive,
     kicks: () => wallRef.current?.kicks() ?? 0,
     applyLook: (show, fade) => goLookNow(show.look.id, fade),
@@ -168,7 +181,7 @@ export function useSongScore({
   const removeScoreCue = useCallback((actionId: string) => {
     setSongShows(songShowsRef.current.map(s => (s.actions.some(a => a.id === actionId) ? { ...s, actions: s.actions.filter(a => a.id !== actionId) } : s)));
   }, [setSongShows]);
-  const { nudgePosition, nudgeToSection, resetNudge, forgetSongMap } = musicIntel;
+  const { nudgePosition, nudgeToSection, resetNudge, forgetSongMap, saveAutomationLanes, positionNow } = musicIntel;
 
   /*
     The owner's assistant reads the song shows and drives them through the
@@ -191,6 +204,54 @@ export function useSongScore({
   mapRef.current = musicIntel.state.songMap;
   const currentIdRef = useRef(currentShowId);
   currentIdRef.current = currentShowId;
+  const toggleAutomationLaneById = useCallback((laneId: string, enabled: boolean) => {
+    const cur = mapRef.current;
+    if (!cur?.automationLanes?.length) return;
+    saveAutomationLanes(toggleAutomationLane(cur.automationLanes, laneId, enabled));
+  }, [saveAutomationLanes]);
+
+  /*
+    Play drawn automation lanes with the song (PLAN 34e). Only runs when at
+    least one lane is switched on and holds points, so songs without lanes
+    pay no timer at all. Re-applies only keys that moved past AUTOMATION_EPSILON.
+  */
+  const currentShowRef = useRef(currentShow);
+  currentShowRef.current = currentShow;
+  const lanesActive = followSongs && !designing && !renderHold && isActive
+    && hasActiveAutomation(musicIntel.state.songMap?.automationLanes);
+  const lastLaneValRef = useRef<Record<string, number>>({});
+  useEffect(() => {
+    lastLaneValRef.current = {};
+  }, [musicIntel.state.songMap?.isrc, lanesActive]);
+  useEffect(() => {
+    if (!lanesActive) return;
+    const timer = showInterval(() => {
+      const m = mapRef.current;
+      const lanes = m?.automationLanes;
+      if (!m || !lanes?.length) return;
+      const duration = songDuration(trackRef.current?.durationSec, currentShowRef.current?.song.durationSec, m.durationSec);
+      const patch = sampleLanesAt(lanes, positionNow(), duration);
+      const changed: Partial<VisualizerSettings> = {};
+      let any = false;
+      const activeKeys = new Set<string>();
+      for (const [k, v] of Object.entries(patch)) {
+        if (typeof v !== 'number') continue;
+        activeKeys.add(k);
+        const prev = lastLaneValRef.current[k];
+        if (prev === undefined || Math.abs(v - prev) > AUTOMATION_EPSILON) {
+          (changed as Record<string, number>)[k] = v;
+          lastLaneValRef.current[k] = v;
+          any = true;
+        }
+      }
+      for (const k of Object.keys(lastLaneValRef.current)) {
+        if (!activeKeys.has(k)) delete lastLaneValRef.current[k];
+      }
+      if (any) setSettings(p => ({ ...p, ...changed }));
+    }, SONG_SHOW_TICK_MS, 'song-lanes');
+    return () => clearShowInterval(timer);
+  }, [lanesActive, positionNow, setSettings]);
+
   useEffect(() => {
     const noSong = () => (trackRef.current ? null : 'no song is playing: a nudge moves the song\'s clock');
     setSongsDoor({
@@ -205,9 +266,10 @@ export function useSongScore({
       nudgeBy: (sec) => noSong() ?? (nudgePosition(sec), null),
       resetNudge: () => noSong() ?? (resetNudge(), null),
       hearAgain: forgetSongMap,
+      setLaneEnabled: toggleAutomationLaneById,
     });
     return () => setSongsDoor(null);
-  }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge, forgetSongMap]);
+  }, [songShowsRef, removeScoreCue, pinScoreCue, nudgeToSection, nudgePosition, resetNudge, forgetSongMap, toggleAutomationLaneById]);
   useEffect(() => { bumpSongMemory(); }, [musicIntel.state.songMap]);
   const seqNow = useSongSequencerNow();
   const laneSequence = useMemo<SongScoreSequence | null>(() => {
@@ -245,8 +307,10 @@ export function useSongScore({
     onResetNudge: resetNudge,
     onPin: pinScoreCue,
     onRemoveCue: removeScoreCue,
+    onSaveLanes: saveAutomationLanes,
+    onToggleLane: toggleAutomationLaneById,
   }), [currentSong, musicIntel.state.songMap, musicIntel.state.track, musicIntel.state.analyzing, musicIntel.state.recording,
-    musicIntel.state.positionSec, musicIntel.state.nudgeSec, tempoLabel.bpm, currentShow, laneSequence, nudgePosition, nudgeToSection, resetNudge, pinScoreCue, removeScoreCue]);
+    musicIntel.state.positionSec, musicIntel.state.nudgeSec, tempoLabel.bpm, currentShow, laneSequence, nudgePosition, nudgeToSection, resetNudge, pinScoreCue, removeScoreCue, saveAutomationLanes, toggleAutomationLaneById]);
 
   // Compact score snapshot for the remote phone (PLAN 28h-5): keep only what `scoreOf` reads (no `chroma`),
   // and publish `positionSec` separately so 2 Hz playhead ticks delta as a single number.
@@ -262,7 +326,13 @@ export function useSongScore({
       for (let j = a; j < b; j++) sum += src[j] ?? 0;
       return Math.round((sum / (b - a)) * 1000) / 1000;
     });
-    return { isrc: m.isrc, durationSec: m.durationSec, sections: m.sections, energyCurve };
+    return {
+      isrc: m.isrc,
+      durationSec: m.durationSec,
+      sections: m.sections,
+      energyCurve,
+      ...(m.automationLanes?.length ? { automationLanes: m.automationLanes } : {}),
+    };
   }, [musicIntel.state.songMap]);
   const remoteScore = useMemo<RemoteScore>(() => ({
     songName: scoreProps.songName,

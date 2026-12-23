@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIQUID_FALL, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, PLATE_METRES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
@@ -474,48 +474,22 @@ export class FluidPasses extends FluidFields {
    * Here, first in the step and in this order, they meet the plate exactly
    * as one fold before the step left it for them, so a show that did fold
    * every step sees the same arithmetic. On a thin gap only the drags are
-   * left here (liquidForces says why); the heavy liquid's weight is
-   * `driveLiquids`, after the gap keeps its flow. The thinning being an
-   * erasure and not a push is 15e-5.
+   * left here (liquidForces says why); a heavy liquid's weight joins the
+   * closed dish's circulation in hsLiftSource / hsBody (PLAN 15e-12), so
+   * a drop held against the downhill rim stays inside it. Soap no longer runs
+   * here (PLAN 38c-2): it lands only in mix.g and moves dye conservatively
+   * via marangoniFlux.
    *
    * Nothing runs on a plate no bottle was poured on (`liquidsLive`).
    */
   protected stepLiquids(enc: GPUCommandEncoder, p: GpuStepParams): void {
     if (!this.liquidsLive) return;
-    // Real step seconds (PLAN 15e-2), not Speed's S.dt, so a bottle's thinning and drags match per-second physics.
+    // Real step seconds (PLAN 15e-2), not Speed's S.dt, so a bottle's drags match per-second physics.
     const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
     const pass = enc.beginComputePass({ label: 'liquids', timestampWrites: this.profiler.pass('liquids') });
-    this.run(pass, 'soapThin', this.dye.write, [this.dye.read, this.liquids0.read], this.arg('soap thin', [seconds, 0, 0, 0]));
-    this.dye.swap();
-    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [1.1, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
+    this.run(pass, 'liquidForces', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read], this.arg('liquid forces', [0, this.thinLive ? 1 : 0, 2.6, 0.9, 3.0, 0.9, 0.22, seconds]));
     this.vel.swap();
     pass.end();
-  }
-
-  /**
-   * A heavy liquid's weight down a rocked thin gap, as the thin solve's
-   * drive (PLAN 15e-10; the kernel, liquidDrive, says the physics). `step`
-   * calls it after 'thin gap keep', while a bottle has been poured.
-   *
-   * It went in with the other liquids' pushes before the keep, so the gap
-   * read it as flow the liquid already had, which its drag takes within the
-   * step: on a 64² plate rocked 0.5 for six steps (`npm run liquidpush`) the
-   * slide under a heavy drop was −9.4e-4 beside a flow of 0.53, two
-   * thousandths of it and against the rock's way, where the open plate's was
-   * 3.4e-2. So on the plate every look uses, a syrup or a glycerine did not
-   * slide down a rocked plate at all. Here it is a weight: LIQUID_FALL at
-   * the cover's gap (h², as the oil's lift and the colour's weight carry
-   * it), times the tilt and Plate Rock's gain, turned into the flow's
-   * per-step speed as the breath's is.
-   */
-  protected driveLiquids(pass: GPUComputePassEncoder, p: GpuStepParams, disp: number): void {
-    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
-    // The cover's gap over the rest gap, squared (cover.ts coverH2, a class above this one): Darcy's h².
-    const k = LIQUID_FALL * (this.coverGap / REST_GAP) ** 2 * (p.rockGain ?? 1) * seconds / (PLATE_METRES * Math.max(disp, 1e-9));
-    const oil = this.mix && this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.mix.read : this.blank('rgba');
-    const ph = this.phaseLive ? this.phase.read : this.blankPhase();
-    this.run(pass, 'liquidDrive', this.vel.write, [this.vel.read, this.liquids0.read, this.liquids1.read, oil, ph], this.arg('liquid drive', [k * p.rockX, k * p.rockY, 0, 0]));
-    this.vel.swap();
   }
 
   /**
@@ -544,7 +518,7 @@ export class FluidPasses extends FluidFields {
     if (!this.boilAlpha) {
       this.boilAlpha = new PingPong(this.device, this.disposer, [this.N, this.N], RG32, 'boil alpha');
       this.boilFresh = true;
-      const { dTnuc } = seedBoilSites({ n: this.N, width: PLATE_METRES });
+      const { dTnuc } = seedBoilSites({ n: this.N, width: this.dishMetres });
       this.boilSites = this.disposer.track(this.device.createBuffer({
         label: 'boil sites',
         size: dTnuc.byteLength,
@@ -578,7 +552,7 @@ export class FluidPasses extends FluidFields {
     f32[4] = Math.max(0, Math.min(1, p.dimmer ?? 1));
     f32[5] = REST_GAP;
     f32[6] = REST_GAP_METRES;
-    f32[7] = PLATE_METRES;
+    f32[7] = this.dishMetres;
     f32[8] = upX;
     f32[9] = upY;
     u32[10] = holdCount;
@@ -684,7 +658,7 @@ export class FluidPasses extends FluidFields {
       a step, speciesDisp, in plates, over the step's seconds) and the
       cell's width.
     */
-    const pa = 1000 * 12 * this.gardenNu / (DISH_GAP_METRES * DISH_GAP_METRES) * (this.speciesDisp * PLATE_METRES / Math.max(1e-6, this.gardenSeconds)) * (PLATE_METRES / this.N);
+    const pa = 1000 * 12 * this.gardenNu / (DISH_GAP_METRES * DISH_GAP_METRES) * (this.speciesDisp * this.dishMetres / Math.max(1e-6, this.gardenSeconds)) * (this.dishMetres / this.N);
     this.run(pass, 'gardenReact', g.write, [g.read, this.velForced], this.arg('garden react', [this.gardenSeconds * GARDEN_RATE, pa, GARDEN_TEAR_PA, (this.gardenSteps = (this.gardenSteps + 1) % 4096)]));
     g.swap();
     this.writeGardenView(pass);
@@ -1490,7 +1464,7 @@ export class FluidPasses extends FluidFields {
       over the plate's width and disp, as the breath's), and the liquid
       dragged toward half of it.
     */
-    const toFlow = seconds / (PLATE_METRES * Math.max(disp, 1e-9));
+    const toFlow = seconds / (this.dishMetres * Math.max(disp, 1e-9));
     // A slide that is not a number is none: glassFlow keeps what it is given, and the plate would keep the NaN.
     const slide = (v: number | undefined) => (Number.isFinite(v) ? v as number : 0);
     const glassX = 0.25 * p.smearX + 0.5 * slide(p.coverX) * toFlow;
@@ -1520,10 +1494,21 @@ export class FluidPasses extends FluidFields {
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
+    /*
+      The lip's overflow share for the rim face's water-only coefficient
+      (thinFace.ts, hsRim): the open dish's carrySub[31]; the sealed bottle
+      (fluid.ts's sealed, the carry's A.a.x) holds its rim whole, s = 1.
+    */
+    const sealed = Math.max(0, Math.min(1, p.plateUpright ?? 0)) > 0.001 && this.sealReady();
+    if ((sealed || !this.carrySub) && !this.rimShut) {
+      this.rimShut = this.disposer.track(this.device.createBuffer({ label: 'rim shut', size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
+      this.device.queue.writeBuffer(this.rimShut, 124, new Float32Array([1]));
+    }
+    const rimSub = sealed || !this.carrySub ? this.rimShut! : this.carrySub;
     this.hsRun(pass, 'hsPrep',
       this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
-      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix]);
+      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix, rimSub]);
     this.vel.swap();
     /*
       The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as

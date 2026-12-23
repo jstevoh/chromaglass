@@ -20,6 +20,8 @@
  *      (weighted by liquid heat-capacity share) and conservative flux advection of α.
  */
 
+import { halfStored } from './halfStore';
+
 export const RHO_C = 4.18e6;
 export const K_WATER = 0.6;
 export const K_GLASS = 1.0;
@@ -704,6 +706,7 @@ fn boilAdvectMulti(@builtin(global_invocation_id) gid: vec3u) {
  */
 export const PLATE_BOIL_WGSL = /* wgsl */ `
 ${BOIL_PROPERTIES_WGSL}
+${halfStored('nearestHalf')}
 
 struct PlateBoilU {
   n: f32,
@@ -745,15 +748,17 @@ fn gapMetresAt(q: vec2i, n: i32) -> f32 {
 }
 
 // Reads the boil's float32 temperature from alphaIn.g unless an external pass
-// (splat, pour, or initial state on bit 1 of P.thin) wrote velIn.z further than
-// one half-float ULP from alphaIn.g (PLAN §36e-4).
+// (splat, pour, or initial state on bit 1 of P.thin) wrote velIn.z away from
+// nearestHalf(alphaIn.g). Using exact nearestHalf equality lets stochastic
+// sub-ULP bumps from deltaFold (PLAN 38f-3c) pass through even when they move
+// velIn.z by exactly 1 ULP, while velOut stores nearestHalf(newTemp) so Metal
+// truncation toward zero never triggers a false external write.
 fn tempAt(q: vec2i, n: i32) -> f32 {
   if (!insideRim(q, n)) { return T_AMBIENT; }
   let half = textureLoad(velIn, q, 0).z;
   if ((P.thin & 2u) != 0u) { return max(0.0, T_AMBIENT + half); }
   let own = textureLoad(alphaIn, q, 0).g;
-  let ulp = exp2(floor(log2(max(abs(own), 6.1e-5))) - 10.0);
-  return max(0.0, T_AMBIENT + select(half, own, abs(half - own) <= ulp));
+  return max(0.0, T_AMBIENT + select(half, own, half == nearestHalf(own)));
 }
 
 fn alphaAt(q: vec2i, n: i32) -> f32 {
@@ -933,7 +938,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   }
 
   let newTemp = clamp(T1 - T_AMBIENT, -T_AMBIENT, 250.0);
-  textureStore(velOut, p, vec4f(v0.xy, newTemp, v0.w));
+  textureStore(velOut, p, vec4f(v0.xy, nearestHalf(newTemp), v0.w));
   textureStore(alphaOut, p, vec4f(a1, newTemp, 0.0, 0.0));
 }
 `;

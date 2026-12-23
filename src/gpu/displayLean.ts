@@ -120,6 +120,16 @@ const GATES: readonly Gate[] = [
   // dye shares the branch; the fold now has its own `else if` beside fineRaw, and with this gate shut the
   // dead else-if goes and foldRaw with it. The default is 0: two of the owner's looks set particles.
   { test: 'U.particles > 0.001', may: above('particles'), corded: ['particles'] },
+  // 14ag-11: the video on the spinning LED platform (`videoRing` and its frame read in `mixLamp`).
+  // Shut, the three `U.filmRing != 0` sites fold `false`, dropping the ring branch and `videoRing`
+  // (-817 B from every shipped look, since none sets `filmRing > 0`); `filmRing` is in `NOT_A_TARGET`
+  // (`src/lib/sceneMap.ts`), like `ledPlatform`, so no cord can raise it.
+  { test: 'U.filmRing != 0', may: above('filmRing'), corded: [] },
+  // 47b-9: Dark Field (`fieldLight` and `darkWall` in `plateDarkField.ts`). Both sites were written
+  // `<= 0.001` with early returns, which this list cannot fold; they now test `> 0.001` first, so
+  // shutting this gate folds both to `false` and `wgslStrip.ts` drops their branches. Default is 0
+  // (only Foam Light sets it), and `darkField` is a cordable target (`src/lib/midi.ts`).
+  { test: 'U.darkField > 0.001', may: above('darkField'), corded: ['darkField'] },
 ];
 
 /** All of them on: the whole display. */

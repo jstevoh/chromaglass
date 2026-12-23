@@ -586,6 +586,19 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     Hold's share, and the push answers the drops' own Laplace pressure, as
     a real disjoining pressure does. A lone round drop is convex everywhere
     and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
+
+    A film's cells are its water's only (c < ½), as mixMu's charge for
+    them is (PLAN 58-3a). filmSqueeze alone reads oil past 0.55 both ways
+    along a line, and the oil's own side of any edge sees its own oil both
+    ways along the tangent: on a lone drop of twenty cells' radius the
+    tangent rises only 0.8 of a cell in FILM_REACH. So every lone drop's
+    inner edge was taken for a film, read by a thread's law (its own cell's
+    κ, not curvMid's) and gathered by the films' walk, while its outer edge
+    was read as the body's. Its concave share was nought there, which is
+    why the plate never showed it; but one edge read by two laws is not one
+    pull, and on the 25 mm dish, where the oil is 512 times as mobile against
+    its cells, a resting drop ran away under it (45.6 mm/s at its sixth step
+    with the dish's 2/h mended, against 0.04 with this too).
   */
   capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_WGSL}${FILM_DRAIN_READ_WGSL}${MID_WGSL}
 @group(0) @binding(2) var soft: texture_2d<f32>;
@@ -631,7 +644,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // A film is read and laid as a thread is (PLAN 19ak-31; the step's account above CAP_REACH says why).
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
-  let film = A.a.z > 0.0 && drainF > 0.0 && filmSqueeze(p, n) > 0.01;
+  // A film is water (c < ½): the oil's own side of an edge is its body's (above, PLAN 58-3a).
+  let film = A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5 && filmSqueeze(p, n) > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
   // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and

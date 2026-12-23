@@ -38,7 +38,7 @@
  *      wider than the gap (a pancake) empties its column of liquid at its
  *      middle (under 5% left): the read sees both words in metres, the
  *      right way round (held: 52-4 did these)
- *   0b. and the beads reach the plate: zoomed three times onto each over a
+ *   0b. and the beads reach the plate: zoomed PIC_ZOOM times onto each over a
  *      dye disc, the picture with them differs from the one without, and
  *      zoomed onto its mirror (the same dye, no bead) it does not (held: so
  *      an owed bead line is the surface's, not a mask never handed over)
@@ -75,6 +75,20 @@ const CAP_R = [0.0012, 0.0018], R_PAN = 0.008; // bubble radii, metres: two unde
 const CHORD_TOL = 0.06;
 const VOL_TOL = 0.1;
 const PIC = 128;
+/*
+  How close 0b looks. It was three, as beadround.mjs reads beads, while the
+  drops' meniscus was half the old 6 mm gap: then the seven-cell bead was
+  mostly dome and bent the dye across its whole face. Under the real 2 mm gap
+  (DROP_HALF_GAP 0.005, PLAN 38r-2) both beads are pancakes, flat on top, and
+  a flat layer of oil bends nothing: only the rim's meniscus, half the gap
+  wide, changes the picture, so at three the seven-cell bead's rim was a
+  thin ring in a frame mostly bare dye and its average fell from 0.24 to
+  0.11 of a level, under the 0.15 bar, though the bead was there (its mirror
+  still read 0.00). Six puts the frame's edge at 1.8 of the big bead's
+  radius, so it still holds the whole bead, and the rim four times the share
+  of the frame. The bar is the same; the mirror's tenth of it is the same.
+*/
+const PIC_ZOOM = 6;
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -102,7 +116,7 @@ const CAPS = [{ u: 0.3, v: 0.3, r: CAP_R[0] }, { u: 0.3, v: 0.7, r: CAP_R[1] }],
 const { page, close } = await openLab();
 let r;
 try {
-  r = await page.evaluate(async ({ N, DISH, BEADS, DISC, CAPS, PAN, R_PAN, PIC }) => {
+  r = await page.evaluate(async ({ N, DISH, BEADS, DISC, CAPS, PAN, R_PAN, PIC, PIC_ZOOM }) => {
     await lab.create(N);
     const solver = lab.solver();
     const device = solver.device;
@@ -152,14 +166,14 @@ try {
     await lab.render(64, { ...phys, beads: 0.8, beadDrops: 0, bubbles: 0 }, { ...plain, beadMask: f });
     out.beads = await lab.plateSurface();
     /*
-      That the beads reach the plate at all: a picture zoomed three times onto
+      That the beads reach the plate at all: a picture zoomed PIC_ZOOM times onto
       each bead, and onto its mirror across the plate's middle row, with the
       beads and without (zoomed, as beadround.mjs reads them: at the plate's
       whole width a bead draws nothing the picture keeps). Fresh plates, so
       the kept one's surface is not touched.
     */
     const pic = async (u, v, on) => new Uint8ClampedArray(await lab.render(PIC, { ...phys, beads: on ? 0.8 : 0, beadDrops: 0, bubbles: 0 },
-      { zoom: 3, macroAmount: 0, cx: u, cy: v, ...(on ? { beadMask: f } : {}) }));
+      { zoom: PIC_ZOOM, macroAmount: 0, cx: u, cy: v, ...(on ? { beadMask: f } : {}) }));
     const differ = (a, b) => { let t = 0; for (let k = 0; k < a.length; k++) if (k % 4 !== 3) t += Math.abs(a[k] - b[k]); return t / (a.length * 0.75); };
     out.seen = [];
     for (const b of BEADS) out.seen.push({ at: differ(await pic(b.u, b.v, true), await pic(b.u, b.v, false)), mirror: differ(await pic(b.u, 1 - b.v, true), await pic(b.u, 1 - b.v, false)) });
@@ -169,7 +183,7 @@ try {
     out.bubbles = await lab.plateSurface();
     out.gBubble = 2 * g0;
     return out;
-  }, { N, DISH, BEADS, DISC, CAPS, PAN, R_PAN, PIC });
+  }, { N, DISH, BEADS, DISC, CAPS, PAN, R_PAN, PIC, PIC_ZOOM });
 } finally { await close(); }
 
 const half = (v) => {

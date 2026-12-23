@@ -5,6 +5,7 @@ import type { VideoShelfProps } from '../components/VideoShelf';
 import type { LoadedVideo } from './usePour';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 import { cameraName, publishCameras, publishMedia, setMediaDoor, videoOpens } from './mediaNow';
+import { askPaletteFromFile } from './usePaletteLock';
 
 /** The film's Webcam has a camera of its own, remembered apart from the motion camera's (PLAN 14ad). */
 const FILM_DEVICE_KEY = 'chromaglass-film-camera';
@@ -243,6 +244,10 @@ export function useFilm({
     if (pourName !== null) c.stopPour();
     else if (c.loaded) c.pourLoaded(c.loaded);
   }, [pourName]);
+  const onFileColours = useCallback(() => {
+    const file = videoActionsRef.current.loaded?.file;
+    return file ? askPaletteFromFile(file) : Promise.resolve(null);
+  }, []);
 
   const video: VideoShelfProps = useMemo(() => (liveName ? {
     name: liveName,
@@ -261,11 +266,31 @@ export function useFilm({
     pouring: pourName !== null,
     onFilm: onFileFilm,
     onPour: onFilePour,
+    // Only a local file has a File handle to read across its length (PLAN 43d-1).
+    ...(loaded?.file ? { onColours: onFileColours } : {}),
     preview: filmPreview,
-  }), [liveName, filmSource, pourName, pourLive, onLiveFilm, onLivePour, filmPreview, loaded?.name, onFileFilm, onFilePour]);
+  }), [liveName, filmSource, pourName, pourLive, onLiveFilm, onLivePour, filmPreview, loaded?.name, loaded?.file, onFileFilm, onFilePour, onFileColours]);
+
+  // Handed whole to `SettingsPanel` (PLAN 19ai-9a). The action closures are
+  // recreated each render as they were when passed one by one, so this object
+  // keeps today's render cadence while collapsing eleven props into one.
+  const filmPanel = useMemo(() => ({
+    filmSource,
+    filmName: filmSource === 'file' ? filmName : null,
+    video,
+    onFilmFile: loadFilm,
+    onFilmCamera: () => { void startFilmCamera(); },
+    filmCameraId,
+    onFilmCameraDevice: chooseFilmCamera,
+    filmCamera: filmSource === 'camera' ? filmCamera : null,
+    filmCameraLost,
+    onFilmWindow: startFilmWindow,
+    onFilmClear: clearFilm,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [filmSource, filmName, video, loadFilm, filmCameraId, chooseFilmCamera, filmCamera, filmCameraLost, startFilmWindow, clearFilm]);
 
   return {
     filmSource, filmName, loadFilm, cameras, filmCameraId, filmCamera, filmCameraLost,
-    startFilmCamera, chooseFilmCamera, startFilmWindow, clearFilm, video,
+    startFilmCamera, chooseFilmCamera, startFilmWindow, clearFilm, video, filmPanel,
   };
 }

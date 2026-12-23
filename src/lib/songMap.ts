@@ -84,8 +84,13 @@ async function decodeToMono(blob: Blob, maxDurationSec?: number): Promise<Decode
   try {
     const arrayBuf = await blob.arrayBuffer();
     const probeCtx = new AudioContext();
-    const decoded = await probeCtx.decodeAudioData(arrayBuf);
-    await probeCtx.close();
+    let decoded: AudioBuffer;
+    try {
+      decoded = await probeCtx.decodeAudioData(arrayBuf);
+    } finally {
+      // A failed decode must still release the context (PLAN.md 14s).
+      await probeCtx.close().catch(() => {});
+    }
 
     // Resample + downmix via OfflineAudioContext, rendering only what is kept
     const keepSec = maxDurationSec && maxDurationSec > 20 ? Math.min(decoded.duration, maxDurationSec) : decoded.duration;

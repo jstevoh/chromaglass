@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+/**
+ * The dish size is a value each solver carries (PLAN 58-2).
+ *
+ * The plate's width was the compile-time PLATE_METRES, 0.2 m, read in every
+ * pass: one scale for the whole solver, so on a 192 grid a cell is about a
+ * millimetre and water's capillary length (2.7 mm, where surface tension
+ * beats gravity: a meniscus, a drop's neck) spans under three cells. No
+ * zoom of the picture can show what the grid cannot hold. Macro (58-3) is a
+ * solver made for a 25 mm field instead, and this is the piece it stands
+ * on: the width is set when the solver is made, and everything in real
+ * units reaches the cells through it.
+ *
+ * What this holds, on the lab's real solver:
+ *  - made as every check makes it, the solver is today's 200 mm dish, and
+ *    the step's shared uniform carries 0.2 to the shaders (S.dish, slot 58);
+ *  - made at 25 mm on a 192 grid, water's capillary length is about twenty
+ *    cells (20.9) where the 200 mm dish gives 2.6: the pass mark the plan
+ *    set;
+ *  - a width the solver cannot be (5 m, not a number) is today's dish, not
+ *    a plate of NaN;
+ *  - and the physics follows the width, not only the number: the same
+ *    molecular diffusivity (D_MOLECULAR, m²/s) spreads a spot of dye 64
+ *    times as far in cells² on the 25 mm dish, because each cell is an
+ *    eighth as wide (Δσ² = 2·D·t / dx²). Measured, not computed: the second
+ *    moment of the dye after the same steps on each solver.
+ *
+ *   npm run dishsize  (any adapter that computes: scripts/lab.mjs)
+ */
+import { openLab } from './lab.mjs';
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok: !!ok });
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const N = 192;
+const STEPS = 60;
+// The Diffusion Rate that puts the 25 mm dish's explicit step at about a
+// tenth of a cell² a step (fluid.ts: dm = D/dish² · dt · (N-2)² · diff/0.0002,
+// dt the lab's 0.004 s): well inside the explicit limit of a quarter, so the
+// spot spreads by the formula, and the 200 mm dish's 1/64 of it still reads.
+const DIFF = 0.2;
+const predicted = (dish) => 2 * (4.0e-10 / (dish * dish)) * 0.004 * (N - 2) * (N - 2) * (DIFF / 0.0002) * STEPS;
+
+const { page, close } = await openLab();
+try {
+  const read = await page.evaluate(async ({ N, STEPS, DIFF }) => {
+    const spread = async (dish) => {
+      await lab.create(N, N, true, dish);
+      const made = lab.dish();
+      // Second moment about the spot's centre, in cells², of the dye's summed
+      // absorbance: the width a spreading spot grows by.
+      const moment = async () => {
+        const d = await lab.field('dye'); const n = Math.round(Math.sqrt(d.length / 4));
+        let m = 0, mx = 0, my = 0;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const i = (y * n + x) * 4, a = d[i] + d[i + 1] + d[i + 2];
+          m += a; mx += a * x; my += a * y;
+        }
+        mx /= m; my /= m; let v = 0;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const i = (y * n + x) * 4, a = d[i] + d[i + 1] + d[i + 2];
+          v += a * ((x - mx) ** 2 + (y - my) ** 2);
+        }
+        return { mass: m, var: v / m / 2 }; // per axis
+      };
+      lab.dye(0.5, 0.5, 0.04, [1, 1, 1], 1); lab.flush();
+      await lab.step(1, { diff: 0 });
+      const before = await moment();
+      await lab.step(STEPS, { diff: DIFF });
+      const after = await moment();
+      return { made, stepped: lab.dish(), before, after };
+    };
+    const plain = await (async () => { await lab.create(N, N); return lab.dish(); })();
+    const far = await (async () => { await lab.create(N, N, true, 5); return lab.dish(); })();
+    const nan = await (async () => { await lab.create(N, N, true, NaN); return lab.dish(); })();
+    const tiny = await (async () => { await lab.create(N, N, true, 0.001); return lab.dish(); })();
+    return { plain, far, nan, tiny, regular: await spread(undefined), macro: await spread(0.025) };
+  }, { N, STEPS, DIFF });
+
+  const { plain, far, nan, tiny, regular, macro } = read;
+  console.log(`     made as always: ${plain.metres} m, S.dish ${plain.uniform}, capillary ${plain.cells.toFixed(2)} cells`);
+  console.log(`     made at 25 mm: ${macro.made.metres} m, S.dish ${macro.stepped.uniform}, capillary ${macro.made.cells.toFixed(2)} cells`);
+  check('a solver made as every check makes it is today\'s 200 mm dish',
+    plain.metres === 0.2 && Math.abs(plain.uniform - 0.2) < 1e-7 && Math.abs(regular.stepped.uniform - 0.2) < 1e-7,
+    `${plain.metres} m; the step's uniform carries ${regular.stepped.uniform}`);
+  // The two capillary lines below are arithmetic on the width the solver stored
+  // (capillaryCells(N, dishMetres)): they prove the width reached the solver, not
+  // that any kernel used it. What a kernel does with the width is the spread lines
+  // further down (through the CPU's molecular step) and 58-2c (a kernel's own read).
+  check('on it water\'s capillary length is under three cells, as it always was',
+    plain.cells > 2.4 && plain.cells < 2.8, `${plain.cells.toFixed(2)} cells`);
+  check('a 25 mm solver gives about twenty cells (the plan\'s pass mark)',
+    macro.made.metres === 0.025 && macro.made.cells > 18 && macro.made.cells < 23 && Math.abs(macro.stepped.uniform - 0.025) < 1e-8,
+    `${macro.made.cells.toFixed(2)} cells; the step's uniform carries ${macro.stepped.uniform}`);
+  check('a width no solver can be is today\'s dish',
+    far.metres === 0.2 && nan.metres === 0.2 && tiny.metres === 0.2,
+    `5 m gives ${far.metres} m, NaN gives ${nan.metres} m, 1 mm gives ${tiny.metres} m`);
+
+  const grow = (r) => r.after.var - r.before.var;
+  const gR = grow(regular), gM = grow(macro);
+  const pR = predicted(0.2), pM = predicted(0.025);
+  console.log(`     spot spread over ${STEPS} steps: 200 mm ${gR.toFixed(3)} cells² (formula ${pR.toFixed(3)}), 25 mm ${gM.toFixed(2)} cells² (formula ${pM.toFixed(2)})`);
+  check('the dye is kept on both (diffusion moves it, it does not lose it)',
+    Math.abs(regular.after.mass / regular.before.mass - 1) < 0.02 && Math.abs(macro.after.mass / macro.before.mass - 1) < 0.02,
+    `${(regular.after.mass / regular.before.mass).toFixed(4)} and ${(macro.after.mass / macro.before.mass).toFixed(4)} of the dye`);
+  check('on the 25 mm dish the same diffusivity spreads the spot as D·t/dx² says',
+    Math.abs(gM / pM - 1) < 0.25, `${gM.toFixed(2)} cells² against ${pM.toFixed(2)}`);
+  check('about 64 times as far as on the 200 mm dish (each cell an eighth as wide)',
+    // (200/25)² = 64. Held to within 30% of it, so a step that read the width
+    // only half-way (a cell an eighth as wide but the time step's metres left at
+    // 0.2, say) cannot pass as a factor of twenty would have let it.
+    Math.abs(gM / Math.max(gR, 1e-9) / 64 - 1) < 0.3 && Math.abs(gR / pR - 1) < 0.5,
+    `${(gM / Math.max(gR, 1e-9)).toFixed(1)} times; 200 mm ${gR.toFixed(3)} cells² against ${pR.toFixed(3)}`);
+} finally { await close(); }
+const failed = checks.filter((c) => !c.ok);
+console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
+process.exit(failed.length ? 1 : 0);

@@ -143,6 +143,16 @@ export interface AppReport {
    * a check that a hold stops the solver reads this as well.
    */
   steps: number | null;
+  /**
+   * The engine's own stamp for the last frame it drew (ms, `drawGate.lastDraw`
+   * through the debug report) and how many frames it stamped with the wall
+   * because the stamp it was handed looked stale (`stampFallbacks`): what the
+   * engine's step clock took the frame's time to be, not what the host handed
+   * it, so a check of a stepped film reads the engine and not its own input
+   * (13-native-film-1, `npm run helperstep`).
+   */
+  stamp: number | null;
+  stampFallbacks: number | null;
   rotation: unknown;
   turntable: unknown;
   /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
@@ -547,6 +557,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         frameAt: (dbg?.frameAt as number | undefined) ?? null,
         step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection, time: p.time } : null,
         stepsPerSec: solver?.stepsPerSec ?? null,
+        stamp: ((dbg?.drawGate as { lastDraw?: number } | undefined)?.lastDraw) ?? null,
+        stampFallbacks: ((dbg?.drawGate as { stampFallbacks?: number } | undefined)?.stampFallbacks) ?? null,
         steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
         rotation: dbg?.rotation ?? null,
         turntable: dbg?.turntable ?? null,

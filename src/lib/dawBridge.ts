@@ -126,6 +126,13 @@ export function dawSlotNames(
   return out;
 }
 
+export interface DawBridgeInstance {
+  instance: string;
+  host: string;
+  sampleRate: number;
+  latency: number;
+}
+
 export interface DawBridgeStatus {
   on: boolean;
   locked?: boolean;
@@ -134,6 +141,23 @@ export interface DawBridgeStatus {
   sampleRate?: number;
   latency?: number;
   error?: string;
+  instances?: DawBridgeInstance[];
+}
+
+/** Short id suffix so two instances of the same host stay distinguishable. */
+export function dawShortInstance(instance: string): string {
+  return instance.length > 8 ? instance.slice(-6) : instance;
+}
+
+/** Shared label for a bridge instance on the desk, MIDI panel, and phone (PLAN 13.7b-hostfirst). */
+export function dawInstanceLabel(
+  inst: { instance?: string; host?: string; sampleRate?: number },
+  { fallback = 'Plugin', withRate = true }: { fallback?: string; withRate?: boolean } = {},
+): string {
+  const host = inst.host || fallback;
+  const id = inst.instance ? ` (${dawShortInstance(inst.instance)})` : '';
+  const rate = withRate && inst.sampleRate ? ` · ${inst.sampleRate} Hz` : '';
+  return `${host}${id}${rate}`;
 }
 
 // ── The DAW audio tap (CGPC frames -> AudioWorklet -> ear's AnalyserNode) ─

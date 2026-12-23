@@ -34,7 +34,8 @@ import { askDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
-import { askSongs, pinScore, SONG_NUDGE_MAX_S } from './songShowNow';
+import { askSongs, pinScore, setScoreLaneEnabled, SONG_NUDGE_MAX_S } from './songShowNow';
+import { setDawFollowDoor } from './dawNow';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores, type RemoteSnapshotDeps } from './remoteSnapshot';
 import { assistantLook } from '../lib/assistantLook';
 import type { DawAudioTap, DawBridgeStatus } from '../lib/dawBridge';
@@ -480,6 +481,11 @@ export function useRemote({
           }
           break;
         }
+        case 'song-lane':
+          if (message.do === 'toggle' && typeof message.laneId === 'string' && message.laneId && typeof message.enabled === 'boolean') {
+            setScoreLaneEnabled(message.laneId, message.enabled);
+          }
+          break;
         // The music player (PLAN 44k-2, app/musicNow.ts), answered as the set list is.
         case 'assistant-music': {
           const why = askMusic(message);
@@ -742,6 +748,7 @@ export function useRemote({
             sampleRate: message.sampleRate,
             latency: message.latency,
             error: message.error,
+            instances: message.instances,
           });
           if (message.on) {
             remoteLinkRef.current?.({ type: 'daw-names', names: midiRef?.current?.dawNames ?? Array(32).fill('') });
@@ -779,6 +786,7 @@ export function useRemote({
         case 'link-enable':
         case 'osc-out-enable':
         case 'daw-names':
+        case 'daw-follow':
         case 'beat':
         case 'state':
         case 'lights':
@@ -875,13 +883,18 @@ export function useRemote({
   useEffect(() => liftRemotePads, [liftRemotePads]);
   useEffect(() => {
     if (remoteLink.status !== 'connected') {
+      setDawFollowDoor(null);
       setDawStatus({ on: false });
       return;
     }
+    setDawFollowDoor((instance) => remoteSend({ type: 'daw-follow', instance }));
     if (midiRef?.current) {
       remoteSend({ type: 'daw-names', names: midiRef.current.dawNames });
     }
-    return () => { setDawStatus({ on: false }); };
+    return () => {
+      setDawFollowDoor(null);
+      setDawStatus({ on: false });
+    };
   }, [remoteLink.status, remoteSend, midiRef]);
 
   // What the cast menu and the pairing card hold: the TVs watching, asking

@@ -403,3 +403,19 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   a frame against 2.0 at rest, 85% of the 3 KB bar. Add it as a second view under the same bar
   once 46j-3's cut lands; today it would sit too near the bar to hold on CI.
   - 2026-12-18, #1821: `fillPlateUniforms` now measures `513 B` at rest and `731 B` in the fuller view; ready for `eargc` to add the fuller view and tighten the 3 KB bar (`docs/plan/needs/46j-6-eargc-fuller-check.md`).
+- **46h-2b · What the section scan still cannot see** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-46h-2b-settings-scan.md`). (S, after launch). From the check-skeptic
+  read of 2026-12-09, none a miss on today's tree: reads in child components and helpers in
+  other files (`TipPad`, `HandControls`, `MixerPanel`, `featuresFor`); destructured or aliased
+  `settings`, `settings[...]` and a variable gate key; a gate key `settingGate.ts`'s parser does
+  not know yields no reads silently, and `twoLayers`/`camera` are mapped by hand; the
+  "redraws its comparator" line cannot fail once the unlisted line passes (compare through
+  `sectionBodyEqual` instead). Best route: render each section with react-dom/server under a
+  few settings states and log the `settings` fields it touches (the skeptic's throwaway run
+  agreed with the regex on all 29 non-mixer sections).
+  - 2026-12-22, #1937: two holes in the new scanner itself, found while building it: `...settings`   spread into a call (`musicCordsFor({ ...settings, audioMappings }, …)` in `musicCords.ts`)   was skipped without a word, and an arrow with an expression body ended its scope at the   wrong bracket. Both now have known-answer lines.
+  - 2026-12-22, #1937: the Mixer's Settings section was measured against the wrong comparator. The desk   draws it through `MixerBody` behind `mixerBodyEqual` (`MIXER_SETTING_KEYS`), never   `sectionBodyEqual`, and its reads inside `MixerPanel` were invisible to the regex. It now   reads 64 settings, all in `MIXER_SETTING_KEYS`.
+  - 2026-12-22, #1937: the item suggested rendering each section with react-dom/server under a few   settings states. Static following was chosen instead: a render logs only the branches the   chosen states reach (a greyed child's reads hide while its parent is off), it needs the   sections to render outside the desk's providers, and it cannot say which shape it missed.   The scan reads every branch, says out loud what it cannot read, and each shape has a   known-answer line. The runtime check is kept for the gate, where running every case is cheap.
+  - 2026-12-22, #1937: the one check-skeptic pass found four shapes the first cut of the scanner read as   nothing without a word, none a miss on today's tree: a section head inside `React.memo`   (Patches took a silent fallback that saw only a bare `settings`), a nested destructure   `{ settings: { x } }`, a helper defined twice in one file (the first was followed), and a gate   line `case 'a': return …;` whose return was dropped, with statements before the switch   skipped. Each is now read or reported, with its own known-answer line; and the Mixer's list   now has a control of its own.
+- **46j-4c** — **Shipped** 2026-12-21, #1937 (`docs/plan/log/2026-12/21-46j-4c-mergecommit.md`).: `commit` in `stepBubbleMerges` is still not inlined; it runs once a merge, not per bubble, so it was left.
+  - 2026-12-21, #1937: carried by Claude from Antigravity's PR 1878 with the eargc line made relative (above); the trim in `bubbleStep.ts` is Antigravity's, unchanged.
+  - 2026-12-21, #1937: `src/lib/bubbleStep.ts` keeps `ContactDrain.commit()` unchanged on the exported class; no exports changed.

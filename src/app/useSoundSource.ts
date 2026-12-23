@@ -9,6 +9,7 @@ import { canUseHomeFeature } from '../lib/tierGates';
 import { type AudioSource, AUDIO_SOURCE_KEY, AUDIO_INPUT_KEY, MAC_SYSTEM_AUDIO_KEY } from './shared';
 import { publishSound, setSoundDoor } from './soundNow';
 import { watchSystemHeard } from './systemHeardNow';
+import { publishInputLost, type InputLostInfo } from './inputLostNow';
 import { setMusicDoor } from './musicNow';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 
@@ -109,9 +110,17 @@ export function useSoundSource({
   audioInputIdRef.current = audioInputId;
   /** Counts the calls, so a device that answers after a newer pick is closed, not heard. */
   const sourceAskRef = useRef(0);
+  /** The audio input that disconnected unexpectedly; watched on `devicechange` until it returns or another source is chosen (PLAN 14g, 14ad-1, 24.2). */
+  const lostInputRef = useRef<InputLostInfo | null>(null);
+  const reopeningInputRef = useRef(false);
+  const clearLost = useCallback(() => {
+    lostInputRef.current = null;
+    publishInputLost(null);
+  }, []);
 
   const handleSourceChange = useCallback(async (source: AudioSource, inputId?: string) => {
     const ask = ++sourceAskRef.current;
+    clearLost();
     const was = audioStreamRef.current ?? audioStream;
     if (was) {
       was.getTracks().forEach(track => track.stop());
@@ -271,8 +280,20 @@ export function useSoundSource({
       setAudioStream(stream);
       stream.getTracks().forEach(track => {
         track.onended = () => {
+          if (ask !== sourceAskRef.current || audioStreamRef.current !== stream) return;
+          audioStreamRef.current = null;
           setAudioSource('none');
           setAudioStream(null);
+          if (source === 'microphone') {
+            // Remember the dropped cable so `devicechange` can reopen it once
+            // it returns, and show a loud warning on the desk and the phone
+            // (PLAN 14g, 14ad-1, 24.2).
+            const settingsId = track.getSettings?.().deviceId ?? '';
+            const watchId = deviceId || (settingsId && settingsId !== 'default' && settingsId !== 'communications' ? settingsId : '');
+            const lost: InputLostInfo = { deviceId: watchId, label: track.label || 'Audio input' };
+            lostInputRef.current = lost;
+            publishInputLost(lost);
+          }
         };
       });
     } catch (error: any) {
@@ -286,9 +307,43 @@ export function useSoundSource({
       }
       setAudioSource('none');
     }
-  }, [audioStream, refreshAudioInputs]);
+  }, [audioStream, refreshAudioInputs, clearLost]);
   const handleSourceChangeRef = useRef(handleSourceChange);
   handleSourceChangeRef.current = handleSourceChange;
+  // Reopen a knocked audio interface once `devicechange` reports it back (PLAN 14g, 14ad-1, 24.2).
+  useEffect(() => {
+    const md = navigator.mediaDevices;
+    if (!md?.addEventListener) return;
+    const onDeviceChange = async () => {
+      const lost = lostInputRef.current;
+      if (!lost || reopeningInputRef.current) return;
+      let devs: MediaDeviceInfo[];
+      try { devs = await md.enumerateDevices(); } catch { return; }
+      if (lostInputRef.current !== lost || reopeningInputRef.current) return;
+      const present = lost.deviceId
+        ? devs.some(d => d.kind === 'audioinput' && d.deviceId === lost.deviceId)
+        : devs.some(d => d.kind === 'audioinput');
+      if (!present) return;
+      reopeningInputRef.current = true;
+      const askBefore = sourceAskRef.current;
+      try {
+        await handleSourceChangeRef.current('microphone', lost.deviceId);
+        // If the driver reported the device before it was ready to open and no
+        // newer choice superseded this reopen, keep watching for the next event.
+        if (!audioStreamRef.current && sourceAskRef.current === askBefore + 1) {
+          lostInputRef.current = lost;
+          publishInputLost(lost);
+        }
+      } finally {
+        reopeningInputRef.current = false;
+      }
+    };
+    md.addEventListener('devicechange', onDeviceChange);
+    return () => {
+      md.removeEventListener('devicechange', onDeviceChange);
+      clearLost();
+    };
+  }, [clearLost]);
   // What the show hears, for the remote link to report, and the door the
   // owner's assistant changes it through (app/soundNow.ts, PLAN 44j): the
   // same door the Sound panel's buttons use, so nothing about a change made
@@ -410,6 +465,7 @@ export function useSoundSource({
     if (simulatedRef.current) { simulatedRef.current.stop(); simulatedRef.current = null; }
     if (dawTapRef.current) { dawTapRef.current.stop(); dawTapRef.current = null; setEarContext(null); }
     sourceAskRef.current++;   // a microphone still being asked for is not heard over the music
+    clearLost();
     if (audioStream) { audioStream.getTracks().forEach(t => t.stop()); setAudioStream(null); }
     el.src = url;
     el.onloadedmetadata = () => setMusicTime({ t: 0, d: el.duration || 0 });
@@ -420,7 +476,7 @@ export function useSoundSource({
       void el.play().catch(() => { /* needs a gesture; the play button is there */ });
     };
     el.load();
-  }, [audioStream, musicFile, stopDrone, musicStream]);
+  }, [audioStream, musicFile, stopDrone, musicStream, clearLost]);
   /**
    * The transport's play/pause. Playing a file that is loaded but not the
    * show's source (the plate's instrument or another took over since) makes
@@ -432,6 +488,7 @@ export function useSoundSource({
     if (!el.paused) { el.pause(); return; }
     if (audioSource !== 'file') {
       sourceAskRef.current++;   // as startMusic
+      clearLost();
       stopDrone();
       if (simulatedRef.current) { simulatedRef.current.stop(); simulatedRef.current = null; }
       if (dawTapRef.current) { dawTapRef.current.stop(); dawTapRef.current = null; setEarContext(null); }
@@ -440,7 +497,7 @@ export function useSoundSource({
       setAudioStream(musicStream(el));
     }
     void el.play();
-  }, [audioSource, audioStream, stopDrone, musicStream]);
+  }, [audioSource, audioStream, stopDrone, musicStream, clearLost]);
   const playMusicFile = useCallback((file: File) => {
     startMusic(URL.createObjectURL(file), file.name.replace(/\.[^.]+$/, ''), { objectUrl: true });
   }, [startMusic]);

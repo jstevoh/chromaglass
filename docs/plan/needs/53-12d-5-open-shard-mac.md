@@ -12,3 +12,5 @@ On main edde3b3 (run 50079397664) check 2 missed those four, check 3 counted 15 
 frame, and check 5 listed `carryArea`/`mixBeadFold` late on every look. The reading wanted: those
 names gone from all three lines. What check 5 still lists per look (the lifts and stirs of a
 thin opening, `plate blit`, `plate/surfaceWrite`) is 53-12d-6 and brief J's, not this one's.
+
+2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run startup` FAIL, 6 of 9. "The old way no slower (at most 1.75x)" had nothing to compare. The prebuild had 82 of 82 pipelines built before open in 0.49 s; the 253 of 253 behind took 5.23 s, 21 ms a build against 6 ms ahead (bar at most 6x), and waited for 77 of the 89 the old way built on its frames. All 33 looks waited for 43 to 82 pipelines and asked for ones they had not waited for (classic, for one, the plate blit in `bgra8unorm`).

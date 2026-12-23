@@ -594,3 +594,22 @@ Found on the way:
   session state (the set's place, an open desk). A swap without a reload needs the page to
   change engines after its first open, in `src/engine/start.ts`; wait for #1832 there.
   - 2026-12-21, #1868: the plan's pointer was wrong: `src/engine/start.ts` never reads the   Mac door; the engine is chosen once in `LiquidVisualizer` at mount (`engineInWorker`, then   `makeWorkerPlate` or `mountEngine`), so the swap is a remount there, not a change to the   start. The MacBook Pro reading is owed: `docs/plan/needs/13-native-6b-14i-mbp.md`.
+- **13.7b-hostfirst** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-13-7b-hostfirst.md`). (found filming 13.7b-film, in 13.7a's server on #694): the show
+  server follows the first bridge instance that says hello and ignores every other
+  until that one says bye or goes quiet. A playing Live never goes quiet (hello once a
+  second), so a second instance (the self-test host, a second DAW, a second track) is
+  dropped without a word. Show which instance is followed in the More sheet's bridge
+  row and give a way to switch to another one, on the desk and the phone.
+  - 2026-12-22, #1937: check owed (`docs/plan/needs/13-7b-hostfirst-check.md`) for `daw.instances` listing a second live instance while ignoring its slots, `daw-follow` switching the followed instance (forwarding the new instance's slots and resending slot names to it), and non-display sockets being refused `daw-follow`.
+  - 2026-12-22, #1976: Its need file is deleted: its lines are in `scripts/dawbridge.mjs`.
+- **13-native-6b-23** — **Shipped** 2026-12-22, #1937 (`docs/plan/log/2026-12/22-bead-list-binding.md`). (S, open): on every page-engine run the WebGPU device reports `[Buffer "bead
+  list"] bound with size 16, requires at least 96 bytes` for the bead-rings compute pipeline and the
+  display pipeline, and the frame's command buffer is then invalid. The buffer is the `Grown` 'bead list'
+  in `src/gpu/beadMask.ts`; the plate binds one empty bead (`blankBeads` in `plate.ts`) that is smaller
+  than the shader's struct. Size the empty binding to the struct and add a check that fails on any
+  validation error in a page-engine run.
+
+- **13-native-film-1** — **Shipped** 2026-12-23, #1989 (`docs/plan/log/2026-12/23-native-film.md`). (M, Claude, open): a harness that films a look in the native app on the MacBook Pro (open a
+  look and seed, start an engine-side take, collect the file, `npm run watch` it), so owner's-eyes
+  and release-train before/after films and `film`'s pacing columns come from the launch app.
+  - 2026-12-23, #1989: No phone version: this is a Mac filming tool; the phone has no native take.

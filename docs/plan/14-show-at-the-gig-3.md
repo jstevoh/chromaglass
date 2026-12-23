@@ -34,10 +34,6 @@ Part 3 of 3 of §14; it begins at 14ad (14af sits before it). The section starts
   camera; its two masters (and the patch source "Room") still say Room. Rename with
   phase 3's one-home-per-setting pass, where the Drive/Impact pairs are settled, rather than
   churn the patch bay's names twice.
-- **14ad-3** (S) *The browser keeps camera names back until one has been allowed.* Before
-  that the pickers list "Default camera" only, with a line saying why. A "find my cameras"
-  button that asks once and closes the camera at once would list them sooner.
-
 ## 14z. A new song: where songs start and end, and the change on the music (asked 2026-10-24)
 
 The owner: song detection does not work well enough to ship. It does not catch where
@@ -123,6 +119,7 @@ effect). `npm run music` only feeds it synthetic level traces.
   controls of one setting under one test id in the sheet (`npm run layout`). Give the Video panel a
   way to it (a "Spin" link to the Lamp section, or the ring's speed as a pin) once the owner has
   turned it in a show.
+  - 2026-12-21, #1937: Checked against `origin/main` (`d473522cc`) and PR #994 (`14ag-9`); `14ag-10` has not shipped and no open PR touches it.   - The item gates work on "once the owner has turned it in a show" and leaves open whether Video should get a "Spin" link or the ring's speed as a pin. Neither the plan, `docs/judging.md`, `docs/plan/log/`, `docs/plan/needs/`, nor GitHub issues/PRs record that call.   - The item text says "the Lamp section's LED Rotation Speed" and a link to the Lamp section, but on `origin/main` `LED Rotation Speed` (`ledSpeed`) lives in **Plates & LED** (`id: 'layers'`, `src/components/settings/StageSections.tsx:434-441`), not **Lamp & Light** (`id: 'lamp'`, `src/components/settings/LookSections.tsx`), and is rendered only when `settings.ledPlatform` is true (`StageSections.tsx:404`) even though `videoRing` (`src/gpu/wgsl/plateLamp.ts:96,128`) rotates by `U.ledAngle` whenever `U.filmRing != 0`.   - `ledSpeed` is already pinnable via `src/lib/deskPins.ts:384` (`FROM_PANEL`, `section: 'layers'`), and no `14ag-10` check exists on `main` (`scripts/myvideo.mjs` and `scripts/videolamp.mjs` cover `14ag-9`).   - Tracked in `docs/plan/needs/14ag-10-led-rotation-speed.md`.
 - **14ag-12** (S) *A pour swapped for another keeps the last one's frame as its motion's reference.*
   The pour reuses one hidden <video>, so `pourVideo` sees the same element and returns before
   resetting `videoFlowRef.current.source`: the first optical-flow frame after a file-to-file or
@@ -131,9 +128,6 @@ effect). `npm run music` only feeds it synthetic level traces.
 - **14ag-13** (S) *The mixer's Film row says nothing while the video is on the ring.* Its arrows,
   Level and Blend do nothing then (the ring takes the LED row's); dim the row and say "on the LED
   ring" there.
-- **14ag-11** (S) *The lean display does not compile the ring out.* `U.filmRing != 0` is not one of
-  `displayLean.ts`'s tests, so the ring's branch is always compiled (a few lines, one texture read).
-  Add it with `may: val(s, 'filmRing')` if `npm run openingtime` shows it.
 - **14ag-4** (S) *The framing's pixels have no check.* `npm run myvideo` holds the controls and
   their settings, not where the frame lands: on software WebGPU the app's plate was still
   rebuilding thirty seconds in, so a corner read there measured nothing. Give the lab a film

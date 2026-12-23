@@ -19,7 +19,7 @@
  * hole through the wall, 38h-16, not measured here.)
  *
  * Measured, on the lab's plate, of beads of 3 to 9 cells across (in mask
- * texels 6 to 18, at 3x a texel is 5.6 screen pixels) centred off the grid,
+ * texels 6 to 18, at 6x a texel is 11.25 screen pixels) centred off the grid,
  * on the lit dye of the dark ground, in the projector's view and the
  * closeup's: along RAYS angles from each bead's laid centre, the outermost
  * radius where the picture crosses half way from the dye round the bead to
@@ -57,28 +57,65 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const N = 256, SIZE = 640, ZOOM = 3, RAYS = 96;
+/*
+  Zoomed six times, in two rows. Until the real 2 mm gap (PLAN 38r-2) this
+  read at three, the beads in one row 26 px apart. Under the real gap every
+  bead here is a pancake, flat on both glasses inside a rim a half gap wide,
+  so the old picture's scallops, which came from the eight-bit dome's slope
+  round the whole bead, shrink to the rim: at three the control read 1.00 to
+  1.75 px of spread on the closeup's 3 to 7 cell beads, under the 1.5 bar on
+  two of them, so the bar was no longer one the old outline failed and the
+  check proved nothing about it. A scallop is a mask texel's error, so it
+  grows on screen with the zoom, and the list's outline, worked out at the
+  screen's pixel, does not. Six is the closeup's middle reach, and the beads
+  stay the 3 to 9 cells the owner filmed. Six wide leaves 28 cells of frame,
+  too few for the four in a row, so they sit two to a row.
+*/
+const N = 256, SIZE = 640, ZOOM = 6, RAYS = 96;
 const ROUND_PX = 1.5, CONTROL_PX = 2.5, PLACE_PX = 1.0;
-// Cells across (diameter), and where in a cell each centre falls.
-const BEADS = [[3, 0.37, 0.21], [5, 0.63, 0.44], [7, 0.18, 0.71], [9, 0.52, 0.09]];
+// Cells across (diameter), where in a cell each centre falls, and its row.
+const BEADS = [[3, 0.37, 0.21, 0], [5, 0.63, 0.44, 0], [7, 0.18, 0.71, 1], [9, 0.52, 0.09, 1]];
+// Each row's height in the frame, screen pixels down from its middle.
+const ROW_PX = [-SIZE / 4, SIZE / 4];
+/*
+  Screen pixels of bare dye between one bead's rim and the next in a row. A
+  pancake's picture throws a dark ring a few pixels outside its rim: at the
+  old 26 px, on the 5 cell bead's ray 0 in the projector, read out from its
+  middle, 124 to 1.4 of its radius, then down to 50 at 1.71 (the 7 cell
+  bead's ring, whose rim is at 1.93), so the dye the ray reads as lit, from
+  1.2 to 2 cells past the rim, stood only 23 above the band, under the 30 an
+  edge needs, and the control had no edge to read there. Four cells keeps
+  the lit read short of the next bead's ring at any zoom.
+*/
+const GAP_PX = 4 * (SIZE * 1.5 * ZOOM / N);
 
-/** Builds a lab with one line of a shader file edited, found exactly once. */
-const edit = (name, file, line, to) => ({
+/** Builds a lab with lines of a shader file edited, each found exactly once. */
+const edit = (name, file, swaps) => ({
   name,
   setup(b) {
     b.onLoad({ filter: new RegExp(`src[\\\\/]gpu[\\\\/]wgsl[\\\\/]${file}\\.ts$`) }, async (a) => {
       const { readFileSync } = await import('node:fs');
-      const s = readFileSync(a.path, 'utf8');
-      const found = s.split(line).length - 1;
-      if (found !== 1) throw new Error(`beadround: ${name} found ${found} of 1 "${line.trim()}" in wgsl/${file}.ts`);
-      return { contents: s.replace(line, to), loader: 'ts' };
+      let s = readFileSync(a.path, 'utf8');
+      for (const [line, to] of swaps) {
+        const found = s.split(line).length - 1;
+        if (found !== 1) throw new Error(`beadround: ${name} found ${found} of 1 "${line.trim()}" in wgsl/${file}.ts`);
+        s = s.replace(line, to);
+      }
+      return { contents: s, loader: 'ts' };
     });
   },
 });
-/* The beads read from their picture, as before 38h-17. */
+/*
+  The beads read from their picture, as before 38h-17: the list's read of the
+  mask turned off, and the rim's softening back on the picture's texel (the
+  list path softens over a screen pixel, 38r-2, which by itself rounds the
+  picture's outline in the projector: 1.11 to 1.35 px of spread against 1.61
+  to 2.08 on the texel, at three).
+*/
 const BEAD_LINE = '  if (beadArgs.S > 0u && beadArgs.wide == 0u) { return beadRingsAt(uv); }\n';
-const BEAD_CONTROL = edit('bead-picture', 'beadShape', BEAD_LINE, '');
-const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BEADS, strict }) => {
+const EDGE_LINE = '  if (beadArgs.S > 0u && beadArgs.wide == 0u) {\n    return min(texel,';
+const BEAD_CONTROL = edit('bead-picture', 'beadShape', [[BEAD_LINE, ''], [EDGE_LINE, '  if (false) {\n    return min(texel,']]);
+const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BEADS, ROW_PX, GAP_PX, strict }) => {
   const PER = SIZE * 1.5 * ZOOM; // screen pixels per plate uv (the frame shows 1/1.5 of the plate)
   const cell = PER / N;
   const lum = (p, x, y) => {
@@ -86,17 +123,17 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BE
     const at = (i, j) => { const k = 4 * (Math.min(SIZE - 1, Math.max(0, i)) + Math.min(SIZE - 1, Math.max(0, j)) * SIZE); return 0.299 * p[k] + 0.587 * p[k + 1] + 0.114 * p[k + 2]; };
     return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
   };
-  // A row across the frame's middle; each centre snapped to a cell's corner, then the asked fraction in.
-  let x = -SIZE / 2 + 30;
-  const row = BEADS.map(([d, fx, fy]) => {
-    const r = (d / 2) * cell; x += r;
-    const u = 0.5 + x / PER;
-    x += r + 26;
-    const gu = (Math.floor(u * N) + fx) / N, gv = (Math.floor(0.5 * N) + fy) / N;
+  // Rows across the frame; each centre snapped to a cell's corner, then the asked fraction in.
+  const xs = ROW_PX.map(() => -SIZE / 2 + 30);
+  const row = BEADS.map(([d, fx, fy, k]) => {
+    const r = (d / 2) * cell; xs[k] += r;
+    const u = 0.5 + xs[k] / PER, v = 0.5 - ROW_PX[k] / PER;
+    xs[k] += r + GAP_PX;
+    const gu = (Math.floor(u * N) + fx) / N, gv = (Math.floor(v * N) + fy) / N;
     // The picture runs up the plate (FLIP_Y), as the bubbles' check found.
     return { cells: d, u: gu, v: gv, px: SIZE / 2 + (gu - 0.5) * PER, py: SIZE / 2 - (gv - 0.5) * PER, rad: r };
   });
-  if (x > SIZE / 2 - 10) throw new Error(`beadround: the row runs to ${x.toFixed(0)} px past the middle of a ${SIZE} px frame`);
+  for (const x of xs) if (x > SIZE / 2 - 10) throw new Error(`beadround: a row runs to ${x.toFixed(0)} px past the middle of a ${SIZE} px frame`);
   const rimOf = (p, b, view) => {
     const radii = [], inner = [];
     for (let k = 0; k < RAYS; k++) {
@@ -159,7 +196,7 @@ const measure = (page, strict) => page.evaluate(async ({ N, SIZE, ZOOM, RAYS, BE
     beads[view] = row.map((b) => rimOf(p, b, view));
   }
   return { beads };
-}, { N, SIZE, ZOOM, RAYS, BEADS, strict });
+}, { N, SIZE, ZOOM, RAYS, BEADS, ROW_PX, GAP_PX, strict });
 
 const plain = await openLab();
 let now, then;

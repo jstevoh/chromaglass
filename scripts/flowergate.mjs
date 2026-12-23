@@ -75,16 +75,46 @@ export function distHasFix(dist) {
 export async function pageHasFix(page) {
   try {
     const r = await page.evaluate(async (marker) => {
-      // Every script the page loaded, the module graph included (a dev server serves each file apart).
-      const urls = new Set(performance.getEntriesByType('resource').map((e) => e.name)
-        .filter((u) => /\.(m?js|ts|tsx)(\?|$)/.test(u) || u.includes('/assets/')));
-      for (const s of document.scripts) if (s.src) urls.add(s.src);
-      let read = 0;
-      for (const u of urls) {
+      // Every script the page loaded, walking same-origin module imports too.
+      // The browser caps performance.getEntriesByType('resource') at 250 entries
+      // by default, so under Vite's dev server (which serves each module as its
+      // own file) the list fills up around script 244 before plateSlope.ts is
+      // recorded, and a fixed dev server used to be refused as old (PLAN 31s-11).
+      // Following static and dynamic import specifiers from the scripts we can
+      // see reaches every app module regardless of the buffer cap or base path,
+      // without needing an init script before navigation or hardcoding a source
+      // path that a static server of dist/ alongside src/ could spoof.
+      const seen = new Set();
+      const queue = [];
+      const enqueue = (raw, followOnlySameOrigin) => {
         try {
-          const t = await (await fetch(u)).text();
+          const u = new URL(raw, location.href);
+          if (followOnlySameOrigin && u.origin !== location.origin) return;
+          if (u.pathname.includes('/node_modules/') || u.pathname.includes('/@')) return;
+          if (!/\.(m?js|ts|tsx)$/.test(u.pathname)) return;
+          u.hash = '';
+          if (seen.has(u.href)) return;
+          seen.add(u.href);
+          queue.push(u.href);
+        } catch { /* ignore malformed URLs */ }
+      };
+      for (const s of document.scripts) if (s.src) enqueue(s.src, false);
+      for (const e of performance.getEntriesByType('resource')) enqueue(e.name, false);
+      const importRe = /(?:\bfrom|\bimport\s*\(|\bimport)\s*['"]([^'"]+)['"]/g;
+      let read = 0;
+      while (queue.length) {
+        const u = queue.shift();
+        try {
+          const res = await fetch(u);
+          if (!res.ok || /text\/html/i.test(res.headers.get('content-type') || '')) continue;
+          const t = await res.text();
           read++;
           if (t.includes(marker)) return { ok: true, read };
+          if (new URL(u).origin !== location.origin) continue;
+          for (const m of t.matchAll(importRe)) {
+            const spec = m[1];
+            if (spec.startsWith('.') || spec.startsWith('/')) enqueue(new URL(spec, u).href, true);
+          }
         } catch { /* a script that will not refetch says nothing either way */ }
       }
       return { ok: false, read };

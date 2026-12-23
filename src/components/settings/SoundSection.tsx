@@ -7,6 +7,8 @@ import { TapPad } from '../ui/Playful';
 import { OscOutRow } from '../ui/OscOutRow';
 import { linkLine, tempoSourceName } from '../../lib/tempo';
 import { canUseHomeFeature } from '../../lib/tierGates';
+import { dawInstanceLabel } from '../../lib/dawBridge';
+import { followDawInstance } from '../../app/dawNow';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
 import type { AudioData } from '../../hooks/useAudioAnalyzer';
@@ -74,10 +76,11 @@ function RoomReadout({ view }: { view: EarView }) {
 export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
   const {
     settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate,
-    audioSource, onAudioSource, audioInputs, audioInputId, onAudioInput, tempo, onTap, readTempo, onTempoClear,
-    onTempoBpm, onLink, oscOut, onOscOut, onLinkTransport, midiClocked, timecode, focusSection, midi, dawStatus, soundSources, keep, shown, goTo, listens,
+    audioSource, onAudioSource, audioInputs, audioInputId, onAudioInput, tempo: tempoPanel, readTempo,
+    oscOut, onOscOut, midiClocked, timecode, focusSection, midi, dawStatus, soundSources, keep, shown, goTo, listens,
     CARD, GRID, TITLE,
   } = c;
+  const { tempo, onTap, onTempoClear, onTempoBpm, onLink, onLinkTransport } = tempoPanel ?? {};
   /* The input: a USB interface fed from the desk, not the laptop's own microphone.
      Drawn under the Mic tile when the sources are here (PLAN 35c-7), else on its own. */
   const inputPicker = onAudioInput && (
@@ -290,11 +293,13 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
                 )}
               </div>
             )}
-            {/* DAW bridge (PLAN.md 13.7a): the plugin's status and its ear switch when a show server or plugin is present. */}
-            {(tempo?.link?.available || dawStatus?.on || dawStatus?.locked || audioSource === 'daw') && onAudioSource && (() => {
+            {/* DAW bridge (PLAN.md 13.7a, 13.7b-hostfirst): the plugin's status, instance switcher and ear switch when a show server or plugin is present. */}
+            {(tempo?.link?.available || dawStatus?.on || dawStatus?.locked || audioSource === 'daw' || (dawStatus?.instances?.length ?? 0) > 0) && onAudioSource && (() => {
               const dawLocked = !!(dawStatus?.locked || !canUseHomeFeature());
+              const instances = dawStatus?.instances ?? [];
+              const showSwitcher = !dawLocked && (instances.length > 1 || (!dawStatus?.on && instances.length > 0));
               return (
-              <div className="flex items-center gap-2" data-testid="daw-bridge-row">
+              <div className="flex flex-wrap items-center gap-2" data-testid="daw-bridge-row">
                 <button
                   onClick={() => onAudioSource(audioSource === 'daw' ? 'none' : 'daw')}
                   aria-pressed={audioSource === 'daw'}
@@ -311,9 +316,25 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
                     : dawStatus?.error
                       ? dawStatus.error
                       : dawStatus?.on
-                        ? `${dawStatus.host ?? 'plugin'}${dawStatus.sampleRate ? ` · ${dawStatus.sampleRate} Hz` : ''}`
-                        : 'waiting for the plugin on 127.0.0.1:9024'}
+                        ? dawInstanceLabel(dawStatus, { fallback: 'plugin' })
+                        : instances.length > 0
+                          ? `${instances.length} waiting`
+                          : 'waiting for the plugin on 127.0.0.1:9024'}
                 </span>
+                {showSwitcher && (
+                  <select
+                    value={dawStatus?.on ? (dawStatus.instance ?? '') : ''}
+                    onChange={(e) => { if (e.target.value) followDawInstance(e.target.value); }}
+                    aria-label="Followed DAW bridge instance"
+                    data-testid="daw-bridge-instance"
+                    className="min-h-9 max-w-full rounded-lg border border-white/10 bg-white/5 px-2 text-[12px] text-white outline-none hover:bg-white/10"
+                  >
+                    {!dawStatus?.on && <option value="" disabled>Switch to plugin…</option>}
+                    {instances.map((inst) => (
+                      <option key={inst.instance} value={inst.instance}>{dawInstanceLabel(inst)}</option>
+                    ))}
+                  </select>
+                )}
               </div>
               );
             })()}

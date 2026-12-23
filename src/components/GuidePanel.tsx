@@ -110,7 +110,7 @@ const SECTIONS: Section[] = [
         <Rows items={[
           ['1. Press Play', <>The plate starts moving. It is seeded with the <Em>Lava Pop</Em> preset — round cells of oil in a coloured water, lit from below by the lamp: the 1960s clock-glass dish.</>],
           ['2. Give it sound', <>The quickest is <Em>A band in a box</Em>: a synthesised kick, snare, hats, bass and pad at 122 bpm, played silently into the analyser. No device, so no permission prompt and nothing to ask. <Em>Microphone</Em>, <Em>Another tab</Em> (or <Em>System audio</Em> in the Mac app) and <Em>Your file</Em> are the real inputs.</>],
-          ['3. Pick a look', <>Click <Em>Look</Em> in the top bar or use the <Em>Looks</Em> panel on the desk. The built-in looks come in groups — Light show, Photograph, Closeup and the Moiré pack — plus any you have saved.</>],
+          ['3. Pick a look', <>Click <Em>Look</Em> in the top bar or use the <Em>Looks</Em> panel on the desk. The built-in looks come in groups — Light show, Photograph, Closeup, the Moiré pack and Stacked — plus any you have saved.</>],
           ['4. Put a hand on it', <>The <Em>Drop</Em> tool adds dye, <Em>Blow</Em> is your breath: drag and it runs along the surface the way you dragged, a long plume ahead of your hand that keeps going that way while you hold; press without moving on layer 1 and it is a straw, one round bubble that grows while you hold, <Em>Press</Em> holds the top glass down so the film thins and the dye runs out in a ring.</>],
         ]} />
         <H>Your first show, in order</H>

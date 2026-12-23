@@ -452,42 +452,92 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     alcohol. The soap's own spread then carries the soap's monolayer (its
     own .g, upwind, at most 1), never the drive.
 
-    A.a.x = k (face speed per unit of θ across it, in cells a substep);
+    A.a.x = h / dx (s/m, converts m/s face speed to cells a substep);
     A.a.y = 1 when what is moved is the mix itself (the soap's own spread);
     2 when it is the ouzo's solvent field, whose ethanol is carried as the
     dye is, a column through the layer's depth, its exchange read from the
     ethanol (.g) where the dye's is read from its density (.a);
-    A.a.z = the face speed's cap, cells a substep; A.a.w = the self-spread's
-    cap, cells² a substep (both from metres and seconds, soapPlan);
+    A.a.z = the face speed's CFL cap, cells a substep (soapPlan);
     A.b.x = the open rim's radius on a thin gap (0 for a closed plate): no
     face across it carries, since the trough beyond holds the same soapy
-    overflow and there is no clean surface there to pull toward.
+    overflow and there is no clean surface there to pull toward. The grid's
+    own edge cells count as past the rim too, as pastOpenRim
+    (./shared.ts) counts them: on a square grid some sixteen cells a side
+    at the middle of each edge sit inside the 0.5 circle, and the ouzo's
+    solvent pass and the rim's own kernels empty them every step. While
+    rimmed() left them out, the real 38c-1 front speed poured ethanol into
+    them and the rim drained it at once: a resting pool lost 33% in two
+    minutes where Henry's law gives 1.96% (`npm run alcohol` line 3).
     A.b.y = the dye's exchange reach, H over dx (the dye's pass only).
   */
+  /*
+    Marangoni surface velocity (PLAN 38c-1): the shallow water layer's
+    surface flow accelerated by the tension gradient against viscous drag.
+    Staggered on each cell's east (.x) and north (.y) face, in m/s:
+      ρ δ ∂u/∂t = −Δσ ∇θ − (4μ/h) u
+    with δ = h/3 the upper outflowing layer of the zero-net-flux
+    Couette–Poiseuille profile u(z) = u_s·(z/h)(3z/h − 2), integrated with
+    semi-implicit drag so the step stays stable at every grid and frame
+    rate without capping the front's real speed.
+
+    A.a.x = Δσ · dial · h / (ρ · δ · dx), m/s per unit Δθ;
+    A.a.y = 1 / (1 + h · drag), semi-implicit drag factor;
+    A.a.z = explicit CFL limit in m/s (cfl · dx / h);
+    A.a.w = open rim radius on a thin gap (0 for a closed plate), the
+    grid's edge cells counted past it as in the flux below.
+  */
+  marangoniVel: `${HEAD}
+@group(0) @binding(2) var vel: texture_2d<f32>;
+@group(0) @binding(3) var mix: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
+fn gm(p: vec2i, n: i32) -> f32 { return clamp(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 0.0, 1.0); }
+fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.a.w > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  let v = textureLoad(vel, p, 0);
+  let ta = gm(p, n);
+  let pR = rimmed(p);
+  var vx = 0.0;
+  var vy = 0.0;
+  if (p.x + 1 < n) {
+    let q = p + vec2i(1, 0);
+    if (!pR && !rimmed(q)) {
+      vx = clamp((v.x - A.a.x * (gm(q, n) - ta)) * A.a.y, -A.a.z, A.a.z);
+    }
+  }
+  if (p.y + 1 < n) {
+    let q = p + vec2i(0, 1);
+    if (!pR && !rimmed(q)) {
+      vy = clamp((v.y - A.a.x * (gm(q, n) - ta)) * A.a.y, -A.a.z, A.a.z);
+    }
+  }
+  let outVal = vec4f(vx, vy, 0.0, 0.0);
+  textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
+}`,
+
   marangoniFlux: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var mix: texture_2d<f32>;
+@group(0) @binding(3) var vel: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
-fn gm(p: vec2i, n: i32) -> f32 { return min(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 1.0); }
-fn rimmed(q: vec2i) -> bool { return A.b.x > 0.0 && length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x; }
+fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.b.x > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.b.x || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
 fn face(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let b = a + e;
   if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return vec4f(0.0); }
   if (rimmed(a) || rimmed(b)) { return vec4f(0.0); }
-  let dg = gm(b, n) - gm(a, n);
-  let c = clamp(-A.a.x * dg, -A.a.z, A.a.z);
-  var f = c * select(textureLoad(src, b, 0), textureLoad(src, a, 0), c >= 0.0);
-  // The soap's own spread is a diffusion (flux kθ∇θ) and, explicit, it is
-  // stable only below a quarter of the difference a face (a checkerboard
-  // grows past it). At full k it ran near two: the soap flipped between
-  // neighbouring cells every step and carried the dye into a lattice of dots.
+  let v = textureLoad(vel, a, 0);
+  let c = clamp(select(v.y, v.x, e.x > 0) * A.a.x, -A.a.z, A.a.z);
+  let sa = textureLoad(src, a, 0);
+  let sb = textureLoad(src, b, 0);
+  var f = c * select(sb, sa, c >= 0.0);
+  // The soap's own spread carries the monolayer θ upwind (never the
+  // micelles under it). The wave CFL keeps total outflow per cell under 1.
   if (A.a.y > 0.5 && A.a.y < 1.5) {
-    let up = min(select(textureLoad(src, b, 0).g, textureLoad(src, a, 0).g, c >= 0.0), 1.0);
-    f.g = clamp(c * up, -A.a.w * abs(dg), A.a.w * abs(dg));
+    let up = clamp(select(sb.g, sa.g, c >= 0.0), 0.0, 1.0);
+    f.g = c * up;
   } else {
     // The dye's column is its density (.a); the alcohol's, its ethanol (.g, mode 2).
-    let sa = textureLoad(src, a, 0);
-    let sb = textureLoad(src, b, 0);
     let ra = max(select(sa.a, sa.g, A.a.y > 1.5), 0.0);
     let rb = max(select(sb.a, sb.g, A.a.y > 1.5), 0.0);
     let giver = select(rb, ra, c >= 0.0);
@@ -511,10 +561,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     when left at 0) and soap/acid evolution when oil tension is off (`A.b.z <= 0.5`).
     Packing relaxation keeps oil within 0..1 across neighbours (same pressure
     as phaseRelax).
+
+    Both move oil between two cells, and what they move is a volume: the
+    share times the gap. The share alone was moved until 59-13, so a tenth of
+    a column handed from a deep cell to a shallow one arrived as a tenth of a
+    shallower column, and the difference left the plate. On an even gap that
+    is nothing. On the grooved glass (59-9) a channel is 4.7 times as deep as
+    the land beside it, the edge's pull packs the oil into the channels and
+    this relaxation hands the excess out over the land, the same way round
+    every step: `npm run grooves` line 7 kept 0.9135 of the oil on Metal. So
+    a face carries the shallower side's column, min(h_p, h_q), over the
+    cell's own gap, as mixPhase's faces do: what one side loses, c·h, the
+    other gains, and on an even gap the factor is exactly 1.
   */
   mixUpdate: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(3) var sq: texture_2d<f32>;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
 fn mm4(p: vec2i, n: f32) -> vec4f { return textureLoad(src, clampP(p, n), 0); }
 ${RIM_SIDE}
 fn bad(p: vec2i, n: i32) -> vec2f {
@@ -538,17 +601,28 @@ fn cMob(cp: f32, cq: f32) -> f32 {
   let m = 0.5 * (clamp(cp, 0.0, 1.0) + clamp(cq, 0.0, 1.0));
   return 4.0 * m * (1.0 - m);
 }
+// The gap at a cell, 1 on a plate with none, and a face's share of a neighbour's liquid (above).
+fn gapAt(p: vec2i, n: i32) -> f32 {
+  if (S.thinGap < 0.5 || textureDimensions(sq).x <= 1u) { return 1.0; }
+  return max(textureLoad(sq, clamp(p, vec2i(0), vec2i(n - 1)), 0).r, 0.004);
+}
+fn faceGap(hp: f32, q: vec2i, n: i32) -> f32 { return min(hp, gapAt(q, n)) / hp; }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = S.n;
   let m = mm4(p, n);
+  let hp = gapAt(p, i32(n));
+  let wE = faceGap(hp, p + vec2i(1, 0), i32(n));
+  let wW = faceGap(hp, p + vec2i(-1, 0), i32(n));
+  let wN = faceGap(hp, p + vec2i(0, 1), i32(n));
+  let wS = faceGap(hp, p + vec2i(0, -1), i32(n));
   if (A.b.z > 0.5) {
     let ni = i32(n);
     let k = select(0.24, A.b.w, A.b.w > 0.0);
     let e = max(m.r - 1.0, 0.0) + min(m.r, 0.0);
-    let out = pairN(e, p, vec2i(1, 0), ni, k) + pairN(e, p, vec2i(-1, 0), ni, k)
-            + pairN(e, p, vec2i(0, 1), ni, k) + pairN(e, p, vec2i(0, -1), ni, k);
+    let out = wE * pairN(e, p, vec2i(1, 0), ni, k) + wW * pairN(e, p, vec2i(-1, 0), ni, k)
+            + wN * pairN(e, p, vec2i(0, 1), ni, k) + wS * pairN(e, p, vec2i(0, -1), ni, k);
     let outVal = vec4f(m.r - out, m.gba);
     textureStore(dst, p, select(vec4f(0.0), outVal, finite4(outVal)));
     return;
@@ -558,10 +632,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let nN = mmN(p, vec2i(0, 1), n, m);
   let nS = mmN(p, vec2i(0, -1), n, m);
   let lap = nE + nW + nN + nS - 4.0 * m;
-  let divJ = cMob(m.r, nE.r) * (nE.a - m.a)
-           + cMob(m.r, nW.r) * (nW.a - m.a)
-           + cMob(m.r, nN.r) * (nN.a - m.a)
-           + cMob(m.r, nS.r) * (nS.a - m.a);
+  let divJ = wE * cMob(m.r, nE.r) * (nE.a - m.a)
+           + wW * cMob(m.r, nW.r) * (nW.a - m.a)
+           + wN * cMob(m.r, nN.r) * (nN.a - m.a)
+           + wS * cMob(m.r, nS.r) * (nS.a - m.a);
   let g = vec2f(-8.0, 8.0);
   let c = select(m.r, clamp(m.r + A.a.x * divJ, g.x, g.y), A.a.x > 0.0);
   let rim = A.a.z > 0.0 && length(uvOf(id) - vec2f(0.5)) >= A.a.z;

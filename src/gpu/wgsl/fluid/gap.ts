@@ -92,8 +92,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = uvOf(id) - vec2f(0.5);
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   let k = (r2 - 0.5) * 2.0;
-  let was = clamp(A.a.z - ${GAP_REST} * A.a.x * k, ${GAP_FLOOR}, ${GAP_TOP});
-  let now = clamp(A.a.w - ${GAP_REST} * A.a.y * k, ${GAP_FLOOR}, ${GAP_TOP});
+  let was = grooved(clamp(A.a.z - ${GAP_REST} * A.a.x * k, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), A.b.x);
+  let now = grooved(clamp(A.a.w - ${GAP_REST} * A.a.y * k, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), A.b.y);
   let s = textureLoad(src, vec2i(id.xy), 0);
   textureStore(dst, vec2i(id.xy), vec4f(clamp(s.r + (now - was), ${GAP_FLOOR}, ${GAP_TOP}), s.g, s.b, s.a));
 }`,
@@ -112,7 +112,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // the squeeze film and no look sets it, and depth did not reach the flow
   // until depth became a mobility on the transport, so the shape has
   // never been visible.
-  let rest = clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP});
+  let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
   textureStore(dst, vec2i(id.xy), vec4f(rest, 0.0, 0.0, 0.0));
 }`,
 
@@ -128,7 +128,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = uvOf(id) - vec2f(0.5);
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   // The dome the two glasses leave when nothing is pressing on them.
-  let rest = clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP});
+  let rest = grooved(clamp(S.cover - ${GAP_REST} * S.plateCurve * (r2 - 0.5) * 2.0, ${GAP_FLOOR}, ${GAP_TOP}), uvOf(id), S.groove);
   var gap = s.r;
   var dhdt = 0.0;
   var pressed = false;

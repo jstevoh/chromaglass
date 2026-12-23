@@ -333,11 +333,15 @@ async function videoPixels(url: string): Promise<Uint8ClampedArray> {
 /**
  * The four dyes of a picture or video file, or of one at an address. A
  * picture is read whole; a video at `VIDEO_FRAMES` frames across its length.
- * Throws with a sentence a person can read when the file will not open.
+ * `kind` tells an extensionless address (such as `/assistant-media/<token>`)
+ * which decoder to use. Throws with a sentence a person can read when the file
+ * will not open.
  */
-export async function paletteOfFile(file: Blob | string): Promise<Rgb[]> {
+export async function paletteOfFile(file: Blob | string, kind?: 'image' | 'video'): Promise<Rgb[]> {
   const url = typeof file === 'string' ? file : URL.createObjectURL(file);
-  const video = typeof file === 'string' ? /\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(file) : file.type.startsWith('video/');
+  const video = kind
+    ? kind === 'video'
+    : typeof file === 'string' ? /\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(file) : file.type.startsWith('video/');
   try {
     let data: Uint8ClampedArray;
     if (video) data = await videoPixels(url);

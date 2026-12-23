@@ -253,6 +253,39 @@ jobs:
       mac: ${{ needs.verified.outputs.tested != 'disjoint' }}
       local: ${{ needs.mac.outputs.shards || '[]' }}
 
+  # Which of this run's reds are new? On 2026-12-22 the owner saw main "going
+  # red like crazy": deploy 2017 printed 29 red checks, and 24 of them had been
+  # red on every run that ran them since the morning, parked as needs with no
+  # thread owning them. Five were new that run, and nothing on the page said
+  # which five. This job reads the checks jobs of the last 40 deploys and
+  # sweeps of main (the Mac checks run on few of them, so a shorter window
+  # sees too little) and writes, at the top of the run's summary, the reds
+  # that were green the last time they ran, then the standing reds with how
+  # long each has stood and where it was last green, then what went green.
+  # The new ones are where a merge just broke something; the standing ones are
+  # each owed a fixing thread (the plan run reads this with
+  # `npm run culprit -- --standing`). Only GitHub's API and node's own modules:
+  # no install, so it costs about a minute of ubuntu, never a Mac.
+  standing:
+    name: Which reds are new
+    needs: [checks]
+    if: ${{ !cancelled() && needs.checks.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/culprit.mjs --standing --run "$GITHUB_RUN_ID" | tee standing.txt
+          { echo '### Which reds are new'; echo '```'; cat standing.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   # The deploy waits for nothing but the gate's answer (PLAN.md 19ak-21): what
   # holds a merge is its PR's run (the typecheck, the build and the node
   # checks), and the build here, which publishes nothing if it fails.

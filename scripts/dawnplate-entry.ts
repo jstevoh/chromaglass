@@ -42,6 +42,9 @@ export { openApp } from './dawnplate-app';
 export { MAC_WORKER_WORDS, MAC_HELPER_WORDS } from '../src/engine/macWire';
 // The Mac app's fingers straight to the helper, and the hops' timing (PLAN 13-native-6b-4, 6b-2).
 export { makeFingerLane, hopStats } from '../src/engine/fingerLane';
+// The show's fixed clock, for a stepped film (PLAN 13-native-film-1, the helper's `stepped`):
+// the bundle's own copy, the one the engine it opens reads, so stepping it here steps the engine.
+export { beginFixedClock, tickFixedClock, endFixedClock, showNow } from '../src/lib/showClock';
 
 /* The lab's API as lab-entry puts it on the global (window.lab in a page). */
 type LabApi = {

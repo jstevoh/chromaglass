@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import type { SongMap } from '../lib/musicTypes';
-import type { ActionWhat, ActionWhen, SongShow } from '../lib/songShows';
+import { COMMON_ACTIONS, type ActionWhat, type ActionWhen, type SongShow } from '../lib/songShows';
 import type { ShowStage } from '../lib/sequencer';
+import type { AutomationLane } from '../lib/automationLanes';
+import { AutomationLanes } from './AutomationLanes';
 import {
   scoreOf, scoreStages, playhead, nudgeFor, nudgeStep, nudgeLabel, pinWhen, sectionName, mmss, hasBeat, type NudgeKind,
 } from '../lib/songScore';
@@ -34,7 +36,7 @@ export interface SongScoreSequence {
 
 export interface SongScoreProps {
   songName: string | null;
-  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve'> | null;
+  map: Pick<SongMap, 'isrc' | 'durationSec' | 'sections' | 'energyCurve' | 'automationLanes'> | null;
   phase: ScorePhase;
   positionSec: number;
   /** How far the nudge has moved the song, seconds. */
@@ -54,12 +56,23 @@ export interface SongScoreProps {
   /** Add a cue to the song's show (making the show, if the song has none). */
   onPin: (when: ActionWhen, what: ActionWhat) => void;
   onRemoveCue: (actionId: string) => void;
+  /** Persist drawn automation lanes on the song map (desk, PLAN 34e). */
+  onSaveLanes?: (lanes: AutomationLane[]) => void;
+  /** Switch a drawn automation lane on or off (phone or desk, PLAN 34e). */
+  onToggleLane?: (laneId: string, enabled: boolean) => void;
   onOpenSound?: () => void;
   touch?: boolean;
 }
 
+// Match the Songs panel menu's default pour entry so a one-tap quick-pin uses
+// the same starting dye and amount (adjustable afterward in the Songs panel).
+const DEFAULT_POUR: Extract<ActionWhat, { do: 'pour' }> = (() => {
+  const found = COMMON_ACTIONS.find((c): c is typeof c & { what: Extract<ActionWhat, { do: 'pour' }> } => c.what.do === 'pour');
+  return found ? { ...found.what } : { do: 'pour', color: '#4da3ff', amount: 0.6 };
+})();
+
 /** What a cue pinned on the score can do: the song show's own actions, the ones a section change asks for. */
-const PIN_WHATS: { label: string; what: ActionWhat }[] = [
+const PIN_WHATS: { label: string; what: ActionWhat; title?: string }[] = [
   { label: 'Burst', what: { do: 'burst' } },
   { label: 'Next dyes', what: { do: 'dyes' } },
   { label: 'Zoom in', what: { do: 'zoom', zoom: 4, over: 3 } },
@@ -69,6 +82,11 @@ const PIN_WHATS: { label: string; what: ActionWhat }[] = [
   { label: 'Drain', what: { do: 'drain' } },
   { label: 'To black', what: { do: 'blackout', over: 4 } },
   { label: 'Lights up', what: { do: 'lights-up', over: 3 } },
+  {
+    label: 'Pour dye',
+    what: DEFAULT_POUR,
+    title: `Pin a drop of dye (${DEFAULT_POUR.color}, amount ${DEFAULT_POUR.amount}); edit colour or amount in Songs`,
+  },
 ];
 
 /** A section's fill by its kind: the chorus is the lit one, the edges of the song the dim ones. */
@@ -305,8 +323,9 @@ export function SongScore(p: SongScoreProps) {
           )}
           <div className="flex flex-wrap gap-1.5" data-testid="score-pin">
             {PIN_WHATS.map(w => (
-              <button key={w.label} type="button" className={btn} data-testid={`score-pin-${w.label.toLowerCase().replace(/\s+/g, '-')}`}
-                onClick={() => p.onPin(pinWhen(sel, every && !!sel.kind && sel.kind !== 'any'), w.what)}>
+              <button key={w.label} type="button" className={btn} title={w.title}
+                data-testid={`score-pin-${w.label.toLowerCase().replace(/\s+/g, '-')}`}
+                onClick={() => p.onPin(pinWhen(sel, every && !!sel.kind && sel.kind !== 'any'), { ...w.what })}>
                 + {w.label}
               </button>
             ))}
@@ -318,6 +337,17 @@ export function SongScore(p: SongScoreProps) {
         <p className="text-dim" data-testid="score-loose">
           Also, off the timeline: {score.loose.map(l => `${l.when.toLowerCase()}, ${l.what.toLowerCase()}`).join('; ')}.
         </p>
+      )}
+
+      {score && head && (p.onSaveLanes || p.onToggleLane) && (
+        <AutomationLanes
+          lanes={p.map?.automationLanes ?? []}
+          playheadX={head.x}
+          sectionStarts={score.sections.slice(1).map((s) => s.x0)}
+          onSaveLanes={p.onSaveLanes}
+          onToggleLane={p.onToggleLane}
+          touch={p.touch}
+        />
       )}
     </div>
   );

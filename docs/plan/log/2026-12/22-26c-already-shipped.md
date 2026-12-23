@@ -1,0 +1,17 @@
+# 26c: already shipped on main by #327, #331, and #333
+
+Ships: 26c
+
+**26c** ("Where it grows: the poured liquid is the reagent") is already shipped on `origin/main` (`2d2c85ff5`) via `#327` (`dc18a20d7`), `#331` (`bb2cceb66`), and `#333` (`d7b9570ce`). The only reason `docs/plan/26-turing-print.md:27` still reads `(shipped in part, #327, #331)` is the separate open child item `26c-1` ("grow mask"). No source or check files were changed in this PR; this log entry records `26c` as shipped so `npm run planfold` closes it while leaving `26c-1` open.
+
+Verified on `origin/main` (`2d2c85ff5`):
+- **Bottle and pour path**: `src/bottles.ts:114` defines `reagent` (`Turing Reagent`, pale straw `#f5e69e`, `behaviour: { reagent: 1, weight: 0.02 }`). All laying tools (`dropBottle`, `layStream`, `layBottle`), `pourLiquid`, and `areaSink` route through `liquid.deposit`, whose `onDeposit` hook in `src/sim/fluidSimulation.ts:528` unconditionally calls `g.addReagent(cx / this.size, cy / this.size, Math.max(1.5, radius) / this.size, (what.reagent as number) * amount, s.chemistryPattern ?? 0)` (no guard on `s.chemistry`).
+- **Kernel and feeding**: `src/gpu/fluid/inputs.ts:678` dispatches `addReagent` and sets `this.chemLive = true; this.reagentLive = true;`. `src/gpu/wgsl/fluid/reactions.ts:113-140` adds reagent (`c.b`), blends the pour's baked-in pattern (`A.b.x`) into `c.a`, brings substrate (`c.r`), and seeds autocatalyst (`c.g`). `seedChem` (`src/gpu/wgsl/fluid/reactions.ts:142-162`) preserves `c.b` and `c.a`. `grayScott` (`src/gpu/wgsl/fluid/reactions.ts:196-199,297-299`) sets `reagent = max(c.b, A.b.x)`, blends between the look's pattern and `c.a` by `own = c.b / max(reagent, 1e-4)`, and saturates `supply = min(1.0, reagent / 0.3)`.
+- **Any look, advection, and lifecycle**: `src/engine/frame/chem.ts:81` runs `stepChemistry` and `depositChemistry` whenever `chemAmt > 0 || poured` (using `TURING_PRODUCT` when `chemAmt === 0 && print === 0`). `src/gpu/fluid.ts:1082-1151` advects `this.chem` whenever `this.chemLive`. `src/gpu/fluid/inputs.ts:1306` resets `reagentLive = false` on clear, and `src/gpu/fluid/keep.ts`, `src/gpu/fluid/snapshot.ts`, and `src/gpu/fluid/wet.ts` carry `reagentLive` across rung changes and snapshots.
+- **Checks on main**: `scripts/turing.mjs:282-310` (`npm run turing`, part 3) tests a reagent pour with `bath = 0` (`fed.inside > 0.2`, `fed.far === 0`), and `scripts/natural.mjs:104` tests the pale straw default colour. `npm run turing` was not re-run locally during this audit because `node ~/cg-scratch/bin/maclock.mjs status` showed `deploy: held by owner-mac` with 3 jobs queued behind it (oldest waiting 12418.8 s).
+
+## Found
+- **26c-2** (S, open): in `src/gpu/wgsl/fluid/reactions.ts:127`, `addReagent` computes `c.a = mix(c.a, A.b.x, A.a.w * f / c.b)` after clamping `c.b = min(1.0, c.b + A.a.w * f)`. If a single pour passes `amount > 1` (e.g., `src/engine/gesture.ts:222` when `amt > 1` or a MIDI pad sends `gain > 1`), `A.a.w * f / c.b` exceeds `1.0` and WGSL `mix` extrapolates linearly past `A.b.x`. Needs `clamp(..., 0.0, 1.0)` on the mix factor with a check covering `amount > 1` and a separate check asserting the baked-in `c.a` pattern differs from `bath = 0` defaults (`scripts/turing.mjs:294` currently passes `pattern_val = 1` with `FEED = 0.04, KILL = 0.06`, which is also pattern 1).
+
+## Notes
+- **26c-1**: remains open as its own child item (laying reagent from a shape, word, or camera "grow mask", with no check written yet).

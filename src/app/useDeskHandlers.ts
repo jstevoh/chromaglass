@@ -23,6 +23,7 @@ import type { LiquidType, VisualizerSettings } from '../types';
 import type { TabEdit } from '../hooks/useDeskLayout';
 import type { EarView } from '../hooks/useEarView';
 import type { MidiPanelProps } from '../components/MidiPanel';
+import { toolMidiOf } from '../components/ToolAmount';
 import type { TempoLabel } from '../lib/tempo';
 import type { OscOutLabel } from '../lib/oscOut';
 import type { HandTool } from './useHand';
@@ -110,6 +111,11 @@ export interface DeskHandlersDeps {
 
   // Set list & look fades
   cues: Cue[];
+  setName?: string;
+  liveId?: string | null;
+  nextId?: string | null;
+  canBack?: boolean;
+  lookValueOf?: (key: keyof VisualizerSettings) => number | undefined;
   savedSets: SetList[];
   addToSet: (kind: 'look' | 'saved' | 'sequence', id: string) => void;
   onSetAction: (a: SetAction, name?: string) => void;
@@ -526,6 +532,42 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   const userLookIds = useMemo(() => new Set(d.userPresets.presets.map(p => p.id)), [d.userPresets.presets]);
 
   const openPanelIds = useMemo(() => openPanels(d.deskLayout), [d.deskLayout]);
+  const phoneOwnData = useMemo(() => ({
+    cues: d.cues,
+    setName: d.setName ?? d.setListRef.current?.name ?? 'Set list',
+    savedSets: savedSetsNames,
+    onAddToSet: handlers.onAddToSet,
+    onSetAction: handlers.onSetAction,
+    onItemAction: handlers.onItemAction,
+    songNow,
+    liveId: d.liveId ?? (d.setActive ? null : d.activePresetId),
+    nextId: d.nextId ?? (d.setActive ? (d.cued?.item ?? null) : (d.cued?.id ?? null)),
+    onCue: handlers.onCue,
+    onCueNow: handlers.onCueNow,
+    onGo: handlers.onGo,
+    onBack: handlers.onBack,
+    canBack: d.canBack,
+    fade: d.fadeSeconds,
+    onFade: handlers.onFade,
+    cuedLook,
+    liveLookId: d.activePresetId,
+    savedLooks,
+    onCueSaved: handlers.onCueSaved,
+    onSendSaved: handlers.onSendSaved,
+    onAddSavedToSet: handlers.onAddSavedToSet,
+    rideKeys: d.rideKeys,
+    onRideKeys: handlers.onRideKeys,
+    recipeKeys: d.recipeKeys,
+    onRecipeKeys: handlers.onRecipeKeys,
+    ccFor,
+    lookValueOf: d.lookValueOf,
+    blackout: d.blackout,
+    midiName: midiSlice.activeInputName ?? null,
+  }), [
+    d.cues, d.setName, d.setListRef, savedSetsNames, handlers, songNow, d.liveId, d.nextId,
+    d.setActive, d.activePresetId, d.cued, d.canBack, d.fadeSeconds, cuedLook, savedLooks,
+    d.rideKeys, d.recipeKeys, ccFor, d.lookValueOf, d.blackout, midiSlice.activeInputName,
+  ]);
   const phoneDeskTabs = useMemo<PhoneTabs>(() => ({
     tabs: d.deskTabs.tabs,
     tab: d.deskTab,
@@ -535,9 +577,10 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     onAdd: handlers.onPhoneTabAdd,
     onRemove: handlers.onPhoneTabRemove,
     render: handlers.onPhoneTabRender,
+    own: phoneOwnData,
     // `screens` and `embedDeps` ensure `More -> Tabs` re-renders if an embedded panel's non-settings inputs change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [d.deskTabs.tabs, d.deskTab, d.setDeskTab, d.deskTabs.edit, openPanelIds, handlers, screens, embedDeps]);
+  }), [d.deskTabs.tabs, d.deskTab, d.setDeskTab, d.deskTabs.edit, openPanelIds, handlers, phoneOwnData, screens, embedDeps]);
 
   const spinAuto = d.settings.spinAuto ?? 0;
   const spinRpm = d.settings.spinRpm ?? 6;
@@ -607,9 +650,27 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     dawStatus: d.dawStatus,
   }), [midiSlice, d.allPresets, setItems, d.showActivity, d.setShowActivity, handlers.onMidiSetup, d.dawStatus]);
 
+  const toolMidi = useMemo(() => toolMidiOf(d.midi, !!d.dawStatus?.on),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [d.midi.enabled, d.dawStatus?.on, d.midi.learning, d.midi.map.bindings, d.midi.learn, d.midi.cancelLearn]);
+
+  const toolProps = useMemo(() => ({
+    tool: d.activeTool,
+    onTool: handlers.onTool,
+    toolAmount: d.toolAmounts[d.activeTool] ?? 1,
+    onToolAmount: handlers.onToolAmount,
+    toolMidi,
+    amountOf,
+    onAmountFor: handlers.onAmountFor,
+    magnetSize: d.settings.magnetSize ?? 0.5,
+    onMagnetSize: handlers.onMagnetSize,
+  }), [d.activeTool, d.toolAmounts, handlers.onTool, handlers.onToolAmount, toolMidi, amountOf, handlers.onAmountFor, d.settings.magnetSize, handlers.onMagnetSize]);
+
   return {
     handlers,
     ccFor,
+    toolMidi,
+    toolProps,
     amountOf,
     screens,
     renderSection,
@@ -627,6 +688,7 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
     phonePlayRecording,
     userLookIds,
     phoneDeskTabs,
+    phoneOwnData,
     phoneSpin,
     phoneTilt,
     phoneNowPlaying,

@@ -36,12 +36,12 @@ export interface SlumpAsk {
   oilSigma?: number;
 }
 
-export function slumpPlan(ask: SlumpAsk, N: number, coverGap: number): SlumpPlan | null {
+export function slumpPlan(ask: SlumpAsk, N: number, coverGap: number, plate = PLATE_METRES): SlumpPlan | null {
   const seconds = Math.max(0, Math.min(0.1, ask.seconds ?? 1 / 60));
   const nu = thinGapViscosity(ask.thickness ?? THIN_GAP_THICKNESS);
   const upright = Math.max(0, Math.min(1, ask.upright ?? 0));
   const gPrime = 9.81 * dyeDensityContrast(ask.dyeWeight) * Math.cos(upright * Math.PI / 2);
-  const dx = PLATE_METRES / N;
+  const dx = plate / N;
   const perStep = gPrime * seconds / (3 * nu * dx * dx);
   if (!(perStep > 0) || !Number.isFinite(perStep)) return null;
   const b = coverGap * GAP_METRES;

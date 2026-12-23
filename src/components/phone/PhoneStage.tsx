@@ -16,13 +16,15 @@ import {
 import { soundSourcesFor } from '../SoundPanel';
 import { isDesktopApp } from '../../lib/platform';
 import { canUseHomeFeature } from '../../lib/tierGates';
-import { Slider, Segmented, LIT, LIVE } from '../ui';
+import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
 import { TipPad } from '../ui/TipPad';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
+import { plateScaleOf, scaleZoomOf } from '../../lib/plateScale';
+import type { PlateScale } from '../../types';
 
 /** Phone test ids kept per source so existing harnesses keep targeting them. */
 const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
@@ -40,6 +42,8 @@ import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
+import { InputLostNote } from '../InputLostNote';
+import { useInputLost, inputLostWords } from '../../app/inputLostNow';
 import { PhoneRecordExtras } from './PhoneRecordExtras';
 import { VORTEX_ON_HOLD } from '../../lib/vortexHold';
 import { clearFilmGroundNote } from '../../lib/controlHelp';
@@ -53,6 +57,7 @@ import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBo
 import { PhoneLookControls } from './PhoneLookControls';
 import { PhoneSheet, SectionLabel, Tile, pinSlider } from './PhoneUi';
 import { findPreset } from '../../presets';
+import { STACK_PAIRING_NOTE } from '../../lib/stackedLook';
 import { LookChip, LookPicture } from '../ui/LookChip';
 import { isPackLocked } from '../../lib/tierGates';
 import { TierLockBadge, openTierLock } from '../TierLock';
@@ -66,10 +71,12 @@ import { canShareClip, shareClip } from '../../lib/shareClip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
 import { buildStageStatus, type StageStatus } from '../desk/stageMode';
 import type { ClipShape } from '../../lib/clipFrame';
+import { TurnPhoneNote } from './TurnPhoneNote';
 import { OscOutRow } from '../ui/OscOutRow';
 import type { OscOutLabel } from '../../lib/oscOut';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
 import { TOOL_AMOUNT, TOOL_AMOUNT_MEANS } from '../../lib/toolAmount';
+import { ToolAmountLearn, toolMidiOf } from '../ToolAmount';
 import type { Track } from '../../lib/musicLibrary';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import { SiteLink } from '../SiteLink';
@@ -222,7 +229,9 @@ export interface PhoneStageProps {
     something played, not set up.
   */
   spin: { auto: number; rpm: number; beats: number; /** The tempo the dish's Tempo mode is lit by, bpm, or 0. */ bpm: number; onChange: (patch: Partial<VisualizerSettings>) => void };
-  // The closeup: the Macro Zoom, the one way in and out of it (PLAN QA-32c).
+  // The closeup: two discrete scales (Regular / Macro) with a 1..2× zoom in each (PLAN 58-1).
+  plateScale?: PlateScale;
+  onPlateScale?: (scale: PlateScale) => void;
   zoom: number;
   onZoom: (zoom: number) => void;
   camera: 'hold' | 'follow' | 'auto';
@@ -430,6 +439,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
   livePhoneRef.current = { open, onTool: p.onTool };
   const openSheet = useCallback((s: SheetName) => livePhoneRef.current.open(s), []);
   const onOpenLooks = useCallback(() => livePhoneRef.current.open('looks'), []);
+  const onOpenSound = useCallback(() => livePhoneRef.current.open('sound'), []);
   const onToggleZoom = useCallback(() => setZoomOpen(o => !o), []);
   const onToolTap = useCallback((id: PhoneTool, on: boolean) => {
     // Tapping the tool already in hand opens its Amount: the strength a mouse cannot give, one tap from the tool.
@@ -438,7 +448,9 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
     setAmountOpen(false);
   }, []);
   const liquid = p.liquids.find(l => l.id === p.selectedLiquidId);
-  const zoomed = p.zoom > 1.05;
+  const activeScale = plateScaleOf({ plateScale: p.plateScale, macroZoom: p.zoom });
+  const zoomInMode = scaleZoomOf({ plateScale: activeScale, macroZoom: p.zoom });
+  const zoomed = activeScale === 'macro' || p.zoom > 1.05;
   /*
     The Macro Zoom's row, opened by the microscope at the top. That button used
     to be the closeup's on/off (4x in, the plate out); the owner asked for the
@@ -488,10 +500,12 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
         lookName={p.lookName}
         lookSlot={p.lookSlot}
         signedOut={signedOut}
+        audioOn={p.audioSource !== 'none'}
         zoomOpen={zoomOpen}
         zoomed={zoomed}
         playing={p.playing}
         onOpenLooks={onOpenLooks}
+        onOpenSound={onOpenSound}
         onOpenAccount={p.onOpenAccount}
         onToggleZoom={onToggleZoom}
         onPlay={p.onPlay}
@@ -499,12 +513,22 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       />
 
       {zoomOpen && (
-        <div className="pointer-events-auto mx-3 mt-2 rounded-xl border border-border-strong bg-surface/90 px-4 pt-3 backdrop-blur-xl" data-testid="phone-zoom-panel">
+        <div className="pointer-events-auto mx-3 mt-2 rounded-xl border border-border-strong bg-surface/90 px-4 pb-2 pt-3 backdrop-blur-xl" data-testid="phone-zoom-panel">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-text-2">Scale</span>
+            <Segmented
+              value={activeScale}
+              options={[['regular', 'Regular'], ['macro', 'Macro']]}
+              onChange={(v) => p.onPlateScale?.(v as PlateScale)}
+              testId="phone-scale"
+              settingKey="plateScale"
+            />
+          </div>
           <Slider
             label="Macro Zoom"
-            value={Math.max(1, p.zoom)}
-            {...pinSlider('macroZoom', Math.max(1, p.zoom))}
-            step={0.1}
+            value={zoomInMode}
+            {...pinSlider('macroZoom', zoomInMode)}
+            step={0.05}
             onChange={p.onZoom}
             touch
             testId="phone-zoom-slider"
@@ -585,6 +609,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             touch
             testId="phone-amount-slider"
           />
+          {p.midiProps && <ToolAmountLearn tool={p.tool} midi={toolMidiOf(p.midiProps.midi, !!p.midiProps.dawStatus?.on)} row testId="phone-amount-learn" />}
           {/*
             The Press's three under its Amount: one under another in portrait,
             side by side in landscape, where four rows pushed the dock off the
@@ -940,6 +965,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {groups.map(g => (
             <div key={g}>
               <SectionLabel>{g}</SectionLabel>
+              {g === 'Stacked' && <p className="px-1 pb-2 text-[13px] leading-snug text-text-2" data-testid="phone-stack-note">{STACK_PAIRING_NOTE}</p>}
               {/*
                 Round chips, a picture of each look (PLAN 34b-6, the phone's
                 half of the desk's chips): a tap sends it, a long press tells
@@ -1114,6 +1140,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             </p>
           )}
           <SystemSoundNote className="mt-3 text-[13px]" testId="phone-sound-system-unheard" />
+          <InputLostNote className="mt-3 text-[13px]" testId="phone-sound-input-lost" />
           {p.audioSource !== 'none' && (
             <p className="mt-3 text-[13px] leading-snug text-muted" data-testid="phone-song-shape">
               {p.songLine ? <>The song: <span className="text-text">{p.songLine}</span></> : 'Listening for builds, drops and breakdowns.'}
@@ -1432,7 +1459,17 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
       {sheet === 'tabs' && p.deskTabs && (
         <PhoneSheet title="Tabs" onClose={close} onBack={() => open('more')} testId="phone-sheet-tabs" initialStop="half">
           <PanelGuard name="The Tabs sheet" inline onClose={close}>
-            <PhoneTabsBody t={p.deskTabs} openSheet={open} />
+            <PhoneTabsBody
+              t={p.deskTabs}
+              host={{
+                liquids: p.liquids, selectedLiquidId: p.selectedLiquidId, dyeRoom: p.dyeRoom, onLiquid: p.onLiquid,
+                dyeColors: p.dyeColors, onDyeColor: p.onDyeColor, palettes: p.palettes, paletteLock: p.paletteLock,
+                onPalette: p.onPalette, onPicturePalette: p.onPicturePalette, onImageDye: p.onImageDye,
+                onVideoDye: p.onVideoDye, video: p.video, tool: p.tool, onTool: (t) => p.onTool(t as PhoneTool),
+                amount: p.amount, onAmount: p.onAmount, evolving: p.evolving, onEvolve: p.onEvolve,
+                onDrain: p.onDrain, onLucky: p.onLucky, score: p.score, mixer: p.mixer,
+              }}
+            />
           </PanelGuard>
         </PhoneSheet>
       )}
@@ -1484,6 +1521,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
                     ? 'The middle 9:16 of the screen, with sound, as an MP4 where this phone can write one: ready for Reels and TikTok.'
                     : 'The whole screen, as it is.'}
                 </p>
+                <TurnPhoneNote shape={p.recording.shape} testId="phone-record-turn" />
                 {p.recording.take && !p.recording.on && canShareClip(p.recording.take) && (
                   <button
                     type="button"
@@ -1668,70 +1706,110 @@ const PhoneHeader = memo(function PhoneHeader(p: {
   lookName: string | null;
   lookSlot?: number | null;
   signedOut: boolean;
+  audioOn: boolean;
   zoomOpen: boolean;
   zoomed: boolean;
   playing: boolean;
   onOpenLooks: () => void;
+  onOpenSound: () => void;
   onOpenAccount?: () => void;
   onToggleZoom: () => void;
   onPlay: () => void;
   onHide: () => void;
 }) {
   const { signedOut } = p;
+  const inputLost = useInputLost();
   return (
-    <div className="pointer-events-none flex items-start justify-between gap-2 px-3 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
-      <button
-        onClick={p.onOpenLooks}
-        className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
-        data-testid="phone-look-button"
-        aria-label="Choose a look"
-      >
-        <LookPicture lookId={p.activeLookId} swatch={p.lookSwatch} size={36} />
-        <span className="truncate text-[14px] font-medium text-text">{p.lookName ?? 'Custom'}</span>
-        <span className="shrink-0 text-muted"><SlideTray at={p.lookSlot ?? null} size={20} /></span>
-        <ChevronDown size={16} className="shrink-0 text-muted" />
-      </button>
-      <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl">
-        {p.onOpenAccount && (
+    <div className="pointer-events-none flex flex-col gap-1.5 px-3 landscape:gap-1 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+      <div className="pointer-events-none flex items-start justify-between gap-2">
+        <button
+          onClick={p.onOpenLooks}
+          className="pointer-events-auto flex h-12 min-w-0 max-w-[60%] items-center gap-2 rounded-full border border-border-strong bg-black/55 pl-1.5 pr-3 backdrop-blur-xl active:bg-black/70"
+          data-testid="phone-look-button"
+          aria-label="Choose a look"
+        >
+          <LookPicture lookId={p.activeLookId} swatch={p.lookSwatch} size={36} />
+          <span className="truncate text-[14px] font-medium text-text">{p.lookName ?? 'Custom'}</span>
+          <span className="shrink-0 text-muted"><SlideTray at={p.lookSlot ?? null} size={20} /></span>
+          <ChevronDown size={16} className="shrink-0 text-muted" />
+        </button>
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-border-strong bg-black/55 p-0.5 backdrop-blur-xl">
+          {p.onOpenAccount && (
+            <button
+              type="button"
+              onClick={p.onOpenAccount}
+              aria-label={signedOut ? 'Sign in' : 'Account'}
+              data-cg-account-open=""
+              data-cg-account-signin={signedOut ? '' : undefined}
+              className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
+            >
+              {signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
+              <span>{signedOut ? 'Sign in' : 'Account'}</span>
+            </button>
+          )}
           <button
-            type="button"
-            onClick={p.onOpenAccount}
-            aria-label={signedOut ? 'Sign in' : 'Account'}
-            data-cg-account-open=""
-            data-cg-account-signin={signedOut ? '' : undefined}
-            className={`flex h-12 items-center justify-center gap-1.5 rounded-full px-3 text-[12px] font-medium ${signedOut ? 'bg-primary text-on-primary' : 'text-text-2 active:bg-active'}`}
+            onClick={p.onToggleZoom}
+            aria-expanded={p.zoomOpen}
+            aria-label="Macro Zoom"
+            data-testid="phone-zoom"
+            className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
           >
-            {signedOut ? <LogIn size={15} className="shrink-0" /> : <User size={15} className="shrink-0 text-muted" />}
-            <span>{signedOut ? 'Sign in' : 'Account'}</span>
+            <Microscope size={20} />
           </button>
-        )}
-        <button
-          onClick={p.onToggleZoom}
-          aria-expanded={p.zoomOpen}
-          aria-label="Macro Zoom"
-          data-testid="phone-zoom"
-          className={`flex h-12 w-12 items-center justify-center rounded-full ${p.zoomOpen || p.zoomed ? LIT : 'text-text-2 active:bg-active'}`}
-        >
-          <Microscope size={20} />
-        </button>
-        <button
-          onClick={p.onPlay}
-          aria-label={p.playing ? 'Pause the plate' : 'Paused. Play the plate'}
-          aria-pressed={!p.playing}
-          data-testid="phone-play"
-          className={`flex h-12 w-12 items-center justify-center rounded-full ${p.playing ? 'text-text-2 active:bg-active' : LIT}`}
-        >
-          {p.playing ? <Pause size={20} /> : <Play size={20} fill="currentColor" />}
-        </button>
-        <button
-          onClick={p.onHide}
-          aria-label="Clean screen: hide everything. Two-finger tap to bring it back."
-          data-testid="phone-hide"
-          className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
-        >
-          <EyeOff size={20} />
-        </button>
+          <button
+            onClick={p.onPlay}
+            aria-label={p.playing ? 'Pause the plate' : 'Paused. Play the plate'}
+            aria-pressed={!p.playing}
+            data-testid="phone-play"
+            className={`flex h-12 w-12 items-center justify-center rounded-full ${p.playing ? 'text-text-2 active:bg-active' : LIT}`}
+          >
+            {p.playing ? <Pause size={20} /> : <Play size={20} fill="currentColor" />}
+          </button>
+          <button
+            onClick={p.onHide}
+            aria-label="Clean screen: hide everything. Two-finger tap to bring it back."
+            data-testid="phone-hide"
+            className="flex h-12 w-12 items-center justify-center rounded-full text-text-2 active:bg-active"
+          >
+            <EyeOff size={20} />
+          </button>
+        </div>
       </div>
+      {/*
+        While the source is Silent, the phone dock's Sound icon carries no dot
+        and PhoneStatusStrip only reads "Ear off". This chip sits under the
+        first header row so it never narrows the look button or enters the
+        touch gap across the top, and opens the Sound sheet on tap (PLAN 55-4).
+        The 48 px outer button matches PhonePlay's touch target around a 32 px
+        visible pill matching the desk's "No sound · pick a source" chip.
+      */}
+      {!p.audioOn && (inputLost ? (
+        <button
+          type="button"
+          onClick={p.onOpenSound}
+          data-testid="phone-input-lost-chip"
+          aria-label={inputLostWords(inputLost)}
+          className="pointer-events-auto inline-flex h-12 self-start items-center"
+        >
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2.5 text-[12px] font-semibold text-warn backdrop-blur-xl active:bg-warn/25">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+            <span>Input lost</span>
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={p.onOpenSound}
+          data-testid="phone-no-sound-chip"
+          aria-label="No sound: pick a source"
+          className="pointer-events-auto inline-flex h-12 self-start items-center"
+        >
+          <span className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-warn/60 bg-warn/15 px-2.5 text-[12px] font-medium text-warn backdrop-blur-xl active:bg-warn/25">
+            <AttentionGlyph />
+            <span>No sound · pick a source</span>
+          </span>
+        </button>
+      ))}
     </div>
   );
 });

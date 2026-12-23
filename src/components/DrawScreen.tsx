@@ -178,8 +178,10 @@ export function DrawScreen(p: DrawScreenProps) {
     A phone on its side has 390 of height. With the portrait bottom bar
     (Amount over the three buttons) the wall's frame was 316×178 on an
     844-wide screen (`npm run draw`); in one row it is a third larger.
+    Upright, the bottom bar is 128 (Amount, the two 52 buttons, a 12 fade
+    on top) and the pad and rails stop 8 above it.
   */
-  const foot = side ? 76 : 148;
+  const foot = side ? 76 : 136;
   // The wall's shape: 16:9 (the design's) until the laptop's first picture says otherwise.
   const [aspect, setAspect] = useState(16 / 9);
   const pictureRef = useWallPicture(p.pictureSink, (a) => {
@@ -550,6 +552,32 @@ export function DrawScreen(p: DrawScreenProps) {
   }
 
   /*
+    The layer tile lives in the header, beside the link, not at the foot of the
+    tool rail. The Stir bar made the phone's tools eleven, and eleven tools and
+    the layer at 48 tall with 4 between need 628 of rail; a 390 × 844 phone has
+    564 between its two header rows and the bottom bar (`npm run draw` measured
+    the layer 52 under the bar, 2 of 90 failing). Nothing honest finds 64 more:
+    the tiles are already at the design system's 48 floor, two columns would
+    take 68 off the wall's width, and trimming every pad and gap still leaves
+    the column 30 short. The layer is not a tool either: it says which plate the
+    strokes go to, as the iPad's layer row does in its header, so it sits with
+    the link that names the look on that plate. In the rail the eleven tools
+    then fit with the bottom bar's top fade 12 shorter (pt-3, the bar 128).
+  */
+  const layerTile = (
+    <button
+      onClick={() => p.setLayer((p.layer + 1) % p.layerCount)}
+      disabled={!p.connected || p.layerCount < 2}
+      className={`flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-2xl text-text disabled:opacity-65 ${GLASS}`}
+      title={p.layerCount > 1 ? 'Step to the next plate' : 'The laptop has one plate'}
+      data-testid="draw-layer"
+    >
+      <span className="text-[13px] font-semibold leading-none">L{p.layer + 1}</span>
+      <span className="mt-0.5 text-[12px] leading-none text-muted">layer</span>
+    </button>
+  );
+
+  /*
     #3c: the pad fills the area below the header, and the rails float on it as
     glass, out of the way of the wall's box in the middle. Keeping the header
     in a flex column above the pad container ensures the symmetric nav and link
@@ -577,6 +605,7 @@ export function DrawScreen(p: DrawScreenProps) {
             />
             {live}
             {p.connected && touches}
+            {layerTile}
           </>
         ) : (
           <>
@@ -594,6 +623,7 @@ export function DrawScreen(p: DrawScreenProps) {
                 lookTestId="draw-linked"
               />
               {live}
+              {layerTile}
             </div>
           </>
         )}
@@ -611,20 +641,30 @@ export function DrawScreen(p: DrawScreenProps) {
         >
           {dyes(44)}
         </div>
-        <div className="absolute right-3 top-1 flex w-16 flex-col gap-1 overflow-y-auto py-1" style={{ bottom: foot, scrollbarWidth: 'none' }} data-testid="draw-tools">
+        {/*
+          47f-9: upright, the tools sit in a 4-column grid anchored above the
+          bottom bar rather than one vertical column down the right edge. Once
+          Vortex Rings returns there are twelve tools, and twelve 64 × 48 tiles
+          with 4 px gaps need 620 px of rail where a 390 × 844 phone has 576
+          below its header. A 4 × 3 grid is 268 × 152: the same height for
+          eleven or twelve tools, 8 px above the footer (bottom: foot 136 vs
+          the 128 px bar), 54 px clear of the left dye rail (x 110–378 vs 12–56), and
+          below both a 16:9 wall (bottom ~519) and a 4:3 wall (~552), leaving
+          the right edge of the wall uncovered. Sideways, the phone keeps the
+          narrow vertical rail so the wall keeps its width.
+        */}
+        <div
+          className={side
+            ? 'absolute right-3 top-1 flex w-16 flex-col gap-1 overflow-y-auto py-1'
+            : 'absolute right-3 grid grid-cols-[repeat(4,64px)] gap-1 overflow-y-auto'}
+          style={side
+            ? { bottom: foot, scrollbarWidth: 'none' }
+            : { bottom: foot, maxHeight: `calc(100% - ${foot + 4}px)`, scrollbarWidth: 'none' }}
+          data-testid="draw-tools"
+        >
           {REMOTE_TOOLS.map(t => tile(t, 48, 64))}
-          <button
-            onClick={() => p.setLayer((p.layer + 1) % p.layerCount)}
-            disabled={!p.connected || p.layerCount < 2}
-            className={`flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-2xl text-text disabled:opacity-65 ${GLASS}`}
-            title={p.layerCount > 1 ? 'Step to the next plate' : 'The laptop has one plate'}
-            data-testid="draw-layer"
-          >
-            <span className="text-[13px] font-semibold leading-none">L{p.layer + 1}</span>
-            <span className="mt-0.5 text-[12px] leading-none text-muted">layer</span>
-          </button>
         </div>
-        <footer data-testid="draw-footer" className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pb-3 ${side ? 'flex items-center gap-4 pt-3' : 'pt-6'}`}>
+        <footer data-testid="draw-footer" className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/85 to-transparent px-4 pb-3 ${side ? 'flex items-center gap-4 pt-3' : 'pt-3'}`}>
           {side ? <div className="min-w-0 flex-1">{amountRow()}</div> : amountRow()}
           <div className={side ? 'flex w-[320px] shrink-0 gap-2.5' : 'mt-2 flex gap-2.5'}>
             {button(frozen ? 'Frozen' : 'Freeze', () => p.action(frozen ? 'play' : 'pause'), 'draw-freeze', { h: 52, on: frozen, flex: true })}

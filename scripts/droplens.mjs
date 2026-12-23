@@ -62,9 +62,18 @@ const constant = (name) => {
 };
 const NA = constant('DROP_NA'), NW = constant('N_WATER'), NO = constant('N_OIL'), HALF_GAP_UV = constant('DROP_HALF_GAP');
 const X = NA / (2 * NW * (1 - NW / NO)), CORE = X / Math.sqrt(1 + X * X);
-const halfPoint = (R, rho) => {
+/*
+  The scale the plate reads a bead's edge over (beadEdge in beadShape.ts):
+  the rings' list is evaluated exactly at the screen's pixels, so a pixel of
+  the frame, 1/(1.5 · size · zoom) of the plate, never wider than the mask's
+  texel. It was the texel, 1/512, everywhere; under the real 1 mm half gap
+  (PLAN 38r-2) a ball is two texels across its radius and that read the
+  whole drop as its rim.
+*/
+const edgeAt = (zoom) => Math.min(1 / 512, 1 / (1.5 * 512 * zoom));
+const halfPoint = (R, rho, edge) => {
   const flat = Math.min(0.95, Math.max(0, 1 - rho / R));
-  const soft = Math.min(0.3, Math.max(0.02, 0.7 / 512 / Math.max((1 - flat) * R, 1 / 512)));
+  const soft = Math.min(0.3, Math.max(0.02, 0.7 * edge / Math.max((1 - flat) * R, edge)));
   // smoothstep(-1, 1, z) = 0.5 / 0.85, solved by halving.
   let lo = -1, hi = 1;
   for (let k = 0; k < 40; k++) { const z = (lo + hi) / 2, u = (z + 1) / 2; if (u * u * (3 - 2 * u) < 0.5 / 0.85) lo = z; else hi = z; }
@@ -110,19 +119,40 @@ try {
       that each region is one flat colour. A couple of steps put the dye in
       the texture and blur each boundary by about a texel.
     */
+    /*
+      Painted cell for cell on a dye grid four times the solver's default
+      (768 across, a texel 0.0013 of the plate), each cell the rule's colour
+      at its centre, at the density the old lattice of discs averaged (a
+      disc of radius 0.007 every 0.008 at 1.2 sums to 1.44). The lattice on
+      the default grid blurred a dye's edge over a texel of 0.0052, wider
+      than the small drop now is (PLAN 38r-2: 0.0045 of the plate), and
+      laying the discs on the finer grid costs the whole grid per disc.
+    */
+    const L = 768, DENS = 1.44;
     const plate = async (rule) => {
-      await lab.create(N);
-      for (let y = 0.01; y < 1; y += 0.008) for (let x = 0.01; x < 1; x += 0.008) {
-        const c = rule(x, y);
-        if (c) lab.dye(x, y, 0.007, c, 1.2);
+      await lab.create(N, L);
+      const d = new Float32Array(L * L * 4);
+      for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) {
+        const c = rule((i + 0.5) / L, (j + 0.5) / L);
+        if (!c) continue;
+        const k = (i + j * L) * 4;
+        d[k] = c[0] * DENS; d[k + 1] = c[1] * DENS; d[k + 2] = c[2] * DENS; d[k + 3] = DENS;
       }
+      lab.addDye(d);
       lab.flush(); await lab.step(2);
     };
+    /*
+      The rings' field itself, which the lab hands the plate as the app
+      does (setBeads): the plate reads the list, exactly, at the screen's
+      pixels. It was the field's picture (render()), which the plate reads
+      as a 512 texture, the path the app keeps only for drops and pictures
+      handed in; a ball under the real gap is two of its texels across.
+    */
     const mask = (beads) => {
       const f = new lab.BeadField(N);
       for (const b of beads) f.beads.push({ age: 5, seed: 0.5, ...b });
       f.dirty = true;
-      return f.render();
+      return f;
     };
     // The drops' mask as the field draws it (rasterDrops), twice as wide.
     const wide = (beads) => {
@@ -139,7 +169,7 @@ try {
       What a dye looks like on this plate: the plain frame's middle, with the
       camera on a point that is that dye and nothing else.
     */
-    const swatch = async (x, y, look = PLATE) => rgb(await lab.render(S, { beads: 0, ...look.set }, { zoom: 3, ...look.cam, cx: x, cy: y }), S / 2, S / 2);
+    const swatch = async (x, y, look = PLATE, zoom = 3) => rgb(await lab.render(S, { beads: 0, ...look.set }, { zoom, ...look.cam, cx: x, cy: y }), S / 2, S / 2);
     // Which of the swatches a pixel is, or null when it is near none of them.
     const which = (refs, c) => {
       let best = null, bd = Infinity, gap = Infinity;
@@ -150,13 +180,13 @@ try {
       return bd <= 0.35 * gap ? best : null;
     };
     /*
-      One drop of radius R (plate units) at (x, y), zoomed 3x on it, with and
-      without. The drop's centre and radius in pixels are where the two
+      One drop of radius R (plate units) at (x, y), zoomed 3x on it (or as
+      far as asked), with and without. The drop's centre and radius in pixels are where the two
       frames differ; with the camera on the drop that must be the frame's
       middle, and a frame with no difference is an error, not a pass.
     */
-    const shoot = async (x, y, R, look = PLATE) => {
-      const cam = { zoom: 3, ...look.cam, cx: x, cy: y };
+    const shoot = async (x, y, R, look = PLATE, zoom = 3) => {
+      const cam = { zoom, ...look.cam, cx: x, cy: y };
       const on = await lab.render(S, { beads: 0.8, ...look.set }, { ...cam, beadMask: mask([{ x: x * N, y: y * N, r: R * N }]) });
       const off = await lab.render(S, { beads: 0, ...look.set }, cam);
       let x0 = S, x1 = -1, y0 = S, y1 = -1;
@@ -203,8 +233,8 @@ try {
       light into its middle, by up to a third here; a lamp's glint is an
       added white, which on this plate was double the dye's brightness.
     */
-    const brightest = async (x, y, R, look) => {
-      const s = await shoot(x, y, R, look);
+    const brightest = async (x, y, R, look, zoom = 3) => {
+      const s = await shoot(x, y, R, look, zoom);
       let worst = 0, n = 0;
       for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) {
         if (Math.hypot(xx - s.cx, yy - s.cy) > s.rad) continue;
@@ -216,12 +246,24 @@ try {
     };
 
     const out = {};
-    const Rs = 3 / N, Rb = 7 / N;
+    /*
+      The two drops (PLAN 38r-2). A drop is a ball only while its radius is
+      under half the gap; past that the glasses press it into a pancake.
+      Under the real 2 mm gap that is 0.005 of the plate, a cell and a fifth,
+      and the three-cell drop this check was written round is a pancake
+      there, flat over 0.68 of its radius. So the small drop is a ball nine
+      tenths of the half gap across its radius, and the big one stays the
+      seven-cell pancake, flat to 0.86 of its radius now. The small drop is
+      shot zoomed ZS, 10.4x, where it is as many pixels across as the
+      three-cell drop was at 3x (R0 = 3/N): every pixel count and window
+      below is the one it was written for.
+    */
+    const Rs = 0.9 * HALF_GAP, Rb = 7 / N, R0 = 3 / N, ZS = 3 * R0 / Rs;
+    out.Rs = Rs; out.ZS = ZS;
     // How much of the big drop is flat on top: all but half the gap at rest (plate.ts).
     const FLAT_B = 1 - HALF_GAP / Rb;
     /*
-      The first plate: A left of x = 0.5, B right of it. The drop, three
-      cells across its radius (the common size), sits just left of the line,
+      The first plate: A left of x = 0.5, B right of it. The small drop sits just left of the line,
       off the middle row, its centre a sixth of a radius from it, so both
       what its left half covers and what it shows there are a clear dye's
       width from the line's blur. Turned over, its left half shows B, what
@@ -230,8 +272,8 @@ try {
     {
       const xs = 0.5 - 0.15 * Rs, ys = 0.42;
       await plate((x) => (x < 0.5 ? A : B));
-      const refs = { A: await swatch(0.3, ys, CAMERA), B: await swatch(0.7, ys, CAMERA) };
-      const s = await shoot(xs, ys, Rs, CAMERA);
+      const refs = { A: await swatch(0.3, ys, CAMERA, ZS), B: await swatch(0.7, ys, CAMERA, ZS) };
+      const s = await shoot(xs, ys, Rs, CAMERA, ZS);
       out.x = { ...turned(s, refs, [1, 0]), rad: s.rad };
     }
     /*
@@ -241,17 +283,31 @@ try {
       only the patch it sits on. So on a plate of A with a stripe of D two
       and a half to three and a half radii to the right of the small drop,
       the drop must show D; a lens that sees only a radius or two past
-      itself (the first version) shows none. And a stripe of B seven to
-      eight radii away must not be in it: the view has a reach, and a lens
-      turned up past it would put the whole plate in every droplet.
+      itself (the first version) shows none. And a stripe of B just past the
+      reach must not be in it: the view has a reach, and a lens turned up
+      past it would put the whole plate in every droplet.
+
+      The radii are the three-cell drop's (R0). D is where it was on the
+      plate, 0.039 to 0.055 of it; E was 0.109 to 0.125. How far the
+      camera looks is three of the drop's own radii plus DROP_REACH, 0.06 of
+      the plate, the same for every drop (plate.ts); a ball under the real
+      gap reaches 0.074. D stays where it was, as far as it was asked to
+      be seen. E moved in, to 0.081 to 0.097 (5.2 to 6.2 of R0): left at
+      0.109 it sat 0.035 past the reach, and a view reaching half as far
+      again as it should would still have shown none of it (the review of
+      38r-2's re-pick), where the old gap's E sat 0.002 past the old reach.
+      Now it starts 0.007 past it, a tenth of the reach. The plain frame the
+      stripe is found in is the 3x one: at 10.4x the stripe is past the
+      frame's edge.
     */
     {
       const xs = 0.3, ys = 0.42;
-      const inD = (x) => x >= xs + 2.5 * Rs && x <= xs + 3.5 * Rs;
-      const inE = (x) => x >= xs + 7 * Rs && x <= xs + 8 * Rs;
+      const inD = (x) => x >= xs + 2.5 * R0 && x <= xs + 3.5 * R0;
+      const inE = (x) => x >= xs + 5.2 * R0 && x <= xs + 6.2 * R0;
       await plate((x) => (inD(x) ? D : inE(x) ? B : A));
-      const refs = { A: await swatch(xs, 0.2, CAMERA), D: await swatch(xs + 3 * Rs, ys, CAMERA), E: await swatch(xs + 7.5 * Rs, ys, CAMERA) };
-      const s = await shoot(xs, ys, Rs, CAMERA);
+      const refs = { A: await swatch(xs, 0.2, CAMERA, ZS), D: await swatch(xs + 3 * R0, ys, CAMERA, ZS), E: await swatch(xs + 5.7 * R0, ys, CAMERA, ZS) };
+      const s = await shoot(xs, ys, Rs, CAMERA, ZS);
+      const wideOff = await lab.render(S, { beads: 0, ...CAMERA.set }, { zoom: 3, ...CAMERA.cam, cx: xs, cy: ys });
       let d = 0, e = 0;
       for (let yy = 0; yy < S; yy++) for (let xx = 0; xx < S; xx++) {
         if (Math.hypot(xx - s.cx, yy - s.cy) > 0.9 * s.rad) continue;
@@ -259,7 +315,7 @@ try {
         if (k === 'D') d++; else if (k === 'E') e++;
       }
       let dOff = 0;
-      for (let xx = 0; xx < S; xx++) if (which(refs, rgb(s.off, xx, Math.round(s.cy))) === 'D') dOff++;
+      for (let xx = 0; xx < S; xx++) if (which(refs, rgb(wideOff, xx, S / 2)) === 'D') dOff++;
       out.reach = { d, e, dOff, eApart: which(refs, refs.E) === 'E' };
     }
     /*
@@ -270,16 +326,17 @@ try {
       dark beyond it. Each drop on one flat colour, its middle row read
       outward as a fraction of the plain frame, in bins of a twentieth of
       the radius:
-      - the small drop (a ball: three cells is half the gap at rest) is as
-        bright as the plate to half its radius, neither lit up like a
-        camera's ball lens nor dimmed, and dark from within a tenth of 0.71
-        out. Dark is asked of 0.75 to 0.85: the outer texel of the mask is
-        its antialiasing, where the coverage fades the whole drop into the
-        plate, and on a drop eight texels across that is the outer seventh
-        (measured, the profile climbs back from 18% at 0.8 to 83% at 0.95);
-      - the big one is a pancake whose curved band is half the gap (0.44
-        of its radius), so it stays the plate's brightness to three
-        quarters out and goes dark only past 0.56 + 0.71 * 0.44 = 0.87;
+      - the small drop (a ball: nine tenths of half the gap at rest, shot
+        at ZS) is as bright as the plate to half its radius, neither lit up
+        like a camera's ball lens nor dimmed, and dark from within a tenth
+        of 0.71 out. Dark is asked of 0.75 to 0.85: the outer pixel or so
+        is the mask's antialiasing, where the coverage fades the whole drop
+        into the plate (measured on the old picture mask, eight texels
+        across, the profile climbed back from 18% at 0.8 to 83% at 0.95);
+      - the big one is a pancake whose curved band is half the gap (0.14
+        of its radius under the real gap; 0.44 under the old 0.016), so it
+        stays the plate's brightness to three quarters out and goes dark
+        only past 0.86 + 0.71 * 0.14 = 0.96;
       - the small drop across the first plate's line shows its near dye on
         its near side, upright, where the camera shows the far one;
       - and a press: with the glasses bowed to half the gap at the plate's
@@ -317,18 +374,47 @@ try {
         }
         return Infinity;
       };
+      /*
+        The darkest pixel along the middle row from lo of the radius out to
+        the rim. The big drop's band is a pancake's: its curved part is 0.14
+        of its radius under the real gap, dark only past 0.96, three pixels
+        at 3x, and the profile's bins are a twentieth of the radius, four
+        pixels: the darkest bin averaged the band with the lit top inside it
+        and the plate outside it, and read 49% where the band's pixels are
+        14-15% (38r-2b). Under the old gap the band was 0.44 of the radius,
+        several bins wide, and a bin read it whole. The darkest two pixels
+        side by side, the brighter of the pair: one stray antialiased pixel
+        of the frame's difference must not pass for a band (the review of
+        38r-2's re-pick).
+      */
+      const darkest = (s, lo) => {
+        const y = Math.round(s.cy);
+        let d = Infinity, prev = Infinity;
+        for (let x = Math.round(s.cx - s.rad); x <= Math.round(s.cx - lo * s.rad); x++) {
+          const i = (y * S + x) * 4;
+          const v = lum(s.on, i) / Math.max(24, lum(s.off, i));
+          d = Math.min(d, Math.max(v, prev));
+          prev = v;
+        }
+        return d;
+      };
       const mean = (p, lo, hi) => { let t = 0, c = 0; for (let k = Math.round(lo * 20); k <= Math.round(hi * 20); k++) { t += p[k]; c++; } return t / c; };
       await plate(() => DIM);
       out.dim = await swatch(0.5, 0.25);
       out.dimCam = await swatch(0.5, 0.25, CAMERA);
-      const sS = await shoot(0.3, 0.25, Rs, PLATE), sB = await shoot(0.7, 0.25, Rb, PLATE);
+      const sS = await shoot(0.3, 0.25, Rs, PLATE, ZS), sB = await shoot(0.7, 0.25, Rb, PLATE);
       const small = profile(sS), big = profile(sB);
-      // Pixels per plate unit, and the frame difference's overhang, from the two drops.
-      const perUnit = (sB.rad - sS.rad) / (Rb - Rs);
+      /*
+        Pixels per plate unit at 3x, and the frame difference's overhang,
+        from the two drops. The small one is shot at ZS, where it is as wide
+        as a drop of R0 at 3x (the pixels per unit go as the zoom), so R0
+        stands in for it here.
+      */
+      const perUnit = (sB.rad - sS.rad) / (Rb - R0);
       out.proj = {
-        perUnit, over: sS.rad - perUnit * Rs,
-        small: { core: mean(small, 0, 0.5), coreMax: Math.max(...small.slice(0, 11)), edge: cross(sS) / (perUnit * Rs), dark: mean(small, 0.75, 0.85) },
-        big: { top: mean(big, 0.1, 0.75), edge: cross(sB) / (perUnit * Rb), dark: Math.min(...big.slice(17, 21)) },
+        perUnit, over: sS.rad - perUnit * R0,
+        small: { core: mean(small, 0, 0.5), coreMax: Math.max(...small.slice(0, 11)), edge: cross(sS) / (perUnit * R0), dark: mean(small, 0.75, 0.85) },
+        big: { top: mean(big, 0.1, 0.75), edge: cross(sB) / (perUnit * Rb), dark: darkest(sB, 0.85) },
       };
       /*
         The same small drop on water with no dye in it (PLAN 38u-14). The
@@ -340,11 +426,11 @@ try {
         drawn at a third.
       */
       await plate(() => null);
-      const sC = await shoot(0.3, 0.25, Rs, { ...PLATE, set: { lampGround: 1 } }); // clear water is dark on the bare ground; on the lamp it is lit
-      out.proj.clear = { dark: mean(profile(sC), 0.75, 0.85), edge: cross(sC) / (perUnit * Rs) };
+      const sC = await shoot(0.3, 0.25, Rs, { ...PLATE, set: { lampGround: 1 } }, ZS); // clear water is dark on the bare ground; on the lamp it is lit
+      out.proj.clear = { dark: mean(profile(sC), 0.75, 0.85), edge: cross(sC) / (perUnit * R0) };
       await plate((x) => (x < 0.5 ? A : B));
-      const refs = { A: await swatch(0.3, 0.42), B: await swatch(0.7, 0.42) };
-      out.proj.upright = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, PLATE), refs, [1, 0]);
+      const refs = { A: await swatch(0.3, 0.42, PLATE, ZS), B: await swatch(0.7, 0.42, PLATE, ZS) };
+      out.proj.upright = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, PLATE, ZS), refs, [1, 0]);
       /*
         And by how much: the line a quarter of a radius right of the drop's
         centre, inside its core. Where the dye changes along the middle row
@@ -352,22 +438,33 @@ try {
         the centre, through the drop over without it: the ball's M, 1.23.
         Asked as a ratio of two positions read the same way, so the plate's
         own edge (the lattice of discs puts it a little off 0.5) cancels.
+
+        Through the drop the edge is read against A and B as the drop shows
+        them, each the middle of the same drop on that dye alone. The oil's
+        warm tint (97.1% of the plate, not the same in every channel) moves
+        where a pixel falls between the plain A and B by a hundredth or two,
+        and at ZS the dye's edge is a ramp about 25 px wide (one dye cell is
+        11 px there), three hundredths a pixel: read against the plain
+        swatches the tint alone moved the half point out by 0.6 px and the
+        ratio from 1.23 to 1.31 (38r-2b).
       */
       {
-        const m = await shoot(0.5 - 0.25 * Rs, 0.42, Rs, PLATE);
+        const m = await shoot(0.5 - 0.25 * Rs, 0.42, Rs, PLATE, ZS);
+        const seen = async (x) => { const t = await shoot(x, 0.42, Rs, PLATE, ZS); return rgb(t.on, S / 2, S / 2); };
+        const tinted = { A: await seen(0.3), B: await seen(0.7) };
         // The camera is on the drop's centre, so that is the frame's middle.
         const y = S / 2, cxp = S / 2;
-        const ab = (px, x) => { const c = rgb(px, x, y); const d = [refs.B[0] - refs.A[0], refs.B[1] - refs.A[1], refs.B[2] - refs.A[2]]; return ((c[0] - refs.A[0]) * d[0] + (c[1] - refs.A[1]) * d[1] + (c[2] - refs.A[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); };
-        const at = (px) => {
+        const ab = (px, x, refs) => { const c = rgb(px, x, y); const d = [refs.B[0] - refs.A[0], refs.B[1] - refs.A[1], refs.B[2] - refs.A[2]]; return ((c[0] - refs.A[0]) * d[0] + (c[1] - refs.A[1]) * d[1] + (c[2] - refs.A[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]); };
+        const at = (px, refs) => {
           let prev = null;
           for (let x = cxp; x <= cxp + Math.round(0.65 * m.rad); x++) {
-            const f = ab(px, x);
+            const f = ab(px, x, refs);
             if (f >= 0.5) return prev === null ? 0 : (x - 1 + 0.5 - S / 2) + (0.5 - prev) / (f - prev);
             prev = f;
           }
           return NaN;
         };
-        out.proj.mag = { on: at(m.on), off: at(m.off) };
+        out.proj.mag = { on: at(m.on, tinted), off: at(m.off, refs) };
       }
       /*
         Part way into the closeup. The lens changes from the projector's to
@@ -379,9 +476,9 @@ try {
         detail off, as the camera is.
       */
       const part = (a) => ({ cam: { macroAmount: a }, set: CAMERA.set });
-      const pRefs = async (a) => ({ A: await swatch(0.3, 0.42, part(a)), B: await swatch(0.7, 0.42, part(a)) });
-      out.proj.early = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, part(0.3)), await pRefs(0.3), [1, 0]);
-      out.proj.late = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, part(0.7)), await pRefs(0.7), [1, 0]);
+      const pRefs = async (a) => ({ A: await swatch(0.3, 0.42, part(a), ZS), B: await swatch(0.7, 0.42, part(a), ZS) });
+      out.proj.early = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, part(0.3), ZS), await pRefs(0.3), [1, 0]);
+      out.proj.late = turned(await shoot(0.5 - 0.15 * Rs, 0.42, Rs, part(0.7), ZS), await pRefs(0.7), [1, 0]);
       const pressed = async (curve) => {
         await plate(() => DIM);
         await lab.step(2, { plateCurve: curve });
@@ -466,16 +563,17 @@ try {
       from its centre: flat on top, it shows the line where it is. Read down
       its middle column, the first pixel that is the other dye must be where
       the plain frame has it. Read only across the flat: its edge is the
-      meniscus, half the gap wide (DROP_HALF_GAP in plate.ts, three cells at
-      rest), which is 0.56 of this drop's radius in; the column is read to
-      eight tenths of that. A magnifier moves it outward; an inverting lens
+      meniscus, half the gap wide (DROP_HALF_GAP in plate.ts, 0.005 of the
+      plate at rest), which is 0.86 of this drop's radius in; the column is
+      read to eight tenths of that. A magnifier moves it outward; an inverting lens
       puts it on the other side.
     */
     {
       await plate((x, y) => (y < 0.5 ? A : B));
+      const refsS = { A: await swatch(0.3, 0.3, CAMERA, ZS), B: await swatch(0.3, 0.7, CAMERA, ZS) };
+      const s = await shoot(0.3, 0.5 - 0.15 * Rs, Rs, CAMERA, ZS);
+      out.y = { ...turned(s, refsS, [0, 1]), rad: s.rad };
       const refs = { A: await swatch(0.3, 0.3, CAMERA), B: await swatch(0.3, 0.7, CAMERA) };
-      const s = await shoot(0.3, 0.5 - 0.15 * Rs, Rs, CAMERA);
-      out.y = { ...turned(s, refs, [0, 1]), rad: s.rad };
 
       const b = await shoot(0.7, 0.5 - Rb / 5, Rb, CAMERA);
       const cross = (px) => {
@@ -511,8 +609,8 @@ try {
       }
       Object.assign(out.big, { dark, at, width: width / o.rad, inside, flank: flank / Math.max(1, nf) });
       await plate(() => DIM);
-      out.bright = { small: await brightest(0.3, 0.25, Rs, CAMERA), big: await brightest(0.7, 0.25, Rb, CAMERA) };
-      out.brightP = { small: await brightest(0.3, 0.25, Rs, PLATE), big: await brightest(0.7, 0.25, Rb, PLATE) };
+      out.bright = { small: await brightest(0.3, 0.25, Rs, CAMERA, ZS), big: await brightest(0.7, 0.25, Rb, CAMERA) };
+      out.brightP = { small: await brightest(0.3, 0.25, Rs, PLATE, ZS), big: await brightest(0.7, 0.25, Rb, PLATE) };
     }
     /*
       The rings' mask, read back from the canvas as the upload reads it. One
@@ -532,7 +630,7 @@ try {
       let clear = 0;
       for (let i = 3; i < d.length; i += 4) if (d[i] < 255) clear++;
       out.fade = { red: d[(256 * c.width + 256) * 4], clear };
-      c = mask([{ x: N / 2, y: N / 2, r: 4 }]);
+      c = mask([{ x: N / 2, y: N / 2, r: 4 }]).render();
       d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       /*
         Along the middle row outward, the first texel the rim covers well
@@ -551,8 +649,10 @@ try {
     return out;
   }, HALF_GAP_UV);
 
-  console.log(`     small drop: radius ${m.x.rad.toFixed(0)} px; big drop: radius ${m.big.rad.toFixed(0)} px (3x)`);
-  check('the frame finds the drops at the sizes they were laid (7 : 3)', Math.abs(m.big.rad / m.x.rad / (7 / 3) - 1) < 0.1,
+  // The small drop is shot at ZS, the big one at 3x: in pixels, the ratio of their radii is Rb : Rs · ZS / 3.
+  const sizes = (7 / 192) / (m.Rs * m.ZS / 3);
+  console.log(`     small drop: radius ${m.x.rad.toFixed(0)} px (${(m.Rs / HALF_GAP_UV).toFixed(2)} of the half gap, at ${m.ZS.toFixed(1)}x); big drop: radius ${m.big.rad.toFixed(0)} px (3x)`);
+  check(`the frame finds the drops at the sizes they were laid (${sizes.toFixed(2)} : 1 in pixels)`, Math.abs(m.big.rad / m.x.rad / sizes - 1) < 0.1,
     `${(m.big.rad / m.x.rad).toFixed(2)} : 1`);
   const turnedOk = (t) => t.near && t.plain >= 0.8 && t.seen >= 0.7;
   check('in the closeup, a small drop shows the plate turned over, left to right',
@@ -561,7 +661,7 @@ try {
     turnedOk(m.y), `its ${m.y.near ?? '?'} half shows ${m.y.far ?? '?'} in ${(100 * m.y.seen).toFixed(0)}% of pixels (${(100 * m.y.plain).toFixed(0)}% ${m.y.near ?? '?'} with no drop)`);
   check('in the closeup, a small drop shows the plate a few radii round it, not only what it sits on', m.reach.dOff > 10 && m.reach.d >= 30,
     `${m.reach.d} pixels of a stripe three radii off inside the drop (it is ${m.reach.dOff} px wide in the frame)`);
-  check('but not what lies seven radii away', m.reach.eApart && m.reach.e === 0, `${m.reach.e} pixels of a stripe seven radii off`);
+  check('but not what lies past its reach', m.reach.eApart && m.reach.e === 0, `${m.reach.e} pixels of a stripe 0.081 to 0.097 of the plate off, the reach 0.074`);
   check('in the closeup, a big drop is flat on top: the edge under it stays where it is',
     m.big.off > 0 && m.big.on > 0 && Math.abs(m.big.on - m.big.off) <= 2,
     `the dye's edge at ${m.big.on} px through the drop, ${m.big.off} px without`);
@@ -579,7 +679,7 @@ try {
   check('projected, a small drop is as bright as the plate in its middle, not lit up like a lens',
     dimOk && Math.abs(P.small.core - 0.971) <= 0.03 && P.small.coreMax < 1.1,
     `to half its radius ${(100 * P.small.core).toFixed(1)}% of the plate on average (the oil's warm tint says 97.1%), ${(100 * P.small.coreMax).toFixed(0)}% at most`);
-  const predS = halfPoint(3 / 192, HALF_GAP_UV), predB = halfPoint(7 / 192, HALF_GAP_UV);
+  const predS = halfPoint(m.Rs, HALF_GAP_UV, edgeAt(m.ZS)), predB = halfPoint(7 / 192, HALF_GAP_UV, edgeAt(3));
   console.log(`     ${P.perUnit.toFixed(0)} px to the plate's width at 3x, the frame difference ${P.over.toFixed(1)} px past a drop; the core ends at ${CORE.toFixed(3)} of the curved part (NA ${NA})`);
   /*
     Within three hundredths of the radius on the small drop, a pixel and a
@@ -615,7 +715,7 @@ try {
     it outward by about as much again.
   */
   const rhoPress = HALF_GAP_UV * P.press.mid / 0.03;
-  const predRest = halfPoint(7 / 192, HALF_GAP_UV), predPress = halfPoint(7 / 192, rhoPress);
+  const predRest = halfPoint(7 / 192, HALF_GAP_UV, edgeAt(3)), predPress = halfPoint(7 / 192, rhoPress, edgeAt(3));
   const shift = P.press.edge - P.rest.edge, predShift = predPress - predRest;
   check('a narrower gap flattens a drop and moves its dark edge out',
     P.rest.mid > 0.025 && P.press.mid < 0.6 * P.rest.mid && Math.abs(P.rest.edge - predRest) <= 0.02 && Math.abs(shift - predShift) <= 0.2 * predShift,

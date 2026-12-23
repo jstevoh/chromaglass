@@ -7,6 +7,7 @@ import { LIBRARY, librarySeconds, clock, credits, type Track } from '../lib/musi
 import { SCALES, NOTES, type DroneParams, type ScaleName, type Wave } from '../lib/plateDrone';
 import { isDesktopApp } from '../lib/platform';
 import { SystemSoundNote } from './SystemSoundNote';
+import { InputLostNote } from './InputLostNote';
 
 /**
  * Sound: where the show's music comes from, in one place you can find.
@@ -151,6 +152,8 @@ export function SoundPanel({
         <p className="mt-1.5 min-h-[28px] text-[12px] leading-snug text-muted">{chosen.blurb}</p>
         {/* The Mac app's System audio has heard nothing, or could not start (PLAN.md 13-native-3a). */}
         <SystemSoundNote className="mt-1.5 text-[12px]" testId="sound-system-unheard" />
+        {/* A knocked audio input cable waiting to come back (PLAN.md 14g, 14ad-1, 24.2). */}
+        <InputLostNote className="mt-1.5 text-[12px]" testId="sound-input-lost" />
 
         {onAmbientMode && (
           <div className="mt-1.5 flex items-center justify-between gap-2.5 rounded-xl border border-border px-3 py-1.5" data-testid="sound-ambient-row">

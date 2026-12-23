@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Radio, Trash2 } from 'lucide-react';
-import { DAW_SLOTS, type DawBridgeStatus } from '../../lib/dawBridge';
+import { DAW_SLOTS, dawInstanceLabel, type DawBridgeStatus } from '../../lib/dawBridge';
+import { followDawInstance } from '../../app/dawNow';
 import { LEARNABLE_SETTINGS, sourceLabel, targetLabel, type MidiTarget } from '../../lib/midi';
 import { canUseHomeFeature } from '../../lib/tierGates';
 import type { MidiController } from '../../hooks/useMidi';
@@ -28,6 +29,8 @@ export function PhoneDawBridge({ audioSource, onAudioSource, dawStatus, midi, pr
   const isLearning = !!(midi?.learning && chosenTarget && JSON.stringify(midi.learning.target) === JSON.stringify(chosenTarget));
   const dawOn = audioSource === 'daw';
   const dawLocked = !!(dawStatus?.locked || !canUseHomeFeature());
+  const instances = dawStatus?.instances ?? [];
+  const showSwitcher = !dawLocked && (instances.length > 1 || (!dawStatus?.on && instances.length > 0));
   const presetName = (id: string) => presets.find(p => p.id === livePresetId(id))?.name;
 
   return (
@@ -51,12 +54,28 @@ export function PhoneDawBridge({ audioSource, onAudioSource, dawStatus, midi, pr
             : dawStatus?.error
               ? dawStatus.error
               : dawStatus?.on
-                ? `${dawStatus.host ?? 'Plugin'}${dawStatus.sampleRate ? ` · ${dawStatus.sampleRate} Hz` : ''}`
-                : dawOn
-                  ? 'Listening on 127.0.0.1:9024'
-                  : 'Audio, transport and 32 slots from Logic or Live'}
+                ? dawInstanceLabel(dawStatus)
+                : instances.length > 0
+                  ? `${instances.length} waiting`
+                  : dawOn
+                    ? 'Listening on 127.0.0.1:9024'
+                    : 'Audio, transport and 32 slots from Logic or Live'}
         </span>
       </div>
+      {showSwitcher && (
+        <select
+          value={dawStatus?.on ? (dawStatus.instance ?? '') : ''}
+          onChange={e => { if (e.target.value) followDawInstance(e.target.value); }}
+          aria-label="Followed DAW bridge instance"
+          data-testid="phone-daw-instance-select"
+          className="h-12 min-w-0 rounded-lg border border-border bg-elevated px-3 text-[14px] text-text outline-none"
+        >
+          {!dawStatus?.on && <option value="" disabled>Switch to plugin…</option>}
+          {instances.map(inst => (
+            <option key={inst.instance} value={inst.instance}>{dawInstanceLabel(inst)}</option>
+          ))}
+        </select>
+      )}
       {midi && !dawLocked && (
         <div className="flex flex-col gap-1.5" data-testid="phone-daw-slots">
           <div className="grid grid-cols-2 gap-1.5">

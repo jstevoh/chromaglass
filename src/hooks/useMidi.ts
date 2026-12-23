@@ -17,7 +17,7 @@ import { downloadText } from '../lib/userPresets';
 import type { VisualizerSettings } from '../types';
 import { livePresetId } from '../presets';
 import { dawSlotNames, dawSlotSettings, dawSlotSource } from '../lib/dawBridge';
-import { amountOfKnob, knobOfAmount, type HandTarget, type PadTarget, type PadTool } from '../lib/padTarget';
+import { amountOfKnob, knobOfAmount, type AmountTool, type HandTarget, type PadTarget } from '../lib/padTarget';
 import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../lib/padLayouts';
 import { trustStamp } from '../lib/inputStamp';
 import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
@@ -65,8 +65,8 @@ export interface MidiHost {
   /** Let go of the hold on this note, whatever the note is bound to now. */
   padLift?: (channel: number, note: number) => void;
   pickHand?: (target: HandTarget) => void;
-  toolAmount?: (tool: PadTool) => number;
-  setToolAmount?: (tool: PadTool, amount: number) => void;
+  toolAmount?: (tool: AmountTool) => number;
+  setToolAmount?: (tool: AmountTool, amount: number) => void;
   /** Let go of every held pad: the grid's layout changed under them. */
   releasePads?: () => void;
 }
@@ -80,7 +80,7 @@ export interface MidiFeedback {
   presetColor: (presetId: string) => { r: number; g: number; b: number } | null;
   /** Palette colour (0..1 RGB) by index, for the dye pads. */
   paletteColor: (index: number) => { r: number; g: number; b: number } | null;
-  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean; wallTest?: boolean };
+  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean; wallTest?: boolean; plateScaleMacro?: boolean };
   /** A pad's colour (0..1 RGB) as it would lay now, with the hand's picks; null for one that lays none (PLAN 30c). */
   padColor?: (t: PadTarget) => { r: number; g: number; b: number } | null;
   /** Whether a Track Select button's tool or liquid is the one in hand. */
@@ -271,6 +271,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     const learn = learningRef.current;
     if (learn && e.kind !== 'noteoff') {
       if (learn.target.kind === 'voices' && src.kind !== 'note') return;
+      // toolAmount only handles CC messages below, so ignore accidental notes/pads while learning it.
+      if (learn.target.kind === 'toolAmount' && src.kind !== 'cc') return;
       const key = sourceKey(src);
       // Learn onto the layer that is live. Bank 1 is the base layer and its
       // bindings are always live (`bank: undefined`), so a map made by
@@ -923,6 +925,7 @@ function toggleState(a: MidiAction, t: MidiFeedback['toggles']): boolean | null 
     case 'record-toggle': return t.record;
     case 'performance-toggle': return !!t.performance;
     case 'wall-test': return !!t.wallTest;
+    case 'plate-scale-toggle': return !!t.plateScaleMacro;
     default: return null;
   }
 }

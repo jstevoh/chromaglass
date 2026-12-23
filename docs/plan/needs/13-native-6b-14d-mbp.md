@@ -8,3 +8,5 @@ Added: 2026-12-19
 
 Written and checked in the cloud (the staged helper draws on llvmpipe); the Swift builds only on
 macOS, and the signing, minos and library-validation lines run only on a Mac.
+
+Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): not taken: it needs a hand at the Mac (a controller, a click, credentials or an installed signed app).

@@ -112,7 +112,8 @@ export function videoOpens(url: string, ms = 10000): Promise<string | null> {
   });
 }
 
-const ours = (url: unknown): url is string => typeof url === 'string' && url.startsWith(ASSISTANT_MEDIA_PATH) && /^[0-9a-f]{32}$/.test(url.slice(ASSISTANT_MEDIA_PATH.length));
+/** True only for a one-off show-server media address (`/assistant-media/<32 hex>`). */
+export const isAssistantMediaUrl = (url: unknown): url is string => typeof url === 'string' && url.startsWith(ASSISTANT_MEDIA_PATH) && /^[0-9a-f]{32}$/.test(url.slice(ASSISTANT_MEDIA_PATH.length));
 const nameOf = (n: unknown, or: string) => (typeof n === 'string' && n.trim() ? n.trim() : or).slice(0, 120);
 function cameraId(name: unknown): { id: string } | { why: string } {
   const want = typeof name === 'string' ? name.trim().toLowerCase() : '';
@@ -133,7 +134,7 @@ export async function askMedia(m: { do?: unknown; url?: unknown; name?: unknown;
   const door = doors[which];
   if (!door) return `the ${which === 'room' ? 'room camera' : which} is not running`;
   const file = d === 'film-file' || d === 'pour-file' || d === 'mark';
-  if (file && !ours(m.url)) return 'a file reaches the plate only through the show server';
+  if (file && !isAssistantMediaUrl(m.url)) return 'a file reaches the plate only through the show server';
   const cam = m.camera === undefined ? null : cameraId(m.camera);
   if (cam && 'why' in cam) return cam.why;
   const film = doors.film, pour = doors.pour, room = doors.room, mark = doors.mark;

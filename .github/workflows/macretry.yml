@@ -1,0 +1,54 @@
+name: Mac app retry
+
+# When GitHub never gives a pull request's Mac app job a Mac, ask for it again
+# (PLAN.md 19ak-72). On 2026-12-22, 64 of desktop.yml's jobs were cancelled by
+# GitHub itself ("The job was not acquired by Runner of type hosted even after
+# multiple attempts", with its notice of capacity constraints on macOS arm64)
+# after a median 15 minutes in the queue, with no step run, while the
+# repository had at most two Mac jobs running: the shortage was GitHub's pool,
+# not a limit of ours. Each one left a red check on a change never tested.
+# `scripts/macretry.mjs` says, at length, why a re-run and not running less,
+# and the narrow rule it keeps: a pull request's run only, only a job GitHub
+# itself says it never acquired, only while the pull request is open at that
+# commit, and at most three attempts of a run.
+#
+# Why its own workflow on `workflow_run`: desktop.yml must not run on
+# workflow_run (`npm run cisecrets`, rule 3: such a run holds the base's
+# secrets after a branch's run), and a run cannot re-run itself while it is
+# going. This one holds no secret, checks out main (never the branch) for its
+# one script, and its token can only read and re-run Actions runs. If a
+# re-run's completion starts this again (not yet seen, 19ak-72a: GitHub starts
+# nothing from its job token's own events), a second shortage is met too, up to
+# the attempt cap; the selftest holds the cap below equal to MAX_ATTEMPTS.
+on:
+  workflow_run:
+    workflows: ['Mac app']
+    types: [completed]
+
+# Nothing at the top: the one job asks for what it needs (`npm run cisecrets`).
+permissions: {}
+
+jobs:
+  retry:
+    name: Ask again for a Mac GitHub never gave
+    # The cheap half of the rule here, so a passing run or a release costs no job.
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            scripts/macretry.mjs
+            scripts/ghapi.mjs
+          sparse-checkout-cone-mode: false
+      - name: Decide, and ask again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: node scripts/macretry.mjs --run "$RUN_ID"

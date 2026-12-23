@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, type RefObject } from 'react';
 import { COLOR_HARMONIES, COLOR_HARMONY_NAMES, PALETTE } from '../constants';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
-import { publishPalette, setPaletteDoor } from './deskNow';
+import { publishPalette, setPaletteDoor, setPaletteFileDoor } from './deskNow';
 import {
   PALETTE_RECOLOUR_SECONDS, PICTURE_DYES, PICTURE_LOCK, PICTURE_PALETTE_NAME, hexOf, lockHarmony, paletteOfFile, readPictureDyes, setPictureDyes, type Rgb,
 } from '../lib/picturePalette';
@@ -27,6 +27,18 @@ const PICTURE_KEY = 'chromaglass-picture-palette';
 
 /** A palette as the desk and the phone list it: its name and its swatches. */
 export type PaletteEntry = { name: string; colours: string[] };
+
+/**
+ * Door to the mounted palette lock's `paletteFromFile`, so `useFilm` (called
+ * above `usePaletteLock` in App(), which is over its size ceiling and may not
+ * grow) can hand the loaded video file straight to the same call without a
+ * second picker (PLAN 43d-1).
+ */
+type PaletteFileDoor = (file: Blob | string) => Promise<string | null>;
+let paletteFileDoor: PaletteFileDoor | null = null;
+export function askPaletteFromFile(file: Blob | string): Promise<string | null> {
+  return paletteFileDoor ? paletteFileDoor(file) : Promise.resolve('the palette lock is not ready');
+}
 
 export function usePaletteLock({
   bothEngines, visualizerRef, setToast,
@@ -64,18 +76,19 @@ export function usePaletteLock({
 
   /**
    * A picture or video file's four main colours as the palette, locked. The
-   * same call for the desk and the phone (CLAUDE.md "The phone shares").
-   * Null when it took, else why not, also said in a toast.
+   * same call for the desk, the phone and the owner's assistant (CLAUDE.md
+   * "The phone shares", PLAN 43d-3). Null when it took, else why not, also
+   * said in a toast.
    */
-  const paletteFromFile = useCallback(async (file: Blob | string): Promise<string | null> => {
+  const paletteFromFile = useCallback(async (file: Blob | string, kind?: 'image' | 'video', label?: string): Promise<string | null> => {
     try {
-      const dyes = await paletteOfFile(file);
+      const dyes = await paletteOfFile(file, kind);
       setPictureDyes(dyes);
       const four = Array.from({ length: PICTURE_DYES }, (_, i) => dyes[i % dyes.length]);
       setPictureState(four);
       try { localStorage.setItem(PICTURE_KEY, JSON.stringify(four)); } catch { /* private mode */ }
       selectPalette(PICTURE_LOCK);
-      setToast?.(`Palette from ${file instanceof File ? file.name : 'the picture'}`);
+      setToast?.(`Palette from ${label ?? (file instanceof File ? file.name : 'the picture')}`);
       return null;
     } catch (e) {
       const why = e instanceof Error ? e.message : 'that file could not be read';
@@ -90,9 +103,19 @@ export function usePaletteLock({
     return pictureDyes ? [...named, { name: PICTURE_PALETTE_NAME, colours: pictureDyes.map(hexOf) }] : named;
   }, [pictureDyes]);
 
-  // The owner's assistant locks it through the same call as the palette picker (PLAN 44k-16, app/deskNow.ts).
-  useEffect(() => { publishPalette(paletteLock); }, [paletteLock]);
+  // The owner's assistant locks it through the same call as the palette picker (PLAN 44k-16, 43d-3, app/deskNow.ts).
+  useEffect(() => { publishPalette(paletteLock, pictureDyes != null); }, [paletteLock, pictureDyes]);
   useEffect(() => { setPaletteDoor(selectPalette); return () => setPaletteDoor(null); }, [selectPalette]);
+  // Two doors to the same call: this module's for useFilm's "Use its colours" (43d-1) and deskNow's for
+  // the owner's assistant (43d-3), which also passes a kind and a label for its extensionless media.
+  useEffect(() => {
+    paletteFileDoor = paletteFromFile;
+    setPaletteFileDoor(paletteFromFile);
+    return () => {
+      if (paletteFileDoor === paletteFromFile) paletteFileDoor = null;
+      setPaletteFileDoor(null);
+    };
+  }, [paletteFromFile]);
 
   return {
     paletteLock, selectPalette, paletteFromFile, palettes, pictureDyes,

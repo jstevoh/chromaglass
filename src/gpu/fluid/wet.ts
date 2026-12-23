@@ -16,7 +16,7 @@ import { OPEN_RIM } from '../../lib/turntable';
 import { WATER_SIGMA, carrierDensity, spreadingCoefficient } from '../../lib/liquidProps';
 import { fourPhaseChi } from '../../lib/miscibility';
 import { WATER_DENSITY } from '../wgsl/spikes';
-import { BZ_GRID, GAP_METRES, HOLD_APART_FINE, LIES_B0, LIES_GRID, OIL_LIFT, PLATE_METRES, R32, RG32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
+import { BZ_GRID, GAP_METRES, HOLD_APART_FINE, LIES_B0, LIES_GRID, OIL_LIFT, R32, RG32, RGBA32, ROCK_FALL, THIN_GAP_THICKNESS, VEL, thinGapViscosity } from './constants';
 import { FluidCover } from './cover';
 
 /** Drying rate numerator so `wet = 1` reaches `wet < 0.1` at `(1 - 0.1) / 0.95 = 0.947 * dryTime` (within ±10% of `dryTime`). */
@@ -236,9 +236,10 @@ export class FluidWet extends FluidCover {
    * nothing: that surface is already covered. When pouring onto an earlier
    * surfactant film, `againstSurface = true` tells `oilSpreadSplat` to use
    * Harkins' spreading coefficient against the local surface pressure already
-   * at each cell (Harkins & Feldman 1922; PLAN 38w-3d), so a drop spreads only
-   * by the tension left (`S = σ_local − σ_drop = S₀_clean − Π_local`) and lays
-   * nothing where `S ≤ 0`.
+   * at each cell (Harkins & Feldman 1922; PLAN 38w-3d) where the cell holds
+   * another liquid (`S = σ_local − σ_drop = S₀_clean − Π_local`, laying nothing
+   * where `S ≤ 0`), and to keep the liquid's own `S₀` where it lands on its
+   * own film (PLAN 38w-3e) so a held stream never dilutes its own push.
    */
   private layPourFilm(x: number, y: number, radius: number, take: number, what: Partial<LiquidBehaviour>): void {
     const tension = what.tension;
@@ -452,6 +453,12 @@ export class FluidWet extends FluidCover {
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
     }
+    if (old.mazeKT) {
+      this.mazeKT ??= this.disposer.track(this.device.createTexture({
+        label: 'maze k', size: [this.N, this.N], format: RG32,
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
     if (old.air) this.ensureAir();
   }
 
@@ -608,7 +615,7 @@ export class FluidWet extends FluidCover {
     const gt = p.gapThickness;
     const rhoW = gt !== undefined && gt >= 0.95 ? carrierDensity(gt) : WATER_DENSITY;
     const rhoO = this.oilDensityGcm3Effective(p.oilWeight) * 1000;
-    return -OIL_LIFT * ((rhoW - rhoO) / rhoW) * seconds / (PLATE_METRES * Math.max(disp, 1e-9) * ROCK_FALL);
+    return -OIL_LIFT * ((rhoW - rhoO) / rhoW) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
   }
 
   /** Effective carrier density (kg/m³) for Rosensweig film wave spacing `k` (PLAN 38s). */
@@ -662,7 +669,7 @@ export class FluidWet extends FluidCover {
       const hc = this.coverGap * GAP_METRES;
       const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
       const mu = Math.max(1000 * nu, 0.05);
-      const dx = PLATE_METRES / this.N;
+      const dx = this.dishMetres / this.N;
       // Couette–Marangoni surface-film mobility h / (4 μ) in cell² / (N/m) over this step.
       const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
       const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
@@ -682,7 +689,7 @@ export class FluidWet extends FluidCover {
       }
     }
     if (this.multiPhaseLive && this.multiPhase && this.multiPhaseMuTex && seconds > 0) {
-      const dx = PLATE_METRES / this.N;
+      const dx = this.dishMetres / this.N;
       const mTotal = (MULTIPHASE_D_M2_S * seconds) / (dx * dx);
       const subs = Math.max(1, Math.min(256, Math.ceil(mTotal / MULTIPHASE_MAX_M)));
       const mSub = Math.min(MULTIPHASE_MAX_M, mTotal / subs);
