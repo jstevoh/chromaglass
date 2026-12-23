@@ -529,21 +529,31 @@ export function classicCell(x: number, y: number, n: number, discs: readonly Oil
 
 /*
   Lava Lamp's wax (PLAN 27f-9c): a pool of it on the warm glass at the
-  bottom of the standing plate, and three bodies on their way, as a lamp
+  bottom of the standing plate, and four bodies on their way, as a lamp
   that has been on a while shows it. The wax is the oil (Oil Weight above
   the water's, so it sinks cold) and its colour is in it and nowhere else;
   the liquid round it is clear, lit by the lamp behind (the look's LED
   colour), as a real lamp's coloured liquid is. Laid where the look lays it
   and nowhere random, so the lab (`npm run lavawax`) lays exactly the app's:
-  the pool a quarter of the plate across in the bottom of the round dish, a
-  body rising off it, one high up cooling and one falling between. Down is
+  the pool in the bottom of the round dish, a body leaving it, two high up
+  cooling and a small one between. Down is
   y = 0 (the lamp's Gravity points down the screen, tiltDirection 180).
+
+  2.7 times the wax it had (PLAN 59-37). The pool was one body and the wax in all
+  a few small beads, and a wide picture shows only the middle half of a square
+  plate's height, so most of the time there was next to nothing in it. A real
+  lamp is a third to a half wax. With this much, a minute in the lab has a
+  bulb rise off the floor on a neck, let go, hook over at the top, break and
+  come down, with always a body in the picture.
 */
 export const LAVA_BODIES: readonly OilBody[] = [
-  { x: 0.5, y: 0.2, r: 0.11, dye: 1 },
-  { x: 0.4, y: 0.36, r: 0.06, dye: 1 },
-  { x: 0.61, y: 0.58, r: 0.055, dye: 1 },
-  { x: 0.47, y: 0.8, r: 0.05, dye: 1 },
+  { x: 0.5, y: 0.1, r: 0.14, dye: 1 },
+  { x: 0.36, y: 0.13, r: 0.1, dye: 1 },
+  { x: 0.64, y: 0.13, r: 0.1, dye: 1 },
+  { x: 0.34, y: 0.5, r: 0.075, dye: 1 },
+  { x: 0.62, y: 0.65, r: 0.09, dye: 1 },
+  { x: 0.46, y: 0.82, r: 0.055, dye: 1 },
+  { x: 0.72, y: 0.42, r: 0.035, dye: 1 },
 ];
 /*
   How much dye the wax is laid with, flat through its oil (PLAN 27f-9h). It
@@ -563,6 +573,11 @@ export function lavaLampCell(x: number, y: number, n: number): { oil: number; dy
   return { oil, dye: LAVA_DYE * oil };
 }
 
+/** How much hotter than the liquid a body laid off the floor is, the solver's heat units: 1.5 to 1.7 floats this wax (Oil Weight 0.5, presets.ts), so these hang, cool and come down. */
+export const LAVA_WARM = 1.7;
+/** A body whose middle is over this is off the floor. */
+const LAVA_FLOOR = 0.3;
+
 /**
  * Lay Lava Lamp's wax on a plate `n` cells across, as seedPreset does: each
  * body's oil (`oil`, plate units, as addMix lays it) and its dye in every
@@ -572,12 +587,22 @@ export function lavaLampCell(x: number, y: number, n: number): { oil: number; dy
  * solver is there to take it; before it is, the colour still lands, as spots
  * of dye. One wax, the look's first dye: a lamp's wax is one colour, and a
  * hand's pour adds the others.
+ *
+ * The bodies off the floor are laid warm (`heat`, LAVA_WARM in every cell they
+ * cover), as wax that has risen is. Laid cold they all sank at once, and from
+ * eight seconds to fourteen a wide picture was coloured liquid with a flat
+ * pool along its foot: the first thing anyone saw of the look, and a third
+ * of a twenty-second film. Warm, they hang and drift down while the pool sends its
+ * first one up between them, and there is wax in the picture from the start.
  */
-export function layLavaLamp(n: number, oil: (x: number, y: number, r: number) => void, dye: (x: number, y: number, amount: number) => void): void {
+export function layLavaLamp(n: number, oil: (x: number, y: number, r: number) => void, dye: (x: number, y: number, amount: number) => void, heat: (x: number, y: number, amount: number) => void): void {
   for (const b of LAVA_BODIES) oil(b.x, b.y, b.r);
   for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const cell = lavaLampCell((x + 0.5) / n, (y + 0.5) / n, n);
     if (cell.dye > 0) dye(x, y, cell.dye);
+    let warm = 0;
+    for (const b of LAVA_BODIES) if (b.y > LAVA_FLOOR) warm = Math.max(warm, Math.min(1, (b.r - hypot((x + 0.5) / n - b.x, (y + 0.5) / n - b.y)) * n + 0.5));
+    if (warm > 0) heat(x, y, LAVA_WARM * warm);
   }
 }
 

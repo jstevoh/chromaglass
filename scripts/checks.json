@@ -6181,6 +6181,22 @@
       ]
     },
     {
+      "name": "Lava Lamp's wax is lit from the bulb under it",
+      "shard": "fifth",
+      "run": "npm run waxglow",
+      "timeout": 4,
+      "why": [
+        "The owner, 2026-12-23: 'Lava lamp honestly needs a big improvement. It's pretty terrible.'",
+        "The wax was drawn as clear oil on a bright ground, so it was the darkest thing in the picture,",
+        "where a real lamp's is the brightest (PLAN 59-37). This runs the display's own waxLamp on oil",
+        "laid by hand: wax at least 1.5 times as bright as its water at four heights (3.2 when written;",
+        "the control, drawn the old way, 0.57), lit from below, within 8% of the law wax.ts states,",
+        "dimmer in another body's shade, deeper in colour with depth, and a small drop's edge within",
+        "0.15 of a cell of the circle laid, where the cells' own line strays 0.23. On a Mac shard, since",
+        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about 5 s."
+      ]
+    },
+    {
       "name": "The Lumia row's light is a lamp's off bent metal",
       "shard": "fifth",
       "run": "npm run lumia",

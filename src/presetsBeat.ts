@@ -30,10 +30,13 @@ import { VIDEO_BASE } from './presetsVideo';
   field), and Sound Drive was the only master that turned them all off at
   once. The press pours nothing: it is the palm on the cover glass, and the
   flow it makes is the squeeze film's, the liquid run out from under the glass
-  as it comes down and drawn back as it lets up (lib/musicCords.ts). Pressed
+  as it comes down and drawn back as it lets up (lib/musicCords.ts). (Lava
+  Lamp went back to silence on 2026-12-23, PLAN 59-37: Sound Drive brought
+  the mids' stir and the drums' drops with the squeeze, and those tore its
+  wax. Its kick is on the bulb, below.) Pressed
   on the kick, a foam's cells slide past each other where the glass bows
   (the T1 rearrangements a squeezed foam makes), the clock glass's oil cells
-  spread and gather, the wax under a lamp's dish is pushed out and back. So
+  spread and gather. So
   these looks are given Sound Drive (PRESS_ONLY, each look's own) and their
   press on the kick. The music's always-on pours (the stream on the mids, the
   swell on the energy: `POURS`) are taken out, since they feed dye between
@@ -93,7 +96,6 @@ export const POURS: readonly string[] = ['stream', 'swell'];
 /** The silent looks given the squeeze: their Sound Drive (the press's master). */
 const PRESS_OWN: Readonly<Record<string, number>> = {
   classic: 0.5,
-  'lava-lamp': 0.35,
   'foam-cells': 0.35,
   'foam-light': 0.35,
   'moire-star': 0.5,
@@ -103,9 +105,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
 
 /*
   A stacked look (presetsStacked.ts) plays its front plate's settings, hands
-  and all, so it rides the beat as its front look does: Lava Lamp over Moiré
-  Star squeezes on the kick and pours nothing, as Lava Lamp does. Named here by
-  its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
+  and all, so it rides the beat as its front look does, and one in front of a
+  look that is squeezed and pours nothing does the same. Named here by its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
   sees the stack as the look it is in front, not as a look with every pour.
   A video look (presetsVideo.ts) and a kind look (presetsKinds.ts) are their
   house look the same way.
@@ -198,6 +199,16 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     found yet (34a-9i-5).
   */
   'acid-trip': { drop: [MIDS_STIR] },
+  /*
+    Lava Lamp: the bulb on the kick, and no hand on the bottle (PLAN 59-37).
+    It had the squeeze (Sound Drive 0.35), and with it came the mids' stir at
+    0.28 and the drums' drops: presets.ts says why a lamp's Turbulence is 0
+    and its Sound Drive is 0 (a stir tears the wax into beads, a pour lays
+    dye in a sealed bottle), and this table had put both back. Now the kick
+    turns up the bulb under the wax, which is the one thing a player at a real
+    lamp has, and lets it down slowly, as a filament cools.
+  */
+  'lava-lamp': { add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
   /*
     Each keeps three answers to the drums (`npm run soundpatch` 2), so the
     stir on a hit takes the place of one: on Stardust Collapse and Fractal

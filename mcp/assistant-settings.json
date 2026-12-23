@@ -2912,5 +2912,13 @@
   "section": "reactions",
   "learnable": true,
   "help": "From the next Clear the dish's water holds sodium silicate, so a Metal Salt poured in grows walls the flow must go round."
+ },
+ "waxGlow": {
+  "label": "Wax Glow",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Lights the oil as a lava lamp's wax: cloudy bodies glowing from a bulb under the glass, hot near it. Needs Oil Tension."
  }
 }
