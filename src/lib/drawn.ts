@@ -67,6 +67,38 @@ export const VALID_DRAWN_KINDS: ReadonlySet<string> = new Set(DRAWN_KINDS.map(k 
 export const DRAWN_OFF = 0.001;
 export const drawnOn = (s: Partial<DrawnSettings>): boolean => (s.drawnLight ?? 0) > DRAWN_OFF;
 
+const DRAWN_KEYS = Object.keys(DRAWN_DEFAULTS) as (keyof DrawnSettings)[];
+/**
+ * The figure's way through a change of look, laid over what the change made of
+ * every other setting (`out`): a look fade (lookFade.ts, `k` its eased share)
+ * and a sequencer glide (sequencer.ts) both ask it, so they cannot differ.
+ *
+ * A figure is a choice, and a choice switches at the middle of a fade. Left at
+ * that, a fade from Liquid Tunnel to a look with no figure drew the tunnel at
+ * 0.51 of its light and on the next tick Cut Paper's discs at 0.49, because
+ * the look it was going to rests on `shapes`; and one from Tunnel to Fans cut
+ * at full light. So:
+ *
+ *  - One end lit: the figure is the lit end's all the way, dials and all, and
+ *    only its light travels. What leaves is the tunnel that was there.
+ *  - Both lit, with different figures: the light goes down to nothing at the
+ *    middle and comes up on the new one, as `ringDip` does for the ferrofluid.
+ *  - The same figure both ends, or none: the dials travel as any others do.
+ *
+ * Only keys the look being gone to names are written, since a sequencer's
+ * stage names what it means to change.
+ */
+export function blendDrawn(out: Partial<DrawnSettings>, from: Partial<DrawnSettings>, to: Partial<DrawnSettings>, k: number): void {
+  if (k <= 0 || k >= 1 || !('drawnLight' in to)) return;
+  const lit = drawnOn(from), next = drawnOn(to);
+  const kind = (s: Partial<DrawnSettings>) => s.drawnKind ?? DRAWN_DEFAULTS.drawnKind;
+  if ((!lit && !next) || (lit && next && kind(from) === kind(to))) return;
+  const past = k >= 0.5, held = lit && (!next || !past) ? from : to;
+  for (const key of DRAWN_KEYS) if (key in to) Object.assign(out, { [key]: held[key] ?? DRAWN_DEFAULTS[key] });
+  const a = lit ? from.drawnLight! : 0, b = next ? to.drawnLight! : 0;
+  out.drawnLight = lit && next ? (past ? b * (2 * k - 1) : a * (1 - 2 * k)) : a + (b - a) * k;
+}
+
 /** The most pieces a frame draws. The tunnel is the most: 30 rings of 48 lines and 8 rails. */
 export const DRAWN_MAX = 2048;
 /** Floats a piece takes: a shape is (cx, cy, half w, half h), (turn, kind, part, liquid), (r, g, b, a); a line is (ax, ay, bx, by), (half width at a, kind, half width at b, glow), (r, g, b, a). */
@@ -475,7 +507,8 @@ export function fillDrawn(out: Float32Array, u: Float32Array, settings: Partial<
   if (flat) { u[8] = inks[INK_PAPER * 3]; u[9] = inks[INK_PAPER * 3 + 1]; u[10] = inks[INK_PAPER * 3 + 2]; }
   u[11] = flat ? s.drawnGlow : 0;
   // A slow clock for the haze, wrapped where a 32-bit float still has the room.
-  u[19] = (t * 0.5) % 1024;
+  // Wrapped for the shader's floats, and where nobody will see it: the smoke does not repeat, so the haze changes at the wrap, eighteen hours in at speed 1.
+  u[19] = (t * 0.5) % 16384;
   u[20] = physical ? 1 : 0;
   switch (s.drawnKind) {
     case 'tiles': turningTiles(t, s, hx, hy); break;

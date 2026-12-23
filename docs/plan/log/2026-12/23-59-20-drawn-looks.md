@@ -19,7 +19,7 @@ drawn each as its own quad inside the post chain, where the dimmer, the flash gu
 come after them and the liquid can be read back for the windows and the walls. Kick, snare and hats
 each have their own part, wired by cords; the tunnels run faster with the song's level.
 
-`npm run drawn` (software WebGPU, 16 s):
+`npm run drawn` (software WebGPU, 45 s):
 
 | Asked | Measured |
 |---|---|
@@ -27,9 +27,11 @@ each have their own part, wired by cords; the tunnels run faster with the song's
 | Drawn Light at 0 | the same frame to the byte |
 | Dimmer at 0 | brightest byte 0 |
 | Liquid seen in the figure | Tiles 40% of the frame, Tunnel 98%, Star Gate 88%, Cut Paper and Laser Fans 0 |
-| Walls bend as the rings do | 100% of 721 points; a straight tunnel's sums get 95.7% |
+| Walls bend by the size the rings do | 100% of points; 89% with the bend 15% larger or smaller, 45% with none |
+| Liquid runs along the walls with the clock | 99.9% of points; 55 to 59% if the walls stood still |
 | Speed from 1 to 4 | 0.009 of a move on that frame; speed × time would jump 15 |
-| Frame flashing over three times a second, full drum kit | 3% at most (Liquid Tiles); a wall blinking at five a second reads 100% |
+| Frame flashing over three times a second, five kicks and snares a second | 3% at most; a look put out by its drums reads 100% |
+| Light at the moment a look change swaps figures | 0.05 at most; it was 0.50 to 1.00 |
 
 ## Found
 - **59-20a** (S, open): a projector given one plate alone (`plateSources.ts`) shows no figure. A
@@ -39,3 +41,6 @@ each have their own part, wired by cords; the tunnels run faster with the song's
   (`songShape.ts`'s tension), once a cord can read it.
 - **59-20c** (M, open): a figure of the performer's own: an SVG or a word as the cut shape or the
   scanned line.
+- **59-20d** (S, open): `npm run drawn` proves the chain, not that the app calls it
+  (`engine/frame/draw.ts`). A Mac check that opens Cut Paper in the app, reads the wall at dimmer 1
+  and 0 and sees the figure move would.

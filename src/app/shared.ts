@@ -6,6 +6,7 @@ import { stream } from '../lib/rng';
 import { pickLook } from '../lib/lookPick';
 import { isPackLocked } from '../lib/tierGates';
 import type { VisualizerSettings } from '../types';
+import { drawnOn } from '../lib/drawn';
 
 /**
  * What App and its hooks both read (PLAN 19ai-8): the look the page opens on,
@@ -91,8 +92,9 @@ export const OPENING_LOOK: string = (() => {
   } catch { /* no window: the default below */ }
   // Never an art pack's look (lib/lookPick.ts): the licence that says whether
   // this copy has the pack is not read yet when the first look is chosen, and
-  // a first impression is the liquid, not the sheets laid on it.
-  return pickLook(PRESETS, stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
+  // a first impression is the liquid, not the sheets laid on it, nor the shapes
+  // and lasers drawn over it (lib/drawn.ts), some of which show none at all.
+  return pickLook(PRESETS.filter(p => !drawnOn(p.settings)), stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
 })();
 
 /**

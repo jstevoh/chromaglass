@@ -5199,9 +5199,10 @@
         "Drawn Light (PLAN 59-20, scripts/drawn.mjs): every figure finite and inside",
         "its buffer at every dial's ends, wide and upright; each drum moves its own",
         "part; a new speed never jumps the clock; at 0 the frame is the same to the",
-        "byte; the dimmer blacks it out; the liquid is seen in the looks that say so",
-        "and in no other; the tunnel's walls bend as its rings do; and no look",
-        "flashes over a quarter of the frame under a full drum kit. About twenty",
+        "byte; the dimmer blacks it out; the liquid is seen in the looks that say so,",
+        "runs along the walls and turns with the tiles; the walls and the rings bend",
+        "alike; no look flashes over a quarter of the frame under a full drum kit;",
+        "and a change of look never swaps figures in the light. About forty",
         "seconds on SwiftShader (cloud, 2026-12-23)."
       ]
     },

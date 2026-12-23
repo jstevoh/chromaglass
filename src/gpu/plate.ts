@@ -437,11 +437,13 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    const targetFormat = open.camera ? camFormat : open.stock ? picture : format;
-    const targetTex = open.camera || open.stock;
+    // The post chain's picture is what the plate draws into for film stock and for a drawn figure (post.ts), the two that hold a chain from the first frame.
+    const chain = open.stock || open.drawn;
+    const targetFormat = open.camera ? camFormat : chain ? picture : format;
+    const targetTex = open.camera || chain;
     const targetAux = open.camera;
     // The display first: lean for whatever target the opening look draws
-    // (direct canvas, film stock, or camera), and the whole variant plus
+    // (direct canvas, the post chain, or camera), and the whole variant plus
     // fallback variants for other looks/controls behind the show (PLAN 50e-2).
     pushDisplay(targetFormat, targetTex, targetAux, open.display, false, false);
     push(

@@ -20,6 +20,7 @@ import type { PlateScale, VisualizerSettings } from '../types';
 import { clampZoomToScale, MACRO_BASE_ZOOM, plateScaleOf, SCALE_ZOOM_MAX } from './plateScale.ts';
 import type { SongRef } from './songRef';
 import { onSettingStep } from './deskPins';
+import { blendDrawn } from './drawn.ts';
 import type { StagePace } from './scenePacing';
 import { sectionsAt, sectionKind, type SectionKind } from './songShows';
 
@@ -222,7 +223,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
 
 /** The numeric fields a stage may glide; everything else switches at stage entry. */
 /** Dials that are a place round a circle, in degrees (PLAN 47b-1's side lamp): `lerpSettings` glides them the short way round. */
-const ROUND_THE_CIRCLE = new Set<keyof VisualizerSettings>(['sideLightHue', 'sideLightAngle', 'rheinbergInner', 'rheinbergOuter', 'glassSmearAngle']);
+const ROUND_THE_CIRCLE = new Set<keyof VisualizerSettings>(['sideLightHue', 'sideLightAngle', 'rheinbergInner', 'rheinbergOuter', 'glassSmearAngle', 'drawnHue']);
 
 export function lerpSettings(
   from: Partial<VisualizerSettings>,
@@ -251,6 +252,7 @@ export function lerpSettings(
       out[key] = k >= 1 || a === undefined ? b : (k > 0.5 ? b : a);
     }
   }
+  blendDrawn(out as Partial<VisualizerSettings>, from, to, k);
   return out as Partial<VisualizerSettings>;
 }
 

@@ -1,5 +1,6 @@
 import { Slider } from '../ui';
 import { pinSlider } from './PhoneUi';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { DRAWN_KINDS } from '../../lib/drawn';
 import type { VisualizerSettings } from '../../types';
 
@@ -7,7 +8,7 @@ import type { VisualizerSettings } from '../../types';
  * Drawn Light on the phone's Looks sheet (PLAN 59-20): the desk's list of
  * figures and its dials (settings/DrawnSection.tsx), cut to what a thumb
  * plays. The figure and its light are always here, so one can be laid over any
- * look; the rest come with it once it is up. The glow and the three parts,
+ * look; the rest come with it once it is up, less the ones its figure has no use for. The glow and the three parts,
  * which patch cords play, are in Settings on the phone as on the desk.
  */
 export function PhoneDrawn({ settings, onSetting }: {
@@ -41,8 +42,8 @@ export function PhoneDrawn({ settings, onSetting }: {
           <Slider label="Drawn Colour" value={hue} {...pinSlider('drawnHue', hue)} step={5} onChange={v => onSetting({ drawnHue: v })} touch testId="phone-drawn-hue" />
           <Slider label="Drawn Colour Spread" value={spread} {...pinSlider('drawnSpread', spread)} step={0.05} onChange={v => onSetting({ drawnSpread: v })} touch testId="phone-drawn-spread" />
           <Slider label="Drawn Ground" value={ground} {...pinSlider('drawnGround', ground)} step={0.05} onChange={v => onSetting({ drawnGround: v })} touch testId="phone-drawn-ground" />
-          <Slider label="Drawn Liquid" value={liquid} {...pinSlider('drawnLiquid', liquid)} step={0.05} onChange={v => onSetting({ drawnLiquid: v })} touch testId="phone-drawn-liquid" />
-          <Slider label="Drawn Twist" value={twist} {...pinSlider('drawnTwist', twist)} step={0.05} onChange={v => onSetting({ drawnTwist: v })} touch testId="phone-drawn-twist" />
+          {!settingDisabledReason('drawnLiquid', settings) && <Slider label="Drawn Liquid" value={liquid} {...pinSlider('drawnLiquid', liquid)} step={0.05} onChange={v => onSetting({ drawnLiquid: v })} touch testId="phone-drawn-liquid" />}
+          {!settingDisabledReason('drawnTwist', settings) && <Slider label="Drawn Twist" value={twist} {...pinSlider('drawnTwist', twist)} step={0.05} onChange={v => onSetting({ drawnTwist: v })} touch testId="phone-drawn-twist" />}
         </>
       )}
       <p className="-mt-3 text-[12px] leading-snug text-dim">A second projector over the liquid: shapes, lasers and tunnels, with the liquid round them or inside them.</p>

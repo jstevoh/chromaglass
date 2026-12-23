@@ -1,6 +1,7 @@
 import { Shapes } from 'lucide-react';
 import { groupOf } from '../../lib/settingsMap';
 import { DRAWN_KINDS } from '../../lib/drawn';
+import { settingDisabledReason } from '../../lib/settingGate';
 import { Info } from '../Info';
 import { Slider } from './controls';
 import type { SectionCtx } from './props';
@@ -37,29 +38,29 @@ export const DrawnSection = ({ c }: { c: SectionCtx }) => {
       </label>
       <Slider label="Drawn Light" value={settings.drawnLight ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnLight: v })} settingKey="drawnLight" />
-      <Slider label="Drawn Speed" value={settings.drawnSpeed ?? 1} min={0} max={4} step={0.05}
+      <Slider label="Drawn Speed" disabled={settingDisabledReason('drawnSpeed', settings)} value={settings.drawnSpeed ?? 1} min={0} max={4} step={0.05}
         onChange={(v: number) => onUpdate({ drawnSpeed: v })} settingKey="drawnSpeed" />
-      <Slider label="Drawn Count" value={settings.drawnCount ?? 0.5} min={0} max={1} step={0.05}
+      <Slider label="Drawn Count" disabled={settingDisabledReason('drawnCount', settings)} value={settings.drawnCount ?? 0.5} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnCount: v })} settingKey="drawnCount" />
-      <Slider label="Drawn Size" value={settings.drawnSize ?? 0.5} min={0} max={1} step={0.05}
+      <Slider label="Drawn Size" disabled={settingDisabledReason('drawnSize', settings)} value={settings.drawnSize ?? 0.5} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnSize: v })} settingKey="drawnSize" />
-      <Slider label="Drawn Colour" value={settings.drawnHue ?? 30} min={0} max={360} step={5}
+      <Slider label="Drawn Colour" disabled={settingDisabledReason('drawnHue', settings)} value={settings.drawnHue ?? 30} min={0} max={360} step={5}
         onChange={(v: number) => onUpdate({ drawnHue: v })} settingKey="drawnHue" />
-      <Slider label="Drawn Colour Spread" value={settings.drawnSpread ?? 1} min={0} max={1} step={0.05}
+      <Slider label="Drawn Colour Spread" disabled={settingDisabledReason('drawnSpread', settings)} value={settings.drawnSpread ?? 1} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnSpread: v })} settingKey="drawnSpread" />
-      <Slider label="Drawn Ground" value={settings.drawnGround ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Drawn Ground" disabled={settingDisabledReason('drawnGround', settings)} value={settings.drawnGround ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnGround: v })} settingKey="drawnGround" />
-      <Slider label="Drawn Liquid" value={settings.drawnLiquid ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Drawn Liquid" disabled={settingDisabledReason('drawnLiquid', settings)} value={settings.drawnLiquid ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnLiquid: v })} settingKey="drawnLiquid" />
-      <Slider label="Drawn Glow" value={settings.drawnGlow ?? 0.5} min={0} max={1} step={0.05}
+      <Slider label="Drawn Glow" disabled={settingDisabledReason('drawnGlow', settings)} value={settings.drawnGlow ?? 0.5} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnGlow: v })} settingKey="drawnGlow" />
-      <Slider label="Drawn Twist" value={settings.drawnTwist ?? 0.5} min={0} max={1} step={0.05}
+      <Slider label="Drawn Twist" disabled={settingDisabledReason('drawnTwist', settings)} value={settings.drawnTwist ?? 0.5} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnTwist: v })} settingKey="drawnTwist" />
-      <Slider label="Kick Part" value={settings.drawnKick ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Kick Part" disabled={settingDisabledReason('drawnKick', settings)} value={settings.drawnKick ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnKick: v })} settingKey="drawnKick" />
-      <Slider label="Snare Part" value={settings.drawnSnare ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Snare Part" disabled={settingDisabledReason('drawnSnare', settings)} value={settings.drawnSnare ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnSnare: v })} settingKey="drawnSnare" />
-      <Slider label="Hats Part" value={settings.drawnHats ?? 0} min={0} max={1} step={0.05}
+      <Slider label="Hats Part" disabled={settingDisabledReason('drawnHats', settings)} value={settings.drawnHats ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ drawnHats: v })} settingKey="drawnHats" />
     </section>
     )}
