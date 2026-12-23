@@ -31,6 +31,8 @@
  * the page would quietly hold to 5 is a call that did not do what it said.
  */
 
+import { admitMediaFile } from './assistantMedia.js';
+
 export const DESK_DOES = ['tab', 'hand', 'tabs', 'panel', 'pin', 'view'];
 const PLAY_DOES = new Set(['tab', 'hand']);
 export const TAB_OPS = ['rename', 'move', 'add', 'delete', 'reset-all'];
@@ -48,8 +50,12 @@ export const MOVE_MAX = 8;
 
 const name = (v, max = 40) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 
-/** The mode a desk call needs: Play for the tab up and the hand, Full for the rest. */
-export const deskLeast = (d) => (PLAY_DOES.has(d) ? 'play' : 'full');
+/**
+ * The mode a desk call needs: Play for the tab up and the hand, Full for the
+ * rest (and for `hand` with a `palettePath`, since reading a file from the
+ * media folders is Full, as in assistantMedia.js).
+ */
+export const deskLeast = (d, hand) => (PLAY_DOES.has(d) && !(d === 'hand' && (hand?.palettePath !== undefined || hand?.paletteUrl !== undefined)) ? 'play' : 'full');
 
 /** The guard's call on one `assistant-desk`: `{ out }` for the display, or `{ reason }`. */
 export function deskGuard(message) {
@@ -99,9 +105,21 @@ export function deskGuard(message) {
   // The hand: only what is named.
   const h = message.hand ?? {};
   const hand = {};
+  if (h.palette !== undefined && (h.palettePath !== undefined || h.paletteUrl !== undefined)) return { reason: 'hand: name palette or palette_path, not both' };
+  if (h.paletteUrl !== undefined) return { reason: 'palette: pass a picture or video file by its full path in ~/Pictures or ~/Movies (palette_path); external addresses are not opened' };
   if (h.palette !== undefined) {
     if (h.palette !== null && !name(h.palette)) return { reason: 'palette: a palette\'s name, or null to let the colours roam' };
     hand.palette = h.palette;
+  }
+  if (h.palettePath !== undefined) {
+    if (typeof h.palettePath === 'string' && /^https?:\/\//i.test(h.palettePath.trim())) {
+      return { reason: 'palette_path: a full file path in ~/Pictures or ~/Movies (external addresses are not opened)' };
+    }
+    const f = admitMediaFile(h.palettePath, 'a picture or a video for the palette');
+    if (f.reason) return f;
+    hand.paletteUrl = f.url;
+    hand.paletteName = f.name;
+    hand.paletteKind = f.type.startsWith('image/') ? 'image' : 'video';
   }
   if (h.tool !== undefined) {
     if (!DESK_TOOLS.includes(h.tool)) return { reason: `tool: ${DESK_TOOLS.join(', ')}` };
@@ -116,5 +134,5 @@ export function deskGuard(message) {
     if (!Number.isInteger(h.layer) || h.layer < 0 || h.layer > 1) return { reason: 'layer: 0 or 1, the plate a gesture lands on' };
     hand.layer = h.layer;
   }
-  return Object.keys(hand).length ? { out: { do: d, hand } } : { reason: 'hand: name a palette, a tool, an amount or a layer' };
+  return Object.keys(hand).length ? { out: { do: d, hand } } : { reason: 'hand: name a palette, a palette_path, a tool, an amount or a layer' };
 }
