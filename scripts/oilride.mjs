@@ -138,16 +138,21 @@ try {
     lab.share(o);
   }, { N, over, TEAL, AMBER });
 
-  const read = () => page.evaluate(async ({ N, TEAL, AMBER }) => {
+  const read = () => page.evaluate(async ({ N, TEAL, AMBER, OLD }) => {
     const d = await lab.field('dye'), od = await lab.field('oilDye');
     const m = await lab.solver().readChemistry('mix');
     if (m.n !== N) throw new Error(`the mix is ${m.n}², the dye ${N}²`);
+    const q = await lab.squeeze();
+    if (!q) throw new Error('oilride: no squeeze to read the oil\'s volume by');
+    const b = await lab.mixBead();
+    if (b && b.n !== N) throw new Error(`the beads are ${b.n}², the mix ${N}²`);
+    const gapAt = (i) => q.gap[Math.min(q.n - 1, Math.floor(((i % N) + 0.5) * q.n / N)) + Math.min(q.n - 1, Math.floor((Math.floor(i / N) + 0.5) * q.n / N)) * q.n];
     const det = TEAL[0] * AMBER[2] - AMBER[0] * TEAL[2];
     let share = 0, inOil = 0, oilIn = 0, inWater = 0, amber = 0, amberOut = 0, mass = 0, oil = 0, apart = 0, body = 0, bodyC = 0;
     const cs = new Float32Array(N * N);
     for (let i = 0; i < N * N; i++) {
       const c = m.data[i * 4], a = od[i * 4 + 3];
-      cs[i] = c; oil += c; share += a; mass += d[i * 4 + 3];
+      cs[i] = c; oil += (OLD ? c : c * gapAt(i) / 0.03) + (b ? b.oil[i] : 0); share += a; mass += d[i * 4 + 3];
       if (c >= 0.5) { inOil += a; oilIn += c; }
       apart += Math.abs(a - 1.2 * Math.max(0, c));
       if (c > 0.95) { body += a; bodyC += c; }
@@ -158,7 +163,7 @@ try {
       if (c < 0.05) amberOut += am;
     }
     return { share, inOil, oilIn, inWater, amber, amberOut, mass, oil, apart: apart / share, conc: body / bodyC, cs: Array.from(cs) };
-  }, { N, TEAL, AMBER });
+  }, { N, TEAL, AMBER, OLD: PLATE === 'old' });
 
   const start = await read();
   const t0 = Date.now();
@@ -239,7 +244,27 @@ try {
     `${pct(end.inWater / Math.max(1e-9, end.share))} of the oil's share lies in open water (bar ${pct(ASTRAY, 1)})`);
   check('the amber you see stays out of the open water', end.amberOut / end.amber < AMBER_OUT,
     `${pct(end.amberOut / end.amber)} of the amber in open water (bar ${pct(AMBER_OUT, 1)})`);
-  check('no oil made or lost', Math.abs(end.oil / start.oil - 1) < 0.01, `oil ${pct(end.oil / start.oil - 1)}`);
+  /*
+    The oil as its volume: Σ c·h over the cover (0.03), the share of each
+    column times the gap over it. The solver carries the share as a volume
+    (mixVolumed in wgsl/fluid.ts: a column's c·h is what moves), so on a
+    curved dish a body carried from the deep middle toward the shallow rim
+    holds its volume and covers more of the column there: Σ c alone, its
+    area, grows or shrinks as it moves, and should. On the flat dish the two
+    are the same number, which is how this line was written. When PLAN 42a-1
+    curved every dish (Plate Shape 0.5 by default, Classic's among them, a
+    3 mm middle and a 1 mm rim) this line read the area and went red on the
+    Mac and in the cloud alike at -2.01% (-1.83% past a bubble), with the
+    revert of 42a-1 green; read as the volume it is the solver's own
+    conservation again, with the beads' oil added, as the solver counts it
+    (Σ c·h + B in mixVolumed's comment; oilkept and classichand add it too):
+    Classic's rim is open, and oil in a bead at the rim is oil kept.
+    The old plate (Thin Gap off) is the exception: it carries the share by
+    its area (stepMixStage's plain mixAdvect, no mixVolumed, in
+    fluid/filmDrain.ts), though the gap under it is still laid as the dome,
+    so there Σ c is what it keeps and Σ c·h would move as the oil moves.
+  */
+  check('no oil made or lost', Math.abs(end.oil / start.oil - 1) < 0.01, `oil ${pct(end.oil / start.oil - 1)} (${PLATE === 'old' ? 'its area, Σ c, as the old plate carries it' : 'its volume, Σ c·h over the cover'}, and the beads' oil; Plate Shape ${over.plateCurve})`);
   check(`on the ${PLATE} plate, where this run asks`, thin === (PLATE !== 'old'), `thinGapLive ${thin}`);
   if (PLATE === 'air') {
     check('and the oil\'s colour was carried in the air\'s room', airSeen.ran >= STEPS - 60 - 5 && airSeen.ran <= STEPS,

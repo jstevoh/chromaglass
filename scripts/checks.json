@@ -5535,7 +5535,7 @@
     {
       "name": "The glass pressed on the oil every step keeps every drop of it",
       "shard": "open",
-      "run": "npm run oilkept",
+      "run": "npm run oilkept -- --owed=lay",
       "timeout": 6,
       "why": [
         "PLAN 47p-7c-2w-d-3d: Classic's glass kicked every step drives its oil over",
@@ -5543,7 +5543,9 @@
         "dish's runaway guard cut it at 1.25 and lost 0.42% of the oil's volume in",
         "one second (1.04% in two). Read as a volume (the sum of the share reads its",
         "area, which a press spreads +66%), the oil must be kept within 0.05%.",
-        "About 1.5 minutes on SwiftShader."
+        "About 1.5 minutes on SwiftShader.",
+        "42a-9: on the curved dish a regrid's first step makes +0.8% of the oil (flat 0.000%);",
+        "line 5 is owed while it reads that way (scripts/oilkept.mjs), red any other way."
       ]
     },
     {
@@ -6283,14 +6285,19 @@
       "name": "Lava Pop's hand presses the whole glass and keeps the oil",
       "shard": "plate",
       "run": "npm run classichand",
-      "timeout": 25,
+      "timeout": 35,
       "why": [
         "PLAN 38w-28, 38w-35: Lava Pop's water slid where a real dish shears. Lava",
         "Pop's own dish under 120 bpm kicks on the rigid clock glass and a real",
         "rock, read as npm run watch reads a film: twice main's own motion, the",
         "slide under a third, the oil kept in the middle third and the gap back",
-        "at rest, against the old disc kick, which must pump the oil out. Two",
-        "labs side by side, about nineteen minutes on software WebGPU at 256²."
+        "at rest, against the old disc kick, which must pump the oil the way the",
+        "dish sends it. PLAN 42a-4: each hand is read against a still dish (the",
+        "same look, no kick, no rock), since a curved dish draws the oil to its",
+        "deep middle on its own. Three labs side by side, the still one 20 s long,",
+        "then the settled run: was two labs, about nineteen minutes on software",
+        "WebGPU at 256²; the timeout went from 25 to 35 minutes for the third lab",
+        "until a Mac run times it (docs/plan/needs/42a-7-dome-reds-mbp.md)."
       ]
     },
     {

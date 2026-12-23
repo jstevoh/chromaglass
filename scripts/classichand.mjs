@@ -105,7 +105,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'node_modules', '.cache', 'classichand', 'app.mjs');
 mkdirSync(dirname(out), { recursive: true });
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export * from './src/lib/plateRock.ts'; export { kickDepth, kickPress, KICK_HOLD } from './src/lib/squish.ts'; export { thinGapViscosity } from './src/gpu/fluid/constants.ts'; export { layKick } from './src/sim/kickLay.ts'; export { GlassPress, glassDepth } from './src/lib/glassPress.ts'; export { KickRelease, PressLifts } from './src/lib/squish.ts'; export { RhythmSheet } from './src/lib/sheet.ts';", resolveDir: root, loader: 'ts' },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation.ts'; export { PRESETS } from './src/presets.ts'; export { DEFAULT_SETTINGS } from './src/types.ts'; export { setShowSeed } from './src/lib/rng.ts'; export * from './src/lib/plateRock.ts'; export { kickDepth, kickPress, KICK_HOLD } from './src/lib/squish.ts'; export { thinGapViscosity } from './src/gpu/fluid/constants.ts'; export { layKick } from './src/sim/kickLay.ts'; export { GlassPress, glassDepth } from './src/lib/glassPress.ts'; export { KickRelease, PressLifts } from './src/lib/squish.ts'; export { RhythmSheet, plateRest } from './src/lib/sheet.ts';", resolveDir: root, loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
@@ -133,6 +133,8 @@ function layLook(settings) {
   for (let k = 0; k < 120; k++) { t += 1 / 60; sim.step(settings, t, () => 0); }
   const P = {};
   for (const [k, v] of Object.entries(sim.lastStep)) if (typeof v !== 'object' || Array.isArray(v)) P[k] = v;
+  // The solver's step must carry the dish's curve: without it the check's rest and the solver's would both fall back to flat and pass on a dish the app does not ship (PLAN 42a-4). A probe may still change it through POVER, after this.
+  if (!Number.isFinite(P.plateCurve) || P.plateCurve !== settings.plateCurve) throw new Error(`classichand: the solver's step carries Plate Shape ${P.plateCurve}, the settings ${settings.plateCurve}`);
   if (process.env.POVER) Object.assign(P, JSON.parse(process.env.POVER));   // a probe's change to the solver's step
   return { P, lay };
 }
@@ -185,7 +187,7 @@ async function run(settings, press, render, label, secs = SECONDS) {
       return all;
     }, { N, P, lay });
     const phys = physicsAcc(), design = [], pacc = paletteAcc(), oil = [], totals = [], gaps = [];
-    let least = null, glass = null;
+    let least = null, glass = null, gapN = null;
     const t0 = Date.now();
     const per = 60 / RATE;
     for (let f = 0; f < secs * RATE; f++) {
@@ -211,10 +213,13 @@ async function run(settings, press, render, label, secs = SECONDS) {
           await lab.step(1, { ...P, rockX: h.rockX, rockY: h.rockY, rockGain: h.rockGain }, true);
         }
         const px = render ? Array.from(await lab.render(W, s, { zoom: 1, macroAmount: 0 })) : null;
-        let inner = null, allOil = null, gap = null;
+        let inner = null, allOil = null, gap = null, gapN = null;
         if (read) {
           // The oil's share inside the middle third of the dish (r < 1/3 of the width), of all of it.
-          // By area: it is read once a second, just before a kick, with the glass back at rest (ask 4), where area and volume are one number.
+          // By area: it is read once a second, just before a kick, with the glass back at rest (ask 4). On the flat dish
+          // area and volume are one number there; on a clock glass (PLAN 42a-1) they are not, the middle third being
+          // deeper, but every run here reads it the same way and asks 4, 6 and 7 read a hand's share against the still
+          // dish's, so the dome's weight is the same on both sides of each difference.
           const m = await lab.chemistry('mix'); const M = m.n; let all = 0, mid = 0;
           for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const c = m.data[(i + j * M) * 4]; if (Math.hypot((i + 0.5) / M - 0.5, (j + 0.5) / M - 0.5) < 1 / 3) mid += c; all += c; }
           inner = 100 * mid / all;
@@ -237,17 +242,17 @@ async function run(settings, press, render, label, secs = SECONDS) {
           // And the gap there, which a glass that came back up where it went down leaves at rest.
           let gm = 0, gn = 0;
           if (q) for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) { gm += q.gap[i + j * q.n]; gn++; }
-          gap = gn ? gm / gn : null;
+          gap = gn ? gm / gn : null; gapN = q.n;
         }
         // The glass at the bottom of the first kick (0.2 s after it, the depth at 95% of its way down): the least gap in the middle third.
         let least = null;
         if (bottom) {
           const q = await lab.squeeze();
-          if (q) { least = 1; for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3) least = Math.min(least, q.gap[i + j * q.n]); }
+          if (q) { least = { gap: 1, i: 0, j: 0, n: q.n, all: Array.from(q.gap) }; for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) / q.n - 0.5, (j + 0.5) / q.n - 0.5) < 1 / 3 && q.gap[i + j * q.n] < least.gap) Object.assign(least, { gap: q.gap[i + j * q.n], i, j }); }
         }
-        return { px, inner, allOil, gap, least, glass: lab.glassState() };
-      }, { P, hand, nu, from: f * per, n: per, W, s: settings, press, render, read: f % RATE === RATE - 1, bottom: f === Math.round(0.2 * RATE) - 1, curve: P.plateCurve ?? 0, down: process.env.DOWN ? Number(process.env.DOWN) : undefined });
-      if (got.inner != null) { oil.push(got.inner); totals.push(got.allOil); gaps.push(got.gap); }
+        return { px, inner, allOil, gap, gapN, least, glass: lab.glassState() };
+      }, { P, hand, nu, from: f * per, n: per, W, s: settings, press, render, read: f % RATE === RATE - 1, bottom: f === Math.round(0.2 * RATE) - 1, curve: P.plateCurve, down: process.env.DOWN ? Number(process.env.DOWN) : undefined });
+      if (got.inner != null) { oil.push(got.inner); totals.push(got.allOil); gaps.push(got.gap); gapN = got.gapN; }
       if (got.least != null) least = got.least;
       glass = got.glass;
       if (got.px) {
@@ -258,7 +263,51 @@ async function run(settings, press, render, label, secs = SECONDS) {
         if (FRAMES) { mkdirSync(FRAMES, { recursive: true }); writeFileSync(join(FRAMES, `${label}-${String(f).padStart(3, '0')}.rgb`), rgb); }
       }
     }
-    const res = { oil, total0, totals, gaps, least, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
+    /*
+      The dish's own rest under the reads (PLAN 42a-1 made every dish a
+      little curved, 3 mm in the middle and 1 mm at the rim, Lava Pop's
+      among them). Ask 3's press is read against each cell's own rest (below),
+      and ask 4's middle-third mean against the same mean of
+      the dish's own rest, both from the app's plateRest (lib/sheet.ts),
+      the CPU copy of the solver's gapRest: on the flat dish both are 0.03,
+      as the asks were written. The Mac read the middle third at 0.03833
+      against a flat 0.03000 the moment the default curved, with the glass
+      exactly at rest (1.2778 of 0.03 is that dome's middle-third mean),
+      and the least gap 0.0269 against a flat bound of 0.0227 although the
+      glass went the stamp's whole 0.0145 down into a middle that rests at
+      0.0450.
+    */
+    const curve = P.plateCurve;
+    let restMid = null;
+    if (gapN) {
+      let sum = 0, cnt = 0;
+      for (let j = 0; j < gapN; j++) for (let i = 0; i < gapN; i++) if (Math.hypot((i + 0.5) / gapN - 0.5, (j + 0.5) / gapN - 0.5) < 1 / 3) { sum += app.plateRest((i + 0.5) / gapN, (j + 0.5) / gapN, curve); cnt++; }
+      restMid = sum / cnt;
+    }
+    const leastRest = least ? app.plateRest((least.i + 0.5) / least.n, (least.j + 0.5) / least.n, curve) : null;
+    /*
+      How far the glass went down at the first kick's bottom is read cell by
+      cell against that cell's own rest: the deepest press in the middle
+      third, rest minus gap. On the flat dish this is the old ask exactly
+      (every cell rests at 0.03, so the least gap is the deepest press), but
+      on the curved dish the least gap is not where the glass pressed
+      deepest. The cloud read it 0.0269 at a cell resting at 0.0317, out on
+      the middle third's edge where the kick's stamp has fallen off to
+      0.0048, while the middle, resting at 0.0450, went the stamp's whole
+      way down and still sat above it. Judging the least gap against its own
+      cell's rest asked the stamp's edge to be as deep as its middle.
+    */
+    let deepest = null;
+    if (least?.all) {
+      deepest = { depth: -Infinity, i: 0, j: 0, rest: null };
+      for (let j = 0; j < least.n; j++) for (let i = 0; i < least.n; i++) {
+        const x = (i + 0.5) / least.n, y = (j + 0.5) / least.n;
+        if (Math.hypot(x - 0.5, y - 0.5) >= 1 / 3) continue;
+        const rest = app.plateRest(x, y, curve), d = rest - least.all[i + j * least.n];
+        if (d > deepest.depth) deepest = { depth: d, i, j, rest };
+      }
+    }
+    const res = { oil, total0, totals, gaps, restMid, least: least?.gap ?? null, leastRest, deepest, curve, glass, kicks: hand.filter((h) => h.kick).length, depth: hand.find((h) => h.kick)?.kick, seconds: (Date.now() - t0) / 1000 };
     if (render) {
       const ds = designSummary(design, pacc);
       const ps = physicsSummary(phys, { rate: RATE, cut: design.map(() => false), W, scale: ds.scaleX?.med ?? null });
@@ -298,7 +347,29 @@ check('1. Lava Pop presses the whole glass on the kick, rocked at a real hand\'s
   shipped.kickGlass === true && shipped.beatSqueeze > 0 && (shipped.plateRock ?? 0) > 0 && shipped.plateRock <= ROCK_REAL
     && kp.radii.length === 3 && plate.glassPress.kicksPressed === 1 && plate.kickRelease.kicks === 0 && plate.pressedCells.kick > 0 && passes,
   `Press the Whole Glass ${shipped.kickGlass}, Beat Squeeze ${shipped.beatSqueeze}, Plate Rock ${shipped.plateRock} (real to ${ROCK_REAL}); kickPress ${kp.radii.join('/')}; layKick: ${plate.glassPress.kicksPressed} on the glass, ${plate.kickRelease.kicks} on the discs; the frame loop ${passes ? 'passes' : 'does not pass'} the switch`);
-const [now, discs] = await Promise.all([run(shipped, shipped.kickGlass ? 'glass' : 'sheet', true, 'now'), run(shipped, 'discs', false, 'discs')]);
+/*
+  The still dish beside them: the same look laid the same way, no kick and no
+  rock (Beat Squeeze 0, Plate Rock 0), stepped as long as ask 7's settle. Asks
+  4, 6 and 7 measure what the hand does to the oil, and on the flat dish they
+  were written on a still dish keeps it exactly (the revert run read 65.9 →
+  65.9 % with the hand on), so "the oil kept" and "the oil moved" were read
+  against zero. Since PLAN 42a-1 every dish is a shallow clock glass, and on a
+  clock glass a still dish does not keep the oil where it was laid: every body
+  of oil is at higher pressure on its rim side (a meniscus across a thinner
+  gap) than its middle side, and the water pushes it inward toward the deep
+  middle. That is the confinement-gradient migration the solver models on
+  purpose (domeCurve, gpu/wgsl/fluid/capillary.ts; Reyssat, J. Fluid Mech.
+  748, 2014; Dangla, Kayi and Baroud, PNAS 110, 2013). Measured in the cloud
+  on Lava Pop at Plate Shape 0.5: the still dish 67.6 → 76.3 % in the middle
+  third over 5 s, the glass under the hand 67.5 → 75.3 %, the old discs
+  68.7 → 84.6 %. So each of those asks reads the hand's change against the
+  still dish's change over the same seconds, the same bar on what the hand
+  adds. On the flat dish the still dish's change is the zero the asks were
+  written against, and they ask exactly what they asked.
+*/
+const [now, discs, still] = await Promise.all([run(shipped, shipped.kickGlass ? 'glass' : 'sheet', true, 'now'), run(shipped, 'discs', false, 'discs'), run({ ...shipped, beatSqueeze: 0, plateRock: 0 }, shipped.kickGlass ? 'glass' : 'sheet', false, 'still', Math.max(SECONDS, SETTLE_SECS))]);
+// The still dish's own change between two of its reads (one a second), the same reads a hand run took.
+const stillDrift = (from, to) => (still.oil.length > to ? still.oil[to] - still.oil[from] : NaN);
 const fin = (x) => typeof x === 'number' && Number.isFinite(x);
 check('2. the water sheared, not slid: twice main\'s pace or more, the slide under a third',
   fin(now.own) && fin(now.turnover) && fin(now.whole) && now.own >= OWN_MIN && now.turnover <= TURN_MAX && now.whole <= WHOLE_MAX,
@@ -314,21 +385,46 @@ check('2. the water sheared, not slid: twice main\'s pace or more, the slide und
 */
 const g = now.glass, want = glassDepthOf(now.depth?.a ?? 0);
 check('3. the glass pressed on every kick, as deep as the stamp, and let back up',
-  !!g && g.kicks === now.kicks && now.kicks === 2 * SECONDS && g.deepest >= 0.9 * want && fin(now.least) && now.least <= 0.03 - 0.5 * want && g.opened > 0 && g.opened <= g.closed,
-  g ? `${g.kicks} of ${now.kicks} kicks on the glass (${2 * SECONDS} beats), ${r(g.deepest, 4)} deep at the middle (the stamp ${r(want, 4)}), the least gap at the first kick's bottom ${r(now.least, 4)} (at most ${r(0.03 - 0.5 * want, 4)}), ${r(g.opened, 1)} opened against ${r(g.closed, 1)} closed` : 'no glass');
-const kept = now.oil.at(-1) - now.oil[0];
-const atRest = now.gaps.length === SECONDS && now.gaps.every((x) => fin(x) && Math.abs(x - 0.03) < 3e-4);
-check('4. the oil kept in the frame, the glass back at rest between kicks', Math.abs(kept) <= KEPT && atRest,
-  `${r(now.oil[0], 1)} → ${r(now.oil.at(-1), 1)} % in the middle third (within ${KEPT} points); the gap there ${now.gaps.map((x) => r(x, 5)).join(', ')} (rest 0.03000)`);
+  !!g && g.kicks === now.kicks && now.kicks === 2 * SECONDS && g.deepest >= 0.9 * want && !!now.deepest && fin(now.deepest.depth) && now.deepest.depth >= 0.5 * want && g.opened > 0 && g.opened <= g.closed,
+  g ? `${g.kicks} of ${now.kicks} kicks on the glass (${2 * SECONDS} beats), ${r(g.deepest, 4)} deep at the middle (the stamp ${r(want, 4)}), at the first kick's bottom the deepest press ${r(now.deepest?.depth, 4)} under its cell's own rest ${r(now.deepest?.rest, 4)} (at least half the stamp, ${r(0.5 * want, 4)}, at Plate Shape ${now.curve}; the least gap ${r(now.least, 4)} where the dish rests at ${r(now.leastRest, 4)}), ${r(g.opened, 1)} opened against ${r(g.closed, 1)} closed` : 'no glass');
+const own = stillDrift(0, now.oil.length - 1);
+const kept = now.oil.at(-1) - now.oil[0] - own;
+/*
+  The still dish is subtracted, so a fault that moved the oil the same way in
+  both runs would cancel here. The still dish's own drift is held too, by
+  which way it may go: on a flat dish it keeps the oil where it was laid (the
+  revert run 65.9 → 65.9 %), so within KEPT; on a curved one the dome draws
+  the oil toward the deep middle and never out (+8.7 points in 5 s on the 0.5
+  dish), so not below -KEPT. How fast it draws is ask 2's (its whole, red on
+  the 0.5 dish as PLAN 42a-5) and is the owner's call, not a bar here.
+*/
+const stillWay = (d, bar) => fin(d) && (now.curve > 0 ? d > -bar : Math.abs(d) <= bar);
+const atRest = now.gaps.length === SECONDS && fin(now.restMid) && now.gaps.every((x) => fin(x) && Math.abs(x - now.restMid) < 3e-4);
+check('4. the oil kept in the frame, the glass back at rest between kicks', fin(kept) && Math.abs(kept) <= KEPT && stillWay(own, KEPT) && atRest,
+  `${r(now.oil[0], 1)} → ${r(now.oil.at(-1), 1)} % in the middle third, the still dish ${r(still.oil[0], 1)} → ${r(still.oil[now.oil.length - 1], 1)} % (${own >= 0 ? '+' : ''}${r(own, 1)}, ${now.curve > 0 ? `not below -${KEPT} on a curved dish` : `within ${KEPT} on a flat one`}): the hand's own ${kept >= 0 ? '+' : ''}${r(kept, 1)} (within ${KEPT} points); the gap there ${now.gaps.map((x) => r(x, 5)).join(', ')} (the dish's own rest there ${r(now.restMid, 5)}, Plate Shape ${now.curve})`);
 check('5. the colour kept', now.colours >= 2 * RATE && now.colourStart > 0 && now.colourEnd >= COLOUR * now.colourStart, `colourfulness ${r(now.colourStart, 1)} → ${r(now.colourEnd, 1)} (at least ${COLOUR * 100}%, ${now.colours} frames read)`);
-const lost = discs.oil[0] - discs.oil.at(-1);
-check('6. the control: the old discs pump the oil out of the frame', lost > PUMPED, `${r(discs.oil[0], 1)} → ${r(discs.oil.at(-1), 1)} % (more than ${PUMPED} points lost)`);
+/*
+  The control shows ask 4 catching a hand that pumps, and ask 4 is two-sided
+  (|kept| within KEPT), so the control asks that the old discs move the oil
+  by more than that bar against the same still dish, the way the dish sends
+  them, and that every one of the discs' kicks was handed (a discs run whose
+  kicks never land would read only the rock). On the
+  flat dish they pump it out (the revert run 64.8 → 58.6 %, -6.2). On the
+  clock glass they pump it in, 7.2 points past the still dish's own drift in
+  5 s: every downstroke squeezes the liquid from under the discs, and the oil,
+  which does not wet the glass, is pushed toward the deeper gap the dome
+  already draws it to. Either is a hand ask 4 would fail.
+*/
+const pumped = discs.oil.at(-1) - discs.oil[0] - stillDrift(0, discs.oil.length - 1);
+check('6. the control: the old discs pump the oil in the frame, past the still dish', fin(pumped) && discs.kicks === 2 * SECONDS && (discs.curve > 0 ? pumped > PUMPED : pumped < -PUMPED),
+  `${r(discs.oil[0], 1)} → ${r(discs.oil.at(-1), 1)} %, the still dish ${r(still.oil[0], 1)} → ${r(still.oil[discs.oil.length - 1], 1)} %: the discs' own ${pumped >= 0 ? '+' : ''}${r(pumped, 1)} (${discs.curve > 0 ? 'in' : 'out'} by more than ${PUMPED} points, Plate Shape ${discs.curve}; ${discs.kicks} of ${2 * SECONDS} kicks)`);
 const settled = await run(shipped, shipped.kickGlass ? 'glass' : 'sheet', false, 'settled', Math.max(SECONDS, SETTLE_SECS));
-const settleDelta = settled.oil.at(-1) - settled.oil.at(-1 - SETTLE_WINDOW);
+const settleDrift = stillDrift(settled.oil.length - 1 - SETTLE_WINDOW, settled.oil.length - 1);
+const settleDelta = settled.oil.at(-1) - settled.oil.at(-1 - SETTLE_WINDOW) - settleDrift;
 const totalDrift = Math.abs(settled.totals.at(-1) - settled.total0) / settled.total0;
-check('7. under full Beat Squeeze over 20 s, middle-third oil settles (< 1 pt in last 10 s) and total oil holds (<= 0.5%)',
-  fin(settleDelta) && Math.abs(settleDelta) < SETTLE_DRIFT && fin(totalDrift) && totalDrift <= TOTAL_DRIFT,
-  `${r(settled.oil.at(-1 - SETTLE_WINDOW), 1)} → ${r(settled.oil.at(-1), 1)} % over last ${SETTLE_WINDOW} s (|Δ| ${r(Math.abs(settleDelta), 2)} < ${SETTLE_DRIFT}), total oil ${r(settled.total0, 1)} → ${r(settled.totals.at(-1), 1)} (${r(totalDrift * 100, 3)}% <= ${TOTAL_DRIFT * 100}%)`);
+check('7. under full Beat Squeeze over 20 s, middle-third oil settles (< 1 pt in last 10 s past the still dish) and total oil holds (<= 0.5%)',
+  fin(settleDelta) && Math.abs(settleDelta) < SETTLE_DRIFT && stillWay(settleDrift, SETTLE_DRIFT) && fin(totalDrift) && totalDrift <= TOTAL_DRIFT,
+  `${r(settled.oil.at(-1 - SETTLE_WINDOW), 1)} → ${r(settled.oil.at(-1), 1)} % over last ${SETTLE_WINDOW} s, the still dish ${r(still.oil.at(-1 - SETTLE_WINDOW), 1)} → ${r(still.oil.at(-1), 1)} % (the hand's |Δ| ${r(Math.abs(settleDelta), 2)} < ${SETTLE_DRIFT}), total oil ${r(settled.total0, 1)} → ${r(settled.totals.at(-1), 1)} (${r(totalDrift * 100, 3)}% <= ${TOTAL_DRIFT * 100}%)`);
 const failed = checks.filter((ok) => !ok).length;
 console.log(failed ? `\n${failed} of ${checks.length} FAIL` : `\nall ${checks.length} ok`);
 process.exit(failed ? 1 : 0);
