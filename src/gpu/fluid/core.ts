@@ -188,6 +188,8 @@ export class FluidCore {
   protected liquidsLive = false;
   protected boilFresh = false;
   protected boilTail = 0;
+  /** Rolling counter seeding stochastic temperature rounding in `deltaFold` (PLAN 38f-3c). */
+  protected heatFoldSeq = 0;
   /** velForced less the glass's drift this step, when there is one (driftCells): what the thin carries ride. */
   protected readonly velRide: GPUTexture;
   protected readonly scratchA: GPUTexture;
@@ -1065,6 +1067,7 @@ export class FluidCore {
     this.boilLive = false;
     this.boilFresh = true;
     this.boilTail = 0;
+    this.heatFoldSeq = 0;
     this.airPush = 0;
     this.airCover = 0;
     this.airCoverPrev = 0;
