@@ -49,7 +49,10 @@ the tools that make them playable rather than merely switchable.
    - 16mm loops;
    - the overhead projector itself.
 
-   There is no VHS, no CRT scanlines, no datamosh. "Film" is the period texture.
+   "Film" is the period texture. This rule once ruled out VHS, scan lines and
+   datamosh as well; since 2026-12-23 the looks are to cover every kind of show
+   visual there is, so analogue video is in, as machines of its own and off by
+   default (PLAN 59-19b, `src/gpu/videoSignal.ts`).
 2. **Off means today's picture.** Every new setting defaults to off, and with all of
    them off the canvas is identical (to within 1/255) to `main` today. PLAN.md's
    operating rules also hold: every setting is MIDI-learnable, reachable from the phone,

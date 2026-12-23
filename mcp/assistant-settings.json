@@ -322,6 +322,31 @@
   "learnable": true,
   "help": "Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water."
  },
+ "colorizer": {
+  "label": "Colouriser",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Throws the dye's colours away and gives each step of brightness one of its own. 0 is off."
+ },
+ "colorizerBands": {
+  "label": "Colour Steps",
+  "min": 2,
+  "max": 16,
+  "step": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "How many steps of brightness get a colour. Needs Colouriser above 0."
+ },
+ "colorizerTurn": {
+  "label": "Colour Turn",
+  "min": -180,
+  "max": 180,
+  "section": "signal",
+  "learnable": true,
+  "help": "Turns the colouriser's colours round the wheel. Needs Colouriser above 0."
+ },
  "colourBody": {
   "label": "Colour Body",
   "min": 0,
@@ -1005,6 +1030,14 @@
   "section": "squish",
   "learnable": true,
   "help": "Which way the top glass slides when Glass Smear moves it, in degrees from the right."
+ },
+ "glitch": {
+  "label": "Glitch",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Blocks of the picture read from the wrong place, their colours out of step. 0 is off."
  },
  "glitter": {
   "label": "Glitter",
@@ -2069,6 +2102,31 @@
   "section": "squish",
   "help": "Heavy drops run down the glass in streaks, as rain does on a window. Needs the plate tipped (Gravity): flat, nothing runs."
  },
+ "raster": {
+  "label": "Scan Relief",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "The picture drawn in scan lines that its own light lifts, so the liquid stands up as a landscape. 0 is off."
+ },
+ "rasterHeight": {
+  "label": "Relief Height",
+  "min": 0,
+  "max": 0.6,
+  "section": "signal",
+  "learnable": true,
+  "help": "How far bright liquid lifts a line. Needs Scan Relief above 0."
+ },
+ "rasterLines": {
+  "label": "Relief Lines",
+  "min": 24,
+  "max": 240,
+  "step": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "How many lines the relief is drawn with. Needs Scan Relief above 0."
+ },
  "rays": {
   "label": "Rays",
   "min": 0,
@@ -2481,6 +2539,54 @@
   "section": "camera",
   "learnable": true,
   "help": "How much heavier the dye is than water. Heavier dye falls faster and thins to a finer thread."
+ },
+ "tape": {
+  "label": "Worn Tape",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "The picture played off a worn tape on an old set: soft, smeared and torn. 0 is off."
+ },
+ "tapeLines": {
+  "label": "Tube Lines",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "The set's scan lines, thinner where the picture is dim. Needs Worn Tape above 0."
+ },
+ "tapeRoll": {
+  "label": "Tape Roll",
+  "min": -1,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "The vertical hold let go: the picture slides up or down past its black bar. Needs Worn Tape above 0."
+ },
+ "tapeSmear": {
+  "label": "Colour Smear",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "How far colour runs to the right of the thing it belongs to. Needs Worn Tape above 0."
+ },
+ "tapeSnow": {
+  "label": "Tape Snow",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Noise in the picture, and white dropouts where the tape has shed. Needs Worn Tape above 0."
+ },
+ "tapeTear": {
+  "label": "Tape Tear",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "How badly the lines are timed: the lean at the top, and a band that has lost its tracking. Needs Worn Tape above 0."
  },
  "tempoSync": {
   "label": "Tempo Sync",

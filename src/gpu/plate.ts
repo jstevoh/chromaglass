@@ -437,8 +437,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    const targetFormat = open.camera ? camFormat : open.stock || open.videoLoop ? picture : format;
-    const targetTex = open.camera || open.stock || open.videoLoop;
+    const targetFormat = open.camera ? camFormat : open.stock || open.videoLoop || open.videoSignal ? picture : format;
+    const targetTex = open.camera || open.stock || open.videoLoop || open.videoSignal;
     const targetAux = open.camera;
     // The display first: lean for whatever target the opening look draws
     // (direct canvas, film stock, or camera), and the whole variant plus

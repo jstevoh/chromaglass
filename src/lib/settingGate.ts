@@ -126,6 +126,19 @@ export function settingDisabledReason(
     */
     case 'postBlurRadius':
       return !live(settings, 'gooeyEffect', 0.0066) && 'needs Gooey Blending above 0';
+    // Each old video machine reads its own dials only while it is up (gpu/videoSignal.ts `signalOn`, wgsl/videoSignal.ts).
+    case 'tapeTear':
+    case 'tapeRoll':
+    case 'tapeSmear':
+    case 'tapeSnow':
+    case 'tapeLines':
+      return !live(settings, 'tape', 0.001) && 'needs Worn Tape above 0';
+    case 'colorizerBands':
+    case 'colorizerTurn':
+      return !live(settings, 'colorizer', 0.001) && 'needs Colouriser above 0';
+    case 'rasterLines':
+    case 'rasterHeight':
+      return !live(settings, 'raster', 0.001) && 'needs Scan Relief above 0';
     // Without the loop none of its passes run (gpu/post.ts `videoLoop`, `loopOn` ≤ 0.001); the mirrored view is filmed only under feedbackGlass > 0.001 (wgsl/videoLoop.ts).
     case 'feedbackZoom':
     case 'feedbackTurn':

@@ -3,7 +3,7 @@ import type { VisualizerSettings } from './types';
 
 /**
  * The video looks (PLAN 59-19): house looks with a camera on the wall
- * (gpu/videoLoop.ts). 23 of the 359 collected light show films are video
+ * (gpu/videoLoop.ts), or put through the old video machines (gpu/videoSignal.ts). 23 of the 359 collected light show films are video
  * feedback and none of our looks was.
  *
  * Each is a finished house look, copied after every other pass as the stacked
@@ -23,6 +23,8 @@ import type { VisualizerSettings } from './types';
  */
 export const VIDEO_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
+  /** The house look's cords this look's own stand in for: a look carries three fast ones at most (`npm run soundpatch`). */
+  without?: readonly string[];
 }[] = [
   {
     id: 'howlround',
@@ -56,6 +58,47 @@ export const VIDEO_LOOKS: readonly {
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
   },
+  {
+    id: 'worn-tape',
+    name: 'Worn Tape',
+    description: 'Acid Trip off a cassette that has been played too often: the colours run, the top of the picture leans, a band of lost tracking crawls through it. The bass makes the colours run further.',
+    from: 'acid-trip',
+    settings: {
+      tape: 1, tapeTear: 0.45, tapeSmear: 0.7, tapeSnow: 0.3, tapeLines: 0.45,
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'tapeSmear', depth: 0.3 }],
+    },
+    without: ['hueJourney'],
+  },
+  {
+    id: 'scan-relief',
+    name: 'Scan Relief',
+    description: 'The beam of a television set lifted by the light it draws: the liquid stands up as a landscape of glowing lines. The music plays the liquid and never the beam, which would shake the whole wall.',
+    from: 'galaxy',
+    settings: {
+      raster: 1, rasterLines: 96, rasterHeight: 0.18,
+    },
+  },
+  {
+    id: 'false-colour',
+    name: 'False Colour',
+    description: 'A video synthesizer throws the dye\'s colours away and paints each depth of it a colour of its own, from night blue through magenta to flame. The bass turns the wheel.',
+    from: 'neon-coral-reef',
+    settings: {
+      colorizer: 1, colorizerBands: 8, colorizerTurn: 0,
+      sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'colorizerTurn', depth: 0.1 }],
+    },
+  },
+  {
+    id: 'broken-signal',
+    name: 'Broken Signal',
+    description: 'A clean plate on a bad cable: on every kick blocks of the picture slip sideways with their colours out of step, and between kicks it nearly holds.',
+    from: 'splodascope',
+    settings: {
+      glitch: 0.06, tape: 0.35, tapeTear: 0.25, tapeSmear: 0.4, tapeSnow: 0.15, tapeLines: 0.2,
+      sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'glitch', depth: 0.4 }],
+    },
+    without: ['vorticityConfinement'],
+  },
 ];
 
 /** A video look's house look, the one every per-look table reads for it. */
@@ -73,7 +116,7 @@ export function layVideoLooks(looks: Preset[]): void {
     if (!from) continue;
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear'), ...(v.settings.sceneMappings ?? [])] },
+      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !v.without?.includes(m.setting)), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

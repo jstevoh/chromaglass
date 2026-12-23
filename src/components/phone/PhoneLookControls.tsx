@@ -5,6 +5,7 @@ import { Slider } from '../ui';
 import { PhoneLens } from './PhoneLens';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneVideoLoop } from './PhoneVideoLoop';
+import { PhoneVideoSignal } from './PhoneVideoSignal';
 import { pinSlider } from './PhoneUi';
 
 export interface PhoneLookControlsProps {
@@ -56,6 +57,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           </div>
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneVideoLoop settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
+          <PhoneVideoSignal settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <div className="mt-3">
             <Slider label="Two Projectors" value={p.twoProjectors} {...pinSlider('twoProjectors', p.twoProjectors)} step={1} onChange={p.onTwoProjectors}
               touch testId="phone-two-projectors" />
