@@ -1380,12 +1380,12 @@
       ]
     },
     {
-      "name": "The looks for each kind of visual: four mandalas and the soft light",
+      "name": "The looks for each kind of visual: mandalas, loose bubbles, sparks and the soft light",
       "shard": "logic",
       "run": "npm run kindlooks",
       "why": [
         "A look laid over a house look keeps its plate, its cords and its pace, its mirror turns slowly and never on the beat,",
-        "and Drifting Light has nothing in front of the light (PLAN 59-18, scripts/kindlooks.mjs)."
+        "Drifting Light has nothing in front of the light, Spark Field is points on black and Fizz is all air (PLAN 59-18, scripts/kindlooks.mjs)."
       ]
     },
     {

@@ -69,6 +69,25 @@ export const KIND_LOOKS: readonly {
     from: 'saffron-lace',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
   },
+  {
+    /*
+      Loose bubbles (59-18): 7 of the collected films are bubbles, and ours
+      were a packed foam (Foam Light). Trapped air is off in every look but
+      the clock-glass ones since 2026-11-27 ("too many bubbles in the looks");
+      this is the look made of it, asked for on 2026-12-23, so it is the one
+      place Bubbles is at the top. Oil & Water's dish, whose own air is 0.2:
+      the big pockets are lenses that show the colours behind them upside
+      down, and Satellites are the small beads of air round them. Tipped a
+      little under half way, so air, the lightest thing in the dish, climbs.
+      Sea colours of its own (presetPlate.ts): over Oil & Water's amber the
+      small bubbles read as dirt, over pale teal as fizz.
+    */
+    id: 'fizz',
+    name: 'Fizz',
+    description: 'Air loose in a tipped dish of sea-coloured oil and water: big pockets climb and bend the colours behind them, small beads of air stream round them, and a kick traps some more.',
+    from: 'oil-and-water',
+    settings: { bubbles: 1, satellites: 0.35, plateUpright: 0.4, dishVignette: 0 },
+  },
 ];
 
 /**
@@ -140,11 +159,56 @@ export const DRIFTING_LIGHT: Preset = {
   },
 };
 
-/** Set Drifting Light among the house looks, after Night Sea, before the music's cords are laid on every look. */
-export function layDriftingLight(looks: Preset[]): void {
-  if (looks.some(p => p.id === DRIFTING_LIGHT.id)) return;
-  const at = looks.findIndex(p => p.id === 'night-sea');
-  looks.splice(at < 0 ? looks.length : at + 1, 0, DRIFTING_LIGHT);
+/**
+ * Spark Field: sparks as real points (PLAN 59-18). The two looks we had for
+ * stars, Stardust Collapse and Galaxy, are sprays of dye, and dye is a cloud:
+ * beside the collected films they read as liquid. A point of light in a dish
+ * is glitter under a raking lamp (lib/glint.ts), a flake that flashes as the
+ * flow turns it, and no look had ever turned Glitter on over clear black glass.
+ *
+ * So: every flake the dish holds, the side lamp up and amber, the lens stopped
+ * down so the brightest are stars and not discs, no dye, and a quarter of the
+ * lumia behind them for depth. The liquid is water (Thickness 0, the thinnest
+ * the gap takes), because a flake only flashes when the flow turns it, and
+ * flow in a thin gap goes as one over the viscosity.
+ *
+ * The music moves the water and so the sparks: the kick presses the whole
+ * glass and they rush out from under it and back, the snare curls them, and
+ * the hats lift the lamp they catch.
+ */
+export const SPARK_FIELD: Preset = {
+  id: 'spark-field',
+  name: 'Spark Field',
+  description: 'Thousands of gold sparks in black water with a faint violet light far behind them: each flashes as the flow turns it, and the whole field rushes out and back when the kick presses the glass.',
+  settings: {
+    ...DRIFTING_LIGHT.settings,
+    lumia: 0.25,
+    glitter: 1,
+    sideLight: 0.85,
+    sideLightHue: 35,
+    lensStop: 22,
+    gapThickness: 0,
+    globalSpeed: 0.014,
+    surge: 0.5,
+    beatSqueeze: 1,
+    kickGlass: true,
+    platePressure: 0.4,
+    hueJourney: 0,
+    sceneMappings: [
+      { source: 'hits', feature: 'kickHit', setting: 'platePressure', depth: 0.3 },
+      { source: 'hits', feature: 'snareHit', setting: 'vorticityConfinement', depth: 0.25 },
+      { source: 'hits', feature: 'hatsHit', setting: 'sideLight', depth: 0.15 },
+    ],
+  },
+};
+
+/** Set the two looks of light on bare glass among the house looks, after Night Sea, before the music's cords are laid on every look. */
+export function layLightOnGlass(looks: Preset[]): void {
+  for (const look of [SPARK_FIELD, DRIFTING_LIGHT]) {
+    if (looks.some(p => p.id === look.id)) continue;
+    const at = looks.findIndex(p => p.id === 'night-sea');
+    looks.splice(at < 0 ? looks.length : at + 1, 0, look);
+  }
 }
 
 /** A kind look's house look, the one every per-look table reads for it. */

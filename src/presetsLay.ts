@@ -15,7 +15,7 @@ import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
-import { layDriftingLight, layKindLooks } from './presetsKinds';
+import { layLightOnGlass, layKindLooks } from './presetsKinds';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -23,7 +23,7 @@ import { layDriftingLight, layKindLooks } from './presetsKinds';
   (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
   PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b), and Drifting
-  Light after Night Sea (presetsKinds.ts, PLAN 59-18); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
+  Light and Spark Field after Night Sea (presetsKinds.ts, PLAN 59-18); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
   the looks the real dye mixing left looking wrong, re-tuned with their own
@@ -54,7 +54,7 @@ export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
-  layDriftingLight(presets);
+  layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);
   layMoireLooks(presets);

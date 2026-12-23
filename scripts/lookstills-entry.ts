@@ -24,7 +24,7 @@ import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { areaSink, doseLiquid, pourLiquid } from '../src/sim/tools';
 import { DICE } from '../src/sim/dice';
 import { phasePour } from '../src/lib/phasePour';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape } from '../src/presetPlate';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed } from '../src/presetPlate';
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
@@ -426,8 +426,11 @@ const lookStillsApi = {
         stepSettings = patchBay.layer(0);
         setMasters(cordMasters, picSettings, audio);
 
-        // Ambient seeding (matches LiquidVisualizer.tsx ambientSeedRef = true default).
-        {
+        // Ambient seeding, which the app has since dropped (PLAN 59-24). A look laid on
+        // clean glass (a plain seed of no discs: Drifting Light, Spark Field) gets none
+        // of it: the only dye in its picture was this, a pink streak across black that
+        // the look never lays. The other looks keep it until their cards are all redrawn.
+        if (plainSeed(id)[0] > 0) {
           const phase = simTime * 0.18;
           const injPts = [
             { x: GRID_SIZE / 2 + Math.cos(phase) * GRID_SIZE * 0.28, y: GRID_SIZE / 2 + Math.sin(phase * 1.3) * GRID_SIZE * 0.28 },

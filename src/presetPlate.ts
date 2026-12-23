@@ -97,6 +97,8 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'chemical-garden':    [9, 16, 12, 19],           // cobalt, copper's teal, iron's sienna and nickel's green: each a salt's own colour (48t)
   'vortex-rings':       [22, 7],                   // the two rings' dyes, magenta and icy blue, as their light (56-1b)
   'louche':             [18, 16, 10],              // four ultramarine, teal and purple drops in the dark water (plainSeed), deep enough that the cloud's white is the brightest thing (48s, 48s-6, 48s-7)
+  'spark-field':        [18, 20],                  // the faint light behind the sparks, ultramarine into magenta (59-18)
+  'fizz':               [7, 16, 18],               // ice, teal and ultramarine over Oil & Water's dish: on its amber the small bubbles read as dirt (59-18)
   'drifting-light':     [21, 18, 2, 16],           // coral folding into ultramarine through mauve, then hot pink and teal as the hue walk goes; coral with teal met in grey (59-18)
   // The owner's lace still: a pale lavender wash, cobalt, coral, and icy blue as the cobalt's
   // accent. The yellow lace is the film's own dye, not one of these: a yellow in the water
@@ -163,6 +165,8 @@ const PLAIN_SEED: Record<string, readonly [number, number, number]> = {
   'chemical-garden': [4, 4, 1.4],
   // Drifting Light (59-18): clear glass. Two faint veils were tried and drew as a grey disc over the light.
   'drifting-light': [0, 0, 0],
+  // Spark Field (59-18): clear water, so every spark is on black.
+  'spark-field': [0, 0, 0],
   // Vortex Rings (56-1b): clear water; the rings paint the only dye there is.
   'vortex-rings': [0, 0, 0],
 };
@@ -212,6 +216,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'louche':             ['drop'],                 // a dropper's drops: each one a bloom or a window (48s)
   'chemical-garden':    ['drop'],                 // a dropper of salts: each drop a wall where it meets the water glass (48t)
   'vortex-rings':       ['drop'],                 // a drop if a hand adds one: the rings paint their own (56-1b)
+  'spark-field':        ['drop'],
   'drifting-light':     ['drop'],                 // a hand's drop: nothing pours here by itself (59-18)
   'saffron-lace':       ['drop'],                 // an eyedropper's drops: each one a hole in the film, or more film
   'classical-vibe':     ['pour', 'drop'],
@@ -328,6 +333,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   // water glass the sixth, so a garden that has used its silicate up is given more (presetsGarden.ts; PLAN 48t).
   'chemical-garden':    ['metalsalt', 'metalsalt', 'metalsalt', 'waterglass', 'metalsalt', 'metalsalt'],
   'vortex-rings':       ['water', 'water'],
+  'spark-field':        ['water'],
   'drifting-light':     ['water'],
   // Oil poured onto a clear film joins it (it thickens where it lands, and tears again);
   // soap and alcohol are solvents that open a hole where they land (PLAN §20b); glycerine

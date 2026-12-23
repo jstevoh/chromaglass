@@ -11,7 +11,7 @@ look on its own).
   and Saffron Lace behind a six or eight way mirror. Each is its house look copied after every other
   pass, so its liquid, cords and pace are that look's and follow it. The mirror turns once in 83 to
   167 s and never with the music.
-- **Drifting Light**: the lumia at 0.9 (the mids bring it to full) on an bare black glass, for slow music and seated rooms.
+- **Drifting Light**: the lumia at 0.9 (the mids bring it to full) on a bare black glass, for slow music and seated rooms.
   The old look called Lumia was retired as a muddy fog (28i-5), its light behind three areas of dye;
   this one
   lays no dye and pours none. Two faint veils were tried first and drew as a grey disc over the light.
