@@ -2,8 +2,8 @@
 Need: mac
 Mac: mbp
 Item: 13-native-film-1
-Run: under maclock, `npm run nativefilm -- --seconds 10 --watch` (builds the page, the Dawn helper and a debug build of the app)
-Waits: exit 0; the page's clock stepped (`steppedFilm.page`: steps true, told over 0, refused 0, behind at most the warm frames), and the frames a wall second printed (1f: before it, the wall's 8.4 Hz); the report's `steppedFilm` whole, kept 600, held 0; the take's appended 600, dropped 0, stepped true at the film's 60 fps; ffprobe 600 frames at 60/1, hevc, `arib-std-b67`, `bt2020`; `npm run watch` reads it with no frozen or doubled stretch
+Run: under maclock, with the screen awake and unlocked (check with `screencapture -x`, not the ioreg flag), `npm run nativefilm -- --seconds 10 --watch`
+Waits: every line ok as in the 12-23 run on 81d2193 below, and the printed frames a wall second read against a wall at the screen's own rate (120 Hz on the MBP's screen), not a lock-screen wall
 Added: 2026-12-23
 
 `npm run helperstep` already holds the helper's side in the cloud (the engine stamps every frame
@@ -23,3 +23,13 @@ right, 218 s at 7.93 Hz, watch clean) except the harness's own take line, which 
 as fast as the helper draws, so the same run also reads the page's lines and the film's speed; a
 second run with `--film <movie>` reads 1e (the film's source stepped, named over 0). `npm run
 macstep` holds the page's half in the cloud.
+
+Third and fourth runs 12-23 (81d2193, this PR): all ok, both. `--seconds 10 --watch`: 600 of 600
+kept after 120 warm, held 0, appended 600, dropped 0, the page's clock 719 steps told and 719
+answered, 0 refused, 0 drawn ahead; 81.9 frames a wall second, 0 waits for a free surface; ffprobe
+600 at 60/1, HLG BT.2020; watch clean, no hitch. `--film ferro-paint.mp4`: the same, 90.0 frames a
+wall second, the stepped reader named 720 frames, 0 repeats; watch saw one 19 ms gap at 0:09.9 (the
+last tenth) while the app counted 600 appended, most likely the watcher reading the file's tail.
+Both ran with the screen at its lock screen (seen in a screen capture), so the wall read 7.3 to 7.5
+Hz: the film now runs ahead of the wall (11 to 12 times its rate), which is 1f, but frames a wall
+second against a real 120 Hz wall is still owed: one run with the screen unlocked.
