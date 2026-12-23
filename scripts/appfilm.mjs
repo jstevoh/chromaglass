@@ -5,7 +5,10 @@
  *   npm run appfilm -- --jobs films.json --songs <dir> --out <dir>
  *                      [--size 2560x1440] [--fps 60] [--only a,b] [--no-build]
  *
- * films.json is a list of `{ "id", "look", "song", "seed"? }`; `song` is a file in --songs. Each
+ * films.json is a list of `{ "id", "look", "song", "seed"?, "set"?, "cords"?, "pull"? }`; `song` is a
+ * file in --songs. The last three film a look as it might be, before anyone writes it: `set` is
+ * settings laid over it, `pull` cords taken out ("kickHit>platePressure") and `cords` cords added.
+ * They are laid as a hand on the desk would lay them, before the film's clock starts. Each
  * film is the whole song file, played by its look, with the song in it. A film already in --out
  * is kept, so a run that was stopped carries on where it was.
  *
@@ -64,6 +67,15 @@ const question = (j) => `
   let d = null;
   for (let i = 0; i < 480; i++) { d = dbg(); if (d && window.chromaglassRender && ((d.webgpu && d.webgpu.frames) || 0) > 60) break; await sleep(250); }
   if (!d || !window.chromaglassRender) return JSON.stringify({ error: 'the plate never drew, or the render hook is missing' });
+  const change = ${JSON.stringify({ set: j.set ?? {}, cords: j.cords ?? [], pull: j.pull ?? [] })};
+  if (Object.keys(change.set).length || change.cords.length || change.pull.length) {
+    const had = window.chromaglassSettings().sceneMappings || [], left = had.filter((m) => !change.pull.includes(m.feature + '>' + m.setting));
+    if (had.length - left.length < change.pull.length) return JSON.stringify({ error: 'a cord to pull is not on the look: ' + change.pull.join(', ') });
+    window.chromaglassSettings({ ...change.set, sceneMappings: [...left, ...change.cords] });
+    await sleep(500);
+    const now = JSON.stringify(window.chromaglassSettings().sceneMappings || []);
+    for (const m of change.cords) if (!now.includes('"setting":"' + m.setting + '"')) return JSON.stringify({ error: 'a cord did not take: ' + m.setting });
+  }
   const res = await fetch('/appfilm-songs/${basename(j.song)}');
   const song = await res.arrayBuffer();
   if (!res.ok || song.byteLength < 1000) return JSON.stringify({ error: 'the song was not served: ' + res.status + ', ' + song.byteLength + ' bytes' });
