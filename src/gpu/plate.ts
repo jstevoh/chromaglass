@@ -1008,10 +1008,9 @@ export class WebGPUPlate {
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
       this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
-    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts).
+    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts), then the lumia's light off its bent metal (PLAN 59-36, gpu/lumia.ts).
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
-    // The lumia's light off its bent metal (PLAN 59-36, gpu/lumia.ts).
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('time'));
 
     // ── Display ─────────────────────────────────────────────────────
