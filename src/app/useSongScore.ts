@@ -10,6 +10,7 @@ import { showSongCaption } from '../lib/songCaption';
 import { unhandled } from '../lib/unhandled';
 import { clampZoomToScale, plateScaleOf } from '../lib/plateScale.ts';
 import { useSongShows } from '../hooks/useSongShows';
+import { showSure } from '../lib/followedPlace';
 import { PRESETS } from '../presets';
 import type { SongScoreProps, SongScoreSequence } from '../components/SongScore';
 import { sameSong, songLabel, type SongRef } from '../lib/songRef';
@@ -119,6 +120,10 @@ export function useSongScore({
     positionSec: musicIntel.state.positionSec,
     positionNow: musicIntel.positionNow,
     songMap: musicIntel.state.songMap,
+    // A section cue waits while the follower has lost the place (PLAN 28g-7):
+    // fired on the guess clock it lands in the wrong part of the song. Time
+    // cues and the countdown keep time regardless (lib/songShows.ts dueActions).
+    sure: showSure(musicIntel.state.follow, musicIntel.state.songMap),
     isActive,
     kicks: () => wallRef.current?.kicks() ?? 0,
     applyLook: (show, fade) => goLookNow(show.look.id, fade),
