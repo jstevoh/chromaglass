@@ -841,10 +841,15 @@ final class DawnPlate: NSObject {
             }
         }
         // A stepped film ends when its last frame is kept (tookFrame), however long that takes
-        // in wall time; the timer here only catches one that stalls, at ten times its show time.
+        // in wall time; the timer here only catches one that stalls. It waits on progress, not on
+        // a total: the first MacBook Pro run (13-native-film-1, 12-23) drew the page-mode wall at
+        // 8.4 Hz, 3.7 frames a second, every frame clean (held 0, dropped 0), and a cap of ten times
+        // the show time ended it at 430 of 600 kept frames, though it would have been whole in
+        // 196 s. A stepped take does not care how slowly its frames come, only that they come, so
+        // the film stalls when no frame at all was seen for `filmStallSeconds`.
         if step > 0 {
-            let limit = max(options.seconds, 10 * (options.filmWarm + options.recordSeconds) + 30)
-            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in self?.filmStalled() }
+            // The first look waits twice as long: the warm-up's first frame can follow a grid build.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2 * Self.filmStallSeconds) { [weak self] in self?.filmWatch(seen: 0) }
             if let url = options.record, recorder == nil, takes.isEmpty, let problem = startTake(to: url) {
                 errors.append("record: \(problem)")
                 filmEnd()
@@ -874,11 +879,25 @@ final class DawnPlate: NSObject {
         if recorder != nil { endTake { [weak self] _ in self?.report() } } else { report() }
     }
 
-    /// The stepped film's stall timer: its frames stopped coming long before it was whole.
+    /// How long a stepped film may go without a single frame before it is called stalled. A
+    /// frame at the slowest wall measured (8.4 Hz) comes every 0.12 s and the warm-up's first
+    /// draw within a few seconds, so fifteen seconds with none is a stop, not a slow Mac.
+    private static let filmStallSeconds: Double = 15
+
+    /// The stepped film's stall watch (main thread): every `filmStallSeconds` it compares the
+    /// frames seen with the last look, and ends the film when none came in between.
+    private func filmWatch(seen last: Int) {
+        guard !filmDone else { return }
+        let seen = frames.sync { filmSeen }
+        if seen == last { filmStalled(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.filmStallSeconds) { [weak self] in self?.filmWatch(seen: seen) }
+    }
+
+    /// The stepped film's frames stopped coming long before it was whole.
     private func filmStalled() {
         guard !filmDone else { return }
         let (kept, wanted) = frames.sync { (filmKept, filmFrames) }
-        errors.append("film: stalled after \(kept) of \(wanted) frames")
+        errors.append("film: stalled after \(kept) of \(wanted) frames (none for \(Int(Self.filmStallSeconds)) s)")
         filmEnd()
     }
 

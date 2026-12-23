@@ -101,8 +101,11 @@ const env = {
 delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
 const appArgs = ['--dawn-plate', results, '--from-page', '--seconds', '10',
   '--record', take, '--record-seconds', String(seconds), '--film-step', String(fps), '--film-warm', String(warm), ...(sdr ? ['--sdr'] : [])];
-// The app's own stall timer ends a film that stops moving (DawnPlate filmStalled); this is the backstop.
-const capS = Math.max(seconds, 10 * (warm + seconds) + 30) + 180;
+// The app's own stall watch ends a film that stops moving (DawnPlate filmWatch: no frame for 15 s);
+// this is the backstop for an app that hangs outright. It allows a whole film at one frame a second,
+// well under the slowest wall measured (the page-mode wall on the MacBook Pro, 8.4 Hz, 3.7 frames a
+// second, 12-23), plus the build of the plate and the take's close.
+const capS = Math.ceil((warm + seconds) * fps) + 300;
 const t0 = Date.now();
 const r = spawnSync(join(binDir, 'ChromaGlassNative'), appArgs, { env, stdio: 'inherit', timeout: capS * 1000 });
 const tookS = (Date.now() - t0) / 1000;

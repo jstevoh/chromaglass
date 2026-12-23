@@ -10,3 +10,7 @@ Added: 2026-12-23
 exactly 1/fps apart and steps exactly 60/fps a frame, begun before or during the show). What it
 cannot see is the Swift side: the app holding the next frame until the encoder took the last,
 `SurfaceRecorder`'s stepped timestamps, and the take's tags.
+
+First run 12-23 (633b99b): kept 430 of 600, held 0, dropped 0, the take's tags right; cut short by
+the old total-time stall cap with the page-mode wall at 8.4 Hz. The stall watch now waits on
+progress, so the rerun takes about 3 minutes at that rate (13-native-film-1f).
