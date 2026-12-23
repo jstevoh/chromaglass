@@ -58,6 +58,7 @@
  * stream key never passes through here: the app's transport is given the
  * key's name and the main process looks it up (desktop/keys.js).
  */
+import { audioSpecificConfig } from './muxMp4';
 import { liveVideoBitrate, liveVideoConfig } from './liveRate';
 import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from './liveSilence';
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
@@ -862,7 +863,7 @@ export class LiveEncoder {
     const desc = m?.decoderConfig?.description;
     if (desc && !this.audioDescribed && this.audioCodec) {
       this.audioDescribed = true;
-      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: copyBytes(desc) } });
+      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: this.audioCodec === 'aac' ? audioSpecificConfig(copyBytes(desc)) : copyBytes(desc) } });
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
