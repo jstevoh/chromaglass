@@ -23,7 +23,7 @@ Measured, `npm run songs`: 48 checks before, 53/53 after. Mutations: `follow?.su
 turns two lines red (51/53), `?? true` turns the unheard-map line red (52/53, fired `[90]`).
 
 ## Found
-- **phone harness red on main** (S, open): `npm run phone` stops at scripts/phone.mjs:994 (143 lines ok, then
+- **8-tabs-b-2** (S, open): the phone harness is red on main. `npm run phone` stops at scripts/phone.mjs:994 (143 lines ok, then
   a TimeoutError): after More › Tabs draws Perform's bottles, the `phone-sheet-tabs` sheet stays
   over the bar and intercepts the tap on `phone-open-more`. The same on main without this diff
   (143 ok, same line), so it is not 28g-7a's; the Tabs sheet came with #1940 (8-tabs-b).
@@ -32,3 +32,9 @@ turns two lines red (51/53), `?? true` turns the unheard-map line red (52/53, fi
 ## Notes
 - **28g-7**: both needs notes it left (`28g-7-wiring.md`, `28g-7-phone-line.md`) are resolved here
   and deleted; `28g-7-showsure.md` went with PR #1847.
+- **28g-1** (songfollow's readers line): `src/app/useSongScore.ts` joins the files allowed to import
+  `followedPlace`. It reads only `sure`, to hold cues on the map's own sections; the plate, sound
+  learn and a look's patches still may not. Without it the line went red on this diff (stray
+  useSongScore.ts); with it, `npm run songfollow` 41 ok, 0 failed.
+- The songs wiring line is anchored and also reads useSongShows' SongClock spread: commenting out
+  either link turns it red (52/53 each); before the anchors both stayed green.
