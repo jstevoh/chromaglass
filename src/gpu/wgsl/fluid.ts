@@ -610,20 +610,28 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   return hf0 * clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
 }`)
     /*
-      The lip's share of the oil's flux out over the open rim. The solve has
-      already shut the share b = c·(1 − s) of the face (thinFace.ts, hsRim),
-      so the volume crossing is w = 1 − b of the open face's, and the oil in
-      it, c·w at the upwind share, must come down to what overflows, c − b:
-      the lip passes (c − b) / (c·w), which is s / w, read from the same b the
-      solve used so the two never disagree by a step. Without the second half
-      (a plate that has not built it) the lip passes s, as before.
+      The lip's share of the oil's flux out over the open rim (thinFace.ts;
+      PLAN 18g-8e). The solve shut the share b of the face (hsRim) and drove
+      the oil's own share to its edge pressure (hsOilEdge), so of the volume
+      crossing, the part through the open share 1 − b carries oil at
+      φ0 = (c − b)/(1 − b), and the part the oil's drive moved, Ω of it (the
+      gradient wrote Ω into the mobility's fourth N²), is oil alone: the oil
+      out is φ = φ0 + Ω·(1 − φ0) of the volume, and the carry, which moves
+      c of it, is given φ / c. Read from the same b and drive the solve used,
+      so the two never disagree by a step. Without the second half (a plate
+      that has not built it) the lip passes s, as before; without the fourth,
+      no drive.
     */
     .replace(/fn lipNet\(d: vec2i, n: i32\) -> f32 \{[^\n]*\}/, `fn lipNet(d: vec2i, n: i32) -> f32 {
   let nn = n * n;
-  if (arrayLength(&mob) != u32(2 * nn)) { return sub[31]; }
+  if (arrayLength(&mob) < u32(2 * nn)) { return sub[31]; }
   let c = clamp(mx(d, n).r, 0.0, 1.0);
-  let b = mob[nn + d.x + d.y * n];
-  return clamp((c - b) / max(c * (1.0 - b), 1e-6), 0.0, 1.0);
+  let k = d.x + d.y * n;
+  let b = clamp(mob[nn + k], 0.0, 1.0);
+  let om = select(0.0, mob[3 * nn + k], arrayLength(&mob) >= u32(4 * nn));
+  let phi0 = clamp((c - b) / max(1.0 - b, 1e-6), 0.0, 1.0);
+  let phi = clamp(phi0 + om * (1.0 - phi0), 0.0, 1.0);
+  return clamp(phi / max(c, 1e-6), 0.0, 2.0);
 }`)
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;

@@ -6766,10 +6766,13 @@
       "run": "npm run rimhold",
       "timeout": 4,
       "why": [
-        "The open rim holds a body of oil that touches it (PLAN 18g-6): held at",
-        "the water's pressure in the oil too, the rim drained a lens against it",
-        "to 9.6% in six seconds by its own surface tension; held at the oil's",
-        "Laplace pressure it keeps it, the middle of the dish is untouched, and",
+        "The open rim holds a body of oil that touches it while the glass is",
+        "lighter than the oil's own edge holds (PLAN 18g-6, 18g-8e): held at the",
+        "water's pressure in the oil too, the rim drained a lens against it to",
+        "9.6% in six seconds by its own surface tension. Since 18g-8e the oil has",
+        "its own edge, 2σ_o·sinθ/h, so under a light glass the lens keeps its",
+        "oil, under the standard glass (past that hold) it is squeezed out, as",
+        "the owner chose on 2026-12-23, the middle of the dish is untouched, and",
         "a pour still pushes oil out over the rim. In the fifth shard: the",
         "plate shard is near its timeout."
       ]
