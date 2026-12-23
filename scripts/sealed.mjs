@@ -48,6 +48,17 @@
  *      the seal runs, so a seal that dropped it would keep the dye and fail
  *      the second half; one that left it in the current would lose dye out of
  *      the top (98.1% at twelve seconds by hand, at the old cap of 0.01).
+ *   5. A press on the plate has somewhere to go. The glass pressed down at
+ *      the middle (a bowl 0.05 deep, 20 cells wide, the gap held there)
+ *      squeezes its volume out of the gap, and the rim, held at the air's
+ *      pressure, is where it goes (PLAN 18g-8c). The rim face stays open on
+ *      the sealed plate on purpose: with the rim read as a wall (b = 1 in
+ *      hsPrep, tried) the water's solve has no anchor, the whole plate
+ *      surged (mean speed 0.84 against 0.005 in the first three steps, the
+ *      fastest 2.03) and 4.5% of the dye was lost at once and 16% soon
+ *      after. Open, the plate keeps all of its dye and its fastest flow is
+ *      the weight's own, 0.07. So it keeps at least 99.5% of its dye and no
+ *      flow passes 0.2: a wall at the rim fails both.
  *   Every sealed plate asks for the seal's kernels and waits until they are
  *   built, and each line holds only if they were (a plate still compiling
  *   them is the open plate). A flat plate never reaches the seal: the gate is
@@ -131,6 +142,25 @@ try {
       await lab.step(600, LAMP);
       out[buoy > 0 ? 'lamp' : 'lampStill'] = { a, b: await measure(), ready: ready && s.sealReady() };
     }
+
+    // 5: the glass pressed on the standing plate, a bowl 0.05 deep and 20 cells wide at the middle, with the gap held where it is pressed (gapSpring 0). Its volume goes out of the gap by the open rim: the dye kept and the fastest flow in the three steps after the press and the next sixty.
+    {
+      const HOLD = { ...STAND, gapSpring: 0 };
+      const s = await plate(false);
+      const ready = await sealIn(s);
+      row();
+      await lab.step(30, HOLD);
+      const a = await measure();
+      lab.gridLay('press', N / 2 - 0.5, N / 2 - 0.5, 20, 0.05, true);
+      lab.flush(HOLD.dt);
+      let fastest = 0;
+      for (const n of [3, 6, 20, 30]) {
+        await lab.step(n, HOLD);
+        const v = await lab.field('vel');
+        for (let i = 0; i < v.length; i += 4) fastest = Math.max(fastest, Math.hypot(v[i], v[i + 1]));
+      }
+      out.press = { a, b: await measure(), fastest, ready: ready && s.sealReady() };
+    }
     return out;
   });
 } finally {
@@ -159,6 +189,10 @@ check('sealed, the standing plate keeps at least 99.5% of its dye over the same 
     r.lamp.ready && r.lampStill.ready && kept(r.lamp) >= 0.995 && lift >= 0.015,
     `${r.lamp.ready && r.lampStill.ready ? '' : 'the seal NOT built; '}${pct(kept(r.lamp))} kept (${r.lamp.a.amount.toFixed(0)} → ${r.lamp.b.amount.toFixed(0)}); centroid ${r.lamp.b.y.toFixed(3)} against ${r.lampStill.b.y.toFixed(3)} with the dial at 0 (${lift >= 0 ? '+' : ''}${lift.toFixed(3)}; 0.026 when this was written)`);
 }
+// 5.
+check('a press on the standing plate has somewhere to go: the plate keeps at least 99.5% of its dye and no flow passes 0.2 of the plate a second, with the seal on',
+  r.press.ready && kept(r.press) >= 0.995 && r.press.fastest < 0.2,
+  `${r.press.ready ? '' : 'the seal NOT built; '}${pct(kept(r.press))} kept (${r.press.a.amount.toFixed(0)} → ${r.press.b.amount.toFixed(0)}), fastest flow ${r.press.fastest.toFixed(3)}; 100.0% and 0.072 when this was written`);
 check('no GPU validation errors', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
 
 const failed = checks.filter((c) => !c.ok);

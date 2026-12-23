@@ -31,14 +31,18 @@
  */
 
 import {
+  CARRY_COURANT,
   CH_SUBSTEPS,
   DYE_WEIGHT,
   LIQUID_DENSITY,
+  MAGNET_CAP,
+  MAGNET_GAIN,
   NU_REF,
   PHASE_RELAX,
   PLATE_METRES,
   REST_GAP_METRES,
   SPIN_OIL_LIGHT,
+  SPIKE_PULL,
   THIN_GAP_THICKNESS,
   oilBodyLn,
   oilLightnessOf,
@@ -47,13 +51,15 @@ import {
 import { FILM_FROM } from '../wgsl/standing';
 import type { FilmMagnet } from '../standing';
 import type { GpuStepParams } from '../solverTypes';
-import { MAGNET_RADIUS, discFieldVec } from '../wgsl/magnetDisc';
+import { MAGNET_RADIUS, discFieldVec, discGap } from '../wgsl/magnetDisc';
 import {
   FERRO_DENSITY,
+  MAGNET_BS,
+  MAGNET_E,
   SPIKE_B_REF,
   SPIKE_FULL,
   SPIKE_ONSET,
-  SPIKE_PITCH,
+  FERRO_LC_METRES,
   WATER_DENSITY,
   fieldOnAxis,
 } from '../wgsl/spikes';
@@ -68,8 +74,13 @@ export const PHASE_CH_STABLE = 0.022;
 /** Cap on Cahn-Hilliard substeps per solver step. */
 export const PHASE_CH_SUBSTEPS = 16;
 
-/** Rosensweig capillary length `l_c` in metres, from `SPIKE_PITCH = 2 pi l_c / PLATE_METRES`. */
-const FERRO_LC = (SPIKE_PITCH * PLATE_METRES) / (2 * Math.PI);
+/**
+ * Rosensweig capillary length `l_c` in metres, from `SPIKE_PITCH = 2 pi l_c / PLATE_METRES`
+ * of the 0.2 m dish (spikes.ts FERRO_LC_METRES): a property of the liquid, so it
+ * stays 1.27 mm at any dish; FERRO_TENSION_GAP's own PLATE_METRES cubed is the
+ * old plate's and phaseCapillaryPull carries it to the solver's dish.
+ */
+const FERRO_LC = FERRO_LC_METRES;
 
 /** Ferrofluid interfacial tension `sigma = (rho_ff - rho_w) g l_c^2` in N/m (~3.34 mN/m). */
 export const FERRO_SIGMA = (FERRO_DENSITY - WATER_DENSITY) * 9.81 * FERRO_LC * FERRO_LC;
@@ -579,4 +590,156 @@ export function planStandingPatches(
     }
   }
   return { spikeAmt, filmHeld: held, anyMagnet, filmMags };
+}
+
+/*
+  Peak magnetic energy gradient |∇ψ| per plate width for `phaseForce` (PLAN 29c-5).
+
+  The solver's Kelvin force adds `MAGNET_GAIN * pull * perStep * ∇ψ` (central
+  difference at `1/n`, `wgsl/fluid/phaseForces.ts`), which used to be clipped
+  at a fixed `MAGNET_CELLS` (2.4 cells a step: 0.375 plate/s on 384², 0.19 on
+  768²). Raising that limit to the grid's own carry ceiling (`substepsNow *
+  CARRY_COURANT`, matching `carrySubstepsAt`) requires the phase's (and
+  `mazeFlow` dye's) substep count to match the magnet's peak asked cells a
+  step, just as `handSubs` already does for the Finger.
+
+  For a single rod magnet, `|∇ψ(ρ)|` is rotationally symmetric, so the peak
+  depends only on `(strength, height, radius, n)` and is cached here (zero
+  elliptic-integral work per frame for a resting or moving magnet). For
+  multiple magnets (`extraMagnets`), the monotone slope `ψ'(b)` evaluated at
+  the summed peak field times the summed peak `|∇b|` is a triangle-inequality
+  upper bound with zero allocations.
+*/
+function magnetEnergyAt(b: number): number {
+  return (MAGNET_E * b * b) / (1 + b / MAGNET_BS);
+}
+
+function magnetEnergySlope(b: number): number {
+  const s = 1 + b / MAGNET_BS;
+  return MAGNET_E * MAGNET_BS * (1 - 1 / (s * s));
+}
+
+let cachedMagW = -1;
+let cachedMagH = -1;
+let cachedMagR = -1;
+let cachedMagN = 0;
+let cachedMagGrad = 0;
+let cachedMagB = 0;
+let cachedMagGradB = 0;
+
+function singleMagnetPeaks(w: number, h: number, r: number, n: number): { grad: number; bMax: number; gradB: number } {
+  if (w === cachedMagW && h === cachedMagH && r === cachedMagR && n === cachedMagN) {
+    return { grad: cachedMagGrad, bMax: cachedMagB, gradB: cachedMagGradB };
+  }
+  const g = discGap(h);
+  const rhoMax = Math.min(0.5, r + 5 * g);
+  const step = Math.max(0.0005, Math.min(0.0025, g * 0.25, r / 20));
+  const eps = 1 / Math.max(1, n);
+  const fieldAt = (rho: number): number => {
+    const v = discFieldVec(rho, h, r);
+    return (w * hypot(v[0], v[1])) / SPIKE_B_REF;
+  };
+  let best = 0;
+  let bestRho = 0;
+  let bestGradB = 0;
+  let bMax = fieldAt(0);
+  const sample = (rho: number): number => {
+    const rp = rho + eps;
+    const rm = Math.max(0, rho - eps);
+    const bp = fieldAt(rp);
+    const bm = fieldAt(rm);
+    const b0 = 0.5 * (bp + bm);
+    if (b0 > bMax) bMax = b0;
+    const gb = Math.abs(bp - bm) / (rp - rm);
+    if (gb > bestGradB) bestGradB = gb;
+    return Math.abs(magnetEnergyAt(bp) - magnetEnergyAt(bm)) / (rp - rm);
+  };
+  for (let rho = 0; rho <= rhoMax; rho += step) {
+    const grad = sample(rho);
+    if (grad > best) { best = grad; bestRho = rho; }
+  }
+  let half = step * 0.5;
+  for (let k = 0; k < 3; k++) {
+    const lo = Math.max(0, bestRho - half);
+    const hi = Math.min(0.5, bestRho + half);
+    const gLo = sample(lo);
+    const gHi = sample(hi);
+    if (gLo > best) { best = gLo; bestRho = lo; }
+    if (gHi > best) { best = gHi; bestRho = hi; }
+    half *= 0.5;
+  }
+  cachedMagW = w;
+  cachedMagH = h;
+  cachedMagR = r;
+  cachedMagN = n;
+  cachedMagGrad = best;
+  cachedMagB = bMax;
+  cachedMagGradB = bestGradB;
+  return { grad: best, bMax, gradB: bestGradB };
+}
+
+/**
+ * Peak gradient `|∇ψ|` (per plate width) across active magnets on grid `n`,
+ * in `phaseForce`'s central-difference units (PLAN 29c-5).
+ */
+export function magnetPeakGrad(
+  active: readonly { strength: number; height: number }[],
+  radius: number,
+  n: number,
+): number {
+  if (active.length === 0) return 0;
+  if (active.length === 1) return singleMagnetPeaks(active[0].strength, active[0].height, radius, n).grad;
+  let sumB = 0;
+  let sumGradB = 0;
+  for (let i = 0; i < active.length; i++) {
+    const pk = singleMagnetPeaks(active[i].strength, active[i].height, radius, n);
+    sumB += pk.bMax;
+    sumGradB += pk.gradB;
+  }
+  return magnetEnergySlope(sumB) * sumGradB;
+}
+
+const activeMagScratch: { strength: number; height: number }[] = [];
+
+/**
+ * Compute the magnet's per-step cell ceiling (`out[offset]`) and peak asked
+ * cells (`out[offset + 1]`), returning the maze/spike `pull` multiplier for
+ * `phaseForce` (PLAN 29c-5). Zero allocations per frame.
+ */
+export function magnetStepPlan(
+  magnetOn: boolean,
+  p: GpuStepParams,
+  maze: number,
+  spikeAmt: number,
+  n: number,
+  substepsNow: number,
+  out: Float64Array,
+  offset = 6,
+): number {
+  const capCells = substepsNow * CARRY_COURANT;
+  out[offset] = capCells;
+  if (!magnetOn) {
+    out[offset + 1] = 0;
+    return 0;
+  }
+  // Under a maze field the magnet's pull gives way to the dipoles' repulsion
+  // (stacked into rings rather than a maze otherwise), eased further under spikes.
+  const pull = (1 - 0.75 * maze) * (maze > 0.001 ? 1 - (1 - SPIKE_PULL) * spikeAmt : 1);
+  activeMagScratch.length = 0;
+  if (p.magnetStrength > 0.0001) activeMagScratch.push({ strength: p.magnetStrength, height: p.magnetHeight });
+  const extras = p.extraMagnets;
+  if (extras) {
+    const count = Math.min(3, extras.length);
+    for (let i = 0; i < count; i++) {
+      const m = extras[i];
+      const w = m.strength ?? p.magnetStrength;
+      const h = m.height ?? p.magnetHeight;
+      if (w > 0.0001) activeMagScratch.push({ strength: w, height: h });
+    }
+  }
+  const seconds = Math.max(0, p.magnetSeconds ?? 0);
+  const peakGrad = magnetPeakGrad(activeMagScratch, p.magnetRadius ?? MAGNET_RADIUS, n);
+  const rawCells = MAGNET_GAIN * pull * seconds * peakGrad * n;
+  out[offset + 1] = Math.min(rawCells, MAGNET_CAP * seconds * n, capCells);
+  return pull;
 }
