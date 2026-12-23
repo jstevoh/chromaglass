@@ -581,7 +581,7 @@ KERNELS.bodyAdvectPairSubAir = airLiquid(KERNELS.bodyAdvectPairSub, 'bodyAdvectP
   solve makes it.
 
   Only an open dish has a trough (PLAN 19ak-63 d). A sealed bottle (Lava
-  Lamp's, A.a.x as lipHolds reads it) has a wall where the dish has its lip,
+  Lamp's, A.a.x as lipShare reads it) has a wall where the dish has its lip,
   nothing stands past it and no oil crosses it, so no cell of it keeps a
   bead. With the bead taken there too, Lava Lamp's cold wax lying on the
   bottle's floor was destroyed: `npm run lavacycle`'s control with the warm
@@ -609,7 +609,8 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let hf1 = 0.5 * (tfGap(a) + tfGap(b));
   return hf0 * clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
 }`)
-    .replace('  return vec3f(select(f.r, 0.0, lipHolds(a, e, c, n)), f.g, f.b);',
+    .replace(/fn lipNet\(d: vec2i, n: i32\) -> f32 \{[^\n]*\}/, 'fn lipNet(d: vec2i, n: i32) -> f32 { return sub[31]; }')
+    .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {
     let hf0 = 0.5 * (mixGapAt(a, n, A.a.y * sub[0]) + mixGapAt(b, n, A.a.y * sub[0]));
@@ -625,7 +626,7 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
     }
     rFlux = hf0 * co * ro;
   }
-  return vec3f(select(rFlux, 0.0, lipHolds(a, e, c, n)), f.g, f.b);`)
+  return vec3f(rFlux * lipShare(a, e, c, n), f.g, f.b);`)
     .replace('  let m = here.rgb - d;',
       `  var m = here.rgb - d;
   if (A.a.z > 0.5) {

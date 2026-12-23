@@ -23,6 +23,19 @@ import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FR
 const RIM_BAND = 8;
 /** The most samples rimLaplace takes round the ring (its workgroup arrays' length; fluid.ts sizes the ring). */
 export const RIM_SAMPLES = 1024;
+/*
+  How far in from the ring rimLaplace looks for the free edge of a body the
+  ring runs through, as a share of the grid (RIM_MARCH, PLAN 19ak-63 d), in
+  RIM_MARCH_STEPS strides, and the least oil on a ring sample that counts it
+  as part of a body (RIM_RUN_OIL). A third of the grid is past the far side
+  of any lens that lies against the rim and short of the dish's middle; a
+  body whose free edge is further in than that is held at the reservoir's
+  zero (rimLaplace says why). 48 strides is under a cell a stride on a
+  128² grid, and the edge is then found to a sixteenth of a stride.
+*/
+const RIM_MARCH = 0.3;
+const RIM_MARCH_STEPS = 48;
+const RIM_RUN_OIL = 0.02;
 /** The narrowest thread the oil's field draws, in cells: its edge's own width (THREAD, PLAN 38w-27). */
 export const THREAD_CELLS = 2.0;
 /** How far THREAD reads across the oil each way, in cells: past a 768² grid's rest gap (7.7 cells) and its blur; a walk that runs out of it is across a wide body. */
@@ -266,7 +279,10 @@ fn curvature(p: vec2i, n: f32) -> f32 {
   1.6 (six). Five is the least that reads the edge, and still inside the
   band rimRamp lays Φ over (eleven cells): a drop against the rim that
   reaches less than five cells in is not crossed by the ring and so not
-  held, as one reaching less than two was not before.
+  held, as one reaching less than two was not before. Since 2026-12-22
+  the ring reads a body's pressure at its free edge, walked in to from
+  here (rimLaplace's "Which pressure"), so the ring only has to cross the
+  body, and five cells is kept as the depth the band was laid for.
 */
 fn rimRing(n: f32) -> f32 { return ${OPEN_RIM.toFixed(2)} - 5.0 / n; }
 // w(r): nothing short of the band, one from a cell and a half inside the rim outward.
@@ -666,6 +682,39 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     The cells' raw pull is still the ring's on the old plate's sealed bottle
     and on a step with no faces' history.
 
+    Which pressure (PLAN 19ak-63 d, 2026-12-22). The faces' integral still
+    read a lens against the rim's middle low, even five cells in: φ(π) 0.295
+    against the 0.37 to 0.39 its free edge pulls with (lab, 180 steps at
+    128²), and rimhold's edge lens went on losing oil past the rim, 86.9% kept
+    over six seconds in the cloud lab against a bar of 92. ∫P dc̃ takes its
+    jump wherever c̃ climbs along the ring, and a ring that crosses a lens
+    close to the wall climbs through the lens's wall-bent shoulders, where P
+    is the curvature of a nearly flat edge and not the body's; moving the
+    ring further in overshot instead (six cells read 0.42 on the diagonal,
+    past the edge's own 0.37). But a body between two glasses has one
+    pressure inside it, the Laplace jump σκ its free interface sets, and a
+    meniscus pinned at the gap's mouth holds whatever that pressure is, as a
+    capillary tube's mouth holds the column behind it. So where the faces'
+    field is there, the ring reads the pressure where it is set: from each
+    sample in oil it walks in toward the dish's middle to the first point
+    where c̃ falls below a half, the body's free edge, and reads the faces' P
+    there (freeEdge). The ring's samples group into bodies, runs of samples
+    with oil on them (RIM_RUN_OIL); a body's pressure is the oil-weighted
+    mean of what its samples found, and each sample holds c̃ times it, so
+    across the body's own ends on the ring the hold falls to the water's
+    zero as the oil does, and water's samples stay at zero. A sample whose
+    walk finds no edge within RIM_MARCH adds nothing to its body's mean, and
+    a body none of whose samples finds one (oil that fills the ring or
+    reaches past the dish's middle) is held at the reservoir's zero, as the
+    open rim held all oil before 18g-6. The edge lens's φ(π) then read 0.369
+    against its free edge's 0.378, and the lens kept 90.1% after six seconds
+    against main's 86.9%. A steady drain of about 1.6% a second was left:
+    the oil went out through the reservoir column where the lens touches the
+    wall, because the pressure read beside it swung from −0.9 to +1.2 and
+    the carry's lip opened on p′ above zero. The lip now reads the dish's
+    net overflow instead (lipShare in carry.ts, PLAN 19ak-63 d-5), and the
+    edge lens keeps 99.1%.
+
     A.a = mixForce's (σ, the most a cell may add).
   */
   rimLaplace: `${HEAD}${CAPILLARY}${THREAD}
@@ -709,6 +758,35 @@ fn faceAt(g: vec2f, n: f32) -> vec2f {
   }
   return vec2f(select(0.0, pw.x / pw.y, pw.y > 1e-6), cv);
 }
+// c̃ between the four cells round g, as the faces read it.
+fn softAt(g: vec2f, n: f32) -> f32 {
+  let c0 = vec2i(floor(g));
+  let f = g - floor(g);
+  return mix(mix(cs(c0, n), cs(c0 + vec2i(1, 0), n), f.x), mix(cs(c0 + vec2i(0, 1), n), cs(c0 + vec2i(1, 1), n), f.x), f.y);
+}
+// The faces' P where the body under a ring sample g0 ends, walking in toward the dish's middle: the first
+// point the oil falls under half, found to a sixteenth of a stride. 1e30 where the sample is not inside a
+// body, or the walk finds no edge the faces pulled at within its reach.
+fn freeEdge(g0: vec2f, inward: vec2f, n: f32) -> f32 {
+  if (softAt(g0, n) < 0.5) { return 1e30; }
+  let ds = ${RIM_MARCH.toFixed(2)} * n / ${RIM_MARCH_STEPS.toFixed(1)};
+  var a = 0.0;
+  for (var j = 1; j <= ${RIM_MARCH_STEPS}; j++) {
+    let b = f32(j) * ds;
+    if (softAt(g0 + b * inward, n) < 0.5) {
+      var lo = a;
+      var hi = b;
+      for (var h = 0; h < 4; h++) {
+        let m = 0.5 * (lo + hi);
+        if (softAt(g0 + m * inward, n) < 0.5) { hi = m; } else { lo = m; }
+      }
+      let e = faceAt(g0 + 0.5 * (lo + hi) * inward, n);
+      return select(1e30, e.x, e.x != 0.0);
+    }
+    a = b;
+  }
+  return 1e30;
+}
 @compute @workgroup_size(64) fn main(@builtin(local_invocation_index) t: u32) {
   let n = S.n;
   let faces = textureDimensions(capPrev).x > 1u;
@@ -723,17 +801,47 @@ fn faceAt(g: vec2f, n: f32) -> vec2f {
     let i = first + j;
     let th = (f32(i) + 0.5) * step;
     let dir = vec2f(cos(th), sin(th));
-    let s = sampleAt((vec2f(0.5) + rs * dir) * n - 0.5, n);
-    ring[i] = dot(s.xy, vec2f(-dir.y, dir.x)) * arc;
+    let g0 = (vec2f(0.5) + rs * dir) * n - 0.5;
     if (faces) {
-      // P at the sample times c̃'s change across it, half a sample either way along the ring.
-      let at = faceAt((vec2f(0.5) + rs * dir) * n - 0.5, n);
-      let lo = faceAt((vec2f(0.5) + rs * vec2f(cos(th - 0.5 * step), sin(th - 0.5 * step))) * n - 0.5, n);
-      let hi = faceAt((vec2f(0.5) + rs * vec2f(cos(th + 0.5 * step), sin(th + 0.5 * step))) * n - 0.5, n);
-      ring[i] = at.x * (hi.y - lo.y);
+      ring[i] = freeEdge(g0, -dir, n);
+      oilOn[i] = clamp(softAt(g0, n), 0.0, 1.0);
+      continue;
     }
+    let s = sampleAt(g0, n);
+    ring[i] = dot(s.xy, vec2f(-dir.y, dir.x)) * arc;
     oilOn[i] = clamp(s.z, 0.0, 1.0);
     mine += vec2f(ring[i], oilOn[i]);
+  }
+  if (faces) {
+    workgroupBarrier();
+    if (t == 0u) {
+      // The least-oil sample, where every run of oil along the ring starts.
+      var i0 = 0;
+      for (var i = 1; i < k; i++) { if (oilOn[i] < oilOn[i0]) { i0 = i; } }
+      // Each run of samples with oil on it is one body: its pressure the oil-weighted mean of the P its
+      // free edge is pulled at, laid on each of its samples by the oil there.
+      var start = 0;
+      var sp = vec2f(0.0);
+      for (var m = 0; m <= k; m++) {
+        let i = (i0 + m) % k;
+        let inRun = m < k && oilOn[i] > ${RIM_RUN_OIL};
+        if (inRun) {
+          if (ring[i] < 1e29) { sp += oilOn[i] * vec2f(ring[i], 1.0); }
+          continue;
+        }
+        let body = select(0.0, sp.x / sp.y, sp.y > 1e-6);
+        for (var r = start; r < m; r++) { let q = (i0 + r) % k; ring[q] = oilOn[q] * body; }
+        if (m < k) { ring[i] = 0.0; }
+        start = m + 1;
+        sp = vec2f(0.0);
+      }
+    }
+    workgroupBarrier();
+    for (var j = 0; j < per; j++) {
+      let i = first + j;
+      textureStore(dst, vec2i(i, 0), vec4f(ring[i], 0.0, 0.0, 0.0));
+    }
+    return;
   }
   part[t] = mine;
   workgroupBarrier();
