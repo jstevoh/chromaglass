@@ -117,7 +117,12 @@ export class SurfaceHeight {
       .map((k) => cache.computePrep(k, SURFACE_KERNELS[k], !open?.oil || neverInOpening.has(k)));
   }
 
-  constructor(private readonly device: GPUDevice, readonly n: number) {
+  /*
+    `dishMetres` is the solver's field width (FluidCore.dishMetres, PLAN
+    58-2): the height solve is in metres a cell, so a cell is the dish over
+    n, not the 0.2 m plate over n as it was until 58-2b.
+  */
+  constructor(private readonly device: GPUDevice, readonly n: number, private readonly dishMetres = PLATE_METRES) {
     this.pipelines = PipelineCache.for(device, 'surfaceHeight');
     this.field = this.disposer.track(device.createTexture({
       label: 'surface height',
@@ -163,7 +168,7 @@ export class SurfaceHeight {
       this.tailU = [1, 0].map((job) => {
         const data = new Float32Array(4 + SURFACE_TAIL_LEVELS);
         data.set([count, job, SWEEPS, COARSE_SWEEPS]);
-        sizes.slice(this.tailLevel).forEach((m, k) => { data[4 + k] = PLATE_METRES / m; });
+        sizes.slice(this.tailLevel).forEach((m, k) => { data[4 + k] = this.dishMetres / m; });
         const buf = this.disposer.track(device.createBuffer({ label: `surface tail ${job ? 'coarsen' : 'cycle'}`, size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
         device.queue.writeBuffer(buf, 0, data);
         return buf;
@@ -206,7 +211,7 @@ export class SurfaceHeight {
     u[1] = Math.floor(n / 2);
     u[2] = coarseN;
     u[3] = parity;
-    f[4] = PLATE_METRES / n;
+    f[4] = this.dishMetres / n;
     f[5] = dt;
     f[6] = this.oilMu;
     f[7] = this.oilSigma;

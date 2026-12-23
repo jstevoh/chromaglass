@@ -519,7 +519,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const handSubs = Math.max(PHASE_SUBSTEPS, Math.min(this.substepsNow, Math.ceil(Math.max(handCells, this.phaseNums[7]) / CARRY_COURANT)));
     this.filmHeld = patchPlan.filmHeld;
     const filmMags = patchPlan.filmMags;
-    if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
+    if (filmMags.length && !this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N, this.dishMetres);
     const filmOn = filmMags.length > 0 && !!this.layer?.isReady();
     if (filmOn) this.filmSteps++;
     const field = phaseMazeField(maze, spikeAmt);

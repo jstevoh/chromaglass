@@ -45,7 +45,7 @@
  * carrying floating/upper-layer plankton away from antinodes and herding the
  * bloom into the lattice's nodes over seconds.
  */
-import { PLATE_METRES, GAP_METRES, REST_GAP_METRES } from '../fluid/constants';
+import { GAP_METRES, REST_GAP_METRES } from '../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP, OPEN_RIM } from '../../lib/turntable';
 
 /** Micro-diffusion of drifting plankton patches, m²/s (gentle smoothing of herded filaments and poured rims). */
@@ -55,7 +55,7 @@ export const GLOW_PLANKTON_POUR = 2.0;
 
 const ARGS = /* wgsl */ `
 struct GlowArgs {
-  // the grid's side, carry substeps, thinGap (1 or 0), 0
+  // the grid's side, carry substeps, thinGap (1 or 0), the solver's dish in metres as f32 bits (58-2b)
   grid: vec4u,
   // travel (uv a unit of velocity moves the dye this step), dt (s), threshold (mPa = 1/s in seawater), recharge τr (s)
   a: vec4f,
@@ -65,7 +65,14 @@ struct GlowArgs {
   c: vec4f,
 };
 @group(0) @binding(0) var<uniform> A: GlowArgs;
-const PLATE_METRES: f32 = ${PLATE_METRES};
+/*
+  The glow is carried on the solver's field, so its metres a cell are the
+  solver's dish over the grid (PLAN 58-2b): the dish rides in grid.w as an
+  f32's bits, which the 0 there left free, and every use below reads it
+  through plateMetres(). Until 58-2b it was the 0.2 m plate baked in as a
+  constant; the host writes 0.2 there at the default dish, the same f32.
+*/
+fn plateMetres() -> f32 { return bitcast<f32>(A.grid.w); }
 const GAP_METRES: f32 = ${GAP_METRES};
 const REST_GAP_METRES: f32 = ${REST_GAP_METRES};
 const OPEN_RIM: f32 = ${OPEN_RIM.toFixed(2)};
@@ -94,7 +101,7 @@ fn waveStream(uv: vec2f) -> vec2f {
   let om = A.c.y;
   let d = A.c.z;
   let sh = sinh(min(kc * d, 40.0));
-  let dx = PLATE_METRES / f32(n);
+  let dx = plateMetres() / f32(n);
   let i = i32(floor(uv.x * f32(n)));
   let j = i32(floor(uv.y * f32(n)));
   let u = waveAt(i, j, n);
@@ -146,7 +153,7 @@ fn mm1(a: f32, b: f32) -> f32 {
 
 fn faceUvVel(q: vec2i, n: i32, subTravel: f32, subDt: f32) -> vec2f {
   let uv = (vec2f(q) + 0.5) / f32(n);
-  return velAt(uv) * subTravel + waveStream(uv) * (subDt / PLATE_METRES);
+  return velAt(uv) * subTravel + waveStream(uv) * (subDt / plateMetres());
 }
 
 fn fluxP(a: vec2i, e: vec2i, n: i32, subTravel: f32, subDt: f32, diffAlpha: f32, thin: bool) -> f32 {
@@ -186,7 +193,7 @@ fn fluxP(a: vec2i, e: vec2i, n: i32, subTravel: f32, subDt: f32, diffAlpha: f32,
   let subs = f32(max(1u, A.grid.y));
   let subTravel = A.a.x / subs;
   let subDt = A.a.y / subs;
-  let dx = PLATE_METRES / f32(n);
+  let dx = plateMetres() / f32(n);
   let diffAlpha = min(0.15, GLOW_DIFFUSION * subDt / (dx * dx));
   let d = fluxP(q, vec2i(1, 0), n, subTravel, subDt, diffAlpha, thin) - fluxP(q - vec2i(1, 0), vec2i(1, 0), n, subTravel, subDt, diffAlpha, thin)
         + fluxP(q, vec2i(0, 1), n, subTravel, subDt, diffAlpha, thin) - fluxP(q - vec2i(0, 1), vec2i(0, 1), n, subTravel, subDt, diffAlpha, thin);
@@ -263,7 +270,7 @@ fn waveShare(uv: vec2f, th: f32) -> f32 {
   let d = A.c.z;
   let i = i32(floor(uv.x * f32(n)));
   let j = i32(floor(uv.y * f32(n)));
-  let dx = PLATE_METRES / f32(n);
+  let dx = plateMetres() / f32(n);
   let u = waveAt(i, j, n);
   let e = waveAt(i + 1, j, n); let w = waveAt(i - 1, j, n);
   let s = waveAt(i, j + 1, n); let q = waveAt(i, j - 1, n);
@@ -309,7 +316,7 @@ fn combinedShare(uv: vec2f, th: f32, exxF: f32, eyyF: f32, exyF: f32, uMean: vec
   let nu = A.c.w;
   let i = i32(floor(uv.x * f32(n)));
   let j = i32(floor(uv.y * f32(n)));
-  let dx = PLATE_METRES / f32(n);
+  let dx = plateMetres() / f32(n);
   let u = waveAt(i, j, n);
   let e = waveAt(i + 1, j, n); let w = waveAt(i - 1, j, n);
   let s = waveAt(i, j + 1, n); let q = waveAt(i, j - 1, n);
@@ -375,7 +382,7 @@ fn stateBack(uv: vec2f, n: i32) -> vec2f {
   let uv = (vec2f(id.xy) + 0.5) / f32(n);
   let v = velAt(uv);
   let vStream = waveStream(uv);
-  let s = stateBack(uv - (v * travel + vStream * (dt / PLATE_METRES)), n);
+  let s = stateBack(uv - (v * travel + vStream * (dt / plateMetres())), n);
   // Plankton concentration already carried conservatively and diffused by glowCarry.
   let p = max(0.0, src[k].z);
   // Per second: a unit of velocity moves travel of the plate's uv in dt.
@@ -396,7 +403,7 @@ fn stateBack(uv: vec2f, n: i32) -> vec2f {
   let muRatio = exp(clamp(lnNu, -9.0, 9.0));
   let th = A.a.z / muRatio;
   let hm = max(1e-5, textureLoad(gap, clamp(vec2i(uv * vec2f(textureDimensions(gap))), vec2i(0), vec2i(textureDimensions(gap)) - 1), 0).r * GAP_METRES);
-  let uMean = v * (perSecond * PLATE_METRES);
+  let uMean = v * (perSecond * plateMetres());
   let kc = A.c.x;
   let wn = i32(round(sqrt(f32(arrayLength(&wave)))));
   let shaken = kc > 0.0 && wn >= 4;

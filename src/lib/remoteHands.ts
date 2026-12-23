@@ -170,6 +170,7 @@ export function stepRemoteHands(
   bubbles: StrawTarget | null,
   firstStep: boolean,
   gridScale: number,
+  dishMetres = DISH_METRES,
 ): void {
   const now = showNow();
   for (const [k, b] of state.blows) {
@@ -189,13 +190,16 @@ export function stepRemoteHands(
   }
   if (state.stirs.size === 0) return;
   // The bar is sized in metres on the real dish, so its cells per metre come
-  // from the solver's grid (GRID_SIZE across DISH_METRES), and the radius
+  // from the solver's grid (GRID_SIZE across the solver's dish, `dishMetres`:
+  // 0.2 m by default, and whatever the solver was made for otherwise, PLAN
+  // 58-2b, so the 25 mm bar stays 25 mm long in Macro's ~25 mm field and
+  // spans it, as the real bar would under a macro lens), and the radius
   // handed to fingerDrag goes back through gridScale because fingerDrag scales
   // a radius given on the legacy 128 grid. Strength 0 and a drag of (0, 1)
   // make fingerDrag lay only the hand solid (its stir is a no-op at strength
   // 0, and the drag only has to pass its "did the hand move" test); `phase`
   // keeps the bar out of the ferrofluid's pour path.
-  const cellsPerMetre = GRID_SIZE / DISH_METRES;
+  const cellsPerMetre = GRID_SIZE / dishMetres;
   stirTarget = af;
   stirGridScale = gridScale;
   for (const [k, held] of state.stirs) {

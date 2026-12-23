@@ -59,7 +59,7 @@ import {
   SPIKE_B_REF,
   SPIKE_FULL,
   SPIKE_ONSET,
-  SPIKE_PITCH,
+  FERRO_LC_METRES,
   WATER_DENSITY,
   fieldOnAxis,
 } from '../wgsl/spikes';
@@ -74,8 +74,13 @@ export const PHASE_CH_STABLE = 0.022;
 /** Cap on Cahn-Hilliard substeps per solver step. */
 export const PHASE_CH_SUBSTEPS = 16;
 
-/** Rosensweig capillary length `l_c` in metres, from `SPIKE_PITCH = 2 pi l_c / PLATE_METRES`. */
-const FERRO_LC = (SPIKE_PITCH * PLATE_METRES) / (2 * Math.PI);
+/**
+ * Rosensweig capillary length `l_c` in metres, from `SPIKE_PITCH = 2 pi l_c / PLATE_METRES`
+ * of the 0.2 m dish (spikes.ts FERRO_LC_METRES): a property of the liquid, so it
+ * stays 1.27 mm at any dish; FERRO_TENSION_GAP's own PLATE_METRES cubed is the
+ * old plate's and phaseCapillaryPull carries it to the solver's dish.
+ */
+const FERRO_LC = FERRO_LC_METRES;
 
 /** Ferrofluid interfacial tension `sigma = (rho_ff - rho_w) g l_c^2` in N/m (~3.34 mN/m). */
 export const FERRO_SIGMA = (FERRO_DENSITY - WATER_DENSITY) * 9.81 * FERRO_LC * FERRO_LC;
