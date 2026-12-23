@@ -246,6 +246,12 @@ export interface LiveShowState {
   /** Streaming to the destinations for tests. */
   test: boolean;
   error: string | null;
+  /**
+   * Why the stream's sound is silent while the picture goes on, or null when it is
+   * heard (PLAN 13-native-9c-sound): the source could not be read, so the stream
+   * carries its silent track. The native app's stream was mute this way with no word.
+   */
+  soundError: string | null;
   seconds: number;
   names: string[];
   destinations: LiveDestinationHealth[];
@@ -253,7 +259,7 @@ export interface LiveShowState {
   skipped: number;
   grabMs: number;
 }
-const IDLE: LiveShowState = { phase: 'idle', test: false, error: null, seconds: 0, names: [], destinations: [], frames: 0, skipped: 0, grabMs: 0 };
+const IDLE: LiveShowState = { phase: 'idle', test: false, error: null, soundError: null, seconds: 0, names: [], destinations: [], frames: 0, skipped: 0, grabMs: 0 };
 
 let snap: LiveShowState = IDLE;
 const listeners = new Set<() => void>();
@@ -280,7 +286,7 @@ let ceilingBefore: LiveUpload | null = null;
 
 function show(s: LiveState): LiveShowState {
   return {
-    phase: s.phase, test: testing, error: s.error, seconds: Math.floor(s.seconds), names,
+    phase: s.phase, test: testing, error: s.error, soundError: s.audioError, seconds: Math.floor(s.seconds), names,
     destinations: s.transport?.destinations ?? [], frames: s.frames, skipped: s.skipped, grabMs: s.timing.grabMs,
   };
 }
