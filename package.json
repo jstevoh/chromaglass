@@ -94,6 +94,7 @@
     "qa": "npm run build && node scripts/qa.mjs",
     "layout": "npm run build && node --experimental-strip-types scripts/layout.mjs",
     "deskreach": "npm run build && node scripts/deskreach.mjs",
+    "doherty": "npm run build && node scripts/doherty.mjs",
     "draftwall": "npm run build && node scripts/draftwall.mjs",
     "stripdraw": "npm run build && node scripts/stripdraw.mjs",
     "platekick": "node --experimental-strip-types scripts/platekick.mjs",
