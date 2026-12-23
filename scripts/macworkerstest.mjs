@@ -71,12 +71,14 @@ function site(name, files) {
   return dist;
 }
 
-const port = 51234;
+// Only the number in the Origin header the line sends (http://localhost:<this>): nothing
+// listens on it, so it is not a harness port and does not take one from ports.mjs.
+const servedPort = 51234;
 const cases = [];
 async function ask(name, want, args) {
   const said = [];
   await askWorkers({
-    port,
+    port: servedPort,
     ...args,
     check: (line, ok, detail) => said.push({ how: ok ? 'ok' : 'FAIL', detail }),
     skip: (line, why) => said.push({ how: 'skip', detail: why }),
