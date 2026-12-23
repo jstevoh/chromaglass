@@ -20,6 +20,7 @@ import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
+import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhonePads } from './phone/PhonePads';
 import type { PadDoor } from '../lib/padDoor';
 import { Slider } from './RemoteSlider';
@@ -1000,6 +1001,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
           </div>

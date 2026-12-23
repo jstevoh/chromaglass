@@ -126,6 +126,23 @@ export function settingDisabledReason(
     */
     case 'postBlurRadius':
       return !live(settings, 'gooeyEffect', 0.0066) && 'needs Gooey Blending above 0';
+    // Without the loop none of its passes run (gpu/post.ts `videoLoop`, `loopOn` ≤ 0.001); the mirrored view is filmed only under feedbackGlass > 0.001 (wgsl/videoLoop.ts).
+    case 'feedbackZoom':
+    case 'feedbackTurn':
+    case 'feedbackShiftX':
+    case 'feedbackShiftY':
+    case 'feedbackDelay':
+    case 'feedbackFocus':
+    case 'feedbackPeaking':
+    case 'feedbackContrast':
+    case 'feedbackGain':
+    case 'feedbackHue':
+    case 'feedbackKey':
+    case 'feedbackGlass':
+      return !live(settings, 'feedback', 0.001) && 'needs Video Feedback above 0';
+    case 'feedbackGlassTurn':
+      if (!live(settings, 'feedback', 0.001)) return 'needs Video Feedback above 0';
+      return !live(settings, 'feedbackGlass', 0.001) && 'needs Half Mirror above 0';
     // The stock pass returns at `stock ≤ 0.001` (post.ts); grain size is read only under stockGrain > 0.001 (wgsl/post.ts).
     case 'stockGrain':
     case 'stockWeave':

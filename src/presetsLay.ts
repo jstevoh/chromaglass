@@ -15,6 +15,7 @@ import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
+import { layVideoLooks } from './presetsVideo';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -41,7 +42,9 @@ import { layStackedLooks } from './presetsStacked';
   (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
   of the look they were made from until they are measured themselves; and
   at the very end the stacked looks, each a finished front look with a look
-  of its own on the back plate (presetsStacked.ts), copied after every pass.
+  of its own on the back plate (presetsStacked.ts), copied after every pass,
+  and the video looks (presetsVideo.ts, PLAN 59-19), copied the same way with
+  a camera on the wall.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -63,4 +66,5 @@ export function layLooks(presets: Preset[]): void {
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);
+  layVideoLooks(presets);
 }

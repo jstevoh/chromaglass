@@ -209,6 +209,21 @@ export const CONTROL_HELP: Record<string, string> = {
   sceneDeadzone: 'Movement below this counts as the room breathing, not a person.',
   sceneSmooth: 'How much the room\'s motion is smoothed over time.',
 
+  // Video feedback
+  feedback: 'A camera pointed at the wall and its picture shown on it: the plate films itself. 0 is off.',
+  feedbackZoom: 'The size the picture comes back at each trip: under 100% it recedes, over it comes at you. Needs Video Feedback above 0.',
+  feedbackTurn: 'The camera turned on its axis: each trip comes back turned this much, winding a spiral. Needs Video Feedback above 0.',
+  feedbackShiftX: 'The camera slid sideways, so the tunnel runs off to one side. Needs Video Feedback above 0.',
+  feedbackShiftY: 'The camera raised or lowered, so the tunnel runs up or down. Needs Video Feedback above 0.',
+  feedbackDelay: 'How long one trip round the loop takes: short smears, long leaves separate copies marching in step. Needs Video Feedback above 0.',
+  feedbackFocus: 'The camera\'s focus: how much each trip blurs. With Loop Peaking it sets how wide a maze\'s lines are. Needs Video Feedback above 0.',
+  feedbackPeaking: 'How far the screen overshoots at an edge. Turned up, the loop grows mazes and spots of its own. Needs Video Feedback above 0.',
+  feedbackContrast: 'The screen\'s contrast: bright parts last and dim ones go out. Needs Video Feedback above 0.',
+  feedbackGain: 'How much brightness each trip keeps: under 100% a trail fades, over it the loop feeds itself. Needs Video Feedback above 0.',
+  feedbackHue: 'The screen\'s colour knob: each trip comes back this much round the colour wheel. Needs Video Feedback above 0.',
+  feedbackKey: 'How bright the liquid must be to cover the loop; below 0, how dark; at either end it is cut out. Needs Video Feedback.',
+  feedbackGlass: 'A half-silvered glass folds in a second, mirrored view: tunnels become snowflakes. Needs Video Feedback above 0.',
+  feedbackGlassTurn: 'Turns the mirrored view on its own. Needs Half Mirror above 0.',
   // Film stock
   stock: 'What the whole show is photographed on, from clean digital to a film stock.',
   stockGrain: 'How much film grain is laid over the whole picture. Needs Film Stock above 0.',
