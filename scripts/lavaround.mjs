@@ -96,8 +96,21 @@ const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$
   same plate here (the lamp is sealed). Its old text no longer matched, so the
   check threw before it measured anything (found on the Air 12-16, 19ak-63 d,
   at 6728099 and at main alike).
+
+  The line now stands three times in oil.ts: mixUpdate's (the Cahn-Hilliard
+  pass), mixPhase's own copy that #1977 (PLAN 38c-1) added for the pull-only
+  pass, and a comment above mixPhase that quotes it. Since that merge the swap
+  found 3 of 1 and threw before the lamp was laid (read on the Air 12-23 at
+  b2ca18b, flat and curved dish alike; lavaround red since deploy 2055). The
+  control now names both live guards by the line under each, so it still puts
+  the old -0.25..1.25 back wherever the oil is clamped, whichever pass
+  filmDrain.ts runs (mixUpdate on open.mix or open.oil, mixPhase on
+  open.oilPull), and leaves the comment alone.
 */
-const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [['let g = vec2f(-8.0, 8.0);', 'let g = vec2f(-0.25, 1.25);']]);
+const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [
+  ['  let g = vec2f(-8.0, 8.0);\n  let c = select(', '  let g = vec2f(-0.25, 1.25);\n  let c = select('],
+  ['    let g = vec2f(-8.0, 8.0);\n    c = clamp(', '    let g = vec2f(-0.25, 1.25);\n    c = clamp('],
+]);
 
 const gpuErrors = [];
 async function inLab(opts) {
