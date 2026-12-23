@@ -357,7 +357,7 @@ export class FluidPasses extends FluidFields {
       return;
     }
     if (!this.glowPlate) {
-      this.glowPlate = new GlowPlate(this.device);
+      this.glowPlate = new GlowPlate(this.device, undefined, this.dishMetres);
       if (this.pendingPlankton.length > 0) {
         for (const q of this.pendingPlankton) this.glowPlate.pour(q.x, q.y, q.r, q.take, q.plankton, q.push, this.squeeze.read);
         this.pendingPlankton.length = 0;
@@ -383,7 +383,7 @@ export class FluidPasses extends FluidFields {
       if (this.faradayPlate) { this.faradayPlate.dispose(); this.faradayPlate = null; }
       return;
     }
-    if (!this.faradayPlate) this.faradayPlate = new FaradayPlate(this.device);
+    if (!this.faradayPlate) this.faradayPlate = new FaradayPlate(this.device, this.dishMetres);
     // The pattern rides the plate's own flow: the uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement).
     const travel = p.dt * p.advection * ((this.N - 2) / this.N);
     this.faradayPlate.step(enc, p.magnetSeconds ?? 1 / 60, p.faraday ?? 0, p.faradayHz ?? 0, p.faradayRock ?? 0, this.ride(), travel, p.faraday2 ?? 0, p.faradayHz2 ?? 0, !!this.pipeline('addFaraday', VEL));

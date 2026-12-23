@@ -394,6 +394,8 @@ export interface PlateSolver {
    */
   /** The cover glass's gap on its liquid, metres (PLAN 38r-5): what a pour's share and the cover's drag are taken at. */
   readonly coverMetres?: number;
+  /** The solver's field width, metres (PLAN 58-2, FluidCore.dishMetres): a cell is this over N. 0.2 m unless the solver was made for another. */
+  readonly dishMetres?: number;
   /** The same in gap units (0.03 is 2 mm), as lib/turntable.ts dragSeconds takes it. */
   readonly coverUnits?: number;
   pour?(x: number, y: number, radius: number, take: number, sp: { lnNu: number; density: number; index: number; scatter?: number; tension?: number; ethanol?: number; anise?: number; metal?: number; silicate?: number } | null, volume?: boolean, what?: { tension?: number; density?: number; weight?: number; plankton?: number }, plateSigma?: number): void;

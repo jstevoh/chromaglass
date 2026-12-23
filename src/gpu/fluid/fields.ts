@@ -681,7 +681,7 @@ export class FluidFields extends FluidCore {
    * builds them behind the show, the first time a magnet is close enough.
    */
   prepareFilm(): Promise<void> {
-    if (!this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
+    if (!this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N, this.dishMetres);
     return this.layer.prepare();
   }
 
@@ -867,6 +867,8 @@ export class FluidFields extends FluidCore {
       tank: this.tankPlate?.field ?? null,
       /** The cover glass's live gap, metres (PLAN 38r-17). */
       coverMetres: this.coverGap * GAP_METRES,
+      /** The solver's field width, metres (PLAN 58-2): what the plate's own sums of metres a cell take (58-2b). */
+      dishMetres: this.dishMetres,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
       faraday: this.faradayPlate?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */

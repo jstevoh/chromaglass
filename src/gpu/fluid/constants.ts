@@ -1419,9 +1419,18 @@ export function oilMobility(sigma: number, plate = PLATE_METRES): number {
 export { OIL_THERMAL_DSIGMA };
 /** The σ, N/m, that the lab's OIL_TENSION was on the 6 mm gap by oilMobility's law. */
 export const OIL_TENSION_SIGMA = OIL_TENSION * (REST_GAP_METRES / 0.006) ** 2 / oilMobility(1);
-/** mixForce's σ for an oil of tension `sigma` N/m: Darcy's on a thin gap, OIL_TENSION scaled by σ on the old plate. */
+/*
+  mixForce's σ for an oil of tension `sigma` N/m: Darcy's on a thin gap,
+  OIL_TENSION scaled by σ on the old open plate. The open plate's number is
+  the same law on its 6 mm gap (OIL_TENSION_SIGMA is defined so), so it is a
+  speed in plate widths a second and goes as one over the dish cubed exactly
+  as oilMobility does: on a 25 mm field the same oil rounds a drop of the
+  same size in metres 512 times faster in plate widths, which is the same
+  speed in metres a second. Before 58-2b the open branch kept the 0.2 m
+  plate's number at every dish; at the 0.2 m default the factor is exactly 1.
+*/
 export function oilTensionOf(sigma: number, thin: boolean, plate = PLATE_METRES): number {
-  return thin ? oilMobility(sigma, plate) : OIL_TENSION * sigma / OIL_TENSION_SIGMA;
+  return thin ? oilMobility(sigma, plate) : (OIL_TENSION * sigma / OIL_TENSION_SIGMA) * (PLATE_METRES / plate) ** 3;
 }
 /*
   The liquid's thickness, as a kinematic viscosity in m²/s, from the

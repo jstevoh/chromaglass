@@ -1075,7 +1075,7 @@ export class FluidInputs extends FluidPasses {
   }
 
   protected ensureSurfaceHeight(): SurfaceHeight {
-    if (!this.surfaceHeight) this.surfaceHeight = new SurfaceHeight(this.device, this.N);
+    if (!this.surfaceHeight) this.surfaceHeight = new SurfaceHeight(this.device, this.N, this.dishMetres);
     return this.surfaceHeight;
   }
 

@@ -27,6 +27,7 @@
  */
 import { Disposer, PipelineCache, bindGroup, type Prep } from './kit';
 import { GLOW_KERNELS, GLOW_PLANKTON_POUR, type GlowKernel } from './wgsl/glow';
+import { PLATE_METRES } from './fluid/constants';
 import type { Opening } from './opening';
 import { faradayHzOf, type FaradayField } from './faraday';
 import { FARADAY_DEPTH, FARADAY_NU, faradayK, faradayOmega } from '../lib/faraday';
@@ -104,7 +105,8 @@ export class GlowPlate {
     return Object.entries(GLOW_KERNELS).map(([k, code]) => cache.computePrep(k, code, !open.glow));
   }
 
-  constructor(private readonly device: GPUDevice, readonly n = GLOW_GRID) {
+  /** `dishMetres`: the solver's field width (FluidCore.dishMetres, PLAN 58-2), the glow's metres a cell over n (58-2b). */
+  constructor(private readonly device: GPUDevice, readonly n = GLOW_GRID, private readonly dishMetres = PLATE_METRES) {
     const usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
     this.uni = this.disposer.track(device.createBuffer({ label: 'glow args', size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.pourUni = this.disposer.track(device.createBuffer({ label: 'glow pour args', size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
@@ -196,7 +198,7 @@ export class GlowPlate {
     this.u32[0] = this.n;
     this.u32[1] = CARRY_SUBS;
     this.u32[2] = thin ? 1 : 0;
-    this.u32[3] = 0;
+    this.f32[3] = this.dishMetres;
     this.f32[4] = Number.isFinite(travel) ? travel : 0;
     this.f32[5] = dt;
     this.f32[6] = Number.isFinite(shear) ? Math.max(0.1, shear) : GLOW_SHEAR;
