@@ -47,7 +47,7 @@
  * Exit 0 only when the verdict passes.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,9 +79,15 @@ const SILENT_DBFS = -60;
 const WARMUP = 1;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const presets = readFileSync(join(root, 'src', 'presets.ts'), 'utf8');
+/*
+  The looks are spread over src/presets*.ts: Soap Film moved to presetsSoap.ts
+  on 12-23 (59-15), and the first trial on the MacBook Pro stopped at once with
+  "no such look: soap-film" because this read presets.ts alone. Every file of
+  the family is read, so a look that moves between them is still found.
+*/
+const presets = readdirSync(join(root, 'src')).filter((f) => /^presets\w*\.ts$/.test(f)).map((f) => readFileSync(join(root, 'src', f), 'utf8')).join('\n');
 const unknown = LOOKS.filter((l) => !presets.includes(`id: '${l}'`));
-if (unknown.length) { console.error(`FAIL  no such look in src/presets.ts: ${unknown.join(', ')}`); process.exit(1); }
+if (unknown.length) { console.error(`FAIL  no such look in src/presets*.ts: ${unknown.join(', ')}`); process.exit(1); }
 if (process.platform !== 'darwin') { console.error('FAIL  the native app runs on a Mac only'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 const row = (o) => appendFileSync(join(OUT, 'minutes.jsonl'), JSON.stringify(o) + '\n');
