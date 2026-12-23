@@ -103,6 +103,9 @@ export const DRAWN_LOOKS: readonly {
   },
 ];
 
+/** The ones whose figure shows their liquid, with the look it is: what a random pick counts them as (lib/lookPick.ts). */
+export const DRAWN_BASE: readonly (readonly [string, string])[] = DRAWN_LOOKS.filter(d => (d.settings.drawnLiquid ?? 0) > 0).map(d => [d.id, d.from] as const);
+
 /**
  * The drawn looks, each over the look it is copied from, as that look was
  * written: laid beside the moiré pack's, before the music's stir and its

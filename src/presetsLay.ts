@@ -17,6 +17,7 @@ import { finishSoapFilm } from './presetsSoap';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
+import { layLightOnGlass, layKindLooks } from './presetsKinds';
 import { layVideoLooks } from './presetsVideo';
 
 /*
@@ -24,7 +25,8 @@ import { layVideoLooks } from './presetsVideo';
   Night Sea, the glow's look, among the house looks after Foam Cells
   (presetsGlow.ts, PLAN 48c-5), and Louche, the Ouzo bottle's look, after it
   (presetsOuzo.ts, PLAN 48s), and Chemical Garden after Louche (presetsGarden.ts,
-  PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
+  PLAN 48t), and Vortex Rings after it (presetsVortex.ts, PLAN 56-1b), and Drifting
+  Light and Spark Field after Night Sea (presetsKinds.ts, PLAN 59-18); the moiré pack's looks, each over the look it starts from (presetsMoire.ts),
   and the drawn looks the same way (presetsDrawn.ts, PLAN 59-20: shapes, lasers and tunnels),
   laid from the looks as they were so the pack's own pace is its own; then the
   lively looks worked at a real show's pace (presetsPace.ts, PLAN 48q); then
@@ -47,8 +49,9 @@ import { layVideoLooks } from './presetsVideo';
   of the look they were made from until they are measured themselves; and
   at the very end the stacked looks, each a finished front look with a look
   of its own on the back plate (presetsStacked.ts), copied after every pass,
-  and the video looks (presetsVideo.ts, PLAN 59-19), copied the same way with
-  a camera on the wall.
+  and the kind looks (presetsKinds.ts, PLAN 59-18), each a finished house look
+  behind a mirror or with its air let loose, and the video looks
+  (presetsVideo.ts, PLAN 59-19), with a camera on the wall, copied the same way.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -57,6 +60,7 @@ export function layLooks(presets: Preset[]): void {
   layGlowLooks(presets);
   layOuzoLooks(presets);
   layGardenLooks(presets);
+  layLightOnGlass(presets);
   // On hold (lib/vortexHold.ts, PLAN 56-1k): not laid, so nothing offers it.
   if (!VORTEX_ON_HOLD) layVortexLooks(presets);
   layMoireLooks(presets);
@@ -72,5 +76,6 @@ export function layLooks(presets: Preset[]): void {
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);
+  layKindLooks(presets);
   layVideoLooks(presets);
 }
