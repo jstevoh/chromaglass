@@ -57,6 +57,16 @@ import VideoToolbox
 /// same door the show's own listening uses but a second tap of its own, so a take does not
 /// depend on whether the page is listening. AAC, 256 kb/s, in the same file.
 ///
+/// A stepped take (13-native-film-1, `--film-step`). For a film to be made rather than a
+/// show to be caught, the helper's engine runs on a fixed clock of exactly one frame per
+/// ask (scripts/dawnplate-host.mjs `stepped`), and DawnPlate asks for the next frame only
+/// once this has written the last. Then a frame's time is its index over the film's rate,
+/// not when it reached the wall: frame n is at n/fps, so the file plays at the film's speed
+/// however long each frame took to draw and copy. Nothing is let go: when the encoder is
+/// behind, the copy waits for it (it is never real time, so AVFoundation may hold a frame
+/// back to pace the file, which a live take could not afford), and the system's sound is
+/// not taken, since it runs on the wall clock and would not line up with stepped pictures.
+///
 /// Load. The writer runs on its own queue, never on the main thread or the frame's, and
 /// says what it did when it finishes: frames offered, written and dropped (by why), how
 /// long the copy took, the app's own CPU share over the take, the file's size. The encoder
@@ -70,6 +80,9 @@ final class SurfaceRecorder {
     private let height: Int
     /// One frame at the asked rate: the last frame is shown this long before the take ends.
     private let frameTime: CMTime
+    /// A stepped take: each frame's time is its index over `fps`, and nothing is dropped.
+    private let stepped: Bool
+    private let fps: Double
     private let writer: AVAssetWriter
     private let video: AVAssetWriterInput
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
@@ -112,12 +125,16 @@ final class SurfaceRecorder {
     /// A take into `url` (an .mp4) of `width`×`height` frames from surfaces of the given
     /// format, at up to `fps` frames a second; `p3` when a half-float wall's surfaces hold
     /// Display P3 (6b-19). Throws if the writer cannot start.
-    init(url: URL, width: Int, height: Int, half: Bool, p3: Bool = false, fps: Double) throws {
+    init(url: URL, width: Int, height: Int, half: Bool, p3: Bool = false, fps: Double, stepped: Bool = false) throws {
         self.url = url
         self.hdr = half
         self.width = width
         self.height = height
-        frameTime = CMTime(seconds: 1 / max(1, fps), preferredTimescale: 1_000_000)
+        self.stepped = stepped
+        self.fps = max(1, fps)
+        // A stepped take counts in thousandths of a frame, so 60, 59.94 and 24 all land exactly.
+        frameTime = stepped ? CMTime(value: 1000, timescale: CMTimeScale((max(1, fps) * 1000).rounded()))
+            : CMTime(seconds: 1 / max(1, fps), preferredTimescale: 1_000_000)
         guard let device = MTLCreateSystemDefaultDevice() else { throw Problem("no Metal device") }
         self.device = device
         // Linear extended sRGB in half floats: nothing above 1 is clipped between the surface and the video.
@@ -157,7 +174,7 @@ final class SurfaceRecorder {
             AVVideoColorPropertiesKey: colour,
             AVVideoCompressionPropertiesKey: compression,
         ])
-        video.expectsMediaDataInRealTime = true
+        video.expectsMediaDataInRealTime = !stepped
         adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: video, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: half ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
             kCVPixelBufferWidthKey as String: width, kCVPixelBufferHeightKey as String: height,
@@ -173,7 +190,7 @@ final class SurfaceRecorder {
         sound.onSamples = { [weak self] samples, channels, frames, interleaved, rate, host in
             self?.hear(samples, channels: channels, frames: frames, interleaved: interleaved, rate: rate, host: host)
         }
-        if sound.start() {
+        if !stepped, sound.start() {
             // AAC from whatever the tap carries: the input converts the rate if the device's is not 48 kHz.
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,
@@ -219,6 +236,13 @@ final class SurfaceRecorder {
             t0 = time
             writer.startSession(atSourceTime: .zero)
         }
+        if stepped {
+            // A stepped take waits for the encoder (the next frame is not asked until this one
+            // is written, so nothing queues behind it); ten seconds with no room is a stuck
+            // writer, counted as behind like a live take's drop.
+            let until = CACurrentMediaTime() + 10
+            while !video.isReadyForMoreMediaData, writer.status == .writing, CACurrentMediaTime() < until { usleep(1000) }
+        }
         // The encoder is behind: the frame is let go, and counted, rather than queued without end.
         guard video.isReadyForMoreMediaData else { notReady += 1; return }
         guard let pool = adaptor.pixelBufferPool, let texture = texture(surface) else { failed += 1; return }
@@ -244,7 +268,8 @@ final class SurfaceRecorder {
         }
         copies.append((CACurrentMediaTime() - start) * 1000)
         // Strictly later than the last frame, which the writer requires; the host clock in microseconds.
-        var at = CMTime(seconds: max(0, time - (t0 ?? time)), preferredTimescale: 1_000_000)
+        var at = stepped ? CMTime(value: Int64(appended) * 1000, timescale: CMTimeScale((fps * 1000).rounded()))
+            : CMTime(seconds: max(0, time - (t0 ?? time)), preferredTimescale: 1_000_000)
         if last.isValid, at <= last { at = last + CMTime(value: 1, timescale: 1_000_000) }
         if adaptor.append(buffer, withPresentationTime: at) {
             appended += 1
@@ -328,7 +353,7 @@ final class SurfaceRecorder {
             var out: [String: Any] = [
                 "path": url.path, "codec": hdr ? "hevc-main10-hlg" : "h264-high-bt709", "hdr": hdr,
                 "width": width, "height": height,
-                "offered": offered, "appended": appended,
+                "offered": offered, "appended": appended, "stepped": stepped,
                 "dropped": ["copiesBehind": busy, "encoderBehind": notReady, "failed": failed],
                 "copyMsMedian": sorted.isEmpty ? 0 : sorted[sorted.count / 2], "copyMsMax": sorted.last ?? 0,
                 "takeSeconds": last.isValid ? last.seconds : 0,

@@ -112,6 +112,28 @@ import WebKit
 /// wait for the page's own buttons (13-native-9b).
 /// While a frame is being copied its surface is held out of the rotation, as one the wall
 /// still shows is: a surface is never drawn into while it is read.
+///
+/// A stepped film (PLAN 13-native-film-1, the filming tool docs/filming.md routes colour,
+/// light and HDR films to):
+///
+///     ChromaGlassNative --dawn-plate <results.json> --from-page --record <take.mp4> --record-seconds 20 --film-step 60 [--film-warm 2]
+///
+/// A take made at the screen's pace keeps whatever the GPU managed: a refresh the plate
+/// missed is a frame the film never has, and the engine's next frame jumps on by the wall
+/// time it lost, so the film stutters wherever the show did. A stepped film is drawn on the
+/// show's fixed clock instead (showClock's beginFixedClock, the clock the Song films and the
+/// sitefilms already step through in Chromium): the helper is told `{"stepped": fps}` before
+/// any engine opens, every frame it draws is exactly 1/fps of show time after the last, and
+/// the take stamps frame k at k/fps, so the film plays at true speed however long each frame
+/// took to draw. One frame is asked at a time and the next only once the recorder has copied
+/// it, so none is drawn that the take does not keep. The first `--film-warm` seconds of
+/// frames (2 by default) build pipelines and let the show settle and are drawn but not kept;
+/// then `--record-seconds` × fps frames are kept, the take is closed, the results are
+/// written (`film` in the JSON: frames kept, warm, held, the fps) and the app quits, page
+/// mode included. What stays on the wall clock: the page's own automations and anything the
+/// page times itself, the governor (it reads the GPU's real milliseconds, so it may change
+/// the grid during a slow take: pin the tier), and the Mac's sound, which a stepped take
+/// does not record.
 @available(macOS 14.0, *)
 final class DawnPlate: NSObject {
     struct Options {
@@ -151,6 +173,11 @@ final class DawnPlate: NSObject {
         /// A take of the surfaces into this .mp4 (`--record`, 13-native-9), for `recordSeconds`.
         var record: URL?
         var recordSeconds = 30.0
+        /// A stepped film (`--film-step <fps>`, above): the take's frames on the show's fixed
+        /// clock at this rate, 0 for a take at the screen's pace. Only with `--record`.
+        var filmStep = 0.0
+        /// The stepped film's frames drawn and not kept, in seconds of show time (`--film-warm`).
+        var filmWarm = 2.0
         /// Opened for View → Plate Drawn by Metal, not a measuring run: a helper that cannot
         /// start or ends turns the choice off and the show plays the page's own plate.
         var chosen = false
@@ -223,6 +250,13 @@ final class DawnPlate: NSObject {
         if let i = args.firstIndex(of: "--film"), i + 1 < args.count { o.film = URL(fileURLWithPath: args[i + 1]) }
         if let i = args.firstIndex(of: "--record"), i + 1 < args.count { o.record = URL(fileURLWithPath: args[i + 1]) }
         if let v = number("--record-seconds") { o.recordSeconds = max(1, v) }
+        // A stepped film only with a take to keep its frames in; one frame on its way at a
+        // time, so the frame the recorder copies is the one the next is stepped from.
+        if o.record != nil, let v = number("--film-step"), v > 0 {
+            o.filmStep = min(240, v)
+            o.inFlight = 1
+            if let w = number("--film-warm") { o.filmWarm = max(0, w) }
+        }
         return o
         #else
         return nil
@@ -273,6 +307,16 @@ final class DawnPlate: NSObject {
     /// still copying, kept out of the rotation until the main thread hears each let go.
     private var recording = false
     private var holding: Set<Int> = []
+    /// A stepped film's frames (`--film-step`, above): drawn so far on the fixed clock, how
+    /// many of those were warm-up, how many the take keeps, how many it kept, and how many
+    /// the helper answered as not drawn anew (`drew` false: the engine kept its last frame,
+    /// a frame the film repeats). `filmEnded` once the last kept frame is handed over.
+    private var filmSeen = 0
+    private var filmWarmFrames = 0
+    private var filmFrames = 0
+    private var filmKept = 0
+    private var filmHeld = 0
+    private var filmEnded = false
     /// The helper's CPU to encode and submit a frame, and the GPU's own time on it.
     private var encodes: [Double] = []
     private var gpuGaps: [Double] = []
@@ -311,6 +355,8 @@ final class DawnPlate: NSObject {
     private var closes = 0
     private var dropped = 0
     private var helperEnded = false
+    /// The stepped film is closed and the app on its way out (filmEnd), page mode included.
+    private var filmDone = false
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
     /// mode, where the page's engine draws its HDR plate; bgra8unorm otherwise.
     private(set) var format = "bgra8unorm"
@@ -549,6 +595,9 @@ final class DawnPlate: NSObject {
             DispatchQueue.main.async { self?.childEnded(p.terminationStatus) }
         }
         try child.run()
+        // A stepped film: the helper's fixed clock begins before any engine opens (the page's
+        // open or Classic's below), so the engine's first frame is already on it.
+        if options.filmStep > 0 { send(["stepped": options.filmStep]) }
         // In page mode the page's own `open` opens the helper's engine (fromPage).
         if options.page { return }
         send(["open": ["N": options.grid, "seed": 5, "size": options.size, "steps": options.steps, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -678,7 +727,8 @@ final class DawnPlate: NSObject {
         guard let first = surfaces.first else { return "no surfaces" }
         let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
         do {
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: max(30, fps))
+            let stepped = options.filmStep > 0
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped)
             frames.async { [weak self] in self?.recording = true }
             return nil
         } catch {
@@ -782,7 +832,26 @@ final class DawnPlate: NSObject {
             viewLink = link
         }
         begun = true
-        frames.sync { asking = true }
+        let step = options.filmStep
+        frames.sync {
+            asking = true
+            if step > 0 {
+                filmWarmFrames = Int((options.filmWarm * step).rounded())
+                filmFrames = Int((options.recordSeconds * step).rounded())
+            }
+        }
+        // A stepped film ends when its last frame is kept (tookFrame), however long that takes
+        // in wall time; the timer here only catches one that stalls, at ten times its show time.
+        if step > 0 {
+            let limit = max(options.seconds, 10 * (options.filmWarm + options.recordSeconds) + 30)
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self] in self?.filmStalled() }
+            if let url = options.record, recorder == nil, takes.isEmpty, let problem = startTake(to: url) {
+                errors.append("record: \(problem)")
+                filmEnd()
+            }
+            if options.page { DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() } }
+            return
+        }
         // A measuring run with a take reports once the take is whole, not before.
         let wait = options.page || options.record == nil ? options.seconds : max(options.seconds, options.recordSeconds + 0.5)
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.report() }
@@ -794,6 +863,23 @@ final class DawnPlate: NSObject {
                 DispatchQueue.main.asyncAfter(deadline: .now() + options.recordSeconds) { [weak self] in self?.endTake { _ in } }
             }
         }
+    }
+
+    /// The stepped film is whole (or cannot be): no more asks, the take closed, the results
+    /// written and the app gone, page mode included (main thread).
+    private func filmEnd() {
+        guard !filmDone else { return }
+        filmDone = true
+        stopAsking()
+        if recorder != nil { endTake { [weak self] _ in self?.report() } } else { report() }
+    }
+
+    /// The stepped film's stall timer: its frames stopped coming long before it was whole.
+    private func filmStalled() {
+        guard !filmDone else { return }
+        let (kept, wanted) = frames.sync { (filmKept, filmFrames) }
+        errors.append("film: stalled after \(kept) of \(wanted) frames")
+        filmEnd()
     }
 
     /// No more asks: the clocks stopped, and `frames` told (main thread).
@@ -880,11 +966,26 @@ final class DawnPlate: NSObject {
             unveilOwed = false
             DispatchQueue.main.async { [weak self] in self?.under?.unveil() }
         }
+        // A stepped film keeps only the frames after its warm-up, up to its length; the frame
+        // that makes it whole hands the take to the main thread to close (filmEnd).
+        var keepThis = recording
+        if options.filmStep > 0 {
+            filmSeen += 1
+            keepThis = recording && !filmEnded && filmSeen > filmWarmFrames
+            if keepThis {
+                filmKept += 1
+                if m["drew"] as? Bool == false { filmHeld += 1 }
+                if filmKept >= filmFrames {
+                    filmEnded = true
+                    asking = false
+                }
+            }
+        }
         // A take copies the frame the wall was handed, and holds the surface until it has
         // (13-native-9). The recorder is the main thread's and `holding` is this queue's, so
         // the surface leaves the rotation here, before the hop, and comes back only through
         // this queue: a frame asked meanwhile goes to another surface, never into this one.
-        if recording {
+        if keepThis {
             holding.insert(i)
             let surface = surfaces[i], at = CACurrentMediaTime()
             DispatchQueue.main.async { [weak self] in
@@ -894,7 +995,9 @@ final class DawnPlate: NSObject {
                     self.frames.async { _ = self.holding.remove(i) }
                 }
                 // Let go at once (no take now, the copies behind, the take closing): back at once.
-                guard let r = self.recorder, r.push(surface, at: at, release: { back() }) else { back(); return }
+                if !(self.recorder?.push(surface, at: at, release: { back() }) ?? false) { back() }
+                // After its push, so the take holds the last frame before it closes.
+                if self.options.filmStep > 0, self.frames.sync(execute: { self.filmEnded }) { self.filmEnd() }
             }
         }
     }
@@ -924,6 +1027,9 @@ final class DawnPlate: NSObject {
         let picture = film != nil ? film?.picture(forHostTime: target) : follow.picture(forHostTime: target)
         if let picture { send(picture) }
         guard asked.count < options.inFlight else { return }
+        // A stepped film asks its next frame only once the take has copied the last: each frame
+        // is a step of show time, and one drawn while the recorder is behind would be lost to it.
+        if options.filmStep > 0, !holding.isEmpty { busyWaits += 1; return }
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
@@ -990,13 +1096,17 @@ final class DawnPlate: NSObject {
 
     private func report() {
         // The measuring run's take is closed before the results are written, so they carry it.
-        if !options.page, recorder != nil {
+        // A stepped film closes its own take when it is whole (filmEnd).
+        if !options.page, recorder != nil, options.filmStep == 0 {
             endTake { [weak self] _ in self?.report() }
             return
         }
         // Page mode keeps drawing after each report; the measuring run stops here.
-        if !options.page || helperEnded { stopAsking() }
+        if !options.page || helperEnded || filmDone { stopAsking() }
         let c = counts()
+        let filmCounts: [String: Any] = frames.sync {
+            ["fps": options.filmStep, "warm": filmWarmFrames, "wanted": filmFrames, "seen": filmSeen, "kept": filmKept, "held": filmHeld, "whole": filmEnded]
+        }
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
         // The first frames build pipelines; the medians are of the rest.
         let skip = { (a: [Double]) in Array(a.dropFirst(min(10, a.count / 4))) }
@@ -1035,6 +1145,8 @@ final class DawnPlate: NSObject {
             "canvasRect": canvasRect, "layerFrame": layerFrame,
             "surfacePixels": surfacePixels, "drawablePixels": drawablePixels,
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
+            // The stepped film (`--film-step`), or null for a take at the screen's pace.
+            "steppedFilm": options.filmStep > 0 ? filmCounts as Any : NSNull(),
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
@@ -1047,7 +1159,7 @@ final class DawnPlate: NSObject {
         }
         // Page mode plays on with the show: the results are written again every `seconds`,
         // counted from the first ready, and the helper ends when the app does (its input closes).
-        if options.page {
+        if options.page, !filmDone {
             if begun, !helperEnded { DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.report() } }
             return
         }
