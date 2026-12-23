@@ -23,6 +23,8 @@ export function pinSlider(k: keyof VisualizerSettings, val: number) {
  * 88dvh landscape) so sheets with sliders can open at half height and leave
  * the plate in view while tuning (PLAN 55-12). Tapping the handle toggles
  * between stops; dragging up expands, dragging down collapses or closes.
+ * Marked `data-phone-sheet` so the corner report dot steps aside while one is
+ * up (index.css, PLAN 55-47).
  */
 export function PhoneSheet({ title, onClose, onBack, children, testId, initialStop = 'tall' }: {
   title: string;
@@ -41,7 +43,7 @@ export function PhoneSheet({ title, onClose, onBack, children, testId, initialSt
   return (
     // pointer-events-auto: the stage around it is click-through so the plate
     // under it takes fingers, and a sheet inherited that and took none.
-    <div className="pointer-events-auto fixed inset-0 z-[55] flex flex-col justify-end" data-testid={testId}>
+    <div className="pointer-events-auto fixed inset-0 z-[55] flex flex-col justify-end" data-testid={testId} data-phone-sheet>
       <button className="min-h-0 flex-1 bg-black/30" aria-label="Close" onClick={onClose} data-testid="phone-sheet-scrim" />
       <div
         data-stop={stop}
