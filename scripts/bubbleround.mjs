@@ -127,7 +127,7 @@ const BUBS = [[1.5, 0.37, 0.21], [2.5, 0.63, 0.44], [4, 0.18, 0.71], [6, 0.52, 0
   now goes onto the screen's curve before it multiplies, so a band passing
   half the light shows at 0.73 and not 0.5. Measured on this control, the
   rays with a rim to read (more than 40 levels from the band to the lit
-  ring) fell from 42 of 96 to 11 on the 2.5 cell bubble with both, and to 31
+  ring) fell from 42 of 96 to 13 on the 2.5 cell bubble with both, and to 31
   with the glow alone pinned out, below the third the line asks, so the
   control drew nothing it could call a polygon. Both are the lamp's, not the
   outline's; pinning them keeps the control what it was, the field's
