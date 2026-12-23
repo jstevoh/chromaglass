@@ -18,6 +18,28 @@ is run, what the numbers have to reach, and what has been tried. The tool is ree
 
 So we ask for a choice. Two clips, no names: which would you stop and watch?
 
+## Range first
+
+The owner, 2026-12-23, after round three: "it seems like you assume we're looking for a single type
+of show visual. I'm looking to make sure we have the building blocks to make different types of
+visuals that are interested and fit with different types of music and different venues." Rounds two
+and three had climbed one look, Soap Film, and only 4 of the app's 50 looks had been judged at all.
+A single win rate rewards that: it finds the best picture and says nothing about what is missing.
+So three questions, in this order:
+
+1. **Range.** For each kind of music in each kind of room, how many kinds of visual would the owner
+   use? The goal is three in every pairing. Fewer is a gap, and the gaps choose what is built next.
+2. **Blocks.** A block (a second plate, a slosh, a speed that swells, liquids kept apart, a full
+   press) is tried with and without on looks of three different kinds. One that helps on most is a
+   block for everything; one that helps on a single kind belongs to that kind.
+3. **Best of its kind.** Each kind keeps its own champion, beside real footage of the same kind. The
+   levels below are read for each kind, never across kinds: a calm look does not have to beat a loud one.
+
+The kinds, a first sort: flowing colour, drops and cells, black liquid, pattern and geometry, light
+in the dark, close-up, things that grow, print and film, big hits. The music: slow and quiet, a live
+band, a steady beat, a build with a drop. The rooms: a dark club, a stage behind a band, a gallery or
+seated room, a living-room TV. All three lists are the owner's to change.
+
 ## The number
 
 **Bar win rate: how often a ChromaGlass clip is picked over a clip from the bar.** The bar is six
