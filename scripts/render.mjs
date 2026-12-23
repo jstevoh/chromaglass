@@ -58,7 +58,7 @@ import { BeatClock } from '../src/lib/beatClock.ts';
 import { makeRng } from '../src/lib/rng.ts';
 import { MemorySink, trimAudio } from '../src/lib/muxShared.ts';
 import { WebmMuxer } from '../src/lib/muxWebm.ts';
-import { Mp4Muxer } from '../src/lib/muxMp4.ts';
+import { Mp4Muxer, audioSpecificConfig } from '../src/lib/muxMp4.ts';
 import { readWebm, readMp4 } from './media-read.mjs';
 
 let failed = 0, passed = 0;
@@ -424,13 +424,13 @@ function media(fps, seconds, { audioFrame = 960, audioRate = 48000, reorder = fa
   return { video, audio, frames };
 }
 
-function mux(kind, m, fps, audioCodec, edit = null) {
+function mux(kind, m, fps, audioCodec, edit = null, description = undefined) {
   const sink = new MemorySink();
   const w = 320, h = 180;
   const mx = kind === 'webm'
     ? new WebmMuxer(sink, { codec: 'vp09.00.10.08', width: w, height: h, fps }, { codec: 'opus', sampleRate: 48000, channels: 2 })
     : new Mp4Muxer(sink, { codec: audioCodec === 'aac' ? 'avc1.64001f' : 'vp09.00.10.08', width: w, height: h, fps },
-      { codec: audioCodec, sampleRate: 48000, channels: 2, bitrate: 128000, edit });
+      { codec: audioCodec, sampleRate: 48000, channels: 2, bitrate: 128000, edit, description });
   // Arrival as it happens in a render: all the audio first (it is encoded
   // before the first frame is drawn), then the frames one by one. The
   // interleaver has to put them back in time order regardless.
@@ -453,6 +453,25 @@ const sameSamples = (got, want, resolutionUs) => {
   }
   return null;
 };
+
+/*
+  The sound's config, as each engine hands it over (PLAN 59-24a). WebKit (the Mac
+  app, Safari) gives the whole ES descriptor where Chrome gives the two bytes inside
+  it, and a film that wrapped it twice had a sound track no player could read. The
+  same two bytes are given bare, as WebKit's descriptor with one-byte lengths, and
+  with the four-byte lengths Apple's own writers use: all three films must be the
+  same file, byte for byte, and the two bytes must come out of each.
+*/
+{
+  const asc = [0x11, 0x90];
+  const wrap = (tag, body, long) => [tag, ...(long ? [0x80, 0x80, 0x80] : []), body.length, ...body];
+  const es = (long) => Uint8Array.from(wrap(0x03, [0, 0, 0, ...wrap(0x04, [0x40, 0x14, 0, 0x18, 0, 0, 1, 0xf4, 0, 0, 1, 0xf4, 0, ...wrap(0x05, asc, long)], long), ...wrap(0x06, [0x02], long)], long));
+  const m = media(30, 2, { audioFrame: 1024 });
+  const [bare, short, long] = [Uint8Array.from(asc), es(false), es(true)].map((d) => ({ d, out: Buffer.from(audioSpecificConfig(d)).toString('hex'), film: Buffer.from(mux('mp4', m, 30, 'aac', null, d).bytes) }));
+  check("AAC's config is the same two bytes however the encoder gives it: bare, or inside WebKit's ES descriptor (one-byte and four-byte lengths)",
+    [bare, short, long].every((x) => x.out === '1190') && bare.film.equals(short.film) && bare.film.equals(long.film),
+    `${bare.out}, ${short.out}, ${long.out}; films ${bare.film.equals(short.film) ? 'the same' : 'differ'}, ${bare.film.equals(long.film) ? 'the same' : 'differ'}`);
+}
 
 /** Every file the loop below writes, for ffprobe after it. */
 const probed = [];
