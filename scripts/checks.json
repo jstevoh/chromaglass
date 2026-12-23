@@ -6060,6 +6060,25 @@
       ]
     },
     {
+      "name": "A stepped film steps the helper's engine one frame at a time",
+      "shard": "fifth",
+      "run": "npm run helperstep",
+      "timeout": 6,
+      "why": [
+        "The native app's stepped film (PLAN 13-native-film-1): `--film-step <fps>` tells the",
+        "helper to run its engine on the fixed show clock, one 1/fps tick a drawn frame, so a take",
+        "encoded slower than real time still moves as the show does. Run on the helper itself with",
+        "frames paced 40 ms and more apart by the wall: at 60 and 30 fps every frame's stamp must",
+        "be the clock's origin plus whole frames, to within 1e-6 ms, and the solver's own count",
+        "must be exactly one and two steps a frame. The control (the wall's clock, no stepped",
+        "message) stamps frames at the pacing; a 30 fps film begun after live frames must still",
+        "take two a frame (it took one while the live pace capped its catch-up). On a Mac shard,",
+        "since Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan",
+        "(mesa-vulkan-drivers) in about 35 s. The encoded take itself is the MacBook Pro's",
+        "(`npm run nativefilm`, docs/plan/needs/13-native-film-1-mbp.md)."
+      ]
+    },
+    {
       "name": "Hands and ear reach the Dawn plate, timed",
       "shard": "fifth",
       "run": "npm run enginehop",
