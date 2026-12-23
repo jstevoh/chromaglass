@@ -2,14 +2,27 @@ import { Slider } from '../ui';
 import { pinSlider } from './PhoneUi';
 import type { VisualizerSettings } from '../../types';
 
-/** What a thumb plays of the loop, in the order a hand reaches for them; the rest (slide, blur, contrast, gain, hue, the mirror's turn) is in Settings, on the phone as on the desk. */
+/*
+  Every dial of the loop, in the order a hand reaches for them. The phone's
+  Looks sheet leaves out the ones marked `more`, because its Settings holds
+  them a tap away; the remote has no Settings of its own, so it draws them all
+  (`all`, PLAN 35c-8: it had six of the thirteen, and the other seven could not
+  be reached from it).
+*/
 const DIALS = [
-  { key: 'feedbackZoom', label: 'Loop Zoom', rest: 0.9, step: 0.005, id: 'zoom' },
-  { key: 'feedbackTurn', label: 'Loop Turn', rest: 8, step: 0.5, id: 'turn' },
-  { key: 'feedbackDelay', label: 'Loop Delay', rest: 0.08, step: 0.001, id: 'delay' },
-  { key: 'feedbackPeaking', label: 'Loop Peaking', rest: 0, step: 0.05, id: 'peaking' },
-  { key: 'feedbackKey', label: 'Loop Key', rest: 0.6, step: 0.01, id: 'key' },
-  { key: 'feedbackGlass', label: 'Half Mirror', rest: 0, step: 0.05, id: 'glass' },
+  { key: 'feedbackZoom', label: 'Loop Zoom', rest: 0.9, step: 0.005, id: 'zoom', more: false },
+  { key: 'feedbackTurn', label: 'Loop Turn', rest: 8, step: 0.5, id: 'turn', more: false },
+  { key: 'feedbackDelay', label: 'Loop Delay', rest: 0.08, step: 0.001, id: 'delay', more: false },
+  { key: 'feedbackPeaking', label: 'Loop Peaking', rest: 0, step: 0.05, id: 'peaking', more: false },
+  { key: 'feedbackKey', label: 'Loop Key', rest: 0.6, step: 0.01, id: 'key', more: false },
+  { key: 'feedbackGlass', label: 'Half Mirror', rest: 0, step: 0.05, id: 'glass', more: false },
+  { key: 'feedbackGlassTurn', label: 'Mirror Turn', rest: 0, step: 1, id: 'glass-turn', more: true },
+  { key: 'feedbackShiftX', label: 'Loop Slide', rest: 0, step: 0.005, id: 'slide', more: true },
+  { key: 'feedbackShiftY', label: 'Loop Lift', rest: 0, step: 0.005, id: 'lift', more: true },
+  { key: 'feedbackFocus', label: 'Loop Blur', rest: 1, step: 0.1, id: 'blur', more: true },
+  { key: 'feedbackContrast', label: 'Loop Contrast', rest: 0, step: 0.05, id: 'contrast', more: true },
+  { key: 'feedbackGain', label: 'Loop Gain', rest: 1.02, step: 0.01, id: 'gain', more: true },
+  { key: 'feedbackHue', label: 'Loop Hue', rest: 7, step: 0.5, id: 'hue', more: true },
 ] as const;
 
 /**
@@ -17,15 +30,17 @@ const DIALS = [
  * settings (settings/VideoLoopSection.tsx) through the same ranges and
  * readouts. The dials after the first show only while the loop is up.
  */
-export function PhoneVideoLoop({ settings, onSetting }: {
+export function PhoneVideoLoop({ settings, onSetting, all = false }: {
   settings: VisualizerSettings;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
+  /** Every dial, for the remote; without it, the six a thumb plays. */
+  all?: boolean;
 }) {
   const amount = settings.feedback ?? 0;
   return (
     <div className="mt-3" data-testid="phone-video-loop">
       <Slider label="Video Feedback" value={amount} {...pinSlider('feedback', amount)} step={0.05} onChange={v => onSetting({ feedback: v })} touch testId="phone-feedback-amount" />
-      {amount > 0.001 && DIALS.map(d => {
+      {amount > 0.001 && DIALS.filter(d => all || !d.more).map(d => {
         const v = settings[d.key] ?? d.rest;
         return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-feedback-${d.id}`} />;
       })}

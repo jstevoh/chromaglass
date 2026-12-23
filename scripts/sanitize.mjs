@@ -13,7 +13,8 @@ import {
   MACRO_CAMERA_MODES, MIX_BLENDS, AUDIO_FEATURES, RENDER_STYLES, PLATE_SCALES,
 } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
-import { DRAWN_KINDS } from '../src/lib/drawn.ts';
+import { CUT_KINDS } from '../src/lib/cutGels.ts';
+import { SLIT_SHAPES } from '../src/lib/slitScan.ts';
 import { MOIRE_SHEETS } from '../src/lib/moire.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
 import { parseRemoteGesture } from '../src/lib/remoteProtocol.ts';
@@ -110,8 +111,9 @@ const check = (name, ok, detail = '') => {
     ['plateScale', PLATE_SCALES],
     // The moiré pack's two sheets (PLAN 45a), every design either side.
     ['moireSheetA', MOIRE_SHEETS.map(x => x.id)], ['moireSheetB', MOIRE_SHEETS.map(x => x.id)],
-    // Drawn Light's figures (PLAN 59-20).
-    ['drawnKind', DRAWN_KINDS.map(x => x.id)],
+    // Cut Gels' pieces and the slits (PLAN 59-20).
+    ['cutKind', CUT_KINDS.map(x => x.id)],
+    ['slitShape', SLIT_SHAPES.map(x => x.id)],
     // Every mixer row's blend, found by name, so a row added later is walked too.
     ...Object.keys(DEFAULT_SETTINGS).filter(k => k.endsWith('Blend')).map(k => [k, MIX_BLENDS]),
   ];

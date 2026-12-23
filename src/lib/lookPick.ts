@@ -1,7 +1,8 @@
 import type { Preset } from '../presets';
-import { drawnOn } from './drawn.ts';
+import { gelsOn } from './cutGels.ts';
+import { slitOn } from './slitScan.ts';
 import { MOIRE_LOOKS } from '../presetsMoire';
-import { DRAWN_BASE } from '../presetsDrawn';
+import { CUT_BASE } from '../presetsCut';
 import { STACK_BASE } from '../presetsStacked';
 import { KIND_BASE } from '../presetsKinds';
 import { VIDEO_BASE } from '../presetsVideo';
@@ -52,16 +53,16 @@ export const RECENT = 6;
 
 /**
  * The looks a visit may open on. A first impression is the liquid, so none of
- * the ones that draw shapes or lasers over it (Drawn Light, lib/drawn.ts), some
- * of which show no liquid at all. They stay in every later random pick.
+ * the ones with gels or card laid over it (lib/cutGels.ts) or shown as a
+ * slit-scan camera's film (lib/slitScan.ts). They stay in every later random pick.
  */
-export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !drawnOn(p.settings));
+export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !gelsOn(p.settings) && !slitOn(p.settings));
 
 /**
  * The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films, a kind look its house look,
- * a drawn look the one it is made of or lies along (the paper and the lasers show none, so they are looks of their own).
+ * a look with card or gels on the glass or filmed through a slit the one under it (loose gels on clean glass are a look of their own).
  */
-const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...DRAWN_BASE]);
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE, ...CUT_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**

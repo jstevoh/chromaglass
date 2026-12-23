@@ -20,7 +20,8 @@ import type { PlateScale, VisualizerSettings } from '../types';
 import { clampZoomToScale, MACRO_BASE_ZOOM, plateScaleOf, SCALE_ZOOM_MAX } from './plateScale.ts';
 import type { SongRef } from './songRef';
 import { onSettingStep } from './deskPins';
-import { blendDrawn } from './drawn.ts';
+import { blendGels } from './cutGels.ts';
+import { blendSlit } from './slitScan.ts';
 import type { StagePace } from './scenePacing';
 import { sectionsAt, sectionKind, type SectionKind } from './songShows';
 
@@ -202,11 +203,24 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['vortexLight', 0.05],
   ['vortexHueA', 5],
   ['vortexHueB', 5],
-  ['drawnLight', 0.05],
-  ['drawnSpeed', 0.05],
-  ['drawnSize', 0.05],
-  ['drawnHue', 5],
-  ['drawnLiquid', 0.05],
+  ['cutGels', 0.05],
+  ['cutSpeed', 0.05],
+  ['cutCount', 0.05],
+  ['cutSize', 0.05],
+  ['cutHue', 5],
+  ['cutSpread', 0.05],
+  ['cutLiquid', 0.05],
+  ['cutLift', 0.05],
+  ['cutKick', 0.05],
+  ['cutSnare', 0.05],
+  ['cutHats', 0.05],
+  ['slitScan', 0.05],
+  ['slitSpeed', 0.05],
+  ['slitReach', 0.05],
+  ['slitAt', 0.05],
+  ['slitSweep', 0.05],
+  ['slitTurn', 0.05],
+  ['slitFlash', 0.05],
   ['lumia', 0.05],
   ['chemistry', 0.05],
   ['gelWheel', 0.05],
@@ -223,7 +237,7 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
 
 /** The numeric fields a stage may glide; everything else switches at stage entry. */
 /** Dials that are a place round a circle, in degrees (PLAN 47b-1's side lamp): `lerpSettings` glides them the short way round. */
-const ROUND_THE_CIRCLE = new Set<keyof VisualizerSettings>(['sideLightHue', 'sideLightAngle', 'rheinbergInner', 'rheinbergOuter', 'glassSmearAngle', 'drawnHue']);
+const ROUND_THE_CIRCLE = new Set<keyof VisualizerSettings>(['sideLightHue', 'sideLightAngle', 'rheinbergInner', 'rheinbergOuter', 'glassSmearAngle', 'cutHue']);
 
 export function lerpSettings(
   from: Partial<VisualizerSettings>,
@@ -252,7 +266,8 @@ export function lerpSettings(
       out[key] = k >= 1 || a === undefined ? b : (k > 0.5 ? b : a);
     }
   }
-  blendDrawn(out as Partial<VisualizerSettings>, from, to, k);
+  blendGels(out as Partial<VisualizerSettings>, from, to, k);
+  blendSlit(out as Partial<VisualizerSettings>, from, to, k);
   return out as Partial<VisualizerSettings>;
 }
 

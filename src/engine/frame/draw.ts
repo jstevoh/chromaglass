@@ -82,7 +82,8 @@ import { raysFrame } from './rays';
 import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
-import { drawnOn } from '../../lib/drawn';
+import { gelsOn } from '../../lib/cutGels';
+import { slitOn } from '../../lib/slitScan';
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
 const EMPTY_SOURCES: SourceKind[] = [];
@@ -216,8 +217,8 @@ export function makeDraw(
       const wantStock = (view.settings.stock ?? 0) > 0.001;
       const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
-      // So does a drawn figure, which is laid over the plate inside the chain (gpu/drawnPass.ts says why, PLAN 59-20).
-      const wantPost = view.postForce || drawnOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      // So do gels on the glass, laid over the plate inside the chain (gpu/gelPass.ts says why, PLAN 59-20), and the slit-scan camera.
+      const wantPost = view.postForce || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -437,9 +438,10 @@ export function makeDraw(
           );
         }
         if (post) {
-          // The second projector's picture: over the liquid and its lens, under the effects, the stock and the finish.
-          post.drawn(encoder, view.settings, view.drawnTurn ?? 0);
+          // The gels on the glass: with the liquid, so in front of every camera, the stock and the finish.
+          post.gels(encoder, view.settings, view.cutTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
+          post.slitScan(encoder, view.settings, view.seconds);
           post.videoLoop(encoder, view.settings, view.seconds);
           post.videoSignal(encoder, view.settings, view.seconds);
           /*

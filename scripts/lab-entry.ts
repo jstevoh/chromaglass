@@ -1110,8 +1110,8 @@ const api = {
       cameraZoom?: number;
       /** The upper moiré sheet's spin, turns (PLAN 45a). */
       moireTurn?: number;
-      /** The drawn figure's clock, in moves (PLAN 59-20); drawn under `chain`, as in the app. */
-      drawnTurn?: number;
+      /** Cut Gels' clock, in moves (PLAN 59-20); laid under `chain`, as in the app. */
+      cutTurn?: number;
       /*
         Projectors' own sources (PLAN.md §16b). Each is the plate's display
         drawn again with that source's uniforms, after the wall's draw and in
@@ -1313,7 +1313,7 @@ const api = {
         }
       }
       if (cam.readScene && !sceneTex) throw new Error('lab.render: readScene asked for, but the camera is off (settings.camera, chain)');
-      post.drawn(enc, view.settings, cam.drawnTurn ?? 0);
+      post.gels(enc, view.settings, cam.cutTurn ?? 0);
       post.stock(enc, 1, stockOf(view.settings, 0));
       post.finish(enc, target.createView(), { dimmer: 1, markOn: 0, markRect: [0.5, 0.5, 0.1, 0.1], markGrade: [1, 1, 1, 0], markBlend: 0 });
     } else {

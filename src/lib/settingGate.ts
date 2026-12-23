@@ -89,26 +89,31 @@ export function settingDisabledReason(
     case 'tankDrain':
     case 'tankHue':
       return !live(settings, 'tank', 0.001) && 'needs Tank above 0';
-    // With no light up `drawnOn` is false and the post chain skips the figure (post.ts). No cord can aim at the light (sceneMap.ts), so the dial is the whole of it.
-    case 'drawnKind':
-    case 'drawnSpeed':
-    case 'drawnCount':
-    case 'drawnSize':
-    case 'drawnHue':
-    case 'drawnSpread':
-    case 'drawnGround':
-    case 'drawnGlow':
-    case 'drawnKick':
-    case 'drawnSnare':
-    case 'drawnHats':
-      return (settings.drawnLight ?? 0) <= 0.001 && 'needs Drawn Light above 0';
-    // Neither laser figure has an inside to show the liquid through, and neither flat one a turn to wind (drawn.ts).
-    case 'drawnLiquid':
-      if ((settings.drawnLight ?? 0) <= 0.001) return 'needs Drawn Light above 0';
-      return (settings.drawnKind === 'scan' || settings.drawnKind === 'beams') && 'needs shapes, tiles, a tunnel or a gate';
-    case 'drawnTwist':
-      if ((settings.drawnLight ?? 0) <= 0.001) return 'needs Drawn Light above 0';
-      return ((settings.drawnKind ?? 'shapes') === 'shapes' || settings.drawnKind === 'tiles') && 'needs a laser, a tunnel or a gate';
+    // With none on the glass `gelsOn` is false and the post chain skips them (post.ts). No cord can aim at Cut Gels (sceneMap.ts), so the dial is the whole of it.
+    case 'cutKind':
+    case 'cutSpeed':
+    case 'cutCount':
+    case 'cutSize':
+    case 'cutLiquid':
+    case 'cutLift':
+    case 'cutKick':
+    case 'cutSnare':
+    case 'cutHats':
+      return (settings.cutGels ?? 0) <= 0.001 && 'needs Cut Gels above 0';
+    // Card has holes in it and no colour (gpu/wgsl/cutGels.ts `hole`).
+    case 'cutHue':
+    case 'cutSpread':
+      if ((settings.cutGels ?? 0) <= 0.001) return 'needs Cut Gels above 0';
+      return settings.cutKind === 'card' && 'needs gels, not black card';
+    // The same for the slit-scan camera: at 0 it is not built.
+    case 'slitShape':
+    case 'slitSpeed':
+    case 'slitReach':
+    case 'slitAt':
+    case 'slitSweep':
+    case 'slitTurn':
+    case 'slitFlash':
+      return (settings.slitScan ?? 0) <= 0.001 && 'needs Slit-Scan above 0';
     // The particle fold runs only under `U.particles > 0.001` (wgsl/plate.ts, foldRaw).
     case 'particleMix':
       return !live(settings, 'particles', 0.001) && 'needs Dye Particles above 0';

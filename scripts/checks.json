@@ -5232,18 +5232,19 @@
       ]
     },
     {
-      "name": "Drawn shapes, lasers and tunnels",
+      "name": "Cut gels and the slit-scan camera",
       "shard": "plate",
-      "run": "npm run drawn",
+      "run": "npm run cutgels",
       "why": [
-        "Drawn Light (PLAN 59-20, scripts/drawn.mjs): every figure finite and inside",
-        "its buffer at every dial's ends, wide and upright; each drum moves its own",
-        "part; a new speed never jumps the clock; at 0 the frame is the same to the",
-        "byte; the dimmer blacks it out; the liquid is seen in the looks that say so,",
-        "runs along the walls and turns with the tiles; the walls and the rings bend",
-        "alike; no look flashes over a quarter of the frame under a full drum kit;",
-        "and a change of look never swaps figures in the light. About forty",
-        "seconds on SwiftShader (cloud, 2026-12-23)."
+        "PLAN 59-20, scripts/cutgels.mjs: every arrangement finite and inside its",
+        "buffer at every dial's ends, wide and upright; each drum moves its own",
+        "pieces; a new speed never jumps the clock; at 0 the frame is the same to the",
+        "byte; the dimmer blacks them out; nothing gives off light; pieces crossed let",
+        "through the product of both; black card is black and its holes show the",
+        "liquid untouched; the slit's film shows each moment as far down the tunnel",
+        "as has run since, at 30 and 120 frames a second alike; no look flashes over a",
+        "quarter of the frame under a full drum kit; and a change of look never swaps",
+        "kinds in the light. Half a minute on SwiftShader (cloud, 2026-12-23)."
       ]
     },
     {

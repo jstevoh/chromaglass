@@ -25,7 +25,7 @@
   "label": "Analyser",
   "min": 0,
   "max": 180,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "The top sheet's turn. 90 crossed: dark until the liquid flows. 0 parallel: white, with the opposite colours."
  },
@@ -74,7 +74,7 @@
   "label": "Back Depth",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Lays the back plate deeper under Dark Field: its borders glow softly through the black cells, as a deeper foam does."
  },
@@ -186,7 +186,7 @@
   "label": "Birefringence",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "How strongly the liquid's stretch turns the light. Low gives greys and straw; higher climbs the rainbow's orders to pinks and greens."
  },
@@ -202,14 +202,14 @@
   "label": "Boundary Glow",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "How fast the bubbles' air dissolves into the liquid, the small ones first. Off is nature's rate, where a bubble stays all night."
  },
@@ -217,7 +217,7 @@
   "label": "Bubbles",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "Trapped air bubbles on the plate. A few go a long way."
  },
@@ -247,7 +247,7 @@
   "label": "Cellophane Angle",
   "min": 0,
   "max": 180,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "The cellophane roll's slow axis in degrees: turn it to swing the colours or cancel part of the dish."
  },
@@ -256,7 +256,7 @@
   "min": 0,
   "max": 6,
   "step": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Cellophane sheets laid on the dish: each adds 400 nm of retardation, climbing through the rainbow orders as you stack them."
  },
@@ -385,6 +385,94 @@
   "learnable": true,
   "help": "Draws the line where oil meets water as sharp as a real dish shows it, instead of a soft band a few pixels wide."
  },
+ "cutCount": {
+  "label": "Cut Count",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How many strips and dots, or how many tiles across."
+ },
+ "cutGels": {
+  "label": "Cut Gels",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "Coloured gel or black card laid on the glass, moved by hand. 0 takes it off."
+ },
+ "cutHats": {
+  "label": "Cut Hats",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the hats play: the dots hop. Rests at 0 for a cord to move."
+ },
+ "cutHue": {
+  "label": "Cut Colour",
+  "min": 0,
+  "max": 360,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The first gel's colour, round the wheel. The others follow it."
+ },
+ "cutKick": {
+  "label": "Cut Kick",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the kick plays: it taps the big disc and its hoop up off the glass. Rests at 0 for a cord to move."
+ },
+ "cutLift": {
+  "label": "Cut Lift",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How far off the glass the pieces lie: 0 is sharp, more is out of focus."
+ },
+ "cutLiquid": {
+  "label": "Cut Liquid",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How much dye lies on the glass with the pieces: 0 is clean glass and the bare lamp."
+ },
+ "cutSize": {
+  "label": "Cut Size",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How large the pieces are cut."
+ },
+ "cutSnare": {
+  "label": "Cut Snare",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the snare plays: the strips fan open, or the half discs kick round. Rests at 0 for a cord to move."
+ },
+ "cutSpeed": {
+  "label": "Cut Speed",
+  "min": 0,
+  "max": 4,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How fast the hand moves the pieces: 1× is a move every two seconds."
+ },
+ "cutSpread": {
+  "label": "Cut Colour Spread",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How far the other gels' colours sit from the first: 0 is one colour."
+ },
  "damping": {
   "label": "Momentum",
   "min": 0.8,
@@ -396,7 +484,7 @@
   "label": "Dark Field",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Moves the lamp outside the lens: flat liquid goes black and only bent light glows, at bubble rims, foam borders and ink fronts."
  },
@@ -442,7 +530,7 @@
   "label": "Dish Stress",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "The stress frozen into the moulded dish: rainbow rings round its middle, a pale bright rim, and a dark cross with Quarter Wave down."
  },
@@ -460,102 +548,6 @@
   "max": 2,
   "section": "physics",
   "help": "Heat spreads faster than dye, as in real water. With Dye Weight it makes salt fingers."
- },
- "drawnCount": {
-  "label": "Drawn Count",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "How many bars, tiles, echoes, beams, rings or streaks the figure has."
- },
- "drawnGlow": {
-  "label": "Drawn Glow",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "The haze round a line of light, or the shadow under a paper shape."
- },
- "drawnGround": {
-  "label": "Drawn Ground",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "How much of the liquid shows round the figure: 0 is paper or a dark room."
- },
- "drawnHats": {
-  "label": "Hats Part",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "The part the hats play: the dots, the laser chopped into dashes, every other beam. Rests at 0 for a cord to move."
- },
- "drawnHue": {
-  "label": "Drawn Colour",
-  "min": 0,
-  "max": 360,
-  "section": "drawn",
-  "learnable": true,
-  "help": "The figure's first colour, round the wheel. The others follow it."
- },
- "drawnKick": {
-  "label": "Kick Part",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "The part the kick plays: the disc and its rings, the laser's size, the near light in a tunnel. Rests at 0 for a cord to move."
- },
- "drawnLight": {
-  "label": "Drawn Light",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "learnable": true,
-  "help": "A second projector over the liquid: shapes, lasers or a tunnel. 0 takes it off."
- },
- "drawnLiquid": {
-  "label": "Drawn Liquid",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "learnable": true,
-  "help": "How much of the liquid shows inside the shapes, or runs along the walls of a tunnel or gate."
- },
- "drawnSize": {
-  "label": "Drawn Size",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "learnable": true,
-  "help": "How large the figure is; how wide the tunnel or the gate."
- },
- "drawnSnare": {
-  "label": "Snare Part",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "The part the snare plays: the bars, the laser's echoes, the tunnel's twist. Rests at 0 for a cord to move."
- },
- "drawnSpeed": {
-  "label": "Drawn Speed",
-  "min": 0,
-  "max": 4,
-  "section": "drawn",
-  "learnable": true,
-  "help": "How fast the figure moves. A cord from the level makes a tunnel run faster as the song builds."
- },
- "drawnSpread": {
-  "label": "Drawn Colour Spread",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "How far the other colours sit from the first: 0 is one colour."
- },
- "drawnTwist": {
-  "label": "Drawn Twist",
-  "min": 0,
-  "max": 1,
-  "section": "drawn",
-  "help": "How far a tunnel winds, a laser fan opens, or a laser figure turns in depth."
  },
  "dropHeight": {
   "label": "Drop Height",
@@ -577,7 +569,7 @@
   "label": "Dye Budget",
   "min": 0.1,
   "max": 1.2,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "How full the plate runs, from mostly clear glass to wall to wall colour. The picked bottle leans as room drops."
  },
@@ -715,7 +707,7 @@
   "label": "Video Feedback",
   "min": 0,
   "max": 1,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "A camera pointed at the wall and its picture shown on it: the plate films itself. 0 is off."
  },
@@ -723,7 +715,7 @@
   "label": "Loop Contrast",
   "min": 0,
   "max": 1,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The screen's contrast: bright parts last and dim ones go out. Needs Video Feedback above 0."
  },
@@ -731,7 +723,7 @@
   "label": "Loop Delay",
   "min": 0.017,
   "max": 0.4,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "How long one trip round the loop takes: short smears, long leaves separate copies marching in step. Needs Video Feedback above 0."
  },
@@ -739,7 +731,7 @@
   "label": "Loop Blur",
   "min": 0,
   "max": 10,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The camera's focus: how much each trip blurs. With Loop Peaking it sets how wide a maze's lines are. Needs Video Feedback above 0."
  },
@@ -747,7 +739,7 @@
   "label": "Loop Gain",
   "min": 0.5,
   "max": 1.5,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "How much brightness each trip keeps: under 100% a trail fades, over it the loop feeds itself. Needs Video Feedback above 0."
  },
@@ -755,7 +747,7 @@
   "label": "Half Mirror",
   "min": 0,
   "max": 1,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "A half-silvered glass folds in a second, mirrored view: tunnels become snowflakes. Needs Video Feedback above 0."
  },
@@ -763,7 +755,7 @@
   "label": "Mirror Turn",
   "min": -180,
   "max": 180,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "Turns the mirrored view on its own. Needs Half Mirror above 0."
  },
@@ -771,7 +763,7 @@
   "label": "Loop Hue",
   "min": -60,
   "max": 60,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The screen's colour knob: each trip comes back this much round the colour wheel. Needs Video Feedback above 0."
  },
@@ -779,7 +771,7 @@
   "label": "Loop Key",
   "min": -1,
   "max": 1,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "How bright the liquid must be to cover the loop; below 0, how dark; at either end it is cut out. Needs Video Feedback."
  },
@@ -787,7 +779,7 @@
   "label": "Loop Peaking",
   "min": 0,
   "max": 2,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "How far the screen overshoots at an edge. Turned up, the loop grows mazes and spots of its own. Needs Video Feedback above 0."
  },
@@ -795,7 +787,7 @@
   "label": "Loop Slide",
   "min": -0.25,
   "max": 0.25,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The camera slid sideways, so the tunnel runs off to one side. Needs Video Feedback above 0."
  },
@@ -803,7 +795,7 @@
   "label": "Loop Lift",
   "min": -0.25,
   "max": 0.25,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The camera raised or lowered, so the tunnel runs up or down. Needs Video Feedback above 0."
  },
@@ -811,7 +803,7 @@
   "label": "Loop Turn",
   "min": -180,
   "max": 180,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The camera turned on its axis: each trip comes back turned this much, winding a spiral. Needs Video Feedback above 0."
  },
@@ -819,7 +811,7 @@
   "label": "Loop Zoom",
   "min": 0.6,
   "max": 1.25,
-  "section": "feedback",
+  "section": "videoloop",
   "learnable": true,
   "help": "The size the picture comes back at each trip: under 100% it recedes, over it comes at you. Needs Video Feedback above 0."
  },
@@ -962,7 +954,7 @@
   "label": "Foam Border",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "How wet the foam is: how far each bubble's corners round off and how wide the glassy borders stand between them."
  },
@@ -970,7 +962,7 @@
   "label": "Foam Optics",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Draws a foam by its own light: clear domed bubbles mirroring the ring light, thin borders bending the lamp into two lines."
  },
@@ -1139,7 +1131,7 @@
   "label": "Glitter",
   "min": 0,
   "max": 1,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Flakes that ride and flash in Side Light or Macro Closeup's Light Play; tiny dark specks on a plain lamp."
  },
@@ -1163,7 +1155,7 @@
   "label": "Glow",
   "min": 0,
   "max": 2,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Water plankton glow blue past Glow Shear and tire; subtle on a bright lamp, vivid with Lamp Ground low."
  },
@@ -1171,7 +1163,7 @@
   "label": "Glow Recharge",
   "min": 0.5,
   "max": 60,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Seconds the glow takes to refill once it has flashed. Short and every stroke lights fully; long and a busy plate goes dark."
  },
@@ -1179,7 +1171,7 @@
   "label": "Glow Shear",
   "min": 5,
   "max": 200,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Shear stress the plankton need to fire, in mPa (30 is a stir in water; syrup fires sooner)."
  },
@@ -1195,14 +1187,14 @@
   "min": 20,
   "max": 1200,
   "curve": 2,
-  "section": "look",
+  "section": "texture",
   "help": "How fine that speckle is. Higher is a finer grain. Needs Granulation above 0."
  },
  "granulation": {
   "label": "Granulation",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "Pigment separating into a fine speckle that travels with the dye. Off by default: dye in solution is smooth."
  },
@@ -1291,7 +1283,7 @@
   "label": "Lacing",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "Pale threads along the line where two colours meet, finer where the flow pulls them apart."
  },
@@ -1346,7 +1338,7 @@
   "label": "Layer Scale Variety",
   "min": 0,
   "max": 2,
-  "section": "look",
+  "section": "texture",
   "help": "Shows the second layer magnified and drifting, so one frame carries two scales of pattern. Needs 2 Layers."
  },
  "ledBright": {
@@ -1435,7 +1427,7 @@
   "min": 1.4,
   "max": 22,
   "curve": 2,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "The lens's f-number. Wide open, glitter out of focus is big soft discs; stopped down, small discs and long six-pointed stars."
  },
@@ -1592,7 +1584,7 @@
   "min": 1,
   "max": 32,
   "step": 1,
-  "section": "look",
+  "section": "mark",
   "learnable": true,
   "help": "How many beats a revealed logo is held still to be read before rods drawn through it on the next kick tear it into streaks."
  },
@@ -1978,7 +1970,7 @@
   "label": "Particle Colour",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "How far a particle's own colour is trusted over the grid's. Needs Dye Particles."
  },
@@ -1986,7 +1978,7 @@
   "label": "Dye Particles",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "Carries the dye on tiny particles, so fine structure survives instead of blurring away within a second."
  },
@@ -2083,7 +2075,7 @@
   "label": "Polarisers",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Polarising sheets under the plate and at the lens: where the flow stretches the liquid, it turns into rainbow bands."
  },
@@ -2187,7 +2179,7 @@
   "label": "Quarter Wave",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Quarter-wave plates. Full: bands with no dark lines. Down: dark pinwheel arms where the flow lines up with a sheet."
  },
@@ -2250,7 +2242,7 @@
   "label": "Ring Colour",
   "min": 0,
   "max": 1,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "Coloured gels in the dark-field ring: 0 is white light, 1 deep colour. A gentle curve takes the inner colour, a steep one the outer."
  },
@@ -2258,7 +2250,7 @@
   "label": "Inner Hue",
   "min": 0,
   "max": 360,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "The colour a gentle curve catches in dark field (330 is pink)."
  },
@@ -2266,7 +2258,7 @@
   "label": "Outer Hue",
   "min": 0,
   "max": 360,
-  "section": "lamp",
+  "section": "darkfield",
   "learnable": true,
   "help": "The colour only a steep curve reaches in dark field (205 is blue)."
  },
@@ -2386,6 +2378,62 @@
   "learnable": true,
   "help": "The side lamp's colour: 30 is amber, 0 red, 320 magenta."
  },
+ "slitAt": {
+  "label": "Slit Place",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Where on the liquid the slit stands: the ring's size, or the line's place."
+ },
+ "slitFlash": {
+  "label": "Slit Flash",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Brightens the lamp behind the slit: a hit is a bright band that runs down the tunnel. Rests at 0 for a cord to move."
+ },
+ "slitReach": {
+  "label": "Slit Reach",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How much film is in view: how deep the tunnel is."
+ },
+ "slitScan": {
+  "label": "Slit-Scan",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "A camera with a slit for a shutter films the liquid, and its film is shown as a tunnel. 0 is off."
+ },
+ "slitSpeed": {
+  "label": "Slit Speed",
+  "min": 0,
+  "max": 4,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How fast the film runs. A cord from the level makes the tunnel run faster as the song builds."
+ },
+ "slitSweep": {
+  "label": "Slit Sweep",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How far the slit is carried across the liquid and back as the film runs. 0 holds it still, and the walls are plain streaks."
+ },
+ "slitTurn": {
+  "label": "Slit Turn",
+  "min": -1,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Turns the camera as the film runs: the tunnel winds into a spiral, the walls roll."
+ },
  "slosh": {
   "label": "Slosh",
   "min": 0,
@@ -2406,7 +2454,7 @@
   "label": "Soap Film",
   "min": 0,
   "max": 1,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "A real soap film in the frame: it drains, swirls with the flow, goes black from the top and is drawn again."
  },
@@ -2414,7 +2462,7 @@
   "label": "Film Angle",
   "min": 0,
   "max": 70,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
  },
@@ -2422,7 +2470,7 @@
   "label": "Drain Rate",
   "min": 0.25,
   "max": 8,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "How fast the soap film runs: drains, swirls and is drawn again. One is a real film's pace sped up for the stage."
  },
@@ -2430,7 +2478,7 @@
   "label": "Frame Tilt",
   "min": 0,
   "max": 90,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "How the soap film's frame is held: 90 hangs it, so gravity drains it into level bands; toward 0 it lies flat, and it keeps its swirls."
  },
@@ -2592,7 +2640,7 @@
   "label": "Tank",
   "min": 0,
   "max": 1,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Side-view dark-water tank in place of the dish: starts black until falling dye fills it over several seconds."
  },
@@ -2600,7 +2648,7 @@
   "label": "Drain",
   "min": 0,
   "max": 1,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "How much of the water fed in drains out through the floor. At none the dye pools on the floor and fills the tank."
  },
@@ -2608,7 +2656,7 @@
   "label": "Feed",
   "min": 0,
   "max": 6,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "How fast the nozzle feeds dye into the tank. More feed, a thicker jet."
  },
@@ -2616,7 +2664,7 @@
   "label": "Glow Hue",
   "min": 0,
   "max": 360,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "The colour the dye glows."
  },
@@ -2624,7 +2672,7 @@
   "label": "Nozzle",
   "min": 0,
   "max": 1,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "Where the nozzle sits across the top of the tank. Holding a finger on the plate carries it there too."
  },
@@ -2632,7 +2680,7 @@
   "label": "Dye Weight %",
   "min": 0.05,
   "max": 3,
-  "section": "camera",
+  "section": "special",
   "learnable": true,
   "help": "How much heavier the dye is than water. Heavier dye falls faster and thins to a finer thread."
  },
@@ -2733,14 +2781,14 @@
   "min": 1,
   "max": 4,
   "step": 1,
-  "section": "look",
+  "section": "texture",
   "help": "How many sizes of swirl are stirred in, from broad eddies only to fine curls on top."
  },
  "turbulenceScale": {
   "label": "Turbulence",
   "min": 0,
   "max": 1,
-  "section": "look",
+  "section": "texture",
   "learnable": true,
   "help": "Adds stirring to the flow: swirls at many sizes, from lazy to churning."
  },

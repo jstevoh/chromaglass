@@ -25,7 +25,8 @@
  * steps, for a pipeline that was left for later.
  */
 
-import { drawnOn } from '../lib/drawn';
+import { gelsOn } from '../lib/cutGels';
+import { slitOn } from '../lib/slitScan';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
 import { macroAmountOf } from '../sim/constants';
 import { closeupFine } from './closeupWindow';
@@ -71,8 +72,10 @@ export interface Opening {
   camera: boolean;
   /** The film stock (home-movie). */
   stock: boolean;
-  /** A drawn figure over the plate (Drawn Light, PLAN 59-20), which also opens on the chain's finish. */
-  drawn: boolean;
+  /** Gels or card on the glass (Cut Gels, PLAN 59-20), which also open on the chain's finish. */
+  gels: boolean;
+  /** The slit-scan camera, the same (slitScan.ts, PLAN 59-20). */
+  slit: boolean;
   /** Video feedback's loop, which opens the chain as the stock does (videoLoop.ts, PLAN 59-19). */
   videoLoop: boolean;
   /** Analogue video's passes, which open it the same way (videoSignal.ts, PLAN 59-19b). */
@@ -288,7 +291,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     particles: on(s.particles),
     camera: on(s.camera),
     stock: on(s.stock),
-    drawn: drawnOn(s),
+    gels: gelsOn(s),
+    slit: slitOn(s),
     videoLoop: on(s.feedback),
     videoSignal: on(s.tape) || on(s.glitch) || on(s.colorizer) || on(s.raster),
     thinGap: thin,

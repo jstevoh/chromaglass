@@ -22,11 +22,13 @@
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { Opening } from './opening';
-import { DrawnPass, prepareDrawn } from './drawnPass';
-import { type DrawnSettings, drawnOn, fillDrawn } from '../lib/drawn';
+import { GelPass, prepareGels } from './gelPass';
+import { type CutSettings, gelsOn, fillGels } from '../lib/cutGels';
 import { UniformPack } from './uniforms';
 import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
 import type { SceneMapping } from '../types';
+import { SlitCamera } from './slitScan';
+import { type SlitSettings, slitOn } from '../lib/slitScan';
 import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
@@ -133,8 +135,10 @@ export class WebGPUPostChain {
   private size = [0, 0];
   private cur = 0;
 
-  /** Drawn Light's pass (PLAN 59-20), made the first time a look has a figure up. */
-  private drawnPass: DrawnPass | null = null;
+  /** Cut Gels' pass (PLAN 59-20), made the first time a look has pieces on the glass. */
+  private gelPass: GelPass | null = null;
+  /** The slit-scan camera, while a look has it on. */
+  private slit: SlitCamera | null = null;
 
   /** The ring, allocated the first time an effect asks for it. */
   private ring: GPUTexture | null = null;
@@ -172,8 +176,9 @@ export class WebGPUPostChain {
       ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.drawn),
-      ...prepareDrawn(device, cache, PICTURE_FORMAT, open.drawn),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit),
+      ...prepareGels(device, cache, PICTURE_FORMAT, open.gels),
+      ...SlitCamera.prepare(device, PICTURE_FORMAT, open.slit),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
     ];
   }
@@ -327,16 +332,29 @@ export class WebGPUPostChain {
   }
 
   /**
-   * The drawn figure over the picture (PLAN 59-20, lib/drawn.ts), `turn` its
-   * clock in moves. First of the chain's passes: the figure is a second
-   * projector on the same wall, so the effects and the stock see both.
+   * The gels and card on the glass (PLAN 59-20, lib/cutGels.ts), `turn` their
+   * clock in moves. First of the chain's passes: they lie on the stage with the
+   * liquid, so every camera and the stock see both.
    */
-  drawn(encoder: GPUCommandEncoder, settings: Partial<DrawnSettings>, turn: number): void {
-    if (!drawnOn(settings) || this.targets.length !== 2) return;
-    const p = this.drawnPass ??= new DrawnPass(this.device, this.pipelines, this.disposer, this.sampler);
-    const count = fillDrawn(p.list, p.uniforms, settings, turn, this.size[0], this.size[1], this.light > 0);
+  gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number): void {
+    if (!gelsOn(settings) || this.targets.length !== 2) return;
+    const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, PICTURE_FORMAT);
+    const count = fillGels(p.list, p.uniforms, settings, turn, this.size[0], this.size[1], this.light > 0);
     const out = 1 - this.cur;
     if (p.run(encoder, this.targets[this.cur], this.targets[out], count)) this.cur = out;
+  }
+
+  /**
+   * The slit-scan camera (slitScan.ts, PLAN 59-20): the first camera on the
+   * plate, so the feedback loop films its picture and the tape records it.
+   * `seconds` as `videoLoop`'s.
+   */
+  slitScan(encoder: GPUCommandEncoder, s: Partial<SlitSettings>, seconds: number): void {
+    if (!slitOn(s)) { if (this.slit) { this.slit.dispose(); this.slit = null; } return; }
+    if (this.targets.length !== 2) return;
+    this.slit ??= new SlitCamera(this.device, PICTURE_FORMAT);
+    const out = 1 - this.cur;
+    if (this.slit.draw(encoder, this.targets[this.cur], this.targets[out], s, seconds)) this.cur = out;
   }
 
   /**
@@ -545,6 +563,7 @@ export class WebGPUPostChain {
     this.loop?.dispose();
     this.loop = null;
     this.signal?.dispose();
+    this.slit?.dispose();
     this.signal = null;
     this.disposer.dispose();
     this.targets = [];

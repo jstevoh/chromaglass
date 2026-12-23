@@ -42,6 +42,7 @@ import { touch, touchKey, subscribeTouch, subscribeAllTouches, touchKeysWatched,
 import { settingLed, SoftTakeover, parseMidiMap, LEARNABLE_SETTINGS } from '../src/lib/midi.ts';
 import { luckyLook } from '../src/lib/lucky.ts';
 import { randomLooks } from './panelRandomLooks.mjs';
+import { remoteVideoDials, SPLIT_SECTIONS } from './panelSections.mjs';
 import { evolvedLook } from '../src/lib/lookFade.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -372,7 +373,7 @@ const MUST_FIND = [
   ['patch', 'patches'], ['lfo', 'patches'], ['room impact', 'patches'], ['sound impact', 'patches'],
   // Renamed controls, by their new names and by the old ones people learned.
   ['momentum', 'physics'], ['damping', 'physics'], ['lens', 'camera'], ['updraft', 'interaction'],
-  ['blow velocity', 'interaction'], ['grain fineness', 'look'], ['grain size', 'look'], ['macro lacing', 'macro'],
+  ['blow velocity', 'interaction'], ['grain fineness', 'texture'], ['grain size', 'texture'], ['macro lacing', 'macro'],
   ['bpm', 'audio-input'], ['microphone', 'audio-input'],
   ['viscosity', 'physics'], ['zoom', 'macro'], ['blend', 'layers'], ['gpu', 'simulation'],
 ];
@@ -439,23 +440,14 @@ const sectionSource = (id) => {
   const at = panel.indexOf(`data-section="${id}"`);
   return at < 0 ? '' : panel.slice(at, panel.indexOf('</section>', at));
 };
-/*
-  Squish Plate was forty controls in one section, and the desk's panel for the
-  same section was a different forty: thirty of the pins said 'physics' while
-  the sheet drew them under Squish Plate, so the Fluid Physics knobs were the
-  glass's, the oil's and the magnet's. Five sections now (PLAN 35c), and the
-  check is the one that would have caught it: a section's markup draws exactly
-  the sliders the registry files under it. Asked of the five that split, of the
-  lamp (which took two) and of Fluid Physics (which gave up three and kept the
-  rest).
-*/
-for (const id of ['squish', 'oil', 'ferro', 'reactions', 'tilt', 'spin', 'lamp', 'physics', 'room', 'film', 'audio-input']) {
+for (const id of SPLIT_SECTIONS) {
   const drawn = [...sectionSource(id).matchAll(/settingKey="(\w+)"/g)].map(m => m[1]).sort();
   const filed = PINNABLE.filter(s => s.section === id).map(s => String(s.key)).sort();
   const strays = [...drawn.filter(k => !filed.includes(k)).map(k => `${k} drawn, filed elsewhere`),
     ...filed.filter(k => !drawn.includes(k)).map(k => `${k} filed, drawn elsewhere`)];
   check(`${id}: the sliders it draws are the ones the registry files under it`, drawn.length > 0 && strays.length === 0, strays.join(', '));
 }
+remoteVideoDials({ check, root });
 const bay = sectionSource('patches');
 check('and the bay is drawn there, not in The Room',
   bay.includes('data-testid="scene-map-add"') && !sectionSource('room').includes('scene-map-add')

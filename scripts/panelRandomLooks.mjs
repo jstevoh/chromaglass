@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { drawnOn } from '../src/lib/drawn.ts';
+import { gelsOn } from '../src/lib/cutGels.ts';
 import { openingPool, pickLook, forgetPicks, liquidOf, RECENT } from '../src/lib/lookPick.ts';
 import { isPackLocked, canUseMoirePack } from '../src/lib/tierGates.ts';
 import { luckyLook, LUCKY_SHEETS_CHANCE } from '../src/lib/lucky.ts';
@@ -87,10 +87,10 @@ export function randomLooks({ check }) {
     forgetPicks();
     const o = pickLook(openingPool(PRESETS), r2, { locked: (pack) => !!pack });
     if (!o) continue;
-    openings.add(o.id); if (o.pack) openPack++; if (drawnOn(o.settings)) openDrawn++;
+    openings.add(o.id); if (o.pack) openPack++; if (gelsOn(o.settings)) openDrawn++;
   }
   check('the app opens on many different house looks and never on an art pack\'s or one drawn over the liquid',
-    openings.size >= 20 && openPack === 0 && openDrawn === 0 && PRESETS.some(p => drawnOn(p.settings)), `${openings.size} different opening looks over 60 seeds, ${openPack} pack looks, ${openDrawn} drawn`);
+    openings.size >= 20 && openPack === 0 && openDrawn === 0 && PRESETS.some(p => gelsOn(p.settings)), `${openings.size} different opening looks over 60 seeds, ${openPack} pack looks, ${openDrawn} drawn`);
 
   /*
     The rolls start from a look whose own (front) plate carries the sheets. A

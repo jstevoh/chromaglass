@@ -341,8 +341,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'dryTime',
   // Vortex Rings on/off and Hold (PLAN 56-1b): switches, never the beat's; the kick fires rings itself (sceneMap NOT_A_TARGET).
   'vortexRings', 'vortexHold',
-  // Drawn Light (PLAN 59-20) is the whole second picture: a beat on it would flash the wall. Its parts are what the beat plays.
-  'drawnLight',
+  // Cut Gels and Slit-Scan (PLAN 59-20) are the whole wall: a beat on one would flash it, and one on where the slit camera stands or points would move it (sceneMap NOT_A_TARGET). The parts and the slit's lamp are what the beat plays.
+  'cutGels', 'slitScan', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
   // Where the feedback camera points is a hand's: on the beat, every copy in the loop would jump at once (sceneMap NOT_A_TARGET).
@@ -659,12 +659,25 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turingPrint',     label: 'Turing Print',     min: 0, max: 1 },
   { key: 'turingInk',       label: 'Turing Print Ink', min: 0, max: 1 },
   { key: 'turingDrift',     label: 'Turing Print Drift', min: 0, max: 1 },
-  // Drawn Light (PLAN 59-20): how much of it there is, and the four a hand plays.
-  { key: 'drawnLight',      label: 'Drawn Light',      min: 0, max: 1 },
-  { key: 'drawnSpeed',      label: 'Drawn Speed',      min: 0, max: 4 },
-  { key: 'drawnSize',       label: 'Drawn Size',       min: 0, max: 1 },
-  { key: 'drawnHue',        label: 'Drawn Colour',     min: 0, max: 360 },
-  { key: 'drawnLiquid',     label: 'Drawn Liquid',     min: 0, max: 1 },
+  // Cut Gels and the slit-scan camera (PLAN 59-20).
+  { key: 'cutGels',         label: 'Cut Gels',         min: 0, max: 1 },
+  { key: 'cutSpeed',        label: 'Cut Speed',        min: 0, max: 4 },
+  { key: 'cutCount',        label: 'Cut Count',        min: 0, max: 1 },
+  { key: 'cutSize',         label: 'Cut Size',         min: 0, max: 1 },
+  { key: 'cutHue',          label: 'Cut Colour',       min: 0, max: 360 },
+  { key: 'cutSpread',       label: 'Cut Colour Spread', min: 0, max: 1 },
+  { key: 'cutLiquid',       label: 'Cut Liquid',       min: 0, max: 1 },
+  { key: 'cutLift',         label: 'Cut Lift',         min: 0, max: 1 },
+  { key: 'cutKick',         label: 'Cut Kick',         min: 0, max: 1 },
+  { key: 'cutSnare',        label: 'Cut Snare',        min: 0, max: 1 },
+  { key: 'cutHats',         label: 'Cut Hats',         min: 0, max: 1 },
+  { key: 'slitScan',        label: 'Slit-Scan',        min: 0, max: 1 },
+  { key: 'slitSpeed',       label: 'Slit Speed',       min: 0, max: 4 },
+  { key: 'slitReach',       label: 'Slit Reach',       min: 0, max: 1 },
+  { key: 'slitAt',          label: 'Slit Place',       min: 0, max: 1 },
+  { key: 'slitSweep',       label: 'Slit Sweep',       min: 0, max: 1 },
+  { key: 'slitTurn',        label: 'Slit Turn',        min: -1, max: 1 },
+  { key: 'slitFlash',       label: 'Slit Flash',       min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.

@@ -30,7 +30,8 @@
 
 import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type VisualizerSettings } from '../types';
 import { PIN_RANGE } from './deskPins';
-import { blendDrawn } from './drawn.ts';
+import { blendGels } from './cutGels.ts';
+import { blendSlit } from './slitScan.ts';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
 import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
@@ -457,7 +458,8 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
   for (const key of Object.keys(toAny)) {
     if (!(key in out)) out[key] = past ? toAny[key] : fromAny[key];
   }
-  blendDrawn(out as Partial<VisualizerSettings>, from, to, k);
+  blendGels(out as Partial<VisualizerSettings>, from, to, k);
+  blendSlit(out as Partial<VisualizerSettings>, from, to, k);
   return out as unknown as VisualizerSettings;
 }
 

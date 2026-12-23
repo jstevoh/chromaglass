@@ -19,7 +19,8 @@ import { SETTING_TRAVEL } from './sceneMap.ts';
 import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
-import { VALID_DRAWN_KINDS } from './drawn.ts';
+import { VALID_CUT_KINDS } from './cutGels.ts';
+import { VALID_SLIT_SHAPES } from './slitScan.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
 
@@ -120,8 +121,10 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_LED_MODE.has(value)) out.ledMode = value as VisualizerSettings['ledMode'];
       } else if (key === 'moireSheetA' || key === 'moireSheetB') {
         if (VALID_MOIRE_SHEETS.has(value)) (out as Record<string, unknown>)[key] = value;
-      } else if (key === 'drawnKind') {
-        if (VALID_DRAWN_KINDS.has(value)) out.drawnKind = value;
+      } else if (key === 'cutKind') {
+        if (VALID_CUT_KINDS.has(value)) out.cutKind = value;
+      } else if (key === 'slitShape') {
+        if (VALID_SLIT_SHAPES.has(value)) out.slitShape = value;
       } else if (key === 'macroCamera') {
         if (VALID_MACRO_CAMERA.has(value)) out.macroCamera = value as VisualizerSettings['macroCamera'];
       } else if (key === 'plateScale') {

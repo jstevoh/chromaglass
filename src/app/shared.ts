@@ -91,8 +91,8 @@ export const OPENING_LOOK: string = (() => {
   } catch { /* no window: the default below */ }
   // Never an art pack's look (lib/lookPick.ts): the licence that says whether
   // this copy has the pack is not read yet when the first look is chosen, and
-  // a first impression is the liquid, not the sheets laid on it, nor the shapes
-  // and lasers drawn over it (lib/drawn.ts), some of which show none at all.
+  // a first impression is the liquid, not the sheets laid on it, nor gels, card
+  // or a slit-scan camera (openingPool).
   return pickLook(openingPool(PRESETS), stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
 })();
 

@@ -184,8 +184,8 @@ export interface FrameView {
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts). */
   moireTurn?: number;
-  /** The drawn figure's clock, in moves (lib/stageClocks.ts). */
-  drawnTurn?: number;
+  /** Cut Gels' clock, in moves (lib/stageClocks.ts). */
+  cutTurn?: number;
   kaleidoPhase: number;
   /** The second plate's throw: how magnified, and how far it has drifted. */
   layer1: { zoom: number; dx: number; dy: number };

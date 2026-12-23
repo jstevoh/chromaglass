@@ -96,8 +96,8 @@ export interface PlateView {
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts); 0 where nothing turns it. */
   moireTurn?: number;
-  /** The drawn figure's clock, in moves (lib/stageClocks.ts); 0 where nothing runs it. */
-  drawnTurn?: number;
+  /** Cut Gels' clock, in moves (lib/stageClocks.ts); 0 where nothing runs it. */
+  cutTurn?: number;
   /** Where the mirror rig has turned to, accumulated on the CPU. */
   kaleidoPhase: number;
   /** The second plate's throw: how magnified, and how far it has drifted. */
