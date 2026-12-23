@@ -47,3 +47,6 @@ oil 100%, the step's cost 1.0 times the plate's (main 5.8 times). The other thre
   the cause: the Meniscus setting (no change), and taking the dish's curvature out (plateCurve 0:
   1.28 then 153 mm/s, still running away).
 - **58-3c**: still open; the viscosity's scale was not touched.
+- **47k**: `npm run pinch` line 4 is red on main 4bdf8d1 on software WebGPU, number for number as
+  on this branch (24, 22, 24, 17 beads; the fourth noisy thread 6.75 widths a bead against
+  4.7 within 25%, all four pooled 4.71). This PR does not move it; not looked into here.
