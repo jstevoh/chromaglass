@@ -208,13 +208,19 @@ export function homeGhostsForLayout(current: DeskLayout, perform: DeskLayout = d
 }
 
 /**
- * A new tab after `after` (at the end without one): empty, or a copy of a
- * tab's panels. Its id is new and never reused, so a tab deleted and made
- * again does not inherit anything stored under the old one.
+ * A new tab after `after` (at the end without one): a copy of a tab's
+ * panels, or, uncopied, a copy of Perform's places. Its id is new and never
+ * reused, so a tab deleted and made again does not inherit anything stored
+ * under the old one.
  *
- * Starting uncopied new tabs from Perform's places (the other half of PLAN
- * 55-44) waits on moving `scripts/desklayout.mjs:119-121`
- * (`docs/plan/needs/55-44-new-tab-desklayout-check.md`).
+ * Why Perform and not an empty desk (PLAN 55-44): the red team found that a
+ * new tab opened bare, so every panel the owner then opened on it landed in
+ * the deck wherever it fell, and the hands that know Perform had to hunt.
+ * Starting from Perform means a new tab is "Perform, which I will change",
+ * and the edit mode's home ghosts (`homeGhostsForLayout`) then show where
+ * each moved panel sits on Perform. It is the owner's live Perform tab when
+ * there is one (found by id, since it may be renamed or moved), so a desk the
+ * owner rearranged is the one copied; with Perform deleted, the shipped one.
  */
 export function addTab(tabs: DeskTab[], opts: { name?: string; copyOf?: string; after?: string; id?: string } = {}): { tabs: DeskTab[]; id: string } {
   if (tabs.length >= TABS_MAX) return { tabs, id: '' };
@@ -224,7 +230,7 @@ export function addTab(tabs: DeskTab[], opts: { name?: string; copyOf?: string; 
   const tab: DeskTab = {
     id,
     name: freeName(tabs, opts.name ?? (src ? `${src.name} copy` : 'New tab')),
-    layout: src ? structuredClone(src.layout) : emptyLayout(),
+    layout: structuredClone(src ? src.layout : (tabs.find(t => t.id === 'perform')?.layout ?? defaultPerform())),
   };
   const at = opts.after ? tabs.findIndex(t => t.id === opts.after) + 1 : tabs.length;
   const out = [...tabs];
