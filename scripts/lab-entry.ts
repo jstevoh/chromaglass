@@ -3,6 +3,7 @@
 // adapter that computes (a Linux box's software one included).
 import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, thinGapDragSeconds, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
+import { capillaryCells } from '../src/gpu/fluid/constants';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
 import { DISPLAY_MAIN, plateWgsl } from '../src/gpu/wgsl/plate';
@@ -132,8 +133,13 @@ const api = {
    * `features` false withholds half precision and subgroups (PLAN 52-11), as
    * `?gpufeat=off` does in the app: `npm run gpufeat` draws the same plate
    * both ways and holds them within a level.
+   *
+   * `dish` is the width in metres of the plate the solver is made for (PLAN
+   * 58-2): left out, the solver keeps today's 200 mm dish, so every check that
+   * calls `create` as it always has reads the same numbers. `npm run dishsize`
+   * makes one at 25 mm, the Macro field 58-3 will run.
    */
-  async create(N = 256, L = 192, features = true) {
+  async create(N = 256, L = 192, features = true, dish?: number) {
     const adapter = await navigator.gpu.requestAdapter();
     if (!adapter) throw new Error('no adapter');
     adapterInfo = { vendor: adapter.info.vendor, architecture: adapter.info.architecture, device: adapter.info.device, description: adapter.info.description };
@@ -153,13 +159,23 @@ const api = {
     });
     device.lost.then((i) => console.log('device lost', i.message));
     device.addEventListener('uncapturederror', (e) => console.log('gpu error', (e as GPUUncapturedErrorEvent).error.message.slice(0, 400)));
-    const solver = new WebGPUFluid(device, N, L, { float32Filterable: adapter.features.has('float32-filterable') });
+    const solver = new WebGPUFluid(device, N, L, { float32Filterable: adapter.features.has('float32-filterable'), dishMetres: dish });
     solver.clear();
     lab = { solver, L, N, time: 0, cellClock: 0, magnets: [], dyeAdd: new Float32Array(L * L * 4), velAdd: new Float32Array(L * L * 4), mul: new Float32Array(L * L).fill(1), hands: null, breath: null, sheet: null, sheetGap: null };
     return { N, L };
   },
   /** The adapter `create` drew on, or null before it. */
   adapter() { return adapterInfo; },
+  /**
+   * The dish this solver was made for (PLAN 58-2): its width in metres as the
+   * solver holds it, as the step's shared uniform carries it to the shaders
+   * (`S.dish`, slot 58, an f32), and water's capillary length in this solver's
+   * cells (`npm run dishsize`).
+   */
+  dish() {
+    const s = lab!.solver as unknown as { dishMetres: number; simF: Float32Array; N: number };
+    return { metres: s.dishMetres, uniform: s.simF[58], cells: capillaryCells(s.N, s.dishMetres) };
+  },
   /** A disc of colour flat to its edge, for a force the same everywhere in a pool (`npm run thick`). */
   dyeDisc(x: number, y: number, r: number, rgb: [number, number, number], d = 1) {
     const { L, dyeAdd } = lab!;

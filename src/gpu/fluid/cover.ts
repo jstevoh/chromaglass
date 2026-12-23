@@ -12,8 +12,8 @@ import { kernel } from '../wgsl/fluid';
 import { FluidReads } from './reads';
 import type { GpuStepParams, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
-import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, PLATE_METRES, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
-import { DISH_METRES, DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
+import { LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
 
@@ -108,7 +108,7 @@ export class FluidCover extends FluidReads {
   pour(x: number, y: number, radius: number, take: number, sp: Parameters<FluidReads['pour']>[4], volume = true, what?: Parameters<FluidReads['pour']>[6], plateSigma?: Parameters<FluidReads['pour']>[7]): void {
     super.pour(x, y, radius, take, sp, volume, what, plateSigma);
     if (volume && radius > 0 && take > 0 && this.hsPour) {
-      const r = radius * DISH_METRES;
+      const r = radius * this.dishMetres;
       this.coverPoured += take * (Math.PI * r * r) / 2 * this.coverMetres;
     }
   }
@@ -273,7 +273,7 @@ export class FluidCover extends FluidReads {
     const sigma = carrierTension(nu);
     const cosTheta = Math.cos(CONTACT_ANGLE);
     const invDisp = 1 / Math.max(disp, 1e-9);
-    const paToSol = seconds * seconds * invDisp / (LIQUID_DENSITY * PLATE_METRES * PLATE_METRES);
+    const paToSol = seconds * seconds * invDisp / (LIQUID_DENSITY * this.dishMetres * this.dishMetres);
     const hM = Math.max(this.coverMetres, 0.004 * GAP_METRES);
     const roughPa = (2 * sigma * cosTheta) / hM;
     this.hsRun(pass, 'wetPrep',

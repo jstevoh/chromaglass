@@ -171,9 +171,9 @@ export function soapBreakdownRate(dial: number): number {
  * out). Both defaults live here, not at the call in `../fluid.ts`, which sits
  * at its 100 KB limit (`npm run sizes`).
  */
-export function soapPlan(dial: number, seconds: number | undefined, n: number, out: Float64Array, breakdown = 0): Float64Array {
+export function soapPlan(dial: number, seconds: number | undefined, n: number, out: Float64Array, breakdown = 0, plate = PLATE_METRES): Float64Array {
   seconds ??= 1 / 60;
-  const dx = PLATE_METRES / n;
+  const dx = plate / n;
   const s = Math.max(0, seconds);
   const cWave = SOAP_WAVE_SPEED * Math.sqrt(Math.max(0, dial));
   const subs = Math.max(1, Math.min(SOAP_SUBSTEPS, Math.ceil((cWave * s) / (SOAP_CELLS * dx) - 1e-9)));

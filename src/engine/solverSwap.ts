@@ -37,6 +37,14 @@ export interface SwapBuildOpts {
   skipClear?: boolean;
   prewarmFrom?: WebGPUFluid;
   layerCount?: number;
+  /*
+    The plate's width in metres the new solver is made at (FluidCore.dishMetres,
+    PLAN 58-2). Left out, a grid move keeps the old solver's dish (start.ts reads
+    prewarmFrom's), and a first build takes the default 0.2 m: a move between
+    grids is a change of resolution, never of the dish, which only a mode
+    change (Regular to Macro, PLAN 58-3) asks for.
+  */
+  dishMetres?: number;
 }
 
 interface Building {

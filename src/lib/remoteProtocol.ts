@@ -18,6 +18,7 @@ import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
 import type { SongSection } from './musicTypes';
+import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
 import type { ActionWhat, ActionWhen, SongShow } from './songShows';
 import { cleanPadTarget, type HandTarget, type PadTarget } from './padTarget';
@@ -114,6 +115,8 @@ export interface RemoteScoreMap {
   durationSec: number;
   sections: SongSection[];
   energyCurve: number[];
+  /** Drawn automation lanes on the song map (PLAN 34e), omitted when empty. */
+  automationLanes?: AutomationLane[];
 }
 
 /**
@@ -758,6 +761,8 @@ export type RemoteMessage =
   | { type: 'song-score'; do: 'nudge-reset' }
   | { type: 'song-score'; do: 'pin'; when: ActionWhen; what: ActionWhat }
   | { type: 'song-score'; do: 'remove'; actionId: string }
+  /** Switch a drawn automation lane on or off from the phone (PLAN 34e). */
+  | { type: 'song-lane'; do: 'toggle'; laneId: string; enabled: boolean }
   /**
    * The phone as a projectionist: a finger on its pad blows air or drops dye
    * at that point of the plate (normalised, y up), on the layer it holds;

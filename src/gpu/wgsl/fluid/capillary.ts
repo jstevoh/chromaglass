@@ -11,7 +11,7 @@
 import { OPEN_RIM, DISH_GAP_FIELD_UV, DISH_REST_GAP, DISH_GAP_RANGE } from '../../../lib/turntable';
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
+import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN_METRES, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
 
 /*
   How far inside the rim the rim's pressure is laid in (CAPILLARY, below), in
@@ -886,7 +886,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     // (The wax's κ over the water's, by how much of the cell is wax; not mix(), the oil's texture's name here.)
     let across = S.lampCool * (1.0 - ${(1 - KAPPA_WAX / KAPPA_WATER).toFixed(5)} * clamp(oil, 0.0, 1.0));
     // down is 0 at the middle and 0.5 at the floor, so the height over the floor is 0.5 − down.
-    let warm = select(0.0, exp(-max(0.5 - down, 0.0) / ${GLASS_FIN.toFixed(5)}), isWax);
+    // The fin's 17 mm in plate widths, on this solver's plate (S.dish, PLAN 58-2): 0.085 on the 0.2 m one.
+    let fin = ${GLASS_FIN_METRES.toFixed(5)} / S.dish;
+    let warm = select(0.0, exp(-max(0.5 - down, 0.0) / fin), isWax);
     heat = ${LAMP_GLASS.toFixed(3)} + (heat - ${LAMP_GLASS.toFixed(3)}) * exp(-across * warm);
     /*
       And out through the cool upper glass (PLAN 27f-9e; constants.ts
@@ -895,12 +897,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       water's, on the step's real seconds), the wax's at its own κ, and the
       glass takes it where it is cold: the plate's upper part, from
       LAMP_COOL_FROM of its height, coming in over the glass's fin length
-      (GLASS_FIN). So a body that rose off the lamp keeps its heat through
+      (GLASS_FIN_METRES, over this plate's width). So a body that rose off the lamp keeps its heat through
       the warm lower half, gives it up in the upper one in a few seconds,
       is heavy again and comes down to be warmed: the cycle. Toward the
       room's temperature, zero, from either side, so a hand's cold goes too.
     */
-    let cold = 1.0 - exp(-max(${(0.5 - LAMP_COOL_FROM).toFixed(3)} - down, 0.0) / ${GLASS_FIN.toFixed(5)});
+    let cold = 1.0 - exp(-max(${(0.5 - LAMP_COOL_FROM).toFixed(3)} - down, 0.0) / fin);
     heat *= exp(-across * cold);
   }
   /*

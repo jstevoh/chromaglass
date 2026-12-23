@@ -66,6 +66,9 @@ const admit = (raw, types, what) => (typeof raw === 'string' && PRIVATE_LIBRARY.
   ? { reason: NO_LIBRARY }
   : admitFile(raw, { folders: mediaFolders(), types, at: MEDIA_PATH, what, only: 'the assistant opens films and pictures from the media folders only', refuse: { test: PRIVATE_LIBRARY, reason: NO_LIBRARY } }));
 
+/** Admit a picture or video file from the media folders (no SVG, no Photos/Photo Booth library; PLAN 43d-3). */
+export const admitMediaFile = (raw, what = 'a picture or a video') => admit(raw, BOTH_TYPES, what);
+
 /** The guard's copy of the display's `media`: the cameras' names. */
 export function mediaOf(m) {
   if (!m || typeof m !== 'object') return null;

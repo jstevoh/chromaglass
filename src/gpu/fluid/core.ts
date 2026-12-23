@@ -21,11 +21,36 @@ import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { RowUploads } from '../../lib/deltaRows';
-import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, type GroupNode, type FieldStats } from './constants';
+import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
 export class FluidCore {
   readonly N: number;
   readonly L: number;
+  /**
+   * How wide the plate this solver simulates is, in metres, set when the
+   * solver is made and fixed for its life (PLAN 58-2). Every quantity the
+   * solver holds in real units (a surface tension, a viscosity, a
+   * diffusivity, the capillary length, a film's thickness) reaches its
+   * cells through this one number: a cell is `dishMetres / N` across.
+   *
+   * It was the compile-time PLATE_METRES (0.2 m, the clock glass on the
+   * overhead projector's stage) read straight from every pass. That made the
+   * whole solver one scale: on a 192 grid a cell is about a millimetre, so
+   * water's capillary length (2.7 mm) spans under three cells, and no zoom
+   * of the picture can show a meniscus, a bead's neck or a thin film's edge
+   * that the grid never resolved. Macro (PLAN 58-3) is a second solver over
+   * a field about 25 mm across, where the same 2.7 mm spans about twenty
+   * cells and those things are simulated rather than magnified. Both run
+   * the same kernels, so the width is a field, not a second build.
+   *
+   * It reaches WGSL as `S.dish` (Sim slot 58) and never as text spliced
+   * into a kernel: the pipeline cache is one per device (PipelineCache.for),
+   * shared by every solver on it, so a width baked into the source would
+   * make two solvers of different sizes share whichever compiled first.
+   * The default is PLATE_METRES, so a solver made without it is the plate
+   * every look was tuned on, number for number.
+   */
+  readonly dishMetres: number;
   /** The most substeps the thin gap's carries take on this grid in a sixtieth of a second (carrySubstepsAt, PLAN 47p-7c-2w-d): the cap the governor hears. */
   readonly substepCap: number;
   /**
@@ -655,9 +680,10 @@ export class FluidCore {
   */
   protected slicedFresh = false;
 
-  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean }) {
+  constructor(protected readonly device: GPUDevice, physicalSize: number, logicalSize: number, opts: { float32Filterable: boolean; timestamps?: boolean; skipClear?: boolean; dishMetres?: number }) {
     this.N = physicalSize;
     this.L = logicalSize;
+    this.dishMetres = dishMetresOf(opts.dishMetres);
     this.substepCap = carrySubstepsAt(physicalSize);
     this.substepMost = carrySubstepsAt(physicalSize, CARRY_SHARE_MOST);
     this.substepPairs = (this.substepMost - 1) / 2;
@@ -1081,7 +1107,9 @@ export class FluidCore {
     // for the gap's rest below (gapRest reads S.cover, PLAN 38r-5): a solver's
     // first clear runs before any step has written it, and laid the gap at
     // the floor, which npm run ferrorest read as the drop's Σc·h growing 650%.
-    this.simF[0] = this.N; this.simF[1] = this.L; this.simF[51] = this.coverGap;
+    // And its dish (S.dish, PLAN 58-2): a zero there would make a cell's
+    // width in metres zero for any kernel a clear's fill reaches.
+    this.simF[0] = this.N; this.simF[1] = this.L; this.simF[51] = this.coverGap; this.simF[58] = this.dishMetres;
     this.simWrite();
     for (const t of [this.dye.a, this.dye.b, this.scratchA, this.scratchB]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     for (const t of [this.vel.a, this.vel.b, this.velForced]) this.fill(pass, t, [0, 0, 0, 0], this.N);
