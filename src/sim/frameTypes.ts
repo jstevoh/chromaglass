@@ -154,6 +154,13 @@ export interface FrameView {
   settings: VisualizerSettings;
   /** The simulation clock, which the speed control governs. */
   time: number;
+  /**
+   * Seconds the show has played, whatever the speed control says: a pause holds
+   * it and a song started again sets it to 0. What is timed in real seconds
+   * reads this one. The video loop read `time` at first, and Howlround's 80 ms
+   * of Loop Delay was 3.3 s on its slow plate.
+   */
+  seconds: number;
   /** Where the macro camera is parked, and how hard it is moving. */
   shot: MacroShot;
   /** How far into the macro closeup, 0 at the plate and 1 once it is in. */

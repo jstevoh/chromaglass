@@ -108,6 +108,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   'plateRock', 'frameSway', 'beatSqueeze', 'beatAccent', 'kaleidoSpin', 'kaleidoZoom',
   'spinRpm', 'rotationSpeed', 'spinImpulse', 'spinWander', 'spinAudioDepth', 'spinDrag',
   'plateSpring', 'lampMotion', 'stockWeave',
+  // Where the feedback camera points (PLAN 59-19): every copy in the loop moves at once.
+  'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
   // The liquid under the cover and the cover's weight (PLAN 38r-5) set the whole dish's gap as one,
   // and a wander down either spills liquid over the rim for good: a hand's, never Evolve's.
   'liquidMl', 'coverWeight',
@@ -345,6 +347,7 @@ export const THEMES: readonly { name: string; keys: Readonly<Record<string, 1 | 
     { name: 'chemistry', keys: { chemistry: 1, chemistryPattern: 1, chemistryWidth: 1, phIndicator: 1, bzReaction: 1, liesegang: 1 } },
     { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
     { name: 'film', keys: { stock: 1, stockGrain: 1, stockGrainSize: 1, stockGate: 1 } },
+    { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1 } },
   ];
   const ok = new Set(DRIFTABLE);
   for (const t of named) for (const k of Object.keys(t.keys)) if (!ok.has(k)) delete t.keys[k];

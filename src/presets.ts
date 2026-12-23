@@ -1,6 +1,7 @@
 import { VisualizerSettings } from './types';
 import { layLooks } from './presetsLay';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
+import { SOAP_FILM } from './presetsSoap';
 export { NEW_LOOK } from './lib/musicCords';
 
 export interface Preset {
@@ -1407,71 +1408,7 @@ export const PRESETS: Preset[] = [
       audioMappings: { velocity: 'none', density: 'bass', color: 'none', rotation: 'none' },
     }
   },
-  {
-    id: 'soap-film',
-    name: 'Soap Film',
-    description: 'A real soap film in a frame held nearly flat: it drains through the colours of its thickness, silver to gold, blue and magenta, marbles with the music, goes black from the top, and is drawn again.',
-    settings: {
-      surfactantFlow: 0.6,
-      // The frame's film (PLAN 32d) on a dark ground, its colour its thickness
-      // in reflection; the faint dye's flow drives its air. Held 12° from
-      // flat (32h): hung, its big swirls (32k) sort into bands. No motor.
-      soapFilm: 1,
-      soapFilmTilt: 12,
-      globalSpeed: 0.01786,
-      surge: 0.5,
-      layerCount: 1,
-      blendMode: 'screen',
-      gooeyEffect: 0.3,
-      rotationSpeed: 0,
-      centerGravity: 0.08,
-      ledPlatform: false,
-      ledMode: 'single',
-      ledColor: '#000000',
-      ledSpeed: 0.0,
-      diffusionRate: 0.00009,
-      buoyancy: 0.2,
-      advection: 0.6,              // the rush has to actually carry the dye
-      damping: 0.982,
-      heatDecay: 0.99,
-      automateRate: 0.2,           // tears often — this is the one preset that wants soap
-      platePressure: 0.2,
-      glassSmear: 0.35,
-      rainDrip: 0.0,
-      viscosity: 'thin',
-      evaporationRate: 0.004,      // a film that is always thinning is always about to go (0.006 left 78% black, 28i-7)
-      airVelocity: 0.05,
-      vibrationFrequency: 0.05,
-      audioImpact: 0.5,
-      turbulenceScale: 0.3,        // some vorticity, so the fronts curl instead of ringing
-      turbulenceDetail: 3,
-      boundaryContrast: 0.7,       // the rim of a hole is the brightest thing in frame
-      saturationBoost: 1.35,
-      glossiness: 0.2,
-      postBlurRadius: 0.2,
-      dyeBudget: 0.3,
-      edgeRelief: 0.55,
-      plateRock: 0.25,
-      beatSqueeze: 0.0,
-      layerScaleVariety: 0.0,
-      hueJourney: 7,
-      lightPlay: 0.6,
-      lampMotion: 0.2,
-      lampHotspot: 0.45,
-      iridescence: 0.6,
-      thinFilm: 0,
-      secondLamp: 0,
-      // Steady: a cord here blinks every bead's rim on the beat (59-6, `musiccords` 9).
-      beads: 0.28,
-      // Soap sheet cords (38v-3): kicks pour soap, level pulls it a little, highs swirl fringes.
-      sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'areaPour', liquid: 'soap', depth: 0.45, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.25, wander: 0.7, role: 'dose', masters: ['audioImpact'] },
-        { source: 'bands', feature: 'level', setting: 'surfactantFlow', depth: 0.05 },
-        { source: 'bands', feature: 'tonalHigh', setting: 'vorticityConfinement', depth: 0.25 },
-      ],
-      audioMappings: { velocity: 'mid', density: 'bass', color: 'treble', rotation: 'none' },
-    }
-  },
+  SOAP_FILM,
   // ── Three that show off a part of the app ────────────────────────
   // The ferrofluid and its magnet, the film stock, and the curved glasses
   // were each built, measured and set by no preset at all, so nobody who

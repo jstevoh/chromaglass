@@ -487,6 +487,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     lampRef, fxFrameRef, flashRef, flashGainRef, modRef, audioDataRef, tempoMulRef, loudnessRef, kickCountRef,
     filmLevelRef, filmGainRef, magnetLookRef, clocks, bubbleDebugRef, outputCfgRef, filmRef, spinVelRef, isDraftRef,
     postForceRef, postTestRef, fxSeedRef, fxHoldRef, layer1ViewRef, liquidRingRef, canvas, gpu,
+    wanderClockRef,
   });
 
   // The solver's steps for a frame, moved to the engine as they were (src/engine/frame/step.ts,

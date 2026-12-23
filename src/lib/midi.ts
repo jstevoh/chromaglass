@@ -345,6 +345,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'drawnLight',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
+  // Where the feedback camera points is a hand's: on the beat, every copy in the loop would jump at once (sceneMap NOT_A_TARGET).
+  'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
   'stageMode',
   // Desk brightness dims the UI chrome, never a visual to modulate on the beat.
   'deskBrightness',
@@ -667,6 +669,21 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'moireAmount',     label: 'Moiré Sheets',     min: 0, max: 1 },
   { key: 'moireAngle',      label: 'Moiré Turn',       min: -180, max: 180 },
   { key: 'moireSpin',       label: 'Moiré Spin (rpm)', min: -30, max: 30 },
+  // Video feedback (PLAN 59-19): the camera on the wall, every dial a hand's to ride.
+  { key: 'feedback', label: 'Video Feedback', min: 0, max: 1 },
+  { key: 'feedbackZoom', label: 'Loop Zoom', min: 0.6, max: 1.25 },
+  { key: 'feedbackTurn', label: 'Loop Turn', min: -180, max: 180, wanderSpan: 20 },
+  { key: 'feedbackShiftX', label: 'Loop Slide', min: -0.25, max: 0.25 },
+  { key: 'feedbackShiftY', label: 'Loop Lift', min: -0.25, max: 0.25 },
+  { key: 'feedbackDelay', label: 'Loop Delay', min: 0.017, max: 0.4 },
+  { key: 'feedbackFocus', label: 'Loop Blur', min: 0, max: 10 },
+  { key: 'feedbackPeaking', label: 'Loop Peaking', min: 0, max: 2 },
+  { key: 'feedbackContrast', label: 'Loop Contrast', min: 0, max: 1 },
+  { key: 'feedbackGain', label: 'Loop Gain', min: 0.5, max: 1.5 },
+  { key: 'feedbackHue', label: 'Loop Hue', min: -60, max: 60 },
+  { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
+  { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
+  { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.

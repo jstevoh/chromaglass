@@ -73,6 +73,8 @@ export interface Opening {
   stock: boolean;
   /** A drawn figure over the plate (Drawn Light, PLAN 59-20), which also opens on the chain's finish. */
   drawn: boolean;
+  /** Video feedback's loop, which opens the chain as the stock does (videoLoop.ts, PLAN 59-19). */
+  videoLoop: boolean;
   /**
    * The plate as a Hele-Shaw cell (Thin Gap, PLAN §18a): its own solve, the
    * carries' substeps and their plan, in place of the old projection. On in
@@ -285,6 +287,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     camera: on(s.camera),
     stock: on(s.stock),
     drawn: drawnOn(s),
+    videoLoop: on(s.feedback),
     thinGap: thin,
     spin: lookOpensSpinning(s),
     chemistry: on(s.chemistry),

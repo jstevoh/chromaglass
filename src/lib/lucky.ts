@@ -171,6 +171,9 @@ export function luckyLook(
     moireAmount: 0,
     // And no figure (PLAN 59-20): a roll is of the liquid, and a wall of paper tiles left over it would hide what was rolled.
     drawnLight: 0,
+    // Video feedback (PLAN 59-19) comes off for the same reason: its key is set
+    // to one look's brightness, and over a rolled plate it is all or nothing.
+    feedback: 0,
     // Lamp Ground (PLAN 18b) is kept: a roll is a variation on the look on
     // the plate, and which ground it is seen on is that look's choice.
     // Clear Film (PLAN §20b) is kept as the lamp is: it is liquid on the

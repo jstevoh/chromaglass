@@ -437,8 +437,8 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    // The post chain's picture is what the plate draws into for film stock and for a drawn figure (post.ts), the two that hold a chain from the first frame.
-    const chain = open.stock || open.drawn;
+    // The post chain's picture is what the plate draws into for film stock, video feedback and a drawn figure (post.ts), the three that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.drawn;
     const targetFormat = open.camera ? camFormat : chain ? picture : format;
     const targetTex = open.camera || chain;
     const targetAux = open.camera;

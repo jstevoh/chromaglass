@@ -167,6 +167,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   */
   { id: 'moire', name: 'Moiré Sheets', category: 'look',
     terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
+  /* Video feedback (PLAN 59-19): the camera on the wall. Beside the stock, which photographs whatever the loop leaves. */
+  { id: 'feedback', name: 'Video Feedback', category: 'look',
+    terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
   { id: 'stock', name: 'Film Stock', category: 'look',
     terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
   { id: 'camera', name: 'Lens', category: 'look',

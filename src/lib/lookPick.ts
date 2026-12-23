@@ -2,6 +2,7 @@ import type { Preset } from '../presets';
 import { drawnOn } from './drawn.ts';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
+import { VIDEO_BASE } from '../presetsVideo';
 
 /**
  * Which shipped look a random pick lands on: the phone's Surprise me, a new
@@ -49,8 +50,8 @@ export const RECENT = 6;
  */
 export const openingPool = (looks: readonly Preset[]): Preset[] => looks.filter(p => !drawnOn(p.settings));
 
-/** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look. */
-const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE]);
+/** The liquid a look is: a pack look is the house look it is laid over, a stacked look its front look, a video look the one its camera films. */
+const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
 /**

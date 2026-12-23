@@ -13,6 +13,7 @@ import { DEFAULT_LIQUID_TYPES } from './types';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
 import { DRAWN_LOOKS } from './presetsDrawn';
+import { VIDEO_BASE } from './presetsVideo';
 import { STACK_BASE } from './presetsStacked';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
 
@@ -404,7 +405,7 @@ export const AUTO_DOSE = 0.35;
   look, entered under its own id the same way. Its back plate is laid by the
   back look's own id, as any Go to Back Plate is.
 */
-const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...DRAWN_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE]);
+const MOIRE_BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...DRAWN_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...VIDEO_BASE]);
 /*
   28i-7: a pack look may name its own dyes above its house look's (the film of
   2026-11-11 found Star and Waves the same rainbow grid, both Classic's dyes):

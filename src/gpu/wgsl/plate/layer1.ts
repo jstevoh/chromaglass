@@ -110,7 +110,20 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       instead drew every drop of the back plate flat and unlit (the pre-push
       review).
     */
-    let bm = mixBlendOf(U.backBlend);
+    /*
+      Filter (blendMode 5, 59-22) is the back plate as coloured glass in the
+      front's light: Multiply's sum, with the ground left dark. Multiply as a
+      look's Blend Mode also turns the whole ground white and thins both dyes
+      (darkBlend), which is a different picture; the mixer's Multiply row does
+      not, but a row is the room's and no look may set it. The gain and the
+      saturation are the judged picture's: a filter only takes light away, so
+      an ungained one dimmed the whole plate.
+    */
+    var bm = mixBlendOf(U.backBlend);
+    if (bm == 0 && U.blendMode == 5) {
+      fluid1 = vec4f(gradeMix(fluid1.rgb, vec4f(FILTER_GAIN, 1.0, FILTER_SAT, 0.0)), fluid1.a);
+      bm = 3;
+    }
     if (U.photo > 0.5) {
       let lit1 = pow(fluid1.rgb, vec3f(1.0 + 0.9 * fluid1.a)) * mix(outColor, vec3f(1.0), 0.22 * smoothstep(0.1, 0.6, fluid1.a)) * (1.0 + 0.2 * fluid1.a);
       if (bm != 0) { outColor = blendRow(outColor, lit1, fluid1.a, bm); } else { outColor = mix(outColor, lit1, fluid1.a); }

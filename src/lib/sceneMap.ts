@@ -105,6 +105,8 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'dryTime',
   // Lens Type switches the optical lens rig, never flicked on a beat (its dials are patchable, e.g. prism turn).
   'lensType',
+  // Where the feedback camera points (PLAN 59-19): on the beat, every copy in the loop jumps at once, the sound moving the whole picture.
+  'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
   'stageMode',
   // Desk brightness dims the UI chrome, never modulated on the beat.
   'deskBrightness',

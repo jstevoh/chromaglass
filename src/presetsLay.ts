@@ -13,9 +13,11 @@ import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
 import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
+import { finishSoapFilm } from './presetsSoap';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
+import { layVideoLooks } from './presetsVideo';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -36,14 +38,17 @@ import { layStackedLooks } from './presetsStacked';
   ride the beat (presetsBeat.ts, PLAN 57-2 to 57-4: the silent looks' Sound
   Drive and the three looks' dials before the stir, so each stir cord is sized
   from the dials the look now has; their pours taken out and the three looks' own
-  hands after); last, the owner's saved looks, which carry
+  hands after), and Soap Film's larger pours and its second glass's cords
+  (presetsSoap.ts, PLAN 59-22); last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
   (Soapy Mess is one) and after the moiré pack, whose copies keep the Light
   of the look they were made from until they are measured themselves; and
   at the very end the stacked looks, each a finished front look with a look
-  of its own on the back plate (presetsStacked.ts), copied after every pass.
+  of its own on the back plate (presetsStacked.ts), copied after every pass,
+  and the video looks (presetsVideo.ts, PLAN 59-19), copied the same way with
+  a camera on the wall.
 
   A file beside presets.ts because that one is at the 100 KB line
   (`npm run sizes`) and each of these is a pass over every look, not a look.
@@ -63,7 +68,9 @@ export function layLooks(presets: Preset[]): void {
   laySlideCords(presets, 0.3);
   layMusicCords(presets);
   finishBeatLooks(presets);
+  finishSoapFilm(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);
+  layVideoLooks(presets);
 }
