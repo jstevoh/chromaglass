@@ -2,7 +2,7 @@ import type { Preset } from './presets';
 
 /**
  * Soap Film (PLAN 32d), in a module of its own since it was judged into two
- * layers (59-15): presets.ts stands at its size line.
+ * layers (59-22): presets.ts stands at its size line.
  *
  * What it was: one plate, hardly moving. In blind pairs judged by the owner
  * (docs/amazing.md) that look won none of its pairs in round two, against
