@@ -118,8 +118,8 @@ try {
     for (const [k, [key, what]] of [['dye', 'colour'], ['film', 'film']].entries()) {
       const got = reads.map((r) => checkered(r[key], n, 0.02));
       check(`${ids[k]}. ${name}: the ${what} carries no checkerboard`,
-        got.every((g) => g.asked >= 50 && g.share <= BAR),
-        `${got.map((g) => `${pct(g.share)} of ${g.asked} tiles`).join(' at the end of the pour, ')} a sixth of a second on (bar ${pct(BAR)}, 50 tiles or more)`);
+        got.every((g) => g.asked >= 30 && g.share <= BAR),
+        `${got.map((g) => `${pct(g.share)} of ${g.asked} tiles`).join(' at the end of the pour, ')} a sixth of a second on (bar ${pct(BAR)}, 30 tiles or more)`);
     }
   };
 

@@ -25,7 +25,15 @@ New check `npm run filmgrid`: milk held a sixth of a second on 512, the film's t
 The same film is laid by every look with milk or glycerine in it: Galaxy, Jellyfish Bloom, Roy,
 Milk Marble, Macro Bead, and the looks laid over Poster, 1969 (Gel Tiles and a moiré look).
 
+Pool Depth rang for a second reason once that was fixed (72% of the film's tiles still): the film's
+pull heaps the water and the heap's weight slides the film back, two steps each steady alone. There
+the share is less (0.15) and the gravity step's cap is 0.06, from 0.12: 0% after. No look opens with
+Pool Depth up, so this is a hand-set plate's.
+
 ## Found
+- **59-20f** (M, open): Poster, 1969 has the solver's own checkerboard in it (shipped by this entry).
+- **59-20h** (S, open): with Pool Depth at 1 mm on a 512 grid the film now spreads about two-thirds as
+  far as the same steps taken finely enough would carry it (a CPU model of the kernel).
 - **59-20g** (M, open): above 512 the pour film spreads slower than it should. A 1,024 plate asks for
   437 sub-steps and gets 48; a CPU model reaches about 60% as far in two seconds as a 512 plate's
   full count. It no longer rings. A film stepped on its own coarser grid would cost less and reach

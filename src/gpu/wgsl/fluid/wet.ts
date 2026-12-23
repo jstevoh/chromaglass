@@ -35,10 +35,11 @@ import { HEAD, W } from './shared';
 
 /**
  * Most of the difference between two cells' films one face may even out in a
- * sub-step. With four faces a cell, a quarter is the most that can never carry
- * a cell past its neighbours.
+ * sub-step. With four faces a cell, a quarter is the most that cannot carry a
+ * cell past its neighbours, but there a checkerboard only swaps its cells and
+ * never dies; at 0.22 it loses a quarter of itself a sub-step.
  */
-export const FILM_FACE_SHARE = 0.25;
+export const FILM_FACE_SHARE = 0.22;
 
 /*
   The film's law on a face, for every kernel that moves it (oilSpreadFlux here,
@@ -57,8 +58,8 @@ export const FILM_FACE_SHARE = 0.25;
   film with the colour riding it. The checks pour on 128, where even their
   long steps (a fifteenth of a second) ask no more than 273.
 
-  So a face carries k·ΔΠ only as far as that evens its two cells out by
-  FILM_FACE_SHARE, and past it the flow it may carry is that share: a film the
+  So a face carries k·ΔΠ only as far as that evens its two cells out by a
+  share (FILM_FACE_SHARE here, less in layer.ts), and past it the flow it may carry is that share: a film the
   sub-steps can follow moves exactly as before, and one they cannot spreads
   slower instead of ringing. filmAt gives (Π, the monolayer's share g, half of
   Π's slope in g), the two halves of a face summing to ΔΠ/Δg for one liquid,
@@ -80,10 +81,10 @@ fn filmAt(q: vec2i, n: i32) -> vec3f {
   let g = min(m.r, 1.0);
   return vec3f(s * (1.0 - (1.0 - g) * (1.0 - g)), g, s * (1.0 - g));
 }
-// The mobility k a face may use: all of it, or as much as evens the two films out by FILM_FACE_SHARE.
-fn filmHold(k: f32, a: vec3f, b: vec3f) -> f32 {
+// The mobility k a face may use: all of it, or as much as evens the two films out by share.
+fn filmHold(k: f32, share: f32, a: vec3f, b: vec3f) -> f32 {
   let giving = select(b.y, a.y, a.x >= b.x);
-  return min(k, ${FILM_FACE_SHARE} / max(giving * (a.z + b.z), 1e-9));
+  return min(k, share / max(giving * (a.z + b.z), 1e-9));
 }
 fn insideDish(q: vec2i, n: i32) -> bool {
   if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return false; }
@@ -175,7 +176,7 @@ fn spreadFace(a: vec2i, e: vec2i, n: i32) -> Moved {
   // Oil spreads across a wet substrate (RM-F); dry bare glass carries no Marangoni film.
   if (wetAt(a) <= 0.02 || wetAt(b) <= 0.02) { return Moved(vec4f(0.0), vec4f(0.0)); }
   let fa = filmAt(a, n); let fb = filmAt(b, n);
-  let v = clamp(filmHold(A.a.x, fa, fb) * (fa.x - fb.x), -0.22, 0.22);
+  let v = clamp(filmHold(A.a.x, ${FILM_FACE_SHARE}, fa, fb) * (fa.x - fb.x), -0.22, 0.22);
   let donor = select(b, a, v >= 0.0);
   return Moved(v * max(textureLoad(src, donor, 0), vec4f(0.0)), v * max(textureLoad(covT, donor, 0), vec4f(0.0)));
 }

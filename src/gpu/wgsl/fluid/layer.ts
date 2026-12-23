@@ -69,8 +69,18 @@ import { FILM_FACE } from './wet';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
-/** Ceiling on the gravity face conductance kG·H³, under explicit diffusion's 0.25 a face. */
-export const LAYER_GRAVITY_CAP = 0.12;
+/** Ceiling on the gravity face conductance kG·H³, under explicit diffusion's 0.25 a face and low enough not to ring with the film (below). */
+export const LAYER_GRAVITY_CAP = 0.06;
+/*
+  The film's share on a face over a finite layer, under FILM_FACE_SHARE
+  because here the film has a second mover. Its pull heaps the water where the
+  film is thin, and the heap's own weight then slides the film back: two
+  steps, each steady alone, that ring together. A CPU model of the two (milk
+  on 1 mm at 512, this kernel's 32 sub-steps; it reads the GPU's own 72% of
+  tiles checkered at a share of a quarter over a cap of 0.12) is clean at 0.18
+  over 0.06 and checkered at 0.18 over 0.12, so both come down: 0.15 over 0.06.
+*/
+const LAYER_FILM_SHARE = 0.15;
 
 const LAYER_FACE = `
 @group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
@@ -86,11 +96,17 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let hf = 0.5 * (ha + hb);
   let fa = filmAt(a, n); let fb = filmAt(b, n);
   // The film's pull on the surface, 2·kM·H·ΔΠ, held to what evens the two cells out (FILM_FACE, wet.ts); the volume under it goes with it.
-  let pull = 0.5 * filmHold(2.0 * A.a.x * hf, fa, fb) * (fa.x - fb.x);
+  let pull = 0.5 * filmHold(2.0 * A.a.x * hf, ${LAYER_FILM_SHARE}, fa, fb) * (fa.x - fb.x);
   let dH = ha - hb;
   let g = min(A.a.y * hf * hf * hf, ${LAYER_GRAVITY_CAP});
+  /*
+    The surface goes downhill by the same held conductance as the water under
+    it (3/2 of its mean, g / H a cell). It was given the whole kG·H², past the
+    cap the water is held to, so a ripple in H threw the film further than it
+    moved the water (PLAN 59-20f, npm run filmgrid).
+  */
   let t = clamp(pull * hf + g * dH, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
-  let v = clamp(2.0 * pull + 1.5 * A.a.y * hf * hf * dH, -0.22, 0.22);
+  let v = clamp(2.0 * pull + 1.5 * g / max(hf, 1e-6) * dH, -0.22, 0.22);
   return vec3f(t, v, select(hb, ha, t >= 0.0));
 }`;
 

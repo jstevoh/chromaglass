@@ -78,8 +78,8 @@ const POUR_FILM_FLOOR = 0.02;
   faces found twice; one pass finds them once, so 48 is the same number of
   dispatches. The app's 512 plate asks for 110 at the 2 mm gap. What the cap
   cuts off is speed, never steadiness (FILM_FACE, wgsl/fluid/wet.ts): a CPU
-  model of a milk pour held a third of a second reaches, two seconds in, 98% as
-  far with 48 as with all 110, and 85% with 24. A 1,024 plate asks for 437 and
+  model of a milk pour held a third of a second reaches, two seconds in, 97% as
+  far with 48 as with all 110, and 82% with 24. A 1,024 plate asks for 437 and
   falls well short (59-20g).
 */
 const FILM_MAX_SUBS = 48;
