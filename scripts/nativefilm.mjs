@@ -119,8 +119,12 @@ line(sf.whole === true && sf.kept === want && sf.held === 0,
 const t = (rep.takes ?? []).at(-1) ?? {};
 const drops = t.dropped ?? {};
 const dropped = (drops.copiesBehind ?? 0) + (drops.encoderBehind ?? 0) + (drops.failed ?? 0);
-line(t.appended === want && dropped === 0 && t.stepped === fps,
-  `the take: ${t.appended} of ${want} frames appended, ${dropped} dropped (${JSON.stringify(drops)}; bar 0), stepped at ${t.stepped} (bar ${fps}), ${t.codec}`);
+// The recorder writes `stepped` as a flag (SurfaceRecorder.swift `stepped: Bool`); the rate the take
+// was stepped at is the film's own `steppedFilm.fps`, so the line asks for both: a take that ran on
+// the wall clock, or a film stepped at a rate other than the one asked, fails here rather than in
+// the ffprobe line further down where the cause would be harder to read.
+line(t.appended === want && dropped === 0 && t.stepped === true && sf.fps === fps,
+  `the take: ${t.appended} of ${want} frames appended, ${dropped} dropped (${JSON.stringify(drops)}; bar 0), stepped ${t.stepped} at ${sf.fps} fps (bar true at ${fps}), ${t.codec}`);
 if ((rep.errors ?? []).length) line(false, `the helper's errors: ${JSON.stringify(rep.errors).slice(0, 400)}`);
 
 const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries',
