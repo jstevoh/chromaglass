@@ -28,9 +28,14 @@
  *   6. Turned on in the middle of a show the gap is the one a plate laid with
  *      it has, and turned off again it is plain, both to 1e-6: new glasses,
  *      laid by difference, and nothing left behind.
- *   7. Oil laid over the channels keeps its volume (Σ c·h, 2%) and nothing
+ *   7. Oil laid over the channels keeps its volume (Σ c·h, 0.2%) and nothing
  *      runs away: the edges of the channels bend every meniscus over them
- *      (domeCurve), which is the strongest pull a rest gap has laid.
+ *      (domeCurve), which is the strongest pull a rest gap has laid. Asked at
+ *      192² and at 128². At 192² alone, with a bar of 2%, this passed on
+ *      software (0.9943) while Metal kept 0.9135 (59-13): the packed oil the
+ *      relaxation has to share out differs with the grid and the adapter. At
+ *      128² the same fault loses 8% on software too, so a session without a
+ *      graphics chip can see it.
  *
  * No canvas: any adapter that computes. About four minutes on software WebGPU.
  */
@@ -85,14 +90,15 @@ try {
     out.turnedOn = await gap();
     await lab.step(2, { ...base, glassGrooves: 0 });
     out.turnedOff = await gap();
-    {
+    out.oil = [];
+    for (const N of [192, 128]) {
       const over = { ...base, glassGrooves: 1, oilTension: 0.9, oilBodies: 0, diff: 0 };
       await lab.create(N, N);
       lab.solver().layOil(() => 0);
       await lab.step(4, over);
       lab.solver().layOil((x, y, n) => Math.max(0, Math.min(1, 0.5 + (0.12 * n - Math.hypot(x - 0.5, y - 0.5) * n) / 2)));
       const volume = async () => {
-        const m = await lab.chemistry('mix'), h = await gap();
+        const m = await lab.chemistry('mix'), h = (await lab.squeeze()).gap;
         let v = 0;
         for (let k = 0; k < m.n * m.n; k++) {
           const i = k % m.n, j = (k - i) / m.n;
@@ -105,7 +111,7 @@ try {
       const v = await lab.field('vel');
       let fastest = 0, bad = 0;
       for (let k = 0; k < v.length; k += 4) { const s = Math.hypot(v[k], v[k + 1]); if (Number.isFinite(s)) fastest = Math.max(fastest, s); else bad++; }
-      out.oil = { from, to: await volume(), fastest, bad };
+      out.oil.push({ N, from, to: await volume(), fastest, bad });
     }
     return out;
   }, { N });
@@ -167,9 +173,8 @@ try {
   const on = Math.max(...r.turnedOn.map((h, k) => Math.abs(h - g[k]))), back = Math.max(...r.turnedOff.map((h) => Math.abs(h - COVER)));
   check('6. turned on in a show the gap is the one laid with it, turned off it is plain', on < 1e-6 && back < 1e-6, `${on.toExponential(1)} and ${back.toExponential(1)} gap units off`);
 
-  const oil = r.oil.to / r.oil.from;
-  check('7. oil over the channels keeps its volume, and nothing runs away', Math.abs(oil - 1) < 0.02 && r.oil.bad === 0 && r.oil.fastest < 2,
-    `volume ${oil.toFixed(4)} of what was laid, fastest ${r.oil.fastest.toFixed(3)}, ${r.oil.bad} not a number`);
+  check('7. oil over the channels keeps its volume, and nothing runs away', r.oil.length === 2 && r.oil.every((o) => o.from > 10 && Math.abs(o.to / o.from - 1) < 0.002 && o.bad === 0 && o.fastest < 2),
+    r.oil.map((o) => `${o.N}²: volume ${(o.to / o.from).toFixed(4)} of what was laid, fastest ${o.fastest.toFixed(3)}, ${o.bad} not a number`).join('; '));
   check('no GPU error', gpuErrors.length === 0, gpuErrors[0] ?? '');
 } finally {
   await close();
