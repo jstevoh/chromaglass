@@ -23,17 +23,17 @@ value exactly) and ×512.00 at 25 mm; lc 1.2732 mm; spike pitch 0.04 → 0.32 pl
 labyrinth 0.041680 → 0.333442 (×8, the old formula written out from mazeBond at 0.2 m).
 
 ## Found
-- **58-2d (new)**: the plate's display shaders still bake the dish: glint, satellites, the
+- **58-2d** The plate's display shaders still bake the dish: glint, satellites, the
   caustic's CausticParams, plateSurface (FERRO_LC_M, DISH_M, SURF_DISH_M), plateLamp, phaseChem,
   ringLight and lampField's STAGE_METRES. They want one Plate uniform fed from
-  `fields[0].dishMetres`, which this PR already carries.
-- **58-3 question**: what a drop's "amount" means in a 25 mm dish (a pipette's volume, or the
-  same share of the plate) is a design choice; `dropImpact.ts` keeps the plate's share for now.
-- Dead code: `FARADAY_PLATE` in wgsl/plateFaraday.ts and `FILM_TOP` in wgsl/standing.ts are
-  never read.
+  `fields[0].dishMetres`, which this PR already carries. On the way: `FARADAY_PLATE` in
+  wgsl/plateFaraday.ts and `FILM_TOP` in wgsl/standing.ts are never read, and can go with it.
 
 ## Notes
-- **58-2**: the glass itself stays 0.2 m on purpose (cover, rock, slosh, turntable, lens frame,
+- **58-2** The glass itself stays 0.2 m on purpose (cover, rock, slosh, turntable, lens frame,
   the solid hand); it is the rig, not the solver's field.
-- **58-2c** (a kernel-level check of `S.dish`) stays open. The standing film's patch in cells
-  and `MAGNET_RADIUS` (plate units) are left as they are until 58-3 shows what Macro needs.
+- **58-2c** The kernel-level check of `S.dish` stays open.
+- **58-3** What a drop's "amount" means in a 25 mm dish (a pipette's volume, or the same share
+  of the plate) is a design choice; `dropImpact.ts` keeps the plate's share for now. The
+  standing film's patch in cells and `MAGNET_RADIUS` (plate units) are left as they are until
+  Macro shows what it needs.
