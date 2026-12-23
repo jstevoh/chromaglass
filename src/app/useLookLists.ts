@@ -1,12 +1,11 @@
 import { useCallback, useMemo, type MutableRefObject } from 'react';
 import type { Preset } from '../presets';
 import { livePresetId } from '../presets';
-import { STACK_BASE } from '../presetsStacked';
+import { LOOK_GROUP_ORDER, lookGroupOf } from '../lib/lookStills';
 import { PRESET_CONTRACTS } from '../presetPlate';
 import { PALETTE } from '../constants';
 import { isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { songLabel } from '../lib/songRef';
-import type { VisualizerSettings } from '../types';
 import type { Cue } from '../components/desk/deskProps';
 import type { PhoneLook } from '../components/phone/PhoneStage';
 import type { SetList } from '../lib/setList';
@@ -43,15 +42,23 @@ export function useLookLists({ allPresets, userPresetsRef, setList, fadeSeconds,
   }, [userPresetsRef]);
   /*
     The phone's list of looks: the preset menu's groups (the projected show,
-    the photographs, the closeups) and then the ones saved here, each with
-    the two colours the desks' cue rows show for it.
+    the photographs, the closeups, the moiré pack, the stacked looks) and then
+    the ones saved here, each with the two colours the desks' cue rows show
+    for it. Shares `lookGroupOf` and `LOOK_GROUP_ORDER` with the desk's
+    LooksGrid so the phone never forks the grouping (PLAN 45a-6): before this,
+    a copy of the rule here left out `Moiré pack` and put the pack's seven
+    looks under `Light show`.
   */
   const phoneLooks = useMemo<PhoneLook[]>(() => {
-    const groupOf = (p: { id: string; settings: Partial<VisualizerSettings> }) =>
-      isUserPresetId(p.id) ? 'Yours' : STACK_BASE.has(p.id) ? 'Stacked' : p.settings.macroMode ? 'Closeup' : p.settings.renderStyle === 'photo' ? 'Photograph' : 'Light show';
-    const order = ['Light show', 'Photograph', 'Closeup', 'Stacked', 'Yours'];
+    const order: readonly string[] = [...LOOK_GROUP_ORDER, 'Yours'];
     return allPresets
-      .map(p => ({ id: p.id, name: p.name, description: p.description, group: groupOf(p), swatch: swatchOf(p.id) }))
+      .map(p => ({
+        id: p.id,
+        name: p.name,
+        description: p.description,
+        group: isUserPresetId(p.id) ? 'Yours' : lookGroupOf(p),
+        swatch: swatchOf(p.id),
+      }))
       .sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   }, [allPresets, swatchOf]);
   /**
