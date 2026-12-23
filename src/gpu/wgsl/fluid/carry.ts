@@ -193,7 +193,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     phaseAdvect): each face's flux computed the same way from both sides, so
     none of it is made or lost. μ (a) is derived and is not carried.
 
-    **The lip** (lipHolds): across the open rim the oil goes only with an
+    **The lip** (lipShare): across the open rim the oil goes only with an
     overflow. On a thin gap the rim is open to the flow and held at the
     oil's own pressure there (CAPILLARY in capillary.ts, PLAN 18g-6), and
     the oil's own relaxation does not cross it (RIM_SIDE in oil.ts, 18g-7).
@@ -285,6 +285,41 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     (c ≥ ½) with p′ above zero. Measured on the edge lens: 100.0% kept
     over the six seconds, nothing past the rim. A pour still takes a lens
     laid across the rim, whose rim cells are its body (rimhold's pour).
+
+    On the thin gap the lip reads the dish's net overflow, not p′ (PLAN
+    19ak-63 d-5). Once the rim was held at the body's free-edge pressure
+    (freeEdge in capillary.ts) instead of the trough's zero, p′ in the rim's
+    own cells stopped saying whether the dish is overflowing: beside the
+    edge lens, in the reservoir column where it touches the wall, the
+    pressure swung from −0.9 to +1.2 as the lens's own circulation went out
+    and came back in, and the lip opened on every positive half. The lens
+    kept 90.1% after six seconds and was still losing about 1.6% a second
+    (bar 92%). A pin on p′ (opening only above 1.2e-4) kept 86.8%; a lip
+    shut to the oil kept 99.1% and let no pour over. What tells a pour from
+    a lens at rest is the volume: a pour, a press, a gap closing put more
+    liquid in the dish than leaves it, so more crosses the rim outward than
+    in; a lens pressing on the rim, or a dish circulating through it, sends
+    out what it takes back. So carryCourant tallies, as it walks the faces,
+    the Courant number of every rim face, outward and inward apart (most[2],
+    most[3]), and the plan thread turns them into the share of the outflow
+    that is net overflow, (out − in)/out, clamped to [0, 1], in sub[31]. The
+    oil's outward flux over the rim from a cell of the body (c ≥ ½, 18g-12
+    above) is that share of what the face's velocity would carry; the water
+    goes on whole. At rest the share is near zero and the lens stays; in a
+    pour the oil leaves as its share of the overflow. Measured, cloud lab,
+    2 mm gap: the edge lens 99.1% kept at six seconds (its oil on the rim's
+    cells 13.8 → 6.9 cells' worth, the last three seconds gaining rather
+    than losing), the weak pour 0.71 and the full pour 0.79 of the meter's
+    share (bars 0.6–1.5 and 0.25–1.5). The tally is one step late (this
+    step's faces, read by the next step's carry) and costs two atomics a
+    workgroup.
+
+    This is a shortcut, said so: a real lip holds an interface by Gibbs'
+    criterion at the sharp edge, up to a pressure of about 2σ/h across the
+    gap, and lets it over where that is exceeded, locally. The share is one
+    number for the whole rim, so an overflow on one side of the dish lets
+    oil over on the other side too, in proportion. The contact-line
+    condition at the cover glass's edge (PLAN 18g-8) is what replaces it.
   */
   mixAdvect: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -351,14 +386,20 @@ fn sb(a: f32, b: f32) -> f32 {
 }
 fn lim(a: vec3f, b: vec3f) -> vec3f { return vec3f(sb(a.x, b.x), mm(a, b).yz); }
 // The lip (above): the face a → a + e crosses the rim outward, with the flow's
-// sign c, and the dish's cell behind it is not above the trough's pressure
-// or is not the body's (under half oil: the interface's foot, 18g-12).
-fn lipHolds(a: vec2i, e: vec2i, c: f32, n: i32) -> bool {
+// sign c, from a cell of the body (c ≥ ½, 18g-12). lipNet is the share of that
+// outflow the lip lets over: off the thin gap 1 while the dish's cell is above
+// the trough's pressure (p′ > 0) and 0 otherwise; on the thin gap mixVolumed
+// (fluid.ts) swaps it for sub[31], the dish's net overflow (out − in)/out that
+// carryCourant tallied over the rim's faces.
+fn lipNet(d: vec2i, n: i32) -> f32 { return select(1.0, 0.0, packedAt(d.x, d.y, n) <= 0.0); }
+fn lipShare(a: vec2i, e: vec2i, c: f32, n: i32) -> f32 {
   let ra = rimSide(a, f32(n));
-  if (ra == rimSide(a + e, f32(n))) { return false; }
-  if (A.a.x > 0.5) { return true; }
+  if (ra == rimSide(a + e, f32(n))) { return 1.0; }
+  if (A.a.x > 0.5) { return 0.0; }
   let dish = select(a, a + e, ra);
-  return ((c >= 0.0) != ra) && (packedAt(dish.x, dish.y, n) <= 0.0 || mx(dish, n).r < 0.5);
+  if ((c >= 0.0) == ra) { return 1.0; }
+  if (mx(dish, n).r < 0.5) { return 0.0; }
+  return lipNet(dish, n);
 }
 fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let b = a + e;
@@ -379,7 +420,7 @@ fn flux(a: vec2i, e: vec2i, n: i32) -> vec3f {
     let s = lim(mx(b, n) - mx(a, n), mx(b + e, n) - mx(b, n));
     f = c * (mx(b, n) - 0.5 * (1.0 + c) * s);
   }
-  return vec3f(select(f.r, 0.0, lipHolds(a, e, c, n)), f.g, f.b);
+  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -672,8 +713,24 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(10) var mixT: texture_2d<f32>;
 @group(0) @binding(11) var vel: texture_2d<f32>;
 ${THIN_FACE}
+${RIM_SIDE}
 var<workgroup> wgMost: atomic<u32>;
 var<workgroup> wgWhere: atomic<u32>;
+var<workgroup> wgOut: atomic<u32>;
+var<workgroup> wgIn: atomic<u32>;
+// The rim's tally (lipShare): what one face p → p + e carries across the open
+// rim this step, in cells (its Courant number), out of the dish or into it,
+// in fixed point at RIM_TALLY_ONE a cell. A face's share is capped at four
+// cells, which no planned carry reaches (CARRY_COURANT), so a ring of 2000
+// faces at the cap still fits a u32 (8000 · 2^18 < 2^32).
+const RIM_TALLY_ONE: f32 = 262144.0;
+fn rimTally(p: vec2i, e: vec2i, v: f32, n: i32) {
+  let rp = rimSide(p, f32(n));
+  if (rp == rimSide(p + e, f32(n))) { return; }
+  let o = clamp(select(v, -v, rp) * A.b.y * f32(n), -4.0, 4.0);
+  if (o > 0.0) { atomicAdd(&wgOut, u32(o * RIM_TALLY_ONE)); }
+  else { atomicAdd(&wgIn, u32(-o * RIM_TALLY_ONE)); }
+}
 fn faceCourant(a: vec2i, e: vec2i, v: f32, n: i32) -> f32 {
   let b = a + e;
   if (mob[a.x + a.y * n] < 0.0 || mob[b.x + b.y * n] < 0.0) { return 0.0; }
@@ -687,6 +744,14 @@ fn carryPlanOnce() {
   // Ready for the next step's maximum.
   atomicStore(&most[0], 0u);
   atomicStore(&most[1], 0u);
+  // The lip's share (lipShare): of what left the dish across the open rim
+  // this step, the part that was the dish's net overflow, not water that came
+  // back in elsewhere on the ring.
+  let rimOut = f32(atomicLoad(&most[2]));
+  let rimIn = f32(atomicLoad(&most[3]));
+  atomicStore(&most[2], 0u);
+  atomicStore(&most[3], 0u);
+  sub[31] = select(0.0, clamp((rimOut - rimIn) / max(rimOut, 1.0), 0.0, 1.0), rimOut > 0.0);
   // Clamped as a float first: a float past u32's range has no defined conversion.
   let n = u32(clamp(ceil(c / A.a.x), 1.0, A.a.y)) | 1u;
   let w = u32(A.a.z);
@@ -767,7 +832,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     return;
   }
   // No early return: the barriers below have to be reached by the whole workgroup.
-  if (li == 0u) { atomicStore(&wgMost, 0u); atomicStore(&wgWhere, 0u); }
+  if (li == 0u) { atomicStore(&wgMost, 0u); atomicStore(&wgWhere, 0u); atomicStore(&wgOut, 0u); atomicStore(&wgIn, 0u); }
   workgroupBarrier();
   if (inGrid(id)) {
     let p = vec2i(id.xy);
@@ -786,11 +851,20 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     if (p.y > 0) { south = thinFaceVel(p, vec2i(0, -1), n); }
     let out = max(east, 0.0) + max(north, 0.0) + max(west, 0.0) + max(south, 0.0);
     faces[p.x + p.y * n] = vec4f(east, north, flow[p.x + p.y * n].z, out);
+    if (p.x + 1 < n) { rimTally(p, vec2i(1, 0), east, n); }
+    if (p.y + 1 < n) { rimTally(p, vec2i(0, 1), north, n); }
     // A NaN fails this and counts as nothing: safeVel has already zeroed any such cell.
     if (c > 0.0) { atomicMax(&wgMost, bitcast<u32>(min(c, 1e30))); atomicMax(&wgWhere, courantKey(c, p, ax, n)); }
   }
   workgroupBarrier();
-  if (li == 0u) { atomicMax(&most[0], atomicLoad(&wgMost)); atomicMax(&most[1], atomicLoad(&wgWhere)); }
+  if (li == 0u) {
+    atomicMax(&most[0], atomicLoad(&wgMost));
+    atomicMax(&most[1], atomicLoad(&wgWhere));
+    let wo = atomicLoad(&wgOut);
+    let wi = atomicLoad(&wgIn);
+    if (wo > 0u) { atomicAdd(&most[2], wo); }
+    if (wi > 0u) { atomicAdd(&most[3], wi); }
+  }
 }`,
 
   /*

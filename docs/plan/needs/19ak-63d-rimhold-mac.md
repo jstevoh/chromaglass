@@ -3,7 +3,7 @@ Need: mac
 Mac: any
 Item: 19ak-63
 Run: npm run rimhold
-Waits: what's left of the edge lens after 6 s (3.6% on main); expected still red (19ak-63 d-5)
+Waits: what's left of the edge lens after 6 s, and its last 3 s against the hundredth-tension lens's; expected green once 19ak-63 d-5 (the net-overflow lip) is on main (the cloud lab reads 99.1% kept)
 Added: 2026-12-17
 
 The cloud cannot run rimhold's 6 s at 128² in time. The lab's 180-step reads say the early loss
