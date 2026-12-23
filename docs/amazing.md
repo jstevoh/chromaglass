@@ -67,17 +67,17 @@ means several different looks exist, not that anyone has judged them.
 | Black magnetic liquid | 5 | Ferro Paint, Magnet Garden, a stack | covered |
 | Lava lamp | 15 | Lava Lamp | thin |
 | Bubbles | 7 | Foam Light, packed foam only | thin |
-| Soft drifting light | 33 | Lumia is a setting; only Soapy Mess wears it | thin |
+| Soft drifting light | 32 | Lumia is a setting; only Soapy Mess wears it | thin |
 | Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
 | Magnetic field light | 12 | none | missing |
-| Laser lines | 5 | none | missing |
+| Laser lines | 6 | none | missing |
 | Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
 | Tunnels and starbursts | 14 | Zoom Tunnel | thin |
 | Line patterns | 17 | the moiré pack | covered |
 | Fractals | 7 | none | missing |
 | Flat shapes in motion | 31 | none | missing |
 | Video feedback | 23 | none | missing |
-| Analogue video and glitch | 42 | none | missing |
+| Analogue video and glitch | 43 | none | missing |
 | Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
 | Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
 | Standing waves | 5 | Night Sea; no sand figures | thin |

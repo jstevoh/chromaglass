@@ -24,8 +24,8 @@ table and the notes are in `docs/amazing.md`.
   looks for kaleidoscopes over different liquids, soft drifting light (Lumia) on its own, sparks as
   real points, a full plate press (with 59-16), loose bubbles, and Lava Lamp brought up to a real one.
 - **59-19** (L, open): video as a kind of visual. Video feedback fed by our own plate, then the scan
-  lines, bands and smears of analogue video. 65 of the 359 collected films are one or the other.
+  lines, bands and smears of analogue video. 66 of the 359 collected films are one or the other.
 - **59-20** (L, open): drawn shapes. Flat shapes in motion, each played by a part of the music; laser
-  lines; a tunnel that speeds up with a build. 50 of the collected films.
+  lines; a tunnel that speeds up with a build. 51 of the collected films.
 - **59-21** (L, open): magnetic field light (the threads a thin film of ferrofluid makes round a
   magnet), heat cells (48h) and a fractal dive.
