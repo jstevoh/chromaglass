@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { OPEN_RIM, DISH_GAP_FIELD_UV, DISH_REST_GAP, DISH_GAP_RANGE } from '../../../lib/turntable';
+import { OPEN_RIM, DISH_GAP_FIELD_UV, DISH_METRES, DISH_REST_GAP, DISH_GAP_RANGE } from '../../../lib/turntable';
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
 import { OIL_SPINODAL, OIL_WELL, KAPPA_WAX, KAPPA_WATER, GLASS_FIN_METRES, LAMP_COOL_FROM, LAMP_GLASS, OIL_THERMAL_DSIGMA, OIL_TENSION_SIGMA, SEALED_TENSION } from '../../fluid/constants';
@@ -354,7 +354,11 @@ fn broad(q: vec2f, t: vec2f, far: f32, n: f32) -> f32 {
 // whose pull THREAD_PULL does not slow on the open thin gap (WIDE_ACROSS).
 fn threadCurve(p: vec2i, g: vec2f, n: f32) -> vec2f {
   if (S.thinGap < 0.5) { return vec2f(0.0, 1.0); }
-  let h = max(textureLoad(sq, clampP(p, n), 0).r, 0.0) * ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
+  // The gap in this solver's cells: the field in gap units, times DISH_GAP_FIELD_UV for the 200 mm plate's
+  // widths, times 0.2 / S.dish for this solver's (PLAN 58-3a). Until then a 2 mm gap read 1.9 cells on the
+  // 25 mm dish, where it is 15.4, so every thread there read as one and its 2/h came eight times too strong.
+  // On the 200 mm plate the factor is 0.2 / 0.2, one exactly, and the plate is unchanged to the bit.
+  let h = max(textureLoad(sq, clampP(p, n), 0).r, 0.0) * ${DISH_GAP_FIELD_UV.toFixed(6)} * n * (${DISH_METRES.toFixed(1)} / S.dish);
   let gl = length(g);
   if (gl < 0.004) { return vec2f(0.0, 1.0); }
   let u = g / gl;
@@ -425,7 +429,9 @@ fn domeCurve(q: vec2f, n: f32) -> f32 {
   let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
   let rest = grooved(clamp(S.cover - ${DISH_REST_GAP} * S.plateCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]}), d + vec2f(0.5), S.groove);
   let flat = clamp(S.cover, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]});
-  let cells = ${DISH_GAP_FIELD_UV.toFixed(6)} * n;
+  // Cells of this solver's dish (S.dish), as threadCurve's h: on the 25 mm dish the 200 mm plate's
+  // widths made the dome's 2/h eight times too strong, and a resting drop ran away under it (PLAN 58-3a).
+  let cells = ${DISH_GAP_FIELD_UV.toFixed(6)} * n * (${DISH_METRES.toFixed(1)} / S.dish);
   return 2.0 / (rest * cells) - 2.0 / (flat * cells);
 }
 // σ κ ∇c̃. The normal's divergence by central differences of the normals
