@@ -83,6 +83,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
     all five disputes were filed on 2026-11-08 and are under review (YouTube answers within
     about 30 days). Until one is won, a visitor in a blocked country who opens
     that card gets YouTube's own notice in the player, not the film.
+    - 2026-12-22, #1937: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
+    - 2026-12-22, #1937: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
+    - 2026-12-22, #1937: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
   - **34a-6f. The last three channel films, and the four re-filmed after the flower.**
     *(Shipped in part, 2026-11-23.)* Effervescence, The Distant Sun, Undertow and Machina
     were filmed again from a build with 31s-8..10's flower fix (#949) and replace the copies
@@ -156,6 +159,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
     lands on the half-bar, the spin saturates into a steady whirl once pushed, more heat sweeps
     the Lava Lamp's wax off the plate, the magnet's spikes only pump a little. Reel and exact
     cords: the owner's phone page and `MOVES-DONE.md` beside the films on the NAS.
+    - 2026-12-22, #1950: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
+    - 2026-12-22, #1950: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
   - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
     (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
     (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
@@ -363,12 +368,29 @@ a grid of generic stock thumbnails: ours are the plate itself.
   mode and set it aside, so this is a separate look where the plate is the vibrating
   plate, not a ripple on the liquid. Needs a look and a check that the figure matches the
   analytic mode for a held tone (the script to be named in the PR).
-- **34e. A drawn automation lane per setting.** *(M–L.)* Photism lets a user draw a
-  curve for a setting and play it with the song. §13's DAW bridge covers a DAW's own
-  lanes, and the sequencer (§10) covers cues; neither lets a user draw a curve on the
-  site. A lane on a song's timeline, bound to a setting by the same learn flow as MIDI
-  (§5), saved with the song map. Phone: lanes are read and switched there, drawn on
-  the desk. Waits on the sequencer's cue model; no default look changes.
+- **34e-2** (S, open): let a lane's setting picker also bind via live MIDI touch
+  (`midi.learning` from `useControllers`) so a performer can tap a hardware
+  fader to bind a new automation lane, instead of only choosing from the
+  `LEARNABLE_SETTINGS` list.
+
+- **34e-3** (S, open): a lane's points are normalised x over the song's
+  `durationSec`, and `shiftSongMap` (a lead in) lengthens the song while the
+  lanes ride along unchanged, so a lane drawn before the lead is set plays
+  early by lead / duration of the song. Shift the lanes' x with the map, or
+  store them in seconds.
+
+- **34e-4** (S, fixed here, found by the owed check): a show kit's lanes were
+  written to IndexedDB raw (`importShowKit` -> `putSongMap`) and
+  `parseAutomationLanes` was never called, so a lane whose `points` was not an
+  array sampled to NaN and wrote it into Dimmer. `musicDb.getSongMap` now hands
+  every map through `withParsedLanes`.
+
+- **34e-5** (S, fixed here, found by the owed check): a slow drag (moves a
+  pixel apart, under the 0.002 merge gap) collapsed into its last point: each
+  merge moved the survivor forward into the next move's eraser. A 0 to 1 ramp
+  drawn over 0.2..0.4 kept 3 points and played 0.875 at 0.3 where 0.5 was
+  drawn; now 73 points, 0.507 at 0.3. Merges keep the cluster's first x and a
+  redraw adds both ends of its stroke.
 - **34f. One-button share export.** *Shipped (2026-10-28): the Record button's portrait
   frame; the story is in `docs/plan-shipped.md` §34f, the owner's look is
   `docs/judging.md` §133.* Not a second button (14ae): a **Frame** choice in the Record panel
@@ -380,9 +402,6 @@ a grid of generic stock thumbnails: ours are the plate itself.
     the clip, solved beside the wall's, fed the same hands and sound: a second solver the
     performer pays for the whole time the clip runs. Measure the frame cost of a second 720p
     plate on the Mac before choosing; until then the Record panel says it is a slice.
-  - **34f-4.** *(S.)* The clip on the phone is the same slice (a phone screen is nearly 9:16, so it
-    loses about 18% of its height). Where a phone is held in landscape it is the 16:9 case:
-    tell it to turn the phone, or draw the stage at 9:16 as the desk does.
 - **34g. Legible reactions, named on the page.** *(S, copy.)* Kicks that stir the dye,
   a hit that seeds a bubble: these already exist in the sound patches (§28i-3). Name each
   look's reaction on its card in 34a and 34b ("kicks stir the ink") so a viewer sees that

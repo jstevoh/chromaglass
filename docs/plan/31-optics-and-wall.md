@@ -159,9 +159,6 @@ liquid that lights where its flow stretches it ("Let's do it!").*
   evaluation for nothing and no check can see it, because its picture is the same bytes. A
   per-frame cost reading would be the only line that could.
 
-- **31p-3b-size** (S, open): `scripts/polar.mjs` is 58 KB, over the 40 KB warning. Its lab block is one `page.evaluate`; the
-  next part added should go in a file of its own (`scripts/polar*.mjs`), not here.
-
 - **31p-3b-rot** (S, open): no F4 line renders the plate turned, so nothing tells a cellophane
   angle fixed on the wall from one that turns with the plate (the dish and liquid angles go
   through the screen axes, `U.cellophaneAngle` is used raw). One `rotation: PI/4` render against
@@ -209,6 +206,7 @@ lens-shaped drop, no shadow beside it.*
   sees another dz, and falls back to the first-order shadowgraph. Trace per source when two
   projectors' Focus differ. Measure: two sources at Focus 0.5 and 0.8, the second traced.
   - 2026-12-21, #1846: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
+  - 2026-12-21, #1937: half done. Under two projectors B's layer now traces at B's own plane   (`wallDzB`); a projector source drawn again with its own Focus (`drawSource`) still reads   the main uniforms' header and falls back when its look Focus differs.
 - **31s-2d. The trace's cost on the Air** (S). Off focus it adds, per layer, a ray pass over
   (m + 9)^2 vertices, 2 (m + 8)^2 triangles drawn and splatted (m = half the packed dye, at most
   512, so about 0.54 M triangles at grid 768) and two blur passes. Measure the frame on the Air at
@@ -230,11 +228,20 @@ lens-shaped drop, no shadow beside it.*
   ghost copies of anything narrower than its stride the way the slope did. Replace each with the
   traced light of 31s-2 where it is optics, or a dense stencil where it is a field read. `npm run flower`
   measures only the slope and its ∇², so none of these is covered by it yet (31s-10).
+  - 2026-12-22, #1937: `npm run videolamp` waited 15 min on the Mac GPU queue behind `reelreader-mac-2`'s `test-mac` shard and deploy run `51048630285`'s `plate` shard, and was stopped per the queue rule. GPU harnesses owed once the Mac queue clears: `npm run wgsl`, `npm run videolamp`, `npm run camrelief`, `npm run flower`, `npm run macroview`, `npm run derive`, `npm run holeline`.
+  - 2026-12-22, #1937: Check owed (Claude writes checks): a GPU ghost/isotropy check covering `lampBendAt`, `camLap` (azimuthal lobes + `camAir` mask + closeup `derived.w` combing at 768), and `pathLap` (`defocusShadow` fallback).
+
+- **31s-3a** (S, open): `lacing()` (`src/gpu/wgsl/plate/detail.ts`) still uses a 4-tap cross at `e = 3.0 / U.logicalGrid` (comment says "one solver cell") plus single-texel `decodeFluid` reads, `±12`-cell `fAhead`/`fBack`, `±6`-cell `bend`, and a 6–30-cell walk. Needs a ghost check and lacing-width retuning before shrinking `e` and averaging per cell.
+
+- **31s-3b** (S, open): `blurAlpha` wide 5×5 branch (`src/gpu/wgsl/plate/shared.ts`): when `blurFluid * U.gridSize >= 0.5`, tap spacing is `blurFluid * U.gridSize` texels, which exceeds 1 texel at high Gooey/PostBlur or small resolutions (e.g. `2.67` texels at 1920px max, `1.26` texels at 640px defaults); the 3×3 branch (`< 0.5`) is already dense (`< 0.78` texels). Needs a cell/texel-dense replacement without regressing `npm run filmrings`.
+
+- **31s-3c** (S, open): Radial gap in `camLap` / `pathLap`, and `derive.ts` projector `viewProps`: dense rings remove azimuthal 8/16-lobe ghost copies, but a difference of two rings (`R` and `R/3`) still leaves a radial gap between `R/3` and `R` (2–5 cells in `camLap`, up to 8 cells in `pathLap`); replacing with a separable Difference-of-Gaussians pass or traced light (`31s-2c`) closes it. Also `derive.ts`'s projector branch still reads single-texel `viewProps(in.uv)` for `oC`.
 - **31s-4. Retune the looks on the traced light.** Now 31s-2 draws the plate off focus (and
   31s-2b will in focus), every preset's brightness, contrast and rim weight moves where Focus is
   set off its middle. Retune on films from the Mac, judged by the owner
   against the reference library (watch skill; the owner's part judging skipped 2026-11-29, 54h-2).
   - 2026-12-21, #1846: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
+  - 2026-12-21, #1937: caustics now appear on every look whenever a head is racked; the retune on Mac   films should rack a head too, not only move the look's Focus.
 - **31s-6. Open, found on main's deploy of 2026-11-22 (ebfa3324): `npm run holeline` was
   calibrated on the stride-3 stencil 15g-15 replaced.** The dense slope (#933, `plateSlope.ts`,
   sigma 1.5 cells) reads a hole's rim about 1.6 to 2 cells wider than the Sobel did, so
@@ -274,15 +281,6 @@ lens-shaped drop, no shadow beside it.*
   `sitefilms` (and its `--films-from`), `tvloops` (and `--from-raw`) and `tvfilms --from`.
   Left out on purpose: `render-app` and `clipApp` record only for their own checks, and
   `landingfilms` and `render.mjs` record nothing.
-- **31s-11. Open, found 2026-11-23 filming PR #946: the gate calls a fixed dev server old.**
-  `pageHasFix` (`scripts/flowergate.mjs:75`) finds the plate's module through
-  `performance.getEntriesByType('resource')`, and the browser keeps only 250 resource entries by
-  default. Under vite's dev server the page loads every module as its own file, so the list stops
-  at about 244 scripts before `plateSlope.ts`, and the gate refuses a build that does carry the
-  fix (curl of both servers showed `fn cellDensity`). The built site bundles its modules, so it is
-  not affected. Fix: raise the buffer before the page loads (`performance.setResourceTimingBufferSize`
-  in an init script) or fetch the module by its path and look for the marker there. *Measure:* the
-  gate passes a vite server of main and still refuses one checked out before #933.
 - **31s-12. Open: the flower gate times out in a busy film queue.** Found 2026-11-23 in 48q:
   `film.mjs` asks `untilFlowerFree` before it takes the film lock, and `npm run flower` then
   queues on that lock itself, so with the queue over ten minutes long the gate's limit ran

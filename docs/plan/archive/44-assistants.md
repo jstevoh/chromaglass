@@ -263,3 +263,24 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   no control on the desk either (a file sets it), and a capture takes the strip as the
   performer's hands left it, which the assistant cannot see. Add `fade` (the desk's fade
   choices) and `capture` (the rides now) to `set_list_edit` when a show wants them.
+- **44f-2. Pour in the Songs panel's menu.** — **Shipped** 2026-12-22, #1968 (`docs/plan/log/2026-12/22-44f-2-pour-menu.md`). *(S, AG lane, if the owner wants it for
+  people.)* A pour arrives today only from the assistant or a file, and its row shows
+  as its own sentence (as `set` does). A menu entry with a colour swatch and an amount,
+  on the desk's Songs panel and the phone's Play sheet. Pass: `panel`, `desk`, `phone`.
+  - 2026-12-22, #1968: `COMMON_ACTIONS` gained `'Pour dye on every drop'` at the end of the array so `BUILT_IN_SETS` indices remain unchanged. `SongsPanel.tsx` added `['pour', 'Pour dye']` to `WHAT_KINDS`, `defaultWhat('pour', ...)` (`#4da3ff`, `amount: 0.6`), and inline `songs-action-${index}-pour-color` (32x32 px `type="color"` swatch) and `songs-action-${index}-pour-amount` (`0.05..1`, step `0.05`) controls while preserving and displaying any `x`, `y`, `wall` fields.
+  - 2026-12-22, #1968: `npm run phone` waited 15 minutes with no output (likely queued on the Mac film lock) and was stopped per the feed instructions; it should be run by CI / the next uncontested Mac run.
+
+- **44f-3. Other readers of the late position.** — **Shipped** 2026-12-22, #1949 (`docs/plan/log/2026-12/22-44f-3-other-readers-the.md`). The song show's clock now reads the
+  song's position at its own tick (`positionNow`), where it read `state.positionSec`,
+  which the music hook sets every 500 ms (an action fired up to 558 ms after its
+  section began, `npm run songs`). Other code still reads `state.positionSec`: the
+  score's playhead and the hooks that start a sequence at the song's place
+  (`useSetActions`, `useLookFades`); not yet audited for which of them fire something
+  on a section edge. And read sixty times a second, a position that steps back across
+  a section edge (a follower's resync, a nudge) refires an action on `any` section or
+  on two neighbouring sections of one kind (`dueActions` keys a section action by the
+  section's index); it could at two readings a second too, now more often. Pass: each
+  reader that fires on an edge reads `positionNow`, with a line in `score`, and a
+  `songs` line where a position jittering across an edge fires its action once.
+  - 2026-12-22, #1949: Check lines owed in `scripts/songs.mjs` and `scripts/score.mjs` are recorded in   `docs/plan/needs/44f-3-jitter-and-position-checks.md`.
+  - 2026-12-22, #1949: Pre-existing, left outside this PR: `src/app/useSongScore.ts:105-118` does not pass   `sure` into `useSongShows`.

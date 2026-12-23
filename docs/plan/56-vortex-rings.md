@@ -25,6 +25,7 @@ the core, as every section; never a claim that it shows or solves a singularity.
   −19% at 120 points and −10% at 220 (`npm run vortexrings` (b)). At contact the rings are about
   that thin (a 0.07 at R 3.1). A curved-segment or local-induction correction for the segment
   a point sits on would close it without more points.
+  - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the owner's decision to reopen Vortex Rings (`56-1k`); `docs/plan/56-vortex-rings.md` holds all of `56-1` behind `VORTEX_ON_HOLD = true` in `src/lib/vortexHold.ts` (#1267, #1273: "Nothing else in 56-1 is worked while it holds"), and `docs/plan/needs/46j-2c-56-1b-2-hold.md` (#1778) already records the same `Need: owner` wait. Reopening `56-1` (lifting `56-1k`'s hold) clears it; on `origin/main` `npm run vortexrings` prints `13/13 passed` (`(b)` `a = R/22.5`: `-17.5%` at 120 points, `-7.8%` at 220).
 
 - **56-1i** The slice is painted as dye only: the 3D flow on the sheet does not move the plate's
   water (the paint is carried by the rings' own flow, then left to the plate). Laying the

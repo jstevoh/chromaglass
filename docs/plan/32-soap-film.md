@@ -91,11 +91,7 @@ colleagues 2020.
   either (thick film never presses on black there), so that line in `npm run soapfilm` would pass
   a solver with no marks. `soapgpu` asks it on a torn hole instead; soapfilm.mjs should get the
   same hole for the CPU reference (a check session; it moves an input, so `Check changes:`).
-- **32c-2. `soapgpu -- --selftest` opens Chromium before checking `selftest`.** `scripts/soapgpu.mjs`
-  calls `openLab` and `navigator.gpu.requestAdapter()` unconditionally, and `checks.yml` installs
-  Chromium only on `Measure`'s `browser` and `lab` shards (`logic` has no Chromium), so
-  `npm run soapgpu -- --selftest` sits in `Measure`'s `lab` shard beside `sloshgpu` until
-  `soapgpu.mjs` steps the `--selftest` control in Node without a browser.
+- **32c-2a** (S, open): `scripts/ports.mjs:138` runs its `--list` / `--selftest` CLI branch whenever `process.argv` includes the flag, without checking that `ports.mjs` is the entry script (`import.meta.url`). Because `scripts/lab.mjs` imports `./chromium.mjs` which re-exports from `./ports.mjs`, any script that statically imports `lab.mjs`, `chromium.mjs`, or `ports.mjs` and is invoked with `--selftest` is hijacked and exits 0 after printing `ports.mjs`'s output. Observed on `origin/main` (`1548316b3`): `npm run soapgpu -- --selftest` (fixed by lazy import in 32c-2) and `npm run boilgpu -- --selftest` (still hijacked; prints `all passed` from `ports.mjs` instead of running `boilgpu.mjs`'s control).
 
 ## ~~32f. The frame drains the film (shortcut c)~~ — **Shipped** (`drainToBorder` in `src/lib/soapFilm.ts`, the border pass in `src/gpu/wgsl/soapFilm.ts`'s `soapTransport`; `npm run soapfilm` C8, five lines; `npm run soapgpu` 32f)
 - **32f-1. The border's exchange speed is the buoyant Darcy speed at the tuned ζ.** It inherits
@@ -107,14 +103,10 @@ colleagues 2020.
   tension against the rim's drag (Mysels); that law is the next step.
 - **32g-2. Vrij's clock sits on the grid.** It does not travel with the film. It matters only
   under about 60 nm, where the film barely moves, but advecting it with h is the honest form.
-- **32g-2b. The black film's thickness is a constant, and its age is on the grid** (S–M;
-  Medium). `soapFilm.ts:394-399`, `:419-422` and `:449`, and `wgsl/soapFilm.ts:393, 415`, set
-  the black film's thickness and keep its age in place. A common black film settles at 4–8 nm
-  where the disjoining pressure balances drainage. Take the thickness from that balance and
-  advect the age with the film; buoyancy stays. Check: the black film's thickness holds within
-  1 nm over 60 s while it moves. (38v, from RS-12.)
-  - 2026-12-21, #1862: observed while diagnosing `soapdrain` — in `src/lib/soapFilm.ts` (`stepSoapFilm`   advection), blocking inflow into a ruptured cell (`if (ruptured[cR] && vel > 0) fx = 0`) does   not block outflow from a ruptured cell, so a cell that has already turned black at `8 nm` can   still leak down toward `0 nm` through advection (first seen at `15.5 s` in main's drain at   `(17, 0)`, `h = 7.867, rup = 1`). Left untouched for 32g-2b's PR.
-  - 2026-12-21, #1845: its known answer is `npm run soapdrain`'s `black` line: no cell under 4 nm, a laid   spot's black film 4 to 10 nm and within 1 nm from 30 to 60 s, its centre and its lowest black   row both risen 5 mm or more, its area half to twice what was laid. Brief held until 53-20a   merges (same file).
+- **32g-2c** (S–M, open): expose the DLVO electrolyte parameters (`DLVO_DEBYE_NM`,
+  `DLVO_REPULSION_PA`) as soap-formulation constants/dial and replace the discrete cell-swap
+  black-spot advection (`BLACK_COHESION_SWEEPS`, lateral `bNew >= bOld` guard) with a
+  sharp-interface VOF/PLIC scheme with continuous line tension at the Mysels rim.
 - **32g-3. Only van der Waals.** The double-layer repulsion that sets a common black film's
   thickness (DLVO) is left out: every spot goes straight to Newton black.
 
