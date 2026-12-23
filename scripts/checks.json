@@ -1488,6 +1488,19 @@
       ]
     },
     {
+      "name": "The assistant's settings table is current",
+      "shard": "logic",
+      "run": "npm run assistantsettings",
+      "why": [
+        "The assistant's get_settings answers each setting's travel and help",
+        "from mcp/assistant-settings.json (PLAN 44c-3), which the build writes:",
+        "a range, curve or help line changed and never built would leave it",
+        "telling the assistant the old travel. The table made now from the",
+        "app's own modules must equal the committed bytes, with every pinnable",
+        "setting in it, and a moved range or reworded help line must change it."
+      ]
+    },
+    {
       "name": "Listen designs a song's show",
       "shard": "logic",
       "run": "npm run listen",
