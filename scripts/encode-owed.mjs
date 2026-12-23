@@ -71,20 +71,22 @@ const MAIN_REST_CARRIES = 7; // two for each of those, one for the grain
   The open plate's count alone would leave the thin gap's half of the gate
   unseen (the check-skeptic, 2026-11-13: a thin branch that carried nothing
   was green), and a clear followed by a pour unrun, so both are stepped
-  too: the thin step with a liquid poured makes 68 more dispatches than
+  too: the thin step with a liquid poured makes 67 more dispatches than
   without, at least that many of them binding the liquids' own textures,
   and a cleared plate carries none until it is poured on again. That the
   poured liquid then moves as far as the flow moved is `npm run
   liquidsgpu`'s (PLAN 46t (2), on all three branches); the pressed plate's
   branch, which the plates above do not reach, is counted last here (46t
-  (3): four more dispatches with a liquid poured, two of them its carries;
+  (3): three more dispatches with a liquid poured, two of them its carries;
   two with that branch skipped in an altered copy).
 */
 const BARE_REST_CORRECTIONS = 1; // the dye's
 const BARE_REST_CARRIES = 3; // the dye's two, the grain's one
-const LIQUIDS_DISPATCHES = 8; // a correction and two carries for each of the two fields, and stepLiquids' two (15e-1)
-const LIQUIDS_PRESSED = 4; // the open plate with Oil Bodies: one carry through the faces for each of the two fields (runPressed), and stepLiquids' two
-const LIQUIDS_THIN = 68; // in the thin gap: a dispatch and 32 substeps (indirect) for each of the two, and stepLiquids' two
+// stepLiquids ran two dispatches (soapThin, then liquidForces) until 38c-2 retired soapThin with the
+// liquids0 soap it read: a bottle's soap is the mix's now, moved by the Marangoni stage, so it runs one.
+const LIQUIDS_DISPATCHES = 7; // a correction and two carries for each of the two fields, and stepLiquids' one (15e-1, 38c-2)
+const LIQUIDS_PRESSED = 3; // the open plate with Oil Bodies: one carry through the faces for each of the two fields (runPressed), and stepLiquids' one
+const LIQUIDS_THIN = 67; // in the thin gap: a dispatch and 32 substeps (indirect) for each of the two, and stepLiquids' one
 
 export const ENCODE_OWED = ['h2c5', 'h2c8'];
 

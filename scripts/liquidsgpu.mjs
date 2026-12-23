@@ -23,20 +23,33 @@
  * 0.2 × 0.0592 × 0.3 = 0.0036). Then it asks two things of each liquid:
  *
  *   The stand-in's bar. The very line liquids.mjs holds the stand-in to:
- *   soap leaves under 92% of the dye at its spot in half a second and under
- *   75% in two, glycerine moves under 0.7 of the plate's speed, milk's pool
- *   ends tighter than bare dye's, silicone's middle under 75% with more dye
- *   in the ring round it than in the middle.
+ *   glycerine moves under 0.7 of the plate's speed, milk's pool ends
+ *   tighter than bare dye's, silicone's ring holds more dye than its middle.
  *
  *   The stand-in's size, within a factor of two. Each liquid's effect (one
- *   less the share of its reading it leaves: 0.56 for soap at half a second,
- *   0.98 for silicone) on the GPU against the stand-in's. The two plates
+ *   less the share of its reading it leaves: 0.98 for glycerine) on the GPU
+ *   against the stand-in's. The two plates
  *   are not the same plate: the stand-in damps a hundredth a step and never
  *   projects, the GPU's thin gap drags and projects, so the same push can
  *   honestly move the dye some way further or less far. A factor of two
  *   allows that and still catches a liquid whose force arrives a fifth as
  *   strong, or not at all, which a bar alone can miss: a bar is a direction
- *   and a threshold, and soap a fifth as strong still clears a little.
+ *   and a threshold, and a liquid a fifth as strong still moves a little.
+ *
+ *   Soap and silicone are no longer held to the stand-in's size (38c-2, the
+ *   owner's answer "Soap always spreads", 2026-12-22). The stand-in's soap
+ *   is a multiply that takes the dye under it away (it keeps none of what
+ *   leaves its spot), and the GPU's soap is one soap now, the mix's
+ *   surfactant, spread by the real Marangoni stage: it pushes the dye out
+ *   and keeps all of it. Its push in half a second at this grid is a tenth
+ *   of the stand-in's erasing (the spot keeps 93%, the stand-in's 44%), and
+ *   how fast a soap front runs is soap.mjs's question, against the
+ *   Couette-Poiseuille front speed (38c-1), not a stand-in's. So soap's
+ *   lines here ask what the push is: the spot loses dye against a control
+ *   of the same pour with the Marangoni stage left idle (the solver told no
+ *   bottle was poured, at Surfactant Flow 0), the disc does not fill back
+ *   in, and what left is still on the plate. Silicone's the same: its
+ *   middle opens against the idle control, and keeps its dye.
  *
  * Each scene twice, because the app's GPU plate runs the liquids' forces
  * only inside the fold of the frame's deltas (foldDeltas), and the app folds
@@ -63,16 +76,15 @@
  *
  *   Moved, not erased: of the dye that left soap's spot or silicone's
  *   middle, how much is still on the plate. A push keeps it; soap's multiply
- *   on the dye under it takes it away, and the spot's share cannot tell
- *   them apart. On both plates today the answer is none (15e-5): soap's push
- *   in liquidForces is a pure gradient, which the plate's projection takes
- *   away whole, as marangoniFlux's comment in wgsl/fluid.ts found for the
- *   mix's soap before it moved the surface in flux form. So the bars are met
- *   by erasing, and "as strong as the stand-in" compares the GPU's erasing
- *   with the stand-in's.
+ *   on the dye under it took it away, and the spot's share cannot tell
+ *   them apart. Until 38c-2 the answer was none (15e-5): soap's push in
+ *   liquidForces was a pure gradient, which the plate's projection took
+ *   away whole, so the bars were met by erasing. Since 38c-2 the soap is
+ *   the mix's, moved by marangoniFlux in flux form, and all of it is kept
+ *   (1.000 on both plates): these lines came out of OWED and gate.
  *
  *   Each pour landed: the liquid field's total after the pour is more than
- *   nothing. A pour that never reached the field reads as a liquid with no
+ *   nothing (for soap, the mix's surfactant total, since 38c-2). A pour that never reached the field reads as a liquid with no
  *   force, which is the other failure this check exists to tell apart.
  *
  *   Glycerine's crawl is its own viscosity on a thin gap (PLAN 18d: the
@@ -92,9 +104,9 @@
  * "more dye in the ring than the middle" passes on a plate where nothing
  * moved (the ring from 5 to 16 cells holds 306 to the middle's 67 before
  * the pour): "clears the middle" is the line that measures silicone, and the
- * plate's dye before and after is printed beside it, because the soap in it
- * thins the dye it lies on (the deltaDye multiply, a named shortcut, 15e-5)
- * on both plates: the ring loses dye on the stand-in too (306 to 262). And
+ * plate's dye before and after is printed beside it (until 38c-2 the soap
+ * in it thinned the dye it lay on, the deltaDye multiply, 15e-5; the ring
+ * loses dye on the stand-in too, 306 to 262). And
  * milk's held edge is 0.4% of its spread on the stand-in, 1.2% on the GPU:
  * the GPU passes the bar and is three times the stand-in, so its "as strong
  * as" line is owed to 15e-4, milk's edge as a real one, not to a fix of the
@@ -115,7 +127,8 @@
  * soap leaves 50% at two seconds, the stand-in 54%, and both of the "every
  * step" lines owed to 15e-2 pass: soap at half a second by a hair (effect
  * 0.288 against the 0.280 a factor of two allows), silicone 0.826. They pass
- * by erasing faster; the "moved" lines stay owed.
+ * by erasing faster. Since 38c-2 (one soap) soap and silicone push and keep
+ * their dye, and their "moved" lines gate.
  *
  * And a poured liquid goes where the flow goes (PLAN 46t): 46g carries the
  * liquids' fields only once one is poured, and nothing asked that the field
@@ -131,11 +144,7 @@ import { soapScene, glycerineScene, milkScene, siliconeScene } from './liquidSta
 
 /** Lines measured and owed by a PLAN item: printed, never failing, until they pass. */
 const OWED = {
-  'soap, a still plate: moves the dye rather than erasing it': '15e-5',
   'milk, a still plate: as strong as the stand-in': '15e-4',
-  'silicone, a still plate: moves the dye rather than erasing it': '15e-5',
-  'soap, every step: moves the dye rather than erasing it': '15e-5',
-  'silicone, every step: moves the dye rather than erasing it': '15e-5',
   'milk, every step: as strong as the stand-in': '15e-4',
   /*
     Owed since 2026-11-27 (PLAN 18a-8's corner transport; the owner's call on
@@ -258,6 +267,13 @@ try {
     };
     /** The liquid field's total in one channel (0 soap, 1 body, 2 repel): did the pour land? */
     const landed = async (ch) => { const f = await liquidField(); let s = 0; for (let k = 0; k < L * L; k++) s += Math.abs(f(k, ch)); return s; };
+    /*
+      The soap a bottle pours, since 38c-2: one soap, the mix's surfactant
+      (.g), which the Marangoni stage spreads. A soap pour writes nothing to
+      liquids0's soap channel any more (it reads 0 on every plate), so "the
+      pour landed" for soap and silicone reads the mix's .g total instead.
+    */
+    const soapLanded = async () => { const m = await lab.field('mix'); let s = 0; for (let k = 0; k < L * L; k++) s += Math.abs(m[k * 4 + 1]); return s; };
     /** `n` steps; with `every`, a fold of the (empty) deltas before each, as on a frame something was laid in. */
     const go = async (every, n, over = {}) => {
       if (!every) { await lab.step(n, { ...THIN, ...over }); return; }
@@ -272,13 +288,33 @@ try {
         const d0 = await lab.field('dye');
         drop(at(48), at(48), 6 / L, { soap: 1 });
         lab.flush();
-        const soapLaid = await landed(0);
+        const soapLaid = await soapLanded();
         await go(every, 30);
         const d1 = await lab.field('dye');
         await go(every, 90);
         const d2 = await lab.field('dye');
-        out.soap = { before: within(d0, 48, 48, 8), early: within(d1, 48, 48, 8), late: within(d2, 48, 48, 8), laid: soapLaid, left: await landed(0), dye0: total(d0), dye1: total(d1), dye2: total(d2) };
+        out.soap = { before: within(d0, 48, 48, 8), early: within(d1, 48, 48, 8), late: within(d2, 48, 48, 8), laid: soapLaid, left: await soapLanded(), dye0: total(d0), dye1: total(d1), dye2: total(d2) };
       }
+      /*
+        The control for soap and silicone: the same pour with the Marangoni
+        stage idle. The pour lays the same surfactant; the solver is told no
+        bottle was poured (`soapPoured`), so at Surfactant Flow 0 the stage
+        does not run (soapStrength, gpu/fluid/soap.ts). What the spot loses
+        here is what the plate does to it with no soap spreading.
+      */
+      const idle = async (rad, what, n, inner) => {
+        await lab.create(N, L);
+        pool(48, 48, rad); lab.flush();
+        const d0 = await lab.field('dye');
+        drop(at(48), at(48), what.r / L, what.pour);
+        lab.solver().soapPoured = false;
+        lab.flush();
+        await go(every, n);
+        const d1 = await lab.field('dye');
+        return { before: within(d0, 48, 48, inner), after: within(d1, 48, 48, inner), laid: await soapLanded() };
+      };
+      out.soapIdle = await idle(22, { r: 6, pour: { soap: 1 } }, 30, 8);
+      out.siliconeIdle = await idle(20, { r: 7, pour: { soap: 0.8, repel: 0.4 } }, 72, 5);
       // Glycerine: a flat pool of colour under Rain Drip, with the bottle poured on it and without.
       for (const g of [false, true]) {
         await lab.create(N, L);
@@ -312,7 +348,7 @@ try {
         const d0 = await lab.field('dye');
         drop(at(48), at(48), 7 / L, { soap: 0.8, repel: 0.4 });
         lab.flush();
-        const laid = await landed(0);
+        const laid = await soapLanded();
         await go(every, 72);
         const d1 = await lab.field('dye');
         const before = within(d0, 48, 48, 5), after = within(d1, 48, 48, 5);
@@ -409,11 +445,21 @@ for (const [mode, m] of [['every step', r.every], ['a still plate', r.still]]) {
   const s = m.soap;
   const early = s.early / s.before, late = s.late / s.before;
   console.log(`  soap, ${mode}: dye within 8 cells ${s.before.toFixed(0)} → ${s.early.toFixed(0)} → ${s.late.toFixed(0)}; soap laid ${s.laid.toFixed(1)}, ${s.left.toFixed(1)} left at 2 s; the plate's dye ${s.dye0.toFixed(0)} → ${s.dye2.toFixed(0)}`);
-  check(`soap, ${mode}: the pour landed`, s.laid > 1, `${s.laid.toFixed(1)} of soap in the field`);
-  check(`soap, ${mode}: drives dye out of the spot`, early < 0.92, `${(early * 100).toFixed(1)}% of it left at 0.5 s (the stand-in ${(sIn.soap.early / sIn.soap.before * 100).toFixed(1)}%, bar 92%)`, { value: early });
-  check(`soap, ${mode}: the disc stays open`, late < 0.75, `${(late * 100).toFixed(1)}% at 2 s (the stand-in ${(sIn.soap.late / sIn.soap.before * 100).toFixed(1)}%, bar 75%)`, { value: late });
-  check(`soap, ${mode}: as strong as the stand-in at half a second`, agrees(1 - early, std.soapEarly), `effect ${f3(1 - early)} against ${f3(std.soapEarly)}`, { value: early });
-  check(`soap, ${mode}: as strong as the stand-in at two seconds`, agrees(1 - late, std.soapLate), `effect ${f3(1 - late)} against ${f3(std.soapLate)}`, { value: late });
+  /*
+    Since 38c-2 (the owner's answer "Soap always spreads", 2026-12-22): the
+    spot's loss against the idle control, not against the stand-in's
+    erasing. A push asks two things: the spot loses at least 2% of its dye
+    (a twentieth of the cells' dye a 6-cell spot spans, well over a
+    SwiftShader rounding), and ten times what the idle control loses, so a
+    plate that moves the spot for its own reasons cannot pass it.
+  */
+  const si = m.soapIdle, idleLoss = 1 - si.after / si.before;
+  console.log(`  soap, ${mode}: the idle control ${si.before.toFixed(0)} → ${si.after.toFixed(0)} at 0.5 s, ${si.laid.toFixed(1)} of soap laid`);
+  check(`soap, ${mode}: the pour landed`, s.laid > 1 && si.laid > 1, `${s.laid.toFixed(1)} of soap in the mix (${si.laid.toFixed(1)} in the control's)`);
+  check(`soap, ${mode}: drives dye out of the spot`, 1 - early > 0.02 && 1 - early > 10 * Math.max(0, idleLoss),
+    `${f3(1 - early)} of it gone at 0.5 s against ${f3(idleLoss)} with the stage idle (asked over 0.02 and ten times the control; the stand-in's multiply erased ${f3(std.soapEarly)})`, { value: early });
+  check(`soap, ${mode}: the disc stays open`, late < 1 && s.late <= s.early + 0.01 * s.before,
+    `${(late * 100).toFixed(1)}% at 2 s, ${(early * 100).toFixed(1)}% at 0.5 s (asked not to fill back by more than 1%)`, { value: late });
   const kept = moved(s.before, s.early, s.dye0, s.dye1);
   check(`soap, ${mode}: moves the dye rather than erasing it`, kept > 0.5,
     `${f3(kept)} of what left the spot by 0.5 s is still on the plate (the stand-in ${f3(std.soapMoved)}; asked over half)`, { value: kept });
@@ -434,10 +480,13 @@ for (const [mode, m] of [['every step', r.every], ['a still plate', r.still]]) {
   const c = m.silicone;
   const mid = c.after / c.before;
   console.log(`  silicone, ${mode}: middle ${c.before.toFixed(0)} → ${c.after.toFixed(0)}, the ring ${c.ringBefore.toFixed(0)} → ${c.ring.toFixed(0)}; the plate's dye ${c.dye0.toFixed(0)} → ${c.dye1.toFixed(0)}`);
-  check(`silicone, ${mode}: the pour landed`, c.laid > 1, `${c.laid.toFixed(1)} of soap in the field`);
-  check(`silicone, ${mode}: clears the middle`, mid < 0.75, `${(mid * 100).toFixed(1)}% left (the stand-in ${(sIn.silicone.after / sIn.silicone.before * 100).toFixed(1)}%, bar 75%)`, { value: mid });
+  // Since 38c-2, as soap's: the middle opens against the idle control, not against the stand-in's erasing.
+  const ci = m.siliconeIdle, idleMid = 1 - ci.after / ci.before;
+  console.log(`  silicone, ${mode}: the idle control's middle ${ci.before.toFixed(0)} → ${ci.after.toFixed(0)}`);
+  check(`silicone, ${mode}: the pour landed`, c.laid > 1 && ci.laid > 1, `${c.laid.toFixed(1)} of soap in the mix (${ci.laid.toFixed(1)} in the control's)`);
+  check(`silicone, ${mode}: opens the middle`, 1 - mid > 0.02 && 1 - mid > 10 * Math.max(0, idleMid),
+    `${f3(1 - mid)} of it gone at 0.29 s against ${f3(idleMid)} with the stage idle (asked over 0.02 and ten times the control; the stand-in's multiply erased ${f3(std.silicone)})`, { value: mid });
   check(`silicone, ${mode}: and more dye in the ring than the middle`, c.ring > c.after, `${c.ring.toFixed(0)} against ${c.after.toFixed(0)}`);
-  check(`silicone, ${mode}: as strong as the stand-in`, agrees(1 - mid, std.silicone), `effect ${f3(1 - mid)} against ${f3(std.silicone)}`, { value: mid });
   const keptC = moved(c.before, c.after, c.dye0, c.dye1);
   check(`silicone, ${mode}: moves the dye rather than erasing it`, keptC > 0.5,
     `${f3(keptC)} of what left the middle is still on the plate (the stand-in ${f3(std.siliconeMoved)}; asked over half)`, { value: keptC });

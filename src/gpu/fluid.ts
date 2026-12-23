@@ -58,7 +58,7 @@ import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
-import { soapPlan } from './fluid/soap';
+import { soapPlan, soapStrength } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
@@ -688,7 +688,7 @@ export class WebGPUFluid extends FluidAlcohol {
       In real seconds: each strength is plate widths a second.
     */
     const oil = Math.max(0, Math.min(1, p.oilTension ?? 0));
-    const soap = Math.max(0, Math.min(1, p.surfactantFlow ?? 0));
+    const soap = soapStrength(p.surfactantFlow, this.soapPoured);
     /*
       Dye weighs something whether or not a look says how much, so standing
       the plate up (Gravity) pours it downhill on any look; Dye Weight, where

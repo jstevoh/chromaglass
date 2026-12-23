@@ -1100,6 +1100,7 @@ export class FluidInputs extends FluidPasses {
     const box = mixBox(x, y, radius, this.N, this.mixBoxScratch);
     this.run(pass, 'mixSplat', m.write, [m.read],
       this.arg('mix splat', [x, y, radius, box[0], what.oil ?? 0, what.soap ?? 0, what.acid ?? 0, box[1]]), box[2]);
+    if ((what.soap ?? 0) > 0) this.soapPoured = true;
     if ((what.oil ?? 0) > 0) {
       // The bottle the oil came from (38e's `of`) carries its viscosity, tension and density to the height field (31s-1).
       this.ensureSurfaceHeight().seedFromMix(pass, m.read, m.write, 'add', what.of ?? what, undefined, box);
@@ -1148,6 +1149,7 @@ export class FluidInputs extends FluidPasses {
     }
     this.device.queue.writeTexture({ texture: m.read }, data, { bytesPerRow: n * 16 }, [n, n]);
     this.clearMixBead();
+    this.soapPoured = false;
     this.oilPoured = sum / (n * n);
     // A look's own oil, laid with no bottle: the tension the looks were tuned at (core.ts oilSigma, PLAN 38e-3).
     this.oilSigma = OIL_TENSION_SIGMA;
@@ -1293,6 +1295,7 @@ export class FluidInputs extends FluidPasses {
     // With the oil gone its colour is the water's: the share is emptied, the dye kept.
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     this.oilPoured = 0;
+    this.soapPoured = false;
     this.oilSigma = OIL_TENSION_SIGMA;
     this.oilNuPoured = null;
     this.oilRhoPoured = null;
@@ -1423,6 +1426,7 @@ export class FluidInputs extends FluidPasses {
       lies: copy(this.lies, this.liesLive, true),
       surfaceHeight: copyTex(this.surfaceHeight?.live ? this.surfaceHeight.field : null),
       oilPoured: this.oilPoured,
+      soapPoured: this.soapPoured,
       oilSigma: this.oilSigma,
       oilNuPoured: this.oilNuPoured,
       oilRhoPoured: this.oilRhoPoured,
@@ -1502,6 +1506,7 @@ export class FluidInputs extends FluidPasses {
         this.filmDrainLive = true;
       }
       this.oilPoured = carry.oilPoured;
+      this.soapPoured = !!carry.soapPoured;
       this.oilSigma = carry.oilSigma;
       this.oilNuPoured = carry.oilNuPoured;
       this.oilRhoPoured = carry.oilRhoPoured;
@@ -1673,6 +1678,7 @@ export class FluidInputs extends FluidPasses {
         mixLive: this.mixLive,
         filmDrainLive: this.filmDrainLive,
         oilPoured: this.oilPoured,
+        soapPoured: this.soapPoured,
         oilSigma: this.oilSigma,
         oilNuPoured: this.oilNuPoured,
         oilRhoPoured: this.oilRhoPoured,
@@ -1731,6 +1737,7 @@ export class FluidInputs extends FluidPasses {
     this.mixLive = s.mixLive;
     this.filmDrainLive = !!s.filmDrainLive;
     this.oilPoured = s.oilPoured;
+    this.soapPoured = !!s.soapPoured;
     this.oilSigma = s.oilSigma;
     this.oilNuPoured = s.oilNuPoured;
     this.oilRhoPoured = s.oilRhoPoured;

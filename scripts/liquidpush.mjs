@@ -10,7 +10,8 @@
  * into the dye and the flow: its forces (`liquidForces`: the soap's pull down
  * its own gradient, a thick liquid's drag, a heavy one's slide down a rocked
  * plate) after `deltaVel`, and the soap's thinning of the dye inside
- * `deltaDye`. A step with no deltas to fold has no such pass. The app made
+ * `deltaDye` (since PLAN 38c-2 a bottle's soap lands in the mix instead and
+ * spreads by the Marangoni stage, which carries the dye and keeps it). A step with no deltas to fold has no such pass. The app made
  * one every step by accident: the CPU's own copy of the liquids marked the
  * deltas written for as long as it held any, and it held the first pour
  * forever because it stopped decaying once the GPU took the liquids over.
@@ -25,9 +26,18 @@
  * steps, on the open plate and the thin gap. On the left a heavy liquid,
  * which slides downhill: a force with a direction, which a projection does
  * not take away as it takes a pure gradient. On the right a soap, which
- * thins the dye under it. Apart, because the rock also drives the lasting
- * current by the dye's weight, and under a soap's thinned dye that current
- * is the weaker: one drop of both would read the two against each other.
+ * spreads from where it was poured. Apart, because the rock also drives the
+ * lasting current by the dye's weight, and a soap's spread carries that dye:
+ * one drop of both would read the two against each other.
+ *
+ * The soap was read as the dye it erased under it, until PLAN 38c-2: the old
+ * path's `soapThin` took dye away, and the real spread (`marangoniFlux`)
+ * carries it and keeps every bit, so over an even pool of dye the pool under
+ * the drop stays even (0.00% thinned in six steps, measured 2026-12-22). The
+ * owner's answer that day, "Soap always spreads", is that a poured soap
+ * spreads at Surfactant Flow 0, so the soap is now read as its own spread:
+ * the share of the soap laid under the drop's inner half that has left it
+ * (69% in six steps at 64², open plate and thin gap alike).
  * Three ways of stepping the plate:
  *
  *   alone    nothing else writes: no fold at all;
@@ -38,7 +48,7 @@
  * rock drives the lasting current too, and that is not the drop's doing.
  *
  *   reach    the drops do something: with one fold a step (the only way they
- *            acted before) the dye under the soap thins, and on the open
+ *            acted before) the soap spreads from under the drop, and on the open
  *            plate the liquid under the heavy drop slides the rock's way,
  *            both well clear of the plate without them; and the liquid
  *            under the heavy drop slides the rock's way, on the open plate
@@ -48,7 +58,7 @@
  *            it had and was read as momentum its drag took within the step;
  *            it is now a drive laid after the keep (PLAN 15e-10, and
  *            `npm run liquidfall` holds its speed to Hele-Shaw's).
- *   alone    with no fold the slide and the thinning are the one-fold
+ *   alone    with no fold the slide and the spread are the one-fold
  *            plate's, within a part in fifty.
  *   two      with two folds they are the one-fold plate's too, not twice it.
  *   clear    after a Clear and a new pour, the same: `clear` must leave the
@@ -74,16 +84,16 @@ page.on('console', (m) => { if (/gpu error|validation|device lost/i.test(m.text(
 try {
   const r = await page.evaluate(async ([plates, STEPS]) => {
     const N = 64, R = 0.09, HEAVY = 0.33, SOAP = 0.67;
-    /** The mean of the flow's x under the heavy drop's inner half and of the dye's amount under the soap's, after the run. */
-    const under = async () => {
-      const v = await lab.field('vel'), d = await lab.field('dye');
-      let vx = 0, dye = 0, n = 0, m = 0;
+    /** The mean of the flow's x under the heavy drop's inner half and of the soap under the soap's (laid at 1), after the run. */
+    const under = async (drop) => {
+      const v = await lab.field('vel'), g = drop ? await lab.solver().readField('mix') : null;
+      let vx = 0, soap = 0, n = 0, m = 0;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const x = (i + 0.5) / N, y = (j + 0.5) / N - 0.5, k = (j * N + i) * 4;
         if (Math.hypot(x - HEAVY, y) <= R / 2) { vx += v[k]; n++; }
-        if (Math.hypot(x - SOAP, y) <= R / 2) { dye += d[k + 3]; m++; }
+        if (g && Math.hypot(x - SOAP, y) <= R / 2) { soap += g[k + 1]; m++; }
       }
-      return { vx: vx / n, dye: dye / m, n };
+      return { vx: vx / n, soap: m ? soap / m : 0, n };
     };
     /** One plate: `folds` folds of empty deltas before each step, with the drop or without, after a Clear or on a new plate. */
     const run = async (over, folds, drop, cleared) => {
@@ -108,7 +118,7 @@ try {
         for (let f = 0; f < folds; f++) lab.flush();
         await lab.step(1, { ...over, rockX: 0.5 }, folds > 0);
       }
-      return { ...(await under()), thin: s.thinGapLive };
+      return { ...(await under(drop)), thin: s.thinGapLive };
     };
     const out = [];
     for (const [name, over] of plates) {
@@ -116,7 +126,7 @@ try {
       for (const [way, folds, cleared] of [['alone', 0, false], ['one', 1, false], ['two', 2, false], ['clear', 0, true]]) {
         const a = await run(over, folds, true, cleared), z = await run(over, folds, false, cleared);
         row.thin = a.thin;
-        row.ways[way] = { slide: a.vx - z.vx, thinned: 1 - a.dye / z.dye, still: z.vx, cells: a.n };
+        row.ways[way] = { slide: a.vx - z.vx, spread: 1 - a.soap, still: z.vx, cells: a.n };
       }
       out.push(row);
     }
@@ -129,23 +139,24 @@ try {
   const e = (x) => x.toExponential(2), pc = (x) => `${(x * 100).toFixed(2)}%`;
   for (const [i, row] of r.out.entries()) {
     const w = row.ways, one = w.one;
-    const say = (x) => `slide ${e(x.slide)}, dye thinned ${pc(x.thinned)}`;
+    const say = (x) => `slide ${e(x.slide)}, soap spread ${pc(x.spread)}`;
     const thin = PLATES[i][1].thinGap === 1;
     const asked = row.thin === thin;
     /*
       The reach's floors. The slide is asked to be the rock's way and at
       least ten times the half-float's step at the flow's size there, read
       from the plate without a drop (a difference of two means over some
-      twenty cells is good to far better); the thinning at least half a
-      percent, when six steps of this soap thin the dye by several.
+      twenty cells is good to far better); the spread at least a tenth of
+      the soap laid there, when six steps of it at the floor's strength
+      (soapStrength, BOTTLE_SOAP) carry off more than half.
     */
     const floor = Math.max(1e-7, Math.abs(one.still) * 2 ** -10 * 10);
-    check(`reach, ${row.name}: with one fold a step the soap thins its dye and the heavy drop slides the rock's way`,
-      asked && one.slide > floor && one.thinned > 0.005,
-      `${say(one)} over ${one.cells} cells (floors ${e(floor)} and 0.50%; without a drop the flow there is ${e(one.still)})${asked ? '' : ', not the plate asked for'}`);
+    check(`reach, ${row.name}: with one fold a step the soap spreads and the heavy drop slides the rock's way`,
+      asked && one.slide > floor && one.spread > 0.1,
+      `${say(one)} over ${one.cells} cells (floors ${e(floor)} and 10.00%; without a drop the flow there is ${e(one.still)})${asked ? '' : ', not the plate asked for'}`);
     // The same plate stepped the same way is the same arithmetic, so a fiftieth of the slide itself, however small it is.
-    const same = (x) => Math.abs(x.slide - one.slide) <= Math.abs(one.slide) * 0.02 && Math.abs(x.thinned - one.thinned) <= Math.abs(one.thinned) * 0.02;
-    const ratio = (x) => `${(x.slide / one.slide).toFixed(3)}× the slide, ${(x.thinned / one.thinned).toFixed(3)}× the thinning`;
+    const same = (x) => Math.abs(x.slide - one.slide) <= Math.abs(one.slide) * 0.02 && Math.abs(x.spread - one.spread) <= Math.abs(one.spread) * 0.02;
+    const ratio = (x) => `${(x.slide / one.slide).toFixed(3)}× the slide, ${(x.spread / one.spread).toFixed(3)}× the spread`;
     check(`alone, ${row.name}: with no fold at all it does the same (within a fiftieth)`, same(w.alone), `${say(w.alone)}: ${ratio(w.alone)}`);
     check(`two, ${row.name}: with two folds a step it does the same, not twice`, same(w.two), `${say(w.two)}: ${ratio(w.two)}`);
     check(`clear, ${row.name}: a liquid poured after a Clear, with no fold, does the same`, same(w.clear), `${say(w.clear)}: ${ratio(w.clear)}`);
