@@ -24,6 +24,10 @@ import { KIND_BASE } from '../presetsKinds';
  *  - an art pack weighs `PACK_WEIGHT` looks *in all*, shared among its looks,
  *    so the moiré pack comes up about once in sixteen picks however many looks
  *    it grows to, and it is still there to be found;
+ *  - a kind look (presetsKinds.ts) and the house look it is laid over weigh 1
+ *    between them, for the pack's reason: Pop Mandala is Lava Pop's dish in a
+ *    mirror, one liquid, and at 1 each that liquid came up twice as often as
+ *    any other and pushed the pack under one pick in twenty-five (59-18);
  *  - a pack this copy does not have weighs nothing (`locked`, which the
  *    callers answer from `isPackLocked` in tierGates: this lib does not read
  *    the licence).
@@ -46,6 +50,9 @@ export const RECENT = 6;
 const BASE: ReadonlyMap<string, string> = new Map([...MOIRE_LOOKS.map(m => [m.id, m.from] as const), ...STACK_BASE, ...KIND_BASE]);
 export const liquidOf = (id: string): string => BASE.get(id) ?? id;
 
+/** The house looks a kind look is laid over. */
+const KIND_DISHES: ReadonlySet<string> = new Set(KIND_BASE.values());
+
 /**
  * The looks a pick has landed on lately, newest last, by liquid.
  *
@@ -63,7 +70,13 @@ export function pickLook(
   const playable = pool.filter(p => !p.settings.macroMode && p.id !== currentId && !locked(p.pack));
   const packSize = new Map<string, number>();
   for (const p of playable) if (p.pack) packSize.set(p.pack, (packSize.get(p.pack) ?? 0) + 1);
-  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1);
+  // How many looks share a liquid with a kind look over it: they are one choice.
+  const dishSize = new Map<string, number>();
+  for (const p of playable) {
+    const dish = KIND_BASE.get(p.id) ?? (KIND_DISHES.has(p.id) ? p.id : undefined);
+    if (dish) dishSize.set(dish, (dishSize.get(dish) ?? 0) + 1);
+  }
+  const weight = (p: Preset): number => (p.pack ? PACK_WEIGHT / (packSize.get(p.pack) ?? 1) : 1 / (dishSize.get(KIND_BASE.get(p.id) ?? p.id) ?? 1));
 
   const away = new Set(recent);
   if (currentId) away.add(liquidOf(currentId));

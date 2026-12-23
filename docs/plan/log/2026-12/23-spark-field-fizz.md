@@ -18,6 +18,10 @@ Drifting Light, `23-kind-looks-mirrors-lumia.md`).
   of show asked for on 2026-12-23. The check names it alone (new line 3b) and still holds every
   other look to 0 or 0.2 (line 3 unchanged for them).
 - `npm run kindlooks`: 10 lines to 13, four of them controls. `npm run lookair`: 7 lines to 8.
+- **A random pick counts a kind look and its house look as one choice** (`src/lib/lookPick.ts`). Seven
+  new entries at a full weight each doubled five liquids and took the moiré pack to 4.0% of picks,
+  under `panel`'s floor of one in twenty-five. A house look and its kind look now weigh 1 between
+  them, as a pack's looks do.
 - Judged from stills only. How the sparks rush on a kick, and how the air climbs, waits for films
   on a real GPU.
 

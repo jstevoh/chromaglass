@@ -81,12 +81,14 @@ export const KIND_LOOKS: readonly {
       little under half way, so air, the lightest thing in the dish, climbs.
       Sea colours of its own (presetPlate.ts): over Oil & Water's amber the
       small bubbles read as dirt, over pale teal as fizz.
+      Melody Walk is off: it drops dye along a line drawn for Oil & Water's own
+      dish, and a trail of drops is one more thing between the eye and the air.
     */
     id: 'fizz',
     name: 'Fizz',
     description: 'Air loose in a tipped dish of sea-coloured oil and water: big pockets climb and bend the colours behind them, small beads of air stream round them, and a kick traps some more.',
     from: 'oil-and-water',
-    settings: { bubbles: 1, satellites: 0.35, plateUpright: 0.4, dishVignette: 0 },
+    settings: { bubbles: 1, satellites: 0.35, plateUpright: 0.4, dishVignette: 0, melodyWalk: 0 },
   },
 ];
 
