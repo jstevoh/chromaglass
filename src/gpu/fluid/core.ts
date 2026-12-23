@@ -307,6 +307,8 @@ export class FluidCore {
   protected carryMost: GPUBuffer | null = null;
   protected carryInd: GPUBuffer | null = null;
   protected carrySub: GPUBuffer | null = null;
+  /** The sealed bottle's stand-in for carrySub at hsPrep: the lip's overflow share (word 31) at 1, its rim face held whole (thinFace.ts). */
+  protected rimShut: GPUBuffer | null = null;
   /** Each cell's east and north face as the carries cross them, and the solve's P, kept by carryCourant for the step's planned carries (PREBUILT_FACE, PLAN 52-13a-1). */
   protected carryFaces: GPUBuffer | null = null;
   /*

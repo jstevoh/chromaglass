@@ -74,6 +74,8 @@
  * only correct the fine level's error, and the fine level decides.
  */
 
+import { OPEN_RIM } from '../../lib/turntable';
+
 export const GHOST_THETA_MIN = 0.5;
 
 /*
@@ -98,16 +100,62 @@ fn plicDistance(w: f32, nrm: vec2f) -> f32 {
 `;
 
 /*
-  Needs `wetJump` and `hsHarm` declared by the kernel. `mi` is the liquid
+  The open rim's face passes water and holds the oil that has not overflowed
+  (PLAN 19ak-63 d-5). What was reported: `npm run rimhold`, oil that touches
+  the open rim drains past it, and with the lip that holds it (carry.ts,
+  lipShare: only the dish's net overflow crosses) the edge lens kept 99.1%
+  but the dish's last cell packed to 1.49 of full in oilkept's ask 2. Why:
+  the lip cut the oil while the solve still sent the face's whole volume
+  out, so water left and nothing came back in its place. Holding the face
+  shut instead (the rim cell's mobility 0) packed worse, 1.89, because a
+  cell's mobility closes all four of its faces, the ones along the rim too.
+
+  So the face itself, not the cell, carries the hold. A dish cell beside the
+  rim holds oil share c, of which the lip lets s through (the net overflow,
+  carrySub[31]; 0 when c is under half, as lipShare). The share of the face
+  still open is w = 1 − c·(1 − s): all its water and the oil that overflows.
+  The solve's level-0 face is the open face times w, in the smoother, the
+  residual, the warm start, the coarsening of level 0, the capillary jump and
+  the gradient, and the star flux the gradient corrects, so the volume that
+  leaves is the volume the carry lets leave. w is the same for inflow: a
+  face that is mostly oil is mostly shut either way, as a meniscus pinned at
+  the lip is.
+
+  hsPrep writes b = c·(1 − s) for each dish cell into the mobility buffer's
+  second half; rim cells and grid-edge cells write 0. A buffer only N² long
+  (a coarse level's, or a plate with no thin gap) reads w = 1, the old face.
+  The sealed bottle binds s = 1, its rim held whole as before: its lip is
+  shut and the rim is glass, a follow-up in PLAN.
+*/
+export function thinRimWgsl(buf: string): string {
+  return /* wgsl */ `
+fn hsPastRim(i: i32, n: i32) -> bool {
+  let p = vec2i(i % n, i / n);
+  return length((vec2f(p) + 0.5) / f32(n) - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)} || p.x == 0 || p.y == 0 || p.x == n - 1 || p.y == n - 1;
+}
+fn hsRim(k: i32, kq: i32, n: i32) -> f32 {
+  let nn = n * n;
+  if (arrayLength(&${buf}) != u32(2 * nn) || min(k, kq) < 0 || max(k, kq) >= nn) { return 1.0; }
+  let ra = hsPastRim(k, n);
+  if (ra == hsPastRim(kq, n)) { return 1.0; }
+  return 1.0 - clamp(${buf}[nn + select(k, kq, ra)], 0.0, 1.0);
+}
+`;
+}
+
+/*
+  Needs `wetJump`, `mob` and `hsHarm` declared by the kernel. `mi` is the liquid
   cell's mobility (≥ 0), `mn` the other cell's, `k` and `kq` their indices.
 */
-export const THIN_FACE_WGSL = /* wgsl */ `
+export const THIN_FACE_WGSL = /* wgsl */ `${thinRimWgsl('mob')}
 fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   let nn = n * n;
-  if (mn >= 0.0 || mi < 0.0 || arrayLength(&wetJump) < u32(2 * nn)) { return hsHarm(mi, abs(mn)); }
+  if (mn >= 0.0 || mi < 0.0) { return hsHarm(mi, abs(mn)); }
+  let rim = hsHarm(mi, abs(mn)) * hsRim(k, kq, n);
+  if (arrayLength(&wetJump) < u32(2 * nn)) { return rim; }
   let a = max(wetJump[nn + k], 0.0);
   let b = wetJump[nn + kq];
-  if (b > 0.75) { return hsHarm(mi, abs(mn)); }
+  if (b > 0.75) { return rim; }
   let th = a / max(a - min(b, 0.0), 1e-4);
   return mi / clamp(th, ${GHOST_THETA_MIN.toFixed(3)}, 1.0);
 }

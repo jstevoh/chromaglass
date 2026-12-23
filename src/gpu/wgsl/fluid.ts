@@ -609,7 +609,22 @@ fn wFlux(a: vec2i, e: vec2i, n: i32) -> f32 {
   let hf1 = 0.5 * (tfGap(a) + tfGap(b));
   return hf0 * clamp(ve * A.b.y * sub[0] * f32(n) * hf1 / hf0, -0.45, 0.45);
 }`)
-    .replace(/fn lipNet\(d: vec2i, n: i32\) -> f32 \{[^\n]*\}/, 'fn lipNet(d: vec2i, n: i32) -> f32 { return sub[31]; }')
+    /*
+      The lip's share of the oil's flux out over the open rim. The solve has
+      already shut the share b = c·(1 − s) of the face (thinFace.ts, hsRim),
+      so the volume crossing is w = 1 − b of the open face's, and the oil in
+      it, c·w at the upwind share, must come down to what overflows, c − b:
+      the lip passes (c − b) / (c·w), which is s / w, read from the same b the
+      solve used so the two never disagree by a step. Without the second half
+      (a plate that has not built it) the lip passes s, as before.
+    */
+    .replace(/fn lipNet\(d: vec2i, n: i32\) -> f32 \{[^\n]*\}/, `fn lipNet(d: vec2i, n: i32) -> f32 {
+  let nn = n * n;
+  if (arrayLength(&mob) != u32(2 * nn)) { return sub[31]; }
+  let c = clamp(mx(d, n).r, 0.0, 1.0);
+  let b = mob[nn + d.x + d.y * n];
+  return clamp((c - b) / max(c * (1.0 - b), 1e-6), 0.0, 1.0);
+}`)
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {

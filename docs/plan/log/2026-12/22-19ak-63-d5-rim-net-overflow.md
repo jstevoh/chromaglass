@@ -35,12 +35,29 @@ Measured in the cloud lab (2 mm gap, scratch/rimcase.mjs and scratch/pouronly.mj
 
 Checks run here: `npm run wgsl`, `lint`, `sizes`, `planlog`; lab `sealed` 5/5, `airedge` 4/4,
 `gridnull` 4/4, `thincurrent` 10/10, `cellround`, `bubblenotch`, `flush` 10/10 pass.
-**`oilkept` ask 2 fails**: under Classic's kick press the largest share reaches 1.4892 at the
-rim (bar 1.05; main 1.0126, #1965 1.0101). The press sends out and takes back about as much
-as it sends, so the net share stays low, the lip holds and the oil packs against it. Opening
-the lip for a cell packed past full (slope 25 from c = 1) brought oilkept to 1.0332 but
-drained the edge lens to 85.8%: the edge lens's own rim cells sit at c 1.04–1.09 when held, so
-a packing threshold cannot tell the two apart. Not mergeable until ask 2 passes.
+**The rim face passes the water and holds the oil (`thinFace.ts`, `thinGap.ts`, `wgsl/fluid.ts`).**
+With the lip alone, `oilkept` ask 2 failed: under Classic's kick press the largest share reached
+1.4892 at the rim (bar 1.05). The press sends out about as much as it takes back, so the net share
+stays low and the lip holds the oil, but the solve's face still let the cell's whole volume out:
+the water and the oil left together, only the water's share of it was gone, and the oil packed.
+The face itself now carries only what may cross. hsPrep writes, per dish cell, the share of its
+rim face the oil holds shut, b = c·(1 − s) (s the net share, 0 below c = ½), into the mobility
+buffer's second half, and every level-0 face that crosses the open rim (hsEdge in the smoother,
+residual, warm start, Krylov and gradient; hsCoarsen's level-0 face; hsDivergence's provisional
+flux) is scaled by the water-only share 1 − b (hsRim, thinRimWgsl). The carry's lip reads the same
+b: of what still crosses, the oil's share is (c − b)/(c(1 − b)), so oil and volume leave together
+and c stays at or under 1 by construction. A per-cell mobility of 0 shut every face of the cell
+(faces are harmonic means of their two cells) and packed it to 1.89; a face share does not.
+In a sealed bottle the hsPrep pass binds a buffer with the share at 1, so b = 0 and nothing changes.
+
+| case | lip only (3f71bff) | water-only face |
+|---|---|---|
+| `oilkept` ask 2, largest share (bar ≤ 1.05) | 1.4892 | 1.0216 |
+| `oilkept` ask 1, volume kept | | −0.002% |
+| `oilkept` ask 3, middle third gap | red on main (1.28 of rest) | 0.401, ok |
+| `rimhold` (edge lens, diagonal, pours) | 99.1%, 100.3%, 0.71 / 0.79 | (reading in the cloud lab, filled in before merge) |
+
+Checks run here: `npm run wgsl` (367 shaders), `lint`, `sizes`, `oilkept` (4/4 ok).
 
 ## Found
 
@@ -49,15 +66,12 @@ a packing threshold cannot tell the two apart. Not mergeable until ask 2 passes.
   oil over on the other side too, in proportion, and it stands in for what a real lip does, pin
   the interface at the cover glass's sharp edge by Gibbs' criterion up to about 2σ/h and let it
   over locally past that. Replace it with the contact-line condition at the cover's edge
-  (18g-8), then take the share out (lipShare in carry.ts, carrySub slot 31).
+  (18g-8), then take the share out (lipShare in carry.ts, carrySub slot 31, and the face share b in hsPrep).
+- **18g-8c** (S, open): a sealed bottle's rim face still carries the old harmonic face (hsPrep binds a share of 1 there, so b = 0). A sealed rim is a wall, not a lip: the real physics is no flux at all across it, which the sealed path now gets from its own hold; check whether the face share should read 1 (shut) there and what `npm run sealed` says.
 
 ## Notes
 
-- **19ak-63**: next for d-5, a local release: open the lip where p′ at the dish cell passes
-  the Gibbs hold (about 2σ/h in the solve's units), taking the larger of that and the net
-  share; measure p′ at the rim under oilkept's press first (the edge lens swings −0.9 to +1.2).
-
 - **19ak-63**: d-5 tried and failed (do not retry): mirroring the oil's blur across the rim (82.7% kept); holding
   by the rim cells' oil (71%); a pointwise pin on p′ at 1.2e-4 (86.8%); a lip shut to the oil
-  (99.1% but no pour goes over); opening the lip for a cell packed past full (oilkept 1.03, edge 85.8%).
+  (99.1% but no pour goes over); opening the lip for a cell packed past full (oilkept 1.03, edge 85.8%); a release keyed to the Gibbs hold (the packing cell sits at rest pressure, p′ 0.0002–0.0007 against a hold near 0.028); a per-cell mobility of 0 at a held rim cell (ask 2 1.89); matching the carry's rim flux to the solve's (moot: the thin carry already rides the solve's faces).
 - **19ak-63**: the Mac reading of `npm run rimhold` at 128² is owed (docs/plan/needs/19ak-63d-rimhold-mac.md).
