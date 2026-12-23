@@ -107,6 +107,7 @@
     "secondsong": "node scripts/secondsong.mjs",
     "midiports": "node scripts/midiports.mjs",
     "systemheard": "node scripts/systemheard.mjs",
+    "taptime": "esbuild scripts/taptime.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/taptime.mjs && node node_modules/.cache/taptime.mjs",
     "opensource": "node scripts/opensource.mjs",
     "phone": "npm run build && node --experimental-strip-types scripts/phone.mjs",
     "stagemode": "npm run build && node scripts/stagemode.mjs",
