@@ -386,7 +386,9 @@ fn camShadow(lapK: f32, relief: f32) -> f32 {
 /*
   The projected plate's pupil loss from the optical path's gradient (PLAN 18e-2).
   In small angle a ray crossing the column bends by the physical slope of the
-  optical path, theta = |grad(n * h_phys)|. calcOpl writes OPL = n * h in rest
+  optical path against the air it replaces, theta = |grad((n - 1) * h_phys)|
+  (the derive pass's oplAt takes calcOpl's n * h less h, so a gap's own
+  slope bends by n - 1 of it, as plateLamp.ts's picture does). calcOpl writes OPL = n * h in rest
   gaps (DISH_REST_GAP of the plate's width) and the derive pass's Sobel stencil
   measures |grad OPL| per texel of the logical grid (1 / logicalGrid of the
   plate's width), so converting rest gaps per texel to plate widths per plate

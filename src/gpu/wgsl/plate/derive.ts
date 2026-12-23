@@ -37,10 +37,26 @@ ${VIEW_PROPS_WGSL}
 
 ${DYE_INDEX_WGSL}
 ${CALC_OPL_WGSL}
-// One tap's optical path, from its own view, poured index, and temperature ΔT.
+/*
+  One tap's delay against the air it replaces, (n - 1)h, from its own view,
+  poured index, and temperature ΔT: calcOpl's n·h less the column's depth h
+  in rest gaps (calcOpl's own h), as the lamp's picture already takes it
+  (plateLamp.ts lampDelayAt). A ray is tilted by the slope of the delay, not
+  of n·h: where the gap's own depth changes, the glass beside the column
+  keeps air in what the liquid gave up, so a gap's slope bends by n - 1 of
+  it, a quarter of n for water. The dye's, the oil's and a film's steps
+  (h times the index step) are the same either way. On a flat dish only a
+  film's thinned gap (the meniscus) moves, and darkfield reads 13 of 13
+  flat either way; on the clock glass (PLAN 42a-1, #1872, 3 mm in the
+  middle to 1 mm at the rim) n·h counted the dish's own curve four times
+  over, and its bend at the rim reached 0.64 of the aperture against the
+  ring's 1.1, so Dark Field lit the whole plate (npm run darkfield: the
+  foam's cell middles read 213 levels where they read 0 flat; 78 with
+  this, PLAN 19ak-74e for the rest).
+*/
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   let v = viewProps(uv);
-  return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v));
+  return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - oplDepth(v.y);
 }
 
 fn deriveTexel(in: VsOut) -> vec4f {
