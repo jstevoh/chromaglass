@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BlendMode, PatchSource } from '../types';
+import { BLEND_MODES, BlendMode, PatchSource } from '../types';
 import { factoryFor } from '../lib/midi';
 import { plateAreas, areaFamily, areaDye } from '../lib/plateAreas';
 import { PRESET_CONTRACTS } from '../presetPlate';
@@ -103,7 +103,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
   /** `?debug` puts the frame's cost split under the engine readout. */
   const showFrameSplit = typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).has('debug');
-  const blendModes: BlendMode[] = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay'];
+  const blendModes: BlendMode[] = [...BLEND_MODES];
   /**
    * Which section is in the pane.
    *

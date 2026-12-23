@@ -156,7 +156,7 @@ const B_GRAIN_SCALE = plateBase('grainScale');
 const B_LIGHT_MODEL = plateBase('lightModel');
 
 const BLEND_MODE_MAP: Record<string, number> = {
-  screen: 0, lighter: 1, exclusion: 2, multiply: 3, overlay: 4,
+  screen: 0, lighter: 1, exclusion: 2, multiply: 3, overlay: 4, filter: 5,
 };
 const LED_MODE_MAP: Record<string, number> = {
   single: 0, ocean: 1, fire: 2, cyberpunk: 3, rainbow: 4,
