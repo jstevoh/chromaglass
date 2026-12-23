@@ -11,8 +11,9 @@ table and the notes are in `docs/amazing.md`.
 ## Found
 - **59-14** (M, open): round four is the map, not another Soap Film. The owner, after round three:
   the rounds assumed a single type of show visual, and what is wanted is the building blocks for
-  different types that fit different music and venues. One clip with music for each of nine kinds of
-  visual; the owner taps the music and the rooms they would use it for. A pairing with fewer than
+  different types that fit different music and venues. Two looks with music for each of nine kinds
+  of visual, in pairs within a kind (which is better?) and between kinds (which would you play to this
+  song in this room?), scored apart; the owner also taps the music and rooms each one suits. A pairing with fewer than
   three kinds is a gap (`docs/amazing.md`, "Range first").
 - **59-16** (M, open): the blocks across kinds. The second plate, the slosh and the speed that swells
   have been judged on Soap Film only. Each with and without, on looks of three other kinds.

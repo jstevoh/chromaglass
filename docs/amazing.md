@@ -35,6 +35,12 @@ So three questions, in this order:
 3. **Best of its kind.** Each kind keeps its own champion, beside real footage of the same kind. The
    levels below are read for each kind, never across kinds: a calm look does not have to beat a loud one.
 
+**Every round shows pairs within a kind and pairs between kinds** (the owner, 2026-12-23), and scores
+them apart, because they ask different things. Within a kind: two looks of the same kind, the same
+song; which is the better one? That moves the kind's champion. Between kinds: two different kinds, the
+same song and a named room; which would you play here? That fills in the map and never says one kind
+is better than another. The rule on views still holds: a close-up only meets a close-up.
+
 The kinds, a first sort: flowing colour, drops and cells, black liquid, pattern and geometry, light
 in the dark, close-up, things that grow, print and film, big hits. The music: slow and quiet, a live
 band, a steady beat, a build with a drop. The rooms: a dark club, a stage behind a band, a gallery or
