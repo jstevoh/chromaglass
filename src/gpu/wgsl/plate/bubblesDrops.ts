@@ -414,13 +414,25 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let px = 1.0 / f32(textureDimensions(beadTex).y);
     /*
       The projector's band: black past DROP_CORE of the curved part. Its
-      inner edge is softened over about a texel of the plate, as a fraction
-      of the curved part's own width (the whole radius for a ball, gap/2 for
-      a pancake). R is 0 where the lens could not tell (a drop's very
-      centre), and there r is 0 too, well inside the core.
+      inner edge is softened over about a pixel of what the beads are read
+      at (beadEdge: the mask's texel from a picture, a screen pixel from the
+      list), as a fraction of the curved part's own width (the whole radius
+      for a ball, gap/2 for a pancake). R is 0 where the lens could not tell
+      (a drop's very centre), and there r is 0 too, well inside the core.
+
+      It was the mask's texel everywhere. Under the real 1 mm half gap
+      (PLAN 38r-2) a ball is at most 0.005 of the plate across its radius,
+      two and a half texels, so the softening came out near its widest (0.3
+      of the curved part) and smeared the band's inner edge over most of it,
+      though the list draws the edge sharp at any zoom: with the lens's taps
+      already fixed and only this left on the texel, npm run droplens read
+      the small ball's band 40% of the plate from 0.75 to 0.85 of its radius
+      and half as bright at 0.752 (the aperture says 15% and 0.712); on the
+      screen pixel, 15% and 0.728.
     */
-    let curved = max((1.0 - flat) * R, px);
-    let soft = clamp(0.7 * px / curved, 0.02, 0.3);
+    let edge = beadEdge();
+    let curved = max((1.0 - flat) * R, edge);
+    let soft = clamp(0.7 * edge / curved, 0.02, 0.3);
     let black = smoothstep(DROP_CORE - soft, DROP_CORE + soft, t);
     let projected = 1.0 - 0.85 * black;
     /*
