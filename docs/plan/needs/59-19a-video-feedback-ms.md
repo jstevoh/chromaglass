@@ -1,7 +1,7 @@
 # 59-19a: what the video feedback loop costs a frame
 Need: mac
 Mac: air
-Item: 59-19a
+Item: 59-19
 Run: npm run videoloop
 Waits: the frame rate of Howlround, Screen Maze and Mirror Loop against their house looks (Galaxy, Neon Coral Reef) in the app
 Added: 2026-12-23
