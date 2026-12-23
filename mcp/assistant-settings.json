@@ -385,6 +385,94 @@
   "learnable": true,
   "help": "Draws the line where oil meets water as sharp as a real dish shows it, instead of a soft band a few pixels wide."
  },
+ "cutCount": {
+  "label": "Cut Count",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How many strips and dots, or how many tiles across."
+ },
+ "cutGels": {
+  "label": "Cut Gels",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "Coloured gel or black card laid on the glass, moved by hand. 0 takes it off."
+ },
+ "cutHats": {
+  "label": "Cut Hats",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the hats play: the dots hop. Rests at 0 for a cord to move."
+ },
+ "cutHue": {
+  "label": "Cut Colour",
+  "min": 0,
+  "max": 360,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The first gel's colour, round the wheel. The others follow it."
+ },
+ "cutKick": {
+  "label": "Cut Kick",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the kick plays: it taps the big disc and its hoop up off the glass. Rests at 0 for a cord to move."
+ },
+ "cutLift": {
+  "label": "Cut Lift",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How far off the glass the pieces lie: 0 is sharp, more is out of focus."
+ },
+ "cutLiquid": {
+  "label": "Cut Liquid",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How much dye lies on the glass with the pieces: 0 is clean glass and the bare lamp."
+ },
+ "cutSize": {
+  "label": "Cut Size",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How large the pieces are cut."
+ },
+ "cutSnare": {
+  "label": "Cut Snare",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "The part the snare plays: the strips fan open, or the half discs kick round. Rests at 0 for a cord to move."
+ },
+ "cutSpeed": {
+  "label": "Cut Speed",
+  "min": 0,
+  "max": 4,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How fast the hand moves the pieces: 1× is a move every two seconds."
+ },
+ "cutSpread": {
+  "label": "Cut Colour Spread",
+  "min": 0,
+  "max": 1,
+  "section": "cutgels",
+  "learnable": true,
+  "help": "How far the other gels' colours sit from the first: 0 is one colour."
+ },
  "damping": {
   "label": "Momentum",
   "min": 0.8,
@@ -2289,6 +2377,62 @@
   "section": "lamp",
   "learnable": true,
   "help": "The side lamp's colour: 30 is amber, 0 red, 320 magenta."
+ },
+ "slitAt": {
+  "label": "Slit Place",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Where on the liquid the slit stands: the ring's size, or the line's place."
+ },
+ "slitFlash": {
+  "label": "Slit Flash",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Brightens the lamp behind the slit: a hit is a bright band that runs down the tunnel. Rests at 0 for a cord to move."
+ },
+ "slitReach": {
+  "label": "Slit Reach",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How much film is in view: how deep the tunnel is."
+ },
+ "slitScan": {
+  "label": "Slit-Scan",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "A camera with a slit for a shutter films the liquid, and its film is shown as a tunnel. 0 is off."
+ },
+ "slitSpeed": {
+  "label": "Slit Speed",
+  "min": 0,
+  "max": 4,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How fast the film runs. A cord from the level makes the tunnel run faster as the song builds."
+ },
+ "slitSweep": {
+  "label": "Slit Sweep",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "How far the slit is carried across the liquid and back as the film runs. 0 holds it still, and the walls are plain streaks."
+ },
+ "slitTurn": {
+  "label": "Slit Turn",
+  "min": -1,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Turns the camera as the film runs: the tunnel winds into a spiral, the walls roll."
  },
  "slosh": {
   "label": "Slosh",

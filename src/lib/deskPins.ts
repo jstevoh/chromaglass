@@ -170,6 +170,8 @@ const SECTION_OF: Record<string, string> = {
   turingDrift: 'reactions',
   waterGlass: 'reactions',
   gelWheel: 'lamp',
+  cutGels: 'cutgels', cutSpeed: 'cutgels', cutCount: 'cutgels', cutSize: 'cutgels', cutHue: 'cutgels', cutSpread: 'cutgels', cutLiquid: 'cutgels', cutLift: 'cutgels', cutKick: 'cutgels', cutSnare: 'cutgels', cutHats: 'cutgels',
+  slitScan: 'slitscan', slitSpeed: 'slitscan', slitReach: 'slitscan', slitAt: 'slitscan', slitSweep: 'slitscan', slitTurn: 'slitscan', slitFlash: 'slitscan',
   moireAmount: 'moire',
   moireAngle: 'moire',
   moireSpin: 'moire',

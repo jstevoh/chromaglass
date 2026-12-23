@@ -29,14 +29,27 @@
  *
  * The page's clock is the reading's clock: `toPage` puts the worklet's times
  * on it, as the ten-a-second messages always carried them.
+ *
+ * How old the sound is (PLAN 54i-13a). With the System audio tap as the
+ * source, the port comes with the tap's heard clock (`tapClock.ts`): for the
+ * context time a reading ends at, the wall time the Mac heard that sample.
+ * The line then carries it as `heard`, put on the page's clock the way `at`
+ * is (wall less the page's time origin), so the helper, which already puts
+ * `at` on its own clock for the ear's hop, can put `heard` there too and
+ * print how long the sound took from the tap to its plate. Only the newest
+ * message's `t` is asked: `take()` hands the newest reading with the hits
+ * since folded in, so the newest window is the one the line stands for. With
+ * no clock, or a `t` the clock holds no packet for, the line goes without
+ * `heard`, as every line did before.
  */
 import { EarWorkletReadings } from '../lib/earWorkletReadings';
 import { EAR_WORKLET_STALE_S, type EarWorkletMessage } from '../lib/earHop';
 import type { EarMsg } from './messages';
+import type { HeardClock } from '../lib/tapClock';
 
 export interface MacEar {
-  /** The worklet's lent port: read it here (a new one replaces and closes the last, as when the ear restarts). */
-  port: (p: MessagePort) => void;
+  /** The worklet's lent port: read it here (a new one replaces and closes the last, as when the ear restarts); `heard` is the tap's clock when the source is the System audio tap. */
+  port: (p: MessagePort, heard?: HeardClock) => void;
   /** The page's own `ear`: keeps its bands, and says whether it should still go to the helper (true while the port is not live). */
   page: (m: EarMsg) => boolean;
   /** For the checks: whether the port is the one heard, readings in, `ear` lines out, the page's messages held back. */
@@ -48,9 +61,10 @@ export interface MacEar {
  * `send` takes each reading as `usePlateInbox`'s `ear` carries it (the page's
  * bands, the reading on the page's clock), for the caller to put on the wire
  * as it puts the page's own (`plateWorker`'s `send`); `now` is the page's
- * clock in milliseconds (a check passes its own).
+ * clock in milliseconds (a check passes its own), `origin` the wall time that
+ * clock started at (performance.timeOrigin), which puts a wall stamp on it.
  */
-export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => performance.now()): MacEar {
+export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => performance.now(), origin: () => number = () => performance.timeOrigin): MacEar {
   let readings = new EarWorkletReadings(null);
   let port: MessagePort | null = null;
   let room = false;
@@ -58,7 +72,7 @@ export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => 
   let arrivals = 0, sent = 0, held = 0;
   const live = () => !!port && !room && now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
   return {
-    port: (p) => {
+    port: (p, heard) => {
       port?.close();
       // A fresh reader: a restarted ear is a new context, on a clock of its own.
       readings = new EarWorkletReadings(null);
@@ -76,7 +90,10 @@ export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => 
         if (!r || !bands) return;
         sent++;
         // The worklet's reading before the wire's copy, as the page's own `ear` carries its reading (`wireReading` makes the copy).
-        send({ type: 'ear', at: t, bands, reading: r });
+        const wall = heard?.heardAt(e.data.t);
+        const line: EarMsg = { type: 'ear', at: t, bands, reading: r };
+        if (typeof wall === 'number') line.heard = wall - origin();
+        send(line);
       };
     },
     page: (m) => {

@@ -312,6 +312,7 @@
     "capwave": "node scripts/capwave.mjs",
     "rings": "node scripts/rings.mjs",
     "vortexrings": "node --experimental-strip-types scripts/vortexrings.mjs",
+    "cutgels": "node --experimental-strip-types scripts/cutgels.mjs",
     "filmhold": "node scripts/filmhold.mjs",
     "dropcolour": "node scripts/dropcolour.mjs",
     "compounddrop": "node scripts/compounddrop.mjs",

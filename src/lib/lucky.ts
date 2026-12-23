@@ -169,6 +169,9 @@ export function luckyLook(
       copy with it gets a pair now and then, laid with their lamp (sheetsRoll).
     */
     moireAmount: 0,
+    // And no gels, card or slit-scan camera (PLAN 59-20): a roll is of the liquid, and any of them left over it would hide what was rolled.
+    cutGels: 0,
+    slitScan: 0,
     // Video feedback (PLAN 59-19) comes off for the same reason: its key is set
     // to one look's brightness, and over a rolled plate it is all or nothing.
     feedback: 0,
