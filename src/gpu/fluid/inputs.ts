@@ -639,8 +639,9 @@ export class FluidInputs extends FluidPasses {
       od.swap();
     }
     this.oilLayPending = false;
+    const foldSeed = writeVel ? ((this.heatFoldSeq = (this.heatFoldSeq + 1) & 0x7fffff)) : 0;
     const args = writeVel
-      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive && !this.deltasAdd ? 1 : 0, fullRes ? 0 : 1, 0, 0])
+      ? this.arg(fullRes ? 'delta fold' : 'delta fold cpu', [this.thinLive && !this.deltasAdd ? 1 : 0, fullRes ? 0 : 1, foldSeed, 0])
       : this.arg('delta fold dye', [0, -1, 0, 0]);
     this.run2(
       pass,
