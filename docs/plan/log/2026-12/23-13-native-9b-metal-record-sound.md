@@ -41,6 +41,15 @@ in docs/plan/needs/13-native-9b-sound-mbp.md.
   `server/assistantRecord.js` `RECORD_DO` has no `still` verb. Needs a server change and its
   `askRecord` case, which calls `saveStill()`.
 
+- **19am-ci-logic-room** (S, open, CI): the `Measure · logic` part of a pull request's CI sits
+  at its 25-minute limit (`checks.yml`, `timeout-minutes: 25`) on every branch: a green run on
+  another branch the same afternoon took 24 min 59 s. This branch's runs were cancelled at the
+  limit twice (1494 s and 1508 s, 153 of 160 steps, nothing failed), both on eastus machines,
+  where the same steps ran 20 to 30% slower than on westus2 (slosh 265 s against 206 s, desk 205 s
+  against 150 s). The change itself does not slow them: `npm run desk` took 209 s on this branch
+  and 367 s on main in one cloud session. The part needs splitting or room, by whoever owns CI;
+  the checks themselves stay as they are.
+
 ## Notes
 
 - **13-native-film-1d**: answered for Song films by appfilm (59-24, the draft this builds on),
