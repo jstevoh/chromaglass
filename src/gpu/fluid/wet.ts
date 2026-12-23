@@ -72,6 +72,17 @@ const MULTIPHASE_MAX_M = 0.048;
 const POUR_FILM_MONOLAYERS = 12;
 export const POUR_FILM_DESORB_SECONDS = 3;
 const POUR_FILM_FLOOR = 0.02;
+/*
+  Most sub-steps a step takes to spread the film, each one dispatch moving the
+  colour and the film together. It was 24 of two dispatches each, for the same
+  faces found twice; one pass finds them once, so 48 is the same number of
+  dispatches. The app's 512 plate asks for 110 at the 2 mm gap. What the cap
+  cuts off is speed, never steadiness (FILM_FACE, wgsl/fluid/wet.ts): a CPU
+  model of a milk pour held a third of a second reaches, two seconds in, 98% as
+  far with 48 as with all 110, and 85% with 24. A 1,024 plate asks for 437 and
+  falls well short (59-20g).
+*/
+const FILM_MAX_SUBS = 48;
 
 export class FluidWet extends FluidCover {
   protected oilSpread: PingPong | null = null;
@@ -579,7 +590,7 @@ export class FluidWet extends FluidCover {
       ['wetSplat', [R32], false],
       ['wetDry', [R32], false],
       ['oilSpreadSplat', [RGBA32], false],
-      ['oilSpreadFlux', [dye, RGBA32], false],
+      ['oilSpreadFlux', [dye], false],
       ['multiPhaseMu', [RGBA32], false],
       ['multiPhaseStep', [RGBA32], false],
       // The Marangoni drop's layer (layer.ts, PLAN 47g): its thickness, and the dye and film it moves.
@@ -672,19 +683,16 @@ export class FluidWet extends FluidCover {
       const dx = this.dishMetres / this.N;
       // Couette–Marangoni surface-film mobility h / (4 μ) in cell² / (N/m) over this step.
       const kStep = ((hc / (4 * Math.max(mu, 1e-4))) * seconds) / (dx * dx);
-      const subs = Math.max(1, Math.min(24, Math.ceil((kStep * 0.016) / 0.16)));
-      const kSub = kStep / subs;
-      const wetTex = spreadWet();
-      const kDye = this.arg('oil spread dye', [kSub, 0, 0, 0, rim, 0, 0, 0]);
+      const subs = Math.max(1, Math.min(FILM_MAX_SUBS, Math.ceil((kStep * 0.016) / 0.16)));
       // The pour film leaves the surface at its desorption rate, applied per sub-step to the
       // coverage only (`.a.z`, 0 keeps all): the dye it carried stays where the film left it.
       const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
-      const kCov = this.arg('oil spread cov', [kSub, 1, keep, 0, rim, 0, 0, 0]);
+      const args = this.arg('oil spread', [kStep / subs, 0, keep, 0, rim, 0, 0, 0]);
+      const wetTex = spreadWet();
       const sp = this.oilSpread;
       for (let s = 0; s < subs; s++) {
-        this.run(pass, 'oilSpreadFlux', this.dye.write, [this.dye.read, sp.read, wetTex], kDye);
+        this.run2(pass, 'oilSpreadFlux', this.dye.write, sp.write, [this.dye.read, sp.read, wetTex], args);
         this.dye.swap();
-        this.run(pass, 'oilSpreadFlux', sp.write, [sp.read, sp.read, wetTex], kCov);
         sp.swap();
       }
     }

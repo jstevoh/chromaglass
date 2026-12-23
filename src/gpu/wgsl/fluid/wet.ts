@@ -33,6 +33,65 @@
 
 import { HEAD, W } from './shared';
 
+/**
+ * Most of the difference between two cells' films one face may even out in a
+ * sub-step. With four faces a cell, a quarter is the most that can never carry
+ * a cell past its neighbours.
+ */
+export const FILM_FACE_SHARE = 0.25;
+
+/*
+  The film's law on a face, for every kernel that moves it (oilSpreadFlux here,
+  layerFace in layer.ts), so the two cannot drift apart.
+
+  Why the mobility is held (PLAN 59-20f). Poster, 1969 filmed on the Mac app
+  had round patches flipping light and dark on every cell, 46 to 72 levels of
+  255 over a fifth to a third of the picture. The flow was clean; the film was
+  not. Written out, the film's spreading is a diffusion of coverage, and its
+  number a sub-step is k·Γ·dΠ/dΓ, which grows as the square of the grid: at the
+  2 mm gap a sixtieth of a second asks k = 273 on a 256 plate and 1,092 on the
+  app's 512. The sub-steps were chosen for k = 10 each and capped at 24, so a
+  512 plate ran at 45 where milk's 27 mN/m goes unstable past 18. Every
+  sub-step then carried each cell past its neighbours and back, the 0.22 clamp
+  kept it from blowing up, and what it settled into was a checkerboard in the
+  film with the colour riding it. The checks pour on 128, where even their
+  long steps (a fifteenth of a second) ask no more than 273.
+
+  So a face carries k·ΔΠ only as far as that evens its two cells out by
+  FILM_FACE_SHARE, and past it the flow it may carry is that share: a film the
+  sub-steps can follow moves exactly as before, and one they cannot spreads
+  slower instead of ringing. filmAt gives (Π, the monolayer's share g, half of
+  Π's slope in g), the two halves of a face summing to ΔΠ/Δg for one liquid,
+  exactly and not only for small differences.
+*/
+export const FILM_FACE = `
+@group(0) @binding(3) var covT: texture_2d<f32>;
+@group(0) @binding(4) var wetT: texture_2d<f32>;
+fn wetAt(q: vec2i) -> f32 {
+  let wd = vec2i(textureDimensions(wetT));
+  if (wd.x <= 1) { return 1.0; }
+  return clamp(textureLoad(wetT, clamp(q, vec2i(0), wd - 1), 0).r, 0.0, 1.0);
+}
+fn filmAt(q: vec2i, n: i32) -> vec3f {
+  let c = clamp(q, vec2i(0), vec2i(n - 1));
+  let m = max(textureLoad(covT, c, 0), vec4f(0.0));
+  if (m.r <= 1e-7) { return vec3f(0.0); }
+  let s = wetAt(c) * m.g / max(m.r, 1e-6);
+  let g = min(m.r, 1.0);
+  return vec3f(s * (1.0 - (1.0 - g) * (1.0 - g)), g, s * (1.0 - g));
+}
+// The mobility k a face may use: all of it, or as much as evens the two films out by FILM_FACE_SHARE.
+fn filmHold(k: f32, a: vec3f, b: vec3f) -> f32 {
+  let giving = select(b.y, a.y, a.x >= b.x);
+  return min(k, ${FILM_FACE_SHARE} / max(giving * (a.z + b.z), 1e-9));
+}
+fn insideDish(q: vec2i, n: i32) -> bool {
+  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return false; }
+  if (A.b.x <= 0.0) { return true; }
+  let uv = (vec2f(q) + 0.5) / f32(n);
+  return length(uv - vec2f(0.5)) < A.b.x;
+}`;
+
 export const WET_KERNELS: Record<string, string> = {
   wetSplat: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -70,8 +129,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // the surface actually present at this cell (Harkins & Feldman 1922; PLAN
   // 38w-3d). A drop spreads on a contaminated liquid surface only if its own
   // tension is below that surface's tension. Here the existing film holds a
-  // surface pressure Π(Γ) = S₀·(1 − (1 − min(Γ, 1))²) (matching piAt in
-  // oilSpreadFlux below), lowering the local surface tension to σ_local =
+  // surface pressure Π(Γ) = S₀·(1 − (1 − min(Γ, 1))²) (matching filmAt in
+  // FILM_FACE above), lowering the local surface tension to σ_local =
   // σ_water − Π_local. Because A.b.y carries S₀_clean = σ_water − σ_drop, the
   // effective spreading coefficient is S = σ_local − σ_drop = S₀_clean − Π_local.
   // Where the film already in the cell is the same liquid (cur.g / Γ matches
@@ -106,55 +165,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   oilSpreadFlux: `${HEAD}
-@group(0) @binding(2) var src: texture_2d<f32>;
-@group(0) @binding(3) var covT: texture_2d<f32>;
-@group(0) @binding(4) var wetT: texture_2d<f32>;
+@group(0) @binding(2) var src: texture_2d<f32>;${FILM_FACE}
 @group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-fn wetAt(q: vec2i, n: i32) -> f32 {
-  let wd = vec2i(textureDimensions(wetT));
-  if (wd.x <= 1) { return 1.0; }
-  let c = clamp(q, vec2i(0), wd - 1);
-  return clamp(textureLoad(wetT, c, 0).r, 0.0, 1.0);
-}
-fn piAt(q: vec2i, n: i32) -> f32 {
-  let c = clamp(q, vec2i(0), vec2i(n - 1));
-  let m = max(textureLoad(covT, c, 0), vec4f(0.0));
-  let gamma = m.r;
-  if (gamma <= 1e-7) { return 0.0; }
-  let s0 = max(m.g / max(gamma, 1e-6), 0.0);
-  let gMono = min(gamma, 1.0);
-  return wetAt(c, n) * s0 * (1.0 - (1.0 - gMono) * (1.0 - gMono));
-}
-fn insideDish(q: vec2i, n: i32) -> bool {
-  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return false; }
-  if (A.b.x <= 0.0) { return true; }
-  let uv = (vec2f(q) + 0.5) / f32(n);
-  return length(uv - vec2f(0.5)) < A.b.x;
-}
-fn spreadFace(a: vec2i, e: vec2i, n: i32) -> vec4f {
+@group(0) @binding(6) var covOut: texture_storage_2d<rgba32float, write>;
+struct Moved { dye: vec4f, cov: vec4f };
+fn spreadFace(a: vec2i, e: vec2i, n: i32) -> Moved {
   let b = a + e;
-  if (!insideDish(a, n) || !insideDish(b, n)) { return vec4f(0.0); }
-  let wa = wetAt(a, n);
-  let wb = wetAt(b, n);
+  if (!insideDish(a, n) || !insideDish(b, n)) { return Moved(vec4f(0.0), vec4f(0.0)); }
   // Oil spreads across a wet substrate (RM-F); dry bare glass carries no Marangoni film.
-  if (wa <= 0.02 || wb <= 0.02) { return vec4f(0.0); }
-  let v = clamp(A.a.x * (piAt(a, n) - piAt(b, n)), -0.22, 0.22);
+  if (wetAt(a) <= 0.02 || wetAt(b) <= 0.02) { return Moved(vec4f(0.0), vec4f(0.0)); }
+  let fa = filmAt(a, n); let fb = filmAt(b, n);
+  let v = clamp(filmHold(A.a.x, fa, fb) * (fa.x - fb.x), -0.22, 0.22);
   let donor = select(b, a, v >= 0.0);
-  return v * max(textureLoad(src, donor, 0), vec4f(0.0));
+  return Moved(v * max(textureLoad(src, donor, 0), vec4f(0.0)), v * max(textureLoad(covT, donor, 0), vec4f(0.0)));
 }
+// The colour and the film cross the same faces in one pass: A.a.x the mobility, A.a.z what the film keeps (0: all).
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let n = i32(S.n);
-  let here = max(textureLoad(src, p, 0), vec4f(0.0));
   let x = vec2i(1, 0);
   let y = vec2i(0, 1);
-  let div = spreadFace(p, x, n) - spreadFace(p - x, x, n)
-          + spreadFace(p, y, n) - spreadFace(p - y, y, n);
-  // A.a.z: the pour film's per-step desorption (38w-3); 0 keeps everything (dye, RM-D's oil).
+  let r = spreadFace(p, x, n); let l = spreadFace(p - x, x, n);
+  let u = spreadFace(p, y, n); let d = spreadFace(p - y, y, n);
+  let dye = max(max(textureLoad(src, p, 0), vec4f(0.0)) - (r.dye - l.dye + u.dye - d.dye), vec4f(0.0));
+  // The pour film's per-step desorption (38w-3); RM-D's oil keeps everything.
   let keep = select(1.0, A.a.z, A.a.z > 0.0);
-  let out = max(here - div, vec4f(0.0)) * keep;
-  textureStore(dst, p, select(vec4f(0.0), out, finite4(out)));
+  let cov = max(max(textureLoad(covT, p, 0), vec4f(0.0)) - (r.cov - l.cov + u.cov - d.cov), vec4f(0.0)) * keep;
+  textureStore(dst, p, select(vec4f(0.0), dye, finite4(dye)));
+  textureStore(covOut, p, select(vec4f(0.0), cov, finite4(cov)));
 }`,
 
   multiPhaseMu: `${HEAD}

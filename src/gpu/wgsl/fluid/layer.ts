@@ -21,7 +21,7 @@
  * (thin-film) model of that paper, on the plate's grid.
  *
  * The equations. With H = h / h₀ the layer's thickness over its resting depth,
- * Π the surface pressure of the film (the tension it removes, wet.ts `piAt`),
+ * Π the surface pressure of the film (the tension it removes, wet.ts `filmAt`),
  * μ the carrier's viscosity, ρ g the weight:
  *
  *   ∂h/∂t + ∇·q = 0,   q = h² ∇Π / (2 μ)  [Couette: the stress drags the layer]
@@ -65,6 +65,7 @@
  */
 
 import { HEAD, W } from './shared';
+import { FILM_FACE } from './wet';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
@@ -72,31 +73,9 @@ export const LAYER_FACE_LIMIT = 0.24;
 export const LAYER_GRAVITY_CAP = 0.12;
 
 const LAYER_FACE = `
-@group(0) @binding(2) var hT: texture_2d<f32>;
-@group(0) @binding(3) var covT: texture_2d<f32>;
-@group(0) @binding(4) var wetT: texture_2d<f32>;
-fn wetAt(q: vec2i) -> f32 {
-  let wd = vec2i(textureDimensions(wetT));
-  if (wd.x <= 1) { return 1.0; }
-  return clamp(textureLoad(wetT, clamp(q, vec2i(0), wd - 1), 0).r, 0.0, 1.0);
-}
-fn piAt(q: vec2i, n: i32) -> f32 {
-  let c = clamp(q, vec2i(0), vec2i(n - 1));
-  let m = max(textureLoad(covT, c, 0), vec4f(0.0));
-  let gamma = m.r;
-  if (gamma <= 1e-7) { return 0.0; }
-  let s0 = max(m.g / max(gamma, 1e-6), 0.0);
-  let gMono = min(gamma, 1.0);
-  return wetAt(c) * s0 * (1.0 - (1.0 - gMono) * (1.0 - gMono));
-}
+@group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
 fn hAt(q: vec2i, n: i32) -> f32 {
   return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
-}
-fn insideDish(q: vec2i, n: i32) -> bool {
-  if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { return false; }
-  if (A.b.x <= 0.0) { return true; }
-  let uv = (vec2f(q) + 0.5) / f32(n);
-  return length(uv - vec2f(0.5)) < A.b.x;
 }
 // The face from a to a + e: (volume T in H, surface cells moved v, the giving cell's H).
 fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
@@ -105,11 +84,13 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
   if (wetAt(a) <= 0.02 || wetAt(b) <= 0.02) { return vec3f(0.0); }
   let ha = hAt(a, n); let hb = hAt(b, n);
   let hf = 0.5 * (ha + hb);
-  let dPi = piAt(a, n) - piAt(b, n);
+  let fa = filmAt(a, n); let fb = filmAt(b, n);
+  // The film's pull on the surface, 2·kM·H·ΔΠ, held to what evens the two cells out (FILM_FACE, wet.ts); the volume under it goes with it.
+  let pull = 0.5 * filmHold(2.0 * A.a.x * hf, fa, fb) * (fa.x - fb.x);
   let dH = ha - hb;
   let g = min(A.a.y * hf * hf * hf, ${LAYER_GRAVITY_CAP});
-  let t = clamp(A.a.x * hf * hf * dPi + g * dH, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
-  let v = clamp(2.0 * A.a.x * hf * dPi + 1.5 * A.a.y * hf * hf * dH, -0.22, 0.22);
+  let t = clamp(pull * hf + g * dH, -${LAYER_FACE_LIMIT} * hb, ${LAYER_FACE_LIMIT} * ha);
+  let v = clamp(2.0 * pull + 1.5 * A.a.y * hf * hf * dH, -0.22, 0.22);
   return vec3f(t, v, select(hb, ha, t >= 0.0));
 }`;
 

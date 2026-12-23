@@ -7794,6 +7794,26 @@
       ]
     },
     {
+      "name": "A pour's film leaves no checkerboard on the app's 512 grid",
+      "shard": "lab40",
+      "run": "npm run filmgrid",
+      "minutes": 3,
+      "timeout": 10,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 59-20f (scripts/filmgrid.mjs): a milk pour's surface film spreads as a diffusion whose",
+        "number a sub-step grows as the square of the grid, and pourstreaks and pourover pour on 128.",
+        "At 512 the capped sub-steps were past what stays steady, and Poster, 1969 showed a",
+        "checkerboard over a fifth of the picture. Control: the ruler finds a checkerboard of a tenth",
+        "laid on the read film in nine tiles of ten and none in a slope. Then a tenth or fewer of the",
+        "colour's and the film's tiles carry one at the end of a pour and after it, with Pool Depth 0",
+        "and 1 mm, and the film reaches as far on 512 as on 256 within a tenth, so a fix that stops",
+        "the film fails."
+      ]
+    },
+    {
       "name": "A drop on a thin layer thins it, raises a rim and spreads as t^(1/4)",
       "shard": "lab40",
       "run": "npm run marangonidrop",
