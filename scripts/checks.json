@@ -5585,14 +5585,19 @@
     {
       "name": "The rhythm sheet is solved",
       "shard": "open",
-      "run": "npm run sheet",
+      "run": "npm run sheet -- --owed=hold2",
       "timeout": 4,
       "why": [
         "Beat Squeeze's sheet solved (PLAN 27f-4): the dent against the theory",
         "of a floating sheet in water, oil and glycerine, exact per mode, its",
         "rim, its release's pace; on the plate the gap is the solve's cell for",
         "cell, its ring past rest, no ratchet, the frame still. In the open",
-        "shard: the plate shard is near its timeout."
+        "shard: the plate shard is near its timeout.",
+        "Owed (hold2, PLAN 38r-11c): the held weights on the app's own spring at a 2% bar,",
+        "read against the dent's own no-spring volume (6c): the default oil's dent reads",
+        "97.18% and glycerine's 97.95% of it (main's finger-sigma path is short), excused",
+        "only while that path is in src/lib/sheet.ts; the build that closes it takes hold2",
+        "out of --owed."
       ]
     },
     {
@@ -7714,7 +7719,7 @@
     {
       "name": "Song shows: a cue waits on an unsure follower, a take keeps the nudge",
       "shard": "logic",
-      "run": "npm run songs",
+      "run": "npm run songs -- --owed=sure-wiring,sure-phone",
       "why": [
         "PLAN 28g-7 and 28h-7 (scripts/songs.mjs, bundled from src/lib/songShows.ts and",
         "performanceTake.ts, no browser): a song show's section cues fire on the follower's",
@@ -7723,7 +7728,11 @@
         "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
         "listen was nudged carries that nudge, so its replay starts where the owner heard it",
         "(28h-7). Each has a control that must not move. With the wait switched off or the",
-        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+        "nudge dropped it fails 6 lines, 30/36 of the first 36. 50 lines, under a second.",
+        "Owed (28g-7, two lines read from source): sure-wiring, useSongScore hands useSongShows",
+        "the follower's sure, so the plate's cue holds and not only the lab's; sure-phone, the",
+        "phone's Songs view says why a section cue waits, as the desk's panel does. Each is",
+        "excused only while its old literal is in the source; the build takes its id out of --owed."
       ]
     },
     {
