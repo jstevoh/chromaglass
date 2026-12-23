@@ -109,6 +109,7 @@ When we win half against a film twice running, swap it for a harder one.
 | 0 | the November marks read as pairs, 12 takes against 7 cuts of real shows | about 14%, an estimate | not asked | not asked | |
 | 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs; wide shows 5.5 of 12, macro 0 of 4 | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
 | 2 | Soap Film in seven new versions: movement, lens, close-up | wide shows 3 of 10, macro 0 of 3 | ours 0 of 57 showings, the macro films 3 of 3 | the owner's own words, below: depth, two kinds of movement, texture, waves | the sloshing version, 6 of 6 |
+| 3 | the sloshing Soap Film with a second plate, a changing speed or finer grain, against round two's wide films | 58% (38% to 76%), 10 pairs: 5 won, 2 level, 3 lost | ours 2 of 50 showings | layers, liquids that stay apart, more ideas at once | the second plate moving underneath: 6 won, 1 level, none lost |
 
 **Round two, 2026-12-22.** Seven wide versions of Soap Film and one close-up, 39 pairs on the
 five-point scale (4 of them repeats, never contradicted: three the same way, one moved to no
@@ -139,3 +140,30 @@ decide it. The owner was the judge; both models wrote their guesses down first.
   ties, and the taste model 15 right and 5 wrong. Most of that is the live look losing: without it
   they had 5, 2 and 3, and 7 and 3. Against the wide shows they had 6 and 5 of 10, where always
   naming the show gets 7. So neither ranks a round alone.
+
+**Round three, 2026-12-23.** Five wide versions from the sloshing Soap Film, its rims no longer
+blinking, in 33 pairs (3 of them repeats: one the same, one level both times, one from a pick to
+level). The same nine clips of wide shows as round two, all takes evened to 30 frames a second.
+
+| version | what it changes | our versions: won, level, lost | wide shows: won, level, lost |
+|---|---|---|---|
+| deep-multiply | a second plate moving underneath | **6, 1, 0** | 0, 1, 1 |
+| pace-soft | the speed swells and rests | 2, 3, 1 | 2, 0, 0 |
+| grain-pace | grain and changing speed | 1, 3, 3 | 2, 0, 0 |
+| grain | fine grain, all else the same | 1, 7, 1 | 0, 1, 1 |
+| slosh-steady | the control | 0, 6, 5 | 1, 0, 1 |
+
+- **The wide shows are level with us for the first time**: 5 won, 2 level, 3 lost, from 3 won of 10
+  against the same clips. Ten pairs leave the low end at 38%, so level 1 waits for a second round
+  like it.
+- **Finer grain made no difference.** `grain` against the control was level in all 4 pairs, though
+  fine detail covered twice as much of the picture. Round two's lead, that winners had finer detail,
+  did not survive the round made to test it. What the owner calls texture is something else.
+- **What the owner wrote**, in 9 notes: "complex layering"; colours that mix go muddy where the real
+  shows keep liquids and drops apart (three notes); two of ours looked blurry; many ideas in one
+  picture; "an extreme full plate press that we should make sure we can do", for the shapes that
+  last a moment (two notes).
+- **No pick was by a lot**, and 12 of 30 were level: these versions are near one another.
+- **The autorater did no better than a coin.** Of the 10 pairs of our versions the owner decided it
+  had 3 right, 4 wrong and 3 level. Round two's 15 of 20 was mostly one weak look losing. It may
+  still say why a clip lost; it does not sort versions.
