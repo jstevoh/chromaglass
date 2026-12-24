@@ -681,7 +681,7 @@ export class FluidFields extends FluidCore {
    * builds them behind the show, the first time a magnet is close enough.
    */
   prepareFilm(): Promise<void> {
-    if (!this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N);
+    if (!this.layer) this.layer = new StandingFilm(this.device, this.pipelines, this.disposer, this.N, this.dishMetres);
     return this.layer.prepare();
   }
 
@@ -723,8 +723,9 @@ export class FluidFields extends FluidCore {
         label: 'thin gap after body forces', size: [this.N, this.N], format: VEL,
         usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
       }));
-      // Each cell's mobility, then the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5).
-      this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 2 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+      // Each cell's mobility, the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5),
+      // the oil's own drive across that face and the share of the face's outflow that drive is (hsOilEdge; PLAN 18g-8e).
+      this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 4 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
       // The tipped dish's closed circulation (PLAN 27f-5, hsBody): its Ψ, its right-hand side and the oil's drag.
       this.liftN = liftGrid(this.N);
       this.hsLiftSrc = this.disposer.track(this.device.createBuffer({ label: 'oil lift source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));
@@ -868,6 +869,8 @@ export class FluidFields extends FluidCore {
       tank: this.tankPlate?.field ?? null,
       /** The cover glass's live gap, metres (PLAN 38r-17). */
       coverMetres: this.coverGap * GAP_METRES,
+      /** The solver's field width, metres (PLAN 58-2): what the plate's own sums of metres a cell take (58-2b). */
+      dishMetres: this.dishMetres,
       /** The shaken dish's standing wave (PLAN 48f), or null with no shaker. */
       faraday: this.faradayPlate?.field ?? null,
       /** Free-surface and oil-layer height field in metres (PLAN 31s-1). */

@@ -215,6 +215,74 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
       said.length === cases.length && wrong.length === 0, wrong.length ? wrong.join('; ') : `${cases.length} bodies`);
   }
 
+  // ── 13-native-9c: what the app's encoder is asked, and how it frames and lays over ──
+  {
+    const lines = [];
+    const plans = [
+      ['two outputs, the page\'s own', { outputs: [{ id: 'wide', width: 1280, height: 720, fit: 'cover', videoBitrate: 4_000_000 }, { id: 'tall', width: 720, height: 1280, fit: 'contain', videoBitrate: 2_500_000 }], fps: 30, keySeconds: 2, t0Ago: 1500 }, null],
+      ['no outputs', { outputs: [], fps: 30 }, /one to four outputs/],
+      ['five outputs', { outputs: [1, 2, 3, 4, 5].map((n) => ({ id: `o${n}`, width: 640, height: 360, videoBitrate: 1e6 })), fps: 30 }, /one to four outputs/],
+      ['an odd width', { outputs: [{ id: 'odd', width: 641, height: 360, videoBitrate: 1e6 }], fps: 30 }, /picture size/],
+      ['a size past 4096', { outputs: [{ id: 'huge', width: 8192, height: 4320, videoBitrate: 1e6 }], fps: 30 }, /picture size/],
+      ['two outputs of one name', { outputs: [{ id: 'a', width: 640, height: 360, videoBitrate: 1e6 }, { id: 'a', width: 640, height: 360, videoBitrate: 1e6 }], fps: 30 }, /share the name/],
+      ['a bitrate of 61 Mb/s', { outputs: [{ id: 'fast', width: 640, height: 360, videoBitrate: 61e6 }], fps: 30 }, /bitrate/],
+      ['a fit nobody knows', { outputs: [{ id: 'f', width: 640, height: 360, fit: 'stretch', videoBitrate: 1e6 }], fps: 30 }, /fit/],
+      ['240 frames a second', { outputs: [{ id: 'f', width: 640, height: 360, videoBitrate: 1e6 }], fps: 240 }, /frame rate/],
+      ['a key every 20 s', { outputs: [{ id: 'f', width: 640, height: 360, videoBitrate: 1e6 }], fps: 30, keySeconds: 20 }, /key frame/],
+      ['a clock started tomorrow', { outputs: [{ id: 'f', width: 640, height: 360, videoBitrate: 1e6 }], fps: 30, t0Ago: -5 }, /clock/],
+    ];
+    for (const [, body] of plans) lines.push(`plan ${JSON.stringify(body)}`);
+    // The page's own crops: a 16:9 plate into each of the stream's shapes, and a square one.
+    const crops = [[1920, 1080, 1080, 1920, 'cover'], [1920, 1080, 1080, 1920, 'contain'], [1920, 1080, 1280, 720, 'cover'], [1024, 1024, 1280, 720, 'cover'], [1024, 1024, 1280, 720, 'contain'], [3024, 1964, 720, 1280, 'cover']];
+    for (const c of crops) lines.push(`crop ${c.join(' ')}`);
+    const over = (layer, id, alpha, image) => { const i = Buffer.from(id); const b = Buffer.alloc(2 + i.length + 4 + image.length); b[0] = layer; b[1] = i.length; i.copy(b, 2); b.writeFloatLE(alpha, 2 + i.length); Buffer.from(image).copy(b, 6 + i.length); return b; };
+    const overs = [
+      ['a caption at full strength', over(0, 'wide', 1, [0x89, 0x50, 0x4e, 0x47]), { layer: 0, output: 'wide', alpha: 1, bytes: 4 }],
+      ['a warning fading, the last picture kept', over(1, 'tall', 0.5, []), { layer: 1, output: 'tall', alpha: 0.5, bytes: 0 }],
+      ['a stand-by cover', over(2, 'wide', 1, [0xff, 0xd8, 0xff]), { layer: 2, output: 'wide', alpha: 1, bytes: 3 }],
+      ['a layer nobody drew', over(3, 'wide', 1, [1]), null],
+      ['an alpha past one', over(0, 'wide', 1.5, [1]), null],
+      ['a name longer than its body', Buffer.from([0, 40, 0x41]), null],
+    ];
+    for (const [, b] of overs) lines.push(`over ${b.toString('base64')}`);
+    const said = spawnSync(PROBE, ['live', '--root', join(root, 'desktop')], { input: lines.join('\n') + '\n', encoding: 'utf8', timeout: 30_000 }).stdout.split('\n');
+    const of = (kind) => said.filter((l) => l.startsWith(`${kind} `)).map((l) => JSON.parse(l.slice(kind.length + 1)));
+    const planSaid = of('plan');
+    const planWrong = plans.map(([name, , want], i) => {
+      const got = planSaid[i];
+      if (!got) return `${name}: no answer`;
+      if (want) return want.test(got.error ?? '') && got.plan === null ? null : `${name}: ${JSON.stringify(got)}`;
+      const p = got.plan;
+      // 30 fps: frame 7 is due just past 233.33 ms, frame 8 just short of 266.67 is still 7; the key bucket turns at 2 s.
+      const right = got.error === null && p?.fps === 30 && p.keySeconds === 2 && p.t0Ago === 1500 && p.outputs.length === 2
+        && p.outputs[0].fit === 'cover' && p.outputs[1].fit === 'contain' && p.outputs[1].width === 720 && p.outputs[1].bitrate === 2_500_000
+        && JSON.stringify(p.due) === '[0,7,7]' && JSON.stringify(p.bucket) === '[0,1]';
+      return right ? null : `${name}: ${JSON.stringify(got)}`;
+    }).filter(Boolean);
+    check('13-native-9c: the app\'s encoder takes the page\'s plan of outputs, frame rate, key interval and clock, and refuses each one out of its range with why',
+      planSaid.length === plans.length && planWrong.length === 0, planWrong.join('; ') || `${plans.length} plans`);
+    const { liveCrop } = await import('../src/lib/liveCrop.ts');
+    const cropSaid = of('crop');
+    const cropWrong = crops.map((c, i) => {
+      const want = liveCrop(...c);
+      const got = cropSaid[i];
+      const keys = ['sx', 'sy', 'sw', 'sh', 'dx', 'dy', 'dw', 'dh'];
+      // The app draws the plate by one transform: scale, then shift. It must land the crop's corner where the page's does.
+      const placed = got && Math.abs(got.sx * got.scale + got.tx - want.dx) < 1e-6 && Math.abs(got.sy * got.scale + got.ty - want.dy) < 1e-6 && Math.abs(got.scale - want.dw / want.sw) < 1e-9;
+      return got && keys.every((k) => Math.abs(got[k] - want[k]) < 1e-9) && placed ? null : `${c.join(' ')}: app ${JSON.stringify(got)}, page ${JSON.stringify(want)}`;
+    }).filter(Boolean);
+    check('13-native-9c: the app frames each output from the plate exactly as the page does, cover and contain (the page\'s liveCrop, number for number)',
+      cropSaid.length === crops.length && cropWrong.length === 0, cropWrong.join('; ') || `${crops.length} crops`);
+    const overSaid = of('over');
+    const overWrong = overs.map(([name, , want], i) => {
+      const got = overSaid[i];
+      if (!want) return got?.refused === true ? null : `${name}: ${JSON.stringify(got)}`;
+      return got && got.layer === want.layer && got.output === want.output && Math.abs(got.alpha - want.alpha) < 1e-6 && got.bytes === want.bytes ? null : `${name}: ${JSON.stringify(got)}`;
+    }).filter(Boolean);
+    check('13-native-9c: the page\'s caption, warning and stand-by layers reach the app\'s encoder by output, with their strength, and a layer, strength or name out of range is refused',
+      overSaid.length === overs.length && overWrong.length === 0, overWrong.join('; ') || `${overs.length} layers`);
+  }
+
   // ── a stream of known packets, through the real bridge, helper and client ──
   const listener = await startRtmpListener();
   const pubs = new Map();
@@ -222,17 +290,67 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
   // What the helper says reaches the page as the app speaks to it: `__cgNativeEmit` on
   // `live-event`, the door Bridge.emit writes for (its JavaScript is part 1's to prove).
   let page = null;
+  const overPosts = [];
   const probe = liveProbe(PROBE, root, ['--key', 'named=check-named-key'], (payload) => {
     if (page) vm.runInContext(`window.__cgNativeEmit && window.__cgNativeEmit('live-event', ${JSON.stringify(payload)})`, page.context);
   });
   page = bridgePage(bridgeSource, {
     postMessage: (m) => (m?.name === 'live' ? probe.ask(m.body) : Promise.reject(new Error(`not live: ${m?.name}`))),
-    fetch: (url, opts) => (url === 'cgframe://frame/live' ? probe.media(opts.body).then(() => ({})) : Promise.reject(new Error(`fetch ${url}`))),
+    fetch: (url, opts) => {
+      if (url === 'cgframe://frame/live') return probe.media(opts.body).then(() => ({}));
+      // The overlay door (13-native-9c), held until the check lets each one go, so it can see what waits behind one in flight.
+      if (url === 'cgframe://frame/liveover') return new Promise((res) => { overPosts.push({ body: Buffer.from(opts.body), done: () => res({}) }); });
+      return Promise.reject(new Error(`fetch ${url}`));
+    },
   });
   const live = page.api?.live;
   try {
     check('the native bridge has a live stream, member for member Electron\'s', !!live && ['start', 'config', 'packet', 'stop', 'state', 'onEvent'].every((k) => typeof live[k] === 'function') && ['set', 'list', 'remove'].every((k) => typeof live.keys?.[k] === 'function'));
     if (!live) return;
+    // 13-native-9c: the members only the native app has, for its own picture under the Metal plate.
+    check('13-native-9c: the native bridge can ask the app for the stream\'s picture and lay the page\'s layers over it', ['video', 'videoStop', 'overlay'].every((k) => typeof live[k] === 'function'));
+    if (typeof live.overlay === 'function') {
+      /*
+        The overlay line. One POST in flight; behind it, one waiting entry per layer and
+        output. A strength alone (a caption fading) that replaces a waiting picture keeps
+        that picture: the bug this was written against sent the app a strength for a
+        caption it never had, so the caption never showed. A newer picture replaces an
+        older one still waiting. The body is the core's LiveOverlay layout, read here by
+        hand (the core's parse is the over lines above).
+      */
+      const read = (b) => { const n = b[1]; return { layer: b[0], id: b.subarray(2, 2 + n).toString(), alpha: Math.round(b.readFloatLE(2 + n) * 100) / 100, image: b.subarray(6 + n).toString() }; };
+      const img = (t) => new TextEncoder().encode(t);
+      const pump = async () => { const p = overPosts.shift(); p?.done(); await sleep(5); return p ? read(p.body) : null; };
+      live.overlay({ layer: 'cover', output: 'landscape', alpha: 1, image: img('cover-1') });
+      live.overlay({ layer: 'caption', output: 'landscape', alpha: 0.2, image: img('caption-1') });
+      live.overlay({ layer: 'caption', output: 'landscape', alpha: 0.6 });
+      live.overlay({ layer: 'caption', output: 'portrait', alpha: 0.5, image: img('tall-old') });
+      live.overlay({ layer: 'caption', output: 'portrait', alpha: 0.7, image: img('tall-new') });
+      const bad = [live.overlay({ layer: 'nope', output: 'landscape', alpha: 1 }), live.overlay({ layer: 'caption', output: '', alpha: 1 })];
+      const got = [];
+      for (let i = 0; i < 4; i++) got.push(await pump());
+      const want = [
+        { layer: 2, id: 'landscape', alpha: 1, image: 'cover-1' },
+        { layer: 0, id: 'landscape', alpha: 0.6, image: 'caption-1' },
+        { layer: 0, id: 'portrait', alpha: 0.7, image: 'tall-new' },
+        null,
+      ];
+      check('13-native-9c: the bridge sends one overlay at a time; a strength alone keeps the picture waiting, a newer picture replaces an older, a bad layer or output is refused',
+        JSON.stringify(got) === JSON.stringify(want) && bad.every((b) => b === false), JSON.stringify({ got, bad }));
+      // videoStop drops what still waits: the next stream's frames start with no layer on.
+      live.overlay({ layer: 'warning', output: 'landscape', alpha: 1, image: img('warn') });
+      live.overlay({ layer: 'caption', output: 'landscape', alpha: 1, image: img('late') });
+      const stopSaid = await live.videoStop().catch((e) => `threw ${e.message}`);
+      const afterStop = [await pump(), await pump()];
+      check('13-native-9c: stopping the app\'s picture drops the overlays still waiting', afterStop[0]?.image === 'warn' && afterStop[1] === null, JSON.stringify({ afterStop, stopSaid }));
+      // So does stopping the whole stream (`live.stop`), which a show ends with when the
+      // app's picture was never stopped on its own.
+      live.overlay({ layer: 'cover', output: 'portrait', alpha: 1, image: img('cover-2') });
+      live.overlay({ layer: 'caption', output: 'portrait', alpha: 1, image: img('late-2') });
+      const stopAll = await live.stop().then(() => 'stopped', (e) => `threw ${e.message}`);
+      const afterAll = [await pump(), await pump()];
+      check('13-native-9c: stopping the stream drops the overlays still waiting', afterAll[0]?.image === 'cover-2' && afterAll[1] === null, JSON.stringify({ afterAll, stopAll }));
+    }
 
     // The keys.
     let keyLine;
@@ -358,6 +476,80 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
       await sleep(1500);
       const c = await probe.counts();
       check('a body from the page holding the app\'s control record is refused and starts no stream', ok === false && c?.refused === 1 && pubs.size === before && !pubs.has('smuggled-key'), `taken ${ok}, ${c?.refused} refused, ${pubs.size - before} new publishes`);
+    }
+
+    // ── 13-native-9c: the app's own picture ──
+    // Under the Metal plate the page's canvas is empty, so the app encodes the plate's
+    // own surfaces and writes the stream's video records itself (SurfaceStreamer, through
+    // LiveHelper.appMedia), while the page still encodes the sound. Here the probe builds
+    // those records with the same LiveWire builders the streamer uses, paced as a 30 fps
+    // encoder makes them, beside the page's sound through the real bridge: both must reach
+    // the server as one stream, byte for byte and at their times, the header first.
+    {
+      const APP = 60;
+      const appAvcc = avcc(0x20);
+      const st = await live.start({ outputs: [{ id: 'app', meta: meta(640, 360) }], destinations: [{ name: 'app', url: listener.url, key: 'check-app-key', output: 'app' }] }).catch((e) => ({ ok: false, error: e.message }));
+      const appSaid = async (line) => { const from = probe.lines.length; probe.say(line); return (await probe.next('app', () => true, 5000, from))?.ok ?? null; };
+      const configured = await appSaid(`appconfig app ${appAvcc.toString('base64')}`);
+      const soundConfigured = await live.config({ audio: { codec: 'aac', description: aacConfig } });
+      const appSent = [];
+      const soundSent = [];
+      const oks = [];
+      const t0 = Date.now();
+      for (let i = 0; i < APP; i++) {
+        const ms = i * (1000 / 30);
+        const wait = t0 + ms - Date.now();
+        if (wait > 0) await sleep(wait);
+        const data = Buffer.from([0, 0, 0, 3, 0x25, i, 0xc3]);
+        appSent.push({ ms: Math.round(ms), data, key: i % 30 === 0 });
+        oks.push(await appSaid(`appvideo app ${i % 30 === 0 ? 1 : 0} ${ms} ${data.toString('base64')}`));
+        while (soundSent.length * (1024000 / 48000) <= ms) {
+          const k = soundSent.length;
+          const d = Buffer.from([0x21, k & 0xff, 0x77]);
+          soundSent.push({ ms: Math.round(k * 1024000 / 48000), data: d });
+          live.packet({ kind: 'audio', timestampMs: k * 1024000 / 48000, data: d });
+        }
+      }
+      const end = Date.now() + 15_000;
+      while (Date.now() < end) { const p = pubs.get('check-app-key'); if (p && summarize(p).video.frames >= APP && summarize(p).audio.packets >= soundSent.length) break; await sleep(100); }
+      const pub = pubs.get('check-app-key');
+      const tags = pub ? tagsOf(pub) : [];
+      const video = tags.filter((t) => t.type === 9);
+      const header = video.findIndex((t) => t.body[1] === 0);
+      const frames = video.filter((t) => t.body[1] === 1);
+      const wrongBytes = appSent.filter((s, i) => !frames[i] || !endsWith(frames[i].body, s.data)).length;
+      const wrongTime = appSent.filter((s, i) => frames[i] && Math.abs(frames[i].timestamp - s.ms) > 1).length;
+      const wrongKey = appSent.filter((s, i) => frames[i] && (frames[i].body[0] === 0x17) !== s.key).length;
+      const headerFirst = header >= 0 && header < video.findIndex((t) => t.body[1] === 1) && endsWith(video[header].body, appAvcc);
+      const sound = tags.filter((t) => t.type === 8 && t.body[1] === 1);
+      const soundWrong = soundSent.filter((s, i) => !sound[i] || !endsWith(sound[i].body, s.data) || Math.abs(sound[i].timestamp - s.ms) > 1).length;
+      const taken = oks.filter((o) => o === true).length;
+      check('13-native-9c: the app\'s own video records (as the surface encoder writes them) and the page\'s sound reach the server as one stream, byte for byte, at their times and keyframes, the app\'s header first',
+        st?.ok === true && configured === true && soundConfigured === true && taken === APP && frames.length === APP && wrongBytes === 0 && wrongTime === 0 && wrongKey === 0 && headerFirst && sound.length === soundSent.length && soundWrong === 0,
+        `start ${st?.ok ?? st?.error}, config ${configured}, ${taken} of ${APP} taken; ${frames.length} frames arrived, ${wrongBytes} wrong in their bytes or place, ${wrongTime} at another time, ${wrongKey} keyed otherwise, header ${headerFirst ? 'first' : 'missing or late'}; sound ${sound.length} of ${soundSent.length} (${soundWrong} wrong)`);
+
+      // The app's door takes only the picture records: a body holding the app's control
+      // record, or sound (which the page encodes, so two encodes would fight), is refused whole.
+      const before = await probe.counts();
+      const refusedBodies = [
+        rec('J', [], Buffer.from(JSON.stringify({ id: 98, op: 'start', body: { url: listener.url, key: 'app-smuggled-key' } }))),
+        rec('a', Buffer.alloc(8), [1, 2]),
+        rec('A', [0], [0x12, 0x10]),
+        Buffer.concat([rec('v', videoHead(true, 'app', 5000), [0, 0, 0, 1, 0x65]), rec('a', Buffer.alloc(8), [3])]),
+      ];
+      const refusedSaid = [];
+      for (const b of refusedBodies) refusedSaid.push(await appSaid(`appmedia ${b.toString('base64')}`));
+      const after = await probe.counts();
+      const wireSaid = [];
+      for (const b of [Buffer.concat([rec('V', Buffer.from([3, ...Buffer.from('app')]), [1]), rec('v', videoHead(false, 'app', 1), [9])]), ...refusedBodies]) {
+        const from = probe.lines.length; probe.say(`appwire ${b.toString('base64')}`); const got = await probe.next('apprecords', () => true, 5000, from); wireSaid.push(got ? got.n : 'no answer');
+      }
+      check('13-native-9c: the app\'s door takes its own picture records only; a body with the control record or any sound is refused whole and counted, and starts nothing',
+        refusedSaid.every((o) => o === false) && after?.appRefused - before?.appRefused === refusedBodies.length && after?.appBodies === before?.appBodies && !pubs.has('app-smuggled-key')
+          && wireSaid[0] === 2 && wireSaid.slice(1).every((n) => n === null) && after?.appBodies === APP + 1,
+        `taken ${JSON.stringify(refusedSaid)}, refused ${after?.appRefused - before?.appRefused} of ${refusedBodies.length}, app bodies ${after?.appBodies} (want ${APP + 1}), wire ${JSON.stringify(wireSaid)}`);
+      await live.stop().catch(() => null);
+      await sleep(300);
     }
 
     // The helper killed mid-stream.

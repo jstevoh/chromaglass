@@ -5,10 +5,10 @@
  * the plate's step drives it.
  */
 import { Disposer, PipelineCache, bindGroup } from './kit';
-import { SPIKES_WGSL, SPIKE_PITCH, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY } from './wgsl/spikes';
+import { SPIKES_WGSL, SPIKE_PITCH, FERRO_LC_METRES, FERRO_CHI, FERRO_DENSITY, WATER_DENSITY } from './wgsl/spikes';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { FILM_FROM, FILM_H0, LIFT_ONSET, STAND_WINDOW, standingKernels } from './wgsl/standing';
-import { DISH_GAP_FIELD_UV } from '../lib/turntable';
+import { DISH_GAP_FIELD_UV, DISH_METRES } from '../lib/turntable';
 
 /*
   The layer, in the capillary length l_c = √(σ / Δρ g), which the plate
@@ -107,9 +107,8 @@ const PULL = PULL_SHARE * (2 / langevin(LIFT_ONSET) ** 2) * (1 + 1 / (1 + CHI0))
 export function filmSecondFor(carrierRho = WATER_DENSITY): number {
   const rho = Number.isFinite(carrierRho) ? carrierRho : WATER_DENSITY;
   const deltaRho = Math.max(10, Math.abs(FERRO_DENSITY - rho));
-  return (3 * 0.006) / (LC * 0.2 * deltaRho * 9.81);
+  return (3 * 0.006) / (FERRO_LC_METRES * deltaRho * 9.81);
 }
-// 0.2: the plate's width in metres (fluid.ts, PLATE_METRES).
 export const FILM_SECOND = filmSecondFor(WATER_DENSITY);
 const FILM_DT = 0.25;
 const FILM_SUBSTEPS = 8;
@@ -202,7 +201,7 @@ export class StandingFilm {
   private count = 0;
   private building: Promise<void> | null = null;
 
-  constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, disposer: Disposer, private readonly N: number) {
+  constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, disposer: Disposer, private readonly N: number, private readonly dishMetres = DISH_METRES) {
     this.P = patchSize(N);
     this.logP = Math.round(Math.log2(this.P));
     const P2 = this.P * this.P;
@@ -290,7 +289,11 @@ export class StandingFilm {
     const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(total / FILM_DT)));
     const dt = Math.min(FILM_DT, total / subs);
     const [ox, oy] = this.origin(m);
-    const dx = 1 / this.N / LC;
+    // A cell's width in capillary lengths: the solver's dish over N cells,
+    // over l_c in metres (1.27 mm, the liquid's own). Until PLAN 58-2b it was
+    // 1/N of the plate over SPIKE_PITCH/2π of the plate, the same number on
+    // the 0.2 m dish and eight times too wide a cell on a 25 mm field.
+    const dx = this.dishMetres === DISH_METRES ? 1 / this.N / LC : this.dishMetres / this.N / FERRO_LC_METRES;
     const kappa = ((1 - Math.cos(THETA)) * 8 * 2) / (6 * EPS);
     const film = this.films[slot];
     const o0 = m.others?.[0], o1 = m.others?.[1], o2 = m.others?.[2];

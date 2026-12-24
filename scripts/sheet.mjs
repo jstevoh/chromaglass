@@ -64,6 +64,7 @@
  * And any GPU validation error fails the run.
  */
 import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { DISH_GAP_METRES } from '../src/lib/turntable.ts';
 
 const checks = [];
@@ -71,6 +72,28 @@ const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok });
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
+
+/*
+  Owed lines (PLAN 38r-11c): `--owed=<id>` marks a line the plan has asked for and nothing yet
+  builds, as checks.json runs it until then. An owed line is excused only while what it is owed
+  for is measured absent, and prints as owed; the PR that builds 38r-11b takes its id out of
+  --owed in scripts/checks.json. If an owed line passes it fails (take the id out), and if it
+  misses with its cause gone it fails too (built, and misses). Decided from the exact old
+  literal in the source, never from a miss alone, so a regression cannot hide as "owed".
+*/
+const owedFlag = process.argv.find((a) => a.startsWith('--owed='));
+const owed = new Set(owedFlag ? owedFlag.slice('--owed='.length).split(',').filter(Boolean) : []);
+const OWED_IDS = ['hold2'];
+const owedLines = [];
+const unknownOwed = [...owed].filter((id) => !OWED_IDS.includes(id));
+const owedCheck = (id, name, ok, detail, absent) => {
+  if (!owed.has(id)) return check(name, ok, detail);
+  if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
+  if (!absent) return check(name, false, `${detail}; owed, but what it is owed for has been built and misses`);
+  console.log(` owed ${name} — ${detail}`);
+  return owedLines.push(name);
+};
+if (unknownOwed.length) check('every id in --owed is a line of this check', false, `unknown: ${unknownOwed.join(', ')} (known: ${OWED_IDS.join(', ')})`);
 
 const out = 'node_modules/.cache/sheet-lib.mjs';
 await build({ stdin: { contents: "export * from './src/lib/sheet.ts'; export { dentRadius, kickDepth, kickPress, KICK_HOLD, SHEET_D } from './src/lib/squish.ts'; export { thicknessViscosity } from './src/lib/turntable.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
@@ -326,6 +349,46 @@ const solveAt = (s) => s.profile(0.5, 0.5, MM.length, 0.002 / 0.2);
   check('and held so on the app\'s spring: nine steps at 0.00048 with the finger down, the dent\'s volume within its reach is the stamp\'s to 3% (2% once 38r-11b spreads the load), or capped and its own unsprung volume\'s to 3%',
     rows.every((r) => (r.capped ? r.got < r.want && Math.abs(r.got / r.own - 1) < 0.03 : Math.abs(r.got / r.want - 1) < 0.03)) && rows.some((r) => !r.capped),
     rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.want).toFixed(2)}%${r.capped ? ` (capped, ${(100 * r.got / r.own).toFixed(2)}% of its own)` : ''}`).join(', '));
+}
+// ── 6c. The held dent keeps its own volume on the app's spring (PLAN 38r-11c, owed until 38r-11b) ──
+{
+  /*
+    6b holds the sprung dent's volume to 3% of the stamp only because the hold (src/lib/sheet.ts's
+    call of sheetUnheldWeights with FINGER_SIGMA) keeps the sheet from the spring under the
+    fingertip's own 5 mm Gaussian while the dent reaches 25 mm, so the default oil reads 97.48% of
+    the stamp (2.52% short). 6b's own comment says the bar goes back to the 2% §6 keeps once 38r-11b
+    spreads the press's load through the sheet's stiffness. This line is that bar, written first and
+    beside 6b rather than in its place, so nothing is loosened while it is owed.
+
+    It is read against the dent's own volume, not the stamp's: the same nine steps with no spring at
+    all (the finger down, nothing pulling) are what a perfect hold keeps, and a dent with no spring
+    already settles 2.5% past the stamp in glycerine (102.47%), so a bar against the stamp would
+    fail a hold that was exact. A perfect hold reads 100% of its own on every row; the 2% is what
+    §6 allows. Absent only while both hold: the call above still weights the hold by
+    FINGER_SIGMA (the exact old literal) and the default oil's default kick is still out of bar,
+    with no row worse than main's band, so a worse regression is red, not owed.
+  */
+  const L = 192, SP = 0.00048, rows = [];
+  for (const [name, nu] of Object.entries(LIQUIDS)) for (const [k, a] of Object.entries(AMOUNT)) {
+    const R = kickPress(nu, 0).radii[0] / 128, want = stampedVolume(a, R);
+    const run = (spring) => {
+      const s = new RhythmSheet(); s.setLiquid(nu);
+      s.pressVolume(0.5, 0.5, want, R, T);
+      const buf = new Float32Array(L * L);
+      for (let n = 0; n < 9; n++) s.step(L, 1 / 60, spring, buf);
+      return s.volumeWithin(0.5, 0.5, R);
+    };
+    rows.push({ name, k, got: run(SP), free: run(0) });
+  }
+  const miss = rows.filter((r) => !(Math.abs(r.got / r.free - 1) < 0.02));
+  // Main's own reading: the default oil's default kick 97.18% of its own and glycerine's default
+  // 97.95%, the two rows out of bar; every row stays between 95.5% and 102%, so a worse hold, or
+  // one that overshoots, is red and not owed.
+  const mainsMiss = miss.some((r) => r.name === 'the default oil' && r.k === 'def') && rows.every((r) => r.got / r.free > 0.955 && r.got / r.free < 1.02);
+  const shortcut = /sheetUnheldWeights\([^)]*FINGER_SIGMA/.test(readFileSync('src/lib/sheet.ts', 'utf8'));
+  owedCheck('hold2', 'and held so on the app\'s spring at 2%: nine steps at 0.00048 with the finger down keep the dent\'s volume within its reach to 2% of the same nine steps with no spring (38r-11b spreads the load)',
+    miss.length === 0,
+    rows.map((r) => `${r.name} ${r.k} ${(100 * r.got / r.free).toFixed(2)}%`).join(', '), shortcut && mainsMiss);
 }
 // ── 7. The ring opens the gap ──────────────────────────────────────────
 {
@@ -696,5 +759,5 @@ if (!process.env.SHEET_NODE) {
 }
 
 const failed = checks.filter((c) => !c.ok);
-console.log(`\n${checks.length - failed.length}/${checks.length} ok`);
+console.log(`\n${checks.length - failed.length}/${checks.length} ok${owed.size ? ` (${[...owed].join(', ')} owed)` : ''}`);
 process.exit(failed.length ? 1 : 0);

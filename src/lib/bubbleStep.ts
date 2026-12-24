@@ -14,7 +14,6 @@
  * so bubble trajectories are unchanged.
  */
 import { hypot } from './hypot';
-import { DISH_METRES } from './turntable';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
 
@@ -177,14 +176,28 @@ export class BubbleStepScratch {
   readonly vel: [number, number] = [0, 0];
   /** The strain's four taps, (ux, uy) each: (+h, 0), (−h, 0), (0, +h), (0, −h). */
   readonly strain = new Float64Array(8);
-  /** Scalar step parameters: dt, sinX, sinY, m, gap, rimR, cx0, cy0, breath, mu, sigma, rho, ostwald, dissolve. */
-  readonly params = new Float64Array(14);
+  /**
+   * Scalar step parameters: dt, sinX, sinY, m, gap, rimR, cx0, cy0, breath, mu, sigma, rho,
+   * ostwald, dissolve, dish. The last is the solver's dish in metres (PLAN 58-2b): the far
+   * radius of a dissolving bubble's diffusion field is half the dish, and a dish other than
+   * the 0.2 m default (Macro's ~25 mm, 58-3) must bound it at its own rim. It rides here as
+   * its own slot rather than as m * grid because that product need not round back to 0.2
+   * exactly, and the default look is kept to the bit.
+   */
+  readonly params = new Float64Array(15);
   readonly plateL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly sampleL: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly hereA: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   readonly hereC: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   /** Bubbles held on the straw this step (array cleared with `.length = 0`, no `Set.clear()` alloc). */
   readonly held: Bubble[] = [];
+  /**
+   * Reused `'merge'` event objects handed to `host.events` each step so merging
+   * allocates no fresh event object (PLAN 46j-4d). Callers drain `events` before
+   * the next `step()`, which resets `mergeEventsUsed = 0` alongside draining `events`.
+   */
+  readonly mergeEvents: BubbleEvent[] = [];
+  mergeEventsUsed = 0;
   readonly drain = new ContactDrain();
   grid = 0;
   snap: SpeciesSnapshot | null = null;
@@ -281,7 +294,7 @@ export function stepBubbleMotions(
   const rimR = sp[5], cx0 = sp[6], cy0 = sp[7];
   const breath = sp[8];
   const pMu = sp[9], pSigma = sp[10], pRho = sp[11];
-  const ostwald = sp[12], dissolve = sp[13];
+  const ostwald = sp[12], dissolve = sp[13], dish = sp[14];
   const v = scratch.vel;
   const u = scratch.strain;
   const hereA = scratch.hereA;
@@ -376,7 +389,7 @@ export function stepBubbleMotions(
 
     // Dissolving at Henry's law rate scaled by `dissolve`, and venting at OPEN_RIM (PLAN 18g-1).
     const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;
-    const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((DISH_METRES / 2) / Math.max(R, 1e-5)));
+    const dA = (2 * Math.PI * D * ostwald * dp * dissolve) / Math.max(1, Math.log((dish / 2) / Math.max(R, 1e-5)));
     b.r = Math.sqrt(Math.max(0, b.r * b.r - (dA / (Math.PI * m * m)) * dt));
 
     const rx = b.x - cx0, ry = b.y - cy0;
@@ -433,6 +446,8 @@ export function stepBubbleMerges(
   const hereC = scratch.hereC;
   const held = scratch.held;
   const drain = scratch.drain;
+  const mergePool = scratch.mergeEvents;
+  let used = scratch.mergeEventsUsed;
 
   for (let i = 0; i < bs.length; i++) {
     for (let j = bs.length - 1; j > i; j--) {
@@ -493,10 +508,27 @@ export function stepBubbleMerges(
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;
-      events.push({ kind: 'merge', x: a.x, y: a.y, r: a.r });
-      bs.splice(j, 1);
+      // Reuse a pooled event object and shift in place (PLAN 46j-4d): avoids the
+      // fresh event object and the 1-element array `splice(j, 1)` throws away,
+      // while keeping `bs` in the exact same order for later loop passes and readers.
+      let ev: BubbleEvent;
+      if (used < mergePool.length) {
+        ev = mergePool[used];
+        ev.x = a.x;
+        ev.y = a.y;
+        ev.r = a.r;
+      } else {
+        ev = { kind: 'merge', x: a.x, y: a.y, r: a.r };
+        mergePool.push(ev);
+      }
+      used++;
+      events.push(ev);
+      const last = bs.length - 1;
+      for (let k = j; k < last; k++) bs[k] = bs[k + 1];
+      bs.length = last;
     }
   }
+  scratch.mergeEventsUsed = used;
   drain.commit();
 }
 

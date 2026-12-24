@@ -248,7 +248,16 @@ jobs:
     # request that fills it rather than being cut on main a day later.
     # The steps below that install ffmpeg and Chromium read the part's prefix
     # (`sound…`, `browser…`, `lab…`), so a new part needs no edit here.
-    timeout-minutes: 25
+    # 35, not 25, from 2026-12-23 (PLAN 54r-1n-c): from about 19:20 UTC that
+    # day GitHub's Linux runners ran every check about 1.7 times slower, from
+    # the first step on (lint 42 s where a green run took 31, slosh 260 s for
+    # 147), and the logic part, about 16 minutes on a normal runner, was cut
+    # at 25 on five of seven pull requests in the hour, with no check red.
+    # Nothing a check measures changes; only the wall clock the job may use.
+    # The room lines in scripts/checks.mjs (ROOM, PART_ROOM) still hold each
+    # part's checks to 18 and warn past 21, so a part that grows is still
+    # caught on its pull request. Bring it back to 25 once the runners recover.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:

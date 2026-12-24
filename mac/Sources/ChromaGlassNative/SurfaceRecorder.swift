@@ -125,7 +125,7 @@ final class SurfaceRecorder {
     /// A take into `url` (an .mp4) of `width`×`height` frames from surfaces of the given
     /// format, at up to `fps` frames a second; `p3` when a half-float wall's surfaces hold
     /// Display P3 (6b-19). Throws if the writer cannot start.
-    init(url: URL, width: Int, height: Int, half: Bool, p3: Bool = false, fps: Double, stepped: Bool = false) throws {
+    init(url: URL, width: Int, height: Int, half: Bool, p3: Bool = false, fps: Double, stepped: Bool = false, withSound: Bool = true) throws {
         self.url = url
         self.hdr = half
         self.width = width
@@ -190,7 +190,9 @@ final class SurfaceRecorder {
         sound.onSamples = { [weak self] samples, channels, frames, interleaved, rate, host in
             self?.hear(samples, channels: channels, frames: frames, interleaved: interleaved, rate: rate, host: host)
         }
-        if !stepped, sound.start() {
+        // `withSound` is the page's "Sound in the video" (13-native-9b): off, the take has no
+        // sound track at all, as the page's own recorder makes it, and the tap is never started.
+        if !stepped, withSound, sound.start() {
             // AAC from whatever the tap carries: the input converts the rate if the device's is not 48 kHz.
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 256_000,

@@ -10,6 +10,7 @@ import {
   VISCOSITY_MODES,
   AUDIO_FEATURES,
   RENDER_STYLES,
+  STOCK_TYPES,
   type AudioFeature,
   type VisualizerSettings,
   type SimResolution,
@@ -19,6 +20,8 @@ import { SETTING_TRAVEL } from './sceneMap.ts';
 import { isAreaTarget, CORD_MASTERS, HAND_VOLUME_MAX } from './areaCords.ts';
 import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
+import { VALID_CUT_KINDS } from './cutGels.ts';
+import { VALID_SLIT_SHAPES } from './slitScan.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
 
@@ -39,9 +42,10 @@ const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 // stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE;
 // macroZoom keeps its full engine domain (1..16) here so saved Macro looks and
 // legacy zooms > 2 survive sanitization before migration (PLAN 58-1), while
-// PIN_RANGE exposes the 1..2 control range inside each scale.
+// PIN_RANGE exposes the 1..2 control range inside each scale. stockType's cap
+// is the stock list's own length, so a stock added there is kept here too.
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
-  stockType: { min: 0, max: 3, step: 1 },
+  stockType: { min: 0, max: STOCK_TYPES.length - 1, step: 1 },
   macroZoom: { min: 1, max: MACRO_BASE_ZOOM * SCALE_ZOOM_MAX },
 };
 
@@ -119,6 +123,10 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         if (VALID_LED_MODE.has(value)) out.ledMode = value as VisualizerSettings['ledMode'];
       } else if (key === 'moireSheetA' || key === 'moireSheetB') {
         if (VALID_MOIRE_SHEETS.has(value)) (out as Record<string, unknown>)[key] = value;
+      } else if (key === 'cutKind') {
+        if (VALID_CUT_KINDS.has(value)) out.cutKind = value;
+      } else if (key === 'slitShape') {
+        if (VALID_SLIT_SHAPES.has(value)) out.slitShape = value;
       } else if (key === 'macroCamera') {
         if (VALID_MACRO_CAMERA.has(value)) out.macroCamera = value as VisualizerSettings['macroCamera'];
       } else if (key === 'plateScale') {

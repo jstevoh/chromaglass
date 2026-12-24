@@ -38,6 +38,7 @@ import { drawTank, prepareTankDraw } from './tankDraw';
 import { drawRings } from './ringDraw';
 import type { TankPlateField } from './tankPlate';
 import type { FaradayField } from './faraday';
+import { type LumiaGrid, makeLumiaGrid, prepareLumia, throwLumia } from './lumia';
 import { type FaradayCausticHold, holdFaradayCaustic, prepareFaradayCaustic } from './faradayCaustic';
 import { PlateCaustics, causticDz } from './caustic';
 import { PlateSurface } from './surface';
@@ -335,6 +336,8 @@ export class WebGPUPlate {
    */
   private readonly blankStore: GPUBuffer;
   private readonly blankSoapLut: GPUBuffer;
+  /** The lumia's light on its coarse grid (gpu/lumia.ts). */
+  private readonly lumiaGrid: LumiaGrid;
   private soapLut: GPUBuffer | null = null;
   private readonly blankList: GPUBuffer;
   /** No bead list: args with S 0 (the plate reads the beads' picture), and one empty bead to bind. */
@@ -437,11 +440,13 @@ export class WebGPUPlate {
       push(cache.renderPrep(displayName(f, toTexture, aux, mask, share), displayRecipe(device, f, toTexture, aux, mask, share), later));
     };
     const camFormat = sceneFormat(open.physical, open.camera, format, picture);
-    const targetFormat = open.camera ? camFormat : open.stock ? picture : format;
-    const targetTex = open.camera || open.stock;
+    // The post chain's picture is what the plate draws into for film stock, video feedback, an analogue video fault, gels on the glass and a slit-scan camera (post.ts), the five that hold a chain from the first frame.
+    const chain = open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit;
+    const targetFormat = open.camera ? camFormat : chain ? picture : format;
+    const targetTex = open.camera || chain;
     const targetAux = open.camera;
     // The display first: lean for whatever target the opening look draws
-    // (direct canvas, film stock, or camera), and the whole variant plus
+    // (direct canvas, the post chain, or camera), and the whole variant plus
     // fallback variants for other looks/controls behind the show (PLAN 50e-2).
     pushDisplay(targetFormat, targetTex, targetAux, open.display, false, false);
     push(
@@ -451,6 +456,7 @@ export class WebGPUPlate {
       ...PlateCaustics.prepare(cache, device),
       ...PlateSurface.prepare(cache),
       ...prepareFaradayCaustic(cache, open),
+      ...prepareLumia(cache, open),
       cache.renderPrep('derive', deriveRecipe(device)),
       ...BeadMask.prepare(cache),
     );
@@ -521,6 +527,7 @@ export class WebGPUPlate {
     }));
     device.queue.writeTexture({ texture: this.blankU }, new Uint32Array(4), { bytesPerRow: 16 }, [1, 1]);
     this.blankStore = this.disposer.track(device.createBuffer({ label: 'plate blank store', size: 16, usage: GPUBufferUsage.STORAGE }));
+    this.lumiaGrid = makeLumiaGrid(device, this.disposer);
     this.blankSoapLut = this.disposer.track(device.createBuffer({
       label: 'blank soap lut',
       size: (Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1) * 16,
@@ -739,7 +746,7 @@ export class WebGPUPlate {
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     /** True when this frame goes into a texture another pass will sample. */
     toTexture = false,
@@ -865,7 +872,7 @@ export class WebGPUPlate {
       }
       const packPass = encoder.beginComputePass({ label: 'pack' });
       const groups = Math.ceil(grid / 8);
-      const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.scalar('macroRelief'), this.pack.get('magnets', this.magnetsScratch), fields[0].coverMetres) : null;
+      const height = dropWanted ? this.drop.solve(packPass, leadView!, this.pack.scalar('macroRelief'), this.pack.get('magnets', this.magnetsScratch), fields[0].coverMetres, fields[0].dishMetres) : null;
       for (let i = 0; i < fields.length; i++) {
         if (!packLayer[i]) continue;
         const pipeVel = this.pipelines.computePipeline('packVel', PACK_KERNELS.packVel);
@@ -1003,9 +1010,10 @@ export class WebGPUPlate {
     // Foam Optics' surface, from the lead plate's oil (PLAN 47b-12, gpu/foamSurface.ts).
     holdFoamSurface(this.device, this.disposer, this.pipelines, encoder, this.foam,
       this.pack.scalar('foamOptics') > 0.001 ? fields[0].mix : null, this.pack.scalar('foamBorder') * FOAM_BORDER_MAX);
-    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts).
+    // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts), then the lumia's light off its bent metal (PLAN 59-36, gpu/lumia.ts).
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
-      fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'));
+      fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
+    throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
 
     // ── Display ─────────────────────────────────────────────────────
 
@@ -1162,7 +1170,7 @@ export class WebGPUPlate {
     kind: string,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     format = this.format,
   ): void {
@@ -1305,7 +1313,7 @@ export class WebGPUPlate {
     uniforms: GPUBuffer,
     /** What `uniforms` was written from: which of the display's effects this draw turns on. */
     bytes: ArrayBuffer,
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,
@@ -1370,6 +1378,8 @@ export class WebGPUPlate {
       // The lamp's light traced to the wall (PLAN 31s-2), a 4-float stand-in while none is.
       // Or, under Physical light, each layer's surface in its place (PLAN 52-4, wgsl/plateSurface.ts says why).
       this.surfaceBuf ?? this.causticLight ?? this.blankStore,
+      // The lumia's light, dark while its row is down.
+      this.lumiaGrid.grid,
     ]));
     pass.draw(6);
     pass.end();

@@ -21,3 +21,5 @@ desk's own file reaching it is that lane's.
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): the `--under-page` launch wrote no report and nothing on stdout or stderr (13-native-6b-14l); nothing read.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): no report (`--under-page`, 13-native-6b-14l); the WebContent process read 5.4–8.1% CPU over the run.
+
+Reading 2026-12-23 on the MacBook Pro at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`), lock screen up for part 1, so a smoke test for anything paced by the screen: `--under-page` wrote no report again (13-native-6b-14l).

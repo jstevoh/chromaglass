@@ -104,7 +104,7 @@ that stood here is what it grew from. In short:
 | page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
-| ear → engine | `ear` (the bands and the reading, on the ear's own port) | 60 |
+| ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
 | page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
 | engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
@@ -299,12 +299,13 @@ same engine runs on the page and each message is a call (Safari's worker support
   `pointerOnPlate` maps with the page's `fingerMap` and the helper's own camera, the page's
   moves for it dropped. Every hop is timed: Swift's from its wall-clock stamp, the page's
   through the port's origin. Run by `scripts/dawnplate-host.mjs`; checked by `npm run enginehop`.
-- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?)` (`MacEar`). A `MessagePort` cannot
+- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?, origin?)` (`MacEar`; `port(p, heard?)` takes the tap's `HeardClock` from `lib/tapClock.ts`, and then each `ear` line carries `heard`, when the Mac's tap heard that reading's sound, on the page's clock less `origin()` (`performance.timeOrigin` by default), PLAN 54i-13a). A `MessagePort` cannot
   cross the Mac lane, so in the Mac page mode the page reads the ear worklet's lent port itself
   (`EarWorkletReadings`) and sends each new reading to the helper as an `ear` message, sixty a
   second and on every hit, with the page's last bands; the page's own ten-a-second ear is held
   back while the port is live, and goes again when the worklet hears the room or falls stale.
   Its page half is `components/plateWorker.ts`. Checked by `npm run enginehop`.
+- `macTake.ts` (13-native-9b): the page's Record and Save a still on the Mac app's door, `recordLine`, `STILL_LINE`, and the app's answers (`MacTakeAnswer`, `MAC_TAKE_ANSWERS`, `isTakeAnswer`, `fileName`). Pure; no answer is named like an engine message. `components/plateMac.ts` routes the answers to `hearMacTake`; checked by `npm run enginewire`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,

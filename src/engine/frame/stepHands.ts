@@ -359,7 +359,7 @@ export function makeStepHands(refs: StepRefs) {
     }
     fluidsRef.current.forEach((f, li) => {
       if (!f) return;
-      stepRemoteHands(remoteHandsRef.current, li, simStepS, f, li === 0 ? bubblesRef.current : null, simStep === 0, GRID_SCALE);
+      stepRemoteHands(remoteHandsRef.current, li, simStepS, f, li === 0 ? bubblesRef.current : null, simStep === 0, GRID_SCALE, f.gpu?.dishMetres);
       f.bankHand();
     });
   };

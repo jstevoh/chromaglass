@@ -21,6 +21,8 @@ export interface FaradayCausticHold {
   args: GPUBuffer | null;
   n: number;
   gain: number;
+  /** The field width the uniform's dx was written for, metres (PLAN 58-2b). */
+  dish?: number;
 }
 
 /** Pre-build the caustic splat pipeline: ahead when the opening look has the shaker on. */
@@ -51,6 +53,7 @@ export function holdFaradayCaustic(
   eta: GPUBuffer | null | undefined,
   n: number,
   gain: number,
+  dishMetres = PLATE_METRES,
 ): GPUBuffer | null {
   if (!eta || n < 4 || gain <= 0.5) {
     releaseHold(disposer, hold);
@@ -72,10 +75,13 @@ export function holdFaradayCaustic(
     }));
     hold.n = n;
   }
-  if (hold.gain !== gain) {
+  // dx is the waves' cell in metres: the solver's field over n (PLAN 58-2b),
+  // which the wave solve itself takes from the same dish (faraday.ts).
+  if (hold.gain !== gain || hold.dish !== dishMetres) {
     const lens = LENS * Math.max(gain, 1);
-    device.queue.writeBuffer(hold.args, 0, new Float32Array([n, lens, PLATE_METRES / n, 0]));
+    device.queue.writeBuffer(hold.args, 0, new Float32Array([n, lens, dishMetres / n, 0]));
     hold.gain = gain;
+    hold.dish = dishMetres;
   }
   encoder.clearBuffer(hold.buf);
   const g = Math.ceil(n / 8);

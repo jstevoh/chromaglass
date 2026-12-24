@@ -7,6 +7,10 @@ import { createNoise2D } from 'simplex-noise';
 import { WebGPUFluid } from '../src/gpu/fluid';
 import { WebGPUPlate, setLeanDisplay } from '../src/gpu/plate';
 import { WebGPUPostChain } from '../src/gpu/post';
+import { loopOn } from '../src/gpu/videoLoop';
+import { signalOn } from '../src/gpu/videoSignal';
+import { gelsOn } from '../src/lib/cutGels';
+import { slitOn } from '../src/lib/slitScan';
 import { fillPlateUniforms, magnetsOnPlate, type PlateView } from '../src/gpu/plateUniforms';
 import { PRESETS } from '../src/presets';
 import { stackBackOf } from '../src/presetsStacked';
@@ -24,7 +28,7 @@ import { FluidSimulation } from '../src/sim/fluidSimulation';
 import { areaSink, doseLiquid, pourLiquid } from '../src/sim/tools';
 import { DICE } from '../src/sim/dice';
 import { phasePour } from '../src/lib/phasePour';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape } from '../src/presetPlate';
+import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, plainSeed } from '../src/presetPlate';
 import { areaDye, areaFamily, pickArea, plateAreas, pointInArea } from '../src/lib/plateAreas';
 import { makeRng, restartStreams, setShowSeed } from '../src/lib/rng';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks';
@@ -272,8 +276,8 @@ const lookStillsApi = {
     const solver = new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable });
     const backSolver = backSettings ? new WebGPUFluid(device, grid, GRID_SIZE, { float32Filterable }) : null;
     const plate = new WebGPUPlate(device, 'rgba8unorm');
-    const wantStock = (settings.stock ?? 0) > 0.001;
-    const post = wantStock ? new WebGPUPostChain(device, 'rgba8unorm') : null;
+    const wantStock = ((settings.stock ?? 0) > 0.001) || loopOn(settings) || signalOn(settings);
+    const post = wantStock || gelsOn(settings) || slitOn(settings) ? new WebGPUPostChain(device, 'rgba8unorm') : null;
 
     // One plate's run: seed, pour, hands and steps, as the app runs a layer.
     // `layer` 1 is the back plate (fluidSimulation.ts slows a back layer's
@@ -426,8 +430,11 @@ const lookStillsApi = {
         stepSettings = patchBay.layer(0);
         setMasters(cordMasters, picSettings, audio);
 
-        // Ambient seeding (matches LiquidVisualizer.tsx ambientSeedRef = true default).
-        {
+        // Ambient seeding, which the app has since dropped (PLAN 59-35). A look laid on
+        // clean glass (a plain seed of no discs: Drifting Light, Spark Field) gets none
+        // of it: the only dye in its picture was this, a pink streak across black that
+        // the look never lays. The other looks keep it until their cards are all redrawn.
+        if (plainSeed(id)[0] > 0) {
           const phase = simTime * 0.18;
           const injPts = [
             { x: GRID_SIZE / 2 + Math.cos(phase) * GRID_SIZE * 0.28, y: GRID_SIZE / 2 + Math.sin(phase * 1.3) * GRID_SIZE * 0.28 },
@@ -748,10 +755,30 @@ const lookStillsApi = {
         format: 'rgba8unorm',
         usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
       });
-      const enc = device.createCommandEncoder();
+      let enc = device.createCommandEncoder();
       if (post) {
         plate.draw(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, layerFields, undefined, true, post.pictureFormat);
         if (rings) plate.drawRings(enc, post.sceneView(srcW, srcH), { width: srcW, height: srcH }, true, post.pictureFormat, ringList, rings.segments(ringList, settings));
+        post.gels(enc, picSettings, 4.9);
+        // The slit-scan camera's film is printed end to end off the plate on its first frame (gpu/slitScan.ts), which is a still's whole tunnel.
+        post.slitScan(enc, picSettings, 1);
+        /*
+          A video look's still (PLAN 59-19) needs the loop run in, and this
+          draws one frame: so the camera films the finished plate, held still,
+          for three seconds of its own clock. Each trip is a submit of its own,
+          because the loop's uniforms are written once a submit.
+        */
+        for (let trip = 0; loopOn(picSettings) && trip < 90; trip++) {
+          if (trip) {
+            device.queue.submit([enc.finish()]);
+            enc = device.createCommandEncoder();
+            // The plate's picture is still in the chain's first texture: filmed again from there, not drawn ninety times.
+            (post as unknown as { cur: number }).cur = 0;
+          }
+          post.videoLoop(enc, picSettings, trip / 30);
+        }
+        // And what the old video machines make of it (PLAN 59-19b), a second in.
+        post.videoSignal(enc, picSettings, 1);
         post.stock(enc, 7, {
           stock: picSettings.stock ?? 0,
           stockType: picSettings.stockType ?? 0,

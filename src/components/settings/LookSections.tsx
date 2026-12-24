@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
-import { VisualizerSettings } from '../../types';
+import { VisualizerSettings, STOCK_TYPES } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
@@ -18,7 +18,9 @@ import type { SectionCtx } from './props';
 
 /*
   Look: what the light does to the picture. The look, the show, the lens, the film
-  stock, the lamp and the macro closeup.
+  stock, the lamp and the macro closeup. The liquid's texture, the dark field and
+  the polarisers, and the glow, soap film and tank left for files of their own
+  beside this one when their sections were split off (PLAN 35c-8).
 
   Each section is the markup that sat inline in `SettingsPanel`'s `sections` tree,
   moved verbatim (PLAN 19ai-9): its `{keep(id) && (<section ...>)}` is unchanged, so
@@ -28,7 +30,7 @@ import type { SectionCtx } from './props';
   reads this file with the panel (`scripts/settingsSource.mjs`).
 */
 export const LookSection = ({ c }: { c: SectionCtx }) => {
-  const { settings, onUpdate, backLook, focusSection, keep, shown, CARD, GRID, TITLE } = c;
+  const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
   return (
     <>
 
@@ -39,24 +41,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           <Palette size={12} /> Light Show Look
         </h3>
         <Slider
-          label="Turbulence Scale"
-          value={settings.turbulenceScale}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ turbulenceScale: v })}
-          settingKey="turbulenceScale"
-        />
-        <Slider
-          label="Turbulence Detail"
-          value={settings.turbulenceDetail}
-          min={1}
-          max={4}
-          step={1}
-          onChange={(v: number) => onUpdate({ turbulenceDetail: Math.round(v) })}
-          settingKey="turbulenceDetail"
-        />
-        <Slider
           label="Sharpness"
           value={settings.sharpness ?? 0}
           min={0}
@@ -64,62 +48,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ sharpness: v })}
           settingKey="sharpness"
-        />
-        {/*
-          Dye carried by particles (H1). The grid keeps the body of colour and
-          these add the structure a grid cannot hold, so it reads as detail
-          appearing rather than as a different plate — and at 0 the solver
-          allocates none of them, which is where every look made before this
-          sits.
-        */}
-        <Slider
-          label="Dye Particles"
-          value={settings.particles ?? 0}
-          min={0}
-          max={1}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ particles: v })}
-          settingKey="particles"
-        />
-        <Slider
-          label="Particle Colour"
-          disabled={settingDisabledReason('particleMix', settings)}
-          value={settings.particleMix ?? 0.6}
-          min={0}
-          max={1}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ particleMix: v })}
-          settingKey="particleMix"
-        />
-        <Slider
-          label="Granulation"
-          value={settings.granulation ?? 0}
-          min={0}
-          max={1}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ granulation: v })}
-          settingKey="granulation"
-        />
-        {/* "Fineness", not "Size": the number is grain cells across the
-            plate, so up is finer grain, not bigger. */}
-        <Slider
-          label="Grain Fineness"
-          disabled={settingDisabledReason('grainScale', settings)}
-          value={settings.grainScale ?? 320}
-          min={20}
-          max={1200}
-          step={20}
-          onChange={(v: number) => onUpdate({ grainScale: v })}
-          settingKey="grainScale"
-        />
-        <Slider
-          label="Dye Budget"
-          value={settings.dyeBudget ?? 0.85}
-          min={0.1}
-          max={1.2}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ dyeBudget: v })}
-          settingKey="dyeBudget"
         />
         <Slider
           label="Edge Relief"
@@ -158,38 +86,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           settingKey="dyeIndexBoost"
         />
         <Slider
-          label="Lacing"
-          value={settings.lacing ?? 0}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ lacing: v })}
-          settingKey="lacing"
-        />
-        <Slider
-          label="Bubbles"
-          value={settings.bubbles ?? 0.5}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ bubbles: v })}
-          settingKey="bubbles"
-        />
-        {/*
-          How fast that air dissolves (PLAN 38b-2). Beside Bubbles because
-          with no clock a look's bubbles leave only by the rim, a merge or
-          this, so it is how fast the plate turns its air over.
-        */}
-        <Slider
-          label="Bubble Melt"
-          value={settings.bubbleMelt ?? 0}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ bubbleMelt: v })}
-          settingKey="bubbleMelt"
-        />
-        <Slider
           label="Frame Sway"
           value={settings.frameSway ?? 0}
           min={0}
@@ -197,26 +93,6 @@ export const LookSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ frameSway: v })}
           settingKey="frameSway"
-        />
-        <Slider
-          label="Layer Scale Variety"
-          disabled={settingDisabledReason('layerScaleVariety', settings, { backLook: !!backLook })}
-          value={settings.layerScaleVariety ?? 0.5}
-          min={0}
-          max={2}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ layerScaleVariety: v })}
-          settingKey="layerScaleVariety"
-        />
-        <Slider
-          label="Boundary Glow"
-          disabled={settingDisabledReason('boundaryContrast', settings, { backLook: !!backLook })}
-          value={settings.boundaryContrast}
-          min={0}
-          max={1.0}
-          step={0.05}
-          onChange={(v: number) => onUpdate({ boundaryContrast: v })}
-          settingKey="boundaryContrast"
         />
         <Slider
           label="Saturation"
@@ -595,88 +471,6 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
         <Slider label="Film Physics" disabled={settingDisabledReason('filmPhysics', settings)} value={settings.filmPhysics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ filmPhysics: v })}
           settingKey="filmPhysics"
         />
-        {/* The frame's own soap film over the plate (PLAN 32d): a film with a
-            thickness that drains under gravity, is blown about by the plate's
-            flow, goes black from the top and is drawn again. Its colour is its
-            thickness's, seen in reflection. Drain Rate runs its clock; Film
-            Angle is where it is seen from (every band moves thicker). */}
-        <Slider label="Soap Film" value={settings.soapFilm ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ soapFilm: v })}
-          settingKey="soapFilm"
-        />
-        {(settings.soapFilm ?? 0) > 0.001 && (
-          <>
-            <Slider label="Drain Rate" value={settings.soapFilmRate ?? 1} min={0.25} max={8} step={0.25} onChange={(v: number) => onUpdate({ soapFilmRate: v })}
-              settingKey="soapFilmRate"
-            />
-            <Slider label="Film Angle" value={settings.soapFilmAngle ?? 0} min={0} max={70} step={1} onChange={(v: number) => onUpdate({ soapFilmAngle: v })}
-              settingKey="soapFilmAngle"
-            />
-            <Slider label="Frame Tilt" value={settings.soapFilmTilt ?? 90} min={0} max={90} step={1} onChange={(v: number) => onUpdate({ soapFilmTilt: v })}
-              settingKey="soapFilmTilt"
-            />
-          </>
-        )}
-        {/* The water's glow (PLAN 48c): plankton in the plate's water flash
-            blue where a stroke shears it past Glow Shear, and spend their
-            light doing it, refilling over Glow Recharge seconds. It is
-            light the liquid makes, so it shows with the lamp low; the
-            music's hands (Patches) make the strokes. */}
-        <Slider label="Glow" value={settings.glow ?? 0} min={0} max={2} step={0.05} onChange={(v: number) => onUpdate({ glow: v })}
-          settingKey="glow"
-        />
-        {(settings.glow ?? 0) > 0.001 && (
-          <>
-            <Slider label="Glow Shear" value={settings.glowShear ?? 30} min={5} max={200} step={1} onChange={(v: number) => onUpdate({ glowShear: v })}
-              settingKey="glowShear"
-            />
-            <Slider label="Glow Recharge" value={settings.glowRecharge ?? 8} min={0.5} max={60} step={0.5} onChange={(v: number) => onUpdate({ glowRecharge: v })}
-              settingKey="glowRecharge"
-            />
-          </>
-        )}
-        {/* Glitter suspended in the liquid, and while there is any the lens's
-            stop (PLAN 47e, 47d): the specks ride the gap's flow at their own
-            depth, flip in its shear and glint in the side lamp; off the focal
-            plane (Projector Focus) they are discs of the aperture's shape,
-            and in focus a bright one is a six-pointed star. */}
-        <Slider label="Glitter" value={settings.glitter ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ glitter: v })}
-          settingKey="glitter"
-        />
-        {(settings.glitter ?? 0) > 0.001 && (
-          <Slider label="Lens Stop" value={settings.lensStop ?? 4} min={1.4} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensStop: v })}
-            settingKey="lensStop"
-          />
-        )}
-        {/* The tank seen through its side instead of the dish from above
-            (PLAN 47n): heavy dye falls from a nozzle at the surface, thins to
-            a thread as gravity speeds it and runs along the floor. Tank is
-            its glow; the rest are the nozzle's feed and place, the dye's
-            weight, the floor's drain and the dye's colour. */}
-        <Slider label="Tank" value={settings.tank ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ tank: v })}
-          settingKey="tank"
-        />
-        <Info>
-          Switches the view to a dark-water tank seen from the side: starts black until the falling dye plume spreads from the top nozzle over several seconds.
-        </Info>
-        {(settings.tank ?? 0) > 0.001 && (
-          <>
-            <Slider label="Feed" value={settings.tankFeed ?? 1.5} min={0} max={6} step={0.1} onChange={(v: number) => onUpdate({ tankFeed: v })}
-              settingKey="tankFeed"
-            />
-            <Slider label="Dye Weight %" value={settings.tankWeight ?? 0.5} min={0.05} max={3} step={0.05} onChange={(v: number) => onUpdate({ tankWeight: v })}
-              settingKey="tankWeight"
-            />
-            <Slider label="Nozzle" value={settings.tankNozzle ?? 0.5} min={0} max={1} step={0.01} onChange={(v: number) => onUpdate({ tankNozzle: v })}
-              settingKey="tankNozzle"
-            />
-            <Slider label="Drain" value={settings.tankDrain ?? 1} min={0} max={1} step={0.05} onChange={(v: number) => onUpdate({ tankDrain: v })}
-              settingKey="tankDrain"
-            />
-            <Slider label="Glow Hue" value={settings.tankHue ?? 205} min={0} max={360} step={1} onChange={(v: number) => onUpdate({ tankHue: v })}
-              settingKey="tankHue"
-            />
-          </>
-        )}
       </section>
       )}
     </>
@@ -716,7 +510,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
             )}
           </div>
           <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Stock">
-            {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
+            {STOCK_TYPES.map((name, i) => (
               <button
                 role="radio"
                 aria-checked={(settings.stockType ?? 0) === i}
@@ -868,74 +662,6 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Side Angle" value={settings.sideLightAngle ?? 160} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ sideLightAngle: v })}
               settingKey="sideLightAngle"
             />
-          </>
-        )}
-        {/* Dark field and Rheinberg light (PLAN 47b): the lamp moved to a ring
-            outside the lens's pupil, so level liquid goes black and only light
-            the liquid bends reaches the wall; two gels in the ring, and the
-            bend picks which one. The gels while the ring is lit. */}
-        <Slider label="Dark Field" value={settings.darkField ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ darkField: v })}
-          settingKey="darkField"
-        />
-        {(settings.darkField ?? 0) > 0.001 && (
-          <>
-            <Slider label="Ring Colour" value={settings.rheinberg ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ rheinberg: v })}
-              settingKey="rheinberg"
-            />
-            <Slider label="Inner Hue" value={settings.rheinbergInner ?? 330} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergInner: v })}
-              settingKey="rheinbergInner"
-            />
-            <Slider label="Outer Hue" value={settings.rheinbergOuter ?? 205} min={0} max={360} step={5} onChange={(v: number) => onUpdate({ rheinbergOuter: v })}
-              settingKey="rheinbergOuter"
-            />
-            {/* The back plate as the next layer down (PLAN 47b-11): its borders glow through the black cells, soft by the lens's defocus at that depth. */}
-            <Slider label="Back Depth" value={settings.backDepth ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ backDepth: v })}
-              settingKey="backDepth"
-            />
-          </>
-        )}
-        {/* Foam Optics (PLAN 47b-12): a foam drawn by its own light, bubble caps
-            mirroring the ring light and borders bending the dark-field ring;
-            its Plateau radius while it is on. */}
-        <Slider label="Foam Optics" value={settings.foamOptics ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamOptics: v })}
-          settingKey="foamOptics"
-        />
-        {(settings.foamOptics ?? 0) > 0.001 && (
-          <Slider label="Foam Border" value={settings.foamBorder ?? 0.5} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ foamBorder: v })}
-            settingKey="foamBorder"
-          />
-        )}
-        {/* Polarised light (PLAN 31p-1): a polariser under the plate and an
-            analyser at the lens; the liquid shows Michel-Levy colours where its
-            flow stretches it. The analyser and the liquid's strength while the
-            sheets are in. */}
-        <Slider label="Polarisers" value={settings.polariser ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ polariser: v })}
-          settingKey="polariser"
-        />
-        {(settings.polariser ?? 0) > 0.001 && (
-          <>
-            <Slider label="Analyser" value={settings.analyserAngle ?? 90} min={0} max={180} step={5} onChange={(v: number) => onUpdate({ analyserAngle: v })}
-              settingKey="analyserAngle"
-            />
-            <Slider label="Quarter Wave" value={settings.quarterWave ?? 1} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ quarterWave: v })}
-              settingKey="quarterWave"
-            />
-            <Slider label="Birefringence" value={settings.birefringence ?? 0.3} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ birefringence: v })}
-              settingKey="birefringence"
-            />
-            {/* The dish's own frozen moulding stress (PLAN 31p-3): rings round the gate, a pale wall, the cross with plane sheets. */}
-            <Slider label="Dish Stress" value={settings.dishStress ?? 0} min={0} max={1.0} step={0.05} onChange={(v: number) => onUpdate({ dishStress: v })}
-              settingKey="dishStress"
-            />
-            {/* Cellophane sheets laid on the plate (PLAN 31p-3b): 400 nm per layer, stacked to climb the orders, turned to swing the colours. */}
-            <Slider label="Cellophane" value={settings.cellophaneLayers ?? 0} min={0} max={6} step={1} onChange={(v: number) => onUpdate({ cellophaneLayers: Math.round(v) })}
-              settingKey="cellophaneLayers"
-            />
-            {(settings.cellophaneLayers ?? 0) > 0 && (
-              <Slider label="Cellophane Angle" value={settings.cellophaneAngle ?? 45} min={0} max={180} step={5} onChange={(v: number) => onUpdate({ cellophaneAngle: v })}
-                settingKey="cellophaneAngle"
-              />
-            )}
           </>
         )}
         <Slider

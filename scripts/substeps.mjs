@@ -96,8 +96,18 @@ const BARS = {
   cannot see, it reads 0.38120, 40% over; zeros would leave the colour
   where it was laid. 2% is room for another adapter's rounding of a chaotic
   plate, and twenty times under that fault.
+
+  Measured again on dfee113 (2026-12-23): 0.27854. #1872 (42a-1) made every
+  dish a clock glass, 3 mm in the middle and 1 mm at the rim, so the plate
+  this colour rides moved: 0.27273 → 0.27904 at #1872 itself (its parent
+  7d9dcab reads 0.27273 to the five figures), 2.3% over the old number and
+  red, and 0.27854 by dfee113. Nothing in the carries' faces changed there:
+  the dish did. The fault the line is for (hsFlow bound in carryFaces'
+  place) read 40% over on the flat plate and was not measured again on the
+  dish: a 2% move of the plate is far inside that, so the room keeps its
+  meaning unless the dish shrank the fault twentyfold.
 */
-const MOVED = { 256: 0.27273 };
+const MOVED = { 256: 0.27854 };
 const MOVED_TOL = 0.02;
 const BARS_AT = '2026-11-29, main c594a3fc: median 3, largest 11, 3 carries; the total from 2026-12-14, main 18d4110: 19.3 grids a step';
 

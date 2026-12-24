@@ -1,3 +1,5 @@
+import { makeHeardClock, bindHeardClock } from './tapClock';
+
 /*
   The Mac app's System audio source (PLAN.md 23.8): what the Mac plays, heard
   with no tab to share.
@@ -52,7 +54,15 @@
  * from the native app since 13-native-3b, which sends a left and a right so a take
  * recorded from this stream keeps the system's stereo (Gate A row 26).
  */
-export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number) => void) => () => void;
+export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number, stamp?: PcmStamp) => void) => () => void;
+
+/**
+ * When the native app's tap heard a packet's first frame (54i-13a): `host`, the Mac's
+ * host clock in nanoseconds, and `wall`, that instant in wall milliseconds since 1970
+ * (null until the app has read the two clocks together). Electron's tap sends none.
+ */
+export interface PcmStamp { host: number; wall: number | null }
+
 
 export interface SystemTapStats {
   /** The tap context's state and clock. */
@@ -98,6 +108,8 @@ export interface SystemTap {
 export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boolean, debug: boolean): SystemTap {
   const ctx = new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
+  const heard = makeHeardClock();
+  bindHeardClock(ctx, heard);
   const dest = ctx.createMediaStreamDestination();
   let displayStream: MediaStream | null = null;
   let display: SystemTapStats['display'] = 'pending';
@@ -106,7 +118,7 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
   let scheduled = 0;
   let samples = 0;
   let stereoPackets = 0;
-  const unsubPcm = nativeTap((pcm, sampleRate, channelsIn) => {
+  const unsubPcm = nativeTap((pcm, sampleRate, channelsIn, stamp) => {
     // Counted on arrival, before anything can throw (the preload swallows a
     // throw), so the check's "packets in the page" is the wire and not the scheduling.
     packets += 1;
@@ -141,6 +153,7 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
     // and `useAudioAnalyzer` has connected its `AnalyserNode`.
     if (nextTime < now) nextTime = now + (scheduled === 0 ? 0.06 : 0.005);
     src.start(nextTime);
+    if (stamp && typeof stamp.wall === 'number') heard.scheduled(nextTime, buf.duration, stamp.wall);
     nextTime += buf.duration;
     scheduled += 1;
     samples += frames;
