@@ -1469,7 +1469,11 @@
         "context frames, a dropout written as zeros in its place, stop) and its clock",
         "against a made mapping (exact at the anchor, ±3 ms jitter not passed on, a",
         "100 ppm card followed over an hour, an arrival anchor walked in, never a stamp",
-        "behind the last), with a control for each. Node, under a second."
+        "behind the last), and the resampler between the reader's rate and the encoder's",
+        "(13-native-9c-sound-d: a start that rounded under 1 made a NaN about one chunk in",
+        "130 and Apple's AAC went silent): no non-finite sample in 20,000 ragged chunks at",
+        "four rate pairs, a 1 kHz sine on the true sine, chunk edges seamless, with a",
+        "control for each. Node, under a second."
       ]
     },
     {

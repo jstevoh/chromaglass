@@ -272,7 +272,7 @@ const question = `
     out.rows.push({
       t: Math.round(since()), plateFps: Math.round((frames - lastFrames) / 6) / 10, encoded: (st.frames || 0) - lastSent, skipped: st.skipped,
       phase: dest.phase, kbps: dest.kbps, dropped: dest.videoDropped, dropRuns: dest.dropRuns, reconnects: dest.reconnects, skew: dest.avSkewSeconds, behind: dest.secondsBehind,
-      audioCodec: st.audioCodec, audioPackets: dest.audioPackets, audioQueue: st.audioQueue, song: el ? { t: Math.round(el.currentTime), paused: el.paused, src: el.currentSrc.split('/').pop() } : null,
+      audioCodec: st.audioCodec, audioReader: st.audioReader, audioError: st.audioError, audioPackets: dest.audioPackets, audioQueue: st.audioQueue, song: el ? { t: Math.round(el.currentTime), paused: el.paused, src: el.currentSrc.split('/').pop() } : null,
       heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, plate: d && d.plate, error: st.error,
     });
     lastFrames = frames; lastSent = st.frames || 0;
