@@ -1399,7 +1399,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({
