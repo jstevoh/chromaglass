@@ -236,6 +236,11 @@ export function plateCore({ check, probeSays, scratch, root }) {
   } catch (err) {
     check('the plate fallback part ran to its end', false, String(err?.stack ?? err));
   }
+  try {
+    surfacesCore({ check, probeSays, root });
+  } catch (err) {
+    check('the plate surfaces part ran to its end', false, String(err?.stack ?? err));
+  }
 }
 
 // What the app does when a Metal helper ends in the middle of a set (PLAN 13-native-6b-14e,
@@ -371,4 +376,86 @@ export function fallbackCore({ check, probeSays, root }) {
     && /privatefuncfit\(\)->\(width:Int,height:Int\)\{[^}]*?rescale\(\)guardletp=place/.test(under);
   check('the app acts on each: a wall\'s end takes the plate back in place (reloading only a page that cannot) with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
     wired && told && remade && rescaled, `take back wired ${wired}, taken in place or reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
+}
+
+// What keeps a set of surfaces there for the helper that was told its numbers, and what row
+// each surface is given (PLAN 13-native-6b-27 and 13-native-6b-25). Two faults, both read on
+// the owner's Macs with the plate under the page.
+//
+// The plate never opened: a default launch drew 0 frames and the helper's fault said it found
+// no surface of the number it was given, "made without kIOSurfaceIsGlobal?". The surfaces
+// were made global; what was wrong is that they were gone. The app names a set in its open,
+// and the helper looks the numbers up only once its engine has started, seconds later.
+// Meanwhile the page's canvas box arrived a second time at another size, the plate made a new
+// set in the old one's place, and the old set, which nothing but the plate held, was freed
+// with the open still unanswered. Two things end it: the plate makes no new set and sends no
+// resize until the open's `ready` (then one resize, to the latest box), and the set an open
+// names is held by the core's `NamedSets` until that open is answered, whatever the plate
+// keeps meanwhile. The second is the one this probe can run: `loose` is the plate as it was
+// and `held` is the plate as it is, and the sets alive after each step are asked of the
+// runtime (weak references), so a hold that held nothing would read exactly like `loose`.
+//
+// The helper ended at some widths: the app set a surface's row to width times the pixel's
+// bytes by hand, and Dawn refuses a row that is not a multiple of 16 (5304 bytes at 1326 px
+// of 4 bytes). The row is now asked of the system. Nothing here can make a surface, so that
+// half, like the first fault's wait, is read from the app's source, whole comment lines left
+// out first so a sentence about a line cannot stand in for the line; the reading that counts
+// is the Mac's (docs/plan/needs/13-native-6b-27-mbp.md).
+export function surfacesCore({ check, probeSays, root }) {
+  const says = (...args) => {
+    const r = probeSays('platesurfaces', ...args);
+    if (r.status !== 0) throw new Error(`cgshell-probe platesurfaces ${args.join(' ')}: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop());
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const read = (r) => `alive after each step ${JSON.stringify(r.alive)}, held ${JSON.stringify(r.held)}, the plate's own ${r.current}`;
+
+  const loose = says('loose', 'name', 'name', 'answered', 'answered');
+  check('with only the plate holding them, the set an open named is gone the moment a second set is made, before any answer: the fault, and the proof this probe sees a set go',
+    same(loose.alive, [[0], [1], [1], [1]]) && same(loose.held, [0, 0, 0, 0]) && loose.current === 1, read(loose));
+
+  const held = says('held', 'name', 'name', 'answered', 'answered');
+  check('held by the core, an open\'s set is there until that open is answered, the oldest let go first, and the plate\'s own newest set is never the one let go',
+    same(held.alive, [[0], [0, 1], [1], [1]]) && same(held.held, [1, 2, 1, 0]) && held.current === 1, read(held));
+
+  const turn = says('held', 'name', 'answered', 'name', 'answered');
+  check('an answer lets go only a set named before it: a set named after one answer is held for the next',
+    same(turn.alive, [[0], [0], [1], [1]]) && same(turn.held, [1, 0, 1, 0]) && turn.current === 1, read(turn));
+
+  const ended = says('held', 'name', 'name', 'ended');
+  check('when the helper ends, every set it was told is let go at once, and only the plate\'s own is left',
+    same(ended.alive, [[0], [0, 1], [1]]) && same(ended.held, [1, 2, 0]) && ended.current === 1, read(ended));
+
+  const late = says('held', 'name', 'ended', 'answered', 'name');
+  check('an answer that arrives with nothing held (a late `ready` after the end) lets nothing go and breaks nothing: the next open is held as any other',
+    same(late.alive, [[0], [0], [0], [1]]) && same(late.held, [1, 0, 0, 1]) && late.current === 1, read(late));
+
+  const badHow = probeSays('platesurfaces', 'kept', 'name').status;
+  const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
+  check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
+
+  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/\s+/g, '');
+  const count = (text, part) => text.split(part).length - 1;
+  const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+
+  const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)');
+  const atReady = plate.includes('iftype=="ready"{named.answered()}');
+  const atEnd = count(plate, 'named.ended()');
+  check('the app holds an open\'s set from before the open is sent until its `ready`, and lets every set go when the helper ends and when the plate is let go',
+    atOpen && atReady && atEnd === 2 && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()'),
+    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2)`);
+
+  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){');
+  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,');
+  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
+    && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}');
+  check('while its open is unanswered the app makes no new set and sends no resize, for a new box or a new scale; at `ready` it fits the latest box once',
+    noResize && noRescale && oneFit, `a new box waits ${noResize}, a new scale waits ${noRescale}, fitted at ready ${oneFit}`);
+
+  const asked = plate.includes('letrow=IOSurfaceAlignProperty(kIOSurfaceBytesPerRow,width*(half?8:4))') && plate.includes('kIOSurfaceBytesPerRow:row,');
+  const byHand = count(plate, 'kIOSurfaceBytesPerRow:width');
+  const told = plate.includes('"surfaceRow":surfaces.first.map{IOSurfaceGetBytesPerRow($0)}??0');
+  const rows = [1325, 1326, 1327, 1328].map((w) => `${w * 4} at ${w} px (${(w * 4) % 16} past a multiple of 16)`).join(', ');
+  check('a surface\'s row is the one the system gives its width, nowhere width times the pixel\'s bytes set by hand, and the plate\'s report says the row it got',
+    asked && byHand === 0 && told, `asked of the system ${asked}, set by hand in ${byHand} places (0), in the report ${told}; by hand a 4-byte row was ${rows}`);
 }
