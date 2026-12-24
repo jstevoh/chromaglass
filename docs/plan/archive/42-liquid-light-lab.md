@@ -23,3 +23,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   and 1 mm at the rim, each look's own curve on top (shipped here). Before/after films of it on
   the MacBook Pro wait in `docs/plan/needs/42a-1-mbp.md`.
   - 2026-12-22, #1998: its MacBook Pro film was made on 12-23 (needs file met and removed here).
+- **42a-9** — **Shipped** 2026-12-23, #2050 (`docs/plan/log/2026-12/23-air-readings.md`). (S, open): on the curved dish a regrid's first step makes oil, +0.804% of the volume
+  per cell (the share's area -0.088% through the step), flat -0.000%. oilkept's ask 5 reads it and
+  is owed while it does. Why is not known yet: the new solver starts at the flat cover and lays the
+  dome in its first step with its volume carry unprimed; read the beads and the share apart
+  across that one step, then fix the regrid (start the gap at the dish's rest, or prime the carry)
+  and take "lay" out of oilkept's --owed.
+  - 2026-12-23, #2060: gridmove's "to 384 squared, no gap" line failed on the dome only (3.02 refreshes,   425.9 ms after the move) while both dishes showed the same 3-refresh hitch at 384 squared   settled: where the hitch landed, not the dish (the Mac's own 256 to 384 hold, 42a-9d).
+
+- **42a-10** — **Shipped** 2026-12-23, #2060 (`docs/plan/log/2026-12/23-42a-10-standing-look-reds.md`). (S, shipped here): the standing look reds sorted by dish, curved against flat on the
+  Air, and the two check faults (dropwindow, lavaround) that hid two of them.

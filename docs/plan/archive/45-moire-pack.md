@@ -24,3 +24,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   45a-13, `npm run panel`; story in `docs/plan-shipped.md`).
 - ~~**45a-7. Judging on the wall.**~~ **Shipped**, not judged, taken as shipped 2026-11-29 (54h-2). How the seven looks and the defocus read at 60 fps on a real
   projector (`docs/judging.md`).
+- **45a-6. The phone's look list.** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-45a-6-phone-look-list.md`). The phone groups looks in `App.tsx`'s `phoneLooks`, so
+  the pack's seven sit in Light show there rather than in their own group; the desk's menu
+  groups them. Needs room in `App.tsx` (over budget) or the grouping moved to a lib.
+  - 2026-12-23, #2006: `src/App.tsx` did not need to change because `phoneLooks` already lives in `src/app/useLookLists.ts`.

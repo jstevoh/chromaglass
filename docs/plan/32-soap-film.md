@@ -91,8 +91,6 @@ colleagues 2020.
   either (thick film never presses on black there), so that line in `npm run soapfilm` would pass
   a solver with no marks. `soapgpu` asks it on a torn hole instead; soapfilm.mjs should get the
   same hole for the CPU reference (a check session; it moves an input, so `Check changes:`).
-- **32c-2a** (S, open): `scripts/ports.mjs:138` runs its `--list` / `--selftest` CLI branch whenever `process.argv` includes the flag, without checking that `ports.mjs` is the entry script (`import.meta.url`). Because `scripts/lab.mjs` imports `./chromium.mjs` which re-exports from `./ports.mjs`, any script that statically imports `lab.mjs`, `chromium.mjs`, or `ports.mjs` and is invoked with `--selftest` is hijacked and exits 0 after printing `ports.mjs`'s output. Observed on `origin/main` (`1548316b3`): `npm run soapgpu -- --selftest` (fixed by lazy import in 32c-2) and `npm run boilgpu -- --selftest` (still hijacked; prints `all passed` from `ports.mjs` instead of running `boilgpu.mjs`'s control).
-
 ## ~~32f. The frame drains the film (shortcut c)~~ — **Shipped** (`drainToBorder` in `src/lib/soapFilm.ts`, the border pass in `src/gpu/wgsl/soapFilm.ts`'s `soapTransport`; `npm run soapfilm` C8, five lines; `npm run soapgpu` 32f)
 - **32f-1. The border's exchange speed is the buoyant Darcy speed at the tuned ζ.** It inherits
   32i's time compression: at a real ζ the fresh film would be thicker and slower. Re-measure C8

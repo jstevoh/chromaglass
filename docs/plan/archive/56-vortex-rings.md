@@ -38,3 +38,14 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   Saffman's speed; head on at Re 50,000 the spin ×2.91 when the cores touch, at Re 316 ×0.18,
   monotone between; the look's step (Γ·dt 0.04) as the fine one (×2.91), 0.06 not (×2.37); dye
   kept round the core; the layer's firing, Hold, bass, fade and paint.
+- **56-1k** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-ag-notes.md`). On hold: the whole section waits until the owner reopens it. The look leaves the
+  shipped app behind one switch, `VORTEX_ON_HOLD` in `src/lib/vortexHold.ts` (not laid as a
+  look; the layer never steps or draws whatever a setting says; its controls not drawn on the
+  desk, phone or remote). Shipped 2026-12-06 (#1267). Then the owner chose the Rings tool to go
+  too (the card, 2026-12-06): the same switch takes it off the desk (and its R key), the phone's
+  dock, the remote pad and MIDI pads, and `layRing` lays nothing for a ring a remote, a take or the
+  assistant still asks for. **Shipped (this PR).** The thin gap's momentum carry from 56-1a is
+  physics every look keeps and stays on. The code, the checks (`npm run vortexrings`,
+  `npm run rings`) and this section stay; bringing it back is that one constant and a fresh film.
+  Nothing else in 56-1 is worked while it holds.
+  - 2026-12-23, #2006: already shipped by #1267 (`f6b376cc0`, 2026-12-06, look on hold behind `VORTEX_ON_HOLD = true` in `src/lib/vortexHold.ts`) and #1273 (`5ded8872b`, 2026-12-06, Rings tool held behind the same switch: desk/`R` key, phone dock, remote pad, MIDI pads, and `layRing`); `docs/plan/56-vortex-rings.md:57` and `PLAN.md:1084` still read `**(this PR)**` instead of citing #1273, so `56-1k` is listed on `Ships:` for the fold.
