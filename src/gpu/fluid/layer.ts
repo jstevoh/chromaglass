@@ -33,9 +33,11 @@ import type { GpuStepParams } from '../solverTypes';
 import { WATER_DENSITY } from '../wgsl/spikes';
 import { OPEN_RIM } from '../../lib/turntable';
 import { ETHANOL_SIGMA, WATER_SIGMA } from '../../lib/alcohol';
-import { ALCOHOL_BURST_MAX } from './alcohol';
 import { SOAP_DROP, soapStrength } from './soap';
 import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
+
+/** Alcohol Bursts' top: twice the real mixture's pull (re-exported by alcohol.ts). */
+export const ALCOHOL_BURST_MAX = 2;
 
 /** Pool Depth's top, in mm: past about 0.7 mm the gravity face cap starts to slow the levelling. */
 export const LAYER_DEPTH_MAX_MM = 1;
