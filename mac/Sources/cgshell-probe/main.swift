@@ -122,7 +122,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|platestage|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -452,6 +452,37 @@ case "platewalls":
     guard let taken = (try? JSONSerialization.jsonObject(with: Data(args[3].utf8))) as? [Int] else { exit(64) }
     let free = PlateWalls.free(carried: lists(args[1]), busy: lists(args[2]).map { Set($0) }, taken: Set(taken))
     out(json(["free": free.map { $0 as Any } ?? NSNull()]))
+
+case "platestage":
+    // The size the helper's plate is drawn at while a projector wall is up (PLAN
+    // 13-native-1h-2; PlateStage.swift). The harness gives every input:
+    //   word <line JSON>                           what a line from the page says about the stage
+    //   pixels <stage JSON [w,h] or null> <box width> <box height> <0|1 inside>
+    //   wall <width points> <height points> <scale>   the stage a plate-fed wall tells the page
+    guard let what = args.first else { exit(64) }
+    let rest = Array(args.dropFirst())
+    switch (what, rest.count) {
+    case ("word", 1):
+        guard let line = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8), options: [.fragmentsAllowed]) else { exit(64) }
+        switch PlateStage.word(line) {
+        case .other: out(json(["word": "other"]))
+        case .lifted: out(json(["word": "lifted"]))
+        case .at(let width, let height): out(json(["word": "at", "width": width, "height": height]))
+        }
+    case ("pixels", 4):
+        guard let said = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8), options: [.fragmentsAllowed]),
+              let bw = Int(rest[1]), let bh = Int(rest[2]) else { exit(64) }
+        var stage: (width: Int, height: Int)?
+        if let pair = said as? [Int], pair.count == 2 { stage = (pair[0], pair[1]) } else if !(said is NSNull) { exit(64) }
+        let px = PlateStage.pixels(stage: stage, box: (bw, bh), inside: rest[3] == "1")
+        out(json(["width": px.width, "height": px.height]))
+    case ("wall", 3):
+        guard let w = Double(rest[0]), let h = Double(rest[1]), let s = Double(rest[2]) else { exit(64) }
+        let px = PlateStage.wall(width: w, height: h, scale: s)
+        out(json(["width": px.width, "height": px.height]))
+    default:
+        exit(64)
+    }
 
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open

@@ -12,16 +12,23 @@
 // grainy. The app now hands each surface the helper finishes to the projector's wall as
 // well as to the plate under the page.
 //
-// Two parts:
+// Three parts:
 //
 //  wallsCore   no window, no GPU: the rule for which surface the helper may draw into
 //              next when two walls show its frames (`PlateWalls.free`, asked through
 //              `cgshell-probe platewalls`). Known answers, each with the case that would
 //              pass a wrong rule named beside it.
 //
+//  stageCore   no window, no GPU: the size the plate is drawn at while a wall is up
+//              (PLAN 13-native-1h-2; `PlateStage`, asked through `cgshell-probe
+//              platestage`): which of the page's lines is a stage, the pixels a stage
+//              and a box make for the show's plate and for the Preview's, and the
+//              pixels of a wall's screen. Known answers.
+//
 //  pageCore    no window, no GPU: the page's two rules (src/lib/wallKind.ts, built here
 //              from the source the site is built from): which wall a state calls for,
-//              and when a wall fed from the page's canvas is told a new stage. Then the
+//              and when a wall drawn by Metal is told a new stage, the plate's wall
+//              among them since 13-native-1h-2. Then the
 //              judge of the part below, on a passing reading and on each way the wall
 //              could be wrong, so a judge that lost a term cannot read green unnoticed.
 //
@@ -31,7 +38,7 @@
 //              through the frame door, no tap on the page), at the plate's own pixels,
 //              present frames, raise no GPU error and be lit.
 
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -84,6 +91,93 @@ export function wallsCore({ check, probeSays }) {
 
 }
 
+// ── the size the plate is drawn at while a wall is up (PLAN 13-native-1h-2) ─────────
+//
+// `PlateStage` in the core is three small rules, and each has a way to be wrong that
+// reads as a soft wall or a refused helper on the show Mac and as nothing in the cloud,
+// so each is asked here through the probe with answers worked by hand.
+//
+//  word    which line from the page is the engine's STAGE rule. The app reads it in
+//          passing (the line still goes to the helper), so a line that is not that rule
+//          must be `other`, or a pour or a setting would resize the plate.
+//  pixels  the surfaces' size: the box's own pixels with no stage, the stage's whole
+//          size for the plate the wall shows, and the stage's shape inside the box for
+//          the Preview plate (which no wall shows, so the wall's pixels would be waste).
+//  wall    the wall's whole pixels from its size in points and its scale, even on both
+//          sides (a video encoder downstream takes only even sizes; an odd side goes down,
+//          never to a pixel the wall has not got) and never longer than 8192 on a side.
+export function stageCore({ check, probeSays, root }) {
+  const ask = (...args) => {
+    const r = probeSays('platestage', ...args);
+    if (r.status !== 0) throw new Error(`cgshell-probe platestage ${args[0]}: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop());
+  };
+  // The probe writes its keys in an order of its own, so the two are compared key by key:
+  // the same keys, and the same value under each.
+  const same = (a, b) => Object.keys(a).length === Object.keys(b).length && Object.keys(b).every((k) => a[k] === b[k]);
+  const is = (name, got, want) => check(`plate stage: ${name}`, same(got, want), `says ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  const line = (size, more = {}) => JSON.stringify({ type: 'command', at: 12.5, source: 'desk', command: { op: 'stage', size }, ...more });
+
+  is('a stage line names its size', ask('word', line({ width: 3840, height: 2160 })), { word: 'at', width: 3840, height: 2160 });
+  is('a size in fractions is rounded as the engine rounds it', ask('word', line({ width: 1919.6, height: 1080.4 })), { word: 'at', width: 1920, height: 1080 });
+  is('a size past the longest side is held to it and keeps its shape', ask('word', line({ width: 16384, height: 4320 })), { word: 'at', width: 8192, height: 2160 });
+  is('a stage of null lifts it', ask('word', line(null)), { word: 'lifted' });
+  is('a side of nothing lifts it (a window between two screens)', ask('word', line({ width: 0, height: 2160 })), { word: 'lifted' });
+  is('a side below nothing lifts it', ask('word', line({ width: 3840, height: -1 })), { word: 'lifted' });
+  // The controls: lines of the same shape that are not the rule.
+  is('another command is not a stage', ask('word', JSON.stringify({ type: 'command', at: 1, source: 'desk', command: { op: 'pour', size: { width: 3840, height: 2160 } } })), { word: 'other' });
+  is('a line that is not a command is not a stage', ask('word', JSON.stringify({ type: 'settings', command: { op: 'stage', size: { width: 3840, height: 2160 } } })), { word: 'other' });
+  is('a resize from the app itself is not a stage', ask('word', JSON.stringify({ resize: { width: 663, height: 342, dpr: 2 } })), { word: 'other' });
+
+  const px = (stage, w, h, inside) => ask('pixels', JSON.stringify(stage), String(w), String(h), inside ? '1' : '0');
+  is('no stage: the box\'s own pixels', px(null, 1326, 684, false), { width: 1326, height: 684 });
+  is('no stage, the Preview plate: the box\'s own pixels', px(null, 1326, 684, true), { width: 1326, height: 684 });
+  is('the plate a wall shows: the stage, whatever the box (the reading of 2026-12-24)', px([3840, 2160], 1326, 684, false), { width: 3840, height: 2160 });
+  is('a stage smaller than the box is still the stage', px([1280, 720], 1326, 684, false), { width: 1280, height: 720 });
+  is('the Preview plate: the stage\'s shape inside its box, held by height', px([3840, 2160], 1326, 684, true), { width: 1216, height: 684 });
+  is('the Preview plate: held by width in a tall box', px([3840, 2160], 600, 800, true), { width: 600, height: 338 });
+  is('the Preview plate: never enlarged past the stage', px([640, 360], 1326, 684, true), { width: 640, height: 360 });
+
+  const wall = (w, h, scale) => ask('wall', String(w), String(h), String(scale));
+  is('a 4K projector drawn 1920 x 1080 at 2x is 3840 x 2160', wall(1920, 1080, 2), { width: 3840, height: 2160 });
+  is('a 1080p projector at 1x is itself', wall(1920, 1080, 1), { width: 1920, height: 1080 });
+  is('an odd side is made even (downwards: never a pixel the wall has not got)', wall(1365, 767, 1), { width: 1364, height: 766 });
+  is('a wall past the longest side keeps its shape inside it', wall(5120, 1440, 2), { width: 8192, height: 2304 });
+
+  // The lines above prove the rule and nothing about whether the app follows it: the two
+  // files that call it are AppKit code the core build leaves out, so no probe can run them.
+  // A review of this check (2026-12-24) broke the wiring five ways and every line stayed
+  // green: the stage line read and dropped, the engine never told, the telling not
+  // forgotten at a new open, an open made at the stage's pixels (the helper faults: its
+  // new engine has no stage yet), and a wall that went leaving the stage held. So each of
+  // those places is held to its text, as `surfacesCore` holds the surfaces' (macshell-plate.mjs):
+  // the file with its white space taken out, comments and all, so a comment inside one of
+  // these spans breaks its pin and belongs in the doc comment above the function. The
+  // behaviour itself is read where it can run: `enginehelper` for the helper's half, the
+  // wall check's app lines on a Mac for the whole.
+  const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
+  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const projector = tight('mac/Sources/ChromaGlassNative/MetalProjector.swift');
+  const pin = (name, ok) => check(`plate stage, the app: ${name}`, ok, ok ? '' : 'the text this line holds is gone from the Swift source');
+  pin('a stage line from the page sets the stage, and a lifted one lifts it',
+    plate.includes('case.lifted:staged(nil,by:m);return') && plate.includes('case.at(letwidth,letheight):staged((width,height),by:m);return'));
+  pin('the engine is told the stage it is owed, once, with the pixels about to be drawn',
+    plate.includes('letwant=stage==nil?nil:px')
+    && plate.includes('ifwant?.width==stageTold?.width,want?.height==stageTold?.height{returnnil}')
+    && plate.includes('command["size"]=want.map{["width":$0.width,"height":$0.height]asAny}??NSNull()line["command"]=commandstageTold=wantreturnline}'));
+  pin('the stage goes to the helper on the line before the resize that names its pixels',
+    plate.includes('frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}')
+    && plate.includes('ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])'));
+  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false}'));
+  pin('an open is made at the box\'s pixels, never the stage\'s', plate.includes('letpx=heldOpen!=nil?p.pixels(scale:pageDpr):PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)'));
+  pin('a wall that goes lifts the stage', plate.includes('ifto==nil,stage!=nil{staged(nil,by:nil)}'));
+  pin('a wall the plate feeds asks for its own whole pixels', projector.includes('ifbyPlate{returnPlateStage.wall(width:Double(shown.width),height:Double(shown.height),scale:Double(scale))}'));
+  pin('the plate tells the fed wall the size its engine drew before each surface',
+    plate.includes('ifletc=m["canvas"]as?[Int],c.count==2{canvas=(c[0],c[1])feed?.drew(c[0],c[1])}ifletfeed,i<fedCarried.count{fedCarried[i]=feed.push(surfaces[i])}')
+    && projector.includes('drew:{[weakself]width,heightinself?.plateDrew(width,height)}')
+    && projector.includes('"drawn":s.drawn,"drawnLeast":s.drawnLeast'));
+}
+
 // ── the page's rules ────────────────────────────────────────────────────────
 
 export async function pageCore({ check, root, scratch }) {
@@ -112,9 +206,16 @@ export async function pageCore({ check, root, scratch }) {
   moved('the same stage said twice is told once (each telling remakes the canvas)', 'page', { open: true, width: 1920, height: 1080 }, hd, null);
   moved('one side changed is a change', 'page', { open: true, width: 1920, height: 1200 }, hd, { width: 1920, height: 1200 });
   moved('a wall never yet told is told', 'page', { open: true, width: 1920, height: 1080 }, null, hd);
-  // The plate's wall has no stage: the helper draws at the plate's own pixels, and a
-  // stage told to the page there would resize a canvas nothing draws into.
-  moved('a wall fed by the plate is never told a stage', 'plate', { open: true, width: 1280, height: 720 }, hd, null);
+  // The plate's wall has a stage since PLAN 13-native-1h-2, and this line said the
+  // opposite until then ("a wall fed by the plate is never told a stage", wanting null):
+  // with no stage the helper drew at the size of the plate's box in the laptop's window,
+  // and a 4K wall showed 1326 x 684 enlarged 2.9 times. The stage is what tells the
+  // plate the wall's size, so a projector that changes its mode must reach the page for
+  // this kind as it does for the other. The two controls are the lines above and below:
+  // the same state told twice is told once, and a web-view wall is still told nothing.
+  moved('a wall fed by the plate whose screen changed size is told the new stage', 'plate', { open: true, width: 1280, height: 720 }, hd, { width: 1280, height: 720 });
+  moved('a wall fed by the plate never yet told is told its whole size', 'plate', { open: true, width: 3840, height: 2160 }, null, { width: 3840, height: 2160 });
+  moved('a wall fed by the plate told the same size twice is told once', 'plate', { open: true, width: 3840, height: 2160 }, { width: 3840, height: 2160 }, null);
   moved('a web-view wall is never told a stage', 'web', { open: true, width: 1280, height: 720 }, hd, null);
   moved('a closed wall is told nothing', 'page', { open: false, width: 1280, height: 720 }, hd, null);
   moved('a state with no size is told nothing', 'page', { open: true }, hd, null);
@@ -125,8 +226,8 @@ export async function pageCore({ check, root, scratch }) {
     before: { available: true, chosen: false, open: false, byPlate: true },
     opened: { available: true, chosen: false, open: true, byPlate: true, width: 3024, height: 1890, fills: true, output: [3024, 1890] },
     hook: 'undefined', box: { width: 2652, height: 1368 },
-    app: { projector: { receiver: { received: 0, refused: 0, bad: 0, surfaces: 1150, size: '2652x1368' }, wall: { presented: 1100, gpuErrors: 0, repeats: 3, dropped: 50, poolFull: 0 } } },
-    look: { width: 2652, height: 1368, max: 255, lit: 0.8, format: 'rgba16float' },
+    app: { projector: { receiver: { received: 0, refused: 0, bad: 0, surfaces: 1150, size: '3024x1890', drawn: '3024x1890', drawnLeast: '2268x1418' }, wall: { presented: 1100, gpuErrors: 0, repeats: 3, dropped: 50, poolFull: 0 } } },
+    look: { width: 3024, height: 1890, max: 255, lit: 0.8, format: 'rgba16float' },
     after: { available: true, chosen: false, open: false, byPlate: true }, hookAfter: 'undefined',
   };
   const fails = (a) => judgeWall({ code: 0, answer: a }).filter(([, ok]) => !ok).length;
@@ -147,6 +248,11 @@ export async function pageCore({ check, root, scratch }) {
     ['no surface came from the plate', bent('app.projector.receiver.surfaces', 0)],
     ['a trickle of surfaces (the wall held to a few a second)', bent('app.projector.receiver.surfaces', 40)],
     ['the wall is fed the old small picture', bent('app.projector.receiver.size', '1280x720')],
+    ['the wall is fed at the plate\'s box and enlarged (what 13-native-1h read on the show Mac)', bent('app.projector.receiver.size', '2652x1368')],
+    ['the wall never said its own size', bent('opened.output', null)],
+    ['the surfaces never said a size', bent('app.projector.receiver.size', '')],
+    ['surfaces the wall\'s size, the picture in them drawn at half of it', bent('app.projector.receiver.drawnLeast', '1512x945')],
+    ['the helper never said the size it drew', bent('app.projector.receiver.drawnLeast', '')],
     ['the wall presented nothing', bent('app.projector.wall.presented', 0)],
     ['the GPU raised an error', bent('app.projector.wall.gpuErrors', 1)],
     ['a black wall', bent('look.max', 3)],
@@ -155,7 +261,7 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall stayed open after the page closed it', bent('after.open', true)],
   ];
   const slipped = wrong.filter(([, a]) => fails(a) === 0).map(([name]) => name);
-  check('plate walls, the judge: a passing reading passes, and each of fourteen wrong walls fails a line',
+  check('plate walls, the judge: a passing reading passes, and each of nineteen wrong walls fails a line',
     fails(good) === 0 && slipped.length === 0, fails(good) ? `the passing reading failed ${fails(good)} lines` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
   check('plate walls, the judge: an app that did not answer is one red line, not a throw', fails(null) === 1 && judgeWall({ code: 1, answer: null, said: 'x' }).length === 1, '');
 }
@@ -174,14 +280,18 @@ export async function pageCore({ check, root, scratch }) {
   stays at nought. Then it sends the show to the wall the way a person does, from the
   palette, counts ten seconds, and has the app read the wall's own last frame back.
   The box is the plate's own canvas (`#liquid-canvas`) in device pixels, the one whose
-  rect the page sends the app to lay the Metal layer under: the size the wall's surfaces
-  must be, measured apart from the app's own word. It was first read as the largest
+  rect the page sends the app to lay the Metal layer under. Until PLAN 13-native-1h-2 it
+  was the size the wall's surfaces had to be; since then the surfaces are the WALL's own
+  pixels while a wall is up (the reading of 2026-12-24: a 4K wall shown 1326 x 684
+  enlarged 2.9 times, soft), so the box is printed beside them as the size they must no
+  longer be held to, and the bar is the wall's own drawable size, which the app reads off
+  its Metal layer (`output`) and not off the stage it told. It was first read as the largest
   canvas on the page, and the first reading on the show Mac (2026-12-24, a 1440 x 830
   window at 2x) failed on that alone: surfaces 1326x684 against a "box" of 2880x1660.
   The large one is the song caption's canvas, hidden and laid over the whole window;
   the plate's is 663 x 342 points in that window (read from the built page at the same
-  size), which is the surfaces' size to the pixel. So the bar keeps its two pixels and
-  names its canvas instead of guessing it by size.
+  size), which was the surfaces' size to the pixel. So the question names its canvas
+  instead of guessing it by size.
 */
 const WALL_QUESTION = `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -229,8 +339,11 @@ const WALL_QUESTION = `
  * wall's line has always had (ten a second: a wall that is fed at all, on any screen a
  * check runs on; the rate itself is printed, and what it should be on the show Mac is
  * the reading's to say, not a number guessed here). The size: the wall's surfaces within
- * two pixels of the plate's box, which is the claim that the wall is no longer the
- * 1280 x 720 picture the dry run read. Lit: the bar of the page-fed wall's line.
+ * two pixels of the wall's own drawable size (PLAN 13-native-1h-2; it was the plate's
+ * box until then, and a wall fed at the box's size and enlarged is now one of the wrong
+ * walls below, as the 1280 x 720 picture of the dry run always was). Two pixels because
+ * the stage is held to even sides, rounded down, so an odd wall is one pixel short on a
+ * side and no more. Lit: the bar of the page-fed wall's line.
  */
 export function judgeWall(got) {
   const a = got?.answer;
@@ -249,9 +362,28 @@ export function judgeWall(got) {
     r.surfaces >= secs * 10 && (r.received ?? 0) === 0 && (r.bad ?? 0) === 0,
     `in ${secs} s: ${r.surfaces} surfaces (${(r.surfaces / secs).toFixed(1)}/s), frames through the door ${r.received}, bad ${r.bad}`);
   const [sw, sh] = String(r.size ?? '').split('x').map(Number);
-  say('the wall is fed at the plate\'s own pixels (not the page-fed wall\'s small stage)',
-    sw > 0 && sh > 0 && a.box?.width > 0 && Math.abs(sw - a.box.width) <= 2 && Math.abs(sh - a.box.height) <= 2,
-    `surfaces ${r.size || 'none'}, the plate's box ${a.box?.width}x${a.box?.height}`);
+  const [ow, oh] = Array.isArray(a.opened?.output) ? a.opened.output.map(Number) : [];
+  say('the surfaces the wall is fed are the wall\'s own size (not the plate\'s box enlarged, nor the page-fed wall\'s small stage)',
+    sw > 0 && sh > 0 && ow > 0 && oh > 0 && Math.abs(sw - ow) <= 2 && Math.abs(sh - oh) <= 2,
+    `surfaces ${r.size || 'none'}, the wall's own pixels ${ow ?? '?'}x${oh ?? '?'}, the plate's box ${a.box?.width}x${a.box?.height}`);
+  // A surface's size is not the size of what was drawn into it. The engine opens a stage
+  // of more than 2880 x 1620 pixels at three quarters of it each way (STAGE_OPEN_MAX_PX,
+  // src/lib/platform.ts, PLAN 14c-4k) and its governor climbs to the whole stage or falls
+  // to half of it with the frame times, and the helper draws that canvas up over the
+  // whole surface. So the line above is green on a wall whose surfaces are 3840 x 2160
+  // and whose picture was drawn at 1920 x 1080, which is the softness this work is
+  // against (a review of this check, 2026-12-24). The helper says its canvas with every
+  // frame and the wall keeps the last and the smallest since the reading began. The bar
+  // is the share the engine opens a large stage at: a plate that never fell below it
+  // was never drawn softer than the app chose to start at. One that fell is a wall
+  // gone soft in front of the room and is red, with both sizes in the line; whether it
+  // climbs to the whole wall is printed here and is the owner's Mac's to say (13-native-1h-2g).
+  const size = (text) => String(text ?? '').split('x').map(Number);
+  const [lw, lh] = size(r.drawnLeast);
+  const least = sw > 0 && sh > 0 && lw > 0 && lh > 0 ? Math.min(lw / sw, lh / sh) : 0;
+  say('the engine drew every frame on the wall at three quarters of the wall\'s pixels each way or more',
+    lw > 0 && lh > 0 && lw >= sw * 0.75 - 2 && lh >= sh * 0.75 - 2,
+    `the engine's canvas: last ${r.drawn || 'not said'}, smallest ${r.drawnLeast || 'not said'}, ${(least * 100).toFixed(0)}% of the surfaces' ${r.size || 'none'} each way`);
   say('the wall presents them, on the GPU without error',
     w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0,
     `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}`);

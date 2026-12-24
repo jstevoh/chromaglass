@@ -55,7 +55,7 @@ export function useCastSender(
   readyRef.current = onReceiverReady;
   const stageRef = useRef(onStage);
   stageRef.current = onStage;
-  /** The size the app last named for a Metal wall the page feeds (lib/wallKind.ts `stageMoved`). */
+  /** The size the app last named for a Metal wall, fed by the page or by the Metal plate (lib/wallKind.ts `stageMoved`). */
   const toldStage = useRef<{ width: number; height: number } | null>(null);
   const troubleRef = useRef(onTrouble);
   troubleRef.current = onTrouble;
@@ -318,9 +318,10 @@ export function useCastSender(
       const metal = await openMetalProjector((message) => troubleRef.current?.(message));
       if (metal) {
         hold(metal.wall);
-        // A wall fed by the Metal plate has no stage (null): the page draws nothing for it.
+        // A wall fed by the Metal plate has a stage too (PLAN 13-native-1h-2): the wall's
+        // every pixel, which the plate's engine in the app is told as any stage is.
         toldStage.current = metal.stage;
-        if (metal.stage) stageRef.current?.(metal.stage);
+        stageRef.current?.(metal.stage);
         readyRef.current();
         return true;
       }
@@ -438,9 +439,10 @@ export function useCastSender(
     lib/wallKind.ts). The Metal plate's helper ended and the page has the plate
     again: the wall its frames fed is closed and opened as the kind the menu
     chose, since a wall is given its feed and its pixel format when it opens.
-    And the projector changed size under a wall the page feeds (another
-    resolution picked on it, or the cable moved to another one): the app names
-    the new size and the show is told to draw at it.
+    And the projector changed size under a wall drawn by Metal, fed by the
+    page or by the plate (another resolution picked on it, or the cable moved
+    to another one): the app names the new size and the show is told to draw
+    at it.
   */
   useEffect(() => subscribeMetalProjector((s) => {
     const live = windowRef.current;

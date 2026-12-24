@@ -36,7 +36,8 @@ import QuartzCore
 /// The size the page draws at for this wall is two thirds of the projector screen, so
 /// MetalFX's spatial scaler has a third to make up, capped at 1920 x 1080 (`stageFor`):
 /// a 4K projector gets 1920 x 1080 enlarged to 3840 x 2160, which is 8.3 MB a frame and
-/// not 33.
+/// not 33. That is the wall the page feeds. The wall the Metal plate feeds reads nothing
+/// back and is drawn at the projector's own pixels (`stage`, PLAN 13-native-1h-2).
 ///
 /// A frame on the wire is a 32-byte header and the rows, little endian:
 /// `u32 magic 'CGF1' · u32 frame · u32 width · u32 height · u32 bytesPerRow · u32 0 ·
@@ -66,11 +67,23 @@ final class MetalProjector: NSObject {
      * `sayMetal`) and draws at the new size. The wall's own two followers were already
      * live: its display link is made from the layer, so it ticks at the rate of the screen
      * the layer is on, and `WallView` keeps the drawable the size of the view's pixels.
-     * A wall fed by the plate (`feedFromPlate`, below) uses no stage at all.
+     *
+     * A wall fed by the plate (`feedFromPlate`, below) has a stage too, since PLAN
+     * 13-native-1h-2, and it is the wall's every pixel, not two thirds of them inside
+     * 1920 x 1080. The first reading of that wall on the show Mac (2026-12-24, a 4K
+     * projector at 60 Hz) was lit and soft: with no stage the plate drew at the size of
+     * its box in the laptop's window, 1326 x 684, and the wall enlarged it 2.9 times. The
+     * two thirds and the cap above are the price of a frame read back through the page,
+     * 8.3 MB against 33 at 4K; the plate's frames are surfaces handed over, with nothing
+     * read back and nothing copied, so that price is not paid and the wall is given what
+     * it can show (`PlateStage.wall`, in the core, with the known answers of `npm run
+     * macshell -- --core`). The page passes the size on to the plate as it does for any
+     * wall (`setStage`), and the plate's own rule draws at it (DawnPlate's `staged`).
      */
     var stage: (width: Int, height: Int) {
         let scale = window.backingScaleFactor > 0 ? window.backingScaleFactor : 2
         let shown = fills ? ((window.screen ?? NSScreen.main)?.frame.size ?? window.frame.size) : window.contentLayoutRect.size
+        if byPlate { return PlateStage.wall(width: Double(shown.width), height: Double(shown.height), scale: Double(scale)) }
         return MetalProjector.stageFor(CGSize(width: shown.width * scale, height: shown.height * scale))
     }
     /// Whether the window covers a wall now (a projector) or is a window on the show's screen.
@@ -103,6 +116,14 @@ final class MetalProjector: NSObject {
         var lastFrame: UInt32 = 0
         var copyMs = 0.0, latencyMs = 0.0, latencyMax = 0.0
         var size = ""
+        /// The size of the engine's own canvas on the frames the plate fed (13-native-1h-2), the
+        /// last one and the smallest since the last reset, as "WxH". A surface's size is not
+        /// what was drawn: the engine opens a large stage at a share of it and its governor
+        /// climbs and falls from there (`STAGE_SHARES`, src/lib/platform.ts), and the helper
+        /// draws that canvas up over the whole surface. So a wall can be fed surfaces of its
+        /// own 3840 x 2160 holding a picture drawn at half that, and `size` would never say.
+        var drawn = "", drawnLeast = ""
+        var drawnLeastArea = 0
     }
 
     /// What this Mac can do: Metal and a display link at least. MetalFX is the wall's to fall back from.
@@ -203,6 +224,7 @@ final class MetalProjector: NSObject {
             if reset { stats = Stats(); stats.lastFrame = s.lastFrame }
             let n = Double(max(1, s.received))
             return ["received": s.received, "refused": s.refused, "bad": s.bad, "gaps": s.gaps, "size": s.size, "yielded": s.yielded,
+                    "drawn": s.drawn, "drawnLeast": s.drawnLeast,
                     "surfaces": s.surfaces,
                     "copyMsMean": s.copyMs / n, "latencyMsMean": s.latencyMs / n, "latencyMsMax": s.latencyMax]
         }
@@ -287,13 +309,38 @@ final class MetalProjector: NSObject {
             wall.useDisplayP3(gamut == "p3")
         }
         byPlate = true
+        // The stage is the whole wall from here on (`stage`, above). The page reads it in
+        // the answer to the open that made this call, so nothing is said here; the size
+        // last told is brought level so the next layout does not say it a second time.
+        let whole = stage
+        told = (whole.width, whole.height, fills)
         return PlateFeed(
             push: { [weak self] surface in self?.pushSurface(surface) ?? 0 },
-            busy: { [weak self] in Set(self?.wall.busy().map { $0.uint32Value } ?? []) })
+            busy: { [weak self] in Set(self?.wall.busy().map { $0.uint32Value } ?? []) },
+            drew: { [weak self] width, height in self?.plateDrew(width, height) })
+    }
+
+    /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
+    private func plateDrew(_ width: Int, _ height: Int) {
+        guard width > 0, height > 0 else { return }
+        queue.sync {
+            stats.drawn = "\(width)x\(height)"
+            if stats.drawnLeastArea == 0 || width * height < stats.drawnLeastArea {
+                stats.drawnLeastArea = width * height
+                stats.drawnLeast = stats.drawn
+            }
+        }
     }
 
     /// The plate stopped feeding this wall (it ended, or the page took the plate back). Main thread.
-    func plateLeft() { byPlate = false }
+    /// The stage falls back to the size a page-fed wall is asked for; the show window says
+    /// the wall's state to the page straight after (`plateLeftWall`), so the size last
+    /// told is brought level here as it is when the feed begins.
+    func plateLeft() {
+        byPlate = false
+        let back = stage
+        told = (back.width, back.height, fills)
+    }
 
     private func pushSurface(_ surface: IOSurfaceRef) -> UInt32 {
         queue.sync {
@@ -352,11 +399,13 @@ final class MetalProjector: NSObject {
 
 /// What a plate needs to show its frames on a second wall (PLAN 13-native-1h): `push` puts a
 /// finished surface on that wall and answers the wall's number for it (0 when the wall
-/// let it go), `busy` the numbers the wall still has on their way to the glass. Both are
-/// called on the plate's frames queue.
+/// let it go), `busy` the numbers the wall still has on their way to the glass, `drew` the
+/// size of the engine's canvas on the frame about to be pushed, which is not the surface's
+/// (13-native-1h-2: the wall's reading says both). All are called on the plate's frames queue.
 struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
+    let drew: (Int, Int) -> Void
 }
 
 /// The projector window's view: the wall's CAMetalLayer, its drawable kept the size of
