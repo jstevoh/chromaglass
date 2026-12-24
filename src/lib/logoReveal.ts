@@ -64,7 +64,7 @@
  *
  *  - Or held until the next look (Logo keep, `logoRevealKeep`). What the
  *    owner asked for the client's show (2026-12-23): "I actually only want
- *    the school of rock logo to pop up between songs when I press a button.
+ *    the [client's] logo to pop up between songs when I press a button.
  *    It can stay in the current preset, then I hit the next visual when the
  *    next song starts and the logo is swept away in the transition." A
  *    changeover between songs has no length a beat count could know: the

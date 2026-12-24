@@ -474,11 +474,9 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     holds the poured logo with no count at all, over the look that is
     playing, until the next look starts, and that look's arrival is what
     sweeps it away (the same three rods, at once, not on a kick). The owner
-    asked for it for the gaps between songs at a client show: "I actually
-    only want the school of rock logo to pop up between songs when I press a
-    button. It can stay in the current preset, then I hit the next visual
-    when the next song starts and the logo is swept away in the transition".
-    A beat count cannot do that, because a gap between songs has no tempo
+    asked for it for the gaps between songs at a client show: the logo up
+    on a press, over the look that is playing, swept away by the next
+    song's look. A beat count cannot do that, because a gap between songs has no tempo
     and no fixed length: the band tunes, someone talks, and the logo has to
     be there for all of it. The next look is a Go on the Perform desk or the
     sequencer moving on; a cut (a preset laid fresh) clears the plate and
