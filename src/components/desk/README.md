@@ -27,7 +27,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `LooksGrid.tsx`: the desk's Looks grid (`LooksGrid`, `looks-grid-open`, `looks-grid-<id>`, `looks-view-all`, `looks-view-stack`, `looks-stack-page`, `looks-stack-note`, PLAN 34b-1, 16a-stacks-c; opened from `DocMenu`'s `Looks grid` item since PLAN 55-27).
 - `PanelBrowser.tsx`: every panel, Cmd-P.
 - `PanelWindow.tsx`: a panel in its own window (`openPanelWindow`, `PanelWindow`, `loadReopenPanels`, `saveReopenPanels`): forwards show/desk keys (PLAN 8g-1) and persists open window ids across reloads (PLAN 8g-2).
-- `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused; clicking it opens the Live Show panel.
+- `OnAirPill.tsx`: `OnAirPill`, `OnAirPillProps`, the top-bar "On air m:ss" pill (`live-on-air`, PLAN 55-2) in the live tone while sending and solid red when any destination is retrying or refused, or the sound is silent (PLAN 13-native-9c-sound); clicking it opens the Live Show panel.
 - `PickList.tsx`: what rides on a strip (optional `touch` prop for 48 px phone rows, PLAN 8-tabs-b).
 - `RecordControls.tsx`: the one Record button.
 - `SaveLookSheet.tsx`: save a look, tied to a song.

@@ -150,6 +150,14 @@ export interface PlateFluid {
     readonly grainMix: number;
     /** The coordinates the pigment rides, where the device can carry them. */
     readonly grainTexture?: unknown;
+    /**
+     * The dish at rest as the solver last laid it: the cover's mean gap (gap
+     * units) and Plate Shape. The condenser is set for it (PLAN 19ak-74e).
+     * Optional: the WebGL solver has no cover, and the plate reads the rest gap
+     * and the setting's shape without it.
+     */
+    readonly restCover?: number;
+    readonly restCurve?: number;
     /** Where the closeup looks, for the fine dye's next step (PLAN 47a-1, closeupWindow.ts). */
     setCloseupWindow?(w: CloseupWindow | null, amount: number): void;
     /** The window the fine detail is in now, and how much of it the plate adds. */

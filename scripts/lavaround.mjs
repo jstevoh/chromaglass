@@ -40,6 +40,8 @@
  *      long as wide about 0.6), averaged over the readings from 20 s, is
  *      0.72 or more, and 0.12 or more above the same lamp at the tension it
  *      had (SEALED_TENSION 1, SEALED_CELLS at OIL_CELLS' half a cell).
+ *   5. lines 1 to 4 on the four small bodies they were set on (lavaSmallLay.mjs), and here the look's own lay, 2.7
+ *      times the wax (PLAN 59-37): it keeps its oil by line 1's bar and is rounder than at the old tension by line 4's.
  * The lamp's cycle, which this must not change, is `npm run lavacycle`.
  *
  * Whole cells only count as a body from twenty cells of oil; a body's
@@ -49,6 +51,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { SMALL_LAY } from './lavaSmallLay.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -113,11 +116,11 @@ const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [
 ]);
 
 const gpuErrors = [];
-async function inLab(opts) {
+async function inLab(opts, bodies = SMALL_LAY) {
   const lab = await openLab(opts);
   lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
   try {
-    await lab.page.evaluate(layLamp, { N });
+    await lab.page.evaluate(layLamp, { N, bodies });
     const t = [];
     for (let sec = 0; sec <= SECONDS; sec += EVERY) t.push({ sec, ...(await lab.page.evaluate(readLamp, { steps: sec ? Math.round(EVERY * 30) : 0 })) });
     return t;
@@ -127,7 +130,9 @@ async function inLab(opts) {
 }
 
 /** In the page: the look's settings as the app hands them to the solver, and its wax laid as the app lays it. */
-async function layLamp({ N }) {
+async function layLamp({ N, bodies }) {
+  // The lab's list is the one lavaLampCell reads, so the oil and its dye both go where these say.
+  if (bodies) lab.lavaBodies.splice(0, lab.lavaBodies.length, ...bodies);
   const look = lab.look('lava-lamp').settings;
   /*
     The wax's own thickness, as lavacycle and lavawax already hand it over. This
@@ -225,6 +230,8 @@ const now = await inLab({ tag: 'now' });
 const wasRun = await inLab({ plugins: [AS_IT_WAS], tag: 'as-it-was' });
 const lip = await inLab({ plugins: [LIP_OPEN], tag: 'lip-open' });
 const guard = await inLab({ plugins: [GUARD], tag: 'guard' });
+const app = await inLab({ tag: 'app-lay' }, null);
+const appWas = await inLab({ plugins: [AS_IT_WAS], tag: 'app-lay-as-it-was' }, null);
 
 // 1.
 {
@@ -247,6 +254,12 @@ const guard = await inLab({ plugins: [GUARD], tag: 'guard' });
   const r = meanRound(now), w = meanRound(wasRun);
   check(`the wax holds round: the bodies' area-weighted roundness, averaged from ${FROM} s, is 0.72 or more and 0.12 or more above the tension it had`, r >= 0.72 && r - w >= 0.12,
     `${f3(r)} against ${f3(w)}`);
+}
+// 5.
+{
+  const laid = app[0].disc, worst = Math.max(...app.map((x) => Math.abs(x.disc / laid - 1))), r = meanRound(app), w = meanRound(appWas);
+  check(`and with the wax the look is laid with (lib/oilLay.ts LAVA_BODIES) it keeps its oil within 0.1% and is 0.12 or more rounder than at the tension it had`,
+    laid > 2 * now[0].disc && worst <= 0.001 && r - w >= 0.12, `laid ${laid.toFixed(0)}, worst ${(100 * worst).toFixed(3)}%; ${f3(r)} against ${f3(w)}`);
 }
 check('no GPU validation errors', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
 console.log(`\nevery ${EVERY} s, the bodies' roundness (bodies):\nnow:        ${now.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}\nas it was:  ${wasRun.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}`);

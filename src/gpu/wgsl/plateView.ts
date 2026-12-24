@@ -48,9 +48,10 @@ export const CALC_OPL_WGSL = /* wgsl */ `
   reads 1.000. dyeN is dyeDn's (dyeIndex.ts), v is viewProps' (oil, gap,
   film + 2 when wetSrc is live), dn is pouredDn's: every term an index rise.
 */
+// The column's depth in rest gaps, from the view's gap (calcOpl's h).
+fn oplDepth(gap: f32) -> f32 { return select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001); }
 fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
-  let gap = v.y;
-  let h = select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001);
+  let h = oplDepth(v.y);
   if (v.z < 1.5) {
     let n = N_CLEAR + dyeN + v.x * 0.137 + v.z * 0.087 + dn;
     return n * h;

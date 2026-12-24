@@ -831,6 +831,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
   { key: 'oilThickness',    label: 'Oil Thickness',    min: 0, max: 1 },
+  { key: 'waxGlow',         label: 'Wax Glow',         min: 0, max: 1 },
   { key: 'soapBreakdown',   label: 'Soap Breakdown',   min: 0, max: 1 },
   { key: 'alcoholBurst',    label: 'Alcohol Bursts',   min: 0, max: 2 },
   // The clear film (PLAN §20b): a fader pours clear oil over the dish and

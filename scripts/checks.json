@@ -1455,6 +1455,21 @@
       ]
     },
     {
+      "name": "The stream's sound read without the track processor",
+      "shard": "logic",
+      "run": "npm run liveaudioread",
+      "why": [
+        "WebKit has no MediaStreamTrackProcessor for audio, so the native app's stream",
+        "carried a track of zeros (PLAN 13-native-9c-sound); lib/liveAudioRead.ts reads",
+        "the sound through an AudioWorklet there. Its tap run against a made worklet",
+        "scope (nothing before the first sample, 1024-frame planar chunks at their own",
+        "context frames, a dropout written as zeros in its place, stop) and its clock",
+        "against a made mapping (exact at the anchor, ±3 ms jitter not passed on, a",
+        "100 ppm card followed over an hour, an arrival anchor walked in, never a stamp",
+        "behind the last), with a control for each. Node, under a second."
+      ]
+    },
+    {
       "name": "The 9:16 share clip",
       "shard": "logic",
       "run": "npm run clip",
@@ -2555,6 +2570,21 @@
         "shard runs the same with AudioToolbox's AAC, the codec the stream ships.",
         "Since 37x-4c to three destinations at once: a second landscape one that",
         "must get the same bytes, and a portrait encode decoded at its own size."
+      ]
+    },
+    {
+      "name": "The live stream's sound through the worklet",
+      "shard": "lab41",
+      "run": "npm run live -- --no-processor --seconds 12",
+      "minutes": 1.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
+        "has none for audio (PLAN 13-native-9c-sound): the sound read by the worklet",
+        "of lib/liveAudioRead.ts must reach the listener as the tone at its own pitch,",
+        "every second of it, the click within ±30 ms of where the page made it, and a",
+        "source opened on air stepping in on the stream's clock. Measured 12-23: 69 ms",
+        "late on the output mapping, 20 ms once stamped at the rendering."
       ]
     },
     {
@@ -6197,6 +6227,37 @@
         "flat), and after a lost device the surface is imported again on the new one. On a",
         "Mac shard with `enginehelper`; the real AVFoundation surfaces and the 60-second",
         "drop count are the MacBook Pro's (docs/plan/needs/13-native-6b-3-film-mbp.md)."
+      ]
+    },
+    {
+      "name": "The kaleidoscope never draws the picture's edge out into bars",
+      "shard": "fifth",
+      "run": "npm run mirrors",
+      "timeout": 4,
+      "why": [
+        "The first films of the mandalas to a song had straight bars swinging in from the sides",
+        "(PLAN 59-42): a turned wedge reaches past the frame it folds, and each place past it was",
+        "handed the nearest one on the edge. This runs the display's own fold (plate/mirrors.ts) for",
+        "every look that wears the mirror over a minute of its turn: at most 0.05% of the picture on an",
+        "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
+        "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "Lava Lamp's wax is lit from the bulb under it",
+      "shard": "fifth",
+      "run": "npm run waxglow",
+      "timeout": 4,
+      "why": [
+        "The owner, 2026-12-23: 'Lava lamp honestly needs a big improvement. It's pretty terrible.'",
+        "The wax was drawn as clear oil on a bright ground, so it was the darkest thing in the picture,",
+        "where a real lamp's is the brightest (PLAN 59-37). This runs the display's own waxLamp on oil",
+        "laid by hand: wax at least 1.5 times as bright as its water at four heights (3.2 when written;",
+        "the control, drawn the old way, 0.57), lit from below, within 8% of the law wax.ts states,",
+        "dimmer in another body's shade, deeper in colour with depth, and a small drop's edge within",
+        "0.15 of a cell of the circle laid, where the cells' own line strays 0.23. On a Mac shard, since",
+        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about 5 s."
       ]
     },
     {
