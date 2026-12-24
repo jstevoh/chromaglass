@@ -4498,7 +4498,13 @@
         "encoder is WebCodecs' software H.264. Through npm run, which builds",
         "dist/ first and puts esbuild on the PATH (a bare esbuild in the",
         "shard's shell is not found: exit 127 on the first CI run). Narrowed to",
-        "900 x 800 the folded desk keeps the panel live (49c-3, scripts/liveshownarrow.mjs)."
+        "900 x 800 the folded desk keeps the panel live (49c-3, scripts/liveshownarrow.mjs).",
+        "On air (PLAN 55-2, scripts/liveshowonair.mjs): at 1440, 1280 and 1024 the",
+        "header's pill and the strip's first slot both say On air in the same state",
+        "and the six slots fit, none cut (scripts/stripfit.mjs); control: the slot",
+        "hidden. On the phone the strip has no air slot before the start and leads",
+        "with one after it; a retrying destination turns both to trouble; control at 1024:",
+        "the category words kept on screen cut the six. The first run caught six slots cut at 1280 and 1024."
       ]
     },
     {
@@ -7808,7 +7814,12 @@
         "a control on a broken page that must read as a fault: the stage theme",
         "stripped (judged by the light, not the attribute), the strip hidden on one",
         "tab or on Stage, the slot border, order or glyph broken one at a time, the",
-        "live chip given an idle chip's ring. 24/24 on main in about a minute."
+        "live chip given an idle chip's ring. 24/24 on main in about a minute.",
+        "(2c, PLAN 55-2) At 1280x800 and 1024x768 and on the phone no slot in the",
+        "strip is cut (scripts/stripfit.mjs: text past its box, or a box squeezed",
+        "under 1 px); main 7047bbc cut all five at 1280 and 1024. Controls: the Live",
+        "slot squeezed to 40 px, the category words kept on screen at 1024, Lost",
+        "squeezed to 9 px (its inline text clipped by the row, read by the text's own rects)."
       ]
     },
     {
