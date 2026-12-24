@@ -16,6 +16,8 @@ export interface Shot { pic?: string; turn?: number; seconds?: number; dimmer?: 
 
 const api = {
   looks: () => CUT_LOOKS.map(d => PRESETS.find(p => p.id === d.id)!).map(p => ({ id: p.id, settings: p.settings })),
+  /** A look's own Dish Edge. */
+  dish: (id: string) => PRESETS.find(p => p.id === id)!.settings.dishVignette ?? 0,
   /** A look's change into another as the desk's fade and a sequencer's glide each lay it, a tick at a time. */
   fade(a: string, b: string, ticks: number, amount: keyof VisualizerSettings, kind: keyof VisualizerSettings, dial: keyof VisualizerSettings) {
     const look = (id: string) => targetLook(DEFAULT_SETTINGS, PRESETS.find(p => p.id === id)!.settings);

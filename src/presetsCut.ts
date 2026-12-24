@@ -96,6 +96,8 @@ export const CUT_LOOKS: readonly {
     description: 'Two straight slits and two walls of streaked liquid that meet at a line and roll slowly over, the way the star gate was filmed for the cinema in 1968. It runs faster as the song builds; a kick is a bright band down both walls.',
     from: 'saffron-lace',
     settings: {
+      // No dish edge: its slits run the width of the frame, so their ends filmed the black past Saffron Lace's rim, and the walls, folded, drew it as crooked black cracks running to the line.
+      dishVignette: 0,
       slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.1, slitReach: 1, slitAt: 0.4, slitSweep: 0.8, slitTurn: 0.12,
       sceneMappings: slit(0.5, 0.3),
     },
