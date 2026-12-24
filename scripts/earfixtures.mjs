@@ -23,7 +23,7 @@
  *
  *   - `kick-hats`          120 bpm kick + noise hats + floor (`eargc.mjs`), 1.8 s
  *   - `held-chord`         held A-minor triad across octaves 4-6, 1.4 s
- *   - `sine-sweep`         log sine sweep 40 Hz -> 16 kHz, 2.2 s
+ *   - `sine-sweep`         log sine sweep 40 Hz -> 16 kHz, 2.0 s
  *   - `white-noise`        seeded white noise (mulberry32), 1.0 s
  *   - `silence-hit`        0.6 s digital silence, kick, high-passed hat, tail, 3.5 s
  *   - `chroma-worklet-hop` `eargcchroma.mjs` synthetic spectrum stream, 2.0 s
@@ -347,7 +347,7 @@ const STREAM_SPECS = [
     name: 'sine-sweep',
     kind: 'pcm',
     sampleRate: SAMPLE_RATE,
-    durationS: 2.2,
+    durationS: 2.0,
     seed: 2,
     recipe: {
       type: 'sine-sweep',
