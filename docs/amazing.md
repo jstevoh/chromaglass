@@ -44,6 +44,11 @@ is better than another. The rule on views still holds: a close-up only meets a c
 The music: slow and quiet, a live band, a steady beat, a build with a drop. The rooms: a dark club, a
 stage behind a band, a gallery or seated room, a living-room TV. Both lists are the owner's to change.
 
+**Live shows first** (the owner, 2026-12-24, on seeing the map below: "Let's not focus on living
+room for now. Live shows are most important"). The living-room TV is set aside: a round no longer
+asks about it, and the goal of three kinds in every pairing is read for the three rooms a show is
+played in, twelve pairings with the four kinds of music.
+
 **Never more than 20 things to rate in one sitting** (the owner, 2026-12-23), pairs and single clips
 counted together. A single clip answers what a pair cannot: whether both were weak, and what is
 missing. For one the owner says whether they would use it in a show, for which music and rooms, and
@@ -379,6 +384,10 @@ another for that room and song, which says it is the better of two and not that 
 
 - **Eight of the sixteen pairings have three looks or more**, five of them by a yes alone. A living
   room TV to a build with a drop has none, and a TV to a live band has one.
+- **With the living room TV set aside** (the owner, the same day), seven of the twelve live pairings
+  have three looks or more. The five thin ones have two each: a dark club and a stage to slow and
+  quiet music, a stage to a build with a drop, and a gallery to a steady beat and to a build with a
+  drop. Round six fills those and leaves the television out.
 - **Two looks carry it.** Fizz stands in twelve pairings and Gel Tiles in eight. Without them three
   pairings have three looks or more.
 - **Seven looks have a wow and no place on the map yet**, because they were shown only in pairs of a
