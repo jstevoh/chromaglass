@@ -266,7 +266,7 @@ export function judgeWall(got) {
  * The Mac's part. It needs a dawn.node that can import a surface (mac/dawn/build.sh,
  * twenty minutes the first time), which the Macs that build the app for a pull request
  * do not have: there it says so and asks nothing, and the reading is the show Mac's
- * (docs/plan/needs/13-native-1h-mbp.md), run as
+ * (read green there on 2026-12-24, the plan log has the lines), run as
  * `CG_DAWN_NODE=$(bash mac/dawn/build.sh | tail -1) npm run macshell`.
  */
 export async function wallInTheApp({ ask, check, note, root }) {

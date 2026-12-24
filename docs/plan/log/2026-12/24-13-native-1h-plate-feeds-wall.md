@@ -1,6 +1,6 @@
 # The projector wall is fed by the Metal plate's own frames, at the plate's pixels
 
-Ships: none
+Ships: 13-native-1h
 
 The owner, at the projector on 2026-12-24: the wall "seems pretty grainy", "this looks old". And the dry
 run of the same morning on the show Mac read a **black** wall under the app's default plate. Both are one
@@ -75,8 +75,20 @@ the same at the start, through fourteen samples and at the end; the laptop's scr
   is `#liquid-canvas`, 663 x 342 points there (read on the built site at that window size and 2x), which
   the surfaces match to the pixel. The bar now reads that canvas; its two pixels are unchanged. The other
   seven app lines were green as printed (119.6 surfaces a second, 57.9 presented, brightest 253, 92% lit).
+- **Read again on the fix, all eight app lines are green** (a second locked job the same afternoon, the
+  projector at 3840 x 2160 and 60 Hz at its start and end): `the wall is fed at the plate's own pixels —
+  surfaces 1326x684, the plate's box 1326x684`; `in 10 s: 1200 surfaces (120.0/s), frames through the door
+  0, bad 0`; `presented 599 (59.9/s), repeats 0, dropped 601, GPU errors 0, pool full 0`; `3840x2160
+  rgba16float, brightest 238, 92% lit`. A 64 s hold beside it presented 59.4 a second with 18 repeats, so
+  the 53.6 to 55.1 of the first hold was that hold's, not the wall's ceiling. All 39 `plate walls` lines
+  were green there.
+- **The other red lines of that Mac's `npm run macshell` are the base's.** With the projector plugged in,
+  13-native-6b-27's branch alone read 322 of 336 with fourteen red; this branch merged with it read 362 of
+  375 with thirteen red, the same lines but one (`every projector closed by the app is gone`, red in the
+  first run here and green in the second, so it flickers). No line was red here and green on the base
+  (13-native-1h-14).
 - Not read: the mode change (no tool on that Mac to switch modes from a script), HDR, and the eye
-  beside the web view's wall.
+  beside the web view's wall (`docs/plan/needs/13-native-1h-13-mbp.md`).
 
 ## Found
 
@@ -130,25 +142,36 @@ the same at the start, through fourteen samples and at the end; the laptop's scr
 - **13-native-1h-12** (S): the in-app wall line runs only where `CG_DAWN_NODE` names a dawn.node. The Mac that builds a pull
   request has none (13-native-6b-14h), so until one does, the show Mac's `npm run macshell` is the only
   place the line is read.
-- **13-native-1h-13** (M, before the show): with the wall up, the plate's box in the laptop's window was black in both screen captures
-  of the reading, while the layer under the page counted 59.5 presents a second, showing, 0 GPU errors.
-  Two captures from another run that morning were black too, so no capture has yet shown that layer lit:
-  either `screencapture` does not see it, or the laptop's plate is black beside a lit wall. Three captures in
-  one job settle it (the plate's own window, under the page with no wall, under the page with the wall), or the owner's eyes.
-- **13-native-1h-14** (M): with a projector plugged in, `npm run macshell` on the show Mac read 360 of 375, and
-  fourteen of the fifteen red lines are not the wall's: Record's take (0.0 s), the Show menu, a projector
-  the page opens, "Make it full screen", one `screenschange`, projectors closed by the page and by the app,
-  the show's rate above 60 and with the copy running, the View menu's choice with "nothing open yet"
-  (it read open true). Several read as lines written for one screen (every launch puts the show on a
-  second screen by itself), but none was run on the base with the projector in, so which are this
-  change's is not known. The control is the same run on the base.
+- **13-native-1h-13** (M, before the show): the laptop's own plate shows no picture in a screen capture while the
+  app plays the plate under the page, though the layer there counts 60.0 presents a second, showing, 0 GPU
+  errors. Three captures in one job on the show Mac: the plate in its own window is lit in the capture (box
+  mean 52.4 of 255, brightest 251, the same as the app's own picture of that surface at 50.6), so a capture
+  does see a Metal plate layer. Under the page, 42 s after launch, the box held the page's own opening
+  splash ("Starting the graphics"), opaque over the plate (mean 33.7); with the show sent to the wall and
+  the splash gone it was black (mean 11.3, brightest 216 from the hint's white words), as in the first
+  hold. Read in the code, not run: the splash leaves when the page's own frame takes it
+  (`src/engine/frame/present.ts`) or at its 60 s cap (`src/lib/intro.ts`), and under the helper the page
+  draws no frame, so it stands a minute over the plate; let the helper's `ready` take it down. Why the box
+  is black after that is not known: the page may paint the box, or a capture may miss a half-float layer
+  under a web view (the own-window layer was 8-bit). No run without a wall was had, since with a projector
+  plugged in the app opens the wall by itself. The owner's eyes on the laptop beside a lit wall, or a
+  photograph of it, settle which (`docs/plan/needs/13-native-1h-13-mbp.md`).
+- **13-native-1h-14** (M): with a projector plugged in, `npm run macshell` on the show Mac is red on fourteen
+  lines that are not the wall's, on the base as on this branch (322 of 336 on 13-native-6b-27's branch, 362
+  of 375 here, none red here and green there): Record's take (0.0 s), the Show menu, a projector the page
+  opens, "Make it full screen" twice, one `screenschange`, projectors closed by the page and by the app
+  (this one flickers), the show's rate above 60 twice and with the copy running, the app's answers to the
+  page, the saved take to ffprobe, the View menu's choice with "nothing open yet" (it read open true).
+  They read as lines written for one screen: every launch puts the show on the second screen by itself.
+  The projector thread's change that keeps check launches on the laptop unless `CHROMAGLASS_WALL=1` is
+  set should turn most of them green; read them again after it, and give this check's app lines that word.
 
 ## Notes
 
-- **13-native-1h**: the second screen under Metal is now drawn from the helper (what its notes asked for), and
-  read lit on the projector (above). The item stays open until the app's size line is read green with its
-  corrected box and the fourteen other red lines have their control (`docs/plan/needs/13-native-1h-mbp.md`); paint to light
-  and the eye beside the web view's wall are still unread.
+- **13-native-1h**: the second screen under Metal is now drawn from the helper (what its notes asked for),
+  read lit on the projector and with every `plate walls` line green on the show Mac (above). What it left
+  is in the rows above: sharpness first (13-native-1h-2), the laptop's own plate beside the wall
+  (13-native-1h-13), and the mode change, HDR and the eye beside the web view's wall, still unread.
 - **13-native-6g-2**: `macshell` now has one launch under `CG_METAL_PLATE=1` (the wall's), which reads the
   helper's plate through the app's own counts and never through a page canvas; the pattern its other
   lines can follow.
