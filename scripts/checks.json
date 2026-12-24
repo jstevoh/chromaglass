@@ -4310,6 +4310,21 @@
       ]
     },
     {
+      "name": "Finger-sized targets on the phone",
+      "shard": "browser3",
+      "run": "npm run fingertargets",
+      "why": [
+        "PLAN 55-47 (scripts/fingertargets.mjs, apart from phone.mjs, which may",
+        "not grow): a Fitts's-law walk of the phone found the Motion sheet's pads",
+        "41 px with dead 4 px gaps, under the 44 pt finger floor, and the corner",
+        "report dot (z-70) sitting on pad 31, so a strike on its edge saved a",
+        "crash report mid-show. Every pad and Track Select button is 44 px or",
+        "more, the swatches still draw 39-43 px apart by 3-5 px, a finger in a",
+        "gap lands on a pad; the dot is drawn with no sheet up and is neither",
+        "drawn nor reachable with any of the six sheets up, at top and end."
+      ]
+    },
+    {
       "name": "The whole show in one file, in the app",
       "shard": "browser3",
       "run": "npm run showkitapp",
