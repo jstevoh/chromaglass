@@ -356,6 +356,14 @@ export interface PlateSolver {
   /** The coordinates the pigment rides, where the device can carry them. */
   readonly grainTexture?: unknown;
   /**
+   * The dish at rest as the solver last laid it: the cover's mean gap (gap
+   * units) and Plate Shape. The condenser is set for it (PLAN 19ak-74e).
+   * Optional: the WebGL solver has no cover, and the plate reads the rest gap
+   * and the setting's shape without it.
+   */
+  readonly restCover?: number;
+  readonly restCurve?: number;
+  /**
    * How much of the plate the air is taking, 0 when nothing is excluding.
    *
    * Optional because only the WebGPU solver carries an air field; the

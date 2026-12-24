@@ -235,6 +235,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let f = select(0.0, clamp((1.0 - d * d) * A.a.w, 0.0, 1.0), d < 1.0);
   let poured = vec4f(1.0, A.b.xyz);
   let tall = max(textureLoad(sq, p, 0).r, ${DISH_GAP_RANGE[0]}) / ${DISH_REST_GAP};
-  textureStore(dst, p, select(mix(was, poured, f), was + f * tall * poured, A.b.w > 0.5));
+  /*
+    A.b.w says what the field holds and how the pour comes: 1 a pour with
+    its volume (added on top, as much as the column's height holds), 0 a
+    pour laid in the column's place into a field of shares (the species':
+    toward the bottle's own numbers, whatever the height), 2 the same lay
+    into a field of amounts (the ouzo's solvent, wgsl/fluid/ouzo.ts, read
+    back as ethanol over the column's height less its oil). For amounts
+    the bottle laid in place is the bottle at this column's height, so its
+    g, b and a scale with tall; laid as shares they sat at the rest gap's
+    amounts, so a laid Louche pool on the clock glass's 3 mm middle
+    (PLAN 42a-1, tall 1.5) read two thirds of the bottle's ethanol and
+    clouded where the bottle is clear (\`npm run ouzo\` line 2: 0 cells
+    reached the bottle's strength, most 0.509 of the solvent).
+  */
+  let laid = select(poured, vec4f(1.0, A.b.xyz * tall), A.b.w > 1.5);
+  textureStore(dst, p, select(mix(was, laid, f), was + f * tall * poured, A.b.w > 0.5 && A.b.w < 1.5));
 }`,
 };
