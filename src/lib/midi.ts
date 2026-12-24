@@ -816,6 +816,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'vortexHueB',      label: 'Ring Dye B',       min: 0, max: 360 },
   // The Logo Reveal's hold (PLAN 37x-12), whole beats; the reveal itself is a pad (Reveal Logo, an action).
   { key: 'logoRevealBeats', label: 'Logo Hold',        min: 1, max: 32, step: 1 },
+  // Logo keep (logoRevealKeep, 37x-12d) is left out: a switch set before the show, not ridden, like Logo melt.
   // How hard the ferrofluid shoves the colour aside. A fader because riding
   // it is a gesture: down, the black slides over still colour; up, it cuts
   // channels through it and the colour piles along its edges.

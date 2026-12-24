@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -3803,6 +3803,25 @@
         "Timeout 16 -> 22, minutes 17, since 19ak-62 (2026-12-15): on main from 2ae613e to 4c4e8bb it",
         "read 7.7, 9.5, 10.6, 13.9, 14.1 and 14.0 green and was stopped at 16 on three of nine, never at",
         "a line. 22 is the job's 25 less a runner's setup and a margin; past that it is split (19ak-62)."
+      ]
+    },
+    {
+      "name": "Logo keep holds the logo until the next look, which sweeps it away",
+      "shard": "lab47",
+      "run": "npm run logoreveal -- --keep",
+      "minutes": 12,
+      "timeout": 22,
+      "why": [
+        "PLAN 37x-12d (scripts/logoreveal.mjs --keep, src/lib/logoReveal.ts), after the owner asked",
+        "(2026-12-23) for the logo to come up between songs on a press, stay over the look playing,",
+        "and be swept away by the transition when the next song's look starts. The same test logo",
+        "and plate as the reveal's, poured for 4 beats with Logo keep on and the look changed at",
+        "6.25 s, off the kick: not let go on any kick past its beats, reads 0.7 the frame before",
+        "the change, let go on the change's own frame, reads 0.45 or less three seconds on (under",
+        "the turned logo, 0.2 under itself at the change), 90% of its dye kept. Its own shard, not",
+        "lab31 beside the reveal: that one read up to 14 minutes on main, and this arm's 9.5 s of",
+        "plate beside it would pass the job's bound. Minutes 12 is a guess from the plate time",
+        "(9.5 s against the reveal's two arms of 5.2 s); replace it with main's first finished run."
       ]
     },
     {

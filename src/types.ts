@@ -464,10 +464,28 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     press of Reveal logo (the desk's, the phone's, a MIDI pad's, the
     remote's) pours the loaded logo into the plate as thick ink, holds it
     this many beats at the beat clock's tempo, and lets it go on the next
-    kick with three eddies that tear it into streaks. A song show's Reveal
-    action names its own. 1 to 32; nothing happens until it is pressed.
+    kick with three rods drawn through it that tear it into streaks. A song
+    show's Reveal action names its own. 1 to 32; nothing happens until it is
+    pressed. Unused by a press while Logo keep is on.
   */
   logoRevealBeats: number;
+  /*
+    Logo keep (PLAN 37x-12d, lib/logoReveal.ts): a press of Reveal logo
+    holds the poured logo with no count at all, over the look that is
+    playing, until the next look starts, and that look's arrival is what
+    sweeps it away (the same three rods, at once, not on a kick). The owner
+    asked for it for the gaps between songs at a client show: "I actually
+    only want the school of rock logo to pop up between songs when I press a
+    button. It can stay in the current preset, then I hit the next visual
+    when the next song starts and the logo is swept away in the transition".
+    A beat count cannot do that, because a gap between songs has no tempo
+    and no fixed length: the band tunes, someone talks, and the logo has to
+    be there for all of it. The next look is a Go on the Perform desk or the
+    sequencer moving on; a cut (a preset laid fresh) clears the plate and
+    the logo with it. A song show's Reveal action keeps its own beats. Off
+    keeps today's beat hold.
+  */
+  logoRevealKeep: boolean;
   /*
     The photosensitivity warning at the start of a show (PLAN 14r-7,
     lib/showWarning.ts): when the Live Show goes on air or the Record button
@@ -1360,6 +1378,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleSweep: 0.5,
   logoMelt: false,
   logoRevealBeats: 8,
+  logoRevealKeep: false,
   showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,
