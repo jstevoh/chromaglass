@@ -33,7 +33,7 @@ comments, which moved with it.
 | `useTimecode` | MIDI timecode, for the sequence |
 | `useShowLibrary` | songs' shows, action sets, what a cloud sync reloads; Follow songs for the assistant (`songShowNow.ts`) |
 | `useSetActions` | the set list's own edits and files; sets `editNow.ts`'s door for the owner's assistant (PLAN 44k-16a) |
-| `useLucky` | Lucky (`triggerLucky`), protected by the 8 s Undo toast in `usePlateUndo` (PLAN 49a) |
+| `useLucky` | Lucky (`triggerLucky`), fading through `useLookFades`'s `fadeSettingsTo` and releasing any back-plate look via `backFollowsFront` before seeding (PLAN 16a-stacks-d), protected by the 8 s Undo toast in `usePlateUndo` (PLAN 49a) |
 | `useSongChangeFades` | a new song, a new look |
 | `useLookLists` | the looks' swatches (`swatchOf`), the phone's grouped list and the set's cue items with each item's `lookId` (PLAN 34b-6) |
 | `useLookThumbCapture` | photographs a saved look for its chip once, idle, six seconds after it goes up (`THUMB_AFTER_MS`, PLAN 34b-6) |

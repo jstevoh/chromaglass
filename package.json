@@ -479,6 +479,7 @@
     "timelabels": "esbuild scripts/timelabels.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/timelabels.mjs && node node_modules/.cache/timelabels.mjs",
     "soundowed": "node scripts/soundowed.mjs",
     "backplate": "node scripts/backplate.mjs",
+    "luckyfades": "node scripts/luckyfades.mjs",
     "castbuild": "node --experimental-strip-types scripts/castbuild.mjs",
     "remotemix": "npm run build && node --experimental-strip-types scripts/remotemix.mjs",
     "remotesongs": "npm run build && esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
