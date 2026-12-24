@@ -32,7 +32,7 @@
  * otherwise says the performer changed it since, as Undo already leaves a
  * look the performer has moved on from.
  */
-import type { SetList, SetItem } from '../lib/setList';
+import type { SetList, SetItem, SetListShow } from '../lib/setList';
 import { SETLIST_FORMAT, SETLIST_FILE_EXT, readSetListFile, setItemId, withSavedSet, writeSetListFile, moveItem } from '../lib/setList';
 import { duplicateSequence, stageId, type ShowSequence, type ShowStage } from '../lib/sequencer';
 import { parseSequenceFile, sequenceFileName, serializeSequence, type UserPreset } from '../lib/userPresets';
@@ -66,6 +66,8 @@ export interface EditDoor {
   setLive: (id: string | null) => void;
   /** The Perform strip's pinned rides and their live values now, as the item menu's capture keeps them (PLAN 44k-16b). */
   capture?: () => { controls: Partial<Record<keyof VisualizerSettings, number>>; rides: (keyof VisualizerSettings)[] };
+  /** The room's switches a set list file asks for (its show block, PLAN 37x-12e), given to the room's settings as the Set panel's import gives them. */
+  room?: (show: SetListShow) => void;
 }
 
 /** The ops that read: they change nothing and are not on Undo's list (as the guard's EDIT_READS). */
@@ -294,7 +296,12 @@ function editSet(d: EditDoor, m: Msg, p: ReturnType<typeof parts>, keep: (k: Kep
       }
       const whole = format === SETLIST_FORMAT || read.list.items.length > 1;
       write(whole ? read.list : { ...list, items: [...list.items, ...read.list.items] }, whole, extra);
-      return ok({ set: whole ? read.list.name : list.name, items: whole ? read.list.items.length : n + read.list.items.length, warnings: read.warnings });
+      // The file's show block is the room's, not a look's and not the set's (PLAN 37x-12e): Logo keep is a rig key no item may
+      // carry, so it goes to the room's settings through the door, once, with the import that takes the set, and the answer names
+      // it so the assistant can say what was switched. Undo keeps the set, the saved sets and the sequences: it does not put a
+      // room switch back, which the plan log's Found says.
+      if (read.show) d.room?.(read.show);
+      return ok({ set: whole ? read.list.name : list.name, items: whole ? read.list.items.length : n + read.list.items.length, warnings: read.warnings, ...(read.show ? { show: read.show } : {}) });
     }
     case 'export': {
       const text = writeSetListFile(list, d.presets(), p.all());
