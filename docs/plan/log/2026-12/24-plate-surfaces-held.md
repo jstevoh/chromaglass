@@ -42,16 +42,23 @@ is how a 1326 px canvas aborted it on the Air: 1326 × 4 = 5304. The row is now 
 the first surface (`surfaceRow`). Everything that reads a surface's pixels already asked the surface
 for its row, so nothing else moved.
 
-**What the checks say.** `npm run macshell -- --core` goes from 246 to 255 lines, all ok. Five of
-the nine new lines drive the real hold through `cgshell-probe platesurfaces`, with weak references
+**What the checks say.** `npm run macshell -- --core` goes from 246 to 258 lines, all ok. Seven of
+the twelve new lines drive the real hold through `cgshell-probe platesurfaces`, with weak references
 saying which sets are still alive after each step. Without the hold (`loose`, the control) the first
 set is gone the moment the second is named: alive `[[0],[1],[1],[1]]`. With it: `[[0],[0,1],[1],[1]]`,
-and the hold's count `[1,2,1,0]`; a helper that ends lets go of every set (`[1,2,0]`). One line
-refuses a bad word. Three read the app's source with its comment lines dropped: the set is named
-before the open is sent and let go at `ready` and at both of the helper's ends; the three places
-that make a new set all wait for `ready`, and `ready` runs `fitToPlace()`; the row is asked of the
-system and reported. Against main's plate source those nine lines read 6 ok and 3 FAIL; on this
-branch 9 ok.
+and the hold's count `[1,2,1,0]`; a helper that ends lets go of every set (`[1,2,0]`). Two run
+the order the fault was reported in, an open and then a second box before the answer: loose, the
+open's set is gone at the box (`[[0],[1],[1]]`); held, it outlives the box until the open is
+answered (`[[0],[0,1],[1]]`, the hold's count `[1,1,0]`). One line refuses a bad word. Three read
+the app's source with every comment dropped, line and block, and its strings kept (one more line
+proves that reader on a made line): the set is named before the open is sent, let go at `ready` and
+at both of the helper's ends, and touched nowhere else; until the first `ready` nothing makes a new
+set or sends a resize, `ready` runs `fitToPlace()`, whose whole body is read, and the file's ways
+to make a set or send a resize are counted; the row is asked of the system once and reported.
+Against main's plate source those twelve lines read 9 ok and 3 FAIL; on this
+branch 12 ok and 0 FAIL. The one review pass this entry gets found that the first version of the
+three source lines stayed ok over eleven undone fixes (the right text left in a comment beside the
+wrong code, the hold let go in a second place); the lines above are the tightened ones.
 
 **What the cloud cannot show.** The app's Swift compiles only on a Mac (the PR's native Mac job),
 and no surface can be made here. That the plate opens and draws at 1326 px, before and after, is a
@@ -84,6 +91,16 @@ open is still pending, which is this bug again.
   resize names the set that stays, so the plate ends right, but the report fills with errors and
   the engine is resized for nothing. One resize in flight at a time (the next sent when the last is
   answered) would end both.
+- **13-native-6b-27d** (S, Claude, open) the wait in 6b-27 ends at the helper's first `ready`, not
+  at the answer to every open. On a second open sent before the first one's `ready` (a reopen while
+  the helper is still starting), that first `ready` lets a new box make a set and send a resize
+  that queues behind the second open, and every such resize but the last names surfaces that are
+  gone by the time the helper reaches it. The second open's own set stays held, so the plate still
+  opens; what is left is the resize errors of 6b-27c in one more place. Found by reading, in the
+  review of this entry's check; not run. Waiting for "no open unanswered" is not the fix as it
+  stands: an open that faults is never answered, its set stays held until the helper ends, and
+  every later resize would wait for ever. It belongs with the work that makes a fault at open a
+  refusal.
 
 ## Notes
 

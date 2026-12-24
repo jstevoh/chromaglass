@@ -398,9 +398,17 @@ export function fallbackCore({ check, probeSays, root }) {
 // The helper ended at some widths: the app set a surface's row to width times the pixel's
 // bytes by hand, and Dawn refuses a row that is not a multiple of 16 (5304 bytes at 1326 px
 // of 4 bytes). The row is now asked of the system. Nothing here can make a surface, so that
-// half, like the first fault's wait, is read from the app's source, whole comment lines left
-// out first so a sentence about a line cannot stand in for the line; the reading that counts
+// half, like the first fault's wait, is read from the app's source; the reading that counts
 // is the Mac's (docs/plan/needs/13-native-6b-27-mbp.md).
+//
+// A reading of source is only as good as what it cannot be fooled by, and a review of this
+// check (2026-12-24) found the first version fooled four ways, each printing every line ok:
+// the right text in a trailing or a block comment beside the wrong code; the hold let go
+// somewhere else as well (at a fault, at a close); a second, unguarded resize added beside
+// the guarded one; and both `ended()` calls moved into one function. So every comment is
+// dropped before reading, not only whole comment lines; the sites are counted as well as
+// found, so one more hold, release, set or resize anywhere in the file is a red line here
+// until this check is taught why it is safe; and the two ends are read where they stand.
 export function surfacesCore({ check, probeSays, root }) {
   const says = (...args) => {
     const r = probeSays('platesurfaces', ...args);
@@ -430,32 +438,99 @@ export function surfacesCore({ check, probeSays, root }) {
   check('an answer that arrives with nothing held (a late `ready` after the end) lets nothing go and breaks nothing: the next open is held as any other',
     same(late.alive, [[0], [0], [0], [1]]) && same(late.held, [1, 0, 0, 1]) && late.current === 1, read(late));
 
+  // The order the Mac reported: one open named, then a second box (a set the plate makes
+  // for a resize, which no open names) before the helper has answered.
+  const boxedLoose = says('loose', 'name', 'box', 'answered');
+  check('in the order the fault was reported, with only the plate holding: the open\'s set is gone at the second box, before the helper could take it',
+    same(boxedLoose.alive, [[0], [1], [1]]) && same(boxedLoose.held, [0, 0, 0]) && boxedLoose.current === 1, read(boxedLoose));
+  const boxed = says('held', 'name', 'box', 'answered');
+  check('in that same order held by the core: the open\'s set outlives the second box until the open is answered, and the box\'s set, which no open named, is never held and never let go',
+    same(boxed.alive, [[0], [0, 1], [1]]) && same(boxed.held, [1, 1, 0]) && boxed.current === 1, read(boxed));
+
   const badHow = probeSays('platesurfaces', 'kept', 'name').status;
   const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
   check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
 
-  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/^\s*\/\/.*$/gm, '').replace(/\s+/g, '');
+  // Swift with every comment taken out and then every space: `//` to the end of its line and
+  // `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
+  // URL). A string is followed from quote to quote with `\` taking the next character with
+  // it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
+  // rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
+  // are read as shorter strings, which is safe here because nothing this check looks for
+  // stands inside one.
+  const bare = (text) => {
+    let out = '';
+    let depth = 0;
+    let inString = false;
+    for (let i = 0; i < text.length;) {
+      const two = text.slice(i, i + 2);
+      if (depth > 0) {
+        if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
+      } else if (inString) {
+        if (text[i] === '\\') { out += two; i += 2; continue; }
+        if (text[i] === '"' || text[i] === '\n') inString = false;
+        out += text[i++];
+      } else if (two === '//') {
+        while (i < text.length && text[i] !== '\n') i++;
+      } else if (two === '/*') {
+        depth = 1;
+        i += 2;
+      } else {
+        if (text[i] === '"') inString = true;
+        out += text[i++];
+      }
+    }
+    return out.replace(/\s+/g, '');
+  };
+  const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
   const count = (text, part) => text.split(part).length - 1;
+  const kept = bare('let a = "cg://x" // named.answered()\n/* b /* c */ named.ended() */ let d = 1 // e');
+  check('this check reads the app\'s code with every comment left out and its strings kept, so a sentence about a line cannot stand in for the line',
+    kept === 'leta="cg://x"letd=1', `a line with a string, a trailing comment and a nested block comment read as ${kept}`);
   const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
 
   const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)');
   const atReady = plate.includes('iftype=="ready"{named.answered()}');
   const atEnd = count(plate, 'named.ended()');
-  check('the app holds an open\'s set from before the open is sent until its `ready`, and lets every set go when the helper ends and when the plate is let go',
-    atOpen && atReady && atEnd === 2 && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()'),
-    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2)`);
+  // Where the two ends stand, not only how many: after the helper is marked ended, and
+  // after the plate's own quit. And nothing else touches the hold: one declaration, never
+  // assigned again (a fresh `NamedSets()` at a close would drop a set the helper is still
+  // to take), one answer (a second, at a fault say, would let go a set no `ready` took),
+  // and four uses in all, the naming, the answer and the two ends.
+  const endsStand = plate.includes('helperEnded=truenamed.ended()') && plate.includes('if!helperEnded{send(["quit":true])}named.ended()');
+  const touched = [count(plate, 'named='), count(plate, 'named.answered()'), count(plate, 'named.name('), count(plate, 'named.')];
+  check('the app holds an open\'s set from before the open is sent until a `ready` answers it, lets every set go when the helper ends and when the plate is let go, and touches the hold nowhere else',
+    atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 4]),
+    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 4)`);
 
   const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){');
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,');
   const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
-    && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}');
-  check('while its open is unanswered the app makes no new set and sends no resize, for a new box or a new scale; at `ready` it fits the latest box once',
-    noResize && noRescale && oneFit, `a new box waits ${noResize}, a new scale waits ${noRescale}, fitted at ready ${oneFit}`);
+    && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
+      + 'letpx=p.pixels(scale:pageDpr)guard!fits(px)else{return}'
+      + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
+      + 'frames.sync{resizing=true}send(["resize":["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]])}');
+  // The three guards above are only the claim if they are the only ways in: the word is
+  // set in one place (set at the open as well, every guard would pass at once), and the
+  // file makes a set in five places and sends a resize in three, each read above or at the
+  // open. One more of either is a new way to name a set the helper may not have taken.
+  const ways = [count(plate, 'engineReady=true'), count(plate, 'makeSurfaces('), count(plate, 'send(["resize"')];
+  // What this line does not claim (PLAN 13-native-6b-27d): `engineReady` says a `ready`
+  // has arrived, not that every open is answered, so on a second open sent before the
+  // first one's `ready` a new box can still resize ahead of the second answer.
+  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box or a new scale; at that `ready` it fits the latest box once, marked as resizing, and the file has no other way to make a set or send a resize',
+    noResize && noRescale && oneFit && same(ways, [1, 6, 3]),
+    `a new box waits ${noResize}, a new scale waits ${noRescale}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 6, 3)`);
 
   const asked = plate.includes('letrow=IOSurfaceAlignProperty(kIOSurfaceBytesPerRow,width*(half?8:4))') && plate.includes('kIOSurfaceBytesPerRow:row,');
   const byHand = count(plate, 'kIOSurfaceBytesPerRow:width');
   const told = plate.includes('"surfaceRow":surfaces.first.map{IOSurfaceGetBytesPerRow($0)}??0');
   const rows = [1325, 1326, 1327, 1328].map((w) => `${w * 4} at ${w} px (${(w * 4) % 16} past a multiple of 16)`).join(', ');
-  check('a surface\'s row is the one the system gives its width, nowhere width times the pixel\'s bytes set by hand, and the plate\'s report says the row it got',
-    asked && byHand === 0 && told, `asked of the system ${asked}, set by hand in ${byHand} places (0), in the report ${told}; by hand a 4-byte row was ${rows}`);
+  // One row, and the key named twice in the whole file: once asking the system, once
+  // handing its answer to the surface. A third would be a second row (a later dictionary
+  // merged over the first, say) that the two lines above would still read past.
+  const rowSites = [count(plate, 'letrow='), count(plate, 'kIOSurfaceBytesPerRow')];
+  check('a surface\'s row is the one the system gives its width, nowhere width times the pixel\'s bytes set by hand or set a second time, and the plate\'s report says the row it got',
+    asked && byHand === 0 && told && same(rowSites, [1, 2]),
+    `asked of the system ${asked}, set by hand in ${byHand} places (0), the row made and its key named ${rowSites.join(', ')} times (1, 2), in the report ${told}; by hand a 4-byte row was ${rows}`);
 }

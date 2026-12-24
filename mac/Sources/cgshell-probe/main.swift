@@ -482,9 +482,14 @@ case "platesurfaces":
     // still holds it. Each `name` here makes a set (a counted object standing in for the
     // surfaces), keeps it as the newest as the plate does, and under `held` hands it to the
     // core's hold as the plate now does at an open; `loose` is the plate as it was, holding
-    // nothing else. After every step the probe says which sets are alive, asked of weak
-    // references, so the answer is the runtime's and not a list this probe keeps:
-    //   <held|loose> <name|answered|ended>…
+    // nothing else. `box` is the other way the plate makes a set: a new size for the
+    // canvas's box, which takes the newest set's place and is named to the helper by a
+    // resize, never by an open, so nothing holds it but the plate. That is the order the
+    // fault was reported in (an open named, a second box before the helper answered), and
+    // without `box` this probe would only ever replace an open's set by another open's.
+    // After every step the probe says which sets are alive, asked of weak references, so
+    // the answer is the runtime's and not a list this probe keeps:
+    //   <held|loose> <name|box|answered|ended>…
     guard let how = args.first, how == "held" || how == "loose" else { exit(64) }
     final class SurfaceSet {}
     struct Seen { weak var it: SurfaceSet? }
@@ -500,6 +505,10 @@ case "platesurfaces":
             seen.append(Seen(it: made))
             newest = made
             if how == "held" { named.name(made) }
+        case "box":
+            let made = SurfaceSet()
+            seen.append(Seen(it: made))
+            newest = made
         case "answered":
             named.answered()
         case "ended":
