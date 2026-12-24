@@ -6301,7 +6301,9 @@
         "a look by the same bars, so a module the host imports but the pack leaves out is",
         "red here and not in the owner's packed app. The app's own surface (`npm run",
         "dawnplate -- --app`, a Dawn build of twenty minutes) and the web view's rows",
-        "(`--web`, `--webview`) are by hand on the MacBook Pro under its lock."
+        "(`--web`, `--webview`) are by hand on the MacBook Pro under its lock; since 54i-13f",
+        "the `--app` run also holds the app's results to the helper's lane, asked every five",
+        "seconds: the latest answer under 6 s old and a count of answers that fits the run."
       ]
     },
     {
@@ -6423,8 +6425,14 @@
         "the control, ten times past two bare runs' difference; the engine must hear the bands",
         "of `ear` lines made by makeMacEar and count their kicks (the bands-only control none).",
         "Every hop is timed (min, median, p95) and must sit inside the longest wait for the",
-        "helper's answer. On a Mac shard with `dawnplate`; a cloud session runs its six helpers",
-        "on Mesa's software Vulkan in a few minutes."
+        "helper's answer. Since 54i-13f the lane's own word: `{\"lane\":true}` must answer what a",
+        "`read` reply holds under `lane` (the same fingers, the same keys) on every run, and on a",
+        "seventh, whose surfaces are made as the app's IOSurfaces are and `read` refuses, it must",
+        "still count a tap age for every `ear` line; with the ear's two lists full at their two",
+        "thousand readings, twenty asks must cost under 2 ms each at the median (0.57 ms measured),",
+        "since an ask holds the helper's one line of work and a frame behind it waits. On a Mac",
+        "shard with `dawnplate`; a cloud session runs its seven helpers on Mesa's software Vulkan",
+        "in a few minutes."
       ]
     },
     {
