@@ -97,9 +97,15 @@ fn seen(p: vec2f) -> vec3f {
     p = vec2f((place * 2.0 - 1.0) * 0.96 * S.hs.x, (u * 2.0 - 1.0) * S.hs.y);
     across = vec2f(1.0, 0.0);
   }
-  // A slit has a width, and takes in all the light across it.
-  let w = across * 0.0025;
-  let c = 0.5 * seen(p) + 0.25 * (seen(p - w) + seen(p + w));
+  /*
+    A slit has a width, and takes in all the light across it. It is two cells
+    of the solver's grid wide on the Mac app's 512 (0.004 of the short side):
+    the wall at the rim shows a row of film many pixels deep, and through a
+    slit narrower than a cell the liquid's own cells came out there as
+    saw-toothed edges on every curved streak (the app's films, 2026-12-24).
+  */
+  let w = across * 0.002;
+  let c = 0.3 * seen(p) + 0.25 * (seen(p - w) + seen(p + w)) + 0.1 * (seen(p - 2.0 * w) + seen(p + 2.0 * w));
   /*
     Film does not stop for a frame. The rows that ran since the last one saw
     every moment between the two pictures, so each is a mix of them: the last

@@ -40,10 +40,17 @@ What changed:
   0.60 asked; the gel passes 1.000 of a white light and its band is 159, 42, 116 where the wall is
   73, 73, 73, over 19.4% of the way round; a hi-hat darkens 4.6% of the frame whether the hit is
   two frames long or twenty.
-- (l) under a full kit at five hits a second Slit Tunnel flashes over 12% of the frame and Slit
-  Gate over 4% (the bar is a quarter). On the way: the gel as a whole sheet, the shutter closed
+- (l) under a full kit at five hits a second Slit Tunnel flashes over 14% of the frame and Slit
+  Gate over 11% (the bar is a quarter). On the way: the gel as a whole sheet, the shutter closed
   for the length of the hit and the film at Slit Speed 2 read 78%, and the hairlines alone at a
-  hi-hat cord of 0.6 read 18%, so the cord is 0.4.
+  hi-hat cord of 0.6 read 18%, so the cord is 0.4. Slit Sweep is the other half of it: over the
+  check's ringed picture the tunnel reads 48% at 0.8, 29% at 0.6 and 14% at 0.5, where it is set.
+
+The first takes from the Mac app (six, all passing `appfilm`) showed saw-toothed edges on Slit
+Tunnel's curved streaks. With the newest film at the rim a row of film is 5 to 18 pixels deep
+there, and the slit was narrower than a cell of the app's 512 grid, so the liquid's own cells came
+out magnified. The slit is two cells wide now (five taps over 0.004 of the short side, three over
+0.0025 before).
 
 59-46 stays open until the owner has seen the new takes: this answers "isn't reactive", and
 whether he likes them is his to say.

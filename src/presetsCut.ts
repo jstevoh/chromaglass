@@ -115,7 +115,7 @@ export const CUT_LOOKS: readonly {
     description: 'A camera films the liquid through a ring-shaped slit while its film runs past without stopping, and the film falls away from you down a tunnel whose walls are the liquid, a moment older all the way down. The newest film is at the rim, so the drums are seen as they are played: a kick is a flash of the lamp, a snare a pink gel dropped in front of it, a hi-hat the shutter\'s dark hairline, each a ring that runs off down the walls.',
     from: 'classical-vibe',
     settings: {
-      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 1.5, slitReach: 1, slitAt: 0.55, slitSweep: 0.45, slitTurn: 0.25,
+      slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 1.5, slitReach: 1, slitAt: 0.55, slitSweep: 0.5, slitTurn: 0.25,
       sceneMappings: slit(0.5),
     },
   },
@@ -127,7 +127,7 @@ export const CUT_LOOKS: readonly {
     settings: {
       // No dish edge: its slits run the width of the frame, so their ends filmed the black past Saffron Lace's rim, and the walls, folded, drew it as crooked black cracks running to the line.
       dishVignette: 0,
-      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.5, slitReach: 1, slitAt: 0.4, slitSweep: 0.6, slitTurn: 0.12,
+      slitScan: 1, glassSmear: 0, slitShape: 'gate', slitSpeed: 1.5, slitReach: 1, slitAt: 0.4, slitSweep: 0.8, slitTurn: 0.12,
       sceneMappings: slit(0.5),
     },
   },
