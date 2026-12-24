@@ -329,6 +329,15 @@
   "learnable": true,
   "help": "Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water."
  },
+ "closestViewers": {
+  "label": "Closest Viewers",
+  "min": 0,
+  "max": 2,
+  "step": 1,
+  "section": "master",
+  "learnable": true,
+  "help": "How near the front row sits. Nearer makes whole-picture presses, sway and spin smaller; the liquid's own flow stays."
+ },
  "colorizer": {
   "label": "Colouriser",
   "min": 0,

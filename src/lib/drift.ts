@@ -90,6 +90,10 @@ const CALIBRATION = new Set([
   'pacing',
   // How the set follows the song, not what the look is (lib/scenePacing.ts).
   'songFollow',
+  // Where the nearest viewers sit is the room's, not the look's (lib/viewers.ts):
+  // Evolve wandering it would make the same kick a wide press in one bar and a
+  // narrow one in the next, for no reason anybody in the room could see.
+  'closestViewers',
 ]);
 /*
   **What moves the whole picture** is never Evolve's (the owner, 2026-10-11:

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Closest Viewers, for a front row that sits near a big picture (PLAN 59-57)
+
+- **Closest Viewers** (Settings → Play → Master, the remote, the phone's look controls, MIDI) says how near the nearest person sits: **Far** (two picture-widths back or more), **Middle** (one width) or **Close** (half a width). What makes a movement of the whole picture jarring is the angle the picture fills in the eye, about 28°, 53° and 90° from those seats, not the size of the wall. At Middle and Close the beat's press of the whole glass bears on half and a quarter of the radius, Frame Sway moves the frame half and a quarter as far and the dish's motor and Auto Spin turn half and a quarter as fast, so the nearest seat sees the movement a seat two widths back sees today. The liquid's own flow and a hand's press are left alone. Far is the default and changes nothing. It belongs to the room: a look change, Evolve and the sound never move it.
+
 ### Fixed — Screen Maze flickered thirty times a second (PLAN 59-19h)
 
 - A **Video Feedback** loop with a Loop Delay of two frames or more was that many separate loops shown in turn. In **Screen Maze** each grew a maze of its own and the wall swapped between two of them on every frame. The camera now has the lag of a real camera tube: half of each picture stays for the next, which ties them into one moving picture at any delay. Anything bright that moves in the loop trails a short comet, as on old video. A trip still takes Loop Delay, down to two frames: the dial's bottom, 17 ms, now does what 33 ms does
