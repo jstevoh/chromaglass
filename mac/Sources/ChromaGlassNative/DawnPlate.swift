@@ -274,6 +274,10 @@ final class DawnPlate: NSObject {
     private var surfaces: [IOSurfaceRef] = []
     /// The wall's number for the frame each surface last carried (0: none yet).
     private var carried: [UInt32] = []
+    /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
+    /// own number for the frame each surface last carried. Both on `frames`.
+    private var feed: PlateFeed?
+    private var fedCarried: [UInt32] = []
     private let child = Process()
     private let toChild = Pipe()
     private let fromChild = Pipe()
@@ -507,6 +511,7 @@ final class DawnPlate: NSObject {
         frames.sync {
             surfaces = made
             carried = Array(repeating: 0, count: made.count)
+            fedCarried = carried
             // A frame asked into an old surface is answered into nothing: its `drawn` finds no
             // ask and is let go (tookFrame).
             asked = [:]
@@ -569,6 +574,7 @@ final class DawnPlate: NSObject {
         stopAsking()
         if recorder != nil { endTake { _ in } }
         if !helperEnded { send(["quit": true]) }
+        feedWall(nil)
         under?.retire()
         under = nil
         toPage = nil
@@ -1009,6 +1015,9 @@ final class DawnPlate: NSObject {
         // In the order asked: the helper's queue finishes frames in the order submitted.
         // The surface's own size: the square, or the page's canvas under the page.
         carried[i] = wall.push(surfaces[i], visibleWidth: Int32(IOSurfaceGetWidth(surfaces[i])), visibleHeight: Int32(IOSurfaceGetHeight(surfaces[i])))
+        // The projector's wall takes the same surface (13-native-1h): no copy, and its number
+        // is kept beside this wall's, so the surface is not drawn into while either shows it.
+        if let feed, i < fedCarried.count { fedCarried[i] = feed.push(surfaces[i]) }
         shown = i
         if unveilOwed {
             unveilOwed = false
@@ -1065,6 +1074,20 @@ final class DawnPlate: NSObject {
         }
     }
 
+    /// A second wall for this plate's frames (PLAN 13-native-1h): the projector drawn by
+    /// Metal, which until now only showed what the page read back from its own canvas, and
+    /// under this plate the page draws nothing, so the wall stayed black (read on the show
+    /// Mac, 2026-12-24). The wall is handed each finished surface as this plate's own layer
+    /// is: the same IOSurface, no copy, at the plate's own pixels. Nil stops it. Set from
+    /// the main thread and waited for, so a wall that is closing is never handed a frame
+    /// after this returns; `frames` waits on nothing of the main thread's, so the wait is short.
+    func feedWall(_ to: PlateFeed?) {
+        frames.sync {
+            feed = to
+            fedCarried = Array(repeating: 0, count: carried.count)
+        }
+    }
+
     /// The stream's encoder for this plate's frames (13-native-9c): the show window's
     /// `LiveHost.streamer`, or nil to stop handing frames. Told on `frames`, where the handler reads it.
     func streamTo(_ s: SurfaceStreamer?) {
@@ -1107,10 +1130,14 @@ final class DawnPlate: NSObject {
         // A stepped film asks its next frame only once the take has copied the last: each frame
         // is a step of show time, and one drawn while the recorder is behind would be lost to it.
         if options.filmStep > 0, !holding.isEmpty { busyWaits += 1; return }
-        let busy = Set(wall.busy().map { $0.uint32Value })
-        // The oldest surface first, so the one the wall shows now is the last one reused.
-        let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && !streamHeld.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        // The oldest surface first, so the one the wall shows now is the last one reused, and
+        // never one that a wall still has on its way to the glass. With a second wall fed
+        // (13-native-1h) the rule reads each wall's numbers against that wall's own busy
+        // list: `PlateWalls.free` in the core, where `npm run macshell` holds its known answers.
+        var numbers = [carried], busy = [Set(wall.busy().map { $0.uint32Value })]
+        if let feed { numbers.append(fedCarried); busy.append(feed.busy()) }
+        let taken = Set(asked.keys).union(holding).union(streamHeld)
+        guard let free = PlateWalls.free(carried: numbers, busy: busy, taken: taken) else { busyWaits += 1; return }
         let now = CACurrentMediaTime()
         asked[free] = now
         send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])

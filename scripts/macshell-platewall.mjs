@@ -56,4 +56,18 @@ export function wallsCore({ check, probeSays }) {
   // A second wall's list that is short (a set of surfaces remade under it) is read as zeros.
   is('two walls, a short list is read as unshown', free([[3, 4, 5], [9]], [[], [9]]), 1);
   is('no wall at all: nothing to draw for', free([], []), null);
+
+  // A wall fed by a half-float plate is read back as sixteen-bit floats (MetalProjector's
+  // look). The decode is by hand, so it has its own known answers: white, black, a half,
+  // twice white (headroom the look clamps), a negative, the smallest value there is, the
+  // largest, and the two that are not numbers. A decode that dropped the hidden one of
+  // the fraction would read 0x3e00 (1.5) as 0.5; one that used the wrong bias would read
+  // white as 2 or as a half.
+  const r = probeSays('platewalls', 'half', '15360', '0', '14336', '16384', '48128', '1', '31743', '31744', '32256', '15872');
+  if (r.status !== 0) throw new Error(`cgshell-probe platewalls half: status ${r.status} ${r.stderr || r.stdout}`);
+  const got = JSON.parse(r.stdout.trim().split('\n').pop()).values;
+  const want = [1, 0, 0.5, 2, -1, 2 ** -24, 65504, 'inf', 'nan', 1.5];
+  check('plate walls: half, a sixteen-bit float read by hand gives the value it holds (ten known answers)',
+    want.every((w, i) => got[i] === w), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+
 }

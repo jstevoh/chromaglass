@@ -44,4 +44,18 @@ public enum PlateWalls {
             }
         }
     }
+
+    /// A sixteen-bit float's value, by hand. The projector's check reads what a wall fed by
+    /// a half-float plate last drew (`MetalProjector.look`), and `Float16` is not there to
+    /// read it with on an Intel Mac. Known answers in `npm run macshell` (plate walls: half).
+    public static func half(_ bits: UInt16) -> Float {
+        let exponent = Int((bits >> 10) & 0x1f), fraction = Float(bits & 0x3ff) / 1024
+        let value: Float
+        switch exponent {
+        case 0: value = scalbnf(fraction, -14)
+        case 31: value = fraction == 0 ? .infinity : .nan
+        default: value = scalbnf(1 + fraction, Int32(exponent - 15))
+        }
+        return bits & 0x8000 != 0 ? -value : value
+    }
 }

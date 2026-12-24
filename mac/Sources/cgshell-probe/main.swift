@@ -437,6 +437,13 @@ case "platewalls":
     // Which surface the helper may draw into next when its frames go to more than one
     // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
     //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
+    //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    if args.first == "half" {
+        let bits = args.dropFirst().map { UInt16($0) }
+        guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
+        out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
     guard args.count == 4, args[0] == "free" else { exit(64) }
     func lists(_ word: String) -> [[UInt32]] {
         guard let a = (try? JSONSerialization.jsonObject(with: Data(word.utf8))) as? [[Int]] else { exit(64) }
