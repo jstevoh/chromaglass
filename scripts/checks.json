@@ -2277,7 +2277,7 @@
       "name": "Video feedback is a camera's loop, and a trip does what its dials say",
       "shard": "lab45",
       "run": "npm run videoloop",
-      "minutes": 4,
+      "minutes": 5,
       "why": [
         "The camera on the wall (PLAN 59-19), on its own real shaders with a",
         "drawn disc for a plate: at 0 no loop is built; one trip moves,",
@@ -2291,7 +2291,11 @@
         "wide as the blur says, in long pieces, running every way, no part",
         "combed), where the camera it first had combed it into stripes once",
         "the tube lagged, and drawn stripes, discs, noise and a black wall",
-        "are no maze; the camera tube keeps half a picture",
+        "are no maze; with a liquid left lit at the wall's ends, a fifth of",
+        "white as the camera meters it, the look's own gain and key still",
+        "make a maze beside it, where the pair its film of 2026-12-24 had,",
+        "which make one on a bare wall, are starved of it (the camera's",
+        "automatic gain closes down on the liquid); the camera tube keeps half a picture",
         "a step, the third copy of a flash shows on its own step at an eighth,",
         "and no picture comes back: with the screen read two and eight steps",
         "back, at 30 and 60 frames a second, with peaking, gain and contrast",
@@ -2299,7 +2303,7 @@
         "nearer to one two to ten on than to the next, over the wall or in any",
         "block of 20 pixels (the maze look showed two mazes in turn, thirty",
         "times a second); and the longest delay, 24 steps, comes round as one",
-        "picture that moves. About four minutes on SwiftShader."
+        "picture that moves. About five minutes on SwiftShader."
       ]
     },
     {
