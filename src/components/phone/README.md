@@ -25,7 +25,8 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (PLAN 59-19b).
-- `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials on the Looks sheet, the ones past the first only while the loop is up (PLAN 59-19).
+- `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (PLAN 59-19, 59-19c).
+- `PhoneTipOrTiller.tsx`: `PhoneTipOrTiller`, the Motion sheet's Tip pad (when Tilt is off) and, while Video Feedback is up, the camera tiller and Trap/Release button (PLAN 18a-13j, 59-19c).
 - `PhoneMoire.tsx`: `PhoneMoire`, the moiré pack's sheets on the Looks sheet (the desk's lists and try-it rule, PLAN 45a).
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (PLAN 59-20).
 - `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (PLAN 59-20).
