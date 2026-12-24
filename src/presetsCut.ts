@@ -115,6 +115,13 @@ export const CUT_LOOKS: readonly {
     description: 'A camera films the liquid through a ring-shaped slit while its film runs past without stopping, and the film falls away from you down a tunnel whose walls are the liquid, a moment older all the way down. The newest film is at the rim, so the drums are seen as they are played: a kick is a flash of the lamp, a snare a pink gel dropped in front of it, a hi-hat the shutter\'s dark hairline, each a ring that runs off down the walls.',
     from: 'classical-vibe',
     settings: {
+      /*
+        The dish is not tipped or squeezed on the beat here. The film shows the liquid a frame at a
+        time, 50 pixels of wall to a frame at the rim, so a streak the beat throws sideways comes out
+        as a row of dashes, a saw's edge (the app's films of a song with a drop, 2026-12-24; the
+        steady song's had none). The drums are on the lamp, the gel and the shutter instead.
+      */
+      plateRock: 0, beatSqueeze: 0,
       slitScan: 1, glassSmear: 0, melodyWalk: 0, slitShape: 'tunnel', slitSpeed: 1.5, slitReach: 1, slitAt: 0.55, slitSweep: 0.5, slitTurn: 0.25,
       sceneMappings: slit(0.5),
     },
