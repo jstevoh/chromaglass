@@ -27,11 +27,17 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
   browser checks the merge's diff reaches when they are at most a quarter of them (`WIDE`).
   A wider reach, or one it cannot read, defers the lab and browser to the sweep. Replayed
   on 235 merges of that week: 157 deferred, 78 narrow.
-- **The nightly sweep** (`sweep.yml`, 11:17 UTC, and by hand: the release train starts one
-  at its cut) runs every Measure part on main's head on GitHub's Linux runners, no Mac
+- **The nightly sweep** (`sweep.yml`, started by the first merge after 07:00 UTC, else by
+  its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, no Mac
   shard, never cancelled, and skips a tree it has already swept green. On a red, its
   `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking deploys
   and sweeps as one list to the merge that turned each check red.
+- **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
+  The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
+  sweep asks the same question as it starts, so one night is swept once: a run stands down
+  if one was created since 07:00 UTC, or the head was already swept green. A hand run
+  always sweeps. On a night with no merge after 07:00 the late cron is what is left
+  (one night in the ten counted).
 - **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
   `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
 - Estimate: main about 32 Linux job-hours a day (from about 255); PR runs about 35,

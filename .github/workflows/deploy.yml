@@ -130,7 +130,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read
+      # write: the last step here may dispatch sweep.yml.
+      actions: write
       pull-requests: read
     outputs:
       tested: ${{ steps.gate.outputs.tested }}
@@ -146,6 +147,16 @@ jobs:
           # main as it stood before this push, for the gate's fallback rule.
           BEFORE: ${{ github.event.before }}
         run: bash scripts/deploygate.sh "$GITHUB_SHA" "$BEFORE"
+      # The nightly sweep's cron came hours late, so the first merge after
+      # 07:00 UTC starts it (the reasons are in the script). A step of this job
+      # rather than a job of its own, so it costs no runner; and a failure here
+      # is a warning, never a deploy held.
+      - name: Start tonight's sweep if none has started
+        if: ${{ github.event_name == 'push' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/sweepdue.mjs --dispatch
 
   # Until PLAN.md 19ak-21 nothing reached the live site until the app had been
   # measured and driven here, or `verified` found the PR run that measured
