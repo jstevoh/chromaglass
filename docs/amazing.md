@@ -55,7 +55,9 @@ The owner, 2026-12-23: sort the collected shows and all our looks into light sho
 have a look for every one, "but we should be able to do all the categories as well" as the ones that
 are ours alone. 359 collected films (965 clips, from two stills of each) and our 50 looks, by what is on the screen. The
 counts say what was collected, mostly from archive.org's video art, not what is popular. "Covered"
-means several different looks exist, not that anyone has judged them.
+means several different looks exist, not that anyone has judged them. The last two columns were
+brought up to date on 2026-12-24 for the kinds built since (59-18, 59-19, 59-20), which round five
+was the first to judge.
 
 | Kind | Films | Ours | State |
 |---|---|---|---|
@@ -66,18 +68,18 @@ means several different looks exist, not that anyone has judged them.
 | Close-up paint and glitter | 7 | Macro Bead, Foam Light, Lens Pools | thin |
 | Black magnetic liquid | 5 | Ferro Paint, Magnet Garden, a stack | covered |
 | Lava lamp | 15 | Lava Lamp | thin |
-| Bubbles | 7 | Foam Light, packed foam only | thin |
-| Soft drifting light | 32 | Lumia is a setting; only Soapy Mess wears it | thin |
+| Bubbles | 7 | Foam Light, Fizz | thin |
+| Soft drifting light | 32 | Soapy Mess, Drifting Light | thin |
 | Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
 | Magnetic field light | 12 | none | missing |
 | Laser lines | 6 | none | left out |
-| Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
-| Tunnels and starbursts | 14 | Zoom Tunnel | thin |
+| Kaleidoscope and mandala | 50 | Fractal Dream and four mandalas: Iron, Lace, Bead and Pop | covered |
+| Tunnels and starbursts | 14 | Zoom Tunnel, Slit Tunnel, Slit Gate; the owner likes neither slit look (59-46) | thin |
 | Line patterns | 17 | the moiré pack | covered |
 | Fractals | 7 | none; only by video feedback | missing |
-| Flat shapes in motion | 31 | none; as cut paper and gels on the plate | missing |
-| Video feedback | 23 | none | missing |
-| Analogue video and glitch | 43 | none | missing |
+| Flat shapes in motion | 31 | Cut Gels, Gel Tiles, Black Card: cut paper and gels on the plate | covered |
+| Video feedback | 23 | Howlround, Mirror Loop, Screen Maze | covered |
+| Analogue video and glitch | 43 | Worn Tape, Scan Relief, False Colour, Broken Signal | covered |
 | Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
 | Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
 | Standing waves | 5 | Night Sea; no sand figures | thin |
@@ -160,6 +162,9 @@ When we win half against a film twice running, swap it for a harder one.
 
 - **The owner** decides, and is enough (their words, 2026-12-22: "This is my art. One person is
   enough"). When a round leaves a question open, the next one has more pairs, not more people.
+- **A second judge**, asked for by the owner on 2026-12-24, takes a shorter page: single clips of
+  many kinds and the round's pairs against real shows. Their picks are set beside the owner's and
+  never replace them (see "A second judge" under the rounds).
 - **The autorater**, a model, judges the same pairs from pictures and says why each clip lost. Its
   picks never count. Shown the owner's November marks, it matched them on 16 of 22 pairs of two
   of our own takes (11 of 24 when shown nothing). In round one it took the real show all 16 times
@@ -184,6 +189,8 @@ When we win half against a film twice running, swap it for a harder one.
 | 1 | baseline: eight of our best looks and films, silent, against the first bar | 40% (25% to 56%), 16 pairs; wide shows 5.5 of 12, macro 0 of 4 | ours 1 of 26 showings, the bar 2 of 16 | movement 9 of 9 losses, colour 7, detail 5, shapes 4, surprise 3 | Soap Film (2.5 of 3 pairs) is the champion; Acid Trip and Distant Sun came last. Khasanov's Sweet Galaxy won all four of its pairs and is the one to beat |
 | 2 | Soap Film in seven new versions: movement, lens, close-up | wide shows 3 of 10, macro 0 of 3 | ours 0 of 57 showings, the macro films 3 of 3 | the owner's own words, below: depth, two kinds of movement, texture, waves | the sloshing version, 6 of 6 |
 | 3 | the sloshing Soap Film with a second plate, a changing speed or finer grain, against round two's wide films | 58% (38% to 76%), 10 pairs: 5 won, 2 level, 3 lost | ours 2 of 50 showings | layers, liquids that stay apart, more ideas at once | the second plate moving underneath: 6 won, 1 level, none lost |
+| 4 | the map: 28 looks of many kinds, each to a song, in 12 pairs of our own looks and 8 single clips | no real shows in it | ours 6 of 32 showings | not asked | Ferro Paint won both its pairs; Lava Pop was refused |
+| 5 | the map again with the kinds built since, 20 looks: 10 pairs of our own looks, 3 single clips, and 6 silent pairs against a real show of the same kind, ours cut to the show's size and frame rate | 44% (24% to 68%), 6 pairs: 2 won, 1 level, 3 lost; wide shows 2, 1 and 2, the close-up 0 of 1 | ours 12 of 29 showings, the real shows 1 of 6 | colour 2, detail 2, depth 1, light 1 | Mirror Loop, Gel Tiles and Fizz; both slit tunnels were refused |
 
 **Round two, 2026-12-22.** Seven wide versions of Soap Film and one close-up, 39 pairs on the
 five-point scale (4 of them repeats, never contradicted: three the same way, one moved to no
@@ -285,3 +292,133 @@ so the bar win rate does not move.
 - **A pattern over a liquid must leave the liquid alone.** On the Moiré Garden pair the note says the
   background is washed out beneath the moiré, and that it doesn't do much (59-39).
 - **Two of the three level pairs of a kind had no reason given**, so those looks may be too alike.
+
+**Round five, 2026-12-24, all 19.** The map again, with the kinds built since round four: a camera
+filming its own screen, cut shapes, old television, tunnels and mandalas. 20 looks filmed in the
+native Mac app: five pairs within a kind and five between kinds for a room, each to a song; three
+single clips; and six silent pairs against a real show of the same kind. For those six our clip was
+cut to the show's own size and frame rate, 20 seconds at about its bitrate, and cropped inside the
+dish where our film shows its rim, so that the file does not decide a pair.
+
+| ours | the real show | picked |
+|---|---|---|
+| Clock Glass | the 1969 Joshua loops | **ours, clearly**, wow |
+| Soapy Mess | Ham Lights | ours, slightly, wow |
+| Poster, 1969 | Liquid Light Lab | level: "They're both middling" |
+| Ferro Paint | Peppermint Nightmare | the show, slightly, on colour |
+| Macro Bead, a close-up | Terracollage's Magic Fluids, a close-up | the show, slightly: ours "is awesome - but needs more defined details - it's blurry" |
+| Soap Film | LLL Universe | **the show, clearly**, wow: it "has a lot more contrast and interesting shapes", ours "is a bit washed out and muddy" |
+
+| pair of our own looks | of this kind, or in this room | picked |
+|---|---|---|
+| Worn Tape, False Colour | old television, slow and quiet | Worn Tape, slightly |
+| Iron Mandala, Lace Mandala | mandalas, a steady beat | **Iron Mandala, clearly**: it "reacts to the music better" |
+| Cut Gels, Black Card | cut shapes, a steady beat | Cut Gels, slightly, wow for both |
+| Mirror Loop, Howlround | a camera filming its own screen, slow and quiet | Mirror Loop, slightly, wow for both: "These are awesome" |
+| Slit Gate, Slit Tunnel | tunnels, a build with a drop | level: "I don't like either one of these" |
+| Ferro Paint, Slit Tunnel | a dark club, a build with a drop | Ferro Paint, slightly: the tunnel "isn't reactive to the music" |
+| Iron Mandala, Worn Tape | a dark club, a build with a drop | Iron Mandala, slightly, wow for both |
+| Scan Relief, Lace Mandala | a gallery, slow and quiet | **Scan Relief, clearly**, wow |
+| Mirror Loop, Fizz | a stage behind a band, a steady beat | **Mirror Loop, clearly**, wow |
+| False Colour, Drifting Light | a living room TV, slow and quiet | False Colour, slightly |
+
+| single clip | use it? | where, and what the owner wrote |
+|---|---|---|
+| Fizz | **yes, wow** | any of the four kinds of music; a club, a stage or a gallery |
+| Gel Tiles | **yes, wow** | a live band or a steady beat; all four rooms |
+| Drifting Light | with changes | slow and quiet, on a living room TV or in a gallery: "It doesn't change much" |
+
+- **Against real shows: 2 won, 1 level, 3 lost**, which the score reads as 44% (24% to 68%). Six
+  looks met one show each, so no look has a rate of its own yet, and level 1 still waits: it asks
+  the top five looks for 50% with the low end clear, or the same result twice. Round three's 58% was
+  five versions of one look, so the two figures are not a trend.
+- **Twelve wows in 29 showings**, on eleven looks, from six in 32 in round four. The real shows had
+  one in six. Ten of the twelve went to looks built since round three, for kinds the table above
+  had as thin or missing: a camera filming its own screen (Mirror Loop twice, Howlround), cut shapes
+  (Gel Tiles, Cut Gels, Black Card), old television (Worn Tape, Scan Relief), Iron Mandala and Fizz.
+  The other two were Clock Glass and Soapy Mess, each against a real show.
+- **Between our own looks, to a song, movement and the music decide.** Movement was a reason in 8 of
+  the 9 decided pairs, colour in 4, detail in 2, and in five of the nine the owner ticked "fits the
+  music" or wrote about it: a look that "isn't reactive to the music" loses to one that is (59-38).
+- **Against the real shows, silent, it was colour and detail**: each a reason in 4 of the 5 decided
+  pairs, movement in 2.
+- **Both tunnels were refused.** The pair was level because the owner likes neither, and Slit Tunnel
+  lost the dark club to Ferro Paint for not answering the music (59-46).
+- **Lace Mandala lost clearly twice**, to Iron Mandala and, in the gallery, to Scan Relief: "kinda
+  boring and not reactive to the music" (59-47).
+- **Drifting Light does too little.** As a single clip "It doesn't change much", and against False
+  Colour on the television it "has potential but needs to be a little more dynamic and have a little
+  more drift" (59-48).
+- **Macro Bead is liked and soft.** It lost to the close-up film on detail alone (59-49).
+- **Soap Film is pale beside a show with contrast.** Depth, light, detail and colour were all given
+  to LLL Universe (59-50). Round three's notes named the same mud.
+- **A cross to try**: of Cut Gels (A) and Black Card (B), "I like the liquid in B, but A has better
+  overall colors. It would be cool to combine the two" (59-51).
+- **A room is not a ranking.** On Iron Mandala (A) over Worn Tape (B) for the club: "A works better
+  for a club and the music - but I do like B more generally". The question between kinds measures
+  fit, as it was meant to.
+- **A caution on the three pairs at 23.976 and 25 frames a second.** Ours won both pairs cut to
+  29.97, lost the one at 30 on sharpness, and won none of those three (Soap Film, Ferro Paint and
+  Poster, 1969). A film made at 60 loses frames unevenly on the way to those rates: the movement
+  from one frame to the next alternates long and short at about 1.45 to 1, where the shows' own
+  films keep within 1.02 to 1.28. At the size the page shows a clip that is under a pixel, no reason
+  the owner gave for those three names movement, and six pairs cannot tell this from chance. The
+  next round's cuts must not leave the question open (59-52; reelreader R-392, R-393).
+
+**The map after rounds four and five.** The first question of "Range first": for each kind of music
+in each room, which looks would the owner use? In bold, a look the owner said yes to as a single
+clip, counted in every room and every kind of music ticked for it. In plain type, a look picked over
+another for that room and song, which says it is the better of two and not that it would be used.
+
+| | slow and quiet | a live band | a steady beat | a build with a drop |
+|---|---|---|---|---|
+| a dark club | **Chemical Clock, Fizz** | **Fizz, Gel Tiles, Macro Bead** | **Chemical Clock, Fizz, Gel Tiles**, Neon Coral Reef | **Fizz, Macro Bead**, Ferro Paint, Iron Mandala |
+| a stage behind a band | **Chemical Clock, Fizz** | **Fizz, Gel Tiles, Macro Bead, Roy, 1963**, Poster, 1969, Splodascope | **Chemical Clock, Fizz, Gel Tiles**, Mirror Loop | **Fizz, Macro Bead** |
+| a gallery | **Fizz**, Scan Relief, Turing Print | **Fizz, Gel Tiles, Macro Bead, Roy, 1963** | **Fizz, Gel Tiles** | **Fizz, Macro Bead** |
+| a living room TV | **Chemical Clock**, False Colour, Night Sea | **Gel Tiles** | **Chemical Clock, Gel Tiles** | none |
+
+- **Eight of the sixteen pairings have three looks or more**, five of them by a yes alone. A living
+  room TV to a build with a drop has none, and a TV to a live band has one.
+- **Two looks carry it.** Fizz stands in twelve pairings and Gel Tiles in eight. Without them three
+  pairings have three looks or more.
+- **Seven looks have a wow and no place on the map yet**, because they were shown only in pairs of a
+  kind or against a real show, or lost the one room they were shown for: Clock Glass, Soapy Mess,
+  Cut Gels, Black Card, Howlround, Worn Tape and Soap Film. As single clips in round six they would
+  fill the map fastest.
+
+**A second judge, 2026-12-24.** The owner asked for a second pair of eyes with broad coverage. Their
+page had 20 single clips to a song, one of nearly every kind we can show, each marked on five steps
+from "Not for me" to "Wow!", and then the six silent pairs against real shows that the owner judged
+in round five, the same files with the sides drawn afresh. All 26 were answered.
+
+| ours, the real show | the owner | the second judge |
+|---|---|---|
+| Clock Glass, the 1969 Joshua loops | ours, clearly, wow | ours, slightly |
+| Soapy Mess, Ham Lights | ours, slightly, wow | the show, clearly |
+| Poster, 1969, Liquid Light Lab | level | ours, clearly |
+| Ferro Paint, Peppermint Nightmare | the show, slightly | the show, slightly |
+| Macro Bead, Terracollage's Magic Fluids | the show, slightly | the show, clearly, wow for the show |
+| Soap Film, LLL Universe | the show, clearly, wow for the show | the show, clearly, wow for the show |
+
+| mark | single clips |
+|---|---|
+| 4 | Fractal Dream, Iron Mandala, Chemical Clock, Cut Gels, Howlround, Saffron Lace, Clock Glass, Macro Bead, Mirror Loop |
+| 3 | Night Sea, Louche, Fizz, Moiré Star, Ferro Paint, Worn Tape, Galaxy |
+| 2 | Soap Film, Turing Print, Soapy Mess, and Poster, 1969: "This one doesn't seem as coherent" |
+
+- **The two picked the same clip in 4 of the 5 pairs both decided.** The second judge took ours in 2
+  of 6 (38%, range 19% to 63%), and the two together in 4.5 of 12 (40%, 24% to 59%). Clock Glass is
+  the one look both picked over a real show. Soap Film, Macro Bead and Ferro Paint lost for both.
+- **Colour is why the shows win**: a reason in 6 of the 7 losses across the two judges, detail in
+  4, movement in 3. All 4 times ours won, movement was a reason.
+- **Seven of the nine clips at 4 are looks the owner wowed or said yes to**: Iron Mandala, Chemical
+  Clock, Cut Gels, Howlround, Clock Glass, Macro Bead and Mirror Loop. The other two, Fractal Dream
+  and Saffron Lace, the owner had passed over or wanted changed.
+- **Where the two differ.** Soapy Mess, a wow for the owner in two rounds, got a 2 and lost its
+  pair clearly. Fizz, Ferro Paint and Worn Tape, wows for the owner, got 3s.
+- **Movement was a reason on all nine at 4**, detail on 7, shapes and colour on 5 each.
+- **The rooms ticked were a stage and a dark club**: a stage for all 16 clips marked 3 or more, a
+  club for 14, a gallery once (Cut Gels) and a living room TV once (Fizz). The page says little
+  about the quieter rooms.
+- **No clip got a Wow or a "Not for me".** The marks sat in the middle of the scale, as the owner's
+  did in November ("Why a new eval"), and the pairs said more than the marks did.
