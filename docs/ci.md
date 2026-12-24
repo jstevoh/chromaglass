@@ -35,8 +35,8 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 - **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
   The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
   sweep asks the same question as it starts, so one night is swept once: a run stands down
-  if one was created since 07:00 UTC, or the head was already swept green. A hand run
-  always sweeps. On a night with no merge after 07:00 the late cron is what is left
+  if one created since 07:00 UTC is waiting, running or ran its checks, or the head was
+  already swept green. A run that itself stood down is no sweep. A hand run always sweeps. On a night with no merge after 07:00 the late cron is what is left
   (one night in the ten counted).
 - **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
   `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
