@@ -92,6 +92,96 @@ export interface KeptLiquid {
 }
 
 /**
+ * The textures, read buffers and bind groups a solver's keeps reuse, one set
+ * per solver, made on the first keep and let go with the solver (its
+ * disposer), never per keep (PLAN 54r-1n-i).
+ *
+ * What was reported: the native app's WebContent process grew about 190 MB
+ * an hour through a show (MacBook Pro soak at 2e5ac5a), all of it WebKit
+ * malloc, while the GPU process and Chromium on the same looks stayed flat.
+ * What was measured: the growth followed Lava Lamp, about 36 MB a minute it
+ * was up (12-minute arm, Classic and Lava Lamp a minute each) against 3 for
+ * Ferro Paint and Soap Film and none on Classic alone. In the cloud, with
+ * every GPUDevice create wrapped, a 15-second Lava Lamp dwell made 13
+ * buffers, 9 textures, 41 bind groups and 19 maps, every one of them this
+ * file's (`carried …` and `kept …`): the keep, every three seconds, made a
+ * texture and a MAP_READ buffer for every live field, about 6 MB, mapped the
+ * buffers, copied them out and destroyed the lot. With `?ring=0` the same
+ * dwell made 4 buffers, no textures and 3 maps; Classic, whose plate the
+ * keep hands nothing over for, made none either way. A destroyed object is
+ * freed in Chromium; WebKit's web process keeps a proxy and, for a mapped
+ * buffer, the copy of its bytes it was sent (its map copies the range to the
+ * web process, bug 273028), and the 12-24 heap diff's growth was millions of
+ * small untyped allocations beside WebGPU::RemoteBufferProxy. So a keep makes
+ * nothing: it takes the k-th scratch texture of each size and format, which
+ * the next keep overwrites (the ring asks again only once the last read is
+ * in, `ring.busy`), reads each into the buffer made for that texture, and
+ * binds the same groups. What a keep copies is unchanged; only who owns the
+ * scratch it copies through.
+ *
+ * Why a scratch by kind and order rather than by field: which fields are
+ * live changes with the look, and a texture of the right size and format is
+ * as good as another for a copy the next keep overwrites; keyed by field, a
+ * look that wakes the garden would make a new one where a free one waits.
+ */
+export class KeepPool {
+  private readonly textures = new Map<string, GPUTexture[]>();
+  private readonly taken = new Map<string, number>();
+  private readonly buffers = new Map<GPUTexture, GPUBuffer>();
+  private readonly groups = new Map<GPUTexture, { src: GPUTexture; pipe: GPUComputePipeline; group: GPUBindGroup }[]>();
+  /** `owner` is the solver's disposer (structural, so this module loads without kit, which reads GPU constants as it loads). */
+  constructor(private readonly device: GPUDevice, private readonly owner: { track<T extends { destroy(): void }>(o: T): T; release(o: { destroy(): void }): void }) {}
+
+  /** A keep starts: every scratch is free again. */
+  begin(): void { this.taken.clear(); }
+
+  /** The next free scratch texture of this kind, made only the first time a keep needs one more. */
+  texture(w: number, h: number, format: GPUTextureFormat, usage: number): GPUTexture {
+    const kind = `${w} ${h} ${format} ${usage}`;
+    const k = this.taken.get(kind) ?? 0;
+    this.taken.set(kind, k + 1);
+    const list = this.textures.get(kind) ?? [];
+    this.textures.set(kind, list);
+    if (!list[k]) list[k] = this.owner.track(this.device.createTexture({ label: `kept ${format} ${w} ${k}`, size: [w, h], format, usage }));
+    return list[k];
+  }
+
+  /** The read buffer for one scratch texture, made once. */
+  buffer(tex: GPUTexture, size: number): GPUBuffer {
+    let b = this.buffers.get(tex);
+    if (!b || b.size !== size) {
+      if (b) this.owner.release(b);
+      b = this.owner.track(this.device.createBuffer({ label: `kept read ${tex.label}`, size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }));
+      this.buffers.set(tex, b);
+    }
+    return b;
+  }
+
+  /** The bind group from `src` into scratch `dest`, made once for each source (a field's two ping-pong sides make two). */
+  group(dest: GPUTexture, src: GPUTexture, pipe: GPUComputePipeline, make: () => GPUBindGroup): GPUBindGroup {
+    const list = this.groups.get(dest) ?? [];
+    this.groups.set(dest, list);
+    const hit = list.find((g) => g.src === src && g.pipe === pipe);
+    if (hit) return hit.group;
+    // A field remade (a look that resizes it) leaves its old groups behind; four per scratch is two fields' worth.
+    if (list.length >= 4) list.shift();
+    const group = make();
+    list.push({ src, pipe, group });
+    return group;
+  }
+
+  /** Whether a texture is scratch (so a carry must not destroy it). */
+  holds(tex: GPUTexture): boolean { for (const l of this.textures.values()) if (l.includes(tex)) return true; return false; }
+
+  /** A map that failed (the device going): forget everything, so no later keep reads a destroyed buffer. */
+  forget(): void {
+    for (const b of this.buffers.values()) this.owner.release(b);
+    for (const l of this.textures.values()) for (const t of l) this.owner.release(t);
+    this.buffers.clear(); this.textures.clear(); this.groups.clear(); this.taken.clear();
+  }
+}
+
+/**
  * One field of the solver resampled by area onto an `at`² texture made for
  * the copy (`handOver(at)`), with the solver's own `carryArea` pipeline,
  * its sim uniform and an argument buffer of (this grid, `at`). Null when the
@@ -100,21 +190,21 @@ export interface KeptLiquid {
  */
 export function keepSmall(
   device: GPUDevice, enc: GPUCommandEncoder, pipe: GPUComputePipeline | null, sim: GPUBuffer, args: GPUBuffer,
-  src: GPUTexture, at: number, made: GPUTexture[],
+  src: GPUTexture, at: number, made: GPUTexture[], pool?: KeepPool,
 ): GPUTexture | null {
   if (!pipe) return null;
-  const t = device.createTexture({
-    label: `kept ${src.label}`, size: [at, at], format: src.format,
-    usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-  });
-  made.push(t);
+  const usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
+  // A keep (`pool`) writes into the solver's scratch, which outlives it; a move's carry makes its own and lets it go with the carry.
+  const t = pool ? pool.texture(at, at, src.format, usage) : device.createTexture({ label: `kept ${src.label}`, size: [at, at], format: src.format, usage });
+  if (!pool) made.push(t);
   const pass = enc.beginComputePass({ label: 'keep small' });
   pass.setPipeline(pipe);
   // Made here rather than by kit's bindGroup: kit sets constants from GPUTextureUsage as it loads, and this module is reached from the engine's state, which must load where WebGPU is not (`npm run enginestate`).
-  pass.setBindGroup(0, device.createBindGroup({
+  const group = (): GPUBindGroup => device.createBindGroup({
     layout: pipe.getBindGroupLayout(0),
     entries: [{ binding: 0, resource: { buffer: sim } }, { binding: 1, resource: { buffer: args } }, { binding: 2, resource: src.createView() }, { binding: 3, resource: t.createView() }],
-  }));
+  });
+  pass.setBindGroup(0, pool ? pool.group(t, src, pipe, group) : group());
   const w = Math.ceil(at / 8);
   pass.dispatchWorkgroups(w, w);
   pass.end();
@@ -135,7 +225,8 @@ export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiqui
     const bpp = tex ? TEXEL_BYTES[tex.format] : 0;
     if (!tex || !bpp) continue;
     const row = Math.ceil(tex.width * bpp / 256) * 256;
-    const buf = device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    // A keep reads through the buffer its scratch texture owns (made once per solver); a move makes one and lets it go.
+    const buf = carry.pool?.holds(tex) ? carry.pool.buffer(tex, row * tex.height) : device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [tex.width, tex.height]);
     reads.push({ name, tex, buf, row });
   }
@@ -147,7 +238,8 @@ export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiqui
   try {
     await Promise.all(reads.map((r) => r.buf.mapAsync(GPUMapMode.READ)));
   } catch {
-    for (const r of reads) r.buf.destroy();
+    for (const r of reads) if (!carry.pool?.holds(r.tex)) r.buf.destroy();
+    carry.pool?.forget();
     carry.destroy();
     return null;
   }
@@ -155,7 +247,7 @@ export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiqui
   for (const r of reads) {
     const bytes = r.buf.getMappedRange().slice(0);
     r.buf.unmap();
-    r.buf.destroy();
+    if (!carry.pool?.holds(r.tex)) r.buf.destroy();
     kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };
     kept.bytes += bytes.byteLength;
   }

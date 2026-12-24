@@ -58,6 +58,42 @@ async function handOverBuilt(at: number) {
     carry.destroy();
     return { reason: info.reason, taken, other: fresh !== dev, mixBeads: carry.mixBeads ?? null, keptBeads: kept.scalars.mixBeads ?? null };
   },
+  /**
+   * How many textures and buffers each of `n` keeps in a row asks the device
+   * for (PLAN 54r-1n-i). The show keeps every 3 s for as long as Lava Lamp
+   * plays, and each keep used to make ~9 textures and ~9 read buffers and
+   * destroy them again; WebKit holds on to what a page makes, so that churn
+   * grew the native app's memory by tens of MB a look. The keep now draws on
+   * the solver's own scratch (KeepPool, gpu/fluid/keep.ts), so only the first
+   * keep should make anything. The control is a move's carry (`handOver(0)`),
+   * which still makes its own textures every time: if it counted 0 too, the
+   * count would be blind.
+   */
+  async creates(n = 3) {
+    const dev = deviceOf(lab.solver());
+    const count = { tex: 0, buf: 0 };
+    const tex = dev.createTexture.bind(dev);
+    const buf = dev.createBuffer.bind(dev);
+    dev.createTexture = (d: GPUTextureDescriptor) => { count.tex++; return tex(d); };
+    dev.createBuffer = (d: GPUBufferDescriptor) => { count.buf++; return buf(d); };
+    try {
+      const keeps: { tex: number; buf: number; read: boolean }[] = [];
+      for (let i = 0; i < n; i++) {
+        count.tex = count.buf = 0;
+        const carry = await handOverBuilt(KEEP_GRID);
+        const read = carry ? await readKept(carry, performance.now()) : null;
+        keeps.push({ ...count, read: !!read });
+      }
+      count.tex = count.buf = 0;
+      const move = await handOverBuilt(0);
+      const control = { ...count, given: !!move };
+      move?.destroy();
+      return { keeps, control };
+    } finally {
+      dev.createTexture = tex;
+      dev.createBuffer = buf;
+    }
+  },
   /** The dye at the solver's own grid (rgba, N²). */
   async dye() { const s = lab.solver(); return { n: s.N, data: Array.from(await s.readField('dye', 'gpu')) }; },
   /**

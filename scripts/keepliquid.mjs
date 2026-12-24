@@ -36,6 +36,11 @@
  *   5. a kept moment holding a NaN is passed over by the show's own choice
  *      (`ringLay`) for the clean one before it, so a plate that broke is not
  *      carried onto the next device
+ *   6. a keep makes no textures or buffers after the first (54r-1n-i): the
+ *      show keeps every 3 s in Lava Lamp, and each keep used to make and
+ *      destroy ~9 textures and ~9 read buffers, which WebKit kept (~36 MB a
+ *      look in the native app). The control: a move's carry still makes its
+ *      own textures every time, so the count is not blind
  *
  * What it is not: the app. Whether the show keeps the ring, lays it on its
  * new device and fades the plate in is `npm run crash`'s line 3 (on a device
@@ -182,6 +187,21 @@ try {
   check('a kept moment holding a NaN is passed over for the clean one before it',
     !!pass && pass.badFinite === false && pass.cleanFinite === true && pass.laid === 1 && pass.given && / 2 ms old/.test(pass.last),
     pass ? `the poisoned moment all numbers: ${pass.badFinite}; the clean one: ${pass.cleanFinite}; laid ${pass.laid} layer: ${pass.last}` : 'no moment kept');
+
+  // ── 6. A keep makes nothing after the first ──────────────────────────
+  // PLAN 54r-1n-i. The show keeps every 3 s while Lava Lamp plays; each keep
+  // used to make ~9 textures and ~9 read buffers and destroy them, and WebKit
+  // kept what was made: the native app grew ~36 MB a look. On a fresh solver
+  // the first keep fills the solver's scratch and every later one reuses it.
+  // The control is a move's carry, which makes its own textures each time: a
+  // count that read 0 there too would be counting nothing.
+  await pour(384);
+  const made = await page.evaluate(() => keepLab.creates(3));
+  const [first, ...later] = made.keeps;
+  check('a keep makes no textures or buffers after the first (the solver\'s scratch is reused); a move still makes its own',
+    made.keeps.every((k) => k.read) && first.tex > 0 && first.buf > 0 && later.every((k) => k.tex === 0 && k.buf === 0)
+      && made.control.given && made.control.tex > 0,
+    `textures/buffers per keep ${made.keeps.map((k) => `${k.tex}/${k.buf}`).join(', ')}; a move ${made.control.tex}/${made.control.buf}`);
 } finally {
   await close();
 }
