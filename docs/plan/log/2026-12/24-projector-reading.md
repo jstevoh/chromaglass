@@ -11,7 +11,8 @@ request (13-native-1i) answers. Mirroring, which still shows test runs on the pr
 that pull request too.
 
 In the afternoon the owner changed the cord, the link came up 3840x2160 at 60 Hz (still no HDR), and
-the same build and kit ran again while the laptop was in use. The two readings follow, 30 Hz first.
+the same build and kit ran again while the laptop was in use, and the Metal wall's arm once more with
+the laptop untouched. The two readings follow, 30 Hz first.
 
 - **Default settings** (plate drawn by Metal): a black wall. The helper failed at open
   ("importIOSurface: no IOSurface") and the app ended by itself after 39 s, exit 0. The same with the
@@ -38,16 +39,22 @@ At 60 Hz:
 - The web view's wall: 72 paints a second, its page given 50 refreshes a second, 80% of the link's
   refreshes with a new frame (longest gap 63 ms). After a display sleep, back by itself with no click:
   115 to 126 paints, 60 refreshes, 99 to 100% filled.
-- The Metal wall stood still for its whole count, another app's window over the show window
-  (13-native-1u). Later 2 s samples with that window partly covered it: 53 to 59 new frames a second,
-  about 38 ms behind, no GPU error. A steady 60 is not shown, and its display sleep was not read.
+- The Metal wall, first run: stood still for its whole count, another app's window over the show
+  window (13-native-1u).
+- The Metal wall, alone and untouched: 59 new frames presented a second of 118 sent over 60 s, about
+  38 ms behind (70 on 30 Hz), no GPU error. It keeps up with the faster link.
+- After a 20 s display sleep it was back by itself with a 1440x810 surface and 34 to 43 new frames a
+  second (13-native-1p).
 
 ## Found
 
-- **13-native-1p** (S, open): after a display sleep the page-fed Metal wall came back with a 960x540
-  surface (4x enlargement) and had not recovered 30 s later. The plate-fed wall (13-native-1h, in its
-  own pull request) reads its screen's size live; whether that also cures the page-fed one is unread.
-  The 60 Hz run's 1920x1080 surface afterwards does not clear it: that display sleep did not hold.
+- **13-native-1p** (S, open): after a display sleep the page-fed Metal wall comes back smaller and
+  stays so for at least 30 s: 960x540 from 1920x1080 on the 30 Hz link, 1440x810 on the 60 Hz one,
+  where it then presented 34 to 43 new frames a second against 59 before. The sizes are 0.5 and 0.75
+  of the old one, which reads like the page's quality steps taken while frames stalled and not taken
+  back (inferred from the sizes, not read from the code). Part of 54r-0e's show after sleep. The
+  plate-fed wall (13-native-1h, in its own pull request) reads its screen's size live; whether that
+  also cures the page-fed one is unread.
 - **13-native-1q** (S, open, read before 13-native-1h closes): the way back on the day, the page's
   plate with the web view's wall, steps itself to 1920x1080 and solver 384 on the 30 Hz link and on
   the 60 Hz one, so the link's rate is not the cause. What it is stepping down for is unread.
@@ -72,19 +79,18 @@ At 60 Hz:
 ## Notes
 
 - **13-native-1h**: the comparison it asks for has its first half: the Metal wall beat the web view's
-  on the page's plate at 30 Hz (above); at 60 Hz it is not yet counted cleanly
-  (docs/plan/needs/54r-0e-metal-wall-60hz-mbp.md). The black wall at default settings is three faults,
-  each in its own pull request: the helper cannot open the plate (13-native-6b-27), nothing gives the
-  plate back when it cannot (13-native-6b-29), and nothing feeds the wall from the helper (this item).
-  Still to read: the plate-fed wall, and true 4K.
+  on the page's plate at 30 Hz, and at 60 Hz it presented 59 new frames a second (above). The black
+  wall at default settings is three faults, each in its own pull request: the helper cannot open the
+  plate (13-native-6b-27), nothing gives the plate back when it cannot (13-native-6b-29), and nothing
+  feeds the wall from the helper (this item). Still to read: the plate-fed wall, and true 4K.
 - **13-native-6g-2**: the black wall at default settings is what this item is for. Check launches play
   the page's plate, so no check played what a performer's first launch plays.
 - **54r-0e**: stays open. The cable half passed on the web view's wall at 30 Hz, and the link runs
   3840x2160 at 60 Hz on the new cord. Not reached: a real system sleep (the display was dark 9 s and
   keep-awake holds were up), a closed lid, the cable on the Metal wall, and HDR, which macOS still does
-  not report. Recovery after real sleep and a closed lid gets its own piece of work once the plate-fed
-  wall has merged. What it waits on is in docs/plan/needs/54r-0e-sleep-lid-mbp.md,
-  54r-0e-metal-wall-60hz-mbp.md and 54r-0e-hdr-owner.md beside it.
+  not report. The display-sleep case fails on the Metal wall (13-native-1p). Recovery after real sleep
+  and a closed lid gets its own piece of work once the plate-fed wall has merged. What it waits on is
+  in docs/plan/needs/54r-0e-sleep-lid-mbp.md and 54r-0e-hdr-owner.md beside it.
 - **50h-10**: a six-minute reading with the owner waiting at the laptop sat eighteenth in the maclock
   queue. A `--front` option is wanted. Do not rename or delete another job's ticket to jump the queue:
   its waiter makes it again and the head of the queue wedges.
