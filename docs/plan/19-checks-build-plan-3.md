@@ -39,12 +39,6 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
   line asks (shipped 2026-11-07).** Story in `docs/plan-shipped.md` §19aa-13.
 - **19aa-14. `renders`' "the App renders for its clock and no more": the dye bottle
   committed on its own (shipped 2026-11-07).** Story in `docs/plan-shipped.md` §19aa-14.
-- **19aa-14b. `open()` waits up to 30 s for one second of fifteen frames (found
-  2026-11-07, open).** A page on a Mac drawing under fifteen a second waits the full 30 s
-  (it prints "never drew fifteen frames"; not yet counted in the logs). Now that each
-  window holds itself open for its 45 frames (19aa-13), it could wait only for the plate
-  to draw at all.
-  - 2026-12-22, #1937: Checked against `origin/main` (`cbbc516a4`) and PR history: `19aa-14b` has not shipped; the only PR matching it is `#674`, which shipped `19aa-14` and `19aa-15` and recorded `19aa-14b` as found along the way.   - `scripts/renders.mjs:388-400` loops up to 30 times waiting 1000 ms each until `(await drawn()) - a >= 15` (`window.chromaglassDebug?.()?.riding?.frames ?? 0`), logging `"never drew fifteen frames"` when `!up`.   - `scripts/renders.mjs:424-432` already has `heldOpen(page, a, b)` from `19aa-13` (`FRAMES_ASKED = 45`, `WINDOW_CAP_MS = 10_000`), which holds each measurement window open until both frame counters advance by 45 frames or the cap elapses.   - Tracked in `docs/plan/needs/19aa-14b-open-waits.md`. `scripts/renders.mjs` was not run in this worktree because it has no `node_modules/` and `node scripts/maclock.mjs status` reported `deploy: held by owner-mac (began 1056s ago)`.
 - **19aa-14c. The cloud's software WebGPU loses the app's device every nine seconds or so
   (found 2026-11-07, open).** `PW_WEBGPU=1` with the app (not the lab), under Xvfb: "WebGPU
   device lost: destroyed" with no `destroy()` call from the page (a wrapped
@@ -100,6 +94,7 @@ Part 3 of 6 of §19; it begins at 19aa-9; 19ak-3 to 19ak-34 are in `19-checks-bu
     stretch is behind the opening, at 16.7 s. Next: what holds the page's thread just
     after a fast device (14v-7 sets held apart for the frame gaps; 1b counts it as own).
     - 2026-12-22, #1937: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
+    - 2026-12-22, #2006: **19aa-7b audit (2026-12-22, no code changed)**: blocked on no existing check (PR #916 / `19ak-21` deleted `startup` 1b's assertion, leaving only a printed breakdown) and no cold-cache Mac reading (`STARTUP_COLD=1` clears `com.apple.metal` outside this workspace, and `maclock` is held by `owner-mac`); Claude Code either closing `19aa-7b` with dropped `19aa-7` or taking a cold `npm run startup` reading and writing a check with a target number clears it.
   - **19aa-7c. Read again 2026-11-07, when main's deploy for 1787a41 went red on it twice.**
     The 34 `open` shard runs of 11-05 to 11-07 (PRs and main) had 14 reds on this line, two
     in five, against 18 of 116 the week before; #661 had sat unmerged since 11-01.
@@ -490,6 +485,7 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   each domain one hook result, the panel can take the film's or the tempo's whole, as its
   sections read them; until then a new value a section reads is four edits for one name
   (App, the props, `SectionCtx` and the object the panel builds).
+  - 2026-12-22, #2006: 51 props remain on `SettingsPanelProps` (including `readTempo` and `spinBpm` pinned by   `scripts/panel.mjs`, plus `audio*`, `mark*`, `projector*`, and shared shell/section props). Grouping   `audio`, `mark`, and `projector` once 19ai-8b gives each domain a hook result, or moving `readTempo`/   `spinBpm` checks if desired, can finish the remainder.
 - **19ai-5a. Open: watch what the ratchet costs a feature.** In the two weeks to 2026-10-28,
   App.tsx grew in 8 merged PRs, SettingsPanel.tsx in 8 and LiquidVisualizer.tsx in 7. Each
   such PR now has to move as many bytes out as it adds, wiring lines included. If that turns
@@ -507,14 +503,6 @@ the docs PR numbers the series 19ai-1..10). Written here so far: 19ai-1 and 19ai
   file's header says what the WGSL port changes everywhere"), but the index opens with its
   imports and no header. `src/gpu/wgsl/fluid/README.md` lists the files in step order for
   now; the header comes back (or the pointers move to the README) with the next edit there.
-- **19ai-8. `npm run wgsl` passes a shader that will not build.** Found 2026-10-30 (32g): a
-  kernel naming a variable `from` (a WGSL reserved word) passed `npm run wgsl`, and only
-  `soapgpu` failed, at its first pipeline ("soapTransport failed to build"). The compile gate
-  should also create each kernel's pipeline and read `getCompilationInfo()`, so a reserved word
-  or a binding over the stage's limit is red there, in seconds. Again 2026-11-01 (38h-2): a
-  plate-shader local named `pass` passed `npm run wgsl` and drew a black plate in the lab
-  (`npm run microscope` read 0.00 at every zoom).
-  - 2026-12-22, #1937: Checked against `origin/main` (`56edee548`) and PR history: `19ai-8` (`npm run wgsl` passing shaders that fail to build a pipeline) has not shipped; earlier PRs referencing `19ai-8` (such as #558) are for the separate shipped `App()` hook split.   - `scripts/wgsl-entry.ts:154-159` calls only `device.createShaderModule({ code, label })` and `await m.getCompilationInfo()`. Only `--time` (`timeStrip`, lines 92-135) calls `device.createRenderPipelineAsync(...)`, and only for three Classic `plate.display` variants.   - `src/gpu/wgsl/` currently has no `var`, `let`, or `const` named `from` or `pass`.   - Tracked in `docs/plan/needs/19ai-8-wgsl-pipelines.md` (coordinate with `52-11b-2`, `docs/plan/52-photoreal-light-3.md:73`, which also asks Claude Code to update `scripts/wgsl-entry.ts`).   - `npm run wgsl` was not run on this Mac because `node scripts/maclock.mjs status` reported `deploy: held by owner-mac (began 707s ago)` with 2 jobs queued.
 - **19aj-4. Open, found 2026-11-21: Measure · lab9 runs out of its 25 minutes on a slow
   runner.** It takes 14 to 19 minutes on a normal one (deploy 854: moiré 3:28, leandisplay
   7:14, glitter 2:58) and was cancelled at 25:00 on #878's run 44884668374 with leandisplay

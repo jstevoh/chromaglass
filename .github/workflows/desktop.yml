@@ -384,6 +384,12 @@ jobs:
     name: Native Mac app (packed, checked)
     # Not on a run that only promotes a held release: that run builds nothing.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.promote == '' }}
+    # The crash report's address, once for the whole job: the site is built with it and the
+    # packed app's "workers" line looks for it in that site and asks its Worker from the app's
+    # origin (PLAN 54n-13). Two step-level copies could disagree, and a check step that lost
+    # its copy would skip the line while the build still carried the address.
+    env:
+      VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
     # Where it is built. A pull request's run: GitHub's macOS 26 runner (a self-hosted
     # runner never takes a pull request's job: the repository is public, and a fork's
     # workflow is the fork's; checks.yml says the same). Main's runs by hand, which sign
@@ -427,7 +433,6 @@ jobs:
         env:
           CHROMAGLASS_VERSION: ${{ steps.version.outputs.version }}
           VITE_MAC_APP: '1'
-          VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
           VITE_FEEDBACK_URL: ${{ secrets.VITE_FEEDBACK_URL }}
           VITE_BUILD_SHA: ${{ github.sha }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}

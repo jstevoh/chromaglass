@@ -432,6 +432,10 @@
     // silence, so the count is the only thing the page can read to say "allow
     // ChromaGlass under System Audio Recording Only" (src/lib/systemHeard.ts).
     systemAudioStats: () => invoke('system-audio-stats'),
+    // The silence notice's button (PLAN.md 13-native-3a-3): opens System Settings on
+    // the Screen & System Audio Recording pane, where "System Audio Recording Only"
+    // is (ShowHost.swift says which anchor and why). Answers whether macOS took it.
+    openSystemAudioSettings: () => invoke('open-system-audio-settings'),
     // The hand-over from the Electron copy (PLAN.md 54n-2c, src/lib/handoverKit.ts):
     // the show kit that copy's page wrote on its way out, carried over at first
     // launch (Handover.swift), handed to this page once and then set aside, so a
@@ -481,6 +485,21 @@
       touch: true,
       region: (rects) => { send('fingers', { op: 'region', rects: Array.isArray(rects) ? rects.slice(0, 16) : [] }); },
       onTouch: on('fingers', (fn, p) => fn(p)),
+    }),
+    // The Film panel's Window (PLAN 13-native-3e, FilmCapture.swift): WKWebView has no
+    // getDisplayMedia, so the app shows the system's own window picker and captures the pick
+    // itself. `pick` answers `{ ok, width, height }` or `{ ok: false, why }`; the frames go to
+    // the plate as surfaces, and to the page as JPEGs read by GET from
+    // `cgframe://frame/film-window` (src/lib/filmAppWindow.ts). `onEnded` hears the window
+    // close or its sharing stopped from the menu bar. Electron's preload has the member too,
+    // with `available: false`: its Chromium has getDisplayMedia, so the page uses the browser's
+    // picker there (src/lib/filmAppWindow.ts asks `available`).
+    filmWindow: Object.freeze({
+      available: true,
+      pick: () => invoke('film-window', { op: 'pick' }),
+      stop: () => invoke('film-window', { op: 'stop' }),
+      state: () => invoke('film-window', { op: 'state' }),
+      onEnded: on('film-window', (fn, p) => fn(p)),
     }),
   };
   Object.defineProperty(window, '__CHROMAGLASS_NATIVE__', {

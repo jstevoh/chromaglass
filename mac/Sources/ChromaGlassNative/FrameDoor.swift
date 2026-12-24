@@ -41,6 +41,8 @@ final class FrameDoor: NSObject, WKURLSchemeHandler {
     /// Main thread only: tasks the web engine called off before they were answered. A
     /// task must not be answered once it has been stopped, or WebKit raises.
     private var stopped = Set<ObjectIdentifier>()
+    /// The routes a page reads from, by GET (`serve`): the live film's latest picture.
+    private var serves: [String: (queue: DispatchQueue, give: () -> Data?)] = [:]
     /// Main thread only: the counts a check reads (`state`).
     private var answered = 0
     private var refused = 0
@@ -61,14 +63,50 @@ final class FrameDoor: NSObject, WKURLSchemeHandler {
         routes[name] = nil
     }
 
+    /// A route the page reads, by GET: `give` runs on `queue` and its bytes come back as a
+    /// JPEG, or 204 when it has none yet (13-native-3e: the window this app captures, shown in
+    /// the page's own `<video>`, src/lib/filmAppWindow.ts). The reverse of `route`, and kept
+    /// apart from it so a POST can never read and a GET never feed the plate.
+    ///
+    /// Why the answer carries `Access-Control-Allow-Origin`. The page is served from
+    /// http://127.0.0.1:<port> and this door is another scheme, so every request to it is
+    /// cross-origin. The POST routes are sent `no-cors` and need no answer read; a picture
+    /// the page draws must be read, and WebKit hands a cross-origin body to the page only when
+    /// the answer names the page's origin. Only ever ours: the guard below has already
+    /// refused any other document, so the name it echoes is our own page's.
+    func serve(_ name: String, on queue: DispatchQueue, _ give: @escaping () -> Data?) {
+        dispatchPrecondition(condition: .onQueue(.main))
+        serves[name] = (queue, give)
+    }
+
     func state() -> [String: Any] {
-        ["routes": routes.keys.sorted(), "answered": answered, "refused": refused]
+        ["routes": routes.keys.sorted(), "serves": serves.keys.sorted(), "answered": answered, "refused": refused]
     }
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         let request = task.request
         // `cgframe://frame/projector`: the route is the first part of the path.
         let name = request.url?.pathComponents.dropFirst().first ?? ""
+        if request.httpMethod == "GET" {
+            let page = request.mainDocumentURL ?? webView.url
+            guard request.url?.host == Self.host, Bridge.isOurs(page, port: port), let serve = serves[name],
+                  let asker = page, let scheme = asker.scheme, let host = asker.host else {
+                refused += 1
+                answer(task, status: 404)
+                return
+            }
+            let origin = "\(scheme)://\(host)" + (asker.port.map { ":\($0)" } ?? "")
+            let id = ObjectIdentifier(task)
+            serve.queue.async { [weak self] in
+                let data = serve.give()
+                DispatchQueue.main.async {
+                    guard let self, self.stopped.remove(id) == nil else { return }
+                    self.answered += 1
+                    self.answer(task, status: data == nil ? 204 : 200, body: data, origin: origin)
+                }
+            }
+            return
+        }
         guard request.url?.host == Self.host, request.httpMethod == "POST",
               // The document that asked; where the engine leaves that out, the page the
               // web view is showing, which is the same thing for a request from its top.
@@ -96,11 +134,18 @@ final class FrameDoor: NSObject, WKURLSchemeHandler {
         stopped.insert(ObjectIdentifier(task))
     }
 
-    private func answer(_ task: WKURLSchemeTask, status: Int) {
+    private func answer(_ task: WKURLSchemeTask, status: Int, body: Data? = nil, origin: String? = nil) {
+        var fields = ["Content-Length": String(body?.count ?? 0)]
+        if let origin {
+            fields["Access-Control-Allow-Origin"] = origin
+            fields["Cache-Control"] = "no-store"
+            if body != nil { fields["Content-Type"] = "image/jpeg" }
+        }
         guard let url = task.request.url,
-              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Length": "0"])
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: fields)
         else { return }
         task.didReceive(response)
+        if let body { task.didReceive(body) }
         task.didFinish()
     }
 

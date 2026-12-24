@@ -114,6 +114,7 @@ through cords and preset patches, and the plate shader is untouched.
   and Undo on the phone, all hidden unless the switch file exists. Pass: `panel`, `desk`
   and `phone`, and the line absent on a show without the file.
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
+  - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the owner's decision ("only if the owner wants it visible", plus 44l-1a's 2026-11-28 rule against naming AI on chromaglass.art pages scanned by `scripts/assistant.mjs`) and a `server/` ↔ `src/lib/remoteProtocol.ts` wire change (today `remote-server.js` sends `assistant-mode` only to the `assistant` role and `assistants` count only to the display, with no display/phone message to report the switch file or turn it off); needs the owner's call on whether and how the desk/phone may show and name it, plus a Claude Code brief/check covering the relay wire contract.
 - **44d-3. The guard counts the sequencer and auto-pilot as the hand.** The guard tells
   the performer's moves from its own by the display's snapshots, so a setting the
   sequencer or auto-pilot moves is read as the performer's and refused to the assistant
@@ -133,13 +134,6 @@ through cords and preset patches, and the plate shader is untouched.
   which lives in `App.tsx` (over 100 KB, so it cannot grow): split that piece out first
   (19ai), then add the message and the tool. Pass: a made look appears in the library
   after a reload.
-- **44c-3. The settings' travel and help for the assistant.** `get_settings` gives
-  values, not ranges or meaning, so the assistant learns a setting's travel by
-  `sanitizePatch` clamping it. Generate a table from `PIN_RANGE` (`lib/deskPins.ts`),
-  `LEARNABLE_SETTINGS` (`lib/midi.ts`) and `lib/controlHelp.ts` at build time into a
-  JSON the MCP server reads (it cannot read TypeScript). Pass: the table's keys match
-  the code's, checked in `npm run assistant`.
-- **44f-2a** (S, open): Add a pour quick-pin control to `SongScore.tsx` (used on the desk's Score panel and the phone's Sound sheet, where the score moved from `Motion`/`Play` in H2-03) if one-tap section-pinning of pours is also wanted alongside the Songs panel menu.
 - **44i-1. The owner's Google setup and a first real upload.** *(Owner, about ten
   minutes; then Claude on the Mac.)* A Google Cloud project with the YouTube Data API
   v3 on, its consent screen published (In production, so the sign-in does not lapse

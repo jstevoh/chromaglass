@@ -755,3 +755,14 @@ brighter than either side by at least 30 levels, and Rheinberg's ring takes the 
   and the look's name, already cut to "Lava …" at 329, no longer shows: the desk address keeps
   its 44% and Retry its width first. On a phone the banner should give the look the room before
   the address (a `RemoteLinkBanner` change, shared with Controls and Songs).
+- **47g-7** — **Shipped** 2026-12-23, #2057 (`docs/plan/log/2026-12/23-47g-7-layerpull.md`). (S, open): soap's and ethanol's pulls (`tensionDrive`, 42n-1) are not yet a source of
+  Π for the layer; only the pour film's field (and RM-D's oil) is.
+  - 2026-12-23, #2057: GPU checks owed once `maclock` is free: `npm run layerpull`, `npm run marangonidrop`,   `npm run alcohol`, `npm run wgsl`, and a byte-equality comparison of Pool Depth 0 against   `origin/main`.
+  - 2026-12-23, #2057: watch `surfaceFlow` (`src/gpu/fluid/alcohol.ts`, 2 mm water at `μ = 0.001 Pa·s`) vs   `stepLayer` (0.5 mm pool, `μ >= 0.05 Pa·s`) when `npm run layerpull` runs: if `surfaceFlow`   sweeps soap or ethanol ahead of the lubrication rim too quickly for the `0.15–0.35` front   exponent, the follow-up should couple `surfaceFlow` and `stepLayer` (or carry soap/ethanol   with the layer's surface speed) when `layerDepth > 0`.
+
+- **47f-9** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-47f-9-draw-tools-grid.md`). (S, open): Vortex Rings back (`VORTEX_ON_HOLD` false) makes twelve tools, 620 of
+  rail where the upright phone has 576: the rail would scroll and `npm run draw`'s "last tool
+  tile sits above the bottom bar" goes red. Rings' return needs the rail's next layout.
+  - 2026-12-22, #1937: unchanged; the banner fix does not touch the tool rail.
+  - 2026-12-22, #2006: unchanged; the banner fix does not touch the tool rail.
+  - 2026-12-23, #2006: `draw-tools` now holds 11 or 12 tools in a `4 × 3` grid without scrolling or   overlapping the wall, dye rail, header, or footer. `VORTEX_ON_HOLD` stays `true` until the   owner reopens `56-1k`.

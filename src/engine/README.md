@@ -237,8 +237,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
-  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b; a
-  worker ignores it), the worker's crash log carried
+  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
+  by name and size, a URL, and since 13-native-6b-3e a camera by its track's label or the app's own
+  picked window by its kind; a worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
@@ -283,7 +284,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
   the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
   `npm run metalpage`.
-- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
+- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
+  `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
+  paused at 0, so only a change of source and the beat send a line) and
   `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
   `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,
   paused, time, rate), on a change, a seek, or once a second while one is shown (paused too), and the
@@ -314,7 +317,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
-  `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
+  `wireReading`, `wireEar` (an `ear` line with its bands, reading and the tap's `heard`), `wireScene`,
+  `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
   (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
   report's GPU and frame parts, which only the engine's thread holds, as `reportGpu` and
   `reportGrab` (a thinned frame as pixels, 50c-2e). Checked by `npm run enginewire` against

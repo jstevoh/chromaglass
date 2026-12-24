@@ -185,6 +185,30 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   making `regulatorEvap` ready to retire once `scripts/handpour.mjs` Checks 2–3 (which assert `regulatorEvap`
   draining `jellyfish-bloom` and `handBank`) are updated.
 - **18g-8, open (a shortcut named). The gap's own curvature, 2σ/h across the gap, is not in the solve.** The thin gap's surface tension is the in-plane curvature alone; across an even gap the other curvature is the same everywhere and moves nothing, but where the gap changes (a press, a domed plate, and the cover glass's edge, where the gap opens into the reservoir) it pushes a non-wetting oil body toward the deeper liquid (Dangla, Kayi & Baroud 2013, drops moved by gradients of confinement). So whether a body at the rim is drawn out under the cover's edge into the reservoir, or held there by its in-plane interface as 18g-6 now has it, depends on a term the solve does not have. Add it as a force from the gap's gradient, σ·c̃·∇(2/h), and measure a lens in a wedge against the confinement speed before it is let near the rim. And the rim sets no contact angle: 18g-6's held pressure assumes the body's interface carries on past the rim, so the angle it meets the rim at is the grid's. At the middle of the grid's edge clampP mirrors the oil's blur (about 90°) and a lens there spreads along the rim (13.8 → 37.8 cells' worth of oil on the rim's cells over six seconds, review of #455); on the diagonal it draws itself off the rim (8.3 → 1.2), so part of what `npm run rimhold` reads as held there is a lens that has left the rim. A contact-line condition at the cover glass's edge (a pinned or angled interface, Gibbs' criterion at a sharp edge) belongs with the gap's curvature here, since both are what happens to the interface at the cover's edge.
+
+- **18g-8b** (M, open): the rim's net-overflow lip (19ak-63 d-5) is a shortcut to replace (the owner's standing rule on real physics). The
+  net-overflow share is one number for the whole rim: an overflow on one side of the dish lets
+  oil over on the other side too, in proportion, and it stands in for what a real lip does, pin
+  the interface at the cover glass's sharp edge by Gibbs' criterion up to about 2σ/h and let it
+  over locally past that. Replace it with the contact-line condition at the cover's edge
+  (18g-8), then take the share out (lipShare in carry.ts, carrySub slot 31, and the face share b in hsPrep).
+  - 2026-12-23, #2030: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
+  - 2026-12-23, #2024: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
+  - 2026-12-23, #2055: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
+
+- **18g-8g** (M, open): the two-edge rim's shortcuts, for speed: the water's inflow stays at p = 0
+  (a pour's own meniscus is not modelled); the oil's valve reads last step's p′, one step late; the
+  hold uses the cell's local gap, not the edge's; and the glass's weight is P·A over the whole cover,
+  not over the wetted area. Replace each with the real quantity.
+
+- **18g-8i** (M, open): the carry moves a rim face's net flux only, so on an open face it carries
+  about half the oil the solve drives out (1.06 against 2.15 by step 108 on the edge lens): the real
+  face exchanges oil out at G·c·(p′ − e_o) and water in at G·(1 − c)·p′, counter-current. Carry the
+  two phases' fluxes per face (the oil's from J and Ω) instead of the net one.
+
+- **18g-8h** (S, open): lavaround's guard control: `let g = vec2f(-8.0, 8.0);` appears three times in
+  wgsl/fluid/oil.ts (mixUpdate, a comment, mixPhase), and scripts/lavaround.mjs's GUARD swap
+  wants exactly one, so its guard-off control likely throws on main.
 - **18g-10, open. The oil's colour crosses the rim with the water while its oil is held** (S). `oilDye`
   is carried by bodyAdvect, which has no lip: at the rim the colour can part from its oil. Read it with
   `colourInWater`, then give bodyAdvect the same lip. And have rimhold's level lines and oillift's rim
