@@ -90,6 +90,14 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       raster: 1, rasterLines: 96, rasterHeight: 0.18,
     },
+    /*
+      Galaxy's palm on the clap is left out here as it is in Howlround, for the one reason that
+      holds for any look: a look takes the palm where its own film shows the clap and the look is
+      still itself, and Scan Relief has no such film yet. It was rated as it is (round five, a
+      wow, and picked for the gallery), and its beam is lifted by the light it draws, so what a
+      push of a pixel in the liquid does to its lines cannot be read off Galaxy's film.
+    */
+    without: ['areaPress'],
   },
   {
     id: 'false-colour',
