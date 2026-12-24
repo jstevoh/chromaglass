@@ -4,6 +4,7 @@ import { SoundLevels, smoothLevels } from '../lib/soundLevels';
 import { AudioFeatures, ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING } from '../lib/audioFeatures';
 import { EarClock, onWallAsk, onPlateFrame } from '../lib/earClock';
 import { EarWorklet } from '../lib/earWorkletNode';
+import { heardClockOf, type EarPortMaker } from '../lib/tapClock';
 import { pumpShowIntervals } from '../lib/showClock';
 import { handSounds, listenForHands } from '../lib/handSounds';
 import { installLiveConsole, setLiveAudio } from '../lib/liveShow';
@@ -93,9 +94,11 @@ export interface Ear {
    * `make` is asked for a fresh port each time a worklet starts (a port is
    * transferred, so a restarted ear needs a new one) and at once if one is
    * running; null from it lends nothing. Returns the unsubscribe, which takes
-   * the port back.
+   * the port back. `make` is handed the System audio tap's heard clock when
+   * the ear is listening to the tap (PLAN 54i-13a, `tapClock.ts`), so the
+   * Mac's reader can stamp each line with when the Mac heard it.
    */
-  earPorts: (make: () => MessagePort | null) => () => void;
+  earPorts: (make: EarPortMaker) => () => void;
   /**
    * Listening, but nothing is arriving: the audio context is suspended or
    * interrupted (a phone call on iOS, a page that has not been touched yet),
@@ -166,7 +169,7 @@ export function useAudioAnalyzer(
   const workletRef = useRef<EarWorklet | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
   /** Who wants the worklet's readings on a port of their own (`earPorts`), each asked for one as a worklet starts. */
-  const portMakersRef = useRef(new Set<() => MessagePort | null>());
+  const portMakersRef = useRef(new Set<EarPortMaker>());
   // Live trims are read from refs inside the analysis loop: rebuilding the
   // AudioContext every time a slider moves would glitch the audio and throw
   // away the room calibration mid-song.
@@ -273,7 +276,7 @@ export function useAudioAnalyzer(
         void EarWorklet.start(audioContext, source, handSounds, () => paramsRef.current.hearsRoom).then((w) => {
           if (earRef.current === ear) {
             workletRef.current = w;
-            if (w) for (const make of portMakersRef.current) { const port = make(); if (port) w.lend(port); }
+            if (w) for (const make of portMakersRef.current) { const port = make(heardClockOf(audioContext)); if (port) w.lend(port); }
           } else w?.stop();
         });
       }
@@ -499,10 +502,10 @@ export function useAudioAnalyzer(
     return () => { set.delete(fn); };
   }, []);
 
-  const earPorts = useCallback((make: () => MessagePort | null) => {
+  const earPorts = useCallback((make: EarPortMaker) => {
     portMakersRef.current.add(make);
     const w = workletRef.current;
-    const port = w ? make() : null;
+    const port = w ? make(heardClockOf(audioContextRef.current)) : null;
     if (w && port) w.lend(port);
     return () => {
       portMakersRef.current.delete(make);
@@ -510,7 +513,7 @@ export function useAudioAnalyzer(
       const cur = workletRef.current;
       if (!cur) return;
       cur.lend(null);
-      for (const m of portMakersRef.current) { const p = m(); if (p) cur.lend(p); }
+      for (const m of portMakersRef.current) { const p = m(heardClockOf(audioContextRef.current)); if (p) cur.lend(p); }
     };
   }, []);
 

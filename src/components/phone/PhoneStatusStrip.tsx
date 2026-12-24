@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { onAir, useLiveShow } from '../../lib/liveShow';
-import { destinationInTrouble } from '../desk/OnAirPill';
+import { showInTrouble } from '../desk/OnAirPill';
 import { slotState, type StageStatus } from '../desk/stageMode';
 import { LIVE } from '../ui';
 
@@ -17,7 +17,7 @@ export const PhoneStatusStrip = memo(function PhoneStatusStrip({ status }: Phone
   const { live, armed, ear, wall, lost } = status;
   const show = useLiveShow();
   const air = onAir(show);
-  const trouble = air && show.destinations.some(destinationInTrouble);
+  const trouble = air && showInTrouble(show);
   return (
     <div
       className="flex min-w-0 items-center justify-between gap-1.5 rounded-md border border-border bg-surface px-2 py-px text-[12px] leading-tight text-text-2"

@@ -314,25 +314,28 @@ const SECTIONS: Section[] = [
     icon: <Aperture size={13} />,
     body: (
       <>
-        <H>Light Show Look</H>
+        <H>Liquid Texture</H>
         <Rows items={[
           ['Turbulence Scale / Detail', <>Multi-octave curl noise added to the velocity field. Scale is how strong, Detail is how many octaves — structure from whole-blob motion down to ripple and filament trails.</>],
-          ['Sharpness', <>How hard the boundary between two dyes is held. High values keep a boundary a boundary instead of letting diffusion soften it into a gradient.</>],
           ['Granulation / Grain Fineness', <>Pigment that separates the way real pigment does, and travels <Em>with</Em> the dye rather than sitting on the screen. Fineness up is smaller grain.</>],
           ['Dye Budget', <>How full the plate is allowed to get. As it fills toward saturation, evaporation ramps up hard, so injection and removal find an equilibrium with empty glass left. A saturated plate has no boundaries and reads as a flat colour wash.</>],
-          ['Edge Relief', <>The meniscus: the little bright lip where dye meets clear glass.</>],
           ['Lacing', <>The dark dendritic threads that outline a boundary, drawn by the strain across it.</>],
           ['Bubbles', <>Air between the plates. A bubble is not drawn over the dye — it is a standing squeeze on its own footprint, so the dye pumps out to its rim and the field flows round it.</>],
+          ['Boundary Glow', <>A bright line where two distinct dyes meet — the oil-water interface, without a multi-fluid solve.</>],
+        ]} />
+        <H>Light Show Look</H>
+        <Rows items={[
+          ['Sharpness', <>How hard the boundary between two dyes is held. High values keep a boundary a boundary instead of letting diffusion soften it into a gradient.</>],
+          ['Edge Relief', <>The meniscus: the little bright lip where dye meets clear glass.</>],
           ['Plate Rock', <>A hand tipping the dish with the music: one way on the one, back on three, the axis turning a little each time. The heavier colour runs downhill through the clear liquid each way. It never jolts on the kick; that is Beat Squeeze and Kick Bloom.</>],
           ['Beat Squeeze', <>Each kick presses a thin sheet laid on the liquid where the kick lands. The dent is as wide as the sheet bends over the liquid while it is held: wide on a thin oil, a fingertip on syrup. Let go, the colour runs back in, fingering where Fingering is up. On a look that may move the frame (Frame Sway) it is the whole glass pressed instead.</>],
           ['Slosh', <>Tip the plate one way and then back (the Tip pad beside the tools, Gravity and Tilt Direction, or the phone's tilt) and the liquid piles to the low side, runs back past the middle and mixes. Only your hand drives it, never the sound; thin liquid rings, thick liquid creeps.</>],
-          ['Boundary Glow', <>A bright line where two distinct dyes meet — the oil-water interface, without a multi-fluid solve.</>],
           ['Saturation / Glossiness / Post Blur', <>The final grade. Glossiness steepens the liquid's surface as the lens sees it: zero is the real surface, and up from there its slopes bend more of the lamp out of the lens, so ripples and edges darken. Lit from beneath, nothing on the plate shines.</>],
         ]} />
         <H>Film Stock &amp; Lens: two render styles</H>
         <P>
           <Em>Light show</Em> is dye as light on black — the projected image. <Em>Photograph</Em> is
-          a two-pass render with a camera over the plate and lit paper behind it (Settings → Look → Film Stock),
+          a two-pass render with a camera over the plate and lit paper behind it (Settings → Effects → Film Stock),
           which is what the Oil on Water and Colorful Cosmos looks are. <Em>Lens</Em> (Settings → Look → Lens)
           is how much of a camera is over either: Focus, Aperture, Bloom, Chromatic Aberration and
           Refraction are its controls, and do nothing with it at zero.
@@ -433,7 +436,7 @@ const SECTIONS: Section[] = [
           Settings → Feed → Video (or the <Em>Video</Em> dot in the top bar).
         </P>
         <Rows items={[
-          ['Lumia', <>Thomas Wilfred's aurora: slow folded sheets of light drifting under a nearly clear plate. No beat, no dye to speak of, minutes-long evolutions.</>],
+          ['Lumia', <>Thomas Wilfred's aurora: coloured lamps thrown off slowly turning bent metal, their folds of light drifting under a nearly clear plate. No beat, no dye to speak of, minutes-long evolutions.</>],
           ['Chemistry', <>Reaction–diffusion that grows coral and cells on the plate, the way Mark Boyle's Sensual Laboratory projected reactions on the platen instead of oil in a dish.</>],
           ['Gel Wheel', <>A rotating colour wheel over the lamp, in revolutions per minute. Half a turn a minute is the Optikinetics look.</>],
           ['Film projector', <>A video file on a loop, a live camera or another window, played <Em>through</Em> the dye rather than beside it. <Em>Film Mix</Em> and <Em>Film Key</Em> set how much and what it keys on; <Em>Film Drive</Em> lets the reel's own motion move the liquid.</>],

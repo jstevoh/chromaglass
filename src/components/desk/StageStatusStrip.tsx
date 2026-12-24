@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { Moon } from 'lucide-react';
 import { onAir, useLiveShow } from '../../lib/liveShow';
 import { LIVE } from '../ui';
-import { destinationInTrouble, formatDuration } from './OnAirPill';
+import { formatDuration, showInTrouble } from './OnAirPill';
 import { slotState, type StageStatus } from './stageMode';
 
 /*
@@ -71,7 +71,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
   const wallSays = slotState(wall.label);
   const show = useLiveShow();
   const air = onAir(show);
-  const trouble = air && show.destinations.some(destinationInTrouble);
+  const trouble = air && showInTrouble(show);
   const words = air ? WORDS_AIR : WORDS;
   const WORD = `${words} ${WORD_LOOK}`;
 
@@ -112,7 +112,7 @@ export const StageStatusStrip = memo(function StageStatusStrip({
             className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-mono font-semibold tabular-nums ${trouble ? LIVE : SENDING}`}
             data-testid="stage-slot-air"
             data-live-state={trouble ? 'trouble' : 'live'}
-            title={`On air ${formatDuration(show.seconds)} · ${trouble ? 'a destination is retrying or refused' : `sending to ${show.names.join(', ') || 'Live Show'}`}`}
+            title={`On air ${formatDuration(show.seconds)} · ${trouble ? (show.soundError ? 'the sound is silent' : 'a destination is retrying or refused') : `sending to ${show.names.join(', ') || 'Live Show'}`}`}
           >
             <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${trouble ? 'bg-bg' : 'bg-live animate-pulse'}`} />
             <span className={`${WORDS} uppercase tracking-wide`}>On air</span>

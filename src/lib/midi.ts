@@ -341,10 +341,14 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'dryTime',
   // Vortex Rings on/off and Hold (PLAN 56-1b): switches, never the beat's; the kick fires rings itself (sceneMap NOT_A_TARGET).
   'vortexRings', 'vortexHold',
+  // Cut Gels and Slit-Scan (PLAN 59-20) are the whole wall: a beat on one would flash it, and one on where the slit camera stands or points would move it (sceneMap NOT_A_TARGET). The parts and the slit's lamp are what the beat plays.
+  'cutGels', 'slitScan', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn',
   // Lens Type switches the whole optical rig, so a sound/LFO patch must not flip it 60 times a second (sceneMap NOT_A_TARGET).
   'lensType',
   // Where the feedback camera points is a hand's: on the beat, every copy in the loop would jump at once (sceneMap NOT_A_TARGET).
   'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
+  // And the tape's vertical hold and the relief's lift: the whole picture moving.
+  'tapeRoll', 'rasterHeight', 'rasterLines',
   'stageMode',
   // Desk brightness dims the UI chrome, never a visual to modulate on the beat.
   'deskBrightness',
@@ -655,6 +659,25 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'turingPrint',     label: 'Turing Print',     min: 0, max: 1 },
   { key: 'turingInk',       label: 'Turing Print Ink', min: 0, max: 1 },
   { key: 'turingDrift',     label: 'Turing Print Drift', min: 0, max: 1 },
+  // Cut Gels and the slit-scan camera (PLAN 59-20).
+  { key: 'cutGels',         label: 'Cut Gels',         min: 0, max: 1 },
+  { key: 'cutSpeed',        label: 'Cut Speed',        min: 0, max: 4 },
+  { key: 'cutCount',        label: 'Cut Count',        min: 0, max: 1 },
+  { key: 'cutSize',         label: 'Cut Size',         min: 0, max: 1 },
+  { key: 'cutHue',          label: 'Cut Colour',       min: 0, max: 360 },
+  { key: 'cutSpread',       label: 'Cut Colour Spread', min: 0, max: 1 },
+  { key: 'cutLiquid',       label: 'Cut Liquid',       min: 0, max: 1 },
+  { key: 'cutLift',         label: 'Cut Lift',         min: 0, max: 1 },
+  { key: 'cutKick',         label: 'Cut Kick',         min: 0, max: 1 },
+  { key: 'cutSnare',        label: 'Cut Snare',        min: 0, max: 1 },
+  { key: 'cutHats',         label: 'Cut Hats',         min: 0, max: 1 },
+  { key: 'slitScan',        label: 'Slit-Scan',        min: 0, max: 1 },
+  { key: 'slitSpeed',       label: 'Slit Speed',       min: 0, max: 4 },
+  { key: 'slitReach',       label: 'Slit Reach',       min: 0, max: 1 },
+  { key: 'slitAt',          label: 'Slit Place',       min: 0, max: 1 },
+  { key: 'slitSweep',       label: 'Slit Sweep',       min: 0, max: 1 },
+  { key: 'slitTurn',        label: 'Slit Turn',        min: -1, max: 1 },
+  { key: 'slitFlash',       label: 'Slit Flash',       min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.
@@ -676,6 +699,20 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
+  // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
+  { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
+  { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
+  { key: 'tapeRoll', label: 'Tape Roll', min: -1, max: 1 },
+  { key: 'tapeSmear', label: 'Colour Smear', min: 0, max: 1 },
+  { key: 'tapeSnow', label: 'Tape Snow', min: 0, max: 1 },
+  { key: 'tapeLines', label: 'Tube Lines', min: 0, max: 1 },
+  { key: 'glitch', label: 'Lost Sync', min: 0, max: 1 },
+  { key: 'colorizer', label: 'Colouriser', min: 0, max: 1 },
+  { key: 'colorizerBands', label: 'Colour Steps', min: 2, max: 16, step: 1, wanderSpan: 6 },
+  { key: 'colorizerTurn', label: 'Colour Turn', min: -180, max: 180, wanderSpan: 60 },
+  { key: 'raster', label: 'Scan Relief', min: 0, max: 1 },
+  { key: 'rasterLines', label: 'Relief Lines', min: 24, max: 240, step: 1, wanderSpan: 60 },
+  { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.

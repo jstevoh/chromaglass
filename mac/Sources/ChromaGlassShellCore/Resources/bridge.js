@@ -82,11 +82,28 @@
     for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
     return new Float32Array(bytes.buffer);
   };
-  const onPcm = on('system-audio-pcm', (fn, p) => fn(
-    p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples),
-    p && p.sampleRate,
-    p && p.channels > 1 ? Math.floor(p.channels) : 1,
-  ));
+  //
+  // A payload from the tap also says when it was heard (PLAN 54i-13a): `host`, the Mac's
+  // host clock at the packet's first frame in nanoseconds, and `hostToWallMs`, what to
+  // add to host/1e6 for the wall clock the page's Date.now() reads. Both go to the page
+  // as a fourth argument, `{ host, wall }`, so the page can keep beside each buffer it
+  // schedules the moment the Mac heard it and the ear's lines can say how old they are.
+  // The page's own clock (performance.timeOrigin + now) is the wall clock read at load
+  // and run on from there, so the wall form is the one it can subtract. A payload with
+  // no stamp (Electron, the check's plain lines) gets the three arguments it always did.
+  const stampOf = (p) => (p && typeof p.host === 'number'
+    ? { host: p.host, wall: typeof p.hostToWallMs === 'number' ? p.host / 1e6 + p.hostToWallMs : null }
+    : null);
+  const onPcm = on('system-audio-pcm', (fn, p) => {
+    const args = [
+      p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples),
+      p && p.sampleRate,
+      p && p.channels > 1 ? Math.floor(p.channels) : 1,
+    ];
+    const stamp = stampOf(p);
+    if (stamp) args.push(stamp);
+    fn(...args);
+  });
   // Electron's app is told the page wants the system's sound by the page asking to
   // share the screen. This app has no such question to answer, and a tap that ran
   // from launch would light the Mac's "recording the system's sound" mark all night

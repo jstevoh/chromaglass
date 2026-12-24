@@ -555,16 +555,24 @@ const forwarded = {};
  * hand from here, one hop after Swift saw it, instead of four. The page's own
  * moves for that finger, later, are dropped by the same lane. The ear's
  * arrivals are timed beside them (6b-15): how long an `ear` line took from the
- * page's stamp to here, on the same machine's wall clock.
+ * page's stamp to here, on the same machine's wall clock. And how old the
+ * sound itself is when it lands (PLAN 54i-13a): a line from the Mac's ear
+ * while the System audio tap is the source carries `heard`, when the Mac's tap
+ * heard the sample the reading ends on (on the page's clock, as `at` is), so
+ * `tapAge` is the whole road, tap to helper: the app's packing, the bridge,
+ * the page's scheduling cushion, the ear's window and hop, the page's queue
+ * and the lane. `earHop` is the last two of those, so the difference between
+ * them is what 54i-13b's ear on the tap's own queue can take away.
  */
 let fingerLane = plate.makeFingerLane();
 let fingerMapLast = null;
 const earHops = [];
+const tapAges = [];
 const fingerClock = () => ({ now: performance.now(), origin: performance.timeOrigin, pageOrigin: lane.origins.page ?? null });
 const hopsRead = () => {
   const c = fingerLane.counts();
   const { swiftHops, pageHops, ...counts } = c;
-  return { ...counts, swiftHop: plate.hopStats(swiftHops), pageHop: plate.hopStats(pageHops), earHop: plate.hopStats(earHops) };
+  return { ...counts, swiftHop: plate.hopStats(swiftHops), pageHop: plate.hopStats(pageHops), earHop: plate.hopStats(earHops), tapAge: plate.hopStats(tapAges) };
 };
 async function engineIn(raw) {
   /*
@@ -604,6 +612,10 @@ async function engineIn(raw) {
   if (m.type === 'ear' && lane.origins.page !== undefined) {
     earHops.push(performance.timeOrigin + performance.now() - (lane.origins.page + m.at));
     if (earHops.length > 2000) earHops.splice(0, earHops.length - 2000);
+    if (typeof m.heard === 'number') {
+      tapAges.push(performance.timeOrigin + performance.now() - (lane.origins.page + m.heard));
+      if (tapAges.length > 2000) tapAges.splice(0, tapAges.length - 2000);
+    }
   }
   if (m.type === 'hands') {
     // The page's hands, less the moves of a finger Swift already moved (and plus a claimed finger's held point).
@@ -616,7 +628,7 @@ async function engineIn(raw) {
    * starts with no finger of the last one's held or claimed; the map is the
    * window's, not the engine's, so it carries until the page sends the next.
    */
-  if (m.type === 'open') { fingerLane = plate.makeFingerLane(); if (fingerMapLast) fingerLane.map(fingerMapLast); earHops.length = 0; }
+  if (m.type === 'open') { fingerLane = plate.makeFingerLane(); if (fingerMapLast) fingerLane.map(fingerMapLast); earHops.length = 0; tapAges.length = 0; }
   try {
     if (m.type === 'open') {
       if (m.target.kind !== 'surfaces') throw new Error(`the helper draws into IOSurfaces, not a ${m.target.kind}`);

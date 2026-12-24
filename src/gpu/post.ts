@@ -22,8 +22,14 @@
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import type { Opening } from './opening';
+import { GelPass, prepareGels } from './gelPass';
+import { type CutSettings, gelsOn, fillGels } from '../lib/cutGels';
 import { UniformPack } from './uniforms';
 import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
+import type { SceneMapping } from '../types';
+import { SlitCamera } from './slitScan';
+import { type SlitSettings, slitOn } from '../lib/slitScan';
+import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
 import { POST_LAYOUT } from './wgsl/postFields';
 import { BLIT_WGSL, FINISH_PASS_WGSL, STOCK_PASS_WGSL, TEST_PASS_WGSL } from './wgsl/post';
 /**
@@ -129,6 +135,11 @@ export class WebGPUPostChain {
   private size = [0, 0];
   private cur = 0;
 
+  /** Cut Gels' pass (PLAN 59-20), made the first time a look has pieces on the glass. */
+  private gelPass: GelPass | null = null;
+  /** The slit-scan camera, while a look has it on. */
+  private slit: SlitCamera | null = null;
+
   /** The ring, allocated the first time an effect asks for it. */
   private ring: GPUTexture | null = null;
   /** A view of each of the ring's layers, made with it. */
@@ -142,6 +153,8 @@ export class WebGPUPostChain {
   private toned = false;
   /** Video feedback's loop (videoLoop.ts), while a look has one up. */
   private loop: VideoLoop | null = null;
+  /** Analogue video's passes (videoSignal.ts), while a look has one up. */
+  private signal: VideoSignal | null = null;
   /** The mark, when the show has one; the finish composites it over the frame. */
   private markTexture: GPUTexture | null = null;
   private readonly blankMark: GPUTexture;
@@ -160,9 +173,12 @@ export class WebGPUPostChain {
     // and the finish into a texture (a camera behind the film) come later.
     return [
       ...VideoLoop.prepare(device, PICTURE_FORMAT, open.videoLoop),
+      ...VideoSignal.prepare(device, PICTURE_FORMAT, open.videoSignal),
       pass('stock', STOCK_PASS_WGSL, PICTURE_FORMAT, true, open.stock),
       pass('ring blit', BLIT_WGSL, PICTURE_FORMAT, true, false),
-      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop),
+      pass('finish', FINISH_PASS_WGSL, format, false, open.stock || open.videoLoop || open.videoSignal || open.gels || open.slit),
+      ...prepareGels(device, cache, PICTURE_FORMAT, open.gels),
+      ...SlitCamera.prepare(device, PICTURE_FORMAT, open.slit),
       pass('finish', FINISH_PASS_WGSL, format, true, false),
     ];
   }
@@ -316,18 +332,55 @@ export class WebGPUPostChain {
   }
 
   /**
+   * The gels and card on the glass (PLAN 59-20, lib/cutGels.ts), `turn` their
+   * clock in moves. First of the chain's passes: they lie on the stage with the
+   * liquid, so every camera and the stock see both.
+   */
+  gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number): void {
+    if (!gelsOn(settings) || this.targets.length !== 2) return;
+    const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, PICTURE_FORMAT);
+    const count = fillGels(p.list, p.uniforms, settings, turn, this.size[0], this.size[1], this.light > 0);
+    const out = 1 - this.cur;
+    if (p.run(encoder, this.targets[this.cur], this.targets[out], count)) this.cur = out;
+  }
+
+  /**
+   * The slit-scan camera (slitScan.ts, PLAN 59-20): the first camera on the
+   * plate, so the feedback loop films its picture and the tape records it.
+   * `seconds` as `videoLoop`'s.
+   */
+  slitScan(encoder: GPUCommandEncoder, s: Partial<SlitSettings>, seconds: number): void {
+    if (!slitOn(s)) { if (this.slit) { this.slit.dispose(); this.slit = null; } return; }
+    if (this.targets.length !== 2) return;
+    this.slit ??= new SlitCamera(this.device, PICTURE_FORMAT);
+    const out = 1 - this.cur;
+    if (this.slit.draw(encoder, this.targets[this.cur], this.targets[out], s, seconds)) this.cur = out;
+  }
+
+  /**
    * Video feedback (videoLoop.ts, PLAN 59-19), after the camera and before the
    * stock: the loop films the plate as the lens left it, and the stock
    * photographs the wall with the loop on it (docs/filters-plan.md, the order).
    * `time` is the seconds the show has played (`FrameView.seconds`), never the
    * look's own slowed clock: a delay in seconds is one a hand can hear.
    */
-  videoLoop(encoder: GPUCommandEncoder, s: LoopSettings, time: number): void {
-    if (!loopOn(s)) { if (this.loop) { this.loop.dispose(); this.loop = null; } return; }
+  videoLoop(encoder: GPUCommandEncoder, s: LoopSettings & { sceneMappings?: SceneMapping[] }, time: number): void {
+    if (!loopOn(s) && !corded(s, ['feedback'])) { if (this.loop) { this.loop.dispose(); this.loop = null; } return; }
     if (this.targets.length !== 2) return;
     this.loop ??= new VideoLoop(this.device, PICTURE_FORMAT);
     const out = 1 - this.cur;
     if (this.loop.draw(encoder, this.targets[this.cur], this.targets[out], s, time, this.light > 0)) this.cur = out;
+  }
+
+  /**
+   * Analogue video (videoSignal.ts, PLAN 59-19b), after the loop, which it
+   * plays back off a tape, and before the stock, which photographs the tube.
+   */
+  videoSignal(encoder: GPUCommandEncoder, s: SignalSettings, seconds: number): void {
+    if (!signalOn(s)) { if (this.signal) { this.signal.dispose(); this.signal = null; } return; }
+    if (this.targets.length !== 2) return;
+    this.signal ??= new VideoSignal(this.device, PICTURE_FORMAT);
+    this.cur = this.signal.draw(encoder, this.targets, this.cur, s, seconds, this.light > 0);
   }
 
   effects(encoder: GPUCommandEncoder, frame: number, seed: number, test: PostTest | null): void {
@@ -509,6 +562,9 @@ export class WebGPUPostChain {
   dispose(): void {
     this.loop?.dispose();
     this.loop = null;
+    this.signal?.dispose();
+    this.slit?.dispose();
+    this.signal = null;
     this.disposer.dispose();
     this.targets = [];
     this.ring = null;

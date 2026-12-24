@@ -18,7 +18,7 @@ import { PINNABLE, PIN_RANGE } from './deskPins';
 export interface SettingsCategory { id: string; name: string; hint: string }
 
 /**
- * Seven groups, by what you are doing when you open one (PLAN 35b).
+ * Eight groups, by what you are doing when you open one (PLAN 35b).
  *
  * There used to be four vocabularies for the same sections and they did not
  * agree: `data-group` in the panel's markup (perform, setup, look, inputs,
@@ -32,7 +32,9 @@ export interface SettingsCategory { id: string; name: string; hint: string }
  * show you have, Pour is putting liquid on the plate, Feed is what drives the
  * show (sound, a camera, a film, a controller), Motion is how the plate moves
  * by itself, Chemistry is the liquid's own behaviour, Look is what the light
- * does to the picture, and Stage is the room and the machine. Not by how
+ * does to the picture, Effects is what is done to the whole finished picture
+ * (PLAN 35c-8: mirrored, filmed off its own wall, taped, printed on stock; they
+ * were split between Motion and Look), and Stage is the room and the machine. Not by how
  * often: that was the old Perform/Setup split, and "how often" is not a thing
  * you can search for.
  *
@@ -49,6 +51,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   { id: 'motion',    name: 'Motion',    hint: 'how the plate moves by itself' },
   { id: 'chemistry', name: 'Chemistry', hint: 'the liquid itself' },
   { id: 'look',      name: 'Look',      hint: 'what the light does to the picture' },
+  { id: 'effects',   name: 'Effects',   hint: 'what is done to the whole picture' },
   { id: 'stage',     name: 'Stage',     hint: 'the room and the machine' },
 ];
 
@@ -131,21 +134,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'midi apc40 apc mini launchpad nanokontrol launch control xl fader knob pad learn map bank shift soft takeover led clock controller akai novation korg usb' },
 
   { id: 'look', name: 'Light Show Look', category: 'look',
-    terms: 'turbulence blobs glow relief bubbles rock saturation gloss blur look colour color vivid grain size' },
+    terms: 'relief crisp edges focus sway sharpness saturation gloss blur look colour color vivid comic dots' },
+  // The liquid's half of what was one 24-control section (PLAN 35c-8).
+  { id: 'texture', name: 'Liquid Texture', category: 'look',
+    terms: 'turbulence blobs glow boundary bubbles air melt lacing lace particles granulation grain size fineness dye budget texture detail' },
   { id: 'show', name: 'Show', category: 'look',
     terms: 'hue journey colour color beat squeeze background loop dish vignette spread beads drops cells' },
-  /*
-    A section of its own, because it is played rather than set.
-
-    It was three-quarters of one control buried in Show, between Background
-    Loop and Round Dish — a section whose own terms list runs "hue journey
-    beat squeeze background loop kaleidoscope dish vignette projectors beads
-    cells", which is a drawer rather than a subject. Two of its three
-    dimensions were constants in the shader, so there was nothing to group.
-    Now there is.
-  */
-  { id: 'kaleidoscope', name: 'Kaleidoscope', category: 'motion',
-    terms: 'kaleidoscope mirror folds wedges spin rotation turn rig zoom mandala symmetry reflect prism' },
   /*
     The lamp, and everything else a crew put in front of it.
 
@@ -156,19 +150,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     with the lamp they colour.
   */
   { id: 'lamp', name: 'Lamp & Light', category: 'look',
-    terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep polariser polarisers analyser quarter wave birefringence dish stress cellophane' },
-  /*
-    The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
-    seen through the liquid. Its own section, not a Mixer row: the sheets lie
-    on the stage at a fixed place, under the glass and on it.
-  */
-  { id: 'moire', name: 'Moiré Sheets', category: 'look',
-    terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
-  /* Video feedback (PLAN 59-19): the camera on the wall. Beside the stock, which photographs whatever the loop leaves. */
-  { id: 'feedback', name: 'Video Feedback', category: 'look',
-    terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
-  { id: 'stock', name: 'Film Stock', category: 'look',
-    terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
+    terms: 'light play motion hotspot second lamp iridescence projector bulb lumia aurora wilfred chemistry reaction coral sensual laboratory boyle gel wheel colour color rpm warmth halogen exposure grade transmission light through dye thickness depth pale deep side light heat' },
+  { id: 'darkfield', name: 'Dark Field & Polarisers', category: 'look',
+    terms: 'dark field rheinberg ring gels foam optics plateau polariser polarisers polarized analyser quarter wave birefringence dish stress cellophane photoelastic microscope' },
   { id: 'camera', name: 'Lens', category: 'look',
     terms: 'camera photograph paper focus aperture bloom chromatic aberration refraction droplets thin film lens depth of field' },
   { id: 'macro', name: 'Macro Closeup', category: 'look',
@@ -191,6 +175,9 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'ferrofluid magnet magnetic domain size phase edge pushes dye labyrinth maze detail spikes walk strength height lattice' },
   { id: 'reactions', name: 'Reactions', category: 'chemistry',
     terms: 'reaction reactions chemistry ph indicator acid bz belousov zhabotinsky liesegang rings water glass silicate chemical garden metal salt precipitate turing pattern spots labyrinth print ink starch drift' },
+  // Out of Lens (PLAN 35c-8): these are liquids, and the lens is what looks at them.
+  { id: 'special', name: 'Glow, Film & Tank', category: 'chemistry',
+    terms: 'glow bioluminescence plankton shear recharge soap film bubble drain glitter flakes pearl lens stop tank side nozzle plume falling dye' },
   /*
     The plate tipped. Gravity and Tilt Direction were in Squish Plate, Slosh
     beside them, and Plate Rock in Light Show Look between Bubbles and Frame
@@ -207,7 +194,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: 'spin', name: 'Plate Spin', category: 'motion',
     terms: 'spin rotation rotate turn flick auto spin turntable dish rpm tempo beats a turn reverse spin direction wander drag flywheel motor plate speed' },
   // The old names of Momentum, Updraft and Vibration stay findable, as Grain
-  // Fineness's does under Light Show Look: someone who learned them as
+  // Fineness's does under Liquid Texture: someone who learned them as
   // Damping, Blow Velocity, Vibration Freq and Grain Size will type those.
   // And Heat Slide, which was two knobs on a panel of its own (Evaporation
   // Rate, Heat Decay): the heat they set is the heat Heat Spread spreads and
@@ -219,6 +206,40 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     terms: 'liquid liquids bottle bottles shelf custom design make create own import upload load export save file json ferrofluid magnetic oil water soap polarity weight' },
   { id: 'interaction', name: 'Manual Interaction', category: 'pour',
     terms: 'brush dropper blow press tools mouse touch radius strength velocity air wind draught draft frequency drop height fall splash impact crown satellite droplets' },
+
+  /*
+    A section of its own, because it is played rather than set.
+
+    It was three-quarters of one control buried in Show, between Background
+    Loop and Round Dish — a section whose own terms list runs "hue journey
+    beat squeeze background loop kaleidoscope dish vignette projectors beads
+    cells", which is a drawer rather than a subject. Two of its three
+    dimensions were constants in the shader, so there was nothing to group.
+    Now there is.
+  */
+  { id: 'kaleidoscope', name: 'Kaleidoscope', category: 'effects',
+    terms: 'kaleidoscope mirror folds wedges spin rotation turn rig zoom mandala symmetry reflect prism' },
+  /* Video feedback (PLAN 59-19): the camera on the wall. Beside the stock, which photographs whatever the loop leaves. */
+  { id: 'videoloop', name: 'Video Feedback', category: 'effects',
+    terms: 'video feedback loop camera screen howlround tunnel spiral maze labyrinth fractal snowflake echo trail delay mirror glass television tv zoom turn hue gain key trap' },
+  /* Analogue video (PLAN 59-19b): the machines the wall's picture is put through, after the loop and before the stock. */
+  { id: 'signal', name: 'Analogue Video', category: 'effects',
+    terms: 'analogue analog video vhs tape crt tube scan lines tracking tear roll hold smear chroma snow noise dropout glitch sync ghost colouriser colorizer synthesizer raster relief rutt etra landscape television tv retro' },
+  /*
+    The moiré pack (PLAN 45a): two printed sheets on the stage, the lower one
+    seen through the liquid. Its own section, not a Mixer row: the sheets lie
+    on the stage at a fixed place, under the glass and on it.
+  */
+  { id: 'moire', name: 'Moiré Sheets', category: 'effects',
+    terms: 'moire moiré sheets transparency transparencies interference fringes lines rings spokes spiral dots quasicrystal inks groove zoom grid turn spin overlay pack' },
+  /* Cut Gels (PLAN 59-20): pieces of gel and card a hand moves on the glass. */
+  { id: 'cutgels', name: 'Cut Gels', category: 'effects',
+    terms: 'cut gels gel cellophane coloured colored paper card shapes geometric bauhaus discs triangle strips dots tiles mask holes silhouette overhead hand kick snare hats part' },
+  /* The slit-scan camera (PLAN 59-20): the first camera on the plate. */
+  { id: 'slitscan', name: 'Slit-Scan', category: 'effects',
+    terms: 'slit scan slitscan camera tunnel star gate stargate 2001 trumbull whitney streaks corridor strip photo finish time film' },
+  { id: 'stock', name: 'Film Stock', category: 'effects',
+    terms: 'film stock 16mm super 8 slide reversal negative faded grain gate weave projector curve toe shoulder period sixties' },
 
   /*
     The wall: where the picture goes and what shape it is when it gets there.
@@ -266,6 +287,8 @@ export const MERGED_SECTIONS: Record<string, string> = {
   // The desk's "Music & Drone" panel, the Sound sheet's body: the top of Sound since PLAN 35c-7.
   player: 'audio-input',
   heat: 'physics',
+  // Video Feedback for its first day (59-19a), until 35c-8: it was the Feedback page's id too, and that page is opened by its own name, never through here.
+  feedback: 'videoloop',
 };
 export const resolveSection = (id: string): string => MERGED_SECTIONS[id] ?? id;
 

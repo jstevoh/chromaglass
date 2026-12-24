@@ -53,6 +53,7 @@ import { WebGPUFrameProbe } from '../../gpu/probe';
 import { WebGPUPadGrab } from '../../gpu/padGrab';
 import { WebGPUPostChain, stockOf } from '../../gpu/post';
 import { loopOn } from '../../gpu/videoLoop';
+import { corded, SIGNAL_AMOUNTS, signalOn } from '../../gpu/videoSignal';
 import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize, liveFrameWanted } from '../../lib/liveFrame';
@@ -81,6 +82,8 @@ import { raysFrame } from './rays';
 import { filmFrameIsNew } from '../workerPictures';
 import { rayView } from '../../lib/rays';
 import { ringList, ringSegments } from './stepRings';
+import { gelsOn } from '../../lib/cutGels';
+import { slitOn } from '../../lib/slitScan';
 
 type SourceKind = Exclude<SurfaceSource, 'wall'>;
 const EMPTY_SOURCES: SourceKind[] = [];
@@ -212,9 +215,10 @@ export function makeDraw(
       // A look asking for film stock is what builds the chain, the same
       // as the harness's test effect is (F1).
       const wantStock = (view.settings.stock ?? 0) > 0.001;
-      const wantLoop = loopOn(view.settings);
+      const wantLoop = loopOn(view.settings) || signalOn(view.settings) || corded(view.settings, ['feedback', ...SIGNAL_AMOUNTS]);
       // On Physical the camera hands on light, which the chain's finish turns into a picture (52-2).
-      const wantPost = view.postForce || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
+      // So do gels on the glass, laid over the plate inside the chain (gpu/gelPass.ts says why, PLAN 59-20), and the slit-scan camera.
+      const wantPost = view.postForce || gelsOn(view.settings) || slitOn(view.settings) || (postTest?.mode ?? 0) > 0 || wantStock || wantLoop || cameraNeedsChain(physical, camAmt);
       if (wantPost && !gpu.chain) {
         gpu.chain = new WebGPUPostChain(s.device, s.format);
         scopeNext(2);
@@ -434,8 +438,14 @@ export function makeDraw(
           );
         }
         if (post) {
+          // The gels on the glass: with the liquid, so before the slit, the loop, the stock and the finish.
+          // The one thing they miss is the Camera setting's own lens (`cam.draw` above): its blur, bloom and
+          // grain are on the liquid and not on the cut edges, as if the gels lay on the lens (PLAN 59-20e).
+          post.gels(encoder, view.settings, view.cutTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
+          post.slitScan(encoder, view.settings, view.seconds);
           post.videoLoop(encoder, view.settings, view.seconds);
+          post.videoSignal(encoder, view.settings, view.seconds);
           /*
             The stock last, over whatever the effects left.
 

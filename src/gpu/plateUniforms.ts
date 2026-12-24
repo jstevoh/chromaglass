@@ -72,6 +72,8 @@ export interface PlateView {
   settings: VisualizerSettings;
   /** The simulation clock, which the speed control governs. */
   time: number;
+  /** The show's own seconds, which Speed does not touch: what a motor beside the plate turns by. `time` where a caller has none. */
+  seconds?: number;
   /** Where the macro camera is parked, in fluid UV, and how far in it is. */
   shot: { cx: number; cy: number; zoom: number };
   /** How far into the macro closeup: 0 at the plate, 1 once it is in. */
@@ -96,6 +98,8 @@ export interface PlateView {
   gelAngle: number;
   /** The upper moiré sheet's spin, in turns (lib/stageClocks.ts); 0 where nothing turns it. */
   moireTurn?: number;
+  /** Cut Gels' clock, in moves (lib/stageClocks.ts); 0 where nothing runs it. */
+  cutTurn?: number;
   /** Where the mirror rig has turned to, accumulated on the CPU. */
   kaleidoPhase: number;
   /** The second plate's throw: how magnified, and how far it has drifted. */

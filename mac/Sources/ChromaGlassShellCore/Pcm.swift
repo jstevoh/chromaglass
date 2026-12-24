@@ -35,6 +35,24 @@ import Foundation
 /// Why 1024 frames a packet: 21 ms at 48 kHz. The ear's own window is 2048 samples,
 /// so nothing it measures arrives later for the gathering, and forty-seven
 /// evaluations a second is a load the page does not notice.
+///
+/// When each packet was heard (PLAN 54i-13a). The tap's callback is stamped with the
+/// host time of its first frame (`AudioTimeStamp.mHostTime`, mach ticks), and until
+/// 12-23 that stamp went to the recorder's side only (`onSamples`) and never to the
+/// page: a packet reached the ear as samples and a rate, so how late the plate heard
+/// the Mac's sound could be guessed from the parts but not read. Now every payload
+/// carries `host`, the host time of its own first frame in nanoseconds, and
+/// `hostToWallMs`, what to add to `host / 1e6` for the wall clock's milliseconds since
+/// 1970, so the page and the plate's helper (which share no clock with mach time
+/// but both read the wall) can say how old a reading is. A packet's first frame is
+/// rarely a callback's first frame (callbacks are a few hundred frames, packets 1024),
+/// so the packer keeps the newest callback's stamp as an anchor, the frame it fell on
+/// and its host time, and counts back from it at the sample rate. Why the newest and
+/// not the stamp of the callback the packet began in: the two clocks drift apart by
+/// parts in a million, which over one packet is nothing, but the newest stamp is the
+/// truest and costs nothing to keep. Why nanoseconds and not ticks: on Apple silicon a
+/// tick is 125/3 ns, and the page should not need the timebase to read a time; the
+/// app passes its timebase as `nsPerTick` (1 in the probe, which hands in nanoseconds).
 public struct PcmPacker {
     public static let packetFrames = 1024
     /// What every payload carries, whatever the device has: see above.
@@ -43,9 +61,16 @@ public struct PcmPacker {
     public private(set) var sampleRate: Double
     /// Left and right in turn, `channels` floats to a frame.
     private var pending: [Float] = []
+    /// The newest callback's stamp: the frame of `pending` it fell on and that frame's host time in ticks.
+    private var anchor: (frame: Int, host: Double)?
+    /// Nanoseconds to a host tick (`mach_timebase_info`'s numer / denom).
+    public let nsPerTick: Double
+    /// Wall milliseconds less host milliseconds, refit by the app each minute (SystemSound); nil until it is read.
+    public var hostToWallMs: Double?
 
-    public init(sampleRate: Double) {
+    public init(sampleRate: Double, nsPerTick: Double = 1) {
         self.sampleRate = sampleRate
+        self.nsPerTick = nsPerTick
         pending.reserveCapacity(PcmPacker.packetFrames * PcmPacker.channels * 2)
     }
 
@@ -54,8 +79,10 @@ public struct PcmPacker {
     /// each channel whole, one after the other, which is what `samples` then holds. A
     /// value that is not a number becomes silence and anything past full scale is held
     /// to it: the page schedules these straight into an audio graph.
-    public mutating func add(_ samples: UnsafeBufferPointer<Float>, channels: Int, frames: Int, interleaved: Bool) {
+    /// `host` is the host time, in ticks, of the first of these frames (the callback's stamp).
+    public mutating func add(_ samples: UnsafeBufferPointer<Float>, channels: Int, frames: Int, interleaved: Bool, host: UInt64? = nil) {
         guard channels > 0, frames > 0, samples.count >= channels * frames else { return }
+        if let host { anchor = (frame: pending.count / PcmPacker.channels, host: Double(host)) }
         // Even channels to the left, odd to the right; one channel to both.
         let leftCount = (channels + 1) / 2
         let rightCount = channels / 2
@@ -74,8 +101,14 @@ public struct PcmPacker {
         }
     }
 
-    public mutating func add(_ samples: [Float], channels: Int, interleaved: Bool = true) {
-        samples.withUnsafeBufferPointer { add($0, channels: channels, frames: samples.count / max(1, channels), interleaved: interleaved) }
+    public mutating func add(_ samples: [Float], channels: Int, interleaved: Bool = true, host: UInt64? = nil) {
+        samples.withUnsafeBufferPointer { add($0, channels: channels, frames: samples.count / max(1, channels), interleaved: interleaved, host: host) }
+    }
+
+    /// The host time, in nanoseconds, of the first frame still pending: counted back from the anchor at the sample rate.
+    func firstFrameNs() -> Double? {
+        guard let anchor, sampleRate > 0 else { return nil }
+        return anchor.host * nsPerTick - Double(anchor.frame) * 1e9 / sampleRate
     }
 
     /// Every whole packet gathered so far, as payloads for the `system-audio-pcm` channel.
@@ -84,8 +117,13 @@ public struct PcmPacker {
         let floats = PcmPacker.packetFrames * PcmPacker.channels
         while pending.count >= floats {
             let packet = Array(pending.prefix(floats))
+            var payload = PcmPacker.payload(packet, sampleRate: sampleRate, channels: PcmPacker.channels)
+            // Whole nanoseconds: mach time is days of uptime at most, far inside a double's exact integers.
+            if let ns = firstFrameNs() { payload["host"] = Int64(ns.rounded()) }
+            if let hostToWallMs { payload["hostToWallMs"] = hostToWallMs }
             pending.removeFirst(floats)
-            out.append(PcmPacker.payload(packet, sampleRate: sampleRate, channels: PcmPacker.channels))
+            if let a = anchor { anchor = (frame: a.frame - PcmPacker.packetFrames, host: a.host) }
+            out.append(payload)
         }
         return out
     }
@@ -95,6 +133,7 @@ public struct PcmPacker {
     public mutating func reset(sampleRate: Double) {
         self.sampleRate = sampleRate
         pending.removeAll(keepingCapacity: true)
+        anchor = nil
     }
 
     static func held(_ value: Float) -> Float { value.isFinite ? max(-1, min(1, value)) : 0 }

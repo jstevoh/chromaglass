@@ -50,7 +50,29 @@ final class SystemSound {
 
     /// The reading happens here and nowhere else, so the packer needs no lock.
     private let queue = DispatchQueue(label: "art.chromaglass.systemsound", qos: .userInteractive)
-    private var packer = PcmPacker(sampleRate: 48_000)
+    private var packer = PcmPacker(sampleRate: 48_000, nsPerTick: SystemSound.nsPerTick)
+    /// When the packer's mach-to-wall offset was last read, in host ticks (PLAN 54i-13a).
+    private var fittedAt: UInt64 = 0
+
+    /// Nanoseconds to a host tick: 1 on Intel, 125/3 on Apple silicon.
+    static let nsPerTick: Double = {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        return base.denom == 0 ? 1 : Double(base.numer) / Double(base.denom)
+    }()
+
+    /// What to add to a host time in milliseconds for the wall clock's (PLAN 54i-13a): the
+    /// wall read between two host reads, against their middle, so the pair is off by at most
+    /// half the few hundred nanoseconds between them. Read again each minute because the
+    /// wall is slewed by the network's time service and mach time is not: a minute of slew
+    /// is a few milliseconds at the very most, under the packet's own 21 ms.
+    static func hostToWallMs() -> Double {
+        let before = mach_absolute_time()
+        let wall = Date().timeIntervalSince1970 * 1000
+        let after = mach_absolute_time()
+        let middle = (Double(before) + Double(after)) / 2
+        return wall - middle * nsPerTick / 1e6
+    }
     private var scratch: [Float] = []
     private var callbacks = 0
     private var frames = 0
@@ -171,6 +193,11 @@ final class SystemSound {
         // The input's own host time when the device gave one, so a recorder lines the sound
         // up with the frames by the clock that stamped them, not by when this block ran.
         let host = time.mFlags.contains(.hostTimeValid) ? time.mHostTime : mach_absolute_time()
+        // The page's packets carry their host time and the offset to the wall (54i-13a); refit each minute.
+        if packer.hostToWallMs == nil || Double(host &- fittedAt) * SystemSound.nsPerTick > 60e9 {
+            packer.hostToWallMs = SystemSound.hostToWallMs()
+            fittedAt = host
+        }
         let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
         guard let first = buffers.first, let data = first.mData else { return }
         let interleaved = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
@@ -178,7 +205,7 @@ final class SystemSound {
         var count = 0
         if interleaved || buffers.count == 1 {
             count = Int(first.mDataByteSize) / (4 * max(1, channels))
-            packer.add(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels), channels: channels, frames: count, interleaved: true)
+            packer.add(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels), channels: channels, frames: count, interleaved: true, host: host)
             note(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels))
             onSamples?(UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: count * channels), channels, count, true, format.mSampleRate, host)
         } else {
@@ -191,7 +218,7 @@ final class SystemSound {
                 scratch.append(contentsOf: UnsafeBufferPointer(start: each.assumingMemoryBound(to: Float.self), count: count))
             }
             scratch.withUnsafeBufferPointer {
-                packer.add($0, channels: channels, frames: count, interleaved: false)
+                packer.add($0, channels: channels, frames: count, interleaved: false, host: host)
                 note($0)
                 onSamples?($0, channels, count, false, format.mSampleRate, host)
             }

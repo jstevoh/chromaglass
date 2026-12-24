@@ -58,10 +58,12 @@
  * stream key never passes through here: the app's transport is given the
  * key's name and the main process looks it up (desktop/keys.js).
  */
+import { audioSpecificConfig } from './muxMp4';
 import { liveVideoBitrate, liveVideoConfig } from './liveRate';
 import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from './liveSilence';
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
 import { listenLiveFrames, type LiveFrameKind } from './liveFrame';
+import { openAudioReader, type LiveAudioReader } from './liveAudioRead';
 import { drawStandby, standbyFrameReady, standbyPicture } from './liveStandby';
 import { drawSongCaption, songCaptionNow } from './songCaption';
 import { drawShowWarning, showWarningNow } from './showWarning';
@@ -173,6 +175,15 @@ export interface LiveState {
   /** Sound sources changed on air (`setAudio`, 37x-4f-2), and whether the one now read was resampled to the encoder's rate. */
   audioSwitches: number;
   audioResampled: boolean;
+  /**
+   * How the sound now streamed is read: the browser's track processor
+   * (Chromium), the worklet reader (WebKit, the native app: lib/liveAudioRead.ts),
+   * or 'silence' with no source or none that could be read; `audioError` says
+   * why a source that was given is not heard (13-native-9c-sound: the native
+   * stream carried zeros for a source it could not read, and nothing said so).
+   */
+  audioReader: LiveAudioReader | null;
+  audioError: string | null;
   timing: { grabMs: number; firstOutMs: number | null; firstEncodeAt: number; outputs: number };
   /** The hint the video encoders were configured with, and what the probes read before it was chosen. */
   acceleration: LiveAcceleration | null;
@@ -381,6 +392,8 @@ export class LiveEncoder {
   private pendingAudio: MediaStream | null | undefined = undefined;
   private audioSwitches = 0;
   private audioResampled = false;
+  private audioReader: LiveAudioReader | null = null;
+  private audioError: string | null = null;
   private transportState: LiveTransportState | null = null;
   private audioPackets = 0;
   /** For the checks: the first output's ms spent making frames, ms from its first encode to its first packet out, packets out. */
@@ -440,6 +453,8 @@ export class LiveEncoder {
       audioClock: this.audioClock,
       audioSwitches: this.audioSwitches,
       audioResampled: this.audioResampled,
+      audioReader: this.audioReader,
+      audioError: this.audioError,
       timing: { ...this.timing },
       acceleration: this.acceleration,
       probes: this.probes,
@@ -464,9 +479,10 @@ export class LiveEncoder {
       let audioMeta: LiveAudioMeta | null = null;
       const track = audio?.getAudioTracks()[0] ?? null;
       if (track) {
-        const Processor = (globalThis as unknown as { MediaStreamTrackProcessor?: new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioData> } }).MediaStreamTrackProcessor;
-        if (!Processor) throw new Error('this browser cannot read the audio track (no MediaStreamTrackProcessor)');
-        this.reader = new Processor({ track }).readable.getReader();
+        // The processor where the browser has one for sound, the worklet where it has not (WebKit: lib/liveAudioRead.ts).
+        const opened = await openAudioReader(track);
+        this.reader = opened.reader;
+        this.audioReader = opened.kind;
         this.sourceTrack = track.id;
         const r = await this.reader.read();
         if (r.done || !r.value) throw new Error('the audio track ended before the stream began');
@@ -483,6 +499,7 @@ export class LiveEncoder {
         if (!codec) throw new Error(`no audio encoder for the silent track (${SILENCE_CHANNELS} channels at ${SILENCE_RATE} Hz)`);
         this.audioCodec = codec;
         audioMeta = { codec, sampleRate: SILENCE_RATE, channels: SILENCE_CHANNELS, bitrate: audioBitrate };
+        this.audioReader = 'silence';
       }
       if (audioMeta) { this.audioRate = audioMeta.sampleRate; this.audioChannels = audioMeta.channels; }
       // The hint is chosen on the first output's size (the largest, in the usual show) and used for all of them.
@@ -686,11 +703,16 @@ export class LiveEncoder {
     const reader = this.reader;
     while (reader && this.phase === 'live' && gen === this.audioGen) {
       let r: ReadableStreamReadResult<AudioData>;
-      try { r = await reader.read(); } catch (e) { if (this.phase === 'live' && gen === this.audioGen) this.fail(e); return; }
+      try { r = await reader.read(); } catch (e) {
+        if (this.phase !== 'live' || gen !== this.audioGen) return;
+        // The worklet reader's own failures (a context that renders nothing) leave the show on air, on silence, saying why; a processor's fail the stream as they always have.
+        if (this.audioReader === 'worklet') { this.onUnheard(e); return; }
+        this.fail(e); return;
+      }
       // Replaced while it waited: its reader was cancelled, and what it was handed is not the stream's.
       if (gen !== this.audioGen) { r.value?.close(); return; }
       // The source's track ended on air (switched off mid-set): silence carries the track on from its last sample.
-      if (r.done) { this.switched = null; if (this.phase === 'live') this.startSilence(); return; }
+      if (r.done) { this.switched = null; this.audioReader = 'silence'; if (this.phase === 'live') this.startSilence(); return; }
       if (this.phase !== 'live') { r.value.close(); return; }
       if (this.switched) this.takeSwitched(r.value); else this.takeAudio(r.value);
     }
@@ -720,12 +742,28 @@ export class LiveEncoder {
     this.sourceTrack = track?.id ?? null;
     this.audioSwitches++;
     this.audioResampled = false;
+    this.audioError = null;
     this.startSilence();
-    const Processor = (globalThis as unknown as { MediaStreamTrackProcessor?: new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioData> } }).MediaStreamTrackProcessor;
-    if (!track || track.readyState !== 'live' || !Processor) { this.switched = null; return; }
-    this.reader = new Processor({ track }).readable.getReader();
-    this.switched = { fit: null, offsetUs: 0, placed: false };
-    void this.pumpAudio(this.audioGen);
+    this.switched = null;
+    if (!track || track.readyState !== 'live') { this.audioReader = 'silence'; return; }
+    // The worklet reader loads its module first, so the reader comes a moment later; silence carries the track until it does.
+    const gen = this.audioGen;
+    void openAudioReader(track).then(({ reader, kind }) => {
+      if (gen !== this.audioGen || this.phase !== 'live') { void reader.cancel().catch(() => { /* released */ }); return; }
+      this.reader = reader;
+      this.audioReader = kind;
+      this.switched = { fit: null, offsetUs: 0, placed: false };
+      void this.pumpAudio(gen);
+    }, (e) => { if (gen === this.audioGen && this.phase === 'live') this.onUnheard(e); });
+  }
+
+  /** A source given that cannot be heard: the stream stays on air on its silent track, and `state()` says why. */
+  private onUnheard(e: unknown): void {
+    this.audioError = e instanceof Error ? e.message : String(e);
+    this.audioReader = 'silence';
+    this.switched = null;
+    this.reader = null;
+    this.startSilence();
   }
 
   /** The stream's audio clock now, or at a `performance.now()` (the clock `audioEndUs` and the AudioData stamps are on). */
@@ -862,7 +900,7 @@ export class LiveEncoder {
     const desc = m?.decoderConfig?.description;
     if (desc && !this.audioDescribed && this.audioCodec) {
       this.audioDescribed = true;
-      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: copyBytes(desc) } });
+      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: this.audioCodec === 'aac' ? audioSpecificConfig(copyBytes(desc)) : copyBytes(desc) } });
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);

@@ -362,7 +362,8 @@ export function createRemoteSnapshotBuilder() {
           test: liveShow.test,
           seconds: liveShow.seconds,
           names: liveShow.names,
-          trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live'),
+          trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live') || !!liveShow.soundError,
+          silent: liveShow.soundError,
           destinations: liveShow.destinations.map(d => ({
             name: d.name,
             phase: d.phase,

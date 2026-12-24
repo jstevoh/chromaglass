@@ -17,6 +17,18 @@ export function destinationInTrouble(d: LiveDestinationHealth): boolean {
   );
 }
 
+/**
+ * The stream is in trouble: a destination retrying, refused or lost, or the
+ * sound fallen to silence though every destination sends (13-native-9c-sound).
+ * One rule for the header's pill and the status strips' On air slots, desk and
+ * phone, so the two lights can never disagree about the same stream: they
+ * came apart once already, when the silent-sound rule landed in the pill alone
+ * while the strip's slot (55-2) was being built beside it.
+ */
+export function showInTrouble(live: { destinations: LiveDestinationHealth[]; soundError?: unknown }): boolean {
+  return live.destinations.some(destinationInTrouble) || !!live.soundError;
+}
+
 /** Seconds on air as m:ss. */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -38,12 +50,12 @@ export const OnAirPill = memo(function OnAirPill({ onOpen }: OnAirPillProps) {
   const live = useLiveShow();
   if (!onAir(live)) return null;
 
-  const trouble = live.destinations.some(destinationInTrouble);
+  const trouble = showInTrouble(live);
   const pillStyle = trouble ? LIVE : SENDING_PILL;
   const clock = formatDuration(live.seconds);
   const names = live.names.length > 0 ? live.names.join(', ') : 'Live Show';
   const title = trouble
-    ? `On air ${clock} · ${names} retrying or refused · click to open Live Show`
+    ? `On air ${clock} · ${live.soundError ? 'the sound is silent' : `${names} retrying or refused`} · click to open Live Show`
     : `On air ${clock} · sending to ${names} · click to open Live Show`;
 
   return (
