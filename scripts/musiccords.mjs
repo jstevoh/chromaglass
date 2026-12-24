@@ -89,7 +89,7 @@ const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, com
 function play(cords, { sound = LOUD, kick = 0.8, snare = 0, snareOn = 15, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
   const plate = plateArea(dyes);
   // presses: the glass's depth each step; pressNearKick / pressMoved: how far it moved in all, and within 0.3 s after a kick (PLAN 57-1).
-  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
+  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, pressSpot: '', slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
   let lastPress = 0;
   let slugStep = false, laid = '';
   // What each step laid, where and in which bottle, for a check that two plays are one (8).
@@ -115,7 +115,8 @@ function play(cords, { sound = LOUD, kick = 0.8, snare = 0, snareOn = 15, drive 
     const nearKick = kick > 0 && step % 30 < 18;
     if (slugStep) { got.slugs++; if (nearKick) got.slugNearKick++; }
     const pd = hands.pressAt ? hands.pressAt.depth : 0;
-    got.press = Math.max(got.press, pd);
+    // Where the hand was when it pressed deepest (the first such step), with how deep: a palm in the wrong place presses the wrong liquid.
+    if (pd > got.press) { got.press = pd; got.pressSpot = `${hands.pressAt.x},${hands.pressAt.y},${hands.pressAt.r}`; }
     got.presses.push(pd);
     got.pressMoved += Math.abs(pd - lastPress);
     if (nearKick) got.pressNearKick += Math.abs(pd - lastPress);
@@ -440,31 +441,53 @@ REF.sceneMappings = musicCordsFor(REF, null);
       `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
 
     // A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the kick, as most dance music has it.
+    const film = (...depths) => filmDepth(PRESS_REST, depths.reduce((sum, d) => sum + filmPress(PRESS_REST, d), 0));
     const met = [0.7, 1].map(hit => {
-      const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }).press, own = PRESS_DEPTH * clap[0].depth * hit;
-      return { hit, both, own, film: filmDepth(PRESS_REST, filmPress(PRESS_REST, alone.press) + filmPress(PRESS_REST, own)), deepest: Math.max(alone.press, own) };
+      const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }), own = PRESS_DEPTH * clap[0].depth * hit;
+      return { hit, both: both.press, at: both.pressSpot, own, film: film(alone.press, own), deepest: Math.max(alone.press, own) };
     });
     const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
-    check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, and so does a clap that lands on a kick',
-      met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own) && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
-      met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}`);
+    check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, in the place the bass\'s palm presses, and so does a clap that lands on a kick',
+      met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own && m.at === alone.pressSpot) && alone.pressSpot !== '' && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
+      met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}; at ${met[0].at}`);
 
     // Pressed as hard as they go (depth 1, Sound Drive 1), each alone is over half the rest gap, and summed they would be through the glass.
     const hard = { sound: FULL, kick: 0, drive: 1 }, deepBass = { ...bass[0], depth: 1 }, deepClap = { ...clap[0], depth: 1 };
     const bassHard = play([deepBass], hard).press, clapHard = play([deepClap], { ...hard, sound: QUIET, snare: 1 }).press, bothHard = play([deepBass, deepClap], { ...hard, snare: 1 }).press;
-    check('two palms pressed as hard as they go meet in the film too: deeper than either and short of the rest gap, where their depths summed are past it',
-      Math.abs(bothHard - filmDepth(PRESS_REST, filmPress(PRESS_REST, bassHard) + filmPress(PRESS_REST, clapHard))) < 1e-12 && bothHard > Math.max(bassHard, clapHard) && bothHard < PRESS_REST && bassHard + clapHard > PRESS_REST,
-      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} meet at ${bothHard.toFixed(4)} of the rest gap's ${PRESS_REST}; summed ${(bassHard + clapHard).toFixed(4)}`);
+    // A third palm on the spot is a third push, and a palm deeper than the film's floor (rest less the least gap the film is let close to) is never made shallower by a second.
+    const third = play([...bass, ...clap, ...clap], { sound: FULL, kick: 0, snare: 1 }).press;
+    const past = { ...bass[0], depth: 4, gain: 4 }, pastOne = play([past], hard), pastAlone = pastOne.press, pastBoth = [[past, deepClap], [deepClap, past]].map(list => play(list, { ...hard, snare: 1 }));
+    check('two palms pressed as hard as they go meet in the film too: deeper than either and short of the rest gap, where their depths summed are past it; a third palm is a third push; and a palm already past the film\'s floor is never made shallower by a second, step for step, whichever is first in the list',
+      Math.abs(bothHard - film(bassHard, clapHard)) < 1e-12 && bothHard > Math.max(bassHard, clapHard) && bothHard < PRESS_REST && bassHard + clapHard > PRESS_REST
+        && Math.abs(third - film(alone.press, met[1].own, met[1].own)) < 1e-12 && third > met[1].both
+        && pastAlone > film(pastAlone, clapHard) && pastBoth.every(g => g.press === pastAlone && g.presses.every((d, i) => d >= pastOne.presses[i])),
+      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} meet at ${bothHard.toFixed(4)} of the rest gap's ${PRESS_REST}; summed ${(bassHard + clapHard).toFixed(4)}; three palms ${third.toFixed(4)} against two ${met[1].both.toFixed(4)}; one at ${pastAlone.toFixed(4)} with a second, on the clap, never under ${Math.min(...pastBoth.map(g => Math.min(...g.presses.map((d, i) => d - pastOne.presses[i])))).toFixed(4)} of where it is alone`);
 
-    // Two places. A second palm a fifth as wide at the same middle; and one as wide at another middle (two areas alike but for where they are).
-    const small = { ...clap[0], size: 0.2 };
-    const apart = play([...bass, small], { sound: FULL, kick: 0, snare: 1 }).press, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 }).press;
-    const twins = [0.3, 0.7].map(x => ({ ...plateArea(5), x, r: 0.2 })), left = { ...bass[0], area: 0 }, right = { ...clap[0], area: 1 };
-    const leftAlone = play([left], { sound: FULL, kick: 0, areas: twins }).press, rightAlone = play([right], { sound: QUIET, kick: 0, snare: 1, areas: twins }).press;
-    const there = play([left, right], { sound: FULL, kick: 0, snare: 1, areas: twins }).press;
-    check('palms in two places are still one hand, the deeper: a palm a fifth as wide at the same middle, and one as wide at another middle',
-      apart === Math.max(alone.press, smallAlone) && smallAlone > alone.press && there === Math.max(leftAlone, rightAlone) && leftAlone > 0 && rightAlone > leftAlone,
-      `narrower ${apart.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.toFixed(4)}); elsewhere ${there.toFixed(4)} = max(${leftAlone.toFixed(4)}, ${rightAlone.toFixed(4)})`);
+    /*
+      Two places. A palm a fifth as wide at the same middle; one as wide at another middle, across
+      the plate and up it (two areas alike but for where they are); the deeper palm first in the
+      list and last. One hand, the deeper palm's, where that palm is.
+    */
+    const small = { ...clap[0], size: 0.2 }, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 });
+    const narrow = [[...bass, small], [small, ...bass]].map(list => play(list, { sound: FULL, kick: 0, snare: 1 }));
+    const pairs = [['x', 0.3, 0.7], ['y', 0.3, 0.7]].map(([axis, a, b]) => {
+      const twins = [a, b].map(v => ({ ...plateArea(5), [axis]: v, r: 0.2 })), shallow = { ...bass[0], area: 0 }, deep = { ...clap[0], area: 1 };
+      const on = (list, o) => play(list, { kick: 0, areas: twins, ...o });
+      const shallowAlone = on([shallow], { sound: FULL }), deepAlone = on([deep], { sound: QUIET, snare: 1 });
+      return { axis, shallowAlone, deepAlone, both: [[shallow, deep], [deep, shallow]].map(list => on(list, { sound: FULL, snare: 1 })) };
+    });
+    check('palms in two places are still one hand, the deeper, and it is where the deeper palm is: a palm a fifth as wide at the same middle, and one as wide at another middle across the plate or up it, whichever comes first in the list',
+      narrow.every(n => n.press === Math.max(alone.press, smallAlone.press) && n.pressSpot === smallAlone.pressSpot) && smallAlone.press > alone.press && smallAlone.pressSpot !== alone.pressSpot
+        && pairs.every(p => p.deepAlone.press > p.shallowAlone.press && p.shallowAlone.press > 0 && p.deepAlone.pressSpot !== p.shallowAlone.pressSpot
+          && p.both.every(b => b.press === p.deepAlone.press && b.pressSpot === p.deepAlone.pressSpot)),
+      `narrower ${narrow[0].press.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.press.toFixed(4)}) at ${narrow[0].pressSpot}; ` + pairs.map(p => `apart along ${p.axis} ${p.both[0].press.toFixed(4)} at ${p.both[0].pressSpot} (the other at ${p.shallowAlone.pressSpot})`).join('; '));
+
+    // A palm somewhere else between the two, and before them both: the two on one spot still meet. (One slot for spots would fail the second; forgetting a spot once another is seen, the first.)
+    const away = { ...bass[0], size: 0.2, depth: 0.05 };
+    const between = play([...bass, away, ...clap], { sound: FULL, kick: 0, snare: 1 }), before = play([away, ...bass, ...clap], { sound: FULL, kick: 0, snare: 1 });
+    check('two palms on one spot meet whatever else is on the glass: a third palm in another place between them in the list, or before them both',
+      [between, before].every(g => Math.abs(g.press - met[1].both) < 1e-12 && g.pressSpot === alone.pressSpot) && play([away], { sound: FULL, kick: 0 }).press > 0,
+      `between ${between.press.toFixed(4)}, before ${before.press.toFixed(4)}, the two alone ${met[1].both.toFixed(4)}`);
 
     // A snare at step 15 of each half second, 3 steps long: down by its attack, up by its release after the hit, and nothing held when no snare plays.
     const tapped = play(clap, { sound: QUIET, kick: 1, snare: 1 }), p = tapped.presses, beats = [];

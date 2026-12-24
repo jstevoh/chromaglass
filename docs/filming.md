@@ -72,11 +72,15 @@ the clap (PLAN 57-4): the film's own sound through the show's ear for where the 
 far the picture was carried in the 0.2 s after each against the 0.1 s before it, a row a film.
 1.00x is a picture that does not know the hit happened. Carried means a slide, solved in each small
 window with the brightness let go: a lamp that flashes, or dye that thins under a palm and moves
-nowhere, reads 1.00x, where a plain frame difference reads it as movement. `clap over beat` is
-the clap's movement over a plain kick's, for a song where a kick lies under every clap, and the
-last column is how far the film carries its picture at rest. `--track` prints the movement frame
-by frame round a hit, `--json` the numbers. It needs only ffmpeg, so it runs anywhere the films
-are; with no films it checks itself on films it draws (about 35 s).
+nowhere, reads 1.00x, where a plain frame difference reads it as movement. Beside each number is
+how many hits it is over and how much of what those hits change is a slide: three quarters or
+more is liquid pushed, under a third is change that is not movement (new dye landing, rims that
+blink), and the film is for the eye. `clap over beat` is the clap's number over a plain kick's,
+for a song where a kick lies under every clap, and the last column is how far the film carries
+its picture over the whole of it. A film with too little in it to follow, or too few hits heard,
+is refused with the reason. `--track` prints the movement frame by frame round a hit, `--json`
+the numbers. It needs only ffmpeg, so it runs anywhere the films are; with no films it checks
+itself on films it draws (about 50 s).
 
 ## What does not exist yet
 

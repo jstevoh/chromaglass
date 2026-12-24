@@ -29,9 +29,12 @@
  * 1.00 is a picture that does not know the hit happened. Before against after, and not after
  * against the whole song's median, because a drop moves more than a breakdown whatever it is
  * locked to, and hits are thickest in the drop. A clap on a kick gets the kick's movement too, so
- * `clap over beat` is the number for "movement on the clap": over 1, the clap does something the
- * kick alone does not. The last number is how far the picture is carried over the whole film, as
- * a share of its width a second.
+ * `clap over beat`, the clap's number over the beat's, is the one for "movement on the clap":
+ * over 1, the clap does something the kick alone does not. Beside each number is how many hits
+ * it is over and, where the hits change the picture's detail at all, how much of that change is
+ * a slide (below). The last numbers are how far the picture is carried over the whole film, as
+ * a share of its width a second; how much of it there was anything in to follow, where that is
+ * under nine tenths; and how much of it slid further on a hit than this can follow.
  *
  * Why the slide and not the change. This first read how much each pixel changed, divided by the
  * brightness round it, and a review of it (2026-12-24) drew plates on which nothing moved and
@@ -40,18 +43,37 @@
  * the brightness was taken over, or the dye absorbs light instead of only passing less of it, the
  * division does not take that out (a blink on veins six times broader read 1.70x; a real push of
  * the liquid on fine veins, 1.35x). A blink is what the owner called distracting where bubble rims
- * did it (PLAN 59-2b), so a measure that rewards one would be steering the looks toward it. A
- * window's slide cannot be faked by its brightness: thinned dye changes a patch's light by a gain
- * on its logarithm and a lamp by an offset, which is why the fit is on the logarithm and lets
- * both go, and the tilt and bow let a palm's edge cross the window. On the eight real films it
- * was tried on, the two measures agree (the clap's palm on Galaxy: 1.40x to 1.89x by the change,
- * 1.33x to 1.69x by the slide), so the palm does carry the picture; the slide's own picture of it
- * is the liquid going outward from the palm's middle.
+ * did it (PLAN 59-2b), so a measure that rewards one would be steering the looks toward it. One
+ * pattern relit is not a slide to this: thinned dye changes a patch's light by a gain on its
+ * logarithm and a lamp by an offset, which is why the fit is on the logarithm and lets both go,
+ * and the tilt and bow let a palm's edge cross the window. On the first real films the two
+ * measures agreed (the clap's palm on Galaxy: 1.42x to 1.88x by the change, 1.40x to 1.80x by
+ * the slide), and a block match of the same frames, which shares nothing with this fit, reads
+ * the clap within a tenth of it (1.10 pixels against 1.04 on Galaxy, 0.63 against 0.66 on
+ * Stardust Collapse; the second review, the same day). So the palm does carry the picture; the
+ * slide's own picture of it is the liquid going outward from the palm's middle.
  *
- * What it cannot see, and says so in its bars: shapes broader than its window with no finer
- * detail in them. Such a shape swelling and the same shape brightening are one thing to this and
- * to an eye; it reads neither. And a flash, a colour change or new dye landing where nothing was
- * are not slides: a look that answers the clap that way reads 1.00 here, and is for the eye.
+ * What it cannot see, and says so:
+ *
+ *   - Two patterns in one window, one of them blinking: bubble rims that darken over veins that
+ *     do not, one of two dyes brightening, veins lit until their crests clip to white. The fit
+ *     has one gain a window, the rest of the change falls a little on the slopes, and it reads
+ *     as a small slide (1.2x to 1.4x on the clap over a slow drift, and many times on a plate
+ *     otherwise dead still). What tells it from a push is how much of the change the slide
+ *     explains: three quarters or more for a push, a twentieth to a tenth for these, and for a
+ *     real look that answers a hit with new dye landing, a third (Saffron Lace's kicks, 24% to
+ *     29%). So every number carries that share, and one under a third is change, not movement:
+ *     look at the film.
+ *   - Shapes broader than its window with no finer detail in them. Such a shape swelling and
+ *     the same shape brightening are one thing to this and to an eye; it reads neither, and the
+ *     row says how much of the picture was followed. A film with under a fifth of it to follow,
+ *     or fewer than eight hits heard, is not read at all (a black film read 1.00x on every
+ *     number, like a picture that ignores its music).
+ *   - A slide of more than two pixels a frame (a third of the width a second). It is true to a
+ *     tenth up to one pixel, reads a fifth long at one and a half on the finest veins, and stops
+ *     at two; the row says how much of the picture was past that on a hit.
+ *   - A flash, a colour change or new dye landing where nothing was are not slides: a look that
+ *     answers the clap that way reads near 1.00 here, and is for the eye.
  *
  * The bars are on films drawn here from the song's true times (scripts/arrangement.mjs keeps
  * them), a frame behind the sound as a show is, and read with the ear's: a square that jumps on
@@ -59,8 +81,11 @@
  * way round, one that drifts steadily and one that only flashes its lamp on neither; a marbled
  * plate pushed outward under a palm on the clap must read, and the same plate only brightening
  * must not, in gain or in absorbing dye, on fine veins and on broad ones, where a plain frame
- * difference reads every one of them as movement. No bar is put on a shipped look: what a look
- * should read is the owner's to say, and films are made on a Mac.
+ * difference reads every one of them as movement; the second patterns above must show their
+ * small share; a drift that is faster where the claps are must read on neither; a film with
+ * nothing to read must say so; and a drift must read its own distance, faint or strong. No bar
+ * is put on a shipped look: what a look should read is the owner's to say, and films are made
+ * on a Mac.
  */
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -78,16 +103,22 @@ const BEFORE = 0.1, AFTER = 0.2, MIN_GAP = 0.2, WITH_CLAP = 0.07;
   (black sky, a flat wash, one broad slope), any slide would fit, and it is read as none. On the
   films this was made on, 5% of Galaxy's windows and 10% of Saffron Lace's fall under it; of a
   plate with nothing finer than two windows across, all of them. SLIP is the weight against
-  sliding in the fit itself (the same energy, summed), so the windows just over the bar lean
-  toward none. FAR is the furthest one frame's slide is believed, pixels: past the width of the
-  detail the fit is no longer true. STILL is the movement that counts as none, pixels a frame (a
-  thousandth of the width a second): added to both sides of every ratio, so a picture that holds
-  still until the hit reads many times and not "n/a", and one that never moves reads 1.00.
-  SETTLE is how long into a film the hits begin to count, seconds: the ear takes its first bars to
-  find the beat (in the song drawn below it calls four beats that are not there before 3.5 s and
-  none after), and a look is still pouring its opening.
+  sliding in the fit itself, as a share of the window's own slope energy: straight veins say
+  nothing of a slide along themselves, and with no weight the film's grain alone slides them. As
+  a share and not a fixed amount, because a fixed one (0.05, which this first had) read a faint
+  plate short: veins a tenth as strong 5.4 pixels a second for 7.5, broad ones a third as strong
+  3.3; and still stripes with grain 0.23 where this reads 0.06. FAR is the furthest one frame's
+  slide is believed, pixels: past the width of the detail the fit is no longer true, and a film
+  that moves further reads short, which its row says (`past`). STILL is the movement that counts
+  as none, pixels a frame (a thousandth of the width a second): added to both sides of every
+  ratio, so a picture that holds still until the hit reads many times and not "n/a", and one that
+  never moves reads 1.00. SETTLE is how long into a film the hits begin to count, seconds: the ear
+  takes its first bars to find the beat (in the song drawn below it calls four beats that are not
+  there before 3.5 s and none after), and a look is still pouring its opening. HITS_LEAST and
+  SEEN_LEAST are the least a film must have to be read at all: hits that count, and the share of
+  its windows with anything in them to follow.
 */
-const HALF = 8, STEP = 8, DETAIL = 3e-4, SLIP = 0.05, FAR = 2, STILL = 0.005, SETTLE = 4;
+const HALF = 8, STEP = 8, DETAIL = 3e-4, SLIP = 0.01, FAR = 2, STILL = 0.005, SETTLE = 4, HITS_LEAST = 8, SEEN_LEAST = 0.2;
 /*
   The smoothing and the slope, five taps each, made as a pair (Farid and Simoncelli, 2004): the
   slope along one way is taken with the smoothing across the other, and the change between frames
@@ -141,9 +172,15 @@ function taps(src, dst, k, step) {
  * L and its slopes taken half way between the two frames. The smooth change (SHAPES) is taken out
  * of every term first, and the three numbers left are a least-squares fit; (u, v) is the slide.
  * A patch that brightens under a palm is the gain and the smooth change and no slide.
+ *
+ * A frame's record: `m` the mean slide of the windows that could be followed, `seen` their share
+ * of all the windows, `past` the share of those that slid FAR or further, `change` how much the
+ * detail changed between the two frames (the squares of what the fit is asked to explain, summed)
+ * and `slide` how much of that the slide explains beyond what the gain alone does.
  */
 export function carried(frames) {
-  const n = W * H, count = Math.floor(frames.length / n), out = new Float64Array(count);
+  const n = W * H, count = Math.floor(frames.length / n);
+  const out = { m: new Float64Array(count), seen: new Float64Array(count), past: new Float64Array(count), change: new Float64Array(count), slide: new Float64Array(count) };
   let total = 0;
   for (let i = 0; i < count * n; i++) total += frames[i];
   const floor = 0.05 * total / Math.max(1, count * n) + 1;
@@ -161,7 +198,7 @@ export function carried(frames) {
     taps(mid, t, SMOOTH, W); taps(t, GX, SLOPE, 1); taps(t, L, SMOOTH, 1);
     taps(mid, t, SMOOTH, 1); taps(t, GY, SLOPE, W);
     taps(dif, t, SMOOTH, W); taps(t, D, SMOOTH, 1);
-    let sum = 0, windows = 0;
+    let sum = 0, windows = 0, seen = 0, past = 0, change = 0, slide = 0;
     for (let cy = y0; cy + HALF < H - 2; cy += STEP) for (let cx = x0; cx + HALF < W - 2; cx += STEP) {
       on.fill(0); pair.fill(0);
       for (let j = 0, c = 0; j < SIDE; j++) {
@@ -174,7 +211,7 @@ export function carried(frames) {
           }
           pair[0] += l * l; pair[1] += l * gx; pair[2] += l * gy; pair[3] += l * d;
           pair[5] += gx * gx; pair[6] += gx * gy; pair[7] += gx * d;
-          pair[10] += gy * gy; pair[11] += gy * d;
+          pair[10] += gy * gy; pair[11] += gy * d; pair[15] += d * d;
         }
       }
       windows++;
@@ -182,16 +219,21 @@ export function carried(frames) {
       const left = (a, b) => { let s = pair[a * 4 + b]; for (let k = 0; k < BOWS; k++) s -= on[a * BOWS + k] * on[b * BOWS + k] / SHAPE_SQ[k]; return s; };
       const detail = left(1, 1) + left(2, 2);
       if (detail < DETAIL * CELLS) continue;
-      const ll = left(0, 0) + 1e-12, lx = -left(0, 1), ly = -left(0, 2), xx = left(1, 1) + SLIP, xy = left(1, 2), yy = left(2, 2) + SLIP;
+      seen++;
+      const ll = left(0, 0) + 1e-12, lx = -left(0, 1), ly = -left(0, 2), slip = SLIP * detail, xx = left(1, 1) + slip, xy = left(1, 2), yy = left(2, 2) + slip;
       const rl = left(0, 3), rx = -left(1, 3), ry = -left(2, 3);
       // Three equations in the gain and the slide, by Cramer's rule.
       const det = ll * (xx * yy - xy * xy) - lx * (lx * yy - xy * ly) + ly * (lx * xy - xx * ly);
       const u = (ll * (rx * yy - xy * ry) - rl * (lx * yy - xy * ly) + ly * (lx * ry - rx * ly)) / det;
       const v = (ll * (xx * ry - rx * xy) - lx * (lx * ry - rx * ly) + rl * (lx * xy - xx * ly)) / det;
       const far = Math.hypot(u, v);
-      sum += far < FAR ? far : FAR;
+      if (far < FAR) sum += far; else { sum += FAR; past++; }
+      // What the whole fit explains of the change (its gain from the first equation), less what a gain alone would: the slide's part.
+      const gain = (rl - lx * u - ly * v) / ll;
+      change += left(3, 3);
+      slide += Math.max(0, gain * rl + u * rx + v * ry + slip * (u * u + v * v) - rl * rl / ll);
     }
-    out[f] = windows ? sum / windows : 0;
+    out.m[f] = seen ? sum / seen : 0; out.seen[f] = seen / windows; out.past[f] = seen ? past / seen : 0; out.change[f] = change; out.slide[f] = slide;
     [was, now] = [now, was];
   }
   return out;
@@ -204,16 +246,28 @@ const between = (m, from, to) => {
   return a < 1 || b > m.length || b <= a ? null : mean(Array.from(m.subarray(a, b)));
 };
 
+/** The hits that have a quiet before them and frames on both sides: a hit nearer than MIN_GAP behind another is left out. */
+const counted = (m, hits, all) => hits.filter((t) => !all.some((u) => u < t - 1e-6 && u > t - MIN_GAP) && between(m, t - BEFORE, t) !== null && between(m, t, t + AFTER) !== null);
+
 /** After against before, summed over the hits (a ratio of sums, each over STILL, so one still frame cannot make a hit infinite). */
 export function lift(m, hits, all) {
   let before = 0, after = 0, n = 0;
-  for (const t of hits) {
-    if (all.some((u) => u < t - 1e-6 && u > t - MIN_GAP)) continue;
-    const b = between(m, t - BEFORE, t), a = between(m, t, t + AFTER);
-    if (a === null || b === null) continue;
-    before += b; after += a; n++;
+  for (const t of counted(m, hits, all)) { before += between(m, t - BEFORE, t); after += between(m, t, t + AFTER); n++; }
+  return { n, x: n ? (after + n * STILL) / (before + n * STILL) : NaN };
+}
+
+/**
+ * Of what the hits add to the change in the picture's detail, the share that is a slide: the
+ * slide's part of the change after the hits less its part before them, over the change after
+ * less the change before. NaN where the hits add under a fifth to the change: nothing to share out.
+ */
+export function slid(c, hits, all) {
+  let was = 0, is = 0, slidWas = 0, slidIs = 0;
+  for (const t of counted(c.m, hits, all)) {
+    was += between(c.change, t - BEFORE, t); is += between(c.change, t, t + AFTER);
+    slidWas += between(c.slide, t - BEFORE, t); slidIs += between(c.slide, t, t + AFTER);
   }
-  return { n, x: n ? (after + n * STILL) / (before + n * STILL) : NaN, move: n ? after / n : NaN };
+  return is > 1.2 * was ? Math.max(0, Math.min(1, (slidIs - slidWas) / (is - was))) : NaN;
 }
 
 /**
@@ -229,15 +283,31 @@ function parted({ beats, claps }) {
   return { plain, clapped, all: [...plain, ...clapped].sort((a, b) => a - b) };
 }
 
-/** A film's row from its movement and its hits. */
-export function read(m, hits) {
+/**
+ * A film's row from its record (`carried`) and its hits. `clapOverBeat` is the clap's lift over
+ * the plain beat's, each against its own moment before: the movement after a clap over the
+ * movement after a beat read a song's sections where the claps are all in the drop and the drop
+ * moves three times as fast (2.93 for a plate that only drifts; the review of 2026-12-24).
+ * `unread` says why a film has no row: fewer than HITS_LEAST hits heard, or under SEEN_LEAST of
+ * its windows with anything in them to follow, where every ratio would print 1.00 like a picture
+ * that ignores the music.
+ */
+export function read(c, hits) {
   const { plain, clapped, all } = parted(hits);
-  const beat = lift(m, plain, all), clap = lift(m, clapped, all), any = lift(m, all, all);
-  return { beats: beat.n, claps: clap.n, beat: beat.x, clap: clap.x, all: any.x, hits: any.n, clapOverBeat: (clap.move + STILL) / (beat.move + STILL), moves: mean(Array.from(m)) };
+  const beat = lift(c.m, plain, all), clap = lift(c.m, clapped, all), any = lift(c.m, all, all);
+  const shared = c.change ? { beatSlide: slid(c, plain, all), clapSlide: slid(c, clapped, all) } : {};
+  const followed = c.seen ? mean(Array.from(c.seen.subarray(1))) : 1;
+  // How much of what is followed slid past FAR in the frames after a hit, where the measure reads short.
+  const past = c.past ? mean(counted(c.m, all, all).map((t) => between(c.past, t, t + AFTER))) : 0;
+  const unread = any.n < HITS_LEAST ? `${any.n} hits heard in it, too few to read` : followed < SEEN_LEAST ? `only ${(100 * followed).toFixed(0)}% of it has detail to follow` : undefined;
+  return { beats: beat.n, claps: clap.n, beat: beat.x, clap: clap.x, all: any.x, hits: any.n, clapOverBeat: clap.x / beat.x, ...shared, moves: mean(Array.from(c.m)), followed, past, ...(unread ? { unread } : {}) };
 }
 
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : 'n/a');
-const row = (r) => `beat ${f2(r.beat)}x (${r.beats}), clap ${f2(r.clap)}x (${r.claps}), all ${f2(r.all)}x (${r.hits}), clap over beat ${f2(r.clapOverBeat)}, carried ${(100 * r.moves * FPS / W).toFixed(2)}% of its width a second`;
+const pc = (x) => `${(100 * x).toFixed(0)}%`;
+const lifted = (x, n, share) => `${f2(x)}x (${n}${Number.isFinite(share) ? `, ${pc(share)} a slide` : ''})`;
+const row = (r) => `beat ${lifted(r.beat, r.beats, r.beatSlide)}, clap ${lifted(r.clap, r.claps, r.clapSlide)}, all ${f2(r.all)}x (${r.hits}), clap over beat ${f2(r.clapOverBeat)}, carried ${(100 * r.moves * FPS / W).toFixed(2)}% of its width a second`
+  + `${r.followed < 0.9 ? `, ${pc(r.followed)} of it followed` : ''}${r.past >= 0.02 ? `, ${pc(r.past)} of it past ${FAR} pixels a frame on a hit` : ''}`;
 /** The mean movement at each frame from 0.2 s before a hit to 0.4 s after, thousandths of a pixel. */
 const track = (m, hits) => Array.from({ length: 19 }, (_, k) => {
   const at = hits.map((t) => Math.ceil(t * FPS - 1e-6) + k - 6).filter((i) => i >= 1 && i < m.length);
@@ -256,14 +326,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (pic.status !== 0 || snd.status !== 0 || !snd.stdout.length) { console.log(` FAIL  ${basename(f)}: ${String(pic.stderr) + String(snd.stderr) || 'no sound in it'}`); process.exitCode = 1; continue; }
       const pcm = new Float32Array(snd.stdout.buffer.slice(snd.stdout.byteOffset, snd.stdout.byteOffset + (snd.stdout.length & ~3)));
       const grey = new Uint16Array(pic.stdout.buffer.slice(pic.stdout.byteOffset, pic.stdout.byteOffset + (pic.stdout.length & ~1)));
-      const hits = hitsOf(pcm, SR), m = carried(grey), r = { film: basename(f), ...read(m, hits) };
+      const hits = hitsOf(pcm, SR), c = carried(grey), r = { film: basename(f), ...read(c, hits) };
       out.push(r);
+      // A film with nothing to read is a failed reading, not a picture that ignores its music.
+      if (r.unread) process.exitCode = 1;
       if (args.includes('--json')) continue;
-      console.log(`${r.film.padEnd(38)} ${row(r)}`);
-      if (args.includes('--track')) {
+      console.log(r.unread ? ` FAIL  ${r.film}: ${r.unread}` : `${r.film.padEnd(38)} ${row(r)}`);
+      if (args.includes('--track') && !r.unread) {
         const { plain, clapped } = parted(hits);
-        console.log(`${''.padEnd(38)} round a clap ${track(m, clapped)}`);
-        console.log(`${''.padEnd(38)} round a beat ${track(m, plain)}`);
+        console.log(`${''.padEnd(38)} round a clap ${track(c.m, clapped)}`);
+        console.log(`${''.padEnd(38)} round a beat ${track(c.m, plain)}`);
       }
     }
     if (args.includes('--json')) console.log(JSON.stringify(out, null, 1));
@@ -369,22 +441,83 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
     // ── A plate under a palm: pushed, or only lit ──
     const strain = on(plate({ push: 0.08 })), half = on(plate({ push: 0.04 })), broadStrain = on(plate({ push: 0.08, broad: 3 }));
-    check('a marbled plate pushed out a twelfth of the way under a palm on the backbeat reads on the clap, further pushed further, on fine veins and on veins three times as broad',
-      strain.clap > 1.25 && strain.clapOverBeat > 1.25 && near(strain.beat, 1, 0.1) && half.clap > 1.05 && half.clap < strain.clap - 0.1 && broadStrain.clap > 1.25,
-      `${row(strain)}; at half the push clap ${f2(half.clap)}x; on broad veins ${f2(broadStrain.clap)}x`);
+    const pushed = [strain, half, broadStrain];
+    check('a marbled plate pushed out a twelfth of the way under a palm on the backbeat reads on the clap, further pushed further, on fine veins and on veins three times as broad, and most of what the clap changes is a slide',
+      strain.clap > 1.25 && strain.clapOverBeat > 1.25 && near(strain.beat, 1, 0.1) && half.clap > 1.05 && half.clap < strain.clap - 0.1 && broadStrain.clap > 1.25 && pushed.every((r) => r.clapSlide > 0.6),
+      `${row(strain)}; at half the push clap ${lifted(half.clap, half.claps, half.clapSlide)}; on broad veins ${lifted(broadStrain.clap, broadStrain.claps, broadStrain.clapSlide)}`);
     const blinks = [
       ['lit half as bright again', { glow: 0.5 }], ['the same on veins three times as broad', { glow: 0.5, broad: 3 }], ['on veins six times as broad', { glow: 0.5, broad: 6 }],
       ['its dye thinned by half', { thin: 0.5 }], ['thinned by a quarter on veins three times as broad', { thin: 0.24, broad: 3 }], ['thinned by half on veins six times as broad', { thin: 0.5, broad: 6 }],
-    ].map(([name, how]) => { const buf = plate(how); return { name, r: on(buf), change: read(plain(buf), heard) }; });
+    ].map(([name, how]) => { const buf = plate(how); return { name, r: on(buf), change: read({ m: plain(buf) }, heard) }; });
     check('and the same plate only brightening under the palm, nothing moved, does not: lit or thinned, fine veins or broad (a plain frame difference reads every one as more movement than a tenth)',
       blinks.every((b) => near(b.r.clap, 1, 0.1) && near(b.r.clapOverBeat, 1, 0.1) && b.change.clap > 1.1),
       blinks.map((b) => `${b.name} ${f2(b.r.clap)}x (plain ${f2(b.change.clap)}x)`).join('; '));
 
-    // ── The slide is a distance ──
+    /*
+      What a relight can still pass for: a second pattern in the window that changes by itself.
+      The fit has one gain for the window, so rims that darken over veins that do not, or one of
+      two dyes brightening, or veins lit until their crests clip to white, leave a change no gain
+      explains, and a little of it falls on the slopes and is read as a slide (the review of
+      2026-12-24: up to 1.4x on the clap over a slow drift, and many times over a plate that is
+      otherwise dead still, since any movement at all is many times none). The row carries what
+      tells them from a push: of what the clap adds to the change, the share that is a slide.
+    */
+    const film = (light) => {
+      const buf = new Uint16Array(count * W * H);
+      for (let f = 0; f < count; f++) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) buf[f * W * H + j * W + i] = Math.max(0, Math.min(65535, Math.round(256 * light(i, j, f / FPS))));
+      return buf;
+    };
+    // 150 bubble rims, two to seven pixels across, where a fixed dice puts them.
+    const rim = new Float64Array(W * H);
+    for (let k = 0, dice = 7, roll = () => (dice = dice * 16807 % 2147483647) / 2147483647; k < 150; k++) {
+      const x = roll() * W, y = roll() * H, r = 2 + roll() * 5;
+      for (let j = Math.max(0, Math.floor(y - r - 3)); j < Math.min(H, y + r + 4); j++) for (let i = Math.max(0, Math.floor(x - r - 3)); i < Math.min(W, x + r + 4); i++) {
+        const d = Math.hypot(i - x, j - y) - r; rim[j * W + i] = Math.max(rim[j * W + i], Math.exp(-d * d / 0.7));
+      }
+    }
+    const veins = (i, j, t) => marble((i + 2 * t) / 3, j / 3), down = (t) => Math.min(1, palm(t));
+    const seconds = [
+      ['bubble rims darkening over broad veins that drift', (i, j, t) => 120 * veins(i, j, t) * (1 - (0.2 + 0.5 * down(t)) * rim[j * W + i])],
+      ['the same over veins that do not move at all', (i, j, t) => 120 * veins(i, j, 0) * (1 - (0.2 + 0.5 * down(t)) * rim[j * W + i])],
+      ['one of two dyes brightening', (i, j, t) => 60 * marble(i + 2 * t, j) + 60 * (1 + palm(t)) * marble(200 + j + 2 * t, i)],
+      ['broad veins lit until they clip to white', (i, j, t) => Math.min(130, 120 * veins(i, j, t) * (1 + 0.8 * palm(t)))],
+    ].map(([name, light]) => ({ name, r: on(film(light)) }));
+    check('a second pattern blinking in the window can pass for movement, and the row says it is not: under a fifth of what the clap changes is a slide, where on the pushed plates it is over three fifths',
+      seconds.every((b) => b.r.clapSlide < 0.2) && seconds.some((b) => b.r.clap > 1.15),
+      seconds.map((b) => `${b.name} ${lifted(b.r.clap, b.r.claps, b.r.clapSlide)}`).join('; '));
+
+    // ── A song's sections are not its claps ──
     {
-      const speeds = [2, 7.5, 15], got = speeds.map((px) => mean(Array.from(carried(plate({ drift: px })).subarray(1))) * FPS);
-      check('a marbled plate drifting at a known speed is carried that far, to a tenth, up to half a pixel a frame', got.every((g, i) => near(g / speeds[i], 1, 0.1)),
+      // Kicks alone for the first half, a clap on every kick in the second, and a plate that only drifts, three times as fast in the second.
+      const turn = 9.25, kicksAt = Array.from({ length: 21 }, (_, k) => 4.5 + k / 2), along = (t) => (t < turn ? 4 * t : 4 * turn + 12 * (t - turn));
+      const r = on(film((i, j, t) => 120 * marble(i + along(t), j)), { beats: kicksAt, claps: kicksAt.filter((t) => t > turn) });
+      check('a plate that only drifts, faster in the half of the song that has the claps, reads on neither and its clap over its beat is 1', r.beats >= 8 && r.claps >= 8 && near(r.beat, 1, 0.1) && near(r.clap, 1, 0.1) && near(r.clapOverBeat, 1, 0.1), row(r));
+    }
+
+    // ── What cannot be read says so ──
+    {
+      const black = on(film(() => 0)), flat = on(film(() => 90)), deaf = on(plate({ push: 0.08 }), { beats: [], claps: [] });
+      check('a black film, a flat one and one with no hits heard in it are not read as a picture that ignores its music', Boolean(black.unread && flat.unread && deaf.unread) && !strain.unread && !drift.unread,
+        `black: ${black.unread}; flat: ${flat.unread}; no hits: ${deaf.unread}`);
+    }
+
+    // ── The slide is a distance ──
+    const speed = (buf) => mean(Array.from(carried(buf).m.subarray(1))) * FPS;
+    {
+      const speeds = [2, 7.5, 15, 30, 45, 90], got = speeds.map((px) => speed(plate({ drift: px })));
+      check('a marbled plate drifting at a known speed is carried that far: to a tenth up to a pixel a frame, to a fifth at one and a half, and no further than two however fast it goes',
+        got.every((g, i) => (speeds[i] <= 30 ? near(g / speeds[i], 1, 0.1) : speeds[i] <= 45 ? near(g / speeds[i], 1, 0.2) : near(g / FPS, FAR, 0.05))),
         speeds.map((px, i) => `${px} pixels a second read ${got[i].toFixed(2)}`).join(', '));
+    }
+    {
+      // The same drift on plates a tenth as strong, and on straight stripes under a little grain (three quarters of a grey level in 120 either way).
+      let dice = 5; const grain = () => 1.5 * ((dice = dice * 16807 % 2147483647) / 2147483647 - 0.5);
+      const faint = (strength, broad) => (i, j, t) => 120 * (0.5 + strength * (marble((i + 7.5 * t) / broad, j / broad) - 0.5));
+      const stripes = (going) => (i, j, t) => 120 * (0.5 + 0.4 * Math.sin((i + going * t) / 1.3)) + grain();
+      const fine = speed(film(faint(0.1, 1))), broadFaint = speed(film(faint(0.3, 3))), along = speed(film(stripes(0))), across = speed(film(stripes(7.5)));
+      check('a faint plate is carried as far as a strong one, and straight stripes as far as they slide across themselves and nowhere along themselves',
+        near(fine / 7.5, 1, 0.1) && near(broadFaint / 7.5, 1, 0.1) && near(across / 7.5, 1, 0.1) && along < 0.15,
+        `7.5 pixels a second on veins a tenth as strong read ${fine.toFixed(2)}, on broad veins a third as strong ${broadFaint.toFixed(2)}; stripes sliding across themselves ${across.toFixed(2)}, standing still under grain ${along.toFixed(2)}`);
     }
     console.log(failed ? `beatlock: ${failed} failed` : 'beatlock: all ok');
     process.exit(failed ? 1 : 0);
