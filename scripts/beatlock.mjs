@@ -13,10 +13,11 @@
  *
  * What is measured. The film's own sound goes through the ear the show has (lib/audioFeatures.ts),
  * which says when each beat and each snare or clap was heard. The film's picture, at 160 by 90 and
- * thirty frames a second, is read as how much it changed from the frame before. Each frame is
- * first divided by its own mean brightness, so a lamp that dims or flashes the whole picture is not
- * read as movement: what is left is the picture's pattern going somewhere else. (Dye that lands is
- * also a change of pattern, and is counted. A film's own eyes are still needed.)
+ * thirty frames a second, is read as how much it changed from the frame before. Each pixel is
+ * first divided by the brightness round it, so a lamp that flashes the whole picture, or a patch of
+ * liquid that brightens under a palm and stays where it is, is not read as movement: what is left
+ * is the picture's pattern going somewhere else. (Dye that lands is also a change of pattern, and
+ * is counted. A film's own eyes are still needed.)
  *
  * Then the change in the 0.2 s after a hit is set against the change in the 0.1 s before it:
  *
@@ -34,8 +35,10 @@
  *
  * The bars are on films drawn here: a square that jumps on the clap alone must read on the clap
  * and not on the beat, one that jumps on the kick the other way round, one that drifts steadily
- * and one that only flashes its lamp on neither. No bar is put on a shipped look: what a look
- * should read is the owner's to say, and films are made on a Mac.
+ * and one that only flashes its lamp on neither; and a marbled plate pressed on the clap must read
+ * where its liquid is pushed out and back, and not where the patch under the palm only brightens.
+ * No bar is put on a shipped look: what a look should read is the owner's to say, and films are
+ * made on a Mac.
  */
 import { spawnSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -56,16 +59,45 @@ export function hitsOf(pcm, rate) {
   return { beats, claps };
 }
 
-/** How much the picture's pattern changed into each frame. `frames` is W×H grey values a frame, end to end: sixteen bits, since at eight the rounding of a dimmed picture read as movement (a lamp flash 2.2x). */
-export function movement(frames) {
+/**
+ * How much the picture's pattern changed into each frame. `frames` is W×H grey values a frame, end
+ * to end: sixteen bits, since at eight the rounding of a dimmed picture read as movement (a lamp
+ * flash 2.2x).
+ *
+ * Each pixel is first divided by the mean of the NEAR pixels round it. A palm on the glass thins
+ * the liquid under it, so the whole patch under the palm brightens on the hit and dims again as
+ * the palm lets up, and nothing in it need have gone anywhere: a blink, which the owner has called
+ * distracting where rims did it (PLAN 59-2b). Divided by its surroundings a patch that only
+ * brightens is what it was, and a pattern that slides, spreads or folds is not. A lamp over the
+ * whole picture is taken out the same way.
+ */
+const NEAR = 5;
+export function movement(frames, local = true) {
   const n = W * H, count = Math.floor(frames.length / n), out = new Float64Array(count);
   let was = new Float64Array(n), now = new Float64Array(n);
+  const sums = new Float64Array((W + 1) * (H + 1));
   for (let f = 0; f < count; f++) {
-    let mean = 0;
-    for (let i = 0; i < n; i++) mean += frames[f * n + i];
-    mean = Math.max(1, mean / n);
+    // The sums of every rectangle from the corner, so the mean round a pixel is four reads.
+    let all = 0;
+    for (let y = 0; y < H; y++) for (let x = 0, row = 0; x < W; x++) {
+      row += frames[f * n + y * W + x];
+      sums[(y + 1) * (W + 1) + x + 1] = sums[y * (W + 1) + x + 1] + row;
+    }
+    all = sums[H * (W + 1) + W] / n;
+    // Black stays black: the floor under the divisor is a twentieth of the frame's own mean, so a dark sky's noise is not blown up into movement.
+    const floor = 0.05 * all + 1;
     let sum = 0;
-    for (let i = 0; i < n; i++) { now[i] = frames[f * n + i] / mean; sum += Math.abs(now[i] - was[i]); }
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - NEAR), y1 = Math.min(H, y + NEAR + 1);
+      for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - NEAR), x1 = Math.min(W, x + NEAR + 1);
+        const near = (sums[y1 * (W + 1) + x1] - sums[y0 * (W + 1) + x1] - sums[y1 * (W + 1) + x0] + sums[y0 * (W + 1) + x0]) / ((y1 - y0) * (x1 - x0));
+        // `local` false is the control: the whole frame's mean and nothing nearer, as this first read it.
+        const i = y * W + x, v = frames[f * n + i] / (local ? near + floor : Math.max(1, all));
+        sum += Math.abs(v - was[i]);
+        now[i] = v;
+      }
+    }
     out[f] = f ? sum / n : 0;
     [was, now] = [now, was];
   }
@@ -91,8 +123,8 @@ export function lift(m, hits, all) {
   return { n, x: before > 0 ? after / before : n ? 1 : NaN, move: n ? after / n : NaN };
 }
 
-export function read(frames, pcm, rate) {
-  const { beats, claps } = hitsOf(pcm, rate), m = movement(frames);
+export function read(frames, pcm, rate, local = true) {
+  const { beats, claps } = hitsOf(pcm, rate), m = movement(frames, local);
   const plain = beats.filter((t) => !claps.some((c) => Math.abs(c - t) < WITH_CLAP));
   const all = [...beats, ...claps].sort((a, b) => a - b);
   const beat = lift(m, plain, all), clap = lift(m, claps, all), any = lift(m, all.filter((t, i) => !i || t - all[i - 1] >= WITH_CLAP), all);
@@ -148,6 +180,33 @@ if (films.length) {
   check('one pushed on the beats without a clap reads on the beat and not on the clap', beat.beat > 2 && beat.clap < 1.2 && beat.clap > 0.8 && beat.clapOverBeat < 0.5, row(beat));
   check('one that only drifts reads on neither', Math.abs(drift.beat - 1) < 0.1 && Math.abs(drift.clap - 1) < 0.1, row(drift));
   check('and a lamp flashed on the claps is not movement', Math.abs(lamp.clap - 1) < 0.2, row(lamp));
+
+  /*
+    A marbled plate under a palm, as a press on the glass is: the liquid within the palm's reach
+    pushed out from its middle by `push` of the way and let back (`strain`), and the patch under
+    the palm brighter by `glow` while it is down (`blink`). The marbling is a few bent sines, fine
+    enough that a pixel's neighbours hold several veins of it.
+  */
+  const marble = (x, y) => 0.5 + 0.25 * Math.sin(x / 1.1 + 2 * Math.sin(y / 5.1)) + 0.25 * Math.cos(y / 0.9 + 1.5 * Math.sin(x / 4.3));
+  const palm = (t) => claps.reduce((s, h) => s + (t > h ? Math.min(1, (t - h) / 0.04) * Math.exp(-Math.max(0, t - h - 0.04) / 0.12) : 0), 0);
+  const plate = (push, glow) => {
+    const buf = new Uint16Array(count * W * H), cx = W / 2, cy = H / 2, R = 38;
+    for (let f = 0; f < count; f++) {
+      const t = f / FPS, p = palm(t);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const dx = i - cx, dy = j - cy, r2 = (dx * dx + dy * dy) / (R * R), bowl = r2 < 1 ? (1 - r2) * (1 - r2) : 0;
+        // Pushed out by the palm: what is seen here came from nearer the middle. The slow drift is there whatever the palm does.
+        const k = 1 - push * p * bowl;
+        buf[f * W * H + j * W + i] = Math.round(256 * 120 * marble(cx + dx * k + 2 * t, cy + dy * k) * (1 + glow * p * bowl));
+      }
+    }
+    return buf;
+  };
+  const blinks = plate(0, 0.5);
+  const strain = on('strain', plate(0.08, 0)).r, blink = on('blink', blinks).r, whole = read(blinks, song.pcm, SR, false);
+  check('a marbled plate pushed out a twelfth of the way and let back under a palm on the clap reads on the clap', strain.clap > 1.25 && strain.clapOverBeat > 1.25 && Math.abs(strain.beat - 1) < 0.1, row(strain));
+  check('and the same plate only brightening under the palm, nothing moved, does not (and would, were each pixel not weighed against those round it)', Math.abs(blink.clap - 1) < 0.1 && Math.abs(blink.clapOverBeat - 1) < 0.1 && whole.clap > 1.25,
+    `${row(blink)}; divided by the whole frame's mean alone it read clap ${f2(whole.clap)}x`);
   console.log(failed ? `beatlock: ${failed} failed` : 'beatlock: all ok');
   process.exit(failed ? 1 : 0);
 }
