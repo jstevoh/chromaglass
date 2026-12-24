@@ -2,7 +2,7 @@
 /**
  * Video feedback is a camera's loop, and a trip does what its dials say (PLAN 59-19).
  *
- *   npm run videoloop        (the lab, on SwiftShader or a GPU: about three minutes)
+ *   npm run videoloop        (the lab, on SwiftShader or a GPU: about four minutes)
  *
  * The plate here is a drawn disc on black, lit for a moment and put out, so
  * that what is on the wall afterwards is the loop's alone. Then:
@@ -24,7 +24,9 @@
  *      twice as wide for twice the blur; with no peaking the same dots make
  *      patches that run together. (The first run asked for one from the camera's noise alone and
  *      got a black wall: the screen's contrast puts out anything that dim, as
- *      a real one does.)
+ *      a real one does.) And under the maze look's own camera it stays a
+ *      maze, its lines running every way: the camera the look first had
+ *      combed it into stripes once the tube lagged;
  *   8. it does not flicker: no picture comes back. A delay of two steps was
  *      two loops that never met, and the maze look showed two mazes in turn,
  *      thirty times a second, in every film of it. Nothing here had read two
@@ -162,12 +164,107 @@ try {
     return { period: cross ? 2 * len / cross / h * 720 : Infinity, lit: lit / (len / 2) };
   };
   const dots = Array.from({ length: 40 }, (_, i) => ({ x: ((i * 0.618034) % 1 - 0.5) * 1.7, y: (i + 0.5) / 40 - 0.5, r: 0.035, rgb: [230, 140, 90], from: 0, to: 0.2 }));
-  const mz = async (s) => { const r = await run({ ...MAZE, ...s }, dots, 8, 30, 480, 270, { peek: 0.25 }); return { ...stripes(r.px, 480, 270), early: stripes(r.early, 480, 270).lit, mean: mean(r.px) }; };
+  /**
+   * How far the lines in a patch all run one way: 0 when they run every way,
+   * 1 when they are parallel. The brightness's slopes in a block about 45
+   * pixels square (two of the maze's stripes and their gaps; the wall is cut
+   * into whole blocks, so no edge of it goes unread), as the share of them
+   * along the block's one strongest direction. `oneWay` is the mean over the
+   * blocks that have lines in them; `combed` the share of those blocks over
+   * 0.7, since a mean hides stripes that are only in one part of the wall;
+   * `lined` the share of the blocks that have lines at all. A wall with no
+   * lines has no number: it read 1 at first, and a black wall passed for
+   * stripes.
+   */
+  const linesOf = (px, w, h) => {
+    const b = (i) => Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+    const nx = Math.round(w / 45), ny = Math.round(h / 45), bw = Math.floor(w / nx), bh = Math.floor(h / ny);
+    let sum = 0, n = 0, over = 0;
+    for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) {
+      let xx = 0, yy = 0, xy = 0;
+      for (let y = j * bh + 1; y < (j + 1) * bh - 1; y++) for (let x = k * bw + 1; x < (k + 1) * bw - 1; x++) {
+        const i = y * w + x, gx = b(i + 1) - b(i - 1), gy = b(i + w) - b(i - w);
+        xx += gx * gx; yy += gy * gy; xy += gx * gy;
+      }
+      if ((xx + yy) / (bw * bh) < 60) continue;   // a block with nothing drawn in it has no direction to speak of
+      const c = Math.hypot(xx - yy, 2 * xy) / (xx + yy); sum += c; n++; if (c > 0.7) over++;
+    }
+    return { oneWay: n ? sum / n : NaN, combed: n ? over / n : NaN, lined: n / (nx * ny) };
+  };
+  /**
+   * The share of what is lit that lies in pieces at least three stripes long
+   * (150 lines of 720). A maze's lines run on. Spots, which blur and peaking
+   * grow as readily, are one stripe across each, and by every other measure
+   * here a wall of them is a maze.
+   */
+  const longOf = (px, w, h) => {
+    const lit = new Uint8Array(w * h), seen = new Uint8Array(w * h), stack = new Int32Array(w * h), least = 150 / 720 * h;
+    let all = 0, inLong = 0;
+    for (let i = 0; i < w * h; i++) if (Math.max(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]) > 100) { lit[i] = 1; all++; }
+    for (let s = 0; s < w * h; s++) {
+      if (!lit[s] || seen[s]) continue;
+      let top = 0, n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[top++] = s; seen[s] = 1;
+      while (top) {
+        const i = stack[--top], x = i % w, y = (i - x) / w; n++;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (const j of [x + 1 < w ? i + 1 : -1, x > 0 ? i - 1 : -1, y + 1 < h ? i + w : -1, y > 0 ? i - w : -1]) if (j >= 0 && lit[j] && !seen[j]) { seen[j] = 1; stack[top++] = j; }
+      }
+      if (Math.max(x1 - x0, y1 - y0) + 1 >= least) inLong += n;
+    }
+    return all ? inLong / all : NaN;
+  };
+  /** Everything read off a wall that might be a maze. */
+  const wallOf = (px, w = 480, h = 270) => ({ ...stripes(px, w, h), ...linesOf(px, w, h), long: longOf(px, w, h) });
+  /** A maze: lines all over the wall, as wide as the blur says, that run on and run every way, no part of it combed. */
+  const isMaze = (m) => m.oneWay < 0.45 && m.combed < 0.2 && m.lined > 0.9 && m.long > 0.5 && m.lit > 0.2 && m.lit < 0.8 && m.period > 35 && m.period < 65;
+  const says = (m) => `${f(m.oneWay, 2)} of 1 one way, ${f(m.combed * 100, 0)}% of the blocks combed, lines in ${f(m.lined * 100, 0)}% of the wall, ${f(m.long * 100, 0)}% of the light in long pieces, ${f(m.lit * 100, 0)}% lit, a stripe every ${f(m.period, 1)} lines of 720`;
+  const mz = async (s) => { const r = await run({ ...MAZE, ...s }, dots, 8, 30, 480, 270, { peek: 0.25 }); return { ...wallOf(r.px), early: stripes(r.early, 480, 270).lit, mean: mean(r.px) }; };
   const fine = await mz({ feedbackFocus: 5 }), wide = await mz({ feedbackFocus: 10 }), none = await mz({ feedbackFocus: 5, feedbackPeaking: 0 });
   check('blur and peaking grow a maze out of forty dots put out eight seconds before', fine.lit > 0.2 && fine.lit < 0.8 && fine.period > 35 && fine.period < 75, `${f(fine.lit * 100, 0)}% lit, a stripe every ${f(fine.period, 1)} lines of 720`);
   check('twice the blur grows it twice as wide', wide.lit > 0.2 && wide.period / fine.period > 1.6 && wide.period / fine.period < 2.5, `${f(wide.period, 1)} for ${f(fine.period, 1)}`);
   // The screen's contrast alone still makes patches, which run together and grow: measured nearly four stripes wide. The first bar here was passed by a wall that had filled with red.
   check('without the peaking the same dots grow patches and no stripes, and do not fill the wall', none.early > 0.05 && none.period > 2.5 * fine.period && none.mean < 0.75, `${f(none.early * 100, 0)}% lit when they went out; at 8 s a crossing every ${f(none.period, 1)}, ${f(none.lit * 100, 0)}% lit, mean ${f(none.mean)}`);
+
+  /*
+    The tube's lag has a price, and the maze look paid it in the first film
+    made with the lag: stripes streaming out of the middle and no maze, a
+    third of the wall black. A picture the camera carries along is blended
+    with itself a step behind, which rubs out the lines that lie across the
+    way it is carried and leaves the ones along it. So the look's camera was
+    slowed until its maze was one, and this reads the look's own dials off
+    the look list, so that a retune of the look is what it reads.
+    What a maze is, here: lines over nine tenths of the wall, as wide as the
+    blur says (a stripe every 35 to 65 lines), in pieces that run on, which
+    run every way (under 0.45 of 1 one way: 0.45 is already a fingerprint),
+    with under a fifth of its blocks combed. The answers known beforehand:
+    drawn stripes are all one way, drawn discs every way and no piece of them
+    long, a black wall has no number, and none of those is a maze, nor is
+    noise (every way, but a stripe every 11 lines), nor the forty dots
+    themselves; stripes over three tenths of a wall of discs do not show in
+    the mean and do in the blocks. Of the loop's own: the maze above, whose
+    camera is still, runs every way; and the camera the look first had (zoom
+    1.012 a trip, turned 0.7°) combs the look's maze. Read eight seconds
+    after the dots: at three the lines still run out from the dots they grew
+    from (0.45), from six on it holds (0.34 to 0.39 in five readings). Each
+    bar is there because a wall that was no maze passed without it.
+  */
+  const drawn = (at) => { const px = new Uint8Array(480 * 270 * 4); for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) px.fill(Math.round(255 * at(x, y)), (y * 480 + x) * 4, (y * 480 + x) * 4 + 3); return wallOf(px); };
+  // The stripes are a sine across a slant, as soft as the loop's own lines: cut hard, a slanted edge is drawn in steps, and the steps' own two directions read 0.78.
+  const slant = (x, y) => 0.5 + 0.5 * Math.sin((x * 0.5 + y * 0.866) * Math.PI / 9), disc = (x, y) => (Math.hypot(x % 22 - 11, y % 22 - 11) < 7 ? 1 : 0);
+  let roll = 7; const dice = () => (roll = (roll * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const bars = drawn(slant), discs = drawn(disc), black = drawn(() => 0), noise = drawn(() => (dice() < 0.5 ? 1 : 0)), part = drawn((x, y) => (x < 144 ? slant(x, y) : disc(x, y)));
+  const seeds = drawn((x, y) => (dots.some((o) => Math.hypot(x - 240 - o.x * 270, y - 135 - o.y * 270) < o.r * 270) ? 1 : 0));
+  check('the measure of it: drawn stripes run one way, drawn discs every way and in no long piece, a black wall has no number, and neither they nor noise nor the forty dots are a maze',
+    bars.oneWay > 0.95 && bars.long > 0.9 && discs.oneWay < 0.05 && discs.long === 0 && discs.lined === 1 && Number.isNaN(black.oneWay) && black.lined === 0 && noise.oneWay < 0.1 && noise.period < 20
+      && ![bars, discs, black, noise, seeds].some(isMaze),
+    `one way: ${f(bars.oneWay, 2)} the stripes, ${f(discs.oneWay, 2)} the discs, ${f(noise.oneWay, 2)} the noise with a stripe every ${f(noise.period, 0)} lines; in long pieces ${f(bars.long * 100, 0)}% and ${f(discs.long * 100, 0)}%; the dots ${f(seeds.lit * 100, 0)}% lit`);
+  check('stripes over three tenths of a wall of discs: the mean does not show them, the share of combed blocks does', part.oneWay < 0.45 && part.combed > 0.2 && !isMaze(part), `${f(part.oneWay, 2)} of 1 one way, ${f(part.combed * 100, 0)}% of the blocks combed`);
+  const look = await page.evaluate(() => window.vloop.look('screen-maze'));
+  const lines = async (s) => { const r = await run(s, dots, 8, 60, 480, 270); return { ...wallOf(r.px), steps: r.steps }; };
+  const own = await lines(look), first = await lines({ ...look, feedbackZoom: 1.012, feedbackTurn: 0.7 });
+  check('a still camera\'s maze runs every way', fine.oneWay < 0.3 && fine.lined > 0.9, says(fine));
+  check('the maze look\'s own camera leaves it a maze', isMaze(own) && own.steps === 481, `zoom ${look.feedbackZoom} a trip, turned ${look.feedbackTurn}°: ${says(own)}; ${own.steps} steps`);
+  check('the camera it first had combs the same maze into stripes', first.oneWay > 0.6 && first.lined > 0.4 && !isMaze(first) && first.steps === 481, `zoom 1.012, turned 0.7°: ${says(first)}`);
 
   /*
     8. A flicker is a picture that comes back: the next frame differs more than
@@ -183,9 +280,13 @@ try {
     start from different pictures, as they do over a liquid; the camera is
     still, so nothing but the loop's own pictures can differ. Then the same
     with peaking, gain and contrast at their tops; with the dots red and blue
-    by turns, which by brightness alone are one picture; and the maze look's
-    own dials, whose camera turns. Every run must also have taken a step a
-    frame: a wall that had stopped would pass.
+    by turns, which by brightness alone are one picture; with a camera that
+    zooms and turns, the one the maze look had when it flickered; and the maze
+    look's own dials off the look list, a kick on its peaking. Every run must
+    also have taken a step a frame: a wall that had stopped would pass. The
+    steps are the loop's clock and not its picture, so where the camera moves
+    the picture has to be seen to: a lit wall frozen under a running clock
+    changes by nothing to any frame, and nothing is not over nothing.
   */
   const GROW = { feedbackGain: 1.05, feedbackPeaking: 1.44, feedbackContrast: 0.3, feedbackFocus: 4, feedbackKey: 0.75 };
   const TOP = { feedbackGain: 1.5, feedbackPeaking: 2, feedbackContrast: 1, feedbackFocus: 2, feedbackKey: 0.75 };
@@ -199,17 +300,18 @@ try {
     return { wall, block, on: far.wall.indexOf(wall.back) + 1 };
   };
   // A delay of three steps reads the screen two steps back, and of nine, eight: two loops and eight, were they not tied.
-  for (const [name, s, fps, tint] of [
+  for (const [name, s, fps, tint, moves] of [
     ['read two steps back, 50 ms at 60 frames a second', { ...GROW, feedbackDelay: 0.05 }, 60],
     ['two steps back at 30 frames a second, 100 ms', { ...GROW, feedbackDelay: 0.1 }, 30],
     ['eight steps back, 0.15 s', { ...GROW, feedbackDelay: 0.15 }, 60],
     ['two steps back, peaking, gain and contrast at their tops', { ...TOP, feedbackDelay: 0.05 }, 60],
     ['eight steps back, the same tops', { ...TOP, feedbackDelay: 0.15 }, 60],
     ['two steps back, the picture red and blue by turns', { ...GROW, feedbackDelay: 0.05 }, 60, (k) => (k % 2 ? [40, 40, 250] : [250, 40, 40])],
-    ['the maze look, 33 ms and its camera turning', { ...GROW, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackHue: 0.6, feedbackDelay: 0.033 }, 60],
+    ['33 ms and a camera turning, as the maze look\'s was when it flickered', { ...GROW, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackHue: 0.6, feedbackDelay: 0.033 }, 60, undefined, true],
+    ['the maze look\'s own dials, a kick on its peaking', { ...look, feedbackPeaking: 1.44 }, 60, undefined, true],
   ]) {
     const r = await run(s, crossing(fps, tint), 8, fps, W, H, { tail: 14 }), { wall, block, on } = comesBack(r.far), lit = mean(r.px);
-    check(`no flicker, no picture comes back: ${name}`, wall.next < wall.back * 1.25 + 0.5 && block.next < block.back * 1.25 + 1.5 && lit > 0.1 && r.steps === 8 * fps + 1,
+    check(`no flicker, no picture comes back: ${name}`, wall.next < wall.back * 1.25 + 0.5 && block.next < block.back * 1.25 + 1.5 && lit > 0.1 && r.steps === 8 * fps + 1 && (!moves || wall.next > 2),
       `a pixel changes by ${f(wall.next, 1)} to the next frame and by ${f(wall.back, 1)} at the least to one ${on} on; in the worst block ${f(block.next, 1)} and ${f(block.back, 1)}; the wall's mean ${f(lit * 255, 0)} of 255, ${r.steps} steps`);
   }
   /*

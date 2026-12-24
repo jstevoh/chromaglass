@@ -3,6 +3,7 @@
 // trip does can be read against what the camera's settings say it does.
 import { VideoLoop, type LoopSettings } from '../src/gpu/videoLoop';
 import { WebGPUPostChain, PICTURE_FORMAT } from '../src/gpu/post';
+import { VIDEO_LOOKS } from '../src/presetsVideo';
 
 const F = 'rgba8unorm' as const;
 let device: GPUDevice | null = null;
@@ -127,6 +128,24 @@ const api = {
     const res = { px, early, far: tail ? apartOf(last, w, h, reach) : null, again, steps, stepsAgain, stepsLater };
     loop.dispose(); live.destroy(); out.destroy(); buf.destroy();
     return res;
+  },
+  /**
+   * A video look's own loop dials, off the look list. A line about a look
+   * has to read the look as it ships: the maze look's camera was retuned once
+   * (59-19h), and a copy of its dials written into the check would have gone
+   * on passing for the camera it no longer has. Every dial the look's lines
+   * turn on must be there as a number: the check lays a look over a loop that
+   * does nothing, so one lost on the way would be read as a camera that is
+   * still, which makes a better maze than the look's own.
+   */
+  look(id: string): LoopSettings {
+    const look = VIDEO_LOOKS.find((v) => v.id === id);
+    if (!look) throw new Error(`no video look called ${id}`);
+    const dials = Object.fromEntries(Object.entries(look.settings).filter(([key]) => key.startsWith('feedback'))) as Record<string, unknown>;
+    for (const key of ['feedbackZoom', 'feedbackTurn', 'feedbackDelay', 'feedbackGain', 'feedbackPeaking', 'feedbackContrast', 'feedbackFocus', 'feedbackHue', 'feedbackKey']) {
+      if (typeof dials[key] !== 'number' || !Number.isFinite(dials[key])) throw new Error(`the look ${id} has no number for ${key}`);
+    }
+    return dials as LoopSettings;
   },
   /** The chain with Video Feedback at 0: whether it built a loop or moved the picture on. */
   async off() {
