@@ -264,6 +264,16 @@ grey and white parts are poured as one pale ink, and each colour in it as an
 ink of its own. Load a logo with a transparent background; the corner mark's
 own opacity can stay at 0 if only the reveal should show it.
 
+**Logo keep** (beside Logo hold, and on the phone's Title card) is for the gap
+between songs, which has no tempo and no set length. With it on, Reveal logo
+pours the logo over the look that is playing and holds it there with no count
+at all, through the tuning and the talking, until the next look starts: a Go
+on the Perform desk, or the sequencer moving to its next look. That change of
+look is what sweeps it away, by the same three rods, at once rather than on a
+kick, so the logo goes out into the new look. A cut (a look laid fresh, which
+clears the plate) takes it with it. A song show's *Reveal the logo* step keeps
+its own beats. Off, Logo hold counts the beats as before.
+
 ## Timecode
 
 A festival or a theatre runs to a timeline, and a visual on its own timer
