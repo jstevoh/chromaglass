@@ -46,6 +46,9 @@ Checks, old code then new: `npm run inputpick` 8/11 then 11/11 (input 2 alone 0.
 under (the Microphone, or an input missing), as exactly as before. `npm run soundwords`
 (27/27) and `knocked` read the new name, letter for letter as they read the old one. The interface in them is a stand-in: a real one is `docs/plan/needs/14g-1-interface-mac.md`.
 
+A show file leaves the kept input out (`npm run showkit` 26/27 then 27/27): its id means nothing on
+another Mac, which would open every launch on "Input lost".
+
 ## Found
 
 - **14g-1** (S, Claude, open) the Mac app comes back listening to its audio interface after a restart,
