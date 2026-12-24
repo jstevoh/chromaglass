@@ -173,9 +173,15 @@ export async function pageCore({ check, root, scratch }) {
   as the page-fed question does: under the helper the page draws nothing and that count
   stays at nought. Then it sends the show to the wall the way a person does, from the
   palette, counts ten seconds, and has the app read the wall's own last frame back.
-  The box is the largest canvas on the page in device pixels, which under the helper is
-  the plate's (its box is what the app lays the Metal layer under): the size the wall's
-  surfaces must be, measured apart from the app's own word.
+  The box is the plate's own canvas (`#liquid-canvas`) in device pixels, the one whose
+  rect the page sends the app to lay the Metal layer under: the size the wall's surfaces
+  must be, measured apart from the app's own word. It was first read as the largest
+  canvas on the page, and the first reading on the show Mac (2026-12-24, a 1440 x 830
+  window at 2x) failed on that alone: surfaces 1326x684 against a "box" of 2880x1660.
+  The large one is the song caption's canvas, hidden and laid over the whole window;
+  the plate's is 663 x 342 points in that window (read from the built page at the same
+  size), which is the surfaces' size to the pixel. So the bar keeps its two pixels and
+  names its canvas instead of guessing it by size.
 */
 const WALL_QUESTION = `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -200,8 +206,8 @@ const WALL_QUESTION = `
   for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { out.opened = await m.state(); if (out.opened.open) break; }
   await sleep(3000);
   out.hook = typeof window.__chromaglassMirror;
-  let box = { width: 0, height: 0 };
-  for (const c of document.querySelectorAll('canvas')) { const r = c.getBoundingClientRect(); if (r.width * r.height > box.width * box.height) box = { width: r.width, height: r.height }; }
+  const plate = document.getElementById('liquid-canvas');
+  const box = plate ? plate.getBoundingClientRect() : { width: 0, height: 0 };
   out.box = { width: Math.round(box.width * devicePixelRatio), height: Math.round(box.height * devicePixelRatio) };
   await m.stats(true);
   await sleep(10000);

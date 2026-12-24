@@ -6,11 +6,14 @@ Run: with 13-native-6b-27's fix in the tree (the helper opens on this Mac only w
 Waits: every `plate walls, the app:` line green (fed by the plate, no tap, nothing through the frame door, the wall's surfaces within 2 px of the plate's box, at least 10 presents a second, no GPU error, lit). On the projector: the wall lit and sharp to the eye beside the web view's wall (`CG_METAL_PLATE=0`), frames presented a second and dropped for both, `busyWaits` not climbing (13-native-1h-4), highlights on an SDR projector judged against the laptop (13-native-1h-5), and after a mode change the wall still filling the screen at the new size and rate.
 Added: 2026-12-24
 
-Built and checked in the cloud (277 of 277 core lines with Swift; the four Swift files that need AppKit
-only parsed there, compiled by the pull request's native job). What the cloud cannot see is all of the
-picture: that the app hands the helper's surfaces to the second window, that the wall shows them at the
-plate's pixels and not the old 1280 x 720 stage, and that two walls do not starve the helper of surfaces.
+Read once on 2026-12-24 (the log entry has the numbers): the wall is lit and fed by the plate, 53.6 to 55.1
+new frames a second on the 60 Hz projector, no GPU error, `busyWaits` 0. Seven of the eight app lines were
+green. What is left:
 
-The size bar (within 2 px of the largest canvas box on the page times the device pixel ratio) was written
-without a Mac to try it on. If the plate's surfaces are rounded another way, say what both read and fix
-the bar's reading of the box, not its width.
+- The size line was red on the line's own mistake (it read the hidden song caption canvas as the plate's
+  box). The bar now reads `#liquid-canvas`; read the eight lines again on this fix.
+- `npm run macshell` read 360 of 375 with the projector plugged in. Fourteen red lines are not the wall's
+  (13-native-1h-14). Run the same on the base with the projector in and say which are this change's.
+- The laptop's plate was black in the captures while the wall was up (13-native-1h-13): three captures in
+  one job (the plate's own window, under the page with no wall, under the page with the wall).
+- The mode change, and the eye beside the web view's wall, were not read.

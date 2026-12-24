@@ -1,6 +1,6 @@
 # The projector wall is fed by the Metal plate's own frames, at the plate's pixels
 
-Ships: none (13-native-1h is built; it closes when the reading in `docs/plan/needs/13-native-1h-mbp.md` is in)
+Ships: none
 
 The owner, at the projector on 2026-12-24: the wall "seems pretty grainy", "this looks old". And the dry
 run of the same morning on the show Mac read a **black** wall under the app's default plate. Both are one
@@ -41,28 +41,62 @@ the Mac's part on a passing reading and fourteen wrong walls (a wall fed from th
 old 1280 x 720 picture, a trickle of frames, a black wall, a wall lit in one corner, a GPU error, and so
 on), each of which must fail a line. The Mac's part itself (`wallInTheApp`: the real app under the
 helper's plate, the show sent to the wall from the palette, then surfaces from the plate ≥ 10 a second,
-nothing through the door, the wall's surfaces within 2 px of the plate's own box, presented, no GPU error,
+nothing through the door, the wall's surfaces within 2 px of the plate's own box (`#liquid-canvas`), presented, no GPU error,
 lit) needs a dawn.node and so says it was left out on a pull request's Mac. Not a phone feature: the
 projector drawn by Metal is the native Mac app's alone.
 
-Which path the show uses: the Metal plate with this wall, once the reading is in. Until then, and as the
-way back on the day, `CG_METAL_PLATE=0` (or View → Plate Drawn by Metal off) plays the page's plate with
+Which path the show uses: the Metal plate with this wall, once it is drawn at the wall's size
+(13-native-1h-2); as read today it is lit and smooth but soft. Until then, and as the way back on the day, `CG_METAL_PLATE=0` (or View → Plate Drawn by Metal off) plays the page's plate with
 the web view's wall, which the 2026-12-24 dry run read at 62.6 paints a second at the screen's own pixels.
+
+The reading, on the show Mac with the owner's 4K projector plugged in (2026-12-24, one locked job, this
+branch merged with 13-native-6b-27's; the projector at 3840 x 2160 and 60 Hz, drawn 1920 x 1080 at 2x,
+the same at the start, through fourteen samples and at the end; the laptop's screen at 120 Hz):
+
+- **The wall is lit, by the plate.** Held two minutes: `open true, byPlate true`, the page's tap absent,
+  out `[3840, 2160]`. At 10, 70 and 120 s the wall had taken 1180, 8304 and 14250 surfaces from the plate
+  (118.7 and 118.9 a second), 0 frames through the door, 0 bad, 0 GPU errors, pool full 0. Read back from
+  the wall: 3840 x 2160 rgba16float, brightest 253 / 218 / 227, 91.7% lit. Before this the same launch
+  showed a black wall.
+- **It presents 53.6 and 55.1 new frames a second on the 60 Hz projector** (504, 3721 and 6478 presented;
+  675, 4582 and 7771 dropped, which is the half of a 120-a-second plate a 60 Hz screen cannot show; 87, 369
+  and 545 repeats, about 4.5 refreshes a second that showed the frame before). The page-fed wall read
+  30.0 of 115 on the 30 Hz link of the morning. The plate itself kept 118.2 to 118.5 frames a second with
+  `busyWaits` 0, and the layer under the page kept presenting 59.5 a second on the laptop, so two walls
+  do not starve the helper (13-native-1h-4's question).
+- **It is not sharp.** The plate's surfaces are 1326 x 684: the plate's box in a 1440 x 830 point window
+  is 663 x 342 points, times two. MetalFX enlarges that 2.9 times to 3840 x 1981, with bars of about 90
+  px above and below. To the eye (a capture of the projector's screen): the plate, full width, soft and
+  smeared, not blocky. The page-fed wall it replaces had a larger source (1920 x 1080). This is
+  13-native-1h-2 below, now with its numbers, and it is the next piece.
+- **One wall line of `npm run macshell` was red, and the fault was the line's**: `the wall is fed at the
+  plate's own pixels — surfaces 1326x684, the plate's box 2880x1660`. The bar read "the largest canvas on
+  the page", which in the app is the hidden song caption canvas over the whole window; the plate's canvas
+  is `#liquid-canvas`, 663 x 342 points there (read on the built site at that window size and 2x), which
+  the surfaces match to the pixel. The bar now reads that canvas; its two pixels are unchanged. The other
+  seven app lines were green as printed (119.6 surfaces a second, 57.9 presented, brightest 253, 92% lit).
+- Not read: the mode change (no tool on that Mac to switch modes from a script), HDR, and the eye
+  beside the web view's wall.
 
 ## Found
 
-- **13-native-1h-2** (M, after the reading): the wall shows the plate at the size and shape of the
-  laptop's canvas box, fitted inside the projector's screen. On the show Mac that is more pixels than
-  1080p but it is not the projector's 3840 x 2160, and a laptop window of another shape leaves bars. A
-  second target in the helper, drawn at the wall's own size from the same engine state, is the real 4K
-  wall; it costs a second plate pass each frame, so it wants its own reading at 4K.
+- **13-native-1h-2** (M, next, the owner's first complaint): the wall shows the plate at the size and
+  shape of the laptop's canvas box, fitted inside the projector's screen. Written before the reading as
+  "more pixels than 1080p"; read on the show Mac it is fewer: 1326 x 684 in a 1440 x 830 point window,
+  enlarged 2.9 times to 3840 x 1981 with bars above and below, soft to the eye. A second target in the
+  helper, drawn at the wall's own size from the same engine state, is the real 4K wall; it costs a second
+  plate pass each frame (or the one pass at the wall's size, shown smaller on the laptop), so it wants its
+  own reading at 4K. Until it lands, a larger plate box on the laptop is a larger source on the wall
+  (unread).
 - **13-native-1h-3** (S): the helper's frames are asked on the laptop screen's clock (120 a second on the
   show Mac); a projector at 60 or 30 shows every second or fourth and the wall counts the rest as
   `dropped`. Harmless to the picture, but it is GPU work nobody sees: ask at the slower of the two clocks
-  while a wall is open, or let the performer choose which screen leads.
+  while a wall is open, or let the performer choose which screen leads. Read on the show Mac: 7771 of
+  14250 surfaces dropped at the 60 Hz wall in two minutes, and about 4.5 refreshes a second repeated the
+  frame before (53.6 to 55.1 new frames of 60), which a helper paced by the wall's clock would not.
 - **13-native-1h-4** (S, with the reading): the pool is `inFlight + 3` surfaces, sized for one wall. With
   two walls each holding what they show, read `busyWaits` in the reading; if it climbs, the pool takes one
-  more surface per wall.
+  more surface per wall. Read: `busyWaits` 0 and pool full 0 over two minutes with both walls up.
 - **13-native-1h-5** (M, after the show): HDR on the projector. The plate is half-float on an XDR laptop
   and the projector's layer is given the same format, so a projector that offers HDR would show it. The
   one read on 2026-12-24 offered none (extended range 1.0 on an HDMI 1.4 class link): there, values past
@@ -91,17 +125,30 @@ the web view's wall, which the 2026-12-24 dry run read at 62.6 paints a second a
   swaps it back. And if the Metal wall keeps failing to open while the app says `byPlate`, each later
   word from the app closes and reopens the web-view wall once (a blink, not a loop): remember the failed
   open until the wanted kind changes.
-- `ShowWindow.swift` passed the 40 KB warning line (40.3 KB) with this; its Metal projector door is the
+- **13-native-1h-11** (S): `ShowWindow.swift` passed the 40 KB warning line (40.3 KB) with this; its Metal projector door is the
   part to move out next (a pure move, its own PR).
-- The in-app wall line runs only where `CG_DAWN_NODE` names a dawn.node. The Mac that builds a pull
+- **13-native-1h-12** (S): the in-app wall line runs only where `CG_DAWN_NODE` names a dawn.node. The Mac that builds a pull
   request has none (13-native-6b-14h), so until one does, the show Mac's `npm run macshell` is the only
   place the line is read.
+- **13-native-1h-13** (M, before the show): with the wall up, the plate's box in the laptop's window was black in both screen captures
+  of the reading, while the layer under the page counted 59.5 presents a second, showing, 0 GPU errors.
+  Two captures from another run that morning were black too, so no capture has yet shown that layer lit:
+  either `screencapture` does not see it, or the laptop's plate is black beside a lit wall. Three captures in
+  one job settle it (the plate's own window, under the page with no wall, under the page with the wall), or the owner's eyes.
+- **13-native-1h-14** (M): with a projector plugged in, `npm run macshell` on the show Mac read 360 of 375, and
+  fourteen of the fifteen red lines are not the wall's: Record's take (0.0 s), the Show menu, a projector
+  the page opens, "Make it full screen", one `screenschange`, projectors closed by the page and by the app,
+  the show's rate above 60 and with the copy running, the View menu's choice with "nothing open yet"
+  (it read open true). Several read as lines written for one screen (every launch puts the show on a
+  second screen by itself), but none was run on the base with the projector in, so which are this
+  change's is not known. The control is the same run on the base.
 
 ## Notes
 
-- **13-native-1h**: the second screen under Metal is now drawn from the helper (what its notes asked for). The comparison the item asks for (the Metal projector against the web view's own, frames
-  presented a second, paint to light, frames dropped) is the reading in the need file, on the laptop's own
-  screen and on the projector.
+- **13-native-1h**: the second screen under Metal is now drawn from the helper (what its notes asked for), and
+  read lit on the projector (above). The item stays open until the app's size line is read green with its
+  corrected box and the fourteen other red lines have their control (`docs/plan/needs/13-native-1h-mbp.md`); paint to light
+  and the eye beside the web view's wall are still unread.
 - **13-native-6g-2**: `macshell` now has one launch under `CG_METAL_PLATE=1` (the wall's), which reads the
   helper's plate through the app's own counts and never through a page canvas; the pattern its other
   lines can follow.
