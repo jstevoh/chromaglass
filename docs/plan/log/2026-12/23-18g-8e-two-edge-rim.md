@@ -55,6 +55,15 @@ and on the thin gap the carry's lip takes oil out of cells under half full so th
 7.085, 5.610, 4.848, 4.186 at steps 108 to 432, still draining, no cell past full or below empty.
 oilkept 5/5 (volume +0.000%, lines 4 and 5 −0.003%), sealed 6/6, gridiso 4/4, wgsl, lint, sizes.
 
+The Air (Metal) at 17a72a5, the whole `npm run rimhold`: 8 of 8 with no bar moved. The light glass
+keeps the edge lens 99.7% (0.2% lost in the last three seconds) and the diagonal one 100.0%; the
+standard glass squeezes the edge lens to 0.9% (34.2%, 2.6%, 1.6%, 1.3%, 1.1%, 0.9% by second) and
+the diagonal one to 79.7%; the weak-tension lens under the light glass 47.9%; the middle lens
+100.0%, still; the pours weak 10.15, full 0.94 (full < weak). The diagonal lens under the standard
+glass reads 79.7% from the first second to the sixth: our reading, not probed, is that its squeeze
+ends once the lens has left the rim (under the light glass its oil on the rim's cells goes 8.3 →
+0.0 while it keeps 100.0%, so a lens does pull back off the edge). The need file is retired.
+
 The grid move (oilkept line 5, −0.034% at first on this branch, bar 0.020%, main −0.019%): not
 the valve. mixBeadLay folded bead oil the area resample smeared onto dish-side cells (r ≈ 0.4995)
 into their columns as c + B/h, packing them to 24.35 times full, and mixUpdate's and mixPhase's ±8
