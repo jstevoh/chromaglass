@@ -33,7 +33,7 @@
  * empties it, a carry hands it on). For each oil look (Lava Lamp, Clock Glass,
  * Splodascope):
  *   - laid with a solver attached (the path that always worked), the solver
- *     holds some oil, and Lava Lamp's is its four bodies exactly;
+ *     holds some oil, and Lava Lamp's is its seven bodies exactly;
  *   - laid before any solver, then a solver attached: it holds the same oil,
  *     splat for splat;
  *   - that solver dropped before it has spoken (out of memory on the first
@@ -50,7 +50,7 @@
  *
  * The app's side, on the built app: each oil look opened with the page holds
  * the oil the same look holds when it is laid a second time on the running
- * page, and Lava Lamp's is the area of its four bodies. Read two ways, because
+ * page, and Lava Lamp's is the area of its seven bodies. Read two ways, because
  * the field alone cannot see oil laid twice (a cell is full at 1, and a second
  * body on the first changes nothing in it): the mix field's oil summed over
  * the grid, and the solver's own count of the oil poured into it, which a
@@ -76,10 +76,10 @@ globalThis.GPUMapMode = { READ: 1, WRITE: 2 };
 globalThis.GPUShaderStage = { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const out = 'node_modules/.cache/oillaid-sim.mjs';
 await build({
-  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation';\nexport { LAVA_BODIES } from './src/lib/oilLay';\nexport { restartStreams } from './src/lib/rng';\nexport { GRID_SIZE } from './src/sim/constants';", resolveDir: process.cwd() },
+  stdin: { contents: "export { FluidSimulation } from './src/sim/fluidSimulation';\nexport { LAVA_BODIES, LAVA_WARM } from './src/lib/oilLay';\nexport { restartStreams } from './src/lib/rng';\nexport { GRID_SIZE } from './src/sim/constants';", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'esm', outfile: out, logLevel: 'warning',
 });
-const { FluidSimulation, LAVA_BODIES, restartStreams, GRID_SIZE } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
+const { FluidSimulation, LAVA_BODIES, LAVA_WARM, restartStreams, GRID_SIZE } = await import(pathToFileURL(`${process.cwd()}/${out}`).href);
 const AREA = GRID_SIZE * GRID_SIZE;
 const noise = (x, y) => Math.sin(x * 12.9898 + y * 78.233);
 
@@ -138,13 +138,25 @@ for (const look of OIL_LOOKS) {
   // was put back to wait beside the seed must not be laid on top of it.
   const quick = newSim(), q1 = standIn(), q2 = standIn();
   lay(quick, look); quick.attachGpu(q1); quick.attachGpu(q2);
-  per[look] = { live: liveGpu.oil, early: earlyGpu.oil, oom: small.oil, regrid: second.oil, relaid: second.laid, quick: q2.oil };
+  per[look] = { temp: live.temp.slice(), live: liveGpu.oil, early: earlyGpu.oil, oom: small.oil, regrid: second.oil, relaid: second.laid, quick: q2.oil };
   console.log(`  ${look}: with a solver ${liveGpu.oil.length} bodies (area ${area(liveGpu.oil).toFixed(4)} of the plate); laid first, then a solver ${earlyGpu.oil.length}; after a solver that never spoke ${small.oil.length}; after a regrid ${second.oil.length} (${second.laid} laid again)`);
 }
 check('laid with a solver attached, each oil look puts oil in it',
   OIL_LOOKS.every((l) => oily(per[l].live) > 0 && area(per[l].live) > 0), OIL_LOOKS.map((l) => `${l} ${oily(per[l].live)}`).join(', '));
-check("Lava Lamp's oil is its four bodies, each where and as wide as oilLay.ts puts it",
+check("Lava Lamp's oil is its seven bodies, each where and as wide as oilLay.ts puts it",
   same(per['lava-lamp'].live, LAVA_BODIES.map((b) => [b.x, b.y, b.r, 1, 0, 0])), `${per['lava-lamp'].live.length} against ${LAVA_BODIES.length}`);
+/*
+  Its bodies off the floor are laid warm (PLAN 59-37): cold, they all sank in the first eight seconds and a wide
+  picture had next to no wax in it until fourteen. Read where the app's own lay puts the heat: each body's middle,
+  and the plate.
+*/
+{
+  const t = per['lava-lamp'].temp, at = (b) => t[Math.floor(b.x * GRID_SIZE) + Math.floor(b.y * GRID_SIZE) * GRID_SIZE];
+  const up = LAVA_BODIES.filter((b) => b.y > 0.3), down = LAVA_BODIES.filter((b) => b.y <= 0.3);
+  const cells = t.reduce((a, v) => a + v, 0) / LAVA_WARM / GRID_SIZE ** 2, want = up.reduce((a, b) => a + Math.PI * b.r ** 2, 0);
+  check('the bodies off the floor are laid warm and nothing else is', up.length >= 3 && up.every((b) => Math.abs(at(b) - LAVA_WARM) < 1e-5) && down.every((b) => at(b) === 0) && Math.abs(cells / want - 1) < 0.02,
+    `${up.length} at ${at(up[0]).toFixed(2)}, the pool's ${down.length} at ${at(down[0]).toFixed(2)}, over ${cells.toFixed(4)} of the plate against their ${want.toFixed(4)}`);
+}
 check('laid before any solver, the solver attached afterwards holds the same oil, splat for splat',
   OIL_LOOKS.every((l) => same(per[l].early, per[l].live)), OIL_LOOKS.map((l) => `${l} ${per[l].early.length}/${per[l].live.length}`).join(', '));
 check('a first solver dropped before it spoke (out of memory) leaves the next the same oil',
@@ -281,7 +293,7 @@ if (!nodeOnly) {
   // the same look laid again, which is far from both. Not a tenth: Clock Glass and Splodascope draw their
   // bodies at random and the second lay draws others, and on the Mac the first run read Clock Glass 8.25%
   // opened against 9.17% laid again (10.38% and 11.47% poured), a tenth apart with nothing wrong. Lava Lamp's
-  // four bodies are fixed, so it alone is held to a tenth, against the area oilLay.ts gives them, in the field
+  // seven bodies are fixed, so it alone is held to a tenth, against the area oilLay.ts gives them, in the field
   // and in the solver's count (6.67% in each, against 6.67%).
   const about = (a, b) => b > 0.01 && a >= 0.6 * b && a <= 1.5 * b;
   check('opened with the page, each oil look holds the oil it holds laid on the running page (0.6 to 1.5 of it: not none, not twice)',
@@ -291,7 +303,7 @@ if (!nodeOnly) {
     OIL_LOOKS.every((l) => about(app[l].opened.poured, app[l].again.poured)),
     OIL_LOOKS.map((l) => `${l} ${(app[l].opened.poured * 100).toFixed(2)}% / ${(app[l].again.poured * 100).toFixed(2)}%`).join(', '));
   const tenth = (a) => Math.abs(a - bodies) <= 0.1 * bodies;
-  check("and Lava Lamp's, opened with the page, is the area of its four bodies within a tenth, in the field and in the solver's count",
+  check("and Lava Lamp's, opened with the page, is the area of its seven bodies within a tenth, in the field and in the solver's count",
     tenth(app['lava-lamp'].opened.share) && tenth(app['lava-lamp'].opened.poured),
     `${(app['lava-lamp'].opened.share * 100).toFixed(2)}% held and ${(app['lava-lamp'].opened.poured * 100).toFixed(2)}% poured against ${(bodies * 100).toFixed(2)}%`);
 }

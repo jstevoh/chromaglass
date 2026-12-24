@@ -12,7 +12,7 @@ import { VORTEX_ON_HOLD } from './lib/vortexHold';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
-import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
+import { prepBeatLooks, finishBeatLooks, finishKindLooks } from './presetsBeat';
 import { finishSoapFilm } from './presetsSoap';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
@@ -78,6 +78,7 @@ export function layLooks(presets: Preset[]): void {
   layLightLooks(presets);
   layStackedLooks(presets);
   layKindLooks(presets);
+  finishKindLooks(presets);
   layVideoLooks(presets);
   laySlitLooks(presets);
 }

@@ -74,6 +74,7 @@ fn wetAt(q: vec2i) -> f32 {
   return clamp(textureLoad(wetT, clamp(q, vec2i(0), wd - 1), 0).r, 0.0, 1.0);
 }
 fn filmAt(q: vec2i, n: i32) -> vec3f {
+  if (textureDimensions(covT).x <= 1) { return vec3f(0.0); } // no film on the plate: the 1 × 1 blank
   let c = clamp(q, vec2i(0), vec2i(n - 1));
   let m = max(textureLoad(covT, c, 0), vec4f(0.0));
   if (m.r <= 1e-7) { return vec3f(0.0); }

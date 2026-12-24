@@ -888,7 +888,7 @@ export class FluidInputs extends FluidPasses {
       if (anise > 0 || (ethanol > 0 && this.alcoholOn) || (this.solventLive && (ethanol > 0 || !push))) {
         const v = (this.solvent ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'solvent'));
         if (!this.solventLive) for (const t of [v.a, v.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-        this.run(pass, 'speciesSplat', v.write, [v.read, this.squeeze.read], this.arg('solvent splat', [x, y, radius, take, ethanol, anise, 0, push ? 1 : 0]));
+        this.run(pass, 'speciesSplat', v.write, [v.read, this.squeeze.read], this.arg('solvent splat', [x, y, radius, take, ethanol, anise, 0, push ? 1 : 2]));
         v.swap();
         this.solventLive = true;
       }

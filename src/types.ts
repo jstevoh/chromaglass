@@ -185,6 +185,16 @@ export type PlateScale = (typeof PLATE_SCALES)[number];
 export const RENDER_STYLES = ['show', 'photo'] as const;
 export type RenderStyle = (typeof RENDER_STYLES)[number];
 
+/**
+  The film stocks the show can be photographed on, by `stockType` index: the
+  names the Film Stock control shows and the stocks the post pass draws
+  (`stockOf` in wgsl/post.ts). One list for the control, the sanitiser and the
+  shader, because Mono (4) was added to the control and the shader while the
+  sanitiser kept its old cap of 3: every saved look, set list and phone patch
+  with Mono loaded as Super 8.
+*/
+export const STOCK_TYPES = ['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'] as const;
+
 export interface AudioMappings {
   velocity: AudioFeature;
   density: AudioFeature;
@@ -464,10 +474,26 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     press of Reveal logo (the desk's, the phone's, a MIDI pad's, the
     remote's) pours the loaded logo into the plate as thick ink, holds it
     this many beats at the beat clock's tempo, and lets it go on the next
-    kick with three eddies that tear it into streaks. A song show's Reveal
-    action names its own. 1 to 32; nothing happens until it is pressed.
+    kick with three rods drawn through it that tear it into streaks. A song
+    show's Reveal action names its own. 1 to 32; nothing happens until it is
+    pressed. Unused by a press while Logo keep is on.
   */
   logoRevealBeats: number;
+  /*
+    Logo keep (PLAN 37x-12d, lib/logoReveal.ts): a press of Reveal logo
+    holds the poured logo with no count at all, over the look that is
+    playing, until the next look starts, and that look's arrival is what
+    sweeps it away (the same three rods, at once, not on a kick). The owner
+    asked for it for the gaps between songs at a client show: the logo up
+    on a press, over the look that is playing, swept away by the next
+    song's look. A beat count cannot do that, because a gap between songs has no tempo
+    and no fixed length: the band tunes, someone talks, and the logo has to
+    be there for all of it. The next look is a Go on the Perform desk or the
+    sequencer moving on; a cut (a preset laid fresh) clears the plate and
+    the logo with it. A song show's Reveal action keeps its own beats. Off
+    keeps today's beat hold.
+  */
+  logoRevealKeep: boolean;
   /*
     The photosensitivity warning at the start of a show (PLAN 14r-7,
     lib/showWarning.ts): when the Live Show goes on air or the Record button
@@ -1019,7 +1045,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * as the default.
    */
   frameSway?: number;
-  lumia: number;              // a Wilfred lumia layer: slow folded sheets of light under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1227,6 +1253,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
+  waxGlow: number;            // Wax Glow (PLAN 59-37, gpu/wgsl/plate/wax.ts): the oil lit as a lava lamp's wax, a cloudy body, and how bright the bulb under it is, 0 off
   foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
   backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
   rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
@@ -1360,6 +1387,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleSweep: 0.5,
   logoMelt: false,
   logoRevealBeats: 8,
+  logoRevealKeep: false,
   showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,
@@ -1639,6 +1667,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   darkField: 0,
   meniscus: 0,
   foamOptics: 0,
+  waxGlow: 0,
   foamBorder: 0.5,
   backDepth: 0,
   rheinberg: 0,

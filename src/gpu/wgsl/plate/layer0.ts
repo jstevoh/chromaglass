@@ -30,13 +30,6 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
 
   // ── Kaleidoscope ─────────────────────────────────────────────────
   if (U.kaleido >= 2.0) {
-    var c = (uv - 0.5) * vec2f(aspect, 1.0);
-    let ang = atan2(c.y, c.x);
-    let rad = length(c);
-    let wedge = 6.28318530718 / U.kaleido;
-    var a = modf2(ang, wedge);
-    if (a > wedge * 0.5) { a = wedge - a; }
-
     // BPM-Synced LFOs: pulse the kaleidoscope's rotation and zoom with the
     // beat phase, as far as Frame Sway lets them. At 0, the default, the
     // rig turns on its own clock (kaleidoPhase) and holds its zoom: a whole
@@ -44,11 +37,9 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     // beat is the frame moving with the music, which the owner asked to be
     // rid of (2026-10-11; lib/plateRock.ts).
     let beatPulse = sin(U.beatPhase * 3.14159265) * U.beatSway;
-    a += U.kaleidoPhase + (beatPulse * wedge * 0.15); // Slight rhythmic rotation
-
+    let turn = U.kaleidoPhase + beatPulse * (6.28318530718 / U.kaleido) * 0.15; // Slight rhythmic rotation
     let breathingZoom = U.kaleidoZoom * (1.0 - beatPulse * 0.1); // Rhythmic zoom
-    c = vec2f(cos(a), sin(a)) * rad * breathingZoom;
-    uv = clamp(c / vec2f(aspect, 1.0) + vec2f(0.5), vec2f(0.001), vec2f(0.999));
+    uv = kaleidoUv(uv, aspect, U.kaleido, turn, breathingZoom); // mirrors.ts
   }
 
   var dof = 0.0;

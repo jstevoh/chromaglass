@@ -133,7 +133,14 @@ ${HALF_FN}
 }
 const old = await (async () => {
   const plugins = [{ name: 'main-half-pair', setup(b) {
-    b.onLoad({ filter: /wgsl[\\/]halfStore\.ts$/ }, () => ({ loader: 'ts', contents: 'export const halfStored = (name: string): string => `fn ${name}(v: f32) -> f32 { return quantizeToF16(v); }`;' }));
+    // Only halfStored goes back to the plain round: the file's other exports
+    // (HEAT_ROUND_WGSL, 38f-3c) stay as they are, as the dye and splat kernels
+    // import them. Swapping the whole file broke the build at #1991.
+    b.onLoad({ filter: /wgsl[\\/]halfStore\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8'), at = src.indexOf('export const halfStored'), end = src.indexOf('}`;', at);
+      if (at < 0 || end < 0 || src.indexOf('export const halfStored', at + 1) >= 0) throw new Error('halfstore: halfStored not found once; name it here');
+      return { loader: 'ts', contents: src.slice(0, at) + 'export const halfStored = (name: string): string => `fn ${name}(v: f32) -> f32 { return quantizeToF16(v); }`;' + src.slice(end + 3) };
+    });
     b.onLoad({ filter: /wgsl[\\/]thinGap\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8'), from = 'safeVel(vec4f(hgHalf(u.x), hgHalf(u.y), v.z, v.w))';
       if (src.split(from).length !== 2) throw new Error('halfstore: hsGradient\'s store not found once; name it here');

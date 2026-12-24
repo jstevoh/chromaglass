@@ -54,11 +54,17 @@
  * the surface velocity is clamped at 0.22 of a cell a sub-step, as RM-D's is.
  *
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
- *   - `layerMove`: one sub-step of a carried field (bound at 5) through the
+ *   - `layerMove`: one sub-step of a carried field (bound at 6) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
  *     the eye sees through the layer), conservative and never negative;
  *     `A.a.w` 1 moves the film (`rgba32float` Γ, Γ·S₀, tracer) with the
  *     surface velocity and its desorption `A.a.z` (0 keeps all).
+ *
+ * `driveT` (binding 5) is `tensionDrive`'s output (alcohol.ts, PLAN 42n-1,
+ * 47g-7): soap's and ethanol's surface-tension drop in units of `SOAP_DROP`,
+ * converted back to N/m and added to the film's Π so a squirt of soap or
+ * alcohol thins the shallow pool and pushes up a rim just as a pour film does.
+ * A 1×1 blank texture contributes zero, leaving pour-film and RM-D runs unchanged.
  *
  * Args: `A.a.x` kM, `A.a.y` kG, `A.a.z` the film's keep per sub-step, `A.a.w`
  * the mode, `A.b.x` the dish's open rim (0: the whole plate).
@@ -66,6 +72,7 @@
 
 import { HEAD, W } from './shared';
 import { FILM_FACE } from './wet';
+import { SOAP_DROP } from '../../fluid/soap';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
@@ -84,6 +91,12 @@ const LAYER_FILM_SHARE = 0.15;
 
 const LAYER_FACE = `
 @group(0) @binding(2) var hT: texture_2d<f32>;${FILM_FACE}
+@group(0) @binding(5) var driveT: texture_2d<f32>;
+// Soap's and ethanol's pull at a cell, N/m (tensionDrive): 0 where neither is on.
+fn driveAt(q: vec2i, n: i32) -> f32 {
+  if (textureDimensions(driveT).x <= 1) { return 0.0; }
+  return wetAt(q) * max(textureLoad(driveT, clamp(q, vec2i(0), vec2i(n - 1)), 0).g, 0.0) * ${SOAP_DROP};
+}
 fn hAt(q: vec2i, n: i32) -> f32 {
   return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
 }
@@ -96,7 +109,9 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
   let hf = 0.5 * (ha + hb);
   let fa = filmAt(a, n); let fb = filmAt(b, n);
   // The film's pull on the surface, 2·kM·H·ΔΠ, held to what evens the two cells out (FILM_FACE, wet.ts); the volume under it goes with it.
-  let pull = 0.5 * filmHold(2.0 * A.a.x * hf, ${LAYER_FILM_SHARE}, fa, fb) * (fa.x - fb.x);
+  // Soap's and ethanol's pull is added whole: these faces do not carry it, so it has nothing to ring against.
+  let pull = 0.5 * filmHold(2.0 * A.a.x * hf, ${LAYER_FILM_SHARE}, fa, fb) * (fa.x - fb.x)
+    + A.a.x * hf * (driveAt(a, n) - driveAt(b, n));
   let dH = ha - hb;
   let g = min(A.a.y * hf * hf * hf, ${LAYER_GRAVITY_CAP});
   /*
@@ -112,7 +127,7 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
 
 export const LAYER_KERNELS: Record<string, string> = {
   layerH: `${HEAD}${LAYER_FACE}
-@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(6) var dst: texture_storage_2d<r32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
@@ -123,8 +138,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   layerMove: `${HEAD}${LAYER_FACE}
-@group(0) @binding(5) var src: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(6) var src: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<DYE_FORMAT, write>;
 fn moved(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let f = layerFace(a, e, n);
   let byFilm = A.a.w > 0.5;

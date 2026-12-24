@@ -80,7 +80,7 @@ const POUR_FILM_FLOOR = 0.02;
   cuts off is speed, never steadiness (FILM_FACE, wgsl/fluid/wet.ts): a CPU
   model of a milk pour held a third of a second reaches, two seconds in, 97% as
   far with 48 as with all 110, and 82% with 24. A 1,024 plate asks for 437 and
-  falls well short (59-20g).
+  falls well short (59-20i).
 */
 const FILM_MAX_SUBS = 48;
 

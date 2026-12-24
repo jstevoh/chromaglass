@@ -436,7 +436,7 @@ const SECTIONS: Section[] = [
           Settings → Feed → Video (or the <Em>Video</Em> dot in the top bar).
         </P>
         <Rows items={[
-          ['Lumia', <>Thomas Wilfred's aurora: slow folded sheets of light drifting under a nearly clear plate. No beat, no dye to speak of, minutes-long evolutions.</>],
+          ['Lumia', <>Thomas Wilfred's aurora: coloured lamps thrown off slowly turning bent metal, their folds of light drifting under a nearly clear plate. No beat, no dye to speak of, minutes-long evolutions.</>],
           ['Chemistry', <>Reaction–diffusion that grows coral and cells on the plate, the way Mark Boyle's Sensual Laboratory projected reactions on the platen instead of oil in a dish.</>],
           ['Gel Wheel', <>A rotating colour wheel over the lamp, in revolutions per minute. Half a turn a minute is the Optikinetics look.</>],
           ['Film projector', <>A video file on a loop, a live camera or another window, played <Em>through</Em> the dye rather than beside it. <Em>Film Mix</Em> and <Em>Film Key</Em> set how much and what it keys on; <Em>Film Drive</Em> lets the reel's own motion move the liquid.</>],

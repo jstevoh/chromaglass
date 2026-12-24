@@ -33,6 +33,18 @@
  *    not before them.
  *  - The dye stays: 90% of what was poured is on the plate at the end. The
  *    logo becomes colour in the show; nothing fades it.
+ *  - Kept until the next look (Logo keep, PLAN 37x-12d; the owner, 2026-12-23:
+ *    "pop up between songs when I press a button ... then I hit the next
+ *    visual when the next song starts and the logo is swept away in the
+ *    transition"). A third arm pours the same logo for 4 beats with keep on
+ *    and changes the look playing at 6.25 s, off the kick: it is not let go
+ *    on any of the kicks past its beats, still reads 0.7 the frame before the
+ *    change, is let go on the change's own frame (not a kick), and three
+ *    seconds on reads 0.45 or less, under the turned logo and 0.2 under its
+ *    own read before the change; 90% of its dye stays. Without a browser: what
+ *    counts as the next look (a new id, or a handoff begun after the pour;
+ *    one already running, or ending, is not), five seconds of kicks on a
+ *    kept run leave it held, and a cut (the lay) ends it.
  *
  * Without a browser: the setting (8 beats, the show's not a look's), the song
  * show's action (parsed, clamped, described), the MIDI pad, and the wiring
@@ -55,6 +67,10 @@ const bundle = async (entry) => {
 const src = (p) => readFileSync(p, 'utf8');
 const pngAt = process.argv.indexOf('--png');
 const pngDir = pngAt > 0 ? process.argv[pngAt + 1] : null;
+// `--keep` runs the kept arm alone (its own entry in scripts/checks.json, its own shard): the
+// first two arms already read up to 14 minutes on main's runners, and a third of 9.5 s of
+// plate beside them would pass the job's bound. Without it, the release and its control.
+const keepOnly = process.argv.includes('--keep');
 
 const reveal = await bundle('src/lib/logoReveal.ts');
 const { DEFAULT_SETTINGS } = await bundle('src/types.ts');
@@ -104,6 +120,48 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   check('the frame, the desk, the phone, the remote, a pad and a song show all reach the reveal', bad.length === 0, bad.join('; ') || 'all wired');
 }
 
+// ── kept until the next look (PLAN 37x-12d) ──
+check('Logo keep is off by default (today\'s beat hold) and is the show\'s, not a look\'s',
+  DEFAULT_SETTINGS.logoRevealKeep === false && RIG_KEYS.has('logoRevealKeep'),
+  `default ${JSON.stringify(DEFAULT_SETTINGS.logoRevealKeep)}, in RIG_KEYS ${RIG_KEYS.has('logoRevealKeep')}`);
+{
+  // What counts as the next look: a new look id, or a handoff that starts after the pour. A handoff
+  // already running at the pour, or one that ends while the logo is held (handoffRef back to null),
+  // is the same look; a cut is handled apart, by the lay.
+  const at = { id: 'a', turn: null }, mid = { id: 'a', turn: 1000 };
+  const got = {
+    same: reveal.nextLook(at, at), handoffEnds: reveal.nextLook(mid, at), runningOn: reveal.nextLook(mid, mid),
+    go: reveal.nextLook(at, { id: 'b', turn: 5000 }), adopt: reveal.nextLook(at, { id: 'b', turn: null }),
+    goSameLook: reveal.nextLook(at, { id: 'a', turn: 5000 }), goAfterRunning: reveal.nextLook(mid, { id: 'a', turn: 5000 }),
+  };
+  check('the next look is a new id or a handoff begun after the pour; one running at the pour, or ending, is not',
+    !got.same && !got.handoffEnds && !got.runningOn && got.go && got.adopt && got.goSameLook && got.goAfterRunning, JSON.stringify(got));
+}
+{
+  // The hold with no fluid and no look: never let go by beats, let go by a look, ended by a cut.
+  const r = reveal.newLogoRevealRun();
+  r.phase = 'hold'; r.box = { x0: 0, y0: 0, x1: 1, y1: 1 }; r.kept = { id: 'a', turn: null }; r.hold = 1;
+  const kick = { periodMs: 500, kick: true }, fake = { size: 8, addDensity() {}, addVelocity() {} };
+  for (let i = 0; i < 300; i++) reveal.stepLogoReveal(r, fake, 0.45, 1 / 60, 0, kick, { id: 'a', turn: null });
+  const held = r.phase;
+  reveal.stepLogoReveal(r, fake, 0.45, 1 / 60, 0, kick, { id: 'b', turn: null });
+  const gone = r.phase;
+  const c = reveal.newLogoRevealRun(); c.phase = 'hold'; c.box = r.box; c.kept = r.kept;
+  reveal.endLogoReveal(c);
+  check('kept, five seconds of kicks leave it held; the next look lets it go; a cut ends it',
+    held === 'hold' && gone === 'kick' && c.phase === null && c.box === null && c.kept === null, `after kicks ${held}, after the look ${gone}, after a cut ${c.phase}`);
+}
+{
+  const bad = [];
+  const step = src('src/engine/frame/step.ts');
+  if (!/reveal\.beats === undefined && !!currentSettings\.logoRevealKeep/.test(step)) bad.push('a press does not ask for a kept reveal when Logo keep is on (or a song show\'s beats do not win)');
+  if (!/id: livePresetRef\.current, turn: handoffRef\.current\?\.start \?\? null/.test(step)) bad.push('the frame loop does not hand the reveal the look playing');
+  if (!/endLogoReveal\(inkTitleRef\.current\.reveal\)/.test(src('src/engine/lay.ts'))) bad.push('a cut does not end a kept reveal');
+  if (!/onUpdate\(\{ logoRevealKeep: v \}\)/.test(src('src/components/settings/StageSections.tsx'))) bad.push('no desk Logo keep');
+  if (!/onSetting\(\{ logoRevealKeep: !keep \}\)/.test(src('src/components/phone/PhoneInkTitle.tsx'))) bad.push('no phone Logo keep');
+  check('the frame, the cut, the desk and the phone reach Logo keep', bad.length === 0, bad.join('; ') || 'all wired');
+}
+
 // ── the lab ──
 {
   const { openLab } = await import('./lab.mjs');
@@ -119,7 +177,10 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   ].join('\n'));
   const { page, close } = await openLab({ entry });
   try {
-    const arm = (beats, png) => page.evaluate(async ({ beats, png }) => {
+    // `flipAt`, for an arm kept until the next look (PLAN 37x-12d): the second at which the look
+    // playing changes, as a Go on the Perform desk changes it (adoptPreset's new id and handoff's
+    // start, which step.ts hands the reveal as a RevealLook). Null for a hold of beats.
+    const arm = (beats, png, keep = false, flipAt = null) => page.evaluate(async ({ beats, png, keep, flipAt }) => {
       // A test logo: black letters over a red disc, on a clear ground, twice as wide as tall.
       const art = new OffscreenCanvas(400, 200), g = art.getContext('2d');
       g.fillStyle = '#d81e28'; g.beginPath(); g.arc(300, 100, 70, 0, Math.PI * 2); g.fill();
@@ -146,7 +207,7 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
       let rods = 0;
       const run = inkRun.newInkTitleRun();
       run.reveal = reveal.newLogoRevealRun();
-      reveal.queueLogoReveal(run.reveal, logo, beats);
+      reveal.queueLogoReveal(run.reveal, logo, beats, keep);
       // The logo's own box, from its coverage, and the correlation over shifts (the melt check's read).
       let x0 = L, x1 = 0, y0 = L, y1 = 0;
       for (let j = 0; j < L; j++) for (let i = 0; i < L; i++) if (mL[i + j * L] > 0.3) { x0 = Math.min(x0, i); x1 = Math.max(x1, i); y0 = Math.min(y0, j); y1 = Math.max(y1, j); }
@@ -188,14 +249,16 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
       const SEC = 1 / 60, PERIOD = 500, KICK_EVERY = 30;
       const k = Math.PI / (L / 8), lively = 10;
       const reads = [], shots = [];
-      let poured = 0, releasedAt = null, landed = null, turned = null, releasedOnKick = null;
+      let poured = 0, releasedAt = null, landed = null, turned = null, releasedOnKick = null, preFlip = null, postFlip = null;
       const holdS = beats * PERIOD / 1000;
-      const end = 4 * PERIOD / 1000 + 3.2;
+      const end = flipAt === null ? 4 * PERIOD / 1000 + 3.2 : flipAt + 3.2;
       for (let s = 1; s <= Math.round(end / SEC); s++) {
         vel.fill(0);
         const kick = s % KICK_EVERY === 0;
         const wasHold = run.reveal.phase === 'hold';
-        inkRun.stepInkTitle(run, target, { gapThickness: 0.45 }, SEC, [], 0, { periodMs: PERIOD, kick });
+        // The look playing, as step.ts reads it: the id and the handoff's start; a Go at flipAt changes both.
+        const t0 = s * SEC, look = !keep ? undefined : flipAt === null || t0 < flipAt - 1e-9 ? { id: 'the song', turn: null } : { id: 'the next song', turn: flipAt * 1000 };
+        inkRun.stepInkTitle(run, target, { gapThickness: 0.45 }, SEC, [], 0, { periodMs: PERIOD, kick }, look);
         if (wasHold && run.reveal.phase === 'kick') { releasedAt = s * SEC; releasedOnKick = kick; }
         const ph = 0.7 * s * SEC, c = Math.cos(ph), sn = Math.sin(ph), amp = lively * SEC;
         for (let j = 0; j < L; j++) {
@@ -211,19 +274,29 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
         if (s === 1) { poured = (await total()) - before; landed = await read(); turned = await read(true); shots.push(['landed', await shot()]); }
         const t = s * SEC;
         if (s % 30 === 0) reads.push({ t: +t.toFixed(2), r: +(await read()).toFixed(3) });
-        if (s === Math.round((4 * PERIOD / 1000 + 0.5) / SEC) || s === Math.round((4 * PERIOD / 1000 + 3) / SEC)) shots.push([`t${t.toFixed(1)}`, await shot()]);
+        // The kept arm's own reads: the frame before the look changes, and three seconds into the next.
+        if (flipAt !== null && s === Math.round(flipAt / SEC) - 1) preFlip = +(await read()).toFixed(3);
+        if (flipAt !== null && s === Math.round((flipAt + 3) / SEC)) postFlip = +(await read()).toFixed(3);
+        const go = flipAt ?? 4 * PERIOD / 1000;
+        if (s === Math.round((go + 0.5) / SEC) || s === Math.round((go + 3) / SEC) || (flipAt !== null && s === Math.round(flipAt / SEC) - 1)) shots.push([`t${t.toFixed(1)}`, await shot()]);
       }
       const after = await total();
-      return { rods, turned, cpu, inks, landed, reads, holdS, releasedAt, releasedOnKick, kept: (after - before) / Math.max(1e-6, poured), poured, shots };
-    }, { beats, png });
-    const A = await arm(4, !!pngDir);
-    const B = await arm(32, !!pngDir);
+      return { rods, turned, cpu, inks, landed, reads, holdS, releasedAt, releasedOnKick, preFlip, postFlip, kept: (after - before) / Math.max(1e-6, poured), poured, shots };
+    }, { beats, png, keep, flipAt });
+    const A = keepOnly ? null : await arm(4, !!pngDir);
+    const B = keepOnly ? null : await arm(32, !!pngDir);
+    // Kept until the next look (PLAN 37x-12d): 4 beats, so a hold of beats would let go at 2 s,
+    // and the look changes at 6.25 s, three times that and eight kicks past it. Off the kick (a kick
+    // every half second): a release on a kick there could not tell the look's change from the beat's.
+    const FLIP = 6.25;
+    const K = keepOnly ? await arm(4, !!pngDir, true, FLIP) : null;
     if (pngDir) {
       mkdirSync(pngDir, { recursive: true });
-      for (const [arm, r] of [['release', A], ['control', B]]) for (const [n, b] of r.shots) if (b) writeFileSync(join(pngDir, `${arm}-${n}.png`), Buffer.from(b, 'base64'));
+      for (const [arm, r] of [['release', A], ['control', B], ['keep', K]].filter(([, r]) => r)) for (const [n, b] of r.shots) if (b) writeFileSync(join(pngDir, `${arm}-${n}.png`), Buffer.from(b, 'base64'));
     }
     const at = (r, t) => (r.reads.find((x) => Math.abs(x.t - t) < 0.01) ?? { r: NaN }).r;
     const trace = (r) => r.reads.map((x) => `${x.t}:${x.r}`).join(' ');
+    if (A) {
     const [pale, red] = A.inks;
     check('the logo splits into a pale ink for its black letters and a red one for its disc',
       A.inks.length === 2 && pale.rgb.every((v) => v < 0.15) && red.rgb[0] < 0.2 && red.rgb[1] > 1 && red.rgb[2] > 1,
@@ -239,6 +312,20 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
       at(A, t3) <= 0.45 && at(A, t3) < A.turned && at(B, t3) - at(A, t3) >= 0.2, `release ${at(A, t3)}, control ${at(B, t3)} at ${t3} s (the landed logo turned upside down, the same inks in the same blobs, reads ${A.turned.toFixed(3)}); release ${trace(A)}; control ${trace(B)}`);
     check('the control is never let go in the window', B.releasedAt === null, `released at ${B.releasedAt}`);
     check('90% of the poured dye is still on the plate: carried off, never faded', A.kept >= 0.9, A.kept.toFixed(3));
+    }
+    if (K) {
+    // Kept until the next look: no kick lets it go, the look's change does, at once, and the rods take it.
+    const before = K.preFlip, k3 = K.postFlip;
+    check('kept, it is not let go when its beats are up, nor on any kick after', K.releasedAt !== null && K.releasedAt >= FLIP - 1e-6,
+      `released at ${K.releasedAt?.toFixed(2)} s, the look changed at ${FLIP} s (its beats were up at ${K.holdS} s)`);
+    check('kept, it still reads 0.7 when the next look starts, three times its beats later', before >= 0.7, `${before} at ${FLIP} s; ${trace(K)}`);
+    check('the next look lets it go at once, not on a kick', K.releasedAt !== null && K.releasedAt - FLIP < 2 / 60 + 1e-6 && K.releasedOnKick === false,
+      `released at ${K.releasedAt?.toFixed(3)} s on a kick ${K.releasedOnKick}`);
+    check('three seconds into the next look it reads 0.45 or less, 0.2 under itself at the change, under the logo turned upside down',
+      k3 <= 0.45 && before - k3 >= 0.2 && k3 < K.turned, `${k3} at ${FLIP + 3} s, ${before} at the change, turned ${K.turned.toFixed(3)}`);
+    check('kept, it lands reading 0.8 or better', K.landed >= 0.8, K.landed.toFixed(3));
+    check('kept, 90% of the poured dye is still on the plate', K.kept >= 0.9, K.kept.toFixed(3));
+    }
   } finally {
     await close();
   }

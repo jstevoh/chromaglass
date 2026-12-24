@@ -499,6 +499,38 @@ case "live":
             out("records " + json(["n": Data(base64Encoded: words[1]).flatMap { LiveWire.pageRecords($0) } ?? NSNull()]))
         case "counts":
             out("counts " + json(live.counts()))
+        // The app's own encoding (13-native-9c): records the app writes, built by LiveWire's
+        // builders as SurfaceStreamer builds them, and a body handed to appMedia whole.
+        case "appconfig" where words.count == 3:
+            let rec = Data(base64Encoded: words[2]).flatMap { LiveWire.configRecord(output: words[1], avcC: $0) }
+            out("app " + json(["ok": rec.map { live.appMedia($0) } ?? false]))
+        case "appvideo" where words.count == 3:
+            // `appvideo <id> <key 0|1> <ms> <base64>`: the third word holds the rest.
+            let rest = words[2].split(separator: " ").map(String.init)
+            guard rest.count == 3, let ms = Double(rest[1]), let data = Data(base64Encoded: rest[2]) else { out("app " + json(["ok": false])); break }
+            let rec = LiveWire.videoRecord(output: words[1], key: rest[0] == "1", ms: ms, data: data)
+            out("app " + json(["ok": rec.map { live.appMedia($0) } ?? false]))
+        case "appmedia" where words.count == 2:
+            out("app " + json(["ok": Data(base64Encoded: words[1]).map { live.appMedia($0) } ?? false]))
+        case "appwire" where words.count == 2:
+            out("apprecords " + json(["n": Data(base64Encoded: words[1]).flatMap { LiveWire.appRecords($0) } ?? NSNull()]))
+        case "plan" where words.count >= 2:
+            let body = words.dropFirst().joined(separator: " ").data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+            let (plan, error) = LiveVideoPlan.parse(body)
+            out("plan " + json(["error": error ?? NSNull(), "plan": plan.map { p in
+                ["fps": p.fps, "keySeconds": p.keySeconds, "t0Ago": p.t0Ago,
+                 "outputs": p.outputs.map { ["id": $0.id, "width": $0.width, "height": $0.height, "fit": $0.fit.rawValue, "bitrate": $0.bitrate] },
+                 "due": [p.due(atMs: 0), p.due(atMs: p.dueMs(7) + 0.01), p.due(atMs: p.dueMs(8) - 0.01)],
+                 "bucket": [p.keyBucket(atMs: p.keySeconds * 1000 - 0.01), p.keyBucket(atMs: p.keySeconds * 1000)]] as [String: Any]
+            } ?? NSNull()]))
+        case "crop" where words.count == 3:
+            let n = (words[1] + " " + words[2]).split(separator: " ").map(String.init)
+            guard n.count == 5, let cw = Double(n[0]), let ch = Double(n[1]), let w = Double(n[2]), let h = Double(n[3]), let fit = LiveVideoPlan.Fit(rawValue: n[4]) else { out("crop null"); break }
+            let c = LiveCrop.of(cw: cw, ch: ch, w: w, h: h, fit: fit)
+            out("crop " + json(["sx": c.sx, "sy": c.sy, "sw": c.sw, "sh": c.sh, "dx": c.dx, "dy": c.dy, "dw": c.dw, "dh": c.dh, "scale": c.scale, "tx": c.tx, "ty": c.ty]))
+        case "over" where words.count == 2:
+            let o = Data(base64Encoded: words[1]).flatMap { LiveOverlay.parse($0) }
+            out("over " + json(o.map { ["layer": Int($0.layer.rawValue), "output": $0.output, "alpha": Double($0.alpha), "bytes": $0.image.count] as [String: Any] } ?? ["refused": true]))
         default:
             out("unknown " + json(["line": line]))
         }

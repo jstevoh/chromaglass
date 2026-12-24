@@ -43,6 +43,7 @@ import { engineQuery, installFrameReader } from './frame.mjs';
 import { presentsInXvfb, port } from './chromium.mjs';
 import { filmFile, stackJudge, gridOfPixels, barColumnOfRow, barMoves, barMovesProof, stackJudgeProof, STACK_KEYSTONE } from './liveshowstack.mjs';
 import { narrowLines } from './liveshownarrow.mjs';
+import { onAirLines } from './liveshowonair.mjs';
 import {
   cleanDestination, needKbps, uploadAdvice, noteUpload, chosenFor, keyProblem, liveOptionsFor, HEADROOM, AUDIO_KBPS, loadFormat,
 } from '../src/lib/liveShow.ts';
@@ -202,7 +203,7 @@ function stub(licence) {
     destinations: req.destinations.map(d => { const h = { ...health, ...health.by[d.name] }; return {
       name: d.name, output: d.output, phase: 'live', error: null, status: [], kbps: h.kbps, secondsBehind: h.secondsBehind,
       bytesBehind: 0, measuredAt: h.measuredAt, dropping: h.dropping, videoFrames: calls.packets, videoDropped: 0, dropRuns: 0,
-      audioPackets: 0, bytesSent: 0, joinSkipped: 0, acks: 0, pings: 0, serverAcks: 0, reconnects: 0, retryInMs: null, seconds: 1,
+      audioPackets: 0, bytesSent: 0, joinSkipped: 0, acks: 0, pings: 0, serverAcks: 0, reconnects: 0, retryInMs: h.retryInMs ?? null, seconds: 1,
     }; }),
   } : { phase: 'stopped', error: null, destinations: [] };
   window.__liveStub = { calls, health, keys };
@@ -241,7 +242,7 @@ function stub(licence) {
 {
   const { statSync } = await import('node:fs');
   const built = (() => { try { return statSync('dist/index.html').mtimeMs; } catch { return 0; } })();
-  const newer = ['src/lib/liveShow.ts', 'src/lib/liveStream.ts', 'src/components/LiveShowPanel.tsx', 'src/components/LiveRemoteChip.tsx', 'src/app/useRemote.ts', 'src/components/RemoteControl.tsx', 'src/components/DrawScreen.tsx']
+  const newer = ['src/lib/liveShow.ts', 'src/lib/liveStream.ts', 'src/components/LiveShowPanel.tsx', 'src/components/LiveRemoteChip.tsx', 'src/app/useRemote.ts', 'src/components/RemoteControl.tsx', 'src/components/DrawScreen.tsx', 'src/components/desk/StageStatusStrip.tsx', 'src/components/phone/PhoneStatusStrip.tsx']
     .filter(f => statSync(f).mtimeMs > built);
   check('dist/ is built from this code', newer.length === 0, newer.length ? `older than ${newer.join(', ')}: npm run build` : 'built after every file it tests');
   if (newer.length) finish();
@@ -400,6 +401,9 @@ try {
 
   // ── The Mac app's narrow window keeps the panel (49c-3; scripts/liveshownarrow.mjs) ──
   await narrowLines({ page, until, check });
+
+  // ── The on-air light on the desk's strip and the phone's (55-2; scripts/liveshowonair.mjs) ──
+  await onAirLines({ page, until, check, browser, stub, base: BASE });
 
   // ── The phone ───────────────────────────────────────────────────
   const remote = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })).newPage();

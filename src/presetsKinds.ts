@@ -40,6 +40,8 @@ import type { VisualizerSettings } from './types';
  */
 export const KIND_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
+  /** The music presses this one and pours nothing on it (presetsBeat.ts finishKindLooks). */
+  still?: boolean;
 }[] = [
   {
     id: 'iron-mandala',
@@ -54,6 +56,7 @@ export const KIND_LOOKS: readonly {
     description: 'Splodascope through an eight-way mirror: packed oil drops become the rings of a rose window, red in blue in gold, and every drop that slides past another slides eight times over.',
     from: 'splodascope',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.008, kaleidoZoom: 1, dishVignette: 0 },
+    still: true,
   },
   {
     id: 'pop-mandala',
@@ -61,6 +64,7 @@ export const KIND_LOOKS: readonly {
     description: 'Lava Pop through a six-way mirror: flat round cells of orange and blue oil in magenta water, dealt out like a poster and pressed together on the kick.',
     from: 'classic',
     settings: { kaleidoscope: 6, kaleidoSpin: 0.012, kaleidoZoom: 1.1 },
+    still: true,
   },
   {
     id: 'lace-mandala',
@@ -68,6 +72,7 @@ export const KIND_LOOKS: readonly {
     description: 'Saffron Lace through an eight-way mirror: a yellow film over violet and cobalt opens as a slow sunflower. The quiet one of the four.',
     from: 'saffron-lace',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
+    still: true,
   },
   {
     /*
@@ -103,7 +108,13 @@ export const KIND_LOOKS: readonly {
  * is black and bare: no dye laid (plainSeed; two wide faint veils were tried
  * first and drew as a grey disc in front of the light) and no hand of the
  * music's that pours (Sound Drive 0, Kick Bloom 0). A hand can still drop
- * colour on it, and the light shines round it. The lumia's own
+ * colour on it, and the light shines round it.
+ *
+ * The light itself is off bent metal since PLAN 59-36 (lib/lumia.ts): until then
+ * the row was drawn, bands cut from a noise field, and the owner wants physical
+ * objects only (2026-12-23).
+ *
+ * The lumia's own
  * Brightness and Contrast stay where the room has them: they are the Mixer's,
  * and a look says nothing about the room (`npm run desk`).
  *
@@ -115,7 +126,7 @@ export const KIND_LOOKS: readonly {
 export const DRIFTING_LIGHT: Preset = {
   id: 'drifting-light',
   name: 'Drifting Light',
-  description: 'Soft folded sheets of coloured light rising and turning over in the dark, with no beat and nothing on the glass: slow music, a gallery, the end of the night.',
+  description: 'Coloured lamplight thrown off slowly turning bent metal, its folds crossing in the dark, with no beat and nothing on the glass: slow music, a gallery, the end of the night.',
   settings: {
     lumia: 0.9,
     globalSpeed: 0.008,
@@ -169,7 +180,7 @@ export const DRIFTING_LIGHT: Preset = {
  * flow turns it, and no look had ever turned Glitter on over clear black glass.
  *
  * So: every flake the dish holds, the side lamp up and amber, the lens stopped
- * down so the brightest are stars and not discs, no dye, and a quarter of the
+ * down so the brightest are stars and not discs, no dye, and a trace of the
  * lumia behind them for depth. The liquid is water (Thickness 0, the thinnest
  * the gap takes), because a flake only flashes when the flow turns it, and
  * flow in a thin gap goes as one over the viscosity.
@@ -184,7 +195,7 @@ export const SPARK_FIELD: Preset = {
   description: 'Thousands of gold sparks in black water with a faint violet light far behind them: each flashes as the flow turns it, and the whole field rushes out and back when the kick presses the glass.',
   settings: {
     ...DRIFTING_LIGHT.settings,
-    lumia: 0.25,
+    lumia: 0.15,
     glitter: 1,
     sideLight: 0.85,
     sideLightHue: 35,
