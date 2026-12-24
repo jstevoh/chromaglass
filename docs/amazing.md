@@ -388,6 +388,10 @@ another for that room and song, which says it is the better of two and not that 
   have three looks or more. The five thin ones have two each: a dark club and a stage to slow and
   quiet music, a stage to a build with a drop, and a gallery to a steady beat and to a build with a
   drop. Round six fills those and leaves the television out.
+- **Round six waits.** The same day the owner chose to pause new rating rounds and spend the time
+  on what five rounds have already asked for: the fix list for live shows (59-37 to 59-51), and two
+  measures for reelreader, whether a look moves with the music and whether its colour and detail
+  hold beside a real show, so that a fix can be checked before it is put in front of a judge.
 - **Two looks carry it.** Fizz stands in twelve pairings and Gel Tiles in eight. Without them three
   pairings have three looks or more.
 - **Seven looks have a wow and no place on the map yet**, because they were shown only in pairs of a
