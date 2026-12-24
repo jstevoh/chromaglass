@@ -121,11 +121,15 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
 /*
   A gate on a hit, opening at once and let go over `release`. At once and not
   over the reel's 0.01 to 0.02 s: a speaker's drive and a lamp's lever answer
-  within a frame, and a setting's gate folded with no time passing (the patch
-  bay's own read, `npm run soundpatch` 1) should see the hit.
+  within a frame. A bulb does not, so a cord on one names its own `attack`:
+  the filament has to warm, and light that steps up between two frames over a
+  whole wall is a flash (Lava Lamp, below).
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number): SceneMapping =>
-  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release });
+const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
+  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack, release });
+
+/** How long a tungsten bulb's filament takes to follow its lever up, seconds: a tenth to a quarter, by its size. */
+const FILAMENT_WARMS = 0.15;
 
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
@@ -210,6 +214,14 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     turns up the bulb under the wax, which is the one thing a player at a real
     lamp has, and lets it down slowly, as a filament cools.
 
+    And it warms as a filament does, and less far (the owner, 2026-12-24, on a
+    projector: "flickering a bit", "seems like seizure risk"). It was 0.25 with
+    no rise, so a full kick took Wax Glow from 0.75 to 1 between two frames:
+    1.67 times the light over the whole picture through the plate's own shader,
+    about once a second in the films. Now a full kick is 0.1 over 0.15 s, 1.26
+    times at its top. `npm run soundpatch` 6 holds it, for every look that puts
+    a drum on this light.
+
     And its cord from a held chord to Hue Journey goes (PLAN 59-37b). Filmed in
     the Mac app, 2026-12-24: at 19.97 s every blob of wax turned from red to
     gold in one frame (the frame's mean colour stepped 25 of 255, where its
@@ -222,7 +234,7 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     first (presetsMoire.ts) and counts that cord among its two (`npm run
     soundpatch`).
   */
-  'lava-lamp': { drop: [{ setting: 'hueJourney', feature: 'tonalMid' }], add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
+  'lava-lamp': { drop: [{ setting: 'hueJourney', feature: 'tonalMid' }], add: [onHit('kickHit', 'waxGlow', 0.1, 0.5, FILAMENT_WARMS)] },
   /*
     Each keeps three answers to the drums (`npm run soundpatch` 2), so the
     stir on a hit takes the place of one: on Stardust Collapse and Fractal

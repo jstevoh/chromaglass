@@ -1605,7 +1605,10 @@
         "The looks' sound patches read something, and a patch can hear the",
         "hits (PLAN 28f): every shipped patch moves its control (four named a",
         "drum on a source without one and read 0), and each drum's hit reaches",
-        "a patch on its frame, at its strength, and is gone between hits."
+        "a patch on its frame, at its strength, and is gone between hits. And a",
+        "drum never flashes the lamp: a kick on Wax Glow moves the light at",
+        "most 2% of its rest in a frame and 15% in a hit, at one to six kicks a",
+        "second (the owner, on a projector, 2026-12-24)."
       ]
     },
     {

@@ -72,9 +72,9 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
     wax dark on it. Beside films of real lamps the wax is the light and the
     liquid is dyed and dim, so Wax Glow lights the wax from the bulb under the
     bottle (gpu/wgsl/plate/wax.ts) and the lamp's colour is a deep plum, the
-    dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up
-    (presetsBeat.ts). Speed up by a third: at the old pace the first body took
-    fourteen seconds to leave the floor.
+    dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up,
+    a little and never in a step (presetsBeat.ts). Speed up by a third: at the
+    old pace the first body took fourteen seconds to leave the floor.
 
     One wax for the whole song, and nothing else in the bottle (the Mac app's
     films of 2026-12-24, 59-37b). The wax is drawn in the look's first dye
