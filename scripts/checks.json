@@ -1797,6 +1797,21 @@
       ]
     },
     {
+      "name": "The native soak asks for the stream only when told to",
+      "shard": "logic",
+      "run": "npm run nativesoakpage",
+      "timeout": 2,
+      "why": [
+        "The native soak's question to the app (scripts/nativesoakPage.mjs, PLAN 54r-1n-g) run",
+        "on a stand-in page whose clock moves only through its own setTimeout. The shows are live",
+        "on a projector, not streamed or recorded (the owner, 2026-12-24), so `--no-stream` must",
+        "never set a stream key, start or read the live stream, and must still write a row each",
+        "minute with the plate's pace and look, and follow each Go. The stream-on control on the",
+        "same page must start once at the listener's address, read the stream every minute and",
+        "stop it, so the stand-in can tell the two apart. Node only, under a second."
+      ]
+    },
+    {
       "name": "Swift's fingers and the ear reach the helper",
       "shard": "logic",
       "run": "npm run enginehop -- --lane-only",
