@@ -348,7 +348,9 @@ final class DawnPlate: NSObject {
     var toPage: ((String) -> Void)?
     /// Told, on the main thread, when the helper's process has ended under the page, with its
     /// status (AppDelegate: the wall's end gives the page its plate back, the Preview's is
-    /// noted and remade at the next open; PlateFallback.step decides which).
+    /// noted and remade at the next open; PlateFallback.step decides which). Told too, once,
+    /// with PlateFallback.openFailedStatus, when a helper that is still alive says it could
+    /// not open the plate (13-native-6b-29, `openGaveUp`): to the page that is the same end.
     var onEnded: ((Int32) -> Void)?
     /// Page mode's own state: whether the page's `open` went to the helper, the lines that came
     /// before the helper said `ready`, and what crossed each way by type, for the results.
@@ -362,6 +364,9 @@ final class DawnPlate: NSObject {
     private var closes = 0
     private var dropped = 0
     private var helperEnded = false
+    /// The helper said it could not open the plate (13-native-6b-29): it is alive and draws
+    /// nothing, so this plate is over as one whose helper ended is (`ended`, `openGaveUp`).
+    private var gaveUp = false
     /// The stepped film is closed and the app on its way out (filmEnd), page mode included.
     private var filmDone = false
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
@@ -583,8 +588,10 @@ final class DawnPlate: NSObject {
     /// it is, the hands on the glass are the Preview's (ShowWindow's `fingers.direct`).
     var playing: Bool { heldOpen != nil || engineOpen }
 
-    /// The helper's process is gone; a plate that has ended draws nothing more.
-    var ended: Bool { helperEnded }
+    /// The helper's process is gone, or it is there and said it could not open the plate
+    /// (13-native-6b-29); a plate that has ended draws nothing more. `retire` still tells a
+    /// helper of the second kind to quit, since that one is there to hear it.
+    var ended: Bool { helperEnded || gaveUp }
 
     /// Whether this plate is the performer's choice or the default (PlateByMetalChoice): only
     /// such a wall's end is a refusal of the build, and only its end gives the page its plate
@@ -979,6 +986,8 @@ final class DawnPlate: NSObject {
                 if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
             }
             if let f = m["film"] as? [String: Any] { filmHeard = f }
+        } else if let why = PlateFallback.openFailed(m) {
+            openGaveUp(why)
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -1267,6 +1276,44 @@ final class DawnPlate: NSObject {
               let dest = CGImageDestinationCreateWithURL(url as CFURL, "public.png" as CFString, 1, nil) else { return }
         CGImageDestinationAddImage(dest, image, nil)
         CGImageDestinationFinalize(dest)
+    }
+
+    /// The helper is alive and said it could not finish the page's `open` (13-native-6b-29;
+    /// the rule and the report behind it are PlateFallback.openFailed's). Until this the app
+    /// took the plate back only from a helper that ended or could not start. An open that
+    /// threw left a living helper, a fault the page only logs, and no `ready` ever: the page
+    /// had given its engine away and waited on "Starting the graphics" for the rest of the
+    /// launch. The helper's fault could not be the trigger (see the rule: the same fault is
+    /// said for things that cost nothing), so the helper says the failed open in a word of
+    /// its own and that word comes here.
+    ///
+    /// What is done is what `childEnded` does for a helper that ended otherwise than by being
+    /// let go, because to the performer it is the same thing, a Metal plate that will not
+    /// draw: the reason goes in the results, a Preview's layer is put away, the build is
+    /// refused when the Metal plate was the performer's choice or the default (so its next
+    /// launch opens on the page's own plate rather than wait on this again), and AppDelegate
+    /// is told through `onEnded`, with the status the rule keeps for this, so the same two
+    /// closures give the wall's plate back to the page and tell a Preview's. Said once: the
+    /// wall's closure retires this plate (which tells the helper to quit and clears
+    /// `onEnded`); a Preview's is retired at its next open, and its helper going on to end
+    /// before then must not put a second note over the first. The frames are stopped here
+    /// because an open that failed after an earlier one (a page that rebuilt its engine,
+    /// 6b-13) still has the display asking for frames no engine will draw.
+    ///
+    /// Only under the page's lines: a measuring run that opens the helper itself hears no
+    /// such word, and if one ever did it is recorded and left to its own end, as its faults
+    /// are.
+    private func openGaveUp(_ why: String) {
+        errors.append("the helper could not open the plate: \(why)")
+        guard options.page, !helperEnded, !gaveUp else { return }
+        gaveUp = true
+        stopAsking()
+        report()
+        if options.draft { under?.show(false) }
+        if options.chosen { PlateByMetalChoice.refuse("its helper could not open the plate: \(why)") }
+        let tell = onEnded
+        onEnded = nil
+        tell?(PlateFallback.openFailedStatus)
     }
 
     private func childEnded(_ status: Int32) {

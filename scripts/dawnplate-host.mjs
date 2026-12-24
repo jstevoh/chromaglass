@@ -608,6 +608,8 @@ async function engineIn(raw) {
     return;
   }
   let m = plate.readEngineIn(raw);
+  // No word of a failed open here (13-native-6b-29, `openFailed` below): the reader looks at
+  // the `type` only and `open` is a type it knows, so a line it drops is never an open.
   if (!m) { say({ type: 'fault', kind: 'crash', message: `no engine message of type ${JSON.stringify(raw.type)} in version ${plate.ENGINE_WIRE_VERSION}` }); return; }
   if (m.type === 'ear' && lane.origins.page !== undefined) {
     earHops.push(performance.timeOrigin + performance.now() - (lane.origins.page + m.at));
@@ -693,8 +695,44 @@ async function engineIn(raw) {
       }
     }
   } catch (e) {
-    say({ type: 'fault', kind: 'crash', message: String(e?.stack ?? e).slice(0, 600) });
+    const message = String(e?.stack ?? e).slice(0, 600);
+    say({ type: 'fault', kind: 'crash', message });
+    if (m.type === 'open') openFailed(message);
   }
+}
+
+/*
+ * An open this helper could not finish (13-native-6b-29), said to the app
+ * in a word of the helper's own, after the fault the page gets.
+ *
+ * Reported 2026-12-24 from the native app with the plate under the page:
+ * the stage stood on "Starting the graphics" for good. The open had thrown
+ * in openSurfaces ("importIOSurface: no IOSurface 280") 1.90 s after launch,
+ * the catch above said its `crash` fault, and the helper lived on, drawing
+ * nothing. The app gives the page its plate back when the helper ends or
+ * cannot start; it had no way to tell this fault from the ones that cost
+ * nothing. `crash` is also what a message of an unknown type says, and a
+ * look before any open, and a frame that threw; a lost device says a fault
+ * and mounts again by itself; so neither the kind nor "before the first
+ * `ready`" is the line (a page that rebuilt and opened again, 6b-13, can
+ * fail the same way an hour in). The line is that an `open` came in and
+ * will not be answered with `ready`, and only this function's one caller
+ * knows it: the catch around the open. (The wire's reader cannot fail an
+ * open: it reads the `type` alone, so an open with a field missing reaches
+ * the catch like any other that throws.)
+ *
+ * So it is said here, once per failed open, as `{ "resized": null, … }` is
+ * said for a resize: no `type`, so it is not the engine's wire (the page
+ * never sees it, and the fault's shape, which the page and the worker share,
+ * stays as it was). The app reads it in PlateFallback.openFailed and takes
+ * the plate back as it does for a helper that ended (mac/README.md). The
+ * engine a failed open mounted before it threw is left as it is: the app
+ * retires this helper on the word, and a second open closes it first.
+ * `npm run enginehelper -- --open-only` holds the word; `npm run macshell`
+ * holds the app's reading of it.
+ */
+function openFailed(message) {
+  say({ opened: null, error: message });
 }
 
 /*
