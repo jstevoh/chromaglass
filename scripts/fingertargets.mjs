@@ -30,6 +30,10 @@
  *               way; their swatches still look as they did (39–43 px, 3–5 px
  *               apart), so the hit area grew and the drawing did not; and a
  *               finger in the gap between two swatches lands on a pad;
+ *   captions    on each of the three layouts every pad and Track Select
+ *               caption is its whole name, drawn inside its swatch, in no
+ *               more than two lines (55-47d: Splatter, Streak, Alcohol,
+ *               Orange and Ferrofluid were cut; padCaptions.mjs);
  *   the dot     with no sheet up the dot is there (so the walk below would
  *               see it if it came back); with each of the dock's six sheets
  *               up, at the sheet's top and scrolled to its end, the dot is not
@@ -39,12 +43,14 @@
  *
  * What it cannot see: a real finger. The 44 px floor is the platform's, and
  * whether a pad now feels easier to strike in time is the owner's thumb on a
- * real phone (docs/judging.md). The desk is measured too, by readable.mjs and
- * layout.mjs; its short-window bottles (20 px) are a gap logged in the plan.
+ * real phone (docs/judging.md). The desk is measured too, by readable.mjs,
+ * layout.mjs and deskreach.mjs, whose deskreachHits.mjs holds the short-window
+ * bottles to a 24 px square each (55-47b; they were 20 px tall).
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
+import { captionLines } from './padCaptions.mjs';
 
 const PORT = port(4419, 'FINGERTARGETS_PORT');
 const URL = `http://localhost:${PORT}/?look=classic&dpr=0.35&play=0`;
@@ -172,6 +178,9 @@ check('the pads still look as they did: each swatch 39–43 px, 3–5 px apart, 
 check('a finger in the gap between two swatches, side by side or one above the other, lands on one of those two pads',
   pads.pair.includes(pads.between) && ['phone-pads-pad-31', 'phone-pads-pad-39'].includes(pads.below) && pads.rowGap >= 3 && pads.rowGap <= 5,
   `between pads 32 and 33 → ${pads.between ?? 'nothing'}; between 31 and 39 (${pads.rowGap?.toFixed(1)} px apart) → ${pads.below ?? 'nothing'}`);
+// The captions on those pads, on each of the three layouts (55-47d): whole
+// names, drawn inside their swatches. The lines live in padCaptions.mjs.
+await captionLines(page, check);
 
 // ── 2. The corner dot ──
 await fresh();

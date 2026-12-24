@@ -4216,7 +4216,25 @@
         "scripts/deskreachDeck.mjs: every deck name whole at 1280x800 and a click brings",
         "a hidden panel whole (55-39), + Panel here only in edit mode and the last panel",
         "growing to fill the deck (55-43), the desk's plate hint and No sound chip (55-4).",
+        "2026-12-23: lines from scripts/deskreachHits.mjs: at 1280x800, 1440x872 and",
+        "1440x900 every bottle owns the 24 px square centred on it, by elementFromPoint",
+        "(WCAG 2.5.8, 55-47b; short-desk bottles were 20 px, 15 of 25 points).",
         "About two minutes."
+      ]
+    },
+    {
+      "name": "Every press shows its result within 400 ms",
+      "shard": "browser",
+      "run": "npm run doherty",
+      "why": [
+        "Doherty's threshold (PLAN 55-47c, scripts/doherty.mjs, 2026-12-23): past 400 ms",
+        "a person waits for the system. It presses every switch, radio and toggle on",
+        "the desk's Perform at 1280x800 and on the phone's stage and each of its dock's",
+        "sheets at 390x844, and times each from the press's own pointerdown to the first",
+        "frame its control changes, and the change must be drawn (pixels of the control's",
+        "box differ). A stall of 450 ms after each press turns it red (1 of 47). With no",
+        "GPU here the plate does not share the frame; the Mac's reading with the plate",
+        "running is docs/plan/needs/55-47c-doherty-mac.md. About two minutes."
       ]
     },
     {
@@ -4360,7 +4378,11 @@
         "crash report mid-show. Every pad and Track Select button is 44 px or",
         "more, the swatches still draw 39-43 px apart by 3-5 px, a finger in a",
         "gap lands on a pad; the dot is drawn with no sheet up and is neither",
-        "drawn nor reachable with any of the six sheets up, at top and end."
+        "drawn nor reachable with any of the six sheets up, at top and end.",
+        "2026-12-23 (55-47d, scripts/padCaptions.mjs): on each of the three pad",
+        "layouts every pad and Track Select caption is its whole name, every",
+        "drawn line inside its swatch and its own padding, no more than two lines;",
+        "the one-line ellipsis captions cut 11 of 42 (Ferrofluid 52 px in 38.5)."
       ]
     },
     {
