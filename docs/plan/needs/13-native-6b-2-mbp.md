@@ -12,3 +12,5 @@ is this PR's: neither builds in the cloud. The cloud check is `npm run enginehop
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): 454 frames, 0 errors. Mic, music and touch owed.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): 256 frames, 4.3 fps, refresh 7.3 Hz, GPU 8.15 ms, 0 errors (the same slow pace as 6b-7a, 13-native-6b-22). The microphone, the music and the touch-screen strokes need a hand at the Mac and are still owed.
+
+Reading 2026-12-24 on the MacBook Pro at `fda70ed91` (screen on: lock flag absent, display on, checked before the run; plan log `docs/plan/log/2026-12/24-late-mbp-air-readings.md`): 0.8 fps, refresh 1.1, 0 errors, no helper error this time (6b-22's slow page plate); no microphone, music or fingers in this run, so `lane.fingers` and `earHop` are still owed. Stopped by the watchdog at 90 s.
