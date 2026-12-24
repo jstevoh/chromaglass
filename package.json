@@ -206,6 +206,7 @@
     "offthread": "node scripts/offthread.mjs",
     "engineworker": "npm run build && node scripts/engineworker.mjs",
     "metalpage": "npm run build && node scripts/metalpage.mjs",
+    "golookdom": "npm run build && node scripts/golookdom.mjs",
     "jitter": "node scripts/jitter.mjs",
     "jittermarks": "node scripts/jittermarkstest.mjs",
     "macbars": "node scripts/macbars.mjs --selftest",
