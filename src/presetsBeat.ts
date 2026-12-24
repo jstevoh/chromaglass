@@ -209,8 +209,20 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     dye in a sealed bottle), and this table had put both back. Now the kick
     turns up the bulb under the wax, which is the one thing a player at a real
     lamp has, and lets it down slowly, as a filament cools.
+
+    And its cord from a held chord to Hue Journey goes (PLAN 59-37b). Filmed in
+    the Mac app, 2026-12-24: at 19.97 s every blob of wax turned from red to
+    gold in one frame (the frame's mean colour stepped 25 of 255, where its
+    largest step otherwise is 21). The wax is drawn in the look's first dye
+    (wgsl/plate/wax.ts), a palette colour, so a step of the journey recolours
+    all of it at once, and that cord had cut the journey's three minutes to
+    about eighteen seconds on a steady song. A lamp's wax is one colour for as
+    long as the lamp is on; presetsRetune.ts stops the journey itself. Dropped
+    here and not in presets.ts, because Zoom Tunnel is laid from this look
+    first (presetsMoire.ts) and counts that cord among its two (`npm run
+    soundpatch`).
   */
-  'lava-lamp': { add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
+  'lava-lamp': { drop: [{ setting: 'hueJourney', feature: 'tonalMid' }], add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
   /*
     Each keeps three answers to the drums (`npm run soundpatch` 2), so the
     stir on a hit takes the place of one: on Stardust Collapse and Fractal
