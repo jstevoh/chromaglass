@@ -182,7 +182,11 @@ function selftest() {
   say(has('sweep.yml', '  workflow_dispatch:', '    inputs:', '      if_due:')
     && has('sweep.yml', '      sweep: ${{ steps.last.outputs.sweep }}')
     && has('sweep.yml', '      - id: last', '        env:', '          GH_TOKEN: ${{ github.token }}', '          IF_DUE: ${{ inputs.if_due }}', '        run: node scripts/sweepdue.mjs --fresh')
-    && has('sweep.yml', '    needs: fresh', "    if: ${{ needs.fresh.outputs.sweep == 'true' }}"), 'sweep.yml takes the mark, asks again and obeys the answer');
+    // `checks` also waits for the Mac probe since the Mac shards moved to the
+    // sweep, and a need that was skipped (a hand run that left the Mac alone)
+    // would skip it too, hence `!cancelled()`; what is pinned is still that
+    // it obeys `fresh`.
+    && has('sweep.yml', '    needs: [fresh, mac]', "    if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}", '    uses: ./.github/workflows/checks.yml'), 'sweep.yml takes the mark, asks again and obeys the answer');
   say(has('sweep.yml', "  group: sweep-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.if_due) && 'due' || 'hand' }}", '  cancel-in-progress: false'),
     'the cron or a merge cannot push a waiting hand run out of the queue');
 

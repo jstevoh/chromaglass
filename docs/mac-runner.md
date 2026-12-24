@@ -1,47 +1,78 @@
-# The owner's Mac as a runner for main's deploys (PLAN.md 19ah)
+# The owner's Mac as a runner for main's Mac checks (PLAN.md 19ah, 50h-10)
 
-A deploy whose change reaches the GPU runs five Mac shards (`scripts/checks.json`
-`.shards.mac`). On GitHub's macOS machines they wait in a queue first: over the 14 days to
-2026-10-28, the 13 deploys that ran them waited a mean 50 minutes per shard (80 for the
-slowest), for about 17 minutes of work each, and took 124 minutes from push to live against
-17 for a deploy without them. The owner's Mac runs the same shards with no queue, one after
-another, so a deploy is live in about the shards' summed work (about 75 minutes) when the
-Mac is free, and on GitHub's machines as before when it is not.
+**Since 2026-12-24 the Mac shards run once a night, on the MacBook Pro, from the nightly
+sweep (`sweep.yml`), and no deploy runs them.** What was measured, in the dev audit of that
+day: on 2026-12-23 every one of the 65 Mac shards that deploys sent to the owner's two Macs
+failed, 22 Mac hours of them; they waited a median 16 minutes for a runner, 229 jobs asked
+of GitHub's Macs never got one; the shards held the Air's film lock for 2 h 40 min ahead of
+readings a session had queued; and a check went red on one Mac and green on the other as
+the shards swapped between them, so no red could be read. One Mac, once a night, gives a
+red that means the same thing two nights running, and gives the Macs back to the show and
+the readings by day. A deploy still publishes within minutes and still runs Measure; what
+it lost is the Mac's verdict on the same hour, which nobody could read.
+
+How it got here, kept because the rules below were each paid for: a deploy whose change
+reached the GPU ran five Mac shards (`scripts/checks.json` `.shards.mac`). On GitHub's
+macOS machines they waited a mean 50 minutes per shard in a queue (the 14 days to
+2026-10-28), so from 2026-10-29 the owner's Mac took them, with no queue, one after
+another; from 2026-12-10 a second Mac shared the label.
 
 ## What runs where
 
-- **Only `main`'s deploys.** `checks.yml` sends a shard to the label `owner-mac` only when
-  the run is not a pull request's and the deploy listed that shard. A pull request's run,
-  a fork's included, always asks for `macos-15`.
+- **Only `main`'s nightly sweep.** `checks.yml` sends a shard to a self-hosted runner only
+  when the run is not a pull request's and its caller listed that shard (`local`) and named
+  the runner's label (`mac_label`). `sweep.yml` is the one caller that does, and it names
+  the MacBook Pro's own label, `owner-mac-b` (below); `deploy.yml` passes `mac: false`, so
+  a deploy has no Mac job at all. A pull request's run, a fork's included, always asks for
+  `macos-15`.
 - **The runner refuses everything else itself.** Which runner a job asks for is up to the
   workflow, and any branch pushed here can carry a workflow of its own that asks for
   `owner-mac`. So before every job the runner runs a job-started hook
   (`scripts/macrunner-hook.sh`, installed by the setup script as
   `~/.chromaglass-runner/job-started.sh` and named in `~/actions-runner/.env`), which fails
-  the job before its first step unless it is `deploy.yml` on `main`, started by a push or
-  by hand, or `desktop.yml` on `main` started by hand (the native app's release, which
-  builds with the owner's macOS 27 SDK; the owner's choice, 2026-12-11). A `pull_request_target`, `workflow_run` or scheduled run also has `main` as its
-  ref, hence the event as well. `bash scripts/macrunner-hook.sh --selftest` runs it
+  the job before its first step unless it is `sweep.yml` on `main`, started by its schedule
+  or by hand, `deploy.yml` on `main`, started by a push or by hand (it sends nothing to the
+  Mac now; kept so a hand run of an older commit's workflow is not a surprise), or `desktop.yml` on `main` started by hand (the native app's release, which
+  builds with the owner's macOS 27 SDK; the owner's choice, 2026-12-11). A `pull_request_target` or `workflow_run` run also has `main` as its
+  ref, and so does a schedule in any other workflow, hence the event and the workflow's
+  file as well. `bash scripts/macrunner-hook.sh --selftest` runs it
   against each of those. The hook lives outside the runner's folder so neither a job nor a
   runner update can rewrite it. As well, pull requests from every outside contributor wait
   for the owner's approval before anything runs (Settings → Actions → General; the setup
   script sets it): a fork's pull request brings its own workflow too.
 - **A probe decides, before the shards queue.** A job that asks for a self-hosted label
-  waits up to a day for it, and the queue counts toward no timeout, so a deploy cannot
-  simply try the Mac and fall back. `deploy.yml`'s job `Is the owner's Mac free` asks
-  GitHub's API for a runner labelled `owner-mac` that is online and idle
-  (`scripts/macrunner.mjs`) and lists the shards it may take; with none, or no token, or
-  any error, it lists none and every shard goes to GitHub as before.
+  waits up to a day for it, and the queue counts toward no timeout, so the sweep cannot
+  simply try the Mac and see. `sweep.yml`'s job `Does the MacBook Pro take tonight's Mac
+  shards` (`scripts/macrunner.mjs`) reads the hold calendar (below) and asks GitHub's API
+  for the runner that carries the MacBook Pro's own label. Held, offline, without the
+  label, with no token or on any error it lists no shards, says why in a notice or a
+  warning on the run's page, and the sweep runs its other checks without the Mac: nothing
+  goes to GitHub's Macs in its place, and nothing to the Air. A runner busy with another
+  job is not a reason to stand down; the shards wait for it.
+- **Its own label.** Both Macs carry `owner-mac` (the native app's hand release asks for
+  it), so that label cannot say which Mac. Each runner also carries a label that is its
+  own name, and `scripts/maclanes.json` says which runner is which Mac
+  (`lanes.mbp.githubRunner`). The setup script adds it (`bash scripts/macrunner-setup.sh
+  owner-mac-b` on the MacBook Pro; a cloud session cannot, the Actions API is closed to it).
+- **The hold calendar** (`scripts/maclanes.json`, read by `scripts/maclanes.mjs`). A lane
+  with `held: true`, or with a date in `holdDates` (Pacific days) that falls today or within
+  the next twelve hours, takes no shard: the night before a rehearsal is held too, since a
+  shard begun at night would still be on the Mac in the morning. The calendar is a file in
+  the repository because a workflow cannot read the owner's project files, where the
+  planning run keeps its own copy (`workflow/feeder/mac-lanes.json`); whoever changes a hold
+  date there changes it here in a pull request, and
+  `node scripts/maclanes.mjs --lanes <that file>` says where the two differ.
+  `node scripts/maclanes.mjs` prints each lane's state now.
 - **Its token** is `MAC_RUNNER_PROBE`, a fine-grained token for this repository with
   Administration: Read-only (listing runners needs it; the workflow's own token cannot),
   kept in the `mac-runner` environment, which only `main` may use.
-- **How many shards** the Mac takes is the repository variable `OWNER_MAC_SHARDS` (a
-  count, from the first; unset is all five). Set it lower to keep the Mac's share short
-  and leave the rest to GitHub's queue.
+- **How many shards.** All five, one after another on the one runner. The repository
+  variable `OWNER_MAC_SHARDS` that used to cap a deploy's share is no longer read.
 - **More than one at a time** (PLAN.md 19ah-6). Each runner takes one job, so the Mac
   runs as many shards at once as it has runners: `--runners 2` below puts `owner-mac-2`
-  beside `owner-mac`, on the same label, and GitHub hands the deploy's shards to whichever
-  is free.
+  beside `owner-mac`, on the same label. The nightly shards ask for one runner's own label,
+  so they do not spread over a second runner; that is the point (two GPU shards on one Mac
+  read each other's load, PLAN.md 19ak-27).
 - **Ports.** Every harness serves the app on its own port with `--strictPort`, and many
   share one (4351 is `bottles`, `mirror`, `moving` and `render-app`). Each runner on the
   Mac has a block of ports of its own: its `.env` sets `HARNESS_PORT_SHIFT` (10000 for the
@@ -59,13 +90,14 @@ Mac is free, and on GitHub's machines as before when it is not.
   servers in groups of their own (`scripts/harnessreap.mjs`).
 - **A watchdog, for a Mac that sleeps after the probe said free (gone since PLAN.md 19ak-70c,
   2026-12-21).** Its re-runs were whole every-part runs on Linux, about 108 job-hours a week;
-  now a stalled shard waits for the Mac, and whoever minds main cancels the run or runs
-  `deploy.yml` by hand with `hosted`. What it did, kept for history: the shards would wait for
+  now a stalled shard waits for the Mac, and whoever minds main cancels the run (the
+  `hosted` input that sent every shard to GitHub's Macs went with the deploy's Mac job on
+  2026-12-24). What it did, kept for history: the shards would wait for
   it, and every deploy behind them. `deploy.yml`'s `Watchdog` job (`scripts/macwatch.mjs`)
   reads the run's jobs; when a shard has been queued for the owner's Mac for 15 minutes with
   none running, it starts `deploy.yml` again with `hosted` set (every shard on GitHub's
   Macs) and cancels the stalled run, which the new one replaces in the queue.
-- **Busy with an older deploy is free** (PLAN.md 50h-9, 50h-9d). Until 2026-12-17 a
+- **Busy with an older deploy is free** (PLAN.md 50h-9, 50h-9d; history since 2026-12-24: the nightly probe does not ask whether the runner is busy, its shards wait for it). Until 2026-12-17 a
   deploy's checks cancelled the older deploy's, but only once the probe had answered, so on
   two merges close together the probe used to find both runners busy with shards it was
   about to end, and sent the newest tree to GitHub's Macs (three times on the evening of
@@ -121,7 +153,14 @@ the job-started hook (run it from an up-to-date `main`: the hook is copied from 
 checkout; run it again after a change to the hook), starts
 it as a LaunchAgent (as the owner, not root, so Chromium has the GPU), makes the
 `mac-runner` environment and asks for the probe's token at a hidden prompt. Each step is
-skipped when already done. The last line is what a deploy would do now.
+skipped when already done. The last line is what the nightly probe would say now.
+
+On the MacBook Pro the runner has a name of its own, and the script gives it the label of
+that name beside `owner-mac`, which is what the nightly sweep asks for:
+
+```bash
+bash scripts/macrunner-setup.sh owner-mac-b
+```
 
 ```bash
 bash scripts/macrunner-setup.sh --runners 2
@@ -133,10 +172,10 @@ keeps its own npm cache, so two jobs never restore one into the same folder at o
 
 Keep the Mac awake on power (System Settings → Energy: "Prevent automatic sleeping when
 the display is off"). A Mac that sleeps after the probe said free holds that run's shards
-until it wakes (no watchdog since PLAN.md 19ak-70c). To move a stalled deploy by hand: Cancel workflow,
-then **Re-run all jobs** (the probe asks again) or Run workflow with `hosted` ticked.
-Never **Re-run failed jobs**: it keeps the probe's old answer and sends the shards to the
-sleeping Mac again.
+until it wakes (no watchdog since PLAN.md 19ak-70c). To move a stalled sweep by hand: Cancel workflow,
+then **Re-run all jobs** (the probe asks again), or run `sweep.yml` by hand with `mac`
+ticked when the Mac is back. Never **Re-run failed jobs**: it keeps the probe's old answer
+and sends the shards to the sleeping Mac again.
 
 ## For a show, or anything else that wants the GPU
 
@@ -148,8 +187,21 @@ For a session of hours, stop the runner:
 for d in ~/actions-runner ~/actions-runner-[23]; do [ -d "$d" ] && (cd "$d" && ./svc.sh stop); done
 ```
 
-and the same with `start` afterwards. A stopped runner is offline to the probe, so deploys
-go to GitHub. To go back to one runner, stop just `~/actions-runner-2`. To remove one for
+and the same with `start` afterwards. A stopped runner is offline to the probe, so that
+night's sweep runs without the Mac shards. For a day known ahead, put it in the hold
+calendar (`scripts/maclanes.json`) and nothing needs stopping.
+
+A reading or a show job that has to go ahead of the checks says so when it queues:
+
+```bash
+node ~/cg-scratch/bin/maclock.mjs run --label "<what>" --priority reading -- <command>
+```
+
+(`show`, `reading` or `film`, the default; `CG_FILM_PRIORITY` says it for a whole shell.)
+It stands at the front of the film line, show jobs before readings before films, first
+come first served within a class, and a shard about to take the Mac lets it in first, for
+up to 45 minutes and whatever its length (`scripts/filmturn.mjs`). Nothing running is
+ever interrupted: a job that arrives while a shard runs goes first when that shard ends. To go back to one runner, stop just `~/actions-runner-2`. To remove one for
 good: in its folder `./svc.sh uninstall`, then `./config.sh remove --token <token>` with
 the token from the repository's Settings → Actions → Runners.
 

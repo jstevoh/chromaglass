@@ -29,6 +29,25 @@
  *     lock, gives up, or exits on a signal. A session writing `film.lock` by
  *     hand skips the queue and is still honoured.
  *
+ *   - A show job or a reading goes to the front (PLAN.md 50h-10, the dev
+ *     audit of 2026-12-24). The line was strictly first come, first served:
+ *     on 2026-12-23 the night's readings on the MacBook Pro stood behind
+ *     film jobs that ended sessions had left in line, and a reading the owner
+ *     was waiting for had no way past them. `--priority show|reading` (or
+ *     `CG_FILM_PRIORITY` for a harness that takes the lock itself) puts a job
+ *     ahead of every plain film in line, a show job ahead of a reading, and
+ *     keeps arrival order inside each class. It never interrupts the job that
+ *     holds the lock: one GPU job at a time is the point of the lock. The
+ *     class is carried in the ticket's NAME, not only in its body: a waiter
+ *     runs the maclock it started with, from its own checkout or the copy in
+ *     `~/cg-scratch/bin`, and every copy since the first takes the head to be
+ *     the smallest file name. So a ticket of a higher class is named with a
+ *     time moved back by PRIORITY_LEAD_MS (far further than any real wait),
+ *     and a waiter that has never heard of priorities still lets it by. Its
+ *     true arrival time stays in `enqueuedAt`. And a deploy shard, which is
+ *     not in this line, lets the show jobs and readings in it go first for
+ *     longer than it lets films (`filmturn.mjs`).
+ *
  *   - Stale recovery without racing a fresh holder. A lock whose `pid:` is
  *     gone (`process.kill(pid, 0)` throws `ESRCH`) is stale at once; any lock
  *     older than its `timeout:` + 60 s (from `started:`, or file mtime for a
@@ -58,7 +77,7 @@
  *     anything other than macOS, unless `CG_FILM_LOCK` is set explicitly.
  *
  * Usage:
- *   node scripts/maclock.mjs run [--label L] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <cmd> [args...]
+ *   node scripts/maclock.mjs run [--label L] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <cmd> [args...]
  *   node scripts/maclock.mjs status [--json]
  *   node scripts/maclock.mjs --selftest
  */
@@ -251,6 +270,17 @@ export function clearStaleLock(lock, observedRaw, reason, line1, beforeRename = 
   return true;
 }
 
+/** The classes of the line, the first served first. A ticket without one is a film. */
+export const PRIORITIES = ['show', 'reading', 'film'];
+/**
+ * How far back a ticket's NAME is dated for its class, milliseconds. Half a
+ * trillion is nearly sixteen years: no reading waits behind a show job for
+ * that long, so the classes can never run into each other, and a show job's
+ * name is still above zero (the clock reads about 1.8 trillion today).
+ */
+const PRIORITY_LEAD_MS = { show: 1e12, reading: 5e11, film: 0 };
+const priorityOf = (p) => (PRIORITIES.includes(p) ? p : 'film');
+
 function scanQueue(qDir, { pruneDead = true } = {}) {
   let names = [];
   try {
@@ -290,6 +320,7 @@ function scanQueue(qDir, { pruneDead = true } = {}) {
       filePath,
       pid,
       label: String(data.label ?? ''),
+      priority: priorityOf(data.priority),
       cwd: String(data.cwd ?? ''),
       cmd: String(data.cmd ?? ''),
       enqueuedAt: typeof data.enqueuedAt === 'string' ? data.enqueuedAt : new Date(enqueuedMs).toISOString(),
@@ -331,7 +362,7 @@ export function filmLockStatus() {
   const qDir = queueDir(lockFile);
   const cur = readLock(lockFile);
   const queue = scanQueue(qDir, { pruneDead: false }).map(
-    ({ pid, label, cwd, cmd, enqueuedAt, waitedSec }) => ({ pid, label, cwd, cmd, enqueuedAt, waitedSec }),
+    ({ pid, label, priority, cwd, cmd, enqueuedAt, waitedSec }) => ({ pid, label, priority, cwd, cmd, enqueuedAt, waitedSec }),
   );
   return {
     mac: currentMachine(),
@@ -352,9 +383,12 @@ export function filmLockStatus() {
   };
 }
 
-function writeTicket(qDir, { label, cmd }) {
+function writeTicket(qDir, { label, cmd, priority = 'film' }) {
   mkdirSync(qDir, { recursive: true });
-  let ms = Date.now();
+  // The name sorts the line (see the header): the arrival time, moved back
+  // for a show job or a reading. `enqueuedAt` below is the true time.
+  const lead = PRIORITY_LEAD_MS[priorityOf(priority)];
+  let ms = Date.now() - lead;
   let name;
   let ticketPath;
   for (;;) {
@@ -367,9 +401,10 @@ function writeTicket(qDir, { label, cmd }) {
   const payload = {
     pid: process.pid,
     label: singleLine(label),
+    priority: priorityOf(priority),
     cwd: process.cwd(),
     cmd: singleLine(cmd),
-    enqueuedAt: new Date(ms).toISOString(),
+    enqueuedAt: new Date(ms + lead).toISOString(),
   };
   writeFileSync(tmp, `${JSON.stringify(payload)}\n`);
   renameSync(tmp, ticketPath);
@@ -422,6 +457,7 @@ export async function acquireFilmLock({
   timeoutSec = defaultTimeoutSec(),
   maxWaitSec = null,
   cmd = process.argv.join(' '),
+  priority = process.env.CG_FILM_PRIORITY,
 } = {}) {
   if (!isEnabled()) return () => {};
   const lock = lockPath();
@@ -445,12 +481,12 @@ export async function acquireFilmLock({
   // Serialize concurrent calls within the same Node process so only one queues.
   if (inFlightAcquire) {
     await inFlightAcquire;
-    return acquireFilmLock({ label, timeoutSec, maxWaitSec, cmd });
+    return acquireFilmLock({ label, timeoutSec, maxWaitSec, cmd, priority });
   }
 
   const run = async () => {
     const qDir = queueDir(lock);
-    const { name: ticketName, ticketPath } = writeTicket(qDir, { label, cmd });
+    const { name: ticketName, ticketPath } = writeTicket(qDir, { label, cmd, priority });
     let ticketRemoved = false;
     let lockTaken = false;
     let lockBody = '';
@@ -538,7 +574,7 @@ export async function acquireFilmLock({
         const idx = queue.findIndex((t) => t.file === ticketName);
         if (idx === -1) {
           // Ticket disappeared unexpectedly; re-create so we never hang.
-          const next = writeTicket(qDir, { label, cmd });
+          const next = writeTicket(qDir, { label, cmd, priority });
           removeTicket();
           // Restart loop with fresh ticket by throwing only if unrecoverable;
           // updating ticketPath via closure isn't needed if we keep it clean,
@@ -632,6 +668,7 @@ function parseRunArgs(argv) {
   let timeoutSec = defaultTimeoutSec();
   let maxWaitSec = null;
   let maxWaitExit = DEFAULT_MAX_WAIT_EXIT;
+  let priority = process.env.CG_FILM_PRIORITY || 'film';
   let i = 0;
   for (; i < argv.length; i++) {
     const a = argv[i];
@@ -640,6 +677,7 @@ function parseRunArgs(argv) {
     else if (a === '--timeout') timeoutSec = Number(argv[++i]);
     else if (a === '--max-wait') maxWaitSec = Number(argv[++i]);
     else if (a === '--max-wait-exit') maxWaitExit = Number(argv[++i]);
+    else if (a === '--priority') priority = argv[++i] ?? '';
     else if (a.startsWith('-')) {
       console.error(`maclock run: unknown option ${a}`);
       process.exit(2);
@@ -647,7 +685,13 @@ function parseRunArgs(argv) {
   }
   const cmdArgs = argv.slice(i);
   if (!cmdArgs.length) {
-    console.error('usage: maclock run [--label L] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <command> [args...]');
+    console.error('usage: maclock run [--label L] [--priority show|reading|film] [--timeout S] [--max-wait S] [--max-wait-exit CODE] -- <command> [args...]');
+    process.exit(2);
+  }
+  // A class nobody knows is refused, not read as a film: a reading sent with
+  // a misspelt class would wait at the back and say nothing about it.
+  if (!PRIORITIES.includes(priority)) {
+    console.error(`maclock run: invalid --priority "${priority}" (one of ${PRIORITIES.join(', ')})`);
     process.exit(2);
   }
   if (!(Number.isFinite(timeoutSec) && timeoutSec > 0)) {
@@ -667,6 +711,7 @@ function parseRunArgs(argv) {
     timeoutSec,
     maxWaitSec,
     maxWaitExit,
+    priority,
     cmd: cmdArgs[0],
     args: cmdArgs.slice(1),
   };
@@ -680,6 +725,7 @@ async function runCli(argv) {
       label: opts.label,
       timeoutSec: opts.timeoutSec,
       maxWaitSec: opts.maxWaitSec,
+      priority: opts.priority,
       cmd: [opts.cmd, ...opts.args].join(' '),
     });
   } catch (err) {
@@ -772,7 +818,7 @@ function statusCli(argv) {
   } else {
     console.log(`queue: ${st.queue.length} waiting`);
     st.queue.forEach((q, idx) => {
-      console.log(`  #${idx + 1} pid ${q.pid} (${q.waitedSec}s): ${q.label}`);
+      console.log(`  #${idx + 1} pid ${q.pid} (${q.waitedSec}s)${q.priority === 'film' ? '' : ` [${q.priority}]`}: ${q.label}`);
     });
   }
 }
@@ -1030,6 +1076,78 @@ async function selftest() {
       ok(busyRun.status === 1 && busyRun.stdout.includes(liveLine1) && staleRun.status === 0,
         'macbusy.sh: live film.lock refuses with holder line 1, stale film.lock does not',
         `live exit ${busyRun.status} (has line1=${busyRun.stdout.includes(liveLine1)}), stale exit ${staleRun.status}`);
+    }
+
+    // 12. A show job or a reading goes ahead of the films in line (50h-10).
+    // Five jobs arrive behind a holder in the order a to e. With no class
+    // named they run a to e (the control: the same arrivals, and proof that
+    // the order below comes from the classes and nothing else). With classes,
+    // the show job runs first though it came fourth, then the two readings in
+    // the order they came, then the films in theirs. One reading names its
+    // class by CG_FILM_PRIORITY, as a harness that takes the lock itself does.
+    {
+      const lineOrder = async (tag, jobs) => {
+        const ready = join(root, `${tag}.ready`), stop = join(root, `${tag}.stop`), log = join(root, `${tag}.log`);
+        const holderScript = `
+          import fs from 'node:fs';
+          fs.writeFileSync(${JSON.stringify(ready)}, '1');
+          while (!fs.existsSync(${JSON.stringify(stop)})) await new Promise(r => setTimeout(r, 30));
+        `;
+        const holder = spawnMaclock(['run', '--label', `${tag}-holder`, '--', process.execPath, '--input-type=module', '-e', holderScript]);
+        await waitFor(() => existsSync(ready));
+        const workerScript = `
+          import fs from 'node:fs';
+          fs.appendFileSync(${JSON.stringify(log)}, process.argv[1] + '\\n');
+        `;
+        const qDir = queueDir(lock);
+        const waiters = [];
+        for (const { id, flag, env } of jobs) {
+          const w = spawnMaclock(['run', '--label', `${tag}-${id}`, ...(flag ? ['--priority', flag] : []), '--', process.execPath, '--input-type=module', '-e', workerScript, id],
+            env ? { ...baseEnv, CG_FILM_PRIORITY: env } : baseEnv);
+          waiters.push(w);
+          const seen = await waitFor(() => {
+            try { return readdirSync(qDir).some((n) => n.endsWith(`-${w.child.pid}.json`)); } catch { return false; }
+          });
+          if (!seen) break;
+          await sleep(15);
+        }
+        // What `status` and a waiter of any age read: the line as it stands,
+        // and the ticket names in the order every copy of maclock sorts them.
+        const st = spawnSync(process.execPath, [selfFile, 'status', '--json'], { env: baseEnv, encoding: 'utf8' });
+        let queue = [];
+        try { queue = JSON.parse(st.stdout).queue; } catch { /* the case fails below */ }
+        const names = readdirSync(qDir).filter((n) => /^\d{15}-\d+\.json$/.test(n)).sort();
+        const byName = names.map((n) => waiters.findIndex((w) => n.endsWith(`-${w.child.pid}.json`))).map((i) => jobs[i]?.id).join(',');
+        writeFileSync(stop, '1');
+        const results = await Promise.all([holder.done, ...waiters.map((w) => w.done)]);
+        return {
+          clean: results.every((r) => r.code === 0),
+          ran: existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').join(',') : '',
+          line: queue.map((q) => `${q.label.slice(tag.length + 1)}:${q.priority}`).join(','),
+          // The true arrival time is kept: no waiter reads as having waited years.
+          honest: queue.length === jobs.length && queue.every((q) => q.waitedSec < 60),
+          byName,
+        };
+      };
+      const arrivals = ['a', 'b', 'c', 'd', 'e'];
+      const plain = await lineOrder('plain', arrivals.map((id) => ({ id })));
+      ok(plain.clean && plain.ran === 'a,b,c,d,e' && plain.line === 'a:film,b:film,c:film,d:film,e:film',
+        'control: with no class named, five waiters run in the order they came, each a film',
+        `ran="${plain.ran}" line="${plain.line}"`);
+      const classed = await lineOrder('classed', [{ id: 'a' }, { id: 'b' }, { id: 'c', flag: 'reading' }, { id: 'd', flag: 'show' }, { id: 'e', env: 'reading' }]);
+      ok(classed.clean && classed.ran === 'd,c,e,a,b',
+        'priority: the show job runs first, then the readings in the order they came, then the films in theirs',
+        `ran="${classed.ran}"`);
+      ok(classed.line === 'd:show,c:reading,e:reading,a:film,b:film' && classed.honest,
+        'priority: `status --json` lists the line in that order with each class, and each true wait',
+        `line="${classed.line}" honest=${classed.honest}`);
+      ok(classed.byName === 'd,c,e,a,b',
+        'priority: the ticket names alone sort that way, so a waiter running an older maclock lets them by',
+        `by name="${classed.byName}"`);
+      const bad = await spawnMaclock(['run', '--priority', 'urgent', '--', process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(join(root, 'bad.ran'))}, '1')`]).done;
+      ok(bad.code === 2 && /invalid --priority/.test(bad.stderr) && !existsSync(join(root, 'bad.ran')) && !existsSync(lock),
+        'priority: a class nobody knows is refused with exit 2 and nothing runs',
+        `exit ${bad.code}`);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
