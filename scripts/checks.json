@@ -545,6 +545,18 @@
       ]
     },
     {
+      "name": "Tonight's sweep is started once, by the first merge after 07:00 UTC or else the cron",
+      "shard": "logic",
+      "run": "npm run sweepdue -- --selftest",
+      "why": [
+        "The sweep's cron (11:17 UTC) fired six hours and forty minutes late on 2026-12-22 and",
+        "12-23, after the morning plan run had read main. scripts/sweepdue.mjs, known answers on",
+        "those days: a merge starts it once, two merges a minute apart sweep once, a run that",
+        "stood down never counts as a tree swept green, a hand run always sweeps, and deploy.yml",
+        "and sweep.yml still call it."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
