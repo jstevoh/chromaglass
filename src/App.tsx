@@ -54,7 +54,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { downloadText, extrasOf, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -854,7 +854,7 @@ export default function App() {
     setDocId(p.id);
     setDocDirty(false);
     setPresetSeq(n => n + 1);
-    visualizerRef.current?.applyPreset(p.id, { contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null },
+    visualizerRef.current?.applyPreset(p.id, extrasOf(p),
       lookPhase(targetLook(settingsRef.current, p.settings)));
     stackOnLay(p.id, p.settings);
   };
@@ -949,9 +949,7 @@ export default function App() {
     // so they are handed over here. This used to go through `applyPreset`
     // to register them — which clears the plate, so a sequence changing to
     // one of your own looks cut to black where a built-in did not.
-    visualizerRef.current?.adoptPreset(presetId, up
-      ? { contract: up.contract ?? null, injectStyles: up.injectStyles ?? null, liquids: up.liquids ?? null }
-      : undefined);
+    visualizerRef.current?.adoptPreset(presetId, up ? extrasOf(up) : undefined);
   }, [userPresets.presets]);
 
   // ── Show sequencer ────────────────────────────────────────────────

@@ -15,6 +15,7 @@ import { useEarView } from '../hooks/useEarView';
 import { publishRoom, setEarView, setLiveAudioReader } from './earNow';
 import { publishMedia, setMediaDoor } from './mediaNow';
 import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
+import { extrasOf, isUserPresetId, loadUserPresets } from '../lib/userPresets';
 
 /**
  * Keeping a receiver in step: the cast window, the mirror and the network
@@ -78,6 +79,13 @@ export function useCastFeed({
     Send to wall moves it with the window's.
   */
   const wl = wallLook;
+  const castPresetId = wl ? wl.castPresetId : activePresetId;
+  const castPresetSeq = wl ? wl.presetSeq : presetSeq;
+  // Read from storage when a look is laid, not on every settings change.
+  const presetExtras = useMemo(() => {
+    const p = isUserPresetId(castPresetId) ? loadUserPresets().find(x => x.id === castPresetId) : undefined;
+    return p ? extrasOf(p) : null;
+  }, [castPresetId, castPresetSeq]);
   const castState = useMemo<CastState>(() => ({
     settings: wl ? wallSettings : effectiveSettings,
     isActive,
@@ -86,8 +94,9 @@ export function useCastFeed({
     seedCount: wl ? wl.seedCount : seedCount,
     clearTrigger: wl ? wl.clearTrigger : clearTrigger,
     drainTrigger: wl ? wl.drainTrigger : drainTrigger,
-    presetId: wl ? wl.castPresetId : activePresetId,
-    presetSeq: wl ? wl.presetSeq : presetSeq,
+    presetId: castPresetId,
+    presetSeq: castPresetSeq,
+    presetExtras,
     harmonyLock: lockHarmony(paletteLock),
     // A picture's palette (PLAN 43d) is four colours this page holds, not names a receiver knows, so they travel with the lock.
     pictureDyes: paletteLock === PICTURE_LOCK ? pictureDyes : null,
@@ -96,7 +105,7 @@ export function useCastFeed({
     // the HDMI wall does. Identify's end is a clock time, so a receiver whose
     // clock is a second off flashes a second more or less.
     output: shownOutput,
-  }), [wl, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount, clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes, shownOutput]);
+  }), [wl, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount, clearTrigger, drainTrigger, castPresetId, castPresetSeq, presetExtras, paletteLock, pictureDyes, shownOutput]);
   const relaySendRef = useRef<((m: RemoteMessage) => void) | null>(null);
   /*
     The same mark as it crosses the show server to a network display: the

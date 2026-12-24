@@ -168,7 +168,7 @@ export function useWallLook({
       setWallLook({
         settings: settingsRef.current, target: null, presetId: pinnedPresetId, castPresetId: activePresetId, presetSeq,
         seedCount, clearTrigger, drainTrigger, spinFlick, backLook, docId,
-        plate: plate ? { contract: plate.contract, injectStyles: plate.injectStyles, liquids: plate.liquids } : null,
+        plate,
       });
     } else if (!draftWanted && wallLookRef.current) {
       const w = wallLookRef.current;
@@ -230,8 +230,7 @@ export function useWallLook({
   const sendDraftToWall = () => {
     const w = wallLookRef.current;
     if (!w) return;
-    const raw = visualizerRef.current?.describePlate();
-    const plate = raw ? { contract: raw.contract, injectStyles: raw.injectStyles, liquids: raw.liquids } : null;
+    const plate = visualizerRef.current?.describePlate() ?? null;
     const to = settingsRef.current;
     const id = pinnedPresetId ?? w.presetId ?? OPENING_LOOK;
     wallRef.current?.adoptPreset(id, plate ?? undefined);
