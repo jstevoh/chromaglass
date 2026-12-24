@@ -152,24 +152,40 @@ const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: '
   What was reported. The owner, judging Galaxy against Stardust Collapse to one
   song: "To fit the music better there needs to be move movement on the clap".
   Neither look had any cord on the snare (14 of the 64 did not), so the plate
-  moved as much on a plain beat as on a clap: `npm run beatlock` on the films he
-  judged reads 1.01 for the clap over the beat on both.
+  moved as much on a plain beat as on a clap: `npm run beatlock` reads the
+  clap over the beat at 1.02 on Galaxy and 1.03 on Stardust Collapse.
 
-  What was tried, each filmed whole in the Mac app to the same song (drop.wav,
-  seed 1). A paddle (Classic's hand on the snare) moves the most liquid and
-  keeps it moving: big enough to see, it broke Galaxy's spiral into strands and
-  left a scribble in Stardust's middle, and the beat after it read under 1. A
-  slug of dye let go on the clap laid blobs and straight seams and moved nothing
-  more. A palm that came down somewhere else each time left a seam down
-  Galaxy's disc, because the glass has one hand on it (the strongest press
-  wins, lib/areaCords.ts), and one that jumps lets everything up in the old
-  place at once. So this is the hand the look already has, the bass's palm at
-  the middle and as wide (0.42), brought down once more on the clap: down in
-  0.02 s, up in 0.12, so it is off the glass before the next beat. Movement
-  after a clap against before it: Galaxy 1.42x -> 1.88x, Stardust 1.14x -> 1.32x;
-  after the clap against after a plain beat, 1.01 -> 1.43 and 1.01 -> 1.19; and
-  both looks still themselves at 10, 25 and 36 s. 0.6 is the most the
-  one-second fade bar allows (`npm run desk`).
+  What was tried, each filmed whole in the Mac app to the same song. A paddle
+  (Classic's hand on the snare) moves the most liquid and keeps it moving: big
+  enough to see, it broke Galaxy's spiral into strands and left a scribble in
+  Stardust's middle. A slug of dye let go on the clap laid blobs and straight
+  seams and moved nothing more. A palm that came down somewhere else each time
+  left a seam down Galaxy's disc, because the glass has one hand on it
+  (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
+  at once. So this is the hand the look already has, the bass's palm at the
+  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
+  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  away, so it is off the glass before the next beat.
+
+  On the bass's own spot, because there the two palms are two pushes on one
+  glass and add as a squeeze film does (areaCords.ts `lay`). Until they did,
+  the deeper palm was the hand and the other did nothing, and in a loud bar
+  the bass's palm is the deeper: this same cord took Galaxy's clap over its
+  beat from 1.01 only to 1.27.
+
+  What it measured, before and after from one build, each film the whole song
+  (a kick on every beat, a snare on two and four). After a clap against just
+  before it, Galaxy is carried 1.41x -> 2.92x as far and Stardust Collapse
+  1.24x -> 2.03x; the clap over the plain beat 1.02 -> 2.07 and 1.03 -> 1.67;
+  the plain beat is as it was (1.38x and 1.41x, 1.21x and 1.21x). Of what the
+  clap changes in the picture, 76% and 87% is the liquid sliding (outward from
+  the palm's middle, about a pixel in 160 on the frame of the clap and a fifth
+  of that on each of the next three), where before it was 40% and 70%. Both
+  looks are still themselves at 10, 25 and 36 s: no seam, no flat patch.
+
+  0.6 is the most the one-second fade bar lets a look's own cord have
+  (`npm run desk`). A cord following the snare's level in place of the gate
+  read the same (2.96x and 2.14x), so it is the gate every other hit has.
 */
 const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
 
