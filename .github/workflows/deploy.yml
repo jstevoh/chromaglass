@@ -217,7 +217,7 @@ jobs:
   # shit that crashes and deal with a couple bugs here and there. Let's get
   # shit live quicker.") the checks no longer stand between a merge and the
   # live site. They run beside the deploy, on the tree it published, and a red
-  # one is a report for the steward of main (and `hold.yml`'s status), not a
+  # one is a report for the steward of main (and `npm run mainhold`), not a
   # stop.
   #
   # One suite at a time, and a running suite finishes (PLAN.md 50h-9d, found
