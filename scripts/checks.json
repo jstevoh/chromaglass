@@ -1753,9 +1753,10 @@
         "fast or slow below it). On a simulated wire (21.33 ms packets, 19 ms jitter, a start-up bunch) at",
         "128, 512 and 1024-frame clock steps the old rule keeps 211 ms and tapLead 56 to 61 ms, with no gap",
         "or overlap, under 300 ppm drift either way, one underrun per stall run, and the heard clock exact.",
-        "Section 5b (54i-13e-stalls): a 40 ms stall every 10 s is held after the first at the MacBook Pro's",
-        "512 and 768-frame steps at every jitter from 2 to 19 ms, with a 4 s window and the 128-frame step",
-        "as the controls that underrun on the same stalls."
+        "Section 5b (54i-13e-stalls): a 40 ms stall every 10 s, started at each sixteenth of a packet, underruns",
+        "no more than one time in fifty after the first at the MacBook Pro's 512 and 768-frame steps over jitters",
+        "from 2 to 19 ms (worst start 17 and 6 of 1015), with a 4 s window and the 128-frame step as the controls",
+        "that underrun on the same stalls."
       ]
     },
     {

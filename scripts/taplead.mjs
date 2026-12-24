@@ -232,21 +232,30 @@ for (const quantum of QUANTA) {
 // 10 (16.7 ms) ended it: 0 of 290 at every jitter up to 14 ms.
 //
 // The MacBook Pro's context clock does not step 128 frames. Read 12-24 it
-// steps 10.7 to 16 ms (512 to 768 frames), so the guard there is 20.7 to
-// 26 ms, with the deadband a packet or more, and a packet is the most one
-// stall on a regular grid can land deeper than the last. So at those steps
-// the rule as it stands already holds this, and the lines below pin it: at
-// every jitter from 2 to 19 ms no stall after the first underruns. The fix
-// that was tried and not built is a packet more floor: it ends the
-// underruns at 128 frames too (82 to 0 of 290) and costs 21.3 ms of delay
-// in every show, for a stall the MacBook Pro never showed (0 underruns in
-// 320 s) at a clock step it does not have.
+// steps 10.7 to 16 ms (512 to 768 frames), so the guard and the deadband
+// there come to 22.7 to 28 ms, over the 16 ms of the walk. With no jitter
+// that ends it: 0 of 290 at each of sixteen starts within a packet, at both
+// steps. With jitter it does not quite, because the packet a stall catches
+// can also arrive later than the one the last stall caught, by up to the
+// jitter, and that adds to the walk. This section's first draft started
+// every stall on the 10.000 s mark, read 0 of 1015 after the first at both
+// steps and said "held at every jitter"; its review moved the start through
+// a packet and found that was the luck of one phase. So the lines below
+// sweep the start in sixteenths of a packet, and the bar is one stall in
+// fifty at every start, not none: the worst start reads 17 of 1015 at 512
+// frames and 6 at 768, and 5 and 15 of the 16 starts read none. Over all
+// sixteen starts that is 82 of 16240 at 512 frames (none at 2 ms of jitter,
+// 11 to 17 of 2320 at each jitter from 5 ms up) and 6 of 16240 at 768 (none
+// under 17 ms of jitter). The fix that was tried and not
+// built is a packet more floor: it ends the underruns at 128 frames too (82
+// to 0 of 290) and costs 21.3 ms of delay in every show, for a stall the
+// MacBook Pro never showed (0 underruns in 320 s).
 //
-// What a regular grid flatters: stalls that do not keep time. With each
-// stall up to half a second late (seeded), a few still land more than the
-// guard deeper than the one before, 12 in 1015 at 512 frames and 6 at 768
-// (at 128 frames it is 16 to 31 in 290, jitter by jitter), so that line's
-// bar is one stall in fifty, not none.
+// Stalls that do not keep time read the same way: with each stall up to
+// half a second late (seeded), 8 in 1015 at 512 frames and 7 at 768 still
+// land more than the guard deeper than the one before (at 128 frames it is
+// 16 to 31 in 290, jitter by jitter), so that line's bar is one in fifty
+// too.
 //
 // Two controls say the lines can fail. A 4 s window has forgotten the last
 // stall when the next comes and underruns again and again on the same
@@ -255,32 +264,48 @@ for (const quantum of QUANTA) {
 const MBP_QUANTA = [512, 768];
 const STALL_JITTERS = [0.002, 0.005, 0.008, 0.011, 0.014, 0.017, 0.019];
 const STALL_SEEDS = [1, 2, 3, 4, 5];
-/** Underruns after the first stall, and at it, over every jitter and seed. */
-function stallsEvery10(make, quantum, late = false) {
-  let after = 0, first = 0, overlaps = 0, n = 0;
-  for (const jitter of STALL_JITTERS) for (const seed of STALL_SEEDS) {
-    const rand = rng(seed * 7919);
-    const stalls = [];
-    for (let s = 10; s < 300; s += 10) stalls.push([s + (late ? rand() * 0.5 : 0), 0.04]);
-    const r = run(make(), { seconds: 300, seed, stalls, quantum, jitter });
-    // An underrun is a gap: the queue starts again ahead of the clock. The
-    // first stall's is over a second after it starts, late or not.
-    const j = joins(r, 11);
-    after += j.gaps;
-    first += r.stats.underruns - j.gaps;
-    overlaps += j.overlaps;
-    n += stalls.length;
-  }
-  return { after, first, overlaps, n };
+// Where in a packet the first stall starts, in sixteenths of one. Every stall
+// after it keeps the quarter-packet walk above, so sixteen starts cover each
+// phase of that walk at four points.
+const STALL_STARTS = Array.from({ length: 16 }, (_, k) => k * DUR / 16);
+/**
+ * Underruns after the first stall over every jitter and seed, and the most
+ * any one run had at the first stall. `start` moves every stall that much
+ * later; `late` adds up to half a second to each, its own draw per stall.
+ */
+function stallsEvery10(make, quantum, { start = 0, late = false } = {}) {
+  let after = 0, firstMost = 0, overlaps = 0, n = 0;
+  STALL_JITTERS.forEach((jitter, k) => {
+    for (const seed of STALL_SEEDS) {
+      // Seeded by the jitter as well as the seed: with the seed alone the
+      // seven jitters shared five sets of late times, and 1015 stalls were
+      // 145 counted seven times over.
+      const rand = rng(seed * 7919 + k * 104729);
+      const stalls = [];
+      for (let s = 10; s < 300; s += 10) stalls.push([s + start + (late ? rand() * 0.5 : 0), 0.04]);
+      const r = run(make(), { seconds: 300, seed, stalls, quantum, jitter });
+      // An underrun is a gap: the queue starts again ahead of the clock. The
+      // first stall's is over a second after it starts, late or not.
+      const j = joins(r, 11);
+      after += j.gaps;
+      firstMost = Math.max(firstMost, r.stats.underruns - j.gaps);
+      overlaps += j.overlaps;
+      n += stalls.length;
+    }
+  });
+  return { after, firstMost, overlaps, n };
 }
 const stallRuns = `${STALL_JITTERS.length} jitters from 2 to 19 ms, ${STALL_SEEDS.length} seeds each`;
 for (const quantum of MBP_QUANTA) {
   const at = `[clock step ${quantum} frames, the MacBook Pro's]`;
-  const grid = stallsEvery10(() => makeTapLead(), quantum);
-  check(`${at} a 40 ms stall every 10 s is held after the first at every jitter`, grid.after === 0 && grid.overlaps === 0 && grid.first <= STALL_JITTERS.length * STALL_SEEDS.length,
-    `${grid.after} underruns after the first stall and ${grid.first} at it over ${grid.n} stalls, ${stallRuns}`);
-  const off = stallsEvery10(() => makeTapLead(), quantum, true);
-  check(`${at} with each stall up to half a second late no more than one in fifty underruns`, off.after * 50 <= off.n && off.overlaps === 0,
+  const starts = STALL_STARTS.map((start) => stallsEvery10(() => makeTapLead(), quantum, { start }));
+  const worst = starts.reduce((a, b) => (b.after > a.after ? b : a));
+  const clean = starts.filter((s) => s.after === 0).length;
+  check(`${at} a 40 ms stall every 10 s, started at any sixteenth of a packet: no more than one in fifty underruns after the first`,
+    starts.every((s) => s.after * 50 <= s.n && s.overlaps === 0 && s.firstMost <= 1),
+    `worst start ${ms(STALL_STARTS[starts.indexOf(worst)])} into a packet: ${worst.after} underruns after the first stall over ${worst.n} stalls; ${clean} of ${starts.length} starts have none; at most ${Math.max(...starts.map((s) => s.firstMost))} at the first stall in any run; ${stallRuns}`);
+  const off = stallsEvery10(() => makeTapLead(), quantum, { late: true });
+  check(`${at} with each stall up to half a second late no more than one in fifty underruns`, off.after * 50 <= off.n && off.overlaps === 0 && off.firstMost <= 1,
     `${off.after} underruns after the first stall over ${off.n} stalls`);
   const short = stallsEvery10(() => makeTapLead({ window: 4 }), quantum);
   check(`${at} [control] a 4 s window has forgotten the last stall and underruns on the same stalls`, short.after * 50 > short.n,

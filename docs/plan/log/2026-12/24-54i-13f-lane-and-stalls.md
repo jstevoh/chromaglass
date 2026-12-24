@@ -21,11 +21,20 @@ shallowest stall it holds, and when the fourth comes it holds only the one befor
 frames, under 16. A floor of 12 ms (16.7 ms) ended it: 0 of 290 at every jitter to 14 ms, 2 at 19.
 
 The MacBook Pro's clock steps 512 to 768 frames (read 12-24), where the guard and deadband come to
-22.7 to 28 ms, so the rule as it stands already holds this stall there and nothing was built.
-`npm run taplead` section 5b pins it: at 512 and 768 frames, 7 jitters from 2 to 19 ms, 5 seeds
-each, 300 s a run (1015 stalls a step), 0 underruns after the first stall. Two controls underrun on
-the same stalls: a 4 s window (369 of 1015 at 512 frames, 85 at 768) and the rule itself at 128
-frames (221 of 1015, the limit that stays).
+22.7 to 28 ms, over the 16 ms, so the walk alone no longer underruns there (0 of 290 with no
+jitter at each of sixteen starts within a packet) and nothing was built. What is left is the jitter
+on top of the walk: the packet a stall catches can arrive later than the one the last stall caught.
+`npm run taplead` section 5b pins it: at 512 and 768 frames, the first stall started at each
+sixteenth of a packet, 7 jitters from 2 to 19 ms, 5 seeds each, 300 s a run (1015 stalls a start),
+no more than one stall in fifty underruns after the first. The worst start reads 17 of 1015 at 512
+frames and 6 at 768, and 5 and 15 of the 16 starts read none; over all sixteen starts it is 82 of
+16240 at 512 frames (none at 2 ms of jitter, 11 to 17 of 2320 at each jitter from 5 ms up) and 6 of
+16240 at 768 (none under 17 ms). Two controls underrun on the same stalls: a 4 s window (369 of 1015 at 512 frames, 85 at 768)
+and the rule itself at 128 frames (221 of 1015, the limit that stays).
+
+The section's first draft started every stall on the 10.000 s mark and read 0 of 1015 at both steps,
+"held at every jitter". The check's review moved the start through a packet and showed that was one
+lucky phase, so the line became the sweep above with a bar it can state honestly.
 
 **Tried and not built: a packet more floor.** `makeTapLead({ floor: LEAD_FLOOR_S + 21.33 ms })`
 ends the underruns at every clock step and jitter (82 to 0 of 290 at 128 frames and 19 ms jitter;
@@ -37,9 +46,10 @@ the MacBook Pro showed no underrun in 320 s and does not step 128 frames, and la
 
 ## Found
 
-- **54i-13e-stalls-b** (S, Claude, idea): stalls that do not keep time still slip now and then at
-  the MacBook Pro's steps: with each stall up to half a second late, 12 of 1015 underrun at 512
-  frames and 6 at 768 (section 5b holds it under one in fifty). Raise the floor by a few
+- **54i-13e-stalls-b** (S, Claude, idea): a 40 ms stall still slips now and then at the MacBook
+  Pro's steps when the jitter is 5 ms or more: 82 of 16240 at 512 frames and 6 at 768 over sixteen
+  starts within a packet (17 of 1015 at the worst), 8 and 7 of 1015 with each stall up to half a second late (section
+  5b holds each under one in fifty). Raise the floor by a few
   milliseconds only if `lead.underruns` in the app's results ever counts up in a real show; the
   count is in `SystemTapStats.lead` already.
 - **54i-13f-b** (S, Claude, gap): the app's results carry the helper's lane but not the page's

@@ -51,9 +51,14 @@
   At 128-frame steps the guard and deadband come to 14.7 ms and every fourth
   stall underruns (the jitter has no part in it: it measured the same with
   none); at the MacBook Pro's 512 to 768-frame steps they come to 22.7 to
-  28 ms and none does. A packet more floor ends it at 128 frames as well
-  and was not built: 21 ms more delay in every show, for a clock step no
-  Mac here has. `npm run taplead` section 5b holds both halves. It acts once 4 s of
+  28 ms and the walk alone no longer does it. What is left there is the
+  jitter on top of the walk, since the packet a stall catches can arrive
+  later than the one the last stall caught: over sixteen starts within a
+  packet, 82 stalls in 16240 at 512 frames (none at 2 ms of jitter, some
+  from 5 ms up) and 6 at 768 (none under 17 ms). A packet more floor ends it
+  at every step and was not built: 21 ms more delay in every show, for a
+  stall the MacBook Pro has not shown. `npm run taplead` section 5b holds
+  both halves, with one stall in fifty as its bar. It acts once 4 s of
   the stream have been seen (LEAD_FIRST_WINDOW_S), so the start-up bunch
   drains in the first seconds of a show and the bound never judges the lead
   from a few packets.
