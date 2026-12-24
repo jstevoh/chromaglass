@@ -184,6 +184,21 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     region: () => {},
     onTouch: () => () => {},
   },
+  /*
+    The Film panel's Window captured by the app itself (PLAN 13-native-3e,
+    FilmCapture.swift): the native app's WKWebView has no getDisplayMedia, so
+    that app shows the system's window picker. Electron's Chromium has
+    getDisplayMedia and its own source picker (pickSource.js), so here the
+    member says it is not there and the page asks the browser, as always. It
+    is here so the two bridges stay one contract (`npm run macshell`).
+  */
+  filmWindow: {
+    available: false,
+    pick: () => Promise.resolve({ ok: false, why: 'not this app' }),
+    stop: () => Promise.resolve(false),
+    state: () => Promise.resolve(null),
+    onEnded: () => () => {},
+  },
   ndi: {
     set: (on) => ipcRenderer.invoke('chromaglass:ndi-set', on === true),
     state: () => ipcRenderer.invoke('chromaglass:ndi-state'),

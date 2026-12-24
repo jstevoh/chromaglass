@@ -394,6 +394,10 @@ final class DawnPlate: NSObject {
     private let follow = FilmFollow()
     /// Whether the helper was last told a film is showing (`filmShown`).
     private var followShown = false
+    /// A new engine's `ready` asks the next refresh to name the film's last frame again
+    /// (13-native-6b-3i): a paused film or a still window sends no new frame, so an engine
+    /// swapped in under it would show none until the film moved. `frames`' own, like `follow`.
+    private var filmAgain = false
     /// Where a take or a still the page asks for is written (AppDelegate: the show's own
     /// saved-files folder); the Downloads folder if none was given.
     var savedFolder: URL?
@@ -686,6 +690,9 @@ final class DawnPlate: NSObject {
             // app's decoder follows. The helper never hears it; it gets the frames (tick).
             // Under the harness's `--film` that film is the one shown, so no second decoder.
             // `follow` is the frames queue's (tick reads its frames there), so it hears there too.
+            // A dropped film is looked for on the drag pasteboard first, here on the main thread
+            // which owns it (PickedFiles.lookForDropped, 13-native-6b-3f).
+            if film == nil { PickedFiles.lookForDropped(m["src"] as? [String: Any]) }
             if film == nil { frames.sync { follow.heard(m) }; filmShown() }
         case "still":
             // The helper's grab, written by the helper to the file named here.
@@ -937,6 +944,10 @@ final class DawnPlate: NSObject {
                 followShown = false
                 for w in waiting { sendLine(w) }
                 waiting = []
+                // The desk's film, said again to this engine, and its held frame named again
+                // on the next refresh (13-native-6b-3i).
+                if film == nil { filmShown() }
+                frames.async { [weak self] in self?.filmAgain = true }
                 // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
                 // its frames follow on the refreshes (tick).
                 if let film {
@@ -1085,6 +1096,11 @@ final class DawnPlate: NSObject {
         // Named here on `frames`, with the display link's own target time, so the film's frame
         // and the ask that draws it share one refresh; the report reads its counts through `frames`.
         // The desk's own film (`filmPlay`, `follow`, also only this queue's) when no `--film` overrides it.
+        if filmAgain {
+            filmAgain = false
+            let held = film != nil ? film?.again(forHostTime: target) : follow.again(forHostTime: target)
+            if let held { send(held) }
+        }
         let picture = film != nil ? film?.picture(forHostTime: target) : follow.picture(forHostTime: target)
         if let picture { send(picture) }
         guard asked.count < options.inFlight else { return }
