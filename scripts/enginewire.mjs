@@ -983,17 +983,36 @@ const macEngineDoorIn = (win, draft) => {
   const split = mk ? logoRevealInks(mk, 0.5, N) : { inks: [], union: new Float32Array(N * N), box: [0, 0, 0, 0] };
   const rows = (mask) => { const r = []; for (let j = 0; j < N; j++) { let t = 0; for (let i = 0; i < N; i++) t += mask[j * N + i]; if (t > 0.5) r.push(j); } return r.length ? `${r[0]}..${r[r.length - 1]}` : 'none'; };
   const cols = (mask) => { const c = []; for (let i = 0; i < N; i++) { let t = 0; for (let j = 0; j < N; j++) t += mask[j * N + i]; if (t > 0.5) c.push(i); } return c.length ? `${c[0]}..${c[c.length - 1]}` : 'none'; };
-  const pale = split.inks.find((k) => k.rgb[0] === k.rgb[1] && k.rgb[1] === k.rgb[2]) ?? split.inks[0], red = split.inks.find((k) => k !== pale);
+  /*
+    Which ink is which is read from its colour, never from its place in the
+    list. An ink's `rgb` is what it takes from white light, per channel: the
+    white half takes almost nothing from any (measured 0.051/0.073/0.105), the
+    red half almost no red and nearly all the green and blue
+    (0.041/1.974/1.686). A sampler that swapped red and blue would make the
+    hue ink take red instead, so the line holds the red ink's red under 0.2
+    with both others more than 1 above it, and green above blue as the made
+    red (216, 30, 40) has it. With no pale ink found the line is red: there
+    is no falling back to the first.
+  */
+  const pale = split.inks.find((k) => k.rgb.every((v) => v < 0.15)), red = split.inks.find((k) => k !== pale);
+  const isRed = !!red && red.rgb[0] < 0.2 && red.rgb[1] > red.rgb[0] + 1 && red.rgb[2] > red.rgb[0] + 1 && red.rgb[1] > red.rgb[2];
   const cover = split.union.reduce((t, v) => t + v, 0);
   check('37x-12e: with no canvas the ink split still makes the logo\'s two inks from those pixels, each where it lies and upright (known answer: a red top half over a white bottom half)',
-    split.inks.length === 2 && !!red && Math.abs(red.share - 0.5) < 0.01 && Math.abs(pale.share - 0.5) < 0.01
+    split.inks.length === 2 && !!pale && isRed && Math.abs(red.share - 0.5) < 0.01 && Math.abs(pale.share - 0.5) < 0.01
       && rows(red.mask) === '32..35' && rows(pale.mask) === '28..31' && cols(split.union) === '16..47' && Math.abs(cover - (32 - 0.25) * 8) < 0.5,
-    `${split.inks.length} inks, shares ${split.inks.map((k) => k.share.toFixed(3)).join(' and ')}; red in rows ${red ? rows(red.mask) : 'none'}, pale in rows ${pale ? rows(pale.mask) : 'none'}, columns ${cols(split.union)}, cover ${cover.toFixed(2)} cells (want ${(31.75 * 8).toFixed(2)})`);
+    `${split.inks.length} inks, shares ${split.inks.map((k) => k.share.toFixed(3)).join(' and ')}; the red ink takes ${red ? red.rgb.map((v) => v.toFixed(3)).join('/') : 'none'} and the pale ${pale ? pale.rgb.map((v) => v.toFixed(3)).join('/') : 'none'}; red in rows ${red ? rows(red.mask) : 'none'}, pale in rows ${pale ? rows(pale.mask) : 'none'}, columns ${cols(split.union)}, cover ${cover.toFixed(2)} cells (want ${(31.75 * 8).toFixed(2)})`);
   const turned = mk ? logoRevealInks(mk, 0.5, N, Math.PI / 2) : split;
   const none = logoRevealInks({ source: null, aspect: 4 }, 0.5, N);
-  check('37x-12e: turned a quarter it stands on end (control: a mark with neither picture nor pixels makes no ink)',
-    rows(turned.union) === '16..47' && cols(turned.union) === '28..35' && none.inks.length === 0,
-    `turned: rows ${rows(turned.union)}, columns ${cols(turned.union)}; neither: ${none.inks.length} inks`);
+  /*
+    The union alone reads the same turned either way, so the line also holds
+    which side each half lands on: a quarter turn this way puts the red half
+    in columns 32..35 and the pale in 28..31 (measured), and the other way
+    would swap them.
+  */
+  const tPale = turned.inks.find((k) => k.rgb.every((v) => v < 0.15)), tRed = turned.inks.find((k) => k !== tPale);
+  check('37x-12e: turned a quarter it stands on end, the red half to one side (control: a mark with neither picture nor pixels makes no ink)',
+    rows(turned.union) === '16..47' && cols(turned.union) === '28..35' && !!tPale && !!tRed && cols(tRed.mask) === '32..35' && cols(tPale.mask) === '28..31' && none.inks.length === 0,
+    `turned: rows ${rows(turned.union)}, columns ${cols(turned.union)}, red in columns ${tRed ? cols(tRed.mask) : 'none'}, pale in columns ${tPale ? cols(tPale.mask) : 'none'}; neither: ${none.inks.length} inks`);
 }
 
 // The Swift side cannot build here (no toolchain): hold that its pieces name each other.

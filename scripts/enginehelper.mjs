@@ -466,7 +466,8 @@ if (!args.includes('--lane-only')) {
     const up = [greenBlue(r.logo.read, 5), greenBlue(r.logo.read, 8)], down = [greenBlue(r.logoFlipped.read, 5), greenBlue(r.logoFlipped.read, 8)];
     line(up[1] - up[0] > HALVES_BAR && down[0] - down[1] > HALVES_BAR && r.logoFlipped.faults.length === 0,
       `the poured logo is the one sent, the right way up: the green and blue left under its red upper half is ${up[0].toFixed(2)} levels and under its white lower half ${up[1].toFixed(2)} (bar: the white leaves more than ${HALVES_BAR} more); control, the same logo sent upside down: ${down[0].toFixed(2)} above and ${down[1].toFixed(2)} below, the two changed places (bar: the same, the other way)`);
-    line(mp <= 0.5 && mm <= 0.5 && r.logoPress.faults.length === 0 && r.logoMark.faults.length === 0,
+    // A bare run that drew nothing would make both controls read 0 too, so the bare frame must be a look.
+    line(isLook(bare.read) && mp <= 0.5 && mm <= 0.5 && r.logoPress.faults.length === 0 && r.logoMark.faults.length === 0,
       `control: the press with no logo sent, and the logo with no press, pour nothing: no block more than ${mp.toFixed(2)} and ${mm.toFixed(2)} levels from the bare run's (bar ≤ 0.5 each)`);
   }
   if (args.includes('--reveal-only')) {

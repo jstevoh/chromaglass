@@ -319,7 +319,7 @@ check('Logo keep is off by default (today\'s beat hold) and is the show\'s, not 
       will not agree to the cell: the browser's filter and the sampler's sub-samples weigh an
       edge differently. What the pour needs is that they are the same logo: the same inks in the
       same colours, each with the same share, in the same box, covering the same cells but for
-      the rim. Measured here 2026-12-24 at 192 cells: shares within 0.008, the union differing
+      the rim. Measured here 2026-12-24 at 192 cells: shares within 0.008 upright and turned a quarter and 0.017 turned 0.4 rad, the union differing
       by 3.8% of its cover upright, 3.7% turned 0.4 rad and 3.8% turned a quarter. The line
       holds 0.02 and 6%. The control is the same pixels mirrored left to right, which is another
       logo and must read as one (the disc and the letters swap sides).
