@@ -15,4 +15,4 @@ The 9 controls kept out of `LEARNABLE_SETTINGS` are setup, calibration, logo pla
 `DIFFUSION_CEILING` moved from `src/lib/deskPins.ts` to `src/lib/midi.ts` (and is re-exported by `src/lib/deskPins.ts`) so `diffusionRate` shares the single constant without a circular import. `src/lib/midi.ts` also imports `LAMP_WARMTH_MAX` from `src/lib/lampKelvin.ts`.
 
 ## Notes
-- **35c-9**: check move owed: `scripts/panel.mjs:1869` checks `/key: 'lampWarmth'[^}]*max: LAMP_WARMTH_MAX/` against `src/lib/deskPins.ts` text; `lampWarmth` now lives in `LEARNABLE_SETTINGS` in `src/lib/midi.ts`, so `scripts/panel.mjs` should check `src/lib/midi.ts` (or `PIN_RANGE.get('lampWarmth')?.max === LAMP_WARMTH_MAX`).
+- **35c-9**: updated `scripts/panel.mjs:1867` to read `src/lib/midi.ts` instead of `src/lib/deskPins.ts` after `lampWarmth` moved into `LEARNABLE_SETTINGS` (`scripts/panel.mjs:290` already verifies `PIN_RANGE` matches `LEARNABLE_SETTINGS`).
