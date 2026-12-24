@@ -242,9 +242,9 @@ level). The same nine clips of wide shows as round two, all takes evened to 30 f
   had 3 right, 4 wrong and 3 level. Round two's 15 of 20 was mostly one weak look losing. It may
   still say why a clip lost; it does not sort versions.
 
-**Round four, 2026-12-23, first 15 of 20.** The first round across kinds: 23 looks filmed in the
-native Mac app (`npm run appfilm`), 9 pairs and 6 single clips, each to a song. No real shows in it,
-so the bar win rate does not move. The 5 questions with a live band's song are still to come.
+**Round four, 2026-12-23 and 24, all 20.** The first round across kinds: 28 looks filmed in the
+native Mac app (`npm run appfilm`), 12 pairs and 8 single clips, each to a song. No real shows in it,
+so the bar win rate does not move.
 
 | pair | in this room, or of this kind | picked |
 |---|---|---|
@@ -254,20 +254,31 @@ so the bar win rate does not move. The 5 questions with a live band's song are s
 | Moiré Garden, Neon Coral Reef | a dark club, steady | Neon Coral Reef, slightly |
 | Night Sea, Lava Lamp | a living room TV, slow | Night Sea, slightly |
 | Ferro Paint, Magnet Garden | black magnetic liquid | Ferro Paint, slightly |
+| Clock Glass, Splodascope | oil and water drops, a live band | **Clock Glass, clearly**, wow |
+| Soap Film, Poster 1969 | a stage behind a band | Poster 1969, slightly, wow for both |
+| Fractal Dream, Splodascope | a stage behind a band | Splodascope, slightly |
 | Moiré Waves, Moiré Star; Neon Coral Reef, Cyberpunk; Galaxy, Stardust Collapse | of a kind | level, all three |
 
 | single clip | use it? | what the owner wrote |
 |---|---|---|
 | Macro Bead | **yes, wow** | |
 | Chemical Clock | yes | |
+| Roy, 1963 | yes: a live band, on a stage or in a gallery | |
 | Chemical Garden | with changes | "For something so simple, I want extreme detail and shapes to focus on" |
 | Bass Drop | with changes | "Another plate" |
 | Saffron Lace | with changes | "A little more movement on the beat" |
 | Foam Light | with changes | "A little visually boring" |
+| Lava Pop | **no** | "Colors are muddy" |
 
-- **Three wows in 24 showings**: Ferro Paint, Macro Bead and Soapy Mess, three different kinds.
+- **Six wows in 32 showings**, one each: Ferro Paint, Clock Glass, Soap Film, Poster 1969, Macro Bead
+  and Soapy Mess. They are of different kinds, so the range asked for is starting to be there.
   Ferro Paint won both its pairs, to two songs, against a look of its own kind and one of another.
-- **Movement and shapes decide**: each named in 5 of the 6 decided pairs, colour in 3, detail in 1.
+- **Movement and shapes decide**: each named in 6 of the 9 decided pairs, colour in 4, detail in 3,
+  fitting the music in 2, both of those to the live band's song.
+- **The strongest set is for a live band**: three of the six wows came from its five questions.
+- **Mud is a reason to say no.** Lava Pop is the only look refused, for its muddy colours, which round
+  three's notes named too (59-43).
+- **Splodascope is "a good concept… but not interesting enough"** (59-44).
 - **Lava Lamp is the weakest**: "honestly needs a big improvement. It's pretty terrible" (59-37).
 - **The music has to be seen.** Two notes ask for more movement on the beat, one of them "on the
   clap" (59-38).
