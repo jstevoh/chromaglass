@@ -2,7 +2,7 @@
 /**
  * Video feedback is a camera's loop, and a trip does what its dials say (PLAN 59-19).
  *
- *   npm run videoloop        (the lab, on SwiftShader or a GPU: about a minute)
+ *   npm run videoloop        (the lab, on SwiftShader or a GPU: about three minutes)
  *
  * The plate here is a drawn disc on black, lit for a moment and put out, so
  * that what is on the wall afterwards is the loop's alone. Then:
@@ -25,8 +25,13 @@
  *      patches that run together. (The first run asked for one from the camera's noise alone and
  *      got a black wall: the screen's contrast puts out anything that dim, as
  *      a real one does.)
- *   8. the loop lives through a change of the canvas's size;
- *   9. it runs on the show's seconds: the app's own clocks, at the slowest
+ *   8. it does not flicker: no picture comes back. A delay of two steps was
+ *      two loops that never met, and the maze look showed two mazes in turn,
+ *      thirty times a second, in every film of it. Nothing here had read two
+ *      frames running; the tube's lag is what ties them (LOOP_LAG), and the
+ *      longest delay comes round as one picture that moves;
+ *   9. the loop lives through a change of the canvas's size;
+ *  10. it runs on the show's seconds: the app's own clocks, at the slowest
  *      video look's speed, hand it a second a second. It ran on the look's
  *      clock at first, and Howlround's 80 ms was 3.3 s, 1.6 steps a second.
  */
@@ -65,9 +70,15 @@ try {
   const o = await page.evaluate(() => window.vloop.off());
   check('at 0 no loop is built and the picture is handed on; at 1 the chain draws one', o.off.cur === 0 && !o.off.loop && o.on.loop && o.on.cur === 1 && !o.after.loop, JSON.stringify(o));
 
-  // 2. Lit for less than one trip, then read inside the first trip after: one copy, one move.
-  const at = { x: 0.3, y: 0.1, r: 0.1 }, flash = [{ ...at, rgb: [230, 60, 40], from: 0, to: 0.1 }];
-  const after = 0.25;
+  /*
+    2. Lit for less than one trip, then read inside the first trip after: one
+    copy, one move. Lit for six steps and read at the sixth of the copy, where
+    the tube's lag has let it up to 98% (it was three, which the lag leaves at
+    seven eighths: the lag has a line of its own below). The copy starts a
+    step before the delay, the tube holding it a step in all.
+  */
+  const LIT = 0.19, after = 0.34;
+  const at = { x: 0.3, y: 0.1, r: 0.1 }, flash = [{ ...at, rgb: [230, 60, 40], from: 0, to: LIT }];
   const plain = blob((await run({}, flash, after)).px);
   check('a still camera gives the disc back where it was', Math.hypot(plain.x - at.x, plain.y - at.y) < 0.006 && Math.abs(plain.area / (Math.PI * at.r ** 2) - 1) < 0.08,
     `at ${f(plain.x)}, ${f(plain.y)}, area ${f(plain.area, 4)} for ${f(Math.PI * at.r ** 2, 4)}`);
@@ -86,17 +97,35 @@ try {
   const wall = (v) => [{ x: 0, y: 0, r: 3, rgb: [v, v, v] }], mid = async (s, d, more) => spot((await run({ feedbackGain: 1, ...s }, d, after, 30, W, H, more)).px, at.x, at.y);
   const dim = await mid({ feedbackKey: -0.5 }, wall(40)), bright = await mid({ feedbackKey: -0.5 }, wall(230)), cut = await mid({ feedbackKey: 1 }, wall(230)), over = await mid({}, wall(230));
   check('Loop Key covers the loop with the bright plate, below 0 with the dark one, and at its end with none', Math.abs(over - 230) < 3 && Math.abs(dim - 40) < 3 && bright < 12 && cut < 12, `wall at key 0.5 ${over}, -0.5 ${bright}, 1 ${cut} for 230; -0.5 ${dim} for 40`);
-  const grey = [{ ...at, rgb: [77, 77, 77], from: 0, to: 0.1 }], soft = await mid({ feedbackKey: 0.2 }, grey), hard = await mid({ feedbackKey: 0.2, feedbackContrast: 1 }, grey);
+  const grey = [{ ...at, rgb: [77, 77, 77], from: 0, to: LIT }], soft = await mid({ feedbackKey: 0.2 }, grey), hard = await mid({ feedbackKey: 0.2, feedbackContrast: 1 }, grey);
   check('Loop Contrast darkens what is under the middle', Math.abs(hard / soft - 0.72) < 0.06, `${soft} becomes ${hard}, ${f(hard / soft)} for 0.72`);
   const half = await mid({ feedback: 0.5 }, flash), whole = await mid({}, flash);
   check('Video Feedback at a half lays on half the loop', Math.abs(half / whole - 0.5) < 0.03, `${half} of ${whole}`);
-  const light = await mid({}, [{ ...at, rgb: [128, 128, 128], from: 0, to: 0.1 }], { physical: true });
+  const light = await mid({}, [{ ...at, rgb: [128, 128, 128], from: 0, to: LIT }], { physical: true });
   check('on Physical light a trip gives the light back', Math.abs(light - 128) < 10, `${light} for 128`);
 
+  // The tube's lag: a disc put out is still there at a half, a quarter, an eighth and a sixteenth on the four steps after (the loop's own copy of it is a trip away). The half is written here, not read from the shader: read from it, a tube that kept nothing passed, and one that kept everything.
+  const put = [];
+  for (const on of [3, 4, 5, 6]) put.push(spot((await run({ feedbackGain: 1 }, [{ ...at, rgb: [230, 230, 230], from: 0, to: 0.05 }], on / 60, 60)).px, at.x, at.y));
+  check('the camera tube keeps half of the last picture at each step', put.length === 4 && put.every((v, i) => Math.abs(v / 230 - 0.5 ** (i + 1)) < 0.03), `${put.join(', ')} of 230 on the four steps after, for 115, 58, 29, 14`);
+
   // 3
-  const rates = [];
-  for (const fps of [30, 60, 120]) rates.push(blob((await run({ feedbackZoom: 0.8, feedbackGain: 1.06 }, [{ x: 0.5, y: 0, r: 0.12, rgb: [230, 230, 230], from: 0, to: 0.1 }], 0.65, fps)).px).x);
-  check('three trips of 0.2 s are three trips at 30, 60 and 120 frames a second', rates.every((x) => Math.abs(x - 0.5 * 0.8 ** 3) < 0.01), `${rates.map((x) => f(x)).join(', ')} for ${f(0.5 * 0.8 ** 3)}`);
+  /*
+    Read twice. At 0.65 s the third copy is up. And on the step it first shows,
+    three steps before three delays (a trip is read a step early and the tube
+    passes on a half at once), it is at an eighth: 230 x (1.06 / 2)^3 = 34. That
+    reading holds the trip to its step: one step short and the copy is three
+    steps on, near 150; one long and the spot is dark. It is a spot the third
+    copy covers and the second does not (0.215 of a height out; the second ends
+    at 0.243). With the one late reading a trip a thirtieth short passed, on the
+    tail the lag leaves of the copy before.
+  */
+  const rates = [], early = [];
+  for (const fps of [30, 60, 120]) {
+    const r = await run({ feedbackZoom: 0.8, feedbackGain: 1.06 }, [{ x: 0.5, y: 0, r: 0.12, rgb: [230, 230, 230], from: 0, to: 0.1 }], 0.65, fps, W, H, { peek: 0.6 - 3 / Math.min(fps, 60) });
+    rates.push(blob(r.px).x); early.push(spot(r.early, 0.215, 0));
+  }
+  check('three trips of 0.2 s are three trips at 30, 60 and 120 frames a second', rates.every((x) => Math.abs(x - 0.5 * 0.8 ** 3) < 0.01) && early.every((v) => Math.abs(v - 34) < 6), `${rates.map((x) => f(x)).join(', ')} for ${f(0.5 * 0.8 ** 3)}; the third copy on its first step ${early.join(', ')} of 255, for 34`);
 
   // 4
   const glass = (await run({ feedbackGlass: 0.5 }, flash, after)).px;
@@ -140,12 +169,69 @@ try {
   // The screen's contrast alone still makes patches, which run together and grow: measured nearly four stripes wide. The first bar here was passed by a wall that had filled with red.
   check('without the peaking the same dots grow patches and no stripes, and do not fill the wall', none.early > 0.05 && none.period > 2.5 * fine.period && none.mean < 0.75, `${f(none.early * 100, 0)}% lit when they went out; at 8 s a crossing every ${f(none.period, 1)}, ${f(none.lit * 100, 0)}% lit, mean ${f(none.mean)}`);
 
-  // 8
+  /*
+    8. A flicker is a picture that comes back: the next frame differs more than
+    a later one does. A picture that moves only ever gets further away. So the
+    change of a pixel from one frame to the next (the channel of it that
+    changed most, in 255ths, as a mean) may not be over its change to any
+    frame two to ten on by more than the noise: over the whole wall, and in
+    every block of 20 pixels, since a mean over the wall hid a flicker in a
+    thirtieth of it. A loop that had grown its pictures apart read 112 to the
+    next and 2 to the one after at two steps of delay, and 39 with 1.5 to the
+    eighth at eight; one picture reads 1 and 1.
+    The dots cross the wall while they are lit, so that the steps of one trip
+    start from different pictures, as they do over a liquid; the camera is
+    still, so nothing but the loop's own pictures can differ. Then the same
+    with peaking, gain and contrast at their tops; with the dots red and blue
+    by turns, which by brightness alone are one picture; and the maze look's
+    own dials, whose camera turns. Every run must also have taken a step a
+    frame: a wall that had stopped would pass.
+  */
+  const GROW = { feedbackGain: 1.05, feedbackPeaking: 1.44, feedbackContrast: 0.3, feedbackFocus: 4, feedbackKey: 0.75 };
+  const TOP = { feedbackGain: 1.5, feedbackPeaking: 2, feedbackContrast: 1, feedbackFocus: 2, feedbackKey: 0.75 };
+  const crossing = (fps, tint = () => [230, 140, 90], lit = 0.2) => Array.from({ length: Math.round(fps * lit) }, (_, k) => dots.slice(0, 20).map((o) => ({ ...o, rgb: tint(k), x: o.x + k * 1.2 / fps, y: o.y + k * 0.78 / fps, from: k / fps, to: (k + 1) / fps }))).flat();
+  /** The wall's and the worst block's change to the next frame, and the least to a later one. */
+  const comesBack = (far) => {
+    const least = (rows, k) => Math.min(...rows.slice(1).map((r) => r[k]));
+    const wall = { next: far.wall[0], back: Math.min(...far.wall.slice(1)) };
+    let block = { next: 0, back: 0, over: -Infinity };
+    far.blocks[0].forEach((next, k) => { const back = least(far.blocks, k), over = next - back * 1.25; if (over > block.over) block = { next, back, over }; });
+    return { wall, block, on: far.wall.indexOf(wall.back) + 1 };
+  };
+  // A delay of three steps reads the screen two steps back, and of nine, eight: two loops and eight, were they not tied.
+  for (const [name, s, fps, tint] of [
+    ['read two steps back, 50 ms at 60 frames a second', { ...GROW, feedbackDelay: 0.05 }, 60],
+    ['two steps back at 30 frames a second, 100 ms', { ...GROW, feedbackDelay: 0.1 }, 30],
+    ['eight steps back, 0.15 s', { ...GROW, feedbackDelay: 0.15 }, 60],
+    ['two steps back, peaking, gain and contrast at their tops', { ...TOP, feedbackDelay: 0.05 }, 60],
+    ['eight steps back, the same tops', { ...TOP, feedbackDelay: 0.15 }, 60],
+    ['two steps back, the picture red and blue by turns', { ...GROW, feedbackDelay: 0.05 }, 60, (k) => (k % 2 ? [40, 40, 250] : [250, 40, 40])],
+    ['the maze look, 33 ms and its camera turning', { ...GROW, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackHue: 0.6, feedbackDelay: 0.033 }, 60],
+  ]) {
+    const r = await run(s, crossing(fps, tint), 8, fps, W, H, { tail: 14 }), { wall, block, on } = comesBack(r.far), lit = mean(r.px);
+    check(`no flicker, no picture comes back: ${name}`, wall.next < wall.back * 1.25 + 0.5 && block.next < block.back * 1.25 + 1.5 && lit > 0.1 && r.steps === 8 * fps + 1,
+      `a pixel changes by ${f(wall.next, 1)} to the next frame and by ${f(wall.back, 1)} at the least to one ${on} on; in the worst block ${f(block.next, 1)} and ${f(block.back, 1)}; the wall's mean ${f(lit * 255, 0)} of 255, ${r.steps} steps`);
+  }
+  /*
+    The longest delay is a trip of 24 steps, and within ten frames nothing
+    comes back whatever the loop does, so the lines above cannot see it. There
+    the trip does come round, which is what a delay is for, and the question is
+    whether it comes round as one picture that moves or as 24 shown in turn.
+    The dots are lit a whole trip, so every step of it starts different. One
+    picture goes away by degrees and comes back by degrees: its change to the
+    next frame is a small part of how far it goes (3 of 22, half a trip on).
+    Pictures shown in turn are as far from the next as from any (28 of 41).
+  */
+  const ring = await run({ ...GROW, feedbackDelay: 0.4 }, crossing(60, undefined, 0.4), 24, 60, W, H, { tail: 30, reach: 26 }), far = ring.far.wall, most = Math.max(...far);
+  check('the longest delay comes round as one picture that moves, not 24 shown in turn', far[0] < most * 0.25 + 1 && mean(ring.px) > 0.1 && ring.steps === 24 * 60 + 1,
+    `a pixel changes by ${f(far[0], 1)} to the next frame, by ${f(most, 1)} at the most to one ${far.indexOf(most) + 1} on, and by ${f(Math.min(...far.slice(20)), 1)} a trip on; the wall's mean ${f(mean(ring.px) * 255, 0)} of 255`);
+
+  // 9
   const rs = await run({ feedbackGain: 1.06 }, [{ ...flash[0], to: 0.4 }], 1, 30, W, H, { resize: { at: 0.5, w: 240, h: 135 } }), kept = blob(rs.px, () => true, 240, 135);
   check('the loop lives through a change of the canvas size', Math.hypot(kept.x - at.x, kept.y - at.y) < 0.008 && Math.abs(kept.area / plain.area - 1) < 0.1, `half a second on: at ${f(kept.x)}, ${f(kept.y)}, area ${f(kept.area / plain.area)} of the one before`);
 } finally { await close(); }
 
-// 9. The frame's own clocks (`makeTick`), built as `npm run learn` builds them, a second of frames at the look's own speed.
+// 10. The frame's own clocks (`makeTick`), built as `npm run learn` builds them, a second of frames at the look's own speed.
 globalThis.GPUTextureUsage ??= { COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 };
 globalThis.GPUBufferUsage ??= { MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 };
 globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };

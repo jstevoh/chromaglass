@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — Screen Maze flickered thirty times a second (PLAN 59-19h)
+
+- A **Video Feedback** loop with a Loop Delay of two frames or more was that many separate loops shown in turn. In **Screen Maze** each grew a maze of its own and the wall swapped between two of them on every frame. The camera now has the lag of a real camera tube: half of each picture stays for the next, which ties them into one moving picture at any delay. Anything bright that moves in the loop trails a short comet, as on old video. A trip still takes Loop Delay, down to two frames: the dial's bottom, 17 ms, now does what 33 ms does
+
 ### Changed — the video looks as analogue as the machines they copy (PLAN 59-19g)
 
 - **Glitch** is now **Lost Sync**. It cut the picture into rectangles, which is how a file breaks; now stretches of the picture lean away in a curve and come back, ghosted, their hues running, as on a set that has lost its place. Broken Signal is that look, and saved shows and MIDI maps that use the dial keep it

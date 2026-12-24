@@ -14,6 +14,32 @@ async function settle(d: GPUDevice): Promise<void> {
   if (refused.length) throw new Error(`the GPU refused: ${refused.splice(0).join(' | ').slice(0, 400)}`);
 }
 
+/**
+ * How far apart the last frames are, for the flicker lines: the change of a
+ * pixel between two frames `j` apart, as the channel of it that changed most
+ * (255ths), its mean over the wall for `j` from 1 to `reach`, and the same for
+ * each block of 20 pixels. Measured here: fourteen frames of three channels are
+ * more than the page hands back in one answer.
+ */
+function apartOf(frames: Uint8Array[], w: number, h: number, reach: number): { wall: number[]; blocks: number[][] } {
+  const B = 20, bw = Math.ceil(w / B), size = new Float64Array(bw * Math.ceil(h / B));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) size[Math.floor(y / B) * bw + Math.floor(x / B)]++;
+  const wall: number[] = [], blocks: number[][] = [];
+  for (let j = 1; j <= reach && j < frames.length; j++) {
+    const sum = new Float64Array(size.length), pairs = frames.length - j;
+    for (let i = j; i < frames.length; i++) {
+      const a = frames[i], b = frames[i - j];
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const at = (y * w + x) * 4;
+        sum[Math.floor(y / B) * bw + Math.floor(x / B)] += Math.max(Math.abs(a[at] - b[at]), Math.abs(a[at + 1] - b[at + 1]), Math.abs(a[at + 2] - b[at + 2]));
+      }
+    }
+    blocks.push(Array.from(sum, (v, k) => v / pairs / size[k]));
+    wall.push(sum.reduce((t, v) => t + v, 0) / pairs / (w * h));
+  }
+  return { wall, blocks };
+}
+
 /** A disc on the plate: centre and radius in frame heights from the middle, its colour, and the seconds it is lit from and to. */
 type Disc = { x: number; y: number; r: number; rgb: [number, number, number]; from?: number; to?: number };
 
@@ -31,10 +57,12 @@ const api = {
    * `twice` draws the same moment again into a cleared picture, and then one a
    * step later; `physical` hands the plate over as light; `resize` changes the
    * canvas to another size at a second (everything after is in that size);
-   * `peek` returns the picture at an earlier second as well.
+   * `peek` returns the picture at an earlier second as well; `tail` keeps that
+   * many of the last frames and returns how far apart they are (`apartOf`),
+   * looking `reach` frames on.
    */
   async run(s: LoopSettings, discs: Disc[], seconds: number, fps: number, w = 320, h = 180,
-    { twice = false, physical = false, resize, peek }: { twice?: boolean; physical?: boolean; resize?: { at: number; w: number; h: number }; peek?: number } = {}) {
+    { twice = false, physical = false, resize, peek, tail = 0, reach = 10 }: { twice?: boolean; physical?: boolean; resize?: { at: number; w: number; h: number }; peek?: number; tail?: number; reach?: number } = {}) {
     const d = await gpu();
     const tex = () => d.createTexture({ size: [w, h], format: F, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
     let live = tex(), out = tex();
@@ -58,6 +86,7 @@ const api = {
     };
     const n = Math.round(seconds * fps);
     let was = '', early: number[] | null = null;
+    const last: Uint8Array[] = [];
     for (let i = 0; i <= n; i++) {
       const t = i / fps, lit = discs.filter((o) => t >= (o.from ?? 0) - 1e-6 && t < (o.to ?? Infinity) - 1e-6), now = lit.map((o) => discs.indexOf(o)).join();
       if (resize && w !== resize.w && t >= resize.at - 1e-6) {
@@ -81,6 +110,7 @@ const api = {
       for (let k = 0; !ok && k < 400; k++) { await new Promise((r) => setTimeout(r, 25)); ok = draw(t); }
       if (!ok) throw new Error('videoloop: the pipelines never came');
       if (peek !== undefined && !early && t >= peek - 1e-6) early = await read();
+      if (i > n - tail) last.push(Uint8Array.from(await read()));
       if (i % 16 === 15) await d.queue.onSubmittedWorkDone();
     }
     const px = await read(), steps = loop.stepsTaken;
@@ -94,7 +124,7 @@ const api = {
       draw((n + 1) / fps); stepsLater = loop.stepsTaken;
     }
     await settle(d);
-    const res = { px, early, again, steps, stepsAgain, stepsLater };
+    const res = { px, early, far: tail ? apartOf(last, w, h, reach) : null, again, steps, stepsAgain, stepsLater };
     loop.dispose(); live.destroy(); out.destroy(); buf.destroy();
     return res;
   },
