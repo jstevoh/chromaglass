@@ -45,9 +45,9 @@
  *     built-in look rides Oil Beads on the sound.
  * 10. The palm on the clap (59-38). Galaxy and Stardust Collapse carry a
  *     second palm, on the snare, where the bass's palm is. Palms on one spot
- *     meet in the film (Stefan: pushes add in 1/h²), so a clap in a loud bar
- *     brings the glass down further: deeper than either palm, shallower
- *     than their depths summed. When only the deepest palm counted (the
+ *     add: what a cord lays is a push, the depths are summed, and the gap
+ *     closes the sum as a squeeze film does, so a clap in a loud bar brings
+ *     the glass down further than either palm alone. When only the deepest palm counted (the
  *     control, worked here from the two depths) a clap of 0.7 under a full
  *     bass moved the glass nothing. A lone palm lays its own depth as it
  *     did, an idle second palm changes nothing, palms in two places are
@@ -55,8 +55,8 @@
  */
 import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
-import { AreaHands, plateArea, PRESS_DEPTH, PRESS_MAX, PRESS_REST } from '../src/lib/areaCords.ts';
-import { filmDepth, filmPress } from '../src/lib/glassPress.ts';
+import { AreaHands, plateArea, PRESS_DEPTH, PRESS_MAX } from '../src/lib/areaCords.ts';
+import { stampedDepth } from '../src/lib/sheet.ts';
 import { cordReading, PatchBay } from '../src/lib/sceneMap.ts';
 import { songAudioTrack } from '../src/lib/songTrack.ts';
 import { stream } from '../src/lib/rng.ts';
@@ -440,28 +440,36 @@ REF.sceneMappings = musicCordsFor(REF, null);
       alone.presses.length === 240 && alone.presses.every((d, i) => d === idle.presses[i]) && alone.press > 0 && lone === PRESS_DEPTH * clap[0].depth,
       `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
 
-    // A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the kick, as most dance music has it.
-    const film = (...depths) => filmDepth(PRESS_REST, depths.reduce((sum, d) => sum + filmPress(PRESS_REST, d), 0));
+    /*
+      A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the
+      kick, as most dance music has it. What a cord lays is a push, and pushes add: the depths are
+      summed here, and the gap closes the sum as a squeeze film does (lib/sheet.ts `stampedDepth`,
+      the stamp's own law), so the glass ends further down than under either palm and less far than
+      the two palms' closings added. Counting the film here as well would lay less than the sum.
+    */
+    const sum = (...depths) => Math.min(PRESS_MAX, depths.reduce((t, d) => t + d, 0));
     const met = [0.7, 1].map(hit => {
       const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }), own = PRESS_DEPTH * clap[0].depth * hit;
-      return { hit, both: both.press, at: both.pressSpot, own, film: film(alone.press, own), deepest: Math.max(alone.press, own) };
+      return { hit, both: both.press, at: both.pressSpot, own, sum: sum(alone.press, own), deepest: Math.max(alone.press, own) };
     });
     const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
-    check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, in the place the bass\'s palm presses, and so does a clap that lands on a kick',
-      met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own && m.at === alone.pressSpot) && alone.pressSpot !== '' && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
-      met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}; at ${met[0].at}`);
+    check('palms on one spot add: a clap under a full bass lays the two depths summed, in the place the bass\'s palm presses, and so does a clap that lands on a kick; the gap then closes further than under either palm and less far than their two closings added',
+      met.every(m => Math.abs(m.both - m.sum) < 1e-12 && m.both > m.deepest * 1.3 && m.at === alone.pressSpot
+        && stampedDepth(m.both) > stampedDepth(m.deepest) && stampedDepth(m.both) < stampedDepth(alone.press) + stampedDepth(m.own))
+        && alone.pressSpot !== '' && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
+      met.map(m => `clap ${m.hit}: ${f3(alone.press)} + ${m.own.toFixed(4)} = ${m.both.toFixed(4)} laid, the gap closed ${stampedDepth(m.both).toFixed(4)} (the deeper palm alone ${stampedDepth(m.deepest).toFixed(4)}, the two closings added ${(stampedDepth(alone.press) + stampedDepth(m.own)).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}; at ${met[0].at}`);
 
-    // Pressed as hard as they go (depth 1, Sound Drive 1), each alone is over half the rest gap, and summed they would be through the glass.
+    // Pressed as hard as they go (depth 1, Sound Drive 1) the two sum past PRESS_MAX, and the hand stops there as one palm does.
     const hard = { sound: FULL, kick: 0, drive: 1 }, deepBass = { ...bass[0], depth: 1 }, deepClap = { ...clap[0], depth: 1 };
     const bassHard = play([deepBass], hard).press, clapHard = play([deepClap], { ...hard, sound: QUIET, snare: 1 }).press, bothHard = play([deepBass, deepClap], { ...hard, snare: 1 }).press;
-    // A third palm on the spot is a third push, and a palm deeper than the film's floor (rest less the least gap the film is let close to) is never made shallower by a second.
+    // A third palm on the spot is a third push, and a palm already at the most a hand presses is never made shallower by a second.
     const third = play([...bass, ...clap, ...clap], { sound: FULL, kick: 0, snare: 1 }).press;
     const past = { ...bass[0], depth: 4, gain: 4 }, pastOne = play([past], hard), pastAlone = pastOne.press, pastBoth = [[past, deepClap], [deepClap, past]].map(list => play(list, { ...hard, snare: 1 }));
-    check('two palms pressed as hard as they go meet in the film too: deeper than either and short of the rest gap, where their depths summed are past it; a third palm is a third push; and a palm already past the film\'s floor is never made shallower by a second, step for step, whichever is first in the list',
-      Math.abs(bothHard - film(bassHard, clapHard)) < 1e-12 && bothHard > Math.max(bassHard, clapHard) && bothHard < PRESS_REST && bassHard + clapHard > PRESS_REST
-        && Math.abs(third - film(alone.press, met[1].own, met[1].own)) < 1e-12 && third > met[1].both
-        && pastAlone > film(pastAlone, clapHard) && pastBoth.every(g => g.press === pastAlone && g.presses.every((d, i) => d >= pastOne.presses[i])),
-      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} meet at ${bothHard.toFixed(4)} of the rest gap's ${PRESS_REST}; summed ${(bassHard + clapHard).toFixed(4)}; three palms ${third.toFixed(4)} against two ${met[1].both.toFixed(4)}; one at ${pastAlone.toFixed(4)} with a second, on the clap, never under ${Math.min(...pastBoth.map(g => Math.min(...g.presses.map((d, i) => d - pastOne.presses[i])))).toFixed(4)} of where it is alone`);
+    check('two palms pressed as hard as they go stop at the most one hand presses, where their depths summed are past it; a third palm is a third push; and a palm already at that most is never made shallower by a second, step for step, whichever comes first in the list',
+      bassHard + clapHard > PRESS_MAX && bothHard === PRESS_MAX && bothHard > Math.max(bassHard, clapHard)
+        && Math.abs(third - sum(alone.press, met[1].own, met[1].own)) < 1e-12 && third > met[1].both && third < PRESS_MAX
+        && pastAlone === PRESS_MAX && pastBoth.every(g => g.press === PRESS_MAX && g.presses.every((d, i) => d >= pastOne.presses[i])),
+      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} lay ${bothHard.toFixed(4)}, the most a hand presses (${PRESS_MAX}); summed ${(bassHard + clapHard).toFixed(4)}; three palms ${third.toFixed(4)} against two ${met[1].both.toFixed(4)}; one at ${pastAlone.toFixed(4)} with a second ${pastBoth.map(g => g.press.toFixed(4)).join(' and ')}`);
 
     /*
       Two places. A palm a fifth as wide at the same middle; one as wide at another middle, across
@@ -482,10 +490,10 @@ REF.sceneMappings = musicCordsFor(REF, null);
           && p.both.every(b => b.press === p.deepAlone.press && b.pressSpot === p.deepAlone.pressSpot)),
       `narrower ${narrow[0].press.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.press.toFixed(4)}) at ${narrow[0].pressSpot}; ` + pairs.map(p => `apart along ${p.axis} ${p.both[0].press.toFixed(4)} at ${p.both[0].pressSpot} (the other at ${p.shallowAlone.pressSpot})`).join('; '));
 
-    // A palm somewhere else between the two, and before them both: the two on one spot still meet. (One slot for spots would fail the second; forgetting a spot once another is seen, the first.)
+    // A palm somewhere else between the two, and before them both: the two on one spot still add. (One slot for spots would fail the second; forgetting a spot once another is seen, the first.)
     const away = { ...bass[0], size: 0.2, depth: 0.05 };
     const between = play([...bass, away, ...clap], { sound: FULL, kick: 0, snare: 1 }), before = play([away, ...bass, ...clap], { sound: FULL, kick: 0, snare: 1 });
-    check('two palms on one spot meet whatever else is on the glass: a third palm in another place between them in the list, or before them both',
+    check('two palms on one spot add whatever else is on the glass: a third palm in another place between them in the list, or before them both',
       [between, before].every(g => Math.abs(g.press - met[1].both) < 1e-12 && g.pressSpot === alone.pressSpot) && play([away], { sound: FULL, kick: 0 }).press > 0,
       `between ${between.press.toFixed(4)}, before ${before.press.toFixed(4)}, the two alone ${met[1].both.toFixed(4)}`);
 
