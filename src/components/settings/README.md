@@ -24,7 +24,7 @@ holds the three longest:
 | `DarkFieldSection.tsx` | `darkfield`: `DarkFieldSection`, dark field, foam optics and the polarisers (PLAN 35c-8) |
 | `SpecialSection.tsx` | `special`, in Chemistry: `SpecialSection`, soap film, glow, glitter and the tank (PLAN 35c-8) |
 | `VideoSignalSection.tsx` | `signal`: `VideoSignalSection`, the old video machines (PLAN 59-19b) |
-| `VideoLoopSection.tsx` | `videoloop`: `VideoLoopSection`, the camera on the wall (PLAN 59-19) |
+| `VideoLoopSection.tsx` | `videoloop`: `VideoLoopSection`, the camera on the wall, with Trap/Release and the camera tiller (PLAN 59-19, 59-19c) |
 | `MoireSection.tsx` | `moire`, the moiré pack's sheets (PLAN 45a) |
 | `CutGelsSection.tsx` | `cutgels`: `CutGelsSection`, gel and card on the glass (PLAN 59-20) |
 | `SlitScanSection.tsx` | `slitscan`: `SlitScanSection`, the slit-scan camera (PLAN 59-20) |

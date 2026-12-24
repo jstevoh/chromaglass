@@ -19,7 +19,7 @@ import { canUseHomeFeature } from '../../lib/tierGates';
 import { AttentionGlyph, Slider, Segmented, LIT, LIVE } from '../ui';
 import { makesText } from '../../lib/recordChoice';
 import { ToolGlyph } from '../ui/ToolGlyph';
-import { TipPad } from '../ui/TipPad';
+import { PhoneTipOrTiller } from './PhoneTipOrTiller';
 import { ACCOUNTS_ON, useSignedIn } from '../../lib/useSignedIn';
 import { musicStirOf, withMusicStir } from '../../lib/stir';
 import { glassSlideOf, withGlassSlide } from '../../lib/glassSlide';
@@ -1318,12 +1318,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             while Tilt is on, since the phone is then the dish and both would write
             the same two settings.
           */}
-          {!p.tilt.on && (
-            <div className="mt-3 flex items-center gap-4" data-testid="phone-tip">
-              <TipPad settings={p.mixer.settings} onSetting={p.mixer.onSetting} size={128} testId="phone-tip-pad" />
-              <p className="min-w-0 text-[13px] leading-snug text-muted">Drag the dot toward an edge and the liquid runs there. Let go and the dish lies flat, and the liquid sloshes back.</p>
-            </div>
-          )}
+          <PhoneTipOrTiller settings={p.mixer.settings} onSetting={p.mixer.onSetting} tiltOn={p.tilt.on} />
           {p.tilt.on && <p className="mt-2 text-[13px] leading-snug text-muted">Tip the phone and the liquid runs downhill. The way you held it when you turned this on is level. Tip it one way and then the other, and with Slosh up it slops across.</p>}
           <div className="mt-3">
             <Slider label="Slosh" value={p.slosh} {...pinSlider('slosh', p.slosh)} step={0.05} onChange={p.onSlosh}
