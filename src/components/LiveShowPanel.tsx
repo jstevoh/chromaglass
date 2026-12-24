@@ -159,6 +159,9 @@ export function LiveShowPanel() {
       {streaming && live.destinations.some(d => d.dropping) && (
         <p className="text-[12px] text-warn" data-testid="live-dropping">The upload is not keeping up: frames are being dropped. Turn a destination off next time, or stream 720p.</p>
       )}
+      {streaming && live.soundError && (
+        <p className="text-[12px] text-warn" data-testid="live-sound">The stream's sound is silent: {live.soundError}. The picture goes on; check Sound in the video and the input.</p>
+      )}
       {(live.error || note) && <p className="text-[12px] text-warn" data-testid="live-note">{note ?? live.error}</p>}
 
       <ul className="flex flex-col gap-1.5" data-testid="live-destinations">
