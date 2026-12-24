@@ -91,7 +91,7 @@ the web view's wall, which the 2026-12-24 dry run read at 62.6 paints a second a
   swaps it back. And if the Metal wall keeps failing to open while the app says `byPlate`, each later
   word from the app closes and reopens the web-view wall once (a blink, not a loop): remember the failed
   open until the wanted kind changes.
-- `ShowWindow.swift` passed the 40 KB warning line (41.3 KB) with this; its Metal projector door is the
+- `ShowWindow.swift` passed the 40 KB warning line (40.3 KB) with this; its Metal projector door is the
   part to move out next (a pure move, its own PR).
 - The in-app wall line runs only where `CG_DAWN_NODE` names a dawn.node. The Mac that builds a pull
   request has none (13-native-6b-14h), so until one does, the show Mac's `npm run macshell` is the only
