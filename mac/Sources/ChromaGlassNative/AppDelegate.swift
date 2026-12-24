@@ -205,6 +205,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     (self.draftPlate as? DawnPlate)?.retire()
                     self.draftPlate = nil
                     self.draftRefused = true
+                    // A stream going on keeps its last frame until the page stops it (Found 9c-3).
+                    wall.streamTo(nil)
                     wall.retire()
                     self.dawnPlate = nil
                     show.takePlateBack(note: PlateFallback.note(.wall))
@@ -213,6 +215,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
                 // into the show's window, behind its web view.
                 plate.attachUnder(window: show.window, web: show.web)
+                // A stream started from the page hands its picture to the app's own encoder
+                // (13-native-9c): the wall's frames, copied from its surfaces, since under the
+                // plate the page's canvas is empty and a page-encoded stream sends black.
+                plate.streamTo(show.live.streamer)
                 // The Design desk's Preview (13-native-6c-2): the page's second plate, which
                 // until this item mounted the page's own WebGPU engine in an opaque box over
                 // the wall's layer. Its lines come through a door of their own (engine.js) to
