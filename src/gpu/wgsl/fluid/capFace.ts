@@ -490,10 +490,12 @@ export function capSpreadFor(S0: number): number {
   films' spread, which walks only along film cells: a patch shorter than the
   spread is averaged over itself alone, the pull that step can hold is a
   tenth of what 512² lays, and its wave grew into specks of water in the oil
-  beside it. Splodascope's water specks at 25 steps, both the pour's fault
-  (mixPour) and the take-back's already mended: 46 with filmSqueeze, 22 with
-  the oil across alone, 3 with the drop let out as well, 0 with no film's law
-  at all (which Classic's held drops need, the films' account above).
+  beside it. The crowd's specks of water and of oil after 25 steps, at
+  sixty steps a second and at thirty (`npm run oilspeckle`'s lines 3 and
+  5), with the pour's fault (mixPour) and the take-back's already mended:
+  8 and 21 with the law read off filmSqueeze, 6 and 12 with the oil across
+  alone, 1 and 1 with the drop let out as well, and 1 and 0 with no film's
+  law at all (which Classic's held drops need, the films' account above).
 
   What was tried after that, and is not kept. The oil across lets go of more
   than pockets and shut drops. On Classic's plate at 512², fifteen steps
