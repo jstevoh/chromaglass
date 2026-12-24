@@ -5,7 +5,7 @@ which has the audit, the architecture and 52-2 to 52-4a; 52-10 on is in
 `52-photoreal-light-3.md`. Cut between items on 2026-12-22, when the day's fold took the
 file past the 100 KB limit `npm run sizes` holds.
 
-- **52-4b. The back plate's lights through the front surface, per band.** Under Physical only
+- **52-4b. The back plate's lights through the front surface, per band.** — **Shipped** 2026-12-23, #2031 (`docs/plan/log/2026-12/23-52-4b-backband.md`). Under Physical only
   the back plate's dye is decoded where each band's ray lands; its edge light, ring light and
   shadowgraph (read from `derived1`) follow the green ray. Measured on the black ground: the
   fringe reads 30 to 40% of Cauchy's; on the lamp's white ground 98%.
@@ -39,6 +39,9 @@ file past the 100 KB limit `npm run sizes` holds.
   - 2026-12-19, #1822: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
   - 2026-12-19, #1937: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
   - 2026-12-21, #1861: #1804 green and ready since 12-19; `backband`'s `fringe` reads blue past red 1.38x   Cauchy against a 1.2 bar. Waits on the owner's word on that bar.
+  - 2026-12-19, #2006: pass mark `npm run backband`, its fringe line within 20% of Cauchy's on the black   ground (0.65 of it on 2026-12-19; the 30 to 40% above is from 2026-12-12). The builder makes   layer1.ts read the near field, wall light, boundary edge and ring light at each band's own ray   (as `backFluid` already decodes the dye), keeps surface.mjs and backfoam.mjs green, and takes   `fringe` out of `--owed` in scripts/checks.json. Cloud-buildable: the lab draws the plate on   SwiftShader in about a minute.
+  - 2026-12-21, #2006: #1804 green and ready since 12-19; `backband`'s `fringe` reads blue past red 1.38x   Cauchy against a 1.2 bar. Waits on the owner's word on that bar.
+  - 2026-12-23, #2031: Antigravity's needs file (52-4b-backband-measure, "is the middle-level read right?") is answered by this PR and not carried.
 - **52-4c. The camera's views through the surface.** The closeup and the photograph keep their
   own optics (`surfOn` is the projector's only): the camera's refraction (`camera.ts`'s
   `off = n·(h·0.028 + bub·0.045)`) and the closeup's lens UV should trace the same surface.
@@ -48,6 +51,7 @@ file past the 100 KB limit `npm run sizes` holds.
   - 2026-12-17, #1792: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
   - 2026-12-17, #1822: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
   - 2026-12-17, #1937: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
+  - 2026-12-17, #2006: not written as a check. By the real law the camera's view through the surface   shifts by under a pixel, while the stand-in draws about 7 px (src/gpu camera.ts near lines 211   and 276): which of the two the closeup should show is the owner's design call, and a closeup   measure has to come with it.
 - **52-4d. The wall's light traced through the real surface.** The caustic trace's 2D
   small-angle ray map reads the derive pass's path; it should read the surface's normals and
   thicknesses and run under Physical in the surface's binding (one buffer for both, or the

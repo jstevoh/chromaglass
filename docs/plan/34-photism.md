@@ -86,6 +86,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
     - 2026-12-22, #1937: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
     - 2026-12-22, #1937: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
     - 2026-12-22, #1937: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
+    - 2026-12-22, #2006: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
+    - 2026-12-22, #2006: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
+    - 2026-12-22, #2006: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
   - **34a-6f. The last three channel films, and the four re-filmed after the flower.**
     *(Shipped in part, 2026-11-23.)* Effervescence, The Distant Sun, Undertow and Machina
     were filmed again from a build with 31s-8..10's flower fix (#949) and replace the copies
@@ -161,6 +164,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
     cords: the owner's phone page and `MOVES-DONE.md` beside the films on the NAS.
     - 2026-12-22, #1950: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
     - 2026-12-22, #1950: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
+    - 2026-12-22, #2006: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
+    - 2026-12-22, #2006: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
   - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
     (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
     (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré

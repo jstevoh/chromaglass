@@ -79,6 +79,7 @@ an item.
   #655 (38r part 2, 2 mm), whose rest gap it shapes; the owner's own glass, measured, answers
   38r's "a guess to confirm".
   - 2026-12-22, #1872: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
+  - 2026-12-22, #2006: a glass pair chosen by name, not a unitless Plate Shape, stays proposed: 42a-1 is its   first piece, the default, not the Glass choice.
 
 - **42a-5** (S, open): on the dome the oil drifts inward by itself, about 1.7 points of the middle
   third a second on Lava Pop's still dish. That is `domeCurve()`'s confinement-gradient pull
@@ -86,6 +87,7 @@ an item.
   a real clock glass. It is why classichand's ask 2 is red (the water slides whole, 0.54 of what
   moves against a bar of 0.3; flat 0.21): a look change, not a fault in the check, so the bar
   stays. Settle the speed, then either the look or the bar moves, the owner's call.
+  - 2026-12-23, #2060: pools, neonmix, filmrate and classicdish's drops are all red on the dome and green   (or less red) flat, so they wait on the same question as classichand's ask 2. For the owner's   call, the real speed: a non-wetting drop in a gap h(r) has a meniscus pressure about 2 sigma/h,   so across a drop of length L the jump is 2 sigma (dh/dr) L / h^2 and Darcy's law gives   u = sigma (dh/dr) / (6 mu), mu the more viscous liquid, independent of the drop's size (the   bulk-viscous regime of Reyssat, JFM 748, 2014; far from the tip contact lines slow it below   this). With 2 mm of depth change across the dish's radius, that is mm/s for a light mineral   oil and cm/s for water-thin oils. Read the solver's drift as a speed against this before   either the look or a bar moves.
 
 - **42a-6** (S, open): the old discs pump the oil inward on the dome (+7.2 points past the still
   dish), where on the flat dish they pumped it out (64.8 → 58.6). The control line now asks only
@@ -96,22 +98,69 @@ an item.
   question (does the press ratchet the pool) on a dome, the lab needs a way to take the dome's
   pull off alone, the way `inertia: 0` takes the momentum off, keeping the dome's gap; or the owner
   accepts the drift as the dome's and the bar is set from a real clock glass. Not done here.
+  - 2026-12-23, #2006: ferrokick: the glass now springs back to the dish's own rest, as the app's press   does (it passed curve 0): the pool's drift went 0.00148 → 0.00109 in, still over the 0.0005   bar, so it stays red and open. Two causes ruled out in the cloud lab: the dome's pull   (`domeCurve` forced off: 0.00109 to five places, so it is not that) and the grid (384²:   0.00103). Quasi-static Stokes squeeze on a one-parameter gap is reversible, so what is left   acts in time while the pool is held out (the ferro's own tension or the squeeze's owed lag   are the next to switch off alone). The bar stays.
+  - 2026-12-23, #2026: the bar question is put to the owner in `docs/plan/needs/42a-8-ferrokick-step.md`:   the check asks for Stokes's reversible flow, and about 0.0004 of what it reads may be the   water's own unsteadiness in a 2 mm gap (it takes about 0.4 s for the flow across the gap to   settle, about as long as a kick), which a real clock glass would show too.
 
-- **42a-9** (S, open): on the curved dish a regrid's first step makes oil, +0.804% of the volume
-  per cell (the share's area -0.088% through the step), flat -0.000%. oilkept's ask 5 reads it and
-  is owed while it does. Why is not known yet: the new solver starts at the flat cover and lays the
-  dome in its first step with its volume carry unprimed; read the beads and the share apart
-  across that one step, then fix the regrid (start the gap at the dish's rest, or prime the carry)
-  and take "lay" out of oilkept's --owed.
+- **42a-8b** (M, thin-gap lane, hsPrep): make the press's flow and the ferrofluid's carry second
+  order in time together, so a press and its release undo each other at 60 steps a second as they
+  do with the step cut in four. The single-pass changes above each took a little (0.00109 →
+  0.00095 to 0.00099); none alone is enough, so the next try is all of them at once (gap and
+  share at the half step in the same run), then a predictor–corrector step of solve and carry.
+  Cutting the whole step in four is the brute way (0.00052) and costs four times the frame.
+
+- **42a-8c** (S, check): ferrokick's momentum reading (`P` with inertia, printed beside the
+  answer) is exactly 0.00000 to five places on every run here, kicked or not. That may be a run
+  that never kicked; it is printed and not judged, but should be looked at before it is trusted
+  (check-skeptic).
+
+- **42a-9d** (S): gridmove's lava-lamp line fails on this Air for the Mac's own grid hold, not the
+  move: it holds 256² before and 384² once settled, longest gaps 1.01 and 3.02 refreshes against a
+  2.5 bar, while the move itself took 33.3 ms (2.01 refreshes). The line should read the move's
+  frames only, or pin the grid before it.
+
+- **42a-9b** (S): a lost-device keep (keep.ts) still comes back at the flat rest and re-lays
+  the dome on its first step, as a regrid did before this. Carrying the gap there needs the
+  keep's CPU copy to hold the squeeze texture too.
+
+- **42a-9c** (S): the ask 5 margin is thin (+0.018% against 0.020%, cloud lab). Read it on
+  Metal before the bar is called comfortable (docs/plan/needs/42a-9-dish-regrid-air.md).
+  - 2026-12-23, #2050: ask 5 on Metal reads -0.020%, at the 0.020% bar's edge and passing, so the margin is   no more comfortable on the Mac than in the cloud (+0.018%).
 
 - **42a-7** (S, open): Mac readings owed in `docs/plan/needs/42a-7-dome-reds-mbp.md` and `-air.md`: fx and
   ferroband on both Macs, albumplate's Go control, pools and neonmix on the dish.
+  - 2026-12-23, #2060: pools and neonmix now read on the Air: red on the dome, green flat, so both are   42a-5's look change, never a bar to loosen.
+  - 2026-12-23, #2006: keepliquid did not finish in 20 minutes on lavapipe, and oillaid needs a build; both   are for the Mac reading in the needs file.
 
 - **42a-2** (S, open): the depthDrag A/B (types.ts) was measured with every preset flat. Re-run it
   on the dished plate before anyone turns depthDrag up.
 
 - **42a-3** (S, idea): a saved user look from before this carries `plateCurve: 0` and stays flat.
   That is the owner's saved choice, so it is left; a Load could say "flat dish" if that confuses.
+
+- **42a-10e** (S, open): lavaround's controls no longer fail. With the lip open or the old
+  guard back the lamp's oil reads 4373 at every reading, as the plain lamp does, so neither
+  control changes what the lamp runs. Not found yet why: the lip's seal line and the old
+  mixUpdate guard may no longer be what holds this lamp's oil after #2014's per-face share and
+  #1977's pour move (a guess, unread). Each needs a control that makes the fault it guards
+  against again, not a lower bar. The roundness line (0.615, tension
+  off 0.516, bar 0.72) is a real red: read it flat to see whether it is the dome's
+  (needs/42a-10e-lavaround-air.md).
+
+- **42a-10a** (S, open): classicdish's water mottle reads 13.35 of spread on the dome against 1.71
+  flat. Most likely the dome's own depth shading (a thicker middle reads darker), which is a
+  check input under the owner's 12-22 rule (42a-4): judge against the still dish's own shading,
+  bar kept. Not yet proven: read the still dish's mottle on the dome first.
+
+- **42a-10b** (S, open): classicdish's cells apart (102/133, 115/134, bar 120), cell sizes
+  (29.3%, 23.5%) and drops held (11/18, 12/16, bar 75%) are red on the flat dish too, so the dish
+  is not their cause; on the dome they read worse still (78/133, 0/18). Find the flat cause first.
+
+- **42a-10c** (S, open): pressfacets reads bowl 0.00e+0 and creases 0.00 on the dome and fails 3
+  of 4 cases flat: a zero is more like a reading that no longer reaches its field than a weak
+  press. Check the probe before the physics.
+
+- **42a-10d** (S, open): thick's riding line 0.82 curved, 1.03 flat, both red; a timing line on a
+  busy Mac, read again on a quiet one before blaming either.
 - **42b. Turn and slide the top glass by hand** (*proposed*, M). *The evidence:* "tight control
   over liquids in the right hands" (the shop, of the Fast top); the triple plate's "individual
   movement" of the top. *Today:* the Spin tool turns the dish (the bottom glass); the Press
