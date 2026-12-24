@@ -25,7 +25,7 @@
 //
 //   1. Is the MacBook Pro kept for a rehearsal or a show? The hold calendar
 //      (scripts/maclanes.json, read by scripts/maclanes.mjs) says, for the
-//      twelve hours a run of five shards can last. Held: no shards tonight.
+//      fourteen hours a run of five shards can last. Held: no shards tonight.
 //   2. Does a runner carry the lane's own label? Both Macs' runners carry
 //      `owner-mac`, and GitHub hands a job to any runner with its labels, so
 //      "the MacBook Pro only" needs a label the Air does not have. The
@@ -167,4 +167,8 @@ try {
   // ghapi.mjs has already taken any token out of the message.
   none(`the runners API did not answer (${String(e.message).split('\n')[0]}); an expired or refused MAC_RUNNER_PROBE reads this way`, lane.githubRunner);
 }
+// A reply that parsed and holds no list (an error body with a 200, a changed
+// API) is not an empty list of runners: say so rather than throw past the
+// warning this probe promises.
+if (!Array.isArray(runners)) none('the runners API answered without a list of runners', lane.githubRunner);
 answer(decide({ lane, runners, all, now }));

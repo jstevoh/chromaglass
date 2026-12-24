@@ -151,7 +151,8 @@ nothing (the build step fails first).
   tonight's Mac shards` (`scripts/macrunner.mjs`) hands all five to the runner that carries
   the label `owner-mac-b`, one after another, when that runner is online and
   `scripts/maclanes.json` (the hold calendar: a lane's `held` switch and its `holdDates`,
-  Pacific days) does not hold the Mac within the next twelve hours. Otherwise the night
+  Pacific days) does not hold the Mac within the next fourteen hours; each shard asks the
+  calendar again as its first step and stops on a held Mac. Otherwise the night
   has no Mac shards and the job says why in a notice: nothing falls back to the Air or to
   GitHub's macOS machines. Never a pull request's run: the runner's job-started hook
   refuses all but main's `sweep.yml` (and main's `deploy.yml`, which no longer asks). A

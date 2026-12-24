@@ -23,13 +23,28 @@
  * Why a stretch and not a day. A hold date is a Pacific calendar day: the
  * owner plans in Pacific time and so does the feeder's file. The nightly
  * sweep starts between 11 PM and about 4 AM Pacific and its five Mac shards
- * run one after another on the one runner, each bounded at 135 minutes
- * (checks.yml), so the last could still be drawing 11 h 15 min after the
+ * run one after another on the one runner, each bounded at 165 minutes
+ * (checks.yml), so the last could still be drawing 13 h 45 min after the
  * probe looked. A run that starts at 11:30 PM the night before a dress day
  * is not on a hold date when it asks, and is by the time its second shard
- * begins. So the question is whether any moment from now to now + 12 hours
- * falls on a hold date, which for a twelve-hour stretch is the day it starts
- * on and the day it ends on.
+ * begins. So the question is whether any moment from now to now + 14 hours
+ * falls on a hold date. The first cut of this asked for twelve, sized on the
+ * shard's bound before the same change raised it from 135; a review caught
+ * it with the cron's late mornings (sweep.yml: it has come six and seven
+ * hours late): at 10:30 AM on the day before a hold, twelve hours said free
+ * and the fifth shard would have ended past midnight. The selftest now
+ * reads the bound and the shards' count from where they are set, and fails
+ * when five shards outgrow the stretch.
+ *
+ * Why the shard asks again. The probe looks once, and GitHub keeps a job for
+ * a self-hosted runner in line for up to a day: a Mac whose lid shut after
+ * the probe said free takes that night's shards when it opens, which can be
+ * a dress day. A re-run of the night's jobs reads the calendar of the commit
+ * it ran on, not a hold merged since. So each shard's first step on the
+ * owner's Mac (checks.yml, "The calendar still gives this Mac to the
+ * shards") asks `--runner` with main's copy of the calendar, for the three
+ * hours one shard can last, and a held Mac ends the shard there, red and
+ * saying why, before it marks the Mac or draws a frame.
  *
  * Why two copies and a compare, not one file. The feeder's file is read by
  * the plan runs from the shared folder, where a thread without the
@@ -41,13 +56,17 @@
  *
  *   node scripts/maclanes.mjs                    (each lane, now)
  *   node scripts/maclanes.mjs --lanes <path>     (against the feeder's file)
+ *   node scripts/maclanes.mjs --runner <name> [--calendar <path>]
+ *                                                (a shard's question: exit 1 when held)
  *   node scripts/maclanes.mjs --selftest
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-/** The stretch a nightly run may still be using the Mac, in hours: five shards at 135 minutes are 11 h 15 min. */
-export const WINDOW_H = 12;
+/** The stretch a nightly run may still be using the Mac, in hours: five shards at 165 minutes are 13 h 45 min. */
+export const WINDOW_H = 14;
+/** The stretch one shard may use the Mac, in hours: its job's bound is 165 minutes. */
+export const SHARD_H = 3;
 
 /** The repository's copy of the calendar. */
 export function lanes() {
@@ -60,13 +79,14 @@ export const pacificDay = (ms) => DAY.format(new Date(ms));
 
 /**
  * Why the lane is held for the stretch from `now` to `now + hours`, or '' when
- * it is not. A lane that is missing, or whose dates are not a list, reads as
- * held: a calendar that cannot be read must not be the reason a show Mac is
- * handed work.
+ * it is not. A lane that is missing, whose dates are not a list, or whose
+ * switch is anything but a plain `false` (left out, or the word "true" in
+ * quotes) reads as held: a calendar that cannot be read must not be the
+ * reason a show Mac is handed work.
  */
 export function heldWhy(lane, now, hours = WINDOW_H) {
   if (!lane || !Array.isArray(lane.holdDates)) return 'the calendar has no such lane, or its holdDates are not a list';
-  if (lane.held === true) return 'its `held` switch is on';
+  if (lane.held !== false) return lane.held === true ? 'its `held` switch is on' : 'its `held` switch is not a plain true or false';
   // Every day the stretch touches: stepped by twelve hours at most, so a
   // longer stretch than a day still names each day between.
   const end = now + hours * 3600e3;
@@ -76,6 +96,18 @@ export function heldWhy(lane, now, hours = WINDOW_H) {
     if (t >= end) break;
   }
   return '';
+}
+
+/**
+ * Why the Mac a shard has landed on is held for the next `hours`, or ''. The
+ * shard knows its runner's name (RUNNER_NAME), which is the lane's
+ * `githubRunner`; a name the calendar gives to no lane, or to two, reads as
+ * held for the reason heldWhy gives.
+ */
+export function runnerHeldWhy(cal, runner, now, hours = SHARD_H) {
+  const found = Object.values(cal ?? {}).filter((l) => l?.githubRunner === runner);
+  if (found.length !== 1) return `the calendar gives the runner "${runner ?? ''}" to ${found.length} lanes, not one`;
+  return heldWhy(found[0], now, hours);
 }
 
 /** Where the repository's lanes and the feeder's differ, one line each; [] when they agree. */
@@ -98,7 +130,8 @@ export function differences(ours, theirs) {
 
 function selftest() {
   let bad = 0;
-  const say = (ok, what) => { if (!ok) bad++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${what}`); };
+  let n = 0;
+  const say = (ok, what) => { n++; if (!ok) bad++; console.log(`${ok ? ' ok  ' : ' FAIL'} ${what}`); };
   // Pacific standard time is UTC-8 in December: 07:00Z is 11 PM the day before.
   const at = (iso) => Date.parse(iso);
   const mbp = { held: false, holdDates: ['2026-12-23', '2026-12-28', '2026-12-29', '2026-12-30'] };
@@ -107,8 +140,8 @@ function selftest() {
   // The day the audit counted: 65 shards on a day the calendar held.
   say(/2026-12-23 is a hold date$/.test(heldWhy(mbp, at('2026-12-23T19:00:00Z'))), 'mid-morning on 2026-12-23, the soak day: held');
   // The cron's hour, 3:17 AM Pacific, on a free night between holds.
-  say(heldWhy(mbp, at('2026-12-26T11:17:00Z')) === '', 'the cron at 3:17 AM on the 26th, the day ending 3:17 PM the 26th: free');
-  say(heldWhy(mbp, at('2026-12-27T11:17:00Z')) === '', 'the cron at 3:17 AM on the 27th ends at 3:17 PM that day: free');
+  say(heldWhy(mbp, at('2026-12-26T11:17:00Z')) === '', 'the cron at 3:17 AM on the 26th, the stretch ending 5:17 PM the 26th: free');
+  say(heldWhy(mbp, at('2026-12-27T11:17:00Z')) === '', 'the cron at 3:17 AM on the 27th ends at 5:17 PM that day: free');
   // A merge starts the sweep from 11 PM (sweepdue.mjs): the night before a
   // dress day is not a hold date when it asks and is before it ends.
   say(/2026-12-28 is a hold date, and a run that starts now/.test(heldWhy(mbp, at('2026-12-28T07:30:00Z'))), '11:30 PM on the 27th reaches into the 28th: held');
@@ -116,9 +149,28 @@ function selftest() {
   say(heldWhy(mbp, at('2026-12-28T07:30:00Z'), 0) === '', 'control: asked of that moment alone, 11:30 PM on the 27th is free');
   say(/2026-12-30/.test(heldWhy(mbp, at('2026-12-31T07:30:00Z'))), '11:30 PM on the show day itself: held');
   say(heldWhy(mbp, at('2026-12-31T11:17:00Z')) === '', 'the cron the morning after the show: free');
+  // The cron's late mornings: 10:30 AM the day before a hold. Five shards at
+  // 165 minutes end past midnight; the twelve hours of the first cut did not.
+  say(/2026-12-28 is a hold date, and a run/.test(heldWhy(mbp, at('2026-12-27T18:30:00Z'))), 'a cron seven hours late, 10:30 AM on the 27th, reaches into the 28th: held');
+  say(heldWhy(mbp, at('2026-12-27T18:30:00Z'), 12) === '', 'control: asked for twelve hours, 10:30 AM on the 27th read as free');
   say(/switch/.test(heldWhy({ held: true, holdDates: [] }, at('2026-12-26T11:17:00Z'))), 'the switch holds a lane with no dates');
+  say(/plain/.test(heldWhy({ held: 'true', holdDates: [] }, at('2026-12-26T11:17:00Z'))) && /plain/.test(heldWhy({ holdDates: [] }, at('2026-12-26T11:17:00Z')))
+    && heldWhy({ held: false, holdDates: [] }, at('2026-12-26T11:17:00Z')) === '', 'a switch left out, or the word in quotes, reads as held; a plain false with no dates is free');
   say(heldWhy(undefined, 0) !== '' && heldWhy({ held: false }, 0) !== '', 'a missing lane, or one without a list of dates, reads as held');
   say(/2026-12-28/.test(heldWhy(mbp, at('2026-12-27T07:30:00Z'), 30)), 'a stretch longer than a day names a day in its middle');
+  // The shard's own question, for the three hours it can last.
+  const cal = { air: { githubRunner: 'owner-mac', held: false, holdDates: ['2026-12-26'] }, mbp: { githubRunner: 'owner-mac-b', ...mbp } };
+  say(/2026-12-28 is a hold date$/.test(runnerHeldWhy(cal, 'owner-mac-b', at('2026-12-28T09:00:00Z'))), 'a shard a sleeping Mac takes at 1 AM on the 28th, a day after its probe: held');
+  say(runnerHeldWhy(cal, 'owner-mac-b', at('2026-12-27T09:00:00Z')) === '' && runnerHeldWhy(cal, 'owner-mac', at('2026-12-28T09:00:00Z')) === '', 'control: the same Mac a day earlier, and the Air at that hour, are free');
+  say(/2026-12-28/.test(runnerHeldWhy(cal, 'owner-mac-b', at('2026-12-28T06:00:00Z'))) && runnerHeldWhy(cal, 'owner-mac-b', at('2026-12-28T04:00:00Z')) === '', 'a shard begun at 10 PM on the 27th would end on the 28th: held; one begun at 8 PM ends at 11: free');
+  say(/to 0 lanes/.test(runnerHeldWhy(cal, 'owner-mac-2', 0)) && /to 0 lanes/.test(runnerHeldWhy(cal, undefined, 0)) && /to 0 lanes/.test(runnerHeldWhy(undefined, 'owner-mac-b', 0))
+    && /to 2 lanes/.test(runnerHeldWhy({ a: cal.mbp, b: cal.mbp }, 'owner-mac-b', 0)), 'a runner the calendar does not name, no calendar, or a name on two lanes: held');
+  // The two stretches against what they stand for, read where it is set: the
+  // shard job's bound on the owner's Mac (checks.yml) and the shards' count.
+  const bound = Number(/timeout-minutes: \$\{\{[^\n]*&& (\d+) \|\| 25 \}\}/.exec(readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8'))?.[1]);
+  const count = JSON.parse(readFileSync(new URL('./checks.json', import.meta.url), 'utf8')).shards?.mac?.length;
+  say(bound > 0 && count > 0 && bound <= SHARD_H * 60 && count * bound <= WINDOW_H * 60, `one shard's ${bound} minutes fit ${SHARD_H} h, and ${count} of them (${count * bound} min) fit the ${WINDOW_H} h the probe looks ahead`);
+  say(!(count * bound <= 12 * 60), 'control: they did not fit the twelve hours of the first cut');
   // The compare.
   const feeder = { air: { held: false, holdDates: ['2026-12-26'], role: 'x' }, mbp: { ...mbp, ready: true } };
   const repo = { air: { githubRunner: 'owner-mac', held: false, holdDates: ['2026-12-26'] }, mbp: { githubRunner: 'owner-mac-b', ...mbp } };
@@ -132,7 +184,7 @@ function selftest() {
   const real = lanes();
   say(['air', 'mbp'].every((n) => typeof real[n]?.githubRunner === 'string' && typeof real[n].held === 'boolean'
     && Array.isArray(real[n].holdDates) && real[n].holdDates.every((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))), 'scripts/maclanes.json holds both lanes, a runner each, dates as yyyy-mm-dd');
-  console.log(bad ? `FAIL maclanes: ${bad} wrong` : 'ok maclanes: 17 of 17');
+  console.log(bad ? `FAIL maclanes: ${bad} wrong of ${n}` : `ok maclanes: ${n} of ${n}`);
   return bad ? 1 : 0;
 }
 
@@ -150,6 +202,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(diff.length ? 1 : 0);
   }
   const now = Date.now();
+  const r = args.indexOf('--runner');
+  if (r >= 0) {
+    // The calendar is main's when the step could fetch it, so a hold merged
+    // after this run's commit still counts; one that cannot be parsed reads
+    // as no calendar, which is held.
+    const c = args.indexOf('--calendar');
+    let cal = ours;
+    if (c >= 0) { try { cal = JSON.parse(readFileSync(args[c + 1], 'utf8')).lanes; } catch { cal = undefined; } }
+    const why = runnerHeldWhy(cal, args[r + 1], now);
+    const from = c >= 0 ? 'main\'s scripts/maclanes.json' : 'this commit\'s scripts/maclanes.json';
+    if (why) {
+      console.log(`${process.env.GITHUB_ACTIONS ? '::error title=This Mac is held::' : ''}${why} (${from}). The shard stops here: nothing was drawn or measured, and the next free night's sweep runs it`);
+      process.exit(1);
+    }
+    console.log(`ok ${args[r + 1]} is free for the next ${SHARD_H} h (${from})`);
+    process.exit(0);
+  }
   for (const [name, lane] of Object.entries(ours)) {
     const why = heldWhy(lane, now);
     console.log(`${name} (${lane.githubRunner}): ${why ? `held, ${why}` : `free for the next ${WINDOW_H} h`}`);

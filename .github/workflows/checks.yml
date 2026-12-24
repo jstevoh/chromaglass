@@ -129,9 +129,10 @@ jobs:
           echo "ESBUILD_MODULE=$RUNNER_TEMP/esb/node_modules/esbuild/lib/main.js" >> "$GITHUB_ENV"
       # A pull request runs no Mac shard and only the Measure parts the
       # manifest names under `shards.pr` (PLAN.md 19ak-20, the owner's call of
-      # 2026-11-22). Main's deploy runs the node parts, the lab and browser
-      # checks its diff reaches when they are few (PLAN.md 19ak-70a), and the
-      # Mac shards; the deploy gate never trusts a run that skipped any. The earlier
+      # 2026-11-22). Main's deploy runs the node parts and the lab and browser
+      # checks its diff reaches when they are few (PLAN.md 19ak-70a); the Mac
+      # shards run in the nightly sweep alone (50h-10). The deploy gate never
+      # trusts a run that skipped any. The earlier
       # ways of trimming a PR's Mac run (carrying one, per-shard selection,
       # a re-run skipping what passed: 19i, 19k, 19ak-2, 19ak-3a) went with it.
       - name: Which files reach a Mac shard
@@ -561,7 +562,38 @@ jobs:
         shard: ${{ fromJSON(needs.reach.outputs.shards) }}
     steps:
       - uses: actions/checkout@v5
-      # First on the owner's Mac, before setup-node: is anything else drawing
+      # On the owner's Mac, before anything else: is this Mac still given to
+      # the shards? The nightly probe asked the hold calendar once, hours ago
+      # (sweep.yml, scripts/macrunner.mjs), and GitHub keeps a job in line for
+      # a self-hosted runner for up to a day, so a Mac whose lid shut after the
+      # probe said free would take that night's shards when it opens, on what
+      # may be a dress day; a re-run of the night's jobs reads its own commit's
+      # calendar, not a hold merged since. So the shard asks again, of main's
+      # copy when it can fetch it, for the three hours it can last
+      # (scripts/maclanes.mjs --runner, PLAN.md 50h-10). Held, it ends here in
+      # red and says so: it has not marked the Mac, waited in the film queue
+      # or drawn a frame. A green step would read as a shard that measured.
+      # node is looked for where setup-node left it on earlier nights, since
+      # this runs before setup-node as the next step does; a Mac with no node
+      # to ask with stops too, for the reason an unreadable calendar does.
+      - name: The calendar still gives this Mac to the shards
+        if: ${{ runner.environment == 'self-hosted' }}
+        timeout-minutes: 2
+        run: |
+          for d in /usr/local/bin /opt/homebrew/bin "$RUNNER_TOOL_CACHE"/node/*/*/bin; do
+            if [ -x "$d/node" ]; then PATH="$d:$PATH"; fi
+          done
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error title=This Mac has no node to read the hold calendar with::looked on PATH, in Homebrew and in $RUNNER_TOOL_CACHE/node"
+            exit 1
+          fi
+          cal="$RUNNER_TEMP/maclanes-main.json"
+          if git fetch --quiet --depth=1 origin main 2>/dev/null && git show FETCH_HEAD:scripts/maclanes.json > "$cal" 2>/dev/null; then
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME" --calendar "$cal"
+          else
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME"
+          fi
+      # Next on the owner's Mac, still before setup-node: is anything else drawing
       # with its GPU (another session's harness, a build queue's checks, the
       # ChromaGlass app: a test browser or the app at 5% of a core or more)? Two deploys of 2026-11-08 ran beside them three
       # times slower than the same Mac alone and went red on timing lines and

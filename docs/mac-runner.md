@@ -56,8 +56,12 @@ another; from 2026-12-10 a second Mac shared the label.
   owner-mac-b` on the MacBook Pro; a cloud session cannot, the Actions API is closed to it).
 - **The hold calendar** (`scripts/maclanes.json`, read by `scripts/maclanes.mjs`). A lane
   with `held: true`, or with a date in `holdDates` (Pacific days) that falls today or within
-  the next twelve hours, takes no shard: the night before a rehearsal is held too, since a
-  shard begun at night would still be on the Mac in the morning. The calendar is a file in
+  the next fourteen hours (five shards, each bounded at 165 minutes), takes no shard: the
+  night before a rehearsal is held too, since a shard begun at night would still be on the
+  Mac in the morning. Each shard asks again as its first step (`node scripts/maclanes.mjs
+  --runner <the runner's name>`, with main's copy of the calendar, for the three hours it
+  can last) and stops there, red, on a held Mac: the probe looked hours before, and a Mac
+  that slept through the night takes its queued shards when it wakes. The calendar is a file in
   the repository because a workflow cannot read the owner's project files, where the
   planning run keeps its own copy (`workflow/feeder/mac-lanes.json`); whoever changes a hold
   date there changes it here in a pull request, and
@@ -172,10 +176,12 @@ keeps its own npm cache, so two jobs never restore one into the same folder at o
 
 Keep the Mac awake on power (System Settings → Energy: "Prevent automatic sleeping when
 the display is off"). A Mac that sleeps after the probe said free holds that run's shards
-until it wakes (no watchdog since PLAN.md 19ak-70c). To move a stalled sweep by hand: Cancel workflow,
-then **Re-run all jobs** (the probe asks again), or run `sweep.yml` by hand with `mac`
-ticked when the Mac is back. Never **Re-run failed jobs**: it keeps the probe's old answer
-and sends the shards to the sleeping Mac again.
+until it wakes, for up to a day (no watchdog since PLAN.md 19ak-70c); if it wakes on a hold
+day, each shard's first step reads the calendar and stops. To move a stalled sweep by hand:
+Cancel workflow, then run `sweep.yml` by hand with `mac` ticked when the Mac is back: a new
+run asks the probe again, with main's calendar as it is now. Not **Re-run all jobs**, which
+runs the probe of the old commit and so its calendar, and never **Re-run failed jobs**,
+which keeps the probe's old answer and sends the shards to the sleeping Mac again.
 
 ## For a show, or anything else that wants the GPU
 

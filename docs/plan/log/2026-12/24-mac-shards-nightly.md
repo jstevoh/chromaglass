@@ -18,9 +18,12 @@ admits main's `sweep.yml`, and the setup script gives a runner a label of its ow
 
 **CI reads the hold calendar.** `scripts/maclanes.json` is the repository's copy of the lanes'
 `held` switch and `holdDates` (Pacific days); `scripts/maclanes.mjs` answers "is this Mac held
-within the next twelve hours" and compares the copy with the feeder's (`npm run maclanes --
---lanes <file>`). The night before a hold day is held too, since a sweep that starts at 11 PM
-Pacific runs into the morning.
+within the next fourteen hours" (five shards at 165 minutes) and compares the copy with the
+feeder's (`npm run maclanes -- --lanes <file>`). The night before a hold day is held too, since
+a sweep that starts at 11 PM Pacific runs into the morning. The probe looks once and GitHub
+keeps a self-hosted job in line for a day, so each shard asks again as its first step, of
+main's copy, and stops red on a held Mac (a Mac that slept through the night, a re-run after
+a hold was merged).
 
 **Show jobs and readings go ahead.** `maclock run --priority show|reading` (or
 `CG_FILM_PRIORITY`) dates the queue ticket back by its class, so even an older copy of maclock
@@ -47,14 +50,17 @@ need `50h-10-nightly-shards-mbp`.
   have none. Decide whether the Air should take a held night's shards (its reds would differ
   from the MacBook Pro's, which is what this PR ended).
 - **50h-15** (S, open): what reads main's Mac reds still looks at deploys. `culprit`'s 40-run
-  window now holds one or two runs with Mac checks, `mainhold` reads deploys only so a Mac red
-  no longer holds main, and its `NOT_A_CHECK` names the removed probe job. `macwatch.mjs`, not
+  window now holds one or two runs with Mac checks. `mainhold` reads deploys only: a new Mac
+  red no longer holds main, and a Mac red standing at the merge of this stays its "newest two"
+  until 25 finished deploys push it out of the window, since no deploy can turn it green; its
+  `NOT_A_CHECK` names the removed probe job. `macwatch.mjs`, not
   run since 19ak-70c, still dispatches the removed `hosted` input: delete it or rewrite it for
   the sweep. `scripts/checks.json`'s macguard and maclock notes still describe deploy shards.
 - **50h-16** (S, open): the sweep's `Which merge turned it red` job now waits for the five Mac
-  shards, one after another, each up to 165 minutes at worst, so a bad night could run past the
-  twelve hours the calendar looked ahead. Give the Mac shards their own end time, or let the
-  culprit job start on the Linux parts alone.
+  shards, one after another, each up to 165 minutes at worst (13 h 45 min, inside the fourteen
+  hours the calendar looks ahead), and a sweep whose shards sit in line for a sleeping Mac keeps
+  the sweep's concurrency group, so the next night's Linux sweep waits behind it. Give the Mac
+  shards their own end time, or let the culprit job start on the Linux parts alone.
 - **50h-17** (S, open): `desktop.yml`'s hand release still asks for the label both Macs share,
   so it can land on a held Mac; and `scripts/maclock.mjs` is 47.4 KB, past the 40 KB warning:
   the priority code could move to a module, but the file is copied alone to each Mac.
