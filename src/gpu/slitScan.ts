@@ -4,14 +4,22 @@
  *
  * What it is. Film runs past a narrow slit without stopping, so each row of it
  * is a different moment of the same line of the subject. Shown again in
- * perspective, with the oldest film nearest, the line becomes a corridor that
- * comes at you: Douglas Trumbull's machine for the end of 2001 (1968), and
+ * perspective the line becomes a corridor: Douglas Trumbull's machine for the end of 2001 (1968), and
  * John Whitney's before it. The owner's rule for these looks (2026-12-23) is
  * camera effects as analogue as possible, and no light that is drawn: every
  * colour on these walls was on the liquid when the film passed the slit.
  * Trumbull's artwork stood still and his slit was carried across it; Slit
  * Sweep does that, because our liquid is slow and a slit left standing over it
  * films little but plain streaks.
+ *
+ * Which way it runs. Theirs came at you, the oldest film nearest, and so did
+ * ours as it first shipped. But theirs was cut to a score afterwards and ours
+ * is played to a song as it is filmed: with the newest row at the far end, a
+ * dot, a kick's band took ten seconds to reach the walls, and the owner
+ * would not use either look ("isn't reactive to the music", round five,
+ * PLAN 59-46). So the film is shown the other way: the newest row at the rim
+ * of the frame and the old running away from you, as a camera filming its own
+ * screen shows it. What is played is on the wall within a frame.
  *
  * What is kept is the film, not the pictures. docs/filters-plan.md had each
  * pixel read whole past frames out of a ring, and ten seconds of those at 720
@@ -27,8 +35,8 @@
 import { Disposer, PipelineCache, layoutFromWgsl, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { UniformPack } from './uniforms';
-import { SLIT_DEFAULTS, SLIT_SHAPES, type SlitSettings } from '../lib/slitScan';
-import { SLIT_AHEAD, SLIT_EXPOSE_WGSL, SLIT_LAYOUT, SLIT_ROWS, SLIT_SWING, SLIT_VIEW_WGSL, SLIT_WIDE } from './wgsl/slitScan';
+import { SLIT_DEFAULTS, SLIT_GEL, SLIT_GEL_SPAN, SLIT_LAMP_READY, SLIT_SHAPES, stepSlitLamp, type SlitLamp, type SlitSettings } from '../lib/slitScan';
+import { SLIT_AHEAD, SLIT_DEEP, SLIT_EXPOSE_WGSL, SLIT_LAYOUT, SLIT_ROWS, SLIT_SWING, SLIT_VIEW_WGSL, SLIT_WALL, SLIT_WIDE } from './wgsl/slitScan';
 
 /** Rows a second at Slit Speed 1. */
 export const SLIT_RATE = 192;
@@ -36,6 +44,8 @@ export const SLIT_RATE = 192;
 const PACE_UP = 1.5, PACE_DOWN = 3;
 /** How much brighter the lamp behind the slit is at Slit Flash 1. */
 const FLASH = 1.4;
+/** How much of the light the shutter stops at Slit Shutter 1, and how many rows of film its blade takes to cross the slit. */
+const SHUT = 0.92, SHUT_ROWS = 2;
 const FILM_FORMAT: GPUTextureFormat = 'rgba16float';
 /** A row lies over what was printed there ahead of it, as much as its alpha says. */
 const OVER: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
@@ -62,6 +72,14 @@ export class SlitCamera {
   private pace = 0;
   private turn = 0;
   private shape = -1;
+  private lamp: SlitLamp = { ...SLIT_LAMP_READY };
+  /** The shutter: what its dial asked last frame, the row of film its last crossing is on, and how dark. */
+  private shutAsked = 0;
+  /** The gel: what its dial asked last frame, and where along the slit the flag was last dropped. */
+  private gelAsked = 0;
+  private gelAt = 0.1;
+  private shutRow = -1e9;
+  private shutDeep = 0;
 
   /** The two pipelines, for `prepareShow`. */
   static prepare(device: GPUDevice, picture: GPUTextureFormat, now: boolean): Prep[] {
@@ -105,6 +123,25 @@ export class SlitCamera {
     const rows = fresh ? SLIT_ROWS : Math.min(SLIT_ROWS, Math.floor(this.at) - from);
     const last = Math.floor(this.at) % SLIT_ROWS;
 
+    // The flash lamp (lib/slitScan.ts): down with its dial at once, up only as a flash from a full charge, or at a creep.
+    const ask = within(s.slitFlash, SLIT_DEFAULTS.slitFlash, 0, 1);
+    if (fresh) { this.lamp = { ...SLIT_LAMP_READY, flash: ask, asked: ask }; this.shutRow = -1e9; this.shutDeep = 0; }
+    this.lamp = stepSlitLamp(this.lamp, ask, dt);
+    /*
+      The shutter's blade crosses the slit once for each hit, however long the
+      hit's tail: a few rows of film, a hairline. By the hit's whole length it
+      was a band a fifth of the wall wide at the rim, eight times a second on a
+      hi-hat. The line is by the row, so every frame that prints those rows
+      (ahead, and again as they run) leaves the same ones dark.
+    */
+    const shut = within(s.slitShut, SLIT_DEFAULTS.slitShut, 0, 1);
+    if (shut > this.shutAsked + 0.05) { this.shutRow = this.at + SHUT_ROWS + 2; this.shutDeep = shut; }
+    else if (this.at < this.shutRow) this.shutDeep = Math.max(this.shutDeep, shut);
+    this.shutAsked = shut;
+    // Each hit drops the gel at another place: on by the golden section, which comes back to nowhere.
+    const gel = within(s.slitGel, SLIT_DEFAULTS.slitGel, 0, 1), light = 1 + FLASH * this.lamp.flash;
+    if (gel > this.gelAsked + 0.05) this.gelAt = (this.gelAt + 0.382) % 1;
+    this.gelAsked = gel;
     const short = Math.min(live.width, live.height), hx = live.width / short / 2, hy = live.height / short / 2;
     this.pack
       .set('hs', hx, hy)
@@ -121,7 +158,15 @@ export class SlitCamera {
       .set('turn', this.turn)
       .set('turnRow', turnRow)
       .set('last', last)
-      .set('exposure', 1 + FLASH * within(s.slitFlash, SLIT_DEFAULTS.slitFlash, 0, 1))
+      .set('lamp', light)
+      .set('gel', ...SLIT_GEL.map(g => 1 + (g - 1) * gel) as [number, number, number])
+      .set('gelAt', this.gelAt)
+      .set('gelSpan', SLIT_GEL_SPAN)
+      // Out of the ring once the film has run on past it, so the same rows are not dark again a film's length later.
+      .set('shutRow', this.at - this.shutRow < 4 * SLIT_AHEAD ? ((this.shutRow % SLIT_ROWS) + SLIT_ROWS) % SLIT_ROWS : -1e6)
+      .set('shut', SHUT * this.shutDeep)
+      .set('shutRows', SHUT_ROWS)
+      .set('near', SLIT_WALL * SLIT_DEEP / (Math.hypot(hx, hy) + 0.09))
       // More rows than were printed ahead (a long stall): nothing to go from, so all of them see this picture.
       .set('ran', fresh || rows > SLIT_AHEAD ? 0 : rows);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
