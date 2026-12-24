@@ -215,6 +215,7 @@
     "stutter": "npm run build && node scripts/stutter.mjs",
     "offthread": "node scripts/offthread.mjs",
     "engineworker": "npm run build && node scripts/engineworker.mjs",
+    "workertake": "npm run build && node scripts/workertake.mjs",
     "metalpage": "npm run build && node scripts/metalpage.mjs",
     "jitter": "node scripts/jitter.mjs",
     "jittermarks": "node scripts/jittermarkstest.mjs",

@@ -50,6 +50,15 @@
  *     the last; the rest are `ask`s, answered by id (the `?debug` report
  *     too: `window.chromaglassDebug` on the page answers with the last one
  *     and asks for the next).
+ *   - `take` and `takeFrame` (PLAN 50c-2m, `lib/takeFrame.ts`): the Record
+ *     button's take is asked for one frame per image the plate draws, from
+ *     the frame task, and here the frame task is the worker's while the take
+ *     and its capture track are the page's. `take` tells the worker a take's
+ *     frame rate (null when it ends) and `takeFrame` tells the page of each
+ *     image the worker kept for it. Before these a worker's take was never
+ *     asked and its film was one frame. A recording is a browser page's
+ *     business, not the engine's: the Mac helper films its Metal plate
+ *     itself, so neither word crosses to it (`macWire.ts`).
  *
  * Types only: both sides import them.
  */
@@ -109,7 +118,9 @@ export type ToWorker =
   /** Where the page's picture sits, for the Mac helper's finger lane (13-native-6b-4, `fingerLane.ts`): a worker's pointer is the page's own, so a worker ignores it. */
   | { type: 'fingerMap'; map: FingerMap }
   /** The film's transport, for the Mac app's own decoder (13-native-6b-3b, `macFilm.ts`): a worker has the page's frames, so a worker ignores it. */
-  | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number };
+  | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number }
+  /** The Record button's take, for the thread that draws its frames (PLAN 50c-2m, `lib/takeFrame.ts`): its frame rate while one runs, null when it ends. */
+  | { type: 'take'; fps: number | null };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {
@@ -127,4 +138,6 @@ export type FromWorker =
   | { type: 'drawn'; width: number; height: number; boxed: boolean }
   | { type: 'reads'; reads: WorkerReads }
   /** The worker's crash-log lines and frame counts, for the page's one log (`lib/crashLog.ts` `carryTo`, PLAN 50c-2c). */
-  | { type: 'crashLog'; carry: CrashCarry };
+  | { type: 'crashLog'; carry: CrashCarry }
+  /** The worker drew an image the page's take is to keep (50c-2m): the page asks its capture track for it (`keepTakeFrame`). */
+  | { type: 'takeFrame' };
