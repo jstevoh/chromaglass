@@ -15,3 +15,5 @@ read both on both Macs. If a line is red on the dish and green on a build with 4
 
 classichand now runs three labs (the hand, the old discs and a still dish) and its timeout went
 25 to 35 minutes on a cloud guess: the `time` line sets the real timeout from a Mac's run.
+
+Reading 2026-12-24 on the MacBook Pro at `fda70ed91` (screen on: lock flag absent, display on, checked before the run; plan log `docs/plan/log/2026-12/24-late-mbp-air-readings.md`): 55 ok, 9 FAIL: the dome identity plain (worst pixel 33 steps, block 7.13), dimmed to 55% (18, 4.06) and with a mark (33, 7.13); the Go look-carry control (pattern correlation 0.501); Velvet Underground's pools 82.6% / 93.8% / 52.1% (bar 85%); a dish's dye held 98% to 86%; Cyberpunk Neon's hues 28.5° to 19.3°; "2. the water sheared, not slid" (whole 0.57, at most 0.3); "7. under full Beat Squeeze" (81.6 to 97.7% over the last 10 s). Full lines in the run's log on the MacBook Pro.

@@ -202,8 +202,12 @@ function throwKnob(rate, seconds, to = 1) {
   check('the phone and the knobs together reach no further than the knobs\' own corner', Math.abs(reach - KNOB_REACH * Math.SQRT2) < 1e-9 && tip[0] > tip[1],
     `phone (1, 1) + knobs (1, 0.6) → (${f3(tip[0])}, ${f3(tip[1])}), length ${reach.toFixed(4)} of ${(KNOB_REACH * Math.SQRT2).toFixed(4)}`);
   const slosh = Math.hypot(plate.extTiltX, plate.extTiltY);
-  check('the slosh\'s tilt stays within the phone\'s reach, in the same direction', Math.abs(slosh - Math.SQRT2) < 1e-9 && Math.abs(plate.extTiltX / plate.extTiltY - tip[0] / tip[1]) < 1e-9,
-    `slosh tilt length ${slosh.toFixed(4)}`);
+  // The dish now substeps past the dial's own lean (PLAN 18a-13o), so the
+  // slosh takes the hand's whole tip, the knobs' corner, as the plate's rock
+  // does; it was held at the phone's √2 while the dish's step could not keep
+  // its Courant limit past it. The bar moved on the owner's answer (12-22).
+  check('the slosh\'s tilt reaches the knobs\' corner with the rock, in the same direction', Math.abs(slosh - KNOB_REACH * Math.SQRT2) < 1e-9 && Math.abs(plate.extTiltX / plate.extTiltY - tip[0] / tip[1]) < 1e-9,
+    `slosh tilt length ${slosh.toFixed(4)} of ${(KNOB_REACH * Math.SQRT2).toFixed(4)}`);
   for (let i = 0; i < 120; i++) step(h, noPhone, NOW, 0.6, 0, 1 / 60);
   step(h, phone, NOW + 3, 0.6, 0, 1 / 60);
   check('the phone fades out after its last reading, and the knob stays', plate.extTiltX === h[0] && h[0] > 0.55, `3 s on: ${f3(plate.extTiltX)}, the knob's own ${f3(h[0])}`);

@@ -261,8 +261,10 @@ export function squishDisc(
   y = Math.round(y);
   const sp = fingering > 0 ? spokesAt(x, y, fingering, discSpokes) : NO_SPOKES;
   const spokeGain = fingering * 0.9;
-  const reach = stroke === 'lift' ? Math.round(radius * 1.15) : radius;
+  const smoothEdge = !thin && stroke === 'press' && radius > 0;
+  const reach = stroke === 'lift' ? Math.round(radius * 1.15) : smoothEdge ? radius + 1 : radius;
   const r2 = reach * reach;
+  const flat2 = smoothEdge && radius > 1 ? (radius - 1) * (radius - 1) : -1;
   for (let i = -reach; i <= reach; i++) {
     for (let j = -reach; j <= reach; j++) {
       const d2 = i * i + j * j;
@@ -315,7 +317,26 @@ export function squishDisc(
         with the dye it had. A thin gap's press already lays only its bowl
         (above), and the splash below keeps its multiplies (PLAN 19ak-38i).
       */
-      if (stroke === 'press') { cell(idx, -amount, 0, 0, 1); continue; }
+      /*
+        The old plate's flat disc keeps a 2-cell centered smoothstep rim
+        (PLAN 38w-19f) rather than a binary d² < r² step. Under Stefan's
+        squeeze-film law (dh/dt ∝ h³, PLAN 38w-19e) the floor clamp no
+        longer hides the 192² lattice staircase of overlapping discs: at
+        the Press tool's middle disc (r = 27 = 0.6 R on lift's [45, 27, 12],
+        r = 18 = 0.6 R on handPress's [30, 18, 8]), dg jumped from −2·amount
+        to −amount along 4-fold grid steps (m = 4, 8, 12, 20, 24), settling
+        to a steady non-round gap (contrast 0.029, 5 fingers, 0.19 at the
+        spokes in `npm run lift`) and a stepped outer rim (0.097 at 1.0 R).
+        The 2-cell ramp is exact −amount inside r − 1, 0 past r + 1, keeps
+        the disc's area/volume, and drops the staircase below the check's
+        bars (0.0013 and 0.05 at the spokes; outer rim 0.0047).
+      */
+      if (stroke === 'press') {
+        if (!smoothEdge || d2 <= flat2) { cell(idx, -amount, 0, 0, 1); continue; }
+        const edge = smooth(Math.max(0, Math.min(1, (radius + 1 - Math.sqrt(d2)) * 0.5)));
+        if (edge > 0) cell(idx, -amount * edge, 0, 0, 1);
+        continue;
+      }
       let a = amount, vx = 0, vy = 0, mul = 1;
       if (fingering > 0 && d2 > 0) {
         const dist = Math.sqrt(d2);
