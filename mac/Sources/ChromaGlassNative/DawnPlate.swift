@@ -382,6 +382,10 @@ final class DawnPlate: NSObject {
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
     private var resizes = 0
+    /// The sets an engine's `open` has named to the helper and the helper has not answered
+    /// for yet, kept alive here (13-native-6b-25; the rule and its reasons are the core's
+    /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
+    private var named = NamedSets<[IOSurfaceRef]>()
     /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
@@ -554,8 +558,25 @@ final class DawnPlate: NSObject {
     /// pixels, frames held until the helper's `resized`.
     private func rescaled(from: Double, to: Double) {
         pageDpr = PlateFallback.dpr(page: pageDpr, from: from, to: to)
-        guard engineOpen, !helperEnded, let p = place, let first = surfaces.first,
+        guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
               let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))) else { return }
+        guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        frames.sync { resizing = true }
+        send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+    }
+
+    /// One resize to the canvas's latest box when the helper answers an open
+    /// (13-native-6b-25). While an open is unanswered the app sends no resize (`placed`,
+    /// `rescaled`): the helper is starting its engine and takes no line until that is done,
+    /// so every box the page reports in that time would be a set made here and a resize
+    /// queued behind the open, and all but the last would name surfaces already let go. The
+    /// box is only kept, and this brings the helper to it once: a new set, `resizing` up
+    /// before the first frame is asked, and frames again from the helper's `resized`. A box
+    /// the surfaces still fit costs nothing.
+    private func fitToPlace() {
+        guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
+        let px = p.pixels(scale: pageDpr)
+        guard !fits(px) else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -569,6 +590,7 @@ final class DawnPlate: NSObject {
         stopAsking()
         if recorder != nil { endTake { _ in } }
         if !helperEnded { send(["quit": true]) }
+        named.ended()
         under?.retire()
         under = nil
         toPage = nil
@@ -725,6 +747,10 @@ final class DawnPlate: NSObject {
             m["dpr"] = pageDpr
             engineOpen = true
             frames.sync { resizing = false }
+            // The open names this set, and the helper looks its ids up only seconds from now,
+            // after its engine has started: the set is held until that open is answered,
+            // whatever is put in its place meanwhile (13-native-6b-25).
+            named.name(surfaces)
             send(m)
             // The Preview comes up with its engine: its layer in place so its clock runs,
             // under a black sheet until this engine's first frame is on it.
@@ -732,7 +758,12 @@ final class DawnPlate: NSObject {
                 frames.sync { unveilOwed = true }
                 under?.show(true)
             }
-        } else if moved, engineOpen, !fits(px) {
+        } else if moved, engineOpen, engineReady, !fits(px) {
+            // Only once the helper has answered the open (13-native-6b-25). Until then it is
+            // starting its engine and takes no line, so a box of another size is kept in
+            // `place` and nothing more: a set made now would be a resize queued behind the
+            // open, and every one but the last would name surfaces already let go. The
+            // helper's `ready` brings it to the latest box with one resize (`fitToPlace`).
             guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
             frames.sync { resizing = true }
             send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -935,11 +966,20 @@ final class DawnPlate: NSObject {
 
     private func took(_ m: [String: Any], line: Data) {
         if let type = m["type"] as? String {
+            // Every `ready` answers one open, the oldest unanswered: the helper has looked that
+            // open's surfaces up and holds them itself now (13-native-6b-25). Said here and
+            // not under the guard below, because a second open's `ready` arrives with
+            // `engineReady` already set by the first's.
+            if type == "ready" { named.answered() }
             // The engine's own voice (page mode): the page hears every typed line as the
             // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
             // a later engine's `ready` (a second open) lets its own lines go, on the same link.
             if type == "ready", !engineReady {
                 engineReady = true
+                // The canvas's box may have changed size while the open was unanswered, when no
+                // resize was sent (`placed`): one resize now, to the latest box, before any frame
+                // is asked (13-native-6b-25).
+                fitToPlace()
                 ready = m
                 followShown = false
                 for w in waiting { sendLine(w) }
@@ -1273,6 +1313,7 @@ final class DawnPlate: NSObject {
         if options.page {
             // The show plays on without its plate; the results say when and why.
             helperEnded = true
+            named.ended()
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
             // The Preview's helper went with its plate up: its layer is put away and the sheet
