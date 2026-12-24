@@ -13,7 +13,17 @@ they add up to and the three faults they turned up.
 makes an IOSurface whose row is not a multiple of 16 bytes, and the helper aborts before its first
 frame (13-native-6b-25); and on the MacBook Pro a reload asked from inside `--check-eval` takes the
 eval down with it after about 13 s (13-native-6b-26). The page plate on the MacBook Pro is still
-slow after the bead-list fix (6b-22). Takes filmed with the engine in the worker hold one frame,
+slow after the bead-list fix (6b-22).
+
+**The MacBook Pro's part 2**, at `fda70ed91`, 21:50 PT 12-23 to 04:04 PT 12-24, one maclock job a
+reading, the screen on throughout (lock flag absent, display on since 10:41, screenshots). Clean:
+the MetalFX wall (119.5 fps, 4877 of 4877 presents through MetalFX at 0.29 ms, against 119.7 fps
+bilinear), the take-back in place after a helper kill (mark kept, 3 canvases to 3, no reload),
+the Preview kill (helper ended (9)), the governor's reserve edge on Metal (held 512² and 768², 0
+capped steps), Macro's dish (4 ms a step, the plate's own), the film cost at 384² (6.20 and 4.94 ms
+a step), the remote timing harness (67 of 67). Red: 42a-7's dish and look reds (9), 14ag-11's lean
+display off by one to three bytes in three looks, 38h-12's closeup bubble wall (1.10 of a 1.05 bar),
+58-1's portrait plate (66% of a 67% bar), and 13-native-7's control lines. Takes filmed with the engine in the worker hold one frame,
 and the cause is now found (50c-2m). The leak arms of the same night found the nativesoak looks
 mark failing runs that should pass (54r-1n-p).
 
@@ -49,5 +59,11 @@ mark failing runs that should pass (54r-1n-p).
 - **13-native-6b-14d**: the Air's macpack is 227 MB and its check 32 of 33; the one FAIL is NDI Out.
 - **13-native-6b-11, 6b-13**: the Air's enginehelper 14 of 14; one reload gave reopens 1, closes 0,
   errors 0, 38093 frames at 57.6 fps.
+- **13-native-7**: the wall clock reads 100% whole refreshes at 512, 768 and 1024 on the MacBook Pro;
+  its `--clock view` control fails at 768 and 1024 (99.0% and 98.7% whole, bar under 90%), likely
+  because frames that slow land on whole refreshes whatever the clock, so the control may need a
+  grid the plate draws at full rate.
+- **13-native-6b-14d**: the MacBook Pro's reading wants the signed native release installed with
+  Plate Drawn by Metal ticked by hand; the installed app there is the old Electron 1.3.2808.
 - **13-native-6b-14i, 6b-14e** (Air): the Preview kill cannot be read until 6b-25 is fixed; the 2x/1x
   drag was skipped because the Air's screens were mirrored.
