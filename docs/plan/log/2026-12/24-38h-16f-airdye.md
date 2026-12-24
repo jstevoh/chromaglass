@@ -24,14 +24,12 @@ Now:
   `airPush * clamp((aNow - aWas) * invDt, -40, 40)` from `div` so the outward velocity still bows
   stripes around a fresh pocket without double-counting the displacement in the Jacobian.
 
-## Found
-- **Moving full pocket bow-wave pileup (off thin gap):** sliding a full pocket across a uniform
+## Notes
+- **38h-16f** Moving full pocket bow-wave pileup (off thin gap): sliding a full pocket across a uniform
   plate with zero diffusion piles the swept strip into the 4-cell band immediately ahead of its
   leading edge (hitting the `6.0` cap in `decay` after 60 steps). The head stays empty (`0.0000`)
   after clamping `lNow <= 1e-5` to `keep = 0`, and `total` drifts `+2.294%` from `macCormack`'s
   residual divergence across the sharp bow wave.
-
-## Notes
-- `src/gpu/fluid.ts` (`98,838` bytes) and `src/gpu/fluid/passes.ts` (`102,247` bytes) both remain
+- **38h-16f** `src/gpu/fluid.ts` (`98,838` bytes) and `src/gpu/fluid/passes.ts` (`102,247` bytes) both remain
   under the 100 KB (`102,400` byte) limit.
-- Check owed: `38h-16f still-ball dye` (measured via throwaway `scratch/airdye.mjs`).
+- **38h-16f** Check owed: `38h-16f still-ball dye` (measured via throwaway `scratch/airdye.mjs`).
