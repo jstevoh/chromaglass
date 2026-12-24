@@ -68,6 +68,7 @@ import type { DeskState } from '../engine/messages';
 import { settingsPatch } from '../engine/inbox';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
+import { carryLogoReveal } from '../lib/logoReveal';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
@@ -325,7 +326,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         Its bitmap crossed the wire as JSON, which is `{}`: a picture the
         helper could not read, made on the page for nothing. The words are
         words and cross; the logo waits for a carriage that does
-        (`PictureRef`'s `pixels`, which no engine reads yet).
+        (`PictureRef`'s `pixels`, which carries the mark since PLAN 37x-12e
+        and not yet a logo poured with words).
       */
       if (!bitmapsCross) { without('the poured words\' logo'); command({ op: 'pourText', rows, colour: opts?.colour }); return; }
       // The logo's picture by reference, a transferred bitmap (`messages.ts`, `PictureRef`).
@@ -510,6 +512,18 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       return ch.port1;
     });
 
+    /*
+      The Logo Reveal's press (PLAN 37x-12e). Every way in (the desk's button,
+      the phone's, the remote's, a pad, a song show) asks the page's module
+      (`askLogoReveal`, lib/logoReveal.ts), whose state the frame takes; with
+      the frame in this thread that state was read by nobody, so the button
+      did nothing on a worker's plate or the Mac app's. While this thread is
+      open a press is carried to it as a command instead, and asked again
+      there. `beats` (a song show's hold) is left out of a plain press, not
+      sent undefined: the Mac's wire is JSON, which has no undefined.
+    */
+    const unReveal = carryLogoReveal((beats) => command(beats === undefined ? { op: 'logoReveal' } : { op: 'logoReveal', beats }));
+
     // What only the page sees (see the header).
     const listeners: [EventTarget, string, EventListener][] = [];
     const on = (t: EventTarget, type: string, fn: EventListener) => { t.addEventListener(type, fn); listeners.push([t, type, fn]); };
@@ -656,6 +670,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
 
     const stop = () => {
       live = null;
+      unReveal();
       unEar?.();
       ear?.close();
       if (macEar === ear) macEar = null;

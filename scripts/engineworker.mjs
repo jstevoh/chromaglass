@@ -423,6 +423,22 @@ async function phase(browser, worker) {
   await page.evaluate(() => window.__chromaglassFrame?.());
   out.asked = { held: h1 - h0, asked: h2 - h1, span, free: out.fps * span / 1000 };
 
+  /*
+    The Reveal logo press (PLAN 37x-12e), last, since a reveal pours ink and
+    every line above reads the plate as it was. Reveal logo did nothing in
+    the Mac app (the owner, 2026-12-23): the press was a note the page kept
+    for a frame that, with the plate in a worker or the Mac's helper, runs
+    elsewhere. It crosses now as the command `logoReveal`. So the action a
+    pad, a phone or the button runs is pressed with the mark above still
+    loaded, and the worker's report must show a run where it showed none.
+    The page's own plate is `npm run logoreveal`'s to read.
+  */
+  if (worker) {
+    out.revealBefore = await report(() => globalThis.__cgVideo?.()?.reveal ?? null);
+    await page.evaluate(() => window.chromaglassAction?.('logo-reveal'));
+    out.reveal = await until(async () => { await ask(1); return report(() => globalThis.__cgVideo?.()?.reveal ?? null); }, 180_000, 500);
+  }
+
   return out;
 }
 
@@ -557,6 +573,9 @@ try {
     const mk = w.seenMark;
     line('the mark reaches the worker at its size and the aspect the page gave', !!mk && mk.width === 128 && mk.height === 32 && Math.abs(mk.aspect - 4) < 1e-9,
       mk ? `${mk.width}×${mk.height}, aspect ${mk.aspect}` : 'none');
+    line('37x-12e: a Reveal logo press on the page reaches the worker\'s frame, which queues the reveal (control: no run before the press)',
+      w.revealBefore === null && !!w.reveal && (w.reveal.pending || w.reveal.phase !== null),
+      `before the press ${JSON.stringify(w.revealBefore)}; after ${JSON.stringify(w.reveal)}`);
     /*
       Held: at most the one frame already asked for when the hold began (a
       software frame can take most of a minute to land). Asked: two or more.

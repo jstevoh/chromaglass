@@ -274,6 +274,20 @@ kick, so the logo goes out into the new look. A cut (a look laid fresh, which
 clears the plate) takes it with it. A song show's *Reveal the logo* step keeps
 its own beats. Off, Logo hold counts the beats as before.
 
+A set list file can switch Logo keep on for the room it is opened in. Logo keep
+belongs to the room, not to a look or a song, so no item in a set can carry it;
+the file says it once, at its top, beside its name:
+`"show": { "logoRevealKeep": true }` (or `false` to switch it off). Importing
+such a file, from the Set panel or through the assistant, sets the switch and
+says so in the import's summary. A file with no such block leaves the switch as
+it is. The app's own export does not write the block, so a file that should
+carry it is made, or edited, by hand.
+
+Reveal logo works the same in the Mac app, where the plate is drawn by a helper
+outside the page: the press and the logo's picture both cross to it, the logo
+as a small copy of its pixels (at most 256 by 256), which is all the reveal
+needs to find its colours and its shape.
+
 ## Timecode
 
 A festival or a theatre runs to a timeline, and a visual on its own timer

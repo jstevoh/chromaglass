@@ -98,6 +98,35 @@ check('a MIDI pad can be taught Reveal Logo, and a fader Logo Hold',
   reveal.askLogoReveal(5); const c = reveal.takeLogoReveal();
   check('a press is a moment: taken once, with the song show\'s beats when it names them', a && b === null && c?.beats === 5, JSON.stringify({ a, b, c }));
 }
+/*
+  37x-12e: a press on a page whose plate runs elsewhere (a web worker, the Mac
+  app's helper). Reveal logo did nothing in the native app (the owner,
+  2026-12-23), and the first of its three reasons was that the press above
+  is module state the page set and another realm's frame never read. So the
+  page's half of such a plate registers a carrier, and a press made while one
+  is registered goes to it and is not kept on the page; with none registered
+  (the control, and every plate on the page) the press is kept for the frame
+  as it always was. Read here on the module itself; that the carrier's
+  command reaches a real worker's frame is `npm run engineworker`'s line.
+*/
+{
+  const got = [];
+  const end = reveal.carryLogoReveal((beats) => got.push(beats === undefined ? 'press' : beats));
+  reveal.askLogoReveal(); reveal.askLogoReveal(7);
+  const keptWhileCarried = reveal.takeLogoReveal();
+  end();
+  reveal.askLogoReveal(3);
+  const keptAfter = reveal.takeLogoReveal();
+  check('37x-12e: a press on a page whose plate runs elsewhere is carried there, not kept (control: with no carrier it is kept)',
+    got.length === 2 && got[0] === 'press' && got[1] === 7 && keptWhileCarried === null && keptAfter?.beats === 3,
+    `carried ${JSON.stringify(got)}; kept on the page while carried ${JSON.stringify(keptWhileCarried)}; after the carrier ended ${JSON.stringify(keptAfter)}`);
+  const bad = [];
+  const proxy = src('src/components/plateWorker.ts');
+  if (!/const unReveal = carryLogoReveal\(\(beats\) => command\(beats === undefined \? \{ op: 'logoReveal' \} : \{ op: 'logoReveal', beats \}\)\);/.test(proxy)) bad.push('the page\'s half of a worker\'s plate does not carry the press as the logoReveal command');
+  if (!/const stop = \(\) => \{\s+live = null;\s+unReveal\(\);/.test(proxy)) bad.push('the carrier outlives its thread');
+  if (!/case 'logoReveal': askLogoReveal\(c\.beats\); break;/.test(src('src/engine/workerHost.ts'))) bad.push('the engine\'s host does not ask the reveal in its own realm');
+  check('37x-12e: the page\'s half of a worker\'s plate carries the press as a command, and the engine\'s host asks it again in its own realm', bad.length === 0, bad.join('; ') || 'wired');
+}
 {
   const bad = [];
   const step = src('src/engine/frame/step.ts');
@@ -283,6 +312,45 @@ check('Logo keep is off by default (today\'s beat hold) and is the show\'s, not 
       const after = await total();
       return { rods, turned, cpu, inks, landed, reads, holdS, releasedAt, releasedOnKick, preFlip, postFlip, kept: (after - before) / Math.max(1e-6, poured), poured, shots };
     }, { beats, png, keep, flipAt });
+    /*
+      The split with no canvas against the split with one (PLAN 37x-12e). The Mac app's helper
+      has no 2D canvas, so there the logo arrives as its pixels and `logoRaster` samples them
+      itself; the page draws the picture with the browser's canvas. They are two rasterisers and
+      will not agree to the cell: the browser's filter and the sampler's sub-samples weigh an
+      edge differently. What the pour needs is that they are the same logo: the same inks in the
+      same colours, each with the same share, in the same box, covering the same cells but for
+      the rim. Measured here 2026-12-24 at 192 cells: shares within 0.008, the union differing
+      by 3.8% of its cover upright, 3.7% turned 0.4 rad and 3.8% turned a quarter. The line
+      holds 0.02 and 6%. The control is the same pixels mirrored left to right, which is another
+      logo and must read as one (the disc and the letters swap sides).
+    */
+    const two = await page.evaluate(() => {
+      const art = new OffscreenCanvas(400, 200), g = art.getContext('2d');
+      g.fillStyle = '#d81e28'; g.beginPath(); g.arc(300, 100, 70, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#000'; g.font = '900 110px sans-serif'; g.textBaseline = 'middle'; g.fillText('LOGO', 8, 104);
+      const data = g.getImageData(0, 0, 400, 200).data;
+      const mirrored = new Uint8ClampedArray(data.length);
+      for (let y = 0; y < 200; y++) for (let x = 0; x < 400; x++) mirrored.set(data.subarray((y * 400 + x) * 4, (y * 400 + x) * 4 + 4), (y * 400 + 399 - x) * 4);
+      const N = 192, W = reveal.LOGO_REVEAL_WIDTH;
+      const drawn = (angle) => reveal.logoRevealInks({ source: art, aspect: 2 }, W, N, angle);
+      const sampled = (angle, d = data) => reveal.logoRevealInks({ source: null, aspect: 2, pixels: { width: 400, height: 200, data: d } }, W, N, angle);
+      const apart = (a, b) => { let d = 0, c = 0; for (let i = 0; i < a.union.length; i++) { d += Math.abs(a.union[i] - b.union[i]); c += a.union[i]; } return d / Math.max(1e-6, c); };
+      const pair = (angle) => {
+        const a = drawn(angle), b = sampled(angle);
+        return {
+          angle, inks: [a.inks.length, b.inks.length], union: +apart(a, b).toFixed(4),
+          share: +Math.max(0, ...a.inks.map((k, i) => Math.abs(k.share - (b.inks[i]?.share ?? 9)))).toFixed(4),
+          colour: +Math.max(0, ...a.inks.map((k, i) => Math.max(...k.rgb.map((v, c) => Math.abs(v - (b.inks[i]?.rgb[c] ?? 9)))))).toFixed(4),
+          box: +(Math.max(...a.box.map((v, i) => Math.abs(v - b.box[i]))) * N).toFixed(2),
+        };
+      };
+      return { pairs: [0, 0.4, Math.PI / 2].map(pair), control: +apart(drawn(0), sampled(0, mirrored)).toFixed(4) };
+    });
+    check('37x-12e: sampled from its pixels with no canvas, the logo splits into the same inks as drawn by one: the same colours and shares, the same box, the same cells but for the rim (upright, turned, and on end)',
+      two.pairs.every((q) => q.inks[0] === 2 && q.inks[1] === 2 && q.share <= 0.02 && q.colour <= 0.01 && q.box <= 1 && q.union <= 0.06),
+      two.pairs.map((q) => `at ${q.angle.toFixed(2)} rad: ${q.inks.join(' and ')} inks, shares within ${q.share}, colours within ${q.colour}, box within ${q.box} cells, cover differs ${(q.union * 100).toFixed(1)}%`).join('; '));
+    check('control: the same pixels mirrored are another logo, and the measure says so', two.control >= 0.5, `cover differs ${(two.control * 100).toFixed(1)}%`);
+
     const A = keepOnly ? null : await arm(4, !!pngDir);
     const B = keepOnly ? null : await arm(32, !!pngDir);
     // Kept until the next look (PLAN 37x-12d): 4 beats, so a hold of beats would let go at 2 s,
