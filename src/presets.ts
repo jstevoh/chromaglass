@@ -2178,12 +2178,10 @@ export const PRESETS: Preset[] = [
         reaches it the way the lamp does, through the wax's heat and slowly:
         the bass warms the plumes a little livelier (buoyancy pushes through
         the heat the wax carries, so it answers over seconds, not on the
-        kick), and a held chord turns the colours a step sooner. No hits: a
-        lamp does not jump on the snare.
+        kick). No hits: a lamp does not jump on the snare.
       */
       sceneMappings: [
         { source: 'bands', feature: 'bass', setting: 'buoyancy', depth: 0.05 },
-        { source: 'bands', feature: 'tonalMid', setting: 'hueJourney', depth: -0.15 },
       ],
       audioMappings: { velocity: 'bass', density: 'mid', color: 'none', rotation: 'none' },
     }
