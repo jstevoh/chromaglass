@@ -430,39 +430,51 @@ REF.sceneMappings = musicCordsFor(REF, null);
   check('Galaxy and Stardust Collapse each carry one palm on the clap, gated on the snare, under Sound Drive, on the spot the bass\'s palm presses',
     oneSpot, laid.map(l => `${l.id}: ${l.clap.length} on the clap, reach ${l.clap[0]?.size} against the bass's ${l.bass[0]?.size}`).join('; '));
 
-  const { bass, clap } = laid[0];
-  const alone = play(bass, { sound: FULL, kick: 0 }), idle = play([...bass, ...clap], { sound: FULL, kick: 0 });
-  const lone = play(clap, { sound: QUIET, kick: 0, snare: 1 }).press;
-  check('a lone palm lays its own depth and an idle second palm changes nothing, step for step',
-    alone.presses.length === 240 && alone.presses.every((d, i) => d === idle.presses[i]) && alone.press > 0 && lone === PRESS_DEPTH * clap[0].depth,
-    `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
+  // The lines below play the palm the look carries; without it the line above has said so.
+  if (oneSpot) {
+    const { bass, clap } = laid[0];
+    const alone = play(bass, { sound: FULL, kick: 0 }), idle = play([...bass, ...clap], { sound: FULL, kick: 0 });
+    const lone = play(clap, { sound: QUIET, kick: 0, snare: 1 }).press;
+    check('a lone palm lays its own depth and an idle second palm changes nothing, step for step',
+      alone.presses.length === 240 && alone.presses.every((d, i) => d === idle.presses[i]) && alone.press > 0 && lone === PRESS_DEPTH * clap[0].depth,
+      `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
 
-  // A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the kick, as most dance music has it.
-  const met = [0.7, 1].map(hit => {
-    const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }).press, own = PRESS_DEPTH * clap[0].depth * hit;
-    return { hit, both, own, film: filmDepth(PRESS_REST, filmPress(PRESS_REST, alone.press) + filmPress(PRESS_REST, own)), deepest: Math.max(alone.press, own) };
-  });
-  const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
-  check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, and so does a clap that lands on a kick',
-    met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own) && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
-    met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}`);
+    // A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the kick, as most dance music has it.
+    const met = [0.7, 1].map(hit => {
+      const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }).press, own = PRESS_DEPTH * clap[0].depth * hit;
+      return { hit, both, own, film: filmDepth(PRESS_REST, filmPress(PRESS_REST, alone.press) + filmPress(PRESS_REST, own)), deepest: Math.max(alone.press, own) };
+    });
+    const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
+    check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, and so does a clap that lands on a kick',
+      met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own) && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
+      met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}`);
 
-  // Two places: a second palm a fifth as wide. One hand on the glass, the deeper one's, at its own depth.
-  const small = { ...clap[0], size: 0.2 };
-  const apart = play([...bass, small], { sound: FULL, kick: 0, snare: 1 }).press, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 }).press;
-  const capped = play([{ ...bass[0], depth: 1 }, { ...clap[0], depth: 1 }], { sound: FULL, kick: 0, snare: 1, drive: 1 }).press;
-  check('palms in two places are still one hand, the deeper, and two palms never press past the press\'s limit',
-    apart === Math.max(alone.press, smallAlone) && capped <= PRESS_MAX && capped > met[1].both,
-    `apart ${apart.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.toFixed(4)}); both at depth 1 and Sound Drive 1 ${capped.toFixed(4)} of ${PRESS_MAX}`);
+    // Pressed as hard as they go (depth 1, Sound Drive 1), each alone is over half the rest gap, and summed they would be through the glass.
+    const hard = { sound: FULL, kick: 0, drive: 1 }, deepBass = { ...bass[0], depth: 1 }, deepClap = { ...clap[0], depth: 1 };
+    const bassHard = play([deepBass], hard).press, clapHard = play([deepClap], { ...hard, sound: QUIET, snare: 1 }).press, bothHard = play([deepBass, deepClap], { ...hard, snare: 1 }).press;
+    check('two palms pressed as hard as they go meet in the film too: deeper than either and short of the rest gap, where their depths summed are past it',
+      Math.abs(bothHard - filmDepth(PRESS_REST, filmPress(PRESS_REST, bassHard) + filmPress(PRESS_REST, clapHard))) < 1e-12 && bothHard > Math.max(bassHard, clapHard) && bothHard < PRESS_REST && bassHard + clapHard > PRESS_REST,
+      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} meet at ${bothHard.toFixed(4)} of the rest gap's ${PRESS_REST}; summed ${(bassHard + clapHard).toFixed(4)}`);
 
-  // A snare at step 15 of each half second, 3 steps long: down by its attack, up by its release after the hit, and nothing held when no snare plays.
-  const tapped = play(clap, { sound: QUIET, kick: 1, snare: 1 }), p = tapped.presses, beats = [];
-  for (let b = 15; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
-  const down = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * tapped.press);
-  const up = beats.every(w => w[Math.ceil(60 * (0.05 + clap[0].release)) + 1] === 0);
-  const noSnare = play(clap, { sound: FULL, kick: 1, snare: 0 }).press;
-  check('the clap\'s palm comes down on the snare and is off the glass before the next one, and kicks and a loud bass alone never move it',
-    beats.length >= 7 && down && up && noSnare === 0, `${beats.length} claps, down ${down}, up ${up}, a loud bar of kicks ${f3(noSnare)}`);
+    // Two places. A second palm a fifth as wide at the same middle; and one as wide at another middle (two areas alike but for where they are).
+    const small = { ...clap[0], size: 0.2 };
+    const apart = play([...bass, small], { sound: FULL, kick: 0, snare: 1 }).press, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 }).press;
+    const twins = [0.3, 0.7].map(x => ({ ...plateArea(5), x, r: 0.2 })), left = { ...bass[0], area: 0 }, right = { ...clap[0], area: 1 };
+    const leftAlone = play([left], { sound: FULL, kick: 0, areas: twins }).press, rightAlone = play([right], { sound: QUIET, kick: 0, snare: 1, areas: twins }).press;
+    const there = play([left, right], { sound: FULL, kick: 0, snare: 1, areas: twins }).press;
+    check('palms in two places are still one hand, the deeper: a palm a fifth as wide at the same middle, and one as wide at another middle',
+      apart === Math.max(alone.press, smallAlone) && smallAlone > alone.press && there === Math.max(leftAlone, rightAlone) && leftAlone > 0 && rightAlone > leftAlone,
+      `narrower ${apart.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.toFixed(4)}); elsewhere ${there.toFixed(4)} = max(${leftAlone.toFixed(4)}, ${rightAlone.toFixed(4)})`);
+
+    // A snare at step 15 of each half second, 3 steps long: down by its attack, up by its release after the hit, and nothing held when no snare plays.
+    const tapped = play(clap, { sound: QUIET, kick: 1, snare: 1 }), p = tapped.presses, beats = [];
+    for (let b = 15; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
+    const down = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * tapped.press);
+    const up = beats.every(w => w[Math.ceil(60 * (0.05 + clap[0].release)) + 1] === 0);
+    const noSnare = play(clap, { sound: FULL, kick: 1, snare: 0 }).press;
+    check('the clap\'s palm comes down on the snare and is off the glass before the next one, and kicks and a loud bass alone never move it',
+      beats.length >= 7 && down && up && noSnare === 0, `${beats.length} claps, down ${down}, up ${up}, a loud bar of kicks ${f3(noSnare)}`);
+  }
 }
 
 const failed = checks.filter(c => !c.ok);

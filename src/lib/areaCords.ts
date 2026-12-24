@@ -929,7 +929,8 @@ export class AreaHands {
               // The first palm's push is worked only once a second one lands on it.
               if (spot[q + 4] === 0) spot[q + 4] = filmPress(PRESS_REST, spot[q + 3]);
               spot[q + 4] += filmPress(PRESS_REST, depth);
-              spot[q + 3] = Math.min(PRESS_MAX, Math.max(spot[q + 3], depth, filmDepth(PRESS_REST, spot[q + 4])));
+              // No deeper than the film lets them: filmDepth stops at the gap's floor, which is short of PRESS_MAX, and each palm alone is held to that already.
+              spot[q + 3] = Math.max(spot[q + 3], depth, filmDepth(PRESS_REST, spot[q + 4]));
             }
             if (!press || spot[q + 3] > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = spot[q + 3]; press = pressOut; }
           } else if (!press || depth > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
