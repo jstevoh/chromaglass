@@ -354,6 +354,13 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
   let s: MetalProjectorState;
   try { s = await b.open(); } catch { return null; }
   if (!s?.open || !s.width || !s.height) { take(s); return null; }
+  // The page asked for this wall because the app said the plate would feed it,
+  // and the app's answer says it will not (the wall's layer refused the plate's
+  // format) with the menu's tick off. The wall the state now calls for is the
+  // web view's, so this one is closed again and the caller opens that: kept, it
+  // would be a wall fed from the page that nobody chose, until the next word
+  // from the app swapped it (found by reading, 13-native-1h; no Mac has shown it).
+  if (wallWanted(s) === 'web') { take(s); void b.close().then(take).catch(() => { /* the app is going */ }); return null; }
   open = true;
   take(s);
   onTrouble = trouble;

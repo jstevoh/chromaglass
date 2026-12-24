@@ -297,7 +297,10 @@ final class MetalProjector: NSObject {
 
     private func pushSurface(_ surface: IOSurfaceRef) -> UInt32 {
         queue.sync {
-            guard !shut, !raysOwn else { return 0 }
+            guard !shut else { return 0 }
+            // Counted as the page's frames are while the rays own the wall, so a wall that
+            // shows no surfaces says why.
+            if raysOwn { stats.yielded += 1; return 0 }
             stats.surfaces += 1
             stats.size = "\(IOSurfaceGetWidth(surface))x\(IOSurfaceGetHeight(surface))"
             return wall.push(surface, visibleWidth: Int32(IOSurfaceGetWidth(surface)), visibleHeight: Int32(IOSurfaceGetHeight(surface)))

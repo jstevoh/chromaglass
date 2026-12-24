@@ -26,11 +26,13 @@ What changed:
   `plate`), and `useCastSession` reopens the wall when the kind it has is not the kind the state calls for
   (the plate was taken back by the page, or came up after the wall did). For a wall fed by the plate the
   page installs no tap and resizes no canvas.
-- **The Metal wall follows its screen.** Its stage, whether it fills, and its refresh were fixed when the
-  window opened; a projector that changed mode in the show kept the old ones. They are now read from the
-  window's screen when asked, a change is told to the page a quarter second after the last one
-  (`stageChanged`), and a page-fed wall is told its new stage once (`stageMoved`). Asked for by the thread
-  that makes the app deal with a projector it has never met.
+- **The Metal wall follows its screen.** Its stage and whether it fills were fixed when the window
+  opened; a projector that changed mode in the show kept the old ones. They are now read from the window's
+  screen when asked, a change is told to the page a quarter second after the last one (`stageChanged`),
+  and a page-fed wall is told its new stage once (`stageMoved`). The presents always followed the screen
+  (the display link is the layer's); the state's `screenHz` is the live rate, and the wall's own `hz` is
+  still the one it opened with (13-native-1h-9). Asked for by the thread that makes the app deal with a
+  projector it has never met.
 
 Checks: `npm run macshell -- --core` 246 → 277 lines, all green in the cloud with Swift. Thirty-one are
 new: fourteen known answers for `PlateWalls.free` and the half-float reader the wall's look uses, fifteen for
@@ -74,12 +76,21 @@ the web view's wall, which the 2026-12-24 dry run read at 62.6 paints a second a
   has no picture. Not seen; the honest way out is to take the plate back to the page with a note, as a
   failed helper does (13-native-6b-14e).
 - **13-native-1h-7** (S): the Plate Rays overlay on a wall fed by the plate. `raysDraw` makes the
-  projector drop frames while the rays own the wall (`yielded`); under the helper the rays have no page
+  projector drop frames while the rays own the wall (counted `yielded`, the plate's as the page's); under the helper the rays have no page
   canvas to come from. Unread.
 - **13-native-1h-8** (S): the page-fed Metal wall keeps its 1920 x 1080 cap. Lifting it toward 4K means
   reading 33 MB a frame back through the CPU, four times what the 1080p read costs (13-native-1c is
   that read's wait behind a busy GPU); with the plate-fed wall there is no reason to pay that, so the cap stays and the path is
   the fallback for a page-drawn plate only. Retire it when no show plays the page's plate under the native app.
+- **13-native-1h-9** (S): the wall's stats still say the refresh rate its window opened on (`hz`, kept by
+  `CGMetalWall` only to report). Nothing draws by it, but a reading after a mode change should quote the
+  state's `screenHz`; give the wall a way to be told, or drop `hz` from its stats.
+- **13-native-1h-10** (S, with the reading): two things found by reading that only a Mac can show. A
+  projector window in macOS full screen closes late, so a close and reopen in one breath may be answered
+  with the window that is going, and the page then opens a web-view wall until the late `closed` word
+  swaps it back. And if the Metal wall keeps failing to open while the app says `byPlate`, each later
+  word from the app closes and reopens the web-view wall once (a blink, not a loop): remember the failed
+  open until the wanted kind changes.
 - `ShowWindow.swift` passed the 40 KB warning line (41.3 KB) with this; its Metal projector door is the
   part to move out next (a pure move, its own PR).
 - The in-app wall line runs only where `CG_DAWN_NODE` names a dawn.node. The Mac that builds a pull
