@@ -50,9 +50,11 @@
  * gap, a thread's and its beads' too, slowed by THREAD_PULL (capPull in
  * ./capillary.ts: the grid's time resolution, measured below, no longer the
  * explicit step's limit) and spread only among their own cells. The old
- * plate and the sealed bottle still take the force at their cells, clipped
- * (OIL_CELLS, SEALED_CELLS): neither has these faces, and the bottle's
- * haze is tuned to its clip (27f-9q).
+ * plate and a tipped one still take the force at their cells, clipped
+ * (OIL_CELLS, SEALED_CELLS): the old plate has not these faces, and the
+ * tipped looks were made on the clip. A plate stood on edge, a bottle,
+ * takes it here since PLAN 59-37b, with a rim of glass, its own step's
+ * spread and no more than a step carries (../../fluid/bottle.ts).
  *
  * capCurve, capSpread and capFace write, a cell at a time, (σκ, c̃, Φ, 1
  * inside the rim) into an rgba32float field; hsDivergence reads it beside
@@ -193,6 +195,9 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   is today's to the bit; 120 joins at 0.756 s and thirty at 0.790 s, 1.013
   and 1.032 of sixty's, one flow solve a frame as before. A step's own
   frame wobble no longer moves the width either (S/Δt is the tension's).
+  A standing bottle is the one exception (PLAN 59-37b, fluid/bottle.ts):
+  its pull is capped a step (bottleMost) and spread at the step's own
+  width, because sixty's width under a thirty's pull left its wax in dust.
 
   Exact at rest is exact to what it is given, and two things it was given
   were the diffuse edge's, not the law's. κ carried to the middle still
@@ -634,7 +639,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = grad(p, n);
   let gl = length(g);
   let tw = threadCurve(p, g, n);
-  // A pull the cells lay (atFaces: the sealed bottle's, never the open gap's since 38e-2c): kind ½, nothing here but the rim's Φ.
+  // A pull the cells lay (atFaces: a tipped sealed plate's short of a bottle, never the open gap's since 38e-2c nor a bottle's since 59-37b): kind ½, nothing here but the rim's Φ.
   if (!atFaces(tw)) { textureStore(dst, p, vec4f(0.0, 0.0, 0.0, 0.5)); textureStore(dstK, p, vec4f(${NO_EDGE})); return; }
   // No edge here: nothing to say this step, and no last step's σκ for the next (NO_EDGE).
   if (gl < ${EDGE_LEAST}) { textureStore(dst, p, vec4f(0.0, 0.0, 0.0, ${KIND_NONE})); textureStore(dstK, p, vec4f(${NO_EDGE})); return; }

@@ -44,10 +44,54 @@
  *      times the wax (PLAN 59-37): it keeps its oil by line 1's bar and is rounder than at the old tension by line 4's.
  * The lamp's cycle, which this must not change, is `npm run lavacycle`.
  *
+ * The bottle (PLAN 59-37b, src/gpu/fluid/bottle.ts). Filmed in the Mac app the wax had toothed edges and shed crumbs,
+ * and lines 1 to 5 could not have said so: they ask a 256² plate, and the app's is 512². The sealed plate clipped
+ * its pull to SEALED_CELLS a step in every cell, the clip is in cells and the pull grows with the grid, so the finer
+ * plate got the smaller share of its own tension and the wax's edge was drawn by the clip (roundness 0.43 at 512²
+ * against 0.63 at 256² on the four small bodies, 0.25 against 0.36 on the look's own lay). A plate stood on edge
+ * now takes the open gap's pull, laid at the faces unclipped, and three things came with that, each measured and
+ * each with its control here:
+ *   6. the rim is glass: the gap's solve gives the cells past a bottle's rim BOTTLE_RIM of their mobility. With it
+ *      back at 1 the solve pumps wax into the rim, and the disc has lost 2% or more by the end;
+ *   7. at the app's grid, 512², stepped each 1/60 s as its films are, the look's own lay keeps its oil by line 1's
+ *      bar for twenty seconds and its bodies, from 10 s, are 0.2 or more rounder than with the bottle taken out
+ *      (BOTTLE_UPRIGHT out of any plate's reach: the cells' clip back, which is the lamp as it was filmed);
+ *   8. a step carries so much: at 512² stepped each 1/30 s the lamp's own tension is near eight times what the faces
+ *      hold (BOTTLE_S_MOST, and half of it at a step twice as long), so the bottle draws as much as they do hold
+ *      and keeps its oil by line 1's bar; with the cap taken off the same lamp has lost a fifth or more of its wax
+ *      in those twenty seconds.
+ * The tension line's control was SEALED_TENSION 1 and SEALED_CELLS at half a cell; a bottle's cap is OIL_CELLS at
+ * the faces and reads no SEALED_CELLS, so the control is the tension alone now.
+ *
+ * The dial. Lines 1 to 8 are the solver's, and they are asked at Oil Tension 1, the dial's top, whatever the look
+ * holds. They were set there, and it is where each fault shows: filmed in the Mac app on the bottle, the lamp at 1
+ * joined into one stiff body nine seconds in and never parted again, the owner picked the film where blobs neck,
+ * let go and rejoin (2026-12-24), and the look went to a softer wax. With the look's 0.12 read here the rim, the
+ * lip, the guard and the cap had next to nothing to hold back (each control lost 0.00% to 1.57%) and the lines that
+ * need a fault to see were red for want of one. What the look itself is asked is line 9:
+ *   9. as it is played, on its own Oil Tension and its own lay, at the app's grid and sixty steps a second for a
+ *      minute, it keeps its oil by line 1's bar, and its wax lets go: read each second from 20 s, at a fifth or
+ *      more of the readings a blob is free of the main body, where at the dial's top one is free at under a
+ *      twentieth. A blob is a body holding six thousandths of the wax or more. That size is from the app's film
+ *      of the look at 0.18: the smallest drop there that reads as a blob and not a crumb is 138 pixels across
+ *      in a frame 2560 wide, 6.5 thousandths of the wax, and the crumbs beside it are 1.2. A count of bodies
+ *      alone would pass on crumbs, which the soft wax throws (seven to nine at once in that film). The first
+ *      bar here was a fiftieth of the wax at half the readings, a guess, and read 1 of 9: over the whole plate
+ *      the lamp is one body with blobs coming off it and going back, and what the film shows as two to five
+ *      columns are joined below the picture. The readings are a second apart because a blob is free for under
+ *      a second at a time in the film, and the other lines' five seconds would miss most. The grid is the
+ *      app's because the dial is not a grid's: 0.18 at 512 and sixty is a pull of 53 a step, at this file's
+ *      256 and thirty it is 13, another wax. No song plays here, and the film had one. Read on an M4's Metal
+ *      (2026-12-24, twice, alike to the digit): a blob free at 21 of the 41 readings, in four spells (26 to 30 s
+ *      a drop of 8 thousandths, 33 to 34 s one of 163 to 171, 36 to 45 s one of 137 and then one of 13 to 14,
+ *      57 to 60 s one of 133 to 141), and at none of them at the dial's top, where from 6 s on there is no
+ *      second body of any size. The size carries the count more than the fifth does: 22 readings at 5
+ *      thousandths, 16 at 10, 8 at 20.
+ *
  * Whole cells only count as a body from twenty cells of oil; a body's
  * perimeter is |∇c| summed over it and three cells round it, so a soft edge
  * and a hard one of the same shape read alike. On the Mac's `show` part
- * (Metal), about a minute and a half; on SwiftShader too slow to run.
+ * (Metal); on SwiftShader too slow to run.
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
@@ -60,6 +104,8 @@ const check = (name, ok, detail = '') => {
 };
 
 const N = 256, SECONDS = 120, EVERY = 5, FROM = 20;
+// The app's own plate, and how long lines 7 and 8 watch it: the teeth were there by ten seconds and the dust by five.
+const APP_N = 512, APP_SECONDS = 20, APP_FROM = 10, PLAYED_SECONDS = 60, PLAYED_EVERY = 1, PART = 0.006;
 // Replace lines of one source file in a lab's bundle, failing loudly unless each is there exactly once.
 const swap = (name, file, pairs) => ({
   name,
@@ -77,8 +123,16 @@ const swap = (name, file, pairs) => ({
 });
 const AS_IT_WAS = swap('as-it-was', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, [
   ['export const SEALED_TENSION = 4;', 'export const SEALED_TENSION = 1;'],
-  ['export const SEALED_CELLS = 1;', 'export const SEALED_CELLS = 0.5;'],
 ]);
+/*
+  The bottle's three controls, each one constant of src/gpu/fluid/bottle.ts put where the fault was. They are one
+  file's lines, and the helper above answers a file's load with the first plugin that names it, so a lab takes one
+  of these and never two.
+*/
+const BOTTLE_TS = /src[\\/]gpu[\\/]fluid[\\/]bottle\.ts$/;
+const RIM_OPEN = swap('rim-open', BOTTLE_TS, [['export const BOTTLE_RIM = 0.001;', 'export const BOTTLE_RIM = 1;']]);
+const NO_BOTTLE = swap('no-bottle', BOTTLE_TS, [['export const BOTTLE_UPRIGHT = 0.9;', 'export const BOTTLE_UPRIGHT = 2;']]);
+const NO_CAP = swap('no-cap', BOTTLE_TS, [['export const BOTTLE_S_MOST = 150;', 'export const BOTTLE_S_MOST = 1e9;']]);
 /*
   The lip-open control takes out the one line by which lipShare (carry.ts)
   shuts the rim to oil on a sealed dish, so the lamp's wax meets the open
@@ -116,13 +170,13 @@ const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [
 ]);
 
 const gpuErrors = [];
-async function inLab(opts, bodies = SMALL_LAY) {
+async function inLab(opts, bodies = SMALL_LAY, { n = N, seconds = SECONDS, rate = 30, tension = 1, every = EVERY } = {}) {
   const lab = await openLab(opts);
   lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
   try {
-    await lab.page.evaluate(layLamp, { N, bodies });
+    await lab.page.evaluate(layLamp, { N: n, bodies, rate, tension });
     const t = [];
-    for (let sec = 0; sec <= SECONDS; sec += EVERY) t.push({ sec, ...(await lab.page.evaluate(readLamp, { steps: sec ? Math.round(EVERY * 30) : 0 })) });
+    for (let sec = 0; sec <= seconds; sec += every) t.push({ sec, ...(await lab.page.evaluate(readLamp, { steps: sec ? Math.round(every * rate) : 0, part: PART })) });
     return t;
   } finally {
     await lab.close();
@@ -130,7 +184,7 @@ async function inLab(opts, bodies = SMALL_LAY) {
 }
 
 /** In the page: the look's settings as the app hands them to the solver, and its wax laid as the app lays it. */
-async function layLamp({ N, bodies }) {
+async function layLamp({ N, bodies, rate, tension }) {
   // The lab's list is the one lavaLampCell reads, so the oil and its dye both go where these say.
   if (bodies) lab.lavaBodies.splice(0, lab.lavaBodies.length, ...bodies);
   const look = lab.look('lava-lamp').settings;
@@ -146,13 +200,16 @@ async function layLamp({ N, bodies }) {
     was measuring another lamp. Thrown on, like lavacycle's, if the look stops
     carrying a number, so the check cannot drift back onto the default.
   */
+  // The look's own dial when `tension` is null (line 9); thrown on if the look stops carrying one, as its thickness is.
+  if (tension == null && !Number.isFinite(look.oilTension)) throw new Error(`lavaround: Lava Lamp's Oil Tension is ${look.oilTension}, not a number`);
   if (!Number.isFinite(look.oilThickness)) throw new Error(`lavaround: Lava Lamp's Oil Thickness is ${look.oilThickness}, not a number`);
   const WAX = lab.dyeOf([0.86, 0.08, 0.24]);
   const visc = look.viscosity === 'thick' ? 1.5 : 0.5;
   const sh = Math.max(0, Math.min(1, look.sharpness ?? 0)), tu = Math.max(0, Math.min(1, look.turbulenceScale));
+  // A step each 1/rate s; the look's own clock keeps its pace, so a step of half the real seconds moves it half as far.
   window.__lamp = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, plateUpright: look.plateUpright, solutalBuoyancy: look.solutalBuoyancy,
-    gravityX: 0, gravityY: -1, gravityReach: 0.3, dt: 0.00133, magnetSeconds: 1 / 30, heatDecay: look.heatDecay, currentBuoy: look.buoyancy * 0.3, maxCurrent: 0.3,
-    doubleDiffusion: look.doubleDiffusion, oilTension: look.oilTension, oilBodies: look.oilBodies, oilWeight: look.oilWeight, oilThickness: look.oilThickness,
+    gravityX: 0, gravityY: -1, gravityReach: 0.3, dt: 0.00133 * 30 / rate, magnetSeconds: 1 / rate, heatDecay: look.heatDecay, currentBuoy: look.buoyancy * 0.3, maxCurrent: 0.3,
+    doubleDiffusion: look.doubleDiffusion, oilTension: tension ?? look.oilTension, oilBodies: look.oilBodies, oilWeight: look.oilWeight, oilThickness: look.oilThickness,
     advection: look.advection, diff: look.diffusionRate ?? 0, damping: look.damping || 0.99, visc, nu: visc * 0.0001,
     sharpness: sh * (0.225 - 0.09 * sh), turbScale: tu * (1 + 3 * tu ** 3), turbDetail: Math.round(look.turbulenceDetail ?? 3),
     platePressure: look.platePressure ?? 0.4 };
@@ -171,7 +228,7 @@ async function layLamp({ N, bodies }) {
 }
 
 /** In the page: step, then read the oil: Σc over the grid and over the disc, and the bodies' roundness. */
-async function readLamp({ steps }) {
+async function readLamp({ steps, part }) {
   if (steps) await lab.step(steps, window.__lamp);
   const mix = await lab.chemistry('mix'), m = mix.n;
   const C = (i, j) => (i < 0 || j < 0 || i >= m || j >= m) ? 0 : mix.data[(j * m + i) * 4];
@@ -221,17 +278,32 @@ async function readLamp({ steps }) {
     if (A[l] < 20) continue;
     wr += Math.min(1, 4 * Math.PI * A[l] / (P[l] * P[l])) * A[l]; wa += A[l]; bodies++;
   }
-  return { grid, disc, round: wa ? wr / wa : 0, bodies };
+  // Line 9's parts: the bodies that hold `part` of the wax or more each, so that specks are not counted.
+  let parts = 0;
+  for (let l = 0; l < nl; l++) if (A[l] >= 20 && A[l] >= part * wa) parts++;
+  // And each body's share of the wax, largest first, in thousandths, for the table line 9 prints.
+  const shares = [...A].filter((a) => a >= 20).sort((a, b) => b - a).slice(0, 8).map((a) => Math.round(1000 * a / wa));
+  return { grid, disc, round: wa ? wr / wa : 0, bodies, parts, shares };
 }
 
 const f3 = (v) => v.toFixed(3);
-const meanRound = (t) => { const r = t.filter((x) => x.sec >= FROM); return r.reduce((a, x) => a + x.round, 0) / r.length; };
+const meanRound = (t, from = FROM) => { const r = t.filter((x) => x.sec >= from); return r.reduce((a, x) => a + x.round, 0) / r.length; };
+const worstOf = (t) => Math.max(...t.map((x) => Math.abs(x.disc / t[0].disc - 1)));
 const now = await inLab({ tag: 'now' });
 const wasRun = await inLab({ plugins: [AS_IT_WAS], tag: 'as-it-was' });
 const lip = await inLab({ plugins: [LIP_OPEN], tag: 'lip-open' });
 const guard = await inLab({ plugins: [GUARD], tag: 'guard' });
 const app = await inLab({ tag: 'app-lay' }, null);
 const appWas = await inLab({ plugins: [AS_IT_WAS], tag: 'app-lay-as-it-was' }, null);
+const rim = await inLab({ plugins: [RIM_OPEN], tag: 'rim-open' });
+const SIXTY = { n: APP_N, seconds: APP_SECONDS, rate: 60 }, THIRTY = { n: APP_N, seconds: APP_SECONDS, rate: 30 };
+const big = await inLab({ tag: 'app-grid' }, null, SIXTY);
+const bigCells = await inLab({ plugins: [NO_BOTTLE], tag: 'app-grid-no-bottle' }, null, SIXTY);
+const slow = await inLab({ tag: 'app-grid-thirty' }, null, THIRTY);
+const slowFree = await inLab({ plugins: [NO_CAP], tag: 'app-grid-thirty-no-cap' }, null, THIRTY);
+const PLAYED = { n: APP_N, seconds: PLAYED_SECONDS, rate: 60, every: PLAYED_EVERY };
+const played = await inLab({ tag: 'played' }, null, { ...PLAYED, tension: null });
+const top = await inLab({ tag: 'played-at-the-top' }, null, PLAYED);
 
 // 1.
 {
@@ -261,9 +333,40 @@ const appWas = await inLab({ plugins: [AS_IT_WAS], tag: 'app-lay-as-it-was' }, n
   check(`and with the wax the look is laid with (lib/oilLay.ts LAVA_BODIES) it keeps its oil within 0.1% and is 0.12 or more rounder than at the tension it had`,
     laid > 2 * now[0].disc && worst <= 0.001 && r - w >= 0.12, `laid ${laid.toFixed(0)}, worst ${(100 * worst).toFixed(3)}%; ${f3(r)} against ${f3(w)}`);
 }
+// 6.
+{
+  const lost = 1 - rim.at(-1).disc / rim[0].disc;
+  check('the rim is glass: with the cells past a bottle\'s rim given their whole mobility again, the disc has lost 2% or more of its oil by the end', lost >= 0.02, `lost ${(100 * lost).toFixed(2)}%`);
+}
+// 7.
+{
+  const laid = big[0].disc, worst = worstOf(big), r = meanRound(big, APP_FROM), c = meanRound(bigCells, APP_FROM);
+  check(`at the app's grid, ${APP_N}² stepped each 1/60 s, the look's own lay keeps its oil within 0.1% for ${APP_SECONDS} s and from ${APP_FROM} s is 0.2 or more rounder than with the bottle taken out`,
+    laid > 8 * now[0].disc && worst <= 0.001 && r - c >= 0.2, `laid ${laid.toFixed(0)}, worst ${(100 * worst).toFixed(3)}%; ${f3(r)} against ${f3(c)}`);
+}
+// 8.
+{
+  const worst = worstOf(slow), lost = 1 - slowFree.at(-1).disc / slowFree[0].disc;
+  check(`a step carries so much: at ${APP_N}² stepped each 1/30 s the lamp keeps its oil within 0.1% for ${APP_SECONDS} s, and with the cap off it has lost a fifth or more`,
+    slow[0].disc > 8 * now[0].disc && worst <= 0.001 && lost >= 0.2, `worst ${(100 * worst).toFixed(3)}%; cap off lost ${(100 * lost).toFixed(2)}%`);
+}
+// 9.
+{
+  const free = (t) => t.filter((x) => x.sec >= FROM && x.parts >= 2).length, all = played.filter((x) => x.sec >= FROM).length;
+  const worst = worstOf(played), p = free(played), stiff = free(top);
+  check(`as it is played, on its own Oil Tension and lay at ${APP_N}² and sixty steps a second, the lamp keeps its oil within 0.1% for ${PLAYED_SECONDS} s and its wax lets go: read each second from ${FROM} s, a blob of ${1000 * PART} thousandths of the wax or more is free at a fifth or more of the readings, and at under a twentieth at the dial's top`,
+    played[0].disc > 8 * now[0].disc && all >= 40 && worst <= 0.001 && 5 * p >= all && 20 * stiff < all, `worst ${(100 * worst).toFixed(3)}%; ${p} of ${all} readings, ${stiff} at the top`);
+}
 check('no GPU validation errors', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
 console.log(`\nevery ${EVERY} s, the bodies' roundness (bodies):\nnow:        ${now.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}\nas it was:  ${wasRun.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}`);
 console.log(`the disc's oil:\nnow:        ${now.map((x) => x.disc.toFixed(0)).join(' ')}\nlip open:   ${lip.map((x) => x.disc.toFixed(0)).join(' ')}\nthe grid's, guard back: ${guard.map((x) => x.grid.toFixed(0)).join(' ')}`);
+console.log(`rim open:   ${rim.map((x) => x.disc.toFixed(0)).join(' ')}`);
+const freeAt = (t) => t.map((x) => (x.parts > 9 ? '+' : String(x.parts))).join('');
+const loose = (t) => t.filter((x) => x.bodies > 1).map((x) => `${x.sec}:${x.shares.join('/')}`).join('  ');
+console.log(`at ${APP_N}² and sixty, each second, the bodies of ${1000 * PART} thousandths of the wax or more:\nas played:  ${freeAt(played)}\nat the top: ${freeAt(top)}`);
+console.log(`where there is more than one body, the second and each body's thousandths of the wax, largest first:\nas played:  ${loose(played)}\nat the top: ${loose(top)}`);
+const row = (t) => t.map((x) => `${x.round.toFixed(2)}(${x.bodies}) ${x.disc.toFixed(0)}`).join(' | ');
+console.log(`\nat ${APP_N}², every ${EVERY} s, roundness (bodies) and the disc's oil:\n1/60 s:            ${row(big)}\n1/60 s, no bottle: ${row(bigCells)}\n1/30 s:            ${row(slow)}\n1/30 s, no cap:    ${row(slowFree)}`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

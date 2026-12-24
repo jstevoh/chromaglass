@@ -16,6 +16,7 @@ import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
+import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
@@ -1381,17 +1382,23 @@ export class FluidPasses extends FluidFields {
   }
 
   /** The open rim's oil edge for hsPrep (`FluidCover` fills it; PLAN 18g-8e): here none, the oil's share shut. */
-  protected rimEdge(_p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]); }
+  protected rimEdge(p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]); }
 
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
+
+  /** The pair's reduced mobility, which an edge's waves relax at (capFaces' account): S is σ·disp·N times it. */
+  protected capPair(p: GpuStepParams): number {
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    return NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
+  }
 
   /**
    * The oil's capillary pull for the thin solve's faces (PLAN 38e-2b, on a
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
    * and the rim's held pressure, which hsDivergence lays through every face
    * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
-   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
+   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
@@ -1410,12 +1417,11 @@ export class FluidPasses extends FluidFields {
       a third on the lab's plate, nearer one for a thin wax in a thick liquid.
       A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
     */
-    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
-    const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
-    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
+    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
+    // A bottle's body at its own step's width, not sixty's (a[3]; fluid/bottle.ts, 2).
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds))), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
