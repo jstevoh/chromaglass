@@ -131,7 +131,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -518,6 +518,55 @@ case "platefallback":
     default:
         exit(64)
     }
+case "platesurfaces":
+    // Which sets of surfaces are still there while an open is named and answered (PLAN
+    // 13-native-6b-27; PlateSurfaces.swift). The plate keeps one set, its newest, and a new
+    // set takes the old one's place; the helper finds a set by the numbers it was told, so a
+    // set named by an open the helper has not yet taken is there for it only while something
+    // still holds it. Each `name` here makes a set (a counted object standing in for the
+    // surfaces), keeps it as the newest as the plate does, and under `held` hands it to the
+    // core's hold as the plate now does at an open; `loose` is the plate as it was, holding
+    // nothing else. `box` is the other way the plate makes a set: a new size for the
+    // canvas's box, which takes the newest set's place and is named to the helper by a
+    // resize, never by an open, so nothing holds it but the plate. That is the order the
+    // fault was reported in (an open named, a second box before the helper answered), and
+    // without `box` this probe would only ever replace an open's set by another open's.
+    // After every step the probe says which sets are alive, asked of weak references, so
+    // the answer is the runtime's and not a list this probe keeps:
+    //   <held|loose> <name|box|answered|ended>…
+    guard let how = args.first, how == "held" || how == "loose" else { exit(64) }
+    final class SurfaceSet {}
+    struct Seen { weak var it: SurfaceSet? }
+    var newest: SurfaceSet?
+    var named = NamedSets<SurfaceSet>()
+    var seen: [Seen] = []
+    var alive: [[Int]] = []
+    var holds: [Int] = []
+    for step in args.dropFirst() {
+        switch step {
+        case "name":
+            let made = SurfaceSet()
+            seen.append(Seen(it: made))
+            newest = made
+            if how == "held" { named.name(made) }
+        case "box":
+            let made = SurfaceSet()
+            seen.append(Seen(it: made))
+            newest = made
+        case "answered":
+            named.answered()
+        case "ended":
+            named.ended()
+        default:
+            exit(64)
+        }
+        alive.append(seen.indices.filter { seen[$0].it != nil })
+        holds.append(named.count)
+    }
+    // The newest set is read here, after the last step, so it is kept to the end as the
+    // plate's own is: a set kept only in a name nothing reads again may be let go early.
+    let current = seen.firstIndex { $0.it != nil && $0.it === newest }
+    out(json(["alive": alive, "held": holds, "current": current.map { $0 as Any } ?? NSNull()]))
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)

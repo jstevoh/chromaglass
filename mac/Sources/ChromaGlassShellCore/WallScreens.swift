@@ -240,8 +240,14 @@ public enum WallScreens {
                           button: "Stop Mirroring", act: .unmirror)
         }
         guard let wall = s.wall, s.before[wall.id] == nil, let mode = faster(wall), !said.contains("slow \(wall.key)") else { return nil }
+        // Two different faults with one remedy each. Offering the same size faster while blaming the
+        // cable was a contradiction, seen on the owner's projector on 2026-12-24 on a cable that
+        // carries 4K at 60 Hz with the display left at 30.
+        let same = mode.width == wall.mode.width && mode.height == wall.mode.height
+        let why = same ? "It can go faster at the same size."
+            : "The projector, the cable or an adapter does not offer \(wall.mode.width) × \(wall.mode.height) any faster."
         return Notice(id: "slow \(wall.key)", title: "This projector is running at \(Int(wall.mode.hz.rounded())) frames a second",
-                      text: "The cable or adapter cannot carry \(wall.mode.width) × \(wall.mode.height) any faster. \(mode.said) moves more smoothly. The projector goes dark for a few seconds while it changes.",
+                      text: "\(why) \(mode.said) moves more smoothly. The projector goes dark for a few seconds while it changes.",
                       button: "Use \(mode.said)", act: .mode(wall.id, mode))
     }
 

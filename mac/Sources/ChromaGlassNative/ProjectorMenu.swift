@@ -181,6 +181,7 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         alert.messageText = "Is the projector showing a picture?"
         alert.addButton(withTitle: "Keep \(want.said)")
         alert.addButton(withTitle: "Go Back")
+        Self.clickOnly(alert)
         var left = 15
         let say = { alert.informativeText = "It goes back to \(Self.mode(was).said) in \(left) seconds." }
         say()
@@ -198,6 +199,15 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
             if answer == .alertFirstButtonReturn { return }
             if Self.set(id, was) { self.before[id] = first } else { self.failed() }
         }
+    }
+
+    /// The first button of an alert answers to Return, and these sheets come up over desks somebody
+    /// may be typing at. A stray Return would keep a mode the projector may show nothing of, which is
+    /// the one answer the 15 seconds are there to keep from being given by nobody; so the first button
+    /// takes a click, and Escape is the way back.
+    private static func clickOnly(_ alert: NSAlert) {
+        alert.buttons.first?.keyEquivalent = ""
+        alert.buttons.last?.keyEquivalent = "\u{1b}"
     }
 
     private static func set(_ id: UInt32, _ mode: CGDisplayMode) -> Bool {
@@ -242,6 +252,7 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         alert.informativeText = one.text
         alert.addButton(withTitle: one.button)
         alert.addButton(withTitle: "Leave It")
+        Self.clickOnly(alert)
         showing = true
         alert.beginSheetModal(for: window) { [weak self] answer in
             guard let self else { return }
