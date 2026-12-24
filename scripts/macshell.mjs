@@ -91,6 +91,30 @@ const METAL_QUERY = (() => { const at = process.argv.indexOf('--metal-query'); r
 */
 const OWED = {};
 
+/**
+  Members only the native bridge has, which Electron's never will, and the step of PLAN.md
+  13-native that brought each. Electron has no plate drawn by Metal and is fixes-only since
+  12-19, so a door that exists because the page's canvas is empty under that plate has no
+  Electron half to match. Named one by one, by path, so the shape check below still holds
+  every other member equal, and checked both ways (each is in the native bridge and absent
+  from Electron's), so the list cannot hide a member that drifted or outlive one that went.
+*/
+const NATIVE_ONLY = {
+  'live.video': '13-native-9c: the app encodes the Metal plate\'s own picture for the stream',
+  'live.videoStop': '13-native-9c: ends the app\'s encode',
+  'live.overlay': '13-native-9c: the caption, warnings and stand-by card laid over that picture',
+};
+const pathIn = (o, path) => path.split('.').reduce((v, k) => (v && typeof v === 'object' && k in v ? v[k] : undefined), o);
+const withoutNativeOnly = (o) => {
+  const copy = JSON.parse(JSON.stringify(o));
+  for (const path of Object.keys(NATIVE_ONLY)) {
+    const keys = path.split('.');
+    const parent = pathIn(copy, keys.slice(0, -1).join('.')) ?? (keys.length === 1 ? copy : undefined);
+    if (parent && typeof parent === 'object') delete parent[keys[keys.length - 1]];
+  }
+  return copy;
+};
+
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push(!!ok);
@@ -238,7 +262,8 @@ check('the native bridge, as the app injects it, runs and exposes itself', page.
 
 if (electronApi && nativeApi) {
   const want = shape(electronApi);
-  const have = shape(nativeApi);
+  const fullHave = shape(nativeApi);
+  const have = withoutNativeOnly(fullHave);
   const missing = Object.keys(want).filter((k) => !(k in have) && !(k in OWED));
   const extra = Object.keys(have).filter((k) => !(k in want));
   const arrived = Object.keys(OWED).filter((k) => k in have);
@@ -247,6 +272,9 @@ if (electronApi && nativeApi) {
   check('every member of Electron\'s bridge is in the native one, or written down as owed', missing.length === 0, missing.length ? `missing: ${missing.join(', ')}` : `owed: ${Object.entries(OWED).map(([k, v]) => `${k} → ${v}`).join('; ')}`);
   check('the native bridge has nothing Electron\'s lacks', extra.length === 0, extra.join(', '));
   check('each shared member is the same kind of thing in both', differ.length === 0, differ.map((k) => `${k}: ${JSON.stringify(want[k])} vs ${JSON.stringify(have[k])}`).join('; '));
+  const notNative = Object.keys(NATIVE_ONLY).filter((p) => pathIn(fullHave, p) === undefined);
+  const inElectron = Object.keys(NATIVE_ONLY).filter((p) => pathIn(want, p) !== undefined);
+  check('the native-only list names only what the native bridge alone has', notNative.length === 0 && inElectron.length === 0, [...notNative.map((p) => `${p} is not in the native bridge: take it off NATIVE_ONLY`), ...inElectron.map((p) => `${p} is in Electron's bridge too: take it off NATIVE_ONLY`)].join('; ') || Object.entries(NATIVE_ONLY).map(([k, v]) => `${k} → ${v}`).join('; '));
   check('the owed list names only what is really owed', arrived.length === 0 && stale.length === 0, [...arrived.map((k) => `${k} has arrived: take it off OWED`), ...stale.map((k) => `${k} is not in Electron's bridge`)].join('; '));
 
   check('the bridge carries the licence and the sign-in word it was started with', nativeApi.license?.tier === 'pro' && nativeApi.license?.valid === true && nativeApi.requireSignIn === true && nativeApi.platform === 'darwin', JSON.stringify({ tier: nativeApi.license?.tier, signIn: nativeApi.requireSignIn, platform: nativeApi.platform }));

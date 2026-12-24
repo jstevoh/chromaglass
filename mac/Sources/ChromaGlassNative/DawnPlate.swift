@@ -308,6 +308,12 @@ final class DawnPlate: NSObject {
     /// still copying, kept out of the rotation until the main thread hears each let go.
     private var recording = false
     private var holding: Set<Int> = []
+    /// The stream's encoder (13-native-9c, `streamTo`), told here so the frame handler needs no
+    /// hop to ask it, and the surfaces it is still copying. Kept apart from the take's `holding`:
+    /// a stepped film waits for its take's copies, never for the stream's, so a stream running
+    /// beside a stepped take cannot slow the take's clock.
+    private var streamer: SurfaceStreamer?
+    private var streamHeld: Set<Int> = []
     /// A stepped film's frames (`--film-step`, above): drawn so far on the fixed clock, how
     /// many of those were warm-up, how many the take keeps, how many it kept, and how many
     /// the helper answered as not drawn anew (`drew` false: the engine kept its last frame,
@@ -1031,6 +1037,30 @@ final class DawnPlate: NSObject {
                 if self.options.filmStep > 0, self.frames.sync(execute: { self.filmEnded }) { self.filmEnd() }
             }
         }
+        // The stream copies the frame the wall was handed too (13-native-9c), at its own rate:
+        // the streamer says whether it wants one now (its outputs' frame rate, and never while
+        // its last copy is still on the GPU), so a 120 Hz wall streaming at 30 hands it one
+        // frame in four. Its copy runs on the streamer's queue, not main, so this needs no hop;
+        // the surface leaves the rotation here and comes back only through this queue, as a take's does.
+        if let streamer, streamer.wants(at: CACurrentMediaTime()) {
+            streamHeld.insert(i)
+            let back: () -> Void = { [weak self] in
+                guard let self else { return }
+                self.frames.async { _ = self.streamHeld.remove(i) }
+            }
+            if !streamer.push(surfaces[i], p3: gamut == "p3", at: CACurrentMediaTime(), release: back) {
+                streamHeld.remove(i)
+            }
+        }
+    }
+
+    /// The stream's encoder for this plate's frames (13-native-9c): the show window's
+    /// `LiveHost.streamer`, or nil to stop handing frames. Told on `frames`, where the handler reads it.
+    func streamTo(_ s: SurfaceStreamer?) {
+        frames.async { [weak self] in
+            guard let self else { return }
+            self.streamer = s
+        }
     }
 
     /// The control clock (`--clock view`): the view's link on the main thread, unstamped.
@@ -1064,7 +1094,7 @@ final class DawnPlate: NSObject {
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && !streamHeld.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
         let now = CACurrentMediaTime()
         asked[free] = now
         send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])

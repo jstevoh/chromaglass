@@ -63,6 +63,10 @@ public final class LiveHelper {
     private var mediaBodies = 0
     private var mediaBytes = 0
     private var refusedBodies = 0
+    /// The app's own video records (13-native-9c, `appMedia`), counted apart from the page's.
+    private var appBodies = 0
+    private var appBytes = 0
+    private var appRefused = 0
 
     public init(config: Config) {
         self.config = config
@@ -147,13 +151,38 @@ public final class LiveHelper {
         return true
     }
 
+    /// Records the app encoded itself (13-native-9c: SurfaceStreamer, the Metal plate's
+    /// surfaces through VideoToolbox), down the same pipe and through the same writer as the
+    /// page's bodies, so a frame of the app's never lands inside one of the page's sound
+    /// packets. Only `v` and `V` (LiveWire.appRecords): the sound stays the page's, and a
+    /// control record never goes this way. False, and nothing written, otherwise or when no
+    /// helper runs (a stream not started, or one whose helper died: the frame is dropped,
+    /// not queued, as a late frame is no use to a live picture).
+    @discardableResult
+    public func appMedia(_ body: Data) -> Bool {
+        guard LiveWire.appRecords(body) != nil else {
+            queue.async { self.appRefused += 1 }
+            return false
+        }
+        var pipe: Pipe?
+        queue.sync { pipe = self.stdinPipe }
+        guard let pipe else { return false }
+        let wrote: Bool = writer.sync {
+            do { try pipe.fileHandleForWriting.write(contentsOf: body); return true } catch { return false }
+        }
+        guard wrote else { return false }
+        queue.async { self.appBodies += 1; self.appBytes += body.count }
+        return true
+    }
+
     /// Whether a stream is on air: the updater's "the show is live" (desktop/main.js `showBusy`).
     public var isOnAir: Bool { queue.sync { onAir } }
 
     public func counts() -> [String: Any] {
         queue.sync {
             ["running": process != nil, "pid": process.map { Int($0.processIdentifier) } ?? NSNull(), "started": started,
-             "onAir": onAir, "bodies": mediaBodies, "bytes": mediaBytes, "refused": refusedBodies]
+             "onAir": onAir, "bodies": mediaBodies, "bytes": mediaBytes, "refused": refusedBodies,
+             "appBodies": appBodies, "appBytes": appBytes, "appRefused": appRefused]
         }
     }
 

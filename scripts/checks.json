@@ -3515,6 +3515,23 @@
       ]
     },
     {
+      "name": "The stream's picture from the Mac app under the Metal plate",
+      "shard": "lab35",
+      "run": "npm run liveappvideo",
+      "minutes": 0.5,
+      "why": [
+        "PLAN 13-native-9c: under the Metal plate the page's canvas is empty, so the native",
+        "stream was black. The page's live encoder (src/lib/liveStream.ts) with the app's",
+        "picture door (lib/liveAppVideo.ts) against a made door and transport, in Chromium",
+        "on an empty canvas with a tone: the app asked once with each output's id, size,",
+        "rate, key spacing and clock offset; no page video while the sound still goes; the",
+        "song caption and the stand-by card laid over as pictures the outputs' size, then",
+        "strengths, then taken off; one stop after the last overlay; the page's counts are",
+        "the app's; an app that refuses fails the start with its words. The control, the",
+        "same start with no door, must send video. No GPU, about 15 s."
+      ]
+    },
+    {
       "name": "Soap Breakdown keeps a long show bursting",
       "shard": "lab15",
       "run": "npm run soapbreak",

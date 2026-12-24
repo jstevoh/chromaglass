@@ -214,6 +214,54 @@
     head.set(stamp(p.timestampMs), 2 + id.length);
     liveEnqueue({ bytes: liveRecord('v', head, bytesOf(p.data)), video: true, output });
   };
+  // The app's own picture for the stream (PLAN.md 13-native-9c). Under the Metal plate the
+  // page's canvas is empty, so a stream the page encoded went out black; now the page asks the
+  // app to encode the wall's own frames (`video`, the outputs, rate and key spacing, and how
+  // long ago the stream's clock started) and the app's packets join the page's sound in the
+  // same RTMPS session. What only the page draws (the song's caption, the show's warning, the
+  // stand-by card) comes as pictures laid over the app's frames: `overlay` POSTs each to
+  // `cgframe://frame/liveover` as `[layer][idLen][id][alpha f32 LE][image]` (the core's
+  // LiveOverlay). One in flight; a newer picture for the same layer and output replaces one
+  // still waiting, so a slow door never shows an old caption after a new one. A strength
+  // alone (no picture: the caption fading) that replaces one still waiting keeps that one's
+  // picture, or the app would fade a caption it was never sent.
+  const OVER_DOOR = 'cgframe://frame/liveover';
+  const OVER_LAYERS = { caption: 0, warning: 1, cover: 2 };
+  const overWaiting = new Map();
+  let overInFlight = false;
+  const overBody = (w) => {
+    const body = new Uint8Array(2 + w.id.length + 4 + w.image.length);
+    body[0] = OVER_LAYERS[w.layer];
+    body[1] = w.id.length;
+    body.set(w.id, 2);
+    new DataView(body.buffer).setFloat32(2 + w.id.length, w.alpha, true);
+    body.set(w.image, 6 + w.id.length);
+    return body;
+  };
+  const overFlush = () => {
+    if (overInFlight || overWaiting.size === 0) return;
+    const [k, w] = overWaiting.entries().next().value;
+    overWaiting.delete(k);
+    overInFlight = true;
+    const settle = () => { overInFlight = false; overFlush(); };
+    try {
+      fetch(OVER_DOOR, { method: 'POST', body: overBody(w), mode: 'no-cors', cache: 'no-store' }).then(settle, settle);
+    } catch { settle(); }
+  };
+  const overlay = (o) => {
+    if (!o || typeof o !== 'object' || !(o.layer in OVER_LAYERS)) return false;
+    const id = outputId(o.output);
+    if (!id.length) return false;
+    const alpha = Math.min(1, Math.max(0, Number(o.alpha) || 0));
+    const k = o.layer + '\u0000' + String(o.output);
+    let image = bytesOf(o.image);
+    if (!image.length && overWaiting.has(k)) image = overWaiting.get(k).image;
+    // Deleted first, so a replaced picture goes to the back of the line, after the other layers'.
+    overWaiting.delete(k);
+    overWaiting.set(k, { layer: o.layer, id, alpha, image });
+    overFlush();
+    return true;
+  };
   const live = Object.freeze({
     start: (req) => {
       // A new show starts clean: nothing of the last one's queue or count is carried.
@@ -240,7 +288,10 @@
       if (p.kind === 'video') liveVideoPacket(p);
       else if (p.kind === 'audio') liveEnqueue({ bytes: liveRecord('a', stamp(p.timestampMs), bytesOf(p.data)) });
     },
-    stop: () => invoke('live', { op: 'stop' }),
+    stop: () => { overWaiting.clear(); return invoke('live', { op: 'stop' }); },
+    video: (spec) => invoke('live', { op: 'video', video: spec === undefined ? null : spec }),
+    videoStop: () => { overWaiting.clear(); return invoke('live', { op: 'video-stop' }); },
+    overlay,
     state: () => invoke('live', { op: 'state' }).then((st) => (st && typeof st === 'object' ? Object.assign({}, st, { bridgeDropped: liveDropped }) : st)),
     onEvent: on('live-event', (fn, p) => fn(p)),
     keys: Object.freeze({

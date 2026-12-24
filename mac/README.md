@@ -156,6 +156,24 @@ under the bridge:
   cannot read without asking: the hand-over asks for the keys once (PLAN 13-native-5a).
   A debug build run from the repository is a new binary each build, so macOS may ask once
   before letting it read a key an older build kept.
+- **Under the Metal plate the app encodes the picture (13-native-9c).** With the plate
+  drawn by Metal the page's canvas is empty, so a page encoder would send black. Then the
+  page sends no video packets: `live.video({outputs, fps, keySeconds, t0Ago})` asks the
+  app to encode each output itself, and `live.videoStop()` ends it. `SurfaceStreamer.swift`
+  takes the helper's just-shown surfaces (one copy in flight, no faster than the fps),
+  crops and scales each through Core Image to its output's size (the core's
+  `LiveVideo.swift`: `LiveVideoPlan`, `LiveCrop`, the portrait slice as the page's
+  `src/lib/liveCrop.ts` cuts it), lays the page's overlays over it (`LiveOverlay`) and
+  encodes the newest on the stream's own clock with one VTCompressionSession per output,
+  H.264 SDR Rec.709, repeating the last when no new surface came. Its AVCC goes down the
+  helper's pipe as the page's own `V`/`v` records would (`LiveWire.appRecords`), stamped
+  in milliseconds from the page's clock so they meet the page's sound, which the page
+  still encodes. The song caption, the warnings and the stand-by card are drawn by the
+  page and POSTed to `cgframe://frame/liveover` as `[layer][idLen][id][alpha f32][image]`
+  (`live.overlay`; an empty image keeps the last, one POST in flight, one waiting per layer
+  and output, and `stop`/`videoStop` drop what waits). `state()` carries the app's counts
+  under `appVideo`, and `cgshell-probe appconfig|appvideo|appmedia|appwire|plan|crop|over`
+  drives the core for `npm run liveappvideo` and `scripts/macshell-live.mjs`.
 
 `npm run macshell` proves the core in the cloud (`scripts/macshell-live.mjs`: known packets
 byte for byte at an RTMP server of its own, the wire's refusals, the helper killed on air,
