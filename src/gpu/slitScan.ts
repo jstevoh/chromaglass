@@ -35,6 +35,7 @@
 import { Disposer, PipelineCache, layoutFromWgsl, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { UniformPack } from './uniforms';
+import { hypot } from '../lib/hypot.ts';
 import { SLIT_DEFAULTS, SLIT_GEL, SLIT_GEL_SPAN, SLIT_LAMP_READY, SLIT_SHAPES, stepSlitLamp, type SlitLamp, type SlitSettings } from '../lib/slitScan';
 import { SLIT_AHEAD, SLIT_DEEP, SLIT_EXPOSE_WGSL, SLIT_LAYOUT, SLIT_ROWS, SLIT_SWING, SLIT_VIEW_WGSL, SLIT_WALL, SLIT_WIDE } from './wgsl/slitScan';
 
@@ -166,7 +167,7 @@ export class SlitCamera {
       .set('shutRow', this.at - this.shutRow < 4 * SLIT_AHEAD ? ((this.shutRow % SLIT_ROWS) + SLIT_ROWS) % SLIT_ROWS : -1e6)
       .set('shut', SHUT * this.shutDeep)
       .set('shutRows', SHUT_ROWS)
-      .set('near', SLIT_WALL * SLIT_DEEP / (Math.hypot(hx, hy) + 0.09))
+      .set('near', SLIT_WALL * SLIT_DEEP / (hypot(hx, hy) + 0.09))
       // More rows than were printed ahead (a long stall): nothing to go from, so all of them see this picture.
       .set('ran', fresh || rows > SLIT_AHEAD ? 0 : rows);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
