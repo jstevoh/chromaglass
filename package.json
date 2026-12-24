@@ -29,6 +29,7 @@
     "detail": "node scripts/detail.mjs",
     "lights": "node scripts/lights.mjs",
     "oscout": "npm run build && node --experimental-strip-types scripts/oscout.mjs",
+    "oscwall": "esbuild scripts/oscwall.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/oscwall.mjs && node node_modules/.cache/oscwall.mjs",
     "assistant": "node scripts/assistant.mjs",
     "assistantlicence": "node scripts/assistant-licence.mjs",
     "youtube": "node scripts/youtube.mjs",
