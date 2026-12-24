@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import CGMetalWall
+import ChromaGlassShellCore
 import QuartzCore
 
 /// The projector drawn by Metal (PLAN.md 13-native-1b): a window of the app's own with a
