@@ -60,6 +60,7 @@
     "pulse": "node --experimental-strip-types scripts/pulse.mjs",
     "inputstamp": "esbuild scripts/inputstamp.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/inputstamp.mjs && node node_modules/.cache/inputstamp.mjs",
     "remotestamp": "esbuild scripts/remotestamp.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/remotestamp.mjs && node node_modules/.cache/remotestamp.mjs",
+    "touchtime": "esbuild scripts/touchtime.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/touchtime.mjs && node node_modules/.cache/touchtime.mjs",
     "padhits": "esbuild scripts/padhits.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/padhits.mjs && node node_modules/.cache/padhits.mjs",
     "handtilt": "esbuild scripts/handtilt.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handtilt.mjs && node node_modules/.cache/handtilt.mjs",
     "learn": "esbuild scripts/learn.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/learn.mjs && node node_modules/.cache/learn.mjs",

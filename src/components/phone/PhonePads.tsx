@@ -3,6 +3,7 @@ import { PALETTE } from '../../constants';
 import { LIT } from '../ui';
 import { DEFAULT_LIQUID_TYPES } from '../../types';
 import { padDoor, type PadDoor } from '../../lib/padDoor';
+import { eventTime } from '../../lib/relayClock';
 import { PAD_LAYOUT_HELP, PAD_LAYOUT_LABELS, padLayoutBindings, type PadLayout } from '../../lib/padLayouts';
 import { PAD_TOOL_LABELS, padTargetLabel, type PadTarget } from '../../lib/padTarget';
 import { padCaption } from '../../lib/padCaption';
@@ -62,7 +63,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     held.current.add(i);
-    doorRef.current?.hit(i, t, squeezeOf(e));
+    doorRef.current?.hit(i, t, squeezeOf(e), eventTime(e.timeStamp, performance.now()));
   };
   const move = (i: number) => (e: ReactPointerEvent) => { if (!disabled && held.current.has(i) && e.pointerType === 'pen') doorRef.current?.press(i, squeezeOf(e)); };
   const up = (i: number) => () => { if (held.current.delete(i)) doorRef.current?.lift(i); };
