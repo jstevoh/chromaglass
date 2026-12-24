@@ -59,6 +59,13 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
   systemAudioStats() {
     return Promise.resolve(null);
   },
+  // The native app's button under its silence notice (PLAN.md 13-native-3a-3) opens
+  // the Screen & System Audio Recording pane. This app never shows that notice (its
+  // count above is null), so the member only keeps the two bridges one contract and
+  // answers that it opened nothing.
+  openSystemAudioSettings() {
+    return Promise.resolve(false);
+  },
   // The hand-over to the native app (PLAN.md 54n-2c, src/lib/handoverKit.ts). This app
   // writes the show kit the native app reads at its first launch: saveHandoverKit keeps
   // it beside show.json (updates.js), and handoverKit, the native app's side, has

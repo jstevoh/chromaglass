@@ -432,6 +432,10 @@
     // silence, so the count is the only thing the page can read to say "allow
     // ChromaGlass under System Audio Recording Only" (src/lib/systemHeard.ts).
     systemAudioStats: () => invoke('system-audio-stats'),
+    // The silence notice's button (PLAN.md 13-native-3a-3): opens System Settings on
+    // the Screen & System Audio Recording pane, where "System Audio Recording Only"
+    // is (ShowHost.swift says which anchor and why). Answers whether macOS took it.
+    openSystemAudioSettings: () => invoke('open-system-audio-settings'),
     // The hand-over from the Electron copy (PLAN.md 54n-2c, src/lib/handoverKit.ts):
     // the show kit that copy's page wrote on its way out, carried over at first
     // launch (Handover.swift), handed to this page once and then set aside, so a
