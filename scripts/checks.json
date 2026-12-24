@@ -608,6 +608,9 @@
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
         "before on the same film with no wait (control), one that outlives it, and under --again.",
+        "And 19ak-75 (scripts/filmturn.mjs): films in line run between two shards, in order, a",
+        "long soak behind them does not, and the shard then has the Mac; control: with no turn",
+        "no film begins.",
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
@@ -4242,7 +4245,10 @@
         "box its canvas lies in, asks for no adapter through two Previews,",
         "closes its engine on leaving and opens again, and the wall's plate",
         "stays open at its own door. The second layer on the Mac is",
-        "docs/plan/needs/13-native-6c-2-mbp.md."
+        "docs/plan/needs/13-native-6c-2-mbp.md.",
+        "PLAN 13-native-6b-14j: after the take-back the desk's Lost slot names",
+        "the Metal plate (it said None for the rest of the launch while the app's",
+        "own note was gone in eight seconds), and never on the page with no door."
       ]
     },
     {
@@ -5973,7 +5979,10 @@
         "that never said it reads deltas gets the merged whole, and a phone's resync is",
         "answered from the copy, at most once a second. The phone's fold run twice on one",
         "message (as StrictMode ran the old updater) moves the version on once, and the",
-        "laptop's real builder feeds the relay. Node only, a few seconds, no build."
+        "laptop's real builder feeds the relay. Node only, a few seconds, no build.",
+        "PLAN 13-native-6b-14j: the page's \"helper lost\" word reaches the phone as",
+        "plateLost, null before, one key after the real take-back event, nothing",
+        "on a second one or on a page with no door."
       ]
     },
     {
@@ -7953,6 +7962,26 @@
         "0.5–0.8 of its clean-water S₀ (17.4/26.8 = 0.65) with at least half its coverage.",
         "Both read ×1.000 today: the film reads water underneath whatever is there. The PR that builds",
         "38w-3d takes both ids out of --owed."
+      ]
+    },
+    {
+      "name": "A pour's film leaves no checkerboard on the app's 512 grid",
+      "shard": "lab40",
+      "run": "npm run filmgrid",
+      "minutes": 3,
+      "timeout": 10,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 59-20f (scripts/filmgrid.mjs): a milk pour's surface film spreads as a diffusion whose",
+        "number a sub-step grows as the square of the grid, and pourstreaks and pourover pour on 128.",
+        "At 512 the capped sub-steps were past what stays steady, and Poster, 1969 showed a",
+        "checkerboard over a fifth of the picture. Control: the ruler finds a checkerboard of a tenth",
+        "laid on the read film in nine tiles of ten and none in a slope. Then a tenth or fewer of the",
+        "colour's and the film's tiles carry one at the end of a pour and after it, with Pool Depth 0",
+        "and 1 mm, and the film reaches as far on 512 as on 256 within a tenth, so a fix that stops",
+        "the film fails."
       ]
     },
     {

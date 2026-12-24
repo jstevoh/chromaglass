@@ -209,26 +209,9 @@ owner's tests, what is not being done and the sources are in
   older than the page when the person presses Restart; the app could ask the page for one
   last kit at `before-quit`.
 
-- **54n-11b** (S, open): **Each `desktop` line read against its row's native proof.** The list
-  matches names, and a name can stand on several different lines: "projector" on 8, "OSC
-  closed" on 5, "licence" and "entitlements" on 4 each. `npm run gatelist` pins how many (58
-  under 24 names) so a new one is seen, but nobody has yet read the 58 one by one against the
-  "Native's proof" cells. Row 15 is the first to look at: its native proof names the "OSC"
-  line only, and "OSC closed" has four of its own (a new app listens for none, the Show menu
-  opens and closes it with no restart, the assistant's choice is the menu's, the choice is
-  kept for the next launch). The outcome is a row per line the native check lacks, or the cell saying which
-  native line answers it.
-
-- **54n-12** (S, open): **Ambient TV's caps read in the native app**: with Ambient picked, the
-  page steps at thirty a second and draws under the cap on a 120 Hz screen; picked off, sixty
-  again. `desktop`'s "ambient TV" line, for this app. Found by `npm run gatelist` (row 37): the
-  native check holds that the menu's pick reaches the page, not that the plate slows.
-
-- **54n-13** (S, open): **The crash report's road out of the native app**: the report Worker's
-  address is in the bundles the native app serves and the Worker's preflight answers the app's
-  origin. `desktop`'s "workers" line, for this app. Found by `npm run gatelist` (row 38):
-  `desktop.yml` passes the address to the native build and nothing reads it there; the native
-  app's origin is not Electron's, so the Worker's allow-list may not name it.
+- **54n-13b** (S): the workers line reads the packed site off disk; the page WebKit loads is
+  the same bytes (the open line proves index.html byte for byte), but a line that reads the
+  chunks the opened page fetched would also prove the served chunks, as desktop's does.
 
 - **54n-A**: Gate A rows still owed after this: 3 minimised wall, 6 packed app, 7 quit frees
   the port, 9 installed copies move over, 11 refused sound says so, 14 second song from files,
@@ -238,12 +221,15 @@ owner's tests, what is not being done and the sources are in
   - 2026-12-19, #1801: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
   - 2026-12-19, #1822: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
   - 2026-12-19, #1937: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
+  - 2026-12-19, #2006: rows 3 and 21 now have their checks written; row 3 waits on the Mac reading.
 
 - **54i-12b** (S, open): the readable and guidenames lines and the Mac phone/layout run, in
   docs/plan/needs/54i-12b-guide-readable.md.
   - 2026-12-21, #1847: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
   - 2026-12-21, #1937: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the owner's decision in `docs/plan/needs/54i-12b-guide-readable.md` ("should `stageMode` survive Back with no `laterWrites` stamp? If yes, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`)"); `stageMode` is currently in `RIG_KEYS` (`src/lib/lookFade.ts:49`), and editing `scripts/rowfade.mjs` is a check change. The other two parts already ran: the `readable` and `guidenames` check lines shipped by #1847 (`e9bae721d`), and the Mac runs are recorded in `22-air-readings.md` (#1888, Air at `801eea047`: `layout` 106/106, `phone` 495/496) and `22-mbp-readings.md` (MBP at `4506f10`: `phone` 601/602), both hitting the same single `44k-10b` failure in `scripts/phoneEarRecord.mjs:163` (`"portrait: with the microphone on, Recalibrate room listens to the room again"`, `"Waiting for audio"`). The owner's yes/no on `stageMode` surviving Back (plus a Claude Code update to `scripts/rowfade.mjs` if yes) and resolving the `phoneEarRecord.mjs:163` macOS failure clear it.
+  - 2026-12-21, #2006: readable's line counts the judged elements inside each panel (gig card, symptoms,   track), not the whole page, so a panel that opens empty fails. guidenames' symptom-page floor is   7 of today's 8 paths.
+  - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the owner's decision in `docs/plan/needs/54i-12b-guide-readable.md` ("should `stageMode` survive Back with no `laterWrites` stamp? If yes, add `'stageMode'` to `SETUP_KEYS` (`src/lib/lookFade.ts`) and `SETUP` (`scripts/rowfade.mjs`)"); `stageMode` is currently in `RIG_KEYS` (`src/lib/lookFade.ts:49`), and editing `scripts/rowfade.mjs` is a check change. The other two parts already ran: the `readable` and `guidenames` check lines shipped by #1847 (`e9bae721d`), and the Mac runs are recorded in `22-air-readings.md` (#1888, Air at `801eea047`: `layout` 106/106, `phone` 495/496) and `22-mbp-readings.md` (MBP at `4506f10`: `phone` 601/602), both hitting the same single `44k-10b` failure in `scripts/phoneEarRecord.mjs:163` (`"portrait: with the microphone on, Recalibrate room listens to the room again"`, `"Waiting for audio"`). The owner's yes/no on `stageMode` surviving Back (plus a Claude Code update to `scripts/rowfade.mjs` if yes) and resolving the `phoneEarRecord.mjs:163` macOS failure clear it.
 
 - **54i-11b** (S, open): `CueRow` (src/components/ui/index.tsx) carries the live/next shape
   cues but is rendered nowhere, so no check can see it: use it or remove it.
@@ -266,3 +252,80 @@ owner's tests, what is not being done and the sources are in
 - **54i-2g** (S, Claude, idea) *The phone's own touch time.* The stamp is taken in `send`, after
   the phone's handler ran; `event.timeStamp` from the touch would take the phone's own handler
   lateness out too.
+
+- **54i-13e** (S, Claude, open): **Drain the system tap's play queue.** `systemTap` schedules each
+  packet at `nextTime`, which only resets when it falls behind, so the bunches of start-up packets
+  leave it 0.18 to 0.21 s ahead of `currentTime` for the whole show, and the ear hears the Mac's
+  sound about 200 ms late (MBP 12-23). Hold the lead near one packet plus the bridge's jitter (drop
+  or squeeze when it grows past a bound) and read `tapAge` before and after; the bar is the 202 ms
+  median above. Mind the recorder's take sound, which reads the same destination.
+
+- **54i-13f** (S, Claude, open): **Let the app report the helper's lane fingers.** `tapAge` and
+  `earHop` leave the Dawn helper only on a `read` reply; the app never sends `read` (its surfaces are
+  IOSurfaces, which `read` refuses) and grab replies carry no `fingers`, so a reading needed a local
+  stderr print in `dawnplate-host.mjs`. Carry `fingers` on the results JSON or the grab reply.
+
+- **54i-13a-loop** (S, Claude, idea): the age reads short by the MediaStreamDestination→Source loop
+  in the page (a render quantum or more). A second stamp at the ear worklet's input (its
+  `currentTime` against the scheduled buffer's) would measure the loop itself; 13b/c removes it.
+
+- **54r-1n-a** the soak runs from source at the release's commit, not the packed release (the check
+  key is CI-only); a packed-app soak needs a check door in a signed build.
+
+- **54r-1n-b** performance.memory is absent in WebKit, so the page's heap is not read; memory comes
+  from `ps` (the app's process tree plus com.apple.WebKit.* processes).
+
+- **54r-1n-c** the Measure parts' bound in checks.yml is 35 minutes, not 25, from 12-23: GitHub's
+  Linux runners ran every check about 1.7 times slower from the first step (lint 42 s for 31,
+  slosh 260 s for 147, desk 194 s for 107), and the logic part was cut at 25 on this PR, on the
+  stream sound fix's PR three times, and on five of seven PR runs in that hour, with no check red.
+  The checks' own room lines (18 minutes per part, a warning past 21) are unchanged. Bring the
+  bound back to 25 once a week of PR runs shows the logic part under 20 minutes again.
+
+- **54r-1n-d** (S, open): nativesoak writes `page.json` only at the end and has no switch to run
+  without the stream, so a soak shows nothing about the page until it ends, and a leak cannot be split
+  between the plate and the stream in one run. Write the page rows each minute and add a stream-off
+  switch.
+
+- **54r-1n-e** (S, open): `heap` and `vmmap` on WebContent pause the page for seconds, and the soak
+  reads that as frame and gap FAILs (minutes 75, 90 and 178 tonight). Say so in nativesoak's help and
+  have the soak mark the minutes a probe ran, so a probe never fails a soak that should pass.
+
+- **54i-13** (L, Claude Mac, open): **The ear on the audio thread, in Swift.** Compute the ear's bands, flux and onsets on the tap's own queue with vDSP (the same 2048-sample window, the same 17 onset detectors of 54i-3c, the same ChromaEar of 54i-3f) and write `ear` lines straight to the Dawn helper, as Fingers.swift writes `fingers` (13-native-6b-4). The page's ear stays for the web and the phone and is held back while the Swift ear is live, as 13-native-6b-15 holds the 10/s ear back now. Pieces, in order: **54i-13a** (S) stamp first: carry the tap's host time on every `system-audio-pcm` packet and on every `ear` line, and print the tap-to-helper age (min / median / p95 ms) in the helper's readback, so the chain above is measured before anything is moved; **54i-13b** (M) the Swift ear core in ShellCore with a known answer: `cgshell-probe ear` reads the same streams `scripts/eargcchroma.mjs` uses and its bands and onsets agree with the JS ear (onset times within one hop, band levels within 1%, a disagreement line like eargc's); **54i-13c** (M) wire it: the tap queue feeds the Swift ear at 256-frame packets, `ear` lines go to the helper with their host time, the page's port ear is held back. Pass mark for the whole item: on the MacBook Pro, a click track through the tap, tap-to-helper age before (54i-13a's reading) and after, median and p95, printed in the PR; the plate's onset response to the same click lands no later than before on every reading. Dye and physics do not change: only when the ear hears.
+
+- **54i-13d** (S, Antigravity, open): **The JS ear's known answer as files.** A node script that runs the JS ear (`AudioFeatures`, the onset detectors, ChromaEar) over the eargc streams and writes one JSON per stream (bands, flux and onset times per hop) under `scripts/fixtures/ear/`, with a self-test that rereads them bit for bit; 54i-13b compares Swift against these. Cloud only, no Swift, no Mac path.
+
+- **54i-14** (M, Claude Mac, open): **Hear one app, or everything but ChromaGlass.** The tap hears every process, ChromaGlass's own music and cue sounds included, so a track the app plays is heard twice (from its file read and again from the tap). Build the tap from a process list instead: `CATapDescription(stereoMixdownOfProcesses:)` for one app picked by bundle id (Ableton Live, Spotify, Music, a browser), and `stereoGlobalTapButExcludeProcesses:` with ChromaGlass's own process for "everything else"; the list comes from `kAudioHardwarePropertyProcessObjectList` and each process's `kAudioProcessPropertyBundleID` and `kAudioProcessPropertyIsRunningOutput`. A picker in the Sound panel and on the phone's Sound page (apps playing sound now, then the rest); the choice saves by bundle id and comes back when the app reopens. Pass mark: `cgshell-probe tapone` plays 440 Hz from one process and 660 Hz from another, taps one, and the tapped stream's spectrum holds its own tone at least 40 dB above the other's; the same with "everything but ChromaGlass" while ChromaGlass plays a third tone. The picker on the phone is **54i-14b** (S, Antigravity once the bridge word is fixed): the list arrives as a word the phone can read without the Mac (fixture), so the phone half and its `npm run phone` lines can be built in the cloud.
+
+- **54i-15** (L, Claude Mac, open): **Every input of an interface, each its own ear.** Read the interface natively (an AUHAL input unit or AVAudioEngine on the chosen device, all its channels at the device's own rate) instead of the web view's one mono `getUserMedia` track, and run one ear per chosen channel or pair (kick mic on 1, vocal on 2, a stereo keyboard on 3/4). Each ear's bands drive what the owner maps it to in the Sound panel (a channel's onsets to one stir, its level to one dye, its pitch to one hue), the main ear being the sum as now. Phone: the channel map is readable and switchable from the phone's Sound page. Pass mark: a probe that feeds a made 8-channel device (an aggregate of the tap, or BlackHole 16ch if installed) with a different tone burst on each channel and reads each channel's ear: every burst lands on its own channel's onsets and nowhere else (crosstalk under -40 dB), plus a MacBook Pro reading with a real interface. Depends on 54i-13b (one ear per channel is only cheap in Swift).
+
+- **54i-16** (M, Claude Mac + Antigravity, open): **Cues and the song follower on the sound's own clock.** With 54i-13a's host time on every packet, the page can tell when a sound happened, not when its packet arrived: map host time to the AudioContext's clock (`getOutputTimestamp` paired against the packet stream, refitted each second), and let the song follower and cue triggers that listen to the system tap (8e, 17-series) read that time instead of the arrival. The Mac half is 54i-13a; the page half (**54i-16b**, S, Antigravity) is node-testable: a harness that feeds packets with known host times and a jittered arrival (0 to 40 ms) and checks that each packet's derived time lands within 1 ms of its stamp, where arrival time is off by the jitter. Pass mark: that harness, then on the Mac a click through the tap whose follower beat lines up with its host time to within 2 ms across a 3-minute song (median and p95 printed).
+
+- **54i-17** (S, Claude Mac, open): **Link's beat against the heard beat.** Link's beat phase (13.5-link) and the ear's downbeat can disagree by however late the ear hears; with 54i-13a's stamps, read both against host time and print their offset when a Link peer plays a click (the native app's helper answers a peer since 54n-9). If the offset is steady, it becomes a Link offset the show can trim. Waits on 54i-13a.
+
+- **54n-11c** — OSC closed (row 15) is named in the native cell only by the rig's "OSC over the network
+  changes the plate", which answers OSC, not OSC closed. Owed native lines: a new app listens on no
+  port (read the port, not only show.json), a real menu pick opens and closes the socket on
+  127.0.0.1 and on 0.0.0.0 without a restart, the menu-written choice survives a relaunch.
+
+- **54n-11d** — the assistant's OSC-in choice follows the menu, the network is not kept, Syphon says so
+  (desktop.mjs ~1317): no native line at all; only Electron's main.js calls setAppOutputs.
+
+- **54n-11e** — network off (row 6): "nothing the pages asked for came from outside" has no native line,
+  and the refused list is never read.
+
+- **54n-11f** — windows (row 20): one screen means no projector window, no pointer on the wall, and the
+  projector chip with its button and its X have no native line; the bundle's window code is read
+  from source, not the built app; the made-up display is filled, not read.
+
+- **54n-11g** — a minimised show is not throttled (rows 2/3): the native line covers a covered window only.
+
+- **54n-11h** — a crash in the show server (row 32): the native app logs it and dies, Electron logs and
+  keeps serving. Decide which is wanted, then a line for it.
+
+- **54n-11i** — licence (row 5): the native proof is server-level only; no page door, no read of the plate
+  refused without a licence, no window-forward read.
+
+- **54n-11j** — NDI (row 23) is proven against a stand-in receiver, not a real one.
+
+- **54n-11k** — workers (row 38) have no native line.

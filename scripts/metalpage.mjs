@@ -159,7 +159,7 @@
  * would be seen asking once more; on the worker's address no ask is made
  * either way and "no second ask" could not fail. So "taken" is never heard
  * from a page that swapped nothing, nor a swap from a page that said no. The
- * event's name is read from `src/components/plateMac.ts`, so a rename there
+ * event's name is read from `src/lib/macApp.ts` (where 13-native-9c-3 moved it), so a rename there
  * cannot leave this firing a name nobody hears.
  *
  * What this does not claim: that the plate's canvas takes no WebGPU context
@@ -529,6 +529,10 @@ async function takeBack(browser, door) {
       stayed: window.__takeBackMark === 1, canvas: !!c, oldCanvas: !!c && c.__takeBackMark === 1,
       draftCanvas: !!g, oldDraftCanvas: !!g && g.__takeBackMark === 1,
       tab: tab?.getAttribute('data-testid') ?? null,
+      // The desk's own Lost slot (13-native-6b-14j): the page's word that
+      // the Metal helper went, where the app's eight-second note used to be
+      // the only sign.
+      lost: document.querySelector('[data-testid="stage-slot-lost"]')?.textContent ?? null,
     };
   });
   const mark = () => page.evaluate(() => {
@@ -706,8 +710,27 @@ try {
         && tp.after.adapter > tp.before.adapter && closes(tp.after) === closes(tp.before) + 1 && opens(tp.after) === opens(tp.before)
         && dOpens(tp.before) === 1 && dOpens(tp.after) === 1 && dCloses(tp.after) === dCloses(tp.before) + 1,
       tbWhy(tp) || (!tp.up ? 'the Preview\'s plate never mounted' : `taken ${tp.taken}; new wall canvas ${!!tp.after?.canvas && !tp.after.oldCanvas}, new Preview canvas ${!!tp.after?.draftCanvas && !tp.after.oldDraftCanvas}; adapter asks ${tp.before?.adapter} then ${tp.after?.adapter}; the wall's door close ${closes(tp.before)} then ${closes(tp.after)}, the Preview's door open ${dOpens(tp.before)} then ${dOpens(tp.after)}, close ${dCloses(tp.before)} then ${dCloses(tp.after)}`));
+    /*
+      The desk's own word (13-native-6b-14j). Before 14j a take-back was told
+      only by the app's note over the page, gone in eight seconds, and the
+      desk's Lost slot said "None" for the rest of the launch. The page now
+      keeps a holder set at the take-back and the desk's strip reads it: the
+      slot names the Metal plate after the event and not before, and the
+      control, where the page has no door and takes nothing back, never does.
+      `null` would mean the strip is not on the desk at all, which fails too.
+      The control counts only if its plate mounted: the take-back listener is
+      installed when the visualizer mounts, so a page with no plate would say
+      "None" whatever the door rule did. Both control lines ask for the canvas.
+    */
+    const names = (o) => typeof o?.lost === 'string' && o.lost.includes('Metal plate');
+    line('take-back: the desk\'s Lost slot names the Metal plate after the take-back, not before',
+      !!tb.taken && typeof tb.before?.lost === 'string' && !names(tb.before) && names(tb.after) && names(tp.after) && typeof tp.before?.lost === 'string' && !names(tp.before),
+      tbWhy(tb) || `the wall alone: ${JSON.stringify(tb.before?.lost)} then ${JSON.stringify(tb.after?.lost)}; with the Preview: ${JSON.stringify(tp.before?.lost)} then ${JSON.stringify(tp.after?.lost)}`);
+    line('take-back control: the Lost slot never names a Metal plate on a page with no door',
+      !!tc.before?.canvas && typeof tc.after?.lost === 'string' && !names(tc.after),
+      !tc.before?.canvas ? 'no plate mounted on the control page, so its take-back listener never ran' : `${JSON.stringify(tc.before?.lost)} then ${JSON.stringify(tc.after?.lost)}`);
     line('take-back control: a page with no door leaves the event uncancelled and mounts nothing again',
-      tc.taken === false && (tc.before?.adapter ?? 0) >= 1 && tc.after?.adapter === tc.before.adapter && !!tc.after.stayed && tc.after.oldCanvas === tc.before.canvas,
+      tc.taken === false && (tc.before?.adapter ?? 0) >= 1 && tc.after?.adapter === tc.before.adapter && !!tc.after.stayed && !!tc.before.canvas && tc.after.oldCanvas === tc.before.canvas,
       (!tc.event ? 'no event name in lib/macApp.ts' : tc.threw ? `threw: ${tc.threw}` : !tc.wall ? 'the page never asked for an adapter' : '') || `taken ${tc.taken}; canvas ${tc.before?.canvas ? (tc.after?.oldCanvas ? 'the same' : 'new') : 'none'}; adapter asks ${tc.before?.adapter} then ${tc.after?.adapter}`);
     const errors = [...p0.errors, ...c.errors, ...d.errors, ...pc.errors, ...pd.errors, ...tb.errors, ...tp.errors, ...tc.errors];
     line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');

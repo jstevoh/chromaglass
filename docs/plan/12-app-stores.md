@@ -466,6 +466,7 @@ after 12-tv-hls (below).
     - 2026-12-18, #1792: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #1822: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #1937: the oils going dark is untouched here; the before/after stills show it on both.
+    - 2026-12-18, #2006: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -576,10 +577,9 @@ after 12-tv-hls (below).
   Remake 5a to 5d with `--upload-as` once their looks are fixed; the raws of 5c and 5d are on
   the MacBook Pro (`~/cg-scratch/tvloops-5/out`) for a re-cut.
 
-- **12-tv-loops-5u-d** (S) `gapd splitJoin#1` reads -400 to -3,200 blue a step on every read, the
-  largest gap left; and the water's blue settles at 8-10k, under 5u's 13-26k. Find where the join
-  loses blue.
-  - 2026-12-22, #1937: Stays open pending the Air's confirmation ledger run   (`docs/plan/needs/12-tv-loops-5u-d-ledger-air.md`). The water's blue settling at 8-10k (5u-c:   30.4k -> 10.7k by step 2,800, then flat at 8.5-9.6k through step 28,700) is not a per-step loss   from `splitJoin`: 5u's own log (`docs/plan/log/2026-12/17-water-spreads-own-colour.md`) had   already fallen to 9.7k at step 5,576 and 11.9k at step 7,712 (26.1k was at step 16). Under   `decayBodies` (5u-b), oil's pigment (~269k) no longer fades while `evaporationRate` and   `regulatorEvap` (comparing total `meanDensity` to `targetMean`) continue to fade only the   water's colour until it balances the resting feed's drops (`clockGlassInk.ts`, `keepFull.ts`).
+- **12-tv-loops-5u-e** (S): dyeprobe's render printed "engine never beat steadily (waited 45 s,
+  longest gap 0.8 s)" and wrote no live contact sheet (no `min*.jpg`) on the Air, though the ledger
+  itself is whole. The probe should say why the sheet is missing, or fail.
 
 **12-tv-lg and 12-tv-samsung: the LG and Samsung TV stores (asked 2026-11-27, plan only;
 nothing built).** The owner asked what it would take. Both TVs run web apps, so the

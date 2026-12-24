@@ -95,6 +95,8 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   - 2026-12-19, #1822: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
   - 2026-12-19, #1937: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
   - 2026-12-22, #1937: the optional protocol change is the owner's decision.
+  - 2026-12-19, #2006: `remote-record` in `src/components/RemoteControl.tsx` now draws `<TapeReels>`; the Settings Sound Source meter already shipped in `35c-7` (`SoundPanel.tsx` inside `SoundSection.tsx`). Remote tempo / `Record makes` remain open (`docs/plan/needs/35f-2-remote-record-tempo.md`), and `npm run panel` / `scripts/draw.mjs` still lack a check line asserting `<TapeReels>` on `remote-record`.
+  - 2026-12-22, #2006: the optional protocol change is the owner's decision.
 
 - **35f-2a** (S, open): add a non-assistant phone tempo tap / `Record makes` protocol action in `src/lib/remoteProtocol.ts`, `src/app/useRemote.ts`, and `server/remote-server.js` if `RemoteControl.tsx` is meant to expose Tap Tempo or `Record makes` (`Segmented`).
 - **35d-2** What batch A left: ~~the remote's own sliders (Speed and Evolve Speed in `RemoteControl.tsx`) have
@@ -103,9 +105,14 @@ desk panel, phone sheet, the remote and Draw) is in the project's shared files.*
   its hare at both ends but no snail at the stop in the middle (the slider has one under the track). Batches B
   (liquid in the controls) and C (show hardware) have shipped (35e, 35f), and item 12 (35g), the last.
   - 2026-12-22, #1955: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
+  - 2026-12-22, #2006: The remote's snail-and-hare item is closed by reversal, not by building it: the owner   asked on 2026-12-22 for every slider to be the same, so no control draws the animals now.   `docs/judging.md` 77 item 2 now says the pace controls look like every other.
 - **35c-6d** (found in 35c-6c) The Mac app opens its show window at 1440×900 whatever the screen
   (`desktop/main.js`; the native shell's `ShowWindow.swift` the same as content), so on the
   MacBook Pro's 1512×982 it is a short desk with room to spare, and on the Air macOS trims it. Open
   idea: open it at the screen's work area (or remember the last size), so the app's desk is the
   browser's. Check before it ships: the Mac's framecost and jitter rows are taken in that window,
   so a larger plate moves their baselines.
+
+- **35c-9** (S, open): 96 of the desk's pinnable controls cannot be learned to a MIDI knob. Some should
+  not be (the logo's place); Exposure, Lamp Warmth, Film Stock, Plate Pressure, Gravity, Ferrofluid and
+  Magnet Strength are ones a performer would ride.

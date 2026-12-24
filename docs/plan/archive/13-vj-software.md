@@ -613,3 +613,58 @@ Found on the way:
   look and seed, start an engine-side take, collect the file, `npm run watch` it), so owner's-eyes
   and release-train before/after films and `film`'s pacing columns come from the launch app.
   - 2026-12-23, #1989: No phone version: this is a Mac filming tool; the phone has no native take.
+- **13-native-6b-3e** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). (M, open): camera (AVCaptureSession) and a window (ScreenCaptureKit) as IOSurface sources by
+  the same picture message.
+- **13-native-6b-3f.** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). A film dropped on the page (drag and drop into the WKWebView) carries no
+  path, so `PickedFiles` cannot find it and the Metal plate shows no film (counted as `unfound`;
+  the helper is told the film is off, so no stale frame stays).
+  Fix: catch the drop in Swift (the web view's drag destination) and register its URL like the open
+  panel does.
+- **13-native-6b-3g.** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). A camera or a shared window as the film has no file: the Metal plate shows
+  no film for them (the helper is told the film is off). They need a capture path in Swift (AVCaptureSession / ScreenCaptureKit) that
+  names IOSurfaces the same way.
+- **13-native-6b-3h.** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). AVPlayer opening a served film at `http://localhost` may be refused by App
+  Transport Security: `mac/` declares no `NSAppTransportSecurity` today. If the MacBook Pro reading
+  shows `unfound 0` but no frames for a served film, add `NSAllowsLocalNetworking`.
+- **13-native-6b-3i.** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). After the helper's engine reopens while the film is paused, the decoder has
+  no new pixel buffer to hand over, so the new engine shows no film frame until play resumes. Fix:
+  have `FilmFrames` re-send its last frame's surface to a new engine (or copy the current item's
+  frame on ready).
+- **13-native-6g-3** — **Shipped** 2026-12-23, #2045 (`docs/plan/log/2026-12/23-projector-mac-checks.md`). (S, open): View → Projector Drawn by Metal (`MetalProjectorChoice`) is
+  still one Bool in the shared defaults, with the same trap 13-native-6b-14g had. Keep it in
+  show.json through a rule like `PlateChoice`.
+
+- **13-native-6g-4** — **Shipped** 2026-12-23, #2045 (`docs/plan/log/2026-12/23-projector-mac-checks.md`). (S, open): the build name a refusal is kept under is the app's version
+  and build number, or for a debug build the time its binary was written. A release rebuilt
+  with the same number (a re-run of the signed job) is the same build to the rule, so a
+  refusal kept by the first holds for the second. Say whether that ever happens on the
+  release train; if it does, name the build by its binary's hash.
+- **13-native-9b** — **Shipped** 2026-12-23, #2041 (`docs/plan/log/2026-12/23-13-native-9b-metal-record-sound.md`). (S, open): the page's Record and snapshot post `record`/`still` on the door
+  when View → Plate Drawn by Metal is on (needs L1's switch).
+
+- **13-native-9c** — **Shipped** 2026-12-24, #2065 (`docs/plan/log/2026-12/24-13-native-9c-surface-stream.md`). (M, open): the RTMPS stream (54n-A row 24) rides this encoder: a second
+  output fed from the same compressed samples.
+  - 2026-12-23, #2041: (the RTMPS stream from the app's surfaces) and **9d** (the HLG take's white   against the grab) stay open; the stream still encodes the page's canvas, which under the   Metal plate is empty. Until 9c lands the rehearsal's stream needs the page's plate.
+  - 2026-12-23, #2061: the stream still encodes in the page; riding the surface encoder is open.
+
+- **13-native-9c-sound** — **Shipped** 2026-12-23, #2061 (`docs/plan/log/2026-12/23-13-native-9c-sound.md`). (S, Claude, shipped here) The native app's stream carries its sound:
+  the worklet reader in `src/lib/liveAudioRead.ts` where WebKit has no audio track processor,
+  and the silent-sound word on the Live Show panel, the On air pill and the phone's live chip.
+
+- **13-native-3a-3** — **Shipped** 2026-12-23, #2045 (`docs/plan/log/2026-12/23-projector-mac-checks.md`). (S, open): **A button on the notice that opens the settings pane.** The
+  notice names the pane (Privacy & Security, System Audio Recording Only) in words. A bridge
+  member that opens it would save the hunt; whether a refused tap needs the source chosen
+  again after the switch is turned on is part of the Mac reading in
+  `docs/plan/needs/13-native-3a-mac.md`.
+- **13-native-3e** — **Shipped** 2026-12-23, #2046 (`docs/plan/log/2026-12/23-film-camera-window-metal.md`). *(S, with 13-native-5)*: the page asking to share the screen (it was
+  only ever how the page asked for the system's sound) has no answer of the app's own. The
+  delegate method that would refuse it is not public in the macOS 27.2 SDK (found when the
+  app target was first compiled on a Mac, 2026-11-28), so the web engine's own rule stands.
+  Measured there by `npm run macshell`'s app part: `refused: InvalidStateError`, at once,
+  no picker. That is the answer to a request made by the check's script; which of the
+  engine's rules said no is not known from the name, so what a request with a performer's
+  click behind it gets is still owed a line (a real click sent to the window, then the
+  same question). Filming a window (`lib/filmCapture.ts`) asks the same question and must
+  be answered for itself. Record and the stream do not ask it (13-native-5: the plate's
+  canvas and the page's own sound graph), so only filming a window is left here.
+  - 2026-12-23, #2046: ships as code; its MacBook Pro reading is owed (13-native-3e-b).

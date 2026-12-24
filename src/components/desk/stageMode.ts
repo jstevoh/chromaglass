@@ -56,6 +56,12 @@ export interface StageStatusInput {
   missingCues: number;
   engineStatus: EngineStatus | null;
   flashRule: 'flash' | 'red' | null;
+  /**
+   * The Lost slot's words for a Metal helper the Mac app lost this launch
+   * (`HelperLost.item` from `plateMac.ts`, PLAN 13-native-6b-14j), or null.
+   * Optional so a caller that never runs under the app need not say it.
+   */
+  helperLost?: string | null;
 }
 
 export function isStageMode(settings: { stageMode?: number } | null | undefined): boolean {
@@ -129,6 +135,11 @@ function lostSummary(input: StageStatusInput): StageSlotLost {
   if (input.flashRule) {
     items.push(input.flashRule === 'red' ? 'Red flash limit' : 'Flash limit');
   }
+  // The Metal plate first among the engine's losses: when the helper went the
+  // page's own engine took over, so "GPU unavailable" or "Solver slow" below,
+  // if either shows, is about that engine, and the reader needs the first to
+  // read the second.
+  if (input.helperLost) items.push(input.helperLost);
   const st = input.engineStatus;
   if (st) {
     if (st.engine === 'none' && st.gpuUnavailable) {

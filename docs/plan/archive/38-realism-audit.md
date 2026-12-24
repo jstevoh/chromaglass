@@ -541,3 +541,34 @@ written first. Line numbers are as read on main at d07ac31.
   no contact shadow on the front's screen). *Measure:* `npm run grainedge` line 4 prints
   the back plate's edge moves; ask them under line 1's bar once the pictures agree.
   - 2026-12-22, #1980: Carried by Claude onto main after 47b-5 (PR 1960) landed. The one conflict, in `bubblesDrops.ts`, keeps 47b-5's dark-field weights (`throughW`, `bouncedW`, the wall's light past the camera's stop) and `camBounce`'s new arguments, both now multiplying decoded light: `displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()))`, then `mixLight(c * fm, wallCol, wallB)`. Cloud lab (SwiftShader): `closeupdepth` `5/5 passed` (middle 245.1 against the lamp 254.9, 0.961; meniscus 26.2 against -60.6; Light Play 11943 levels added, 0 outside, 0 pixels darker), `stillcloseup` `all 14 ok`, `nolight` `16/16 passed`, `filmlook` `9/9 checks passed`, `wgsl` 73 lean displays compiled. Still owed: re-tuning `SOFTBOX_GAIN` against the drop references (outside the repo), and the Mac reading (docs/plan/needs/38h-12-softbox.md).
+- **38h-16c** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-bubbles-as-lenses.md`). (S, open): the bent ray's sideways shift inside a ball. The plate reads one
+  point under a ball, not the point the refracted ray reaches; at 2 mm the shift is under a dye
+  texel, so it shows only once the dish is deeper in the middle (the curved-dish piece).
+  - 2026-12-23, #2006: shipped for the projector's read. The camera's inside-rim read (`airColumn`)   still reads at the pixel.
+  - 2026-12-23, #2006: `npm run bubbleround` has one red on main at 4bdf8d1, the same to the digit with and without   this change: "in oil, no grid in the relief by a bubble", the ring 8.8 levels past a round   picture's against a bar of 8. The bubbles in that check are pancakes (4 cells across a   1.44-cell half gap), so this change's ball read never reaches them.
+
+- **38h-16j** — **Shipped** 2026-12-23, #2028 (`docs/plan/log/2026-12/23-grey-bubble-rings.md`). (S, open): the ring is pure black on the lamp ground, where drops keep 0.15 of
+  the lamp for its spread and the oil's scatter (calibrated from photographs). Both should come
+  from the lamp's real angular size against the lens's pupil, not a floor.
+  - 2026-12-23, #2028: the glow is uniform across its disc, a shortcut: a real condenser's stray light   falls off with angle and carries the groove pattern. `npm run bubbleoptics -- --law` law 15   holds the floor (0.15 ± 0.01 on screen), the glow's angle (30° to 45°), a level plate passing 1,   the fall being monotone, and the shader baking the same constants; laws 13 and 14 now read the   screen through the display curve, and law 14 compares the shader with the CPU read the way the   picture is read (bilinear round the circle), which the steep screen curve in oil had made   disagree by a level. `npm run bubbleround`'s field-drawn control is pinned to the lamp as it   was drawn before (bulb alone, share multiplied as a screen value): with this change its soft   slope greyed past the 40 levels the polygon line reads, so the control could not be called a   polygon; the shader's bubbles read 96 of 96 rays either way.
+
+## Smaller, each worth doing when its area is open
+
+- **38r-2. A drop is a pancake past half the real gap** — **Shipped** 2026-12-22, #2006 (`docs/plan/log/2026-12/22-38r-2-drop-half-gap.md`). (S). `DROP_HALF_GAP`
+  (`wgsl/plate.ts`) is 0.016 of the plate, half the 6 mm; half of 2 mm is 0.005, at which
+  the common bead touches both glasses, and `lib/beads.ts`'s merge time is in units of it.
+  Moves with 14ab-6 (#601), `npm run droplens` re-read.
+- **38r-2b** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-38r-2-drop-edge.md`). (S, open): At `DROP_HALF_GAP = 0.005` (`2.56` texels on a `512²` mask), the projected drop's dark band (`t >= DROP_CORE`, `0.960..1.000` of a `7`-cell drop's radius) lies inside the outer texel of `beadTex`'s antialiasing when a `512²` canvas mask is passed (as `scripts/droplens.mjs` does), and `src/gpu/wgsl/plate/bubblesDrops.ts` softens `DROP_CORE` by `px = 1 / textureDimensions(beadTex).y` (`1/512`) instead of screen pixel `spx`, making `soft = 0.273` (`smoothstep(0.436, 0.982, t)`). Measured in `npm run droplens`: `Rb = 7 / 192` only darkens to `68%` at rest (`edge = Infinity`) and `Infinity` when pressed to half gap (`0.0025`, `1.28` mask texels). Soften by `spx` and/or evaluate the projected band from the analytic bead list (`beadRingsAt`, `38h-17`).
+
+## 38x. After the music's hands became cords (38v-1, 2026-11-21)
+
+- **38x-7. A look change crosses a route as two cords** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-desk-checks-55-44-38x-7.md`). (S; Low). Two looks whose
+  Color route differs (Classic's treble, Jellyfish's timbre) carry Bottle cords on
+  different readings, so a Go fades one out and the other in, and `npm run desk` holds
+  any cord's depth to 0.03 a tick on a one-second Go: the music's Bottle cord is laid at
+  0.6 for that, and timbre reaches four of five bottles where the block reached five.
+  Cross a hand of the same `role` as one cord (its depth walking, its reading crossfaded
+  as two readings into one act), and lay it back at 1.
+  - 2026-12-22, #1937: `readingFade` blending, `CordState` role keying, `sanitizePatch` stripping, and the `role`/`liquid` exact-aim `id` fix are in place with `npm run desk` green. Enabling the same-role pass in `lookFade.ts` and `timbre` depth `1` in `musicCords.ts` awaits `docs/plan/needs/38x-7-desk-role-crossfade.md`.
+  - 2026-12-22, #2006: `readingFade` blending, `CordState` role keying, `sanitizePatch` stripping, and the `role`/`liquid` exact-aim `id` fix are in place with `npm run desk` green. Enabling the same-role pass in `lookFade.ts` and `timbre` depth `1` in `musicCords.ts` awaits `docs/plan/needs/38x-7-desk-role-crossfade.md`.
+  - 2026-12-23, #2006: `scripts/desk.mjs` passed 40 KB with the new lines; they live in   `scripts/deskRoleFade.mjs` beside it.
