@@ -177,6 +177,15 @@ export async function wallCore({ check, probeSays, scratch, root }) {
     && same(wall([panel, projector({ mirrors: 1 })], { said: ['mirror'] }).spent, ['mirror']) && same(wall([panel, projector()], { said: ['mirror', 'slow WALL'] }).spent, ['slow WALL']),
     `slow: ${JSON.stringify(once.notice?.title)}, then ${JSON.stringify(again.notice)}; mirrored and slow: ${both.notice?.id}`);
 
+  // The notice says why it is slow, and the two reasons are opposites: a display left at 30 on a
+  // cable that carries the same picture at 60, and a cable that has nothing faster at that size.
+  const words = (modes) => wall([panel, projector({ mode: M4K30, modes })]).notice;
+  const left = words([M4K30, M4K60, HD60]), short = words(thin);
+  check('unknown projector: a slow picture is blamed on the cable only when the cable has nothing faster at that size',
+    left?.button === 'Use 3840 × 2160 at 60 Hz' && /can go faster at the same size/.test(left.text) && !/does not offer/.test(left.text)
+    && short?.button === 'Use 1920 × 1080 at 60 Hz' && /does not offer 3840 × 2160 any faster/.test(short.text) && !/same size/.test(short.text),
+    `same size: ${JSON.stringify(left?.text)}; smaller: ${JSON.stringify(short?.text)}`);
+
   // ── what is kept ──
   const dir = join(scratch, 'wall-pick');
   mkdirSync(dir, { recursive: true });

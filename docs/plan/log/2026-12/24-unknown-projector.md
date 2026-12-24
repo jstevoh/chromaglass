@@ -30,10 +30,21 @@ the owner, who took them for the show; one flickered. A launch with `--check-eva
 The rule is in the app, not in each script, so a scratch harness nobody edited is covered too. A
 test of the projector says so with `CHROMAGLASS_WALL=1`; `macshell -- --projector` does it itself.
 
-**Measured.** `npm run macshell -- --core`: 260 of 260, 14 of them new
-(`scripts/macshell-wall.mjs`, "unknown projector: …", and two for who may draw on the wall): 720p to 4K in 16:9, 16:10 and 4:3, the
-wall changed under the show, two outside screens, the pick kept on disk, mirrored, swapped, two
-of one model, the slow link and the way back.
+**Two sheets that could mislead in a hurry.** Return pressed "Keep" on the "Is the projector showing
+a picture?" sheet, so a key meant for the desk could keep a mode the wall shows nothing of. Keep now
+takes a click, and Escape goes back. And the slow-link notice blamed the cable even while it offered the
+same size faster: it now says the picture can go faster at the same size, and speaks of the cable
+only when nothing faster exists at that size.
+
+**Measured.** `npm run macshell -- --core`: 273 of 273 with main merged, 15 of them this item's
+(`scripts/macshell-wall.mjs`, "unknown projector: …", and who may draw on the wall): 720p to 4K in 16:9, 16:10
+and 4:3, the wall changed under the show, two outside screens, the pick kept on disk, mirrored,
+swapped, two of one model, the slow link and the way back. On the MacBook Pro with a 4K 60 Hz
+projector, `npm run macshell -- --projector`: 275 of 275 (the third run; before the two sheet
+changes above). Its first run left the projector at 1280 × 720: the 2x mode it was found in is only in
+macOS's longer list, which the trial's own way back now reads. Seen from outside the app: a check's launch put 0 windows on the projector
+in 14 looks, 0 in 15 with the Metal plate, and with `CHROMAGLASS_WALL=1` one window covering it at
+3840 × 2160 and 60 Hz.
 
 No phone version: the choice is between screens cabled to the Mac, and lives in its menu bar.
 
@@ -41,9 +52,8 @@ No phone version: the choice is between screens cabled to the Mac, and lives in 
 
 - **13-native-1i** (M, Mac): the native app copes with a projector nobody has met: a Projector
   menu that says what the cable agreed on, puts the show on the wall, stops mirroring, swaps the
-  desks and the show, picks the wall's screen and offers one smoother mode on a slow link. The
-  menu's display changes (mode, unmirror, swap) have not been tried on a real projector;
-  docs/plan/needs/13-native-1i-mbp.md says how.
+  desks and the show, picks the wall's screen and offers one smoother mode on a slow link. Tried
+  on one real projector (4K, 60 Hz); 720p, 4:3 and 16:10 ones only as modes of that one or made up.
 - **13-native-1j** (S, open): with the desks on the projector, the Projector menu's first line
   names the laptop's panel (it is where the show is), above the swap. True, but it may read oddly
   in a hurry.
