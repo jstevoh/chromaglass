@@ -21,50 +21,87 @@
  * stand-in that could not see those calls would pass the stream-off run while
  * measuring nothing.
  */
-import { looksSeen, pageQuestion, streamMark, verdict } from './nativesoakPage.mjs';
+import { looksSeen, pageQuestion, soundMark, stallMark, STALL_SECONDS, streamMark, verdict } from './nativesoakPage.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 let fails = 0;
 const check = (what, ok, why) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${why ? `: ${why}` : ''}`); if (!ok) fails++; };
 
 /*
-  The stand-in page. Its clock moves only when the question sleeps, and the
-  plate draws thirty frames a second of that clock, so the minute rows'
-  plateFps must come out at 30. Go changes the look the plate reports, so the
-  rows' `plate` must follow the looks the question went to. The song ends
-  every 100 s, so the question must move to the next one.
+  The stand-in page. Its clock is a queue of timers: nothing moves it but the
+  question's own sleeps, and the driver in ask() runs the earliest timer next,
+  so the question's two loops (the 5 s pass and the half-second watch) wake in
+  the order a real page would wake them, with no real time spent. The plate
+  draws thirty frames a second of that clock, so the minute rows' plateFps
+  must come out at 30. Go changes the look the plate reports, so the rows'
+  `plate` must follow the looks the question went to. The song ends every
+  100 s, so the question must move to the next one.
+
+  The faults a show can have, each one a page the marks must fail:
+  `stall: [from, to]` stops the frame count between those two times (ms), as a
+  page whose main thread is held, or whose GPU is lost, stops drawing;
+  `heard` is what the plate's ear reports: 'music' (a level that differs at
+  every read), 'silent' (0, a paused track or a dead ear), 'held' (one level
+  for ever, an analyser that stopped being fed), 'gap' (music with ten silent
+  seconds a minute, as between two songs: the mark must let that pass), or
+  'none' (a page with no `heard` in its debug state). `blind: [from, to]` is a
+  page whose debug state cannot be read between those times, though it draws.
 */
-function standIn() {
-  let now = 0;
+function standIn({ stall = null, heard = 'music', live = true, blind = null } = {}) {
+  let now = 0, seq = 0;
+  const timers = [];
   const calls = { keysSet: 0, keysRemove: 0, start: [], state: 0, stop: 0 };
   let plate = 'classic', songAt = 0;
   const audio = {
     get currentTime() { return (now - songAt) / 1000; }, get ended() { return now - songAt > 100_000; },
     paused: false, currentSrc: 'https://x/music/a.mp3',
   };
+  // The time the plate spent drawing: the clock less whatever of the stall has gone by.
+  const drawn = () => now - (stall ? Math.max(0, Math.min(now, stall[1]) - stall[0]) : 0);
+  const level = () => {
+    if (heard === 'silent') return 0;
+    if (heard === 'held') return 0.42;
+    if (heard === 'gap' && now % 60_000 >= 40_000 && now % 60_000 < 50_000) return 0;
+    return 0.3 + 0.2 * Math.sin(now / 700);
+  };
   const window = {
-    __cgLive: {
-      keys: { set: async () => { calls.keysSet++; }, remove: async () => { calls.keysRemove++; } },
-      start: async (o) => { calls.start.push(o); return { ok: true }; },
-      state: async () => { calls.state++; return { frames: Math.floor(now / 1000 * 30), transport: { destinations: [{ phase: 'live', kbps: 6000, reconnects: 0 }] } }; },
-      stop: async () => { calls.stop++; },
-    },
     chromaglassMusic: (src) => { songAt = now; audio.currentSrc = `https://x${src}`; return { src }; },
     chromaglassGo: (id) => { plate = id; },
-    chromaglassDebug: () => ({ webgpu: { frames: Math.floor(now / 1000 * 30) + 61 }, plate }),
+    chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); return ({ webgpu: { frames: Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
+  };
+  if (live) window.__cgLive = {
+    keys: { set: async () => { calls.keysSet++; }, remove: async () => { calls.keysRemove++; } },
+    start: async (o) => { calls.start.push(o); return { ok: true }; },
+    state: async () => { calls.state++; return { frames: Math.floor(now / 1000 * 30), transport: { destinations: [{ phase: 'live', kbps: 6000, reconnects: 0 }] } }; },
+    stop: async () => { calls.stop++; },
   };
   const document = { querySelector: (q) => (q === 'audio' ? audio : null) };
   const performance = { now: () => now };
-  const setTimeout = (fn, ms) => { now += ms; queueMicrotask(fn); };
-  return { calls, window, document, performance, setTimeout };
+  const setTimeout = (fn, ms) => { timers.push({ at: now + ms, seq: seq++, fn }); };
+  // The earliest timer, and of two due together the one set first, as a browser runs them.
+  const tick = () => {
+    if (!timers.length) return false;
+    timers.sort((x, y) => x.at - y.at || x.seq - y.seq);
+    const next = timers.shift();
+    now = next.at;
+    next.fn();
+    return true;
+  };
+  return { calls, window, document, performance, setTimeout, tick };
 }
 
-async function ask(o) {
-  const page = standIn();
+async function ask({ page: fault, ...o }) {
+  const page = standIn(fault);
   const body = pageQuestion({ minutes: 4, lookMinutes: 2, looks: ['classic', 'soap-film', 'lava-lamp'], songs: ['/music/a.mp3', '/music/b.mp3'], fps: 30, url: 'rtmp://127.0.0.1:1935/live', ...o });
   const run = new AsyncFunction('window', 'document', 'performance', 'setTimeout', body);
-  const out = JSON.parse(await run(page.window, page.document, page.performance, page.setTimeout));
-  return { out, calls: page.calls };
+  let done = false;
+  const answer = run(page.window, page.document, page.performance, page.setTimeout).finally(() => { done = true; });
+  // setImmediate lets every promise the last timer woke run to its next sleep before the clock moves again.
+  while (!done) {
+    await new Promise((r) => setImmediate(r));
+    if (!done && !page.tick()) throw new Error('the question is waiting on nothing: no timer is set and it has not answered');
+  }
+  return { out: JSON.parse(await answer), calls: page.calls };
 }
 
 // ── With the stream (the control) ───────────────────────────────────────
@@ -103,6 +140,69 @@ async function ask(o) {
 }
 
 /*
+  Show mode (54r-1n-s): the show is played on a projector with no stream and
+  no recorder, so nothing outside the app counts its frames or hears its
+  sound, and the two marks below are all that says the plate kept drawing and
+  kept hearing the music. Each is shown passing on the good page and failing
+  on the page with the fault it is there to catch, and the stall is one the
+  minute's average does not see: four seconds of a minute not drawn leaves
+  28 fps of 30, over the 27 the per-minute mark asks for.
+*/
+const W = 1; // nativesoak.mjs's WARMUP, in minutes
+{
+  const { out, calls } = await ask({ stream: false, page: { live: false } });
+  const stall = stallMark(out.rows, W), sound = soundMark(out.rows, W);
+  check('show: a page with no stream door at all is still asked and answers', !out.error && out.rows.length >= 4 && calls.start.length === 0, out.error ?? `${out.rows.length} rows`);
+  check('show: every row carries the longest stall and what the ear heard', out.rows.every((r) => typeof r.stall === 'number' && r.heard && r.heard.reads > 0), JSON.stringify(out.rows[1]?.heard));
+  check('show, good page: the watch looks twice a second, and no stall is over a second', out.rows.every((r) => r.heard.reads >= 110 && r.heard.reads <= 130 && r.stall <= 1), out.rows.map((r) => `${r.heard.reads} reads, ${r.stall} s`).join(' | '));
+  check('show, good page: the stall mark passes', stall.ok === true, stall.why);
+  check('show, good page: the sound mark passes', sound.ok === true, sound.why);
+}
+{
+  // Four seconds without a frame, in the third minute.
+  const { out } = await ask({ stream: false, page: { stall: [130_000, 134_000] } });
+  const stall = stallMark(out.rows, W);
+  const row = out.rows.find((r) => r.t > 120 && r.t <= 180);
+  check('show, a page that stops drawing for 4 s: the minute average does not see it', row && row.plateFps >= 0.9 * 30 && row.plateFps < 30, `${row?.plateFps} fps that minute`);
+  check(`show, a page that stops drawing for 4 s: the stall mark fails (bar ${STALL_SECONDS} s)`, stall.ok === false && row.stall >= 4 && row.stall <= 4.6, stall.why);
+  check('show, a page that stops drawing for 4 s: only that minute carries it', out.rows.filter((r) => r.stall > STALL_SECONDS).length === 1, out.rows.map((r) => r.stall).join(', '));
+}
+{
+  // A stall that lies across the turn of a minute is one stall, not two short ones.
+  const { out } = await ask({ stream: false, page: { stall: [118_500, 121_500] } });
+  const stall = stallMark(out.rows, W);
+  check('show, a 3 s stall across the turn of a minute: the stall mark fails', stall.ok === false, stall.why);
+}
+{
+  // The plate stops for good after two minutes.
+  const { out } = await ask({ stream: false, page: { stall: [125_000, 1e9] } });
+  const stall = stallMark(out.rows, W);
+  check('show, a page that stops drawing for good: the stall mark fails and the rows read 0 fps', stall.ok === false && out.rows.at(-1).plateFps === 0 && out.rows.at(-1).stall > 60, stall.why);
+}
+{
+  // Three seconds in which the page's debug state cannot be read, in the third minute.
+  const { out } = await ask({ stream: false, page: { blind: [130_000, 133_000] } });
+  const stall = stallMark(out.rows, W), sound = soundMark(out.rows, W);
+  const row = out.rows.find((r) => r.t > 120 && r.t <= 180);
+  check('show, a page that cannot be read for 3 s: nobody saw a frame, so the stall mark fails', stall.ok === false && row.stall >= 3 && row.stall <= 3.6, stall.why);
+  check('show, a page that cannot be read for 3 s: those looks count as no level, and a minute of music still passes', sound.ok === true && row.heard.deaf >= 5 && row.heard.deaf <= 7, `${row.heard.deaf} looks with no level; ${sound.why}`);
+}
+for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose level never moves'], ['none', 'a page that reports no level']]) {
+  const { out } = await ask({ stream: false, page: { heard } });
+  const sound = soundMark(out.rows, W), stall = stallMark(out.rows, W);
+  check(`show, ${what}: the sound mark fails, and the stall mark does not`, sound.ok === false && stall.ok === true, sound.why);
+}
+{
+  const { out } = await ask({ stream: false, page: { heard: 'gap' } });
+  const sound = soundMark(out.rows, W);
+  check('show, music with ten silent seconds a minute (between songs): the sound mark passes', sound.ok === true && out.rows.every((r) => r.heard.moved < r.heard.reads - 15), sound.why);
+}
+{
+  check('show: no rows past the warm-up is no pass, for either mark', stallMark([], W).ok === false && soundMark([], W).ok === false && stallMark([{ t: 30, stall: 0.5 }], W).ok === false, '');
+  check('show: a row with no reading fails both marks', stallMark([{ t: 120 }], W).ok === false && soundMark([{ t: 120 }], W).ok === false, '');
+}
+
+/*
   The verdict nativesoak.mjs prints. A false fails either way; with the stream
   off a stream mark's null is left out, with it on a null fails; and a mark
   that comes out 0 or undefined is no pass.
@@ -117,5 +217,5 @@ async function ask(o) {
   check('verdict: a 0 or an undefined is no pass', verdict([['ran', 0]], false) === false && verdict([['ran', undefined]], true) === false && verdict([['ran', NaN]], false) === false, '');
 }
 
-console.log(fails ? `FAIL  ${fails} of the native soak page's checks` : 'ok  the native soak page asks for the stream only when told to');
+console.log(fails ? `FAIL  ${fails} of the native soak page's checks` : 'ok  the native soak page asks for the stream only when told to, and its show marks fail a page that stalls or goes silent');
 process.exit(fails ? 1 : 0);

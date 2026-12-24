@@ -41,13 +41,16 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   return `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const out = { rows: [], songs: [], looks: [], stream: ${J(!!stream)} };
-  for (let i = 0; i < 150 && !(window.__cgLive && window.chromaglassMusic && window.chromaglassGo); i++) await sleep(200);
+  const STREAM = ${J(!!stream)};
+  // The stream's door is asked for only when the stream is: a show plays without it, and a page that had none would still play.
+  const ready = () => window.chromaglassMusic && window.chromaglassGo && (window.__cgLive || !STREAM);
+  for (let i = 0; i < 150 && !ready(); i++) await sleep(200);
   const live = window.__cgLive;
-  if (!live || !window.chromaglassMusic || !window.chromaglassGo) return JSON.stringify({ error: 'the page has no __cgLive, chromaglassMusic or chromaglassGo' });
+  if (!ready()) return JSON.stringify({ error: 'the page has no ' + (STREAM ? '__cgLive, ' : '') + 'chromaglassMusic or chromaglassGo' });
   const dbg = () => { try { return window.chromaglassDebug && window.chromaglassDebug(); } catch { return null; } };
   for (let i = 0; i < 240; i++) { const d = dbg(); out.plateFrames = (d && d.webgpu && d.webgpu.frames) || 0; if (out.plateFrames > 60) break; await sleep(250); }
   if (!(out.plateFrames > 60)) return JSON.stringify({ ...out, error: 'the plate did not draw 60 frames in a minute' });
-  const SONGS = ${J(songs)}, LOOKS = ${J(looks)}, STREAM = ${J(!!stream)};
+  const SONGS = ${J(songs)}, LOOKS = ${J(looks)};
   let song = 0, lookAt = 0;
   try { out.songs.push({ t: 0, song: window.chromaglassMusic(SONGS[0]).src }); } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
   if (STREAM) {
@@ -59,6 +62,31 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   const t0 = performance.now();
   const since = () => (performance.now() - t0) / 1000;
   let nextMinute = 60, lastFrames = (dbg()?.webgpu?.frames) || 0, lastSent = 0;
+  // The watch (54r-1n-s). The 5 s pass below gives a minute's average, and an average hides a stall:
+  // four seconds without a frame leave a minute at 28 fps of 30. With the stream on, the listener's
+  // "no gap over 2 s" catches that from outside; a show has no listener, so the page watches itself.
+  // Twice a second it reads the frame count and the level the plate's ear reports. Its stall is the
+  // longest time that passed with no new frame, taken at every look and before the look resets it, so
+  // a main thread held for three seconds reads as three seconds whether this timer or the frame's
+  // wakes first afterwards; it reads up to half a second long, never short. Its heard counts the looks,
+  // how many found the level changed from the look before (music moves it at every look; a paused
+  // track, a dead ear or a stuck analyser hold it), the peak, and the looks that found no level at all.
+  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, level: null, frames: lastFrames, at: performance.now() };
+  (async () => {
+    while (watch.on) {
+      await sleep(500);
+      const d = dbg(), t = performance.now();
+      // A look that cannot read the count saw no new frame: a debug state that went away for three seconds is three seconds nobody can vouch for.
+      const f = d && d.webgpu && typeof d.webgpu.frames === 'number' ? d.webgpu.frames : null;
+      if (t - watch.at > watch.stall) watch.stall = t - watch.at;
+      if (f !== null && f !== watch.frames) { watch.frames = f; watch.at = t; }
+      const v = d && d.heard && typeof d.heard.volume === 'number' ? d.heard.volume : null;
+      watch.reads++;
+      if (v === null) watch.deaf++;
+      else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
+      watch.level = v;
+    }
+  })();
   // Ninety seconds past the soak: the host counts its minutes from the first publish (or, with no stream, from the launch), and its last minute must land while the set still plays.
   while (since() < ${Number(minutes) * 60 + 90}) {
     await sleep(5000);
@@ -84,8 +112,12 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       // The solver's grid, and how many times it has moved: a grid move builds a whole new solver, which is
       // what the WebKit leak hunt of 12-24 needed to see per minute (PLAN 54r-1n-h).
       gpuN: d && d.gpuN, gridMoves: d && d.gridMoves, rung: d && d.rung,
+      stall: Math.round(watch.stall) / 1000,
+      heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
     };
     lastFrames = frames;
+    // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
+    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0;
     if (!STREAM) { out.rows.push(shown); continue; }
     const st = await live.state().catch((e) => ({ error: e.message }));
     if (!st) { out.rows.push({ ...shown, error: 'state() said nothing is live' }); continue; }
@@ -97,6 +129,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     });
     lastSent = st.frames || 0;
   }
+  watch.on = false;
   if (STREAM) {
     out.stopped = await live.stop().then(() => true, (e) => e.message);
     out.removed = await live.keys.remove(${J(key)}).then(() => true, () => false);
@@ -126,4 +159,47 @@ export function looksSeen(looks, rows) {
     const until = all[i + 1]?.t ?? Infinity;
     return { ...l, seen: !l.error && rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id) };
   });
+}
+
+/*
+  Show mode's two marks (54r-1n-s), judged from the page's own rows because a
+  show has nothing else: no listener counting frames, no decoded sound.
+
+  The stall mark: no minute past the warm-up held a stretch of more than
+  STALL_SECONDS with no new frame. Two seconds is the bar the stream's "no gap
+  over 2 s" mark has always used, so a soak in show mode is held to what a
+  streamed one was. The watch reads up to half a second long, so the mark errs
+  strict, never loose.
+
+  The sound mark: in every minute past the warm-up the level the plate's ear
+  reported was above zero at some look and moved at half the looks or more. A
+  look that found no level counts as one where it did not move, so a few such
+  looks (the debug state away for a moment at a look change) do not fail a
+  minute of music, and a minute of them does. It is scale-free on purpose: the ear's `volume` has
+  no unit the soak could hold a bar to, and scripts/ears.mjs judges a playing
+  band the same way, by the level differing from read to read. Half is not a
+  measured bar: music moves the level at nearly every look and a silent or
+  stuck ear at none, so anything between tells them apart, and half leaves room
+  for the seconds between two songs. What it does not say: that sound left the
+  Mac's speakers. The level is what the plate will draw from, which is what a
+  show needs of it; the room's sound is the sound desk's.
+
+  A row with no reading fails, and so does a run with no row past the warm-up:
+  neither mark can pass by not having looked.
+*/
+export const STALL_SECONDS = 2;
+export function stallMark(rows, warmup) {
+  const judged = rows.filter((r) => r.t > warmup * 60);
+  const bad = judged.filter((r) => !(r.stall <= STALL_SECONDS));
+  const worst = judged.reduce((m, r) => (r.stall > (m?.stall ?? -1) ? r : m), null);
+  const ok = judged.length > 0 && bad.length === 0;
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => `${r.stall ?? 'no reading'} s at ${r.t} s`).join(', ')}` : `longest ${worst?.stall} s, at ${worst?.t} s` };
+}
+export function soundMark(rows, warmup) {
+  const judged = rows.filter((r) => r.t > warmup * 60);
+  const heardIt = (h) => !!h && h.reads > 0 && h.peak > 0 && h.moved >= h.reads / 2;
+  const bad = judged.filter((r) => !heardIt(r.heard));
+  const ok = judged.length > 0 && bad.length === 0;
+  const least = judged.reduce((m, r) => (r.heard && r.heard.moved / r.heard.reads < (m ? m.heard.moved / m.heard.reads : Infinity) ? r : m), null);
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
 }
