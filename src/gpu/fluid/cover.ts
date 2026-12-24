@@ -14,7 +14,7 @@ import type { GpuStepParams, SolverCarry, SolverSnapshot } from '../solverTypes'
 import type { FieldSnapshot } from './snapshot';
 import { type FieldCarry, LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
-import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
+import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
 
 /**
@@ -367,6 +367,31 @@ export class FluidCover extends FluidReads {
       this.wetStarted = true;
     }
     this.run(pass, 'wetSmooth', this.wetSoft!, [this.wet!.read], this.arg('wet smooth', [this.rimIsAir ? 1 : 0, 0, 0, 0]));
+  }
+
+  /*
+    The open rim's oil edge (thinFace.ts; PLAN 18g-8e), for hsPrep. The glass
+    weighs on its liquid, P = w·g/A plus the hand's push (lib/cover.ts
+    coverStep, the same P the cover's own height answers to), and the oil's
+    meniscus at the cover's edge holds at most 2σ_o·sinθ/h above the air, σ_o
+    the plate's oil against water (oilSigma, the poured bottles' mean or the
+    looks' tuned 0.024 N/m) scaled by the Oil Tension dial, as its capillary
+    pull is (fluid.ts). hsPrep takes h from each cell's own gap. In the
+    solve's units (wetPrepPass's paToSol) and with P taken out, since the
+    water's edge at p′ = 0 is what holds the glass up. The valve reads the
+    last step's p′; on a step with none (a new plate, a grid move: the
+    solver's hsPrimed is false) it reads 0, the rim's own pressure, not the
+    new grid's zeroed hsP by accident. What oilkept line 5 lost across a move
+    (-0.028%) was not this valve: it was the trough's bead oil folded into
+    rim cells at 24 times full and cut by the step's ±8 guard (bead.ts).
+  */
+  protected override rimEdge(p: GpuStepParams, disp: number, sealed: boolean): GPUBuffer {
+    const seconds = Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
+    const paToSol = seconds * seconds / Math.max(disp, 1e-9) / (LIQUID_DENSITY * this.dishMetres * this.dishMetres);
+    const grams = Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G;
+    const hand = Math.max(-1, Math.min(1, p.coverHand ?? 0));
+    const sigma = Math.max(0, Math.min(1, p.oilTension ?? 0)) * this.oilSigma;
+    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]);
   }
 
   /** Mark air cells in hsMob and write capillary curvature + rim roughness jumps into wetJump. */
