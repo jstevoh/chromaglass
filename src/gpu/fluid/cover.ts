@@ -51,6 +51,15 @@ export class FluidCover extends FluidReads {
   private coverPoured = 0;
   private coverLaid = DISH_REST_GAP;
 
+  /*
+    The rest dome as last laid (gapShape): its mean gap (the cover's, gap
+    units) and its Plate Shape. The plate's condenser is set for this dish
+    (PLAN 19ak-74e, wgsl/plate/derive.ts dishRestDepth), so the display reads
+    the dome the solver laid, not the setting, which can run a step ahead.
+  */
+  get restCover(): number { return this.coverLaid; }
+  get restCurve(): number { return this.lastCurve ?? 0; }
+
   /**
    * The cover's gap over the 2 mm the solver's constants were worked out at,
    * squared: what a Darcy speed in the gap (the colour's fall down a tipped

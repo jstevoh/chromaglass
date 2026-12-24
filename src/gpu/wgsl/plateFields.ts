@@ -46,6 +46,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'ledColor', type: 'vec3f' },
   { name: 'lumiaA', type: 'vec3f' },
   { name: 'lumiaB', type: 'vec3f' },
+  { name: 'lumiaSeconds', type: 'f32', note: "the show's own seconds, which the lumia's bent metal turns by (gpu/lumia.ts), not `time`, which Speed slows" },
   { name: 'paperA', type: 'vec3f' },
   { name: 'paperB', type: 'vec3f' },
   { name: 'sideColor', type: 'vec3f', note: "the side lamp's colour, linear" },
@@ -205,6 +206,9 @@ export const PLATE_FIELDS: Field[] = [
   /* The plane each head images (PLAN 52-8, 51b-2; gpu/caustic.ts wallDz): the look's Projector Focus plus the head's own rack, gained. 0 in both is in focus, as a pack that never sets them reads. */
   { name: 'wallDz', type: 'f32', note: "the plane A's head (the front layer's) images, in PROJECTOR_DEFOCUS_METRES from the liquid, Boundary Contrast's gain on it: what the wall light is traced to" },
   { name: 'wallDzB', type: 'f32', note: "the back layer's: B's head under two projectors, else A's" },
+  /* The dish at rest, which the condenser is set for (PLAN 19ak-74e, wgsl/plate/derive.ts dishRestDepth): only the liquid's departure from it bends the lamp. */
+  { name: 'dishCurve', type: 'f32', note: "Plate Shape, the solver's plateCurve: the rest dome's depth in the middle over the rim" },
+  { name: 'dishCover', type: 'f32', note: "the lead solver's cover gap, gap units (0.03 at 2 mm): the rest dome's mean" },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

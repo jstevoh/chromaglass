@@ -76,7 +76,18 @@ const AS_IT_WAS = swap('as-it-was', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 
   ['export const SEALED_TENSION = 4;', 'export const SEALED_TENSION = 1;'],
   ['export const SEALED_CELLS = 1;', 'export const SEALED_CELLS = 0.5;'],
 ]);
-const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return true; }', '']]);
+/*
+  The lip-open control takes out the one line by which lipShare (carry.ts)
+  shuts the rim to oil on a sealed dish, so the lamp's wax meets the open
+  dish's lip and has to be seen leaving. The line returned `true` while the
+  lip was a yes or no; PLAN 19ak-63 d-5 (#2014, 12-23) made lipShare the
+  share of the outflow the lip lets over, an f32, and the same line now
+  returns 0.0. Its old text matched nothing, so on the Mac the bundle died in
+  esbuild before the lamp was laid ("found 0 of 1 of its line"), which is a
+  check fault and not a reading. Only the returned value changed; the
+  control still removes the same seal.
+*/
+const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return 0.0; }', '']]);
 /*
   The guard's line as mixUpdate writes it now. It was a select between the
   open dish's -0.25..1.25 and the sealed bottle's ±8 (A.b.y the sealed flag)
@@ -85,8 +96,21 @@ const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$
   same plate here (the lamp is sealed). Its old text no longer matched, so the
   check threw before it measured anything (found on the Air 12-16, 19ak-63 d,
   at 6728099 and at main alike).
+
+  The line now stands three times in oil.ts: mixUpdate's (the Cahn-Hilliard
+  pass), mixPhase's own copy that #1977 (PLAN 38c-1) added for the pull-only
+  pass, and a comment above mixPhase that quotes it. Since that merge the swap
+  found 3 of 1 and threw before the lamp was laid (read on the Air 12-23 at
+  b2ca18b, flat and curved dish alike; lavaround red since deploy 2055). The
+  control now names both live guards by the line under each, so it still puts
+  the old -0.25..1.25 back wherever the oil is clamped, whichever pass
+  filmDrain.ts runs (mixUpdate on open.mix or open.oil, mixPhase on
+  open.oilPull), and leaves the comment alone.
 */
-const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [['let g = vec2f(-8.0, 8.0);', 'let g = vec2f(-0.25, 1.25);']]);
+const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [
+  ['  let g = vec2f(-8.0, 8.0);\n  let c = select(', '  let g = vec2f(-0.25, 1.25);\n  let c = select('],
+  ['    let g = vec2f(-8.0, 8.0);\n    c = clamp(', '    let g = vec2f(-0.25, 1.25);\n    c = clamp('],
+]);
 
 const gpuErrors = [];
 async function inLab(opts) {

@@ -108,8 +108,9 @@ import WebKit
 /// and why, the copy's time, the app's share of a core). In page mode the page may also say
 /// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
 /// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
-/// and the files go where the show saves its own. Nothing on the page sends those yet: they
-/// wait for the page's own buttons (13-native-9b).
+/// and the files go where the show saves its own. The page's Record button and its still
+/// button send them while the wall plays here (13-native-9b, src/app/useMacTake.ts), since
+/// the page's own canvas is empty then; `"sound":false` makes a take with no sound track.
 /// While a frame is being copied its surface is held out of the rotation, as one the wall
 /// still shows is: a surface is never drawn into while it is read.
 ///
@@ -395,6 +396,8 @@ final class DawnPlate: NSObject {
     /// was for (a still's path, or nil for `--grab`'s), in the order sent, since the helper
     /// answers in that order and its answer does not repeat the path.
     private var recorder: SurfaceRecorder?
+    /// The file the running take writes, for a page that asks to start one already running.
+    private var takeURL: URL?
     private var takes: [[String: Any]] = []
     private var grabFor: [String?] = []
 
@@ -662,8 +665,15 @@ final class DawnPlate: NSObject {
                     self?.say(said)
                 }
             } else {
-                let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
-                if let problem = startTake(to: url) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+                // A press from a page that lost count (it was reloaded mid-take) finds the take
+                // already running: it is told so as a `recording`, not refused, so its button
+                // shows the take and its next press ends it, instead of a refusal on every press.
+                if let running = takeURL, recorder != nil {
+                    say(["type": "recording", "path": running.path, "hdr": format == "rgba16float"])
+                } else {
+                    let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
+                    if let problem = startTake(to: url, withSound: m["sound"] as? Bool ?? true) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+                }
             }
         case "filmPlay":
             // This app's own (macWire's MAC_APP_WORDS): the desk's film transport, which the
@@ -722,13 +732,14 @@ final class DawnPlate: NSObject {
 
     /// A take into `url`, or why not. The surfaces' own size and format: a half-float
     /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
-    private func startTake(to url: URL) -> String? {
+    private func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
         guard let first = surfaces.first else { return "no surfaces" }
         let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
         do {
             let stepped = options.filmStep > 0
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped)
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
+            takeURL = url
             frames.async { [weak self] in self?.recording = true }
             return nil
         } catch {
@@ -740,6 +751,7 @@ final class DawnPlate: NSObject {
     private func endTake(_ done: @escaping ([String: Any]) -> Void) {
         guard let r = recorder else { done(["error": "no take is being made"]); return }
         recorder = nil
+        takeURL = nil
         frames.async { [weak self] in self?.recording = false }
         r.finish { [weak self] stats in
             self?.takes.append(stats)

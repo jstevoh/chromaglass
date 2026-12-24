@@ -122,7 +122,7 @@ export const CONTROL_HELP: Record<string, string> = {
   lampWarmth: 'The lamp\'s colour: neutral 6500 K down to a 3200 K halogen, with a soft vignette. Warmer is dimmer; lift Exposure.',
   transmission: 'How light passes through the dye: thin pale, thick deep. Zero is a flat glow.',
   exposure: 'On the lamp, the camera\'s iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass.',
-  lumia: 'Slow folded sheets of light, in the manner of Wilfred\'s lumia, with no beat and no dye.',
+  lumia: 'Coloured lamps thrown off slowly turning sheets of bent metal, as Wilfred\'s lumia was: soft folds of light, no beat, no dye.',
   gelWheel: 'A rotating four-colour gel over the lamp.',
   gelSpeed: 'How many turns a minute the gel wheel makes.',
   moireAmount: 'Two printed line sheets on the stage, multiplied into moiré fringes; 0 takes them off.',

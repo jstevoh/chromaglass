@@ -183,6 +183,8 @@ export interface Opening {
    * (Shaker above nought Hz); every other look builds them behind the show.
    */
   faraday: boolean;
+  /** The lumia (PLAN 59-36, gpu/lumia.ts): its one kernel ahead when the look opens with the row up, behind the show otherwise. */
+  lumia: boolean;
   /** The water's glow (PLAN 48c, gpu/glow.ts): its one pipeline ahead when the look opens glowing, behind the show otherwise. */
   glow: boolean;
   /**
@@ -311,6 +313,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     closeup: closeupFine(s, macroAmountOf({ ...DEFAULT_SETTINGS, ...s })) > 0.001
       && Math.round(s.kaleidoscope ?? 0) < 2 && !((s.dishSpread ?? 0) > 0.001),
     faraday: (s.faradayHz ?? 0) > 0,
+    lumia: (s.lumia ?? 0) > 0.001,
     glow: (s.glow ?? 0) > 0.001,
     lens: glintWanted(s.glitter ?? 0, s.sideLight ?? 0, s.satellites ?? 0),
     focus: focusDraws(s) && (Math.abs(s.projFocusA ?? 0) > 0 || ((s.twoProjectors ?? 0) > 0.5 && Math.abs(s.projFocusB ?? 0) > 0)),

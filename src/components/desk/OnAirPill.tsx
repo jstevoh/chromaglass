@@ -36,12 +36,13 @@ export const OnAirPill = memo(function OnAirPill({ onOpen }: OnAirPillProps) {
   const live = useLiveShow();
   if (!onAir(live)) return null;
 
-  const trouble = live.destinations.some(destinationInTrouble);
+  // A stream whose sound fell to silence is in trouble too, though every destination sends (13-native-9c-sound).
+  const trouble = live.destinations.some(destinationInTrouble) || !!live.soundError;
   const pillStyle = trouble ? LIVE : SENDING_PILL;
   const clock = formatDuration(live.seconds);
   const names = live.names.length > 0 ? live.names.join(', ') : 'Live Show';
   const title = trouble
-    ? `On air ${clock} · ${names} retrying or refused · click to open Live Show`
+    ? `On air ${clock} · ${live.soundError ? 'the sound is silent' : `${names} retrying or refused`} · click to open Live Show`
     : `On air ${clock} · sending to ${names} · click to open Live Show`;
 
   return (
