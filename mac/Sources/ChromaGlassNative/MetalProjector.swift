@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import CGMetalWall
+import ChromaGlassShellCore
 import QuartzCore
 
 /// The projector drawn by Metal (PLAN.md 13-native-1b): a window of the app's own with a
@@ -263,27 +264,31 @@ private final class WallView: NSView {
 }
 
 /// The choice, in the View menu: "Projector Drawn by Metal". Off by default; kept across
-/// launches. It is the Mac app's because only the Mac app has it, and the page reads it
-/// when the show is sent to the wall (the phone's Send to wall included, which asks the
-/// same show). `CG_METAL_PROJECTOR=1` in the environment turns it on for a check's run.
+/// launches in this launch's own show.json (ProjectorChoice.swift says why there and not in
+/// the defaults, 13-native-6g-3). It is the Mac app's because only the Mac app has it, and the
+/// page reads it when the show is sent to the wall (the phone's Send to wall included, which
+/// asks the same show). `CG_METAL_PROJECTOR=1` in the environment turns it on for one run, and
+/// `=0` off, held in memory and never written.
 final class MetalProjectorChoice: NSObject {
-    private static let key = "projectorDrawnByMetal"
+    private let rule: ProjectorChoice
     private let changed: (Bool) -> Void
     private var item: NSMenuItem?
+    private let forced = ProjectorChoice.forced(environment: ProcessInfo.processInfo.environment)
 
-    /// The check's switch, held in memory and never written: a check's run must not
-    /// leave the performer's app with the choice on (UserDefaults outlives the check's
-    /// own data folder and its web store, which are thrown away).
-    private let forced = ProcessInfo.processInfo.environment["CG_METAL_PROJECTOR"] == "1"
+    var chosen: Bool { rule.chosen(forced: forced) }
 
-    private(set) var chosen: Bool {
-        get { forced || UserDefaults.standard.bool(forKey: Self.key) }
-        set { UserDefaults.standard.set(newValue, forKey: Self.key) }
-    }
-
-    init(changed: @escaping (Bool) -> Void) {
+    /// The choice kept in `dataDir`'s show.json. A launch on the app's own folder (no
+    /// `CHROMAGLASS_USER_DATA`) carries the old defaults key over once and takes it out; a
+    /// check's launch on a folder of its own neither reads it nor removes it.
+    init(dataDir: URL, changed: @escaping (Bool) -> Void) {
+        rule = ProjectorChoice(store: ShowStore(dataDir: dataDir))
         self.changed = changed
         super.init()
+        let defaults = UserDefaults.standard
+        if ProcessInfo.processInfo.environment["CHROMAGLASS_USER_DATA"] == nil, defaults.object(forKey: ProjectorChoice.oldKey) != nil {
+            rule.adopt(old: defaults.bool(forKey: ProjectorChoice.oldKey))
+            defaults.removeObject(forKey: ProjectorChoice.oldKey)
+        }
     }
 
     /// The item, at the foot of the View menu. Absent where this Mac cannot draw with Metal.
@@ -298,10 +303,12 @@ final class MetalProjectorChoice: NSObject {
         item = made
     }
 
+    /// The performer's word (the item, or the page's switch). Under the run's word it is kept
+    /// for the next launch, and this run goes on playing what the run was told.
     func set(_ on: Bool) {
-        chosen = on
-        item?.state = on ? .on : .off
-        changed(on)
+        rule.set(on)
+        item?.state = chosen ? .on : .off
+        changed(chosen)
     }
 
     @objc private func toggle(_ sender: NSMenuItem) { set(!chosen) }

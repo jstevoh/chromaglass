@@ -64,6 +64,8 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { projectorCore } from './macshell-projector.mjs';
+import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -294,6 +296,8 @@ if (electronApi && nativeApi) {
     nativeApi.fillProjector(),
     // What the tap of the system's sound has heard (PLAN.md 13-native-3a): a question with no argument, answered by the app.
     nativeApi.systemAudioStats(),
+    // The silence notice's button (PLAN.md 13-native-3a-3): opens the Screen & System Audio Recording pane, no argument.
+    nativeApi.openSystemAudioSettings(),
     // The show kit the last Electron release left at hand-over (PLAN.md 54n-2c, Handover.swift):
     // asked once at the page's start, answered with the kit's text or null.
     nativeApi.handoverKit(),
@@ -303,13 +307,21 @@ if (electronApi && nativeApi) {
   ]);
   nativeApi.setAmbient(1);
   const got = page.posted.slice(before).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
-  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'handover-kit:null', 'host-log:null', 'set-ambient:true'];
-  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to handover-kit', 'answer to host-log']), got.join(' '));
+  const wantCalls = ['open-browser:"http://localhost:3000/show?macSignIn=1"', 'bring-to-front:null', 'fill-projector:null', 'system-audio-stats:null', 'open-system-audio-settings:null', 'handover-kit:null', 'host-log:null', 'set-ambient:true'];
+  check('each call reaches the app under its own name, and the app\'s answer comes back', JSON.stringify(got) === JSON.stringify(wantCalls) && JSON.stringify(answers) === JSON.stringify(['answer to open-browser', 'answer to bring-to-front', 'answer to fill-projector', 'answer to system-audio-stats', 'answer to open-system-audio-settings', 'answer to handover-kit', 'answer to host-log']), got.join(' '));
   // Writing the kit is Electron's alone: the native app is the one that reads it. Its member is
   // there so the bridges match, and must answer "not written" without ever reaching the app.
   const quiet = page.posted.length;
   const wrote = await nativeApi.saveHandoverKit('{"format":"chromaglass-show"}');
   check('the native app never writes a hand-over kit, and says so', wrote === false && page.posted.length === quiet, `answered ${JSON.stringify(wrote)}, ${page.posted.length - quiet} posted`);
+
+  // The Film panel's Window (PLAN 13-native-3e): only the native app captures it itself, and
+  // says so; Electron's member says it is not there, so the page asks its browser
+  // (src/lib/filmAppWindow.ts reads `available`). The pick reaches the app under its channel.
+  const pickedAt = page.posted.length;
+  const pickAnswer = await nativeApi.filmWindow?.pick();
+  const pickSent = page.posted.slice(pickedAt).map((m) => `${m.name}:${JSON.stringify(m.body)}`);
+  check('the window picker is the native app\'s own, and Electron\'s bridge says it has none', nativeApi.filmWindow?.available === true && electronApi.filmWindow?.available === false && JSON.stringify(pickSent) === JSON.stringify(['film-window:{"op":"pick"}']) && pickAnswer === 'answer to film-window', `native ${nativeApi.filmWindow?.available}, Electron ${electronApi.filmWindow?.available}; sent ${pickSent.join(' | ') || 'nothing'}; answered ${JSON.stringify(pickAnswer)}`);
 
   // Channels the app speaks on: the JavaScript is the app's own (`cgshell-probe emit`), run in the page.
   const speak = (channel, payload) => vm.runInContext(probeSays('emit', channel, ...(payload === undefined ? [] : [JSON.stringify(payload)])).stdout, page.context);
@@ -685,6 +697,20 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
+try {
+  projectorCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the projector choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
+try {
+  ambientCore({ check });
+} catch (err) {
+  check('the ambient part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2d. the live stream: the bridge's packets through the helper (scripts/macshell-live.mjs) ──
 try {
   await liveCore({ check, note, PROBE, root, bridgeSource: nativePage().source, isMac });
@@ -924,6 +950,8 @@ async function litInTheApp() {
     await liveInTheApp({ ask, check, note, seconds: LIVE_SECONDS }).catch((err) => check('the stream and the take ran to their end', false, String(err?.stack ?? err)));
     // The rig (54n-9): OSC, Art-Net out and in, MIDI and Link, played at the app as `npm run rig` and `npm run link` play them.
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
+    await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {

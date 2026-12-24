@@ -309,6 +309,22 @@ final class ShowHost: NSObject {
             // delivers silence, and macOS says nothing, so the page reads the count
             // and says so itself (src/lib/systemHeard.ts).
             reply(sound.stats, nil)
+        case "open-system-audio-settings":
+            // The button under the silence notice (PLAN.md 13-native-3a-3). The notice
+            // names the list to allow ChromaGlass under, "System Audio Recording Only",
+            // and a person who reads it still has to find System Settings, then Privacy
+            // & Security, then the pane, a dozen rows down. This opens the pane itself.
+            //
+            // Which anchor: Privacy_ScreenCapture is the one Apple's own apps and every
+            // capture tool use, and on macOS 15 and 26 it opens "Screen & System Audio
+            // Recording", the pane whose second list is "System Audio Recording Only".
+            // Privacy_AudioCapture is passed about too, but no document of Apple's names
+            // it and on a Mac where it means nothing System Settings opens on its front
+            // page, which is worse than the words alone. So the anchor that is known to
+            // land, and the notice's words still name the list within it. The answer is
+            // whether macOS took the address, so the page can say so if it did not.
+            let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+            reply(pane.map { NSWorkspace.shared.open($0) } ?? false, nil)
         case "handover-kit":
             // The Electron copy's show kit, carried over at first launch, handed to the
             // page once (Handover.swift, src/lib/handoverKit.ts); nil ever after.

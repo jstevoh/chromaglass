@@ -59,6 +59,13 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
   systemAudioStats() {
     return Promise.resolve(null);
   },
+  // The native app's button under its silence notice (PLAN.md 13-native-3a-3) opens
+  // the Screen & System Audio Recording pane. This app never shows that notice (its
+  // count above is null), so the member only keeps the two bridges one contract and
+  // answers that it opened nothing.
+  openSystemAudioSettings() {
+    return Promise.resolve(false);
+  },
   // The hand-over to the native app (PLAN.md 54n-2c, src/lib/handoverKit.ts). This app
   // writes the show kit the native app reads at its first launch: saveHandoverKit keeps
   // it beside show.json (updates.js), and handoverKit, the native app's side, has
@@ -183,6 +190,21 @@ contextBridge.exposeInMainWorld('__CHROMAGLASS_NATIVE__', {
     touch: false,
     region: () => {},
     onTouch: () => () => {},
+  },
+  /*
+    The Film panel's Window captured by the app itself (PLAN 13-native-3e,
+    FilmCapture.swift): the native app's WKWebView has no getDisplayMedia, so
+    that app shows the system's window picker. Electron's Chromium has
+    getDisplayMedia and its own source picker (pickSource.js), so here the
+    member says it is not there and the page asks the browser, as always. It
+    is here so the two bridges stay one contract (`npm run macshell`).
+  */
+  filmWindow: {
+    available: false,
+    pick: () => Promise.resolve({ ok: false, why: 'not this app' }),
+    stop: () => Promise.resolve(false),
+    state: () => Promise.resolve(null),
+    onEnded: () => () => {},
   },
   ndi: {
     set: (on) => ipcRenderer.invoke('chromaglass:ndi-set', on === true),

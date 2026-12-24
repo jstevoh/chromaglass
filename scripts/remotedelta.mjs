@@ -39,6 +39,9 @@
  *             moved setting goes as a delta of that key, a dropped one as a
  *             whole snapshot at the next version, and the delta after it is
  *             based on that version
+ *   lost      the page's own "helper lost" word (13-native-6b-14j): null
+ *             before, a one-key delta after the real take-back event on a
+ *             page with the Mac door, nothing on a page without one
  *   relay     on the real show server, with a display and phones as
  *             sockets: a delta reaches a delta phone as it was sent and a
  *             phone that never said it reads deltas as the merged whole; a
@@ -60,7 +63,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { applyRemoteState, diffRemoteState, foldRemoteState } from '../src/lib/remoteProtocol.ts';
-import { createRemoteSnapshotBuilder } from '../src/app/remoteSnapshot.ts';
+import { createRemoteSnapshotBuilder, subscribeRemoteStores } from '../src/app/remoteSnapshot.ts';
+import { PLATE_TAKEN_BACK, onPlateTakenBack, readHelperLost } from '../src/components/plateMac.ts';
 import { port } from './ports.mjs';
 
 /** Moved with the runner, so two runners on one Mac never share it (`ports.mjs`). */
@@ -200,6 +204,63 @@ const deps = (settings) => ({
   check('builder: a dropped setting goes whole, without it', m3 && m3.base === undefined && m3.v === 3 && isDeepStrictEqual(m3.state.settings, { speed: 0.6 }), JSON.stringify(m3?.state?.settings));
   check('builder: the delta after it is based on that version', m4 && m4.base === 3 && m4.v === 4, `base ${m4?.base}, v ${m4?.v}`);
   check('builder: nothing changed builds no message', m5 === null);
+}
+
+// ── lost: the page's own word that the Metal helper went (13-native-6b-14j) ──
+/*
+  Before 14j a take-back was told only by the app's own note, laid over the
+  page for eight seconds; the phone never heard of it. The page now keeps a
+  holder (`readHelperLost` in plateMac.ts) set at the take-back, and the
+  remote state carries it as `plateLost`. Asked here through the real event
+  on a stand-in window with the Mac door on it, because the holder is set only
+  where the page actually took the plate back:
+
+    - before the event the key is there and null (a key that came and went
+      as undefined would make every message after it a whole snapshot)
+    - the stores the remote subscribes to hear it, so a phone is told at once
+      and not at the next unrelated change
+    - the event is cancelled (the page's "taken in place") and the message
+      after it is a one-key delta naming the Metal plate
+    - a second take-back neither moves the holder nor sends anything
+    - a window with no door leaves the event uncancelled and sets nothing
+      (the red this would show on a holder set by any take-back at all)
+*/
+{
+  const savedWindow = globalThis.window;
+  const b = createRemoteSnapshotBuilder();
+  const m1 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('lost: before a take-back the key is there and null', m1 && 'plateLost' in m1.state && m1.state.plateLost === null, JSON.stringify(m1?.state?.plateLost));
+
+  // A page with no door first: nothing to take back, nothing to say.
+  globalThis.window = new EventTarget();
+  const offBare = onPlateTakenBack(false, () => {});
+  const bare = new Event(PLATE_TAKEN_BACK, { cancelable: true });
+  window.dispatchEvent(bare);
+  offBare();
+  check('lost: a page with no Metal door leaves the event alone and says nothing', !bare.defaultPrevented && readHelperLost() === null);
+
+  // The same listener (installed once per page) now on a page with the door.
+  window.__cgMacEngine = {};
+  let heard = 0;
+  let remounted = 0;
+  const unsub = subscribeRemoteStores(() => { heard++; });
+  const off = onPlateTakenBack(false, () => { remounted++; });
+  const ev = new Event(PLATE_TAKEN_BACK, { cancelable: true });
+  window.dispatchEvent(ev);
+  const lost = readHelperLost();
+  check('lost: the take-back is taken in place and the wall plate remounts', ev.defaultPrevented && remounted === 1, `prevented ${ev.defaultPrevented}, remounts ${remounted}`);
+  check('lost: the remote\'s stores hear it at once', heard >= 1, `${heard} calls`);
+  const m2 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('lost: the next message is that key alone, naming the Metal plate',
+    m2 && m2.base === 1 && Object.keys(m2.state).join() === 'plateLost' && m2.state.plateLost?.plate === 'wall' && m2.state.plateLost?.item === 'Metal plate',
+    JSON.stringify(m2?.state));
+  const again = new Event(PLATE_TAKEN_BACK, { cancelable: true });
+  window.dispatchEvent(again);
+  const m3 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('lost: a second take-back moves nothing and sends nothing', again.defaultPrevented && readHelperLost() === lost && m3 === null);
+  unsub();
+  off();
+  globalThis.window = savedWindow;
 }
 
 // ── relay: the real show server ───────────────────────────────────────

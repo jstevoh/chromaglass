@@ -544,6 +544,27 @@ export function wireReading(r: AudioReading): WireReading {
   return out as WireReading;
 }
 
+/**
+ * An `ear` as the wire carries it: the bands as numbers, the reading as
+ * `wireReading`'s copy, and `heard` when the line has one. This was a local
+ * in `plateWorker.ts` that rebuilt the line field by field, and when 54i-13a
+ * added `heard` (when the Mac's tap heard the sound) it was left out: every
+ * one of the 3072 Mac ear lines in the MacBook Pro's first reading carried
+ * `heard` into this copy and none came out, so the helper's `tapAge` read
+ * null in the app while `npm run enginehop`, which feeds the helper directly,
+ * read it fine. Here, beside the other wire forms, `enginehop`'s lane lines
+ * send the Mac ear's own line through it.
+ */
+export function wireEar(m: EarMsg): EarMsg {
+  const b = m.bands;
+  return {
+    type: 'ear', at: m.at,
+    bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
+    reading: m.reading && wireReading(m.reading as unknown as AudioReading),
+    ...(typeof m.heard === 'number' ? { heard: m.heard } : {}),
+  };
+}
+
 /** Float32 lattice to base64 and back: bytes, so the floats return to the bit (btoa/atob: page, worker and Node alike). */
 const toB64 = (a: Float32Array): string => {
   const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);

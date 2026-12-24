@@ -82,10 +82,10 @@ export function holds(m, now, isAlive = alive) {
   return m.worker == null || workerAlive;
 }
 
-/** The first mark that holds the Mac now, or null. */
-export function holder(now = Date.now() / 1000, dir = marksDir()) {
+/** The first mark that holds the Mac now, or null. `skip` is a mark's file name to pass over (a shard asking about every runner but its own, filmturn.mjs). */
+export function holder(now = Date.now() / 1000, dir = marksDir(), skip = null) {
   let names = [];
-  try { names = readdirSync(dir).filter((n) => /^deploy-.*\.json$/.test(n)); } catch { return null; }
+  try { names = readdirSync(dir).filter((n) => /^deploy-.*\.json$/.test(n) && n !== skip); } catch { return null; }
   for (const n of names) {
     let m = null;
     try { m = JSON.parse(readFileSync(join(dir, n), 'utf8')); } catch { continue; }

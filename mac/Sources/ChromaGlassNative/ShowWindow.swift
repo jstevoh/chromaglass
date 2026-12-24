@@ -203,7 +203,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         if launch.checkFile != nil, ProcessInfo.processInfo.environment["CHROMAGLASS_CHECK_ON_TOP"] == "1" { window.level = .floating }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        let choice = MetalProjectorChoice { [weak self] on in self?.metalChoiceChanged(on) }
+        let choice = MetalProjectorChoice(dataDir: launch.dataDir) { [weak self] on in self?.metalChoiceChanged(on) }
         choice.install()
         metalChoice = choice
 
@@ -459,6 +459,13 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The stream: the show's window alone, as only Electron's show window hears it.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             live.handle(body, reply: replyHandler)
+        case "film-window":
+            // The Film panel's Window, which WKWebView's missing getDisplayMedia left dead
+            // (13-native-3e): the system's own picker, then the window's frames to the plate
+            // as surfaces and to the page as JPEGs by the door (FilmCapture.swift). The show's
+            // window only, where the Film panel is.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            filmWindow((body as? [String: Any])?["op"] as? String ?? "state", reply: replyHandler)
         case "fingers":
             // Where the plate is, for the touch screen's fingers: the show's window alone has them.
             guard message.webView === web, let region = FingerRegion.parse(body) else { replyHandler(false, nil); return }
@@ -517,6 +524,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // it has begun again, that one is up: the wall goes rather than hold the last
         // frame of a page that is gone. Send to wall opens it again.
         if webView === web { closeMetal() }
+        // A page that began again has forgotten the window it was filming, and nothing on it
+        // will ever ask the capture to stop: the stream would go on, and the system's sharing
+        // item in the menu bar with it. The new page picks again if it wants one.
+        if webView === web { FilmCapture.shared.stopWindow() }
     }
 
     // MARK: The projector drawn by Metal (MetalProjector.swift)
