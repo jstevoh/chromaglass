@@ -462,6 +462,10 @@ export class FluidCore {
   /** Clear carrier wetness mask (`0` = bare dry glass, `1` = clear wet carrier; PLAN RM-F). */
   protected carrierWet: PingPong | null = null;
   protected carrierWetLive = false;
+  /** Marangoni pool layer thickness H = h / h₀ (`r32float`, PLAN 47g, 47g-4) and its resting depth h₀ in metres. */
+  protected dropLayer: PingPong | null = null;
+  protected layerLive = false;
+  protected layerDepthM = 0;
   /*
     The chemical garden (PLAN 48t; src/lib/garden.ts for the physics,
     wgsl/fluid/garden.ts for its kernels): `garden` the metal ion, the
