@@ -82,5 +82,15 @@ docs/plan/needs/13-native-6b-29-mbp.md.
 
 - **13-native-6b-14e** the take-back road is reused whole; its needs file's Preview reading is
   still owed and now has a second way in (a failed open, no kill needed).
+- **13-native-6b-29c** seen again the same day, and at default settings: the projector
+  reading's dry run at `c58f94e` (arm A) had the open fail on "no IOSurface 163" with nothing
+  moved by hand, plate 0 frames and wall 0 paints in 110 s. So on the laptop a default launch
+  meets it, not only the plate-speed runs: until 29c is cured every such launch ends on the
+  page's plate through this change, and Metal draws no plate there. It is the item to take next.
+- **13-native-1h** the wall (the projector window, the web view's or Metal's) is painted by the
+  page's present step alone (`present.ts` to `__chromaglassMirror`); nothing feeds it from the
+  helper's surfaces. So after this change's take-back the wall should light again with the
+  plate (read from the source; the needs file asks for it on the laptop in both kinds of wall),
+  and a helper's plate that opens well still leaves the wall black until 1h is built.
 - **13-native-6b-13** a second `open` on a ready helper that fails now also takes the plate
   back: the first engine was closed by the reopen, so there is nothing left drawing.
