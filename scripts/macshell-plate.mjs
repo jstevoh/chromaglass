@@ -338,7 +338,9 @@ export function fallbackCore({ check, probeSays, root }) {
   };
   const took = takeBack(true);
   const left = takeBack(false);
-  const pageSays = readFileSync(join(root, 'src/components/plateMac.ts'), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
+  // The page spells the event once, in lib/macApp.ts (since 13-native-9c-3, so the live
+  // console hears the same take-back the plate does); plateMac.ts re-exports it.
+  const pageSays = readFileSync(join(root, 'src/lib/macApp.ts'), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
   check('the take-back in place: a page that takes the event answers true and loses the clear style; one that does not answers false and keeps it; the page spells the event alike',
     took.value === true && took.removed === 1 && same(took.heard, [back.event]) && left.value === false && left.removed === 0 && same(left.heard, [back.event])
       && pageSays === back.event && back.event.length > 0,

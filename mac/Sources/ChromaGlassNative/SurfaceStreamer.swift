@@ -199,8 +199,9 @@ final class SurfaceStreamer {
                 "on": on, "offered": offered, "copies": copies, "copyFailed": copyFailed, "busy": busy,
                 "copyMsMean": (mean * 100).rounded() / 100, "coversAlone": coversAlone, "overlaysUnknown": overlaysUnknown,
                 "outputs": outputs.map { o -> [String: Any] in
-                    ["id": o.spec.id, "encoded": o.encoded, "keys": o.keys, "bytes": o.bytes, "behind": o.behind,
-                     "repeats": o.repeats, "failed": o.failed, "unwritten": o.unwritten, "config": o.avcC != nil]
+                    // In LiveVideoCounts.fields' order: the page reads these by name (13-native-9c-5).
+                    LiveVideoCounts.row(id: o.spec.id, [o.encoded, o.keys, o.bytes, o.behind, o.repeats, o.failed, o.unwritten],
+                                        config: o.avcC != nil)
                 },
             ]
         }

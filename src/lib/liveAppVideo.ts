@@ -56,18 +56,9 @@ export interface LiveAppVideoDoor {
   overlay(o: LiveAppOverlay): boolean;
 }
 
-/** The app's counts for one output, as its `state` reply carries them under `appVideo`. */
-export interface LiveAppVideoCounts { id: string; encoded: number; keys: number; bytes: number; behind: number; repeats: number; failed: number; unwritten: number }
-
-/** The app's counts out of a transport state's `appVideo`, for one output; null when it has none. */
-export function appVideoCounts(appVideo: unknown, id: string): LiveAppVideoCounts | null {
-  const list = (appVideo as { outputs?: unknown } | null | undefined)?.outputs;
-  if (!Array.isArray(list)) return null;
-  const o = list.find((x) => (x as { id?: unknown })?.id === id) as Partial<LiveAppVideoCounts> | undefined;
-  if (!o) return null;
-  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-  return { id, encoded: n(o.encoded), keys: n(o.keys), bytes: n(o.bytes), behind: n(o.behind), repeats: n(o.repeats), failed: n(o.failed), unwritten: n(o.unwritten) };
-}
+// The app's counts by name, in a file of their own so the Mac check can import it
+// under plain Node (13-native-9c-5): liveAppCounts.ts says why.
+export { APP_VIDEO_COUNT_FIELDS, appVideoCounts, type LiveAppVideoCountField, type LiveAppVideoCounts } from './liveAppCounts';
 
 /** The words a card is drawn from: when they change, a new picture; when only the strength does, a number. */
 const keyOf = (lines: readonly string[]) => lines.join('\n');

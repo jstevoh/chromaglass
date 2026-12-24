@@ -555,6 +555,12 @@ case "live":
             guard n.count == 5, let cw = Double(n[0]), let ch = Double(n[1]), let w = Double(n[2]), let h = Double(n[3]), let fit = LiveVideoPlan.Fit(rawValue: n[4]) else { out("crop null"); break }
             let c = LiveCrop.of(cw: cw, ch: ch, w: w, h: h, fit: fit)
             out("crop " + json(["sx": c.sx, "sy": c.sy, "sw": c.sw, "sh": c.sh, "dx": c.dx, "dy": c.dy, "dw": c.dw, "dh": c.dh, "scale": c.scale, "tx": c.tx, "ty": c.ty]))
+        case "countfields":
+            // The count names the streamer writes, and one row built from them as it builds its
+            // rows, with each count set to its place plus one (13-native-9c-5): macshell-live
+            // holds the names equal to the page's and reads the row back through the page.
+            let fields = LiveVideoCounts.fields
+            out("countfields " + json(["fields": fields, "row": LiveVideoCounts.row(id: "o1", fields.indices.map { $0 + 1 }, config: true)]))
         case "over" where words.count == 2:
             let o = Data(base64Encoded: words[1]).flatMap { LiveOverlay.parse($0) }
             out("over " + json(o.map { ["layer": Int($0.layer.rawValue), "output": $0.output, "alpha": Double($0.alpha), "bytes": $0.image.count] as [String: Any] } ?? ["refused": true]))

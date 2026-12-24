@@ -7,6 +7,7 @@ import {
   type LiveDestination, type LiveFormat, type LiveOrientation, type LiveServiceId,
 } from '../lib/liveShow';
 import { probeVideoEncoders } from '../lib/liveStream';
+import { macDrawsPlate, onMacPlateBack } from '../lib/macApp';
 import { liveRates, type LiveEncodeRate } from '../lib/liveRate';
 import { TierLockBanner } from './TierLock';
 import { useStandby } from '../lib/liveStandby';
@@ -54,6 +55,11 @@ export function LiveShowPanel() {
   const [format, setFormat] = useState<LiveFormat>(() => loadFormat());
   const [kept, setKept] = useState<Map<string, string | null>>(new Map());
   const [note, setNote] = useState<string | null>(null);
+  // Under the Metal plate the stack can't stream (liveShow's STACK_UNDER_METAL
+  // says why), so the choice is greyed out with a line, and a plate the page
+  // takes back turns it on again without a reload.
+  const [metal, setMetal] = useState(macDrawsPlate);
+  useEffect(() => onMacPlateBack(() => setMetal(false)), []);
   const [armed, setArmed] = useState(false);
   const [probe, setProbe] = useState<string | null>(null);
   const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -195,9 +201,12 @@ export function LiveShowPanel() {
           data-testid="live-source"
         >
           <option value="plate">Plate</option>
-          <option value="stack">Mixer stack</option>
+          <option value="stack" disabled={metal}>Mixer stack</option>
         </select>
       </label>
+      {metal && (
+        <p className="text-[12px] text-text-2" data-testid="live-stack-metal">Mixer stack streams only when the page draws the plate (View → Plate Drawn by Metal off).</p>
+      )}
 
       <div className="flex items-center gap-1.5" data-testid="live-format">
         <span className="text-text-2">Stream</span>
