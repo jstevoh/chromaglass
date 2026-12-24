@@ -22,3 +22,5 @@ Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked 
 Reading 2026-12-23 on the MacBook Pro at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`): `npm run culprit -- --check "The press and its lift" --back 40` printed no line for the check in 40 runs of main, so no bisect is possible from it. 
 
 Reading 2026-12-23 on the MacBook Air at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`): heldpress 19 of 20; the only FAIL is the owed Stefan rim line (38w-19e, red since #1796, which CI runs as `--owed=rim`): "-0.098 a second over 2 cells at 240, the same cells -0.093 at 360 (0.95 of it)" on all three plates. The thin-gap control ok (-1.683 to -0.857, 0.51 against Stefan's 0.54). Not an Air red, so no bisect there.
+
+Reading 2026-12-23 night on the MacBook Pro at `3ca62bb` (plan log `docs/plan/log/2026-12/24-mbp-readings.md`), screen on and the app's window in front: `culprit` again finds no line for "The show opens without stopping" in 150 main runs. startup's no-stop line passes locally; startup exits 1 on its pipeline FAILs, so the red is those and not a stop. Not bisected.

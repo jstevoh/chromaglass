@@ -11,3 +11,5 @@ Added: 2026-12-19
 2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: `npm run bubbles` FAIL, 16 of 18, the same two: "no dye left under it" 1.190 under against 1.017 around, and "keeps the colour" 58% of the local saturation lost at the rim, 99% in the core.
 
 Reading 2026-12-23 on the MacBook Air at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`): bubbles 16 ok, 2 FAIL: "the plate holds nearly still while it is photographed" (237592 of 742000 pixels moved) and "there is no dye left under it" (1.547 under the bubbles against 1.169 around). Colour holds (28% rim, 57% core, hue 4.6°).
+
+Reading 2026-12-23 night on the MacBook Pro at `3ca62bb` (plan log `docs/plan/log/2026-12/24-mbp-readings.md`), screen on and the app's window in front: bubbles 16 ok, 2 FAIL, as on the Air: 200981 of 742000 pixels moved while photographed; dye under the bubbles 1.622 against 1.257 around.
