@@ -28,7 +28,7 @@ import { Disposer, PipelineCache, layoutFromWgsl, type Prep, type RenderRecipe }
 import { groupOf, viewOf } from './groupCache';
 import { UniformPack } from './uniforms';
 import { SLIT_DEFAULTS, SLIT_SHAPES, type SlitSettings } from '../lib/slitScan';
-import { SLIT_EXPOSE_WGSL, SLIT_LAYOUT, SLIT_ROWS, SLIT_SWING, SLIT_VIEW_WGSL, SLIT_WIDE } from './wgsl/slitScan';
+import { SLIT_AHEAD, SLIT_EXPOSE_WGSL, SLIT_LAYOUT, SLIT_ROWS, SLIT_SWING, SLIT_VIEW_WGSL, SLIT_WIDE } from './wgsl/slitScan';
 
 /** Rows a second at Slit Speed 1. */
 export const SLIT_RATE = 192;
@@ -37,12 +37,14 @@ const PACE_UP = 1.5, PACE_DOWN = 3;
 /** How much brighter the lamp behind the slit is at Slit Flash 1. */
 const FLASH = 1.4;
 const FILM_FORMAT: GPUTextureFormat = 'rgba16float';
+/** A row lies over what was printed there ahead of it, as much as its alpha says. */
+const OVER: GPUBlendState = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha', operation: 'add' } };
 
-function recipe(device: GPUDevice, name: string, code: string, format: GPUTextureFormat): RenderRecipe {
+function recipe(device: GPUDevice, name: string, code: string, format: GPUTextureFormat, blend?: GPUBlendState): RenderRecipe {
   return (module) => ({
     layout: device.createPipelineLayout({ bindGroupLayouts: [layoutFromWgsl(device, code, name, GPUShaderStage.FRAGMENT)] }),
     vertex: { module: module(code), entryPoint: 'vs' },
-    fragment: { module: module(code), entryPoint: 'fs', targets: [{ format }] },
+    fragment: { module: module(code), entryPoint: 'fs', targets: [blend ? { format, blend } : { format }] },
     primitive: { topology: 'triangle-list' as GPUPrimitiveTopology },
   });
 }
@@ -65,7 +67,7 @@ export class SlitCamera {
   static prepare(device: GPUDevice, picture: GPUTextureFormat, now: boolean): Prep[] {
     const cache = PipelineCache.for(device, 'post');
     return [
-      cache.renderPrep('slit expose', recipe(device, 'slit expose', SLIT_EXPOSE_WGSL, FILM_FORMAT), !now),
+      cache.renderPrep('slit expose', recipe(device, 'slit expose', SLIT_EXPOSE_WGSL, FILM_FORMAT, OVER), !now),
       cache.renderPrep('slit view', recipe(device, 'slit view', SLIT_VIEW_WGSL, picture), !now),
     ];
   }
@@ -85,7 +87,7 @@ export class SlitCamera {
 
   /** One frame: the film that ran since the last one exposed, and the film shown in `out`. False when a pipeline is not built yet, and the frame goes on without it. */
   draw(encoder: GPUCommandEncoder, live: GPUTexture, out: GPUTexture, s: Partial<SlitSettings>, seconds: number): boolean {
-    const expose = this.pipelines.renderPipeline('slit expose', recipe(this.device, 'slit expose', SLIT_EXPOSE_WGSL, FILM_FORMAT));
+    const expose = this.pipelines.renderPipeline('slit expose', recipe(this.device, 'slit expose', SLIT_EXPOSE_WGSL, FILM_FORMAT, OVER));
     const view = this.pipelines.renderPipeline('slit view', recipe(this.device, 'slit view', SLIT_VIEW_WGSL, this.picture));
     if (!expose || !view) return false;
     const within = (v: number | undefined, d: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, typeof v === 'number' && Number.isFinite(v) ? v : d));
@@ -119,7 +121,9 @@ export class SlitCamera {
       .set('turn', this.turn)
       .set('turnRow', turnRow)
       .set('last', last)
-      .set('exposure', 1 + FLASH * within(s.slitFlash, SLIT_DEFAULTS.slitFlash, 0, 1));
+      .set('exposure', 1 + FLASH * within(s.slitFlash, SLIT_DEFAULTS.slitFlash, 0, 1))
+      // More rows than were printed ahead (a long stall): nothing to go from, so all of them see this picture.
+      .set('ran', fresh || rows > SLIT_AHEAD ? 0 : rows);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
 
     if (rows > 0) {
@@ -127,10 +131,10 @@ export class SlitCamera {
       pass.setPipeline(expose);
       pass.setBindGroup(0, groupOf(this.device, expose, [this.ubo, this.samp, live]));
       // The film is a ring: a run over its end is printed in two pieces.
-      const start = (last - rows + 1 + SLIT_ROWS) % SLIT_ROWS, first = Math.min(rows, SLIT_ROWS - start);
+      const start = (last - rows + 1 + SLIT_ROWS) % SLIT_ROWS, long = Math.min(SLIT_ROWS, rows + SLIT_AHEAD), first = Math.min(long, SLIT_ROWS - start);
       pass.setScissorRect(0, start, SLIT_WIDE, first);
       pass.draw(3);
-      if (rows > first) { pass.setScissorRect(0, 0, SLIT_WIDE, rows - first); pass.draw(3); }
+      if (long > first) { pass.setScissorRect(0, 0, SLIT_WIDE, long - first); pass.draw(3); }
       pass.end();
     }
     const pass = encoder.beginRenderPass({ label: 'slit view', colorAttachments: [{ view: viewOf(out), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });

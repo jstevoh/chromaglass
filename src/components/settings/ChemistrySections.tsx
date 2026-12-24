@@ -297,6 +297,16 @@ export const OilSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ oilThickness: v })}
           settingKey="oilThickness"
         />
+        {/* The oil lit as a lava lamp's wax (PLAN 59-37): a cloudy body the bulb under the bottle shines into. */}
+        <Slider
+          label="Wax Glow"
+          value={settings.waxGlow ?? 0}
+          min={0}
+          max={1}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ waxGlow: v })}
+          settingKey="waxGlow"
+        />
         <Slider
           label="Soap Bursts"
           value={settings.surfactantFlow ?? 0}

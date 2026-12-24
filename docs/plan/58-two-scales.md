@@ -23,20 +23,11 @@ the same switch, and its pinch stays inside the mode's range.*
 - **58-1-stage** (`src/lib/sequencer.ts:86`): `STAGE_CLOSEUP_ZOOM = 4` is no longer read since `stageCloseup` keeps the closeup in its scale (Regular 2x or the saved Macro zoom). Delete it, or give it a meaning inside a scale.
 
 - **58-1-phone-run** (checks): `npm run phone` in a cloud session stops at the landscape tool row's magnet tap (outside the viewport) and its portrait reading is 66% of 800 points on the plate against 67%, both on main too, so it never reaches the zoom in the cloud. The zoom's phone check was run alone (`phoneZoomIn`: Macro at 1.25 is 10x, ok).
-- **58-2b** The rest of the dish's lengths still read 0.2 m: module constants worked out from
-  `PLATE_METRES` at load (mazeBond.ts, soap.ts's `SOAP_*`, `MAZE_SIGMA`, `FERRO_LC`,
-  `FERRO_SIGMA`, `OIL_CELLS`, `SPIKE_PITCH`, phase.ts's `FERRO_LC` and `FERRO_TENSION_GAP`,
-  which goes as the dish's cube), the non-thin branch of `oilTensionOf`, surfaceHeight.ts's
-  metres a cell (lines 166 and 209, the height field's tail and its slope), and the
-  plate's side (glow, glint, satellites, lampField, the turntable's `DISH_METRES`), plus the
-  lab's and lookstills' own constructions. Each must read the solver's dish before Macro's
-  solver (58-3) turns on the ferrofluid, the maze, the soap or the spikes at 25 mm. Today they
-  are right only at the default.
-
 - **58-2c** Of the kernels, only the air edge, the film's drain, the capillary fin and the
   labyrinth's per-cell period (38d-2's, which merged beside this) read `S.dish` today; the rest take their metres from the CPU side (as the dye's molecular diffusion
   does, which is what `npm run dishsize` measures). A check that a kernel's own metres follow
   `S.dish` (say the air edge's curvature on a 25 mm solver) is owed with 58-3.
+  - 2026-12-23, #1988: The kernel-level check of `S.dish` stays open.
 - **58-3** *(L, Claude; the hardest job of the section)* Macro's own solver. A second, small solver
   over about 25 mm at about eight times finer cells, aimed where the camera aims. Two ways to
   measure before choosing: a nested patch driven at its edges by the whole plate under the aim (the
@@ -49,16 +40,14 @@ the same switch, and its pinch stays inside the mode's range.*
   - 2026-12-22, #1959: builds on this: make a second solver with `dishMetres: 0.025` and the physics is at   that scale wherever 58-2 reached; 58-2b lists where it did not. phase.ts's `phaseCHPlan`   reads `PLATE_METRES` twice but only as a ratio (`dxRef / dx = n / PHASE_CH_GRID`), so the   dish cancels out of it and it is right at any size.
   - 2026-12-23, #1992: Measured, not shipped: the check `npm run macrodish` above, and the engine cut split   into 58-3a (first) and 58-3b. Plain dye stirred by a vortex is barely finer on the small dish   (detail finer than the plate's grid 1.07 against 1.03 on the 200 mm plate at 8x), so the pass   mark's 2.2 to 3.1 has to come from the oil's own physics at those cells (menisci, necks,   satellites), which needs 58-3a.
   - 2026-12-23, #1992: The nested patch (driven at its edges by the plate) was not built: every kernel would   need open edges, and the independent dish showed the blocker without it. Decide between them   again once 58-3a holds.
+  - 2026-12-22, #2006: builds on this: make a second solver with `dishMetres: 0.025` and the physics is at   that scale wherever 58-2 reached; 58-2b lists where it did not. phase.ts's `phaseCHPlan`   reads `PLATE_METRES` twice but only as a ratio (`dxRef / dx = n / PHASE_CH_GRID`), so the   dish cancels out of it and it is right at any size.
+  - 2026-12-23, #2006: Measured, not shipped: the check `npm run macrodish` above, and the engine cut split   into 58-3a (first) and 58-3b. Plain dye stirred by a vortex is barely finer on the small dish   (detail finer than the plate's grid 1.07 against 1.03 on the 200 mm plate at 8x), so the pass   mark's 2.2 to 3.1 has to come from the oil's own physics at those cells (menisci, necks,   satellites), which needs 58-3a.
+  - 2026-12-23, #2006: The nested patch (driven at its edges by the plate) was not built: every kernel would   need open edges, and the independent dish showed the blocker without it. Decide between them   again once 58-3a holds.
+  - 2026-12-23, #1988: What a drop's "amount" means in a 25 mm dish (a pipette's volume, or the same share   of the plate) is a design choice; `dropImpact.ts` keeps the plate's share for now. The   standing film's patch in cells and `MAGNET_RADIUS` (plate units) are left as they are until   Macro shows what it needs.
 
-- **58-3a** *(L, Claude; before 58-3b)* The oil's tension at Macro's cells. On the open thin gap
-  the capillary force is laid at the pressure solve's faces (`capFace`, `npm run droplaw`) with no
-  clip since 38e-2b, and the thin gap's oil mobility goes as 1/dish³ (`oilMobility`), so at 25 mm
-  it is 512 times stronger against the grid and the explicit step no longer holds its grid-scale
-  modes. Wanted: a resting drop under 4 mm/s on the 25 mm dish at the oil's real σ (the
-  `macrodish` gap line turned into an ok line). Ways to try: a semi-implicit capillary step (the
-  surface's curvature taken at the new time, the usual cure for the capillary time-step limit),
-  a balanced-force curvature (the same stencil for κ and ∇c, so a circle feels no net force), and,
-  for features under the 2 mm gap, a Brinkman term where Hele-Shaw itself stops holding.
+- **58-3a-2** *(S, Claude)* Whether a stirred or pinching drop at Macro's cells still needs an
+  implicit capillary step: only the resting drop was measured. 58-3b's cut should stir the clock
+  glass at 25 mm in `macrodish` (a fifth line) before it ships.
 
 - **58-3b** *(M, Claude; after 58-3a)* The cut itself: on Macro, an independent 25 mm solver made
   through the solver swap (`src/engine/solverSwap.ts`, the dish passed at `buildSolver`), seeded
@@ -70,6 +59,7 @@ the same switch, and its pinch stays inside the mode's range.*
   scaled by the dish, unlike the other dish terms. Measured harmless today (64 times the
   viscosity changed nothing on the 25 mm dish, since the thin gap's drag dominates) but wrong in
   units; make it the dish's when 58-3a touches the step.
+  - 2026-12-23, #2006: still open; the viscosity's scale was not touched.
 - **58-4** *(S, Claude check, then Antigravity)* The closeup's exposure. Macro reads darker and
   harder than the whole plate. A lab check first (mean light and contrast of the same look in
   Regular and in Macro, red on main), then the fix in the closeup's light, never a gain painted on
@@ -77,3 +67,10 @@ the same switch, and its pinch stays inside the mode's range.*
 - **58-5** *(S, after 58-3)* Macro's zoom from 1 to 2 over the solver's own field, and
   `macroZoom = 8z` retired. The phone and desks need no change.
   - 2026-12-23, #1992: waits on 58-3b as before.
+  - 2026-12-23, #2006: waits on 58-3b as before.
+
+- **58-2d** The plate's display shaders still bake the dish: glint, satellites, the
+  caustic's CausticParams, plateSurface (FERRO_LC_M, DISH_M, SURF_DISH_M), plateLamp, phaseChem,
+  ringLight and lampField's STAGE_METRES. They want one Plate uniform fed from
+  `fields[0].dishMetres`, which this PR already carries. On the way: `FARADAY_PLATE` in
+  wgsl/plateFaraday.ts and `FILM_TOP` in wgsl/standing.ts are never read, and can go with it.

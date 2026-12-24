@@ -31,3 +31,23 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   that a solver made at 25 mm reports a capillary length of about twenty cells (water).
   - 2026-12-22, #1979: `macroZoom = 8z` stays until Macro gets its own solver.
   - 2026-12-22, #1959: reached `src/gpu` and `src/engine` only: `src/sim` has no use of the dish's size,   so it needed no change.
+- **58-2b** — **Shipped** 2026-12-23, #1988 (`docs/plan/log/2026-12/23-dish-size-rest.md`). The rest of the dish's lengths still read 0.2 m: module constants worked out from
+  `PLATE_METRES` at load (mazeBond.ts, soap.ts's `SOAP_*`, `MAZE_SIGMA`, `FERRO_LC`,
+  `FERRO_SIGMA`, `OIL_CELLS`, `SPIKE_PITCH`, phase.ts's `FERRO_LC` and `FERRO_TENSION_GAP`,
+  which goes as the dish's cube), the non-thin branch of `oilTensionOf`, surfaceHeight.ts's
+  metres a cell (lines 166 and 209, the height field's tail and its slope), and the
+  plate's side (glow, glint, satellites, lampField, the turntable's `DISH_METRES`), plus the
+  lab's and lookstills' own constructions. Each must read the solver's dish before Macro's
+  solver (58-3) turns on the ferrofluid, the maze, the soap or the spikes at 25 mm. Today they
+  are right only at the default.
+
+- **58-3a** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-macro-drop-tension.md`). *(L, Claude; before 58-3b)* The oil's tension at Macro's cells. On the open thin gap
+  the capillary force is laid at the pressure solve's faces (`capFace`, `npm run droplaw`) with no
+  clip since 38e-2b, and the thin gap's oil mobility goes as 1/dish³ (`oilMobility`), so at 25 mm
+  it is 512 times stronger against the grid and the explicit step no longer holds its grid-scale
+  modes. Wanted: a resting drop under 4 mm/s on the 25 mm dish at the oil's real σ (the
+  `macrodish` gap line turned into an ok line). Ways to try: a semi-implicit capillary step (the
+  surface's curvature taken at the new time, the usual cure for the capillary time-step limit),
+  a balanced-force curvature (the same stencil for κ and ∇c, so a circle feels no net force), and,
+  for features under the 2 mm gap, a Brinkman term where Hele-Shaw itself stops holding.
+  - 2026-12-23, #2006: no implicit capillary step was built, the brief's choice; at rest the explicit   step holds once both terms are read at the dish's cells, at the plate's cost. Tried and not   the cause: the Meniscus setting (no change), and taking the dish's curvature out (plateCurve 0:   1.28 then 153 mm/s, still running away).

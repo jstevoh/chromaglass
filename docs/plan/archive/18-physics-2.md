@@ -239,3 +239,19 @@ and a stream held on the plate, lay their colour with their own volume; story in
 
 - ~~**18l-6. The mixer's grades are measured at Transmission 0.5.**~~ **shipped** (`npm run mixer` 68/68 at Transmission 1; brightest tenth `158.4 → 192.5`, spread `50.9 → 68.8`, `1.35x > 1.3`): dropped the temporary `transmission: 0.5` pin from `GRADED` in `scripts/mixer.mjs`. On today's `main` (with linear light `38p` and `lightThrough`), the lab plate at Transmission 1 already has headroom below 255 without lowering `frontBright` (lowering `frontBright` to 0.85 or 0.7 pulls the spread below `1.3`).
 - ~~**18l-5. Magnet Garden keeps Transmission 0.5.**~~ **shipped** (`npm run spikes` 7/7 at Transmission 1: `13` of `21` domes lit against `3.0` at their feet, `3.2%` heap white; `npm run domes` 4/4: gaps `0.56` vs `0.55` no-pool, domes `0.09`; `npm run fingers` 4/4: fingers `9%`, gaps `47%`; `LOOKS_ONLY=magnet-garden LOOKS_AB=transmission` `0.5→1`: flat `12%→14%`, dye `2.90→2.93`, colours `98%→99%`, clipped `0.02%→0.05%`): dropped the temporary `transmission: 0.5` pin from `magnet-garden` in `src/presets.ts`. With `9e-1`, `9e-2` (`ringLight.ts`), `38p` (linear light) and `18l-2` (`rgba16float`), the domes' ring-light points clear their feet and the water between them keeps its gold depth at Transmission 1 (`9ag` still tracks the front-lit colour/luminance pass against the reference photos).
+
+## 18g. Colour leaves by flushing, not by fading
+
+- **18g-8c** — **Shipped** 2026-12-23, #2024 (`docs/plan/log/2026-12/23-18g-8c-sealed-rim-wall.md`). (S, open): a sealed bottle binds a net share of 1 in hsPrep, so its rim faces keep the old full face (b = 0) and the sealed path's own hold does the work, as before this change. Check whether a sealed rim should instead read as shut to both water and oil (b = 1, a wall) and what `npm run sealed` reads then.
+  - 2026-12-23, #2024: answered, no wall (above). The seal's own hold, not the rim face, keeps wax and oil in.
+
+- **18g-8e** — **Shipped** 2026-12-23, #2055 (`docs/plan/log/2026-12/23-18g-8e-two-edge-rim.md`). (L, open, the owner's choice first): the two-meniscus edge. Pin the water at the edge
+  as well (its own 2σ_w sinθ/h against the glass's weight, in place of the p = 0 anchor), and the
+  oil against the same pressure with its own σ. Real physics, but it squeezes oil off the open edge
+  under a floating glass, the opposite of what rimhold's rest lines assert. Needs a restated rest
+  expectation from the owner before anyone builds it.
+  - 2026-12-23, #2055: do-not-retry, kept: p′-keyed lip, mirrored blur, rim-cell oil hold, pointwise pin on   p′, lip shut to oil, opening overfull cells, per-cell mobility 0, matching the carry's flux. A   smeared bead (the trough's beads, 47p-7c-2w-d-3e's) now lays in the trough beside it.
+
+- **18g-8f** — **Shipped** 2026-12-23, #2055 (`docs/plan/log/2026-12/23-18g-8e-two-edge-rim.md`). (S, open): any edge rule keyed on the cell next to the rim's p′ reads a discretisation
+  artefact (half a cell's Darcy drop, smaller on a finer grid). A real edge criterion needs the edge's
+  own pressure (an obstacle condition on the rim face: shut while p < hold, p = hold while spilling).

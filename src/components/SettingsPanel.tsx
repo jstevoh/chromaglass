@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BLEND_MODES, BlendMode, PatchSource } from '../types';
 import { factoryFor } from '../lib/midi';
+import { appFilmWindow } from '../lib/filmAppWindow';
 import { plateAreas, areaFamily, areaDye } from '../lib/plateAreas';
 import { PRESET_CONTRACTS } from '../presetPlate';
 import { PALETTE } from '../constants';
@@ -108,9 +109,10 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
   const areaColours = useMemo(() => (lookAreas ?? []).map(a => areaFamily(a).map((_, k) =>
     PALETTE[areaDye(a, PRESET_CONTRACTS[lookId ?? ''] ?? [0], 0, k)]?.hex ?? '#888')), [lookAreas, lookId]);
   const markInputRef = useRef<HTMLInputElement>(null);
-  /** Whether this browser can capture a window at all. Every phone cannot. */
-  const canCaptureWindow = typeof navigator !== 'undefined'
-    && typeof (navigator.mediaDevices as { getDisplayMedia?: unknown } | undefined)?.getDisplayMedia === 'function';
+  /** Whether this browser can capture a window at all. Every phone cannot. The Mac app's page
+   *  may have no getDisplayMedia, but the app captures the window itself (filmAppWindow.ts). */
+  const canCaptureWindow = appFilmWindow() != null || (typeof navigator !== 'undefined'
+    && typeof (navigator.mediaDevices as { getDisplayMedia?: unknown } | undefined)?.getDisplayMedia === 'function');
   const [live, setLive] = useState<EngineStatus | null>(null);
   /** `?debug` puts the frame's cost split under the engine readout. */
   const showFrameSplit = typeof window !== 'undefined'

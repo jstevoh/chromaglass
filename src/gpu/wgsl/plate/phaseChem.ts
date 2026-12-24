@@ -306,6 +306,7 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
       gap's (wallLight0, caustic.ts, PLAN 31s-2).
     */
     let cameraDark = isCamera && U.derivedOn > 0.5 && U.darkField > 0.001 && U.cameraOn <= 1;
+    let waxGround = outColor;
     if (view.oil > 0.004) {
       if (isCamera || U.derivedOn <= 0.5) {
         let e = 1.2 / U.logicalGrid;
@@ -324,6 +325,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
       // under Dark Field the ring lights the optical path's bend as on the plate (PLAN 47b-5).
       outColor *= mix(fieldLight(1.0, oplTheta(near0.z, near0.xy, normal0) / DROP_NA), vec3f(1.0), phaseCover);
     }
+    // A lava lamp's own light (wax.ts, PLAN 59-37), over the ground as it was before the oil's dark edge, which is bright field's.
+    if (U.waxGlow > 0.001) { outColor = mix(outColor, waxLamp(waxGround, bgColor, fuvBase, U.waxGlow), smoothstep(0.0, 0.2, U.waxGlow)); }
     /*
       A pH indicator in the dye (red cabbage's anthocyanin). The indicator
       is the dye: acid and base do not lay a colour over it, they change

@@ -196,8 +196,14 @@ try {
   // carried only 13% of it out in 2 s (0.00566 → 4.92e-3 left), a reading of
   // the spread and not of the rim. The bar is kept as it was, not changed;
   // that no surface flow crosses the rim is the next line's, with it on.
+  // Since a poured bottle pulls at 0.5 + 0.5 x the dial (PLAN 38c-2, #1993)
+  // the dial at 0 no longer stills the burst: the solver is told no bottle
+  // poured it (soapPoured cleared after the lay, as the floor's line above
+  // does), so the dial at 0 is still Soap Bursts off. Without it the burst
+  // levelled the drop again and the push carried 17% out (0.00566 →
+  // 4.68e-3 at dfee113, against 1.41e-3 at 320fb98 before #1993).
   await page.evaluate(() => lab.create(128, 128));
-  await page.evaluate(() => lab.solver().addMix(0.8, 0.8, 0.06, { soap: 1 }));
+  await page.evaluate(() => { lab.solver().addMix(0.8, 0.8, 0.06, { soap: 1 }); lab.solver().soapPoured = false; });
   const out0 = await soapStats();
   for (let k = 0; k < 40; k++) {
     await page.evaluate((s) => { lab.vel(0.8, 0.8, 0.12, [3, 3, 0, 0]); lab.flush(); return lab.step(1, { thinGap: 1, surfactantFlow: 0, magnetSeconds: s }); }, SECONDS);

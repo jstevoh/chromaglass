@@ -331,10 +331,13 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   vs 0.6, grid move gap 3.01 vs 2.5, depth switching off.
 
 - **19ak-67b**: "A show night" went red at deploy 1854 (280eb37, 06:13Z) on the owner's Mac; culprit names #1767 (Guide, PerformerGuide, TrackPanel). Not fixed here.
+  - 2026-12-23, #2006: "A show night" red on all 59 reads back to 1869, readout 2.0×.
 
 - **19ak-67c**: "The press and its lift" and heldpress are red on owner-mac-b only from deploy 1843 (03:24Z); suspects #1754, #1755, #1753, #1747, #1752 need a Mac bisect (bars are per Mac).
+  - 2026-12-23, #2006: "The press and its lift" now red on the Air too, every read back to 1869 ("0   fingers let go").
 
 - **19ak-67d**: "The show opens without stopping" has been red on owner-mac-b on every deploy read since 1836 (02:06Z), before today's window; "The sound's renders, with a plate" flips (suspects #1748, #1783, #1785).
+  - 2026-12-23, #2006: "The show opens without stopping" is 19ak-73a.
 
 - **19ak-68b**: DeskHeader's fold comment still says a 1280-wide desk keeps every dot in sight; since 55-15's pills it folds there. Comment only, left out of this PR so its checks reach only `oscout`.
 
@@ -344,15 +347,14 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   read back to deploy 1650 (12-14) on both Macs. Each needs its own look at whether the bar or
   the Mac's arithmetic moved; none is a regression from the 12-17 merges.
   - 2026-12-22, #1980: `airlens`'s closeup line (the camera sees the liquid through the small bubble's wall, 0.85 to 1.05) is red on main before 47b-5 too (1.07 at 996e8b0 and at 7208699); with 38h-12's linear light it reads 1.10. Same direction, as expected: a 2% reflection of the bright bounce adds about 43 levels in linear light where it added 5 before. Whether the bar or the wall's light should move is still 19ak-66d's look; no bar moved here.
+  - 2026-12-22, #2006: `airlens`'s closeup line (the camera sees the liquid through the small bubble's wall, 0.85 to 1.05) is red on main before 47b-5 too (1.07 at 996e8b0 and at 7208699); with 38h-12's linear light it reads 1.10. Same direction, as expected: a 2% reflection of the bright bounce adds about 43 levels in linear light where it added 5 before. Whether the bar or the wall's light should move is still 19ak-66d's look; no bar moved here.
+  - 2026-12-23, #2006: forces (Hold Apart aspect 2.500 → 2.493), air lens (camera 1.10, bar 0.85 to   1.05), every layer's surface ((f) −0.264 against 0.288) and wind (ferrofluid +27.49%, oil   +4.50% against colour +12.79%) are still red on every deploy read back to 1869 on both Macs.
 
 - **19ak-66e** (S, Claude, open) fifth grating: worst channel 88.9% against < 75%, every read back to 1650.
+  - 2026-12-23, #2006: the grating reads 80.7% (bar under 75%) on the MacBook Pro at deploy 2066.
 
 - **19ak-66f** (S, Claude, with AG's #1612 lens/camera, open) fifth filmhold: "hold makes and loses no
   oil" 9377.2 → 9042.4, red since 1682 (12-15); culprit ranks #1611 (capFace) and #1612.
-
-- **19ak-66g** (S, Claude, open) open grainedge: crashes "foam-light: too few edge and body pixels to
-  measure" (grainedge.mjs:134) on every read back to 1620 (12-13): the foam-light picture
-  changed under it, the check needs a frame with foam in it again.
 
 - **19ak-66h** (S, AG lane, open) open classicdish: "water away from rims flat dyed water (38w-17)",
   seed 1 spread 28.25; flips (red 2 of 15 before 1718), first red run of reds at 1718
@@ -368,6 +370,7 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
 - **19ak-69a** (S, Claude, open): four Mac lines first red on deploy 1929 (5a4c720), where #1841 (38w-19c, open plate's squeeze sweeps dropped) is the only merge that changed what they read: The wall ("a keystone keeps the middle of the frame", mean 0.011, owner-mac), The jitter run finds a dropped frame ("the clean take has nothing at 6.02 s", owner-mac), Keep Full refills an emptied dish in the app (owner-mac-b) and The album's plate carries from song to song (owner-mac). One deploy only, and the first three changed Mac from their last green (per-Mac bars); only albumplate is a same-Mac flip. Read the next deploy's Mac shards before bisecting #1841.
 
 - **19ak-69b** (S, Claude, open): Mac reds on 1929 that neither #1728 nor 19ak-67 owns, each dated with `npm run culprit -- --check '<name>' --back 40`: tools "blows no straw where it was pressed" (Air, red on all 17 reads since 1890; #1728's log has tools only as an MBP flip), rimhold "the rim holds the oil" (all 17 since 1890), kickbubbles "Audio Impact 0 drops no bubbles" (all 17 since 1890), decks "The A/B deck dissolve" (MBP, first red 1896, suspects #1813 and #1815), squeeze "The rhythm plate presses on the kick" (Air, first red 1926, suspect #1835, AG's wet.ts). Not briefed: the next plan run decides owners.
+  - 2026-12-23, #2006: "The A/B deck dissolve" first red 1896 (suspects #1813, #1815) reads "photo looks   1, the Go wired false" on the Air at 2066; "Each projector's focus" first red 1944 on the   MacBook Pro (last green 1937; #1851 and #1846 changed the check) reads "worst 1 level at the   default" on the Air.
 
 - **19ak-70** (M, open): the CI diet of 2026-12-21: main's deploys measure what a merge reaches,
   a nightly sweep measures every part, no watchdog re-runs. 70a, 70b, 70c shipped; 70d, 70e open.
@@ -407,8 +410,74 @@ side-by-side reds) **shipped**, with the two reviewer nits on #504 (the stories 
   (`21-19ak-71-pr-salvage.md` shipped 19ak-71 and this entry first named itself 19ak-71 too,
   both merged 12-22 within a minute). It could fail when two entries each add the same id
   under `## Found`, so the 10:17 PM fold never merges two items into one.
+  - 2026-12-23, #2006: (2026-12-23, no code changed): blocked on editing a check (`scripts/planlog.mjs` is in `scripts/checks.json`, shard `logic`, `always: true`, and Antigravity never writes or edits checks; `npm run planlog` passes with no duplicate-id check) and deciding the rule over 24 existing duplicate `## Found` ids across 304 log entries on `origin/main` (14 cross-file: `46j-3`, `19ak-65b`, `19ak-65c`, `19ak-65d`, `8g-1`, `55-4`, `50j-3c`, `38w-3e`, `19ak-67e`, `38c-1a`, `50c-2i`, `50c-2j`, `19ak-70d`, `13-native-film-1`; 10 same-file). A Claude Code PR adding the duplicate-id check to `scripts/planlog.mjs` (choosing cross-file vs. same-file rules and how to grandfather or clean up the 24 existing duplicates) clears it.
 
 - **19ak-67g** (S, open): a harness checked out from before the maclock bypass (`a92ee7ac`, #1677, 60
   merges back) waits on maclock while a deploy shard on the same Mac waits on ours: the startup bisect's
   60-back step held two deploys about 19 minutes until it was stopped. Bisect that far back only with no
   deploy queued, or with the old tree's checks run outside maclock.
+
+- **19am-ci-logic-room** (S, open, CI): the `Measure · logic` part of a pull request's CI sits
+  at its 25-minute limit (`checks.yml`, `timeout-minutes: 25`) on every branch: a green run on
+  another branch the same afternoon took 24 min 59 s. This branch's runs were cancelled at the
+  limit twice (1494 s and 1508 s, 153 of 160 steps, nothing failed), both on eastus machines,
+  where the same steps ran 20 to 30% slower than on westus2 (slosh 265 s against 206 s, desk 205 s
+  against 150 s). The change itself does not slow them: `npm run desk` took 209 s on this branch
+  and 367 s on main in one cloud session. The part needs splitting or room, by whoever owns CI;
+  the checks themselves stay as they are.
+
+- **19ak-73a** (S, Claude, open): `npm run startup`'s two lines, red on every read for longer
+  than 30 merges (19ak-67d), are the opening's wait list, not a regression: `mixBeadLay` is
+  prewarmed but not waited for (src/gpu/fluid.ts, the `['mixBeadLay', [RGBA32], false]` entry)
+  and is built on the opening's frame; the lift and stir kernels' `:thin` variants are waited for
+  only with `open.oilLift`, so Comet, Galaxy, Cyberpunk and more ask for them unwaited; the
+  plate's `plate blit bgra8unorm` and `plate/surfaceWrite` are not prewarmed (src/gpu/plate.ts).
+  Fix in those two files once the open "58-2b" dish PR, which edits both, has landed.
+
+- **19ak-73e** (S, Claude, open): the Mac lines no merge can be blamed for yet, because the
+  runner changed between their last green and first red (the shards alternate the Air and the
+  MacBook Pro, and the bars are per Mac): "Go eases the rotation route" (first red 1982, 21 of 35
+  windows, on the Air every read since), "The frame on its own thread" (first red 1922 on the
+  MacBook Pro, ratios 0.72, 0.60, 0.89 against at most 0.25: the 19ak-64h bar), "The phone's
+  fingers" (first red 1959 on the Air, 66% against 67%), "Every tool does what it says" (first
+  red 2022 on the MacBook Pro, 309 → 188) and the three Dawn plate lines (desk, film, hands and
+  ear; first red 2066 on the MacBook Pro, the merge between is #1998, read on the Air first:
+  "half-float again after 1 wall frame", film 25 of 30, hands 18.51 against 18.29). Each wants
+  one read on the other Mac before a bisect.
+  - 2026-12-23, #2050: "Go eases the rotation route" is the 28j-5 line; on the Air today it is 21 of 35   windows again. The Air's maclock queue waited 2 h 40 min behind deploy shards on the first try; a 6 h queue wait got in.
+
+- **19ak-73f** (S): albumplate 37x-3 needs `window.chromaglassAlbum` declared in
+  src/lib/checkHooks.ts and set by the album page; red since before #1990.
+
+- **19ak-74a** (S, owner, open): `npm run ouzo` line 12, a drop at the middle dose reads 186
+  against 90 to 185 on Louche (140 on #1872's parent): the dish's 3 mm middle holds more white.
+  Physical; the owner chooses a flat lay for this line or a band for the dish.
+
+- **19ak-74b** (S, owner, open): `npm run joinpace` line 1, at 60 steps a second the discs join
+  in 0.360 s against 0.5 to 1 s, first red at #1872 (the deeper middle joins faster). The owner
+  chooses: read it flat, or a band for the dish. Its rate line reads 1.046 to 1.068 on the dish,
+  under its 1.3 guard; the real fix is still 53-3k-1.
+
+- **19ak-74c** (S, owner, open): rimdye line 4 on the dish, Oil Bodies lose 6.60 of the colour
+  against 2.98 with them off (flat: 2.61 against 2.90, green). The rim's oil on a 1 mm rim.
+
+- **19ak-74d** (S, owner, open): bubbleround on the dish, ring 8.81 against the bar 8 (flat 11 of
+  11, ring 5.65). The spikes sit 0.86 to 0.94 of the bubble out, flat and dished alike, a little
+  higher dished (19ak-59, 38h-16c). With the bend fix the ring still reads 8.8 (1 red of 14).
+
+- **19ak-74f** (S, Claude, open): four timeouts, soapbreak (4:24 → 8 min), alcohol (7:22 → 14),
+  soapheap (11:16 → 12) and driftrate (12). driftrate was stopped in its FINE control on
+  Classic, now on the dish; the soap ones may be #1977's Marangoni front. Time each at #1872 and
+  its parent before raising a timeout.
+
+- **19ak-74g** (S, Claude, open): the browser reds: the layout's zoom chip (likely #1979, 58-1),
+  "The Source opens on Off" (a click timeout), and "Readable in a dark room" (Back 0.50 and
+  "Nothing cued" 0.45 opacity, maybe #2001 or #2007). Not read here.
+
+- **19ak-74h** (S, Claude, open): foamoptics line 1 on the dish, Light 0, the plate's own bubble
+  centre 3.2 px from the optics' against 3 (Light 1 2.6, flat 1.2). The optics draw it where
+  they did flat; the plate's Dark Field picture moves 2.5 px out from the frame's middle. Likely
+  the condenser's own term inside the bubble, where the air leaves the dish's correction with
+  nothing to cancel (an air pocket on a projector focused for a full dish is a weak negative
+  lens). Probe which lit pixels move the centroid before changing either side; the full check
+  takes over 25 minutes with a second browser beside it, so run it alone.
