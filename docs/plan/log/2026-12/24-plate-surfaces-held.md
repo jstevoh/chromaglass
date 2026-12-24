@@ -61,9 +61,35 @@ three source lines stayed ok over eleven undone fixes (the right text left in a 
 wrong code, the hold let go in a second place); the lines above are the tightened ones.
 
 **What the cloud cannot show.** The app's Swift compiles only on a Mac (the PR's native Mac job),
-and no surface can be made here. That the plate opens and draws at 1326 px, before and after, is a
-reading on the MacBook Pro: docs/plan/needs/13-native-6b-27-mbp.md. The cause above is read from the
-code and from the order of events in the three reports; that reading is what proves it.
+and no surface can be made here, so whether the plate opens and draws at 1326 px was read on the
+MacBook Pro.
+
+**What the Mac showed.** One job on the MacBook Pro under the Mac's lock, 2026-12-24, on the
+built-in display (3024×1986 px, backing scale 2, 120 Hz), the window at its first size (a canvas
+box of 1326×684 px), on a scratch data folder, one launch for each line below. Before is the commit
+this branch starts from; after is this branch at the fix (the app's Swift has not changed since).
+Both `swift build`s passed: the fix's first compile on a Mac, 0 errors.
+
+- Plain launch (`CG_METAL_PLATE=1`, half float), before: no report written (that build writes none
+  until the helper is ready), the helper alive at 12 s.
+- Plain launch, after: `ready` set, 2382 frames in 20 s (119.1 a second), `resizes` 1,
+  `surfaceRow` 10624, `errors` empty.
+- `--dawn-plate <out> --under-page --sdr` (8-bit), before: 0 frames, `ready` not set, "Error:
+  importIOSurface: no IOSurface 479 (made without kIOSurfaceIsGlobal?)", then "the helper ended (6)
+  after 0 frames"; on the helper's stderr "IOSurface texture: bytesPerRow (5304) must be aligned to
+  16 bytes". Both faults in one launch.
+- `--under-page --sdr`, after: `ready` set, 4740 frames in 40 s (118.5 a second), `resizes` 1,
+  `surfaceRow` 5376, `errors` empty.
+
+So the old build shows both faults and the new one neither, and the plate under the page draws at
+the display's rate. The rows the system gave are 10624 and 5376, not the 10608 and 5312 this entry's
+need first guessed: each is the next multiple of 128 at or above the width times the bytes of a
+pixel, which is read off these two numbers only. What the reading does not have: a picture of the
+plate lit (a system dialog about a second display covered the plate in every screenshot and was
+left alone, so the reading rests on the app's reports), the fault's own line in the plain launch
+before, and the wall (a projector was attached, but the job read the plate only). This is the
+reading this PR first filed as a need for the MacBook Pro; it is answered here, so that file is
+deleted again.
 
 **Beside it, not in this PR.** A fault before the first `ready` still leaves the stage waiting with
 the helper alive: the app takes the plate back only when the helper exits or cannot start. The work
@@ -101,6 +127,11 @@ open is still pending, which is this bug again.
   stands: an open that faults is never answered, its set stays held until the helper ends, and
   every later resize would wait for ever. It belongs with the work that makes a fault at open a
   refusal.
+- **13-native-6b-27e** (S, Claude, open) in three of the four launches of the Mac reading a note
+  "The plate stopped, save a report?" was on the page 12 s in, two of them launches whose reports
+  hold no error and whose plate was drawing at 119 frames a second. It looks like the page offering
+  the crash log kept from the launch before, on a launch that is fine; that is read off four
+  screenshots, not checked in the code. Find what raises it and whether a clean launch should show it.
 
 ## Notes
 
@@ -109,4 +140,11 @@ open is still pending, which is this bug again.
   of 16, so there only an odd width asks for a bad row; in 8 bit (`--sdr`, or a screen without
   extended range, as on the Air) any width that is not a multiple of 4 did. That is why the
   MacBook Pro at 1326 px showed 13-native-6b-27's fault and not this abort. The reading with
-  `--sdr` is in docs/plan/needs/13-native-6b-27-mbp.md.
+  `--sdr` is above, under What the Mac showed.
+- **13-native-6b-14l** the plain launch of the old build wrote no report at all while its open had
+  faulted (the first report is scheduled only once the helper is ready), so the before of this
+  reading has the fault's line only from the `--sdr` launch.
+- **13-native-1h** the wall was not read after this fix: a projector was attached during the
+  reading, but the job read the plate's reports only. The projector reading at the commit before
+  this fix found a black plate and a black wall from this same fault; the wall after the merge is
+  that reading's to take.

@@ -399,7 +399,7 @@ export function fallbackCore({ check, probeSays, root }) {
 // bytes by hand, and Dawn refuses a row that is not a multiple of 16 (5304 bytes at 1326 px
 // of 4 bytes). The row is now asked of the system. Nothing here can make a surface, so that
 // half, like the first fault's wait, is read from the app's source; the reading that counts
-// is the Mac's (docs/plan/needs/13-native-6b-27-mbp.md).
+// is the Mac's (docs/plan/log/2026-12/24-plate-surfaces-held.md, "What the Mac showed").
 //
 // A reading of source is only as good as what it cannot be fooled by, and a review of this
 // check (2026-12-24) found the first version fooled four ways, each printing every line ok:
