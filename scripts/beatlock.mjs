@@ -359,7 +359,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     // What the ear reports where the song has no drum: outside the fills (whose sixteenths are real snares), nothing true within 0.05 s before it.
     const reports = settled([...heard.beats, ...heard.claps]).filter((h) => !inFill(h) && !inFill(h - 0.05));
     const stray = reports.filter((h) => !truth.beats.some((t) => h - t > -0.02 && h - t <= 0.05)).length;
-    check('the ear hears the song it is judged with: every backbeat as a clap and nine in ten of the other kicks as a beat, within 0.05 s of where they are, and little that is not there',
+    check('the ear hears the song it is judged with: every backbeat as a clap and at least 85 in 100 of the other kicks as a beat, within 0.05 s of where they are, and little that is not there',
       snareLate.length > 25 && Math.max(...snareLate) <= 0.05 && plainLate.length > 25 && plainHeard >= 0.85 * plainLate.length && falseClaps <= plainLate.length / 4 && stray <= reports.length / 10,
       `${snareLate.length} backbeats, the latest ${Math.max(...snareLate).toFixed(3)} s behind; ${plainHeard} of ${plainLate.length} other kicks; a clap heard on ${falseClaps} of those; ${stray} of ${reports.length} reports where the song has no drum`);
 

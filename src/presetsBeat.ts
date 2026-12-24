@@ -151,7 +151,7 @@ const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: '
 
   What was reported. The owner, judging Galaxy against Stardust Collapse to one
   song: "To fit the music better there needs to be move movement on the clap".
-  Neither look had any cord on the snare (14 of the 64 did not), so the plate
+  Neither look had any cord on the snare (16 of the 69 looks did not), so the plate
   moved as much on a plain beat as on a clap: `npm run beatlock` reads the
   clap over the beat at 1.02 on Galaxy and 1.03 on Stardust Collapse.
 
@@ -168,7 +168,7 @@ const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: '
   away, so it is off the glass before the next beat.
 
   On the bass's own spot, because there the two palms are two pushes on one
-  glass and add as a squeeze film does (areaCords.ts `lay`). Until they did,
+  glass and their depths add (areaCords.ts `lay`). Until they did,
   the deeper palm was the hand and the other did nothing, and in a loud bar
   the bass's palm is the deeper: this same cord took Galaxy's clap over its
   beat from 1.01 only to 1.27.

@@ -63,6 +63,7 @@ import { stream } from '../src/lib/rng.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
+import { blendLooks } from '../src/lib/lookFade.ts';
 import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
 import { BASS_PRESS } from '../src/lib/squish.ts';
@@ -505,6 +506,24 @@ REF.sceneMappings = musicCordsFor(REF, null);
     const noSnare = play(clap, { sound: FULL, kick: 1, snare: 0 }).press;
     check('the clap\'s palm comes down on the snare and is off the glass before the next one, and kicks and a loud bass alone never move it',
       beats.length >= 7 && down && up && noSnare === 0, `${beats.length} claps, down ${down}, up ${up}, a loud bar of kicks ${f3(noSnare)}`);
+  }
+
+  /*
+    A look change, which the same rule reaches (the pre-push review's count: 698 of the 4,422 ordered
+    pairs of looks that are neither Galaxy nor Stardust Collapse). The fade lays both looks' palms at
+    once, the old one's depth falling as the new one's rises, and where one palm is gated on the kick
+    and the other follows the bass they are two cords on one spot (lib/lookFade.ts pairs a role's cords
+    only when their modes match). When the deeper won, the glass let up in the middle of the fade to
+    half of either look's own press; summed, it is held through the fade as either look holds it.
+  */
+  {
+    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress');
+    const from = look('classic'), to = look('comet'), loud = { sound: FULL, kick: 1 };
+    const ends = [play(own(from), loud).press, play(own(to), loud).press];
+    const mid = [0.25, 0.5, 0.75].map(t => { const cords = own(blendLooks(from, to, t)); return { t, n: cords.length, press: play(cords, loud).press, deepest: Math.max(...cords.map(c => play([c], loud).press)) }; });
+    check('through a look change two looks\' palms on one spot hold the glass as either look does, where the deeper alone let it up halfway in the middle of the fade (Classic to Comet, a kick palm into a bass palm)',
+      own(from)[0]?.mode !== own(to)[0]?.mode && mid.every(m => m.n === 2 && m.press > m.deepest && m.press <= Math.max(...ends) * 1.001 && m.press >= Math.min(...ends) * 0.9) && mid[1].deepest < 0.6 * Math.min(...ends),
+      `the looks alone ${ends.map(f3).join(' and ')}; ` + mid.map(m => `at ${m.t} of the fade ${m.press.toFixed(4)} (the deeper alone ${m.deepest.toFixed(4)})`).join(', '));
   }
 }
 

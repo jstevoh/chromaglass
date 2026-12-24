@@ -80,7 +80,7 @@ for a song where a kick lies under every clap, and the last column is how far th
 its picture over the whole of it. A film with too little in it to follow, or too few hits heard,
 is refused with the reason. `--track` prints the movement frame by frame round a hit, `--json`
 the numbers. It needs only ffmpeg, so it runs anywhere the films are; with no films it checks
-itself on films it draws (about 50 s).
+itself on films it draws (about a minute).
 
 ## What does not exist yet
 

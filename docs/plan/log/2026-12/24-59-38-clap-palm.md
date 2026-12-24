@@ -6,7 +6,7 @@ The owner, judging round four (59-15): Galaxy against Stardust Collapse, "To fit
 there needs to be move movement on the clap"; Saffron Lace, "A little more movement on the beat".
 This PR is the clap. Saffron Lace's beat is 59-38c below, and 59-38 stays open for it.
 
-What was wrong. Neither Galaxy nor Stardust Collapse had a cord on the snare (14 of the 64 looks
+What was wrong. Neither Galaxy nor Stardust Collapse had a cord on the snare (16 of the 69 looks
 had none), and what most looks carry there (the snare on Vorticity, the kick on Plate Pressure)
 moves nothing a film shows. A second Press cord did not show either: the glass took one hand a
 step, the deepest, and in a loud bar the bass's palm is the deepest, so a palm on the clap did
@@ -15,9 +15,13 @@ only to 1.27.
 
 What changed.
 - `lib/areaCords.ts` `lay`: Press cords on one spot (the same middle and the same width) are two
-  pushes on one glass and add as a squeeze film's do (`filmPress` and `filmDepth` over
-  `PRESS_REST`, a new export), never past the film's floor. One cord alone lays its own depth as
-  before, and cords in different places are still one hand, the deepest (38x-3 stands for those).
+  pushes on one glass and their depths are summed, up to `PRESS_MAX`; the gap's own squeeze-film
+  law (`stampedDepth`, wgsl/fluid/gap.ts) closes the sum, counted once. One cord alone lays its own
+  depth as before, and cords in different places are still one hand, the deepest (38x-3 stands for
+  those). The same rule reaches a look change between other looks: where one look's palm is gated on
+  the kick and the other's follows the bass (698 of 4,422 ordered pairs), the fade lays both on one
+  spot, and they now hold the glass through the fade as either look does (Classic to Comet, both
+  0.0040 alone: 0.0040 at the middle of the fade, where the deeper alone let it up to 0.0020).
 - `presetsBeat.ts` `CLAP_PRESS`: Galaxy and Stardust Collapse carry a palm on the snare at the
   bass palm's own spot: depth 0.6 (the most `npm run desk`'s fade bar lets a look's own cord
   have), down in 0.02 s, up over 0.12 s. A paddle on the snare broke Galaxy's spiral into strands,
@@ -32,7 +36,7 @@ What changed.
   beat and each clap against the 0.1 s before it. The slide is solved per 17-pixel window with
   brightness let go, so a lamp flash, a blink or new dye landing is not read as movement, and each
   number says what share of the change a hit makes is a slide. A black, flat or silent film is
-  refused. Fifteen known-answer lines on films it draws (`npm run beatlock`, about 50 s).
+  refused. Fifteen known-answer lines on films it draws (`npm run beatlock`, about a minute).
 - `npm run appfilm` jobs take `cords`, `pull` and `set`, so a change is filmed before it is
   written, and a before and an after come from one build.
 
@@ -52,7 +56,7 @@ against the snare.
 
 ## Found
 - **59-38a** (S, shipped here): Galaxy and Stardust Collapse carry a palm on the clap.
-- **59-38b** (S, shipped here): Press cords on one spot add as pushes on a squeeze film.
+- **59-38b** (S, shipped here): Press cords on one spot add their pushes.
 - **59-38c** (M, open): Saffron Lace's beat. Its hands all act in its small soap pool, and a wide
   press (depth 0.5 and up at 0.8 of the plate) wipes the lace to flat yellow, so the answer is not
   the clap's palm made wider. What its hits change now is 24 to 29% a slide: new dye landing, not
