@@ -2116,6 +2116,22 @@
       ]
     },
     {
+      "name": "The native app's crash report line answers made sites and the real Worker rightly",
+      "shard": "logic",
+      "run": "npm run macworkers",
+      "why": [
+        "PLAN 54n-13, Gate A row 38: `macpack --check` asks whether the crash report's",
+        "address is in the site the packed app serves and whether the report Worker answers",
+        "the app's origin (http://localhost:<the served port>). That line runs only on a Mac,",
+        "only with the repository secret, so it is held here to known answers: the real",
+        "Worker module behind a local server, a site with the address in a nested chunk (ok),",
+        "the address dropped, the address only in a comment, a Worker that names only the",
+        "public site, one that allows the origin but not POST or content-type, a redirect",
+        "in front of the real Worker, a path that is not /report, no answer, no bundles",
+        "(each FAIL), and no address (a skip, never an ok). Seconds, no browser."
+      ]
+    },
+    {
       "name": "Cloud sync between two devices",
       "shard": "logic",
       "run": "npm run cloudsync",

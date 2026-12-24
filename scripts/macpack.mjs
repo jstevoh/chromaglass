@@ -102,6 +102,7 @@ import { fileURLToPath } from 'node:url';
 import { PLATE_HELPER_FILES, stagePlateHelper } from './dawnplate-pack.mjs';
 import { forgery, opened, tryDoor, tryLoose } from './macpack-door.mjs';
 import { checkNdi, ndiSource, packNdi } from './macpack-ndi.mjs';
+import { askWorkers, WORKERS_LINE } from './macpack-workers.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -428,6 +429,8 @@ export function appcastXml({ version, signature, length, sha }) {
 async function checkPacked(app) {
   const results = [];
   const check = (name, ok, detail = '') => { results.push(!!ok); console.log(`${ok ? ' ok ' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
+  // A line this run cannot ask (the workers line without an address) is printed, not counted.
+  const skip = (name, why) => console.log(`skip  ${name} — ${why}`);
   const contents = join(app, 'Contents');
   const res = join(contents, 'Resources');
   const plist = (key) => { try { return out('plutil', ['-extract', key, 'raw', '-o', '-', join(contents, 'Info.plist')]).trim(); } catch { return null; } };
@@ -606,6 +609,10 @@ async function checkPacked(app) {
       check('opened with the network off, the packed app serves its own frozen site from the Node and server inside it', served !== null, served ? `port ${served}, its own server's` : `${seen} in 60 s`);
       if (served) await tryDoor({ port: served, logs, forged, plist, check });
       else check('licence door: asked of the opened app', false, 'its server never served, so the door was not tried');
+      // The crash report's road out (54n-13, scripts/macpack-workers.mjs): asked from the origin
+      // the page has on this open, so it needs the port the server just picked.
+      if (served) await askWorkers({ dist: join(res, 'dist'), port: served, url: process.env.VITE_CRASH_REPORT_URL, check, skip });
+      else check(WORKERS_LINE, false, 'its server never served, so there was no origin to ask from');
       // Its own log (Gate A row 32, 39e and 13-exit restated): sent SIGTERM, as launchd or a
       // shutdown sends it, the app writes why and quits as Quit does, exit 0, rather than
       // dying on the signal with nothing said. sandbox-exec execs the app, so the pid is its.
