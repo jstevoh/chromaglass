@@ -9,7 +9,10 @@ with its lane (`fingers` with `tapAge` and `earHop`) and reads no pixels to do i
 alone and 0.94 ms median with other words beside it (20 of 20 answered), against a 2 ms bar. The
 app asks every five seconds and writes the answer, its age and the count of answers in its results
 file (`lane`, `laneAge`, `laneAnswers`). `npm run enginehop` went from 37 to 40 ok lines and
-`npm run enginewire` holds the word on both sides (138 of 138).
+`npm run enginewire` holds the word on both sides (138 of 138). On the MacBook Pro `npm run
+enginehop` passed at this change's head (40 ok lines; 20 asks answered in 0.53 ms at the median,
+1.07 ms at the most). The packed app's own reading while a show plays is queued:
+`docs/plan/needs/54i-13f-lane-mbp.md`.
 
 **54i-13e-stalls.** 54i-13e's log left one limit: a 40 ms stall of the bridge every 10 s underran 3
 times in 8 at 128-frame clock steps, put down to the jitter and to the 15 s window holding too few
