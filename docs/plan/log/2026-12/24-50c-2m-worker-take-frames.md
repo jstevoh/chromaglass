@@ -40,21 +40,31 @@ the saved file. On software WebGPU in a cloud session, which draws about six fra
 | after, first run | page (control) | 6 | 6 | 3 | 6.4 s of 45.9 s | 45.8 s |
 | after, second run | worker | 6 | 6 | 4 | 26.6 s of 47.9 s | 47.9 s |
 | after, second run | page (control) | 6 | 6 | 3 | 5.5 s of 45.9 s | 45.8 s |
+| after, check as reviewed | worker | 6 | 6 | 4 | 46.1 s of 79.1 s | 79.1 s |
 
 Before the fix the check read 2 of 5 FAILED (the worker's asks and its pictures); after it, all 5
-ok, twice. `npm run rungs` went from 216 to 218 lines (`scripts/rungs-take.mjs`, section 1c): the
+ok, twice, and all 5 ok again as reviewed (spread 22.2 grey levels and 4.51 of change in the
+worker's pictures, 25.5 in the control's). `npm run rungs` gained two lines (`scripts/rungs-take.mjs`, section 1c): the
 seam in node (the carrier hears a take start, stop and start again, a plate opened in the middle of
 a take hears it, the worker asks 60 a second on a 60 Hz and a 120 Hz frame clock and 30 for a
 thirty-frame take, and nothing after the stop), and the bars `workertake` holds a GPU to, against
-20 made takes with known answers. Each of 28 single changes to the fix or to the bars, made one at
-a time and put back, turned the line that names it red.
+made takes with known answers. Each of 48 single changes to the fix or to the bars, made one at a
+time and put back, turned the line that names it red.
+
+**What the review changed.** The first check counted frames and never looked at them, so a film of
+black or of one picture repeated would have passed, and it held the film's length to the take's
+clock, which a slow first start on the Mac could fail with nothing wrong in the take. The saved
+pictures are now decoded (a spread under 8 grey levels is a black film; under 0.25 of change from
+the first picture is a frozen one), and the length is held against when the engine drew: the
+picture spans that time less 2.5 s, with no hole longer than the engine's own longest stall plus
+2.5 s.
 
 **What a cloud session could not show.** Software WebGPU draws about six frames in 46 to 78 s and
 its canvas capture keeps a few pictures a minute (the control's 3 pictures for 6 asks), so in a
 cloud session the picture's length is a note, not a bar, and the bar on pictures is "more than the
 one a capture takes by itself". The bars a GPU is held to (asks from half of what the take could
-hold up to 75 a second, pictures at least half the asks, the picture's span within 2.5 s of the
-take, sound for its whole length) have run only against made takes. Their first real run is the
+hold up to 75 a second, pictures at least half the asks and neither black nor frozen, the picture
+spanning the time the engine drew, sound for the take's whole length) have run only against made takes. Their first real run is the
 Mac's `show` shard on main after this merge, and the MacBook Pro's reading with a real
 `film -- --worker` take: `needs/50c-2m-worker-take-mbp.md`.
 

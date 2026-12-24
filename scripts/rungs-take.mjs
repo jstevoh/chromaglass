@@ -57,7 +57,7 @@ import { readFileSync } from 'node:fs';
 import { replayAt } from './rungs-120.mjs';
 import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
 import { TakeFrames, holdTakeFrames, tapTakeFrame, takeFramesWanted, takeAskers, carryTakeFrames, keepTakeFrame, TAKE_KEEP_SHARE } from '../src/lib/takeFrame';
-import { held, TAKE_FPS, TAKE_MOST } from './workertake-bars.mjs';
+import { held, pictureMeasures, TAKE_FPS, TAKE_MOST } from './workertake-bars.mjs';
 
 /** Galaxy on the owner's Mac by rung (ms), as rungs-pixels.mjs has it: the drawing measured at 512², the two layers' step. */
 const galaxy = (rung) => ({ draw: rung.dpr === 2 ? 4.98 : 2.75, step: 3.38 * (rung.grid / 512) ** 2 });
@@ -172,17 +172,19 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
   // a second and a take one step each side of every bar must each land on its side. A bar that
   // would have gone red on a healthy Mac fails here, on the pull request, not on main.
   //
-  // Seen to fail, 2026-12-24, one change at a time and each put back after; all 28 turned red the
+  // Seen to fail, 2026-12-24, one change at a time and each put back after; all 48 turned red the
   // line named. The first line: in takeFrame.ts, the carrier not called, told without the
   // dedupe, a carrier not told on arrival, the undo without its guard, a word sent through the
   // rate test, a take held without telling; in workerHost.ts, no `take` case, a `take` that never
   // lets go, a `close` that keeps the take; in plateWorker.ts, no `takeFrame` case, a carrier for
   // every plate, a carrier never undone; in useRecorder.ts, a default rate of 30. The second
-  // line: the rule's keep share at 0.9 in takeFrame.ts, and in the bars the floor's share at 0.8
-  // and at 0.4, no ceiling, a ceiling of 80 a second, pictures without the floor of 2 on a GPU
-  // and with a floor of 1 on software, the kept share at 0.4, the length's slack at 3 s, the loud
-  // share at 0.7, software's ask share at 0.5, a take judged from 5 frames, an edge of 3, and
-  // pictures without the file. Both lines: the bars' rate at 30.
+  // line: the rule's keep share at 0.9 in takeFrame.ts, and in the bars each number moved (the
+  // rate, the floor's share both ways, the ceiling and no ceiling, the kept share, the pictures'
+  // floor of 2 on a GPU and on software, the file test, the spread and change a picture must
+  // show, both ways and left out, the length's slack, its span and its gap clauses, the sound's
+  // length, loudness and no-sound clauses, software's ask share, the frames and the time a take
+  // is judged from, the edge), and the pictures' own measure taken against the frame before or
+  // from the last picture alone.
   const noAsk = () => {};
   holdTakeFrames(null);
   // The carrier hears nothing while no take is held, the rate once when one starts, null once when
@@ -262,7 +264,13 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
   const TAKE_S = 12;
   const keptOf = (stamps) => { let n = 0; const t = new TakeFrames(TAKE_FPS, () => { n++; }); for (const s of stamps) t.offer(s); return n; };
   const grid = (hz, steps) => { const out = []; for (let r = 0, i = 0; r < TAKE_S * hz; r += steps[i++ % steps.length]) out.push((r * 1000) / hz); return out; };
-  const takeOf = (drawn, asks, frames, span = TAKE_S, loud = TAKE_S) => ({ seconds: TAKE_S, drawn, asks, file: true, frames, span, sound: { seconds: TAKE_S, whole: TAKE_S, loud } });
+  // A healthy take in every field but the ones a case names: the engine seen drawing all the way
+  // through with no stall past a tenth of a second, and a file whose pictures hold something
+  // (spread 30) and change (10 levels from the first).
+  const takeOf = (drawn, asks, frames, span = TAKE_S, loud = TAKE_S) => ({
+    asked: TAKE_S, seconds: TAKE_S, drawn, drew: TAKE_S, still: 0.1, asks, file: true, frames, span,
+    gap: 0.1, detail: 30, moved: 10, sound: { seconds: TAKE_S, whole: TAKE_S, loud },
+  });
   const gpu = (t) => held(t, false);
   const soft = (t) => held(t, true);
   const cadences = [
@@ -279,11 +287,37 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     return { name, drawn: stamps.length, kept: got, known: stamps.length === drawn && got === kept, passes: h.asks && h.pictures && h.length && h.sound };
   });
   // The two takes this change measured in cloud, on software WebGPU: the fixed build's and the unfixed one's.
-  const fixed = { seconds: 55.9, drawn: 6, asks: 6, file: true, frames: 4, span: 33.2, sound: { seconds: 55.9, whole: 55, loud: 55 } };
-  const unfixed = { seconds: 78.0, drawn: 6, asks: 0, file: true, frames: 1, span: 0, sound: { seconds: 77.9, whole: 77, loud: 73 } };
+  const fixed = { asked: 40, seconds: 55.9, drawn: 6, drew: 45, still: 12, asks: 6, file: true, frames: 4, span: 33.2, gap: 14, detail: 27.3, moved: 5.78, sound: { seconds: 55.9, whole: 55, loud: 55 } };
+  const unfixed = { asked: 40, seconds: 78.0, drawn: 6, drew: 60, still: 15, asks: 0, file: true, frames: 1, span: 0, gap: 0, detail: 27.3, moved: 0, sound: { seconds: 77.9, whole: 77, loud: 73 } };
   const bug = gpu(takeOf(720, 0, 1, 0));
   const none = gpu({ ...takeOf(720, 720, 720), file: false });
+  // A healthy GPU take, and that take with one thing wrong with it.
+  const whole = takeOf(720, 720, 720);
+  const with_ = (changes) => gpu({ ...whole, ...changes });
+  // Four cells to a picture: a flat black one, a checked one, and the checked one's other half.
+  const dark = [0, 0, 0, 0];
+  const checked = [0, 20, 0, 20];
+  const other = [20, 0, 20, 0];
+  const measured = (...pictures) => pictureMeasures(Uint8Array.from(pictures.flat()), 4);
+  const reads = (m, pictures, detail, moved) => m.pictures === pictures && m.detail === detail && m.moved === moved;
   const bars = [
+    ['a healthy take passes every bar', with_({}).judged && with_({}).asks && with_({}).pictures && with_({}).length && with_({}).sound],
+    ['a black film fails on its pictures alone', !with_({ detail: 2.1 }).pictures && with_({ detail: 2.1 }).length],
+    ['detail: 8 passes, 7.9 fails', with_({ detail: 8 }).pictures && !with_({ detail: 7.9 }).pictures],
+    ['a film of one picture repeated fails on its pictures alone', !with_({ moved: 0.021 }).pictures && with_({ moved: 0.021 }).length],
+    ['moved: 0.25 passes, 0.24 fails', with_({ moved: 0.25 }).pictures && !with_({ moved: 0.24 }).pictures],
+    ['pictures measure as known: black has no detail, one picture twice has not moved, its other half has', reads(measured(dark, dark), 2, 0, 0) && reads(measured(checked, checked), 2, 10, 0) && reads(measured(checked, other, checked), 3, 10, 20)],
+    ['pictures are held against the first, not the one before, and the fullest one counts', reads(measured(dark, [1, 1, 1, 1], [2, 2, 2, 2]), 3, 0, 2) && reads(measured(checked, dark), 2, 10, 10)],
+    ['a film with a 6 s hole its engine did not have fails on length', !with_({ gap: 6 }).length && with_({ gap: 6 }).pictures],
+    ['a hole the engine had itself passes', with_({ gap: 6, still: 6 }).length],
+    ['hole: the stall and 2.5 s passes, a tenth more fails', with_({ gap: 2.6 }).length && !with_({ gap: 2.7 }).length],
+    ['a film 3 s long of a 12 s take fails on length', !with_({ span: 3 }).length],
+    ['a short film of an engine that drew for as short a time passes on length', with_({ span: 4, drew: 6 }).length],
+    ['judged: 60 frames over 6 s of 12, not 59 frames, not 5.9 s', with_({ drawn: 60, drew: 6 }).judged && !with_({ drawn: 59 }).judged && !with_({ drew: 5.9 }).judged],
+    ['a take with no sound track fails on sound alone', !with_({ sound: { seconds: 0, whole: 0, loud: 0 } }).sound && with_({ sound: { seconds: 0, whole: 0, loud: 0 } }).pictures],
+    ['sound that stops at 9 s of 12 fails', !with_({ sound: { seconds: 9, whole: 9, loud: 9 } }).sound],
+    ['a silent sound track fails', !with_({ sound: { seconds: 12, whole: 12, loud: 0 } }).sound],
+    ['a sound track with no sound to hold it against fails', !with_({ sound: { seconds: 12, whole: 0, loud: 0 } }).sound],
     ...cadences.map((c) => [`${c.name} keeps what the rule is known to and passes`, c.known && c.passes]),
     ['the most the rule can ask is the rate over its share', TAKE_MOST === TAKE_FPS / TAKE_KEEP_SHARE],
     ['the take the bug saved fails on asks, pictures and length, with its sound whole', !bug.asks && !bug.pictures && !bug.length && bug.sound],
@@ -297,6 +331,7 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     ['no file is no picture, no length and no sound', !none.pictures && !none.length && !none.sound],
     ['software: the fixed build\'s cloud take passes', soft(fixed).judged && soft(fixed).asks && soft(fixed).pictures && soft(fixed).sound],
     ['software: the unfixed build\'s cloud take fails on asks and pictures, with its sound whole', !soft(unfixed).asks && !soft(unfixed).pictures && soft(unfixed).sound],
+    ['software: a film of one picture fails on its pictures, however much that picture moved', !soft({ ...fixed, frames: 1 }).pictures],
     ['software: 3 asks of 6 pass, 2 fail', soft({ ...fixed, asks: 3 }).asks && !soft({ ...fixed, asks: 2 }).asks],
     ['a take of 5 frames drawn is not judged', !soft({ ...fixed, drawn: 5 }).judged && !gpu(takeOf(5, 5, 5)).judged],
   ];

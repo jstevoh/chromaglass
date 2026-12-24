@@ -16,8 +16,9 @@ the thing the item is about, a take that runs its length.
 `npm run workertake` on a GPU records two 12 s takes, the page's as the control and then the
 worker's, and holds the worker's to four bars that have only ever run against made takes
 (`scripts/workertake-bars.mjs`, `npm run rungs`): asks from half of what the take could hold up to
-75 a second, pictures in the file at least half the asks, the picture's span within 2.5 s of the
-take, and sound for its whole length. Write down each line with its numbers, and the control's.
+75 a second, pictures in the file at least half the asks and neither black nor frozen, the
+picture spanning the time the engine drew (less 2.5 s, no hole longer than the engine's own stall
+plus 2.5 s), and sound for the take's whole length. Write down each line with its numbers, and the control's.
 
 What a miss names:
 - the worker's asks under the floor: the take's rate did not reach the worker, or its words did not
