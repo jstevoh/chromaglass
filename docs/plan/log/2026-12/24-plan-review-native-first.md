@@ -1,0 +1,74 @@
+# The plan reviewed: native first, a projector show, a new Now
+
+Ships: none
+
+A plan change, not a code change. The owner asked on 2026-12-24 for a review of the plan after a
+week that closed a lot and added a little, said "focus on metal and native app a lot and get
+those risks worked out", and chose all three steps of the review: this PR (the order and the
+Now), then a home file for the native work with a shorter front page (pure moves, its own PR),
+then the after-launch move once the rehearsal is played.
+
+While it was being written the owner added that the show is "live in person - not streamed or
+even recorded", that this covers the rehearsal's YouTube stream ("we can do that live with a
+projector"), and that online streaming and recording can move to after the show. So the PR also
+moves those.
+
+**What PLAN.md says now.**
+
+- The picker's order is N, V1, S, P, V2, V3: the native app on Metal first, until the go or no-go
+  of 2027-01-13.
+- A new bullet under the launch focus, "Native risks, ranked", orders tier N by risk and not by
+  id: the page's leak, the projector on Metal, the plate driven from the page, the helper that
+  ends with code 11, frames dropped at the wall, takes filmed through the worker. Each is closed
+  by a reading on the new Mac, not by a merge.
+- "Now" is rewritten around the rehearsal show of 12-30 on the native app, in person through the
+  projector, then the risks, Gate A, the plate's frames, sound, the money and the launch show.
+  Its seven lines of 2026-11-29 are in the file's history and their items keep their places in
+  the section files.
+- The launch set loses `13-native-5`, `13-native-9` and `13-recmem` until the launch show is
+  played and gains `13-native-9e` (the helper's crash, which a projector show still meets) and
+  `13-native-11` (the leak, which had no item). Nothing is deleted: an id outside the set stays
+  in its section and is picked again after the show.
+
+**What was read to write it.** The plan's own tools, before and after: `node
+scripts/planarchive.mjs --dry` finds 0 closed blocks to move and 3343 ids both times, and `npm
+run needs` lists 112 files. The picker that the plan runs use reads 356 open rows in the set
+before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105).
+
+## Found
+
+- **13-native-11** (M, Claude, open) the native app's page process grows while it runs: the
+  first three-hour soak on the new Mac grew 63% against a bar of 25%, about 190 MB an hour in
+  the page's process with the GPU's process flat, and a look change was measured at about 11 MB,
+  so the stream may not be its only cause. It holds the native cut for the rehearsal of 12-30.
+  Closed by a passing `npm run nativesoak` on the new Mac.
+- **54r-1n-f** (S, Claude, open) a soak in the show's shape: the stream off and the projector
+  on. `scripts/nativesoak.mjs` has `--no-build` and `--no-lock` and no way to leave the stream
+  out or to put the plate on a second display, so the run that gates the rehearsal's cut cannot
+  yet be made in the shape the rehearsal is played in. The stream-on soak and its bar stay as
+  they are; this adds a mode, it does not move a bar.
+
+## Notes
+
+- **13-native-6b-22**: second in the review's first draft as "no item"; it has this item and is
+  in tier N. Third in the ranked list, due before the rehearsal.
+- **54i-13e**: closed on 2026-12-24 (212.5 → 52.8 ms on the new Mac); it leaves the risk list
+  and the tap's lead is read again on the cut that plays the rehearsal.
+- **13-native-1h**: the projector on Metal is now due before 12-30, not before the go or no-go,
+  because the rehearsal plays through it. It needs the projector plugged into the new Mac.
+- **13-native-6g-2**: its Mac reading in `docs/plan/needs/` is owed before 12-30 for the same
+  reason.
+- **13-native-5**: out of the launch set until the launch show is played (the owner,
+  2026-12-24). What is merged stays in the app; Gate A no longer waits on its parity rows.
+- **13-native-9**: out of the launch set with its stream and record items (9b-2, 9b-3, 9d,
+  9c-sound-b, 9c-sound-d, 9c-sound-e and the rest), but for 13-native-9e, which stays in tier N
+  by its own id.
+- **13-recmem**: out of the launch set until the launch show is played.
+- **54r-1n**: the soak that gates the rehearsal's cut is read in the show's shape once 54r-1n-f
+  gives it one; a pass with the stream on counts too. Its bar is not moved.
+- **54r-0**: played in person through the projector, with no stream and no recording; "done"
+  is the show played, no longer its video kept.
+- **37f**: its video was to be cut from the launch show's recording. Whether the launch show of
+  01-19 is filmed, and whether it is in person only like the rehearsal, waits on the owner's
+  word; the plan takes it as in person until he says.
+- **52-13a-5**: still named on the N line though it shipped; left for the fold.
