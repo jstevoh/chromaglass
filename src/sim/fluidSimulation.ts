@@ -2948,6 +2948,7 @@ export class FluidSimulation {
     p.smearX = smearX; p.smearY = smearY; p.air = settings.airVelocity > 0.1 ? settings.airVelocity : 0;
     p.evapFactor = evapFactor; p.time = time;
     p.dimmer = typeof settings.dimmer === 'number' ? settings.dimmer : 1;
+    p.pourSweep = settings.pourSweep ?? 1;
     p.surfaceClear = this.seedMean !== null && this.seedMean > 0 && this.sparseDarkLook ? 1 : 0;
     // The lasting current. Damping is its drag per step — the first thing that
     // control has ever visibly done — and the cap keeps a step's travel under

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Pour Sweep, and Galaxy and Macro Bead keep their middles (PLAN 59-20f)
+
+- **Pour Sweep** (Settings → Manual Interaction, MIDI, the desks): how much of a poured colour the milk or soap film drags out to its rim. 1, the default, is every look as it was. **Galaxy** and **Macro Bead** run at 0.3, so their pours stay full in the middle on the app's grid without the dot screen that used to fill it.
+
 ### Added — Loop Edge and Relief Smooth, two dials that are off until turned (PLAN 59-19o, 59-19p)
 
 - **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes

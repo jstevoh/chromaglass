@@ -218,6 +218,8 @@ export interface GpuStepParams {
   air: number;          // airVelocity (0 = off)
   /** Clear carrier drying time in seconds (0 = Off, never dries; PLAN RM-F). */
   dryTime?: number;
+  /** Share of the colour a pour's surface film carries outward with it, 0..1; absent is 1, all of it (Pour Sweep). */
+  pourSweep?: number;
   evapFactor: number;
   time: number;
   /** Master dimmer / lamp brightness (0 blackout to 1 full brightness), scaling lamp heat (PLAN 18f). */

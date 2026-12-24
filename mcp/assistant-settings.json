@@ -2156,6 +2156,14 @@
   "learnable": true,
   "help": "A final soft blur that runs the shapes together. Needs Gooey Blending above 0."
  },
+ "pourSweep": {
+  "label": "Pour Sweep",
+  "min": 0,
+  "max": 1,
+  "section": "interaction",
+  "learnable": true,
+  "help": "How much of a poured colour the milk or soap film drags out to its edge. All of it at 1; lower keeps colour in the middle."
+ },
  "prismAngle": {
   "label": "Prism Turn",
   "min": -180,

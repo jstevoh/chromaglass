@@ -8190,6 +8190,23 @@
       ]
     },
     {
+      "name": "Pour Sweep keeps a pour's colour in the middle",
+      "shard": "lab40",
+      "run": "npm run poursweep",
+      "minutes": 3,
+      "timeout": 10,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "PLAN 59-20f (scripts/poursweep.mjs): once the milk film stopped ringing on 512, Galaxy's",
+        "middle filmed black, because the film drags all the colour under it to its rim. Pour Sweep",
+        "is the share of the colour that goes with it. Control: carrying all of it empties the",
+        "middle of most of what stays when none is carried. Then 0.3 keeps over twice what 1 keeps,",
+        "the film itself reaches the same, no colour is made or lost, and left out the dial is 1."
+      ]
+    },
+    {
       "name": "Oil keeps clean edges and full drops on the app's 512 grid",
       "shard": "lab42",
       "run": "npm run oilspeckle",

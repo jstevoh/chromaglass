@@ -184,6 +184,9 @@ export const PRESETS: Preset[] = [
     name: 'Galaxy',
     description: 'Spiral arms of starlight swirl through the void — galaxies colliding in slow motion.',
     settings: {
+      // The milk pours' films carry three tenths of the colour out with them (Pour Sweep): the whole of it left
+      // the middle black once the film stopped ringing on the app's grid (PLAN 59-20f; `npm run poursweep`).
+      pourSweep: 0.3,
       vorticityConfinement: 0.5,
       beads: 0.295,
       globalSpeed: 0.007805,
@@ -1070,6 +1073,8 @@ export const PRESETS: Preset[] = [
     name: 'Macro Bead',
     description: 'The camera chases one travelling bead — teal, amber and coral on a deep sea-green ground — the beads domed and wet, with razor edges, filling the frame.',
     settings: {
+      // As Galaxy's: the pour films carry three tenths of the colour, so the frame opens full (PLAN 59-20f).
+      pourSweep: 0.3,
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
       macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
