@@ -889,6 +889,19 @@
       ]
     },
     {
+      "name": "A film's movement on the beat and the clap",
+      "shard": "sound",
+      "run": "npm run beatlock",
+      "why": [
+        "The measure the looks' films are read with (PLAN 57-4, 59-38): after each",
+        "beat and clap the show's ear hears in a film's sound, how much its picture",
+        "changed against just before. On films drawn here: a square pushed on the",
+        "claps reads on the clap and not the beat, one on the beats the other way,",
+        "a drift and a lamp flash on neither, and a marbled plate pushed out under",
+        "a palm reads where one that only brightens there does not. About 15 s."
+      ]
+    },
+    {
       "name": "The glass comes down with the kick",
       "shard": "sound",
       "run": "npm run beatstroke",

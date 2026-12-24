@@ -62,6 +62,17 @@ frame (`--size 2560x1440 --fps 60` unless told otherwise), with the song in the 
 are filmed this way on the MacBook Pro, never with the Record button in a browser and never on the
 Air (the owner, 2026-12-23). It holds the film lock for the run and keeps the films already made.
 
+A job may carry `set`, `pull` and `cords` (PLAN 59-38): settings laid over the look, cords taken
+out (`"snareHit>areaPress"`, the reading and what it moves) and cords added, laid as a hand on the
+desk lays them before the film's clock starts. That films a change before anyone writes it into a
+look, and films a look's before and after from one build, so the cord is the only difference.
+
+`npm run beatlock -- a.mp4 b.mp4` reads such films for whether the picture moves on the beat and on
+the clap (PLAN 57-4): the film's own sound through the show's ear for where the hits are, and how
+much the picture's pattern changed in the 0.2 s after each against the 0.1 s before it, a row a
+film. 1.00x is a picture that does not know the hit happened. It needs only ffmpeg, so it runs
+anywhere the films are; with no films it checks itself on films it draws.
+
 ## What does not exist yet
 
 `film.mjs`, `sitefilms.mjs`, `jitter.mjs`, `smooth.mjs` and `clipApp.mjs` still open Chromium
