@@ -21,8 +21,8 @@ The guess in this row, the push (`mixFilm`) unclipped at the open gap, was teste
 steps the rings are smooth with the push alone. The two open drafts scale or damp the same terms on the
 same cells, so the misread stays: #1850's line was run and does not cure it.
 
-Measured by `npm run oilspeckle` (512, 25 steps): 124 specks and 150 ragged cells before, 1 and 2 with
-this; at thirty steps a second 1 and 3. The look itself, 25 steps: 150 specks to 20, all of them in one
+Measured by `npm run oilspeckle` (512, 25 steps): 144 specks and 204 ragged cells before, 1 and 2 with
+this; at thirty steps a second 220 and 441 before, 1 and 3. The look itself, 25 steps: 150 specks to 20, all of them in one
 place, where a small drop joins a ring. `filmhold` 6/6 (35 → 30 bodies).
 
 ## Found

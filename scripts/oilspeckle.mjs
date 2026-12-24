@@ -32,7 +32,7 @@
  *              is twice as long and Film Hold was first seen to shatter drops.
  *
  * Measured (512, 25 steps): before, 0.40 to 0.44 left in the poured drops, 0.54
- * to 0.63 in the holes, 124 specks, 150 ragged cells. With each of the three put
+ * to 0.63 in the holes, 144 specks and 204 ragged cells, 220 and 441 at thirty. With each of the three put
  * back alone: the pour's, lines 1 and 2; the take-back on every cell
  * filmSqueeze calls a film, 49 specks and 109 ragged cells; the film's law on
  * those cells, 15 and 27. Mended, 0.98, 0.00, 1 speck and 2 ragged cells.
