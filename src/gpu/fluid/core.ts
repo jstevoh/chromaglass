@@ -122,8 +122,6 @@ export class FluidCore {
   foldZero = true;
   /** How the projection solves: multigrid V-cycles (the show), or the sweeps alone (kept for A/B checks). */
   pressureSolver: 'multigrid' | 'sweeps' = 'multigrid';
-  /** The squeeze film's pressure, packed as two colour planes like `press`. */
-  protected readonly spress: GPUBuffer;
   protected readonly cur: PingPong;
   protected readonly curP: PingPong;
   /** The spun dish's swirl, on the current's grid, and its projection's pressure and divergence (spinSwirl). */
@@ -773,11 +771,6 @@ export class FluidCore {
       const make = (label: string) => this.disposer.track(device.createBuffer({ label, size: Math.max(16, cells * 4), usage: GPUBufferUsage.STORAGE }));
       this.mg.push({ n, p: make(`mg p ${n}`), b: make(`mg b ${n}`) });
     });
-    this.spress = this.disposer.track(device.createBuffer({
-      label: 'squeeze pressure',
-      size: this.N * this.N * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    }));
     this.cur = pp(this.M, VEL, 'current');
     this.curP = pp(this.M, R32, 'current pressure');
     this.swirl = pp(this.M, VEL, 'swirl');
@@ -1148,7 +1141,6 @@ export class FluidCore {
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     pass.end();
     enc.clearBuffer(this.press);
-    enc.clearBuffer(this.spress);
     // A pour laid since the last step is poured onto the plate that was cleared, not the new one.
     if (this.hsPour) enc.clearBuffer(this.hsPour);
     // The oil lift's Ψ is the last oil's shape; the next plate's starts from still.
