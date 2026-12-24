@@ -71,4 +71,10 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
 - **37f**: its video was to be cut from the launch show's recording. The owner said on
   2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed
   for this video still waits on his word.
+- **13-native-8**: Syphon and NDI from the surface, out of the launch set until the show is
+  played (the owner, 2026-12-24: the show is in person and the projector plugs straight into
+  the Mac, so no other program has to take the picture). Kept, not deleted.
+- **13.3-7**: NDI in the native app, out of the launch set with it, and it no longer holds
+  Gate A: "the native app can launch without it if needed" (the owner, 2026-12-24). The
+  parity list's NDI row stays written down and is read after the show.
 - **52-13a-5**: still named on the N line though it shipped; left for the fold.

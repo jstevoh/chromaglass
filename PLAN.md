@@ -216,8 +216,8 @@ launch is judged on.
   and Record streaming to disk (13-recmem). What is merged stays in the app, what is built is
   landed, the open faults wait, and nothing is deleted. Closed 2026-12-24: sound heard about 200
   ms late (54i-13e: 212.5 → 52.8 ms on the new Mac). Likely to slip past 12-26 and said so now:
-  13-native-8 (Syphon and NDI from the surface), 13.8b (MetalFX temporal), 13-native-6a-1 (the
-  mach ports).
+  13.8b (MetalFX temporal), 13-native-6a-1 (the mach ports). 13-native-8 (Syphon and NDI from
+  the surface) waits until the show is played (the owner, 2026-12-24).
 - **Dated work first, by week.** An item a date needs is picked ahead of open-ended work in
   any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
   the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
@@ -273,7 +273,7 @@ here, in a PR, and nowhere else:
 
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-d` `47p-7c-2u` `47p-7c-2w` `47p-7c-2w-d` `47p-7c-2w-d-3` `47p-7c-2w-d-3b` `47p-7c-2w-d-3c` `47p-7c-2w-d-3d` `47p-7c-2w-d-3e` `47p-7c-2w-d-3e-b` `47p-7c-2w-d-3f` `47p-7c-2w-d-3f-b` `47p-7c-2w-d-3f-c` `47p-7c-2w-d-3f-d` `47p-7c-2w-d-3g` `47p-7c-2w-d-3h` `47p-7c-2w-e-5a` `47p-7c-2w-e-5b`
-- **N** one Mac path: the app on Metal and Gate A on it (first, the owner 2026-12-24, until the go or no-go of 01-13; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13.8b` `13.8d` `13.8e` `54r-0b` `54n` `13-native-2d` `13-native-4` `13.3-7` `52-13a-5` `52-3a` `13-native-11` `13-native-9e`
+- **N** one Mac path: the app on Metal and Gate A on it (first, the owner 2026-12-24, until the go or no-go of 01-13; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13.8b` `13.8d` `13.8e` `54r-0b` `54n` `13-native-2d` `13-native-4` `52-13a-5` `52-3a` `13-native-11` `13-native-9e`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16` ~~`38h-18b`~~ `38h-18e`
 - **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
@@ -312,7 +312,9 @@ its need, never here.
    line below owns: the helper that ends with code 11 (13-native-9e), takes filmed through the
    worker (50c-2i, 50c-2m), then the readings waiting in `docs/plan/needs/`.
 3. **54r-0b, Gate A: the native app takes the download, by about 2027-01-10 (54n).** The parity
-   rows, updates (13-native-4), NDI (13.3-7), and the installed copies moved by hand (54n-13).
+   rows, updates (13-native-4), and the installed copies moved by hand (54n-13). NDI (13.3-7)
+   does not hold the gate: the native app can take the download without it (the owner,
+   2026-12-24).
    Record and stream (13-native-5, 13-native-9) go out as they stand; their open faults and
    their parity rows are read after the show.
 4. **Frames on the Metal plate arrive on time.** The plate driven from the page (13-native-6b-22:
@@ -328,8 +330,7 @@ its need, never here.
    rehearsals 01-11 to 01-16, the client's logo reveal on its own date.
 
 **Next in, in this order** (sooner where a thread is free and the work needs no Mac): the rest
-of tier N in the picker's order (13-native-8 Syphon and NDI from the surface, 13.8b, 13.8d,
-13.8e, 52-3a) · what the rehearsal show taught, fixed in the native app · 50c's and 50d's last
+of tier N in the picker's order (13.8b, 13.8d, 13.8e, 52-3a) · what the rehearsal show taught, fixed in the native app · 50c's and 50d's last
 moves (the frame loop out of React, the worker) · the show tag (0.8: 19o with 14p) · 53-5 with
 53-5b and 53-5c · 53-2b (the governor's cost model) · 54i-2 (every input stamped where it
 starts) · 14k's two fixes · 14t with 54i-4 · 53-1b · 53-4 (the smear, measured) · 54i-10 (a new
@@ -337,7 +338,8 @@ visitor's first five minutes) with 55-4, 55-7, 55-33 and 55-34 · 37a and 37b (3
 be cut from the launch show's recording: it waits on the owner's word whether that show is
 filmed). After the show is played (the owner, 2026-12-24): record and stream in the native app
 (13-native-5, 13-native-9's open items, the stream's sound 13-native-9c-sound-d, -e and -b) and
-13-recmem (Record streams to disk). After the go of 01-13: the web-view plate route and the
+13-recmem (Record streams to disk), and NDI and Syphon out (13-native-8 from the surface,
+13.3-7 in the native app): the projector plugs straight into the Mac. After the go of 01-13: the web-view plate route and the
 Electron folders are deleted, on the owner's typed word. After these, each stage's next step in
 "The order from here". Photoreal (V3) runs beside all of this as Antigravity's lane and is not a
 line here.
