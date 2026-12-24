@@ -51,7 +51,7 @@ one night and 1 the next.
 frames a second before. The wall's own count is lower: floated with the page it presented 1252 of
 2366 frames, 63 new pictures a second, and 1503 of 2104 in the second launch, 75 a second, where
 the run without the page presented 1980 of 2371, 99 a second. The rest were replaced by a newer
-frame before a refresh showed them. That is 13-native-6b-27 below, and it is not fixed here.
+frame before a refresh showed them. That is 13-native-6b-22b below, and it is not fixed here.
 
 **The report that was never written (13-native-6b-14l).** A page-driven run wrote its report only
 once the helper's engine had said `ready`, so a run whose engine never started left nothing at all,
@@ -69,13 +69,14 @@ never the broken part: the engine faults at open.
 carries the same fault at the same surface size with no frames drawn, so this is the show's own
 path failing to start on the MacBook Pro at the debug window's size. Whether a full-screen window
 on the projector faults too has not been read. The fault belongs to the helper-crash work
-(13-native-6b-25 and its thread) and is not fixed here. What is new is 13-native-6b-29: nothing
+(13-native-6b-25 and its thread), which has since named it 13-native-6b-27 and merged a fix
+(`24-plate-surfaces-held.md`); it is not fixed here. What is new is 13-native-6b-29: nothing
 falls back. The app gives the plate back to the page only when the helper's process ends, the page
 only logs a fault, and this helper faults and lives, so the show sits on the intro.
 
 ## Found
 
-- **13-native-6b-27** (S, open): page-driven and floated, the wall presents about half of the
+- **13-native-6b-22b** (S, open): page-driven and floated, the wall presents about half of the
   frames the helper draws: 1252 of 2366 in 20 s (63 new pictures a second) and 1503 of 2104 (75),
   where a run without the page presents 1980 of 2371 (99). All three draw at 105 to 119 a second on
   a 120 Hz refresh with no pool-full count, so frames arrive in pairs and one of each pair is

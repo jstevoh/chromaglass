@@ -12,7 +12,8 @@ the page there is one window and the Metal layer sits inside it, so the covered-
 should not apply, but nobody has read its rate on the MacBook Pro: on 2026-12-24 at `22bf706`
 (plan log `docs/plan/log/2026-12/24-page-plate-window-in-front.md`) the helper's `open`
 faulted 1.9 s after launch at 1326 x 684 surfaces, the helper stayed alive, and the stage stayed
-on the intro with no liquid. So this waits on the helper opening at that width (13-native-6b-25
-and its thread) and is worth reading again once a fault at open takes the plate back
-(13-native-6b-29). Read 13-native-6b-27 in the same run: whether the wall presents every frame
+on the intro with no liquid. That fault is 13-native-6b-27, whose fix merged later the same day
+(`docs/plan/log/2026-12/24-plate-surfaces-held.md`, main at `777994e`), so take this reading on
+a build of main from that commit on, and again once a fault at open takes the plate back
+(13-native-6b-29). Read 13-native-6b-22b in the same run: whether the wall presents every frame
 drawn when the plate is under the page.
