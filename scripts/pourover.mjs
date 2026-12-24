@@ -145,7 +145,7 @@ try {
   /*
     1. glycerine onto a milk film: σ_surface = σ_milk < σ_gly, nothing to
     spread by. Two reads, because the flux pushes by the cell's mean S₀ =
-    g/Γ (wgsl/fluid/wet.ts, piAt): a fix that laid glycerine's coverage
+    g/Γ (wgsl/fluid/wet.ts, filmAt): a fix that laid glycerine's coverage
     with S₀ = 0 would add no Γ·S₀ and still halve the milk film's push by
     diluting its mean. A drop that cannot spread lays nothing on the
     surface, so the cell's mean S₀ must hold too.

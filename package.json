@@ -560,6 +560,7 @@
     "layerpull": "PW_WEBGPU=1 node scripts/layerpull.mjs",
     "pourstreaks": "PW_WEBGPU=1 node scripts/pourstreaks.mjs",
     "pourover": "PW_WEBGPU=1 node scripts/pourover.mjs",
+    "filmgrid": "PW_WEBGPU=1 node scripts/filmgrid.mjs",
     "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
     "stepcuts": "PW_WEBGPU=1 node scripts/stepcuts.mjs",
     "inktitle": "PW_WEBGPU=1 node scripts/inktitle.mjs",
