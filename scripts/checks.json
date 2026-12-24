@@ -7999,7 +7999,7 @@
     },
     {
       "name": "Oil keeps clean edges and full drops on the app's 512 grid",
-      "shard": "lab40",
+      "shard": "lab35",
       "run": "npm run oilspeckle",
       "minutes": 6,
       "timeout": 20,
