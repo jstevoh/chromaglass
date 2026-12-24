@@ -1,6 +1,7 @@
 
 
 import { SPLAT_KERNELS } from './fluid/splats';
+import { MIX_POUR_KERNELS } from './fluid/mixPour';
 import { GAP_KERNELS } from './fluid/gap';
 import { PHASE_KERNELS } from './fluid/phase';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
@@ -43,6 +44,7 @@ export { RIM_SAMPLES, FILM_REACH, FILM_DECAY } from './fluid/capillary';
  */
 export const KERNELS: Record<string, string> = {
   ...SPLAT_KERNELS,
+  ...MIX_POUR_KERNELS,
   ...GAP_KERNELS,
   ...PHASE_KERNELS,
   ...PHASE_FORCE_KERNELS,
