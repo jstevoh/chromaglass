@@ -60,9 +60,15 @@
 # a few minutes later; the watchdog's re-run took the Mac's turn and the
 # runner's own minutes went for nothing. So at the first look (not before
 # each check, `--again`: a film cannot begin mid-shard under maclock) a live
-# film.lock is waited on for up to FILM_WAIT seconds, 30 minutes by default
-# (CG_MACBUSY_FILM_WAIT): a film's take is a few minutes, and one longer than
-# that, or a lock that outlives its film, still fails the step as before. Once
+# film.lock is waited on for up to FILM_WAIT seconds, 90 minutes by default
+# (CG_MACBUSY_FILM_WAIT), and one longer than that, or a lock that outlives its
+# film, still fails the step as before. It was 30 minutes until 2026-12-23,
+# when a batch of readings in one turn of the lock ran 78 minutes: the open
+# shard of run 51532881502 waited its 30 and failed without running a check,
+# and the next shard began the same wait. The batch cannot be cut short, and
+# nothing in line says how long it will be, so the shard outwaits it instead:
+# 90 minutes is maclock's own limit on a lock unless its owner asks for more.
+# Nobody waits on the shard: `Build and deploy` runs beside it. Once
 # the lock goes, what the film left running gets the usual two minutes to
 # end. Never a skip: the shard still runs every check, only later, on the
 # real GPU. A waiting runner costs nothing, and the step's and the job's
@@ -118,7 +124,7 @@ CPU_FLOOR=5
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MARKS="${MAC_DEPLOY_MARKS:-$HOME/.chromaglass-runner}"
 AGAIN="${RUNNER_TEMP:-/tmp}/macbusy-again.txt"
-FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-1800}"
+FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-5400}"
 FILM_TURN="${CG_MACBUSY_FILM_TURN:-900}"
 POLL="${CG_MACBUSY_POLL:-10}"
 
