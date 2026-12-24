@@ -23,7 +23,7 @@
  *
  *   - `kick-hats`          120 bpm kick + noise hats + floor (`eargc.mjs`), 1.8 s
  *   - `held-chord`         held A-minor triad across octaves 4-6, 1.4 s
- *   - `sine-sweep`         log sine sweep 40 Hz -> 16 kHz, 2.0 s
+ *   - `sine-sweep`         log sine sweep 40 Hz -> 16 kHz, 2.2 s
  *   - `white-noise`        seeded white noise (mulberry32), 1.0 s
  *   - `silence-hit`        0.6 s digital silence, kick, high-passed hat, tail, 3.5 s
  *   - `chroma-worklet-hop` `eargcchroma.mjs` synthetic spectrum stream, 2.0 s
@@ -42,7 +42,11 @@
  * Note on `-0`: JSON serialises `-0` as `0`, which parses back as `+0`. The
  * writer rejects any fixture containing `-0` so `Object.is` holds strictly on
  * every round-tripped number.
- */
+ *
+ * Note on Node/V8 version: the committed fixtures are pinned to CI's
+ * `node-version: 22` (V8 12.4). All 58,826 doubles match bit for bit on Node 22;
+ * on Node 25.8.2 (V8 14.1, macOS arm64), `sine-sweep` `bands[196][3]` differs
+ * by 2 ulps (1 ulp in `Math.log10`) while the other 58,825 doubles match. */
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -347,7 +351,7 @@ const STREAM_SPECS = [
     name: 'sine-sweep',
     kind: 'pcm',
     sampleRate: SAMPLE_RATE,
-    durationS: 2.0,
+    durationS: 2.2,
     seed: 2,
     recipe: {
       type: 'sine-sweep',
