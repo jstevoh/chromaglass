@@ -125,7 +125,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     out.rows.push({
       ...shown, encoded: (st.frames || 0) - lastSent, skipped: st.skipped,
       phase: dest.phase, kbps: dest.kbps, dropped: dest.videoDropped, dropRuns: dest.dropRuns, reconnects: dest.reconnects, skew: dest.avSkewSeconds, behind: dest.secondsBehind,
-      audioCodec: st.audioCodec, audioPackets: dest.audioPackets, audioQueue: st.audioQueue, error: st.error,
+      audioCodec: st.audioCodec, audioReader: st.audioReader, audioError: st.audioError, audioPackets: dest.audioPackets, audioQueue: st.audioQueue, error: st.error,
     });
     lastSent = st.frames || 0;
   }
@@ -186,14 +186,25 @@ export function looksSeen(looks, rows) {
 
   A row with no reading fails, and so does a run with no row past the warm-up:
   neither mark can pass by not having looked.
+
+  What the stall mark does not say: that the frames had a picture in them. The
+  count goes up on every frame the plate submits, a frame its painter declined
+  (a black plate) included, and show mode has no stream whose keyframe could be
+  looked at. That is written down as 54r-1n-s5.
 */
 export const STALL_SECONDS = 2;
 export function stallMark(rows, warmup) {
   const judged = rows.filter((r) => r.t > warmup * 60);
-  const bad = judged.filter((r) => !(r.stall <= STALL_SECONDS));
+  // A minute counts only if the watch looked in it and wrote a number. A row
+  // whose watch never woke carries a stall of 0 (nothing was ever late, because
+  // nothing was ever asked), and a null compares as 0 too, so either would pass
+  // a run in which the plate was never read at all (the check's review found
+  // both, 54r-1n-s). The looks are counted beside the sound's level, in heard.reads.
+  const read = (r) => typeof r.stall === 'number' && Number.isFinite(r.stall) && r.heard?.reads > 0;
+  const bad = judged.filter((r) => !(read(r) && r.stall <= STALL_SECONDS));
   const worst = judged.reduce((m, r) => (r.stall > (m?.stall ?? -1) ? r : m), null);
   const ok = judged.length > 0 && bad.length === 0;
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => `${r.stall ?? 'no reading'} s at ${r.t} s`).join(', ')}` : `longest ${worst?.stall} s, at ${worst?.t} s` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => `${read(r) ? r.stall + ' s' : 'no reading'} at ${r.t} s`).join(', ')}` : `longest ${worst?.stall} s, at ${worst?.t} s` };
 }
 export function soundMark(rows, warmup) {
   const judged = rows.filter((r) => r.t > warmup * 60);

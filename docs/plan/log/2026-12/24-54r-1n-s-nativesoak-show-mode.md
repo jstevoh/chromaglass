@@ -76,6 +76,14 @@ The MacBook Pro's stream-off arm for the patch-bay fix (the leak hunt's 54r-1n-f
   The watch asks for the page's whole debug state twice a second for the whole soak; if that
   shows in the plate's pace or in memory, it should read a narrower state.
 
+- **54r-1n-s5** (S, Claude, open) the stall mark counts frames the plate submitted, not frames
+  with a picture in them: the count in `src/gpu/stage.ts` goes up on a frame its painter declined
+  too, so a plate that kept submitting black would pass. With the stream on, the keyframe's lit
+  plate mark covers that; in show mode nothing reads a pixel. Wants the painted flag (or a count
+  of painted frames) in the page's debug state, and the watch reading that instead. Found by the
+  check's review, which also found the stall mark passing a minute the watch never looked in
+  (fixed here: such a minute, or a stall that is not a number, now fails).
+
 - **54r-1n-g2** the looks mark and the stand-in's look check miss a look when the Go and the minute's
   row fall in the same 5 s pass (1-minute looks); the stand-in uses 2-minute Gos. Same cause as
   54r-1n-p.

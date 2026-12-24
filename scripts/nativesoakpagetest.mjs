@@ -208,6 +208,11 @@ for (const [heard, what] of [['silent', 'a silent page'], ['held', 'a page whose
 }
 {
   check('show: no rows past the warm-up is no pass, for either mark', stallMark([], W).ok === false && soundMark([], W).ok === false && stallMark([{ t: 30, stall: 0.5 }], W).ok === false, '');
+  check('show: a minute the watch never looked in fails the stall mark, though its stall reads 0',
+    stallMark([{ t: 120, stall: 0, heard: { reads: 0, moved: 0, peak: 0, deaf: 0 } }], W).ok === false && stallMark([{ t: 120, stall: 0 }], W).ok === false, '');
+  check('show: a stall that is not a number fails, even beside a good level',
+    stallMark([{ t: 120, stall: null, heard: { reads: 120, moved: 118, peak: 0.5, deaf: 0 } }], W).ok === false && watchMarks([{ t: 120, stall: null, heard: { reads: 120, moved: 118, peak: 0.5, deaf: 0 } }], W)[0][1] === false
+      && stallMark([{ t: 120, stall: 0.5, heard: { reads: 120, moved: 118, peak: 0.5, deaf: 0 } }], W).ok === true, '');
   check('show: a row with no reading fails both marks', stallMark([{ t: 120 }], W).ok === false && soundMark([{ t: 120 }], W).ok === false, '');
 }
 
