@@ -159,7 +159,7 @@
  * would be seen asking once more; on the worker's address no ask is made
  * either way and "no second ask" could not fail. So "taken" is never heard
  * from a page that swapped nothing, nor a swap from a page that said no. The
- * event's name is read from `src/components/plateMac.ts`, so a rename there
+ * event's name is read from `src/lib/macApp.ts` (where 13-native-9c-3 moved it), so a rename there
  * cannot leave this firing a name nobody hears.
  *
  * What this does not claim: that the plate's canvas takes no WebGPU context
@@ -503,7 +503,12 @@ async function preview(browser, door) {
   strip that is not the current one, so the check does not hang on a tab's
   name.
 */
-const TAKEN_BACK = readFileSync(new URL('../src/components/plateMac.ts', import.meta.url), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
+/* The page spells the event once, in src/lib/macApp.ts, since 13-native-9c-3:
+   the live console in src/lib/ hears the same take-back to hand the stream's
+   picture back to the page's encoder, and src/lib/ cannot import from
+   src/components/, so plateMac.ts now re-exports the name from there. The
+   check reads the spelling where it is written, as macshell-plate does. */
+const TAKEN_BACK = readFileSync(new URL('../src/lib/macApp.ts', import.meta.url), 'utf8').match(/PLATE_TAKEN_BACK = '([^']+)'/)?.[1];
 async function takeBack(browser, door) {
   const name = door === 'both' ? 'take-back with the Preview' : door ? 'take-back' : 'take-back control';
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -686,7 +691,7 @@ try {
     line('preview door: leaving Preview closes its engine at its door, and the next Preview opens there again',
       !!pd.gone && !!l && count(l, 'close') === 1 && count(l, 'open') === 1 && !!pd.again && !!s2 && count(s2, 'open') === 2 && s2.roles.join() === 'draft,draft' && count(s2, 'close') === 1,
       why(pd) || `back in Live: open ${count(l, 'open')}, close ${count(l, 'close')}; in Preview again: open ${count(s2, 'open')}, close ${count(s2, 'close')}`);
-    const tbWhy = (o) => (!o.event ? 'no event name in plateMac.ts' : !o.wall ? 'the wall never came up' : o.threw ? `threw: ${o.threw}` : '');
+    const tbWhy = (o) => (!o.event ? 'no event name in lib/macApp.ts' : !o.wall ? 'the wall never came up' : o.threw ? `threw: ${o.threw}` : '');
     line('take-back: the page takes the plate back in place, with no reload and the desk\'s tab kept',
       !!tb.taken && !!tb.tab && !!tb.after?.stayed && tb.after.tab === tb.tab && tb.before?.tab === tb.tab,
       tbWhy(tb) || `taken ${tb.taken}; window mark kept ${tb.after?.stayed}; tab ${tb.tab} then ${tb.after?.tab}`);
@@ -726,7 +731,7 @@ try {
       !tc.before?.canvas ? 'no plate mounted on the control page, so its take-back listener never ran' : `${JSON.stringify(tc.before?.lost)} then ${JSON.stringify(tc.after?.lost)}`);
     line('take-back control: a page with no door leaves the event uncancelled and mounts nothing again',
       tc.taken === false && (tc.before?.adapter ?? 0) >= 1 && tc.after?.adapter === tc.before.adapter && !!tc.after.stayed && !!tc.before.canvas && tc.after.oldCanvas === tc.before.canvas,
-      (!tc.event ? 'no event name in plateMac.ts' : tc.threw ? `threw: ${tc.threw}` : !tc.wall ? 'the page never asked for an adapter' : '') || `taken ${tc.taken}; canvas ${tc.before?.canvas ? (tc.after?.oldCanvas ? 'the same' : 'new') : 'none'}; adapter asks ${tc.before?.adapter} then ${tc.after?.adapter}`);
+      (!tc.event ? 'no event name in lib/macApp.ts' : tc.threw ? `threw: ${tc.threw}` : !tc.wall ? 'the page never asked for an adapter' : '') || `taken ${tc.taken}; canvas ${tc.before?.canvas ? (tc.after?.oldCanvas ? 'the same' : 'new') : 'none'}; adapter asks ${tc.before?.adapter} then ${tc.after?.adapter}`);
     const errors = [...p0.errors, ...c.errors, ...d.errors, ...pc.errors, ...pd.errors, ...tb.errors, ...tp.errors, ...tc.errors];
     line('no page error in any phase', errors.length === 0, errors.slice(0, 3).join(' | ') || 'none');
     if (process.argv.includes('--show')) console.log(JSON.stringify({ control: c, door: d, previewControl: pc, previewDoor: pd, takeBack: tb, takeBackPreview: tp, takeBackControl: tc }, null, 1));

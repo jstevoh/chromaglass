@@ -36,6 +36,27 @@
  *    the picture.
  *  - An app that cannot make the picture (the door answers why) fails the
  *    start with its words, and no packet goes out.
+ *  - 13-native-9c-3, the picture handed back. When the app's helper fails
+ *    mid-set the page takes the plate back (6b-14e) and its canvas draws
+ *    again, but the app's streamer, told nothing, repeated its last frame on
+ *    every destination. A hand-back asked while the start is still under way
+ *    is held and run once the start is done, so it never races the probe:
+ *    the app is told to stop once and the page's own packets follow.
+ *  - The whole console under a made Mac app: the real startLive and
+ *    stopLive, the bridge's `live` on the window, two destinations (one
+ *    portrait), and the take-back as the app's own window event. Before it
+ *    the page sends no video; within 200 ms of it the app is told to stop;
+ *    after it each output gets its video config before its first packet,
+ *    that first packet is a keyframe (a decoder joining mid-stream needs
+ *    one), and the picture keeps coming, the gap printed. The sound runs
+ *    through it all from one start with no hole wider than 250 ms, since a
+ *    restarted sound track would jump the stream's audio clock. The counts
+ *    carry on from the app's, not from zero.
+ *  - 13-native-9c-4, the Mixer stack under Metal: the app draws each plate
+ *    of the stack, the page's stack canvas is black, so a 'stack' start is
+ *    refused with liveShow's words, which the panel shows, and nothing goes
+ *    out. After the take-back the page draws the stack again and the same
+ *    start is not refused, so the refusal follows the plate, not the app.
  */
 import { openLab } from './lab.mjs';
 import { readFileSync } from 'node:fs';
@@ -168,6 +189,93 @@ try {
       check(`an app that cannot make the picture fails the start with its words (${by}s)`, !s.ok && /no plate to stream from/.test(s.error ?? ''), s.error ?? 'started');
       check(`and nothing is sent (${by}s)`, packets.length === 0, `${packets.length} packets`);
     }
+  }
+  // --- The take-back held while the stream starts (13-native-9c-3) -----------------------
+  {
+    const s = await lab('startThenBack');
+    await wait(1500);
+    const st = await lab('state');
+    await lab('stop');
+    const calls = await lab('calls');
+    const video = calls.filter((c) => c.what === 'packet' && c.kind === 'video');
+    const stops = calls.filter((c) => c.what === 'videoStop');
+    check('a take-back asked while the stream starts is held, then run once it is live', s.ok && stops.length === 1 && video.length > 10 && st?.pictureBy === 'page',
+      `${s.error ?? 'started'}; ${stops.length} app stops, ${video.length} page video packets, picture by ${st?.pictureBy}`);
+  }
+
+  // --- The whole console under a made Mac app: the stack, then the take-back -------------
+  {
+    await lab('showSetup');
+    check('the lab\'s page believes the Metal plate draws', await lab('metal') === true);
+
+    // 13-native-9c-4: under the Metal plate the page's canvas is empty, so the mixer stack
+    // (the plate with the desk's layers, drawn by the page) would stream black.
+    const STACK = 'Mixer stack can\u2019t stream while the Mac app draws the plate';
+    const refused = await lab('showStart', 'stack');
+    const sent = (await lab('calls')).filter((c) => c.what === 'start' || c.what === 'video' || c.what === 'packet');
+    check('13-native-9c-4: the stack is refused under the Metal plate, in words the panel shows, and nothing starts', !refused.ok && refused.error?.startsWith(STACK) && refused.shown?.startsWith(STACK) && sent.length === 0,
+      `${refused.error ?? 'started'}; panel: ${refused.shown}; ${sent.length} calls sent`);
+
+    // 13-native-9c-3: the plate taken back mid-stream. Before it the app makes the
+    // picture (the page sends none: the control for the lines after); after it the page
+    // makes its own, on the same stream, its first frame a keyframe.
+    const s = await lab('showStart', 'plate');
+    check('the plate streams with the app making the picture', s.ok, s.error ?? '');
+    await wait(1500);
+    const backAt = await lab('takeBack');
+    await wait(2500);
+    const st = await lab('showState');
+    await lab('showStop');
+    const calls = await lab('calls');
+    const before = calls.filter((c) => c.at < backAt);
+    const after = calls.filter((c) => c.at >= backAt);
+    const pageVideo = (cs) => cs.filter((c) => c.what === 'packet' && c.kind === 'video');
+    check('before the take-back the app makes the picture: the page sends no video', calls.filter((c) => c.what === 'video').length === 1 && pageVideo(before).length === 0 && before.filter((c) => c.what === 'config' && c.video).length === 0,
+      `${pageVideo(before).length} page packets before`);
+    const appStops = calls.filter((c) => c.what === 'videoStop');
+    check('at the take-back the app\'s encoder is told to stop, once', appStops.length === 1 && appStops[0].at >= backAt && appStops[0].at - backAt < 200,
+      appStops.map((c) => `+${(c.at - backAt).toFixed(0)} ms`).join(', ') || 'never');
+    const gaps = {};
+    for (const id of ['landscape', 'portrait']) {
+      const v = pageVideo(after).filter((c) => c.output === id);
+      const conf = after.filter((c) => c.what === 'config' && c.video && c.output === id);
+      const gap = v.length ? v[0].at - backAt : Infinity;
+      gaps[id] = gap;
+      check(`after it the page encodes the ${id} output itself, a fresh config first and a keyframe first`, conf.length === 1 && conf[0].at <= (v[0]?.at ?? -1) && v[0]?.key === true && v.length > 30,
+        `${conf.length} configs, ${v.length} packets, first ${v[0]?.key ? 'key' : 'not key'}`);
+      // The gap is the encoder probe and the first picture's wait (pictureToPage's
+      // comment): the stream holds the app's last frame that long. Two seconds is
+      // the bar: past it a viewer's player shows a stall.
+      check(`the ${id} output's picture is back within 2 s of the take-back`, gap < 2000, `${gap.toFixed(0)} ms`);
+    }
+    const audio = calls.filter((c) => c.what === 'packet' && c.kind === 'audio').map((c) => c.at);
+    const near = audio.filter((t) => t > backAt - 500 && t < backAt + 1500);
+    const hole = near.slice(1).reduce((m, t, i) => Math.max(m, t - near[i]), 0);
+    check('the sound goes on through the take-back on the same stream (one start, no hole)', calls.filter((c) => c.what === 'start').length === 1 && near.length > 20 && hole < 250,
+      `${near.length} sound packets around it, widest hole ${hole.toFixed(0)} ms`);
+    check('the page says it makes the picture now, and when it took it back', st?.pictureBy === 'page' && typeof st?.pictureBackMs === 'number' && Math.abs(st.pictureBackMs - backAt) < 2000,
+      `${st?.pictureBy}, back at ${st?.pictureBackMs?.toFixed?.(0)} ms (event at ${backAt.toFixed(0)} ms)`);
+    // pictureGapMs is the hand-back's own length, from the event to the page's
+    // encoders made; the first page packet comes after it (a tick and an
+    // encode later), so it can be no longer than the gap measured from the
+    // packets, and the probe alone takes more than a frame. The frames due in
+    // it are counted skipped: at thirty a second, at least its length in frames.
+    const gapMs = st?.pictureGapMs;
+    check('13-native-9c-3: the state says how long the picture was held, no longer than the packets show', typeof gapMs === 'number' && gapMs > 1000 / 30 && gapMs <= gaps.landscape && gapMs <= gaps.portrait,
+      `held ${gapMs?.toFixed?.(0)} ms (packets ${gaps.landscape.toFixed(0)} / ${gaps.portrait.toFixed(0)} ms)`);
+    const land = st?.outputs?.find((o) => o.id === 'landscape');
+    const port = st?.outputs?.find((o) => o.id === 'portrait');
+    const heldFrames = Math.round((gapMs ?? 0) * 30 / 1000);
+    check('the frames due while the picture was held are counted skipped on each output', heldFrames > 0 && land?.skipped >= 7 + heldFrames && port?.skipped >= heldFrames,
+      `${heldFrames} frames held; skipped ${land?.skipped} (the app had 7) and ${port?.skipped}`);
+    check('the counts carry the app\'s frames on with the page\'s', land?.frames > 4242 && land?.keyframes > 21,
+      land ? `frames ${land.frames}, keys ${land.keyframes} (the app had 4242, 21)` : 'no output');
+    check('after the take-back the page no longer believes the Metal plate draws', await lab('metal') === false);
+    const stack = await lab('showStart', 'stack');
+    await wait(300);
+    await lab('showStop');
+    check('13-native-9c-4: once the page draws the plate again the stack is not refused', stack.ok === true && !(stack.error ?? '').startsWith(STACK), stack.error ?? 'started');
+    console.log(`      picture back after ${gaps.landscape.toFixed(0)} ms (landscape), ${gaps.portrait.toFixed(0)} ms (portrait)`);
   }
 } finally {
   await close();

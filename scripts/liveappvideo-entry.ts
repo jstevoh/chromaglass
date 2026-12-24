@@ -10,6 +10,8 @@ import { LiveEncoder, liveConsolePlan, type LivePacket, type LiveTransport, type
 import type { LiveAppOverlay, LiveAppVideoDoor, LiveAppVideoSpec } from '../src/lib/liveAppVideo.ts';
 import { showSongCaption, clearSongCaption } from '../src/lib/songCaption.ts';
 import { setStandby } from '../src/lib/liveStandby.ts';
+import { installLiveConsole, liveShowState, startLive, stopLive } from '../src/lib/liveShow.ts';
+import { macDrawsPlate, PLATE_TAKEN_BACK } from '../src/lib/macApp.ts';
 
 const W = 640, H = 360;
 
@@ -17,7 +19,7 @@ const W = 640, H = 360;
 type Call =
   | { at: number; what: 'start'; outputs: string[] }
   | { at: number; what: 'config'; output: string | null; video: boolean; audio: boolean }
-  | { at: number; what: 'packet'; kind: string; output: string | null; bytes: number }
+  | { at: number; what: 'packet'; kind: string; output: string | null; bytes: number; key: boolean }
   | { at: number; what: 'stop' }
   | { at: number; what: 'video'; spec: LiveAppVideoSpec }
   | { at: number; what: 'videoStop' }
@@ -51,7 +53,7 @@ const at = () => performance.now() - t0;
 const transport: LiveTransport = {
   start: async (req) => { calls.push({ at: at(), what: 'start', outputs: req.outputs.map((o) => o.id) }); return { ok: true, state: null }; },
   config: async (cfg) => { calls.push({ at: at(), what: 'config', output: cfg.output ?? null, video: !!cfg.video, audio: !!cfg.audio }); return true; },
-  packet: (p: LivePacket) => { calls.push({ at: at(), what: 'packet', kind: p.kind, output: p.output ?? null, bytes: p.data.length }); },
+  packet: (p: LivePacket) => { calls.push({ at: at(), what: 'packet', kind: p.kind, output: p.output ?? null, bytes: p.data.length, key: !!p.key }); },
   stop: async () => { calls.push({ at: at(), what: 'stop' }); return null; },
   // The app's counts, as LiveHost's `state` merges them: the page's state must show these as its outputs' frames.
   state: async (): Promise<LiveTransportState | null> => ({ appVideo: { outputs: [{ id: 'landscape', encoded: 4242, keys: 21, bytes: 1, behind: 7, repeats: 3, failed: 0, unwritten: 0 }] } } as unknown as LiveTransportState),
@@ -125,6 +127,54 @@ const api = {
   caption: () => { showSongCaption({ title: 'Check Song', artist: 'The Check' }); return at(); },
   uncaption: () => { clearSongCaption(); return at(); },
   standby: (on: boolean) => { setStandby(on); return at(); },
+  /**
+   * The take-back while the stream is still starting (13-native-9c-3): the
+   * encoder is asked to hand the picture to the page before its start has
+   * resolved, as when the app's helper dies in the second the stream opens.
+   * It must hold the ask and run it once the stream is live, not drop it.
+   */
+  async startThenBack(): Promise<{ ok: boolean; error: string | null; backAt: number }> {
+    const canvas = (window as unknown as { __canvas: HTMLCanvasElement }).__canvas;
+    calls = []; answer = true; refuseBy = 'resolve';
+    const plan = liveConsolePlan({ destinations: [{ name: 'a', url: 'rtmp://x/live', key: 'a' }], width: W, height: H, videoBitrate: 1500000 });
+    t0 = performance.now();
+    encoder = new LiveEncoder({ canvas, audio: stream, transport, outputs: plan.outputs, destinations: plan.destinations, fps: 30, audioBitrate: 96000, frames: 'plate', appVideo: door });
+    const started = encoder.start();
+    const backAt = at();
+    void encoder.pictureToPage();
+    try { await started; return { ok: true, error: null, backAt }; } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e), backAt }; }
+  },
+  /**
+   * The whole live console as the page runs it (lib/liveShow.ts), under a made
+   * Mac app: the bridge's `live` is the made transport and door above, and
+   * `__cgMacEngine` is set, so the page believes the Metal plate draws (13-native-6c).
+   * Only the last part of the run uses it: once the plate is taken back, it
+   * stays the page's for the page's life, as in the app.
+   */
+  showSetup(): void {
+    const canvas = (window as unknown as { __canvas: HTMLCanvasElement }).__canvas;
+    const w = window as unknown as Record<string, unknown>;
+    w.__cgMacEngine = {};
+    w.__CHROMAGLASS_NATIVE__ = { live: { ...transport, ...door, onEvent: () => () => {}, keys: { set: async () => true, list: async () => [], remove: async () => true } } };
+    installLiveConsole({ canvas: () => canvas, audio: () => stream, allowed: () => true });
+  },
+  async showStart(source: 'plate' | 'stack'): Promise<{ ok: boolean; error: string | null; shown: string | null }> {
+    calls = []; answer = true; refuseBy = 'resolve';
+    t0 = performance.now();
+    try {
+      await startLive({ destinations: [{ name: 'a', url: 'rtmp://x/live', key: 'a' }, { name: 'b', url: 'rtmp://x/live', key: 'b', orientation: 'portrait' }], width: W, height: H, portrait: { width: H, height: W }, videoBitrate: 1500000, fps: 30, source });
+      return { ok: true, error: null, shown: liveShowState().error ?? null };
+    } catch (e) { return { ok: false, error: String((e as Error)?.message ?? e), shown: liveShowState().error ?? null }; }
+  },
+  /**
+   * The app takes its Metal plate back (ShowWindow.takePlateBack fires this on the
+   * page's window). Stamped before the event goes: its listeners run inside the
+   * dispatch, so the app is told to stop before a stamp taken after it.
+   */
+  takeBack(): number { const t = at(); window.dispatchEvent(new Event(PLATE_TAKEN_BACK, { cancelable: true })); return t; },
+  metal: () => macDrawsPlate(),
+  showState: async () => (window as unknown as { __cgLive: { state(): Promise<unknown> } }).__cgLive.state(),
+  showStop: async () => stopLive(),
   state: async () => encoder ? encoder.refresh() : null,
   async stop(): Promise<unknown> { return encoder ? encoder.stop() : null; },
   now: () => at(),

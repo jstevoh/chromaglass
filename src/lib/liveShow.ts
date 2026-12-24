@@ -39,7 +39,7 @@ import {
 export type { LiveSource } from './liveStream';
 import { setStandby, standbyAudio, standbyOn } from './liveStandby';
 import { handStandby } from './standbyHand';
-import { macDrawsPlate } from './macApp';
+import { macDrawsPlate, onMacPlateBack } from './macApp';
 import type { LiveAppVideoDoor } from './liveAppVideo';
 
 // --- The Mac app's bridge ------------------------------------------------------
@@ -333,6 +333,35 @@ async function tick() {
 export const liveAvailable = () => nativeLive() !== null && deps !== null;
 export const liveAllowed = () => deps?.allowed() ?? false;
 
+/**
+ * Why the 'stack' source is refused while the Mac app draws the plate
+ * (13-native-9c-4). The stack is the plate with the desk's layers over it,
+ * and the page makes it by drawing the plate canvas and the layers into one
+ * picture of its own each frame. Under the Metal plate the page's canvas is
+ * empty (the app draws the plate on a layer under the web view, 13-native-6c),
+ * so that picture would be the layers over black, and the app's own encoder
+ * (13-native-9c) sends the plate alone, without the layers. Drawing the
+ * layers over the surface inside the app is real work (the layers are page
+ * DOM and canvases, which the app would have to snapshot every frame), so
+ * until that is built the source is refused at Go with this word, the panel
+ * greys the choice out, and the phone hears the word as the setup's last
+ * refusal (liveSetup.last), like a Go with nowhere to stream to. A plate taken back by the page clears it.
+ */
+export const STACK_UNDER_METAL = 'Mixer stack can\u2019t stream while the Mac app draws the plate: stream the plate, or turn off View \u2192 Plate Drawn by Metal';
+
+/**
+ * The unsubscribe of the running stream's take-back listener, or null.
+ * When the app's ShowWindow takes the plate back mid-stream (13-native-6b-14e,
+ * a helper that ended), the app's streamer keeps repeating its last surface
+ * until the stream stops, because nothing tells it the plate moved. So a
+ * stream whose picture the app encodes listens for the take-back and moves
+ * the picture to the page's own encoder (LiveEncoder.pictureToPage), which
+ * stops the app's streamer through the door's videoStop. The listener lives
+ * exactly as long as the stream: a failed start, a stop or the next start
+ * removes it, so a take-back after the stream never touches an old encoder.
+ */
+let handBack: (() => void) | null = null;
+
 export async function startLive(o: LiveConsoleOptions & { test?: boolean }): Promise<LiveState> {
   const native = nativeLive();
   if (!native || !deps) throw new Error('the live show streams from the Mac app');
@@ -342,6 +371,12 @@ export async function startLive(o: LiveConsoleOptions & { test?: boolean }): Pro
   if (!canvas) throw new Error('no plate to stream');
   const { outputs, destinations } = liveConsolePlan(o);
   if (destinations.length === 0 || destinations.some((d) => !d.url)) throw new Error('nowhere to stream to');
+  // The stack under the Metal plate (13-native-9c-4): see STACK_UNDER_METAL.
+  if (o.source === 'stack' && macDrawsPlate()) {
+    lastRefusal = STACK_UNDER_METAL; void refreshLiveSetup();
+    publish({ ...IDLE, error: STACK_UNDER_METAL });
+    throw new Error(STACK_UNDER_METAL);
+  }
   const transport: LiveTransport = {
     start: (req) => native.start(req),
     config: (cfg) => native.config(cfg),
@@ -353,13 +388,20 @@ export async function startLive(o: LiveConsoleOptions & { test?: boolean }): Pro
   names = destinations.map((d) => d.name ?? d.url);
   upload = { heldKbps: 0, saturatedKbps: null };
   ceilingBefore = loadUpload();
+  const appVideo = appVideoDoor(native, o.source);
   // Stand-by already on at Go (lib/liveStandby.ts): the stream opens on the card and its sound.
-  const enc = new LiveEncoder({ canvas, audio: standbyAudio() ?? deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate', appVideo: appVideoDoor(native, o.source) });
+  const enc = new LiveEncoder({ canvas, audio: standbyAudio() ?? deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate', appVideo });
   current = enc;
+  // The page takes the plate back mid-stream (13-native-9c-3): see handBack.
+  handBack?.();
+  // The hand-back takes up to the probe and half a second; a Stop and a new Go
+  // inside that must not have this stream's last state published over the new one's.
+  handBack = appVideo ? onMacPlateBack(() => { void enc.pictureToPage().then(() => { if (current === enc) publish(show(enc.state())); }); }) : null;
   publish({ ...IDLE, phase: 'starting', test: testing, names });
   try {
     await enc.start();
   } catch (e) {
+    handBack?.(); handBack = null;
     publish({ ...show(enc.state()), error: enc.state().error ?? String((e as Error)?.message ?? e) });
     throw e;
   }
@@ -502,6 +544,7 @@ export const useLiveSetup = () => useSyncExternalStore(subscribeLiveSetup, () =>
 
 export async function stopLive(): Promise<LiveState | null> {
   if (!current) return null;
+  handBack?.(); handBack = null;
   const s = await current.stop();
   if (poll) { clearInterval(poll); poll = null; }
   publish(show(s));

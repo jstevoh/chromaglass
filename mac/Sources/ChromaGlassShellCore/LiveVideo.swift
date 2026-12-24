@@ -76,6 +76,25 @@ public struct LiveVideoPlan: Equatable {
     public func dueMs(_ n: Int) -> Double { Double(n) * 1000 / fps }
 }
 
+/// The names of the app's counts for one stream output, in the order it writes them
+/// (13-native-9c-5). The page reads them by name (`APP_VIDEO_COUNT_FIELDS` in
+/// src/lib/liveAppCounts.ts) and takes a missing one as nought, so a name changed here
+/// alone would read as a quiet zero there. The streamer builds its rows from this list
+/// (`row`), the probe prints it (`live` verb, line `countfields`), and macshell-live
+/// holds it equal to the page's list.
+public enum LiveVideoCounts {
+    public static let fields = ["encoded", "keys", "bytes", "behind", "repeats", "failed", "unwritten"]
+
+    /// One output's row for the state reply: its id, each count by its name, and whether its
+    /// encoder has said its picture's form yet (`config`). `values` follows `fields`; a short
+    /// list is padded with zeros rather than trusted to line up.
+    public static func row(id: String, _ values: [Int], config: Bool) -> [String: Any] {
+        var r: [String: Any] = ["id": id, "config": config]
+        for (i, f) in fields.enumerated() { r[f] = i < values.count ? values[i] : 0 }
+        return r
+    }
+}
+
 /// The part of a `cw` x `ch` source an output of `w` x `h` shows, and where it is drawn
 /// (src/lib/liveStream.ts `liveCrop`, the same arithmetic, y down): 'cover' the largest
 /// rectangle of the output's shape from the middle of the plate, 'contain' all of the
