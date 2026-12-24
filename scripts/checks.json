@@ -1797,7 +1797,7 @@
       ]
     },
     {
-      "name": "The native soak asks for the stream only when told to",
+      "name": "The native soak asks for the stream only when told to, and its show marks fail a frozen or silent page",
       "shard": "logic",
       "run": "npm run nativesoakpage",
       "timeout": 2,
@@ -1808,7 +1808,11 @@
         "never set a stream key, start or read the live stream, and must still write a row each",
         "minute with the plate's pace and look, and follow each Go. The stream-on control on the",
         "same page must start once at the listener's address, read the stream every minute and",
-        "stop it, so the stand-in can tell the two apart. Node only, under a second."
+        "stop it, so the stand-in can tell the two apart. Show mode (`--show`, 54r-1n-s) judges a",
+        "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
+        "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
+        "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
+        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
       ]
     },
     {

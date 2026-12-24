@@ -21,7 +21,7 @@
  * stand-in that could not see those calls would pass the stream-off run while
  * measuring nothing.
  */
-import { looksSeen, pageQuestion, soundMark, stallMark, STALL_SECONDS, streamMark, verdict } from './nativesoakPage.mjs';
+import { looksSeen, pageQuestion, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, watchMarks } from './nativesoakPage.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 let fails = 0;
@@ -178,6 +178,15 @@ const W = 1; // nativesoak.mjs's WARMUP, in minutes
   const { out } = await ask({ stream: false, page: { stall: [125_000, 1e9] } });
   const stall = stallMark(out.rows, W);
   check('show, a page that stops drawing for good: the stall mark fails and the rows read 0 fps', stall.ok === false && out.rows.at(-1).plateFps === 0 && out.rows.at(-1).stall > 60, stall.why);
+}
+{
+  // The command line, and the show's verdict made of the watch marks: what nativesoak.mjs does with them, which only a Mac runs.
+  const m = (...a) => soakMode(['node', 'nativesoak.mjs', ...a]);
+  check('--show turns the stream off, alone or beside any other flag', m('--show').show === true && m('--show').stream === false && m('--minutes', '20', '--show').stream === false && m('--show', '--no-stream').show === true, JSON.stringify(m('--show')));
+  check('--no-stream is not a show, and no flag is the stream', m('--no-stream').show === false && m('--no-stream').stream === false && m().show === false && m().stream === true && new Set([m().mode, m('--no-stream').mode, m('--show').mode]).size === 3, [m().mode, m('--no-stream').mode, m('--show').mode].join(' | '));
+  const good = (await ask({ stream: false })).out.rows, froze = (await ask({ stream: false, page: { stall: [130_000, 134_000] } })).out.rows, mute = (await ask({ stream: false, page: { heard: 'silent' } })).out.rows;
+  const v = (rows) => verdict([['the app ran', true, ''], ...watchMarks(rows, W)], false);
+  check("the show's verdict passes the good page and fails the page that froze, the silent page and no page", v(good) === true && v(froze) === false && v(mute) === false && v([]) === false, `${v(good)} ${v(froze)} ${v(mute)} ${v([])}`);
 }
 {
   // Three seconds in which the page's debug state cannot be read, in the third minute.

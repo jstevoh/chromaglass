@@ -203,3 +203,23 @@ export function soundMark(rows, warmup) {
   const least = judged.reduce((m, r) => (r.heard && r.heard.moved / r.heard.reads < (m ? m.heard.moved / m.heard.reads : Infinity) ? r : m), null);
   return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => (r.heard ? `moved ${r.heard.moved} of ${r.heard.reads}, peak ${r.heard.peak}, no level ${r.heard.deaf}` : 'no reading') + ` at ${r.t} s`).join('; ')}` : `the level moved at ${least.heard.moved} of ${least.heard.reads} looks in the stillest minute (${least.t} s)` };
 }
+
+/*
+  Which soak the command line asked for, and the two watch marks as the rows
+  the verdict takes. Both live here, not in nativesoak.mjs, because that file
+  runs only on a Mac: a --show that left the stream on, or a show verdict
+  that left the watch marks out, would otherwise first be found three hours
+  into a soak. --show wins over everything: a show is never streamed.
+*/
+export function soakMode(argv) {
+  const show = argv.includes('--show');
+  const stream = !show && !argv.includes('--no-stream');
+  return { show, stream, mode: show ? 'show mode: no stream, no recorder' : stream ? 'with the stream' : 'without the stream' };
+}
+export function watchMarks(rows, warmup) {
+  const stall = stallMark(rows, warmup), sound = soundMark(rows, warmup);
+  return [
+    [`no stall in the plate's drawing longer than ${STALL_SECONDS} s`, stall.ok, stall.why],
+    ["every minute's sound reached the plate's ear, above zero and moving", sound.ok, sound.why],
+  ];
+}

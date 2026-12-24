@@ -55,6 +55,27 @@
  * say "not judged" and are left out of the verdict; the app ran, page plate,
  * plate fps, looks and memory marks are judged exactly as with the stream on.
  *
+ * Show mode (`--show`, 54r-1n-s) is the soak that stands for the show as it
+ * is played: no stream, and no recorder (the soak never starts one; run.json
+ * says so). Taking the stream away took away every mark that would notice a
+ * picture that froze for a few seconds or a room with no sound, because both
+ * were read off the stream: what was left was the minute's average frame
+ * rate, and a four second freeze in a minute still averages 28 fps against a
+ * bar of 27. So in show mode two marks read the page instead. The page keeps
+ * a watch that wakes every half second (scripts/nativesoakPage.mjs) and each
+ * minute's row carries the longest time it saw no new frame and how the level
+ * the plate's ear reports behaved; no minute past the warm-up may hold a
+ * stall over 2 s (the bar the stream's gap mark uses), and every minute's
+ * level must be above zero and moving. Both readings are printed in every
+ * mode and judged only in this one: a `--no-stream` arm of the leak hunt
+ * changes looks every minute and is read for its memory, and its verdict
+ * should not start failing on a mark it never asked for. Memory is judged as
+ * always, and over a soak shorter than an hour it is not judged at all, so a
+ * short show run is a trial of the marks and only the three hour one is the
+ * proof. What show mode does not yet stand for: it plays the page plate, and
+ * a normal launch plays the Metal plate (see above and the plan's 54r-1n-s2);
+ * the level is what the plate's ear hears, not what leaves the Mac's speakers.
+ *
  * Writes to --out: minutes.jsonl (a row a minute, as it goes), page.json (the
  * page's own rows, at the end), report.json (the verdict) and `done`.
  * Exit 0 only when the verdict passes.
@@ -66,7 +87,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
-import { looksSeen, pageQuestion, streamMark, verdict } from './nativesoakPage.mjs';
+import { looksSeen, pageQuestion, soakMode, streamMark, verdict, watchMarks } from './nativesoakPage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -78,7 +99,8 @@ const FPS = Number(arg('--fps', 30));
 const LOOK_MINUTES = Number(arg('--look-minutes', 6));
 const NO_BUILD = process.argv.includes('--no-build');
 const NO_LOCK = process.argv.includes('--no-lock');
-const STREAM = !process.argv.includes('--no-stream');
+// MODE is what the lock's label, run.json and the report call this run, so a reader of any of them knows which soak it was.
+const { show: SHOW, stream: STREAM, mode: MODE } = soakMode(process.argv);
 // The same six looks soak.mjs plays, one for each kind of solver the show leans on.
 const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',');
 const SONGS = ['/music/ambisphere-c.mp3', '/music/rainy-days.mp3', '/music/ambisphere-d.mp3', '/music/ambisphere-e.mp3'];
@@ -125,7 +147,7 @@ let release = async () => {};
 if (!NO_LOCK) {
   const { acquireFilmLock } = await import('./maclock.mjs');
   // Held for the run and a half hour past it: a lock gone stale mid-soak would let a film take the GPU.
-  release = await acquireFilmLock({ label: `nativesoak.mjs (the native app, ${STREAM ? 'with' : 'without'} the stream)`, timeoutSec: MINUTES * 60 + 1800 });
+  release = await acquireFilmLock({ label: `nativesoak.mjs (the native app, ${MINUTES} min, ${MODE})`, timeoutSec: MINUTES * 60 + 1800 });
 }
 
 // ── The stream, as it lands ─────────────────────────────────────────────
@@ -254,7 +276,7 @@ const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: dat
 // As macshell's ask: a show key, port or assistant from the shell would change what the app opens on.
 for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
 // Online, unlike macshell's offline stream: the soak is the show as played, and the songs load from the app's own server either way.
-writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, stream: STREAM, plate: 'page (CG_METAL_PLATE=0)', started: new Date().toISOString() }, null, 2));
+writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: 'page (CG_METAL_PLATE=0)', started: new Date().toISOString() }, null, 2));
 
 const t0 = Date.now();
 let output = '';
@@ -327,6 +349,8 @@ const unseen = looks.filter((l) => !l.seen);
   real true as a pass, and null only with the stream off.
 */
 const stream = (ok) => streamMark(STREAM, ok);
+// The page's own watch (show mode's two marks): read in every mode, judged only with --show (see the top of this file).
+const showMarks = watchMarks(page?.rows ?? [], WARMUP);
 const marks = [
   ['the app ran the whole soak and answered', !!page && !page.error && !page.startError && minutes.length >= MINUTES, page?.error ?? page?.startError ?? (page ? `${minutes.length} of ${MINUTES} minutes` : `no answer; exit ${JSON.stringify(exited)}; the app said: ${output.split('\n').slice(-4).join(' | ')}`)],
   ['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0'],
@@ -337,15 +361,18 @@ const marks = [
   [`the page plate drew at least ${0.9 * FPS} fps every minute`, pageRows.length > 0 && slowPlate.length === 0 && stateless.length === 0, `${slowPlate.length} slow, ${stateless.length} without a state, of ${pageRows.length}${slowPlate.length ? `, first at ${slowPlate[0].t} s (${slowPlate[0].plateFps})` : ''}`],
   ['every look the soak went to was on the glass', MINUTES < 2 * LOOK_MINUTES || (looks.length > 0 && unseen.length === 0), `${looks.length - unseen.length} of ${looks.length} seen${unseen.length ? `; not ${unseen[0].id} at ${unseen[0].t} s` : ''}`],
   ['the stream never reconnected or restarted', stream(s.publishes === 1 && typeof reconnects === 'number' && reconnects === 0), `${s.publishes} publishes, ${reconnects ?? '?'} reconnects`],
+  ...(SHOW ? showMarks : []),
   ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);
+if (!SHOW) for (const [what, ok, why] of showMarks) console.log(`--    ${what}: ${ok ? 'would pass' : 'would FAIL'}, read but judged only with --show: ${why}`);
 const pass = verdict(marks, STREAM);
 const dbfs = judged.filter((m) => m.sound.ok).map((m) => m.sound.dbfs).sort((a, b) => a - b);
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({
-  pass, sha, minutes: minutes.length, stream: STREAM, marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),
+  pass, sha, minutes: minutes.length, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),
   sound: { codec: aCodec, rate: judged.find((m) => m.sound.rate)?.sound.rate ?? null, channels: judged.find((m) => m.sound.channels)?.sound.channels ?? null, quietestDbfs: dbfs[0] ?? null, medianDbfs: dbfs[Math.floor(dbfs.length / 2)] ?? null },
   totals: { video: s.video, keyframes: s.keyframes, audio: s.audio, longestGapMs: s.longestGapMs }, memory: { early, late, growth },
+  watch: { judged: SHOW, marks: showMarks.map(([what, ok, why]) => ({ what, ok, why })) },
   songs: page?.songs?.length ?? null, looks: page?.looks?.length ?? null, exited, finished: new Date().toISOString(),
 }, null, 2));
 writeFileSync(join(OUT, 'done'), pass ? 'pass\n' : 'fail\n');
