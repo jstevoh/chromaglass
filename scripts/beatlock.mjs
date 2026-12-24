@@ -22,6 +22,9 @@
  *
  *   beat   over the beats that have no clap on them
  *   clap   over the claps, which in most music fall on every other beat
+ *   all    over both. Read this one where the ear cannot part them: on a song whose every kick has a
+ *          bright click in it, each beat is heard as a clap too, and `beat` is only the few it missed
+ *          (2026-12-24, a 125 bpm house track: 64 of 68 "claps" on a kick, 13 to 19 on each beat).
  *
  * 1.00 is a picture that does not know the hit happened. Before against after, and not after
  * against the whole song's median, because a drop moves more than a breakdown whatever it is
@@ -92,12 +95,12 @@ export function read(frames, pcm, rate) {
   const { beats, claps } = hitsOf(pcm, rate), m = movement(frames);
   const plain = beats.filter((t) => !claps.some((c) => Math.abs(c - t) < WITH_CLAP));
   const all = [...beats, ...claps].sort((a, b) => a - b);
-  const beat = lift(m, plain, all), clap = lift(m, claps, all);
-  return { beats: beat.n, claps: clap.n, beat: beat.x, clap: clap.x, clapOverBeat: clap.move / beat.move, moves: mean(Array.from(m)) };
+  const beat = lift(m, plain, all), clap = lift(m, claps, all), any = lift(m, all.filter((t, i) => !i || t - all[i - 1] >= WITH_CLAP), all);
+  return { beats: beat.n, claps: clap.n, beat: beat.x, clap: clap.x, all: any.x, hits: any.n, clapOverBeat: clap.move / beat.move, moves: mean(Array.from(m)) };
 }
 
 const f2 = (x) => (Number.isFinite(x) ? x.toFixed(2) : 'n/a');
-const row = (r) => `beat ${f2(r.beat)}x (${r.beats}), clap ${f2(r.clap)}x (${r.claps}), clap over beat ${f2(r.clapOverBeat)}, moves ${(100 * r.moves).toFixed(2)}% a frame`;
+const row = (r) => `beat ${f2(r.beat)}x (${r.beats}), clap ${f2(r.clap)}x (${r.claps}), all ${f2(r.all)}x (${r.hits}), clap over beat ${f2(r.clapOverBeat)}, moves ${(100 * r.moves).toFixed(2)}% a frame`;
 
 const args = process.argv.slice(2), films = args.filter((a) => !a.startsWith('--'));
 if (films.length) {
