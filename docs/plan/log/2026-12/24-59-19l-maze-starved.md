@@ -58,7 +58,15 @@ of 20. With both discs at 235 the look's own dials fail as well (29% lit, a stri
 over a liquid like its own and not over any (59-19m). The check's review found the missing bare-wall control, a
 bar on the second disc that the loop's own light could pass, and three sentences that said more than the code.
 
-The Mac app's film of the look as it is now is read here before the merge.
+The Mac app's film of the look as it is now (MacBook Pro, the commit of this entry, the same song and seed as
+the film above, 1200 frames at 2560 by 1440, grid 512; `appfilm: all ok`): the maze is back, long joined winding
+lines that run every way over most of the wall. About a third of the picture is still black at 2 s, a fifth at
+4 s and none by 10 s, where the film above had its dark parts empty until about 11 s. No picture comes back: a
+pixel changes by 6.2, 8.6 and 7.8 of 255 to the next frame at 5, 10 and 15 s, and by 11.4, 15.9 and 14.7 at the
+least to any frame two to ten on (the film above: 3.8, 6.7, 6.6 and 6.7, 12.4, 12.2; there is more maze to
+move). What is not right yet: beside the liquid's edge and at the far left the lines still run in parallel
+stripes and rows of dots (59-19q), and the liquid itself is a large flat bright body with little inside it. The
+stills were read on the Mac; they are not yet on the sheets page.
 
 ## Found
 - **59-19l** (S, done): Screen Maze over its liquid was dots and dashes, because the loop camera's automatic gain
@@ -72,6 +80,11 @@ The Mac app's film of the look as it is now is read here before the merge.
 
 - **59-19n** (S, open): `public/looks/screen-maze.webp`, the look's picture in the list, was drawn on
   2026-12-23 and shows the maze as it was before the tube lagged. Draw it again from the look as it is.
+
+- **59-19q** (S, open): in the Mac app's film of the retuned Screen Maze the lines beside the liquid's edge and at
+  the far left of the wall are still parallel stripes and rows of dots. The left is where the camera's slow zoom
+  carries the maze furthest a trip (the comb of 59-19h); beside the liquid it may be the lag's comet off a moving
+  edge. Read both on the film's frames before touching a dial.
 
 ## Notes
 - **59-19i**: Mirror Loop's straight screen edges and Scan Relief's rough lines are still open; each waits on a
