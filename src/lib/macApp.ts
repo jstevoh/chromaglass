@@ -237,5 +237,63 @@ export function macAppLicensed(): boolean {
  * waits for and the door's wire table is the show's.
  */
 export function macDrawsPlate(): boolean {
-  return typeof window !== 'undefined' && !!window.__cgMacEngine;
+  if (typeof window === 'undefined' || !window.__cgMacEngine) return false;
+  hearPlateBack();
+  return !plateBack;
+}
+
+/**
+ * The event the Mac app fires on the page when it takes the plate back from
+ * its helper (PLAN 13-native-6b-14i). Its value is the contract with
+ * `PlateFallback.takeBackScript` in `mac/Sources/ChromaGlassShellCore`: the
+ * two are spelled alike on purpose, and `scripts/metalpage.mjs` fires this
+ * very name at the built page. It lives here, not beside the plate's door in
+ * `components/plateMac.ts` (which re-exports it), because the stream in
+ * `lib/` must hear it too and `lib/` never reaches into `components/`.
+ */
+export const PLATE_TAKEN_BACK = 'chromaglass:plate-taken-back';
+
+/*
+ * Why `macDrawsPlate` keeps a word of its own (PLAN 13-native-9c-3). The
+ * door `engine.js` leaves is defined non-configurable, so it stays on the
+ * window after the app has taken the plate back from its helper
+ * (13-native-6b-14e): until this item `macDrawsPlate` went on answering
+ * "the app draws it" for the rest of the page's life, though the page's own
+ * engine was drawing again. Three things read it after the start: the
+ * stream (`liveShow.ts`, which hands the picture to the app), the window
+ * film's rate (`filmAppWindow.ts`, ten a second under Metal) and the stream
+ * panel's 'stack' source. All three were wrong after a take-back. The plate's
+ * module has its own word (`doorsShut` in plateMac.ts) but cannot be read
+ * from here without pulling the plate's wire table into the start's chunk,
+ * so this listens to the same event itself. It never calls preventDefault:
+ * "taken in place" is the plate's answer to give, not this one's, and a page
+ * whose plate did not swap must still let the app reload it. The listener is
+ * added the first time anything asks, which `main.tsx` does at the start,
+ * long before an event could come.
+ */
+let plateBack = false;
+let hearing = false;
+const backFns = new Set<() => void>();
+
+function hearPlateBack(): void {
+  if (hearing || typeof window === 'undefined') return;
+  hearing = true;
+  window.addEventListener(PLATE_TAKEN_BACK, () => {
+    // Only a page whose wall plate the app drew has anything taken back from it.
+    if (plateBack || !window.__cgMacEngine) return;
+    plateBack = true;
+    for (const fn of [...backFns]) fn();
+  });
+}
+
+/**
+ * Call `fn` once, when the Mac app takes the plate back from its helper and
+ * the page's own engine draws it again (`macDrawsPlate` turns false at the
+ * same moment). Returns the unsubscribe. Outside the Mac app, or after the
+ * plate is already back, it never fires.
+ */
+export function onMacPlateBack(fn: () => void): () => void {
+  hearPlateBack();
+  backFns.add(fn);
+  return () => { backFns.delete(fn); };
 }

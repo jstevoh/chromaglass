@@ -22,6 +22,7 @@
 import { wireOf } from '../engine/macWire';
 import { isTakeAnswer, type MacTakeAnswer } from '../engine/macTake';
 import type { ToWorker, FromWorker } from '../engine/workerLane';
+import { PLATE_TAKEN_BACK } from '../lib/macApp';
 
 /** The app's door (engine.js): a line out, and who hears the helper's lines. */
 export interface MacEngineDoor {
@@ -57,13 +58,11 @@ export function macEngineDoor(draft = false): MacEngineDoor | null {
 }
 
 /**
- * The event the Mac app fires on the page when it takes the plate back from
- * its helper (PLAN 13-native-6b-14i). Its value is the contract with
- * `PlateFallback.takeBackScript` in `mac/Sources/ChromaGlassShellCore`: the
- * two are spelled alike on purpose, and `scripts/metalpage.mjs` fires this
- * very name at the built page.
+ * The event the Mac app fires when it takes the plate back from its helper
+ * (PLAN 13-native-6b-14i); defined in `lib/macApp.ts`, where the stream hears
+ * it too (13-native-9c-3), and named here for the plate's own readers.
  */
-export const PLATE_TAKEN_BACK = 'chromaglass:plate-taken-back';
+export { PLATE_TAKEN_BACK };
 
 /*
  * Why the page closes its doors rather than the app taking them away. The

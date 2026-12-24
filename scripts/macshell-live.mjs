@@ -245,6 +245,7 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
       ['a name longer than its body', Buffer.from([0, 40, 0x41]), null],
     ];
     for (const [, b] of overs) lines.push(`over ${b.toString('base64')}`);
+    lines.push('countfields');
     const said = spawnSync(PROBE, ['live', '--root', join(root, 'desktop')], { input: lines.join('\n') + '\n', encoding: 'utf8', timeout: 30_000 }).stdout.split('\n');
     const of = (kind) => said.filter((l) => l.startsWith(`${kind} `)).map((l) => JSON.parse(l.slice(kind.length + 1)));
     const planSaid = of('plan');
@@ -281,6 +282,24 @@ export async function liveCore({ check, note, PROBE, root, bridgeSource, isMac }
     }).filter(Boolean);
     check('13-native-9c: the page\'s caption, warning and stand-by layers reach the app\'s encoder by output, with their strength, and a layer, strength or name out of range is refused',
       overSaid.length === overs.length && overWrong.length === 0, overWrong.join('; ') || `${overs.length} layers`);
+    // 13-native-9c-5: the count names the app writes are the names the page reads. A row the
+    // app builds holds each count at its place plus one, so a name in the wrong place, a name
+    // missing on either side or a count dropped on the way reads back as the wrong number.
+    const { APP_VIDEO_COUNT_FIELDS, appVideoCounts } = await import('../src/lib/liveAppCounts.ts');
+    const [fieldsSaid] = of('countfields');
+    const pageFields = [...APP_VIDEO_COUNT_FIELDS];
+    const read = fieldsSaid ? appVideoCounts({ outputs: [fieldsSaid.row] }, 'o1') : null;
+    const fieldsWrong = [];
+    if (!fieldsSaid) fieldsWrong.push('no countfields line');
+    else {
+      if (JSON.stringify(fieldsSaid.fields) !== JSON.stringify(pageFields)) fieldsWrong.push(`app ${JSON.stringify(fieldsSaid.fields)}, page ${JSON.stringify(pageFields)}`);
+      const rowKeys = Object.keys(fieldsSaid.row).sort();
+      const wantKeys = [...pageFields, 'id', 'config'].sort();
+      if (JSON.stringify(rowKeys) !== JSON.stringify(wantKeys)) fieldsWrong.push(`row keys ${rowKeys.join(',')}`);
+      for (const [i, f] of pageFields.entries()) if (read?.[f] !== i + 1) fieldsWrong.push(`${f} read ${read?.[f]}, wrote ${i + 1}`);
+    }
+    check('13-native-9c-5: the app\'s stream counts carry the names the page reads, each count read back as the number the app wrote',
+      fieldsWrong.length === 0, fieldsWrong.join('; ') || `${pageFields.length} counts: ${pageFields.join(', ')}`);
   }
 
   // ── a stream of known packets, through the real bridge, helper and client ──

@@ -210,6 +210,10 @@ export interface LiveState {
   transport: LiveTransportState | null;
   /** Who encodes the picture: the page, or the Mac app from the Metal plate's own frames (`appVideo`, 13-native-9c). */
   pictureBy?: 'page' | 'app';
+  /** When the page took the picture back from the app mid-stream (`pictureToPage`, 13-native-9c-3), in ms on the stream's clock; null if it never did. */
+  pictureBackMs?: number | null;
+  /** How long that hand-back held the picture: from the take-back to the page's encoders made, in ms (the probe and the first picture's wait); null if it never happened. The frames due in it are counted skipped. */
+  pictureGapMs?: number | null;
 }
 
 export function liveSupport(): boolean {
@@ -424,9 +428,21 @@ export class LiveEncoder {
   private unlisten: (() => void) | null = null;
   /** With `appVideo`: the page's own pictures, sent to the app on the stream's clock. */
   private overlays: LiveAppOverlays | null = null;
+  /**
+   * The app's door while the app makes the picture, null once the page
+   * makes it (never given, or handed back by `pictureToPage`). It is the
+   * options' door at first and is not read from the options after, since a
+   * stream that began on the app's encoder can end on the page's.
+   */
+  private app: LiveAppVideoDoor | null;
+  /** A hand-back asked while starting: done once the stream is live. */
+  private backPending = false;
+  private pictureBackMs: number | null = null;
+  private pictureGapMs: number | null = null;
 
   constructor(opts: LiveOptions) {
     this.opts = opts;
+    this.app = opts.appVideo ?? null;
     const { fps } = opts;
     const specs: LiveOutputSpec[] = opts.outputs?.length ? opts.outputs : [{ id: 'wide', width: opts.width ?? 1920, height: opts.height ?? 1080, videoBitrate: opts.videoBitrate }];
     const ids = new Set<string>();
@@ -467,13 +483,15 @@ export class LiveEncoder {
       audioQueue: this.audio?.encodeQueueSize ?? 0,
       outputs: this.outs.map((o) => ({ ...o.spec, ...this.countsOf(o), encodeQueue: o.encoder?.encodeQueueSize ?? 0 })),
       transport: this.transportState,
-      pictureBy: this.opts.appVideo ? 'app' : 'page',
+      pictureBy: this.app ? 'app' : 'page',
+      pictureBackMs: this.pictureBackMs,
+      pictureGapMs: this.pictureGapMs,
     };
   }
 
-  /** An output's counts: the page's encoder's, or with `appVideo` the app's, as its last state said (frames repeated for a late plate count as frames, `behind` as skipped). */
+  /** An output's counts: the page's encoder's, or with `appVideo` the app's, as its last state said (frames repeated for a late plate count as frames, `behind` as skipped). After a hand-back the app's last counts were folded into the page's. */
   private countsOf(o: VideoOut): VideoOut['counts'] {
-    if (!this.opts.appVideo) return o.counts;
+    if (!this.app) return o.counts;
     const a = appVideoCounts(this.transportState?.appVideo, o.spec.id);
     return a ? { frames: a.encoded, skipped: a.behind, keyframes: a.keys } : o.counts;
   }
@@ -516,19 +534,9 @@ export class LiveEncoder {
       }
       if (audioMeta) { this.audioRate = audioMeta.sampleRate; this.audioChannels = audioMeta.channels; }
       // The hint is chosen on the first output's size (the largest, in the usual show) and used for all of them.
-      const lead = this.outs[0].spec;
-      const app = this.opts.appVideo;
+      const app = this.app;
       // The app's encoder takes the picture: the page's hint and sizes are not its to probe.
-      if (!app) {
-        const accel = this.opts.acceleration ?? null;
-        if (accel) this.acceleration = accel;
-        else { const c = await chooseAcceleration(lead.width, lead.height, fps); this.acceleration = c.acceleration; this.probes = c.probes; }
-        for (const o of this.outs) {
-          o.cfg.hardwareAcceleration = this.acceleration;
-          const vs = await VideoEncoder.isConfigSupported(o.cfg);
-          if (!vs.supported) throw new Error(`no H.264 encoder for ${o.spec.width}x${o.spec.height} at ${fps} fps`);
-        }
-      }
+      if (!app) await this.probeVideo();
 
       const outputs = this.outs.map((o) => ({ id: o.spec.id, meta: { width: o.spec.width, height: o.spec.height, fps, videoBitrate: o.spec.videoBitrate, audio: audioMeta } }));
       const started = await transport.start({ outputs, destinations: this.destinations });
@@ -536,24 +544,8 @@ export class LiveEncoder {
       if (!started.ok) throw new Error(started.error ?? 'the server refused the stream');
       if (this.stopping) return;
 
-      /*
-        The first picture before the clock starts. Started at once, the
-        first frame, a keyframe at t = 0, went out of a stage the frame task
-        had not drawn yet: black, and on CI's Mac the moving line of
-        `npm run liveshow -- --stack` decoded from that keyframe and found
-        no film in its first frame. At sixty a second the wait is a frame;
-        a page whose plate never draws (no WebGPU) gives up after half a
-        second and starts black, as before.
-      */
-      const frameKind = app ? undefined : this.opts.frames ?? this.opts.source;
-      if (frameKind) {
-        const tall = this.outs.every((o) => o.spec.height > o.spec.width);
-        const size = frameKind === 'stack' ? (tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 }) : null;
-        let first: () => void = () => {};
-        const came = new Promise<void>((res) => { first = res; });
-        this.unlisten = listenLiveFrames(frameKind, (c) => { if (this.take(c)) first(); }, size);
-        await Promise.race([came, new Promise<void>((res) => setTimeout(res, FIRST_PICTURE_WAIT_MS))]);
-      }
+      // The first picture before the clock starts (`listenFrames` says why).
+      if (!app) await this.listenFrames();
       // Stopped while it waited: `stop` has torn down what there was.
       if (this.phase !== 'starting') return;
       this.t0 = performance.now();
@@ -564,13 +556,7 @@ export class LiveEncoder {
         if (said !== true) throw new Error(typeof said === 'string' ? said : 'the app could not make the stream\'s picture');
         if (this.phase !== 'starting') return;
       }
-      for (const o of app ? [] : this.outs) {
-        o.encoder = new VideoEncoder({
-          output: (chunk, m) => this.onVideo(o, chunk, m),
-          error: (e) => this.fail(e),
-        });
-        o.encoder.configure(o.cfg);
-      }
+      if (!app) this.makeEncoders();
       if (audioMeta) {
         this.audio = new AudioEncoder({
           output: (chunk, m) => this.onAudio(chunk, m),
@@ -590,9 +576,121 @@ export class LiveEncoder {
       // A source changed while the stream was connecting: read it from the start.
       if (this.pendingAudio !== undefined) { const p = this.pendingAudio; this.pendingAudio = undefined; this.setAudio(p); }
       this.tick(0);
+      // The plate was taken back while the stream was connecting: hand the picture over now it is live.
+      if (this.backPending) { this.backPending = false; void this.pictureToPage(); }
     } catch (e) {
       this.fail(e);
       throw e;
+    }
+  }
+
+  /** The acceleration hint, and every output's size asked of this machine's H.264 encoder. */
+  private async probeVideo(): Promise<void> {
+    const { fps } = this.opts;
+    const lead = this.outs[0].spec;
+    const accel = this.opts.acceleration ?? null;
+    if (accel) this.acceleration = accel;
+    else { const c = await chooseAcceleration(lead.width, lead.height, fps); this.acceleration = c.acceleration; this.probes = c.probes; }
+    for (const o of this.outs) {
+      o.cfg.hardwareAcceleration = this.acceleration;
+      const vs = await VideoEncoder.isConfigSupported(o.cfg);
+      if (!vs.supported) throw new Error(`no H.264 encoder for ${o.spec.width}x${o.spec.height} at ${fps} fps`);
+    }
+  }
+
+  /**
+   * The first picture before the clock starts. Started at once, the
+   * first frame, a keyframe at t = 0, went out of a stage the frame task
+   * had not drawn yet: black, and on CI's Mac the moving line of
+   * `npm run liveshow -- --stack` decoded from that keyframe and found
+   * no film in its first frame. At sixty a second the wait is a frame;
+   * a page whose plate never draws (no WebGPU) gives up after half a
+   * second and starts black, as before. A hand-back waits the same way, so
+   * the page's first keyframe is the plate the page now draws, or black if
+   * the page's engine has not drawn within that half second: after a
+   * take-back the page mounts its plate on its own engine again and may
+   * still be compiling its shaders, and the stream is then black, not
+   * frozen, until the engine's first frame (the Mac reading in
+   * docs/plan/needs/13-native-9c-3-5-mbp.md watches for it).
+   */
+  private async listenFrames(): Promise<void> {
+    const frameKind = this.opts.frames ?? this.opts.source;
+    if (!frameKind) return;
+    const tall = this.outs.every((o) => o.spec.height > o.spec.width);
+    const size = frameKind === 'stack' ? (tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 }) : null;
+    let first: () => void = () => {};
+    const came = new Promise<void>((res) => { first = res; });
+    this.unlisten = listenLiveFrames(frameKind, (c) => { if (this.take(c)) first(); }, size);
+    await Promise.race([came, new Promise<void>((res) => setTimeout(res, FIRST_PICTURE_WAIT_MS))]);
+  }
+
+  private makeEncoders(): void {
+    for (const o of this.outs) {
+      o.encoder = new VideoEncoder({
+        output: (chunk, m) => this.onVideo(o, chunk, m),
+        error: (e) => this.fail(e),
+      });
+      o.encoder.configure(o.cfg);
+    }
+  }
+
+  /**
+   * The page takes the picture back from the app mid-stream (PLAN.md
+   * 13-native-9c-3). When the app's Metal plate fails on air, the app hands
+   * the plate back to the page (`ShowWindow.takePlateBack`, 6b-14e) and the
+   * page draws it on its own engine again, but the app's streamer went on
+   * encoding the helper's last surface: the stream showed one frozen frame
+   * until it was stopped, while the room watched the plate move. The app
+   * does not stop its streamer at a take-back (it is the page that knows a
+   * stream is on and what it carries), so this does: the app's encoder is
+   * told to stop, its counts are folded into the page's so the panel's
+   * frames do not drop to zero, the overlays it was sent are dropped (the
+   * page's own stage draws the caption, warnings and stand-by card), and the
+   * page's encoders are made as at a start. A new encoder's first frame is a
+   * keyframe (`lastKeyBucket` starts at -1) and its first packet carries a
+   * fresh decoder config, so a viewer's player picks the page's picture up
+   * at once; the transport and the sound go on untouched, on the same clock.
+   * The gap is the probe and the first picture's wait: frames due while it
+   * waits are skipped, so the stream holds its last app frame for that
+   * long, never more (`npm run liveappvideo` prints it). The clock's own
+   * skip count cannot see them: its ticks run on through the gap with no
+   * encoder to count against, so they are added here, the gap's length in
+   * frames, and the panel's skipped number shows the freeze it was.
+   * `pictureGapMs` is that gap; `pictureBackMs` is when it ended, on the
+   * stream's clock. Resolves true once the page encodes, false when there
+   * was nothing to hand back or the stream ended first. A take-back that
+   * lands while the stream is still starting is only noted and resolves true
+   * at once: the start runs it the moment it is live, and the state says
+   * when it was done.
+   */
+  async pictureToPage(): Promise<boolean> {
+    const door = this.app;
+    if (!door) return false;
+    if (this.phase === 'starting') { this.backPending = true; return true; }
+    if (this.phase !== 'live') return false;
+    this.app = null;
+    const from = performance.now();
+    for (const o of this.outs) {
+      const a = appVideoCounts(this.transportState?.appVideo, o.spec.id);
+      if (a) { o.counts.frames += a.encoded; o.counts.skipped += a.behind; o.counts.keyframes += a.keys; }
+    }
+    this.overlays?.clear(); this.overlays = null;
+    try { await door.videoStop(); } catch { /* the app is gone: its streamer with it */ }
+    try {
+      await this.probeVideo();
+      if (this.phase !== 'live') return false;
+      await this.listenFrames();
+      if (this.phase !== 'live') return false;
+      this.makeEncoders();
+      const now = performance.now();
+      this.pictureGapMs = now - from;
+      this.pictureBackMs = now - this.t0;
+      const held = Math.round(this.pictureGapMs * this.opts.fps / 1000);
+      for (const o of this.outs) o.counts.skipped += held;
+      return true;
+    } catch (e) {
+      this.fail(e);
+      return false;
     }
   }
 
@@ -962,9 +1060,9 @@ export class LiveEncoder {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.silenceTimer) { clearInterval(this.silenceTimer); this.silenceTimer = null; }
     this.unlisten?.(); this.unlisten = null;
-    if (this.opts.appVideo) {
+    if (this.app) {
       this.overlays?.clear(); this.overlays = null;
-      try { await this.opts.appVideo.videoStop(); } catch { /* the app is gone */ }
+      try { await this.app.videoStop(); } catch { /* the app is gone */ }
     }
     for (const o of this.outs) { try { if (o.encoder && o.encoder.state === 'configured') await o.encoder.flush(); } catch { /* failed already */ } }
     try { if (this.audio && this.audio.state === 'configured') await this.audio.flush(); } catch { /* failed already */ }
