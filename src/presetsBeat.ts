@@ -175,13 +175,18 @@ const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: '
 
   What it measured, before and after from one build, each film the whole song
   (a kick on every beat, a snare on two and four). After a clap against just
-  before it, Galaxy is carried 1.41x -> 2.92x as far and Stardust Collapse
-  1.24x -> 2.03x; the clap over the plain beat 1.02 -> 2.07 and 1.03 -> 1.67;
-  the plain beat is as it was (1.38x and 1.41x, 1.21x and 1.21x). Of what the
-  clap changes in the picture, 76% and 87% is the liquid sliding (outward from
-  the palm's middle, about a pixel in 160 on the frame of the clap and a fifth
-  of that on each of the next three), where before it was 40% and 70%. Both
-  looks are still themselves at 10, 25 and 36 s: no seam, no flat patch.
+  before it, Galaxy is carried 1.42x -> 3.64x as far and Stardust Collapse
+  1.24x -> 2.29x; the clap over the plain beat 1.02 -> 2.50 and 1.02 -> 1.86;
+  the plain beat is as it was (1.39x and 1.46x, 1.21x and 1.23x). Of what the
+  clap changes in the picture, 84% and 89% is the liquid sliding (outward from
+  the palm's middle), where before it was 41% and 73%. Both looks are still
+  themselves at 10, 25 and 36 s (Galaxy has a white puff left of the middle at
+  25 s that the before lacks, broken into wisps by 36 s; no seam).
+
+  On a song with claps off the beat (drop.wav) the beat's number rises too,
+  because a clap that lands a sixteenth after a beat is inside the beat's 0.2 s
+  window: of the beats with no clap that soon after, Galaxy reads 1.21x before
+  and 1.26x after.
 
   0.6 is the most the one-second fade bar lets a look's own cord have
   (`npm run desk`). A cord following the snare's level in place of the gate

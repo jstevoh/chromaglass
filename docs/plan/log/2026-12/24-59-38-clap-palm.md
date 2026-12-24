@@ -40,16 +40,20 @@ What changed.
 - `npm run appfilm` jobs take `cords`, `pull` and `set`, so a change is filmed before it is
   written, and a before and an after come from one build.
 
-What it measured, the whole song each (a kick on every beat, a snare on two and four), before and
-after from one build of the Mac app on the MacBook Pro:
+What it measured on the corrected build of the Mac app on the MacBook Pro, the whole song each,
+before and after from one build. On a song with a kick on every beat and a snare on two and four:
 
 | | after a clap against just before it | the clap over the plain beat | of what the clap changes, a slide |
 |---|---|---|---|
-| Galaxy | 1.41x to 2.92x | 1.02 to 2.07 | 40% to 76% |
-| Stardust Collapse | 1.24x to 2.03x | 1.03 to 1.67 | 70% to 87% |
+| Galaxy | 1.42x to 3.64x | 1.02 to 2.50 | 41% to 84% |
+| Stardust Collapse | 1.24x to 2.29x | 1.02 to 1.86 | 73% to 89% |
 
-The plain beat is as it was (Galaxy 1.38x and 1.41x, Stardust Collapse 1.21x and 1.21x). Both
-looks are still themselves at 10, 25 and 36 s: no seam, no flat patch. `npm run musiccords` 10
+The plain beat is as it was (Galaxy 1.39x and 1.46x, Stardust Collapse 1.21x and 1.23x). On the
+syncopated song (drop.wav) a clap goes 1.37x to 3.22x in Galaxy and 1.09x to 1.81x in Stardust
+Collapse; there the plain beat's number rises too (1.02x to 1.63x), because a clap lands inside
+a beat's 0.2 s window: the beats with no clap that soon after read 1.21x before and 1.26x after.
+Both looks are still themselves at 10, 25 and 36 s: no seam. Galaxy has a white puff left of the
+middle at 25 s on the backbeat song that the before lacks, broken into wisps by 36 s. `npm run musiccords` 10
 (the clap's palm: 23 lines) holds the palm's place, its depth alone, two and three palms on one
 spot against the film's floor in either list order, palms in two places, and the gate's timing
 against the snare.
