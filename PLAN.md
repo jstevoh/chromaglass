@@ -45,15 +45,18 @@ estimates, its coverage of the sources) and rebuilt from what they found. Once t
 named the first show's date it was read twice more, as a pre-mortem of that show and from
 a buyer's seat, and "Now" was rebuilt around the date. What it says:
 
-- **The first deadline is a show.** An online live show on 2026-12-30 (moved from about
-  2026-12-13 by the owner, 2026-12-08), on the owner's new Mac, which arrived 2026-12-07. It
-  plays in the Electron app, the only one of the three that can stream today, from one
-  release candidate cut on 2026-12-23, soaked and then frozen; the Air is the rehearsed
-  fallback. The pages that
-  take the money are made true and buyable before it. 54r-0 is the dated list. It is
-  played unlisted, as the full-length rehearsal: **the public launch show is the first one
-  in the native Mac app, with Electron gone, on 2027-01-19** (the owner, 2026-11-29, the
-  date 2026-12-17; 54r-0b), so Gate A is worked from now, beside the rehearsal.
+- **The first deadline is a show, and the shows come before a public launch.** A live show
+  in person on 2026-12-30 (moved from about 2026-12-13 by the owner, 2026-12-08), on the
+  owner's new Mac, through the projector: not streamed and not recorded (the owner,
+  2026-12-24). It plays in the native Mac app, and Electron is left as soon as the native
+  cut is proven (the owner, 2026-12-24: "I want the native app running the show"); the Air
+  is the backup rig, rehearsed on the projector (54r-0d). No release freeze runs from
+  12-23: releases stop only a day or two before a show (the owner, 2026-12-24). 54r-0 is
+  the dated list. It is the full-length rehearsal for the client show in January and **the
+  show of 2027-01-19, in person, in the native Mac app** (the owner, 2026-11-29, the date
+  2026-12-17; 54r-0b). The work that only serves a public launch (the store's move, the
+  pages that take the money, the download's takeover, the store apps, the marketing pages
+  and the launch video) comes behind the shows (the owner, 2026-12-24).
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
@@ -219,7 +222,7 @@ launch is judged on.
   13.8b (MetalFX temporal), 13-native-6a-1 (the mach ports). 13-native-8 (Syphon and NDI from
   the surface) waits until the show is played (the owner, 2026-12-24).
 - **Dated work first, by week.** An item a date needs is picked ahead of open-ended work in
-  any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
+  any tier, in the week named here: the week of 12-21, the native cut for the rehearsal and
   the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
   readings; the week of 12-28, the dress rehearsals and the rehearsal show 12-30 (54r-0), the
   Metal soak and the owner's set from 12-31; the week of 01-04, the client show's logo reveal
@@ -295,8 +298,16 @@ native cut is made until the leak is fixed (13-native-11) and a three-hour soak 
 passes in the show's shape, the projector on and the stream off (54r-1n-f; a pass with the
 stream on counts too); each Mac's first call on its hold days (`mac-lanes.json`) is that soak
 and the dress rehearsals. Stream and record work waits until the show is played: nothing new is
-started on it. The Electron copy already installed stays untouched on both Macs as the spare; no
-Electron release is cut again.
+started on it. **There is no release freeze from 12-23** (the owner, 2026-12-24, which voids
+54r-0's "no release after the candidate"): native builds go out as fixes land, and releases stop
+only a day or two before a show, so about 12-28 for the rehearsal and about 01-17 for the show
+of 01-19. The native app runs every show from here and Electron is left as soon as possible:
+the Electron copy already installed stays untouched on both Macs only as a last spare until the
+native cut has played a dress rehearsal, and no Electron release is cut again. The backup rig
+is the Air, rehearsed on the projector in the native app (54r-0d), and the native show is
+checked against a pulled projector cable and a sleep (54r-0e). The store apps for TVs and
+phones, the marketing pages and the launch video wait until the shows are played (the owner,
+2026-12-24): kept, not picked.
 
 The list holds **seven lines and no more**. Each line is one thread and one PR at a time.
 Lines that need the new Mac take it in this order, one job at a time under its lock. When a
@@ -399,8 +410,9 @@ order; where a step of §53 and a batch of the 2026-11-27 physics queue are the 
 it is done once, at whichever comes first (§53's table); a build is called gig-ready at
 99.5% crash-free show sessions (54p-2); TV
 stores beyond Google Play and Apple TV are parked until there are buyers; the show plays
-in the Electron app with the Air as its rehearsed fallback, and the show's sales pages are
-a line of "Now" (from the pre-mortem and the buyer's read of 2026-11-29).
+in the native app with the Air as its rehearsed backup rig, and the store apps, the
+marketing pages and the launch video wait until the shows are played (the pre-mortem and
+the buyer's read of 2026-11-29, as the owner changed them on 2026-12-24).
 
 **Waiting on the owner.** *For the readings:* the projector plugged into the new Mac before the
 rehearsal of 12-30, which plays through it (13-native-1h, 13-native-6g-2). *A session each,

@@ -47,6 +47,17 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
   out or to put the plate on a second display, so the run that gates the rehearsal's cut cannot
   yet be made in the shape the rehearsal is played in. The stream-on soak and its bar stay as
   they are; this adds a mode, it does not move a bar.
+- **54r-0d** (S, Claude with the owner, open) the Air as the backup rig, rehearsed: the native
+  app on the Air plays a full set through the projector once before 12-30, with the same kit
+  restored from the new Mac's backup, so that a swap of machines on the night is a cable and a
+  restore the owner has already done once. Until now the Air was "the rehearsed fallback" for
+  the Electron app only, and no item said the native app on it had ever met the projector.
+- **54r-0e** (S, Claude, open) the native show survives a pulled projector cable and a sleep:
+  with the plate on the projector, the cable is pulled and put back, and the Mac is put to
+  sleep and woken, and each time the plate returns to the projector at 4K60 with the look and
+  the sound still running and nothing to click. 1.6 covers a knocked cable in the page and
+  55-22 covers Electron's window; neither reads the native app's window on Metal, and no item
+  reads a sleep at all. Closed by a Mac reading on the new Mac with the projector plugged in.
 
 ## Notes
 
@@ -85,3 +96,15 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
   switch to February" (the owner, 2026-12-24). The store's payment provider stops on
   2027-03-31, so February leaves a month and March is the wall.
 - **52-13a-5**: still named on the N line though it shipped; left for the fold.
+- **54r-0**: the release freeze from the candidate to the show (12-23 to 12-30, in the section
+  file's dated table and in 54r-0's "one release candidate") is void (the owner, 2026-12-24:
+  "Get rid of the release freeze. We can freeze a day or two before the show"). Releases stop
+  about 12-28 for the rehearsal and about 01-17 for the show of 01-19. The candidate is a
+  native cut, not an Electron one: the native app runs the rehearsal and every show after it,
+  and Electron is left as soon as the native cut is proven (the owner, the same day).
+- **55-22**: Electron only (the desk stays in view when the projector is unplugged). With the
+  shows on the native app its reading moves to 54r-0e; it stays in the set until the owner
+  answers the proposal of what the shows do not need.
+- **54r-0b**: the store apps for TVs and phones, the marketing pages and the launch video wait
+  until the shows are played (the owner, 2026-12-24). None of their ids was in the launch set,
+  so no line of the set changes; the front page now says so in words.
