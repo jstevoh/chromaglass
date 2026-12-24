@@ -27,6 +27,7 @@ import { type CutSettings, gelsOn, fillGels } from '../lib/cutGels';
 import { UniformPack } from './uniforms';
 import { VideoLoop, loopOn, type LoopSettings } from './videoLoop';
 import type { SceneMapping } from '../types';
+import { STOCK_TYPES } from '../types';
 import { SlitCamera } from './slitScan';
 import { type SlitSettings, slitOn } from '../lib/slitScan';
 import { VideoSignal, corded, signalOn, type SignalSettings } from './videoSignal';
@@ -310,7 +311,7 @@ export class WebGPUPostChain {
     this.pack.set('lightModel', -this.light);
     this.toned = true;
     this.pack.set('stock', st.stock);
-    this.pack.set('stockType', Math.max(0, Math.min(4, Math.round(st.stockType))));
+    this.pack.set('stockType', Math.max(0, Math.min(STOCK_TYPES.length - 1, Math.round(st.stockType))));
     this.pack.set('stockGrain', st.grain);
     this.pack.set('stockGrainSize', Math.max(1, st.grainSize));
     this.pack.set('stockWeave', st.weave);

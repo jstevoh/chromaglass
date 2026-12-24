@@ -185,6 +185,16 @@ export type PlateScale = (typeof PLATE_SCALES)[number];
 export const RENDER_STYLES = ['show', 'photo'] as const;
 export type RenderStyle = (typeof RENDER_STYLES)[number];
 
+/**
+  The film stocks the show can be photographed on, by `stockType` index: the
+  names the Film Stock control shows and the stocks the post pass draws
+  (`stockOf` in wgsl/post.ts). One list for the control, the sanitiser and the
+  shader, because Mono (4) was added to the control and the shader while the
+  sanitiser kept its old cap of 3: every saved look, set list and phone patch
+  with Mono loaded as Super 8.
+*/
+export const STOCK_TYPES = ['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'] as const;
+
 export interface AudioMappings {
   velocity: AudioFeature;
   density: AudioFeature;
