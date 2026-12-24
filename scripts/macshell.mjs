@@ -64,7 +64,7 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
-import { wallsCore } from './macshell-platewall.mjs';
+import { wallsCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
@@ -701,6 +701,7 @@ try {
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
 try {
   wallsCore({ check, probeSays });
+  await pageCore({ check, root, scratch });
 } catch (err) {
   check('the plate walls part ran to its end', false, String(err?.stack ?? err));
 }
@@ -960,6 +961,8 @@ async function litInTheApp() {
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
+    // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
+    await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {

@@ -47,6 +47,7 @@
  */
 
 import { encodeBgraCopy } from './metalBgra';
+import { wallWanted, type WallKind } from './wallKind';
 
 export const METAL_POOL = 6;
 export const METAL_HEADER = 32;
@@ -67,6 +68,11 @@ export interface MetalProjectorState {
   height?: number;
   /** Whether it covers a projector screen (true) or is a window on this one. */
   fills?: boolean;
+  /**
+   * The Metal plate's own frames feed it (PLAN 13-native-1h, lib/wallKind.ts):
+   * with no projector open, that the plate can; with one open, that it does.
+   */
+  byPlate?: boolean;
   /**
    * The ray tracer drawing this projector in the plate's place (PLAN 52-13d,
    * src/engine/frame/rays.ts): the tier and lamp the app holds, whether it is
@@ -124,7 +130,7 @@ function wire(): void {
 }
 
 /** True when Send to wall should open the projector drawn by Metal. */
-export function metalProjectorChosen(): boolean { return state.available && state.chosen; }
+export function metalProjectorChosen(): boolean { return wallWanted(state) !== 'web'; }
 export function metalProjectorState(): MetalProjectorState { return state; }
 /**
  * True in a Mac app that can draw the projector by rays (it has the bridge's
@@ -336,8 +342,13 @@ function unhook(): void {
  * place of a window (it reads `closed`, calls `close` and `focus`, and asks the
  * document whether it fills its screen) and the size to draw at, or null when
  * the app could not (no Metal, no screen), and the web-view projector opens.
+ *
+ * A wall the Metal plate feeds (`byPlate`, PLAN 13-native-1h) has no size to
+ * draw at and no tap: the app hands it the plate's surfaces, and the page's
+ * part is only to hold the stand-in, so Send to wall, End and the chips work
+ * as they do for any wall.
  */
-export async function openMetalProjector(trouble: (message: string) => void): Promise<{ wall: Window; stage: { width: number; height: number } } | null> {
+export async function openMetalProjector(trouble: (message: string) => void): Promise<{ wall: Window; stage: { width: number; height: number } | null } | null> {
   const b = bridge();
   if (!b) return null;
   let s: MetalProjectorState;
@@ -348,7 +359,8 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
   onTrouble = trouble;
   tapStats = freshStats();
   windowAt = 0; windowDrawn = 0; windowSent = 0; behindWindows = 0; said = false;
-  (window as MirrorHost).__chromaglassMirror = tap;
+  const fed = wallWanted(s) === 'plate';
+  if (!fed) (window as MirrorHost).__chromaglassMirror = tap;
   const wall = {
     get closed() { return !open; },
     close() { open = false; unhook(); void b.close().then(take).catch(() => { /* the app is going */ }); },
@@ -362,12 +374,19 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
     innerWidth: 0, innerHeight: 0, screen: { width: 0, height: 0 },
   };
   metalWalls.add(wall);
-  return { wall: wall as unknown as Window, stage: { width: s.width, height: s.height } };
+  if (fed) plateWalls.add(wall);
+  return { wall: wall as unknown as Window, stage: fed ? null : { width: s.width, height: s.height } };
 }
 
 const metalWalls = new WeakSet<object>();
+const plateWalls = new WeakSet<object>();
 /** Whether `w` is the stand-in for a projector drawn by Metal (and not a real window). */
 export function isMetalWall(w: Window | null): boolean { return !!w && metalWalls.has(w); }
+/** Which of the three walls `w` is (lib/wallKind.ts). */
+export function wallKindOf(w: Window | null): WallKind {
+  if (!w || !metalWalls.has(w)) return 'web';
+  return plateWalls.has(w) ? 'plate' : 'page';
+}
 
 if (typeof window !== 'undefined' && bridge()) {
   wire();

@@ -19,9 +19,21 @@
 //              `cgshell-probe platewalls`). Known answers, each with the case that would
 //              pass a wrong rule named beside it.
 //
-//  wallInTheApp  the real app on a Mac: the show is sent to the wall from the palette
-//              under the helper's plate, and the wall must be fed by the plate (no bytes
-//              through the frame door), present frames, raise no GPU error and be lit.
+//  pageCore    no window, no GPU: the page's two rules (src/lib/wallKind.ts, built here
+//              from the source the site is built from): which wall a state calls for,
+//              and when a wall fed from the page's canvas is told a new stage. Then the
+//              judge of the part below, on a passing reading and on each way the wall
+//              could be wrong, so a judge that lost a term cannot read green unnoticed.
+//
+//  wallInTheApp  the real app on a Mac that has a dawn.node (CG_DAWN_NODE, built by
+//              mac/dawn/build.sh): the show is sent to the wall from the palette under
+//              the helper's plate, and the wall must be fed by the plate (no bytes
+//              through the frame door, no tap on the page), at the plate's own pixels,
+//              present frames, raise no GPU error and be lit.
+
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function wallsCore({ check, probeSays }) {
   const free = (carried, busy, taken = []) => {
@@ -70,4 +82,196 @@ export function wallsCore({ check, probeSays }) {
   check('plate walls: half, a sixteen-bit float read by hand gives the value it holds (ten known answers)',
     want.every((w, i) => got[i] === w), `got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
 
+}
+
+// ── the page's rules ────────────────────────────────────────────────────────
+
+export async function pageCore({ check, root, scratch }) {
+  const { build } = await import('esbuild');
+  const outfile = join(scratch, 'wallKind.mjs');
+  await build({ entryPoints: [join(root, 'src/lib/wallKind.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
+  const { wallWanted, stageMoved } = await import(pathToFileURL(outfile).href);
+
+  const kind = (name, s, want) => { const got = wallWanted(s); check(`plate walls, the page: ${name}`, got === want, `${JSON.stringify(s)} gives ${got}, want ${want}`); };
+  // No Metal projector at all (a browser, the Electron app): the web wall, whatever else is said.
+  kind('with no Metal projector the wall is a web view, whatever else the state says', { available: false, chosen: true, byPlate: true }, 'web');
+  // The case the whole item is for: the menu's tick is off (its default) and the helper
+  // draws the plate. A rule that read the tick first answers 'web', the black wall.
+  kind('under the helper\'s plate the wall is the plate\'s, with the menu\'s tick off', { available: true, chosen: false, byPlate: true }, 'plate');
+  kind('under the helper\'s plate the wall is the plate\'s, with the menu\'s tick on', { available: true, chosen: true, byPlate: true }, 'plate');
+  // The page's plate with the tick on is the wall there was before: read back from the canvas.
+  kind('the page\'s plate with the tick on is the wall read back from the page', { available: true, chosen: true, byPlate: false }, 'page');
+  kind('an app that says nothing of the plate (an older one) is read as the page\'s plate', { available: true, chosen: true }, 'page');
+  kind('the page\'s plate with the tick off is the web view', { available: true, chosen: false, byPlate: false }, 'web');
+
+  const moved = (name, k, s, told, want) => { const got = stageMoved(k, s, told); check(`plate walls, the page: ${name}`, JSON.stringify(got) === JSON.stringify(want), `gives ${JSON.stringify(got)}, want ${JSON.stringify(want)}`); };
+  const hd = { width: 1920, height: 1080 };
+  // A projector that changed its resolution in the show (a second cable, a venue's
+  // switcher): the wall's window follows the screen and says its new stage.
+  moved('a wall fed from the page whose screen changed size is told the new stage', 'page', { open: true, width: 1280, height: 720 }, hd, { width: 1280, height: 720 });
+  moved('the same stage said twice is told once (each telling remakes the canvas)', 'page', { open: true, width: 1920, height: 1080 }, hd, null);
+  moved('one side changed is a change', 'page', { open: true, width: 1920, height: 1200 }, hd, { width: 1920, height: 1200 });
+  moved('a wall never yet told is told', 'page', { open: true, width: 1920, height: 1080 }, null, hd);
+  // The plate's wall has no stage: the helper draws at the plate's own pixels, and a
+  // stage told to the page there would resize a canvas nothing draws into.
+  moved('a wall fed by the plate is never told a stage', 'plate', { open: true, width: 1280, height: 720 }, hd, null);
+  moved('a web-view wall is never told a stage', 'web', { open: true, width: 1280, height: 720 }, hd, null);
+  moved('a closed wall is told nothing', 'page', { open: false, width: 1280, height: 720 }, hd, null);
+  moved('a state with no size is told nothing', 'page', { open: true }, hd, null);
+  moved('a size of nothing (a window between two screens) is told nothing', 'page', { open: true, width: 0, height: 720 }, hd, null);
+
+  // The judge of the Mac's part, where Node runs.
+  const good = {
+    before: { available: true, chosen: false, open: false, byPlate: true },
+    opened: { available: true, chosen: false, open: true, byPlate: true, width: 3024, height: 1890, fills: true, output: [3024, 1890] },
+    hook: 'undefined', box: { width: 2652, height: 1368 },
+    app: { projector: { receiver: { received: 0, refused: 0, bad: 0, surfaces: 1150, size: '2652x1368' }, wall: { presented: 1100, gpuErrors: 0, repeats: 3, dropped: 50, poolFull: 0 } } },
+    look: { width: 2652, height: 1368, max: 255, lit: 0.8, format: 'rgba16float' },
+    after: { available: true, chosen: false, open: false, byPlate: true }, hookAfter: 'undefined',
+  };
+  const fails = (a) => judgeWall({ code: 0, answer: a }).filter(([, ok]) => !ok).length;
+  const bent = (path, value) => {
+    const c = structuredClone(good);
+    const keys = path.split('.');
+    let at = c;
+    for (const k of keys.slice(0, -1)) at = at[k];
+    at[keys.at(-1)] = value;
+    return c;
+  };
+  const wrong = [
+    ['the plate does not say it can feed a wall', bent('before.byPlate', false)],
+    ['the wall opened fed from the page', bent('opened.byPlate', false)],
+    ['the wall never opened', bent('opened.open', false)],
+    ['the page put its tap in (it would read back an empty canvas)', bent('hook', 'function')],
+    ['bytes came through the frame door', bent('app.projector.receiver.received', 300)],
+    ['no surface came from the plate', bent('app.projector.receiver.surfaces', 0)],
+    ['a trickle of surfaces (the wall held to a few a second)', bent('app.projector.receiver.surfaces', 40)],
+    ['the wall is fed the old small picture', bent('app.projector.receiver.size', '1280x720')],
+    ['the wall presented nothing', bent('app.projector.wall.presented', 0)],
+    ['the GPU raised an error', bent('app.projector.wall.gpuErrors', 1)],
+    ['a black wall', bent('look.max', 3)],
+    ['a wall lit in one corner', bent('look.lit', 0.05)],
+    ['nothing read back', bent('look', null)],
+    ['the wall stayed open after the page closed it', bent('after.open', true)],
+  ];
+  const slipped = wrong.filter(([, a]) => fails(a) === 0).map(([name]) => name);
+  check('plate walls, the judge: a passing reading passes, and each of fourteen wrong walls fails a line',
+    fails(good) === 0 && slipped.length === 0, fails(good) ? `the passing reading failed ${fails(good)} lines` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
+  check('plate walls, the judge: an app that did not answer is one red line, not a throw', fails(null) === 1 && judgeWall({ code: 1, answer: null, said: 'x' }).length === 1, '');
+}
+
+// ── the wall in the app ─────────────────────────────────────────────────────
+
+/*
+  Asked of the page in the real app, launched with CG_METAL_PLATE=1 (the helper's plate
+  for this run, whatever the data folder keeps) and without CG_METAL_PROJECTOR: the
+  menu's tick for the Metal projector is off, as it is by default, and the wall must be
+  the Metal one all the same, because under the helper's plate the web view's wall has
+  no picture.
+
+  It waits for the app to say the plate can feed a wall, not for the page's frame count
+  as the page-fed question does: under the helper the page draws nothing and that count
+  stays at nought. Then it sends the show to the wall the way a person does, from the
+  palette, counts ten seconds, and has the app read the wall's own last frame back.
+  The box is the largest canvas on the page in device pixels, which under the helper is
+  the plate's (its box is what the app lays the Metal layer under): the size the wall's
+  surfaces must be, measured apart from the app's own word.
+*/
+const WALL_QUESTION = `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const out = {};
+  const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
+  if (!m) return JSON.stringify({ error: 'no metalProjector on the bridge' });
+  for (let end = performance.now() + 60000; performance.now() < end; await sleep(250)) { out.before = await m.state(); if (out.before && out.before.byPlate) break; }
+  if (!out.before || !out.before.byPlate) return JSON.stringify(Object.assign(out, { error: 'the app never said the plate can feed a wall (the helper did not open, or the page has the plate)' }));
+  await sleep(5000);
+  const key = (k, o) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o)));
+  key('k', { ctrlKey: true });
+  await sleep(400);
+  if (!document.querySelector('[data-testid="palette-input"]')) { key('k', { metaKey: true }); await sleep(400); }
+  const input = document.querySelector('[data-testid="palette-input"]');
+  if (!input) return JSON.stringify(Object.assign(out, { error: 'the palette did not open' }));
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await sleep(400);
+  const row = document.querySelector('[data-testid="palette-row-open-wall"]');
+  if (!row) return JSON.stringify(Object.assign(out, { error: 'the palette has no Send the show row' }));
+  row.click();
+  for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { out.opened = await m.state(); if (out.opened.open) break; }
+  await sleep(3000);
+  out.hook = typeof window.__chromaglassMirror;
+  let box = { width: 0, height: 0 };
+  for (const c of document.querySelectorAll('canvas')) { const r = c.getBoundingClientRect(); if (r.width * r.height > box.width * box.height) box = { width: r.width, height: r.height }; }
+  out.box = { width: Math.round(box.width * devicePixelRatio), height: Math.round(box.height * devicePixelRatio) };
+  await m.stats(true);
+  await sleep(10000);
+  out.app = await m.stats(false);
+  let look = null;
+  for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
+  out.look = look;
+  out.closedFromPage = await m.close();
+  await sleep(800);
+  out.after = await m.state();
+  out.hookAfter = typeof window.__chromaglassMirror;
+  return JSON.stringify(out);
+`;
+
+/**
+ * The lines, as [name, ok, detail]: pure, so `pageCore` can put wrong walls to it.
+ *
+ * The bars. Surfaces and presents: a hundred in the ten seconds, the bar the page-fed
+ * wall's line has always had (ten a second: a wall that is fed at all, on any screen a
+ * check runs on; the rate itself is printed, and what it should be on the show Mac is
+ * the reading's to say, not a number guessed here). The size: the wall's surfaces within
+ * two pixels of the plate's box, which is the claim that the wall is no longer the
+ * 1280 x 720 picture the dry run read. Lit: the bar of the page-fed wall's line.
+ */
+export function judgeWall(got) {
+  const a = got?.answer;
+  const lines = [['plate walls, the app: under the helper\'s plate the app opens the show and answers', got?.code === 0 && !!a && !a.error, a?.error ?? (a ? '' : `exit ${got?.code}; the app said: ${got?.said}`)]];
+  if (!a || a.error) return lines;
+  const say = (name, ok, detail) => lines.push([`plate walls, the app: ${name}`, !!ok, detail]);
+  say('with the menu\'s tick off the app says the plate can feed a wall, and none is open',
+    a.before?.available === true && a.before?.byPlate === true && a.before?.open === false, JSON.stringify(a.before));
+  say('Send to wall opens the Metal projector fed by the plate, and the page puts no tap in',
+    a.opened?.open === true && a.opened?.byPlate === true && a.hook !== 'function',
+    `open ${a.opened?.open}, by the plate ${a.opened?.byPlate}, the page's tap ${a.hook}; window ${a.opened?.width}x${a.opened?.height} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}), out ${JSON.stringify(a.opened?.output)}`);
+  const r = a.app?.projector?.receiver ?? {};
+  const w = a.app?.projector?.wall ?? {};
+  const secs = 10;
+  say('the plate\'s own surfaces reach the wall, and no bytes come through the frame door',
+    r.surfaces >= secs * 10 && (r.received ?? 0) === 0 && (r.bad ?? 0) === 0,
+    `in ${secs} s: ${r.surfaces} surfaces (${(r.surfaces / secs).toFixed(1)}/s), frames through the door ${r.received}, bad ${r.bad}`);
+  const [sw, sh] = String(r.size ?? '').split('x').map(Number);
+  say('the wall is fed at the plate\'s own pixels (not the page-fed wall\'s small stage)',
+    sw > 0 && sh > 0 && a.box?.width > 0 && Math.abs(sw - a.box.width) <= 2 && Math.abs(sh - a.box.height) <= 2,
+    `surfaces ${r.size || 'none'}, the plate's box ${a.box?.width}x${a.box?.height}`);
+  say('the wall presents them, on the GPU without error',
+    w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0,
+    `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}`);
+  const l = a.look;
+  say('lit wall: what the wall drew, read back from the wall, is the plate and not black',
+    !!l && l.max > 64 && l.lit > 0.3, l ? `${l.width}x${l.height} ${l.format}, brightest ${l.max}, ${(l.lit * 100).toFixed(0)}% lit` : 'no picture read back');
+  say('closed from the page, the wall goes', a.after?.open === false && a.hookAfter !== 'function', `open ${a.after?.open}, hook ${a.hookAfter}`);
+  return lines;
+}
+
+/**
+ * The Mac's part. It needs a dawn.node that can import a surface (mac/dawn/build.sh,
+ * twenty minutes the first time), which the Macs that build the app for a pull request
+ * do not have: there it says so and asks nothing, and the reading is the show Mac's
+ * (docs/plan/needs/13-native-1h-mbp.md), run as
+ * `CG_DAWN_NODE=$(bash mac/dawn/build.sh | tail -1) npm run macshell`.
+ */
+export async function wallInTheApp({ ask, check, note, root }) {
+  const dawnNode = process.env.CG_DAWN_NODE ? resolve(root, process.env.CG_DAWN_NODE) : '';
+  if (!dawnNode || !existsSync(dawnNode)) {
+    note('plate walls, the app: left out, this Mac has no dawn.node (CG_DAWN_NODE names none). Build one with mac/dawn/build.sh and run this again for the wall under the helper\'s plate.');
+    return;
+  }
+  const { buildPlateBundle } = await import('./dawnplate-pack.mjs');
+  const bundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
+  await buildPlateBundle(bundle);
+  const got = await ask(WALL_QUESTION, { offline: true, timeoutMs: 180_000, extra: { CG_METAL_PLATE: '1', CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: bundle } });
+  for (const [name, ok, detail] of judgeWall(got)) check(name, ok, detail);
 }
