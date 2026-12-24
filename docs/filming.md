@@ -53,6 +53,15 @@ clock, so a film of one is not stepped; a stepped take has no sound (the encoder
 real time, so the Mac's sound would not line up); the wall draws what the encoder is given, so
 the screen runs at the film's pace while it records. The cloud half is `npm run helperstep`.
 
+## Filming looks to a song in the native app
+
+`npm run appfilm -- --jobs films.json --songs <dir> --out <dir>` (PLAN 59-24) is the way to film
+looks that will be judged against each other. It opens the native app on each look and has it make
+its own Song film: the show steps by the film's clock, hears the song at that clock and draws every
+frame (`--size 2560x1440 --fps 60` unless told otherwise), with the song in the file. Rating rounds
+are filmed this way on the MacBook Pro, never with the Record button in a browser and never on the
+Air (the owner, 2026-12-23). It holds the film lock for the run and keeps the films already made.
+
 ## What does not exist yet
 
 `film.mjs`, `sitefilms.mjs`, `jitter.mjs`, `smooth.mjs` and `clipApp.mjs` still open Chromium

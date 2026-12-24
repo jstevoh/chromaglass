@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — the video looks as analogue as the machines they copy (PLAN 59-19g)
+
+- **Glitch** is now **Lost Sync**. It cut the picture into rectangles, which is how a file breaks; now stretches of the picture lean away in a curve and come back, ghosted, their hues running, as on a set that has lost its place. Broken Signal is that look, and saved shows and MIDI maps that use the dial keep it
+- The **Colouriser**'s colours run into each other instead of meeting at a drawn edge, and False Colour and Screen Maze are seen on a tube set
+
+### Changed — the settings panel regrouped (PLAN 35c-8)
+
+- A new group, **Effects**, holds what is done to the whole picture: Kaleidoscope (was in Motion), Video Feedback, Analogue Video, Moiré Sheets and Film Stock (were in Look)
+- **Lens** goes from 32 controls to 17: Soap Film, Glow, Glitter and Tank are liquids, and are now **Chemistry → Glow, Film & Tank**. **Lamp & Light** goes from 32 to 18, with **Dark Field & Polarisers** beside it. **Light Show Look** goes from 24 to 11, with **Liquid Texture** beside it. No control is renamed or removed; saved looks, pins and MIDI maps are as they were
+- Fixed: Settings opened Video Feedback and the Feedback page together
+- The remote has all 27 video feedback and analogue video dials; it had 18
+
+### Added — analogue video and glitch (PLAN 59-19b)
+
+- **Analogue Video**, a section in Settings → Effects, on the phone's Looks sheet, the remote and by MIDI: **Worn Tape** (with Tape Tear, Tape Roll, Colour Smear, Tape Snow, Tube Lines), **Lost Sync**, **Colouriser** (Colour Steps, Colour Turn) and **Scan Relief** (Relief Lines, Relief Height). All default to 0, and at 0 nothing of them is built
+- Four looks: **Worn Tape**, **Scan Relief**, **False Colour** and **Broken Signal**
+
 ### Added — video feedback fed by the plate (PLAN 59-19a)
 
 - **Video Feedback** (`feedback`, 0 to 1, default 0) and its camera: **Loop Zoom, Turn, Slide, Lift, Delay, Blur, Peaking, Contrast, Gain, Hue, Key**, a **Half Mirror** and its **Turn**. A camera films the wall and its picture goes back on it, so the liquid draws tunnels, spirals, mazes and snowflakes of itself. In Settings → Look, on the desk, the phone's Looks sheet and the remote, and by MIDI; at 0 nothing of it is built

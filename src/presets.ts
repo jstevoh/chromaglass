@@ -2019,7 +2019,7 @@ export const PRESETS: Preset[] = [
   {
     id: 'lava-lamp',
     name: 'Lava Lamp',
-    description: 'The plate stood upright over a warm lamp: blobs of coloured wax that never mix with the clear liquid round them pool at the bottom, swell lighter as the lamp warms them, rise, cool and sink again.',
+    description: 'The plate stood upright over a warm lamp: blobs of coloured wax that never mix with the dyed liquid round them pool at the bottom, swell lighter as the lamp warms them, rise, cool and sink again.',
     settings: {
       /*
         A look for physics that shipped with no look to show it (PLAN.md 28a).

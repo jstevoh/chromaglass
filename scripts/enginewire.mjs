@@ -68,7 +68,8 @@ import { renderBand } from './band.mjs';
 import { runInNewContext } from 'node:vm';
 import { wireOf, MAC_WORKER_WORDS, MAC_HELPER_WORDS, MAC_APP_WORDS } from '../src/engine/macWire.ts';
 import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
-import { macThread, macEngineDoor } from '../src/components/plateMac.ts';
+import { macThread, macEngineDoor, hearMacTake } from '../src/components/plateMac.ts';
+import { isTakeAnswer, recordLine, STILL_LINE, MAC_TAKE_ANSWERS, fileName } from '../src/engine/macTake.ts';
 import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
 import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
@@ -600,6 +601,44 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+/*
+ * 13-native-9b: Record and Save a still on the Metal plate go to the app. The page posts
+ * `record` and `still` lines on the engine's door (engine/macTake.ts), the app's DawnPlate
+ * answers `recording`, `recorded` and `still` on the same door, and plateMac hands those to
+ * the page's Record (app/useMacTake.ts) instead of the engine's `hear`, whose reader would
+ * drop a type it does not know. Each half is held here: the lines' shapes, the answers'
+ * route (with a control: a type that only looks like one goes to the engine as before), that
+ * no answer shadows an engine message, and, as text since the Swift builds only on the Mac,
+ * that the app's switch has both cases, reads the page's "sound" and passes it to the take.
+ */
+{
+  let heard = null; const got = []; const takes = [];
+  const door = { post: () => true, listen: (fn) => { heard = fn; } };
+  macThread(door, (m) => got.push(m), () => {});
+  const off = hearMacTake((m) => takes.push(m));
+  heard?.(JSON.stringify({ type: 'recording', path: '/x/ChromaGlass take.mov', hdr: true }));
+  heard?.(JSON.stringify({ type: 'recorded', path: '/x/ChromaGlass take.mov', takeSeconds: 12.5, bytes: 9e6, appended: 750, status: 'completed', audio: { track: true } }));
+  heard?.(JSON.stringify({ type: 'still', path: '/x/still.png', width: 3024, height: 1964 }));
+  heard?.(JSON.stringify({ type: 'recordings', n: 1 }));
+  off();
+  heard?.(JSON.stringify({ type: 'still', path: '/x/after.png' }));
+  check('9b: the app\'s take and still answers reach the page\'s Record, not the engine',
+    takes.map((m) => m.type).join() === 'recording,recorded,still' && !got.some((m) => MAC_TAKE_ANSWERS.includes(m.type)),
+    `Record heard ${takes.map((m) => m.type).join(', ')}; engine heard ${got.map((m) => m.type).join(', ')}`);
+  check('control: a type that only looks like an answer goes to the engine, and an unsubscribed Record hears nothing more',
+    got.length === 1 && got[0].type === 'recordings' && takes.length === 3 && !isTakeAnswer({ type: 'recordings' }) && !isTakeAnswer('still'));
+  check('9b: no take answer is named like an engine message', MAC_TAKE_ANSWERS.every((t) => !ENGINE_OUT_TYPES.includes(t) && readEngineOut({ type: t }) === null));
+  const on = JSON.parse(recordLine(true, false)), on2 = JSON.parse(recordLine(true)), stop = JSON.parse(recordLine(false));
+  check('9b: the page\'s lines are the app\'s words (record on with its sound, record off, still)',
+    on.type === 'record' && on.on === true && on.sound === false && on2.sound === true && stop.on === false && !('sound' in stop)
+      && JSON.parse(STILL_LINE).type === 'still' && fileName('/a/b/take one.mov') === 'take one.mov');
+  const swift = readFileSync('mac/Sources/ChromaGlassNative/DawnPlate.swift', 'utf8');
+  const rec = readFileSync('mac/Sources/ChromaGlassNative/SurfaceRecorder.swift', 'utf8');
+  check('9b: the app\'s switch takes record and still, and the take keeps the page\'s "Sound in the video"',
+    /case "record":/.test(swift) && /case "still":/.test(swift) && /withSound: m\["sound"\] as\? Bool \?\? true/.test(swift)
+      && /withSound: Bool = true\) throws/.test(rec) && /if !stepped, withSound, sound\.start\(\)/.test(rec));
 }
 
 // 6b-3b: the page's half of the desk's film on the Mac app's plate. Made-up looks of the

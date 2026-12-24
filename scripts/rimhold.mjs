@@ -19,30 +19,56 @@
  * rimLaplace in src/gpu/wgsl/fluid.ts), as a body whose interface goes on
  * past the rim into the reservoir's water has.
  *
+ *   18g-8e gave the rim its second edge: the oil's own meniscus at the
+ *   cover's edge, which holds 2σ_o·sinθ/h above the air and no more (18.6 Pa
+ *   at Oil Tension 0.9 on the 2 mm gap), where the water's holds the glass
+ *   up. The glass presses on all its liquid, so a body of oil touching the
+ *   open edge is squeezed out through it whenever the glass's weight is past
+ *   the oil's hold: the standard 157 g glass's 49 Pa is, by two and a half
+ *   times. The owner chose that physics on 2026-12-23 (18g-8b's card, "Build
+ *   the real two-edge physics": oil touching the edge is squeezed out even at
+ *   rest), and the rest lines below were restated for it. Before, the rim
+ *   held every lens against it whatever the glass weighed.
+ *
  *   1. A lens of radius 0.06 laid against the rim, at the middle of the
  *      grid's edge (−x, where the rim is the grid's last column) and on the
- *      diagonal (where it is the circle's own cells), keeps over 92% of its
- *      oil in the dish over six seconds, and in the last three loses under
- *      half a percent more than the same lens at a hundredth of the tension
- *      does: the tension drains nothing once it has settled, where on main
- *      it drained the lens at the edge to 9.6% and on the diagonal to
- *      21.1%. (The weak lens is the control and not zero: on the diagonal
- *      a lens loses about a seventh of a percent a second whatever its
- *      tension, PLAN 18g-7.)
- *   2. The drain was the surface tension and nothing else, and the fix
- *      reaches only the rim: the same lens at a hundredth of the tension
- *      keeps over 99%, and the lens in the middle of the dish, where the
- *      force is untouched to the bit, keeps over 99% and does not move.
+ *      diagonal (where it is the circle's own cells), under a glass of half
+ *      the weight the oil's edge holds (LIGHT_G, 29.8 g, 9.3 Pa against 18.6),
+ *      keeps over 92% of its oil in the dish over six seconds and loses under
+ *      half a percent in the last three: the oil's own edge holds it, where
+ *      on main before 18g-6 the rim drained the lens at the edge to 9.6% and
+ *      on the diagonal to 21.1%.
+ *   2. The squeeze is the glass against the oil's tension, and it reaches only
+ *      the rim: under the standard glass the lens at the edge keeps under
+ *      80% and the one on the diagonal two points less than under the light
+ *      glass; under the light glass at a hundredth of the tension (a 0.19 Pa
+ *      hold) the lens at the edge keeps under 92%; and the lens in the middle
+ *      of the dish, under the standard glass, keeps over 99% and does not
+ *      move.
  *   3. The rim is still open: water poured at the middle (a volume source,
  *      PLAN 18c) pushes the liquid out across the rim evenly round it, so a
  *      lens laid across the rim loses what crosses the rim where it lies,
  *      each pour's volume times the oil's share of the rim's cells then,
  *      less what the same lens loses over those steps unpoured. With the
- *      tension weak that is the meter's own check: within 0.6 and 1.5 (0.81
- *      on SwiftShader). At the looks' tension the lens has drawn itself in
- *      off the rim and its interface pushes back on the pour, so it loses
- *      less (0.44 on SwiftShader), and the bar is a quarter: a rim closed to
- *      the oil, the other way to hold it, would lose none.
+ *      tension weak that is the meter's own check: past 0.6 (0.81 on
+ *      SwiftShader before 18g-8e). At the looks' tension the bar is a
+ *      quarter: a rim closed to the oil, the other way to hold it, would
+ *      lose none. Both had a ceiling of 1.5, written when the rim had one
+ *      edge and the oil could leave only with the water crossing it. Since
+ *      18g-8e the oil's own edge is held below the water's under the
+ *      standard glass (e_o far under p = 0), so a pour, which raises the
+ *      pressure behind the rim, opens the oil's edge first and the lens
+ *      drains more than its share of the crossing: the pour leaves where
+ *      the oil is. (It read 4.8 weak and 4.7 at the looks' tension on
+ *      SwiftShader, and 2.11 and 5.00 on Metal, while the dye carry still
+ *      let trough oil ride the returning water back in and hold the rim's
+ *      valves open to the squeeze; with the inflow carrying only the oil's
+ *      open share, lipIn in fluid.ts, 2.37 and 1.06.) The owner chose, on 2026-12-23,
+ *      to keep the floors and replace the ceiling with the order the
+ *      tension gives: the lens at the looks' tension, whose interface pushes
+ *      back on the pour and whose own edge holds more, loses less than the
+ *      weak one. The light glass (LIGHT_G), whose oil edge holds, cannot
+ *      carry this meter: there the oil's drive is about nothing.
  *   And any GPU validation error fails the run: a pass that never ran would
  *   read as a held lens.
  *
@@ -97,13 +123,20 @@ const SECOND = Math.round(60 * (0.006 / DISH_GAP_METRES) ** 2);
 const THICK = 0.45;
 const coverLib = 'node_modules/.cache/rimhold-cover.mjs';
 await build({
-  stdin: { contents: "export * from './src/lib/cover.ts';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export * from './src/lib/cover.ts'; export { OIL_TENSION_SIGMA } from './src/gpu/fluid/constants.ts';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: coverLib, logLevel: 'warning',
 });
 const C = await import(`../${coverLib}`);
 const SIGMA = C.carrierTension(thicknessViscosity(THICK));
 const HOLD_P = C.holdPressure(SIGMA, DISH_GAP_METRES);
 const HOLD_G = HOLD_P * C.COVER_AREA / C.GRAVITY * 1000;
+/*
+  Checks 1 and 2's light glass: half the weight the oil's own meniscus holds
+  at the cover's edge at Oil Tension 0.9 on this gap (2σ_o·sinθ/h · A/g,
+  59.6 g), so the oil's edge is shut on it with room to spare and the same
+  lens under the standard glass, past it, is squeezed.
+*/
+const LIGHT_G = 0.5 * C.holdPressure(0.9 * C.OIL_TENSION_SIGMA, DISH_GAP_METRES) * C.COVER_AREA / C.GRAVITY * 1000;
 const RP = 0.05, POURS = 12;
 let SETTLE = 0;
 for (let h = DISH_GAP_METRES * (1 + POURS * Math.PI * RP * RP / 2 / (Math.PI / 4)); h - DISH_GAP_METRES > 0.25 * (POURS * Math.PI * RP * RP / 2 / (Math.PI / 4)) * DISH_GAP_METRES && SETTLE < 6000; SETTLE++) {
@@ -115,7 +148,7 @@ const gpuErrors = [];
 page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
 let r;
 try {
-  r = await page.evaluate(async ({ R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0 }) => {
+  r = await page.evaluate(async ({ R, SECOND, THICK, HOLD_G, LIGHT_G, SETTLE, RP, POURS, H0 }) => {
     const N = 128, out = {};
     const T = { thinGap: 1, gapThickness: THICK, gapSpring: 0, oilTension: 0.9, oilBodies: 1, diff: 0 };
     /*
@@ -144,11 +177,13 @@ try {
       return trace;
     };
     // 1.
+    const L = { ...T, coverGrams: LIGHT_G };
+    out.light = await run(lensAt(Math.PI), L);
+    out.lightDiagonal = await run(lensAt(Math.PI / 4), L);
+    // 2.
     out.edge = await run(lensAt(Math.PI), T);
     out.diagonal = await run(lensAt(Math.PI / 4), T);
-    // 2.
-    out.weak = await run(lensAt(Math.PI), { ...T, oilTension: 0.009 });
-    out.weakDiagonal = await run(lensAt(Math.PI / 4), { ...T, oilTension: 0.009 });
+    out.lightWeak = await run(lensAt(Math.PI), { ...L, oilTension: 0.009 });
     out.middle = await run([0.5, 0.5], T);
     /*
       3. A lens laid across the rim on the diagonal (its middle R/2 inside
@@ -196,7 +231,7 @@ try {
     out.pour = await pour(T);
     out.pourWeak = await pour({ ...T, oilTension: 0.009 });
     return out;
-  }, { R, SECOND, THICK, HOLD_G, SETTLE, RP, POURS, H0: DISH_GAP_METRES });
+  }, { R, SECOND, THICK, HOLD_G, LIGHT_G, SETTLE, RP, POURS, H0: DISH_GAP_METRES });
 } finally {
   await close();
 }
@@ -206,19 +241,21 @@ const kept = (t, k = t.length - 1) => t[k].amount / t[0].amount;
 const pct = (v) => `${(100 * v).toFixed(1)}%`;
 const bySecond = (t) => t.slice(1).map((s) => pct(s.amount / t[0].amount)).join(', ');
 // 1.
-for (const [name, t, weak] of [['at the middle of the grid\'s edge', r.edge, r.weak], ['on the diagonal', r.diagonal, r.weakDiagonal]]) {
+for (const [name, t] of [['at the middle of the grid\'s edge', r.light], ['on the diagonal', r.lightDiagonal]]) {
   const lastThree = kept(t, t.length - 4) - kept(t);
-  const weakThree = kept(weak, weak.length - 4) - kept(weak);
-  check(`a lens against the rim ${name}, the plate level, keeps its oil: over 92% after six seconds, and in the last three its surface tension drains none (it loses under 0.5% more than at a hundredth of the tension)`,
-    kept(t) > 0.92 && lastThree - weakThree < 0.005,
-    `${pct(kept(t))} kept, ${pct(lastThree)} lost in the last three seconds against ${pct(weakThree)} at a hundredth of the tension; by second ${bySecond(t)}; the oil on the rim's cells ${t[0].rimOil.toFixed(1)} cells' worth at the start, ${t[t.length - 1].rimOil.toFixed(1)} at the end (spread along the rim, or drawn off it: the grid sets the contact angle, PLAN 18g-8); main kept 9.6% at the edge and 21.1% on the diagonal`);
+  check(`under a glass of half what the oil's edge holds (${LIGHT_G.toFixed(1)} g), a lens against the rim ${name}, the plate level, keeps its oil: over 92% after six seconds, and under 0.5% lost in the last three`,
+    kept(t) > 0.92 && lastThree < 0.005,
+    `${pct(kept(t))} kept, ${pct(lastThree)} lost in the last three seconds; by second ${bySecond(t)}; the oil on the rim's cells ${t[0].rimOil.toFixed(1)} cells' worth at the start, ${t[t.length - 1].rimOil.toFixed(1)} at the end (PLAN 18g-8); main before 18g-6 kept 9.6% at the edge and 21.1% on the diagonal`);
 }
 // 2.
-check('the drain was the surface tension: the same lens at a hundredth of the tension keeps over 99%',
-  kept(r.weak) > 0.99, `${pct(kept(r.weak))}; by second ${bySecond(r.weak)}`);
+check('the standard glass outweighs the oil\'s edge and squeezes it out: the lens at the middle of the grid\'s edge keeps under 80%, the one on the diagonal two points less than under the light glass',
+  kept(r.edge) < 0.8 && kept(r.diagonal) < kept(r.lightDiagonal) - 0.02,
+  `at the edge ${pct(kept(r.edge))} (by second ${bySecond(r.edge)}), on the diagonal ${pct(kept(r.diagonal))} against ${pct(kept(r.lightDiagonal))} (by second ${bySecond(r.diagonal)})`);
+check('the hold is the oil\'s tension: under the light glass, the lens at the edge at a hundredth of the tension keeps under 92%',
+  kept(r.lightWeak) < 0.92, `${pct(kept(r.lightWeak))}; by second ${bySecond(r.lightWeak)}`);
 {
   const t = r.middle, moved = Math.hypot(t[t.length - 1].x - t[0].x, t[t.length - 1].y - t[0].y);
-  check('and short of the rim nothing changed: the lens in the middle keeps over 99% and stays where it is (under 0.002)',
+  check('and short of the rim nothing changed: the lens in the middle, under the standard glass, keeps over 99% and stays where it is (under 0.002)',
     kept(t) > 0.99 && moved < 0.002, `${pct(kept(t))} kept, its centroid moved ${moved.toFixed(4)}`);
 }
 // 3.
@@ -226,10 +263,10 @@ check('the drain was the surface tension: the same lens at a hundredth of the te
   const ratio = ({ before, after, want, still }) => (before.amount - after.amount - still) / Math.max(want, 1e-12);
   const show = (p) => `lost ${(p.before.amount - p.after.amount - p.still).toExponential(3)} of the plate (less ${p.still.toExponential(2)} it loses unpoured) against ${p.want.toExponential(3)}, ${ratio(p).toFixed(2)}; the oil's share of the rim's cells ${pct(Math.min(...p.shares))} to ${pct(Math.max(...p.shares))}`;
   const weak = r.pourWeak, full = r.pour;
-  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak, as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), within 0.6 to 1.5',
-    ratio(weak) > 0.6 && ratio(weak) < 1.5, `${show(weak)}; poured ${weak.V.toFixed(4)}`);
-  check('and the rim is open to the oil at the looks\' tension: the same pour pushes it out over a quarter of that (a rim closed to the oil would push none; its own surface tension holds some back)',
-    ratio(full) > 0.25 && ratio(full) < 1.5, show(full));
+  check('the meter: water poured at the middle pushes a lens laid across the rim out over it, with the tension weak, at least as much as the volume carries across where the oil lies (each pour times the oil\'s share of the rim), past 0.6',
+    ratio(weak) > 0.6, `${show(weak)}; poured ${weak.V.toFixed(4)}`);
+  check('and the rim is open to the oil at the looks\' tension: the same pour pushes it out over a quarter of that (a rim closed to the oil would push none), and less than with the tension weak (its interface pushes back on the pour and its own edge holds more)',
+    ratio(full) > 0.25 && ratio(full) < ratio(weak), `${show(full)}; weak ${ratio(weak).toFixed(2)}`);
 }
 
 const failed = checks.filter((c) => !c.ok);

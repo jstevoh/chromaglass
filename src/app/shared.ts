@@ -3,7 +3,7 @@ import { type MusicSettings, DEFAULT_MUSIC_SETTINGS } from '../lib/musicTypes';
 import { findPreset, PRESETS } from '../presets';
 import { RIG_KEYS } from '../lib/lookFade';
 import { stream } from '../lib/rng';
-import { pickLook } from '../lib/lookPick';
+import { openingPool, pickLook } from '../lib/lookPick';
 import { isPackLocked } from '../lib/tierGates';
 import type { VisualizerSettings } from '../types';
 
@@ -91,8 +91,9 @@ export const OPENING_LOOK: string = (() => {
   } catch { /* no window: the default below */ }
   // Never an art pack's look (lib/lookPick.ts): the licence that says whether
   // this copy has the pack is not read yet when the first look is chosen, and
-  // a first impression is the liquid, not the sheets laid on it.
-  return pickLook(PRESETS, stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
+  // a first impression is the liquid, not the sheets laid on it, nor gels, card
+  // or a slit-scan camera (openingPool).
+  return pickLook(openingPool(PRESETS), stream('show.opening').float, { locked: (pack) => !!pack })?.id ?? 'classic';
 })();
 
 /**

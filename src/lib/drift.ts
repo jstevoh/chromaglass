@@ -110,6 +110,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
   'plateSpring', 'lampMotion', 'stockWeave',
   // Where the feedback camera points (PLAN 59-19): every copy in the loop moves at once.
   'feedbackZoom', 'feedbackTurn', 'feedbackShiftX', 'feedbackShiftY', 'feedbackGlassTurn',
+  // The tape's vertical hold and the relief's lift (PLAN 59-19b): the whole picture moves.
+  'tapeRoll', 'rasterHeight', 'rasterLines',
   // The liquid under the cover and the cover's weight (PLAN 38r-5) set the whole dish's gap as one,
   // and a wander down either spills liquid over the rim for good: a hand's, never Evolve's.
   'liquidMl', 'coverWeight',
@@ -167,7 +169,7 @@ const NOT_THE_LOOK = new Set([
   // to the top of the bottle or sink it for good with nobody touching it. The
   // look's own number, held. Oil Thickness (PLAN 38w-31) likewise: how freely
   // that wax sinks and rises is its thinness, so a wander would stall the cycle.
-  'oilWeight', 'oilThickness',
+  'oilWeight', 'oilThickness', 'waxGlow',
   // Soap Breakdown (PLAN 38c-3): 0 is conservation, and turning it up lets
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.
@@ -260,6 +262,13 @@ const NOT_THE_LOOK = new Set([
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
   /*
+    Cut Gels and the slit-scan camera (PLAN 59-20): the pieces are composed
+    and the hand's, where a camera stands is its operator's, and the parts are
+    the music's.
+  */
+  'cutGels', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
+  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would
     change the physics under a collision the room is watching. The dyes too:
@@ -341,6 +350,7 @@ export const THEMES: readonly { name: string; keys: Readonly<Record<string, 1 | 
     { name: 'chemistry', keys: { chemistry: 1, chemistryPattern: 1, chemistryWidth: 1, phIndicator: 1, bzReaction: 1, liesegang: 1 } },
     { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
     { name: 'film', keys: { stock: 1, stockGrain: 1, stockGrainSize: 1, stockGate: 1 } },
+    { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1 } },
     { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1 } },
   ];
   const ok = new Set(DRIFTABLE);

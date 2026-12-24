@@ -54,17 +54,24 @@
  * the surface velocity is clamped at 0.22 of a cell a sub-step, as RM-D's is.
  *
  *   - `layerH` (`r32float`): one sub-step of the layer's thickness H.
- *   - `layerMove`: one sub-step of a carried field (bound at 5) through the
+ *   - `layerMove`: one sub-step of a carried field (bound at 6) through the
  *     same faces. `A.a.w` 0 moves the dye with the volume (amount ∝ c·h: what
  *     the eye sees through the layer), conservative and never negative;
  *     `A.a.w` 1 moves the film (`rgba32float` Γ, Γ·S₀, tracer) with the
  *     surface velocity and its desorption `A.a.z` (0 keeps all).
+ *
+ * `driveT` (binding 5) is `tensionDrive`'s output (alcohol.ts, PLAN 42n-1,
+ * 47g-7): soap's and ethanol's surface-tension drop in units of `SOAP_DROP`,
+ * converted back to N/m and added to the film's Π so a squirt of soap or
+ * alcohol thins the shallow pool and pushes up a rim just as a pour film does.
+ * A 1×1 blank texture contributes zero, leaving pour-film and RM-D runs unchanged.
  *
  * Args: `A.a.x` kM, `A.a.y` kG, `A.a.z` the film's keep per sub-step, `A.a.w`
  * the mode, `A.b.x` the dish's open rim (0: the whole plate).
  */
 
 import { HEAD, W } from './shared';
+import { SOAP_DROP } from '../../fluid/soap';
 
 /** Most of a cell's layer one face may pass in a sub-step: four faces at 0.24 leave it 4%. */
 export const LAYER_FACE_LIMIT = 0.24;
@@ -75,6 +82,7 @@ const LAYER_FACE = `
 @group(0) @binding(2) var hT: texture_2d<f32>;
 @group(0) @binding(3) var covT: texture_2d<f32>;
 @group(0) @binding(4) var wetT: texture_2d<f32>;
+@group(0) @binding(5) var driveT: texture_2d<f32>;
 fn wetAt(q: vec2i) -> f32 {
   let wd = vec2i(textureDimensions(wetT));
   if (wd.x <= 1) { return 1.0; }
@@ -82,12 +90,22 @@ fn wetAt(q: vec2i) -> f32 {
 }
 fn piAt(q: vec2i, n: i32) -> f32 {
   let c = clamp(q, vec2i(0), vec2i(n - 1));
-  let m = max(textureLoad(covT, c, 0), vec4f(0.0));
-  let gamma = m.r;
-  if (gamma <= 1e-7) { return 0.0; }
-  let s0 = max(m.g / max(gamma, 1e-6), 0.0);
-  let gMono = min(gamma, 1.0);
-  return wetAt(c) * s0 * (1.0 - (1.0 - gMono) * (1.0 - gMono));
+  var pi = 0.0;
+  let cd = vec2i(textureDimensions(covT));
+  if (cd.x > 1) {
+    let m = max(textureLoad(covT, clamp(c, vec2i(0), cd - 1), 0), vec4f(0.0));
+    let gamma = m.r;
+    if (gamma > 1e-7) {
+      let s0 = max(m.g / max(gamma, 1e-6), 0.0);
+      let gMono = min(gamma, 1.0);
+      pi += s0 * (1.0 - (1.0 - gMono) * (1.0 - gMono));
+    }
+  }
+  let dd = vec2i(textureDimensions(driveT));
+  if (dd.x > 1) {
+    pi += max(textureLoad(driveT, clamp(c, vec2i(0), dd - 1), 0).g, 0.0) * ${SOAP_DROP};
+  }
+  return wetAt(c) * pi;
 }
 fn hAt(q: vec2i, n: i32) -> f32 {
   return max(textureLoad(hT, clamp(q, vec2i(0), vec2i(n - 1)), 0).r, 0.0);
@@ -115,7 +133,7 @@ fn layerFace(a: vec2i, e: vec2i, n: i32) -> vec3f {
 
 export const LAYER_KERNELS: Record<string, string> = {
   layerH: `${HEAD}${LAYER_FACE}
-@group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
+@group(0) @binding(6) var dst: texture_storage_2d<r32float, write>;
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
@@ -126,8 +144,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   layerMove: `${HEAD}${LAYER_FACE}
-@group(0) @binding(5) var src: texture_2d<f32>;
-@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(6) var src: texture_2d<f32>;
+@group(0) @binding(7) var dst: texture_storage_2d<DYE_FORMAT, write>;
 fn moved(a: vec2i, e: vec2i, n: i32) -> vec4f {
   let f = layerFace(a, e, n);
   let byFilm = A.a.w > 0.5;

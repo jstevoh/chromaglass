@@ -24,6 +24,7 @@
 import { useSyncExternalStore } from 'react';
 import type { VideoFormat, VideoQuality, RecorderOptions } from '../hooks/useRecorder';
 import type { RecordChoice } from '../lib/recordChoice';
+import type { MacTakeFile, MacStill } from './useMacTake';
 
 export type RecordMakes = 'video' | 'take' | 'both';
 
@@ -58,6 +59,20 @@ export interface RecordNow {
   takeCount: number;
   /** The number of the Take replaying, or null. */
   replaying: number | null;
+  /**
+   * The Mac app's own takes and stills while the wall is drawn by Metal
+   * (13-native-9b, useMacTake.ts), or null on the web and on the page's plate.
+   */
+  metal?: MetalRecordNow | null;
+}
+
+export interface MetalRecordNow {
+  /** The wall plays on the app's door now: Record and Save a still go to the app. */
+  door: boolean;
+  lastTake: MacTakeFile | null;
+  lastStill: MacStill | null;
+  /** The app's last refusal, in its words. */
+  error: string | null;
 }
 
 export interface RecordDoor {
@@ -67,6 +82,8 @@ export interface RecordDoor {
   replay(id: string): boolean;
   stopReplay(): void;
   remove(id: string): boolean;
+  /** Ask the Mac app for a still of the wall; false with no app to ask (13-native-9b). */
+  still(): boolean;
 }
 
 /** As many Takes as a phone is sent; the assistant names one by its number in these. */
@@ -74,7 +91,7 @@ export const TAKES_LISTED = 30;
 
 const EMPTY: RecordNow = {
   makes: 'video', quality: 'standard', fps: 60, format: 'auto', sound: true, formats: [], videoSupported: false,
-  lastVideo: null, takes: [], takeCount: 0, replaying: null,
+  lastVideo: null, takes: [], takeCount: 0, replaying: null, metal: null,
 };
 let now: RecordNow = EMPTY;
 let nowKey = '';
@@ -94,6 +111,9 @@ export function publishRecord(next: RecordNow): void {
 
 /** The copy as it stands (`npm run assistant` reads it). */
 export function readRecord(): RecordNow { return now; }
+
+/** Save a still of the wall: the desk's and the phone's button, under the Metal plate. */
+export function saveStill(): boolean { return door?.still() ?? false; }
 
 export function subscribeRecord(l: () => void): () => void {
   listeners.add(l);

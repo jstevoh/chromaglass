@@ -65,7 +65,18 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
     rises warm and sinks cool (`npm run lavacycle`, `lavaround`, `lavawax`,
     `sealed`). Exposure 0 (dimming the film, not the bulb) still clipped 37%.
   */
-  'lava-lamp': { ledColor: '#e3a347' },
+  /*
+    And then the lamp the right way round (PLAN 59-37). The owner on the
+    rating round of 2026-12-23: "Lava lamp honestly needs a big improvement.
+    It's pretty terrible." A dimmer amber was still a bright ground with the
+    wax dark on it. Beside films of real lamps the wax is the light and the
+    liquid is dyed and dim, so Wax Glow lights the wax from the bulb under the
+    bottle (gpu/wgsl/plate/wax.ts) and the lamp's colour is a deep plum, the
+    dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up
+    (presetsBeat.ts). Speed up by a third: at the old pace the first body took
+    fourteen seconds to leave the floor.
+  */
+  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024 },
   /*
     Lacing Run: dimmer. Y 0.17 at 10 s, 0.09 at 30 s and 60 s, and by 30 s
     the amber tongue the description promises was one soft blurred blob on

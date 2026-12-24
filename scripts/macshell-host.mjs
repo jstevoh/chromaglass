@@ -378,6 +378,24 @@ export async function hostCore({ check, note, probeSays, serve, stopProbe, root,
     check('one channel is heard on both sides, and four fold even to the left and odd to the right',
       !!m && m.length === 2048 && m[2 * 700] === m[2 * 700 + 1] && Math.abs(m[2 * 700] - 700 / 2048) < 1e-6 && !!q && q.length === 2048 && Math.abs(q[2 * 9] - 0.375) < 1e-6 && q[2 * 9 + 1] === 0,
       `mono ${m?.[1400]}/${m?.[1401]}, four ${q?.[18]}/${q?.[19]}`);
+    // When each packet was heard (54i-13a): 2100 frames handed in as seven callbacks of 300, each stamped with the
+    // host time of its own first frame, must come out as two packets whose stamps are the first frame's host time
+    // (the packer counts back from the newest callback, so a wrong count is a whole callback, 6.25 ms, off) and
+    // the wall each maps to. The second packet starts 1024 frames on: 21.33 ms at 48 kHz.
+    const before4 = heard.length;
+    const stamps = [];
+    const offS = native.onSystemAudioPcm((samples, rate, channels, stamp) => stamps.push(stamp ?? null));
+    const ramp = [];
+    for (let i = 0; i < 2100; i++) ramp.push(i / 4096, 0);
+    const H = 5_000_000_000;
+    const stamped = probeSays('pcm', '--host', String(H), '--split', '300', '--wall', '1700000000000', '48000', '2', 'interleaved', ...ramp.map(String)).stdout.trim().split('\n').filter(Boolean);
+    for (const line of stamped) vm.runInContext(line, page.context);
+    offS();
+    const wantHost = [H, H + Math.round(1024 / 48000 * 1e9)];
+    check('a packet from the tap is stamped with the host time of its own first frame, and the wall it maps to (54i-13a)',
+      stamped.length === 2 && stamps.length === 2 && stamps.every((st, i) => st && st.host === wantHost[i] && Math.abs(st.wall - (wantHost[i] / 1e6 + 1700000000000)) < 1e-3)
+        && heard.length === before4 + 2 && Math.abs(heard[before4 + 1][0][0] - 1024 / 4096) < 1e-6,
+      `${stamped.length} packets, stamps ${JSON.stringify(stamps)}, want hosts ${wantHost.join(', ')}`);
     offA(); offA();
     const still = same(asks(), [true]);
     offB();

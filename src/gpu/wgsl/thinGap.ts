@@ -735,7 +735,11 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
 @group(0) @binding(12) var air: texture_2d<f32>;
 @group(0) @binding(13) var airPrev: texture_2d<f32>;
 @group(0) @binding(14) var mixT: texture_2d<f32>;
-@group(0) @binding(15) var<storage, read> rimSub: array<f32>;
+// The open rim's oil edge (thinFace.ts; PLAN 18g-8e): a = (Pa to the solve's units, the glass's weight
+// and hand in Pa, 2σ_o·sinθ in N/m, the gap's metres per gap unit), b.x = 1 on a sealed bottle.
+struct RimEdge { a: vec4f, b: vec4f }
+@group(0) @binding(15) var<uniform> R: RimEdge;
+@group(0) @binding(16) var<storage, read> hsPLast: array<f32>;
 /*
   The liquid a cell's air leaves to flow in, as a share of its mobility
   (PLAN 15g-8d). Between two glasses a pocket of air spanning the gap is
@@ -922,9 +926,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   */
   if (pastOpenRim(q)) { mo = -mo; }
   mob[q.x + q.y * n] = mo;
-  // The share of the cell's rim face the oil holds shut, b = c·(1 − s) (thinFace.ts, hsRim); s from carrySub[31], the lip's net overflow.
+  /*
+    The oil's sub-face of the cell's rim face (thinFace.ts; PLAN 18g-8e): its edge pressure
+    e_o = 2σ_o·sinθ/h − P in the solve's units, h this cell's own gap; open while the cell's
+    p′ (the last step's) is past it, and then its share c drives to e_o (J = c·e_o), else shut
+    (b = c). On the sealed bottle's old hold the share stays shut (and open there only on half a
+    cell of oil). On a step with no last p′ (a new plate or grid) the valve reads the rim's own
+    pressure, 0.
+    Any oil at all opens it, not half a cell: the share is c wide, so a thin cell's oil drives
+    through a thin share, as the real meniscus does wherever oil touches the edge. Opening only
+    from half a cell (as it was) stopped the squeeze of a lens against the rim after a second:
+    the cells beside the rim drained faster than the lens behind refilled them, its flanks drew
+    the trough's water in (p′ below the rim's 0 there) and the column along the rim fell to
+    c 0.2 to 0.35 within 27 steps, every face of it shut, and the lens behind sat sealed under a
+    glass that outweighs its edge (scratch probe, 128², θ = π, the standard glass: open faces
+    10 → 0 by step 27, the dish's oil 10.90 → 9.52 and then flat; with any oil opening it,
+    10.90 → 3.45 by step 432 and still draining).
+  */
   let rimC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
-  if (arrayLength(&mob) >= u32(2 * n * n)) { mob[n * n + q.x + q.y * n] = select(rimC * (1.0 - select(rimSub[31], 0.0, rimC < 0.5)), 0.0, pastOpenRim(q)); }
+  let nn = n * n;
+  let kq = q.x + q.y * n;
+  let eo = (R.a.z / max(max(g, 0.004) * R.a.w, 1e-9) - R.a.y) * R.a.x;
+  let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
+  let sealed = R.b.x > 0.5;
+  let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
+  var shut = select(rimC, 0.0, oilOpen || (sealed && rimC >= 0.5));
+  var drive = select(0.0, rimC * eo, oilOpen);
+  if (pastOpenRim(q)) { shut = 0.0; drive = 0.0; }
+  if (arrayLength(&mob) >= u32(2 * nn)) { mob[nn + kq] = shut; }
+  if (arrayLength(&mob) >= u32(3 * nn)) { mob[2 * nn + kq] = drive; }
   /*
     Under a hand what is stored is u* + K·Δt·U, which the gradient takes
     back down by c, and at a brisk hand's speed it is past VEL_BOUND: the
@@ -1076,6 +1106,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       if (mn < 0.0) {
         edgeJump += hsEdge(mi, mn, k, nb.x + nb.y * n, n) * (wetJump[k] + wetJump[nb.x + nb.y * n]);
       }
+    }
+  }
+  // The oil's own drive across the open rim, G·J (thinFace.ts, hsOilEdge; PLAN 18g-8e): outside openEdge,
+  // which only a wetted plate binds, since the oil meets the rim at every step.
+  if (mi >= 0.0) {
+    for (var fo = 0; fo < 4; fo++) {
+      let nb = p + DRY_FACES[fo];
+      if (hsIn(nb.x, nb.y, n)) { edgeJump += hsOilEdge(mi, mob[nb.x + nb.y * n], k, nb.x + nb.y * n, n); }
     }
   }
   var b = -div / S.n + q / (S.n * S.n) + edgeJump;
@@ -1328,13 +1366,14 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(3) var sq: texture_2d<f32>;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(5) var<storage, read> pr: array<f32>;
-@group(0) @binding(6) var<storage, read> mob: array<f32>;
+@group(0) @binding(6) var<storage, read_write> mob: array<f32>;
 @group(0) @binding(7) var<storage, read_write> seen: array<f32>;
 @group(0) @binding(8) var<storage, read> flowStar: array<vec2f>;
 @group(0) @binding(9) var<storage, read_write> flow: array<vec4f>;
 @group(0) @binding(10) var<storage, read> wetJump: array<f32>;
 ${THIN_FACE_WGSL}
 ${halfStored('hgHalf')}
+const RIM_FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
 fn pAt(x: i32, y: i32, n: i32) -> f32 {
   if (mob[x + y * n] < 0.0) { return 0.0; }
   return pr[hsPacked(x, y, n)];
@@ -1370,7 +1409,10 @@ fn faceVel(q: vec2i, ax: i32, n: i32) -> f32 {
   let kq = q.x + q.y * n;
   let kb = b.x + b.y * n;
   let fc = select(select(hsEdge(mq, mp, kb, kq, n), hsEdge(mp, mq, kq, kb, n), mp >= 0.0), hsHarm(ma, mb), (mp < 0.0) == (mq < 0.0));
-  let f = select(star.y, star.x, ax == 0) - S.n * fc * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump);
+  // The oil's own drive across an open rim face, G·J, out of the dish cell (thinFace.ts, hsOilEdge; PLAN 18g-8e).
+  var oil = 0.0;
+  if ((mp < 0.0) != (mq < 0.0)) { oil = select(-hsOilEdge(mq, mp, kb, kq, n), hsOilEdge(mp, mq, kq, kb, n), mp >= 0.0); }
+  let f = select(star.y, star.x, ax == 0) - S.n * (fc * (pAt(b.x, b.y, n) - pAt(q.x, q.y, n) + jump) + oil);
   let h = 0.5 * (hsGap(textureLoad(sq, q, 0).r, A.a.x) + hsGap(textureLoad(sq, b, 0).r, A.a.x));
   let v = f / h;
   return select(0.0, v, abs(v) < 1e30);
@@ -1384,7 +1426,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pi = pAt(q.x, q.y, n);
   let east = faceVel(q, 0, n);
   let north = faceVel(q, 1, n);
-  let u = 0.5 * vec2f(east + faceVel(q - vec2i(1, 0), 0, n), north + faceVel(q - vec2i(0, 1), 1, n));
+  let west = faceVel(q - vec2i(1, 0), 0, n);
+  let south = faceVel(q - vec2i(0, 1), 1, n);
+  let u = 0.5 * vec2f(east + west, north + south);
   flow[q.x + q.y * n] = vec4f(east, north, pi, 0.0);
   // Already a half float (halfStore.ts), so the store keeps it exactly and the faces' kernels read back the same number on any adapter.
   textureStore(dst, q, safeVel(vec4f(hgHalf(u.x), hgHalf(u.y), v.z, v.w)));
@@ -1411,6 +1455,35 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the step before it is primed) and the old plate's carries.
   */
   seen[hsPacked(q.x, q.y, n)] = select(pi * mi / h, 0.0, mob[q.x + q.y * n] < 0.0);
+  /*
+    What share of this dish cell's outflow over the open rim is the oil's own
+    drive (PLAN 18g-8e), for the carry's lip (fluid.ts mixVolumed): the rest
+    of that outflow leaves through the face's open share (1 − b), carrying
+    its oil, (c − b)/(1 − b) of it, and the drive carries oil alone. Each
+    face's drive is its G·J over the face's gap, as faceVel divides it.
+    The faces are the four already read for u, not read again: faceVel
+    inlined four more times in the loop made SwiftShader's compile of this
+    kernel take twelve minutes against main's twenty seconds.
+  */
+  let nn = n * n;
+  if (arrayLength(&mob) >= u32(4 * nn)) {
+    var outAll = 0.0;
+    var oilOut = 0.0;
+    let mk = mob[q.x + q.y * n];
+    if (mk >= 0.0) {
+      for (var fo = 0; fo < 4; fo++) {
+        let d = RIM_FACES[fo];
+        let nb = q + d;
+        if (!hsIn(nb.x, nb.y, n) || mob[nb.x + nb.y * n] >= 0.0) { continue; }
+        // The four faces' velocities are the ones read above, outward: east, west, north, south as RIM_FACES.
+        let vo = select(select(-south, north, fo == 2), select(-west, east, fo == 0), fo < 2);
+        let hf = 0.5 * (h + hsGap(textureLoad(sq, nb, 0).r, A.a.x));
+        outAll += vo;
+        oilOut += -S.n * hsOilEdge(mk, mob[nb.x + nb.y * n], q.x + q.y * n, nb.x + nb.y * n, n) / max(hf, 1e-9);
+      }
+    }
+    mob[3 * nn + q.x + q.y * n] = select(0.0, clamp(oilOut / outAll, -1.0, 1.0), outAll > 1e-12);
+  }
 }`,
   };
 }

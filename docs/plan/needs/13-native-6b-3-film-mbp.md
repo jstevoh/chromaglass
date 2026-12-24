@@ -17,3 +17,5 @@ age and drops at 120 Hz on the XDR display. `FilmFrames.swift` and the `--film` 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): helperfilm 8 of 8 ok; the app with `--film` 302 frames, 0 errors. The report's film fields and the grab's centre patch were not read out; take them with the screen unlocked.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): `npm run helperfilm` 7 ok, 1 FAIL: "25 of 30 drawn, 5 dropped (bar 0)" (8 of 8 the night before, with the screen locked).
+
+Reading 2026-12-23 on the MacBook Pro at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`), lock screen up for part 1, so a smoke test for anything paced by the screen: helperfilm 7 ok, 1 FAIL (device lost mid-film: 6 frames on the new device, patch (0.1, 25.8, 0.1) off green). The app: `film.helper` is `{}`, decoderDrops 3024, the grab's centre (174, 242, 110) against the film's (48, 192, 96), more than 24 levels off; 5.2 fps at a 7.6 Hz refresh (the lock).

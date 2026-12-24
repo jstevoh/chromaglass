@@ -1380,6 +1380,9 @@ export class FluidPasses extends FluidFields {
     }
   }
 
+  /** The open rim's oil edge for hsPrep (`FluidCover` fills it; PLAN 18g-8e): here none, the oil's share shut. */
+  protected rimEdge(_p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]); }
+
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
 
@@ -1494,21 +1497,12 @@ export class FluidPasses extends FluidFields {
     const airPrev = this.air ? this.air.prev : this.blank('rgba');
     /* The oil bodies' viscosity (hsPrep's oilBody, PLAN 27f-7). */
     const oilMix = this.mixLive && this.mix ? this.mix.read : this.blank('rgba');
-    /*
-      The lip's overflow share for the rim face's water-only coefficient
-      (thinFace.ts, hsRim): the open dish's carrySub[31]; the sealed bottle
-      (fluid.ts's sealed, the carry's A.a.x) holds its rim whole, s = 1.
-    */
+    /* The open rim's oil edge (thinFace.ts, PLAN 18g-8e); the sealed bottle (the carry's A.a.x) keeps its old hold. */
     const sealed = Math.max(0, Math.min(1, p.plateUpright ?? 0)) > 0.001 && this.sealReady();
-    if ((sealed || !this.carrySub) && !this.rimShut) {
-      this.rimShut = this.disposer.track(this.device.createBuffer({ label: 'rim shut', size: 128, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }));
-      this.device.queue.writeBuffer(this.rimShut, 124, new Float32Array([1]));
-    }
-    const rimSub = sealed || !this.carrySub ? this.rimShut! : this.carrySub;
     this.hsRun(pass, 'hsPrep',
       this.arg('thin prep', [12 * nu / (GAP_METRES * GAP_METRES), seconds, REST_GAP, this.airPush, this.phaseLive ? this.ferroNuFor(p) / nu : 1,
         NU_REF / nu, glassX, glassY]),
-      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix, rimSub]);
+      [this.vel.read, prev, mid, this.squeeze.read, phase, hand, this.vel.write, mob, species, film, airCur, airPrev, oilMix, this.rimEdge(p, disp, sealed), this.hsP!]);
     this.vel.swap();
     /*
       The oil's capillary flux at the faces (capFaces, PLAN 38e-2b), driven as

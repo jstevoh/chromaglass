@@ -275,11 +275,12 @@ function drive({ from, to, seconds, clearing }) {
       if (a.id === b.id) continue;
       const to = evolvedLook(from, b.settings);
       // 1. The structure is this plate's, at both ends and everywhere between.
+      // The five looks on the way are made once a pair and asked about every key; made again for each key, this loop alone passed five minutes at a hundred looks.
+      const mids = [0.25, 0.49, 0.5, 0.51, 0.75].map(t => [t, blendLooks(from, to, t)]);
       for (const k of keys) {
         if (JSON.stringify(to[k]) !== JSON.stringify(from[k])) { broke.push(`${a.id}→${b.id}: ${k}`); continue; }
         held++;
-        for (const t of [0.25, 0.49, 0.5, 0.51, 0.75]) {
-          const mid = blendLooks(from, to, t);
+        for (const [t, mid] of mids) {
           if (JSON.stringify(mid[k]) !== JSON.stringify(from[k])) broke.push(`${a.id}→${b.id}: ${k} at t=${t}`);
         }
       }

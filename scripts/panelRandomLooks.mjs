@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { pickLook, forgetPicks, liquidOf, RECENT } from '../src/lib/lookPick.ts';
+import { gelsOn } from '../src/lib/cutGels.ts';
+import { openingPool, pickLook, forgetPicks, liquidOf, RECENT } from '../src/lib/lookPick.ts';
 import { isPackLocked, canUseMoirePack } from '../src/lib/tierGates.ts';
 import { luckyLook, LUCKY_SHEETS_CHANCE } from '../src/lib/lucky.ts';
 import { MOIRE_LOOKS } from '../src/presetsMoire.ts';
@@ -71,7 +72,7 @@ export function randomLooks({ check }) {
 
   // The opening look: the same picker, the options shared.ts gives it, over fresh seeds.
   const openings = new Set();
-  let openPack = 0;
+  let openPack = 0, openDrawn = 0;
   /*
     One stream of draws across the sixty openings, each a fresh show (forgetPicks). Not a
     generator seeded afresh at k × 7919 for each: a multiplicative generator's first draw from
@@ -84,12 +85,12 @@ export function randomLooks({ check }) {
   const r2 = () => { s2 = (s2 * 16807) % 2147483647; return s2 / 2147483647; };
   for (let k = 1; k <= 60; k++) {
     forgetPicks();
-    const o = pickLook(PRESETS, r2, { locked: (pack) => !!pack });
+    const o = pickLook(openingPool(PRESETS), r2, { locked: (pack) => !!pack });
     if (!o) continue;
-    openings.add(o.id); if (o.pack) openPack++;
+    openings.add(o.id); if (o.pack) openPack++; if (gelsOn(o.settings)) openDrawn++;
   }
-  check('the app opens on many different house looks and never on an art pack\'s',
-    openings.size >= 20 && openPack === 0, `${openings.size} different opening looks over 60 seeds, ${openPack} pack looks`);
+  check('the app opens on many different house looks and never on an art pack\'s or one drawn over the liquid',
+    openings.size >= 20 && openPack === 0 && openDrawn === 0 && PRESETS.some(p => gelsOn(p.settings)), `${openings.size} different opening looks over 60 seeds, ${openPack} pack looks, ${openDrawn} drawn`);
 
   /*
     The rolls start from a look whose own (front) plate carries the sheets. A
@@ -157,7 +158,7 @@ export function randomLooks({ check }) {
   const fadesSrc = readFileSync('src/app/useSongChangeFades.ts', 'utf8');
   const appSrc = readFileSync('src/App.tsx', 'utf8');
   check('every random look picker goes through pickLook: the opening look (no pack), Surprise me and a new song (the pack\'s lock)',
-    /pickLook\(PRESETS, stream\('show\.opening'\)\.float, \{ locked: \(pack\) => !!pack \}\)/.test(sharedSrc) &&
+    /pickLook\(openingPool\(PRESETS\), stream\('show\.opening'\)\.float, \{ locked: \(pack\) => !!pack \}\)/.test(sharedSrc) &&
     /locked: isPackLocked/.test(sharedSrc) && /randomLook\(activePresetId, stream\('show\.newSong'\)\.float\)/.test(fadesSrc) &&
     /randomLook\(activePresetId, stream\('phone\.look'\)\.float\)/.test(appSrc) &&
     !/\.pick\(pool\)/.test(fadesSrc + appSrc + sharedSrc));
@@ -173,7 +174,7 @@ export function randomLooks({ check }) {
   */
   const rngSource = readFileSync('src/lib/rng.ts', 'utf8');
   check('the opening look is not always the same one',
-    /export const OPENING_LOOK/.test(sharedSrc) && /pickLook\(PRESETS, stream\('show\.opening'\)\.float/.test(sharedSrc)
+    /export const OPENING_LOOK/.test(sharedSrc) && /pickLook\(openingPool\(PRESETS\), stream\('show\.opening'\)\.float/.test(sharedSrc)
       && /current = asked \?\? drawStartupSeed\(\)/.test(rngSource) && /getRandomValues\(new Uint32Array\(1\)\)/.test(rngSource));
   check('and can be pinned so a harness is not random', /get\('look'\)/.test(sharedSrc));
 

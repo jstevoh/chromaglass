@@ -52,8 +52,9 @@
  *       ring, 1.6 mm, whichever is larger) of 128² at 60 Hz. Green today
  *       and must stay green: a faster front that only one grid has is the
  *       grid's doing, not the soap's.
- *   F4. with Soap Bursts at 0 (surfactantFlow 0) the front moves under 2 mm
- *       in 0.4 s: what moves it is the Marangoni pull, not a blur.
+ *   F4. with Soap Bursts at 0 (surfactantFlow 0) and no bottle poured (so
+ *       no pull at all, 38c-2) the front moves under 2 mm in 0.4 s: what
+ *       moves it is the Marangoni pull, not a blur.
  *   F5. front (owed, 38c-1): the front reaches 40 mm or more by 0.4 s, is
  *       not past 80 mm at 0.1 s (no jump straight across the plate), and
  *       moves at 0.05 to 0.6 m/s between 0.1 and 0.2 s.
@@ -141,7 +142,12 @@ try {
       }
       lab.addDye(d); lab.flush();
     }, [made.L, RING_IN, RING_OUT]);
-    await page.evaluate(([s, r]) => lab.solver().addMix(0.5, 0.5, r, { soap: s }), [SOAP, R_DROP]);
+    // The run at Soap Bursts 0 is the control with no pull. Since 38c-2 (#1993, on the owner's answer
+    // "Soap always spreads") a poured bottle pulls at 0.5 + 0.5 × the dial, so a bottle's drop at 0 spreads
+    // as a real one does and F4 read 4.7 → 42.2 mm. The control tells the solver no bottle poured it
+    // (soapPoured, cleared after the lay, as soap.mjs and liquidsgpu.mjs do), so its pull is the bare dial,
+    // 0: the same soap field, laid the same way, with nothing pulling it.
+    await page.evaluate(([s, r, forget]) => { lab.solver().addMix(0.5, 0.5, r, { soap: s }); if (forget) lab.solver().soapPoured = false; }, [SOAP, R_DROP, flow === 0]);
     const laid = { ...(await read()), dye: ring ? await dyeR() : NaN };
     let t = 0; const at = [];
     for (const T of TIMES) {
@@ -185,7 +191,7 @@ try {
 
   // ── F4: no pull, no front ──
   const still = z.at[2].mm - z.laid.mm;
-  check(`F4. with Soap Bursts at 0 the front moves under ${STILL_MM} mm in 0.4 s`, Math.abs(still) < STILL_MM,
+  check(`F4. with Soap Bursts at 0 and no bottle poured the front moves under ${STILL_MM} mm in 0.4 s`, Math.abs(still) < STILL_MM,
     `${f1(z.laid.mm)} → ${f1(z.at[2].mm)} mm`);
 
   // ── F5, F6: the real front ──
@@ -203,7 +209,7 @@ try {
   // ── F7: the front carries the water ──
   const moved = a.at[2].dye - a.laid.dye, still0 = z.at[2].dye - z.laid.dye;
   absent.carry = r4 < ABSENT_MM;
-  owedCheck('carry', `F7. the front carries the water's colour with it (38c-1): a ring of dye laid at ${f1(RING_IN * PLATE_MM)}–${f1(RING_OUT * PLATE_MM)} mm moves out ≥ ${CARRY_MM} mm by 0.4 s, and under ${CARRY_STILL_MM} mm with Soap Bursts at 0`,
+  owedCheck('carry', `F7. the front carries the water's colour with it (38c-1): a ring of dye laid at ${f1(RING_IN * PLATE_MM)}–${f1(RING_OUT * PLATE_MM)} mm moves out ≥ ${CARRY_MM} mm by 0.4 s, and under ${CARRY_STILL_MM} mm with Soap Bursts at 0 and no bottle poured`,
     moved >= CARRY_MM && Math.abs(still0) < CARRY_STILL_MM,
     `ring's mean radius ${f1(a.laid.dye)} → ${f1(a.at[2].dye)} mm (Soap Bursts 1), ${f1(z.laid.dye)} → ${f1(z.at[2].dye)} mm (0)`);
 } finally {

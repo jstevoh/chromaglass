@@ -191,6 +191,13 @@ export class BubbleStepScratch {
   readonly hereC: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
   /** Bubbles held on the straw this step (array cleared with `.length = 0`, no `Set.clear()` alloc). */
   readonly held: Bubble[] = [];
+  /**
+   * Reused `'merge'` event objects handed to `host.events` each step so merging
+   * allocates no fresh event object (PLAN 46j-4d). Callers drain `events` before
+   * the next `step()`, which resets `mergeEventsUsed = 0` alongside draining `events`.
+   */
+  readonly mergeEvents: BubbleEvent[] = [];
+  mergeEventsUsed = 0;
   readonly drain = new ContactDrain();
   grid = 0;
   snap: SpeciesSnapshot | null = null;
@@ -439,6 +446,8 @@ export function stepBubbleMerges(
   const hereC = scratch.hereC;
   const held = scratch.held;
   const drain = scratch.drain;
+  const mergePool = scratch.mergeEvents;
+  let used = scratch.mergeEventsUsed;
 
   for (let i = 0; i < bs.length; i++) {
     for (let j = bs.length - 1; j > i; j--) {
@@ -499,10 +508,27 @@ export function stepBubbleMerges(
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;
-      events.push({ kind: 'merge', x: a.x, y: a.y, r: a.r });
-      bs.splice(j, 1);
+      // Reuse a pooled event object and shift in place (PLAN 46j-4d): avoids the
+      // fresh event object and the 1-element array `splice(j, 1)` throws away,
+      // while keeping `bs` in the exact same order for later loop passes and readers.
+      let ev: BubbleEvent;
+      if (used < mergePool.length) {
+        ev = mergePool[used];
+        ev.x = a.x;
+        ev.y = a.y;
+        ev.r = a.r;
+      } else {
+        ev = { kind: 'merge', x: a.x, y: a.y, r: a.r };
+        mergePool.push(ev);
+      }
+      used++;
+      events.push(ev);
+      const last = bs.length - 1;
+      for (let k = j; k < last; k++) bs[k] = bs[k + 1];
+      bs.length = last;
     }
   }
+  scratch.mergeEventsUsed = used;
   drain.commit();
 }
 

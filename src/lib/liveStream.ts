@@ -58,13 +58,17 @@
  * stream key never passes through here: the app's transport is given the
  * key's name and the main process looks it up (desktop/keys.js).
  */
+import { audioSpecificConfig } from './muxMp4';
 import { liveVideoBitrate, liveVideoConfig } from './liveRate';
 import { silenceChunk, SILENCE_CHANNELS, SILENCE_RATE, SILENCE_STEP_MS } from './liveSilence';
 import { fitChunk, fitMatches, makeAudioFit, switchedOffsetUs, SWITCH_FLOOR_US, SWITCH_SLACK_US, type AudioFit } from './liveAudioSwitch';
 import { listenLiveFrames, type LiveFrameKind } from './liveFrame';
+import { openAudioReader, type LiveAudioReader } from './liveAudioRead';
 import { drawStandby, standbyFrameReady, standbyPicture } from './liveStandby';
+import { appVideoCounts, LiveAppOverlays, type LiveAppVideoDoor } from './liveAppVideo';
 import { drawSongCaption, songCaptionNow } from './songCaption';
 import { drawShowWarning, showWarningNow } from './showWarning';
+import { liveCrop } from './liveCrop';
 
 export interface LivePacket { kind: 'video' | 'audio'; timestampMs: number; key?: boolean; data: Uint8Array; /** A video packet's encode (an output's id); audio goes to every destination. */ output?: string }
 export interface LiveAudioMeta { codec: 'aac' | 'opus'; sampleRate: number; channels: number; bitrate: number }
@@ -90,7 +94,11 @@ export interface LiveDestinationHealth {
   videoFrames: number; videoDropped: number; dropRuns: number; audioPackets: number; bytesSent: number; joinSkipped: number;
   acks: number; pings: number; serverAcks: number; reconnects: number; retryInMs: number | null; seconds: number;
 }
-export interface LiveTransportState { phase: string; error: string | null; destinations?: LiveDestinationHealth[] }
+export interface LiveTransportState {
+  phase: string; error: string | null; destinations?: LiveDestinationHealth[];
+  /** The Mac app's own encoder's counts, when it makes the picture (`appVideo`, lib/liveAppVideo.ts). */
+  appVideo?: unknown;
+}
 
 export interface LiveTransport {
   start(req: LiveStartRequest): Promise<{ ok: boolean; error?: string; state?: LiveTransportState | null }>;
@@ -135,6 +143,15 @@ export interface LiveOptions {
   frames?: LiveFrameKind;
   /** Which picture to stream (37x-4d-1): 'plate' (default, #liquid-canvas) or 'stack' (the mixer's stack drawn square). */
   source?: LiveSource;
+  /**
+   * The Mac app makes the picture itself (PLAN.md 13-native-9c): under the
+   * Metal plate the page's canvas is empty, so the page encodes only the
+   * sound and asks the app to encode the wall's own frames at these
+   * outputs, sending what only it draws (caption, warning, stand-by card)
+   * as pictures laid over them (lib/liveAppVideo.ts). Set, `frames` and
+   * `acceleration` are not used.
+   */
+  appVideo?: LiveAppVideoDoor;
 }
 
 export type LiveAcceleration = 'no-preference' | 'prefer-hardware' | 'prefer-software';
@@ -173,6 +190,15 @@ export interface LiveState {
   /** Sound sources changed on air (`setAudio`, 37x-4f-2), and whether the one now read was resampled to the encoder's rate. */
   audioSwitches: number;
   audioResampled: boolean;
+  /**
+   * How the sound now streamed is read: the browser's track processor
+   * (Chromium), the worklet reader (WebKit, the native app: lib/liveAudioRead.ts),
+   * or 'silence' with no source or none that could be read; `audioError` says
+   * why a source that was given is not heard (13-native-9c-sound: the native
+   * stream carried zeros for a source it could not read, and nothing said so).
+   */
+  audioReader: LiveAudioReader | null;
+  audioError: string | null;
   timing: { grabMs: number; firstOutMs: number | null; firstEncodeAt: number; outputs: number };
   /** The hint the video encoders were configured with, and what the probes read before it was chosen. */
   acceleration: LiveAcceleration | null;
@@ -182,6 +208,8 @@ export interface LiveState {
   audioQueue: number;
   outputs: LiveOutputState[];
   transport: LiveTransportState | null;
+  /** Who encodes the picture: the page, or the Mac app from the Metal plate's own frames (`appVideo`, 13-native-9c). */
+  pictureBy?: 'page' | 'app';
 }
 
 export function liveSupport(): boolean {
@@ -329,22 +357,8 @@ interface VideoOut {
   stageCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
 }
 
-/**
- * The part of a `cw` x `ch` canvas an output of `w` x `h` shows, and where
- * it is drawn: 'cover' takes the largest rectangle of the output's shape
- * from the middle of the canvas (a 9:16 slice of a 16:9 plate: the middle
- * third of the dish, filling a phone), 'contain' draws all of the canvas
- * inside the output, centred, with black around it. Exported for the check.
- */
-export function liveCrop(cw: number, ch: number, w: number, h: number, fit: 'cover' | 'contain'): { sx: number; sy: number; sw: number; sh: number; dx: number; dy: number; dw: number; dh: number } {
-  const ca = cw / ch, oa = w / h;
-  if (fit === 'contain') {
-    const dw = ca > oa ? w : h * ca, dh = ca > oa ? w / ca : h;
-    return { sx: 0, sy: 0, sw: cw, sh: ch, dx: (w - dw) / 2, dy: (h - dh) / 2, dw, dh };
-  }
-  const sw = ca > oa ? ch * oa : cw, sh = ca > oa ? ch : cw / oa;
-  return { sx: (cw - sw) / 2, sy: (ch - sh) / 2, sw, sh, dx: 0, dy: 0, dw: w, dh: h };
-}
+/** Where an output's picture comes from (its own module since 13-native-9c, so the app's port is held to it). Exported for the check. */
+export { liveCrop };
 
 /** How long `start` waits for the frame task's first picture before it starts the clock anyway (see `start`). */
 const FIRST_PICTURE_WAIT_MS = 500;
@@ -381,6 +395,8 @@ export class LiveEncoder {
   private pendingAudio: MediaStream | null | undefined = undefined;
   private audioSwitches = 0;
   private audioResampled = false;
+  private audioReader: LiveAudioReader | null = null;
+  private audioError: string | null = null;
   private transportState: LiveTransportState | null = null;
   private audioPackets = 0;
   /** For the checks: the first output's ms spent making frames, ms from its first encode to its first packet out, packets out. */
@@ -406,6 +422,8 @@ export class LiveEncoder {
    */
   private want = true;
   private unlisten: (() => void) | null = null;
+  /** With `appVideo`: the page's own pictures, sent to the app on the stream's clock. */
+  private overlays: LiveAppOverlays | null = null;
 
   constructor(opts: LiveOptions) {
     this.opts = opts;
@@ -434,20 +452,30 @@ export class LiveEncoder {
     return {
       phase: this.phase, error: this.error,
       seconds: this.t0 ? (performance.now() - this.t0) / 1000 : 0,
-      ...first.counts,
+      ...this.countsOf(first),
       audioPackets: this.audioPackets,
       audioCodec: this.audioCodec,
       audioClock: this.audioClock,
       audioSwitches: this.audioSwitches,
       audioResampled: this.audioResampled,
+      audioReader: this.audioReader,
+      audioError: this.audioError,
       timing: { ...this.timing },
       acceleration: this.acceleration,
       probes: this.probes,
       encodeQueue: first.encoder?.encodeQueueSize ?? 0,
       audioQueue: this.audio?.encodeQueueSize ?? 0,
-      outputs: this.outs.map((o) => ({ ...o.spec, ...o.counts, encodeQueue: o.encoder?.encodeQueueSize ?? 0 })),
+      outputs: this.outs.map((o) => ({ ...o.spec, ...this.countsOf(o), encodeQueue: o.encoder?.encodeQueueSize ?? 0 })),
       transport: this.transportState,
+      pictureBy: this.opts.appVideo ? 'app' : 'page',
     };
+  }
+
+  /** An output's counts: the page's encoder's, or with `appVideo` the app's, as its last state said (frames repeated for a late plate count as frames, `behind` as skipped). */
+  private countsOf(o: VideoOut): VideoOut['counts'] {
+    if (!this.opts.appVideo) return o.counts;
+    const a = appVideoCounts(this.transportState?.appVideo, o.spec.id);
+    return a ? { frames: a.encoded, skipped: a.behind, keyframes: a.keys } : o.counts;
   }
 
   /** Connect, then encode until `stop`. Resolves once a server has taken the stream. */
@@ -464,9 +492,10 @@ export class LiveEncoder {
       let audioMeta: LiveAudioMeta | null = null;
       const track = audio?.getAudioTracks()[0] ?? null;
       if (track) {
-        const Processor = (globalThis as unknown as { MediaStreamTrackProcessor?: new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioData> } }).MediaStreamTrackProcessor;
-        if (!Processor) throw new Error('this browser cannot read the audio track (no MediaStreamTrackProcessor)');
-        this.reader = new Processor({ track }).readable.getReader();
+        // The processor where the browser has one for sound, the worklet where it has not (WebKit: lib/liveAudioRead.ts).
+        const opened = await openAudioReader(track);
+        this.reader = opened.reader;
+        this.audioReader = opened.kind;
         this.sourceTrack = track.id;
         const r = await this.reader.read();
         if (r.done || !r.value) throw new Error('the audio track ended before the stream began');
@@ -483,16 +512,22 @@ export class LiveEncoder {
         if (!codec) throw new Error(`no audio encoder for the silent track (${SILENCE_CHANNELS} channels at ${SILENCE_RATE} Hz)`);
         this.audioCodec = codec;
         audioMeta = { codec, sampleRate: SILENCE_RATE, channels: SILENCE_CHANNELS, bitrate: audioBitrate };
+        this.audioReader = 'silence';
       }
       if (audioMeta) { this.audioRate = audioMeta.sampleRate; this.audioChannels = audioMeta.channels; }
       // The hint is chosen on the first output's size (the largest, in the usual show) and used for all of them.
       const lead = this.outs[0].spec;
-      if (this.opts.acceleration) this.acceleration = this.opts.acceleration;
-      else { const c = await chooseAcceleration(lead.width, lead.height, fps); this.acceleration = c.acceleration; this.probes = c.probes; }
-      for (const o of this.outs) {
-        o.cfg.hardwareAcceleration = this.acceleration;
-        const vs = await VideoEncoder.isConfigSupported(o.cfg);
-        if (!vs.supported) throw new Error(`no H.264 encoder for ${o.spec.width}x${o.spec.height} at ${fps} fps`);
+      const app = this.opts.appVideo;
+      // The app's encoder takes the picture: the page's hint and sizes are not its to probe.
+      if (!app) {
+        const accel = this.opts.acceleration ?? null;
+        if (accel) this.acceleration = accel;
+        else { const c = await chooseAcceleration(lead.width, lead.height, fps); this.acceleration = c.acceleration; this.probes = c.probes; }
+        for (const o of this.outs) {
+          o.cfg.hardwareAcceleration = this.acceleration;
+          const vs = await VideoEncoder.isConfigSupported(o.cfg);
+          if (!vs.supported) throw new Error(`no H.264 encoder for ${o.spec.width}x${o.spec.height} at ${fps} fps`);
+        }
       }
 
       const outputs = this.outs.map((o) => ({ id: o.spec.id, meta: { width: o.spec.width, height: o.spec.height, fps, videoBitrate: o.spec.videoBitrate, audio: audioMeta } }));
@@ -510,7 +545,7 @@ export class LiveEncoder {
         a page whose plate never draws (no WebGPU) gives up after half a
         second and starts black, as before.
       */
-      const frameKind = this.opts.frames ?? this.opts.source;
+      const frameKind = app ? undefined : this.opts.frames ?? this.opts.source;
       if (frameKind) {
         const tall = this.outs.every((o) => o.spec.height > o.spec.width);
         const size = frameKind === 'stack' ? (tall ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 }) : null;
@@ -522,7 +557,14 @@ export class LiveEncoder {
       // Stopped while it waited: `stop` has torn down what there was.
       if (this.phase !== 'starting') return;
       this.t0 = performance.now();
-      for (const o of this.outs) {
+      if (app) {
+        // The app's picture, on this clock: it stamps its frames t0Ago after the page's t0, as the page's sound is.
+        this.overlays = new LiveAppOverlays(app, this.outs.map((o) => o.spec));
+        const said = await app.video({ outputs: this.outs.map((o) => ({ ...o.spec })), fps, keySeconds: this.opts.keySeconds ?? 2, t0Ago: performance.now() - this.t0 });
+        if (said !== true) throw new Error(typeof said === 'string' ? said : 'the app could not make the stream\'s picture');
+        if (this.phase !== 'starting') return;
+      }
+      for (const o of app ? [] : this.outs) {
         o.encoder = new VideoEncoder({
           output: (chunk, m) => this.onVideo(o, chunk, m),
           error: (e) => this.fail(e),
@@ -564,6 +606,8 @@ export class LiveEncoder {
     // n is the frame due now; if more than one is due, the ones between are skipped.
     const due = Math.max(n, Math.floor(now / frameMs));
     const bucket = Math.floor(now / (keySeconds * 1000));
+    // With the app making the picture, the clock only carries the page's own pictures over to it.
+    this.overlays?.tick();
     for (const [i, o] of this.outs.entries()) {
       if (!o.encoder) continue;
       if (due > n) o.counts.skipped += due - n;
@@ -686,11 +730,16 @@ export class LiveEncoder {
     const reader = this.reader;
     while (reader && this.phase === 'live' && gen === this.audioGen) {
       let r: ReadableStreamReadResult<AudioData>;
-      try { r = await reader.read(); } catch (e) { if (this.phase === 'live' && gen === this.audioGen) this.fail(e); return; }
+      try { r = await reader.read(); } catch (e) {
+        if (this.phase !== 'live' || gen !== this.audioGen) return;
+        // The worklet reader's own failures (a context that renders nothing) leave the show on air, on silence, saying why; a processor's fail the stream as they always have.
+        if (this.audioReader === 'worklet') { this.onUnheard(e); return; }
+        this.fail(e); return;
+      }
       // Replaced while it waited: its reader was cancelled, and what it was handed is not the stream's.
       if (gen !== this.audioGen) { r.value?.close(); return; }
       // The source's track ended on air (switched off mid-set): silence carries the track on from its last sample.
-      if (r.done) { this.switched = null; if (this.phase === 'live') this.startSilence(); return; }
+      if (r.done) { this.switched = null; this.audioReader = 'silence'; if (this.phase === 'live') this.startSilence(); return; }
       if (this.phase !== 'live') { r.value.close(); return; }
       if (this.switched) this.takeSwitched(r.value); else this.takeAudio(r.value);
     }
@@ -720,12 +769,28 @@ export class LiveEncoder {
     this.sourceTrack = track?.id ?? null;
     this.audioSwitches++;
     this.audioResampled = false;
+    this.audioError = null;
     this.startSilence();
-    const Processor = (globalThis as unknown as { MediaStreamTrackProcessor?: new (init: { track: MediaStreamTrack }) => { readable: ReadableStream<AudioData> } }).MediaStreamTrackProcessor;
-    if (!track || track.readyState !== 'live' || !Processor) { this.switched = null; return; }
-    this.reader = new Processor({ track }).readable.getReader();
-    this.switched = { fit: null, offsetUs: 0, placed: false };
-    void this.pumpAudio(this.audioGen);
+    this.switched = null;
+    if (!track || track.readyState !== 'live') { this.audioReader = 'silence'; return; }
+    // The worklet reader loads its module first, so the reader comes a moment later; silence carries the track until it does.
+    const gen = this.audioGen;
+    void openAudioReader(track).then(({ reader, kind }) => {
+      if (gen !== this.audioGen || this.phase !== 'live') { void reader.cancel().catch(() => { /* released */ }); return; }
+      this.reader = reader;
+      this.audioReader = kind;
+      this.switched = { fit: null, offsetUs: 0, placed: false };
+      void this.pumpAudio(gen);
+    }, (e) => { if (gen === this.audioGen && this.phase === 'live') this.onUnheard(e); });
+  }
+
+  /** A source given that cannot be heard: the stream stays on air on its silent track, and `state()` says why. */
+  private onUnheard(e: unknown): void {
+    this.audioError = e instanceof Error ? e.message : String(e);
+    this.audioReader = 'silence';
+    this.switched = null;
+    this.reader = null;
+    this.startSilence();
   }
 
   /** The stream's audio clock now, or at a `performance.now()` (the clock `audioEndUs` and the AudioData stamps are on). */
@@ -862,7 +927,7 @@ export class LiveEncoder {
     const desc = m?.decoderConfig?.description;
     if (desc && !this.audioDescribed && this.audioCodec) {
       this.audioDescribed = true;
-      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: copyBytes(desc) } });
+      void this.opts.transport.config({ audio: { codec: this.audioCodec, description: this.audioCodec === 'aac' ? audioSpecificConfig(copyBytes(desc)) : copyBytes(desc) } });
     }
     const data = new Uint8Array(chunk.byteLength);
     chunk.copyTo(data);
@@ -897,6 +962,10 @@ export class LiveEncoder {
     if (this.timer) { clearTimeout(this.timer); this.timer = null; }
     if (this.silenceTimer) { clearInterval(this.silenceTimer); this.silenceTimer = null; }
     this.unlisten?.(); this.unlisten = null;
+    if (this.opts.appVideo) {
+      this.overlays?.clear(); this.overlays = null;
+      try { await this.opts.appVideo.videoStop(); } catch { /* the app is gone */ }
+    }
     for (const o of this.outs) { try { if (o.encoder && o.encoder.state === 'configured') await o.encoder.flush(); } catch { /* failed already */ } }
     try { if (this.audio && this.audio.state === 'configured') await this.audio.flush(); } catch { /* failed already */ }
     for (const o of this.outs) { try { o.encoder?.close(); } catch { /* closed */ } }

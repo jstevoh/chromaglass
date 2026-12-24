@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -1380,6 +1380,15 @@
       ]
     },
     {
+      "name": "The looks for each kind of visual: mandalas, loose bubbles, sparks and the soft light",
+      "shard": "logic",
+      "run": "npm run kindlooks",
+      "why": [
+        "A look laid over a house look keeps its plate, its cords and its pace, its mirror turns slowly and never on the beat,",
+        "Drifting Light has nothing in front of the light, Spark Field is points on black and Fizz is all air (PLAN 59-18, scripts/kindlooks.mjs)."
+      ]
+    },
+    {
       "name": "The whole show in one file",
       "shard": "logic",
       "run": "npm run showkit",
@@ -1443,6 +1452,21 @@
         "after the Info unchanged, the same end in any slicing, a stall before the last",
         "frame not added, and the files left as they were (a SeekHead, a length already",
         "kept, an MP4, a byte the walk cannot read). Node, under a second."
+      ]
+    },
+    {
+      "name": "The stream's sound read without the track processor",
+      "shard": "logic",
+      "run": "npm run liveaudioread",
+      "why": [
+        "WebKit has no MediaStreamTrackProcessor for audio, so the native app's stream",
+        "carried a track of zeros (PLAN 13-native-9c-sound); lib/liveAudioRead.ts reads",
+        "the sound through an AudioWorklet there. Its tap run against a made worklet",
+        "scope (nothing before the first sample, 1024-frame planar chunks at their own",
+        "context frames, a dropout written as zeros in its place, stop) and its clock",
+        "against a made mapping (exact at the anchor, ±3 ms jitter not passed on, a",
+        "100 ppm card followed over an hour, an arrival anchor walked in, never a stamp",
+        "behind the last), with a control for each. Node, under a second."
       ]
     },
     {
@@ -2140,6 +2164,21 @@
       ]
     },
     {
+      "name": "The old video machines do to a picture what the real ones did",
+      "shard": "lab45",
+      "run": "npm run videosignal",
+      "minutes": 2,
+      "why": [
+        "Analogue video (PLAN 59-19b), on its own real shaders with drawn",
+        "pictures for a plate: off is off; the relief draws the lines it is",
+        "asked for and light lifts them; the colouriser sees brightness alone;",
+        "the tape smears colour and not brightness, leans at the top, rolls by",
+        "the second, re-rolls its snow thirty times a second and draws the",
+        "tube's lines for the same light; Lost Sync leans stretches of it",
+        "away in a curve, never a block, and the rest stays where it was."
+      ]
+    },
+    {
       "name": "Video feedback is a camera's loop, and a trip does what its dials say",
       "shard": "lab45",
       "run": "npm run videoloop",
@@ -2531,6 +2570,21 @@
         "shard runs the same with AudioToolbox's AAC, the codec the stream ships.",
         "Since 37x-4c to three destinations at once: a second landscape one that",
         "must get the same bytes, and a portrait encode decoded at its own size."
+      ]
+    },
+    {
+      "name": "The live stream's sound through the worklet",
+      "shard": "lab41",
+      "run": "npm run live -- --no-processor --seconds 12",
+      "minutes": 1.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "The live stream with MediaStreamTrackProcessor taken from the page, as WebKit",
+        "has none for audio (PLAN 13-native-9c-sound): the sound read by the worklet",
+        "of lib/liveAudioRead.ts must reach the listener as the tone at its own pitch,",
+        "every second of it, the click within ±30 ms of where the page made it, and a",
+        "source opened on air stepping in on the stream's clock. Measured 12-23: 69 ms",
+        "late on the output mapping, 20 ms once stamped at the rendering."
       ]
     },
     {
@@ -3461,6 +3515,23 @@
       ]
     },
     {
+      "name": "The stream's picture from the Mac app under the Metal plate",
+      "shard": "lab35",
+      "run": "npm run liveappvideo",
+      "minutes": 0.5,
+      "why": [
+        "PLAN 13-native-9c: under the Metal plate the page's canvas is empty, so the native",
+        "stream was black. The page's live encoder (src/lib/liveStream.ts) with the app's",
+        "picture door (lib/liveAppVideo.ts) against a made door and transport, in Chromium",
+        "on an empty canvas with a tone: the app asked once with each output's id, size,",
+        "rate, key spacing and clock offset; no page video while the sound still goes; the",
+        "song caption and the stand-by card laid over as pictures the outputs' size, then",
+        "strengths, then taken off; one stop after the last overlay; the page's counts are",
+        "the app's; an app that refuses fails the start with its words. The control, the",
+        "same start with no door, must send video. No GPU, about 15 s."
+      ]
+    },
+    {
       "name": "Soap Breakdown keeps a long show bursting",
       "shard": "lab15",
       "run": "npm run soapbreak",
@@ -3779,6 +3850,25 @@
         "Timeout 16 -> 22, minutes 17, since 19ak-62 (2026-12-15): on main from 2ae613e to 4c4e8bb it",
         "read 7.7, 9.5, 10.6, 13.9, 14.1 and 14.0 green and was stopped at 16 on three of nine, never at",
         "a line. 22 is the job's 25 less a runner's setup and a margin; past that it is split (19ak-62)."
+      ]
+    },
+    {
+      "name": "Logo keep holds the logo until the next look, which sweeps it away",
+      "shard": "lab47",
+      "run": "npm run logoreveal -- --keep",
+      "minutes": 12,
+      "timeout": 22,
+      "why": [
+        "PLAN 37x-12d (scripts/logoreveal.mjs --keep, src/lib/logoReveal.ts), after the owner asked",
+        "(2026-12-23) for the logo to come up between songs on a press, stay over the look playing,",
+        "and be swept away by the transition when the next song's look starts. The same test logo",
+        "and plate as the reveal's, poured for 4 beats with Logo keep on and the look changed at",
+        "6.25 s, off the kick: not let go on any kick past its beats, reads 0.7 the frame before",
+        "the change, let go on the change's own frame, reads 0.45 or less three seconds on (under",
+        "the turned logo, 0.2 under itself at the change), 90% of its dye kept. Its own shard, not",
+        "lab31 beside the reveal: that one read up to 14 minutes on main, and this arm's 9.5 s of",
+        "plate beside it would pass the job's bound. Minutes 12 is a guess from the plate time",
+        "(9.5 s against the reveal's two arms of 5.2 s); replace it with main's first finished run."
       ]
     },
     {
@@ -4481,7 +4571,13 @@
         "encoder is WebCodecs' software H.264. Through npm run, which builds",
         "dist/ first and puts esbuild on the PATH (a bare esbuild in the",
         "shard's shell is not found: exit 127 on the first CI run). Narrowed to",
-        "900 x 800 the folded desk keeps the panel live (49c-3, scripts/liveshownarrow.mjs)."
+        "900 x 800 the folded desk keeps the panel live (49c-3, scripts/liveshownarrow.mjs).",
+        "On air (PLAN 55-2, scripts/liveshowonair.mjs): at 1440, 1280 and 1024 the",
+        "header's pill and the strip's first slot both say On air in the same state",
+        "and the six slots fit, none cut (scripts/stripfit.mjs); control: the slot",
+        "hidden. On the phone the strip has no air slot before the start and leads",
+        "with one after it; a retrying destination turns both to trouble; control at 1024:",
+        "the category words kept on screen cut the six. The first run caught six slots cut at 1280 and 1024."
       ]
     },
     {
@@ -5084,10 +5180,10 @@
     {
       "name": "The back plate's lights through the front surface, per band",
       "shard": "plate",
-      "run": "npm run backband -- --owed=fringe",
+      "run": "npm run backband",
       "why": [
-        "PLAN 52-4b (scripts/backband.mjs, owed line fringe): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground. Today those lights are read at the green ray and the fringe reads 0.65 of Cauchy's.",
-        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray. The PR that builds 52-4b takes fringe out of --owed."
+        "PLAN 52-4b (scripts/backband.mjs): surface.mjs (f)'s tilted top on the black ground, where the back disc is seen by its edge, ring and wall light, not its shadow: blue lands past red by Cauchy's water within 20%, as on the white ground.",
+        "Controls: the white ground reads Cauchy's within 20%, a level top reads under a tenth, and the green image moves by its own ray."
       ]
     },
     {
@@ -5242,6 +5338,22 @@
         "over its first tenth of a second; its spin fades at the drag time; two pairs head on",
         "swap partners and leave sideways; and the control, the step without the liquid's",
         "momentum carried, stands still. About four minutes on SwiftShader (cloud, 2026-12-06)."
+      ]
+    },
+    {
+      "name": "Cut gels and the slit-scan camera",
+      "shard": "plate",
+      "run": "npm run cutgels",
+      "why": [
+        "PLAN 59-20, scripts/cutgels.mjs: every arrangement finite and inside its",
+        "buffer at every dial's ends, wide and upright; each drum moves its own",
+        "pieces; a new speed never jumps the clock; at 0 the frame is the same to the",
+        "byte; the dimmer blacks them out; nothing gives off light; pieces crossed let",
+        "through the product of both; black card is black and its holes show the",
+        "liquid untouched; the slit's film shows each moment as far down the tunnel",
+        "as has run since, at 30 and 120 frames a second alike; no look flashes over a",
+        "quarter of the frame under a full drum kit; and a change of look never swaps",
+        "kinds in the light. Half a minute on SwiftShader (cloud, 2026-12-23)."
       ]
     },
     {
@@ -6178,6 +6290,53 @@
       ]
     },
     {
+      "name": "The kaleidoscope never draws the picture's edge out into bars",
+      "shard": "fifth",
+      "run": "npm run mirrors",
+      "timeout": 4,
+      "why": [
+        "The first films of the mandalas to a song had straight bars swinging in from the sides",
+        "(PLAN 59-42): a turned wedge reaches past the frame it folds, and each place past it was",
+        "handed the nearest one on the edge. This runs the display's own fold (plate/mirrors.ts) for",
+        "every look that wears the mirror over a minute of its turn: at most 0.05% of the picture on an",
+        "edge (bar 0.1%) where the clamp it had, the control, put 62% of Pop Mandala there; nothing",
+        "inside the frame moved; no seam; every wedge the same. On a Mac shard, since Linux runners",
+        "have no Vulkan; a cloud session runs it on Mesa's software Vulkan in under a minute."
+      ]
+    },
+    {
+      "name": "Lava Lamp's wax is lit from the bulb under it",
+      "shard": "fifth",
+      "run": "npm run waxglow",
+      "timeout": 4,
+      "why": [
+        "The owner, 2026-12-23: 'Lava lamp honestly needs a big improvement. It's pretty terrible.'",
+        "The wax was drawn as clear oil on a bright ground, so it was the darkest thing in the picture,",
+        "where a real lamp's is the brightest (PLAN 59-37). This runs the display's own waxLamp on oil",
+        "laid by hand: wax at least 1.5 times as bright as its water at four heights (3.2 when written;",
+        "the control, drawn the old way, 0.57), lit from below, within 8% of the law wax.ts states,",
+        "dimmer in another body's shade, deeper in colour with depth, and a small drop's edge within",
+        "0.15 of a cell of the circle laid, where the cells' own line strays 0.23. On a Mac shard, since",
+        "Linux runners have no Vulkan; a cloud session runs it on Mesa's software Vulkan in about 5 s."
+      ]
+    },
+    {
+      "name": "The Lumia row's light is a lamp's off bent metal",
+      "shard": "fifth",
+      "run": "npm run lumia",
+      "timeout": 4,
+      "why": [
+        "The Lumia row was drawn, bands cut from a noise field, until PLAN 59-36; the owner wants",
+        "physical objects only. Now it is two coloured lamps off three slowly turning sheets of bent",
+        "metal, worked out from the metal's shape. This throws a million rays a row at the same metal,",
+        "one at a time, and holds the shader's light to them within 8% of the row's mean (5.9% when",
+        "written), the total within 3%, and the display's coarse grid to the law within 8% on a wide",
+        "and an upright picture. The control, metal bent a tenth deeper, must read over 16% apart.",
+        "On a Mac shard, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
+        "software Vulkan (mesa-vulkan-drivers) in about 10 s."
+      ]
+    },
+    {
       "name": "A stepped film steps the helper's engine one frame at a time",
       "shard": "fifth",
       "run": "npm run helperstep",
@@ -6803,10 +6962,13 @@
       "run": "npm run rimhold",
       "timeout": 4,
       "why": [
-        "The open rim holds a body of oil that touches it (PLAN 18g-6): held at",
-        "the water's pressure in the oil too, the rim drained a lens against it",
-        "to 9.6% in six seconds by its own surface tension; held at the oil's",
-        "Laplace pressure it keeps it, the middle of the dish is untouched, and",
+        "The open rim holds a body of oil that touches it while the glass is",
+        "lighter than the oil's own edge holds (PLAN 18g-6, 18g-8e): held at the",
+        "water's pressure in the oil too, the rim drained a lens against it to",
+        "9.6% in six seconds by its own surface tension. Since 18g-8e the oil has",
+        "its own edge, 2σ_o·sinθ/h, so under a light glass the lens keeps its",
+        "oil, under the standard glass (past that hold) it is squeezed out, as",
+        "the owner chose on 2026-12-23, the middle of the dish is untouched, and",
         "a pour still pushes oil out over the rim. In the fifth shard: the",
         "plate shard is near its timeout."
       ]
@@ -7728,7 +7890,12 @@
         "a control on a broken page that must read as a fault: the stage theme",
         "stripped (judged by the light, not the attribute), the strip hidden on one",
         "tab or on Stage, the slot border, order or glyph broken one at a time, the",
-        "live chip given an idle chip's ring. 24/24 on main in about a minute."
+        "live chip given an idle chip's ring. 24/24 on main in about a minute.",
+        "(2c, PLAN 55-2) At 1280x800 and 1024x768 and on the phone no slot in the",
+        "strip is cut (scripts/stripfit.mjs: text past its box, or a box squeezed",
+        "under 1 px); main 7047bbc cut all five at 1280 and 1024. Controls: the Live",
+        "slot squeezed to 40 px, the category words kept on screen at 1024, Lost",
+        "squeezed to 9 px (its inline text clipped by the row, read by the text's own rects)."
       ]
     },
     {

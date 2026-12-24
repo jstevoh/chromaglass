@@ -40,6 +40,8 @@
  *      long as wide about 0.6), averaged over the readings from 20 s, is
  *      0.72 or more, and 0.12 or more above the same lamp at the tension it
  *      had (SEALED_TENSION 1, SEALED_CELLS at OIL_CELLS' half a cell).
+ *   5. lines 1 to 4 on the four small bodies they were set on (lavaSmallLay.mjs), and here the look's own lay, 2.7
+ *      times the wax (PLAN 59-37): it keeps its oil by line 1's bar and is rounder than at the old tension by line 4's.
  * The lamp's cycle, which this must not change, is `npm run lavacycle`.
  *
  * Whole cells only count as a body from twenty cells of oil; a body's
@@ -49,6 +51,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
+import { SMALL_LAY } from './lavaSmallLay.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -76,7 +79,18 @@ const AS_IT_WAS = swap('as-it-was', /src[\\/]gpu[\\/]fluid[\\/]constants\.ts$/, 
   ['export const SEALED_TENSION = 4;', 'export const SEALED_TENSION = 1;'],
   ['export const SEALED_CELLS = 1;', 'export const SEALED_CELLS = 0.5;'],
 ]);
-const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return true; }', '']]);
+/*
+  The lip-open control takes out the one line by which lipShare (carry.ts)
+  shuts the rim to oil on a sealed dish, so the lamp's wax meets the open
+  dish's lip and has to be seen leaving. The line returned `true` while the
+  lip was a yes or no; PLAN 19ak-63 d-5 (#2014, 12-23) made lipShare the
+  share of the outflow the lip lets over, an f32, and the same line now
+  returns 0.0. Its old text matched nothing, so on the Mac the bundle died in
+  esbuild before the lamp was laid ("found 0 of 1 of its line"), which is a
+  check fault and not a reading. Only the returned value changed; the
+  control still removes the same seal.
+*/
+const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$/, [['if (A.a.x > 0.5) { return 0.0; }', '']]);
 /*
   The guard's line as mixUpdate writes it now. It was a select between the
   open dish's -0.25..1.25 and the sealed bottle's ±8 (A.b.y the sealed flag)
@@ -85,15 +99,28 @@ const LIP_OPEN = swap('lip-open', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]carry\.ts$
   same plate here (the lamp is sealed). Its old text no longer matched, so the
   check threw before it measured anything (found on the Air 12-16, 19ak-63 d,
   at 6728099 and at main alike).
+
+  The line now stands three times in oil.ts: mixUpdate's (the Cahn-Hilliard
+  pass), mixPhase's own copy that #1977 (PLAN 38c-1) added for the pull-only
+  pass, and a comment above mixPhase that quotes it. Since that merge the swap
+  found 3 of 1 and threw before the lamp was laid (read on the Air 12-23 at
+  b2ca18b, flat and curved dish alike; lavaround red since deploy 2055). The
+  control now names both live guards by the line under each, so it still puts
+  the old -0.25..1.25 back wherever the oil is clamped, whichever pass
+  filmDrain.ts runs (mixUpdate on open.mix or open.oil, mixPhase on
+  open.oilPull), and leaves the comment alone.
 */
-const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [['let g = vec2f(-8.0, 8.0);', 'let g = vec2f(-0.25, 1.25);']]);
+const GUARD = swap('guard', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]oil\.ts$/, [
+  ['  let g = vec2f(-8.0, 8.0);\n  let c = select(', '  let g = vec2f(-0.25, 1.25);\n  let c = select('],
+  ['    let g = vec2f(-8.0, 8.0);\n    c = clamp(', '    let g = vec2f(-0.25, 1.25);\n    c = clamp('],
+]);
 
 const gpuErrors = [];
-async function inLab(opts) {
+async function inLab(opts, bodies = SMALL_LAY) {
   const lab = await openLab(opts);
   lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
   try {
-    await lab.page.evaluate(layLamp, { N });
+    await lab.page.evaluate(layLamp, { N, bodies });
     const t = [];
     for (let sec = 0; sec <= SECONDS; sec += EVERY) t.push({ sec, ...(await lab.page.evaluate(readLamp, { steps: sec ? Math.round(EVERY * 30) : 0 })) });
     return t;
@@ -103,7 +130,9 @@ async function inLab(opts) {
 }
 
 /** In the page: the look's settings as the app hands them to the solver, and its wax laid as the app lays it. */
-async function layLamp({ N }) {
+async function layLamp({ N, bodies }) {
+  // The lab's list is the one lavaLampCell reads, so the oil and its dye both go where these say.
+  if (bodies) lab.lavaBodies.splice(0, lab.lavaBodies.length, ...bodies);
   const look = lab.look('lava-lamp').settings;
   /*
     The wax's own thickness, as lavacycle and lavawax already hand it over. This
@@ -201,6 +230,8 @@ const now = await inLab({ tag: 'now' });
 const wasRun = await inLab({ plugins: [AS_IT_WAS], tag: 'as-it-was' });
 const lip = await inLab({ plugins: [LIP_OPEN], tag: 'lip-open' });
 const guard = await inLab({ plugins: [GUARD], tag: 'guard' });
+const app = await inLab({ tag: 'app-lay' }, null);
+const appWas = await inLab({ plugins: [AS_IT_WAS], tag: 'app-lay-as-it-was' }, null);
 
 // 1.
 {
@@ -223,6 +254,12 @@ const guard = await inLab({ plugins: [GUARD], tag: 'guard' });
   const r = meanRound(now), w = meanRound(wasRun);
   check(`the wax holds round: the bodies' area-weighted roundness, averaged from ${FROM} s, is 0.72 or more and 0.12 or more above the tension it had`, r >= 0.72 && r - w >= 0.12,
     `${f3(r)} against ${f3(w)}`);
+}
+// 5.
+{
+  const laid = app[0].disc, worst = Math.max(...app.map((x) => Math.abs(x.disc / laid - 1))), r = meanRound(app), w = meanRound(appWas);
+  check(`and with the wax the look is laid with (lib/oilLay.ts LAVA_BODIES) it keeps its oil within 0.1% and is 0.12 or more rounder than at the tension it had`,
+    laid > 2 * now[0].disc && worst <= 0.001 && r - w >= 0.12, `laid ${laid.toFixed(0)}, worst ${(100 * worst).toFixed(3)}%; ${f3(r)} against ${f3(w)}`);
 }
 check('no GPU validation errors', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
 console.log(`\nevery ${EVERY} s, the bodies' roundness (bodies):\nnow:        ${now.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}\nas it was:  ${wasRun.map((x) => `${x.round.toFixed(2)}(${x.bodies})`).join(' ')}`);
