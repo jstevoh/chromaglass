@@ -24,7 +24,7 @@
 // apps, which `npm run build` does not read and which `ios.yml` and
 // `desktop.yml` build. Four scripts about the workflows themselves
 // (`closedruns.mjs`, `macqueue.mjs`, `deploygate.sh`, `mainhold.mjs`) are run by Measure, the
-// deploy or by hand, and imported by no Mac step; so is the guard that reads
+// deploy or by hand (as is `sweepdue.mjs`, by the deploy and the sweep), and imported by no Mac step; so is the guard that reads
 // a PR's diff for moved bars (`checkguard.mjs`), which reads code as text,
 // and `quick.mjs`, which a session runs by hand (PLAN.md 19k). `checks.yml`
 // itself, `deploy.yml`, `scripts/`, `docs/`' JSON (the set list and liquids
@@ -72,7 +72,7 @@ const NOT_MAC = [
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
-  /^scripts\/(closedruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json)$/,
+  /^scripts\/(closedruns\.mjs|macqueue\.mjs|deploygate\.sh|checkguard\.mjs|quick\.mjs|mainhold\.mjs|mainhold-deploys\.json|sweepdue\.mjs)$/,
 ];
 
 export const reachesMac = (path) => !NOT_MAC.some((re) => re.test(path));
@@ -169,6 +169,7 @@ async function selftest() {
     ['scripts/deploygate.sh', false],
     ['scripts/checkguard.mjs', false],
     ['scripts/mainhold.mjs', false],
+    ['scripts/sweepdue.mjs', false],
     ['scripts/closedruns.mjs.bak', true],
     ['scripts/lab/closedruns.mjs', true],
     ['src/gpu/wgsl/plate.ts', true],

@@ -545,6 +545,18 @@
       ]
     },
     {
+      "name": "Tonight's sweep is started once, by the first merge after 07:00 UTC or else the cron",
+      "shard": "logic",
+      "run": "npm run sweepdue -- --selftest",
+      "why": [
+        "The sweep's cron (11:17 UTC) fired six hours and forty minutes late on 2026-12-22 and",
+        "12-23, after the morning plan run had read main. scripts/sweepdue.mjs, known answers on",
+        "those days: a merge starts it once, two merges a minute apart sweep once, a run that",
+        "stood down never counts as a tree swept green, a hand run always sweeps, and deploy.yml",
+        "and sweep.yml still call it."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
@@ -2229,7 +2241,7 @@
       "name": "Video feedback is a camera's loop, and a trip does what its dials say",
       "shard": "lab45",
       "run": "npm run videoloop",
-      "minutes": 2,
+      "minutes": 4,
       "why": [
         "The camera on the wall (PLAN 59-19), on its own real shaders with a",
         "drawn disc for a plate: at 0 no loop is built; one trip moves,",
@@ -2238,7 +2250,20 @@
         "folds in the other side; a frame drawn twice takes no trip; the gain",
         "at its top does not run to white and a fading trail reaches black;",
         "blur and peaking grow a maze, twice as wide for twice the blur, and",
-        "without peaking there is none."
+        "without peaking there is none; under the maze look's own camera,",
+        "read off the look list, it is a maze (lines all over the wall, as",
+        "wide as the blur says, in long pieces, running every way, no part",
+        "combed), where the camera it first had combed it into stripes once",
+        "the tube lagged, and drawn stripes, discs, noise and a black wall",
+        "are no maze; the camera tube keeps half a picture",
+        "a step, the third copy of a flash shows on its own step at an eighth,",
+        "and no picture comes back: with the screen read two and eight steps",
+        "back, at 30 and 60 frames a second, with peaking, gain and contrast",
+        "at their tops and with a picture red and blue by turns, no frame is",
+        "nearer to one two to ten on than to the next, over the wall or in any",
+        "block of 20 pixels (the maze look showed two mazes in turn, thirty",
+        "times a second); and the longest delay, 24 steps, comes round as one",
+        "picture that moves. About four minutes on SwiftShader."
       ]
     },
     {
