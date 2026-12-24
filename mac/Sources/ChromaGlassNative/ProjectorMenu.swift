@@ -55,8 +55,16 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
 
     /// The modes worth offering: usable for a desktop, not interlaced and not stretched
     /// (IOGraphicsTypes.h: kDisplayModeInterlacedFlag 0x40, kDisplayModeStretchedFlag 0x800).
-    static func modes(_ id: CGDirectDisplayID) -> [CGDisplayMode] {
-        (CGDisplayCopyAllDisplayModes(id, nil) as? [CGDisplayMode] ?? []).filter { $0.isUsableForDesktopGUI() && $0.ioFlags & 0x840 == 0 }
+    ///
+    /// `drawnAt2x` adds the modes macOS leaves out of its plain list: on the owner's
+    /// projector all five 3840 × 2160 modes drawn at 2x ("looks like 1920 × 1080"), the one
+    /// macOS itself picks for it, are only in the longer list (89 modes plain, 205 with them,
+    /// 2026-12-24). They are not offered, since many are a bigger picture scaled down to the
+    /// signal and not a signal of that size, but a mode the projector was found in has to be
+    /// findable to be put back.
+    static func modes(_ id: CGDirectDisplayID, drawnAt2x: Bool = false) -> [CGDisplayMode] {
+        let asked: CFDictionary? = drawnAt2x ? [kCGDisplayShowDuplicateLowResolutionModes: kCFBooleanTrue] as CFDictionary : nil
+        return (CGDisplayCopyAllDisplayModes(id, asked) as? [CGDisplayMode] ?? []).filter { $0.isUsableForDesktopGUI() && $0.ioFlags & 0x840 == 0 }
     }
 
     /// The display's own name for itself, the same after a replug where its id is not.
@@ -123,7 +131,7 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         case .mode(let id, let want): change(id, to: want)
         case .back(let id):
             guard let was = before[id] else { return }
-            if Self.set(id, was) { before[id] = nil } else { failed() }
+            if take(id, was, "go back to") { before[id] = nil } else { failed() }
         }
     }
 
@@ -172,7 +180,7 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
     /// projector may take a mode it lists and show nothing, or a "signal out of range" the
     /// laptop knows nothing of; then nobody presses Keep and it goes back by itself.
     private func change(_ id: UInt32, to want: WallScreens.Mode) {
-        guard let was = CGDisplayCopyDisplayMode(id), let mode = Self.modes(id).first(where: { Self.mode($0) == want }), Self.set(id, mode) else { return failed() }
+        guard let was = CGDisplayCopyDisplayMode(id), let mode = Self.modes(id).first(where: { Self.mode($0) == want }), take(id, mode, "use") else { return failed() }
         // The first mode is the one to go back to, however many changes follow.
         let first = before[id]
         before[id] = first ?? was
@@ -195,9 +203,22 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
             timer.invalidate()
             guard let self else { return }
             self.showing = false
+            // In the notes, because a hand on the Mac can answer it too: a trial that waits for
+            // the countdown reads here that somebody pressed Keep with seconds still left.
+            self.projectors.note("the question about the picture ended with \(answer == .alertFirstButtonReturn ? "Keep" : "Go Back") (\(answer.rawValue)), \(left) s left")
             if answer == .alertFirstButtonReturn { return }
-            if Self.set(id, was) { self.before[id] = first } else { self.failed() }
+            if self.take(id, was, "nobody kept it, back to") { self.before[id] = first } else { self.failed() }
         }
+    }
+
+    /// `set`, written in the projectors' notes with what macOS says the display runs at
+    /// afterwards: "taken" beside the old size is a change macOS agreed to and did not make.
+    private func take(_ id: UInt32, _ mode: CGDisplayMode, _ why: String) -> Bool {
+        let words = { (m: WallScreens.Mode) in m.scaled ? m.said + " at 2x" : m.said }
+        let ok = Self.set(id, mode)
+        let now = CGDisplayCopyDisplayMode(id).map { words(Self.mode($0)) } ?? "nothing"
+        projectors.note("\(why) \(words(Self.mode(mode))): \(ok ? "taken" : "refused"), macOS now says \(now)")
+        return ok
     }
 
     private static func set(_ id: UInt32, _ mode: CGDisplayMode) -> Bool {
@@ -286,12 +307,15 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         } else if let want = ask["mode"] as? [String: Any] {
             let width = want["width"] as? Int, height = want["height"] as? Int
             let hz = want["hz"] as? Double ?? 60, scaled = want["scaled"] as? Bool ?? false
-            let fits = wall().map { Self.modes($0.id) }?.filter { (m: CGDisplayMode) -> Bool in
+            let fits = wall().map { Self.modes($0.id, drawnAt2x: true) }?.filter { (m: CGDisplayMode) -> Bool in
                 m.pixelWidth == width && m.pixelHeight == height && (m.pixelWidth != m.width) == scaled
             } ?? []
             if let wall = wall(), let mode = fits.min(by: { abs($0.refreshRate - hz) < abs($1.refreshRate - hz) }) {
-                did = Self.set(wall.id, mode)
-            } else { did = false }
+                did = take(wall.id, mode, "a check asks for")
+            } else {
+                projectors.note("a check asks for \(want), which the projector does not list (\(fits.count) fit)")
+                did = false
+            }
         }
         menuNeedsUpdate(menu)
         let sheet = window?.attachedSheet
@@ -304,7 +328,7 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
             said["modes"] = Set(d.modes.filter { !$0.scaled }.map(\.said)).sorted()
             return said
         }
-        var out: [String: Any] = ["did": did, "menu": items, "displays": displays, "projectors": projectors.said]
+        var out: [String: Any] = ["did": did, "menu": items, "displays": displays, "projectors": projectors.said, "events": Array(projectors.events.suffix(8))]
         if let sheet { out["sheet"] = ["said": Self.words(in: sheet.contentView), "buttons": Self.buttons(in: sheet.contentView).map(\.title)] as [String: Any] }
         if let on = projectors.showScreen { out["desksOn"] = Int(on) }
         return out

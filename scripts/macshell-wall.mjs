@@ -219,7 +219,9 @@ const wallQuestion = `
     const thin = ['3840 × 2160 at 30 Hz', '1920 × 1080 at 30 Hz'].find((m) => was.modes.includes(m));
     if (!titled(first, 'Use ') && thin) {
       const [width, height, hz] = thin.match(/\\d+/g).map(Number);
-      await app({ mode: { width, height, hz } });
+      // Drawn as it was found, so only the rate differs; plain where the projector lists no such mode.
+      const made = await app({ mode: { width, height, hz, scaled: was.scaled } });
+      if (!made.did && was.scaled) await app({ mode: { width, height, hz } });
       await sleep(5000);
     }
     const slow = await app();
@@ -276,7 +278,7 @@ const wallQuestion = `
     if (last.sheet) await app({ answer: last.sheet.buttons[last.sheet.buttons.length - 1] });
     if (last.displays.some((d) => d.mirrors !== undefined)) { await app({ press: 'Stop Mirroring' }); await sleep(4000); }
     const { width, height, hz, scaled } = wall(first);
-    await app({ mode: { width, height, hz, scaled } });
+    out.endDid = (await app({ mode: { width, height, hz, scaled } })).did;
     await sleep(4000);
     keep('end', await until(covered, 8000));
   }
@@ -292,17 +294,24 @@ export async function wallInTheApp({ ask, check, note }) {
   const covered = (s) => { const w = wall(s); return !!w && w.mirrors === undefined && s.projectors.some((p) => p.covers && p.screen === w.id); };
   const line = (s) => s?.menu?.[0]?.title ?? '(no menu)';
   const sheet = (s) => (s?.sheet ? s.sheet.said[0] ?? '(no words)' : 'no sheet');
+  /** For a red line: the sheet up and the app's last notes of what it asked macOS for. */
+  const noted = (s) => `; ${sheet(s)}; the app noted: ${(s?.events ?? []).join(' | ') || 'nothing'}`;
   check('projector: the app opened and every step ran', !!a && !a.error, a?.error ?? (a ? '' : `exit ${got.code}; the app said: ${got.said}`));
   if (!a) return;
   const start = said(S.start);
   check('projector: one is plugged in, the show fills it by itself, and the menu names it as it is', covered(S.start) && line(S.start) === `${wall(S.start).label || 'Projector'}: ${start}`, `menu: "${line(S.start)}"; macOS: ${start}; filled ${covered(S.start)} after ${Math.round((S.start?.took ?? 0) / 100) / 10} s`);
   if (!wall(S.start)) return;
   note(`the projector lists: ${wall(S.start).modes.join(', ')}`);
+  // What the wall's page says it is drawn in, at the start and at the end (the plate may not be up at the start).
+  const drawn = (s) => { try { const p = JSON.parse(s.page); return `${JSON.stringify(p.screen)}; the web view says ${JSON.stringify(p.media)}`; } catch { return 'the wall page did not answer'; } };
+  note(`the wall is drawn in, at the start: ${drawn(S.start)}`);
+  note(`the wall is drawn in, at the end: ${drawn(S.end)}`);
   if (S.notice) {
     const before = said(S.notice), want = S.notice.sheet?.buttons.find((b) => b.startsWith('Use '))?.slice(4);
     check('projector: a slow link is said, with the smoother size on the button', !!want && /frames a second/.test(JSON.stringify(S.notice.sheet?.said)), `${before}: ${JSON.stringify(S.notice.sheet)}`);
     check('projector: the smoother size is taken, the show fills it, and the app asks whether there is a picture', said(S.changed) === want && covered(S.changed) && /showing a picture/.test(JSON.stringify(S.changed?.sheet?.said)), `now ${said(S.changed)}, filled ${covered(S.changed)}, "${sheet(S.changed)}"`);
-    check('projector: with nobody answering it goes back by itself', said(S.returned) === before && covered(S.returned) && !S.returned.sheet, `${said(S.returned)}, filled ${covered(S.returned)}, the sheet left ${Math.round(S.returned?.alone / 1000)} s after it was last seen`);
+    const went = said(S.returned) === before && covered(S.returned) && !S.returned.sheet;
+    check('projector: with nobody answering it goes back by itself', went, `${said(S.returned)}, filled ${covered(S.returned)}, the sheet left ${Math.round(S.returned?.alone / 1000)} s after it was last seen${went ? '' : noted(S.returned)}`);
     check('projector: kept, it stays past the 15 seconds, and Go Back brings the first size again', said(S.kept) === want && covered(S.kept) && said(S.back) === before && covered(S.back), `kept ${said(S.kept)}; back ${said(S.back)}`);
   } else note('this projector has no slow link to offer, so the change of size was not tried');
   check('projector: mirrored, the app says the room sees the controls', a.mirrorMade === true && wall(S.mirrored)?.mirrors !== undefined && /copy of this screen/.test(line(S.mirrored)) && /copy of this screen/.test(JSON.stringify(S.mirrored?.sheet?.said)), `${said(S.mirrored)}; menu "${line(S.mirrored)}"; ${JSON.stringify(S.mirrored?.sheet ?? null)}`);
@@ -320,5 +329,8 @@ export async function wallInTheApp({ ask, check, note }) {
   const shapes = (a.shapes ?? []).map((one) => ({ ...one, picture: picture(one) }));
   if (shapes.length) check('projector: walls of other shapes are filled, no bars and no stretch', shapes.every((s) => s.covered && s.now.width === s.width && s.picture.ok), shapes.map((s) => `${s.width}×${s.height}: filled ${s.covered}, ${s.picture.why}`).join('; '));
   else note('this projector lists no 4:3, 16:10 or 720p size');
-  check('projector: left as it was found', said(S.end) === start && covered(S.end), `found ${start}, left ${said(S.end)}`);
+  // The same pixels, rate and drawing: 3840 × 2160 left plain where it was found at 2x is a desktop of another size.
+  const drawing = (s) => (wall(s)?.scaled ? ' drawn at 2x' : '');
+  const left = said(S.end) === start && drawing(S.end) === drawing(S.start) && covered(S.end);
+  check('projector: left as it was found', left, `found ${start}${drawing(S.start)}, left ${said(S.end)}${drawing(S.end)}${a.endDid === false ? ', the app could not ask for it' : ''}${left ? '' : noted(S.end)}`);
 }

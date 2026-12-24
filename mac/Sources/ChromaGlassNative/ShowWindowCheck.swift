@@ -42,11 +42,13 @@ extension ShowWindow {
             // The Projector menu read and pressed (ProjectorMenu.swift `check`), then every
             // projector page asked what its picture covers: a wall can have the right window
             // and a plate inside it that leaves bars.
+            // And what it is drawn in (the page's own `webgpu.screen`, and what the web
+            // view says of the display's range), for a projector whose HDR is on.
             guard let projectorMenu else { reply(nil, "no Projector menu"); return true }
             var out = projectorMenu.check(body as? [String: Any] ?? [:])
             let walls = opened.map(\.web)
             guard let wall = walls.first else { reply(out, nil); return true }
-            wall.evaluateJavaScript("JSON.stringify({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio, canvases: [...document.querySelectorAll('canvas')].map((c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, pixels: [c.width, c.height] }; }) })") { said, _ in
+            wall.evaluateJavaScript("JSON.stringify({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio, canvases: [...document.querySelectorAll('canvas')].map((c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, pixels: [c.width, c.height] }; }), screen: (() => { try { const d = window.chromaglassDebug ? window.chromaglassDebug() : null; return d && d.webgpu && d.webgpu.screen ? d.webgpu.screen : (d ? 'the debug reading has no webgpu.screen' : 'no chromaglassDebug on the wall'); } catch (e) { return String(e); } })(), media: { hdr: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches } })") { said, _ in
                 if let said = said as? String { out["page"] = said }
                 reply(out, nil)
             }
