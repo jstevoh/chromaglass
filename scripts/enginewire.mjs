@@ -924,6 +924,45 @@ const macEngineDoorIn = (win, draft) => {
     'ShowWindow takes the page\'s "engine" lines': /case "engine":/.test(show) && /engine\(line\)/.test(show),
     'ShowWindow answers on __cgNativeEngine': /door: "__cgNativeEngine"/.test(show),
     'DawnPlate parses --from-page': /"--from-page"/.test(plate) && /func fromPage\(/.test(plate),
+    // 13-native-6b-14l: a page-driven run whose engine never says `ready` used to write
+    // nothing at all (the report was first scheduled from begin()), which is how the
+    // under-the-page run on the MacBook Pro left no file to read. The waiting report is
+    // scheduled from start() once the helper has launched, before the page or the helper's
+    // engine has said anything, and reschedules itself. (A helper that does not launch at all
+    // throws out of start() and is the caller's to report; this is for the run that launches
+    // and then never begins.) The first form of this seam asked only for the function's name,
+    // its file name and two calls anywhere, and a review showed it green with both calls
+    // commented out and with a `return` as the function's first line. So it reads the code
+    // with its comments taken out, and reads the shape that makes the report happen: page
+    // mode's branch of start() schedules it before it returns, and the function opens with its
+    // one guard, names the file, writes it, and schedules itself again as its last statement.
+    // Still out of its sight: whether the write succeeds (it is a `try?`), which only a run on
+    // a Mac shows.
+    'DawnPlate writes a waiting report while the engine has not begun':
+      /if options\.page \{\s*stage\("helper"\)\s*DispatchQueue\.main\.asyncAfter\([^\n]*self\?\.reportWaiting\(\) \}\s*return/.test(uncommented(plate))
+      && /private func reportWaiting\(\) \{\s*guard options\.page, !options\.draft, !begun, !helperEnded else \{ return \}[\s\S]*?"-waiting\.json"[\s\S]*?data\.write\(to:[^\n]*\s*\}\s*DispatchQueue\.main\.asyncAfter\([^\n]*self\?\.reportWaiting\(\) \}\s*\}/.test(uncommented(plate)),
+    // 13-native-6b-22: every page-driven run on the MacBook Pro drew about four frames a second
+    // where a run without the page drew 119. The page was never the slow part: with the page the
+    // app opens two windows, and the plate's own window sat at the normal level, wholly covered
+    // by the show's, and macOS all but stops the display link of a covered window's layer.
+    // Measured there 2026-12-24: covered, 0.9 to 1.2 frames a second (4.2 to 4.5 the night
+    // before); floated, 105 to 119 at 120 Hz, the same as without the page (118.5). So the
+    // plate's window floats in page mode too, and `--plate-behind` keeps the covered placement
+    // so the before can be read again. The first form of this seam asked for the flag's name
+    // and the fixed line anywhere in the file, and a review showed it green with the old line
+    // back and the fixed one left as a comment, with a second line lowering the level after it,
+    // and with the flag on by default or read inverted. So it reads the code with its comments
+    // taken out and asks for all four: the flag off unless asked for, read as written, the level
+    // decided by that one line just before the window is brought forward, and no other line in
+    // the file that sets a window's level. What this cannot see is another file covering the
+    // plate again (the show's window floats too when a check asks it to stay on top), or the
+    // rate itself: no cloud session draws this window, so the rate is
+    // docs/plan/needs/13-native-6b-22-page-plate-rate-mbp.md.
+    'DawnPlate keeps the page-driven plate\'s own window in front, --plate-behind aside':
+      /var behind = false/.test(uncommented(plate))
+      && /o\.behind = args\.contains\("--plate-behind"\)/.test(uncommented(plate))
+      && /if let window \{\s*if !\(options\.page && options\.behind\) \{ window\.level = \.floating \}\s*window\.makeKeyAndOrderFront/.test(uncommented(plate))
+      && (uncommented(plate).match(/\.level = /g) ?? []).length === 1,
     'AppDelegate joins the two': /plate\?\.fromPage\(line\)/.test(app) && /show\?\.engineSays\(line\)/.test(app),
     // 6c-2: the Preview's second helper. The word goes in before engine.js and only under the
     // page, its lines have their own case and channel, and the app makes the second plate over the wall's.
