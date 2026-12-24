@@ -40,13 +40,20 @@ light glass 1.0019 rising → 1.0000; the pours full 4.415 → 1.062, weak 4.793
 holds without a bar moving. Weak reads over 1 because the oil's edge, weaker than the water's
 (which holds the standard glass exactly), takes most of the outflow: a pour leaves where the oil is.
 
-Open after it: the lens at the middle of the grid's edge under the standard glass now keeps 0.8967,
-0.9033, 0.9073 at seconds 1 to 3 (0.776, 0.706, 0.653 before), against rimhold line 2's under 80%,
-which stays where it is until the owner answers. Not oil coming back over the rim: with lipIn set
-to none on every inflowing face the run reads the same to the digit, open and shut counts too, so
-water returns only through shut faces. So the 0.653 was mostly the loop above (trough oil carried
-in, the valve held open, squeezed out again), and the open question is why the squeeze stops after
-a second with 155 faces still open, and why the oil's volume then rises 1.1% with none crossing in.
+Why the edge squeeze stopped after a second (0.8967, 0.9033, 0.9073 at seconds 1 to 3 against
+line 2's under 80%), and the volume's rise with it: the valve sealed itself. A probe of the rim
+column under that lens (scratch, per face c, b, e_o, p′, the oil's face velocity) at steps 1 to 54:
+the lens's middle rim cells began at c ≈ 0.98 and drained, but their flanks held under half a cell
+of oil, so their valves were shut (b = c) and their p′ < 0 drew water in beside them. By step 12
+two faces were open; by step 27 every rim cell held 0.15 to 0.35 of oil and every face was shut, a
+wall to the oil while the glass still pressed it: the lens's oil 10.90 → 9.52 and then flat to
+step 270. The 1.1% rise came later in that walled-in state and was not probed further (the probe
+read 9.521 flat to step 270); with the valve fixed the state no longer arises. Now any oil opens the
+valve on the open dish (thinGap.ts hsPrep, rimC > 0; the sealed bottle keeps the half-cell gate),
+and on the thin gap the carry's lip takes oil out of cells under half full so the two agree
+(fluid.ts mixVolumed; off the thin gap 18g-12's c ≥ ½ body rule stays). The probe: oil 10.90 →
+7.085, 5.610, 4.848, 4.186 at steps 108 to 432, still draining, no cell past full or below empty.
+oilkept 5/5 (volume +0.000%, lines 4 and 5 −0.003%), sealed 6/6, gridiso 4/4, wgsl, lint, sizes.
 
 The grid move (oilkept line 5, −0.034% at first on this branch, bar 0.020%, main −0.019%): not
 the valve. mixBeadLay folded bead oil the area resample smeared onto dish-side cells (r ≈ 0.4995)
@@ -61,6 +68,10 @@ oil goes to the trough cells beside it, shared equally (bead.ts): the largest sh
   (a pour's own meniscus is not modelled); the oil's valve reads last step's p′, one step late; the
   hold uses the cell's local gap, not the edge's; and the glass's weight is P·A over the whole cover,
   not over the wetted area. Replace each with the real quantity.
+- **18g-8i** (M, open): the carry moves a rim face's net flux only, so on an open face it carries
+  about half the oil the solve drives out (1.06 against 2.15 by step 108 on the edge lens): the real
+  face exchanges oil out at G·c·(p′ − e_o) and water in at G·(1 − c)·p′, counter-current. Carry the
+  two phases' fluxes per face (the oil's from J and Ω) instead of the net one.
 - **18g-8h** (S, open): lavaround's guard control: `let g = vec2f(-8.0, 8.0);` appears three times in
   wgsl/fluid/oil.ts (mixUpdate, a comment, mixPhase), and scripts/lavaround.mjs's GUARD swap
   wants exactly one, so its guard-off control likely throws on main.
