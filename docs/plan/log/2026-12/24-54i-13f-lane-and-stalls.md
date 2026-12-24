@@ -11,8 +11,31 @@ app asks every five seconds and writes the answer, its age and the count of answ
 file (`lane`, `laneAge`, `laneAnswers`). `npm run enginehop` went from 37 to 40 ok lines and
 `npm run enginewire` holds the word on both sides (138 of 138). On the MacBook Pro `npm run
 enginehop` passed at this change's head (40 ok lines; 20 asks answered in 0.53 ms at the median,
-1.07 ms at the most). The packed app's own reading while a show plays is queued:
-`docs/plan/needs/54i-13f-lane-mbp.md`.
+1.07 ms at the most).
+
+**The reading on the MacBook Pro (12-24, at b93a555, one hold of the lock, no local print or
+patch).** With no page (`npm run dawnplate -- --app --seconds 60`, a click track playing) the run
+passed, the helper lived all 60 s, and the results held `laneAnswers` 12 (bar 11 to 14) and
+`laneAge` 4.98 s (bar under 6): the app asks every five seconds and writes what it hears back.
+Driven by the page with the Mac's sound as its source, the results carried `lane.fingers` with
+nothing added to the code, which is what 54i-13f was for:
+
+| about | `laneAnswers` | `laneAge` | `tapAge` min / median / p95 (n) | `earHop` median / p95 |
+| --- | --- | --- | --- | --- |
+| 20 s | 4 | 4.99 s | 46.60 / 58.62 / 111.24 ms (939, the start) | 1.00 / 2.19 ms |
+| 40 s | 8 | 4.98 s | 46.59 / 46.89 / 64.72 ms (2000) | 0.99 / 1.66 ms |
+| 65 s, the helper's end | 14 | 3.89 s | median 78.85, p95 287.11 ms | 1.06 / 1.61 ms |
+
+So the one steady window reads a median of 46.9 ms, beside 202.1 ms before 54i-13e (12-23) and the
+52.8 ms 54i-13e's own reading took with a local print. It is not a clean reading: the helper ended
+with code 11 about 65 s into that run, after 325 frames, and again 15 s into a second (68 frames,
+before the track began), both with 13-native-9e's signature, and `tapAge` rose in the seconds
+before the first one while `earHop` stayed near 1 ms, so the extra age was upstream of the ear's
+stamp. After the helper died `laneAnswers` stood still at 14 and `laneAge` grew to 14.96 s, which
+is what the age is there to show. The owner was at the Mac with a USB interface plugged in and
+music playing through the hold, and another native app may have been open in its first minutes,
+so the rise before the crash is not laid at this change. What is still owed, one page-driven run
+the helper lives through, is in `docs/plan/needs/54i-13f-lane-mbp.md`.
 
 **54i-13e-stalls.** 54i-13e's log left one limit: a 40 ms stall of the bridge every 10 s underran 3
 times in 8 at 128-frame clock steps, put down to the jitter and to the 15 s window holding too few
@@ -60,6 +83,14 @@ the MacBook Pro showed no underrun in 320 s and does not step 128 frames, and la
   more field in the same results file.
 
 ## Notes
+
+- **13-native-9e**: two more on the MacBook Pro on 12-24, unlocked, the owner at the machine, in
+  `--from-page` runs of the built app with the Mac's sound as the source: after 325 frames (about
+  65 s) and after 68 frames (about 15 s). Same stack (`EXC_BAD_ACCESS` in `AsyncRunner::Reject`,
+  `Deferred::Reject`, `ConcludeDeferred`); reports node-2026-12-24-133021 and -133117 .ips in
+  ~/Library/Logs/DiagnosticReports. So the lock screen is not what brings it on. The no-page run
+  (`dawnplate -- --app`, 60 s, 7054 frames) lived. After the helper died the page's sound source
+  read "microphone" and the tap stopped: a show would lose its sound with its plate.
 
 - **54i-13e**: its log's "the window must have seen three of them" for the 10 s stall is superseded
   by the cause above; `src/lib/tapLead.ts` and `scripts/taplead.mjs` now say it.
