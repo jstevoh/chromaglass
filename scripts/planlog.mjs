@@ -175,7 +175,8 @@ const extends_ = (child, parent) => child.length > parent.length && child.starts
 // write false it only says.
 export function fold(root = ROOT, { write = true } = {}) {
   const live = path.join(root, 'docs/plan');
-  const files = fs.readdirSync(live).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()
+  // The ledger (ledger*.md) is a record moved whole out of PLAN.md, which a fold never wrote to; it still does not.
+  const files = fs.readdirSync(live).filter((f) => f.endsWith('.md') && f !== 'README.md' && !f.startsWith('ledger')).sort()
     .map((name) => { const text = fs.readFileSync(path.join(live, name), 'utf8'); return { name, text, lines: text.split('\n') }; });
   const known = planIds(root); const did = []; const log = readLog(root);
   const archived = new Set(fs.existsSync(path.join(live, 'archive')) ? fs.readdirSync(path.join(live, 'archive')).filter((f) => f.endsWith('.md'))

@@ -314,14 +314,7 @@ owner's tests, what is not being done and the sources are in
 - **54n-11e** — network off (row 6): "nothing the pages asked for came from outside" has no native line,
   and the refused list is never read.
 
-- **54n-11f** — windows (row 20): one screen means no projector window, no pointer on the wall, and the
-  projector chip with its button and its X have no native line; the bundle's window code is read
-  from source, not the built app; the made-up display is filled, not read.
-
-- **54n-11g** — a minimised show is not throttled (rows 2/3): the native line covers a covered window only.
-
-- **54n-11h** — a crash in the show server (row 32): the native app logs it and dies, Electron logs and
-  keeps serving. Decide which is wanted, then a line for it.
+54n-11f, 54n-11g and 54n-11h are in [`60-native-app.md`](60-native-app.md) since 2026-12-24.
 
 - **54n-11i** — licence (row 5): the native proof is server-level only; no page door, no read of the plate
   refused without a licence, no window-forward read.
