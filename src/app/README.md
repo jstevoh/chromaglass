@@ -31,6 +31,7 @@ comments, which moved with it.
 | `useBlackout` | blackout as its own state beside the dimmer (`blackout`, `blackoutRef`, `blackoutGain`, `blackoutGainRef`, `fadeRef`, `toggleBlackout`, PLAN 55-25) |
 | `useLookFades` | Go, Go now, the back plate, Revert; a stacked look's Go sends its back look in the same fade (and `stackOnLay` does the same, with no fade, for App's `applyPreset` laying a look at once), and a one-plate Go keeps the dish of a back look sent by hand (`lib/stackedLook`, takes `backLook`); sets `setNow.ts`'s Go door for the assistant; with Focus Dissolve up, a Go's look change waits inside the visualizer's `rack` (PLAN 51c); with Decks on and two projectors, a Go goes to the dark one, its dish there, the crossfade glided over and the racks from the visualizer's `deck` (`pinBack` keeps a lit back plate's look, PLAN 51c-2) |
 | `useTimecode` | MIDI timecode, for the sequence |
+| `useMidiAutoSetup` | The native app switches MIDI on and lays out an APC40 mkII that is plugged in, at launch or later (lib/midiAutoSetup.ts holds the rule, `npm run midiautosetup`). Called by useControllers; a browser is left alone |
 | `useShowLibrary` | songs' shows, action sets, what a cloud sync reloads; Follow songs for the assistant (`songShowNow.ts`) |
 | `useSetActions` | the set list's own edits and files; sets `editNow.ts`'s door for the owner's assistant (PLAN 44k-16a) |
 | `useLucky` | Lucky (`triggerLucky`), protected by the 8 s Undo toast in `usePlateUndo` (PLAN 49a) |

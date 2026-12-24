@@ -90,6 +90,7 @@ export const BACKUP_KEYS: readonly { key: string; what: string }[] = [
   { key: 'chromaglass-music-settings', what: 'the music settings' },
   { key: 'chromaglass-midi-map', what: 'the MIDI map' },
   { key: 'chromaglass-midi-enabled', what: 'MIDI on' },
+  { key: 'chromaglass-midi-auto-setup', what: 'MIDI set up by itself' },
   // Port names, not ids: the same controller on another Mac has the same name.
   { key: 'chromaglass-midi-ports', what: 'the MIDI ports' },
   { key: 'chromaglass-midi-activity', what: 'the MIDI overlay' },

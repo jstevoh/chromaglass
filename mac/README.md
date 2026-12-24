@@ -189,7 +189,9 @@ The Mac's web engine has no Web MIDI, so the app provides the browser's own door
 `navigator.requestMIDIAccess`, over CoreMIDI (`Resources/midi.js`, `MidiHost.swift`).
 `src/hooks/useMidi.ts` does not change and the Electron app, whose engine has Web
 MIDI, needs nothing. A port's id is CoreMIDI's unique id, which the Mac keeps across
-unplugging. System exclusive is refused, as a browser refuses it unasked.
+unplugging. System exclusive is refused, as a browser refuses it unasked. Because no
+prompt stands in the way, the page switches MIDI on by itself in this app and lays out an
+APC40 mkII that is plugged in (`src/app/useMidiAutoSetup.ts`, `npm run midiautosetup`).
 
 ## The screens and the projector
 
