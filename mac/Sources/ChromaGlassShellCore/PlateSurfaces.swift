@@ -1,7 +1,7 @@
 import Foundation
 
 /// The sets of surfaces the app has named to its Dawn helper in an engine's `open` and the
-/// helper has not answered for yet (PLAN.md 13-native-6b-25). The app's half (the surfaces
+/// helper has not answered for yet (PLAN.md 13-native-6b-27). The app's half (the surfaces
 /// themselves, the helper's process) builds only on a Mac; the rule is here, in the core, so
 /// `npm run macshell -- --core` holds it to known answers with no window and no GPU, as
 /// PlateFallback's is.
