@@ -1,6 +1,6 @@
 # 53-16a: Splodascope keeps clean oil on the app's 512 grid
 
-Ships: 53-16a
+Ships: none
 
 Filmed on the Mac app at 512, Splodascope broke into speckle: ring walls frayed and fresh drops came up
 dotted, over half the lit picture by five seconds. On the 256 the oil checks step, the plate is clean.
@@ -43,10 +43,11 @@ was moved for either.
 
 ## Found
 - **53-16m** (S, open): where two drops close through a held film at 512, the water left between them breaks into a line of beads instead of draining (Splodascope, a small drop joining a ring, about 20 specks at 25 steps). With no film's law at all (`capCurve`'s `film` false) the two stay apart and nothing beads, so the law's spread along a short film is the place to look; `classicdish` holds its water drops by that law.
-- **53-16n** (S, open): the thirty-second drop count of `53-6` (bodies on `splodascope` and `classic` at 512, sixty and thirty) has not been read again since this; it needs a Mac.
+- **53-16n** (S, open): the thirty-second drop count 53-16a's row owes (`npm run dropsalive`, a report this adds: `splodascope` and `classic` at 512, sixty and thirty, with the carries' Courant number) has not been read since this; it needs a Mac, a minute a run.
 - **53-16o** (S, open): `filmrate` weighs one kick, and one kick's ratio moves by 0.4 when the kick is scaled by a part in a hundred thousand (the note on 53-3k below). Kick several times, hold the mean and print the spread, so a change of 0.1 can be told from the swing; its 2.4 was set on single readings.
 - **53-16p** (S, open): `filmwait` passes on main by where its drops happen to sit. The large pair joins at 18.4 s as laid, 19.7 s with the radii 1% larger, 21.3 s laid half a cell down (a ratio of 5.27 where the check allows 5.2) and near 22.1 s half a cell across, against a bar of 22 s. With 53-16a the same four read 16.8, 17.6, 16.8 and 17.6 s, but half a cell across its small pair closes at 2.1 s (main's touches at 1.3 s and parts again), far ahead of the law, so the check would fail there on either. Lay each pair at several sub-cell places and hold the median.
-- **53-16q** (M, open): since 53-16a water wider than five cells between two drops is no film (`FILM_FACES`): on Classic's plate a fifth of the cells `filmSqueeze` marks still are. The checks and films above do not miss the rest, and two tests that kept a true film of any width failed `filmwait` and `filmhold` (the story above). Whether a wide film needs the law or the take-back is the thing to measure first, by 53-16n's count.
+- **53-16q** (M, open): since 53-16a the film test lets go of true films as well as pockets. Down the middle of a film the blurred oil's gradient points along the film, so `filmFaces` walks along it and meets only water, and water wider than five cells between two drops is no film at all (`FILM_FACES`): on Classic's plate at 512 `filmSqueeze` marks 7152 cells, 5606 of them in a film in open water, and 1415 are still films. The checks and films above do not miss the rest, and two tests that kept a true film of any width failed `filmwait` and `filmhold` (the story above). Whether those cells need the film's law or the take-back is the thing to measure first, by 53-16n's count on Classic.
 
 ## Notes
+- **53-16a**: its three causes are mended as above and `oilspeckle` holds them in CI; `Ships` waits only for the thirty-second count the row owes (53-16n).
 - **53-3k**: `filmrate`'s ratio moves by 0.4 with a part in a hundred thousand of its one kick. Five such kicks on the MacBook Pro on main at `b7777bc`: 2.32, 2.70, 2.59, 2.59, 2.61 (mean 2.56 against the bar's 2.4; sixty 5.69 and thirty 14.59 cells a step). With 53-16a three read 2.28, 2.90 and 3.18. On main's deploys since #2055 one Mac runner has read it 2.32 and the other 2.79, on the same commits. So 2.81 on the dome against 2.25 flat is inside one kick's swing and does not by itself say the dome moves it: read both as means over several kicks (53-16o) before the look or the bar moves.

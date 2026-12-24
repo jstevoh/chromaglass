@@ -208,8 +208,10 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   Nor in a film (PLAN 19ak-31), for the same reason, and a film's pull is
   laid as a thread's is. A film is water held thin between two bodies of
   oil: Film Hold's cells (filmSqueeze, oil past 0.55 on both sides along a
-  line within FILM_REACH), which Classic's dish is full of, cells laid
-  touching and drops of water laid between and inside them. Its two edges
+  line within FILM_REACH; since PLAN 53-16a only those of them with other
+  oil straight across, filmFaces below), which Classic's dish is full of,
+  cells laid touching and drops of water laid between and inside them. Its
+  two edges
   are two or three cells apart, so the middle of one is read inside the
   other's band, at the waist the blur draws between them; and Film Hold
   takes back the concave part of the curvature at the cell itself (kappa),
@@ -272,8 +274,8 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   But slowed so, the films let go of the water (47p-7c-2w-d-3f-c). On
   Classic's dish at 384² (classicdish seed 1) the slow share is 0.106, a
   tenth of the pull, and a drop of water held inside a cell is a film to
-  filmSqueeze (oil on both sides within FILM_REACH), so its own rounding
-  pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
+  filmSqueeze (oil on both sides within FILM_REACH; a small one is none to
+  filmFaces since PLAN 53-16a), so its own rounding pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
   the cells a mottled web (spread 5.0 → 25.7 levels, bar 10), a dark ring
   round the cells (97.5 → 89.4%, bar 92). Main before 19ak-54 read 16, 5.0
   and 97.5 on the same run, so all three were that one slowing. Taking
@@ -493,10 +495,14 @@ export function capSpreadFor(S0: number): number {
   the oil across alone, 3 with the drop let out as well, 0 with no film's law
   at all (which Classic's held drops need, the films' account above).
 
-  What was tried after that, and is not kept. The oil across lets go of most
-  of what filmSqueeze held: on Classic's plate a fifth of those cells are
-  still films (1415 of 7152), with a twentieth of the take-back's weight,
-  and a true film wider than five cells is among what goes. So a second test
+  What was tried after that, and is not kept. The oil across lets go of more
+  than pockets and shut drops. On Classic's plate at 512², fifteen steps
+  into `npm run filmrate`, filmSqueeze marks 7152 cells, 5606 of them in a
+  film in open water and 1546 in a shut pocket; 1415 are still films, with
+  a twentieth of the take-back's weight. Down the middle of a film the
+  blurred oil's gradient points along the film, toward its neck, so the
+  walk down it meets only water and the middle row is no film; and water
+  wider than five cells between two drops is none at all. So a second test
   asked for the film itself, in filmSqueeze's place for the law, the spread
   and the take-back alike: water whose two walls face each other (the
   gradients at the first oil each way along a line, their dot under −0.25)
@@ -652,11 +658,13 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     blur's artefact, not a force a real film feels: a held film's faces are
     each its own drop's surface, flat or bowed into the bigger drop by the
     smaller's 1/R, never a neck as tight as the blur's. So in a film
-    (FILM_WGSL's filmSqueeze: oil past 0.55 on both sides of the cell along
-    one of four lines within FILM_REACH, the very cells whose water the hold
-    charges for in mixMu) the concave part of κ is taken back by Film
-    Hold's share, and the push answers the drops' own Laplace pressure, as
-    a real disjoining pressure does. A lone round drop is convex everywhere
+    (filmFaces' cells since PLAN 53-16a: water with other oil straight
+    across it within FILM_FACES and open along its edge. Until then every
+    cell of FILM_WGSL's filmSqueeze, oil past 0.55 on both sides along one
+    of four lines within FILM_REACH, which are still the cells whose water
+    the hold charges for in mixMu) the concave part of κ is taken back by
+    Film Hold's share, and the push answers the drops' own Laplace pressure,
+    as a real disjoining pressure does. A lone round drop is convex everywhere
     and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
 
     A film's cells are its water's only (c < ½), as mixMu's charge for
@@ -735,7 +743,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   // A film is water (c < ½): the oil's own side of an edge is its body's (above, PLAN 58-3a).
-  // And water between two facing walls, not a round pocket's own (FILM_FACES, PLAN 53-16a).
+  // And water with other oil straight across it and open along its edge: not a round pocket's own wall, nor a
+  // small shut drop's (filmFaces, FILM_FACES, PLAN 53-16a).
   let faces = select(0.0, filmFaces(p, g, gl, n), A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5);
   let film = faces > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
