@@ -555,6 +555,7 @@
     "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",
     "alcohol": "PW_WEBGPU=1 node scripts/alcohol.mjs",
+    "layerpull": "PW_WEBGPU=1 node scripts/layerpull.mjs",
     "pourstreaks": "PW_WEBGPU=1 node scripts/pourstreaks.mjs",
     "pourover": "PW_WEBGPU=1 node scripts/pourover.mjs",
     "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
