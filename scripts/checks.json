@@ -1732,6 +1732,19 @@
       ]
     },
     {
+      "name": "The tap's play queue holds a packet plus the jitter",
+      "shard": "logic",
+      "run": "npm run taplead",
+      "why": [
+        "54i-13e: the native app's ear heard the Mac's sound 202 ms late on the MacBook Pro, 170 ms of it",
+        "systemTap's play queue, which only a late packet ever reset. tapLead holds the queue at the least",
+        "lead the last 15 s needed plus the context clock's step (drop past a packet's excess, play 0.3 %",
+        "fast or slow below it). On a simulated wire (21.33 ms packets, 19 ms jitter, a start-up bunch) at",
+        "128, 512 and 1024-frame clock steps the old rule keeps 211 ms and tapLead 56 to 61 ms, with no gap",
+        "or overlap, under 300 ppm drift either way, one underrun per stall run, and the heard clock exact."
+      ]
+    },
+    {
       "name": "The show runs at most two frames ahead of the GPU",
       "shard": "logic",
       "run": "npm run ahead",

@@ -92,6 +92,11 @@ try {
   const gels = looks.filter(l => l.settings.cutGels > 0), slits = looks.filter(l => l.settings.slitScan > 0);
   check('three looks with pieces on the glass and two filmed through a slit, each its own kind', gels.length === 3 && slits.length === 2 && looks.length === 5
     && new Set(gels.map(l => l.settings.cutKind)).size === 3 && new Set(slits.map(l => l.settings.slitShape)).size === 2, looks.map(l => l.id).join(', '));
+  {
+    // A ring held in the short side never reaches a dish's rim; a slit as wide as the frame ends past it (gpu/wgsl/slitScan.ts), and its film has the black there in it.
+    const wide = slits.filter(l => l.settings.slitShape !== 'tunnel'), lace = await lab.page.evaluate(() => window.gelLab.dish('saffron-lace'));
+    check('no slit as wide as the frame films past the edge of a dish', wide.length > 0 && wide.every(l => (l.settings.dishVignette ?? 0) === 0) && lace > 0, `Dish Edge ${wide.map(l => `${l.id} ${l.settings.dishVignette ?? 0}`).join(', ')}; Saffron Lace, which it is copied from, ${lace}`);
+  }
   /** Each piece's own change between two frames of one arrangement: place, size, turn and lift. */
   const moved = (a, b) => {
     const n = Math.min(a.n, b.n), out = new Float64Array(n);
