@@ -526,12 +526,24 @@ console.log('\n6. a struck note and a note\'s voice on the hands\' line (engine/
 // a GPU device), so this part reads the source instead, the way `npm run touchtime` (its part 4) does for the
 // phone's touch stamp: one line a hop, each naming the argument that has to be passed on. Comments are cut
 // first, so a call that is commented out cannot stand in for one that runs, and white space is folded, so a
-// call wrapped over two lines still reads as itself. `--break` does not reach this part (it drops the stamp
-// inside this script, not in the app's source).
+// call wrapped over two lines still reads as itself. Every kind of comment is cut: a `//` line, a block on
+// lines of its own, and a block that trails a statement or sits inside one. The first cut took only a block
+// that began its line, and that let a commented call through: with the worker host's call reworded to drop
+// the stamp and the stamped call left beside it in a trailing block, the worker host's line read the
+// comment and stayed green (0 FAIL; 1 FAIL with this cut). A quoted string is stepped over whole, so the
+// two slashes of an address or the slash and star of a file pattern inside one are not taken for a
+// comment's start. The cut is a pattern, not a parser: it does not know a template literal or a regular
+// expression, and an apostrophe in a sentence of markup can pair with a later one on its line, so a file
+// could still be cut wrongly one day. When this was written it was held against the TypeScript parser's
+// own tokens (every leaf of `ts.createSourceFile`, white space taken out of both) for the eight files
+// this part reads and for `useRemote.ts`, which `npm run remotestamp` cuts the same way: the same text in
+// all nine. `--break` does not reach this part (it drops the stamp inside this script, not in the app's
+// source).
 console.log('\n7. the stamp reaches the lines: every hop passes it on (source wiring)');
 {
   const code = (p) => readFileSync(p, 'utf8')
-    .replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
+    .replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (cut, quoted) => quoted ?? '')
+    .replace(/\s+/g, ' ');
   const count = (text, re) => (text.match(re) || []).length;
 
   // The MIDI hook. A binding's `setSetting` is counted both ways, so a third binding path added later without the
@@ -598,6 +610,19 @@ console.log('\n7. the stamp reaches the lines: every hop passes it on (source wi
     /cast: \(base: VisualizerSettings\) => capBlackout\(base, ride\.ahead\([^;]*?, wallTakes, castSlot\)/.test(look)
     && /const deskSlot = rideSlot\(\), wallSlot = rideSlot\(\), castSlot = rideSlot\(\);/.test(look)
     && count(look, /castSlot/g) === 2);
+  // The plate itself reads the held line. Every line above proves a stamp reaches `ride.write`, and
+  // part 5 proves the line holds a write to its time, but neither says the plate reads that line. A
+  // review's control pointed both of the plate's views (`desk` and `wall`) at `ride.ahead`: no plate
+  // waited any longer, the Input Delay did nothing to a ride, and this check and `npm run remotestamp`
+  // both stayed green (`npm run rowfade` went red, but only because it counts the same two calls for a
+  // reason of its own). So the two views are read here: each lays the ride through `ride.lay` on its
+  // own keys and its own slot, those are the only two `ride.lay` calls in the file, and the cast's is
+  // the only `ride.ahead`.
+  const lays = count(look, /ride\.lay\(/g), aheads = count(look, /ride\.ahead\(/g);
+  check('plate: the desk and the wall read the held line (ride.lay), each on its own keys and slot; only the cast reads ahead',
+    /desk: \(base: VisualizerSettings\) => capBlackout\(base, ride\.lay\([^;,]*, deskTakes, deskSlot\)/.test(look)
+    && /wall: \(base: VisualizerSettings\) => capBlackout\(base, ride\.lay\([^;,]*, wallTakes, wallSlot\)/.test(look)
+    && lays === 2 && aheads === 1, `${lays} ride.lay, ${aheads} ride.ahead`);
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');

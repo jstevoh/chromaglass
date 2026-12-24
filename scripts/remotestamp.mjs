@@ -173,7 +173,11 @@ console.log('\n1. the relay clock estimator');
   check('a controller\'s settings patch (a fader ride) is stamped on the relay\'s clock', stamped.at === 1010 && !('at' in patch), `at ${stamped.at}`);
   check('and the display maps that stamp back to its own clock, as it does a hand\'s', handAtOf(stamped, k) === 10, `${handAtOf(stamped, k)}`);
   check('a patch with a touch\'s own time is stamped from the touch, not the send', stampHand(patch, 'controller', k, 10, 6).at === 1006, `at ${stampHand(patch, 'controller', k, 10, 6).at}`);
-  check('the stamp sits on the message: the settings go as they were sent', stamped.settings === patch.settings && !('at' in stamped.settings));
+  // "On the message" is asserted, not assumed. With no stamp at all `stampHand` hands back the patch
+  // it was given, whose settings are trivially the ones sent, so this line stayed green beside the
+  // red ones when a review's control stopped the stamping of a ride.
+  check('the stamp sits on the message: the settings go as they were sent',
+    stamped !== patch && 'at' in stamped && stamped.settings === patch.settings && !('at' in stamped.settings));
   check('a display\'s patch and one already stamped are left alone', stampHand(patch, 'display', k, 10) === patch && stampHand({ ...patch, at: 7 }, 'controller', k, 10).at === 7);
   check('before the clock is known a patch goes out as it came', stampHand(patch, 'controller', makeRelayClock(), 10) === patch);
   // Every hand case in useRemote passes the mapped stamp on; one that forgot
@@ -195,17 +199,25 @@ console.log('\n1. the relay clock estimator');
   // `rideSetting` with the one stamp `handAt(message)` mapped, and leaves every other patch
   // (a toggle, a pick, a tile that sets a group, any patch at delay 0) on the 50 ms batch it
   // has always had. The case's body is cut the way the hands' are above, and its comments are
-  // taken out first, so a sentence about the call cannot stand in for the call.
+  // taken out first, the `//` lines and the blocks alike (a quoted string is stepped over, so a
+  // slash inside one starts nothing), so neither a sentence about the call nor the call itself
+  // inside a comment can stand in for the call. The `else` is read as the else of that same
+  // `if`. A review's control put the ride's line inside a block comment with an empty
+  // `if (!rides) { }` above the `else`, so no ride reached `rideSetting` at all, and the
+  // three lines here stayed green: only `//` comments were cut, and each line was read on
+  // its own.
   {
     const start = src.lastIndexOf('\n        case \'patch\':');
     const rest = start < 0 ? '' : src.slice(start + 1);
     const end = rest.search(/\n {10}break;/);
-    const body = (end < 0 ? '' : rest.slice(0, end)).replace(/\/\/[^\n]*/g, '');
+    const body = (end < 0 ? '' : rest.slice(0, end))
+      .replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (cut, quoted) => quoted ?? '');
+    const ride = String.raw`\n[ \t]*if \(rides\) \{ const at = handAt\(message\); for \(const \[k, v\] of rides\) rideSetting\([^;]*, v, at\); \}`;
     check('the patch case in useRemote.ts asks rideOfPatch, at the Input Delay in force, whether the patch is a ride',
-      /const rides = rideOfPatch\(message\.settings, [^;]*inputDelay\);/.test(body));
-    check('a ride\'s keys go to rideSetting with the one stamp handAt(message) mapped',
-      /if \(rides\) \{ const at = handAt\(message\); for \(const \[k, v\] of rides\) rideSetting\([^;]*, v, at\); \}/.test(body));
-    check('and every other patch is still batched through queuePatch', /\n {10}else queuePatch\(message\.settings\);/.test(body) && (body.match(/queuePatch\(/g) || []).length === 1);
+      /\n[ \t]*const rides = rideOfPatch\(message\.settings, [^;]*inputDelay\);/.test(body));
+    check('a ride\'s keys go to rideSetting with the one stamp handAt(message) mapped', new RegExp(ride).test(body));
+    check('and every other patch is still batched through queuePatch: the else of that same if',
+      new RegExp(ride + String.raw`\s*else queuePatch\(message\.settings\);`).test(body) && (body.match(/queuePatch\(/g) || []).length === 1);
   }
   // The gamepad's hand (54i-2f): useGamepad hands its pad's timestamp to the
   // host as the gesture's seventh argument (npm run timers drives that); the
