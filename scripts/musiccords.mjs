@@ -43,16 +43,27 @@
  *     through the real ear and patch bay; the rims' swing on the beat is 0,
  *     and with the old level cord put back it is not (the control). No
  *     built-in look rides Oil Beads on the sound.
+ * 10. The palm on the clap (59-38). Galaxy and Stardust Collapse carry a
+ *     second palm, on the snare, where the bass's palm is. Palms on one spot
+ *     add: what a cord lays is a push, the depths are summed, and the gap
+ *     closes the sum as a squeeze film does, so a clap in a loud bar brings
+ *     the glass down further than either palm alone. When only the deepest palm counted (the
+ *     control, worked here from the two depths) a clap of 0.7 under a full
+ *     bass moved the glass nothing. A lone palm lays its own depth as it
+ *     did, an idle second palm changes nothing, palms in two places are
+ *     still one hand, and the clap's palm is off the glass between claps.
  */
 import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
-import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
+import { AreaHands, plateArea, PRESS_DEPTH, PRESS_MAX } from '../src/lib/areaCords.ts';
+import { stampedDepth } from '../src/lib/sheet.ts';
 import { cordReading, PatchBay } from '../src/lib/sceneMap.ts';
 import { songAudioTrack } from '../src/lib/songTrack.ts';
 import { stream } from '../src/lib/rng.ts';
 import { isMusicCord, setMasters, withMusicCordsOnce, withBeatHandsOnce, kickSqueeze, musicCordsFor, musicRouteOf, withMusicRoute, NEW_LOOK, STREAM_SHARE, PULSE_SHARE, PRESS_ATTACK_S, PRESS_RELEASE_S } from '../src/lib/musicCords.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
+import { blendLooks } from '../src/lib/lookFade.ts';
 import { PRESS_ONLY, POURS } from '../src/presetsBeat.ts';
 import { PRESET_AREAS, areaFamily } from '../src/lib/plateAreas.ts';
 import { BASS_PRESS } from '../src/lib/squish.ts';
@@ -76,10 +87,10 @@ const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, com
  * what each step laid, where and from which bottle (`trace`). `hands` is a fresh AreaHands
  * unless one is handed in, as a render reuses the visualizer's.
  */
-function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
+function play(cords, { sound = LOUD, kick = 0.8, snare = 0, snareOn = 15, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
   const plate = plateArea(dyes);
   // presses: the glass's depth each step; pressNearKick / pressMoved: how far it moved in all, and within 0.3 s after a kick (PLAN 57-1).
-  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
+  const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, pressSpot: '', slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
   let lastPress = 0;
   let slugStep = false, laid = '';
   // What each step laid, where and in which bottle, for a check that two plays are one (8).
@@ -95,9 +106,9 @@ function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, second
   const masters = setMasters({}, { audioImpact: drive, kickBloom: bloom }, { passage });
   let n = 0;
   for (let step = 0; step < seconds * 60; step++) {
-    // A kick on the beat (every half second) and, given one, a snare on the off-beat a quarter second later.
+    // A kick on the beat (every half second) and, given one, a snare on the off-beat a quarter second later (`snareOn` steps before the next kick; 0 puts it on the kick).
     const v = kick > 0 && step % 30 < 3 ? kick : 0;
-    const sv = snare > 0 && (step + 15) % 30 < 3 ? snare : 0;
+    const sv = snare > 0 && (step + snareOn) % 30 < 3 ? snare : 0;
     const ctx = { sound, shape: null, room: null, film: null, hits: { value: (f) => (f === 'kickHit' ? v : f === 'snareHit' ? sv : f === 'anyHit' ? Math.max(v, sv) : 0) }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step(cords, areas, (m, band) => cordReading(ctx, m, 0, band), 1 / 60, plate, masters);
     slugStep = false;
@@ -105,7 +116,8 @@ function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, second
     const nearKick = kick > 0 && step % 30 < 18;
     if (slugStep) { got.slugs++; if (nearKick) got.slugNearKick++; }
     const pd = hands.pressAt ? hands.pressAt.depth : 0;
-    got.press = Math.max(got.press, pd);
+    // Where the hand was when it pressed deepest (the first such step), with how deep: a palm in the wrong place presses the wrong liquid.
+    if (pd > got.press) { got.press = pd; got.pressSpot = `${hands.pressAt.x},${hands.pressAt.y},${hands.pressAt.r}`; }
     got.presses.push(pd);
     got.pressMoved += Math.abs(pd - lastPress);
     if (nearKick) got.pressNearKick += Math.abs(pd - lastPress);
@@ -403,6 +415,116 @@ REF.sceneMappings = musicCordsFor(REF, null);
   const corded = PRESETS.filter(p => (p.settings.sceneMappings ?? []).some(m => m.setting === 'beads')).map(p => p.id);
   check('and on no built-in look does a sound cord ride Oil Beads', PRESETS.length >= 30 && !swings.length && !corded.length,
     [...swings.map(r => `${r.id} swings ${f3(r.swing)}`), ...corded.map(id => `${id} is corded`)].join('; ') || `${PRESETS.length} looks`);
+}
+
+// ── 10. The palm on the clap (PLAN 59-38) ──
+{
+  const FULL = { ...LOUD, bass: 100 };
+  const palms = (id) => {
+    const maps = PRESETS.find(p => p.id === id).settings.sceneMappings ?? [];
+    return { bass: maps.filter(m => m.role === 'press'), clap: maps.filter(m => !m.role && m.setting === 'areaPress' && m.feature === 'snareHit') };
+  };
+  const laid = ['galaxy', 'stardust-collapse'].map(id => ({ id, ...palms(id) }));
+  // One spot: no area, no roam, the same reach. Anywhere else the two are one hand, the deeper, and the clap's is lost under a loud bass.
+  const oneSpot = laid.every(l => l.bass.length === 1 && l.clap.length === 1 && l.clap[0].source === 'hits' && l.clap[0].mode === 'gate'
+    && l.clap[0].area === undefined && l.bass[0].area === undefined && !l.clap[0].wander && !l.bass[0].wander && l.clap[0].size === l.bass[0].size
+    && l.clap[0].masters?.includes('audioImpact'));
+  check('Galaxy and Stardust Collapse each carry one palm on the clap, gated on the snare, under Sound Drive, on the spot the bass\'s palm presses',
+    oneSpot, laid.map(l => `${l.id}: ${l.clap.length} on the clap, reach ${l.clap[0]?.size} against the bass's ${l.bass[0]?.size}`).join('; '));
+
+  // The lines below play the palm the look carries; without it the line above has said so.
+  if (oneSpot) {
+    const { bass, clap } = laid[0];
+    const alone = play(bass, { sound: FULL, kick: 0 }), idle = play([...bass, ...clap], { sound: FULL, kick: 0 });
+    const lone = play(clap, { sound: QUIET, kick: 0, snare: 1 }).press;
+    check('a lone palm lays its own depth and an idle second palm changes nothing, step for step',
+      alone.presses.length === 240 && alone.presses.every((d, i) => d === idle.presses[i]) && alone.press > 0 && lone === PRESS_DEPTH * clap[0].depth,
+      `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
+
+    /*
+      A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the
+      kick, as most dance music has it. What a cord lays is a push, and pushes add: the depths are
+      summed here, and the gap closes the sum as a squeeze film does (lib/sheet.ts `stampedDepth`,
+      the stamp's own law), so the glass ends further down than under either palm and less far than
+      the two palms' closings added. Counting the film here as well would lay less than the sum.
+    */
+    const sum = (...depths) => Math.min(PRESS_MAX, depths.reduce((t, d) => t + d, 0));
+    const met = [0.7, 1].map(hit => {
+      const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }), own = PRESS_DEPTH * clap[0].depth * hit;
+      return { hit, both: both.press, at: both.pressSpot, own, sum: sum(alone.press, own), deepest: Math.max(alone.press, own) };
+    });
+    const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
+    check('palms on one spot add: a clap under a full bass lays the two depths summed, in the place the bass\'s palm presses, and so does a clap that lands on a kick; the gap then closes further than under either palm and less far than their two closings added',
+      met.every(m => Math.abs(m.both - m.sum) < 1e-12 && m.both > m.deepest * 1.3 && m.at === alone.pressSpot
+        && stampedDepth(m.both) > stampedDepth(m.deepest) && stampedDepth(m.both) < stampedDepth(alone.press) + stampedDepth(m.own))
+        && alone.pressSpot !== '' && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
+      met.map(m => `clap ${m.hit}: ${f3(alone.press)} + ${m.own.toFixed(4)} = ${m.both.toFixed(4)} laid, the gap closed ${stampedDepth(m.both).toFixed(4)} (the deeper palm alone ${stampedDepth(m.deepest).toFixed(4)}, the two closings added ${(stampedDepth(alone.press) + stampedDepth(m.own)).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}; at ${met[0].at}`);
+
+    // Pressed as hard as they go (depth 1, Sound Drive 1) the two sum past PRESS_MAX, and the hand stops there as one palm does.
+    const hard = { sound: FULL, kick: 0, drive: 1 }, deepBass = { ...bass[0], depth: 1 }, deepClap = { ...clap[0], depth: 1 };
+    const bassHard = play([deepBass], hard).press, clapHard = play([deepClap], { ...hard, sound: QUIET, snare: 1 }).press, bothHard = play([deepBass, deepClap], { ...hard, snare: 1 }).press;
+    // A third palm on the spot is a third push, and a palm already at the most a hand presses is never made shallower by a second.
+    const third = play([...bass, ...clap, ...clap], { sound: FULL, kick: 0, snare: 1 }).press;
+    const past = { ...bass[0], depth: 4, gain: 4 }, pastOne = play([past], hard), pastAlone = pastOne.press, pastBoth = [[past, deepClap], [deepClap, past]].map(list => play(list, { ...hard, snare: 1 }));
+    check('two palms pressed as hard as they go stop at the most one hand presses, where their depths summed are past it; a third palm is a third push; and a palm already at that most is never made shallower by a second, step for step, whichever comes first in the list',
+      bassHard + clapHard > PRESS_MAX && bothHard === PRESS_MAX && bothHard > Math.max(bassHard, clapHard)
+        && Math.abs(third - sum(alone.press, met[1].own, met[1].own)) < 1e-12 && third > met[1].both && third < PRESS_MAX
+        && pastAlone === PRESS_MAX && pastBoth.every(g => g.press === PRESS_MAX && g.presses.every((d, i) => d >= pastOne.presses[i])),
+      `${bassHard.toFixed(4)} and ${clapHard.toFixed(4)} lay ${bothHard.toFixed(4)}, the most a hand presses (${PRESS_MAX}); summed ${(bassHard + clapHard).toFixed(4)}; three palms ${third.toFixed(4)} against two ${met[1].both.toFixed(4)}; one at ${pastAlone.toFixed(4)} with a second ${pastBoth.map(g => g.press.toFixed(4)).join(' and ')}`);
+
+    /*
+      Two places. A palm a fifth as wide at the same middle; one as wide at another middle, across
+      the plate and up it (two areas alike but for where they are); the deeper palm first in the
+      list and last. One hand, the deeper palm's, where that palm is.
+    */
+    const small = { ...clap[0], size: 0.2 }, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 });
+    const narrow = [[...bass, small], [small, ...bass]].map(list => play(list, { sound: FULL, kick: 0, snare: 1 }));
+    const pairs = [['x', 0.3, 0.7], ['y', 0.3, 0.7]].map(([axis, a, b]) => {
+      const twins = [a, b].map(v => ({ ...plateArea(5), [axis]: v, r: 0.2 })), shallow = { ...bass[0], area: 0 }, deep = { ...clap[0], area: 1 };
+      const on = (list, o) => play(list, { kick: 0, areas: twins, ...o });
+      const shallowAlone = on([shallow], { sound: FULL }), deepAlone = on([deep], { sound: QUIET, snare: 1 });
+      return { axis, shallowAlone, deepAlone, both: [[shallow, deep], [deep, shallow]].map(list => on(list, { sound: FULL, snare: 1 })) };
+    });
+    check('palms in two places are still one hand, the deeper, and it is where the deeper palm is: a palm a fifth as wide at the same middle, and one as wide at another middle across the plate or up it, whichever comes first in the list',
+      narrow.every(n => n.press === Math.max(alone.press, smallAlone.press) && n.pressSpot === smallAlone.pressSpot) && smallAlone.press > alone.press && smallAlone.pressSpot !== alone.pressSpot
+        && pairs.every(p => p.deepAlone.press > p.shallowAlone.press && p.shallowAlone.press > 0 && p.deepAlone.pressSpot !== p.shallowAlone.pressSpot
+          && p.both.every(b => b.press === p.deepAlone.press && b.pressSpot === p.deepAlone.pressSpot)),
+      `narrower ${narrow[0].press.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.press.toFixed(4)}) at ${narrow[0].pressSpot}; ` + pairs.map(p => `apart along ${p.axis} ${p.both[0].press.toFixed(4)} at ${p.both[0].pressSpot} (the other at ${p.shallowAlone.pressSpot})`).join('; '));
+
+    // A palm somewhere else between the two, and before them both: the two on one spot still add. (One slot for spots would fail the second; forgetting a spot once another is seen, the first.)
+    const away = { ...bass[0], size: 0.2, depth: 0.05 };
+    const between = play([...bass, away, ...clap], { sound: FULL, kick: 0, snare: 1 }), before = play([away, ...bass, ...clap], { sound: FULL, kick: 0, snare: 1 });
+    check('two palms on one spot add whatever else is on the glass: a third palm in another place between them in the list, or before them both',
+      [between, before].every(g => Math.abs(g.press - met[1].both) < 1e-12 && g.pressSpot === alone.pressSpot) && play([away], { sound: FULL, kick: 0 }).press > 0,
+      `between ${between.press.toFixed(4)}, before ${before.press.toFixed(4)}, the two alone ${met[1].both.toFixed(4)}`);
+
+    // A snare at step 15 of each half second, 3 steps long: down by its attack, up by its release after the hit, and nothing held when no snare plays.
+    const tapped = play(clap, { sound: QUIET, kick: 1, snare: 1 }), p = tapped.presses, beats = [];
+    for (let b = 15; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
+    const down = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * tapped.press);
+    const up = beats.every(w => w[Math.ceil(60 * (0.05 + clap[0].release)) + 1] === 0);
+    const noSnare = play(clap, { sound: FULL, kick: 1, snare: 0 }).press;
+    check('the clap\'s palm comes down on the snare and is off the glass before the next one, and kicks and a loud bass alone never move it',
+      beats.length >= 7 && down && up && noSnare === 0, `${beats.length} claps, down ${down}, up ${up}, a loud bar of kicks ${f3(noSnare)}`);
+  }
+
+  /*
+    A look change, which the same rule reaches (the pre-push review's count: 698 of the 4,422 ordered
+    pairs of looks that are neither Galaxy nor Stardust Collapse). The fade lays both looks' palms at
+    once, the old one's depth falling as the new one's rises, and where one palm is gated on the kick
+    and the other follows the bass they are two cords on one spot (lib/lookFade.ts pairs a role's cords
+    only when their modes match). When the deeper won, the glass let up in the middle of the fade to
+    half of either look's own press; summed, it is held through the fade as either look holds it.
+  */
+  {
+    const look = id => PRESETS.find(p => p.id === id).settings, own = s => (s.sceneMappings ?? []).filter(m => m.setting === 'areaPress');
+    const from = look('classic'), to = look('comet'), loud = { sound: FULL, kick: 1 };
+    const ends = [play(own(from), loud).press, play(own(to), loud).press];
+    const mid = [0.25, 0.5, 0.75].map(t => { const cords = own(blendLooks(from, to, t)); return { t, n: cords.length, press: play(cords, loud).press, deepest: Math.max(...cords.map(c => play([c], loud).press)) }; });
+    check('through a look change two looks\' palms on one spot hold the glass as either look does, where the deeper alone let it up halfway in the middle of the fade (Classic to Comet, a kick palm into a bass palm)',
+      own(from)[0]?.mode !== own(to)[0]?.mode && mid.every(m => m.n === 2 && m.press > m.deepest && m.press <= Math.max(...ends) * 1.001 && m.press >= Math.min(...ends) * 0.9) && mid[1].deepest < 0.6 * Math.min(...ends),
+      `the looks alone ${ends.map(f3).join(' and ')}; ` + mid.map(m => `at ${m.t} of the fade ${m.press.toFixed(4)} (the deeper alone ${m.deepest.toFixed(4)})`).join(', '));
+  }
 }
 
 const failed = checks.filter(c => !c.ok);

@@ -107,8 +107,10 @@ wall is up, and a mode change in the app. Those are `docs/plan/needs/13-native-1
 - **13-native-1h-2**: built and checked where a cloud session can; open until the show Mac's reading
   (`docs/plan/needs/13-native-1h-2-mbp.md`). The second target its note offered was not built: one pass at
   the wall's size, shown smaller on the laptop.
-- **13-native-1h**: its in-app size line asked for surfaces within two pixels of the plate's box; that is
-  now the wall's own drawable size, and `docs/plan/needs/13-native-1h-mbp.md` says so.
+- **13-native-1h**: its in-app size line asked for surfaces within two pixels of the plate's box, and was
+  read green on the show Mac at that bar; the bar is now the wall's own drawable size, with a second line
+  for the size the engine drew, so the eight app lines are owed a new reading on this change
+  (`docs/plan/needs/13-native-1h-2-mbp.md`; 13-native-1h's own need file was closed by its reading).
 - **13-native-1h-13**: the laptop's plate under a wall is now a wall-size surface made smaller, so the
   black box of its captures is to be read again on this change, not on the old one.
 - **13-native-6b-14b**: a backing-scale change while a stage is set makes no new surfaces when they still
