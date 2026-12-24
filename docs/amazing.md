@@ -162,6 +162,9 @@ When we win half against a film twice running, swap it for a harder one.
 
 - **The owner** decides, and is enough (their words, 2026-12-22: "This is my art. One person is
   enough"). When a round leaves a question open, the next one has more pairs, not more people.
+- **A second judge**, asked for by the owner on 2026-12-24, takes a shorter page: single clips of
+  many kinds and the round's pairs against real shows. Their picks are set beside the owner's and
+  never replace them (see "A second judge" under the rounds).
 - **The autorater**, a model, judges the same pairs from pictures and says why each clip lost. Its
   picks never count. Shown the owner's November marks, it matched them on 16 of 22 pairs of two
   of our own takes (11 of 24 when shown nothing). In round one it took the real show all 16 times
@@ -382,3 +385,40 @@ another for that room and song, which says it is the better of two and not that 
   kind or against a real show, or lost the one room they were shown for: Clock Glass, Soapy Mess,
   Cut Gels, Black Card, Howlround, Worn Tape and Soap Film. As single clips in round six they would
   fill the map fastest.
+
+**A second judge, 2026-12-24.** The owner asked for a second pair of eyes with broad coverage. Their
+page had 20 single clips to a song, one of nearly every kind we can show, each marked on five steps
+from "Not for me" to "Wow!", and then the six silent pairs against real shows that the owner judged
+in round five, the same files with the sides drawn afresh. All 26 were answered.
+
+| ours, the real show | the owner | the second judge |
+|---|---|---|
+| Clock Glass, the 1969 Joshua loops | ours, clearly, wow | ours, slightly |
+| Soapy Mess, Ham Lights | ours, slightly, wow | the show, clearly |
+| Poster, 1969, Liquid Light Lab | level | ours, clearly |
+| Ferro Paint, Peppermint Nightmare | the show, slightly | the show, slightly |
+| Macro Bead, Terracollage's Magic Fluids | the show, slightly | the show, clearly, wow for the show |
+| Soap Film, LLL Universe | the show, clearly, wow for the show | the show, clearly, wow for the show |
+
+| mark | single clips |
+|---|---|
+| 4 | Fractal Dream, Iron Mandala, Chemical Clock, Cut Gels, Howlround, Saffron Lace, Clock Glass, Macro Bead, Mirror Loop |
+| 3 | Night Sea, Louche, Fizz, Moiré Star, Ferro Paint, Worn Tape, Galaxy |
+| 2 | Soap Film, Turing Print, Soapy Mess, and Poster, 1969: "This one doesn't seem as coherent" |
+
+- **The two picked the same clip in 4 of the 5 pairs both decided.** The second judge took ours in 2
+  of 6 (38%, range 19% to 63%), and the two together in 4.5 of 12 (40%, 24% to 59%). Clock Glass is
+  the one look both picked over a real show. Soap Film, Macro Bead and Ferro Paint lost for both.
+- **Colour is why the shows win**: a reason in 6 of the 7 losses across the two judges, detail in
+  4, movement in 3. All 4 times ours won, movement was a reason.
+- **Seven of the nine clips at 4 are looks the owner wowed or said yes to**: Iron Mandala, Chemical
+  Clock, Cut Gels, Howlround, Clock Glass, Macro Bead and Mirror Loop. The other two, Fractal Dream
+  and Saffron Lace, the owner had passed over or wanted changed.
+- **Where the two differ.** Soapy Mess, a wow for the owner in two rounds, got a 2 and lost its
+  pair clearly. Fizz, Ferro Paint and Worn Tape, wows for the owner, got 3s.
+- **Movement was a reason on all nine at 4**, detail on 7, shapes and colour on 5 each.
+- **The rooms ticked were a stage and a dark club**: a stage for all 16 clips marked 3 or more, a
+  club for 14, a gallery once (Cut Gels) and a living room TV once (Fizz). The page says little
+  about the quieter rooms.
+- **No clip got a Wow or a "Not for me".** The marks sat in the middle of the scale, as the owner's
+  did in November ("Why a new eval"), and the pairs said more than the marks did.

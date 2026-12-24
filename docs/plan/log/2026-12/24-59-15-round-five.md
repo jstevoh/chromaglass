@@ -10,6 +10,11 @@ showings of ours, on eleven looks, from six in 32 in round four; the real shows 
 tables, the owner's words and the map of rooms and music after two rounds are in `docs/amazing.md`,
 whose table of kinds now names the looks built since (59-18, 59-19, 59-20).
 
+A second judge, asked for by the owner, answered the same six pairs and 20 single clips the same
+day. They took ours in 2 of 6 and picked the same clip as the owner in 4 of the 5 pairs both
+decided; the two together took ours in 4.5 of 12 (40%, 90% range 24% to 59%). Colour was a reason
+in 6 of the 7 losses.
+
 ## Found
 - **59-46** (M, open): the two slit looks were refused. Slit Gate against Slit Tunnel was level
   because "I don't like either one of these", and Slit Tunnel lost the dark club to Ferro Paint: it
@@ -24,11 +29,13 @@ whose table of kinds now names the looks built since (59-18, 59-19, 59-20).
 - **59-49** (M, open): Macro Bead is soft. It lost to a close-up film on detail alone: ours "is
   awesome - but needs more defined details - it's blurry". Find where the softness comes in (the
   look's lens, the app's grid, or the cut from the film to the page) and measure its edges beside
-  the show's clip.
+  the show's clip. The second judge took the close-up film too, clearly, with a wow for it.
 - **59-50** (M, open): Soap Film is pale beside a show with contrast. It lost clearly to LLL
   Universe on depth, light, detail and colour: the show "has a lot more contrast and interesting
   shapes", ours "is a bit washed out and muddy". Round three's notes named the same mud. Measure its
-  blacks and its spread of colour beside that clip before changing the look.
+  blacks and its spread of colour beside that clip before changing the look. The second judge took
+  the show too, clearly, with a wow for it, on colour and detail, and marked Soap Film 2 of 5 as a
+  single clip.
 - **59-51** (M, open): a look that puts Black Card's liquid under Cut Gels' colours. The owner, on
   that pair (A Cut Gels, B Black Card): "I like the liquid in B, but A has better overall colors. It
   would be cool to combine the two".
