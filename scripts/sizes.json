@@ -10,7 +10,7 @@
     "-- --update` lowers it to the tree; nothing raises it. Recorded from main at b38801e, 2026-10-28."
   ],
   "ledgers": {
-    "PLAN.md": "The plan's index since 19m: the order of work and the running order every PR writes in. Its sections are files under docs/plan/, cut into parts of about 30 KB.",
+    "PLAN.md": "The plan's index since 19m: the launch set, Now, the order from here and the section table (the ledger moved to docs/plan/ledger*.md on 2026-12-24). Its sections are files under docs/plan/, cut into parts of about 30 KB.",
     "docs/plan-shipped.md": "Every shipped item moves its story here; out when 19m-3 splits the archive by section.",
     "docs/judging.md": "Every PR the owner must look at adds a section here.",
     "docs/guide.md": "Every feature writes what it does here (README.md); to be split by part of the app.",
