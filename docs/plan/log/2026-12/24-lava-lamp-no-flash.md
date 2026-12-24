@@ -39,3 +39,9 @@ once, so a gate that takes time to rise still counts as moving its control (698 
 ## Notes
 - **59-37**: the kick still turns up the bulb, less far and over 0.15 s. The wall itself has not been filmed yet,
   need `59-37-lava-wall-mbp.md`.
+- **13-native-6b-27e**: no fault was logged as fatal. A worker or helper fault is written at level error, and only a
+  crash the page catches, 20 s with no frame, or three device losses in a minute are fatal. The note was the stop of the
+  launch before: native launches share one web store, and the button offers the last load's stop too, but in the same words
+  as a stop now. Read from the code and from the order of four launches (the two clean ones that showed it had been sent no
+  fault, and followed launches whose plate did stop), not from the stored log itself. The chip and the button now say "The
+  plate stopped last time"; the offer stays. `npm run crash` holds both wordings, and the whole chip on a 360-wide phone.

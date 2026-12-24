@@ -394,6 +394,10 @@ try {
     check('a fatal lights the button', lit === 1);
   }
 
+  // Read off the button, not the chip: the chip has gone by itself after 12 s.
+  const nowWords = await page.locator('[data-testid="crash-report-button"]').getAttribute('title');
+  check('a stop on this load is worded as now', /^The plate stopped — /.test(nowWords ?? ''), nowWords ?? 'no words');
+
   // The sheet: nothing is captured until a button is pressed.
   await page.locator('[data-testid="crash-report-button"]').click();
   check('the sheet opens, with the log tail', await page.locator('[data-testid="crash-sheet"]').isVisible()
@@ -420,6 +424,9 @@ try {
   // No pagehide: a tab that dies does not get one either.
   await page.evaluate(() => localStorage.removeItem('chromaglass-crash-seen'));
   const page2 = await context.newPage();
+  // Kept for the phone below: once page2 loads, it is page2 that is the load before. Read
+  // by hand, because context.storageState() opens a page of its own, which is a load too.
+  const stopped = await page.evaluate(() => ({ origin: location.origin, localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) }));
   await page.close({ runBeforeUnload: false });
   await page2.goto(URL_BASE, { waitUntil: 'load' });
   await page2.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
@@ -430,6 +437,23 @@ try {
   check('crash.last() is the line before the reload', across.last?.load === beforeReload && /the line before the reload/.test(across.last?.msg ?? ''), across.last?.msg ?? 'none');
   check('the previous load\'s tail is kept', across.previous > 0, `${across.previous} lines`);
   check('the button is still lit for the previous load\'s fatal', await page2.locator('[data-testid="crash-report-button"][data-lit="true"]').count() === 1);
+  // Both the chip and the button, because the chip is what is read at a show and
+  // the button is what is left after it. A stop from the load before was worded as
+  // if this plate had stopped, over one drawing 119 frames a second (13-native-6b-27e).
+  const oldChip = await page2.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 5000 }).catch(() => null);
+  const oldLabel = await page2.locator('[data-testid="crash-report-button"]').getAttribute('title');
+  check('and says it was last time, on the chip and the button', /stopped last time/.test(oldChip ?? '') && /stopped last time/.test(oldLabel ?? ''),
+    `chip "${oldChip ?? 'not up'}", button "${oldLabel ?? 'no words'}"`);
+  // The chip does not wrap, so longer words can run off a phone's left edge. The same
+  // stop, carried to the narrowest phone still sold, in the phone's own layout.
+  const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, storageState: { cookies: [], origins: [stopped] } });
+  const small = await phone.newPage();
+  await small.goto(URL_BASE, { waitUntil: 'load' });
+  const box = await small.locator('[data-testid="crash-chip"]').first().boundingBox({ timeout: 30_000 }).catch(() => null);
+  const onPhone = await small.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 2000 }).catch(() => '');
+  check('and on a 360-wide phone the whole chip is on the screen', !!box && box.x >= 0 && box.x + box.width <= 360 && /stopped last time/.test(onPhone),
+    box ? `x ${box.x.toFixed(0)} to ${(box.x + box.width).toFixed(0)} of 360, "${onPhone}"` : 'no chip');
+  await phone.close();
 } finally {
   await browser.close();
   stop();

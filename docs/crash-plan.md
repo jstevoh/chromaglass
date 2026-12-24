@@ -90,7 +90,8 @@ from the previous one's tail.
     sat over the preset title on a phone and the recipe picker on the desk,
     for the rest of the show. `npm run qa` caught it.
   - A fatal that ended the *previous* load lights it too, which is the usual
-    case after a crash-and-reload.
+    case after a crash-and-reload. The chip and the button then say *"The plate
+    stopped last time"*, so a plate that is drawing is not taken for a stopped one.
   - Dismissing the chip, or saving or sending a report, marks that fatal as
     seen (`chromaglass-crash-seen`), so it does not ask twice.
 - **The sheet** has:

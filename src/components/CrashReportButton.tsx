@@ -72,6 +72,14 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
   }, [fatal]);
 
   const lit = fatal !== null;
+  // A stop from the load before lights the button too, on purpose: a crash and a reload is
+  // the usual case, and the report is still worth saving. It has to say so, though. On the
+  // native app the page after a stopped plate said "The plate stopped" for twelve seconds
+  // over a plate drawing 119 frames a second, which reads as a second fault and, mid-show,
+  // as a reason to restart a plate that is fine (13-native-6b-27e).
+  // The chip drops the question there, which the Report button beside it already asks: with
+  // it the chip does not wrap and began 20 px off the left of a 360-wide phone.
+  const lastTime = fatal !== null && fatal.load !== crashLog.loadId;
   const chipUp = lit && chip && !open;
 
   const chipEl = chipUp && (
@@ -80,7 +88,7 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
       style={{ animation: 'chromaglass-menu-in 0.15s ease-out' }}
       data-testid="crash-chip"
     >
-      <span>The plate stopped — save a report?</span>
+      <span>{lastTime ? 'The plate stopped last time' : 'The plate stopped — save a report?'}</span>
       <button onClick={() => { setOpen(true); setChip(false); }} className="min-h-[28px] rounded-full bg-amber-500 px-3 font-medium text-black hover:bg-amber-400">Report</button>
       <button onClick={acknowledge} className="min-h-[28px] min-w-[28px] rounded-full text-dim hover:text-white" aria-label="Dismiss">✕</button>
     </div>
@@ -91,7 +99,7 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
   );
 
   if (floating) return <>{chipEl}{sheet}</>;
-  const label = fatal ? 'The plate stopped — save a report' : 'Save a report of what the show was doing';
+  const label = fatal ? `The plate stopped${lastTime ? ' last time' : ''} — save a report` : 'Save a report of what the show was doing';
   // Separate static layout/variant classes (`tile`) from the `lit` notice ternary so `states.mjs` reads `lit` alone.
   const layout = tile
     ? 'flex min-h-[64px] w-full flex-col items-center justify-center gap-1.5 rounded-lg border text-[13px] transition-colors active:scale-[0.97]'

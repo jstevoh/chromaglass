@@ -7831,7 +7831,8 @@
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
-        "returns with no screenshot, and the log survives the reload."
+        "returns with no screenshot, and the log survives the reload, where a",
+        "stop from the load before is worded as last time, not as now."
       ]
     },
     {
