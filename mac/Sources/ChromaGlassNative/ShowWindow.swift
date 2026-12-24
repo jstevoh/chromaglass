@@ -54,6 +54,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// The tier being built off the main thread, so a second ask for it does not build it twice.
     private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
+    /// The Projector menu: which screen is the wall, and what is wrong with it.
+    private var projectorMenu: ProjectorMenu?
     /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
     private(set) var live: LiveHost!
     /// The updater (Updater.swift, PLAN 13-native-4), the profile sheet's `updates` messages.
@@ -206,6 +208,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         let choice = MetalProjectorChoice(dataDir: launch.dataDir) { [weak self] on in self?.metalChoiceChanged(on) }
         choice.install()
         metalChoice = choice
+        // Before the page loads, so the first screens it is told carry the kept pick.
+        let wall = ProjectorMenu(dataDir: launch.dataDir, projectors: projectors, window: window, quiet: launch.checkFile != nil)
+        Menus.add(wall.menu, before: "Window")
+        projectorMenu = wall
 
         if launch.offline { goOffline { [weak self] in self?.load() } } else { load() }
     }

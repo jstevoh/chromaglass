@@ -34,6 +34,8 @@ public enum Screens {
         public var midX: Double { x + width / 2 }
         public var midY: Double { y + height / 2 }
         public func contains(x px: Double, y py: Double) -> Bool { px >= x && px < x + width && py >= y && py < y + height }
+        /// The same place to within a point: macOS rounds a window's frame at some scales.
+        public func near(_ o: Rect) -> Bool { abs(x - o.x) <= 1 && abs(y - o.y) <= 1 && abs(width - o.width) <= 1 && abs(height - o.height) <= 1 }
         public var json: [String: Any] { ["x": x, "y": y, "width": width, "height": height] }
         public init?(json: Any?) {
             guard let d = json as? [String: Any], let x = Self.num(d["x"]), let y = Self.num(d["y"]),
@@ -94,9 +96,13 @@ public enum Screens {
     }
 
     /// What one page is told: every screen, and which one its own window is on.
-    public static func details(_ displays: [Display], current: UInt32?) -> [String: Any] {
+    /// `pick` is the screen the performer chose for the show in the Projector menu
+    /// (`WallScreens.Pick`), marked `isWall` for the page's own rule to follow. The mark is
+    /// ours, not the specification's. Every screen carries it, true or false, so the shim
+    /// sees it move (screens.js counts a field as changed only where it was there before).
+    public static func details(_ displays: [Display], current: UInt32?, pick: UInt32? = nil) -> [String: Any] {
         let here = displays.first { $0.id == current } ?? displays.first
-        return ["screens": displays.map { page($0, in: displays) }, "current": here.map { Int($0.id) } ?? NSNull()]
+        return ["screens": displays.map { d in page(d, in: displays).merging(["isWall": d.id == pick]) { $1 } }, "current": here.map { Int($0.id) } ?? NSNull()]
     }
 
     /// A rectangle the page named (down from the top left of the main screen) in
@@ -125,13 +131,13 @@ public enum Screens {
         case stay
     }
 
-    /// The wall to use among these displays, the show's own screen aside: the first that
-    /// is not built in, failing that any other. The same choice useProjector's
-    /// `pickProjector` makes on the page, so the app moves a window to the screen the
-    /// page would have opened it on.
-    public static func wall(_ displays: [Display], show: UInt32?) -> Display? {
+    /// The wall to use among these displays, the show's own screen aside: the one the
+    /// performer picked if it is here (`pick`), else the first that is not built in, failing
+    /// that any other. The same choice useProjector's `pickProjector` makes on the page, so
+    /// the app moves a window to the screen the page would have opened it on.
+    public static func wall(_ displays: [Display], show: UInt32?, pick: UInt32? = nil) -> Display? {
         let others = displays.filter { $0.id != show }
-        return others.first { !$0.builtIn } ?? others.first
+        return others.first { $0.id == pick } ?? others.first { !$0.builtIn } ?? others.first
     }
 
     /// The screens changed: where a projector window goes now. `on` is the display it
@@ -144,10 +150,19 @@ public enum Screens {
     /// that arrives, as the page would send it there on a fresh open. A window filling
     /// the show's own screen does so because the performer asked with one screen
     /// (the laptop's "Make it full screen"): it stays, until a wall arrives.
-    public static func placement(on: UInt32?, displays: [Display], show: UInt32?) -> Placement {
-        let wall = wall(displays, show: show)
-        if let on, displays.contains(where: { $0.id == on }) {
-            if on != show { return .stay }
+    ///
+    /// `frame` is where the window is now. A projector that changes its resolution, or is
+    /// moved in System Settings, keeps its id, so until 2026-12-24 the answer was "stay" and
+    /// the window kept the old size, larger or smaller than the picture. So a wall whose
+    /// window no longer matches it is filled again.
+    /// And a screen the performer picks takes the window from the one it is on.
+    public static func placement(on: UInt32?, displays: [Display], show: UInt32?, pick: UInt32? = nil, frame: Rect? = nil) -> Placement {
+        let wall = wall(displays, show: show, pick: pick)
+        if let on, let there = displays.first(where: { $0.id == on }) {
+            if on != show {
+                if let wall, wall.id == pick, wall.id != on { return .fill(wall.id) }
+                return frame.map { $0.near(there.frame) } ?? true ? .stay : .fill(on)
+            }
             return wall.map { .fill($0.id) } ?? .stay
         }
         if let wall { return .fill(wall.id) }

@@ -65,6 +65,7 @@ import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { wallCore } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
@@ -702,6 +703,13 @@ try {
   projectorCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the projector choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2i-2. a projector nobody has met: mirrored, slow, 4:3, one of two, moved (scripts/macshell-wall.mjs, PLAN 13-native-1i) ──
+try {
+  await wallCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the unknown projector part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──

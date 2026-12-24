@@ -54,20 +54,20 @@ import vm from 'node:vm';
 
 /** The same value, whatever order its keys were written in (Swift's JSON sorts them; this file does not). */
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
-const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+export const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 // A Mac as AppKit reads it: a 1470×956 laptop panel (menu bar 37, no Dock showing), a
 // 1920×1080 projector to its right with its top edge level with the panel's (AppKit
 // puts its bottom at 956 − 1080 = −124), and a 1280×800 monitor above the panel.
-const LAPTOP = { id: 1, label: 'Built-in Retina Display', frame: { x: 0, y: 0, width: 1470, height: 956 }, visible: { x: 0, y: 0, width: 1470, height: 919 }, scale: 2, builtIn: true };
-const WALL = { id: 7, label: 'Check Projector', frame: { x: 1470, y: -124, width: 1920, height: 1080 }, visible: { x: 1470, y: -124, width: 1920, height: 1080 }, scale: 1, builtIn: false };
-const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1280, height: 800 }, visible: { x: 100, y: 956, width: 1280, height: 763 }, scale: 1, builtIn: false };
+export const LAPTOP = { id: 1, label: 'Built-in Retina Display', frame: { x: 0, y: 0, width: 1470, height: 956 }, visible: { x: 0, y: 0, width: 1470, height: 919 }, scale: 2, builtIn: true };
+export const WALL = { id: 7, label: 'Check Projector', frame: { x: 1470, y: -124, width: 1920, height: 1080 }, visible: { x: 1470, y: -124, width: 1920, height: 1080 }, scale: 1, builtIn: false };
+export const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1280, height: 800 }, visible: { x: 100, y: 956, width: 1280, height: 763 }, scale: 1, builtIn: false };
 
 /** The page's coordinates of an AppKit rectangle, worked out here: down from the top of the main screen. */
 const pageOf = (r, mainHeight) => ({ left: r.x, top: mainHeight - (r.y + r.height), width: r.width, height: r.height });
 
 /** A page module, from the source the site is built from: the projector rule (src/hooks/useProjector.ts), the fill rule (src/lib/windowFill.ts). */
-async function pageModule(root, scratch, ...path) {
+export async function pageModule(root, scratch, ...path) {
   const { build } = await import('esbuild');
   const outfile = join(scratch, `${path.at(-1).replace(/\.ts$/, '')}.mjs`);
   await build({ entryPoints: [join(root, 'src', ...path)], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
@@ -75,7 +75,7 @@ async function pageModule(root, scratch, ...path) {
 }
 
 /** A stand-in page with screens.js run in it, as the app runs it. */
-function screensPage(probeSays, { hostname = 'localhost', answer = () => null, own = {} } = {}) {
+export function screensPage(probeSays, { hostname = 'localhost', answer = () => null, own = {} } = {}) {
   const posted = [];
   const asked = [];
   const window = {

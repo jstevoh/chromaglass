@@ -1,0 +1,254 @@
+#if os(macOS)
+import AppKit
+import ChromaGlassShellCore
+
+/// The Projector menu, and the few things the app says about a projector unasked.
+///
+/// The owner plays rooms whose projector nobody can name until the cable is in (2026-12-24).
+/// macOS does most of it, but four faults it leaves to System Settings, which is no place to
+/// be with a room waiting: a projector it has put in mirroring (the room sees the desks), one
+/// linked at 30 frames a second because the cable cannot carry its 4K any faster, the desks
+/// opened on the projector and the show on the laptop, and two outside screens of which the
+/// first is not the wall. Each is one item here. What the items are, and when a notice is
+/// said, is the core's (`WallScreens`), where the made-up projectors of `npm run macshell`
+/// reach it; this file reads the displays and carries the items out.
+///
+/// The displays are read from CoreGraphics, not `NSScreen`: a mirrored display has no
+/// `NSScreen` at all, so to AppKit a projector showing a copy of the desks is not there.
+///
+/// Every change of the displays is made `.forSession`: it is undone at log out, so a mode
+/// picked for one room does not follow the projector, or the Mac, to the next.
+final class ProjectorMenu: NSObject, NSMenuDelegate {
+    let menu = NSMenu(title: "Projector")
+    private let pick: WallScreens.Pick
+    private let projectors: Projectors
+    private weak var window: NSWindow?
+    /// A check's launch has nobody to answer a sheet.
+    private let quiet: Bool
+    /// The mode each display had before the app changed it, for "Go Back to".
+    private var before: [UInt32: CGDisplayMode] = [:]
+    /// The notices said (`WallScreens.spent` lets go of them).
+    private var said: Set<String> = []
+    private var showing = false
+    private var acts: [WallScreens.Item.Act] = []
+    private var leaving: NSObjectProtocol?
+
+    init(dataDir: URL, projectors: Projectors, window: NSWindow, quiet: Bool) {
+        pick = WallScreens.Pick(store: ShowStore(dataDir: dataDir))
+        self.projectors = projectors
+        self.window = window
+        self.quiet = quiet
+        super.init()
+        menu.delegate = self
+        menu.autoenablesItems = false
+        projectors.pick = { [weak self] in self?.pickedDisplay() }
+        projectors.changed = { [weak self] in self?.look() }
+        // A projector plugged in before the app was opened makes no change of screens.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.look() }
+    }
+
+    // MARK: The displays, read
+
+    static func mode(_ m: CGDisplayMode) -> WallScreens.Mode {
+        WallScreens.Mode(width: m.pixelWidth, height: m.pixelHeight, hz: m.refreshRate, scaled: m.pixelWidth != m.width)
+    }
+
+    /// The modes worth offering: usable for a desktop, not interlaced and not stretched
+    /// (IOGraphicsTypes.h: kDisplayModeInterlacedFlag 0x40, kDisplayModeStretchedFlag 0x800).
+    static func modes(_ id: CGDirectDisplayID) -> [CGDisplayMode] {
+        (CGDisplayCopyAllDisplayModes(id, nil) as? [CGDisplayMode] ?? []).filter { $0.isUsableForDesktopGUI() && $0.ioFlags & 0x840 == 0 }
+    }
+
+    /// The display's own name for itself, the same after a replug where its id is not.
+    static func key(_ id: CGDirectDisplayID) -> String {
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue(), let said = CFUUIDCreateString(nil, uuid) else { return "display \(id)" }
+        return said as String
+    }
+
+    static func attached() -> [WallScreens.Attached] {
+        var ids = [CGDirectDisplayID](repeating: 0, count: 16)
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(16, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).compactMap { id in
+            guard let now = CGDisplayCopyDisplayMode(id) else { return nil }
+            let of = CGDisplayMirrorsDisplay(id)
+            return WallScreens.Attached(id: id, key: key(id), label: Projectors.screen(id)?.localizedName ?? "",
+                                        builtIn: CGDisplayIsBuiltin(id) != 0, mirrors: of == kCGNullDirectDisplay ? nil : of,
+                                        mode: mode(now), modes: modes(id).map(mode))
+        }
+    }
+
+    private func state() -> WallScreens.State {
+        WallScreens.State(attached: Self.attached(), show: projectors.showScreen, pick: pick.key(), before: before.mapValues(Self.mode))
+    }
+
+    /// Asked at every change of screens and every word to a page, so the displays' mode
+    /// lists, which are slow to read, are left out: a key and an id are enough.
+    private func pickedDisplay() -> UInt32? {
+        guard let key = pick.key() else { return nil }
+        return NSScreen.screens.compactMap { Projectors.id(of: $0) }.first { Self.key($0) == key }
+    }
+
+    // MARK: The menu
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let items = WallScreens.menu(state())
+        acts = items.map(\.act)
+        for (at, one) in items.enumerated() {
+            if one.apart { menu.addItem(.separator()) }
+            let made = NSMenuItem(title: one.title, action: one.act == .none ? nil : #selector(chosen(_:)), keyEquivalent: "")
+            made.target = self
+            made.tag = at
+            made.isEnabled = one.act != .none
+            made.state = one.ticked ? .on : .off
+            menu.addItem(made)
+        }
+    }
+
+    @objc private func chosen(_ sender: NSMenuItem) {
+        guard acts.indices.contains(sender.tag) else { return }
+        act(acts[sender.tag])
+    }
+
+    func act(_ what: WallScreens.Item.Act) {
+        switch what {
+        case .none: break
+        case .fill: projectors.fillWall()
+        case .pick(let key):
+            pick.set(key)
+            projectors.screensChanged()
+        case .swap: swap()
+        case .unmirror: unmirror()
+        case .mode(let id, let want): change(id, to: want)
+        case .back(let id):
+            guard let was = before[id] else { return }
+            if Self.set(id, was) { before[id] = nil } else { failed() }
+        }
+    }
+
+    // MARK: Carrying them out
+
+    /// The desks to the Mac's own panel. The show then goes to the wall they left: a
+    /// projector that is open is moved there, and with none open the page is asked for one.
+    private func swap() {
+        guard let window, let panel = Self.attached().first(where: { $0.builtIn && $0.mirrors == nil }), let screen = Projectors.screen(panel.id) else { return }
+        // A window cannot be moved to another screen while it is in macOS's full screen.
+        if window.styleMask.contains(.fullScreen) {
+            leaving = NotificationCenter.default.addObserver(forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main) { [weak self] _ in
+                guard let self else { return }
+                if let leaving = self.leaving { NotificationCenter.default.removeObserver(leaving) }
+                self.leaving = nil
+                self.swap()
+            }
+            window.toggleFullScreen(nil)
+            return
+        }
+        let free = screen.visibleFrame
+        let size = NSSize(width: min(window.frame.width, free.width), height: min(window.frame.height, free.height))
+        window.setFrame(NSRect(x: free.midX - size.width / 2, y: free.midY - size.height / 2, width: size.width, height: size.height), display: true)
+        window.makeKeyAndOrderFront(nil)
+        projectors.tellPages()
+        projectors.fillWall()
+    }
+
+    /// Every copy becomes a screen of its own. macOS then says the screens changed, and the
+    /// show goes to the projector as it does for one just plugged in. Where the projector was
+    /// the main one of the pair the desks are left on it, so they are brought back after.
+    private func unmirror() {
+        let copies = WallScreens.mirrored(Self.attached())
+        guard !copies.isEmpty else { return }
+        let done = Self.configure { config in
+            copies.allSatisfy { CGConfigureDisplayMirrorOfDisplay(config, $0, kCGNullDirectDisplay) == .success }
+        }
+        guard done else { return failed() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, self.state().swapped else { return }
+            self.swap()
+        }
+    }
+
+    /// Another mode, kept only if somebody says the projector is showing a picture. A
+    /// projector may take a mode it lists and show nothing, or a "signal out of range" the
+    /// laptop knows nothing of; then nobody presses Keep and it goes back by itself.
+    private func change(_ id: UInt32, to want: WallScreens.Mode) {
+        guard let was = CGDisplayCopyDisplayMode(id), let mode = Self.modes(id).first(where: { Self.mode($0) == want }), Self.set(id, mode) else { return failed() }
+        // The first mode is the one to go back to, however many changes follow.
+        let first = before[id]
+        before[id] = first ?? was
+        guard let window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Is the projector showing a picture?"
+        alert.addButton(withTitle: "Keep \(want.said)")
+        alert.addButton(withTitle: "Go Back")
+        var left = 15
+        let say = { alert.informativeText = "It goes back to \(Self.mode(was).said) in \(left) seconds." }
+        say()
+        let timer = Timer(timeInterval: 1, repeats: true) { timer in
+            left -= 1
+            say()
+            if left <= 0 { timer.invalidate(); window.endSheet(alert.window, returnCode: .alertSecondButtonReturn) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        showing = true
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            timer.invalidate()
+            guard let self else { return }
+            self.showing = false
+            if answer == .alertFirstButtonReturn { return }
+            if Self.set(id, was) { self.before[id] = first } else { self.failed() }
+        }
+    }
+
+    private static func set(_ id: UInt32, _ mode: CGDisplayMode) -> Bool {
+        configure { CGConfigureDisplayWithDisplayMode($0, id, mode, nil) == .success }
+    }
+
+    private static func configure(_ change: (CGDisplayConfigRef) -> Bool) -> Bool {
+        var made: CGDisplayConfigRef?
+        guard CGBeginDisplayConfiguration(&made) == .success, let config = made else { return false }
+        guard change(config) else { CGCancelDisplayConfiguration(config); return false }
+        return CGCompleteDisplayConfiguration(config, .forSession) == .success
+    }
+
+    private func failed() {
+        guard let window, !quiet else { return }
+        let alert = NSAlert()
+        alert.messageText = "macOS would not change the projector"
+        alert.informativeText = "Try System Settings, Displays. Unplugging the cable and plugging it in again also makes macOS look at the projector afresh."
+        alert.beginSheetModal(for: window)
+    }
+
+    // MARK: Saying what is wrong
+
+    /// After the screens settle: macOS says they changed several times for one cable.
+    private var waiting: DispatchWorkItem?
+    private func look() {
+        waiting?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.notice() }
+        waiting = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: work)
+    }
+
+    private func notice() {
+        let now = state()
+        said = WallScreens.spent(said, now)
+        // A display that has gone took its mode with it.
+        before = before.filter { at in now.attached.contains { $0.id == at.key } }
+        guard !quiet, !showing, let window, window.attachedSheet == nil, let one = WallScreens.notice(now, said: said) else { return }
+        said.insert(one.id)
+        let alert = NSAlert()
+        alert.messageText = one.title
+        alert.informativeText = one.text
+        alert.addButton(withTitle: one.button)
+        alert.addButton(withTitle: "Leave It")
+        showing = true
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            guard let self else { return }
+            self.showing = false
+            // On the next turn: the sheet is still closing, and a change of mode opens one.
+            if answer == .alertFirstButtonReturn { DispatchQueue.main.async { self.act(one.act) } }
+        }
+    }
+}
+#endif
