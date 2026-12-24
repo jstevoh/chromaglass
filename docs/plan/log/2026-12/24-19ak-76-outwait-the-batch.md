@@ -15,9 +15,8 @@ Measured by `node scripts/filmturn.mjs --selftest`, which now reads the waits an
 files themselves: 107 minutes of waiting at the most fit the step's 109, and the checks after it the
 job's 135.
 
+A batch of readings that takes the lock once per piece, not once for all of them, lets films and
+shards in between its pieces.
+
 ## Found
 - **19ak-76** (S, shipped here): a batch over 30 minutes in the film lock costs a deploy its shard.
-
-## Notes
-- A batch of readings that takes the lock once per piece, not once for all of them, lets films and
-  shards in between its pieces.
