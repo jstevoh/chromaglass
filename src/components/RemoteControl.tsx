@@ -1355,6 +1355,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Film Hold" field="filmHold" step={0.05} value={value('filmHold') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Thickness" field="oilThickness" step={0.05} value={value('oilThickness') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Wax Glow" field="waxGlow" step={0.05} value={value('waxGlow') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
             {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (

@@ -283,6 +283,7 @@ export const CONTROL_HELP: Record<string, string> = {
   ferroLabyrinth: 'The field coil under the dish: past 0.47 the ferrofluid fingers into a maze, wide stripes near onset, narrower as the field rises.',
   oilBodies: 'Oil and water each keep their own colour, and an oil body\'s colour travels with it. Needs Oil Tension.',
   oilThickness: 'How thick the oil is: left, a lamp\'s thin molten wax that sinks freely; right, a thick oil that lags the water.',
+  waxGlow: 'Lights the oil as a lava lamp\'s wax: cloudy bodies glowing from a bulb under the glass, hot near it. Needs Oil Tension.',
   oilWeight: 'How heavy the oil is against the water. Right, it sinks like a lava lamp\'s wax and the lamp lifts it. Needs Gravity.',
   meniscus: "Draws each drop's edge as the curved wall it is between the glasses: foam borders become two glass lenses with a clear core.",
   satellites: 'Tiny air bubbles held in the borders between a foam\'s cells, riding the flow, each a small lens: a ring of light under Dark Field.',

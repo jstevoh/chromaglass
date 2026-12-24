@@ -64,6 +64,7 @@ const B_DARK_FIELD = plateBase('darkField');
 const B_MENISCUS = plateBase('meniscus');
 const B_FOAM_OPTICS = plateBase('foamOptics');
 const B_FOAM_BORDER = plateBase('foamBorder');
+const B_WAX_GLOW = plateBase('waxGlow');
 const B_RING_INNER = plateBase('ringInner');
 const B_RING_OUTER = plateBase('ringOuter');
 
@@ -306,6 +307,7 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_DARK_FIELD, Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
   pack.write1(B_MENISCUS, Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   pack.write1(B_FOAM_OPTICS, Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
+  pack.write1(B_WAX_GLOW, clamp01(s.waxGlow ?? 0));
   pack.write1(B_FOAM_BORDER, Number.isFinite(s.foamBorder) ? clamp01(s.foamBorder) : 0.5);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
   const rIn = cachedRingIn(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel);

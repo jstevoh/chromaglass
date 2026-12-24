@@ -169,7 +169,7 @@ const NOT_THE_LOOK = new Set([
   // to the top of the bottle or sink it for good with nobody touching it. The
   // look's own number, held. Oil Thickness (PLAN 38w-31) likewise: how freely
   // that wax sinks and rises is its thinness, so a wander would stall the cycle.
-  'oilWeight', 'oilThickness',
+  'oilWeight', 'oilThickness', 'waxGlow',
   // Soap Breakdown (PLAN 38c-3): 0 is conservation, and turning it up lets
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.

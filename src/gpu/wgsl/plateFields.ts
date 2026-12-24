@@ -186,6 +186,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'meniscus', type: 'f32', note: "a drop's edge drawn as the half-round wall it is in the gap (wgsl/fluid/meniscus.ts, PLAN 47b-7): above 0 the derive pass reads the view's oil between texels (plateView.ts)" },
   { name: 'foamOptics', type: 'f32', note: "a foam's light drawn off its own surface (bubble caps mirroring the ring light, meniscus borders bending the dark-field ring; plateFoam.ts, PLAN 47b-12): 0 takes no branch" },
   { name: 'foamBorder', type: 'f32', note: "the foam's Plateau radius, a share of FOAM_BORDER_MAX of the plate's width: read by the foam's surface pass, not the display (gpu/foamSurface.ts)" },
+  { name: 'waxGlow', type: 'f32', note: "a lava lamp's light: how far the oil is drawn as wax that scatters the bulb under the bottle (plate/wax.ts, PLAN 59-37); 0 takes no branch" },
   { name: 'backRing', type: 'f32', note: "1 when the back plate is a deeper layer of the front's beam under the ring, its bent light added as B's share for the focus pass to blur by its depth (lib/backDepth.ts, PLAN 47b-11); 0 otherwise" },
   { name: 'sideLight', type: 'f32', note: "the side lamp's radiance against the lamp ground's white, 0 off" },
   /* The lens's rays through each layer's one real surface under Light = Physical (PLAN 52-6, wgsl/plateSurface.ts). */
