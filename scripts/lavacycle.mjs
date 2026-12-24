@@ -162,6 +162,7 @@
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+import { SMALL_LAY } from './lavaSmallLay.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -203,15 +204,6 @@ const NO_SWELL = {
     });
   },
 };
-
-/*
-  The lay lines 1 to 6 are asked on: the four bodies the look had until PLAN 59-37, on which every bar and control here
-  was set. They are claims about the solver (what lifts the wax, what brings it down), and 2.7 times the wax answers one
-  of them otherwise: with the cool glass out it still turned over in the second minute, 0.81 down to 0.26 and back, half
-  as often as the lit lamp, because that much risen wax gives the bath's cold water enough heat to come down by itself.
-  The look's own lay is line 7's.
-*/
-const SMALL_LAY = [{ x: 0.5, y: 0.2, r: 0.11, dye: 1 }, { x: 0.4, y: 0.36, r: 0.06, dye: 1 }, { x: 0.61, y: 0.58, r: 0.055, dye: 1 }, { x: 0.47, y: 0.8, r: 0.05, dye: 1 }];
 
 const gpuErrors = [];
 async function inLab(opts, seconds, bodies = SMALL_LAY) {
