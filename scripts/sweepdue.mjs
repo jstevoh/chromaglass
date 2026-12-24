@@ -42,17 +42,20 @@ export function openingBefore(now) {
 
 const measures = (jobs, conclusions) => jobs.some((j) => j.name.startsWith('Checks / Measure') && conclusions.includes(j.conclusion));
 
-// The run that already stands for tonight: one still going, one that stood down
-// (`success`), or one that measured, red or not. A cancelled run measured
-// nothing, and neither did one that died before its checks (the checkout, a
-// runner that never came): counting that one would leave the night unswept.
+// The run that already stands for tonight: one still going, or one that
+// measured, red or not. A cancelled run measured nothing, and neither did one
+// that died before its checks (the checkout, a runner that never came):
+// counting that one would leave the night unswept. Nor did one that stood down,
+// though it concludes `success`. It stood down behind another run, or on a tree
+// already green, and if that other run then dies or is cancelled, a stood-down
+// run left standing would hold every later merge off for the rest of the night.
 // `self` keeps the run that is asking, and any queued after it, out of the
 // answer: counting those would make both of two runs stand down.
 export function tonights(runs, jobsOf, now, self = Infinity) {
   const open = openingBefore(now);
   return runs.find((r) => r.event !== 'pull_request' && r.conclusion !== 'cancelled'
     && r.run_number < self && new Date(r.created_at) >= open
-    && (!r.conclusion || r.conclusion === 'success' || measures(jobsOf(r), ['success', 'failure', 'timed_out'])));
+    && (!r.conclusion || measures(jobsOf(r), ['success', 'failure', 'timed_out'])));
 }
 
 // A sweep that stood down also concludes `success`, on a head it never looked
@@ -139,6 +142,9 @@ function selftest() {
   say(merge([run(1, '24T08:00', { event: 'pull_request' })], '24T09:00').started, 'nor does a pull request\'s');
   say(!merge([run(7, '24T07:05')], '24T09:00', { 7: red }).started, 'a red sweep is still tonight\'s');
   say(merge([run(7, '24T07:05')], '24T09:00', { 7: died }).started, 'one that died before its checks is not');
+  say(!merge([run(7, '24T07:05', { conclusion: 'success' })], '24T09:00').started, 'so is a green one');
+  say(merge([run(9, '24T07:06', { conclusion: 'success' }), run(8, '24T07:05')], '24T09:00', { 9: stood, 8: died }).started,
+    'the run that stood down behind one that then died does not stand for the night');
 
   const ask = (runs, when, more, jobs) => fresh(env(more), fake(runs, jobs).gh, at(when), quiet);
   const cron = { GITHUB_EVENT_NAME: 'schedule', IF_DUE: '' };

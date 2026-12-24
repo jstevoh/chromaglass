@@ -23,7 +23,10 @@ import type { VisualizerSettings } from './types';
  */
 export const VIDEO_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
-  /** The house look's cords this look's own stand in for: a look carries three fast ones at most (`npm run soundpatch`). */
+  /**
+   * The house look's cords this look's own stand in for, by what they move: a look carries three fast ones at most
+   * (`npm run soundpatch`). Only the house look's own: the music's hands, laid on every look, are never left out.
+   */
   without?: readonly string[];
 }[] = [
   {
@@ -35,6 +38,14 @@ export const VIDEO_LOOKS: readonly {
       feedback: 1, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
+    /*
+      Galaxy's palm on the clap (presetsBeat.ts `CLAP_PRESS`, PLAN 59-38) would be this look's fourth
+      fast cord, and the bass on the screen's colour is the one it was made for. So the palm is the
+      one left out, and Howlround answers the music as it did when it was filmed for the rating
+      rounds. Whether a loop wants the palm (every copy down the spiral shows the push again, a
+      twelfth of a second later each) is for a film to say, not for a look to inherit.
+    */
+    without: ['areaPress'],
   },
   {
     id: 'screen-maze',
@@ -94,6 +105,14 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       raster: 1, rasterLines: 96, rasterHeight: 0.18,
     },
+    /*
+      Galaxy's palm on the clap is left out here as it is in Howlround, for the one reason that
+      holds for any look: a look takes the palm where its own film shows the clap and the look is
+      still itself, and Scan Relief has no such film yet. It was rated as it is (round five, a
+      wow, and picked for the gallery), and its beam is lifted by the light it draws, so what a
+      push of a pixel in the liquid does to its lines cannot be read off Galaxy's film.
+    */
+    without: ['areaPress'],
   },
   {
     id: 'false-colour',
@@ -137,7 +156,7 @@ export function layVideoLooks(looks: Preset[]): void {
     if (!from) continue;
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !v.without?.includes(m.setting)), ...(v.settings.sceneMappings ?? [])] },
+      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }

@@ -75,8 +75,18 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
     dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up
     (presetsBeat.ts). Speed up by a third: at the old pace the first body took
     fourteen seconds to leave the floor.
+
+    One wax for the whole song, and nothing else in the bottle (the Mac app's
+    films of 2026-12-24, 59-37b). The wax is drawn in the look's first dye
+    (wax.ts), and the look walked its dyes: a held chord brought the three
+    minutes' step down to eighteen seconds, and at 19.97 s of a twenty second
+    film every body went from red to gold between one frame and the next. So
+    Hue Journey is 0 and the cord that hurried it is gone. And the dark rings
+    all over the picture, some twenty five of them by the end, were Oil Beads
+    at the 0.18 every look starts with: small drops of clear oil have no place
+    in a lamp, and on the old bright ground nobody had seen them.
   */
-  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024 },
+  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024, hueJourney: 0, beads: 0 },
   /*
     Lacing Run: dimmer. Y 0.17 at 10 s, 0.09 at 30 s and 60 s, and by 30 s
     the amber tongue the description promises was one soft blurred blob on
