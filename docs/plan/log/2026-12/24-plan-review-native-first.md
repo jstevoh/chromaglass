@@ -77,4 +77,11 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
 - **13.3-7**: NDI in the native app, out of the launch set with it, and it no longer holds
   Gate A: "the native app can launch without it if needed" (the owner, 2026-12-24). The
   parity list's NDI row stays written down and is read after the show.
+- **54r-0b**: Gate A, the native app taking the download, by about 2027-01-17 instead of
+  01-10: "the native app can take over the download a week later" (the owner, 2026-12-24).
+  The live shows come first, "not a public launch", so in Now the show's line stands above
+  the gate's and the money's.
+- **54p-1**: the switch to Stripe in February 2027 instead of about 01-12: "move the stripe
+  switch to February" (the owner, 2026-12-24). The store's payment provider stops on
+  2027-03-31, so February leaves a month and March is the wall.
 - **52-13a-5**: still named on the N line though it shipped; left for the fold.

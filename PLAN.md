@@ -222,11 +222,12 @@ launch is judged on.
   any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
   the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
   readings; the week of 12-28, the dress rehearsals and the rehearsal show 12-30 (54r-0), the
-  Metal soak and the owner's set from 12-31; the week of 01-04, Gate A's parity rows (54n, the
-  gate about 01-10) and the client show's logo reveal (its date from the owner); the week of
-  01-11, the Stripe switch about 01-12 (54p-1) with the pages that take the money, the go or
-  no-go 01-13, the native rehearsals 01-11 to 01-16; then the launch show 01-19 (54r-0b) and
-  one Mac path about 01-20. The picker's order is N, V1, S, P, V2, V3 (N first,
+  Metal soak and the owner's set from 12-31; the week of 01-04, the client show's logo reveal
+  (its date from the owner); the week of 01-11, the go or no-go 01-13, the native rehearsals
+  01-11 to 01-16 and Gate A's parity rows (54n, the gate about 01-17: a week later than first
+  set, the owner 2026-12-24); then the show of 01-19 (54r-0b) and one Mac path about 01-20; in
+  February, the Stripe switch (54p-1, moved from 01-12 by the owner on 2026-12-24) with the
+  pages that take the money. The picker's order is N, V1, S, P, V2, V3 (N first,
   the owner 2026-12-24, until the go or no-go of 01-13).
 - **Photoreal is built as fully as there is room (the owner, 2026-12-19).** V3 is kept whole
   and is the main lane for Antigravity and for any Claude thread the Metal week does not need:
@@ -250,9 +251,10 @@ launch is judged on.
   right (V2), then light and liquid that read as a photograph (V3). The physics stays real (the
   owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
   shortcut taken for speed is named in its PR with an item to replace it.
-- **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A for the launch
-  show (54r-0b: the gate by about 2027-01-10), the move to Stripe (54p-1, the switch about
-  2027-01-12) and the show's reliability. Tiers S and P are picked right after V1;
+- **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A (54r-0b: the
+  gate by about 2027-01-17), the move to Stripe (54p-1, the switch in February 2027, before
+  the store's provider stops on 03-31) and the show's reliability. The owner, 2026-12-24: the
+  live shows come first, not a public launch, so the gate moved a week and the switch a month. Tiers S and P are picked right after V1;
   an item whose date
   needs a thread this week takes one first (the dated list above). A rehearsal's candidate is
   frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
@@ -311,23 +313,26 @@ its need, never here.
 2. **The native risks in rank order, each closed by its reading on the new Mac.** The ones no
    line below owns: the helper that ends with code 11 (13-native-9e), takes filmed through the
    worker (50c-2i, 50c-2m), then the readings waiting in `docs/plan/needs/`.
-3. **54r-0b, Gate A: the native app takes the download, by about 2027-01-10 (54n).** The parity
+3. **Frames on the Metal plate arrive on time.** The plate driven from the page (13-native-6b-22:
+   about 4 frames a second against 119 without the page), then frames dropped at the wall
+   (13-native-1e, 13-native-6b-7a), each display's clock, EDR and P3 out (13-native-7).
+4. **Sound in the native app: heard and on time.** The tap's lead kept where 54i-13e put it
+   (212.5 → 52.8 ms on the new Mac), read again on the cut that plays the rehearsal. The
+   stream's sound (13-native-9c-sound-d, -e and -b) waits until after the show.
+5. **The show of 2027-01-19 (54r-0b), in person, and the client show before it.** The Metal soak and
+   the owner's set 12-31 to 01-05, the go or no-go 01-13 (13-native-6g), the native
+   rehearsals 01-11 to 01-16, the client's logo reveal on its own date.
+6. **54r-0b, Gate A: the native app takes the download, by about 2027-01-17 (54n).**
+   A week later than first set (the owner, 2026-12-24: the live shows come first). The parity
    rows, updates (13-native-4), and the installed copies moved by hand (54n-13). NDI (13.3-7)
    does not hold the gate: the native app can take the download without it (the owner,
    2026-12-24).
    Record and stream (13-native-5, 13-native-9) go out as they stand; their open faults and
    their parity rows are read after the show.
-4. **Frames on the Metal plate arrive on time.** The plate driven from the page (13-native-6b-22:
-   about 4 frames a second against 119 without the page), then frames dropped at the wall
-   (13-native-1e, 13-native-6b-7a), each display's clock, EDR and P3 out (13-native-7).
-5. **Sound in the native app: heard and on time.** The tap's lead kept where 54i-13e put it
-   (212.5 → 52.8 ms on the new Mac), read again on the cut that plays the rehearsal. The
-   stream's sound (13-native-9c-sound-d, -e and -b) waits until after the show.
-6. **The money: pages true and buyable, the switch to Stripe about 2027-01-12 (54p-1).**
+7. **The money: pages true and buyable, the switch to Stripe in February 2027 (54p-1).**
+   Moved from 01-12 (the owner, 2026-12-24); the store's provider stops on 2027-03-31, so the
+   switch cannot slip past March.
    With 54p-7, 34a-7, 34a-5 and 37l; starts when Stripe's instructions arrive.
-7. **The launch show, 2027-01-19 (54r-0b), and the client show before it.** The Metal soak and
-   the owner's set 12-31 to 01-05, the go or no-go 01-13 (13-native-6g), the native
-   rehearsals 01-11 to 01-16, the client's logo reveal on its own date.
 
 **Next in, in this order** (sooner where a thread is free and the work needs no Mac): the rest
 of tier N in the picker's order (13.8b, 13.8d, 13.8e, 52-3a) · what the rehearsal show taught, fixed in the native app · 50c's and 50d's last
