@@ -1179,15 +1179,15 @@ export default function App() {
   /** Tells the cast's throttle a ride moved (`castNudge` below): a receiver hears it at the cast's own rate. */
   const castNudgeRef = useRef<() => void>(() => {});
   const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return;
+    if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
     if (!Object.prototype.hasOwnProperty.call(clean, key)) return;
     const sanitizedVal = clean[key] as number;
     const k = String(key);
     ride.write(k, sanitizedVal, at);
     driftGlide.current.delete(k);
-    laterWrites.mark([k], showNow());
-    if (rowFades.handOn([k])) setRowFading(rowFades.running());
+    laterWrites.mark([String(key)], showNow());
+    if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
     castNudgeRef.current();
     if (rideFlush.current) return;
     const wait = Math.max(0, rideMark.current + RIDE_VIEW_MS - performance.now());
