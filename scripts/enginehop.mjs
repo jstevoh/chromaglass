@@ -75,8 +75,9 @@ import { MessageChannel } from 'node:worker_threads';
 import { ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { makeFingerLane, hopStats } from '../src/engine/fingerLane.ts';
 import { makeMacEar } from '../src/engine/macEar.ts';
+import { makeHeardClock, bindHeardClock, heardClockOf, TAP_CLOCK_PIECES } from '../src/lib/tapClock.ts';
 import { ALL_HANDS } from '../src/engine/hands.ts';
-import { wireReading } from '../src/engine/messages.ts';
+import { wireReading, wireEar } from '../src/engine/messages.ts';
 import { pointerOnPlate } from '../src/lib/pointerPlate.ts';
 import { attachPagePointer } from '../src/engine/pointer.ts';
 import { GRID_SIZE } from '../src/sim/constants.ts';
@@ -265,6 +266,62 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
   ear.close(); ch.port1.close();
 }
 
+// ── When the Mac heard it (54i-13a), no GPU ────────────────────────────
+// The tap's stamps, scheduled as systemTap schedules them, and the Mac ear's lines stamped from them. Known
+// answers: a packet of 1024 frames at 48 kHz scheduled at 2.000 s whose first frame was heard at wall W lasts
+// 21.33 ms, so context time 2.010 s was heard at W + 10 ms; the next packet, scheduled late after a gap at
+// 2.100 s (systemTap's cushion after a wire that ran late), holds 2.110 s at its own W2 + 10, not W + 110.
+{
+  const D = 1024 / 48000, W = 1_700_000_000_000, W2 = W + 70;
+  const clock = makeHeardClock();
+  clock.scheduled(2, D, W);
+  clock.scheduled(2.1, D, W2);
+  const a = clock.heardAt(2.01), b = clock.heardAt(2.11), gap = clock.heardAt(2.05), before = clock.heardAt(1.9);
+  line(near(a, W + 10, 1e-6) && near(b, W2 + 10, 1e-6) && gap === null && before === null,
+    `tap clock: 2.010 s heard at W+${(a - W).toFixed(3)} ms (want 10), 2.110 s at W2+${(b - W2).toFixed(3)} (want 10, the second packet's own stamp), a gap between packets and a time before the first read null (${gap}, ${before})`);
+  // 1e-3 ms: a wall near 1.7e12 ms is held to about 2e-4 ms by a double, so 1e-6 would ask for digits it has not got.
+  const ring = makeHeardClock();
+  for (let i = 0; i < TAP_CLOCK_PIECES + 8; i++) ring.scheduled(i * D, D, W + i * D * 1000);
+  const last = TAP_CLOCK_PIECES + 7;
+  line(ring.heardAt(0.5 * D) === null && near(ring.heardAt((last + 0.5) * D), W + (last + 0.5) * D * 1000, 1e-3),
+    `the ring keeps the newest ${TAP_CLOCK_PIECES} packets: the first, pushed out, reads null; the newest reads its own stamp`);
+  const ctx = {}, other = {};
+  bindHeardClock(ctx, clock);
+  line(heardClockOf(ctx) === clock && heardClockOf(other) === undefined && heardClockOf(null) === undefined, 'a context finds its own tap\'s clock, any other context none');
+
+  // makeMacEar with the clock: each line's `heard` is the wall it maps to less the page's origin; without one, no `heard`.
+  let now = 50_000;
+  const ORIGIN = W - 40_000;
+  const sent = [];
+  const ear = makeMacEar((m) => sent.push(m), () => now, () => ORIGIN);
+  ear.page({ type: 'ear', at: now, bands, reading: null });
+  const ch = new MessageChannel();
+  ear.port(ch.port2, clock);
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  ch.port1.postMessage({ reading: structuredClone(reading), t: 2.01, hops: 1 });
+  await tick();
+  ch.port1.postMessage({ reading: structuredClone(reading), t: 2.05, hops: 2 });
+  await tick();
+  const plain = [];
+  const ear2 = makeMacEar((m) => plain.push(m), () => now, () => ORIGIN);
+  ear2.page({ type: 'ear', at: now, bands, reading: null });
+  const ch2 = new MessageChannel();
+  ear2.port(ch2.port2);
+  ch2.port1.postMessage({ reading: structuredClone(reading), t: 2.01, hops: 1 });
+  await tick();
+  const want = W + 10 - ORIGIN;
+  line(sent.length === 2 && near(sent[0].heard, want, 1e-6) && !('heard' in sent[1]) && plain.length === 1 && !('heard' in plain[0]),
+    `the Mac ear's line says when the Mac heard it: heard ${sent[0]?.heard?.toFixed(3)} on the page's clock (want ${want.toFixed(3)}, ${(now - sent[0]?.heard).toFixed(1)} ms before the line); a reading in a gap has none, nor has a line with no tap clock (${JSON.stringify(Object.keys(plain[0] ?? {}))})`);
+  // The page sends each of those lines through wireEar on its way to the helper (plateWorker.ts postEar). The
+  // first MacBook Pro reading found that copy dropped `heard`, so tapAge read null in the app: the line must
+  // come out of the wire form with its `heard`, and a line with none must not gain one.
+  const onWire = sent[0] && JSON.parse(JSON.stringify(wireEar(sent[0])));
+  const bare = plain[0] && wireEar(plain[0]);
+  line(onWire && onWire.heard === sent[0].heard && !('heard' in bare),
+    `the Mac ear's line keeps its heard on the wire: ${onWire?.heard?.toFixed(3)} (sent ${sent[0]?.heard?.toFixed(3)}); a line with none crosses with none (${JSON.stringify(Object.keys(bare ?? {}))})`);
+  ear.close(); ch.port1.close(); ear2.close(); ch2.port1.close();
+}
+
 if (args.includes('--lane-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
 
 // ── The helper on Dawn ─────────────────────────────────────────────────
@@ -373,7 +430,16 @@ const made = [];
   }
   ear.close(); ch.port1.close();
 }
-const earLines = (withReading) => (i) => (made[i] ? [{ type: 'ear', at: performance.now(), bands: made[i].bands, reading: withReading && made[i].reading ? wireReading(made[i].reading) : null }] : []);
+// The `ear` run's lines say the tap heard their sound TAP_AGO ms before the page sent them (54i-13a), so the
+// helper's tapAge must read the ear's hop plus that, line for line; the earBands run's carry none.
+const TAP_AGO = 30;
+const earLines = (withReading) => (i) => {
+  if (!made[i]) return [];
+  const at = performance.now();
+  const m = { type: 'ear', at, bands: made[i].bands, reading: withReading && made[i].reading ? wireReading(made[i].reading) : null };
+  if (withReading) m.heard = at - TAP_AGO;
+  return [m];
+};
 
 const runs = {};
 runs.bare = await session(() => []);
@@ -428,6 +494,9 @@ const diff = (a, b) => (a && b ? a.thumb.reduce((s, v, i) => s + Math.abs(v - b.
   line(made.length === after && kicks >= after - 1 && kicks > (kicksBands ?? 0),
     `the engine counts a kick from each of makeMacEar's ${made.length} lines: ${kicks} (the same lines with no reading: ${kicksBands})`);
   line(e?.n === runs.ear.lines && e.min > -2 && e.p95 <= runs.ear.wait + 2, `ear hop timed for every line (${e?.n} of ${runs.ear.lines}), within the wait for the next draw (${runs.ear.wait.toFixed(1)} ms): min ${e?.min}, ${fmt(e)}`);
+  const t = l?.fingers?.tapAge, tBands = lane('earBands')?.fingers?.tapAge;
+  line(t?.n === e?.n && near(t.min - e.min, TAP_AGO, 0.02) && near(t.median - e.median, TAP_AGO, 0.02) && tBands === null,
+    `tap age read for every stamped line (${t?.n} of ${e?.n}), the ear's hop plus the ${TAP_AGO} ms the lines say the tap heard them before: min ${t?.min} (hop ${e?.min}), ${fmt(t)}; lines with no stamp read ${JSON.stringify(tBands)}`);
   console.log(`     the ear's lines moved the plate ${diff(runs.ear.read, runs.bare.read).toFixed(2)} levels from the bare run (not a bar: Classic's sound bindings decide that)`);
 }
 

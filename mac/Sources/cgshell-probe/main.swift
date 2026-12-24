@@ -48,7 +48,10 @@ import Foundation
 //       Print the Web MIDI shim exactly as the app injects it.
 //   cgshell-probe pcm <rate> <channels> <interleaved|planar> <sample>...
 //       The `system-audio-pcm` payloads for those samples, one JSON a line, as the
-//       JavaScript the app would evaluate.
+//       JavaScript the app would evaluate. With `--host <ns> --split <frames>` (54i-13a)
+//       the samples go in as callbacks of that many frames, each stamped with the host
+//       time of its own first frame (nanoseconds, so a tick is 1 ns here), and `--wall
+//       <ms>` is the offset to the wall the app would have read.
 //   cgshell-probe screensjs
 //       Print the Window Management shim exactly as the app injects it.
 //   cgshell-probe screens <json displays> [--current <id>]
@@ -66,6 +69,10 @@ import Foundation
 //       View → Plate Drawn by Metal's rule (PlateChoice.swift): the name a build's failure
 //       is kept under; or the steps done in order as that build on that folder's show.json,
 //       then what is kept and what a launch (a check's, with `check`) plays.
+//   cgshell-probe projectorchoice <data dir> [on|off|adopt-on|adopt-off|NAME=value]...
+//       View → Projector Drawn by Metal's rule (ProjectorChoice.swift, 13-native-6g-3): the
+//       steps done in order on that folder's show.json (`on`/`off` the performer's word,
+//       `adopt-…` the old defaults key carried over), then what is kept and what a run plays.
 //   cgshell-probe save <folder> <suggested name>
 //       The file a download suggested under that name is saved as.
 //   cgshell-probe live --root <desktop dir> [--node <path>] [--packed] [--service <name>] [--key <name>=<key>]...
@@ -309,9 +316,24 @@ case "midi":
 case "midijs":
     do { out(try Bridge.midiScript()) } catch { out("midi.js failed: \(error)"); exit(1) }
 case "pcm":
+    let host = option("--host").flatMap { Double($0) }
+    let split = option("--split").flatMap { Int($0) } ?? 0
+    let wall = option("--wall").flatMap { Double($0) }
     guard args.count >= 3, let rate = Double(args[0]), let channels = Int(args[1]) else { exit(64) }
     var packer = PcmPacker(sampleRate: rate)
-    packer.add(args.dropFirst(3).map { Float($0) ?? .nan }, channels: channels, interleaved: args[2] == "interleaved")
+    packer.hostToWallMs = wall
+    let samples = args.dropFirst(3).map { Float($0) ?? .nan }
+    if let host, split > 0, channels > 0, args[2] == "interleaved" {
+        var frame = 0
+        while frame * channels < samples.count {
+            let end = min(samples.count, (frame + split) * channels)
+            let stamp = UInt64((host + Double(frame) * 1e9 / rate).rounded())
+            packer.add(Array(samples[(frame * channels)..<end]), channels: channels, host: stamp)
+            frame += split
+        }
+    } else {
+        packer.add(samples, channels: channels, interleaved: args[2] == "interleaved")
+    }
     for payload in packer.drain() { out(Bridge.emit(channel: "system-audio-pcm", payload: payload)) }
 case "screensjs":
     do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
@@ -386,6 +408,29 @@ case "platechoice":
     var said: [String: Any] = ["default": PlateChoice.onByDefault, "next": choice.next, "plays": choice.plays(forced: forced, check: check)]
     if let word = kept.word { said["word"] = word }
     if let refusedBy = kept.refusedBy { said["refusedBy"] = refusedBy }
+    if let forced { said["forced"] = forced }
+    out(json(said))
+case "projectorchoice":
+    // View → Projector Drawn by Metal's rule on a throwaway data folder (PLAN 13-native-6g-3,
+    // ProjectorChoice.swift). A word with `=` is the environment's; any other is a step.
+    guard let dir = args.first else { exit(64) }
+    let choice = ProjectorChoice(store: ShowStore(dataDir: URL(fileURLWithPath: dir)))
+    var pairs: [String: String] = [:]
+    var adopted: [Bool] = []
+    for word in args.dropFirst() {
+        let cut = word.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+        if cut.count > 1 { pairs[String(cut[0])] = String(cut[1]); continue }
+        switch word {
+        case "on": choice.set(true)
+        case "off": choice.set(false)
+        case "adopt-on": adopted.append(choice.adopt(old: true))
+        case "adopt-off": adopted.append(choice.adopt(old: false))
+        default: exit(64)
+        }
+    }
+    let forced = ProjectorChoice.forced(environment: pairs)
+    var said: [String: Any] = ["default": ProjectorChoice.onByDefault, "chosen": choice.chosen(forced: forced), "adopted": adopted]
+    if let word = choice.word() { said["word"] = word }
     if let forced { said["forced"] = forced }
     out(json(said))
 case "platefallback":
@@ -481,6 +526,44 @@ case "live":
             out("records " + json(["n": Data(base64Encoded: words[1]).flatMap { LiveWire.pageRecords($0) } ?? NSNull()]))
         case "counts":
             out("counts " + json(live.counts()))
+        // The app's own encoding (13-native-9c): records the app writes, built by LiveWire's
+        // builders as SurfaceStreamer builds them, and a body handed to appMedia whole.
+        case "appconfig" where words.count == 3:
+            let rec = Data(base64Encoded: words[2]).flatMap { LiveWire.configRecord(output: words[1], avcC: $0) }
+            out("app " + json(["ok": rec.map { live.appMedia($0) } ?? false]))
+        case "appvideo" where words.count == 3:
+            // `appvideo <id> <key 0|1> <ms> <base64>`: the third word holds the rest.
+            let rest = words[2].split(separator: " ").map(String.init)
+            guard rest.count == 3, let ms = Double(rest[1]), let data = Data(base64Encoded: rest[2]) else { out("app " + json(["ok": false])); break }
+            let rec = LiveWire.videoRecord(output: words[1], key: rest[0] == "1", ms: ms, data: data)
+            out("app " + json(["ok": rec.map { live.appMedia($0) } ?? false]))
+        case "appmedia" where words.count == 2:
+            out("app " + json(["ok": Data(base64Encoded: words[1]).map { live.appMedia($0) } ?? false]))
+        case "appwire" where words.count == 2:
+            out("apprecords " + json(["n": Data(base64Encoded: words[1]).flatMap { LiveWire.appRecords($0) } ?? NSNull()]))
+        case "plan" where words.count >= 2:
+            let body = words.dropFirst().joined(separator: " ").data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+            let (plan, error) = LiveVideoPlan.parse(body)
+            out("plan " + json(["error": error ?? NSNull(), "plan": plan.map { p in
+                ["fps": p.fps, "keySeconds": p.keySeconds, "t0Ago": p.t0Ago,
+                 "outputs": p.outputs.map { ["id": $0.id, "width": $0.width, "height": $0.height, "fit": $0.fit.rawValue, "bitrate": $0.bitrate] },
+                 "due": [p.due(atMs: 0), p.due(atMs: p.dueMs(7) + 0.01), p.due(atMs: p.dueMs(8) - 0.01)],
+                 "bucket": [p.keyBucket(atMs: p.keySeconds * 1000 - 0.01), p.keyBucket(atMs: p.keySeconds * 1000)]] as [String: Any]
+            } ?? NSNull()]))
+        case "crop" where words.count == 3:
+            let n = (words[1] + " " + words[2]).split(separator: " ").map(String.init)
+            guard n.count == 5, let cw = Double(n[0]), let ch = Double(n[1]), let w = Double(n[2]), let h = Double(n[3]), let fit = LiveVideoPlan.Fit(rawValue: n[4]) else { out("crop null"); break }
+            let c = LiveCrop.of(cw: cw, ch: ch, w: w, h: h, fit: fit)
+            out("crop " + json(["sx": c.sx, "sy": c.sy, "sw": c.sw, "sh": c.sh, "dx": c.dx, "dy": c.dy, "dw": c.dw, "dh": c.dh, "scale": c.scale, "tx": c.tx, "ty": c.ty]))
+        case "countfields":
+            // The count names the streamer writes, and one row built from them as it builds its
+            // rows, with each count set to its place plus one (13-native-9c-5): macshell-live
+            // holds the names equal to the page's and reads the row back through the page.
+            let fields = LiveVideoCounts.fields
+            out("countfields " + json(["fields": fields, "row": LiveVideoCounts.row(id: "o1", fields.indices.map { $0 + 1 }, config: true)]))
+        case "over" where words.count == 2:
+            let o = Data(base64Encoded: words[1]).flatMap { LiveOverlay.parse($0) }
+            out("over " + json(o.map { ["layer": Int($0.layer.rawValue), "output": $0.output, "alpha": Double($0.alpha), "bytes": $0.image.count] as [String: Any] } ?? ["refused": true]))
         default:
             out("unknown " + json(["line": line]))
         }

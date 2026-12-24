@@ -18,10 +18,11 @@ import type { VisualizerSettings } from '../../types';
  * Show warning switch (`showWarning`, PLAN 14r-7): the photosensitivity card
  * at the same two moments. Between them, the Logo Reveal (PLAN 37x-12): the
  * loaded logo poured as thick ink, held Logo hold's beats, then let go on a
- * kick; the desk's Reveal logo and Logo hold (Settings → Logo & Titles).
+ * kick (or, with Logo keep, until the next look); the desk's Reveal logo, Logo hold
+ * and Logo keep (Settings → Logo & Titles).
  */
 export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 'phone-ink-title', hasMark = false, onReveal = askLogoReveal, onWarn = showShowWarning }: {
-  settings: Partial<Pick<VisualizerSettings, 'inkTitle' | 'logoMelt' | 'logoRevealBeats' | 'showWarning'>> | null | undefined;
+  settings: Partial<Pick<VisualizerSettings, 'inkTitle' | 'logoMelt' | 'logoRevealBeats' | 'logoRevealKeep' | 'showWarning'>> | null | undefined;
   onSetting: (patch: Partial<VisualizerSettings>) => void;
   disabled?: boolean;
   testId?: string;
@@ -35,6 +36,7 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
   const beats = settings?.logoRevealBeats ?? LOGO_REVEAL_BEATS;
   const on = !!settings?.inkTitle;
   const melt = !!settings?.logoMelt;
+  const keep = !!settings?.logoRevealKeep;
   // On unless the show says off: a phone reading a display from before the switch sees it as the display draws it.
   const warn = settings?.showWarning !== false;
   return (
@@ -80,12 +82,28 @@ export function PhoneInkTitle({ settings, onSetting, disabled = false, testId = 
       >
         <span className="flex flex-col">
           <span className="font-semibold text-text">Reveal logo</span>
-          <span className="text-[12px] text-dim">{hasMark ? 'Poured into the liquid, held, then carried off on the next kick' : 'Load a logo on the desk first (Logo & Titles)'}</span>
+          <span className="text-[12px] text-dim">{!hasMark ? 'Load a logo on the desk first (Logo & Titles)' : keep ? 'Poured into the liquid, held until the next look sweeps it away' : 'Poured into the liquid, held, then carried off on the next kick'}</span>
         </span>
       </button>
       <Slider label="Logo hold" value={beats} min={LOGO_REVEAL_BEATS_MIN} max={LOGO_REVEAL_BEATS_MAX} step={1}
         display={readSetting('logoRevealBeats', beats, LOGO_REVEAL_BEATS_MIN, LOGO_REVEAL_BEATS_MAX)} midiKey="setting:logoRevealBeats"
         onChange={(x) => onSetting({ logoRevealBeats: x })} touch testId={`${testId}-hold`} />
+      {/* Logo keep (PLAN 37x-12d): the desk's "Logo keep", held until the next look instead of Logo hold's beats. */}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={keep}
+        onClick={() => onSetting({ logoRevealKeep: !keep })}
+        disabled={disabled}
+        data-testid={`${testId}-keep`}
+        className="flex min-h-11 w-full items-center justify-between gap-3 text-left disabled:opacity-65"
+      >
+        <span className="flex flex-col">
+          <span className="text-[13px] font-semibold text-text">Logo keep</span>
+          <span className="text-[12px] text-dim">Reveal logo holds it until the next look starts, which sweeps it away</span>
+        </span>
+        <SwitchPill on={keep} />
+      </button>
       {/* The photosensitivity warning at a show's start (PLAN 14r-7): the desk's "Show warning". */}
       <button
         type="button"

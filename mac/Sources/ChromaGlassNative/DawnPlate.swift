@@ -108,8 +108,9 @@ import WebKit
 /// and why, the copy's time, the app's share of a core). In page mode the page may also say
 /// `{"type":"record","on":true|false}` and `{"type":"still"}` on the same door; this app
 /// answers `recording`, `recorded` (with the take's figures) and `still` (the PNG's path),
-/// and the files go where the show saves its own. Nothing on the page sends those yet: they
-/// wait for the page's own buttons (13-native-9b).
+/// and the files go where the show saves its own. The page's Record button and its still
+/// button send them while the wall plays here (13-native-9b, src/app/useMacTake.ts), since
+/// the page's own canvas is empty then; `"sound":false` makes a take with no sound track.
 /// While a frame is being copied its surface is held out of the rotation, as one the wall
 /// still shows is: a surface is never drawn into while it is read.
 ///
@@ -307,6 +308,12 @@ final class DawnPlate: NSObject {
     /// still copying, kept out of the rotation until the main thread hears each let go.
     private var recording = false
     private var holding: Set<Int> = []
+    /// The stream's encoder (13-native-9c, `streamTo`), told here so the frame handler needs no
+    /// hop to ask it, and the surfaces it is still copying. Kept apart from the take's `holding`:
+    /// a stepped film waits for its take's copies, never for the stream's, so a stream running
+    /// beside a stepped take cannot slow the take's clock.
+    private var streamer: SurfaceStreamer?
+    private var streamHeld: Set<Int> = []
     /// A stepped film's frames (`--film-step`, above): drawn so far on the fixed clock, how
     /// many of those were warm-up, how many the take keeps, how many it kept, and how many
     /// the helper answered as not drawn anew (`drew` false: the engine kept its last frame,
@@ -394,6 +401,10 @@ final class DawnPlate: NSObject {
     private let follow = FilmFollow()
     /// Whether the helper was last told a film is showing (`filmShown`).
     private var followShown = false
+    /// A new engine's `ready` asks the next refresh to name the film's last frame again
+    /// (13-native-6b-3i): a paused film or a still window sends no new frame, so an engine
+    /// swapped in under it would show none until the film moved. `frames`' own, like `follow`.
+    private var filmAgain = false
     /// Where a take or a still the page asks for is written (AppDelegate: the show's own
     /// saved-files folder); the Downloads folder if none was given.
     var savedFolder: URL?
@@ -402,6 +413,8 @@ final class DawnPlate: NSObject {
     /// was for (a still's path, or nil for `--grab`'s), in the order sent, since the helper
     /// answers in that order and its answer does not repeat the path.
     private var recorder: SurfaceRecorder?
+    /// The file the running take writes, for a page that asks to start one already running.
+    private var takeURL: URL?
     private var takes: [[String: Any]] = []
     private var grabFor: [String?] = []
 
@@ -676,14 +689,24 @@ final class DawnPlate: NSObject {
                     self?.say(said)
                 }
             } else {
-                let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
-                if let problem = startTake(to: url) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+                // A press from a page that lost count (it was reloaded mid-take) finds the take
+                // already running: it is told so as a `recording`, not refused, so its button
+                // shows the take and its next press ends it, instead of a refusal on every press.
+                if let running = takeURL, recorder != nil {
+                    say(["type": "recording", "path": running.path, "hdr": format == "rgba16float"])
+                } else {
+                    let url = SavedFiles.destination(suggested: "ChromaGlass take.mp4", in: folder())
+                    if let problem = startTake(to: url, withSound: m["sound"] as? Bool ?? true) { say(["type": "recorded", "error": problem]) } else { say(["type": "recording", "path": url.path, "hdr": format == "rgba16float"]) }
+                }
             }
         case "filmPlay":
             // This app's own (macWire's MAC_APP_WORDS): the desk's film transport, which the
             // app's decoder follows. The helper never hears it; it gets the frames (tick).
             // Under the harness's `--film` that film is the one shown, so no second decoder.
             // `follow` is the frames queue's (tick reads its frames there), so it hears there too.
+            // A dropped film is looked for on the drag pasteboard first, here on the main thread
+            // which owns it (PickedFiles.lookForDropped, 13-native-6b-3f).
+            if !filmGiven { PickedFiles.lookForDropped(m["src"] as? [String: Any]) }
             if !filmGiven { frames.sync { follow.heard(m) }; filmShown() }
         case "steppedPage", "showStepped":
             // The page's answers to `stepped` and `showStep` (src/components/plateMacStep.ts):
@@ -745,13 +768,14 @@ final class DawnPlate: NSObject {
 
     /// A take into `url`, or why not. The surfaces' own size and format: a half-float
     /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
-    private func startTake(to url: URL) -> String? {
+    private func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
         guard let first = surfaces.first else { return "no surfaces" }
         let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
         do {
             let stepped = options.filmStep > 0
-            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped)
+            recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
+            takeURL = url
             frames.async { [weak self] in self?.recording = true }
             return nil
         } catch {
@@ -763,6 +787,7 @@ final class DawnPlate: NSObject {
     private func endTake(_ done: @escaping ([String: Any]) -> Void) {
         guard let r = recorder else { done(["error": "no take is being made"]); return }
         recorder = nil
+        takeURL = nil
         frames.async { [weak self] in self?.recording = false }
         r.finish { [weak self] stats in
             self?.takes.append(stats)
@@ -944,6 +969,10 @@ final class DawnPlate: NSObject {
                 followShown = false
                 for w in waiting { sendLine(w) }
                 waiting = []
+                // The desk's film, said again to this engine, and its held frame named again
+                // on the next refresh (13-native-6b-3i).
+                if film == nil { filmShown() }
+                frames.async { [weak self] in self?.filmAgain = true }
                 // `--film`: the desk's film on, as a file, for this engine (a reopen's too);
                 // its frames follow on the refreshes (tick).
                 // A stepped film's is read at the show's time (stepAsk), so nothing plays.
@@ -1048,6 +1077,30 @@ final class DawnPlate: NSObject {
         } else {
             stepAsk()
         }
+        // The stream copies the frame the wall was handed too (13-native-9c), at its own rate:
+        // the streamer says whether it wants one now (its outputs' frame rate, and never while
+        // its last copy is still on the GPU), so a 120 Hz wall streaming at 30 hands it one
+        // frame in four. Its copy runs on the streamer's queue, not main, so this needs no hop;
+        // the surface leaves the rotation here and comes back only through this queue, as a take's does.
+        if let streamer, streamer.wants(at: CACurrentMediaTime()) {
+            streamHeld.insert(i)
+            let back: () -> Void = { [weak self] in
+                guard let self else { return }
+                self.frames.async { _ = self.streamHeld.remove(i) }
+            }
+            if !streamer.push(surfaces[i], p3: gamut == "p3", at: CACurrentMediaTime(), release: back) {
+                streamHeld.remove(i)
+            }
+        }
+    }
+
+    /// The stream's encoder for this plate's frames (13-native-9c): the show window's
+    /// `LiveHost.streamer`, or nil to stop handing frames. Told on `frames`, where the handler reads it.
+    func streamTo(_ s: SurfaceStreamer?) {
+        frames.async { [weak self] in
+            guard let self else { return }
+            self.streamer = s
+        }
     }
 
     /// The page is told the stepped film's rate (main thread); its answer, `steppedPage`, says
@@ -1119,6 +1172,11 @@ final class DawnPlate: NSObject {
         // Named here on `frames`, with the display link's own target time, so the film's frame
         // and the ask that draws it share one refresh; the report reads its counts through `frames`.
         // The desk's own film (`filmPlay`, `follow`, also only this queue's) when no `--film` overrides it.
+        if filmAgain {
+            filmAgain = false
+            let held = film != nil ? film?.again(forHostTime: target) : follow.again(forHostTime: target)
+            if let held { send(held) }
+        }
         let picture = film != nil ? film?.picture(forHostTime: target) : follow.picture(forHostTime: target)
         if let picture { send(picture) }
         guard asked.count < options.inFlight else { return }
@@ -1128,7 +1186,7 @@ final class DawnPlate: NSObject {
         let busy = Set(wall.busy().map { $0.uint32Value })
         // The oldest surface first, so the one the wall shows now is the last one reused.
         let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && !streamHeld.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
         let now = CACurrentMediaTime()
         asked[free] = now
         send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])

@@ -104,7 +104,7 @@ that stood here is what it grew from. In short:
 | page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
-| ear → engine | `ear` (the bands and the reading, on the ear's own port) | 60 |
+| ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
 | page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
 | engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
@@ -237,8 +237,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
-  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b; a
-  worker ignores it), the worker's crash log carried
+  for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
+  by name and size, a URL, and since 13-native-6b-3e a camera by its track's label or the app's own
+  picked window by its kind; a worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
@@ -281,14 +282,20 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`macEngineDoor(true)`, 13-native-6c-2), which the app gives only when its plate lies under
   the page: the draft then plays on a second helper in a layer of its own, opened with
   `role: 'draft'`, and the page asks for no GPU for it either; without that door a draft is
-  the page's own engine as before. Checked by `npm run enginewire` and, on the built page,
+  the page's own engine as before. When the app takes the plate back (its helper lost), the page
+  keeps its own word of it (13-native-6b-14j): `readHelperLost`, `subscribeHelperLost` and the
+  hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
+  sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
+  iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
   `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
   the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
   film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
   (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
   ride after each step through the thread's `afterStep`, so `macThread` now returns
   `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
-- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`) and
+- `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
+  `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
+  paused at 0, so only a change of source and the beat send a line) and
   `makeFilmFollow({beat, jump})` (`read(look)` → a `FilmPlay` line or null, `counts` by `FilmWhy`,
   `reset`). On the Mac app's helper the page sends the desk's film as its transport (which film,
   paused, time, rate), on a change, a seek, or once a second while one is shown (paused too), and the
@@ -304,12 +311,13 @@ same engine runs on the page and each message is a call (Safari's worker support
   `pointerOnPlate` maps with the page's `fingerMap` and the helper's own camera, the page's
   moves for it dropped. Every hop is timed: Swift's from its wall-clock stamp, the page's
   through the port's origin. Run by `scripts/dawnplate-host.mjs`; checked by `npm run enginehop`.
-- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?)` (`MacEar`). A `MessagePort` cannot
+- `macEar.ts` (13-native-6b-15): `makeMacEar(send, now?, origin?)` (`MacEar`; `port(p, heard?)` takes the tap's `HeardClock` from `lib/tapClock.ts`, and then each `ear` line carries `heard`, when the Mac's tap heard that reading's sound, on the page's clock less `origin()` (`performance.timeOrigin` by default), PLAN 54i-13a). A `MessagePort` cannot
   cross the Mac lane, so in the Mac page mode the page reads the ear worklet's lent port itself
   (`EarWorkletReadings`) and sends each new reading to the helper as an `ear` message, sixty a
   second and on every hit, with the page's last bands; the page's own ten-a-second ear is held
   back while the port is live, and goes again when the worklet hears the room or falls stale.
   Its page half is `components/plateWorker.ts`. Checked by `npm run enginehop`.
+- `macTake.ts` (13-native-9b): the page's Record and Save a still on the Mac app's door, `recordLine`, `STILL_LINE`, and the app's answers (`MacTakeAnswer`, `MAC_TAKE_ANSWERS`, `isTakeAnswer`, `fileName`). Pure; no answer is named like an engine message. `components/plateMac.ts` routes the answers to `hearMacTake`; checked by `npm run enginewire`.
 - `messages.ts` (50d-3, the owner's OK 2026-12-12; carried by both hosts: the Mac helper's lane,
   `scripts/dawnplate-engine.ts`, 13-native-6b-1, and the web worker, `workerHost.ts`, 50d-5e;
   `npm run enginewire` reads both for drift): `EngineIn`,
@@ -318,7 +326,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
-  `wireReading`, `wireScene`, `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
+  `wireReading`, `wireEar` (an `ear` line with its bands, reading and the tap's `heard`), `wireScene`,
+  `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
   (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash
   report's GPU and frame parts, which only the engine's thread holds, as `reportGpu` and
   `reportGrab` (a thinned frame as pixels, 50c-2e). Checked by `npm run enginewire` against

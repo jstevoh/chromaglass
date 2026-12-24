@@ -372,6 +372,13 @@ These are room keys (`RIG_KEYS`): the band name belongs to the night, not the lo
 the edges a second ago — so the liquid seems to melt through time. It is the digital
 cousin of Douglas Trumbull's slit-scan Stargate in *2001* (1968).
 
+**Shipped** (PLAN 59-20) as a slit with its own film rather than a delay a pixel: a ring of
+whole pictures ten seconds deep would be 2.2 GB, and a slit only ever sees one line, so its
+film is 16 MB. `src/gpu/slitScan.ts` says what it is. The settings below are the first plan's;
+the ones built are `slitScan`, `slitShape` (ring, two lines, one line), `slitSpeed`,
+`slitReach`, `slitAt`, `slitSweep`, `slitTurn` and `slitFlash`. Its tunnel is the liquid on
+film, which the owner chose (2026-12-23) over a drawn one.
+
 **Settings:**
 - `slitScan` (0 = off, up to 1 s of spread)
 - `slitShape` (vertical, horizontal, radial, by brightness)

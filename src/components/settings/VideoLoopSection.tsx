@@ -16,8 +16,8 @@ export const VideoLoopSection = ({ c }: { c: SectionCtx }) => {
   const { settings, onUpdate, focusSection, keep, shown, CARD, GRID, TITLE } = c;
   return (
     <>
-    {keep('feedback') && (
-    <section id="settings-feedback" className={`${CARD} ${shown('feedback') ? GRID : 'hidden'} ${focusSection === 'feedback' ? 'border-accent-border' : 'border-white/[0.07]'}`} data-group={groupOf('feedback')} data-section="feedback">
+    {keep('videoloop') && (
+    <section id="settings-videoloop" className={`${CARD} ${shown('videoloop') ? GRID : 'hidden'} ${focusSection === 'videoloop' ? 'border-accent-border' : 'border-white/[0.07]'}`} data-group={groupOf('videoloop')} data-section="videoloop">
       <h3 className={TITLE}>
         <Repeat size={12} /> Video Feedback
       </h3>

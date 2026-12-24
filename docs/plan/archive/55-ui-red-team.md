@@ -245,3 +245,20 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 
 - **55-24b** — **Shipped** 2026-12-22, #1964 (`docs/plan/log/2026-12/22-ag-notes.md`). (S, open): Update `scripts/phone.mjs:1074-1080` from a 1-finger center hold to a 2-finger tap for exiting clean screen, and assert `clean-hint` fits within 390 px, is wrapped at 12 px and 80%, and reads `"Two-finger tap brings the controls back"`.
   - 2026-12-22, #1964: already shipped by #1706 (`76a242e6a`, 2026-12-18): moved the clean-screen check from `scripts/phone.mjs` into `scripts/phoneClean.mjs` (called at `scripts/phone.mjs:962`), replaced the 1-finger hold with a 2-finger tap (with drag, hold, and 1-finger-tap negatives), and asserts `clean-hint` fits within `390×844` at `>= 12` px and `>= 80 %` opacity and names the two-finger tap; #1706 deleted `docs/plan/needs/55-24-clean-hint-check.md` with `Ships: none`, so `docs/plan/55-ui-red-team.md:134` remained open. (Note: `phoneClean.mjs:68` matches `/two-finger tap/i` and checks `hintFits`, `>= 12` px, `>= 0.795` opacity rather than asserting the exact literal `"Two-finger tap brings the controls back"` or line-wrapping.)
+
+## Where the controls sit (seen on the Mac, 2026-12-05)
+
+- **55-44** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-desk-checks-55-44-38x-7.md`). *(M, Antigravity; 2)* *A panel keeps its home spot across tabs.* In a tab of the
+  owner's own, Bottles sat bottom right in the deck while Perform keeps it top right, and Rides
+  came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts
+  from Perform's places, and the edit mode shows a panel's place on Perform as a ghost it snaps
+  to.
+  - 2026-12-22, #1937: `check move owed:` `scripts/desklayout.mjs:119-121` pins `openPanels(added.tabs[3].layout).length === 0` (`a new tab is empty, last, and named so it is not mistaken for another`); tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`. Once moved, flip `addTab` in `src/lib/deskTabs.ts` to clone the live `perform` tab (falling back to `baseLayout('perform')`).
+  - 2026-12-22, #1937: `check owed:` add a desk check covering Perform home ghosts in edit mode (click-to-snap) and drag-to-snap to a panel's Perform home spot; also tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`.
+  - 2026-12-22, #2006: `check move owed:` `scripts/desklayout.mjs:119-121` pins `openPanels(added.tabs[3].layout).length === 0` (`a new tab is empty, last, and named so it is not mistaken for another`); tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`. Once moved, flip `addTab` in `src/lib/deskTabs.ts` to clone the live `perform` tab (falling back to `baseLayout('perform')`).
+  - 2026-12-22, #2006: `check owed:` add a desk check covering Perform home ghosts in edit mode (click-to-snap) and drag-to-snap to a panel's Perform home spot; also tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`.
+
+## Chosen on 2026-12-05, and what is parked
+
+- **55-47** — **Shipped** 2026-12-23, #2034 (`docs/plan/log/2026-12/23-laws-of-ux.md`). (S, Claude): the phone's Motion pads and Track Select under a fingertip's 44 px
+  with dead gaps, and the corner report dot drawn over pad 31. Shipped here.

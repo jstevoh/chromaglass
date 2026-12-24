@@ -1,3 +1,6 @@
+import { makeHeardClock, bindHeardClock } from './tapClock';
+import { makeTapLead, type TapLeadStats } from './tapLead';
+
 /*
   The Mac app's System audio source (PLAN.md 23.8): what the Mac plays, heard
   with no tab to share.
@@ -52,7 +55,15 @@
  * from the native app since 13-native-3b, which sends a left and a right so a take
  * recorded from this stream keeps the system's stereo (Gate A row 26).
  */
-export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number) => void) => () => void;
+export type NativePcmTap = (fn: (samples: ArrayLike<number>, sampleRate: number, channels?: number, stamp?: PcmStamp) => void) => () => void;
+
+/**
+ * When the native app's tap heard a packet's first frame (54i-13a): `host`, the Mac's
+ * host clock in nanoseconds, and `wall`, that instant in wall milliseconds since 1970
+ * (null until the app has read the two clocks together). Electron's tap sends none.
+ */
+export interface PcmStamp { host: number; wall: number | null }
+
 
 export interface SystemTapStats {
   /** The tap context's state and clock. */
@@ -69,6 +80,8 @@ export interface SystemTapStats {
   stereoPackets: number;
   /** Where the next packet is scheduled on the tap context's clock. */
   nextTime: number;
+  /** How the queue's lead is held (PLAN 54i-13e): packets dropped, played fast or slow, underruns, the window's excess. */
+  lead: TapLeadStats;
   /** The destination stream's one audio track. */
   track: { readyState: MediaStreamTrackState; muted: boolean; enabled: boolean } | null;
   /** What getDisplayMedia answered: not yet, a stream with audio, one without, or a refusal. */
@@ -98,15 +111,17 @@ export interface SystemTap {
 export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boolean, debug: boolean): SystemTap {
   const ctx = new AudioContext();
   if (ctx.state === 'suspended') void ctx.resume();
+  const heard = makeHeardClock();
+  bindHeardClock(ctx, heard);
   const dest = ctx.createMediaStreamDestination();
   let displayStream: MediaStream | null = null;
   let display: SystemTapStats['display'] = 'pending';
-  let nextTime = 0;
+  const lead = makeTapLead();
   let packets = 0;
   let scheduled = 0;
   let samples = 0;
   let stereoPackets = 0;
-  const unsubPcm = nativeTap((pcm, sampleRate, channelsIn) => {
+  const unsubPcm = nativeTap((pcm, sampleRate, channelsIn, stamp) => {
     // Counted on arrival, before anything can throw (the preload swallows a
     // throw), so the check's "packets in the page" is the wire and not the scheduling.
     packets += 1;
@@ -122,6 +137,19 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
     const channels = channelsIn === 2 ? 2 : 1;
     const frames = Math.floor(pcm.length / channels);
     if (frames === 0) return;
+    // Where and how fast to play it (PLAN 54i-13e, tapLead.ts): the first
+    // packet 60 ms ahead so React has committed `dest.stream` and
+    // `useAudioAnalyzer` has connected its `AnalyserNode`, then the queue held
+    // near the least lead the last few seconds needed. Until 54i-13e the queue
+    // only ever grew (a late packet reset it, nothing drained it) and sat
+    // 0.18 to 0.21 s ahead on the MacBook Pro: 170 ms of the ear's 202. A
+    // dropped packet is never made into a buffer. The recorder's take sound
+    // reads this same destination, so a take hears what the ear hears: the
+    // few start-up packets dropped in its first seconds (21 ms holes, 3 to 7
+    // of them in `npm run taplead`, none after 12 s) and a squeeze of 0.3 %,
+    // 5 cents, which no ear picks out of music.
+    const place = lead.place(ctx.currentTime, frames / sr);
+    if (!place) return;
     const buf = ctx.createBuffer(channels, frames, sr);
     if (channels === 1) {
       buf.getChannelData(0).set(pcm);
@@ -135,13 +163,10 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
     }
     const src = ctx.createBufferSource();
     src.buffer = buf;
+    if (place.rate !== 1) src.playbackRate.value = place.rate;
     src.connect(dest);
-    const now = ctx.currentTime;
-    // Give the first scheduled chunk 60 ms so React has committed `dest.stream`
-    // and `useAudioAnalyzer` has connected its `AnalyserNode`.
-    if (nextTime < now) nextTime = now + (scheduled === 0 ? 0.06 : 0.005);
-    src.start(nextTime);
-    nextTime += buf.duration;
+    src.start(place.when);
+    if (stamp && typeof stamp.wall === 'number') heard.scheduled(place.when, place.duration, stamp.wall, place.rate);
     scheduled += 1;
     samples += frames;
     stereoPackets += channels === 2 ? 1 : 0;
@@ -158,7 +183,8 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
       scheduled,
       samples,
       stereoPackets,
-      nextTime,
+      nextTime: lead.nextTime,
+      lead: lead.stats(),
       track: track ? { readyState: track.readyState, muted: track.muted, enabled: track.enabled } : null,
       display,
     };

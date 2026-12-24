@@ -70,18 +70,24 @@ means several different looks exist, not that anyone has judged them.
 | Soft drifting light | 32 | Lumia is a setting; only Soapy Mess wears it | thin |
 | Stars and sparks | 9 | Stardust Collapse, Galaxy, which read as liquid | thin |
 | Magnetic field light | 12 | none | missing |
-| Laser lines | 6 | none | missing |
+| Laser lines | 6 | none | left out |
 | Kaleidoscope and mandala | 50 | Fractal Dream; the mirror works on any look | thin |
 | Tunnels and starbursts | 14 | Zoom Tunnel | thin |
 | Line patterns | 17 | the moiré pack | covered |
-| Fractals | 7 | none | missing |
-| Flat shapes in motion | 31 | none | missing |
+| Fractals | 7 | none; only by video feedback | missing |
+| Flat shapes in motion | 31 | none; as cut paper and gels on the plate | missing |
 | Video feedback | 23 | none | missing |
 | Analogue video and glitch | 43 | none | missing |
 | Pictures and silhouettes | 18 | the video layer and the camera; no look uses them | thin |
 | Painted and printed | 11 | Roy, Poster 1969, Home Movie; none like thick paint | thin |
 | Standing waves | 5 | Night Sea; no sand figures | thin |
 | Heat cells | 4 | none (48h) | missing |
+
+Every look is a physical object or a camera effect, as analogue as possible (the owner, 2026-12-23: "I
+don't want lasers in chromaglass. Only physical objects like moire sheets and camera effects"). So
+lasers stay out though shows have them, and the kinds still missing are built as the thing itself:
+shapes as cut paper and gels on the light table, tunnels and fractals as a camera filming its own
+screen or a mirror tube, magnetic light as a tube's beam bent by a magnet.
 
 Ours alone, seen in none of the collected films: Turing Print, Chemical Clock, Chemical Garden, Red
 Cabbage, Night Sea's glow and Quasicrystal Garden.
@@ -235,3 +241,47 @@ level). The same nine clips of wide shows as round two, all takes evened to 30 f
 - **The autorater did no better than a coin.** Of the 10 pairs of our versions the owner decided it
   had 3 right, 4 wrong and 3 level. Round two's 15 of 20 was mostly one weak look losing. It may
   still say why a clip lost; it does not sort versions.
+
+**Round four, 2026-12-23 and 24, all 20.** The first round across kinds: 28 looks filmed in the
+native Mac app (`npm run appfilm`), 12 pairs and 8 single clips, each to a song. No real shows in it,
+so the bar win rate does not move.
+
+| pair | in this room, or of this kind | picked |
+|---|---|---|
+| Ferro Paint, Zoom Tunnel | a dark club, a build with a drop | **Ferro Paint, clearly**, wow |
+| Aurora Borealis, Soapy Mess | soft drifting light | Soapy Mess, slightly, wow |
+| Louche, Turing Print | a gallery, slow | Turing Print, slightly |
+| Moiré Garden, Neon Coral Reef | a dark club, steady | Neon Coral Reef, slightly |
+| Night Sea, Lava Lamp | a living room TV, slow | Night Sea, slightly |
+| Ferro Paint, Magnet Garden | black magnetic liquid | Ferro Paint, slightly |
+| Clock Glass, Splodascope | oil and water drops, a live band | **Clock Glass, clearly**, wow |
+| Soap Film, Poster 1969 | a stage behind a band | Poster 1969, slightly, wow for both |
+| Fractal Dream, Splodascope | a stage behind a band | Splodascope, slightly |
+| Moiré Waves, Moiré Star; Neon Coral Reef, Cyberpunk; Galaxy, Stardust Collapse | of a kind | level, all three |
+
+| single clip | use it? | what the owner wrote |
+|---|---|---|
+| Macro Bead | **yes, wow** | |
+| Chemical Clock | yes | |
+| Roy, 1963 | yes: a live band, on a stage or in a gallery | |
+| Chemical Garden | with changes | "For something so simple, I want extreme detail and shapes to focus on" |
+| Bass Drop | with changes | "Another plate" |
+| Saffron Lace | with changes | "A little more movement on the beat" |
+| Foam Light | with changes | "A little visually boring" |
+| Lava Pop | **no** | "Colors are muddy" |
+
+- **Six wows in 32 showings**, one each: Ferro Paint, Clock Glass, Soap Film, Poster 1969, Macro Bead
+  and Soapy Mess. They are of different kinds, so the range asked for is starting to be there.
+  Ferro Paint won both its pairs, to two songs, against a look of its own kind and one of another.
+- **Movement and shapes decide**: each named in 6 of the 9 decided pairs, colour in 4, detail in 3,
+  fitting the music in 2, both of those to the live band's song.
+- **The strongest set is for a live band**: three of the six wows came from its five questions.
+- **Mud is a reason to say no.** Lava Pop is the only look refused, for its muddy colours, which round
+  three's notes named too (59-43).
+- **Splodascope is "a good concept… but not interesting enough"** (59-44).
+- **Lava Lamp is the weakest**: "honestly needs a big improvement. It's pretty terrible" (59-37).
+- **The music has to be seen.** Two notes ask for more movement on the beat, one of them "on the
+  clap" (59-38).
+- **A pattern over a liquid must leave the liquid alone.** On the Moiré Garden pair the note says the
+  background is washed out beneath the moiré, and that it doesn't do much (59-39).
+- **Two of the three level pairs of a kind had no reason given**, so those looks may be too alike.

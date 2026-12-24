@@ -206,6 +206,8 @@ export interface RemoteState {
     skipped?: number;
     /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
     standby?: boolean;
+    /** Why the stream's sound is silent, or null when it is heard (PLAN 13-native-9c-sound). Optional: an older display sends none. */
+    silent?: string | null;
   } | null;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show
@@ -300,6 +302,14 @@ export interface RemoteState {
   score?: RemoteScore;
   /** Where the song's playhead sits, seconds; kept beside `score` so 2 Hz ticks delta as one number. */
   scorePosition?: number;
+  /**
+   * The Mac app lost its Metal helper this launch, and the page drew its own
+   * plate from then on (PLAN 13-native-6b-14j, `HelperLost` in
+   * components/plateMac.ts): which plate went, the strip's few words and the
+   * sentence to show. Null on the web and while the helper is up; always
+   * present, so its arrival is a change of one key and never a full state.
+   */
+  plateLost?: { plate: 'wall' | 'draft'; item: string; words: string; at: number } | null;
 }
 
 /**

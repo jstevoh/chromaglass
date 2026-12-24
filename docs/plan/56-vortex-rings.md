@@ -26,6 +26,7 @@ the core, as every section; never a claim that it shows or solves a singularity.
   that thin (a 0.07 at R 3.1). A curved-segment or local-induction correction for the segment
   a point sits on would close it without more points.
   - 2026-12-22, #1964: (2026-12-22, no code changed): blocked on the owner's decision to reopen Vortex Rings (`56-1k`); `docs/plan/56-vortex-rings.md` holds all of `56-1` behind `VORTEX_ON_HOLD = true` in `src/lib/vortexHold.ts` (#1267, #1273: "Nothing else in 56-1 is worked while it holds"), and `docs/plan/needs/46j-2c-56-1b-2-hold.md` (#1778) already records the same `Need: owner` wait. Reopening `56-1` (lifting `56-1k`'s hold) clears it; on `origin/main` `npm run vortexrings` prints `13/13 passed` (`(b)` `a = R/22.5`: `-17.5%` at 120 points, `-7.8%` at 220).
+  - 2026-12-22, #2006: (2026-12-22, no code changed): blocked on the owner's decision to reopen Vortex Rings (`56-1k`); `docs/plan/56-vortex-rings.md` holds all of `56-1` behind `VORTEX_ON_HOLD = true` in `src/lib/vortexHold.ts` (#1267, #1273: "Nothing else in 56-1 is worked while it holds"), and `docs/plan/needs/46j-2c-56-1b-2-hold.md` (#1778) already records the same `Need: owner` wait. Reopening `56-1` (lifting `56-1k`'s hold) clears it; on `origin/main` `npm run vortexrings` prints `13/13 passed` (`(b)` `a = R/22.5`: `-17.5%` at 120 points, `-7.8%` at 220).
 
 - **56-1i** The slice is painted as dye only: the 3D flow on the sheet does not move the plate's
   water (the paint is carried by the rings' own flow, then left to the plate). Laying the
@@ -47,17 +48,6 @@ the core, as every section; never a claim that it shows or solves a singularity.
   inside the paint (motion 0.38, no swells); 0.88 grows them into one wide bright ring (motion
   0.70, 7 swells a minute). The owner's verdict (2026-12-06, 6:01 AM PST): "let's hold this one
   for much later", then "I don't want this to be live". So 56-1k.
-
-- **56-1k** On hold: the whole section waits until the owner reopens it. The look leaves the
-  shipped app behind one switch, `VORTEX_ON_HOLD` in `src/lib/vortexHold.ts` (not laid as a
-  look; the layer never steps or draws whatever a setting says; its controls not drawn on the
-  desk, phone or remote). Shipped 2026-12-06 (#1267). Then the owner chose the Rings tool to go
-  too (the card, 2026-12-06): the same switch takes it off the desk (and its R key), the phone's
-  dock, the remote pad and MIDI pads, and `layRing` lays nothing for a ring a remote, a take or the
-  assistant still asks for. **Shipped (this PR).** The thin gap's momentum carry from 56-1a is
-  physics every look keeps and stays on. The code, the checks (`npm run vortexrings`,
-  `npm run rings`) and this section stay; bringing it back is that one constant and a fresh film.
-  Nothing else in 56-1 is worked while it holds.
 
 - **56-1c** What the momentum carry costs a step, read on the Air (`npm run stages`, the thin
   gap's `momentum` stage at 768²): one full-grid pass with five velocity reads a cell. Owed,

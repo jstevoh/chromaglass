@@ -104,6 +104,14 @@ const arg = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? 
 const SECONDS = Number(arg('--seconds', 30));
 /** `--codec aac` (the Mac shard): the stream must use that codec, not whatever the machine has. */
 const CODEC = arg('--codec', null);
+/**
+ * `--no-processor` (PLAN 13-native-9c-sound): the page loses MediaStreamTrackProcessor before
+ * it starts, as WebKit has none for audio, so the stream reads its sound through the worklet
+ * of lib/liveAudioRead.ts. Every line below then holds for that reader: the tone heard at its
+ * own pitch and the click timed against the flash. Without it the stream's sound in the
+ * native app was zeros and no line here could have seen it, since Chromium has the processor.
+ */
+const NO_PROCESSOR = process.argv.includes('--no-processor');
 const FPS = 30;
 const EVENTS = 5;
 const KEY = 'check-stream-key-7f3a';
@@ -176,12 +184,17 @@ try {
   /** The first landscape destination's health, which the single-stream lines below read as 37x-4b's client state. */
   const first = (st) => st?.destinations?.find((d) => d.name === KEY) ?? null;
 
+  if (NO_PROCESSOR) await page.evaluate(() => { delete globalThis.MediaStreamTrackProcessor; });
   const setup = await page.evaluate(() => window.liveLab.setup(96));
   console.log(`the lab's plate on a 640x360 canvas, a tone at ${setup.sampleRate} Hz; streaming ${SECONDS} s at ${FPS} fps to ${listener.url}`);
   const keys = [{ key: KEY }, { key: KEY2 }, { key: KEY_TALL, orientation: 'portrait' }];
   const started = await page.evaluate(([url, keys, fps, codec]) => window.liveLab.start(url, keys, fps, codec ?? undefined), [listener.url, keys, FPS, CODEC]);
   const published = byKey.get(KEY) ?? null;
   check('the server took the stream, on all three destinations', started.phase === 'live' && published !== null && byKey.has(KEY2) && byKey.has(KEY_TALL), `page ${started.phase}, audio ${started.audioCodec ?? 'none'} on the ${started.audioClock ?? '?'} clock`);
+  // Which reader carries the sound: the processor where the browser has one, the worklet where
+  // it has not. 'silence' here was the native app's fault: a stream with a source that sends zeros.
+  const wantReader = NO_PROCESSOR ? 'worklet' : 'processor';
+  check(`the stream reads its sound through the ${wantReader}`, started.audioReader === wantReader, `${started.audioReader ?? 'none'}${started.audioError ? `, ${started.audioError}` : ''}`);
   const codec = started.audioCodec;
   if (CODEC) check(`the stream's audio is ${CODEC}, as this machine was asked`, codec === CODEC, `${codec ?? 'none'}`);
 

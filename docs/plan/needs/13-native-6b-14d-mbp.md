@@ -10,3 +10,5 @@ Written and checked in the cloud (the staged helper draws on llvmpipe); the Swif
 macOS, and the signing, minos and library-validation lines run only on a Mac.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): not taken: it needs a hand at the Mac (a controller, a click, credentials or an installed signed app).
+
+Reading 2026-12-23 on the MacBook Pro at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`): not taken. The ChromaGlass.app installed on the MacBook Pro is the Electron 1.3.2808, which has no plate helper; this needs the signed native release installed and the View item ticked by hand.

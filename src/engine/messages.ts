@@ -307,8 +307,15 @@ export interface EarBands { volume: number; bass: number; mid: number; treble: n
  * render step's is: the plate reads "no sound" differently from a silent one
  * (no music air, no bass on the dish, the debug hook's `heard: null`), so a
  * reading of zeros would not say the same thing (PLAN 50d-5d-2).
+ *
+ * `heard` (PLAN 54i-13a), on the same clock as `at`: when the Mac heard the
+ * sample the reading ends on, from the native app's tap stamp
+ * (`tapClock.ts`). Only the Mac's own ear sends it (`macEar.ts`), and only
+ * while the source is the System audio tap, so the helper can read how old
+ * the sound is when it lands (`tapAge` in its readback). Absent everywhere
+ * else, which is the line as it always was.
  */
-export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands | null; reading: WireReading | null }
+export interface EarMsg { type: 'ear'; at: SenderMs; bands: EarBands | null; reading: WireReading | null; heard?: SenderMs }
 
 /** The tempo when it is not the microphone's (MIDI clock, tap, Link, the DAW): sent when its beat or period changes, `beatAt` on the sender's clock. */
 export interface TempoMsg { type: 'tempo'; at: SenderMs; reading: TempoReading | null }
@@ -535,6 +542,27 @@ export function wireReading(r: AudioReading): WireReading {
     out[k] = Array.isArray(v) ? v.slice() : k === 'onsets' ? structuredClone(v) : v && typeof v === 'object' ? { ...v } : v;
   }
   return out as WireReading;
+}
+
+/**
+ * An `ear` as the wire carries it: the bands as numbers, the reading as
+ * `wireReading`'s copy, and `heard` when the line has one. This was a local
+ * in `plateWorker.ts` that rebuilt the line field by field, and when 54i-13a
+ * added `heard` (when the Mac's tap heard the sound) it was left out: every
+ * one of the 3072 Mac ear lines in the MacBook Pro's first reading carried
+ * `heard` into this copy and none came out, so the helper's `tapAge` read
+ * null in the app while `npm run enginehop`, which feeds the helper directly,
+ * read it fine. Here, beside the other wire forms, `enginehop`'s lane lines
+ * send the Mac ear's own line through it.
+ */
+export function wireEar(m: EarMsg): EarMsg {
+  const b = m.bands;
+  return {
+    type: 'ear', at: m.at,
+    bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
+    reading: m.reading && wireReading(m.reading as unknown as AudioReading),
+    ...(typeof m.heard === 'number' ? { heard: m.heard } : {}),
+  };
 }
 
 /** Float32 lattice to base64 and back: bytes, so the floats return to the bit (btoa/atob: page, worker and Node alike). */

@@ -46,6 +46,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 - **55-3b** (S, open): Update `scripts/phone.mjs:799,825` to open `phone-look-controls-toggle` before reading `phone-ben-day` and `phone-projector-focus`, and add a 390×844 pass-mark line checking that the first look chip sits inside the first screen of `phone-sheet-looks`.
 - **55-4a** (S, open): add a permanent check line for `55-4` asserting the desk's three-line `desk-plate-hint` on first visit (gone at first canvas stroke and on reload) and the visible `No sound · pick a source` header chip opening Sound (`docs/plan/needs/55-4a-deskintro-check.md`).
   - 2026-12-22, #1937: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
+  - 2026-12-22, #2006: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -123,6 +124,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-19, #1792: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1822: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1937: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-19, #2006: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall
@@ -190,13 +192,18 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
   side (`Desk.tsx:663-672`); aiming at the arrow on the Mac folded the whole deck away.
   **Fix:** folding goes to a grab bar on the edge between plate and deck (drag to size it,
   click to fold), and the arrow keeps the deck's full height to itself.
-- **55-44** *(M, Antigravity; 2)* *A panel keeps its home spot across tabs.* In a tab of the
-  owner's own, Bottles sat bottom right in the deck while Perform keeps it top right, and Rides
-  came first instead of second; nothing ties a panel to one place. **Fix:** a new tab starts
-  from Perform's places, and the edit mode shows a panel's place on Perform as a ghost it snaps
-  to.
-  - 2026-12-22, #1937: `check move owed:` `scripts/desklayout.mjs:119-121` pins `openPanels(added.tabs[3].layout).length === 0` (`a new tab is empty, last, and named so it is not mistaken for another`); tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`. Once moved, flip `addTab` in `src/lib/deskTabs.ts` to clone the live `perform` tab (falling back to `baseLayout('perform')`).
-  - 2026-12-22, #1937: `check owed:` add a desk check covering Perform home ghosts in edit mode (click-to-snap) and drag-to-snap to a panel's Perform home spot; also tracked in `docs/plan/needs/55-44-new-tab-desklayout-check.md`.
+- **55-44b** (S, Claude, open): the home ghosts measure "away" against the
+  shipped Perform (`homeGhostsForLayout` and `snapToPerformHome` default to it),
+  while a new tab now copies the owner's live Perform. A tab made from an edited
+  Perform therefore shows ghosts for panels it holds where the owner put them.
+  Passing the live Perform to the ghosts changes DeskProps between the app and
+  the desks, so it waits for the owner's word on that export.
+
+- **55-44c** (S, Claude, open): `npm run layout` is red on main at 4644a63 on two
+  lines not touched here ("zoomed in on perform/sequence at 1024, the zoom chip
+  sits on the plate", chip 192 px below the plate), and `npm run phone` on
+  "portrait: the plate … keeps 67%" (66%) and a 60 s tap timeout. Same reds on
+  this branch; worth a thread if no other has them.
 - **55-46** *(M, Claude; 13-native-touch)* *Controls a fingertip can hit on the touch-screen
   Mac.* The owner's 14-inch MacBook Pro takes touch on its screen (13-native-touch), and the
   desks were sized for a mouse pointer: a fingertip's contact is about 7 to 10 mm across, and
@@ -260,3 +267,22 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
 - **55-35** *(L, parked)* *One phone surface.* The remote and the phone layout become one
   instrument (the phone layout's sheets driving the laptop when linked). Parked until 55-8 has
   aligned their words and buyers say the split matters.
+
+- **55-2b**: the on-air slot at 1024 is a red box and dot without words; the owner's eyes on
+  a real show whether that reads as on air from the plate (docs/plan/needs/55-2b-onair-eyes.md).
+
+- **55-47b** (S, ag-ui; beside 55-46): at 1280×800 the desk's 18 bottle chips are 20 px tall,
+  under WCAG 2.5.8's 24 px floor. On purpose: `short-desk:min-h-[20px]` in `BottlesBody` keeps
+  the last ride above the fold (35c-6a, `rides1280`). Fix: give each chip a 24 px hit area
+  that overlaps its neighbour's padding rather than a taller drawn chip, so the fold holds;
+  pass mark is `rides1280` green with no bottle under 24 px.
+
+- **55-47c** (M, Claude): a Doherty-threshold check. Every press on the desk and the phone
+  should show its acknowledgment (the light, the value, the toast) within 400 ms, and the
+  show controls within one frame; nothing measures press-to-visible-change across all of them
+  today (`renders` counts commits, not their latency). A check that presses each control and
+  times the first frame its drawn state changes, the slow ones named.
+
+- **55-47d** (S, ag-ui): the phone pads' captions truncate ("Spla…", "Mag…") at 12 px in a
+  40.5 px swatch; a two-line caption or a shorter name per pad, so a performer reads the pad
+  without learning its colour first.

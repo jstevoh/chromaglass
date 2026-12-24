@@ -150,12 +150,12 @@
 }
 
 /*
-  Group colour (PLAN 35d). The seven groups of Settings each have a colour,
+  Group colour (PLAN 35d). The eight groups of Settings each have a colour,
   worn by the cap of a knob, the tick in a panel's header, the dot on a rail
   heading and the thumb of the phone's touch sliders. It says where a control
   lives and never what it is doing: violet is on (`--color-lit`) and red is
   live (`--color-live`), both as phase 1 set them (`npm run states`), so
-  neither is one of the seven, and a cap is never drawn as a state. Muted
+  neither is one of the eight, and a cap is never drawn as a state. Muted
   mid-tones, each holding its pointer at 3.9:1 or better against the cap.
   An element with `data-group` sets `--cap` for what is inside it; the
   innermost wins, so a knob in the Rides panel (Play) takes its own setting's
@@ -168,6 +168,7 @@
   --cap-motion: #5C9C6C;     --cap-motion-mark: #08140B;
   --cap-chemistry: #3F9E9A;  --cap-chemistry-mark: #041413;
   --cap-look: #CDB44C;       --cap-look-mark: #1A1604;
+  --cap-effects: #B8758F;    --cap-effects-mark: #17070D;
   --cap-stage: #8E8E98;      --cap-stage-mark: #0A0A0B;
 }
 [data-group="play"]      { --cap: var(--cap-play);      --cap-mark: var(--cap-play-mark); }
@@ -176,6 +177,7 @@
 [data-group="motion"]    { --cap: var(--cap-motion);    --cap-mark: var(--cap-motion-mark); }
 [data-group="chemistry"] { --cap: var(--cap-chemistry); --cap-mark: var(--cap-chemistry-mark); }
 [data-group="look"]      { --cap: var(--cap-look);      --cap-mark: var(--cap-look-mark); }
+[data-group="effects"]   { --cap: var(--cap-effects);   --cap-mark: var(--cap-effects-mark); }
 [data-group="stage"]     { --cap: var(--cap-stage);     --cap-mark: var(--cap-stage-mark); }
 [data-group] { --cap-hover: color-mix(in srgb, var(--cap) 82%, white); }
 /* The phone's touch thumb takes the group's colour when it has one; white as ever when not. */
@@ -539,6 +541,7 @@ button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-checked="true"]) 
   --cap-motion:    #254D32; --cap-motion-mark:    #041208;
   --cap-chemistry: #1E4F4D; --cap-chemistry-mark: #031211;
   --cap-look:      #63501E; --cap-look-mark:      #140F03;
+  --cap-effects:   #5E2F45; --cap-effects-mark:   #13040A;
   --cap-stage:     #542828; --cap-stage-mark:     #090202;
 }
 /*
@@ -577,4 +580,27 @@ button:is(:hover, :focus-visible, [aria-pressed="true"], [aria-checked="true"]) 
 :root[data-stage-mode="true"] [data-testid="play-tray"],
 :root[data-stage-mode="true"] [data-testid="play-sheet"] {
   background-color: rgba(3, 1, 1, 0.92) !important;
+}
+
+/*
+ * The corner report dot gives way to a phone sheet (Laws of UX audit, PLAN
+ * 55-47). The dot (components/CrashReportButton.tsx, QuickReportDot) is a 24 px
+ * button fixed 4 px from the bottom-right corner at z-70, above the phone's
+ * sheets (z-55), on the promise that the corner "sits over no control". On a
+ * 390×844 phone it did: the Motion sheet's last pad column runs to x 373 and
+ * its fourth row sat at y 802–843, so the dot (x 362–386, y 816–840) covered
+ * the right 11 px of pad 31, and a thumb on that pad's edge saved a crash
+ * report to Downloads mid-show instead of playing the pad. Every sheet that
+ * scrolls carries its right column under that corner the same way.
+ *
+ * Hidden rather than moved: the More sheet already holds the same report as a
+ * 64 px tile, so with a sheet up nothing is lost, and with the sheets down the
+ * dot is back for the crash that reloads the tab. Done here with :has() and
+ * not with state, because every sheet is a PhoneSheet (phone/PhoneUi.tsx)
+ * and marks itself `data-phone-sheet`; a state would need the sheet's open
+ * flag threaded from PhoneStage up to App, where the dot is drawn, for a rule
+ * the stylesheet can say in one line. `npm run fingertargets` holds it.
+ */
+body:has([data-phone-sheet]) [data-corner-dot] {
+  display: none;
 }

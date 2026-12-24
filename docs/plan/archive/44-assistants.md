@@ -284,3 +284,13 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   `songs` line where a position jittering across an edge fires its action once.
   - 2026-12-22, #1949: Check lines owed in `scripts/songs.mjs` and `scripts/score.mjs` are recorded in   `docs/plan/needs/44f-3-jitter-and-position-checks.md`.
   - 2026-12-22, #1949: Pre-existing, left outside this PR: `src/app/useSongScore.ts:105-118` does not pass   `sure` into `useSongShows`.
+- **44c-3. The settings' travel and help for the assistant.** — **Shipped** 2026-12-22, #1987 (`docs/plan/log/2026-12/22-44c-3-settings-travel-help.md`). `get_settings` gives
+  values, not ranges or meaning, so the assistant learns a setting's travel by
+  `sanitizePatch` clamping it. Generate a table from `PIN_RANGE` (`lib/deskPins.ts`),
+  `LEARNABLE_SETTINGS` (`lib/midi.ts`) and `lib/controlHelp.ts` at build time into a
+  JSON the MCP server reads (it cannot read TypeScript). Pass: the table's keys match
+  the code's, checked in `npm run assistant`.
+  - 2026-12-22, #1987: landed by a Claude carry. The table is made by one function, `assistantSettingsText` in `scripts/assistantSettingsTable.mjs`, which the Vite plugin and the new check `npm run assistantsettings` both call: the committed file must equal the table the app makes now (67,778 bytes, 323 of 323 settings, 228 learnable, all with help), and a moved range or a reworded help line must change it (the control). `npm run build` leaves the file as it is; `npm run assistant` passes with `info` in the answer. The line that reads `info` through the MCP link is owed: `docs/plan/needs/44c-3-get-settings-info-check.md`.
+- **44f-2a** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-44f-2a-pour-quick-pin.md`). (S, open): Add a pour quick-pin control to `SongScore.tsx` (used on the desk's Score panel and the phone's Sound sheet, where the score moved from `Motion`/`Play` in H2-03) if one-tap section-pinning of pours is also wanted alongside the Songs panel menu.
+  - 2026-12-23, #2006: `DEFAULT_POUR` reads the `do: 'pour'` entry from `COMMON_ACTIONS` in `src/lib/songShows.ts` (falling back to `{ do: 'pour', color: '#4da3ff', amount: 0.6 }`), so no export between domains changes shape. A pinned pour renders back in the section cue list via `describeWhat` as `Pour #4da3ff` with its remove button, and colour/amount remain editable in `SongsPanel.tsx` (44f-2). The button's `title` notes the starting colour, amount, and where to edit them.
+  - 2026-12-23, #2006: `npm run remotesongs` waited 15 minutes behind an active deploy (run `51267618257`, `show` then `fifth` shard) and was stopped per the feed instructions; `npm run phone` and `npm run remotesongs` should be run on an uncontested Mac run / CI.

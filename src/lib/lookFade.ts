@@ -30,6 +30,8 @@
 
 import { DEFAULT_SETTINGS, type AudioMappings, type SceneMapping, type VisualizerSettings } from '../types';
 import { PIN_RANGE } from './deskPins';
+import { blendGels } from './cutGels.ts';
+import { blendSlit } from './slitScan.ts';
 import { MIX_KEYS, MIX_FADE_KEYS } from './mixer';
 import { keepWall } from './projectorBank';
 import { migrateLegacyScale, plateScaleOf } from './plateScale.ts';
@@ -59,7 +61,7 @@ export const RIG_KEYS: ReadonlySet<keyof VisualizerSettings> = new Set<keyof Vis
   // The logo melted at the start of a film (PLAN 37x-11): the show's too.
   'logoMelt',
   // The Logo Reveal's hold (PLAN 37x-12): the show's, like the logo it reveals.
-  'logoRevealBeats',
+  'logoRevealBeats', 'logoRevealKeep',
   // The photosensitivity warning at a show's start (PLAN 14r-7): the show's, and a look that switched it off would take it off every show after.
   'showWarning',
   // Keep full (PLAN 18a-22): the operator's hand on the dropper, left running, not a look's.
@@ -456,6 +458,8 @@ export function blendLooks(from: VisualizerSettings, to: VisualizerSettings, t: 
   for (const key of Object.keys(toAny)) {
     if (!(key in out)) out[key] = past ? toAny[key] : fromAny[key];
   }
+  blendGels(out as Partial<VisualizerSettings>, from, to, k);
+  blendSlit(out as Partial<VisualizerSettings>, from, to, k);
   return out as unknown as VisualizerSettings;
 }
 

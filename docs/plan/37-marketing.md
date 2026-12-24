@@ -525,6 +525,7 @@ rest is routine and the owner's calls.
   - *Owed:* nothing: the Mac film of the ink (judging §114, §117) was cancelled with
     37x-10m.
       - 2026-12-22, #1937: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
+      - 2026-12-22, #2006: Checked against `origin/main` (`ef82e313d`) and PR #827 (`37x-10m`, which left `37x-10n` open "when the owner is sure the ink is not coming back"); no open PR touches it.   - `inkTitleColor`, `inkTitleSize`, `inkTitleY` and `inkTitleSweep` remain in `src/types.ts`, `src/lib/lookFade.ts`, `src/lib/drift.ts`, `src/lib/deskPins.ts`, `src/lib/sanitizeSettings.ts`, `src/lib/inkTitleRun.ts`, `server/assistant-room-keys.json`, `scripts/panel.mjs` (`KNOWN`), `scripts/sanitize.mjs` (`FREE_FORM`) and `scripts/inktitle.mjs` (`KEYS` / `setting`). `inkTitle` itself remains the Song titles toggle (`src/components/phone/PhoneInkTitle.tsx`, `src/components/settings/StageSections.tsx`).   - Tracked in `docs/plan/needs/37x-10n-dormant-ink-settings.md`.
   - **37x-10b. The title from the album's queue.** *(S, after 37x-10.)* As above: the
     show's own track list and its clock, so the caption goes up on the song's first beat.
   - **37x-10c. Words poured from the phone, the show server and the assistant.**
@@ -577,6 +578,14 @@ rest is routine and the owner's calls.
   - **37x-12c. The Mac's film of the reveal with the client's logo, for the owner.** *(S.)*
     On the show Mac, with the logo loaded from the project's own files (never committed),
     a Record take of Reveal logo on two looks, for the owner's judgment on a phone page.
+
+- **37x-12e** (S, open): the worker engine (`?engine=worker`) and the Mac's Dawn helper never see
+  a press of Reveal logo: the ask is module state on the page (`askLogoReveal`), not a Command.
+  A Command op in `src/engine/messages.ts` would carry it; that changes an export between
+  domains, so the owner is asked first.
+
+- **37x-12f** (S, idea): the dropped first ask, the logo left to drift apart very slowly on its
+  own (no rods), for a closing image; the owner chose the keep instead for the show.
 
 ## Who does what
 

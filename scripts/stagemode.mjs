@@ -38,6 +38,15 @@
  *      finds it where it was. On the phone exactly one visible
  *      `phone-status-strip` with its five slots on the Stage screen and on
  *      Play.
+ *   2c. fit (55-2, the owner's Laws of UX pass, 2026-12-23): at 1280x800 and
+ *      1024x768 none of the desk strip's slots is cut, and on the phone's
+ *      Stage screen none of its slots is. On main 7047bbc the 1280 strip
+ *      (550 px) cut all five ("LIVE Lav…", "ARMED N…"); the strip now leads
+ *      each slot with its state and drops its category words under 520 px.
+ *      The measure is scripts/stripfit.mjs, shared with the on-air lines in
+ *      `npm run liveshow`. It reads the opening page, whose names are short
+ *      ("Lava Pop", "None"): a long preset name still ends in an ellipsis, by
+ *      design, with the whole name on hover.
  *   3. shape: on the desk's strip and the phone's, Live's border is solid and
  *      Armed's dashed with a ▸ in it, and Live sits left of Armed. On the set's
  *      chips (Perform's Cues panel), the live chip (sent by a double-click)
@@ -61,6 +70,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { launchChromium, port } from './chromium.mjs';
+import { measureStripFit } from './stripfit.mjs';
 
 const PORT = port(4405, 'STAGEMODE_PORT');
 const URL = `http://localhost:${PORT}/?debug&look=classic&dpr=0.35`;
@@ -341,6 +351,12 @@ const FAULT = {
   chips: styleFault('[data-testid="cue-chips"] button[data-state="next"] { outline-style: solid !important; } [data-chip-badge="next"] { top: -2px !important; left: -2px !important; bottom: auto !important; right: auto !important; }'),
   // Run in the page after the clicks: live's ring made the same as an idle chip's.
   liveRing: `(() => { const c = [...document.querySelectorAll('[data-testid="cue-chips"] button[data-state]')]; const live = c.find((b) => b.dataset.state === 'live'); const idle = c.find((b) => b.dataset.state !== 'live' && b.dataset.state !== 'next'); if (live && idle) live.style.setProperty('box-shadow', getComputedStyle(idle).boxShadow, 'important'); })()`,
+  // Line 2c's faults: the Live slot squeezed to 40 px, so its name is cut at any width; and
+  // the category words kept on screen under 520 px (sr-only undone), the strip's narrow form
+  // taken away, which at 1024 cuts the slots again as main did.
+  slotNarrow: styleFault('[data-testid="stage-slot-live"], [data-testid="phone-slot-live"] { max-width: 40px !important; }'),
+  slotLost: styleFault('[data-testid="stage-slot-lost"] { max-width: 9px !important; }'),
+  slotWords: styleFault('[data-testid="stage-status-strip"] .sr-only { position: static !important; width: auto !important; height: auto !important; clip: auto !important; clip-path: none !important; overflow: visible !important; white-space: nowrap !important; margin: 0 !important; }'),
   plate: styleFault('[data-plate-shape] { border: 1px solid currentColor !important; background: var(--color-live) !important; }'),
 };
 
@@ -397,6 +413,35 @@ try {
     const b5 = await deskPage(1440, 900);
     control('3c. shape, the live chip\'s ring the same as an idle chip\'s', await measureChips(b5.page, FAULT.liveRing));
     await b5.ctx.close();
+  }
+
+  // ── Line 2c: the strip fits a 1280 and a 1024 window, and the phone ──
+  {
+    const fit = (page, phone = false) => measureStripFit(page, phone ? { strip: 'phone-status-strip', slot: 'phone-slot' } : { strip: 'stage-status-strip', slot: 'stage-slot' });
+    for (const [w, h] of [[1280, 800], [1024, 768]]) {
+      const { ctx, page } = await deskPage(w, h);
+      const m = await fit(page);
+      check(`2c. fit: at ${w}x${h} no slot in the desk strip is cut`, m.ok, m.detail);
+      if (SHOTS) await page.getByTestId('stage-status-strip').screenshot({ path: `${SHOTS}/strip-${w}.png` }).catch(() => {});
+      await ctx.close();
+    }
+    const st = await phonePage('&play=0');
+    const pm = await fit(st.page, true);
+    check('2c. fit, phone: no slot in the Stage screen\'s strip is cut', pm.ok, pm.detail);
+    await st.ctx.close();
+
+    const b1 = await deskPage(1280, 800, FAULT.slotNarrow);
+    control('2c. fit at 1280, the Live slot squeezed to 40 px', await fit(b1.page));
+    await b1.ctx.close();
+    const b2 = await deskPage(1024, 768, FAULT.slotWords);
+    control('2c. fit at 1024, the category words kept on screen', await fit(b2.page));
+    await b2.ctx.close();
+    const b4 = await deskPage(1280, 800, FAULT.slotLost);
+    control('2c. fit at 1280, Lost squeezed to 9 px, its inline "None" clipped by the row', await fit(b4.page));
+    await b4.ctx.close();
+    const b3 = await phonePage('&play=0', FAULT.slotNarrow);
+    control('2c. fit, phone, the Live slot squeezed to 40 px', await fit(b3.page, true));
+    await b3.ctx.close();
   }
 
   // ── Lines 2 and 3 on the phone ──────────────────────────────────

@@ -17,7 +17,9 @@
  * colour. Each channel at water's own index there, so the band's inner edge
  * keeps the faint colour a real one has (blue bent most).
  */
-import { AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, N_OIL_RGB, N_WATER_RGB } from '../../lib/bubbleOptics';
+import {
+  AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, LAMP_BULB_W, LAMP_STRAY_FILL, LAMP_STRAY_W, N_OIL_RGB, N_WATER_RGB,
+} from '../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
 import { DARK_EXPOSURE } from './plateDarkField';
 
@@ -46,6 +48,16 @@ const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
 var<private> bubbleOil: f32 = 0.0;
 fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
+}
+/*
+  The lamp a ray bent d aperture radii off the axis finds: the bulb's image
+  and the condenser's stray glow round it, each by the pupil overlap, 1 on a
+  level plate. lib lampPass, where the glow is written out (PLAN 38h-16j): a
+  share of the light, not a displayed value.
+*/
+fn lampPass(d: vec3f) -> vec3f {
+  return ${f(LAMP_BULB_W)} * pupilPass(d, vec3f(${f(BUBBLE_BULB_FILL)}))
+    + ${f(LAMP_STRAY_W)} * pupilPass(d, vec3f(${f(LAMP_STRAY_FILL)}));
 }
 /*
   Where a ball shows the liquid beneath it, in ball radii from its axis, for
@@ -92,8 +104,18 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   // Reflected flatter than the glass's critical angle, or crossed and left too flat to leave: trapped.
   let trapped = vec3f(2.0 * ss * ci) >= vec3f(1.0) / n;
   let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T, refr & !out);
-  // Under the lamp: the bulb's disc slid off the aperture by the bend, or the ring's light under Dark Field.
-  let bulb = lampW * pupilPass(sinOut / DROP_NA, vec3f(${f(BUBBLE_BULB_FILL)}));
+  /*
+    Under the lamp: the bulb's disc and the condenser's glow slid off the
+    aperture by the bend (lampPass), or the ring's light under Dark Field.
+    lampPass is a share of the light and lampC a colour on the screen's
+    curve, so the share goes onto that curve before it multiplies: lampC ·
+    pass^(1/2.2) is the colour of lampC's light times pass. Multiplied as it
+    stood (before 38h-16j), a band passing half the lamp's light was drawn at
+    half the screen's level, a fifth of the light, and the glow's 0.015 of the
+    light far off the bulb drawn as 0.015 was black where the drops' band,
+    under the same lamp, is the 0.15 photographs show.
+  */
+  let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
   // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
   let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
   let lampIn = lampC * pow(max(through, vec3f(1e-4)), vec3f(share));

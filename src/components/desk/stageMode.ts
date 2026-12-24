@@ -56,6 +56,12 @@ export interface StageStatusInput {
   missingCues: number;
   engineStatus: EngineStatus | null;
   flashRule: 'flash' | 'red' | null;
+  /**
+   * The Lost slot's words for a Metal helper the Mac app lost this launch
+   * (`HelperLost.item` from `plateMac.ts`, PLAN 13-native-6b-14j), or null.
+   * Optional so a caller that never runs under the app need not say it.
+   */
+  helperLost?: string | null;
 }
 
 export function isStageMode(settings: { stageMode?: number } | null | undefined): boolean {
@@ -74,6 +80,22 @@ export function applyStageModeAttr(on: boolean): void {
   else delete root.dataset.stageMode;
 }
 
+/**
+ * A slot's label read as its state and its detail (Laws of UX pass, 55-2,
+ * 2026-12-23). At 1280 x 800 the desk's strip is 550 px wide and it cut every
+ * label it carried ("Projector · live" read "Pr…", "Ear off" read "Ear o…"),
+ * so the label that mattered on stage was the part lost. Every label is now
+ * written state first, then ` · ` and its detail ("Live · Projector",
+ * "Quiet · Mic", "Paused · Song"), and a narrow strip draws only the part
+ * before the first ` · `, the whole label kept for hover. Splitting a string
+ * the model already writes, rather than a state field beside the label, keeps
+ * `StageStatus` the shape the phone already reads.
+ */
+export function slotState(label: string): { state: string; detail: string } {
+  const at = label.indexOf(' · ');
+  return at < 0 ? { state: label, detail: '' } : { state: label.slice(0, at), detail: label.slice(at + 3) };
+}
+
 function earSummary(input: StageStatusInput): StageSlotEar {
   const { audioSource, earDeaf, musicTrackTitle, musicPlaying, bpm } = input;
   if (audioSource === 'none') {
@@ -82,12 +104,12 @@ function earSummary(input: StageStatusInput): StageSlotEar {
   const sourceLabel = audioSource === 'simulated'
     ? 'Band'
     : audioSource === 'music'
-      ? (musicTrackTitle ? (musicPlaying ? musicTrackTitle : `${musicTrackTitle} (paused)`) : 'Music')
+      ? (musicTrackTitle ? (musicPlaying ? musicTrackTitle : `Paused · ${musicTrackTitle}`) : 'Music')
       : audioSource === 'system'
         ? 'System'
         : 'Mic';
   if (earDeaf) {
-    return { label: `${sourceLabel} · quiet`, listening: true, deaf: true };
+    return { label: `Quiet · ${sourceLabel}`, listening: true, deaf: true };
   }
   const bpmPart = bpm > 0 ? ` · ${Math.round(bpm)} bpm` : '';
   return { label: `${sourceLabel}${bpmPart}`, listening: true, deaf: false };
@@ -96,11 +118,11 @@ function earSummary(input: StageStatusInput): StageSlotEar {
 function wallSummary(input: StageStatusInput): StageSlotWall {
   const connected = input.projectorMode !== 'off';
   if (!connected) {
-    return { label: input.wallPreviewHeld ? 'Preview · no wall' : 'Desk only', connected: false, previewHeld: input.wallPreviewHeld };
+    return { label: input.wallPreviewHeld ? 'Desk only · preview held' : 'Desk only', connected: false, previewHeld: input.wallPreviewHeld };
   }
   const target = input.projectorLabel ? input.projectorLabel : 'Projector';
-  const mode = input.wallPreviewHeld ? 'holds live' : 'live';
-  return { label: `${target} · ${mode}`, connected: true, previewHeld: input.wallPreviewHeld };
+  const mode = input.wallPreviewHeld ? 'Holds live' : 'Live';
+  return { label: `${mode} · ${target}`, connected: true, previewHeld: input.wallPreviewHeld };
 }
 
 function lostSummary(input: StageStatusInput): StageSlotLost {
@@ -113,6 +135,11 @@ function lostSummary(input: StageStatusInput): StageSlotLost {
   if (input.flashRule) {
     items.push(input.flashRule === 'red' ? 'Red flash limit' : 'Flash limit');
   }
+  // The Metal plate first among the engine's losses: when the helper went the
+  // page's own engine took over, so "GPU unavailable" or "Solver slow" below,
+  // if either shows, is about that engine, and the reader needs the first to
+  // read the second.
+  if (input.helperLost) items.push(input.helperLost);
   const st = input.engineStatus;
   if (st) {
     if (st.engine === 'none' && st.gpuUnavailable) {

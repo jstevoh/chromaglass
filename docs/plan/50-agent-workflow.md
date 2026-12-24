@@ -397,6 +397,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
           as well (13-native-6b-3). Proposed: `use: 'pour'` beside `film` with a `source`, and a
           `command` `{ op: 'film'; kind }`; adding either changes the set the owner OK'd.
           - 2026-12-22, #1875: the film's kind (`film`) and the poured video's frames (`pour`) are now the only   stand-ins left on the worker's lane waiting on a word of the set.
+          - 2026-12-22, #2006: the film's kind (`film`) and the poured video's frames (`pour`) are now the only   stand-ins left on the worker's lane waiting on a word of the set.
       - **50d-5e-3** *(S)*: the projector's and the checks' frame ask
         (`window.__chromaglassFrame`) answered by the worker; the song render's API (50d-5c-2)
         as `render` messages; `governor()` and `render()` answer null in a worker. **Shipped**
@@ -486,6 +487,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - 2026-12-17, #1792: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #1822: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
   - 2026-12-17, #1937: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
+  - 2026-12-17, #2006: the message shape grew one additive `Ask`/`AnswerValue` variant (`debugCall`); no   existing variant changed, so the owner's 2026-12-12 OK of the shape covers it.
 - **50e** *The display shader cut into passes, compiled for what a look uses* (rank 5, M,
   Antigravity, a pure move first as 19ai-6 was).
   - **50e-5** *(found in 50e-4)*: Metal's own compiler cache answers a display it has built before in 14–27 ms, across app launches, keyed on the Metal source, so on a Mac the 1 s lean compile is paid at a look's first opening after an install or an update, then never. A show Mac can pay it all before the show: after an update, build every launch look's lean display (and the whole one) behind the first idle minute, one pipeline at a time, so every opening on show night is cached. Check: the opening time of a look the warm-up built, against one it did not, on the Air (`npm run openingtime`). Far cheaper than the split for the Mac; the split still matters for a browser's first visit and the phone.
@@ -494,6 +496,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-18, #1792: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #1822: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
     - 2026-12-18, #1937: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
+    - 2026-12-18, #2006: openingtime, both runs exit 0: median to first step 7.16 s as shipped, 8.73 s at two   lanes, 5.81 s at six; the slowest build is the lean display (bgra8unorm) at 1 to 1.6 s.
   - **50e-7** *(the split, planned from 50e-4)*: the display into two passes at the plate's fields: a first that decodes the fluid, heights, normals and bubbles into textures, a second that lights, colours and grades from them. Dawn builds async pipelines on worker threads, so two halves can compile side by side; the gain is unmeasured. First a timing line in `wgsl -- --time` that compiles the two halves of Classic's lean text at once against the one (Air and MacBook Pro), and the split only if the pair's wall time is under 0.6 of the one; the pass's extra texture reads are then timed on the plate (`npm run framecost`).
     - 2026-12-17, #1653: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1698: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
@@ -501,6 +504,7 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-17, #1792: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1822: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
     - 2026-12-17, #1937: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
+    - 2026-12-17, #2006: The plan row's "Dawn builds async pipelines on worker threads" does not hold on the   cloud's SwiftShader: two builds at once took 1.92 of one. Whether it holds on Metal is 50e-7a.
   - **50e-7a** (S, open, Mac): the pair-over-one ratio on the Air and the MacBook Pro
     (`docs/plan/needs/50e-7a-pair-compile-mac.md`). Under 1.2 there, write the halves and time them;
     near 2, close 50e-7 as "no parallel compile" unless a half compiles in under half the time.
@@ -515,6 +519,8 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
     - 2026-12-18, #1822: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
     - 2026-12-17, #1937: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
     - 2026-12-18, #1937: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
+    - 2026-12-17, #2006: This run was at `edde3b3`, before #1653 added the pair-over-one line, so it printed   no pair ratio. 50e-7a's need (the Air's) stands; the MacBook Pro's pair row comes with the next   `wgsl -- --time` there.
+    - 2026-12-18, #2006: Air: the pair over one 1.13, so two display builds run side by side; halves   predicted at 0.57 (50e-7's bar 0.6). Whole pipeline 2.1 to 2.4 s, stripped about 0.8 s. The   MacBook Pro's row is still owed.
 
 - **50f** *Spend the freed time on the picture* (rank 6, owner's eyes). As 50a–50d free frame
   time, the governor's default rung and the closeup's detail rise, not the frame rate's
@@ -598,6 +604,10 @@ with the frame. At 120 Hz a frame has 8.3 ms; the 11-13 audit measured one desk 
   - **50h-6** *Antigravity stays on the Air for now.* Its limit is its weekly allowance,
     not the machine, so a second lane in a separate worktree would not build more. Revisit
     if the Air is held for days.
+
+- **50h-10** (S, open): maclock is first in, first out with no priority, and film jobs left waiting by
+  ended sessions hold their place, so a soak or a short reading waits hours behind them (eleven jobs
+  tonight). Let a job name a priority, and drop a waiter whose parent process is gone.
 
 - ~~**50i**~~ **Shipped (#997); 50i-1 to 50i-4 below stay open.** *A nightly parity run: main against a branch, numbers only* (the owner,
   2026-11-27: "Let's get all of these going"; taken off the parked list below). ~~Shipped:
@@ -731,6 +741,7 @@ more gates: a check that can no longer fail is worse than none, because it reads
     11-10 week), **50m-2b** tokens per lasting change once a thread's cost can be joined to
     its PR.
     - 2026-12-22, #1964: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
+    - 2026-12-22, #2006: already shipped by #1644 (`00a1328ea`, 2026-12-17, `npm run lasting`, already marked shipped in `PLAN.md` and `docs/plan/50-agent-workflow.md`); open sub-items `50m-2a` and `50m-2b` are separate.
 - **50q** *A second reviewer from another model* (S, Claude; parked, built once). #202
   (branch `claude/project-thread-wij041`, closed unmerged 2026-09-27; found by the
   closed-PR sweep of 2026-11-29) added `.claude/agents/gemini-reviewer.md` and
@@ -863,6 +874,7 @@ more gates: a check that can no longer fail is worse than none, because it reads
   squeezeRedBlack would pass. Pin the labels against the kernel table.
   - 2026-12-20, #1841: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
   - 2026-12-20, #1937: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
+  - 2026-12-20, #2006: `squeezeRedBlack` and `squeezeVelBuf` were removed from `src/gpu/wgsl/fluid/gap.ts`   and `oldPlateBuilds` in `38w-19c`, so pinning `stepcuts`'s squeeze labels against the kernel   table should record them as intentionally removed rather than present.
 
 - **50r-6d** (idea): only four items qualified. Every other open V3/V1/V2 row read was a Mac or
   owner's-eyes reading, already in an open PR (47z-2e/53-16e in #1680), or needs a design call first
@@ -880,6 +892,7 @@ more gates: a check that can no longer fail is worse than none, because it reads
   the script at line 101, so 12 of 20 needs never ran. The batch should write only Run lines that
   are commands and list the hand steps as comments, and `bash -n` the script before printing it.
   - 2026-12-22, #1937: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
+  - 2026-12-22, #2006: the three needs are worked round; the generator still writes any `Run:` line raw and   does not `bash -n` its own output. The `--mac mbp` batch still does not parse for the same   reason: 20 needs files have prose `Run:` lines (mostly `13-native-6b` and `6c`).
 
 - **50t-2** (S, waste) Six needs share `npm run macshell` and the batch runs it six times (about 4 min each)
   for identical output. Group needs by command and run each command once, copying its log.

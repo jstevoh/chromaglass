@@ -52,7 +52,7 @@
  * the mount was lent (`failure`, `lost`) and the camera's landing (`aim`) to
  * the component's callbacks.
  */
-import { ENGINE_WIRE_VERSION, wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { ENGINE_WIRE_VERSION, wireEar, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
@@ -71,6 +71,7 @@ import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import type { GpuFailure } from '../gpu/device';
+import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
 import type { TempoSource, TempoReading } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
@@ -109,7 +110,7 @@ interface WorkerProps {
   film: () => SceneReading | null | undefined;
   tempo: () => TempoSource | null | undefined;
   /** The ear's port lending (PLAN 50d-5e-6), asked once the worker is made. */
-  earPorts: () => ((make: () => MessagePort | null) => () => void) | undefined;
+  earPorts: () => ((make: EarPortMaker) => () => void) | undefined;
 }
 
 /** Where the worker's voice goes on the page. */
@@ -161,15 +162,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     else worker?.postMessage(m, transfer);
   };
 
-  /** An `ear` as the wire carries it: the bands as numbers, the reading as `wireReading`'s copy. */
-  const wireEar = (m: EarMsg) => {
-    const b = m.bands;
-    post({
-      type: 'ear', at: m.at,
-      bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
-      reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
-    });
-  };
+  /** An `ear` as the wire carries it (`messages.ts` `wireEar`, which keeps the tap's `heard`). */
+  const postEar = (m: EarMsg) => post(wireEar(m));
   /** The ear's port read on the page, while the plate is the Mac app's helper's (macEar.ts). */
   let macEar: MacEar | null = null;
 
@@ -178,7 +172,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     if (m.type === 'ear') {
       // On the Mac app's helper the ear's port is read here and goes as its own `ear` lines (macEar.ts, 13-native-6b-15); the page's ten a second go only while it is not live.
       if (macEar && !macEar.page(m)) return true;
-      wireEar(m);
+      postEar(m);
       return true;
     }
     if (m.type === 'desk') {
@@ -507,11 +501,12 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       lane, so this page keeps the engine's end and reads it (macEar.ts):
       each reading goes on as an `ear` line, sixty a second and on every hit.
     */
-    const ear = mac ? makeMacEar(wireEar) : null;
+    const ear = mac ? makeMacEar(postEar) : null;
     macEar = ear;
-    const unEar = props.earPorts()?.(() => {
+    const unEar = props.earPorts()?.((heard) => {
       const ch = new MessageChannel();
-      if (ear) ear.port(ch.port2);
+      // The tap's heard clock goes with the port, so the Mac's lines say when the Mac heard each reading (54i-13a).
+      if (ear) ear.port(ch.port2, heard);
       else post({ type: 'earPort', port: ch.port2 }, [ch.port2]);
       return ch.port1;
     });

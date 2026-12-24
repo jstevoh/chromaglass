@@ -128,7 +128,9 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
  * Downloads as `chromaglass-report-<time>.json`, where Claude Code on the
  * same machine can read it.
  *
- * Faint on purpose, and fixed in the corner so it sits over no control.
+ * Faint on purpose, and fixed in the corner so it sits over no control. On
+ * the phone a sheet's right column does pass under that corner, so the dot
+ * steps aside while any sheet is up (`data-corner-dot`, index.css).
  */
 export const QuickReportDot = memo(function QuickReportDot() {
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
@@ -156,6 +158,7 @@ export const QuickReportDot = memo(function QuickReportDot() {
       aria-label="Save a crash report to Downloads"
       title="Save a crash report to Downloads"
       data-testid="quick-report"
+      data-corner-dot
     >
       <span
         className={`block h-1.5 w-1.5 rounded-full transition-colors ${

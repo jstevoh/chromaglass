@@ -1,8 +1,7 @@
 import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts';
-import type { SourceName } from './lib/audioFeatures';
-import type { HitFeature } from './lib/hitSource';
-import type { NoteFeature } from './lib/noteVoices';
-import type { ModulatorFeature } from './lib/modulators';
+import type { SceneMapping } from './typesCord.ts';
+import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
+import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -183,6 +182,16 @@ export type PlateScale = (typeof PLATE_SCALES)[number];
 export const RENDER_STYLES = ['show', 'photo'] as const;
 export type RenderStyle = (typeof RENDER_STYLES)[number];
 
+/**
+  The film stocks the show can be photographed on, by `stockType` index: the
+  names the Film Stock control shows and the stocks the post pass draws
+  (`stockOf` in wgsl/post.ts). One list for the control, the sanitiser and the
+  shader, because Mono (4) was added to the control and the shader while the
+  sanitiser kept its old cap of 3: every saved look, set list and phone patch
+  with Mono loaded as Super 8.
+*/
+export const STOCK_TYPES = ['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'] as const;
+
 export interface AudioMappings {
   velocity: AudioFeature;
   density: AudioFeature;
@@ -291,106 +300,10 @@ export type MusicRole = typeof MUSIC_ROLES[number];
  */
 export type CordMode = 'follow' | 'gate';
 
-export interface SceneMapping {
-  /** Absent on anything saved before there was more than one source. */
-  source?: PatchSource;
-  /** A room/film feature, an audio one, a named source or an LFO/envelope ('shape'), depending on the source. */
-  feature: SceneFeature | AudioFeature | SourceName | HitFeature | NoteFeature | ModulatorFeature;
-  /**
-   * Any numeric setting — the same list a MIDI fader can learn — or, on a
-   * cord aimed at an area, what the hand does there (`AreaTarget`).
-   */
-  setting: keyof VisualizerSettings | AreaTarget;
-  /** How far the feature moves it, as a share of the setting's travel. −1..1. */
-  depth: number;
-  /**
-   * Which plate it lands on, or every one of them.
-   *
-   * Only meaningful for the settings the solver reads — how a layer moves and
-   * evolves. A setting that describes the finished picture is global whatever
-   * you aim it at, which is why the panel will not let you aim one.
-   */
-  layer?: number | 'all';
-  /**
-   * Which of the look's areas of the dish it works in (an index into its
-   * `PRESET_AREAS`, lib/plateAreas.ts), or absent for the whole plate as
-   * before. With one, `setting` is an `AreaTarget`: the hand works there and
-   * the rest of the plate is left as the look has it (PLAN 25h).
-   */
-  area?: number;
-  /**
-   * Whether the cord rides its reading continuously (`'follow'`) or fires a
-   * shaped pulse when the reading crosses `threshold` (`'gate'`, PLAN 30a).
-   * Absent on a whole-plate cord reads as `'follow'` even if `threshold`,
-   * `attack` or `release` are present; an area cord keeps `CordGate`'s rule.
-   */
-  mode?: CordMode;
-  /**
-   * Multiplier on the cord's reading before the threshold and before it rides
-   * the setting (`0..1` after clamping, absent = 1; PLAN 30a). Lets a quiet
-   * band or room hit cross its gate without moving the whole app's sensitivity.
-   */
-  gain?: number;
-  /**
-   * Custom frequency edges `[loHz, hiHz]` dragged on the live spectrum strip
-   * for a `bands` cord (PLAN 30a). When present on a `bands` cord it wins over
-   * `feature`; the panel still writes `feature` as the named band holding the
-   * drag's middle so an older build falls back cleanly.
-   */
-  band?: [number, number];
-  /**
-   * The cord's gate (PLAN 25h / 30a): it opens when the gained reading
-   * crosses `threshold` (0..1), rises to the hit's height over `attack`
-   * seconds (2%–98% rise time) while open and falls over `release` (98%–2%
-   * fall time) once the reading drops back. Read on whole-plate cords when
-   * `mode === 'gate'` and on area cords (`CordGate`, lib/areaCords.ts).
-   */
-  threshold?: number;
-  attack?: number;
-  release?: number;
-  /*
-    How a hand acts (PLAN 38v-1, lib/areaCords.ts). Read only on a cord aimed
-    at a hand (`AreaTarget`); absent, each is what the hand did before it had
-    one, so a cord saved before reads as it did.
-  */
-  /** The hand's reach, as a share of its area's radius (the plate's half-width with no area): absent, the whole area. 0.02..1. */
-  size?: number;
-  /**
-   * A pour that brings liquid from a dropper rather than washing dye over the
-   * reach. Following, the dropper pours `volume` drops' worth a second at full;
-   * gated, each hit lays a slug of `volume` drops' worth (lib/dropImpact.ts
-   * `DROP_AMOUNT` each) and a dose of the bottle's own liquid.
-   */
-  volume?: number;
-  /** How many drops a gated slug is split into, scattered over the reach (1..16). */
-  drops?: number;
-  /** How far the hand roams its area or the plate as it acts, 0 (its middle) to 1 (out to the reach). */
-  wander?: number;
-  /** Which bottle along the hand reaches for, after the one picked or in turn (a whole number). */
-  bottle?: number;
-  /** The dials this cord rides as masters (`CordMaster`), each scaling its reading. */
-  masters?: CordMaster[];
-  /** Which of the music's hands this cord is (`MusicRole`), for the desk's wiring and the phone. */
-  role?: MusicRole;
-  /** Optional bottle/reagent id poured by an areaPour cord (`38v-3`, e.g. `'soap'` or `'reagent'`). */
-  liquid?: string;
-  /**
-   * Transient crossfade of a hand cord's reading during a look fade
-   * (`lib/lookFade.ts` `crossfadePatches`, PLAN 38x-7): when two looks carry a
-   * hand of the same `role` aimed at the same act and place with different
-   * readings (a treble Bottle cord and a timbre Bottle cord), the fade carries
-   * them as one cord whose depth walks linearly and whose reading blends `from`
-   * weighted `1 - k` and `to` weighted `k`. Absent at both ends of the fade and
-   * dropped by `sanitizePatch`.
-   */
-  readingFade?: {
-    from: { source?: PatchSource; feature: SceneMapping['feature']; band?: [number, number]; gain?: number };
-    to: { source?: PatchSource; feature: SceneMapping['feature']; band?: [number, number]; gain?: number };
-    k: number;
-  };
-}
+export type { SceneMapping } from './typesCord.ts';
 
-export interface VisualizerSettings extends VideoSignalSettings {
+/** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -461,10 +374,26 @@ export interface VisualizerSettings extends VideoSignalSettings {
     press of Reveal logo (the desk's, the phone's, a MIDI pad's, the
     remote's) pours the loaded logo into the plate as thick ink, holds it
     this many beats at the beat clock's tempo, and lets it go on the next
-    kick with three eddies that tear it into streaks. A song show's Reveal
-    action names its own. 1 to 32; nothing happens until it is pressed.
+    kick with three rods drawn through it that tear it into streaks. A song
+    show's Reveal action names its own. 1 to 32; nothing happens until it is
+    pressed. Unused by a press while Logo keep is on.
   */
   logoRevealBeats: number;
+  /*
+    Logo keep (PLAN 37x-12d, lib/logoReveal.ts): a press of Reveal logo
+    holds the poured logo with no count at all, over the look that is
+    playing, until the next look starts, and that look's arrival is what
+    sweeps it away (the same three rods, at once, not on a kick). The owner
+    asked for it for the gaps between songs at a client show: the logo up
+    on a press, over the look that is playing, swept away by the next
+    song's look. A beat count cannot do that, because a gap between songs has no tempo
+    and no fixed length: the band tunes, someone talks, and the logo has to
+    be there for all of it. The next look is a Go on the Perform desk or the
+    sequencer moving on; a cut (a preset laid fresh) clears the plate and
+    the logo with it. A song show's Reveal action keeps its own beats. Off
+    keeps today's beat hold.
+  */
+  logoRevealKeep: boolean;
   /*
     The photosensitivity warning at the start of a show (PLAN 14r-7,
     lib/showWarning.ts): when the Live Show goes on air or the Record button
@@ -1016,7 +945,7 @@ export interface VisualizerSettings extends VideoSignalSettings {
    * as the default.
    */
   frameSway?: number;
-  lumia: number;              // a Wilfred lumia layer: slow folded sheets of light under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1224,6 +1153,7 @@ export interface VisualizerSettings extends VideoSignalSettings {
   darkField: number;          // the lamp moved from the bulb to a ring outside the lens's pupil, 0 (bright field) to 1: level liquid goes black and only bent light (rims, borders, fronts) reaches the wall (47b)
   meniscus: number;           // a drop's edge as the half-round wall it is in the gap, half the gap wide: 0 the phase field's outline (every look before 47b-7), 1 the real wall, so two cells pressed together are two curved lenses back to back with a clear core (the foam's Plateau borders)
   foamOptics: number;         // a foam drawn by its own light, 0 (off) to 1: each bubble's cap a curved film mirroring a macro ring light and the borders round it, each border a liquid meniscus bending the dark-field ring into two lines (47b-12, wgsl/plateFoam.ts)
+  waxGlow: number;            // Wax Glow (PLAN 59-37, gpu/wgsl/plate/wax.ts): the oil lit as a lava lamp's wax, a cloudy body, and how bright the bulb under it is, 0 off
   foamBorder: number;         // the foam's Plateau radius, 0 to 1 (6% of the plate): how wet the foam is, how far each bubble's corners are rounded and how wide its glassy borders stand
   backDepth: number;          // the back plate as the next layer down, 0 (level with the front) to 1 (75 mm below): under Dark Field its bent light adds to the front's, soft by the projector lens's own defocus at that depth; Focus A racked Down by it brings the back sharp (47b-11, lib/backDepth.ts)
   rheinberg: number;          // coloured gels in the dark-field ring, 0 (white: plain dark field) to 1 (deep gels): Rheinberg's light, the bend picks the colour
@@ -1313,6 +1243,8 @@ export interface VisualizerSettings extends VideoSignalSettings {
 }
 
 export const DEFAULT_SETTINGS: VisualizerSettings = {
+  ...CUT_DEFAULTS,
+  ...SLIT_DEFAULTS,
   sensitivity: 0.4,
   bassBoost: 1.0,
   autoCalibrate: true,      // on by default — a fixed level can't serve every room
@@ -1355,6 +1287,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   inkTitleSweep: 0.5,
   logoMelt: false,
   logoRevealBeats: 8,
+  logoRevealKeep: false,
   showWarning: true,
   keepFull: false,
   beatPrediction: 0.7,
@@ -1634,6 +1567,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   darkField: 0,
   meniscus: 0,
   foamOptics: 0,
+  waxGlow: 0,
   foamBorder: 0.5,
   backDepth: 0,
   rheinberg: 0,

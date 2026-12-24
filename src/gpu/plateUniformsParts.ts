@@ -25,6 +25,7 @@ import { closeupFine, closeupWindowOf } from './closeupWindow';
 import { lightAmount, physicalLight } from '../lib/lightModel';
 import { lensToProjectorUniforms, type ProjectorLensInput } from '../lib/lens';
 import { projectorLensState } from './projectorLens';
+import { DISH_REST_GAP } from '../lib/turntable';
 
 export const clamp = (v: number, lo: number, hi: number): number =>
   (v > lo ? (v < hi ? v : hi) : v <= lo ? lo : v);
@@ -63,6 +64,7 @@ const B_DARK_FIELD = plateBase('darkField');
 const B_MENISCUS = plateBase('meniscus');
 const B_FOAM_OPTICS = plateBase('foamOptics');
 const B_FOAM_BORDER = plateBase('foamBorder');
+const B_WAX_GLOW = plateBase('waxGlow');
 const B_RING_INNER = plateBase('ringInner');
 const B_RING_OUTER = plateBase('ringOuter');
 
@@ -101,6 +103,7 @@ const B_GEL_WHEEL = plateBase('gelWheel');
 const B_LUMIA = plateBase('lumia');
 const B_LUMIA_A = plateBase('lumiaA');
 const B_LUMIA_B = plateBase('lumiaB');
+const B_LUMIA_SECONDS = plateBase('lumiaSeconds');
 const B_GEL_ANGLE = plateBase('gelAngle');
 const B_GEL0 = plateBase('gel0');
 const B_GEL1 = plateBase('gel1');
@@ -154,6 +157,8 @@ const B_GRAIN_MIX = plateBase('grainMix');
 const B_GRANULATION = plateBase('granulation');
 const B_GRAIN_SCALE = plateBase('grainScale');
 const B_LIGHT_MODEL = plateBase('lightModel');
+const B_DISH_CURVE = plateBase('dishCurve');
+const B_DISH_COVER = plateBase('dishCover');
 
 const BLEND_MODE_MAP: Record<string, number> = {
   screen: 0, lighter: 1, exclusion: 2, multiply: 3, overlay: 4, filter: 5,
@@ -302,6 +307,7 @@ export function fillPlateGlintPart(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_DARK_FIELD, Number.isFinite(s.darkField) ? clamp01(s.darkField) : 0);
   pack.write1(B_MENISCUS, Number.isFinite(s.meniscus) ? clamp01(s.meniscus) : 0);
   pack.write1(B_FOAM_OPTICS, Number.isFinite(s.foamOptics) ? clamp01(s.foamOptics) : 0);
+  pack.write1(B_WAX_GLOW, clamp01(s.waxGlow ?? 0));
   pack.write1(B_FOAM_BORDER, Number.isFinite(s.foamBorder) ? clamp01(s.foamBorder) : 0.5);
   const gel = Number.isFinite(s.rheinberg) ? clamp01(s.rheinberg) : 0;
   const rIn = cachedRingIn(Number.isFinite(s.rheinbergInner) ? s.rheinbergInner : RING_INNER_HUE, gel);
@@ -415,6 +421,7 @@ export function fillPlateHarmonyPart(pack: UniformPack, s: VisualizerSettings, v
   pack.write1(B_LUMIA, clamp01(s.lumia ?? 0));
   pack.write3(B_LUMIA_A, a.r, a.g, a.b);
   pack.write3(B_LUMIA_B, b.r, b.g, b.b);
+  pack.write1(B_LUMIA_SECONDS, view.seconds ?? view.time);
   pack.write1(B_GEL_WHEEL, clamp01(s.gelWheel ?? 0));
   pack.write1(B_GEL_ANGLE, view.gelAngle);
   pack.write3(B_GEL0, a.r, a.g, a.b);
@@ -513,6 +520,10 @@ export function fillPlateCloseupAndFinishPart(pack: UniformPack, ctx: PlateConte
   const grainOn = gran > 0.002 && Boolean(leadGrain) ? 1 : 0;
   pack.set('grainOn', grainOn);
   pack.write1(B_GRAIN_MIX, fluids[0]?.gpu?.grainMix ?? 0);
+  // The dish the condenser is set for (derive.ts dishRestDepth, PLAN 19ak-74e).
+  const lead = fluids[0]?.gpu;
+  pack.write1(B_DISH_CURVE, lead?.restCurve ?? (Number.isFinite(s.plateCurve) ? s.plateCurve : 0));
+  pack.write1(B_DISH_COVER, lead?.restCover ?? DISH_REST_GAP);
   pack.write1(B_GRANULATION, gran);
   pack.write1(B_GRAIN_SCALE, clamp(s.grainScale ?? 320, 20, 1200));
 

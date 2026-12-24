@@ -82,11 +82,28 @@
     for (let i = 0; i < bytes.length; i++) bytes[i] = raw.charCodeAt(i);
     return new Float32Array(bytes.buffer);
   };
-  const onPcm = on('system-audio-pcm', (fn, p) => fn(
-    p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples),
-    p && p.sampleRate,
-    p && p.channels > 1 ? Math.floor(p.channels) : 1,
-  ));
+  //
+  // A payload from the tap also says when it was heard (PLAN 54i-13a): `host`, the Mac's
+  // host clock at the packet's first frame in nanoseconds, and `hostToWallMs`, what to
+  // add to host/1e6 for the wall clock the page's Date.now() reads. Both go to the page
+  // as a fourth argument, `{ host, wall }`, so the page can keep beside each buffer it
+  // schedules the moment the Mac heard it and the ear's lines can say how old they are.
+  // The page's own clock (performance.timeOrigin + now) is the wall clock read at load
+  // and run on from there, so the wall form is the one it can subtract. A payload with
+  // no stamp (Electron, the check's plain lines) gets the three arguments it always did.
+  const stampOf = (p) => (p && typeof p.host === 'number'
+    ? { host: p.host, wall: typeof p.hostToWallMs === 'number' ? p.host / 1e6 + p.hostToWallMs : null }
+    : null);
+  const onPcm = on('system-audio-pcm', (fn, p) => {
+    const args = [
+      p && (typeof p.f32 === 'string' ? floats(p.f32) : p.samples),
+      p && p.sampleRate,
+      p && p.channels > 1 ? Math.floor(p.channels) : 1,
+    ];
+    const stamp = stampOf(p);
+    if (stamp) args.push(stamp);
+    fn(...args);
+  });
   // Electron's app is told the page wants the system's sound by the page asking to
   // share the screen. This app has no such question to answer, and a tap that ran
   // from launch would light the Mac's "recording the system's sound" mark all night
@@ -197,6 +214,54 @@
     head.set(stamp(p.timestampMs), 2 + id.length);
     liveEnqueue({ bytes: liveRecord('v', head, bytesOf(p.data)), video: true, output });
   };
+  // The app's own picture for the stream (PLAN.md 13-native-9c). Under the Metal plate the
+  // page's canvas is empty, so a stream the page encoded went out black; now the page asks the
+  // app to encode the wall's own frames (`video`, the outputs, rate and key spacing, and how
+  // long ago the stream's clock started) and the app's packets join the page's sound in the
+  // same RTMPS session. What only the page draws (the song's caption, the show's warning, the
+  // stand-by card) comes as pictures laid over the app's frames: `overlay` POSTs each to
+  // `cgframe://frame/liveover` as `[layer][idLen][id][alpha f32 LE][image]` (the core's
+  // LiveOverlay). One in flight; a newer picture for the same layer and output replaces one
+  // still waiting, so a slow door never shows an old caption after a new one. A strength
+  // alone (no picture: the caption fading) that replaces one still waiting keeps that one's
+  // picture, or the app would fade a caption it was never sent.
+  const OVER_DOOR = 'cgframe://frame/liveover';
+  const OVER_LAYERS = { caption: 0, warning: 1, cover: 2 };
+  const overWaiting = new Map();
+  let overInFlight = false;
+  const overBody = (w) => {
+    const body = new Uint8Array(2 + w.id.length + 4 + w.image.length);
+    body[0] = OVER_LAYERS[w.layer];
+    body[1] = w.id.length;
+    body.set(w.id, 2);
+    new DataView(body.buffer).setFloat32(2 + w.id.length, w.alpha, true);
+    body.set(w.image, 6 + w.id.length);
+    return body;
+  };
+  const overFlush = () => {
+    if (overInFlight || overWaiting.size === 0) return;
+    const [k, w] = overWaiting.entries().next().value;
+    overWaiting.delete(k);
+    overInFlight = true;
+    const settle = () => { overInFlight = false; overFlush(); };
+    try {
+      fetch(OVER_DOOR, { method: 'POST', body: overBody(w), mode: 'no-cors', cache: 'no-store' }).then(settle, settle);
+    } catch { settle(); }
+  };
+  const overlay = (o) => {
+    if (!o || typeof o !== 'object' || !(o.layer in OVER_LAYERS)) return false;
+    const id = outputId(o.output);
+    if (!id.length) return false;
+    const alpha = Math.min(1, Math.max(0, Number(o.alpha) || 0));
+    const k = o.layer + '\u0000' + String(o.output);
+    let image = bytesOf(o.image);
+    if (!image.length && overWaiting.has(k)) image = overWaiting.get(k).image;
+    // Deleted first, so a replaced picture goes to the back of the line, after the other layers'.
+    overWaiting.delete(k);
+    overWaiting.set(k, { layer: o.layer, id, alpha, image });
+    overFlush();
+    return true;
+  };
   const live = Object.freeze({
     start: (req) => {
       // A new show starts clean: nothing of the last one's queue or count is carried.
@@ -223,7 +288,10 @@
       if (p.kind === 'video') liveVideoPacket(p);
       else if (p.kind === 'audio') liveEnqueue({ bytes: liveRecord('a', stamp(p.timestampMs), bytesOf(p.data)) });
     },
-    stop: () => invoke('live', { op: 'stop' }),
+    stop: () => { overWaiting.clear(); return invoke('live', { op: 'stop' }); },
+    video: (spec) => invoke('live', { op: 'video', video: spec === undefined ? null : spec }),
+    videoStop: () => { overWaiting.clear(); return invoke('live', { op: 'video-stop' }); },
+    overlay,
     state: () => invoke('live', { op: 'state' }).then((st) => (st && typeof st === 'object' ? Object.assign({}, st, { bridgeDropped: liveDropped }) : st)),
     onEvent: on('live-event', (fn, p) => fn(p)),
     keys: Object.freeze({
@@ -364,6 +432,10 @@
     // silence, so the count is the only thing the page can read to say "allow
     // ChromaGlass under System Audio Recording Only" (src/lib/systemHeard.ts).
     systemAudioStats: () => invoke('system-audio-stats'),
+    // The silence notice's button (PLAN.md 13-native-3a-3): opens System Settings on
+    // the Screen & System Audio Recording pane, where "System Audio Recording Only"
+    // is (ShowHost.swift says which anchor and why). Answers whether macOS took it.
+    openSystemAudioSettings: () => invoke('open-system-audio-settings'),
     // The hand-over from the Electron copy (PLAN.md 54n-2c, src/lib/handoverKit.ts):
     // the show kit that copy's page wrote on its way out, carried over at first
     // launch (Handover.swift), handed to this page once and then set aside, so a
@@ -413,6 +485,21 @@
       touch: true,
       region: (rects) => { send('fingers', { op: 'region', rects: Array.isArray(rects) ? rects.slice(0, 16) : [] }); },
       onTouch: on('fingers', (fn, p) => fn(p)),
+    }),
+    // The Film panel's Window (PLAN 13-native-3e, FilmCapture.swift): WKWebView has no
+    // getDisplayMedia, so the app shows the system's own window picker and captures the pick
+    // itself. `pick` answers `{ ok, width, height }` or `{ ok: false, why }`; the frames go to
+    // the plate as surfaces, and to the page as JPEGs read by GET from
+    // `cgframe://frame/film-window` (src/lib/filmAppWindow.ts). `onEnded` hears the window
+    // close or its sharing stopped from the menu bar. Electron's preload has the member too,
+    // with `available: false`: its Chromium has getDisplayMedia, so the page uses the browser's
+    // picker there (src/lib/filmAppWindow.ts asks `available`).
+    filmWindow: Object.freeze({
+      available: true,
+      pick: () => invoke('film-window', { op: 'pick' }),
+      stop: () => invoke('film-window', { op: 'stop' }),
+      state: () => invoke('film-window', { op: 'state' }),
+      onEnded: on('film-window', (fn, p) => fn(p)),
     }),
   };
   Object.defineProperty(window, '__CHROMAGLASS_NATIVE__', {

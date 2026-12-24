@@ -169,7 +169,7 @@ const NOT_THE_LOOK = new Set([
   // to the top of the bottle or sink it for good with nobody touching it. The
   // look's own number, held. Oil Thickness (PLAN 38w-31) likewise: how freely
   // that wax sinks and rises is its thinness, so a wander would stall the cycle.
-  'oilWeight', 'oilThickness',
+  'oilWeight', 'oilThickness', 'waxGlow',
   // Soap Breakdown (PLAN 38c-3): 0 is conservation, and turning it up lets
   // soap clear off the plate at a chosen half-life; Evolve must not start a
   // loss by itself.
@@ -261,6 +261,13 @@ const NOT_THE_LOOK = new Set([
     strongly its light reads are the performer's look of it (48f-6).
   */
   'faradayHz', 'faraday', 'faradayHz2', 'faraday2', 'faradayRock', 'faradayGain',
+  /*
+    Cut Gels and the slit-scan camera (PLAN 59-20): the pieces are composed
+    and the hand's, where a camera stands is its operator's, and the parts are
+    the music's.
+  */
+  'cutGels', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
+  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
   /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would

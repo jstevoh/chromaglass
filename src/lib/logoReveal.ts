@@ -62,6 +62,28 @@
  *    streaks: 0.40 three seconds later, where the push left 0.85.
  *    The dye is never faded: what was the logo stays as colour in the show.
  *
+ *  - Or held until the next look (Logo keep, `logoRevealKeep`). What the
+ *    owner asked for the client's show (2026-12-23): "I actually only want
+ *    the [client's] logo to pop up between songs when I press a button.
+ *    It can stay in the current preset, then I hit the next visual when the
+ *    next song starts and the logo is swept away in the transition." A
+ *    changeover between songs has no length a beat count could know: the
+ *    band may take forty seconds or four minutes to plug in. So with Logo
+ *    keep on, a press holds the logo on its pad with no count at all, and
+ *    the rods go through it the moment the next look starts: a Go's handoff
+ *    (a new `handoffRef`, told apart by its start), or the sequencer's
+ *    adopt (a new live preset). The pad is what makes the wait free: it
+ *    holds the logo against the look's own flow for as long as the look
+ *    plays (0.7 or better after a minute on the lab's lively flow, `npm run
+ *    logoreveal`), so nothing has to quiet the look while it waits. The
+ *    rods start on the transition and not on its next kick: the owner's
+ *    words are that the transition sweeps it, and a Go's fade is often a
+ *    second or two, shorter than waiting for a kick could promise. A cut
+ *    (a preset laid fresh, which clears the plate) ends the reveal with no
+ *    rods (`endLogoReveal`, engine/lay.ts): the logo went with the plate,
+ *    and rods drawn through the new look would only stir it. A song show's
+ *    reveal that names its beats keeps them: the score said how long.
+ *
  * Plain functions over one state object the visualizer keeps inside the ink
  * title's run, so the frame loop makes the one call it already made for
  * everything poured as ink (CLAUDE.md, "No ceremony in the frame").
@@ -278,9 +300,24 @@ export interface RevealTarget {
 /** The beat as the frame loop has it: the clock's period (ms, 0 while unknown) and whether a kick lands this step. */
 export interface RevealBeat { periodMs: number; kick: boolean }
 
+/**
+ * Which look is playing, as the frame loop has it, for a reveal kept until
+ * the next one: the live preset's id, and the start (show clock, ms) of the
+ * handoff running, null when none is. A Go hands over with a new handoff, so
+ * its start is what changes even when the next look shares the preset id
+ * (a user's looks often do); the sequencer's adopt changes the id. A handoff
+ * that was already running at the pour, or that ends while the logo is
+ * held, is not a new look (see `nextLook`).
+ */
+export interface RevealLook { id: string; turn: number | null }
+
+/** Whether `now` is a look begun after `then`, the look at the pour. */
+export const nextLook = (then: RevealLook, now: RevealLook): boolean =>
+  now.id !== then.id || (now.turn !== null && now.turn !== then.turn);
+
 export interface LogoRevealRun {
-  /** A reveal asked for and not yet poured: the picture and the hold in beats. */
-  pending: { art: LogoArt; beats: number } | null;
+  /** A reveal asked for and not yet poured: the picture, the hold in beats, and whether it is kept until the next look instead. */
+  pending: { art: LogoArt; beats: number; keep: boolean } | null;
   /** Where it lies on the plate while it is held or let go; null when no reveal is on. */
   box: number[] | null;
   /** 'hold' until the beats have passed and a kick comes, then 'kick' for the push. */
@@ -288,14 +325,33 @@ export interface LogoRevealRun {
   /** The hold's length in seconds (set at the pour, from the clock then), and seconds into the current phase. */
   hold: number;
   since: number;
+  /** The look playing at the pour, for a reveal kept until the next one; null for a hold of beats. */
+  kept: RevealLook | null;
 }
 
-export const newLogoRevealRun = (): LogoRevealRun => ({ pending: null, box: null, phase: null, hold: 0, since: 0 });
+export const newLogoRevealRun = (): LogoRevealRun => ({ pending: null, box: null, phase: null, hold: 0, since: 0, kept: null });
 
-/** Ask for a reveal of `art`, held `beats` beats: poured at the plate's next step. A new one replaces one being held. */
-export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_REVEAL_BEATS): void {
+/**
+ * Ask for a reveal of `art`, held `beats` beats, or with `keep` until the
+ * next look starts: poured at the plate's next step. A new one replaces one
+ * being held.
+ */
+export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_REVEAL_BEATS, keep = false): void {
   const b = Number.isFinite(beats) ? Math.min(LOGO_REVEAL_BEATS_MAX, Math.max(LOGO_REVEAL_BEATS_MIN, Math.round(beats))) : LOGO_REVEAL_BEATS;
-  run.pending = { art, beats: b };
+  run.pending = { art, beats: b, keep };
+}
+
+/**
+ * The plate was laid fresh (a cut, engine/lay.ts), which clears it: a logo
+ * held or being let go went with it, so the reveal ends here, with no rods
+ * drawn through the new look. One asked for and not yet poured is left: it
+ * pours onto the new look at the next step, as asked.
+ */
+export function endLogoReveal(run: LogoRevealRun | undefined): void {
+  if (!run) return;
+  run.phase = null;
+  run.box = null;
+  run.kept = null;
 }
 
 /**
@@ -303,13 +359,15 @@ export function queueLogoReveal(run: LogoRevealRun, art: LogoArt, beats = LOGO_R
  * reveal held counts its beats and waits for a kick; a reveal let go gets
  * the rods' stroke for this step. Nothing at all when none is asked for or
  * on the plate. `gapThickness` is the plate's Thickness (the pad's ink is
- * made up thicker than it), `angle` the plate's own turn.
+ * made up thicker than it), `angle` the plate's own turn, `look` the look
+ * playing (a kept reveal lets go when it changes; none, and a kept reveal
+ * waits).
  */
-export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | undefined, gapThickness: number, seconds: number, angle: number, beat: RevealBeat): void {
+export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | undefined, gapThickness: number, seconds: number, angle: number, beat: RevealBeat, look?: RevealLook): void {
   if (!fluid || (!run.pending && !run.phase)) return;
   const L = fluid.size;
   if (run.pending) {
-    const { art, beats } = run.pending;
+    const { art, beats, keep } = run.pending;
     run.pending = null;
     const gpu = fluid.gpu;
     const n = gpu?.pourInk ? gpu.N : L;
@@ -330,12 +388,18 @@ export function stepLogoReveal(run: LogoRevealRun, fluid: RevealTarget | null | 
     });
     run.box = box;
     run.phase = 'hold';
+    run.kept = keep ? { id: look?.id ?? '', turn: look?.turn ?? null } : null;
     run.hold = beats * (beat.periodMs > 0 ? beat.periodMs / 1000 : LOGO_REVEAL_FALLBACK_BEAT_S);
     // The pour's own step counts as held: a hold of two seconds lets go on the kick at two seconds, not the one after.
     run.since = seconds;
     return;
   }
   run.since += seconds;
+  if (run.phase === 'hold' && run.kept) {
+    // Kept: no count, no kick. The next look's start is the release, at once, so the rods sweep it in the transition.
+    if (look && nextLook(run.kept, look)) { run.phase = 'kick'; run.since = 0; run.kept = null; }
+    return;
+  }
   if (run.phase === 'hold') {
     // Let go on the first kick after the beats have passed, or a beat later without one: the release lands on the music.
     const late = run.since >= run.hold + (beat.periodMs > 0 ? beat.periodMs / 1000 : LOGO_REVEAL_FALLBACK_BEAT_S);

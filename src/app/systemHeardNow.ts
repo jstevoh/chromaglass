@@ -87,3 +87,22 @@ export function watchSystemHeard(ask: () => Promise<unknown>): () => void {
     publish(null);
   };
 }
+
+/**
+ * The opener for the pane the silence notice names, or null where there is
+ * none (PLAN.md 13-native-3a-3). The notice's words send a person through
+ * System Settings, Privacy & Security and a dozen rows to "Screen & System
+ * Audio Recording"; the native app can open that pane in one press
+ * (`openSystemAudioSettings`, ShowHost.swift). Read off the bridge at the
+ * press, not kept, as `useSoundSource` reads `systemAudioStats`, so a native
+ * app from before the member, the Electron app (whose member answers false and
+ * never shows the notice) and the site all leave the words to stand alone.
+ */
+export function systemAudioSettingsOpener(): (() => Promise<unknown>) | null {
+  if (typeof window === 'undefined') return null;
+  const native = (window as unknown as {
+    __CHROMAGLASS_NATIVE__?: { openSystemAudioSettings?: () => Promise<unknown> };
+  }).__CHROMAGLASS_NATIVE__;
+  const open = native?.openSystemAudioSettings;
+  return typeof open === 'function' ? () => open.call(native) : null;
+}

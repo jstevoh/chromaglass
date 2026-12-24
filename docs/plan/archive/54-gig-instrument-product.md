@@ -48,3 +48,38 @@ plate either side, the card's sound only while it is up, the track whole through
 - **54i-2f** — **Shipped** 2026-12-22, #1976 (`docs/plan/log/2026-12/22-54i-2e-2f-osc-gamepad-at.md`). (S, Claude, open) *The gamepad path (`useControllers.ts`) has no `at`.* The Gamepad
   API's `timestamp` per pad poll could be one.
   - 2026-12-22, #1976: Phone: no phone file changes. The phone remote's hands were stamped in 54i-2b; neither the   gamepad (a laptop's pad) nor OSC reaches the phone layout.
+- **54n-11b** — **Shipped** 2026-12-23, #2045 (`docs/plan/log/2026-12/23-projector-mac-checks.md`). (S, open): **Each `desktop` line read against its row's native proof.** The list
+  matches names, and a name can stand on several different lines: "projector" on 8, "OSC
+  closed" on 5, "licence" and "entitlements" on 4 each. `npm run gatelist` pins how many (58
+  under 24 names) so a new one is seen, but nobody has yet read the 58 one by one against the
+  "Native's proof" cells. Row 15 is the first to look at: its native proof names the "OSC"
+  line only, and "OSC closed" has four of its own (a new app listens for none, the Show menu
+  opens and closes it with no restart, the assistant's choice is the menu's, the choice is
+  kept for the next launch). The outcome is a row per line the native check lacks, or the cell saying which
+  native line answers it.
+  - 2026-12-23, #2045: — Updates (desktop.mjs ~926) are proven natively on scripted states, not a real feed:   partial. Syphon (4 lines) and the Electron Metal wall (2 lines) are off the list by design.
+
+- **54n-12** — **Shipped** 2026-12-23, #2045 (`docs/plan/log/2026-12/23-projector-mac-checks.md`). (S, open): **Ambient TV's caps read in the native app**: with Ambient picked, the
+  page steps at thirty a second and draws under the cap on a 120 Hz screen; picked off, sixty
+  again. `desktop`'s "ambient TV" line, for this app. Found by `npm run gatelist` (row 37): the
+  native check holds that the menu's pick reaches the page, not that the plate slows.
+  - 2026-12-23, #2045: — The ambient line, the projector core lines and the Privacy wire read on a Mac in   docs/plan/needs/13-native-lane-c-macshell.md.
+
+- **54n-13** — **Shipped** 2026-12-23, #2040 (`docs/plan/log/2026-12/23-native-crash-road-and-move-by-hand.md`). (S, open): **The crash report's road out of the native app**: the report Worker's
+  address is in the bundles the native app serves and the Worker's preflight answers the app's
+  origin. `desktop`'s "workers" line, for this app. Found by `npm run gatelist` (row 38):
+  `desktop.yml` passes the address to the native build and nothing reads it there; the native
+  app's origin is not Electron's, so the Worker's allow-list may not name it.
+
+- **54i-13a** — **Shipped** 2026-12-23, #2042 (`docs/plan/log/2026-12/23-54i-13a-tap-age.md`). (S, Claude Mac, open): **Stamp the tap and measure how old its sound is.** Carry the
+  tap's host time on every `system-audio-pcm` packet through the page to the helper's `ear` lines,
+  and read tap-to-helper age (min/median/p95) beside `earHop`; the host-to-wall offset refit each
+  minute. The first step of 54i-13, split out so it can ship before the Swift ear.
+
+- **54i-13a-mbp** — **Shipped** 2026-12-23, #2049 (`docs/plan/log/2026-12/23-54i-13a-mbp-tap-age.md`). (S, Claude, open): the MBP reading of a click through the tap,
+  docs/plan/needs/54i-13a-tap-age-mbp.md. The "before" number for 54i-13.
+
+- **54r-1n** — **Shipped** 2026-12-23, #2047 (`docs/plan/log/2026-12/23-54r-1n-native-soak.md`). The soak on the native app (Gate A list row 33, beside 54r-1a): `npm run nativesoak`, the page plate, the stream on, its sound opened and decoded every minute. The script ships here; its three-hour run on the MacBook Pro is owed (docs/plan/needs/54r-1n-mbp.md).
+  - 2026-12-23, #2047: The review's controls on the sound check, run against the script's own `listen()`: a healthy 48 kHz tone passes at -24.1 dBFS over 5.01 s; the same stream 60 s after its sound stopped fails ("0 audio packets landed in the last 6 s"; it passed before the fix); digital silence fails at -200 dBFS; the ES-descriptor header of 59-24a fails "the header does not open"; a stream with all but 1.1 s of packets scrambled fails "decoded 1.11 of 5.01 s" (it passed the old one-second bar).
+  - 2026-12-23, #2047: The first MacBook Pro trial stopped at once with "no such look in src/presets.ts: soap-film": Soap Film moved to src/presetsSoap.ts (59-15, 12-23), and both nativesoak.mjs and soak.mjs read presets.ts alone. Both now read every src/presets*.ts; the six default looks are all found (soap-film was missing before), and a made-up id is still refused.
+  - 2026-12-23, #2066: the first native soak read `pass` false; rerun with no probes on the next native cut, at   or after `b5a99fc` and the leak fix.

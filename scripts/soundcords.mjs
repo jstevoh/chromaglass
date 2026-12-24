@@ -18,7 +18,7 @@
  * cord's rise and fall timed within 10% of its attack and release.
  *
  * Written before the build, so it is the contract the build is held to. The
- * fields it sets on a cord (`SceneMapping`, src/types.ts):
+ * fields it sets on a cord (`SceneMapping`, src/typesCord.ts):
  *
  *   mode       'follow' | 'gate'; absent reads as follow, even with a
  *              threshold, attack or release set (a whole-plate cord ignores

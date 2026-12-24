@@ -20,8 +20,13 @@
  * file (ShowWindow.swift's `runOpenPanelWith`), so the app knows its path,
  * and the page says its name and size, which find it (`named`, set by
  * `loadFilmFile`). A film by address (the show server's, 44k-13) goes by
- * its address, which the app opens itself. A camera or a window is no file:
- * `src` null, and the app closes its film.
+ * its address, which the app opens itself. A camera goes by its track's label,
+ * the device's own name, by which the app opens the same camera itself; a
+ * window by its kind alone, since the only window the Mac app's page can film is
+ * the one the app's own picker captured (13-native-6b-3e, FilmCapture.swift,
+ * `filmAppWindow.ts`). Both are live: no time, no rate and no pause to follow,
+ * so they are read as paused at nought, and only a new source or the beat sends
+ * a line. Nothing at all: `src` null, and the app closes its film.
  *
  * When it says so: on a new film, on a pause or a play, on a new rate, on a
  * jump of the film's time the play itself would not make (a seek, and the
@@ -51,20 +56,29 @@ export interface FilmBoxRead {
   kind: string;
   video: { paused: boolean; currentTime: number; playbackRate: number; currentSrc: string } | null;
   named?: { name: string; size: number } | null;
+  /** The camera's or window's stream, whose video track names a camera. */
+  stream?: { getVideoTracks(): { label: string }[] } | null;
 }
 
 /** The film the box holds, as the app can open it again (see the header). */
 export function lookOf(f: FilmBoxRead, at: number): FilmLook {
   const v = f.video;
+  if (f.kind === 'camera') return { src: { kind: 'camera', label: f.stream?.getVideoTracks()[0]?.label ?? '' }, paused: true, time: 0, rate: 1, at };
+  if (f.kind === 'window') return { src: { kind: 'window' }, paused: true, time: 0, rate: 1, at };
   if (f.kind !== 'file' || !v) return { src: null, paused: true, time: 0, rate: 1, at };
   const src: FilmPlaySrc = f.named ? { kind: 'file', name: f.named.name, size: f.named.size }
     : /^https?:\/\//.test(v.currentSrc) ? { kind: 'url', url: v.currentSrc } : null;
   return { src, paused: v.paused, time: v.currentTime, rate: v.playbackRate, at };
 }
 
-const sameSrc = (a: FilmPlaySrc, b: FilmPlaySrc) =>
-  a === b || (!!a && !!b && (a.kind === 'file' && b.kind === 'file' ? a.name === b.name && a.size === b.size
-    : a.kind === 'url' && b.kind === 'url' && a.url === b.url));
+const sameSrc = (a: FilmPlaySrc, b: FilmPlaySrc) => {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === 'file') return b.kind === 'file' && a.name === b.name && a.size === b.size;
+  if (a.kind === 'url') return b.kind === 'url' && a.url === b.url;
+  if (a.kind === 'camera') return b.kind === 'camera' && a.label === b.label;
+  return true;   // a window: the one the app captured
+};
 
 /** Why a look was sent (`counts`), for the checks and the app's report. */
 export type FilmWhy = 'first' | 'src' | 'pause' | 'rate' | 'seek' | 'beat';

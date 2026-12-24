@@ -30,12 +30,12 @@ import type { GpuStepParams } from '../solverTypes';
 import { PingPong, FIELD_USAGE } from '../kit';
 import { RGBA32 } from './constants';
 import { FluidFilmDrain } from './filmDrain';
+import { ALCOHOL_BURST_MAX } from './layer';
 import { SOAP_ACCEL } from './soap';
 import { AIR_DENSITY, WALL_JET_FRICTION } from '../../lib/breath';
 import { airTransfer, BREATH_LENGTH, ROOM_AIR, ROOM_LENGTH } from '../../lib/alcohol';
 
-/** Alcohol Bursts' top: twice the real mixture's pull. */
-export const ALCOHOL_BURST_MAX = 2;
+export { ALCOHOL_BURST_MAX };
 /** The room's coefficient, and the jet's at 1 m/s (k goes as √U), m/s: src/lib/alcohol.ts. */
 const ROOM_K = airTransfer(ROOM_AIR, ROOM_LENGTH);
 const JET_K1 = airTransfer(1, BREATH_LENGTH);

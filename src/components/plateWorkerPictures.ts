@@ -53,8 +53,9 @@
  *
  * The film is the exception (13-native-6b-3b): the Mac app decodes it itself,
  * so to such a thread each pump says instead what the film is doing, when
- * that changed (`filmPlay`, `engine/macFilm.ts`). Only a film the app cannot
- * open (a camera, an unnamed blob) is told to `without`.
+ * that changed (`filmPlay`, `engine/macFilm.ts`). A camera or a picked window
+ * the app opens itself too (13-native-6b-3e); only a film it cannot open (an
+ * unnamed blob) is told to `without`.
  */
 import type { LiquidVisualizerHandle } from '../engine/handle';
 import type { EngineState } from '../engine/state';
