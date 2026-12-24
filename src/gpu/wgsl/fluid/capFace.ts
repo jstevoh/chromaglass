@@ -455,7 +455,7 @@ export function capSpreadFor(S0: number): number {
 }
 
 /*
-  Which waist Film Hold takes back (PLAN 53-16a; `npm run oilspeckle`).
+  Which water is a film (PLAN 53-16a; `npm run oilspeckle`, `npm run filmrate`).
 
   Two drops a few cells apart are blurred into each other, and the blur reads
   a waist between them: a concave edge, up to one over a cell, that no liquid
@@ -472,16 +472,40 @@ export function capSpreadFor(S0: number): number {
   part: at 25 steps the rings are smooth with it alone and ragged with the
   take-back alone.
 
-  So the take-back asks what the blur asks: is there other oil straight
-  across the water, within the cells the blur and the curvature's stencil
-  read (two of the blur, one of the gradient, one of its divergence)? Whole
-  to three cells, nothing at five.
+  A film is water between two walls, so that is asked, of each line
+  filmSqueeze finds oil both ways along: do its two walls face each other?
+  A wall's normal is the blurred oil's gradient at the line's first oil
+  cell, and the two must be 104° apart or more (FILM_FACING, their dot).
+  Across a film they are opposed. A line along a pocket's wall meets one
+  wall twice, and its normals there are 2·asin(h/R) apart for a half chord
+  h in a pocket of radius R: 52° on Splodascope's rings (R 10, h 4.4), and
+  under 104° for every chord the lines can reach in a pocket past seven
+  cells' radius.
 
-  And only of a water that goes on along the edge: a drop of water a few
-  cells across, shut in oil, has oil straight across it too, its own far
-  wall, and its concave pull is all that keeps it round. Oil within
-  FILM_REACH both ways along the tangent as well as across is such a drop
-  (filmFaces' last line), and no film.
+  And does the water go on? A drop of water a few cells across, shut in
+  oil, has two walls that face each other across its middle, and its
+  concave pull is all that keeps it round. So a walk sets off from the cell
+  along the film, square to the two normals, and keeps to the water,
+  straight on or half a turn to either side. A film's runs on down the film
+  or out into open water; a shut drop's stops at its wall both ways inside
+  FILM_RUN cells (the far wall of the largest drop whose middle the first
+  ask lets through is 11.6 off). A walk, and not a look for water on a ring
+  round the cell, which was tried: a drop of three cells' radius that had
+  drifted to four cells from its disc's edge saw the open water beyond the
+  oil, was taken for a film, and broke into 8 specks along the wall
+  (`npm run oilspeckle`, line 3: 1 speck with the walk, the bar 5).
+
+  What was tried before that, and is not kept: oil straight across the
+  water down the edge's own normal, whole to three cells and nothing at
+  five, and a drop let out by oil both ways along the tangent. Splodascope's
+  specks fell as far, but the edge's normal is the blurred oil's gradient,
+  and in the middle of a film that points along the film, at the neck. On
+  Classic's dish at 512² it called a film one in five of filmSqueeze's cells
+  (1415 of 7152 at `npm run filmrate`'s fifteenth step, counted on the
+  plate's own oil) and took back less the further off the other wall, so a
+  twentieth of the take-back was left; and a film laid one cell as a film
+  and the next as a thread moved faster at thirty steps a second than main's
+  (filmrate on Metal 2.32 → 3.18 times sixty's, 13.07 → 14.94 cells a step).
 
   The film's law asks the same (capCurve's film). It was read off
   filmSqueeze too, so patches of a pocket's wall a few cells long took the
@@ -489,11 +513,14 @@ export function capSpreadFor(S0: number): number {
   spread is averaged over itself alone, the pull that step can hold is a
   tenth of what 512² lays, and its wave grew into specks of water in the oil
   beside it. Splodascope's water specks at 25 steps, both the pour's fault
-  (mixPour) and the take-back's already mended: 46 with filmSqueeze, 22 with
-  the oil across alone, 3 with the drop let out as well, 0 with no film's law
-  at all (which Classic's held drops need, the films' account above).
+  (mixPour) and the take-back's already mended: 46 with filmSqueeze, 0 with
+  no film's law at all (which Classic's held drops need, the films' account
+  above).
 */
-export const FILM_FACES = [3, 5];
+/** Two walls face each other when the dot of their normals is at most this: 104° apart or more (filmAcross). */
+export const FILM_FACING = -0.25;
+/** How many cells a film's water has to go on along it, one way or the other (filmGoesOn). */
+export const FILM_RUN = 12;
 /** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
 const EDGE_LEAST = '0.004';
 // capCurve's σκ where there was no edge, kept for the next step to see (anything past NO_EDGE_BELOW).
@@ -666,23 +693,65 @@ fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   }
   return f;
 }
-// How much of a film's waist is the blur's here (0 to 1): the oil facing this cell's own across the water, straight
-// down the edge's normal, near enough for the blur to have mixed the two edges (FILM_FACES, above).
-fn filmFaces(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
+// filmReach's own walk along a line (FILM_WGSL), and how many cells off its first oil is (0 with none in reach).
+fn filmHit(p: vec2i, e: vec2i, n: f32) -> vec2f {
+  let diag = e.x != 0 && e.y != 0;
   var m = 0.0;
+  var at = 0.0;
   for (var k = 1; k <= ${FILM_REACH}; k++) {
-    let q = vec2i(round(vec2f(p) - g / gl * f32(k)));
-    m = max(m, smoothstep(0.55, 0.9, cc(q, n)) * smoothstep(${FILM_FACES[1].toFixed(1)}, ${FILM_FACES[0].toFixed(1)}, f32(k)));
+    let w = select(FILM_AX[k - 1], FILM_DG[k - 1], diag);
+    if (w <= 0.0) { break; }
+    let c = cc(p + e * k, n);
+    if (c > 0.55) {
+      m = max(m, smoothstep(0.55, 0.9, c) * w);
+      if (at == 0.0) { at = f32(k); }
+      if (c >= 0.9) { break; }
+    }
   }
-  // Shut in along the edge both ways too: a small drop of water's own far wall, not another's.
-  let t = vec2f(-g.y, g.x) / gl;
-  var up = false;
-  var down = false;
-  for (var k = 1; k <= ${FILM_REACH} && m > 0.0; k++) {
-    up = up || cc(vec2i(round(vec2f(p) + t * f32(k))), n) > 0.55;
-    down = down || cc(vec2i(round(vec2f(p) - t * f32(k))), n) > 0.55;
+  return vec2f(m, at);
+}
+// A line through the cell squeezed as filmSqueeze asks (oil both ways within reach) whose two walls face each
+// other (FILM_FACING, above): the way across the film in xy and 1 in z, or nothing.
+fn filmAcross(p: vec2i, e: vec2i, n: f32) -> vec3f {
+  let a = filmHit(p, e, n);
+  if (a.x <= 0.01) { return vec3f(0.0); }
+  let b = filmHit(p, -e, n);
+  if (b.x <= 0.01) { return vec3f(0.0); }
+  let ga = grad(p + e * i32(a.y), n);
+  let gb = grad(p - e * i32(b.y), n);
+  let la = length(ga);
+  let lb = length(gb);
+  if (la < 1e-6 || lb < 1e-6 || dot(ga, gb) > ${FILM_FACING.toFixed(2)} * la * lb) { return vec3f(0.0); }
+  return vec3f(normalize(ga / la - gb / lb), 1.0);
+}
+// The water goes on (FILM_RUN, above): a walk of that many cells from the cell along the film, t, one way or the
+// other, that keeps to the water, straight on or half a turn to either side. A drop of water shut in oil stops
+// both at its wall, however near the open water lies beyond it.
+fn filmGoesOn(p: vec2i, t: vec2f, n: f32) -> bool {
+  for (var side = 0; side < 2; side++) {
+    let d = select(t, -t, side == 1);
+    let l = (d + vec2f(-d.y, d.x)) * 0.70710678;
+    let r = (d - vec2f(-d.y, d.x)) * 0.70710678;
+    var q = vec2f(p);
+    var k = 0;
+    for (; k < ${FILM_RUN}; k++) {
+      if (cc(vec2i(round(q + d)), n) < 0.5) { q += d; }
+      else if (cc(vec2i(round(q + l)), n) < 0.5) { q += l; }
+      else if (cc(vec2i(round(q + r)), n) < 0.5) { q += r; }
+      else { break; }
+    }
+    if (k == ${FILM_RUN}) { return true; }
   }
-  return select(m, 0.0, up && down);
+  return false;
+}
+// A film (PLAN 53-16a, above FILM_FACING): water squeezed between two walls that face each other, that goes on.
+fn filmWalls(p: vec2i, n: f32) -> bool {
+  var ax = filmAcross(p, vec2i(1, 0), n);
+  if (ax.z == 0.0) { ax = filmAcross(p, vec2i(0, 1), n); }
+  if (ax.z == 0.0) { ax = filmAcross(p, vec2i(1, 1), n); }
+  if (ax.z == 0.0) { ax = filmAcross(p, vec2i(1, -1), n); }
+  if (ax.z == 0.0) { return false; }
+  return filmGoesOn(p, vec2f(-ax.y, ax.x), n);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -703,9 +772,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   // A film is water (c < ½): the oil's own side of an edge is its body's (above, PLAN 58-3a).
-  // And water between two facing walls, not a round pocket's own (FILM_FACES, PLAN 53-16a).
-  let faces = select(0.0, filmFaces(p, g, gl, n), A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5);
-  let film = faces > 0.01;
+  // And water between two walls that face each other, not a round pocket's own wall met twice (PLAN 53-16a).
+  let film = A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5 && filmWalls(p, n);
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
   // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
@@ -717,7 +785,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
   var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
-  if (film) { k -= A.a.z * drainF * faces * min(kappa, 0.0); }
+  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge

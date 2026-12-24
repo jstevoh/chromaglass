@@ -12,10 +12,11 @@ Three causes, each measured by putting it back alone:
   the oil of the cells it goes into, and water poured in oil opens a hole (`mixPour`).
 - **Film Hold took a round pocket's wall for a film.** Its take-back of the waist's pull ran on every
   cell `filmSqueeze` calls a film, whose four lines find the wall of any pocket under 36 cells' radius
-  both ways. The wall lost its own tension and frayed. A film is now water with other oil straight across
-  it within the blur's reach (`filmFaces`).
-- **And a small drop of water in oil** for one too, its own far wall across it. Oil along the edge both
-  ways as well is such a drop, and no film.
+  both ways. The wall lost its own tension and frayed. A film is now water on a line whose two walls
+  face each other, their normals 104° apart or more (`filmAcross`): a line along a pocket's wall meets
+  one wall twice, 52° apart on Splodascope's rings.
+- **And a small drop of water in oil** for one too, its own far wall across it. A walk along the film
+  that keeps to the water runs on down a film and stops at such a drop's wall both ways (`filmGoesOn`).
 
 The guess in this row, the push (`mixFilm`) unclipped at the open gap, was tested and is not it: at 25
 steps the rings are smooth with the push alone. The two open drafts scale or damp the same terms on the
