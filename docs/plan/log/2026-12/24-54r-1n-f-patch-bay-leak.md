@@ -1,4 +1,4 @@
-# 54r-1n-f: a look change builds a handful of patch-bay options, not hundreds
+# 54r-1n-f: a look change builds a handful of patch-bay options, not hundreds (not the leak)
 
 Ships: 54r-1n-f
 
@@ -13,9 +13,15 @@ on WebKit's side.
 What a look change does to the page: lookFade.ts `crossfadePatches` holds the union of both looks'
 patches through the four-second fade, so patch rows appear and go at every Go. Each row's Control
 list built every target the app has, grouped by section, about three hundred `<option>`s a row.
-A Go to soap-film added 1,927 options to the page; the other soak looks 353 to 1,303. Chromium frees
-those nodes; WebKit's allocator keeps the pages they lived on, which matches the many small untyped
-allocations the heap census found.
+A Go to soap-film added 1,927 options to the page; the other soak looks 353 to 1,303. That was the
+first suspect for the leak, because the heap census found many small untyped allocations.
+
+It is not the leak. The MacBook Pro arm at this branch's head (cd89ebb70, stream on, a look every
+minute, ~/cg-scratch/leak-looks/fix/) grew WebKit Malloc 142 to 406 MB, about 12.6 MB a look,
+against 11.4 MB a look without the change. The growth keeps its shape: one 70 to 85 MB step per
+six-look cycle, near lava-lamp and the switch into ferro-paint, not spread over every Go. So this PR
+ships as what it measures, a cut in the page's churn at every Go (options per Go, below), and the
+leak stays open under 54r-1n-h.
 
 The change: a row's Control list is its own component, `settings/ControlSelect.tsx`. Until someone
 reaches it (a pointer press or keyboard focus) it holds one option, the one it shows; reaching it
@@ -39,19 +45,22 @@ lines. `panel` now reads the grouped list where it is drawn (ControlSelect.tsx),
 of the bay's checks into panelSections.mjs; `qa`'s patch step moved into qaDesk.mjs and focuses the
 list first, as a person does.
 
-This may not be the whole 11 MB a look: the MacBook Pro arm at this branch's head decides it
-(docs/plan/needs/54r-1n-f-mbp.md). The growth is per Go, not per streamed frame, so it is
-show-critical whether or not the stream runs.
+The MacBook Pro arm is done (above) and the needs file is closed with it. The leak is per Go, not per
+streamed frame, so it is show-critical whether or not the stream runs; its next suspects are the GPU
+objects a look builds on entry and drops on leave (54r-1n-h).
 
 ## Found
 
 - **54r-1n-f** (S, shipped here): a look change built every patch row's full Control list (about
-  three hundred options a row), and the native app's web view kept the memory; the list now holds
-  one option until it is reached. Its MacBook Pro arm is owed (docs/plan/needs/54r-1n-f-mbp.md).
+  three hundred options a row); the list now holds one option until it is reached. Measured on the
+  MacBook Pro, it does not stop the per-look growth (12.6 MB a look with it, 11.4 without).
 - **54r-1n-g** (S, open): nativesoak always streams to its local listener. The show is live in the
   room on a projector, with no stream and no recording (the owner, 2026-12-24), so the soak that
   stands for the show needs a `--no-stream` arm that leaves the stream and recorder off.
-- **54r-1n-h** (M, open): if the MacBook Pro arm still grows per look after this, the next suspects
-  are other nodes a Go makes and drops: the room's film canvases (RoomFilmSections.tsx), the video
-  shelf, the mixer's analyser, the draw screen and the band strip, the patch rows' Feature lists, and
-  the panel re-rendering every frame of the fade.
+- **54r-1n-h** (M, open, show-critical): the native app's WebKit Malloc still grows about 12 MB a
+  look change and never frees it, in one 70 to 85 MB step per six-look cycle. Suspects, first: GPU
+  objects built on a look's entry and destroyed on its leave (the back plate's FluidSimulation and
+  the soap plate on soap-film, the loop ring, tank, glow and Faraday plates, particles), which
+  WebKit may keep after destroy; MacBook Pro arms of two looks each (classic with lava-lamp, with
+  ferro-paint) name the look. Then the DOM a Go makes: room film canvases, look thumbs, bead
+  canvases.
