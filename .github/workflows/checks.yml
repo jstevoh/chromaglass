@@ -533,10 +533,11 @@ jobs:
     # whose checks pass 18 minutes, where 20 would have cancelled it, is a
     # warning on the run's page from scripts/checks.mjs (ROOM there), and a
     # check that hangs is stopped by its own timeout in scripts/checks.json.
-    # On the owner's Mac it is 42: the first step below may wait up to fifteen
-    # minutes for a film under maclock to end (PLAN.md 50h-9e), and those
-    # minutes are not the checks' (25 + 15 + two for the step's own look).
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 42 || 25 }}
+    # On the owner's Mac it is 75: the first step below may give the films in
+    # line fifteen minutes (PLAN.md 19ak-75) and then wait up to thirty for the
+    # last one to end (50h-9e), and those minutes are not the checks'
+    # (25 + 15 + 30 + the step's own looks).
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 75 || 25 }}
     strategy:
       fail-fast: false
       # The shards `reach` selected: every one, but for a PR whose change that
@@ -556,16 +557,18 @@ jobs:
       # PLAN.md 19ah-9; the watchdog that re-ran it on GitHub's Macs is gone
       # since 19ak-70c). A film under maclock is the exception: it ends on its
       # own and no new one starts while this shard's mark is up, so the step
-      # waits up to fifteen minutes for it rather than failing the shard and
+      # waits up to thirty minutes for it rather than failing the shard and
       # failing a shard that would have measured cleanly a minute later
       # (PLAN.md 50h-9e; on 2026-12-17 the films failed shards on most of the
-      # day's deploys). The step's bound is 19 for that.
+      # day's deploys). Before that it gives the films already in line up to
+      # fifteen minutes of their own (scripts/filmturn.mjs, PLAN.md 19ak-75).
+      # The step's bound is 49 for both.
       # From its first line it also marks the Mac held for this shard
       # (~/.chromaglass-runner/deploy-<runner>.json), and harnesses a session
       # or a build queue starts meanwhile wait for it (PLAN.md 19ah-9a).
       - name: The owner's Mac is free of other work
         if: ${{ runner.environment == 'self-hosted' }}
-        timeout-minutes: 19
+        timeout-minutes: 49
         env:
           SHARD: ${{ matrix.shard }}
         run: bash scripts/macbusy.sh 120
