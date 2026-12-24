@@ -26,5 +26,5 @@ this; at thirty steps a second 1 and 3. The look itself, 25 steps: 150 specks to
 place, where a small drop joins a ring. `filmhold` 6/6 (35 → 30 bodies).
 
 ## Found
-- **53-16g** (S, open): where two drops close through a held film at 512, the water left between them breaks into a line of beads instead of draining (Splodascope, a small drop joining a ring, about 20 specks at 25 steps). With no film's law at all (`capCurve`'s `film` false) the two stay apart and nothing beads, so the law's spread along a short film is the place to look; `classicdish` holds its water drops by that law.
-- **53-16h** (S, open): the thirty-second drop count of `53-6` (bodies on `splodascope` and `classic` at 512, sixty and thirty) has not been read again since this; it needs a Mac.
+- **53-16m** (S, open): where two drops close through a held film at 512, the water left between them breaks into a line of beads instead of draining (Splodascope, a small drop joining a ring, about 20 specks at 25 steps). With no film's law at all (`capCurve`'s `film` false) the two stay apart and nothing beads, so the law's spread along a short film is the place to look; `classicdish` holds its water drops by that law.
+- **53-16n** (S, open): the thirty-second drop count of `53-6` (bodies on `splodascope` and `classic` at 512, sixty and thirty) has not been read again since this; it needs a Mac.
