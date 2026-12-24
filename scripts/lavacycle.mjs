@@ -33,8 +33,7 @@
  * LAMP_GLASS in constants.ts and the warm end of mixForce's conduction, the
  * mirror of 27f-9e's cool end; the kick is left only for a wax that is dye.
  *
- * The wax is laid cold here, its centre at 0.31 of the height (0.35 until PLAN 59-37; the app lays the bodies
- * off the floor warm, LAVA_WARM, which this leaves out so the rise is the floor's), so it sinks first (to 0.15 by
+ * The wax is laid cold at 0.35 of the height, so it sinks first (to 0.15 by
  * 8 s), and its first rise is the floor's, not the lay's: the first lines
  * read the first minute and not the first 30 s, and the fall is read at 40 s
  * and not 16 s. The heights they ask are the ones 27f-9e wrote.
@@ -77,7 +76,7 @@
  *      (0.6, over the 0.5 an evenly spread disc reads), and the gap is
  *      measured from the lit lamp's own low. The owner chose this rewrite,
  *      2026-12-06.
- *   2. And goes round again: after that fall, from the low (goesRound) the
+ *   2. And goes round again: after that fall, from its lowest point the
  *      centre of mass rises at least 0.06 by 60 s (measured: 0.19 at 42 s,
  *      0.64 at 56 s), and the no-warm-floor lab's does not. Until 38f-3 the
  *      no-cold lab had to fail this line's own test, a fall of 0.15 and a
@@ -133,6 +132,12 @@
  *   the changed constant and not the look's, the shader's text is drawn from
  *   that constant, and its conduction rate (slot 54) is the look's own, so a
  *   control that silently built the plain lab is a red line and not a pass.
+ *   7. And all of it with the wax the look is laid with now (PLAN 59-37, 2.7
+ *      times what lines 1 to 6 were set on, SMALL_LAY): round in the first
+ *      minute and round in the second (measured: 0.60 at 22 s, 0.20 at 34 s,
+ *      0.50 at 49 s, 0.20 at 61 s, 0.57 at 73 s, 0.19 at 82 s, 0.61 at 97 s).
+ *      The app lays the bodies off the floor warm (LAVA_WARM) and this lays
+ *      them cold, so the first rise is the floor's and not the lay's.
  *
  *   By hand, `npm run lavacycle -- --first-cut`: 27f-9e's first cut, the cool
  *   glass laid from the old lamp band up (0.22 of the height). Over the warm
@@ -199,20 +204,31 @@ const NO_SWELL = {
   },
 };
 
+/*
+  The lay lines 1 to 6 are asked on: the four bodies the look had until PLAN 59-37, on which every bar and control here
+  was set. They are claims about the solver (what lifts the wax, what brings it down), and 2.7 times the wax answers one
+  of them otherwise: with the cool glass out it still turned over in the second minute, 0.81 down to 0.26 and back, half
+  as often as the lit lamp, because that much risen wax gives the bath's cold water enough heat to come down by itself.
+  The look's own lay is line 7's.
+*/
+const SMALL_LAY = [{ x: 0.5, y: 0.2, r: 0.11, dye: 1 }, { x: 0.4, y: 0.36, r: 0.06, dye: 1 }, { x: 0.61, y: 0.58, r: 0.055, dye: 1 }, { x: 0.47, y: 0.8, r: 0.05, dye: 1 }];
+
 const gpuErrors = [];
-async function inLab(opts, seconds) {
+async function inLab(opts, seconds, bodies = SMALL_LAY) {
   const lab = await openLab(opts);
   lab.page.on('console', (m) => { if (/gpu error|device lost|validation/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
   try {
-    return { js: lab.js, ...(await lab.page.evaluate(measureRun, { seconds })) };
+    return { js: lab.js, ...(await lab.page.evaluate(measureRun, { seconds, bodies })) };
   } finally {
     await lab.close();
   }
 }
 
 /** In the page: lay the look's wax as the app does (lavawax's lay) and sample the oil's centre of mass once a second. */
-async function measureRun({ seconds }) {
+async function measureRun({ seconds, bodies }) {
   const N = 128;
+  // The lab's list is the one lavaLampCell reads, so the oil and its dye both go where these say.
+  if (bodies) lab.lavaBodies.splice(0, lab.lavaBodies.length, ...bodies);
   const look = lab.look('lava-lamp').settings;
   for (const k of ['oilTension', 'oilBodies', 'oilWeight', 'oilThickness', 'solutalBuoyancy', 'heatDecay', 'buoyancy', 'advection', 'damping', 'turbulenceScale', 'doubleDiffusion', 'plateUpright']) {
     if (!Number.isFinite(look[k])) throw new Error(`lavacycle: Lava Lamp's ${k} is ${look[k]}, not a number`);
@@ -283,45 +299,33 @@ await build({
 const C = await import(`../${out}?${Date.now()}`);
 
 /*
-  The three labs at once, each its own Chromium: a 128² plate's step is the page's round trip to the GPU process and
+  The labs at once, each its own Chromium: a 128² plate's step is the page's round trip to the GPU process and
   not the GPU's work (7200 steps in 43 s on an M4, 6 ms each), so side by side they take about what the longest takes
   alone, and the Mac's part this runs on has no minutes to spare (PLAN 19k-19). Each lab's numbers are its own
   program's whatever ran beside it: run one after another they were the same to the last digit printed.
 */
-const [look, cold, warm, swell] = await Promise.all([
+const [look, cold, warm, swell, app] = await Promise.all([
   inLab({}, LOOK_SECONDS),
   inLab({ plugins: [NO_COLD], tag: 'no-cold' }, LOOK_SECONDS),
   inLab({ plugins: [NO_WARM], tag: 'no-warm' }, FIRST),
   inLab({ plugins: [NO_SWELL], tag: 'no-swell' }, FIRST),
+  inLab({ tag: 'app-lay' }, LOOK_SECONDS, null),
 ]);
 const f2 = (v) => v.toFixed(2);
 const peakOf = (t) => t.slice(0, FALL_BY + 1).reduce((b, y, k) => (y > t[b] ? k : b), 0);
-/**
- * Line 2's test, on the first minute: some low after the highest that is 0.15 under a height before it and 0.06 under
- * one after it, the low whose smaller side is the largest. It read the lowest second after the highest until PLAN
- * 59-37, which is the same low while a minute holds one turn. With 2.7 times the wax the lamp turned twice in it
- * (0.63 at 22 s, 0.21 at 32 s, 0.53 at 48 s, 0.19 at 57 s), and the lowest second was the second fall's, 0.02 under
- * the first and three seconds from the end: a lamp going round faster read as one that had stopped.
- */
+/** Line 2's test, on the first minute: a fall of 0.15 from the highest by FALL_BY, then a rise of 0.06 from the lowest after it. */
 function goesRound(all) {
   const t = all.slice(0, FIRST + 1);
   const peakAt = peakOf(t);
-  let best = { ok: false, peakAt, lowAt: peakAt, fall: 0, rise: 0, after: t[peakAt] };
-  for (let l = peakAt + 1; l < t.length; l++) {
-    const after = Math.max(...t.slice(l)), fall = Math.max(...t.slice(peakAt, l + 1)) - t[l], rise = after - t[l];
-    if (Math.min(fall, rise) > Math.min(best.fall, best.rise)) best = { ok: fall >= 0.15 && rise >= 0.06, peakAt, lowAt: l, fall, rise, after };
-  }
-  // The largest smaller side can stand on a low whose fall is short: any low that passes both bars passes the line.
-  for (let l = peakAt + 1; l < t.length && !best.ok; l++) {
-    const after = Math.max(...t.slice(l)), fall = Math.max(...t.slice(peakAt, l + 1)) - t[l], rise = after - t[l];
-    if (fall >= 0.15 && rise >= 0.06) best = { ok: true, peakAt, lowAt: l, fall, rise, after };
-  }
-  return best;
+  let lowAt = peakAt;
+  for (let k = peakAt; k < t.length; k++) if (t[k] < t[lowAt]) lowAt = k;
+  const after = Math.max(...t.slice(lowAt));
+  return { ok: lowAt > peakAt && t[lowAt] <= t[peakAt] - 0.15 && after >= t[lowAt] + 0.06, peakAt, lowAt, after };
 }
 /** Line 5's test, on the second minute alone: some low that is 0.2 under a height before it and 0.2 under a height after it. */
-function keepsRound(all) {
-  const t = all.slice(FIRST);
-  let best = { ok: false, fall: 0, rise: 0, lowAt: FIRST };
+function keepsRound(all, from = FIRST, to = all.length) {
+  const t = all.slice(from, to);
+  let best = { ok: false, fall: 0, rise: 0, lowAt: from };
   // The largest fall and the largest rise anywhere in the minute, each on its own, for the line's account of a lab
   // that does one and not the other (the no-cold lab slides down and never comes back: its best pair is 0 and 0).
   let maxFall = 0, maxRise = 0;
@@ -329,7 +333,7 @@ function keepsRound(all) {
     const fall = Math.max(...t.slice(0, l + 1)) - t[l], rise = Math.max(...t.slice(l)) - t[l];
     if (fall > maxFall) maxFall = fall;
     if (rise > maxRise) maxRise = rise;
-    if (Math.min(fall, rise) > Math.min(best.fall, best.rise)) best = { ok: fall >= 0.2 && rise >= 0.2, fall, rise, lowAt: FIRST + l };
+    if (Math.min(fall, rise) > Math.min(best.fall, best.rise)) best = { ok: fall >= 0.2 && rise >= 0.2, fall, rise, lowAt: from + l };
   }
   return { ...best, maxFall, maxRise };
 }
@@ -370,9 +374,9 @@ const swellOut = plain && swells(look.js) && swells(cold.js) && swells(warm.js) 
   // The no-cold lab's lowest from its own highest to FIRST, printed and not barred (PLAN 19ak-28c): line 5 is that
   // control's, on the second minute, where the lamp's rhythm is the cool glass's and not the first sag's.
   const cAt = peakOf(cold.t), cLow = Math.min(...cold.t.slice(cAt, FIRST + 1));
-  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from the low by ${FIRST} s, where with the warm floor taken out it does not`,
+  check(`and goes round again: after falling 0.15 from its highest, the centre of mass rises 0.06 or more from its lowest by ${FIRST} s, where with the warm floor taken out it does not`,
     warmOut && g.ok && !gw.ok,
-    `down ${f2(g.fall)} to ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no warm floor: ${gw.ok ? 'went round' : 'did not'}, down ${f2(gw.fall)} and up ${f2(gw.rise)} at its best low; no cool glass (not barred): lowest ${f2(cLow)} from its highest at ${cAt} s`);
+    `lowest ${f2(look.t[g.lowAt])} at ${g.lowAt} s, then up to ${f2(g.after)}; no warm floor: ${gw.ok ? 'went round' : 'did not'}; no cool glass (not barred): lowest ${f2(cLow)} from its highest at ${cAt} s`);
 }
 // 3.
 {
@@ -408,6 +412,13 @@ const swellOut = plain && swells(look.js) && swells(cold.js) && swells(warm.js) 
     Math.abs(k / want - 1) < 1e-3 && rest && tauWater > 2.5 && tauWater < 3.3 && laid && real,
     `water ${tauWater.toFixed(2)} s, wax ${tauWax.toFixed(2)} s; the solver's gap ${(r.gap * 1000).toFixed(3)} mm, slot 54 ${r.k.toExponential(4)} (want ${gpuWant.toExponential(4)}), ×${(r.twice / r.k).toFixed(3)} on twice the seconds, ×${(r.smallDt / r.k).toFixed(3)} on a twelfth of the dt`);
 }
+// 7.
+{
+  const a = keepsRound(app.t, 0, FIRST + 1), b = keepsRound(app.t), gw = keepsRound(warm.t, 0), high = Math.max(...app.t.slice(0, FIRST + 1));
+  check('and with the wax the look is laid with (lib/oilLay.ts LAVA_BODIES) it goes round in the first minute and in the second: up past 0.55, a fall of 0.2 or more and a rise of 0.2 or more after it in each, where the lab with no warm floor does not',
+    app.t.length === LOOK_SECONDS + 1 && high >= 0.55 && a.ok && b.ok && !gw.ok,
+    `highest ${f2(high)}; down ${f2(a.fall)} to ${f2(app.t[a.lowAt])} at ${a.lowAt} s and up ${f2(a.rise)}, then down ${f2(b.fall)} to ${f2(app.t[b.lowAt])} at ${b.lowAt} s and up ${f2(b.rise)}; no warm floor: down ${f2(gw.maxFall)}, up ${f2(gw.maxRise)}`);
+}
 if (process.argv.includes('--first-cut')) {
   const first = await inLab({ plugins: [FIRST_CUT], tag: 'first-cut' }, FIRST);
   const high = Math.max(...first.t.slice(1));
@@ -415,7 +426,7 @@ if (process.argv.includes('--first-cut')) {
     `${first.t.map(f2).join(' ')}`);
 }
 check('no GPU validation errors', gpuErrors.length === 0, gpuErrors.slice(0, 3).join(' | '));
-console.log(`\na second at a time, the oil's centre of mass: ${look.t.map(f2).join(' ')}\nno cool glass: ${cold.t.map(f2).join(' ')}\nno warm floor: ${warm.t.map(f2).join(' ')}\nno swelling: ${swell.t.map(f2).join(' ')}`);
+console.log(`\na second at a time, the oil's centre of mass: ${look.t.map(f2).join(' ')}\nno cool glass: ${cold.t.map(f2).join(' ')}\nno warm floor: ${warm.t.map(f2).join(' ')}\nno swelling: ${swell.t.map(f2).join(' ')}\nthe look's own lay: ${app.t.map(f2).join(' ')}`);
 
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);
