@@ -27,5 +27,11 @@
 	<string>ChromaGlass listens to what this Mac is playing so the show can move with it. The sound stays on this Mac.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>ChromaGlass serves the show to phones (the remote) and network displays on this network, and hears OSC and Art-Net.</string>
+	<!-- The desk's film served by the show's own server at http://localhost (or this network's address) is played by this app's decoder for the Metal plate (FilmFollow.swift); App Transport Security refused that plain-http load in the MacBook Pro reading of 13-native-6b-3b, so local addresses are let through, and only those (PLAN 13-native-6b-3h). -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

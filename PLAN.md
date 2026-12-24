@@ -191,7 +191,7 @@ launch is judged on.
   research (PR 1787) join N before the launch: 52-13a-5, the GPU's counter trace on the new
   Mac, and 52-3a, the display's live HDR headroom on the Metal plate. Its solver ideas
   (53-59, 53-60, 53-61) wait for that trace and the launch. The plan and its numbers:
-  `docs/plan/13-vj-software.md`, "The Mac app on Metal".
+  `docs/plan/13-vj-software-3.md`, "The Mac app on Metal".
 - **Dated work first, by week.** An item a date needs is picked ahead of open-ended work in
   any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
   the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
@@ -1019,7 +1019,11 @@ Each file holds only open work; its closed items are in [`docs/plan/archive/`](d
 | 10 | Playing like a show | [`10-playing-like-a-show.md`](docs/plan/10-playing-like-a-show.md) |  | 23 |
 | 11 | The mixer | [`11-mixer.md`](docs/plan/11-mixer.md) |  | 12 |
 | 12 | ChromaGlass in the App Store and Google Play | [`12-app-stores.md`](docs/plan/12-app-stores.md) |  | 39 |
-| 13 | ChromaGlass in popular VJ software | [`13-vj-software.md`](docs/plan/13-vj-software.md) |  | 22 |
+| 13 | ChromaGlass in popular VJ software | [`13-vj-software.md`](docs/plan/13-vj-software.md) |  | 19 |
+|  | (continued) | [`13-vj-software-2.md`](docs/plan/13-vj-software-2.md) | The native Mac app | 21 |
+|  | (continued) | [`13-vj-software-3.md`](docs/plan/13-vj-software-3.md) | The Mac app on Metal | 26 |
+|  | (continued) | [`13-vj-software-4.md`](docs/plan/13-vj-software-4.md) | 13-native-6b-12 on | 26 |
+|  | (continued) | [`13-vj-software-5.md`](docs/plan/13-vj-software-5.md) | Windows, 13.8 | 21 |
 | 14 | The show at the gig: hearing, timing, speed and the picture on the wall | [`14-show-at-the-gig.md`](docs/plan/14-show-at-the-gig.md) | 14a–14r | 33 |
 |  | (continued) | [`14-show-at-the-gig-2.md`](docs/plan/14-show-at-the-gig-2.md) | 14s–14ae-5 | 32 |
 |  | (continued) | [`14-show-at-the-gig-3.md`](docs/plan/14-show-at-the-gig-3.md) | 14af, 14ad–14ag-4 | 6 |

@@ -23,6 +23,7 @@ import { readDesk, subscribeDesk } from './deskNow';
 import { readTempo, subscribeTempo } from './tempoNow';
 import { readSetNow, subscribeSet } from './setNow';
 import { readScore, readScorePosition, readSongs, subscribeSongs } from './songShowNow';
+import { readHelperLost, subscribeHelperLost } from '../components/plateMac';
 
 type LiveState = ReturnType<typeof useLiveShow>;
 
@@ -72,6 +73,7 @@ export function subscribeRemoteStores(listener: () => void): () => void {
     subscribeTempo(listener),
     subscribeSet(listener),
     subscribeSongs(listener),
+    subscribeHelperLost(listener),
   ];
   return () => { for (const unsub of unsubs) unsub(); };
 }
@@ -362,7 +364,8 @@ export function createRemoteSnapshotBuilder() {
           test: liveShow.test,
           seconds: liveShow.seconds,
           names: liveShow.names,
-          trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live'),
+          trouble: liveShow.destinations.some(d => d.dropping || d.phase !== 'live') || !!liveShow.soundError,
+          silent: liveShow.soundError,
           destinations: liveShow.destinations.map(d => ({
             name: d.name,
             phase: d.phase,
@@ -430,6 +433,9 @@ export function createRemoteSnapshotBuilder() {
       desk: readDesk(),
       score: readScore(),
       scorePosition: readScorePosition(),
+      // The page's own word that the Mac app lost its Metal helper
+      // (13-native-6b-14j): null, or the one object it was set to.
+      plateLost: readHelperLost(),
     };
   }
 

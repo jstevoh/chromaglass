@@ -157,7 +157,6 @@ Turing Print" work (#331), which also made the reaction grow at all.
     as a jam. Try the twelve rotations when confidence stays low and the profile is tonal.
   - **28g-6. Found along the way: maps made before 28g-1 have no harmony.** They follow
     nothing until the song is heard again and its map remade.
-  - **28g-7a** (S, open): add the `scripts/songs.mjs` check line for `28g-7` (`docs/plan/needs/28g-7-showsure.md`), wire `sure` from `musicIntel.state.follow` in `src/app/useSongScore.ts` (`docs/plan/needs/28g-7-wiring.md`), and add the same line to `src/components/RemoteSongs.tsx` (`docs/plan/needs/28g-7-phone-line.md`) after PR #1755 lands.
   - **28g-9. Found along the way: an intro on one held chord.** For as long as one chord
     is held (the check's intro, four bars of A minor into a verse that opens on it), no
     place in it sounds different from another, and the follower slid 1.4 bars behind into

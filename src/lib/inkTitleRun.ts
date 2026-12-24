@@ -18,7 +18,7 @@ import { PALETTE_RGB } from '../constants';
 import { inkTitleMask, inkTitleInk, inkTitleWash, inkHex, INK_TITLE_DENSITY, inkTitlePad, inkTitleCarrier, inkTitleRinse, inkTitleRinseRadius, INK_TITLE_RINSE_POINTS, type InkRow } from './inkTitle';
 import { thicknessViscosity } from './turntable';
 import { logoMeltMask, LOGO_MELT_COLOUR, LOGO_MELT_SWEEP, LOGO_MELT_WIDTH, type LogoArt } from './logoMelt';
-import { stepLogoReveal, type LogoRevealRun, type RevealBeat } from './logoReveal';
+import { stepLogoReveal, type LogoRevealRun, type RevealBeat, type RevealLook } from './logoReveal';
 
 /** What of a plate a title needs: FluidSimulation's face. */
 export interface InkTitleTarget {
@@ -120,11 +120,13 @@ function inkColour(asked: string | undefined, setting: string, fluid: InkTitleTa
  * push for this step, on the rows it lies in only. Nothing at all when no
  * title is asked for or up, which is every step of a show without titles.
  * `palette` is the look's dye numbers, `angle` the plate's own turn, `beat`
- * the beat clock's period and this step's kick (the Logo Reveal's release).
+ * the beat clock's period and this step's kick (the Logo Reveal's release),
+ * `look` the look playing (a reveal kept until the next look lets go when
+ * it changes).
  */
-export function stepInkTitle(run: InkTitleRun, fluid: InkTitleTarget | null | undefined, s: InkTitleSettings, seconds: number, palette: readonly number[], angle: number, beat: RevealBeat = NO_BEAT): void {
+export function stepInkTitle(run: InkTitleRun, fluid: InkTitleTarget | null | undefined, s: InkTitleSettings, seconds: number, palette: readonly number[], angle: number, beat: RevealBeat = NO_BEAT, look?: RevealLook): void {
   if (run.logo) stepInkTitle(run.logo, fluid, s, seconds, palette, angle);
-  if (run.reveal) stepLogoReveal(run.reveal, fluid, s.gapThickness ?? 0.45, seconds, angle, beat);
+  if (run.reveal) stepLogoReveal(run.reveal, fluid, s.gapThickness ?? 0.45, seconds, angle, beat, look);
   if (!fluid || (!run.pending && !run.box)) return;
   const L = fluid.size;
   if (run.pending) {

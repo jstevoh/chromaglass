@@ -7,6 +7,7 @@ import type { VideoFormat, VideoQuality } from '../../hooks/useRecorder';
 import { clockText } from '../../lib/performanceTake';
 import { LIT, Segmented, SwitchPill } from '../ui';
 import { SectionLabel } from './PhoneUi';
+import { MetalRecord } from '../MetalRecord';
 
 const QUALITY_OPTIONS: readonly { id: VideoQuality; label: string; rate: string }[] = [
   { id: 'master', label: 'Master', rate: '30 Mbps' },
@@ -35,6 +36,7 @@ export function PhoneRecordExtras({ recordingOn }: { recordingOn: boolean }) {
 
   return (
     <div className="flex flex-col gap-3" data-testid="phone-record-extras">
+      <MetalRecord compact />
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-elevated/50 p-3" data-testid="phone-record-audio">
         <div className="flex min-w-0 items-center gap-2.5">
           {rec.sound ? (

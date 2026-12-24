@@ -60,13 +60,33 @@
 # a few minutes later; the watchdog's re-run took the Mac's turn and the
 # runner's own minutes went for nothing. So at the first look (not before
 # each check, `--again`: a film cannot begin mid-shard under maclock) a live
-# film.lock is waited on for up to FILM_WAIT seconds, 15 minutes by default
-# (CG_MACBUSY_FILM_WAIT): a film's take is a few minutes, and one longer than
-# that, or a lock that outlives its film, still fails the step as before. Once
+# film.lock is waited on for up to FILM_WAIT seconds, 90 minutes by default
+# (CG_MACBUSY_FILM_WAIT), and one longer than that, or a lock that outlives its
+# film, still fails the step as before. It was 30 minutes until 2026-12-23,
+# when a batch of readings in one turn of the lock ran 78 minutes: the open
+# shard of run 51532881502 waited its 30 and failed without running a check,
+# and the next shard began the same wait. The batch cannot be cut short, and
+# nothing in line says how long it will be, so the shard outwaits it instead:
+# 90 minutes is maclock's own limit on a lock unless its owner asks for more.
+# Nobody waits on the shard: `Build and deploy` runs beside it. Once
 # the lock goes, what the film left running gets the usual two minutes to
 # end. Never a skip: the shard still runs every check, only later, on the
 # real GPU. A waiting runner costs nothing, and the step's and the job's
 # timeouts in checks.yml make room for the wait on the owner's Mac alone.
+#
+# The films' turn (PLAN.md 19ak-75). On 2026-12-23 no film began on the MacBook
+# Pro from 18:55 to 21:40, with its film lock free and eleven jobs in line:
+# the parts of one deploy, and then the next deploy's, ran back to back, and
+# maclock's head waits through each part and the two minutes after it. So
+# before a shard marks the Mac as its own it lets the films in line go, for up
+# to FILM_TURN seconds (CG_MACBUSY_FILM_TURN, 15 minutes): its runner's mark
+# reads "gave up", which holds nothing and has no grace, and filmturn.mjs
+# watches the line until it is empty, the time is up or the next in line is a
+# long soak. Then the mark goes up, no further film begins, and the film still
+# running is waited for as above. It is done here and not in maclock because a
+# waiting film runs the maclock it started with, from its own checkout: a rule
+# there would reach none of those already in line. Every check still runs, and
+# the site is not held: `Build and deploy` does not wait for the shards.
 #
 # And work begun after this step (PLAN.md 19ah-9a). Deploy 18:16Z of
 # 2026-11-08 passed this step on every shard it began, and then sessions
@@ -104,7 +124,8 @@ CPU_FLOOR=5
 HERE="$(cd "$(dirname "$0")" && pwd)"
 MARKS="${MAC_DEPLOY_MARKS:-$HOME/.chromaglass-runner}"
 AGAIN="${RUNNER_TEMP:-/tmp}/macbusy-again.txt"
-FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-900}"
+FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-5400}"
+FILM_TURN="${CG_MACBUSY_FILM_TURN:-900}"
 POLL="${CG_MACBUSY_POLL:-10}"
 
 # The mark only on a runner, never in a session run by hand: a session that
@@ -328,7 +349,15 @@ again=false red=false
 [ "${1:-}" = --again ] && { again=true; shift; }
 $again && [ "${1:-}" = --after-red ] && { red=true; shift; }
 limit="${1:-120}"
-$again || mark begin
+if ! $again; then
+  # The line is asked about before the mark comes down, so that a three-hour
+  # soak at its head cannot slip in while this decides.
+  if onrunner && command -v node >/dev/null 2>&1 && node "$HERE/filmturn.mjs" --ask "$FILM_TURN" "$(basename "$(markfile)")"; then
+    mark gaveup
+    node "$HERE/filmturn.mjs" --hold "$FILM_TURN" "$(basename "$(markfile)")" || true
+  fi
+  mark begin
+fi
 waited=0 film_at=-1
 while :; do
   now=$(
@@ -344,6 +373,10 @@ while :; do
   if $held; then
     [ "$film_at" -lt 0 ] && echo "a film holds the owner's Mac (maclock): waiting up to ${FILM_WAIT}s for it to end, since no other film can start while this shard's mark is up"
     film_at=$waited
+    # The mark counts from now while it waits (macdeploy.mjs lets one go after
+    # LONGEST_S, 30 minutes): the checks have not begun, and a mark that ran
+    # out during them would let a film start beside a timing check.
+    mark begin
     [ "$FILM_WAIT" -gt "$cap" ] && cap=$FILM_WAIT
   elif [ "$film_at" -ge 0 ]; then
     cap=$((film_at + limit))

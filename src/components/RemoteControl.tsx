@@ -33,7 +33,7 @@ import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN } from './DrawScreen';
 import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remoteTools';
 import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
-import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
+import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemotePlateLost, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
 import { lensDialsActive, lensPrismActive } from '../lib/lensFile';
@@ -861,6 +861,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           detail={!connected ? linkDetail : null}
           action={changeLaptopAction}
         />
+        <RemotePlateLost lost={state?.plateLost} />
         <RemoteSectionJumper active={activeSection} onJump={jumpTo} />
       </header>
 
@@ -1355,6 +1356,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Film Hold" field="filmHold" step={0.05} value={value('filmHold') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Thickness" field="oilThickness" step={0.05} value={value('oilThickness') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Wax Glow" field="waxGlow" step={0.05} value={value('waxGlow') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
             {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (

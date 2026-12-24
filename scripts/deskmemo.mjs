@@ -133,7 +133,7 @@ check('a setting absent on one side counts as a change', !sameSettingsBut(base, 
 // Scene cords (sceneMappings) are compared field by field, not by identity, so a cord
 // rebuilt with the same values does not redraw. Every field of SceneMapping, read from
 // its interface, must count: the first version named seventeen and missed `liquid`.
-const typesSrc = readFileSync('src/types.ts', 'utf8');
+const typesSrc = readFileSync('src/typesCord.ts', 'utf8');
 const cordBlock = typesSrc.slice(typesSrc.indexOf('export interface SceneMapping {'));
 const cordFields = [...cordBlock.slice(0, cordBlock.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map(m => m[1]);
 const cord = Object.fromEntries(cordFields.map(f => [f, f === 'masters' || f === 'band' ? [1, 2] : 0.5]));

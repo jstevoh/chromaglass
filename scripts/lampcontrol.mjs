@@ -114,6 +114,10 @@ export const BEFORE_LAMP = {
       } else if (file === 'plate/bubblesDrops.ts') {
         // A dyed drop's own glow fades as the ground turns to the lamp (PLAN 38h-2): before the lamp, it was whole.
         edit('dyed drops through the lamp', / \* \(1\.0 - U\.lampGround\)/g, '', 1);
+        // The camera's bubble drawn whole under Dark Field on the lamp ground (47b-5, #1960): before the lamp
+        // the camera's bubble mixed by its own strength only, and at Lamp Ground 0 the live mix's weight is 0,
+        // so the control drops the outer mix and keeps its first argument.
+        edit('camera bubble whole on the dark lamp', /mix\((opac \* U\.bubbleStrength \* mix\(0\.7, 1\.0, filmT\)), opac, U\.darkField \* U\.lampGround\)/g, (_, x) => x, 1);
         // 3 total since 38h-7 (1 in layer0.ts, 2 here): the closeup bubble's window reads the liquid through onGround too.
         s = rewriteCalls(s, 'onGround', 2, (x) => `mix(${x[0]}, ${x[1]}.rgb, ${x[1]}.a)`, file);
       } else if (file === 'plate/layer1.ts') {

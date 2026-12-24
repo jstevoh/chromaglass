@@ -10,6 +10,7 @@ import {
   VISCOSITY_MODES,
   AUDIO_FEATURES,
   RENDER_STYLES,
+  STOCK_TYPES,
   type AudioFeature,
   type VisualizerSettings,
   type SimResolution,
@@ -41,9 +42,10 @@ const AUDIO_SLOTS = Object.keys(DEFAULT_SETTINGS.audioMappings) as AudioSlot[];
 // stockType is the only numeric setting in DEFAULT_SETTINGS outside PIN_RANGE;
 // macroZoom keeps its full engine domain (1..16) here so saved Macro looks and
 // legacy zooms > 2 survive sanitization before migration (PLAN 58-1), while
-// PIN_RANGE exposes the 1..2 control range inside each scale.
+// PIN_RANGE exposes the 1..2 control range inside each scale. stockType's cap
+// is the stock list's own length, so a stock added there is kept here too.
 const EXTRA_NUMERIC_RANGES: Record<string, { min: number; max: number; step?: number }> = {
-  stockType: { min: 0, max: 3, step: 1 },
+  stockType: { min: 0, max: STOCK_TYPES.length - 1, step: 1 },
   macroZoom: { min: 1, max: MACRO_BASE_ZOOM * SCALE_ZOOM_MAX },
 };
 

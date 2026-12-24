@@ -100,32 +100,44 @@ fn plicDistance(w: f32, nrm: vec2f) -> f32 {
 `;
 
 /*
-  The open rim's face passes water and holds the oil that has not overflowed
-  (PLAN 19ak-63 d-5). What was reported: `npm run rimhold`, oil that touches
-  the open rim drains past it, and with the lip that holds it (carry.ts,
-  lipShare: only the dish's net overflow crosses) the edge lens kept 99.1%
-  but the dish's last cell packed to 1.49 of full in oilkept's ask 2. Why:
-  the lip cut the oil while the solve still sent the face's whole volume
-  out, so water left and nothing came back in its place. Holding the face
-  shut instead (the rim cell's mobility 0) packed worse, 1.89, because a
-  cell's mobility closes all four of its faces, the ones along the rim too.
+  The open rim's face: water and oil each meet the air there with their own
+  meniscus (PLAN 18g-8e, the owner's choice of 12-23). What was reported:
+  `npm run rimhold`, oil that touches the open rim drains past it. The first
+  answer (19ak-63 d-5) held the oil's share of the face shut until the
+  carry's tally said it overflowed, and so held a lens at the rim at rest
+  under the cover glass. But that is not what the dish does. The glass
+  weighs on its liquid, P = w·g/A, about 49 Pa for the 157 g cover, and
+  what holds the liquid in at the cover's edge is the meniscus there,
+  2σ·sinθ/h: about 62 Pa for the water (σ 0.072 at the 2 mm gap) but only
+  about 19 Pa for the oil at full tension (σ 0.024). So the water's edge
+  holds the glass up and the oil's does not: oil that reaches the edge is
+  squeezed out even at rest, and the water from the bead flows in behind
+  it. Under a hand's lift the liquid is drawn in, and both edges hold.
 
-  So the face itself, not the cell, carries the hold. A dish cell beside the
-  rim holds oil share c, of which the lip lets s through (the net overflow,
-  carrySub[31]; 0 when c is under half, as lipShare). The share of the face
-  still open is w = 1 − c·(1 − s): all its water and the oil that overflows.
-  The solve's level-0 face is the open face times w, in the smoother, the
-  residual, the warm start, the coarsening of level 0, the capillary jump and
-  the gradient, and the star flux the gradient corrects, so the volume that
-  leaves is the volume the carry lets leave. w is the same for inflow: a
-  face that is mostly oil is mostly shut either way, as a meniscus pinned at
-  the lip is.
+  So the dish cell beside the rim has two sub-faces, its water's (1 − c)
+  and its oil's (c). The water's is the solve's p = 0 past the rim, as
+  before. The oil's sees its own edge pressure, e_o = hold_o − P in the
+  solve's p′ (the glass's weight taken out), and is a one-way valve: it
+  lets oil out only while the cell's p′ is above e_o, since a meniscus
+  that is not pushed past its hold stays pinned at the lip. Open, the oil's
+  share of the face flows to e_o instead of 0, a ghost pressure on that
+  share alone; shut, that share is closed (b = c).
 
-  hsPrep writes b = c·(1 − s) for each dish cell into the mobility buffer's
-  second half; rim cells and grid-edge cells write 0. A buffer only N² long
-  (a coarse level's, or a plate with no thin gap) reads w = 1, the old face.
-  The sealed bottle binds s = 1, its rim held whole as before: its lip is
-  shut and the rim is glass, a follow-up in PLAN.
+  hsPrep writes, per dish cell beside the rim, the shut share b into the
+  mobility buffer's second N² and the oil's drive J = c·e_o (0 when shut)
+  into its third; the gradient writes into its fourth what share of the
+  cell's outflow over the rim is that drive (the carry's lip reads it,
+  fluid.ts mixVolumed). The face's flux out is G·((1 − b)·p − J), G the
+  open face's coefficient: (1 − b) in the operator (hsRim, in the smoother,
+  the residual, the warm start, level 0's coarsening and the star flux),
+  G·J in the right-hand side (hsDivergence) and in the face (hsGradient),
+  so the volume that leaves is the volume the carry lets leave. The valve
+  is decided on the last step's p: one step late, which the PR names.
+  Bodies under half a cell of oil (the carry's 18g-12 cut-off, lipShare)
+  keep their share shut, b = c. A buffer under 2·N² long (a coarse level's,
+  or a plate with no thin gap) reads w = 1, the old face, and one under 3·N²
+  no drive. The sealed bottle binds its old hold (b = c under half, else 0;
+  the carry's lip shut): its rim is glass, a follow-up in PLAN.
 */
 export function thinRimWgsl(buf: string): string {
   return /* wgsl */ `
@@ -135,7 +147,7 @@ fn hsPastRim(i: i32, n: i32) -> bool {
 }
 fn hsRim(k: i32, kq: i32, n: i32) -> f32 {
   let nn = n * n;
-  if (arrayLength(&${buf}) != u32(2 * nn) || min(k, kq) < 0 || max(k, kq) >= nn) { return 1.0; }
+  if (arrayLength(&${buf}) < u32(2 * nn) || min(k, kq) < 0 || max(k, kq) >= nn) { return 1.0; }
   let ra = hsPastRim(k, n);
   if (ra == hsPastRim(kq, n)) { return 1.0; }
   return 1.0 - clamp(${buf}[nn + select(k, kq, ra)], 0.0, 1.0);
@@ -158,5 +170,15 @@ fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   if (b > 0.75) { return rim; }
   let th = a / max(a - min(b, 0.0), 1e-4);
   return mi / clamp(th, ${GHOST_THETA_MIN.toFixed(3)}, 1.0);
+}
+// The oil's own drive across the open rim, G·J (above; PLAN 18g-8e): 0 off the rim, on the air edge's
+// faces (hsEdge's other path), and on a buffer that does not hold it.
+fn hsOilEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
+  let nn = n * n;
+  if (mn >= 0.0 || mi < 0.0 || arrayLength(&mob) < u32(3 * nn) || min(k, kq) < 0 || max(k, kq) >= nn) { return 0.0; }
+  let ra = hsPastRim(k, n);
+  if (ra == hsPastRim(kq, n)) { return 0.0; }
+  if (arrayLength(&wetJump) >= u32(2 * nn) && wetJump[nn + kq] <= 0.75) { return 0.0; }
+  return hsHarm(mi, abs(mn)) * mob[2 * nn + select(k, kq, ra)];
 }
 `;

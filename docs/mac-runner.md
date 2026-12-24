@@ -88,8 +88,11 @@ Mac is free, and on GitHub's machines as before when it is not.
   more) that is not a deploy's own, waits up to two minutes for it to end, and then fails,
   listing it; the
   watchdog reads that failure and moves the deploy to GitHub's Macs at once. A film under
-  `maclock` waits longer, up to fifteen minutes (`CG_MACBUSY_FILM_WAIT`), since it ends by
-  itself and no new film starts while the shard's mark is up (PLAN.md 50h-9e). The owner's
+  `maclock` waits longer, up to ninety minutes (`CG_MACBUSY_FILM_WAIT`), since it ends by
+  itself and no new film starts while the shard's mark is up (PLAN.md 50h-9e). Before the shard
+  marks the Mac, the films already in line take a turn of up to fifteen minutes
+  (`CG_MACBUSY_FILM_TURN`, `scripts/filmturn.mjs`, PLAN.md 19ak-75); a long soak next in line
+  ends the turn. The owner's
   own Chrome, editors and an idle Antigravity do not count. The ChromaGlass app always
   does while it is open (it never throttles, even hidden): close it, or every deploy moves
   to GitHub's Macs.

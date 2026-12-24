@@ -64,6 +64,54 @@ public enum LiveWire {
         return count > 0 ? count : nil
     }
 
+    /// The kinds the app may write of its own encoding (13-native-9c): an output's video
+    /// configuration and its packets, when the app encodes the picture from the Metal plate's
+    /// surfaces and the page encodes only the sound. Never `J` (the app's control records go
+    /// by `record`, through the helper's own queue) and never the page's sound kinds.
+    public static let appKinds: Set<UInt8> = [UInt8(ascii: "v"), UInt8(ascii: "V")]
+
+    /// How many records a body the app made holds, when every one is `v` or `V` and whole;
+    /// nil for anything else. The same walk as `pageRecords`, narrower kinds.
+    public static func appRecords(_ body: Data) -> Int? {
+        guard let n = pageRecords(body) else { return nil }
+        var at = body.startIndex
+        while at < body.endIndex {
+            let length = Int(body[at]) | Int(body[at + 1]) << 8 | Int(body[at + 2]) << 16 | Int(body[at + 3]) << 24
+            guard appKinds.contains(body[at + 4]) else { return nil }
+            at += 4 + length
+        }
+        return n
+    }
+
+    /// A `V` record: an output's avcC description, as the page's `live.config` writes it.
+    public static func configRecord(output: String, avcC: Data) -> Data? {
+        let id = Data(output.utf8)
+        guard !id.isEmpty, id.count < 256 else { return nil }
+        var rest = Data([UInt8(id.count)])
+        rest.append(id)
+        rest.append(avcC)
+        return framed(UInt8(ascii: "V"), rest)
+    }
+
+    /// A `v` record: one encoded frame (AVCC, length-prefixed NAL units), its time in
+    /// milliseconds on the page's stream clock, and whether it is a key frame.
+    public static func videoRecord(output: String, key: Bool, ms: Double, data: Data) -> Data? {
+        let id = Data(output.utf8)
+        guard !id.isEmpty, id.count < 256, ms.isFinite else { return nil }
+        var rest = Data([key ? 1 : 0, UInt8(id.count)])
+        rest.append(id)
+        withUnsafeBytes(of: ms.bitPattern.littleEndian) { rest.append(contentsOf: $0) }
+        rest.append(data)
+        return framed(UInt8(ascii: "v"), rest)
+    }
+
+    static func framed(_ kind: UInt8, _ rest: Data) -> Data {
+        let length = UInt32(rest.count + 1)
+        var out = Data([UInt8(length & 0xFF), UInt8(length >> 8 & 0xFF), UInt8(length >> 16 & 0xFF), UInt8(length >> 24 & 0xFF), kind])
+        out.append(rest)
+        return out
+    }
+
     /// The app's own record: a JSON object, for the helper.
     public static func record(_ object: [String: Any]) -> Data? {
         guard JSONSerialization.isValidJSONObject(object),

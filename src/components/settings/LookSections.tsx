@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Palette, Microscope, Film, Clapperboard, Lightbulb, Aperture } from 'lucide-react';
-import { VisualizerSettings } from '../../types';
+import { VisualizerSettings, STOCK_TYPES } from '../../types';
 import { groupOf } from '../../lib/settingsMap';
 import { settingDisabledReason } from '../../lib/settingGate';
 import { physicalLight } from '../../lib/lightModel';
@@ -510,7 +510,7 @@ export const StockSection = ({ c }: { c: SectionCtx }) => {
             )}
           </div>
           <div className="grid grid-cols-5 gap-1" role="radiogroup" aria-label="Stock">
-            {['16mm', 'Slide', 'Faded', 'Super 8', 'Mono'].map((name, i) => (
+            {STOCK_TYPES.map((name, i) => (
               <button
                 role="radio"
                 aria-checked={(settings.stockType ?? 0) === i}

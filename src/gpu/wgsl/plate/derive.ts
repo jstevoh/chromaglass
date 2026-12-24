@@ -9,6 +9,7 @@ import { CALC_OPL_WGSL, VIEW_PROPS_WGSL } from '../plateView';
 import { DYE_INDEX_WGSL } from '../dyeIndex';
 import { RELIEF_GAIN } from '../plateTransmit';
 import { DECODE, HEAD, SAMPLING, VERT } from './shared';
+import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
 
 /**
  * The derive pass: the neighbourhood of each texel, worked out at the plate's
@@ -37,10 +38,56 @@ ${VIEW_PROPS_WGSL}
 
 ${DYE_INDEX_WGSL}
 ${CALC_OPL_WGSL}
-// One tap's optical path, from its own view, poured index, and temperature ΔT.
+/*
+  One tap's delay against the air it replaces, (n - 1)h, from its own view,
+  poured index, and temperature ΔT: calcOpl's n·h less the column's depth h
+  in rest gaps (calcOpl's own h), as the lamp's picture already takes it
+  (plateLamp.ts lampDelayAt). A ray is tilted by the slope of the delay, not
+  of n·h: where the gap's own depth changes, the glass beside the column
+  keeps air in what the liquid gave up, so a gap's slope bends by n - 1 of
+  it, a quarter of n for water. The dye's, the oil's and a film's steps
+  (h times the index step) are the same either way. On a flat dish only a
+  film's thinned gap (the meniscus) moves, and darkfield reads 13 of 13
+  flat either way; on the clock glass (PLAN 42a-1, #1872, 3 mm in the
+  middle to 1 mm at the rim) n·h counted the dish's own curve four times
+  over, and its bend at the rim reached 0.64 of the aperture against the
+  ring's 1.1, so Dark Field lit the whole plate (in npm run darkfield the
+  foam's cell middles read 213 levels where they read 0 flat; 78 with
+  this).
+
+  The 78 that were left are the dish's own lens. Water filling a clock glass
+  at rest is a thick plano-convex lens 3 mm deep in the middle and 1 mm at
+  the rim, and with (n - 1)h alone its slope still tilted every ray at the
+  rim by about a third of the ring's angle, so Dark Field washed the plate
+  azure (npm run foamoptics, optics off: 41.0% of the plate azure against
+  under 20%) and the foam's middles were never dark. A real overhead
+  projector does not see that lens as a picture: its condenser (the
+  Fresnel stage under the dish) is set for the dish it carries, focusing
+  the lamp through the full dish onto the projection lens, so the resting
+  liquid's power is part of the condenser and only what moves on it, a
+  wave, a drop, a film, a press, bends light out of the pupil. The owner
+  chose that set-up on 12-23 (PLAN 19ak-74e). So each tap's delay is taken
+  against the dish at rest: the clear water the resting dome holds, (1.333
+  - 1) times its depth, comes off, the dome laid exactly as the solver lays
+  it (gap.ts restGap: the cover's mean less DISH_REST_GAP x plateCurve x
+  (2r^2 - 1), clamped to the gap's range), from the solver's own cover gap
+  (U.dishCover) and Plate Shape (U.dishCurve). On a flat dish the term is
+  the same at every tap and its slope is nought, so every flat look draws
+  as before; grooves (Glass Grooves) are not part of it, because a groove
+  is a scratch in the glass the condenser cannot be set for, and it still
+  bends. Where the dish is dry the term still comes off, and the empty
+  glass bends the other way, as an empty dish on a projector focused for
+  a full one does.
+*/
+fn dishRestDepth(uv: vec2f) -> f32 {
+  let d = uv - vec2f(0.5);
+  let r2 = clamp(dot(d, d) * 4.0, 0.0, 1.0);
+  return oplDepth(clamp(U.dishCover - ${DISH_REST_GAP} * U.dishCurve * (r2 - 0.5) * 2.0, ${DISH_GAP_RANGE[0]}, ${DISH_GAP_RANGE[1]}));
+}
+
 fn oplAt(dyeN: f32, uv: vec2f) -> f32 {
   let v = viewProps(uv);
-  return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v));
+  return calcOpl(dyeN, v, pouredDn(uv) + tempDn(uv, v)) - oplDepth(v.y) - (N_CLEAR - 1.0) * dishRestDepth(uv);
 }
 
 fn deriveTexel(in: VsOut) -> vec4f {

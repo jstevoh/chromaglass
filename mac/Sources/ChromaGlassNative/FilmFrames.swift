@@ -137,9 +137,26 @@ final class FilmFrames {
         ]
     }
 
+    /// The last frame this film sent, named again, for an engine that came up after it was
+    /// sent (PLAN 13-native-6b-3i). A paused film sends nothing new (`hasNewPixelBuffer` stays
+    /// false), so a helper that was swapped or restarted while the desk held the film still
+    /// would show no film at all until the film moved: the old helper's frame died with it.
+    /// The kept ring still holds that frame's buffer, so its surface is alive and the new
+    /// helper can look it up by id like any other. nil before the first frame.
+    func again(forHostTime hostTime: CFTimeInterval) -> [String: Any]? {
+        guard let buffer = kept.last, let surface = CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue() else { return nil }
+        resent += 1
+        let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface)
+        return [
+            "type": "picture", "use": "film", "at": hostTime * 1000,
+            "picture": ["kind": "surface", "id": IOSurfaceGetID(surface), "width": w, "height": h],
+        ]
+    }
+    private var resent = 0
+
     /// The source side's counts, for the results file.
     var counts: [String: Any] {
-        ["named": named, "idle": idle, "decoderDrops": decoderDrops, "noSurface": noSurface, "loops": loops, "seeks": seeks,
+        ["named": named, "resent": resent, "idle": idle, "decoderDrops": decoderDrops, "noSurface": noSurface, "loops": loops, "seeks": seeks,
          "width": Int(size.width), "height": Int(size.height), "held": kept.count]
     }
 }

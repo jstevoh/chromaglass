@@ -45,7 +45,8 @@ export function LiveRemoteChip({ live, action, className = '' }: {
       data-testid="remote-live"
       aria-pressed={armed}
       data-armed={armed ? 'true' : 'false'}
-      aria-label={armed ? 'Tap again to stop the stream' : `${live.test ? 'Testing' : 'Live'} for ${clock} to ${live.names.join(', ')}: tap to stop`}
+      aria-label={armed ? 'Tap again to stop the stream' : `${live.test ? 'Testing' : 'Live'} for ${clock} to ${live.names.join(', ')}${live.silent ? `, its sound silent (${live.silent})` : ''}: tap to stop`}
+      title={live.silent ? `The stream's sound is silent: ${live.silent}` : undefined}
     >
       {armed ? 'Stop the stream?' : (
         <>

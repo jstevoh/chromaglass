@@ -625,7 +625,8 @@ export function buildFirst(all, list, scripts) {
 }
 /*
   How long a shard's checks may run before the run's page says so (PLAN
-  19k-13). The jobs' bounds (`timeout-minutes` in checks.yml, 25 for both)
+  19k-13). The jobs' bounds (`timeout-minutes` in checks.yml, 25 for the Mac
+  shards, 35 for the Measure parts since 2026-12-23's slow runners)
   are room for a slow runner, not the line slowness is read at: a bound set
   where the shards already ran would cancel a green shard on its next slow
   runner, as 20 did to three Mac shards on 2026-11-07, and a bound set far

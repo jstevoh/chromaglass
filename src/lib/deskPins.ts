@@ -265,6 +265,7 @@ const SECTION_OF: Record<string, string> = {
   satellites: 'oil',
   oilWeight: 'oil',
   oilThickness: 'oil',
+  waxGlow: 'oil',
   soapBreakdown: 'oil',
   alcoholBurst: 'oil',
   clearFilm: 'oil',

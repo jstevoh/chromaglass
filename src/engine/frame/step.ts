@@ -105,7 +105,7 @@ export function makeStep(refs: StepRefs) {
   const {
     fluidsRef, noise2D, drainFrameRef, harmonyRef, harmonyLockRef, presetContractRef, journeyRef,
     harmonyOf, keepFullRef, harmonyFromContract, bubblesRef, roomStirRef, filmStirRef, inkTitleRef, markRef,
-    rotationAnglesRef, livePresetRef, isActiveRef, kickRef, beatClockRef, songClockRef,
+    rotationAnglesRef, livePresetRef, handoffRef, isActiveRef, kickRef, beatClockRef, songClockRef,
     autoEventsRef, simMsRef, magnetHandRef,
     activeToolRef, activeLayerRef, isMouseDownRef, mousePosRef, extraHandsRef
   } = refs;
@@ -141,12 +141,16 @@ export function makeStep(refs: StepRefs) {
     if (kickRef.current.kick) plateKick.decide(songClockRef.current, kickRef.current.predicted, showNow());
     const kickNow = plateKick.take(simSteps > 0, showNow());
     // A Logo Reveal asked for (PLAN 37x-12): the loaded logo, held for the song show's beats or the Logo hold setting's. No logo loaded, nothing.
+    // With Logo keep on, a press (no beats named) holds it until the next look starts instead (lib/logoReveal.ts, "held until the next look").
     const reveal = takeLogoReveal();
-    if (reveal && markRef.current) queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS);
+    if (reveal && markRef.current) queueLogoReveal(inkTitleRef.current.reveal ??= newLogoRevealRun(), markRef.current, reveal.beats ?? currentSettings.logoRevealBeats ?? LOGO_REVEAL_BEATS, reveal.beats === undefined && !!currentSettings.logoRevealKeep);
     const beatPeriod = beatClockRef.current.period;
+    // The look playing, for a kept reveal: made only while one is on the plate or asked for, so a show without one allocates nothing here.
+    const revealRun = inkTitleRef.current.reveal;
+    const look = revealRun && (revealRun.pending || revealRun.kept) ? { id: livePresetRef.current, turn: handoffRef.current?.start ?? null } : undefined;
     for (let simStep = 0; simStep < simSteps; simStep++) {
       // A title poured as ink, then its wash, on the lead plate (PLAN 37x-10); the Logo Reveal's hold lets go on the frame's kick.
-      stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0, { periodMs: beatPeriod, kick: kickNow && simStep === 0 });
+      stepInkTitle(inkTitleRef.current, fluidsRef.current[0], currentSettings, simStepS, presetContractRef.current ?? harmonyRef.current, rotationAnglesRef.current[0] ?? 0, { periodMs: beatPeriod, kick: kickNow && simStep === 0 }, look);
       // The room stirs the lead plate: it is ambient, not a tool, so it
       // goes where the show is rather than onto whichever layer happens to
       // be selected.

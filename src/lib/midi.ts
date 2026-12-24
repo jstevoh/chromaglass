@@ -699,14 +699,14 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
-  // Analogue video (PLAN 59-19b): the tape, the glitch, the colouriser and the scan processor.
+  // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
   { key: 'tapeRoll', label: 'Tape Roll', min: -1, max: 1 },
   { key: 'tapeSmear', label: 'Colour Smear', min: 0, max: 1 },
   { key: 'tapeSnow', label: 'Tape Snow', min: 0, max: 1 },
   { key: 'tapeLines', label: 'Tube Lines', min: 0, max: 1 },
-  { key: 'glitch', label: 'Glitch', min: 0, max: 1 },
+  { key: 'glitch', label: 'Lost Sync', min: 0, max: 1 },
   { key: 'colorizer', label: 'Colouriser', min: 0, max: 1 },
   { key: 'colorizerBands', label: 'Colour Steps', min: 2, max: 16, step: 1, wanderSpan: 6 },
   { key: 'colorizerTurn', label: 'Colour Turn', min: -180, max: 180, wanderSpan: 60 },
@@ -816,6 +816,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'vortexHueB',      label: 'Ring Dye B',       min: 0, max: 360 },
   // The Logo Reveal's hold (PLAN 37x-12), whole beats; the reveal itself is a pad (Reveal Logo, an action).
   { key: 'logoRevealBeats', label: 'Logo Hold',        min: 1, max: 32, step: 1 },
+  // Logo keep (logoRevealKeep, 37x-12d) is left out: a switch set before the show, not ridden, like Logo melt.
   // How hard the ferrofluid shoves the colour aside. A fader because riding
   // it is a gesture: down, the black slides over still colour; up, it cuts
   // channels through it and the colour piles along its edges.
@@ -830,6 +831,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
   { key: 'oilThickness',    label: 'Oil Thickness',    min: 0, max: 1 },
+  { key: 'waxGlow',         label: 'Wax Glow',         min: 0, max: 1 },
   { key: 'soapBreakdown',   label: 'Soap Breakdown',   min: 0, max: 1 },
   { key: 'alcoholBurst',    label: 'Alcohol Bursts',   min: 0, max: 2 },
   // The clear film (PLAN §20b): a fader pours clear oil over the dish and
