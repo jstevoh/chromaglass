@@ -68,7 +68,7 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
   gives it one; a pass with the stream on counts too. Its bar is not moved.
 - **54r-0**: played in person through the projector, with no stream and no recording; "done"
   is the show played, no longer its video kept.
-- **37f**: its video was to be cut from the launch show's recording. Whether the launch show of
-  01-19 is filmed, and whether it is in person only like the rehearsal, waits on the owner's
-  word; the plan takes it as in person until he says.
+- **37f**: its video was to be cut from the launch show's recording. The owner said on
+  2026-12-24 that the launch show of 01-19 is in person too, not streamed. Whether it is filmed
+  for this video still waits on his word.
 - **52-13a-5**: still named on the N line though it shipped; left for the fold.

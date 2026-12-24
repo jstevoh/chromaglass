@@ -398,8 +398,8 @@ a line of "Now" (from the pre-mortem and the buyer's read of 2026-11-29).
 **Waiting on the owner.** *For the readings:* the projector plugged into the new Mac before the
 rehearsal of 12-30, which plays through it (13-native-1h, 13-native-6g-2). *A session each,
 booked when it suits:* the rehearsal show (2026-12-30) and the owner's own set on Metal, 12-31
-to 01-05; the client show's date. *His word only:* whether the launch show of 01-19 is in person
-only too (taken as yes until he says) and whether it is filmed for 37f's video; a check's bar
+to 01-05; the client show's date. *His word only:* whether the launch show of 01-19, in person
+and not streamed (the owner, 2026-12-24), is filmed for 37f's video; a check's bar
 (the open Antigravity PRs held on one), deleting the Electron folders after the 01-13 go, and
 Stripe's start once its instructions arrive. What a thread still needs from the owner sits in
 `docs/plan/needs/` with `Need: owner`.
