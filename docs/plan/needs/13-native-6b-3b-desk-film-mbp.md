@@ -27,3 +27,5 @@ Metal plate yet (that is 6g); the only way in is the debug launch above. On the 
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): 120 s, 661 frames, 0 dropped, 0 errors. Steps 2-6 (desk picker, camera switch, served film, film against the preview) are hands-on and still owed.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): 120 s, 584 frames, 4.9 fps at 7.3 Hz (229 missed a minute), GPU 5.3 ms, 0 dropped, 0 errors. The Swift side ran clean; read the pace again once 13-native-6b-22 is found.
+
+Reading 2026-12-23 on the MacBook Pro at `fda70ed91` (plan log `docs/plan/log/2026-12/23-mbp-readings.md`), lock screen up for part 1, so a smoke test for anything paced by the screen: 120 s, 647 frames, 5.4 fps at 7.8 Hz, 241 missed a minute, GPU 4.5 ms, 0 dropped, 0 errors.
