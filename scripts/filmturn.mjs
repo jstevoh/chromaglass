@@ -16,8 +16,8 @@
 // their turn), or as soon as the next in line is long. The film running then
 // goes on: macbusy.sh waits for it, as it does for any film.
 //
-// Why a long job ends it: a soak runs for hours, the shard waits half an hour
-// for what holds the lock and then fails without running its checks, and the
+// Why a long job ends it: a soak runs for hours, the shard waits ninety
+// minutes for what holds the lock and then fails without running its checks, and the
 // line is strictly first come, first served, so a soak cannot be stepped over.
 // It begins when the Mac is free of deploys, as it did before. A soak says how
 // long it is on its own command line (`--minutes 20`), and one that fits the
@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 import { filmLockStatus } from './maclock.mjs';
 import { holder } from './macdeploy.mjs';
 
-/** Longest job a turn lets in, minutes: under macbusy.sh's FILM_WAIT (30). */
+/** Longest job a turn lets in, minutes: well under macbusy.sh's FILM_WAIT (90). */
 export const LONG_MIN = 25;
 /** How long the lock may stand free with a film in line before the turn is given back. */
 export const IDLE_S = 30;
@@ -91,6 +91,16 @@ async function selftest() {
   ok(/up/.test(over({ lock: { stale: false }, queue: [film] }, { ...now, elapsed: 900 })), 'it ends when its time is up, however many wait');
   ok(/another/.test(over({ lock: null, queue: [film] }, { ...now, other: { runner: 'b' } })), 'another runner holding the Mac: no turn');
   ok(/nobody/.test(over({ lock: null, queue: [film] }, { ...now, idle: IDLE_S })) && over({ lock: { stale: false }, queue: [film] }, { ...now, idle: IDLE_S }) === null, 'a free lock nobody takes gives the turn back; a held one does not');
+
+  // The waits have to fit the bounds the runner puts on them, or it cancels a
+  // shard that was only waiting its turn. Read from the files themselves.
+  const sh = readFileSync(join(import.meta.dirname, 'macbusy.sh'), 'utf8');
+  const yml = readFileSync(join(import.meta.dirname, '..', '.github', 'workflows', 'checks.yml'), 'utf8');
+  const secs = (name) => Number(new RegExp(`${name}:-(\\d+)`).exec(sh)?.[1]);
+  const need = (secs('CG_MACBUSY_FILM_TURN') + secs('CG_MACBUSY_FILM_WAIT') + 120) / 60;
+  const step = Number(/The owner's Mac is free of other work\n[^\n]*\n\s*timeout-minutes: (\d+)/.exec(yml)?.[1]);
+  const job = Number(/matrix\.shard\)\) && (\d+) \|\| 25 \}\}/.exec(yml)?.[1]);
+  ok(need <= step && step + 25 <= job && LONG_MIN * 60 < secs('CG_MACBUSY_FILM_WAIT'), `a turn, the longest wait and the last look (${need} min) fit the step (${step}), and the checks after it the job (${job})`);
 
   // End to end: a shard's first step as the runner runs it, seconds after the
   // shard before it ended, with two films and then a soak in line.
