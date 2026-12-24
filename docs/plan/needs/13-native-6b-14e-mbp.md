@@ -14,3 +14,5 @@ reload (13-native-6b-14k).
 Reading 2026-12-21 at `394b352` (screen locked, so a smoke test only; plan log `docs/plan/log/2026-12/21-mbp-readings.md`): wall helper `kill -9` at 20 s: "the helper ended (9) after 97 frames", reopens 0, no frames after. Preview-helper kill and the 2x/1x drag owed.
 
 Reading 2026-12-22 at `4506f10` (screen on and display awake all night, checked before each run; plan log `docs/plan/log/2026-12/22-mbp-readings.md`): wall helper `kill -9` at 20 s: "the helper ended (9) after 85 frames", 1.7 fps, refresh 76.4 Hz, 4487 missed a minute, GPU 2.61 ms. Preview-helper kill and the 2x/1x drag still owed.
+
+Reading 2026-12-24 on the MacBook Air at `fda70ed91` (swap 9 to 12 GB on every run, so timings are not clean; plan log `docs/plan/log/2026-12/24-late-mbp-air-readings.md`): the wall take-back was ok, but only because the bytesPerRow abort (13-native-6b-25) ended the helper first; with the Metal plate off after it the Preview opened no second helper, so the Preview kill is not readable until 6b-25 is fixed. The 2x/1x drag was skipped (the screens were mirrored).
