@@ -721,6 +721,17 @@
       ]
     },
     {
+      "name": "The JS ear's known-answer fixtures",
+      "shard": "sound",
+      "run": "npm run earfixtures",
+      "why": [
+        "PLAN 54i-13d: known-answer JSON fixtures for the JS ear (EarHopReader,",
+        "AudioFeatures, the seventeen onset detectors, ChromaEar) under",
+        "scripts/fixtures/ear/, remade from seed and recipe and compared bit",
+        "for bit so the native Swift ear (54i-13b) can be held against them."
+      ]
+    },
+    {
       "name": "Where songs end and begin",
       "shard": "sound",
       "run": "npm run songends",
