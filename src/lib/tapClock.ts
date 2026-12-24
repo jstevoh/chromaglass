@@ -13,8 +13,8 @@
 
   Why a ring of the last 64 and not a fit of one clock to the other: the
   scheduling is not a clock. `nextTime` jumps whenever the wire runs late
-  (systemTap gives a late packet 5 ms of cushion), so the mapping from the
-  context's clock to the Mac's is piecewise, one piece a packet, and only the
+  (systemTap gives a late packet 10 ms of cushion) and whenever tapLead drops
+  a packet to hold the lead, so the mapping from the context's clock to the Mac's is piecewise, one piece a packet, and only the
   piece that holds `t` is right. 64 packets is 1.4 s at 48 kHz, far past any
   reading the ear can still be about to send.
 
@@ -30,14 +30,22 @@
   late reads as heard later than it was, and the age comes out short by that
   loop. 54i-13b's ear on the tap's own queue has no loop, so the gap between
   the two is the loop and the scheduling together.
+
+  A packet played at another rate (54i-13e: tapLead squeezes the queue by
+  playing a packet 0.3 % fast, or stretches it 0.3 % slow) lasts its length
+  over the rate on the context's clock, and a second of that clock holds
+  `rate` seconds of the Mac's sound, so the mapping is
+  `wall + (t - when) * 1000 * rate`. Without the rate a squeezed packet's
+  last sample would read 0.06 ms young, which is nothing, but a reading
+  that is right by construction is one the check can hold exactly.
 */
 
-/** One scheduled packet: where it starts on the context's clock (s), how long it lasts (s), and the wall ms its first frame was heard at. */
-interface Piece { when: number; duration: number; wall: number }
+/** One scheduled packet: where it starts on the context's clock (s), how long it lasts there (s), the wall ms its first frame was heard at, and its playback rate. */
+interface Piece { when: number; duration: number; wall: number; rate: number }
 
 export interface HeardClock {
-  /** A packet systemTap just scheduled at `when` for `duration` seconds, first frame heard at `wall` (ms since 1970). */
-  scheduled(when: number, duration: number, wall: number): void;
+  /** A packet systemTap just scheduled at `when` for `duration` seconds of the context's clock, first frame heard at `wall` (ms since 1970), played at `rate` (1 unless tapLead squeezed it). */
+  scheduled(when: number, duration: number, wall: number, rate?: number): void;
   /** The wall ms at which the Mac heard the sample at context time `t`, or null if no packet held it. */
   heardAt(t: number): number | null;
 }
@@ -54,9 +62,10 @@ export function makeHeardClock(size = TAP_CLOCK_PIECES): HeardClock {
   const ring: Piece[] = [];
   let next = 0;
   return {
-    scheduled(when, duration, wall) {
+    scheduled(when, duration, wall, rate = 1) {
       if (!Number.isFinite(when) || !Number.isFinite(duration) || !Number.isFinite(wall) || duration <= 0) return;
-      const piece = { when, duration, wall };
+      if (!Number.isFinite(rate) || rate <= 0) return;
+      const piece = { when, duration, wall, rate };
       if (ring.length < size) ring.push(piece);
       else ring[next] = piece;
       next = (next + 1) % size;
@@ -68,7 +77,7 @@ export function makeHeardClock(size = TAP_CLOCK_PIECES): HeardClock {
       let best: Piece | null = null;
       for (const p of ring) if (p.when <= t + EDGE_S && (!best || p.when > best.when)) best = p;
       if (!best || t > best.when + best.duration + EDGE_S) return null;
-      return best.wall + (t - best.when) * 1000;
+      return best.wall + (t - best.when) * 1000 * best.rate;
     },
   };
 }
