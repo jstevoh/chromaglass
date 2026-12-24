@@ -483,14 +483,16 @@
       ]
     },
     {
-      "name": "Main held red lets only the fix merge",
+      "name": "Main held red is read from two deploys, and the old mark on pull requests is answered",
       "shard": "logic",
       "run": "npm run mainhold -- --self-test",
       "why": [
-        "The rule hold.yml posts on every open PR (PLAN.md 19am): the same job red",
+        "The rule npm run mainhold reads main by (PLAN.md 19am): the same job red",
         "on two finished main deploys running holds main, cancelled runs left out,",
         "the summary jobs and the runner's plumbing not counted, a green deploy",
-        "lifts it, and a PR labelled fixes-main passes. Against 11-08's deploys",
+        "lifts it. Since 19ak-77 nothing posts it red on a pull request: --post reads",
+        "the open PRs (the query run against a stand-in, two pages) and answers each",
+        "red mark left on a head with a green one, once. Against 11-08's deploys",
         "699 to 738: held after 701 (fifth), lifted by 704."
       ]
     },
@@ -626,8 +628,9 @@
         "And 50h-7/8 (scripts/macrunner-setup-test.sh): the setup script on a pretend Mac",
         "starts owner-mac beside a running owner-mac-2 (control: svc.sh reads it Started),",
         "registers again a runner GitHub deleted, and --dry changes nothing.",
-        "And 19ak-72 (scripts/macretry.mjs): a pull request's Mac app job GitHub never gave a",
-        "Mac (its own words, run 51087046406) is asked for again, both at once or the one alone",
+        "And 19ak-72 (scripts/macretry.mjs): a pull request's Mac app or iPhone app job (19ak-77,",
+        "run 51604899652) GitHub never gave a Mac (its own words, run 51087046406) is asked for",
+        "again, both at once or the one alone",
         "beside a real failure; a failure, a newer push's cancel, a cancel by hand, one that began,",
         "a closed or moved-on pull request, a newer run on the branch, a run going again, a",
         "release and a third attempt are left as they are; macretry.yml's cap is MAX_ATTEMPTS.",
