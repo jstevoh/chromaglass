@@ -25,6 +25,7 @@ import { TurnPhoneNote } from './TurnPhoneNote';
 import { SlideTray, TapeReels } from '../ui/Playful';
 import { LookPicture } from '../ui/LookChip';
 import { PhoneStatusStrip } from './PhoneStatusStrip';
+import { startHintsWanted } from '../../lib/startHints';
 import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/stageMode';
 
 /**
@@ -67,22 +68,6 @@ import { buildStageStatus, stageStatusEqual, type StageStatus } from '../desk/st
 const GLASS_PILL = 'border border-white/10 bg-[rgba(17,17,19,0.72)] backdrop-blur-[16px]';
 const GLASS_TRAY = 'border border-b-0 border-white/10 bg-[rgba(17,17,19,0.84)] backdrop-blur-[20px]';
 const GLASS_SHEET = 'border border-b-0 border-white/10 bg-[rgba(17,17,19,0.92)] backdrop-blur-[20px]';
-
-/** How many visits show the gesture hint before the hand is trusted to know it. */
-const HINT_VISITS = 3;
-const HINT_KEY = 'chromaglass-play-hints';
-/*
-  Visits, not mounts: counted once a page load. Counted where Play mounts, two
-  trips to All controls and back used up all three showings in one visit.
-*/
-let hintVisitsThisLoad: number | null = null;
-const hintVisits = () => {
-  if (hintVisitsThisLoad !== null) return hintVisitsThisLoad;
-  let n = 0;
-  try { n = Number(localStorage.getItem(HINT_KEY) ?? 0) || 0; localStorage.setItem(HINT_KEY, String(n + 1)); } catch { /* private: every visit is a first */ }
-  hintVisitsThisLoad = n;
-  return n;
-};
 
 const TRAY_TOOLS: { id: PlayTool; label: string }[] = [
   { id: 'dropper', label: 'Drop' },
@@ -197,7 +182,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   const [saved, setSaved] = useState(false);
   /** The name field, while a save is being named; null when it is not. */
   const [saveName, setSaveName] = useState<string | null>(null);
-  const [visits] = useState(hintVisits);
+  const [hintsWanted] = useState(startHintsWanted);
 
   /*
     The tray's pick is the app's hand as Play opens and whenever it changes:
@@ -414,7 +399,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
   });
   const deskBrightness = Math.max(0.25, Math.min(1, s.deskBrightness ?? 1));
   const chromeFilter = deskBrightness < 0.999 ? `brightness(${deskBrightness})` : undefined;
-  const showHint = !sheet && !touched && picked === 'dropper' && visits < HINT_VISITS && accountShows.length === 0;
+  const showHint = !sheet && !touched && picked === 'dropper' && hintsWanted && accountShows.length === 0;
 
   return (
     <div

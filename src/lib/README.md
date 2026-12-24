@@ -4,6 +4,7 @@ Plain TypeScript shared by the app, the lab and the node harnesses. No component
 
 ## Start here
 
+- `startHints.ts`: `startHintsWanted`, whether this start draws the how-to-press hints (the phone's gesture lines, the desk's three lines): a person's first `START_HINTS` starts, by the larger of the page's stored count and the native app's (`startsBefore`, mac/ `StartCount.swift`), once a page load. `countStart` is the rule on a store handed to it (`npm run starthints`).
 - `platform.ts`: `detectTier`, `GpuClass`, `QualityRung`; `sizeCanvas` sizes a plate's canvas for a rung and keeps its wall's pixels, `wallPixelsOf(canvas)` reads them (the window at the screen's ratio, or the stage, whatever the rung; NDI Out sends at that size, PLAN 13.3-8) and `wallPixelsFor` is the same rule, pure. `ladderTopDpr(rungs)` is the ladder's highest dpr (at least 1): the plate draws at it when Auto is not governing, so a fixed quality on a Retina screen keeps its pixels; `EngineStatus.fullDpr` reports it, and the readout adds `· N% pixels` below it (47p-7c-2n-c).
 - `lookFade.ts`: `lookOf`, `lookStep`: changing look without a cut.
 - `audioData.ts`: `AudioData`, the ear's reading as the plate reads it (PLAN 50d-5d): moved from `hooks/useAudioAnalyzer.ts`, which re-exports it, so the engine's state can hold one.

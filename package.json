@@ -87,6 +87,7 @@
     "mirrors": "esbuild scripts/mirrors.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/mirrors.mjs && node node_modules/.cache/mirrors.mjs",
     "showkitapp": "npm run build && node scripts/showkitapp.mjs",
     "handover": "esbuild scripts/handover.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handover.mjs && node node_modules/.cache/handover.mjs",
+    "starthints": "esbuild scripts/starthints.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/starthints.mjs && node node_modules/.cache/starthints.mjs",
     "showkit": "esbuild scripts/showkit.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/showkit.mjs && node node_modules/.cache/showkit.mjs",
     "setlist": "esbuild scripts/setlist.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/setlist.mjs && node node_modules/.cache/setlist.mjs",
     "compilestop": "node scripts/compilestop.mjs",
