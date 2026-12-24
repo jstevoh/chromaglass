@@ -146,6 +146,33 @@ interface BeatLook {
 const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
 const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
 
+/*
+  The palm on the clap (PLAN 59-38, 2026-12-24).
+
+  What was reported. The owner, judging Galaxy against Stardust Collapse to one
+  song: "To fit the music better there needs to be move movement on the clap".
+  Neither look had any cord on the snare (14 of the 64 did not), so the plate
+  moved as much on a plain beat as on a clap: `npm run beatlock` on the films he
+  judged reads 1.01 for the clap over the beat on both.
+
+  What was tried, each filmed whole in the Mac app to the same song (drop.wav,
+  seed 1). A paddle (Classic's hand on the snare) moves the most liquid and
+  keeps it moving: big enough to see, it broke Galaxy's spiral into strands and
+  left a scribble in Stardust's middle, and the beat after it read under 1. A
+  slug of dye let go on the clap laid blobs and straight seams and moved nothing
+  more. A palm that came down somewhere else each time left a seam down
+  Galaxy's disc, because the glass has one hand on it (the strongest press
+  wins, lib/areaCords.ts), and one that jumps lets everything up in the old
+  place at once. So this is the hand the look already has, the bass's palm at
+  the middle and as wide (0.42), brought down once more on the clap: down in
+  0.02 s, up in 0.12, so it is off the glass before the next beat. Movement
+  after a clap against before it: Galaxy 1.42x -> 1.88x, Stardust 1.14x -> 1.32x;
+  after the clap against after a plain beat, 1.01 -> 1.43 and 1.01 -> 1.19; and
+  both looks still themselves at 10, 25 and 36 s. 0.6 is the most the
+  one-second fade bar allows (`npm run desk`).
+*/
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
+
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
@@ -221,7 +248,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     stay.
   */
   'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR, CLAP_PRESS] },
+  galaxy: { add: [CLAP_PRESS] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
 };
 

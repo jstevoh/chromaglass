@@ -43,10 +43,20 @@
  *     through the real ear and patch bay; the rims' swing on the beat is 0,
  *     and with the old level cord put back it is not (the control). No
  *     built-in look rides Oil Beads on the sound.
+ * 10. The palm on the clap (59-38). Galaxy and Stardust Collapse carry a
+ *     second palm, on the snare, where the bass's palm is. Palms on one spot
+ *     meet in the film (Stefan: pushes add in 1/h²), so a clap in a loud bar
+ *     brings the glass down further: deeper than either palm, shallower
+ *     than their depths summed. When only the deepest palm counted (the
+ *     control, worked here from the two depths) a clap of 0.7 under a full
+ *     bass moved the glass nothing. A lone palm lays its own depth as it
+ *     did, an idle second palm changes nothing, palms in two places are
+ *     still one hand, and the clap's palm is off the glass between claps.
  */
 import { readFileSync } from 'node:fs';
 import { frameLoopSource } from './frameloop-source.mjs';
-import { AreaHands, plateArea, PRESS_DEPTH } from '../src/lib/areaCords.ts';
+import { AreaHands, plateArea, PRESS_DEPTH, PRESS_MAX, PRESS_REST } from '../src/lib/areaCords.ts';
+import { filmDepth, filmPress } from '../src/lib/glassPress.ts';
 import { cordReading, PatchBay } from '../src/lib/sceneMap.ts';
 import { songAudioTrack } from '../src/lib/songTrack.ts';
 import { stream } from '../src/lib/rng.ts';
@@ -76,7 +86,7 @@ const QUIET = { bass: 0, mid: 0, treble: 0, volume: 0, energy: 0, timbre: 0, com
  * what each step laid, where and from which bottle (`trace`). `hands` is a fresh AreaHands
  * unless one is handed in, as a render reuses the visualizer's.
  */
-function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
+function play(cords, { sound = LOUD, kick = 0.8, snare = 0, snareOn = 15, drive = 0.45, seconds = 4, areas = null, dyes = 5, bloom = 1, passage = 1, hands = new AreaHands() } = {}) {
   const plate = plateArea(dyes);
   // presses: the glass's depth each step; pressNearKick / pressMoved: how far it moved in all, and within 0.3 s after a kick (PLAN 57-1).
   const got = { dye: 0, drop: 0, slug: 0, heat: 0, paddle: 0, liquid: 0, dose: 0, press: 0, slugs: 0, trace: [], presses: [], pressMoved: 0, pressNearKick: 0, slugNearKick: 0 };
@@ -95,9 +105,9 @@ function play(cords, { sound = LOUD, kick = 0.8, snare = 0, drive = 0.45, second
   const masters = setMasters({}, { audioImpact: drive, kickBloom: bloom }, { passage });
   let n = 0;
   for (let step = 0; step < seconds * 60; step++) {
-    // A kick on the beat (every half second) and, given one, a snare on the off-beat a quarter second later.
+    // A kick on the beat (every half second) and, given one, a snare on the off-beat a quarter second later (`snareOn` steps before the next kick; 0 puts it on the kick).
     const v = kick > 0 && step % 30 < 3 ? kick : 0;
-    const sv = snare > 0 && (step + 15) % 30 < 3 ? snare : 0;
+    const sv = snare > 0 && (step + snareOn) % 30 < 3 ? snare : 0;
     const ctx = { sound, shape: null, room: null, film: null, hits: { value: (f) => (f === 'kickHit' ? v : f === 'snareHit' ? sv : f === 'anyHit' ? Math.max(v, sv) : 0) }, roomImpact: 0, filmImpact: 0, soundImpact: 1, shapeImpact: 1, masters };
     hands.step(cords, areas, (m, band) => cordReading(ctx, m, 0, band), 1 / 60, plate, masters);
     slugStep = false;
@@ -403,6 +413,56 @@ REF.sceneMappings = musicCordsFor(REF, null);
   const corded = PRESETS.filter(p => (p.settings.sceneMappings ?? []).some(m => m.setting === 'beads')).map(p => p.id);
   check('and on no built-in look does a sound cord ride Oil Beads', PRESETS.length >= 30 && !swings.length && !corded.length,
     [...swings.map(r => `${r.id} swings ${f3(r.swing)}`), ...corded.map(id => `${id} is corded`)].join('; ') || `${PRESETS.length} looks`);
+}
+
+// ── 10. The palm on the clap (PLAN 59-38) ──
+{
+  const FULL = { ...LOUD, bass: 100 };
+  const palms = (id) => {
+    const maps = PRESETS.find(p => p.id === id).settings.sceneMappings ?? [];
+    return { bass: maps.filter(m => m.role === 'press'), clap: maps.filter(m => !m.role && m.setting === 'areaPress' && m.feature === 'snareHit') };
+  };
+  const laid = ['galaxy', 'stardust-collapse'].map(id => ({ id, ...palms(id) }));
+  // One spot: no area, no roam, the same reach. Anywhere else the two are one hand, the deeper, and the clap's is lost under a loud bass.
+  const oneSpot = laid.every(l => l.bass.length === 1 && l.clap.length === 1 && l.clap[0].source === 'hits' && l.clap[0].mode === 'gate'
+    && l.clap[0].area === undefined && l.bass[0].area === undefined && !l.clap[0].wander && !l.bass[0].wander && l.clap[0].size === l.bass[0].size
+    && l.clap[0].masters?.includes('audioImpact'));
+  check('Galaxy and Stardust Collapse each carry one palm on the clap, gated on the snare, under Sound Drive, on the spot the bass\'s palm presses',
+    oneSpot, laid.map(l => `${l.id}: ${l.clap.length} on the clap, reach ${l.clap[0]?.size} against the bass's ${l.bass[0]?.size}`).join('; '));
+
+  const { bass, clap } = laid[0];
+  const alone = play(bass, { sound: FULL, kick: 0 }), idle = play([...bass, ...clap], { sound: FULL, kick: 0 });
+  const lone = play(clap, { sound: QUIET, kick: 0, snare: 1 }).press;
+  check('a lone palm lays its own depth and an idle second palm changes nothing, step for step',
+    alone.presses.length === 240 && alone.presses.every((d, i) => d === idle.presses[i]) && alone.press > 0 && lone === PRESS_DEPTH * clap[0].depth,
+    `the bass alone ${f3(alone.press)}, the same with the clap's palm idle; the clap alone ${f3(lone)}/${f3(PRESS_DEPTH * clap[0].depth)}`);
+
+  // A clap of 0.7 (a middling hit) and one of 1 under a full bass, and a clap of 0.7 landing on the kick, as most dance music has it.
+  const met = [0.7, 1].map(hit => {
+    const both = play([...bass, ...clap], { sound: FULL, kick: 0, snare: hit }).press, own = PRESS_DEPTH * clap[0].depth * hit;
+    return { hit, both, own, film: filmDepth(PRESS_REST, filmPress(PRESS_REST, alone.press) + filmPress(PRESS_REST, own)), deepest: Math.max(alone.press, own) };
+  });
+  const onKick = play([...bass, ...clap], { sound: FULL, kick: 1, snare: 0.7, snareOn: 0 }).press;
+  check('palms on one spot meet in the film: a clap under a full bass brings the glass further down, deeper than either palm and shallower than their depths summed, and so does a clap that lands on a kick',
+    met.every(m => Math.abs(m.both - m.film) < 1e-12 && m.both > m.deepest * 1.3 && m.both < alone.press + m.own) && met[0].deepest === alone.press && Math.abs(onKick - met[0].both) < 1e-12,
+    met.map(m => `clap ${m.hit}: ${f3(alone.press)} -> ${m.both.toFixed(4)} (the deeper palm alone ${m.deepest.toFixed(4)}, the depths summed ${(alone.press + m.own).toFixed(4)})`).join('; ') + `; on a kick ${onKick.toFixed(4)}`);
+
+  // Two places: a second palm a fifth as wide. One hand on the glass, the deeper one's, at its own depth.
+  const small = { ...clap[0], size: 0.2 };
+  const apart = play([...bass, small], { sound: FULL, kick: 0, snare: 1 }).press, smallAlone = play([small], { sound: QUIET, kick: 0, snare: 1 }).press;
+  const capped = play([{ ...bass[0], depth: 1 }, { ...clap[0], depth: 1 }], { sound: FULL, kick: 0, snare: 1, drive: 1 }).press;
+  check('palms in two places are still one hand, the deeper, and two palms never press past the press\'s limit',
+    apart === Math.max(alone.press, smallAlone) && capped <= PRESS_MAX && capped > met[1].both,
+    `apart ${apart.toFixed(4)} = max(${alone.press.toFixed(4)}, ${smallAlone.toFixed(4)}); both at depth 1 and Sound Drive 1 ${capped.toFixed(4)} of ${PRESS_MAX}`);
+
+  // A snare at step 15 of each half second, 3 steps long: down by its attack, up by its release after the hit, and nothing held when no snare plays.
+  const tapped = play(clap, { sound: QUIET, kick: 1, snare: 1 }), p = tapped.presses, beats = [];
+  for (let b = 15; b + 30 <= p.length; b += 30) beats.push(p.slice(b, b + 30));
+  const down = beats.every(w => Math.max(...w.slice(0, 4)) >= 0.95 * tapped.press);
+  const up = beats.every(w => w[Math.ceil(60 * (0.05 + clap[0].release)) + 1] === 0);
+  const noSnare = play(clap, { sound: FULL, kick: 1, snare: 0 }).press;
+  check('the clap\'s palm comes down on the snare and is off the glass before the next one, and kicks and a loud bass alone never move it',
+    beats.length >= 7 && down && up && noSnare === 0, `${beats.length} claps, down ${down}, up ${up}, a loud bar of kicks ${f3(noSnare)}`);
 }
 
 const failed = checks.filter(c => !c.ok);

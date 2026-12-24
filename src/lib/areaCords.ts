@@ -91,6 +91,7 @@ import { hitRoomOf, pourRoomOf } from './dyeTarget.ts';
 import { DROP_AMOUNT } from './dropImpact.ts';
 import { scatterBloom } from './kickBloom.ts';
 import { discHeat, discDye, type Disc } from './areaDisc.ts';
+import { filmDepth, filmPress } from './glassPress.ts';
 
 /*
   The hands (PLAN 25h; the whole plate and the press, 38v-1).
@@ -502,6 +503,8 @@ const keyOf = (m: SceneMapping): string =>
 */
 const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
 const CORD_NUMS = 12;
+/** How many places `lay` keeps apart in a step; palms past that are one hand, the deepest, as all were. */
+const PRESS_SPOTS = 4, SPOT_NUMS = 5;
 
 type ReadingFadeEnd = NonNullable<SceneMapping['readingFade']>['from'];
 function writeFadeEnd(dst: SceneMapping, base: SceneMapping, end: ReadingFadeEnd): void {
@@ -552,6 +555,8 @@ export class AreaHands {
   pressAt: PressAt | null = null;
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
   private readonly press: PressAt = { x: 0, y: 0, r: 0, depth: 0 };
+  /** The places pressed this step, `SPOT_NUMS` a place (x, y, reach, depth, the pushes summed): where palms on one spot meet. Written in place, no object a step. */
+  private readonly spot = new Float64Array(PRESS_SPOTS * SPOT_NUMS);
   /*
     Each cord's state key, built once for the list the settings hand over
     and not again every step (PLAN 50c-7c-6). `keyOf` is a template string
@@ -877,6 +882,8 @@ export class AreaHands {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
     const pressOut = this.press, acts = this.acts, nums = this.nums;
+    const spot = this.spot;
+    let spots = 0;
     for (let i = 0; i < acts.length; i++) {
       const a = acts[i], area = a.area, o = a.slot * CORD_NUMS, isGated = nums[o + N_GATED] === 1;
       /*
@@ -897,7 +904,36 @@ export class AreaHands {
       }
       if (a.target === 'areaPress') {
         const depth = Math.min(PRESS_MAX, PRESS_DEPTH * Math.max(0, a.amount));
-        if (depth > 0 && (!press || depth > press.depth)) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        if (depth > 0) {
+          /*
+            Palms on one spot meet in the film (PLAN 59-38). The glass has one
+            hand on it a step (BassPress), and until now that was the deepest
+            cord's and the others did nothing: a look whose bass holds the
+            glass down, given a second palm on the clap at the same place,
+            moved on a clap only as far as the clap's depth passed the bass's,
+            which in a loud bar is not at all. Two palms on the same place
+            are two pushes on the same glass, and pushes add in 1/h², Stefan's
+            squeeze film (lib/glassPress.ts `filmPress`, where two kicks meet
+            the same way): the second push closes the film the first has
+            already thinned, so the two go deeper than either and less deep
+            than their depths summed. A lone palm lays its own depth, bit for
+            bit as before, and palms in different places are still one hand:
+            the place pressed deepest.
+          */
+          let k = 0;
+          while (k < spots && !(spot[k * SPOT_NUMS] === cx && spot[k * SPOT_NUMS + 1] === cy && spot[k * SPOT_NUMS + 2] === R)) k++;
+          if (k < PRESS_SPOTS) {
+            const q = k * SPOT_NUMS;
+            if (k === spots) { spots++; spot[q] = cx; spot[q + 1] = cy; spot[q + 2] = R; spot[q + 3] = depth; spot[q + 4] = 0; }
+            else {
+              // The first palm's push is worked only once a second one lands on it.
+              if (spot[q + 4] === 0) spot[q + 4] = filmPress(PRESS_REST, spot[q + 3]);
+              spot[q + 4] += filmPress(PRESS_REST, depth);
+              spot[q + 3] = Math.min(PRESS_MAX, Math.max(spot[q + 3], depth, filmDepth(PRESS_REST, spot[q + 4])));
+            }
+            if (!press || spot[q + 3] > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = spot[q + 3]; press = pressOut; }
+          } else if (!press || depth > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        }
         continue;
       }
       if (a.target === 'areaHeat') {
@@ -1020,6 +1056,8 @@ export class AreaHands {
 */
 export const PRESS_DEPTH = 0.008;
 export const PRESS_MAX = 4 * PRESS_DEPTH;
+/** The gap a palm's depth is counted from where two meet: the plate's rest, as a kick's stamp takes it (lib/sheet.ts `stampedDepth`). */
+export const PRESS_REST = 0.03;
 export const WANDER_PACE = 1;
 export const PLATE_BOTTLE_WALK_S = 10;
 
