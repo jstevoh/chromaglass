@@ -133,6 +133,42 @@ export async function windowsCore({ check, probeSays, root, scratch }) {
   check('where a projector window goes when the screens change, case by case (the core\'s rule)', wrong.length === 0,
     wrong.length ? wrong.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${cases.length} cases`);
 
+  // ── a check keeps off the projector ─────────────────────────────────────
+  // WallPermit (PLAN 13-native-1i): with a projector plugged in, every check, film and soak
+  // drew on it. Who may is asked launch by launch, then the marked displays are put through
+  // the same rules a wall is chosen by, with the projector as the second screen and as the main one.
+  const permit = (displays, value, ...argv) => say('wallpermit', JSON.stringify(displays), value, ...argv);
+  const who = [
+    ['a show opened from the Dock', permit(three, 'unset'), { allowed: true, off: [] }],
+    ['a check', permit(three, 'unset', '--check-eval', 'q.js'), { allowed: false, off: [7, 9] }],
+    ['a plate measured outside the page', permit(three, 'unset', '--dawn-plate', '512'), { allowed: false, off: [7, 9] }],
+    ['a projector trial that asks', permit(three, '1', '--check-eval', 'q.js'), { allowed: true, off: [] }],
+    ['the packed app, tried', permit(three, '0'), { allowed: false, off: [7, 9] }],
+    ['a value nobody defined', permit(three, 'yes', '--check-eval', 'q.js'), { allowed: false, off: [7, 9] }],
+    ['a check on a Mac with no panel of its own', permit([WALL], 'unset', '--check-eval', 'q.js'), { allowed: false, off: [] }],
+  ];
+  const astray = who.filter(([, g, w]) => !g || g.allowed !== w.allowed || !same(g.off, w.off));
+  check('a check, a film or a soak keeps off every outside screen unless it asks (CHROMAGLASS_WALL=1); a show does not change', astray.length === 0,
+    astray.length ? astray.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${who.length} launches`);
+  const kept = [LAPTOP, { ...WALL, off: true }];
+  // The projector as the main screen, the panel to its left: the panel's place still counts from the projector's top.
+  const wallMain = { ...WALL, off: true, frame: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const panelLeft = { ...LAPTOP, frame: { x: -1470, y: 124, width: 1470, height: 956 }, visible: { x: -1470, y: 124, width: 1470, height: 919 } };
+  const swapped = [wallMain, panelLeft];
+  const toldKept = say('screens', JSON.stringify(kept), '--current', '1'), toldSwapped = say('screens', JSON.stringify(swapped), '--current', '1');
+  const keptOff = [
+    ['the page is told of the panel alone', toldKept?.screens?.map((s) => s.id), [1]],
+    ['a window placed where the projector is lands on no screen', say('opens', JSON.stringify(kept), 1470, 0, 1920, 1080)?.display ?? null, null],
+    ['a projector window stays plain, on the panel', place(kept, null, 1), { stay: true }],
+    ['the projector plugged in under an open window: not taken', place(kept, 1, 1), { stay: true }],
+    ['a window already on it comes off', !!place(kept, 7, 1)?.park, true],
+    ['the projector as the main screen: the panel alone, at its true place', toldSwapped?.screens?.map((s) => [s.id, s.left, s.top]), [[1, -1470, 0]]],
+    ['the projector as the main screen: still never the wall', place(swapped, null, 1), { stay: true }],
+  ];
+  const strayed = keptOff.filter(([, g, w]) => !same(g, w));
+  check('a screen a check may not use is never told to the page nor covered, second screen or main', strayed.length === 0,
+    strayed.length ? strayed.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${keptOff.length} cases`);
+
   // ── saved files ─────────────────────────────────────────────────────────
   const folder = join(scratch, 'saved');
   rmSync(folder, { recursive: true, force: true });

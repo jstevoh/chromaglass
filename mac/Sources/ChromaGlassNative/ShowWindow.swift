@@ -199,6 +199,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         window.contentView = web
         window.delegate = self
         window.center()
+        // A check that must keep off the projector, on a laptop whose main screen is the
+        // projector: the desks (and the plate in them) open on the laptop's own panel.
+        if let home = Projectors.home, window.screen != home {
+            let free = home.visibleFrame, size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: free.midX - size.width / 2, y: free.midY - size.height / 2))
+        }
         // A measuring check (scripts/dawnplate.mjs --webview) keeps the show above other
         // windows: an occluded web view gets its canvas's drawables back late, and the
         // numbers would be the occlusion's. The app no longer takes the front on launch.

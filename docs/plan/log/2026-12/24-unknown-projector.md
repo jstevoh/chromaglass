@@ -23,8 +23,15 @@ unasked, on the laptop. Every display change ends at log out. The window is laid
 wall's size changes, and the page is told which screen was picked (`isWall`) and when to open
 its projector (`projectorsend`, the app's own event).
 
-**Measured.** `npm run macshell -- --core`: 258 of 258, 12 of them new
-(`scripts/macshell-wall.mjs`, "unknown projector: …"): 720p to 4K in 16:9, 16:10 and 4:3, the
+**Tests keep off the projector.** With a projector plugged in, every launch of the native app
+opened its wall there, so the day's films, leak checks and soaks played on the wall in front of
+the owner, who took them for the show; one flickered. A launch with `--check-eval` or
+`--dawn-plate` (all of them have one) now stays on the laptop's own screen (`WallPermit.swift`).
+The rule is in the app, not in each script, so a scratch harness nobody edited is covered too. A
+test of the projector says so with `CHROMAGLASS_WALL=1`; `macshell -- --projector` does it itself.
+
+**Measured.** `npm run macshell -- --core`: 260 of 260, 14 of them new
+(`scripts/macshell-wall.mjs`, "unknown projector: …", and two for who may draw on the wall): 720p to 4K in 16:9, 16:10 and 4:3, the
 wall changed under the show, two outside screens, the pick kept on disk, mirrored, swapped, two
 of one model, the slow link and the way back.
 
@@ -40,3 +47,7 @@ No phone version: the choice is between screens cabled to the Mac, and lives in 
 - **13-native-1j** (S, open): with the desks on the projector, the Projector menu's first line
   names the laptop's panel (it is where the show is), above the swap. True, but it may read oddly
   in a hurry.
+- **13-native-1k** (S, open): a mirrored projector shows whatever the laptop shows, so a film or a
+  check run while macOS mirrors still lands on the wall. The app cannot keep off a copy; the
+  Projector menu's Stop Mirroring is the way out. A build from before this change does not know the
+  switch either.

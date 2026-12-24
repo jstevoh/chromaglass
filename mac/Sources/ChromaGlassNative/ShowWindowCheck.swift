@@ -30,10 +30,10 @@ extension ShowWindow {
             reply(["helper": live.helper.counts(), "door": frames.state()], nil)
             return true
         case "check-windows":
-            let raw = Projectors.displays().map { d -> [String: Any] in
+            let raw = Projectors.displays().filter { !$0.off }.map { d -> [String: Any] in
                 ["id": Int(d.id), "label": d.label, "frame": d.frame.json, "visible": d.visible.json, "scale": d.scale, "builtIn": d.builtIn]
             }
-            reply(["displays": raw, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
+            reply(["displays": raw, "wallPermitted": Projectors.permitted, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
                    "awake": KeepDrawing.reading(self.web), "showSeen": window.occlusionState.contains(.visible),
                    "saved": saver.saved, "events": projectors.events,
                    // Projector windows still on screen, listed or not: a window off the list but open is a leak.

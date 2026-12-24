@@ -83,14 +83,26 @@ final class Projectors {
     static func rect(_ r: NSRect) -> Screens.Rect { Screens.Rect(x: Double(r.origin.x), y: Double(r.origin.y), width: Double(r.width), height: Double(r.height)) }
     static func rect(_ r: Screens.Rect) -> NSRect { NSRect(x: r.x, y: r.y, width: r.width, height: r.height) }
 
-    /// Every display as the core takes it, the main screen (the menu bar's) first.
+    /// May this launch draw on an outside screen (`WallPermit`): a show always, a check only
+    /// when it asked. Read once, since neither the environment nor the arguments change.
+    static let permitted = WallPermit.allowed(environment: ProcessInfo.processInfo.environment, arguments: CommandLine.arguments)
+
+    /// The laptop's own panel, for a launch that must keep to it: where its other windows
+    /// open too, when the main screen is the projector. Nil for a show, and on a Mac without one.
+    static var home: NSScreen? {
+        permitted ? nil : NSScreen.screens.first { id(of: $0).map { CGDisplayIsBuiltin($0) != 0 } ?? false }
+    }
+
+    /// Every display as the core takes it, the main screen (the menu bar's) first, with the
+    /// ones this launch may not use marked. Every wall is chosen from this list.
     static func displays() -> [Screens.Display] {
-        NSScreen.screens.compactMap { screen in
+        let all = NSScreen.screens.compactMap { screen -> Screens.Display? in
             guard let id = id(of: screen) else { return nil }
             return Screens.Display(id: id, label: screen.localizedName, frame: rect(screen.frame), visible: rect(screen.visibleFrame),
                                    scale: Double(screen.backingScaleFactor), builtIn: CGDisplayIsBuiltin(id) != 0,
                                    depth: screen.depth.bitsPerPixel)
         }
+        return WallPermit.mark(all, allowed: permitted)
     }
 
     static func screen(_ id: UInt32) -> NSScreen? { NSScreen.screens.first { Self.id(of: $0) == id } }

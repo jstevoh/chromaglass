@@ -60,6 +60,9 @@ public enum Screens {
         /// The laptop's own panel (`CGDisplayIsBuiltin`), never the wall.
         public var builtIn: Bool
         public var depth: Int
+        /// Off limits to this launch (`WallPermit`): still here, because the main screen is
+        /// what every coordinate counts from, but no page is told of it and nothing is put on it.
+        public var off = false
         public init(id: UInt32, label: String, frame: Rect, visible: Rect, scale: Double, builtIn: Bool, depth: Int = 24) {
             self.id = id; self.label = label; self.frame = frame; self.visible = visible
             self.scale = scale; self.builtIn = builtIn; self.depth = depth
@@ -69,6 +72,7 @@ public enum Screens {
                   let frame = Rect(json: d["frame"]) else { return nil }
             self.init(id: id, label: (d["label"] as? String) ?? "", frame: frame, visible: Rect(json: d["visible"]) ?? frame,
                       scale: Rect.num(d["scale"]) ?? 1, builtIn: (d["builtIn"] as? Bool) ?? false, depth: (d["depth"] as? NSNumber)?.intValue ?? 24)
+            off = (d["off"] as? Bool) ?? false
         }
     }
 
@@ -101,8 +105,9 @@ public enum Screens {
     /// ours, not the specification's. Every screen carries it, true or false, so the shim
     /// sees it move (screens.js counts a field as changed only where it was there before).
     public static func details(_ displays: [Display], current: UInt32?, pick: UInt32? = nil) -> [String: Any] {
-        let here = displays.first { $0.id == current } ?? displays.first
-        return ["screens": displays.map { d in page(d, in: displays).merging(["isWall": d.id == pick]) { $1 } }, "current": here.map { Int($0.id) } ?? NSNull()]
+        let told = displays.filter { !$0.off }
+        let here = told.first { $0.id == current } ?? told.first
+        return ["screens": told.map { d in page(d, in: displays).merging(["isWall": d.id == pick]) { $1 } }, "current": here.map { Int($0.id) } ?? NSNull()]
     }
 
     /// A rectangle the page named (down from the top left of the main screen) in
@@ -117,7 +122,7 @@ public enum Screens {
     /// all the page ever does, the two agree). Nil when it is on none.
     public static func screen(forPage x: Double, _ y: Double, _ width: Double, _ height: Double, in displays: [Display]) -> Display? {
         let r = appKit(fromPage: x, y, max(width, 1), max(height, 1), in: displays)
-        return displays.first { $0.frame.contains(x: r.midX, y: r.midY) }
+        return displays.first { !$0.off && $0.frame.contains(x: r.midX, y: r.midY) }
     }
 
     /// Where a projector window goes.
@@ -136,7 +141,7 @@ public enum Screens {
     /// that any other. The same choice useProjector's `pickProjector` makes on the page, so
     /// the app moves a window to the screen the page would have opened it on.
     public static func wall(_ displays: [Display], show: UInt32?, pick: UInt32? = nil) -> Display? {
-        let others = displays.filter { $0.id != show }
+        let others = displays.filter { $0.id != show && !$0.off }
         return others.first { $0.id == pick } ?? others.first { !$0.builtIn } ?? others.first
     }
 
@@ -158,7 +163,7 @@ public enum Screens {
     /// And a screen the performer picks takes the window from the one it is on.
     public static func placement(on: UInt32?, displays: [Display], show: UInt32?, pick: UInt32? = nil, frame: Rect? = nil) -> Placement {
         let wall = wall(displays, show: show, pick: pick)
-        if let on, let there = displays.first(where: { $0.id == on }) {
+        if let on, let there = displays.first(where: { $0.id == on && !$0.off }) {
             if on != show {
                 if let wall, wall.id == pick, wall.id != on { return .fill(wall.id) }
                 return frame.map { $0.near(there.frame) } ?? true ? .stay : .fill(on)

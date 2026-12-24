@@ -923,6 +923,9 @@ async function litInTheApp() {
     // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
     delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
+    // The app keeps a check off the projector by itself (WallPermit.swift). The Projector
+    // menu's trial is about the wall, so it asks; the full run asks only when its caller did.
+    if (PROJECTOR) env.CHROMAGLASS_WALL = '1';
     Object.assign(env, extra);
     let output = '';
     try {

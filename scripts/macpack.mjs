@@ -572,7 +572,7 @@ async function checkPacked(app) {
     let gone = false;
     try {
       const forged = await forgery({ res, dir: doorDir, check });
-      child = spawn('sandbox-exec', ['-p', offline, join(contents, 'MacOS', 'ChromaGlassNative')], { env: { ...opened(), ...forged.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_NO_UPDATES: '1', CHROMAGLASS_LOG_DIR: logs }, stdio: 'ignore' });
+      child = spawn('sandbox-exec', ['-p', offline, join(contents, 'MacOS', 'ChromaGlassNative')], { env: { ...opened(), ...forged.env, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_WALL: '0', CHROMAGLASS_NO_UPDATES: '1', CHROMAGLASS_LOG_DIR: logs }, stdio: 'ignore' });
       // Listened for from the spawn on, so an app that dies during the 60 s wait below is
       // seen as ended (with its code), not missed and then reported as never quitting.
       const ended = new Promise((done) => child.once('exit', (code, sig) => { gone = true; done(sig ?? code); }));
