@@ -930,8 +930,18 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     The oil's sub-face of the cell's rim face (thinFace.ts; PLAN 18g-8e): its edge pressure
     e_o = 2σ_o·sinθ/h − P in the solve's units, h this cell's own gap; open while the cell's
     p′ (the last step's) is past it, and then its share c drives to e_o (J = c·e_o), else shut
-    (b = c). Under half a cell of oil and on the sealed bottle's old hold the share stays shut.
-    On a step with no last p′ (a new plate or grid) the valve reads the rim's own pressure, 0.
+    (b = c). On the sealed bottle's old hold the share stays shut (and open there only on half a
+    cell of oil). On a step with no last p′ (a new plate or grid) the valve reads the rim's own
+    pressure, 0.
+    Any oil at all opens it, not half a cell: the share is c wide, so a thin cell's oil drives
+    through a thin share, as the real meniscus does wherever oil touches the edge. Opening only
+    from half a cell (as it was) stopped the squeeze of a lens against the rim after a second:
+    the cells beside the rim drained faster than the lens behind refilled them, its flanks drew
+    the trough's water in (p′ below the rim's 0 there) and the column along the rim fell to
+    c 0.2 to 0.35 within 27 steps, every face of it shut, and the lens behind sat sealed under a
+    glass that outweighs its edge (scratch probe, 128², θ = π, the standard glass: open faces
+    10 → 0 by step 27, the dish's oil 10.90 → 9.52 and then flat; with any oil opening it,
+    10.90 → 3.45 by step 432 and still draining).
   */
   let rimC = clamp(textureLoad(mixT, min(q * mixDims / n, mixDims - 1), 0).r, 0.0, 1.0);
   let nn = n * n;
@@ -939,7 +949,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let eo = (R.a.z / max(max(g, 0.004) * R.a.w, 1e-9) - R.a.y) * R.a.x;
   let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
   let sealed = R.b.x > 0.5;
-  let oilOpen = !sealed && rimC >= 0.5 && lastP > eo;
+  let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
   var shut = select(rimC, 0.0, oilOpen || (sealed && rimC >= 0.5));
   var drive = select(0.0, rimC * eo, oilOpen);
   if (pastOpenRim(q)) { shut = 0.0; drive = 0.0; }

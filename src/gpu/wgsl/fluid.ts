@@ -656,6 +656,13 @@ fn lipIn(d: vec2i, t: vec2i, n: i32) -> f32 {
       throughout, it rose to 100.3% on the trough oil it was laid with.
     */
     .replace('  if ((c >= 0.0) == ra) { return 1.0; }', '  if ((c >= 0.0) == ra) { return lipIn(dish, select(a + e, a, ra), n); }')
+    /*
+      And out from any oil, as the solve's valve now opens on any (hsPrep, PLAN 18g-8e): a cell
+      under half oil drives its thin share out to the oil's edge pressure, so the carry must
+      take it, or the solve moves oil the carry leaves behind. Off the thin gap the lip keeps
+      its body rule (c ≥ ½, 18g-12).
+    */
+    .replace('  if (mx(dish, n).r < 0.5) { return 0.0; }', '  if (A.a.z < 0.5 && mx(dish, n).r < 0.5) { return 0.0; }')
     .replace('  return vec3f(f.r * lipShare(a, e, c, n), f.g, f.b);',
       `  var rFlux = f.r;
   if (A.a.z > 0.5) {
