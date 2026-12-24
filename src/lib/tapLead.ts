@@ -39,7 +39,21 @@
   needed. Why 15 s: a stall of the page's main thread (a garbage
   collection, a desk opening) that comes back every few seconds must find
   the cushion the last one left; with a 4 s window a 40 ms stall every 3 s
-  underran 4 times in 27 and one every 5 s 7 times in 16. It acts once 4 s of
+  underran 4 times in 27 and one every 5 s 7 times in 16. What the window
+  keeps is exact: the queue drains until the shallowest stall it still holds
+  would have left the guard, and stops within the deadband of that, so the
+  next stall is held when it lands no more than the guard and the deadband
+  deeper than that one. How much deeper it lands is a matter of where the
+  stall starts on the packet grid, a packet at the most between stalls that
+  keep time. A 40 ms stall every 10 s is the case that showed it (PLAN
+  54i-13e-stalls): 10 s is 468.75 packets, so every fourth stall lands 16 ms
+  deeper than the one before, which is the only one the window still holds.
+  At 128-frame steps the guard and deadband come to 14.7 ms and every fourth
+  stall underruns (the jitter has no part in it: it measured the same with
+  none); at the MacBook Pro's 512 to 768-frame steps they come to 22.7 to
+  28 ms and none does. A packet more floor ends it at 128 frames as well
+  and was not built: 21 ms more delay in every show, for a clock step no
+  Mac here has. `npm run taplead` section 5b holds both halves. It acts once 4 s of
   the stream have been seen (LEAD_FIRST_WINDOW_S), so the start-up bunch
   drains in the first seconds of a show and the bound never judges the lead
   from a few packets.
@@ -57,7 +71,8 @@
   the packets the page held come in together, and the next stall comes in at
   another phase of the packet grid and dips up to a packet deeper than this
   one. The extra packet is squeezed out at 0.3 %, in about 7 s, so a stall
-  that comes back every few seconds finds it. Without it, at 128-frame
+  that comes back inside those seconds finds it; one that comes later finds
+  the guard and the deadband, as the 15 s paragraph above says. Without it, at 128-frame
   steps, a 40 ms stall every 2 s underran twice where it now underruns
   once. The window is not cleared: the reset's jump counts as time put back
   (`removed` falls), so what it holds reads as it would have with the new
