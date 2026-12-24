@@ -23,7 +23,10 @@ import type { VisualizerSettings } from './types';
  */
 export const VIDEO_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
-  /** The house look's cords this look's own stand in for: a look carries three fast ones at most (`npm run soundpatch`). */
+  /**
+   * The house look's cords this look's own stand in for, by what they move: a look carries three fast ones at most
+   * (`npm run soundpatch`). Only the house look's own: the music's hands, laid on every look, are never left out.
+   */
   without?: readonly string[];
 }[] = [
   {
@@ -35,6 +38,14 @@ export const VIDEO_LOOKS: readonly {
       feedback: 1, feedbackZoom: 0.9, feedbackTurn: 9, feedbackDelay: 0.08, feedbackGain: 1.03, feedbackHue: 7, feedbackKey: 0.75,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
+    /*
+      Galaxy's palm on the clap (presetsBeat.ts `CLAP_PRESS`, PLAN 59-38) would be this look's fourth
+      fast cord, and the bass on the screen's colour is the one it was made for. So the palm is the
+      one left out, and Howlround answers the music as it did when it was filmed for the rating
+      rounds. Whether a loop wants the palm (every copy down the spiral shows the push again, a
+      twelfth of a second later each) is for a film to say, not for a look to inherit.
+    */
+    without: ['areaPress'],
   },
   {
     id: 'screen-maze',
@@ -42,8 +53,23 @@ export const VIDEO_LOOKS: readonly {
     description: 'The camera a little out of focus and the screen a little too sharp: the loop grows a maze of its own, glowing as a tube glows, out of whatever the liquid leaves in it, and the liquid ploughs through. A kick sharpens the screen.',
     from: 'neon-coral-reef',
     settings: {
-      feedback: 1, feedbackZoom: 1.012, feedbackTurn: 0.7, feedbackDelay: 0.033, feedbackGain: 1.05, feedbackPeaking: 1.2,
-      feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 0.6, feedbackKey: 0.75,
+      // The camera hardly moves, and what it does is zoom. A tube that lags (LOOP_LAG, PLAN 59-19h) blends each
+      // picture with the one before it, so whatever the camera carries along is smeared along the way it is
+      // carried, and a maze's lines across that way are rubbed out: with the camera this look first had (zoom
+      // 1.012 a trip, turned 0.7°) the app's film of it was stripes streaming out of the middle and no maze at
+      // all. Measured over forty dots, as how far the lines in a patch all run one way (0 every way, 1 one way,
+      // `npm run videoloop`): 0.19 with the camera still, 0.75 with that one, 0.34 with this. Turning combs it
+      // more than zooming does, which stretches the maze and has it grow new lines: 0.43 turned 0.25° and not
+      // zoomed, with an eighth of the wall bare, 0.33 zoomed 1.005 and not turned. Past zoom 1.007 it leaves the
+      // wall faster than it grows back. The turn is a tenth of a degree, a fifth of a step of its dial, and is
+      // what keeps the maze slowly wheeling: touch Loop Turn and the look is the way back to it.
+      // With the camera slow the maze no longer rides out to the edges, so more of the liquid is let into the loop
+      // to start it everywhere (key 0.65 for 0.75: over Neon Coral Reef, lines on 88% of the wall at 4 s for 70%),
+      // and the colour knob is up, since a line now stays where it grew and its age is all that colours it (1° a
+      // trip, the wheel round in 12 s: the maze runs through the rainbow from the liquid outwards; at 0.6° most
+      // of it stayed the liquid's red).
+      feedback: 1, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.05, feedbackPeaking: 1.2,
+      feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 1, feedbackKey: 0.65,
       // Seen on the tube the camera films, or the maze's edges are drawn with a pen: a set's bandwidth, its lines and the colour running off them.
       tape: 1, tapeTear: 0, tapeSmear: 0.8, tapeSnow: 0.2, tapeLines: 0.6,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'feedbackPeaking', depth: 0.2 }],
@@ -79,6 +105,14 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       raster: 1, rasterLines: 96, rasterHeight: 0.18,
     },
+    /*
+      Galaxy's palm on the clap is left out here as it is in Howlround, for the one reason that
+      holds for any look: a look takes the palm where its own film shows the clap and the look is
+      still itself, and Scan Relief has no such film yet. It was rated as it is (round five, a
+      wow, and picked for the gallery), and its beam is lifted by the light it draws, so what a
+      push of a pixel in the liquid does to its lines cannot be read off Galaxy's film.
+    */
+    without: ['areaPress'],
   },
   {
     id: 'false-colour',
@@ -122,7 +156,7 @@ export function layVideoLooks(looks: Preset[]): void {
     if (!from) continue;
     looks.push({
       id: v.id, name: v.name, description: v.description,
-      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !v.without?.includes(m.setting)), ...(v.settings.sceneMappings ?? [])] },
+      settings: { ...from.settings, ...v.settings, sceneMappings: [...(from.settings.sceneMappings ?? []).filter(m => m.setting !== 'glassSmear' && !(!m.role && v.without?.includes(m.setting))), ...(v.settings.sceneMappings ?? [])] },
     });
   }
 }
