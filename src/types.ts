@@ -762,7 +762,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   airVelocity: number;
   vibrationFrequency: number;
   dropHeight?: number;        // how far a dropped liquid falls: 0 lays it on the plate, 1 splashes
-  /** Pour Sweep: the share of a poured liquid's colour its spreading film carries out to the rim (milk and soap), 0 to 1. 1 is all of it, as every look had it; less keeps colour in the middle. */
+  /** Pour Sweep: the share of a poured liquid's colour its spreading film carries out to the rim (milk, glycerine), 0 to 1. 1 is all of it, as every look had it; less keeps colour in the middle. */
   pourSweep?: number;
   
   // Mixer

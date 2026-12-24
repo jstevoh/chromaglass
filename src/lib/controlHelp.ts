@@ -327,7 +327,7 @@ export const CONTROL_HELP: Record<string, string> = {
   airVelocity: 'A draught across the whole plate: its gusts turn the liquid in eddies that stay in the dish. Separate from the Blow tool.',
   vibrationFrequency: 'A steady shaking of the dish that keeps the surface restless.',
   dropHeight: 'How far a dropped liquid falls. Zero lays it on the plate, one splashes.',
-  pourSweep: 'How much of a poured colour the milk or soap film drags out to its edge. All of it at 1; lower keeps colour in the middle.',
+  pourSweep: 'How much of a poured colour a milk or glycerine film drags to its edge. At 1 all of it; lower keeps the middle coloured.',
   diffusionRate: 'How fast dye spreads into its surroundings. It costs speed, so it stays small.',
   buoyancy: 'How strongly heat lifts the liquid.',
   advection: 'How strongly the flow carries the dye along. Low and the dye lags behind the liquid.',

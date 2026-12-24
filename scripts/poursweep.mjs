@@ -20,7 +20,8 @@
  *   1. keeps    at 0.3 the middle keeps more than twice what it keeps at 1, and less than at 0.
  *   2. film     the film itself is left alone: its reach is the same at 0, 0.3 and 1.
  *   3. colour   no colour is made or lost: the blue summed over the plate agrees at 0, 0.3 and 1.
- *   4. default  left out, the dial is 1: the colour is the same, cell for cell.
+ *   4. default  left out, the dial is 1: the colour is the same, cell for cell, and the app's
+ *               own default setting is 1.
  *
  * The lab alone (scripts/lab.mjs), so it runs on software WebGPU as on Metal.
  */
@@ -35,6 +36,7 @@ const bundle = async (entry) => {
 };
 const { DEFAULT_LIQUID_TYPES } = await bundle('src/bottles.ts');
 const { speciesOf } = await bundle('src/lib/liquidProps.ts');
+const { DEFAULT_SETTINGS } = await bundle('src/types.ts');
 const MILK = DEFAULT_LIQUID_TYPES.find((b) => b.id === 'milk')?.behaviour;
 if (!MILK || !(MILK.tension > 0)) throw new Error('poursweep: no milk bottle with a tension in DEFAULT_LIQUID_TYPES');
 
@@ -100,7 +102,8 @@ try {
   check('3. no colour is made or lost', drift <= 0.005,
     `blue summed ${m0.all.toFixed(1)}, ${m3.all.toFixed(1)} and ${m1.all.toFixed(1)} at 0, 0.3 and 1: ${pct(drift)} apart (bar 0.5%)`);
   const differs = full.dye.reduce((n, v, k) => n + (v === unset.dye[k] ? 0 : 1), 0);
-  check('4. left out, the dial is 1', differs === 0, `${differs} of ${N * N} cells differ between the dial at 1 and left out (bar 0)`);
+  check('4. left out, the dial is 1, and the app starts at 1', differs === 0 && DEFAULT_SETTINGS.pourSweep === 1,
+    `${differs} of ${N * N} cells differ between the dial at 1 and left out (bar 0); the default setting is ${DEFAULT_SETTINGS.pourSweep} (bar 1)`);
 } finally {
   await close();
 }

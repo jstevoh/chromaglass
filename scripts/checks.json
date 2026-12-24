@@ -8191,7 +8191,7 @@
     },
     {
       "name": "Pour Sweep keeps a pour's colour in the middle",
-      "shard": "lab40",
+      "shard": "lab42",
       "run": "npm run poursweep",
       "minutes": 3,
       "timeout": 10,

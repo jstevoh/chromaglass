@@ -59,7 +59,7 @@ export const InteractionSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ dropHeight: v })}
           settingKey="dropHeight"
         />
-        {/* A milk or soap pour spreads a film that drags the colour under it
+        {/* A milk or glycerine pour spreads a film that drags the colour under it
             out to the rim. At 1 it takes all of it; lower, more of the colour
             stays where it was poured and the middle stays full. */}
         <Slider
