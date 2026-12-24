@@ -388,6 +388,47 @@ final class DawnPlate: NSObject {
     private var film: FilmFrames?
     private var filmHeard: [String: Any] = [:]
     private var pageFilmLines = 0
+    /// What the helper last said its lane holds (54i-13f), when it said it, and how many
+    /// times it has. The ear's hops and the tap's age (`fingers.earHop`, `fingers.tapAge`:
+    /// how late the plate hears the Mac's sound) live in the helper's lane, and left it only
+    /// on a `read` reply. This app never sends `read`: its surfaces are IOSurfaces, which
+    /// `read` refuses, and a grab's reply carries none of it. So the two numbers that say
+    /// how late a show hears its sound could not be read from a running app at all, and the
+    /// MacBook Pro readings of 54i-13a and 54i-13e each needed a print added to the helper
+    /// by hand. The helper now answers `{"lane": true}` with what it holds, reading no
+    /// pixel for it, and the app asks and writes the answer in its results: the reading is
+    /// `lane.fingers.tapAge` there, once a page drives the plate and has an ear.
+    ///
+    /// It asks on a period of its own (`laneEvery`), not as it writes its results, for two
+    /// reasons. The results are written when the helper ends as well, and a helper that has
+    /// ended answers nothing: the last answer before it died is the reading to have, with
+    /// its age beside it (`laneAge`) so that nobody takes it for now. And the helper has one
+    /// line of work, so an ask waits in front of a frame: one in five seconds measured
+    /// 0.57 ms at the median and 1.26 ms at the most of twenty, with two thousand readings
+    /// held (`npm run enginehop`, bar 2 ms), against the 8.33 ms of a refresh at 120 Hz.
+    ///
+    /// The chain is a timer's, not the answers'. Were the next ask sent from the answer,
+    /// one answer that never came (a line `write` dropped, an error in the helper's read)
+    /// would end the asking for the rest of a show, and nothing would say so. It starts
+    /// once, however many times `begin` runs (`laneAsking`), and in the debug run without a
+    /// page too: `npm run dawnplate -- --app` holds, on a built app, that it asks on its
+    /// period and writes what it heard (`laneAnswers` tells a period from one fresh ask),
+    /// and that run's frame bars are then measured as a show runs, asks included. What ends
+    /// it: the helper's end (`helperEnded`), a stepped film's end (`filmDone`), or this
+    /// plate's release (the closure holds it weakly). A line sent after `quit`, in the
+    /// moment before the helper is known to have ended, is dropped by `write` like any
+    /// other. All of this is the main thread's: `took`, `begin`, `report` and the timer.
+    private var laneHeard: [String: Any] = [:]
+    private var laneAt = 0.0
+    private var laneAnswers = 0
+    private var laneAsking = false
+    private static let laneEvery = 5.0
+
+    private func askLane() {
+        guard !helperEnded, !filmDone else { return }
+        send(["lane": true])
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.laneEvery) { [weak self] in self?.askLane() }
+    }
     /// The desk's own film, following the page's transport (`filmPlay`, FilmFollow.swift, 13-native-6b-3b).
     /// `frames`' own, like the asks: tick takes its frames there, and the main thread reaches it
     /// only through `frames.sync` (the filmPlay case, filmShown, the report).
@@ -857,6 +898,8 @@ final class DawnPlate: NSObject {
             viewLink = link
         }
         begun = true
+        // The helper's lane, asked from here on its own period (54i-13f, `laneHeard`).
+        if !laneAsking { laneAsking = true; askLane() }
         let step = options.filmStep
         frames.sync {
             asking = true
@@ -979,6 +1022,9 @@ final class DawnPlate: NSObject {
                 if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
             }
             if let f = m["film"] as? [String: Any] { filmHeard = f }
+        } else if let l = m["lane"] as? [String: Any] {
+            // The helper's answer to `askLane` (54i-13f): kept whole, with the time it came.
+            laneHeard = l; laneAt = CACurrentMediaTime(); laneAnswers += 1
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -1224,6 +1270,12 @@ final class DawnPlate: NSObject {
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
             // The stepped film (`--film-step`), or null for a take at the screen's pace.
             "steppedFilm": options.filmStep > 0 ? filmCounts as Any : NSNull(),
+            // What the helper's lane held at its last answer (54i-13f): the ear's hops and the
+            // tap's age are `lane.fingers` once a page drives it. `laneAge` is how many seconds
+            // ago that answer came (null before the first), `laneAnswers` how many have.
+            "lane": laneHeard,
+            "laneAge": laneAt > 0 ? CACurrentMediaTime() - laneAt as Any : NSNull(),
+            "laneAnswers": laneAnswers,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
