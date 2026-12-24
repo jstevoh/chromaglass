@@ -24,6 +24,22 @@
  *   - and the same for two picks back to back, the second made before the
  *     first has answered
  *
+ * Then a stereo feed (PLAN 14g-1). An audio interface hands over two inputs,
+ * and the app used to ask for one channel, which leaves it to the driver
+ * whether input 2 is folded in or thrown away. The fake devices make the same
+ * beep on every channel, so they cannot show the difference; a stand-in does,
+ * a tone on input 1 alone or input 2 alone, handing over what the strictest
+ * driver would: ask it for one channel and it gives input 1 and nothing of
+ * input 2. It is a stub, so this proves what the app asks for and that it
+ * hears both sides of what it is given. What a real interface gives WebKit
+ * for the same ask is read on the hardware
+ * (docs/plan/needs/14g-1-interface-mac.md).
+ *
+ * "As loudly" is read from the samples the app's analyser hands it, not from
+ * the volume it plays by: that one goes through an auto gain that follows the
+ * last minute's loudness, and the same tone read 8, 28 and 51 on it depending
+ * only on when it was asked (measured 2026-12-24).
+ *
  * The control: the app opened the microphone on load (else the picks have
  * nothing to change), and the fake devices offer two inputs besides the
  * default (else picking "two" is picking one twice and could pass on it).
@@ -75,10 +91,41 @@ try {
     const gum = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia = async (c) => {
       const audio = c && typeof c.audio === 'object' ? c.audio : null;
-      window.__asks.push({ deviceId: audio?.deviceId?.exact ?? audio?.deviceId ?? null });
-      const s = await gum(c);
+      const n = audio?.channelCount;
+      const channels = (n && typeof n === 'object' ? n.exact ?? n.ideal : n) ?? null;
+      window.__asks.push({ deviceId: audio?.deviceId?.exact ?? audio?.deviceId ?? null, channels });
+      const s = window.__side && audio ? await window.__oneSided(window.__side, channels) : await gum(c);
       window.__streams.push(s);
       return s;
+    };
+  });
+  // The stand-in interface for the last part (see the header): a tone on one of
+  // its two inputs, handed over as the strictest driver would, so that an ask
+  // for one channel gets input 1 and nothing of input 2.
+  await page.addInitScript(() => {
+    window.__side = null;
+    // How loud the samples the app itself reads are, before its own auto gain
+    // (see the header): the RMS of the last block its analyser handed over.
+    const read = AnalyserNode.prototype.getByteTimeDomainData;
+    AnalyserNode.prototype.getByteTimeDomainData = function (block) {
+      read.call(this, block);
+      let sum = 0;
+      for (const v of block) sum += ((v - 128) / 128) ** 2;
+      window.__heardRms = Math.sqrt(sum / block.length);
+    };
+    window.__oneSided = async (side, channels) => {
+      const ctx = new AudioContext();
+      await ctx.resume();
+      const tone = new OscillatorNode(ctx, { frequency: 440 });
+      const level = new GainNode(ctx, { gain: 0.5 });
+      const inputs = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+      tone.connect(level);
+      if (side !== 'silent') level.connect(inputs, 0, side === 'left' ? 0 : 1);
+      const out = new MediaStreamAudioDestinationNode(ctx, { channelCount: channels === 1 ? 1 : 2, channelCountMode: 'explicit' });
+      if (channels === 1) inputs.connect(new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })).connect(out, 0);
+      else inputs.connect(out);
+      tone.start();
+      return out.stream;
     };
   });
   await page.goto(`http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic`, { waitUntil: 'load' });
@@ -138,6 +185,32 @@ try {
   check('two picks back to back: one microphone open, the one picked last',
     quick.live.length === 1 && quick.live[0] === two.id,
     `${quick.live.length} live: ${quick.live.map(short).join(', ') || 'none'}; asked for ${asked(quick, afterTwo.asks.length).map(short).join(', ') || 'nothing'}`);
+
+  // A stereo feed, one side at a time (PLAN 14g-1). See the header for what is stood in.
+  check('every input is asked for both its channels', quick.asks.every((a) => a.channels === 2),
+    `asked for ${[...new Set(quick.asks.map((a) => a.channels ?? 'no number of'))].join(', ')} channel(s)`);
+  const loudest = async (side, input) => {
+    await page.evaluate((s) => { window.__side = s; }, side);
+    await picker.selectOption(input.id);
+    await page.waitForTimeout(2500);   // past the last input's own fade out of the smoothed level
+    let volume = 0, rms = 0;
+    for (let i = 0; i < 15; i++) {
+      const now = await page.evaluate(() => ({ volume: window.chromaglassCastState?.().audio?.volume ?? 0, rms: window.__heardRms ?? 0 }));
+      volume = Math.max(volume, now.volume);
+      rms = Math.max(rms, now.rms);
+      await page.waitForTimeout(100);
+    }
+    return { volume, rms, said: `volume ${volume.toFixed(1)}, samples ${rms.toFixed(3)} RMS` };
+  };
+  const silent = await loudest('silent', one);
+  const left = await loudest('left', two);
+  const right = await loudest('right', one);
+  const heard = (x) => x.volume > 5 && x.volume > 5 * silent.volume;
+  check('control: the stand-in with nothing on either input reads as silence', silent.volume < 1 && silent.rms < 0.01, silent.said);
+  check('sound on input 1 alone is heard', heard(left), left.said);
+  check('sound on input 2 alone is heard', heard(right), right.said);
+  check('and as loudly as on input 1, before the auto gain', left.rms > 0.05 && Math.abs(right.rms - left.rms) <= 0.1 * left.rms,
+    `${right.rms.toFixed(3)} RMS against ${left.rms.toFixed(3)}`);
 } catch (err) {
   check('the run completed', false, String(err).split('\n')[0]);
 } finally {
