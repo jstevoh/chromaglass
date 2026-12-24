@@ -21,6 +21,10 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { LAMP_WARMTH_MAX } from './lampKelvin.ts';
+
+/** The most dye diffusion any look is given (H2, docs/roadmap.md); re-exported by deskPins.ts. */
+export const DIFFUSION_CEILING = 0.0002;
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -444,8 +448,7 @@ export const curveOf = (key: keyof VisualizerSettings): number =>
  * surface asks `curveOf` and nobody has two tables to keep together.
  */
 export const PANEL_CURVES: Partial<Record<keyof VisualizerSettings, number>> = {
-  gelSpeed: 2, stockGrain: 2, stockGrainSize: 2, stockWeave: 2, grainScale: 2,
-  macroHold: 2, bassBoost: 2, evaporationRate: 3, spinImpulse: 1.5,
+  bassBoost: 2,
 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -904,6 +907,94 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
     how a mixer sets its take time, and one turned between songs is the
     difference between a film cut in on the One and one eased in over a verse.
   */
+  // Performer-rideable panel controls (PLAN 35c-9). Only setup, calibration, logo placement and layer count stay in deskPins.ts.
+  { key: 'turbulenceDetail', label: 'Turbulence Detail', min: 1, max: 4, step: 1 },
+  { key: 'grainScale', label: 'Grain Fineness', min: 20, max: 1200, curve: 2, wanderSpan: 840 },
+  { key: 'layerScaleVariety', label: 'Layer Scale Variety', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'boundaryContrast', label: 'Boundary Glow', min: 0, max: 1 },
+  { key: 'glossiness', label: 'Glossiness', min: 0, max: 1 },
+  { key: 'colourBody', label: 'Colour Body', min: 0, max: 1 },
+  { key: 'postBlurRadius', label: 'Post Blur', min: 0, max: 1.5 },
+  { key: 'chromaticAberration', label: 'Chromatic Aberration', min: 0, max: 1 },
+  { key: 'refraction', label: 'Refraction', min: 0, max: 1 },
+  { key: 'microDroplets', label: 'Micro-Droplets', min: 0, max: 1 },
+  { key: 'thinFilm', label: 'Thin Film', min: 0, max: 1 },
+  { key: 'gelSpeed', label: 'Gel Speed (rpm)', min: 0, max: 30, curve: 2, wanderSpan: 3 },
+  { key: 'moireSlide', label: 'Moiré Slide', min: -0.5, max: 0.5 },
+  { key: 'moireRatio', label: 'Moiré Scale', min: 0.5, max: 2 },
+  { key: 'moireDensity', label: 'Moiré Lines', min: 4, max: 400 },
+  { key: 'moireGap', label: 'Moiré Gap (mm)', min: 0, max: 20 },
+  { key: 'moireCurl', label: 'Moiré Curl', min: 0, max: 1 },
+  { key: 'lampWarmth', label: 'Lamp Warmth', min: 0, max: LAMP_WARMTH_MAX },
+  { key: 'stock', label: 'Film Stock', min: 0, max: 1 },
+  { key: 'stockGrain', label: 'Grain', min: 0, max: 3, curve: 2, wanderSpan: 1 },
+  { key: 'stockGrainSize', label: 'Grain Size', min: 1, max: 16, curve: 2, wanderSpan: 5 },
+  { key: 'stockWeave', label: 'Gate Weave', min: 0, max: 12, curve: 2, wanderSpan: 3 },
+  { key: 'stockGate', label: 'Gate Edge', min: 0, max: 1 },
+  { key: 'transmission', label: 'Light Through Dye', min: 0, max: 1 },
+  { key: 'exposure', label: 'Exposure', min: 0, max: 1 },
+  { key: 'filmMix', label: 'Film Mix', min: 0, max: 1 },
+  { key: 'filmKey', label: 'Film Key', min: 0, max: 0.9 },
+  { key: 'macroHold', label: 'Shot Length', min: 1, max: 60, curve: 2, wanderSpan: 14 },
+  { key: 'macroAimX', label: 'Macro Aim Across', min: 0, max: 1 },
+  { key: 'macroAimY', label: 'Macro Aim Up', min: 0, max: 1 },
+  { key: 'macroCells', label: 'Paint Cells', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'macroCellScale', label: 'Cell Size', min: 0.15, max: 3, wanderSpan: 1.35 },
+  { key: 'macroLacing', label: 'Macro Lacing', min: 0, max: 1 },
+  { key: 'macroDepth', label: 'Depth / Focus', min: 0, max: 1 },
+  { key: 'macroRelief', label: 'Relief / 3D', min: 0, max: 1 },
+  { key: 'macroFine', label: 'Fine Detail', min: 0, max: 1 },
+  { key: 'platePressure', label: 'Plate Pressure', min: 0, max: 1 },
+  { key: 'phaseAmount', label: 'Ferrofluid', min: 0, max: 1 },
+  { key: 'phaseScale', label: 'Domain Size', min: 0, max: 1 },
+  { key: 'phaseSharp', label: 'Phase Edge', min: 0, max: 1 },
+  { key: 'magnetStrength', label: 'Magnet Strength', min: 0, max: 3, wanderSpan: 1 },
+  { key: 'magnetHeight', label: 'Magnet Height', min: 0.02, max: 1 },
+  { key: 'magnetX', label: 'Magnet Across', min: 0, max: 1 },
+  { key: 'magnetY', label: 'Magnet Up', min: 0, max: 1 },
+  { key: 'magnetWalk', label: 'Magnet Walk', min: 0, max: 1 },
+  { key: 'plateCurve', label: 'Plate Shape', min: -1, max: 1 },
+  { key: 'glassGrooves', label: 'Grooved Glass', min: 0, max: 1 },
+  { key: 'depthDrag', label: 'Depth Drag', min: 0, max: 3 },
+  { key: 'tempoSync', label: 'Tempo Sync', min: 0, max: 1.6, wanderSpan: 1 },
+  { key: 'vorticityConfinement', label: 'Swirl', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'oilTension', label: 'Oil Tension', min: 0, max: 1 },
+  { key: 'surfactantFlow', label: 'Soap Bursts', min: 0, max: 1 },
+  { key: 'solutalBuoyancy', label: 'Dye Weight', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'plateUpright', label: 'Gravity', min: 0, max: 1 },
+  { key: 'tiltDirection', label: 'Tilt Direction', min: 0, max: 360 },
+  { key: 'doubleDiffusion', label: 'Heat Spread', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'ferroLabyrinth', label: 'Labyrinth', min: 0, max: 1 },
+  { key: 'phIndicator', label: 'pH Indicator', min: 0, max: 1 },
+  { key: 'bzReaction', label: 'BZ Reaction', min: 0, max: 1 },
+  { key: 'liesegang', label: 'Liesegang Rings', min: 0, max: 1 },
+  { key: 'thicknessOptics', label: 'Layer Depth', min: 1, max: 3 },
+  { key: 'spectralOptics', label: 'Spectral Mix', min: 0, max: 1 },
+  { key: 'plateSpring', label: 'Press Lift', min: 0, max: 1 },
+  { key: 'rainDrip', label: 'Rain Drip', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'holdApart', label: 'Hold Apart', min: 0, max: 1 },
+  { key: 'evaporationRate', label: 'Evaporation Rate', min: 0, max: 0.5, curve: 3, wanderSpan: 0.08 },
+  { key: 'heatDecay', label: 'Heat Decay', min: 0.8, max: 1 },
+  { key: 'airVelocity', label: 'Updraft', min: 0, max: 1 },
+  { key: 'vibrationFrequency', label: 'Vibration', min: 0, max: 1 },
+  { key: 'dropHeight', label: 'Drop Height', min: 0, max: 2, wanderSpan: 1 },
+  { key: 'surge', label: 'Surge', min: 0, max: 1 },
+  { key: 'diffusionRate', label: 'Diffusion Rate', min: 0, max: DIFFUSION_CEILING },
+  { key: 'buoyancy', label: 'Buoyancy', min: 0, max: 2 },
+  { key: 'advection', label: 'Advection', min: 0, max: 2 },
+  { key: 'damping', label: 'Momentum', min: 0.8, max: 1 },
+  { key: 'markMix', label: 'Logo Opacity', min: 0, max: 1 },
+  { key: 'rotationSpeed', label: 'Rotation Speed', min: 0, max: 1.3, wanderSpan: 1 },
+  { key: 'spinImpulse', label: 'Flick Strength', min: 0, max: 2, curve: 1.5, wanderSpan: 1 },
+  { key: 'spinDrag', label: 'Plate Drag', min: 0, max: 1 },
+  { key: 'spinDirection', label: 'Spin Direction', min: -1, max: 1, step: 1 },
+  { key: 'spinWander', label: 'Spin Wander', min: 0, max: 1 },
+  { key: 'spinAudioDepth', label: 'Spin From Music', min: 0, max: 1 },
+  { key: 'ledSpeed', label: 'LED Rotation Speed', min: 0, max: 2 },
+  { key: 'centerGravity', label: 'Center Gravity (Concave)', min: 0, max: 1 },
+  { key: 'cometSpeed', label: 'Comet Flow', min: 0, max: 2 },
+  { key: 'cometAngle', label: 'Flow Direction', min: 0, max: 360 },
+  { key: 'gooeyEffect', label: 'Gooey Blending', min: 0, max: 1 },
   ...MIX_CONTROLS.map(({ key, label, min, max }) => ({ key, label, min, max })),
   ...FADE_CONTROLS,
 ];

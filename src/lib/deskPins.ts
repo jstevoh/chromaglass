@@ -40,9 +40,8 @@
  * drift in silence.
  */
 
-import { LEARNABLE_SETTINGS, curveOf, travelOf, handValueAt } from './midi.ts';
+import { LEARNABLE_SETTINGS, DIFFUSION_CEILING, curveOf, travelOf, handValueAt } from './midi.ts';
 import { MIX_CONTROLS } from './mixer.ts';
-import { LAMP_WARMTH_MAX } from './lampKelvin.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import type { VisualizerSettings } from '../types.ts';
 
@@ -60,7 +59,7 @@ import type { VisualizerSettings } from '../types.ts';
  * needed in three: this list's range, the presets, and the dice roll in
  * `lucky.ts` — and it was the roll that was missed, at ten times over.
  */
-export const DIFFUSION_CEILING = 0.0002;
+export { DIFFUSION_CEILING };
 
 export interface DeskSpec {
   key: keyof VisualizerSettings;
@@ -288,137 +287,46 @@ const SECTION_OF: Record<string, string> = {
   ...Object.fromEntries(MIX_CONTROLS.map(c => [String(c.key), 'mixer'])),
   // And each row's fade time (lib/mixFade.ts), beside its strip.
   ...Object.fromEntries(FADE_CONTROLS.map(c => [String(c.key), 'mixer'])),
+  // Moved from FROM_PANEL (PLAN 35c-9):
+  turbulenceDetail: 'texture', grainScale: 'texture', layerScaleVariety: 'texture', boundaryContrast: 'texture',
+  glossiness: 'look', postBlurRadius: 'look',
+  chromaticAberration: 'camera', refraction: 'camera', microDroplets: 'camera', thinFilm: 'camera',
+  gelSpeed: 'lamp', lampWarmth: 'lamp', transmission: 'lamp', exposure: 'lamp', thicknessOptics: 'lamp', spectralOptics: 'lamp',
+  moireSlide: 'moire', moireRatio: 'moire', moireDensity: 'moire', moireGap: 'moire', moireCurl: 'moire',
+  stock: 'stock', stockGrain: 'stock', stockGrainSize: 'stock', stockWeave: 'stock', stockGate: 'stock',
+  filmMix: 'film', filmKey: 'film',
+  macroHold: 'macro', macroAimX: 'macro', macroAimY: 'macro', macroCells: 'macro', macroCellScale: 'macro', macroLacing: 'macro', macroDepth: 'macro', macroRelief: 'macro', macroFine: 'macro',
+  platePressure: 'squish', plateCurve: 'squish', glassGrooves: 'squish', depthDrag: 'squish', plateSpring: 'squish', rainDrip: 'squish',
+  phaseAmount: 'ferro', phaseScale: 'ferro', phaseSharp: 'ferro', magnetStrength: 'ferro', magnetHeight: 'ferro', magnetX: 'ferro', magnetY: 'ferro', magnetWalk: 'ferro', ferroLabyrinth: 'ferro',
+  tempoSync: 'master',
+  vorticityConfinement: 'physics', solutalBuoyancy: 'physics', doubleDiffusion: 'physics', evaporationRate: 'physics', heatDecay: 'physics', diffusionRate: 'physics', buoyancy: 'physics', advection: 'physics', damping: 'physics',
+  oilTension: 'oil', surfactantFlow: 'oil', holdApart: 'oil',
+  plateUpright: 'tilt', tiltDirection: 'tilt',
+  phIndicator: 'reactions', bzReaction: 'reactions', liesegang: 'reactions',
+  airVelocity: 'interaction', vibrationFrequency: 'interaction', dropHeight: 'interaction',
+  surge: 'automation',
+  rotationSpeed: 'spin', spinImpulse: 'spin', spinDrag: 'spin', spinDirection: 'spin', spinWander: 'spin', spinAudioDepth: 'spin',
+  ledSpeed: 'layers', centerGravity: 'layers', cometSpeed: 'layers', cometAngle: 'layers', gooeyEffect: 'layers',
 };
 
 const FROM_MIDI: DeskSpec[] = LEARNABLE_SETTINGS.map(s => ({ ...s, section: SECTION_OF[String(s.key)] ?? 'look' }));
 
 /**
- * The rest of the panel: every other slider it draws, at the range it draws
- * it at. Generated from the panel's source and kept honest by `panel.mjs`.
+ * The rest of the panel: pinnable controls MIDI does not learn. Only setup,
+ * calibration, logo placement and the structural plate count stay here (PLAN
+ * 35c-9); every performer-rideable dial lives in `LEARNABLE_SETTINGS`.
  */
 const FROM_PANEL: DeskSpec[] = [
   { key: 'sensitivity', label: "Sensitivity", min: 0.1, max: 3, section: 'audio-input' },
   { key: 'bassBoost', label: "Bass Boost", min: 0.25, max: 5, section: 'audio-input', wanderSpan: 2 },
   { key: 'beatPrediction', label: "Beat Prediction", min: 0, max: 1, section: 'audio-input' },
-  { key: 'turbulenceDetail', label: "Turbulence Detail", min: 1, max: 4, section: 'texture', step: 1 },
-  { key: 'grainScale', label: "Grain Fineness", min: 20, max: 1200, section: 'texture', wanderSpan: 840 },
-  { key: 'layerScaleVariety', label: "Layer Scale Variety", min: 0, max: 2, section: 'texture', wanderSpan: 1 },
-  { key: 'boundaryContrast', label: "Boundary Glow", min: 0, max: 1, section: 'texture' },
-  { key: 'glossiness', label: "Glossiness", min: 0, max: 1, section: 'look' },
-  { key: 'colourBody', label: "Colour Body", min: 0, max: 1, section: 'look' },
-  { key: 'postBlurRadius', label: "Post Blur", min: 0, max: 1.5, section: 'look' },
-  { key: 'chromaticAberration', label: "Chromatic Aberration", min: 0, max: 1, section: 'camera' },
-  { key: 'refraction', label: "Refraction", min: 0, max: 1, section: 'camera' },
-  { key: 'microDroplets', label: "Micro-Droplets", min: 0, max: 1, section: 'camera' },
-  { key: 'thinFilm', label: "Thin Film", min: 0, max: 1, section: 'camera' },
   { key: 'sceneDeadzone', label: "Deadzone", min: 0, max: 1, section: 'room' },
   { key: 'sceneSmooth', label: "Smoothing", min: 0, max: 1, section: 'room' },
-  { key: 'gelSpeed', label: "Gel Speed (rpm)", min: 0, max: 30, section: 'lamp', wanderSpan: 3 },
-  // The moiré pack's sheets (PLAN 45a); the ink, turn and spin are MIDI's.
-  { key: 'moireSlide', label: "Moiré Slide", min: -0.5, max: 0.5, section: 'moire' },
-  { key: 'moireRatio', label: "Moiré Scale", min: 0.5, max: 2, section: 'moire' },
-  { key: 'moireDensity', label: "Moiré Lines", min: 4, max: 400, section: 'moire' },
-  { key: 'moireGap', label: "Moiré Gap (mm)", min: 0, max: 20, section: 'moire' },
-  { key: 'moireCurl', label: "Moiré Curl", min: 0, max: 1, section: 'moire' },
-  { key: 'lampWarmth', label: "Lamp Warmth", min: 0, max: LAMP_WARMTH_MAX, section: 'lamp' },
-  // Film stock (F1): what the whole show is photographed on, as against the
-  // `film*` settings, which drive the projector that plays video through dye.
-  { key: 'stock', label: "Film Stock", min: 0, max: 1, section: 'stock' },
-  { key: 'stockGrain', label: "Grain", min: 0, max: 3, section: 'stock', wanderSpan: 1 },
-  { key: 'stockGrainSize', label: "Grain Size", min: 1, max: 16, section: 'stock', wanderSpan: 5 },
-  { key: 'stockWeave', label: "Gate Weave", min: 0, max: 12, section: 'stock', wanderSpan: 3 },
-  { key: 'stockGate', label: "Gate Edge", min: 0, max: 1, section: 'stock' },
-  { key: 'transmission', label: "Light Through Dye", min: 0, max: 1, section: 'lamp' },
-  { key: 'exposure', label: "Exposure", min: 0, max: 1, section: 'lamp' },
-  { key: 'filmMix', label: "Film Mix", min: 0, max: 1, section: 'film' },
-  { key: 'filmKey', label: "Film Key", min: 0, max: 0.9, section: 'film' },
-  { key: 'macroHold', label: "Shot Length", min: 1, max: 60, section: 'macro', wanderSpan: 14 },
-  { key: 'macroAimX', label: "Macro Aim Across", min: 0, max: 1, section: 'macro' },
-  { key: 'macroAimY', label: "Macro Aim Up", min: 0, max: 1, section: 'macro' },
-  { key: 'macroCells', label: "Paint Cells", min: 0, max: 2, section: 'macro', wanderSpan: 1 },
-  { key: 'macroCellScale', label: "Cell Size", min: 0.15, max: 3, section: 'macro', wanderSpan: 1.35 },
-  { key: 'macroLacing', label: "Macro Lacing", min: 0, max: 1, section: 'macro' },
-  { key: 'macroDepth', label: "Depth / Focus", min: 0, max: 1, section: 'macro' },
-  { key: 'macroRelief', label: "Relief / 3D", min: 0, max: 1, section: 'macro' },
-  { key: 'macroFine', label: "Fine Detail", min: 0, max: 1, section: 'macro' },
-  { key: 'platePressure', label: "Plate Pressure", min: 0, max: 1, section: 'squish' },
-  { key: 'phaseAmount', label: "Ferrofluid", min: 0, max: 1, section: 'ferro' },
-  { key: 'phaseScale', label: "Domain Size", min: 0, max: 1, section: 'ferro' },
-  { key: 'phaseSharp', label: "Phase Edge", min: 0, max: 1, section: 'ferro' },
-  { key: 'magnetStrength', label: "Magnet Strength", min: 0, max: 3, section: 'ferro', wanderSpan: 1 },
-  { key: 'magnetHeight', label: "Magnet Height", min: 0.02, max: 1, section: 'ferro' },
-  { key: 'magnetX', label: "Magnet Across", min: 0, max: 1, section: 'ferro' },
-  { key: 'magnetY', label: "Magnet Up", min: 0, max: 1, section: 'ferro' },
-  { key: 'magnetWalk', label: "Magnet Walk", min: 0, max: 1, section: 'ferro' },
-  { key: 'plateCurve', label: "Plate Shape", min: -1, max: 1, section: 'squish' },
-  { key: 'glassGrooves', label: "Grooved Glass", min: 0, max: 1, section: 'squish' },
-  { key: 'depthDrag', label: "Depth Drag", min: 0, max: 3, section: 'squish' },
-  { key: 'tempoSync', label: "Tempo Sync", min: 0, max: 1.6, section: 'master', wanderSpan: 1 },
-  { key: 'vorticityConfinement', label: "Swirl", min: 0, max: 2, section: 'physics', wanderSpan: 1 },
-  { key: 'oilTension', label: "Oil Tension", min: 0, max: 1, section: 'oil' },
-  { key: 'surfactantFlow', label: "Soap Bursts", min: 0, max: 1, section: 'oil' },
-  { key: 'solutalBuoyancy', label: "Dye Weight", min: 0, max: 2, section: 'physics', wanderSpan: 1 },
-  { key: 'plateUpright', label: "Gravity", min: 0, max: 1, section: 'tilt' },
-  { key: 'tiltDirection', label: "Tilt Direction", min: 0, max: 360, section: 'tilt' },
-  { key: 'doubleDiffusion', label: "Heat Spread", min: 0, max: 2, section: 'physics', wanderSpan: 1 },
-  { key: 'ferroLabyrinth', label: "Labyrinth", min: 0, max: 1, section: 'ferro' },
-  { key: 'phIndicator', label: "pH Indicator", min: 0, max: 1, section: 'reactions' },
-  { key: 'bzReaction', label: "BZ Reaction", min: 0, max: 1, section: 'reactions' },
-  { key: 'liesegang', label: "Liesegang Rings", min: 0, max: 1, section: 'reactions' },
-  { key: 'thicknessOptics', label: "Layer Depth", min: 1, max: 3, section: 'lamp' },
-  { key: 'spectralOptics', label: "Spectral Mix", min: 0, max: 1, section: 'lamp' },
-  { key: 'plateSpring', label: "Press Lift", min: 0, max: 1, section: 'squish' },
-  { key: 'rainDrip', label: "Rain Drip", min: 0, max: 2, section: 'squish', wanderSpan: 1 },
-  { key: 'holdApart', label: "Hold Apart", min: 0, max: 1, section: 'oil' },
-  { key: 'evaporationRate', label: "Evaporation Rate", min: 0, max: 0.5, section: 'physics', wanderSpan: 0.08 },
-  { key: 'heatDecay', label: "Heat Decay", min: 0.8, max: 1, section: 'physics' },
-  { key: 'airVelocity', label: "Updraft", min: 0, max: 1, section: 'interaction' },
-  { key: 'vibrationFrequency', label: "Vibration", min: 0, max: 1, section: 'interaction' },
-
-
-  { key: 'dropHeight', label: "Drop Height", min: 0, max: 2, section: 'interaction', wanderSpan: 1 },
-  /*
-    The ceiling is the control's own maximum, which is the only place a
-    ceiling can honestly live.
-
-    Dye diffusion costs 1.34 ms of a step and takes structure *out* of the
-    plate — switched off on one running plate at 768², hard edges went from
-    11.1% and 12.5% of pixels to 13.1% and 14.6%, the typical local gradient
-    from 1.3 and 1.4 to 1.6 and 1.9, and the frame from 36.8 ms to 32.9
-    (docs/webgpu-plan.md). It is not worth what it cost above about this, and
-    the nine presets that were above it have come down.
-
-    Lowered to 0.0002 from 0.001, measured at the top of the old range:
-    Boiling Point, the heaviest diffuser there was, is still recognisably
-    itself at the ceiling and carries *more* of the filament structure a
-    boiling plate should have. What is kept is that some looks do lean on a
-    little diffusion, so this is a ceiling rather than a switch — and the
-    saving only arrives at exactly zero, where the solver skips the stage, so
-    a look that wants none should say none.
-  */
-  { key: 'surge', label: "Surge", min: 0, max: 1, section: 'automation' },
-  { key: 'diffusionRate', label: "Diffusion Rate", min: 0, max: DIFFUSION_CEILING, section: 'physics' },
-  { key: 'buoyancy', label: "Buoyancy", min: 0, max: 2, section: 'physics' },
-  { key: 'advection', label: "Advection", min: 0, max: 2, section: 'physics' },
-  { key: 'damping', label: "Momentum", min: 0.8, max: 1, section: 'physics' },
-  // The mark. Opacity above all, because taking a logo off between sets is a
-  // thing a hand does on a fader rather than a thing anyone opens a panel for.
-  { key: 'markMix', label: "Logo Opacity", min: 0, max: 1, section: 'mark' },
   { key: 'markScale', label: "Logo Size", min: 0.03, max: 1, section: 'mark' },
   { key: 'markX', label: "Logo Across", min: 0, max: 1, section: 'mark' },
   { key: 'markY', label: "Logo Up", min: 0, max: 1, section: 'mark' },
   { key: 'layerCount', label: "Layers", min: 1, max: 2, section: 'layers', step: 1 },
-  { key: 'rotationSpeed', label: "Rotation Speed", min: 0, max: 1.3, section: 'spin', wanderSpan: 1 },
-  { key: 'spinImpulse', label: "Flick Strength", min: 0, max: 2, section: 'spin', wanderSpan: 1 },
-  { key: 'spinDrag', label: "Plate Drag", min: 0, max: 1, section: 'spin' },
-  { key: 'spinDirection', label: "Spin Direction", min: -1, max: 1, section: 'spin', step: 1 },
-  { key: 'spinWander', label: "Spin Wander", min: 0, max: 1, section: 'spin' },
-  { key: 'spinAudioDepth', label: "Spin From Music", min: 0, max: 1, section: 'spin' },
-  { key: 'ledSpeed', label: "LED Rotation Speed", min: 0, max: 2, section: 'layers' },
-  { key: 'centerGravity', label: "Center Gravity (Concave)", min: 0, max: 1, section: 'layers' },
-  { key: 'cometSpeed', label: "Comet Flow", min: 0, max: 2, section: 'layers' },
-  { key: 'cometAngle', label: "Flow Direction", min: 0, max: 360, section: 'layers' },
-  { key: 'gooeyEffect', label: "Gooey Blending", min: 0, max: 1, section: 'layers' },];
+];
 
 /** Everything that can be pinned to a desk, MIDI's forty first. */
 export const PINNABLE: DeskSpec[] = [...FROM_MIDI, ...FROM_PANEL];
