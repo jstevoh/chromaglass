@@ -215,8 +215,22 @@ export function keepSmall(
  * The carry's fields copied into plain memory, and the carry let go. Null
  * when the device went while the copies were in flight (a map that never
  * resolves is a lost device's: the caller keeps what it had).
+ *
+ * `take`, when given, hands back plain memory the caller no longer holds, of
+ * the byte length asked, for a field to be copied into instead of a new
+ * ArrayBuffer (PLAN 54r-1n-l). The show's ring keeps every 3 s in every look,
+ * and once Lava Lamp has run its solver keeps eight fields live, so each keep
+ * used to slice ~5 MB of fresh copies out of the mapped ranges: ~100 MB a
+ * minute of memory made and dropped in the page. The KeepPool (54r-1n-i)
+ * stopped the GPU objects' churn and cut the native app's growth by a third,
+ * but WebKit's malloc still grew ~24 MB a look on the MacBook Pro, and these
+ * copies were what was left being made at that rate (cloud `ring()` report:
+ * 3.9 MB a moment in Lava Lamp, 5 MB in Classic after it). The copy is the
+ * same bytes either way; only who owns the memory changes. Called only after
+ * every map has resolved, so memory handed over is written at once and
+ * never left half filled for a lay to read.
  */
-export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiquid | null> {
+export async function readKept(carry: FieldCarry, at: number, take?: (size: number) => ArrayBuffer | undefined): Promise<KeptLiquid | null> {
   const device = carry.device;
   const enc = device.createCommandEncoder({ label: 'keep the liquid' });
   const reads: { name: KeptName; tex: GPUTexture; buf: GPUBuffer; row: number }[] = [];
@@ -245,7 +259,10 @@ export async function readKept(carry: FieldCarry, at: number): Promise<KeptLiqui
   }
   const kept: KeptLiquid = { n: carry.n, at, fields: {}, scalars, bytes: 0 };
   for (const r of reads) {
-    const bytes = r.buf.getMappedRange().slice(0);
+    const mapped = r.buf.getMappedRange();
+    const into = take?.(mapped.byteLength);
+    if (into) new Uint8Array(into).set(new Uint8Array(mapped));
+    const bytes = into ?? mapped.slice(0);
     r.buf.unmap();
     if (!carry.pool?.holds(r.tex)) r.buf.destroy();
     kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };

@@ -9,11 +9,17 @@
 import '../scripts/lab-entry';
 import type { WebGPUFluid } from '../src/gpu/fluid';
 import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '../src/gpu/fluid/keep';
-import { makeLiquidRing, ringLay } from '../src/engine/liquidRing';
+import { keepLiquid, makeLiquidRing, ringLay, ringReport } from '../src/engine/liquidRing';
 import type { FluidSimulation } from '../src/sim/fluidSimulation';
 
 const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown> } }).lab;
 let kept: KeptLiquid | null = null;
+const sameBytes = (a?: ArrayBuffer, b?: ArrayBuffer) => {
+  if (!a || !b || a.byteLength !== b.byteLength) return false;
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+};
 const deviceOf = (s: WebGPUFluid) => (s as unknown as { device: GPUDevice }).device;
 /**
  * A keep takes only kernels already built and gives null until they are
@@ -93,6 +99,50 @@ async function handOverBuilt(at: number) {
       dev.createTexture = tex;
       dev.createBuffer = buf;
     }
+  },
+  /**
+   * How much fresh plain memory each of `n` keeps in a row makes when the
+   * show's own ring keeps them (`keepLiquid`, PLAN 54r-1n-l): the ArrayBuffers
+   * of the newest moment that no earlier keep had made. The ring holds
+   * `RING_SIZE` moments and hands what falls off its end to the next keep,
+   * so the first four keeps make their own and every later one makes none.
+   * Then the newest moment's dye against a keep read on its own at the same
+   * plate, byte for byte (memory written over must hold the new moment, not
+   * the old one), and the control: two plain keeps (`readKept` with no
+   * `take`), each of which must make its own, or a count of 0 above would
+   * be counting nothing.
+   */
+  async recycles(n = 7) {
+    const s = lab.solver();
+    await handOverBuilt(KEEP_GRID).then((c) => c?.destroy());
+    const ring = makeLiquidRing();
+    ring.every = 1;
+    const fluids = [{ gpu: s } as unknown as FluidSimulation];
+    const seen = new Set<ArrayBuffer>();
+    const keeps: { fresh: number; fields: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const before = ring.kept[0]?.[0];
+      keepLiquid(ring, fluids, performance.now() + 10 * (i + 1), false);
+      const until = performance.now() + 30_000;
+      while (ring.busy[0] && performance.now() < until) await new Promise((r) => setTimeout(r, 5));
+      const k = ring.kept[0]?.[0];
+      if (!k || k === before) { keeps.push({ fresh: -1, fields: 0 }); continue; }
+      const bufs = Object.values(k.fields).map((f) => f!.bytes);
+      keeps.push({ fresh: bufs.filter((b) => !seen.has(b)).length, fields: bufs.length });
+      for (const b of bufs) seen.add(b);
+    }
+    const newest = ring.kept[0]?.[0];
+    const own = await handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, performance.now()));
+    const same = sameBytes(newest?.fields.dye?.bytes, own?.fields.dye?.bytes);
+    const plain: number[] = [];
+    const prior = new Set(seen);
+    for (let i = 0; i < 2; i++) {
+      const c = await handOverBuilt(KEEP_GRID);
+      const k = c ? await readKept(c, performance.now()) : null;
+      plain.push(k ? Object.values(k.fields).filter((f) => !prior.has(f!.bytes)).length : -1);
+      if (k) for (const f of Object.values(k.fields)) prior.add(f!.bytes);
+    }
+    return { keeps, same, held: ring.kept[0]?.length ?? 0, spareBytes: ringReport(ring, 0).spareBytes, plain };
   },
   /** The dye at the solver's own grid (rgba, N²). */
   async dye() { const s = lab.solver(); return { n: s.N, data: Array.from(await s.readField('dye', 'gpu')) }; },

@@ -41,6 +41,12 @@
  *      destroy ~9 textures and ~9 read buffers, which WebKit kept (~36 MB a
  *      look in the native app). The control: a move's carry still makes its
  *      own textures every time, so the count is not blind
+ *   7. once the ring is full a keep makes no fresh plain memory (54r-1n-l):
+ *      after 6 the MacBook Pro still grew ~24 MB a look, and each keep was
+ *      still slicing ~5 MB of new ArrayBuffers out of its mapped ranges in
+ *      every look once Lava Lamp had run. The ring hands the memory of the
+ *      moment that falls off its end to the next keep; the newest moment
+ *      must still equal a keep read alone; two plain keeps make their own
  *
  * What it is not: the app. Whether the show keeps the ring, lays it on its
  * new device and fades the plate in is `npm run crash`'s line 3 (on a device
@@ -202,6 +208,22 @@ try {
     made.keeps.every((k) => k.read) && first.tex > 0 && first.buf > 0 && later.every((k) => k.tex === 0 && k.buf === 0)
       && made.control.given && made.control.tex > 0,
     `textures/buffers per keep ${made.keeps.map((k) => `${k.tex}/${k.buf}`).join(', ')}; a move ${made.control.tex}/${made.control.buf}`);
+
+  // ── 7. A keep makes no fresh memory once the ring is full ────────────
+  // PLAN 54r-1n-l. With 6 fixed, the MacBook Pro still grew ~24 MB a look:
+  // each keep sliced its fields out of the mapped ranges into new
+  // ArrayBuffers (~5 MB a moment after Lava Lamp, every 3 s, in every look).
+  // The ring now hands what falls off its end to the next keep. Its first
+  // four keeps make their own (three to fill it, the fourth before anything
+  // has fallen off), every later one none; the newest moment must match a
+  // keep read alone at the same plate byte for byte; and two plain keeps
+  // must each make their own, or the 0s above would be counting nothing.
+  const rec = await page.evaluate(() => keepLab.recycles(7));
+  check('once the ring is full a keep copies into the memory of the moment that fell off, and holds the new moment',
+    rec.keeps.every((k) => k.fresh >= 0 && k.fields > 0) && rec.keeps[0].fresh === rec.keeps[0].fields
+      && rec.keeps.slice(4).every((k) => k.fresh === 0) && rec.same && rec.held === 3 && rec.spareBytes > 0
+      && rec.plain.every((p) => p > 0),
+    `fresh buffers per keep ${rec.keeps.map((k) => `${k.fresh}/${k.fields}`).join(', ')}; newest equals a keep alone: ${rec.same}; held ${rec.held}, spare ${(rec.spareBytes / 1e6).toFixed(1)} MB; plain keeps ${rec.plain.join(', ')}`);
 } finally {
   await close();
 }

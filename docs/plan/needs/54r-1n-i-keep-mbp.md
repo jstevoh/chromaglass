@@ -1,7 +1,7 @@
 # 54r-1n-i: Lava Lamp's look changes no longer grow the native app's WebKit Malloc
 Need: mac
 Mac: mbp
-Item: 54r-1n-i
+Item: 54r-1n-i, 54r-1n-l
 Run: npm run nativesoak -- --no-stream --minutes 12 --look-minutes 1 (looks classic and lava-lamp, the LAVA arm of 2026-12-24)
 Waits: WebKit Malloc of WebContent grows under 1 MB a look over the 12 minutes (footprint every minute)
 Added: 2026-12-24
@@ -13,3 +13,9 @@ and no look changes stayed flat. With the liquid ring off (`&ring=0`) Lava Lamp 
 the keep's GPU objects; this PR's keep reuses them instead. No heap or vmmap probes during the
 arm: they pause WebContent for seconds. If it passes, the 3 h show soak (54r-1n, stream and
 recorder off) is the next reading.
+
+First reading, 2026-12-24 11:15-11:29 AM PT at 35438bdf3 (54r-1n-i alone, ~/cg-scratch/leak-looks/keep/):
+FAIL, 170 to 489 MB, about 24.5 MB a look (a third less than 36), with the projector plugged in
+(plate 74 fps, not 115). 54r-1n-l (the keep's plain memory reused) followed. The next reading is
+the same arm at the PR's new head, with the projector either unplugged or plugged in on both
+sides of any comparison.
