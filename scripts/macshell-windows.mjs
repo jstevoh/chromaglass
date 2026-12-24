@@ -242,6 +242,7 @@ export const windowsQuestion = `
         w.page = { screens: d.screens.map(shape), current: d.currentScreen && d.currentScreen.id };
         w.engine = { width: screen.width, height: screen.height };
         w.before = await app('check-windows');
+        w.menu = await app('check-projector-menu');
 
         // A projector opened where the page opens one when the wall is this screen.
         const cur = d.currentScreen;
@@ -380,6 +381,14 @@ export function judgeWindows(answer, { check, note }) {
   // useCastSession's readWindowFullscreen and CastDisplay compare a window with `screen.width`, the engine's own number: it must be the one this app says.
   check('the engine\'s own screen size agrees with the screen the app says the page is on', !!cur && w.engine.width === cur.width && w.engine.height === cur.height,
     `engine ${w.engine.width}×${w.engine.height}, app ${cur?.width}×${cur?.height}`);
+  // The Projector menu's first line against the displays CoreGraphics lists, whatever this Mac has plugged in.
+  const lone = (w.menu?.displays ?? []).filter((d) => d.id !== w.menu.desksOn && d.mirrors === undefined);
+  const wall = lone.find((d) => !d.builtIn) ?? lone[0];
+  const first = w.menu?.menu?.[0]?.title ?? '(no menu)';
+  const copied = (w.menu?.displays ?? []).some((d) => d.mirrors !== undefined);
+  check('the Projector menu opens on what is plugged in',
+    copied ? /copy of this screen/.test(first) : wall ? first.endsWith(`: ${wall.width} × ${wall.height} at ${Math.round(wall.hz)} Hz`) || (!wall.hz && first.endsWith(`: ${wall.width} × ${wall.height}`)) : !!w.menu?.displays?.length && first === 'No projector found',
+    `"${first}"; ${w.menu?.displays?.length ?? 0} display(s), the desks on ${w.menu?.desksOn}`);
 
   const opened = w.opened?.projectors?.[0];
   const filled = w.filled?.projectors?.[0];

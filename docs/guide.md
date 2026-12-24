@@ -91,7 +91,7 @@ When macOS asks *What do you want to show on the projector?*, choose **Extended 
 - **Put the Show on the Projector** opens the show there, or lays it over the screen again if the picture looks wrong.
 - **Stop Mirroring** when the room can see your desks.
 - **Swap the Desks and the Show** when they came up the wrong way round.
-- With two outside screens, **Show on** picks which is the wall, and it is remembered.
+- With two outside screens, both are listed by name: choose the one that is the wall, and it is remembered. **Choose the Projector Automatically** forgets it.
 - **Use … (smoother)**, for a projector linked slowly (4K at 30 Hz is common on an older cable or adapter; 1080p at 60 Hz moves more smoothly). The app asks whether the projector is showing a picture and goes back by itself in 15 seconds if nobody answers.
 
 Mirroring and a slow link the app points out by itself, on the laptop only. Every change to the displays ends when you log out. A picture that spills past the screen or leans is put right in **Settings → Stage → Wall** (corners, masks and the test pattern). An HDMI projector may also take the Mac's sound: choose the output in the Mac's Control Centre.

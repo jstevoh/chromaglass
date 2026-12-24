@@ -23,8 +23,8 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
     private let pick: WallScreens.Pick
     private let projectors: Projectors
     private weak var window: NSWindow?
-    /// A check's launch has nobody to answer a sheet.
-    private let quiet: Bool
+    /// A check's launch has nobody to answer a sheet (`check` turns it off to press one).
+    private var quiet: Bool
     /// The mode each display had before the app changed it, for "Go Back to".
     private var before: [UInt32: CGDisplayMode] = [:]
     /// The notices said (`WallScreens.spent` lets go of them).
@@ -249,6 +249,76 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
             // On the next turn: the sheet is still closing, and a change of mode opens one.
             if answer == .alertFirstButtonReturn { DispatchQueue.main.async { self.act(one.act) } }
         }
+    }
+
+    // MARK: Asked by a check
+
+    /// The trial of this menu on a real projector (scripts/macshell-wall.mjs `wallInTheApp`),
+    /// one step to a call, the answer always what the app and macOS then say. It goes through
+    /// the menu's own items and the sheet's own buttons, found by their words, so the check
+    /// presses what a hand would. Three steps are the room's part and not the app's: a copy
+    /// made of the desks, the desks put on the wall, and a mode somebody else picked.
+    /// `ShowWindow.checkWindows` is the only caller, on a launch opened by a check.
+    func check(_ ask: [String: Any]) -> [String: Any] {
+        var did = true
+        let wall = { Self.attached().first { !$0.builtIn } }
+        if let title = ask["press"] as? String {
+            menuNeedsUpdate(menu)
+            let item = menu.items.first { $0.isEnabled && $0.action != nil && $0.title == title }
+            if let item { chosen(item) }
+            did = item != nil
+        } else if let title = ask["answer"] as? String {
+            let button = window?.attachedSheet.flatMap { Self.buttons(in: $0.contentView).first { $0.title == title } }
+            button?.performClick(nil)
+            did = button != nil
+        } else if ask["loud"] as? Bool == true {
+            quiet = false
+            look()
+        } else if ask["mirror"] as? Bool == true {
+            if let wall = wall(), let panel = Self.attached().first(where: { $0.builtIn }) {
+                did = Self.configure { CGConfigureDisplayMirrorOfDisplay($0, wall.id, panel.id) == .success }
+            } else { did = false }
+        } else if ask["desksOnWall"] as? Bool == true {
+            if let window, let wall = wall(), let screen = Projectors.screen(wall.id) {
+                window.setFrame(screen.visibleFrame.insetBy(dx: 80, dy: 80), display: true)
+                projectors.tellPages()
+            } else { did = false }
+        } else if let want = ask["mode"] as? [String: Any] {
+            let width = want["width"] as? Int, height = want["height"] as? Int
+            let hz = want["hz"] as? Double ?? 60, scaled = want["scaled"] as? Bool ?? false
+            let fits = wall().map { Self.modes($0.id) }?.filter { (m: CGDisplayMode) -> Bool in
+                m.pixelWidth == width && m.pixelHeight == height && (m.pixelWidth != m.width) == scaled
+            } ?? []
+            if let wall = wall(), let mode = fits.min(by: { abs($0.refreshRate - hz) < abs($1.refreshRate - hz) }) {
+                did = Self.set(wall.id, mode)
+            } else { did = false }
+        }
+        menuNeedsUpdate(menu)
+        let sheet = window?.attachedSheet
+        let items = menu.items.filter { !$0.isSeparatorItem }.map { one -> [String: Any] in
+            ["title": one.title, "enabled": one.isEnabled, "ticked": one.state == .on]
+        }
+        let displays = Self.attached().map { d -> [String: Any] in
+            var said: [String: Any] = ["id": Int(d.id), "label": d.label, "builtIn": d.builtIn, "width": d.mode.width, "height": d.mode.height, "hz": d.mode.hz, "scaled": d.mode.scaled]
+            if let of = d.mirrors { said["mirrors"] = Int(of) }
+            said["modes"] = Set(d.modes.filter { !$0.scaled }.map(\.said)).sorted()
+            return said
+        }
+        var out: [String: Any] = ["did": did, "menu": items, "displays": displays, "projectors": projectors.said]
+        if let sheet { out["sheet"] = ["said": Self.words(in: sheet.contentView), "buttons": Self.buttons(in: sheet.contentView).map(\.title)] as [String: Any] }
+        if let on = projectors.showScreen { out["desksOn"] = Int(on) }
+        return out
+    }
+
+    private static func buttons(in view: NSView?) -> [NSButton] {
+        guard let view else { return [] }
+        return (view as? NSButton).map { [$0] } ?? view.subviews.flatMap(buttons)
+    }
+
+    private static func words(in view: NSView?) -> [String] {
+        guard let view else { return [] }
+        if let text = view as? NSTextField { return [text.stringValue] }
+        return view.subviews.flatMap(words)
     }
 }
 #endif

@@ -55,7 +55,7 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
     /// The Projector menu: which screen is the wall, and what is wrong with it.
-    private var projectorMenu: ProjectorMenu?
+    var projectorMenu: ProjectorMenu?
     /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
     private(set) var live: LiveHost!
     /// The updater (Updater.swift, PLAN 13-native-4), the profile sheet's `updates` messages.

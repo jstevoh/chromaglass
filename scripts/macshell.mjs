@@ -65,13 +65,15 @@ import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
 import { projectorCore } from './macshell-projector.mjs';
-import { wallCore } from './macshell-wall.mjs';
+import { wallCore, wallInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
+// The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
+const PROJECTOR = process.argv.includes('--projector');
 const NO_BUILD = process.argv.includes('--no-build');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
@@ -941,6 +943,10 @@ async function litInTheApp() {
 
   const { acquireFilmLock } = await import('./maclock.mjs');
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  if (PROJECTOR) {
+    try { await wallInTheApp({ ask, check, note }); } finally { release(); outside.close(); }
+    return;
+  }
   let guarded = null;
   let open = null;
   let knocksGuarded = 0;

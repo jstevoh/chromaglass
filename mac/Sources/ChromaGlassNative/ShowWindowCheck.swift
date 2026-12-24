@@ -38,6 +38,18 @@ extension ShowWindow {
                    "saved": saver.saved, "events": projectors.events,
                    // Projector windows still on screen, listed or not: a window off the list but open is a leak.
                    "open": NSApp.windows.filter { $0.isVisible && $0.title == "ChromaGlass Projector" }.count], nil)
+        case "check-projector-menu":
+            // The Projector menu read and pressed (ProjectorMenu.swift `check`), then every
+            // projector page asked what its picture covers: a wall can have the right window
+            // and a plate inside it that leaves bars.
+            guard let projectorMenu else { reply(nil, "no Projector menu"); return true }
+            var out = projectorMenu.check(body as? [String: Any] ?? [:])
+            let walls = opened.map(\.web)
+            guard let wall = walls.first else { reply(out, nil); return true }
+            wall.evaluateJavaScript("JSON.stringify({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio, canvases: [...document.querySelectorAll('canvas')].map((c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, pixels: [c.width, c.height] }; }) })") { said, _ in
+                if let said = said as? String { out["page"] = said }
+                reply(out, nil)
+            }
         case "check-screens-push":
             // Made-up displays, told to every page by the same door a real change uses,
             // and what the core would do with each projector under them (not done: a

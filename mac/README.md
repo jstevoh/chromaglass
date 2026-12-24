@@ -265,6 +265,7 @@ owner's-Mac reading (`docs/plan/needs/13-native-4d-2-mac.md`).
 npm run build                      # the site the app opens
 cd mac && swift run ChromaGlassNative
 npm run macshell                   # the check; -- --core leaves the app out
+npm run macshell -- --projector    # only the Projector menu, pressed on the projector plugged in
 npm run raytrace                   # the ray tracer's check (Metal ray tracing; -- --bench prints each tier's cost)
 ```
 
