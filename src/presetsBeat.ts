@@ -146,6 +146,54 @@ interface BeatLook {
 const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
 const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
 
+/*
+  The palm on the clap (PLAN 59-38, 2026-12-24).
+
+  What was reported. The owner, judging Galaxy against Stardust Collapse to one
+  song: "To fit the music better there needs to be move movement on the clap".
+  Neither look had any cord on the snare (16 of the 69 looks did not), so the plate
+  moved as much on a plain beat as on a clap: `npm run beatlock` reads the
+  clap over the beat at 1.02 on Galaxy and 1.03 on Stardust Collapse.
+
+  What was tried, each filmed whole in the Mac app to the same song. A paddle
+  (Classic's hand on the snare) moves the most liquid and keeps it moving: big
+  enough to see, it broke Galaxy's spiral into strands and left a scribble in
+  Stardust's middle. A slug of dye let go on the clap laid blobs and straight
+  seams and moved nothing more. A palm that came down somewhere else each time
+  left a seam down Galaxy's disc, because the glass has one hand on it
+  (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
+  at once. So this is the hand the look already has, the bass's palm at the
+  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
+  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  away, so it is off the glass before the next beat.
+
+  On the bass's own spot, because there the two palms are two pushes on one
+  glass and their depths add (areaCords.ts `lay`). Until they did,
+  the deeper palm was the hand and the other did nothing, and in a loud bar
+  the bass's palm is the deeper: this same cord took Galaxy's clap over its
+  beat from 1.01 only to 1.27.
+
+  What it measured, before and after from one build, each film the whole song
+  (a kick on every beat, a snare on two and four). After a clap against just
+  before it, Galaxy is carried 1.42x -> 3.64x as far and Stardust Collapse
+  1.24x -> 2.29x; the clap over the plain beat 1.02 -> 2.50 and 1.02 -> 1.86;
+  the plain beat is as it was (1.39x and 1.46x, 1.21x and 1.23x). Of what the
+  clap changes in the picture, 84% and 89% is the liquid sliding (outward from
+  the palm's middle), where before it was 41% and 73%. Both looks are still
+  themselves at 10, 25 and 36 s (Galaxy has a white puff left of the middle at
+  25 s that the before lacks, broken into wisps by 36 s; no seam).
+
+  On a song with claps off the beat (drop.wav) the beat's number rises too,
+  because a clap that lands a sixteenth after a beat is inside the beat's 0.2 s
+  window: of the beats with no clap that soon after, Galaxy reads 1.21x before
+  and 1.26x after.
+
+  0.6 is the most the one-second fade bar lets a look's own cord have
+  (`npm run desk`). A cord following the snare's level in place of the gate
+  read the same (2.96x and 2.14x), so it is the gate every other hit has.
+*/
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
+
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
     drop: [{ setting: 'faraday', feature: 'bass' }],
@@ -233,7 +281,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     stay.
   */
   'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR, CLAP_PRESS] },
+  galaxy: { add: [CLAP_PRESS] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
 };
 

@@ -915,6 +915,25 @@
       ]
     },
     {
+      "name": "A film's movement on the beat and the clap",
+      "shard": "sound",
+      "run": "npm run beatlock",
+      "why": [
+        "The measure the looks' films are read with (PLAN 57-4, 59-38): after each",
+        "beat and clap the show's ear hears in a film's sound, how far its picture",
+        "was carried against just before, as a slide solved in each small window",
+        "with the brightness let go, so a lamp or a patch that thins is not",
+        "movement. On films drawn here: the ear against the song's own score, a",
+        "square pushed on the claps reads on the clap and not the beat, one on the",
+        "beats the other way, a drift and a lamp flash on neither, six blinks with",
+        "nothing moving read 1.00x where the plain frame difference reads them as",
+        "movement, a marbled plate pushed out under a palm reads, a second pattern",
+        "blinking shows as change that is not a slide, a drift that is faster where",
+        "the claps are reads on neither, a black or silent film is refused, and a",
+        "drift reads its own distance, faint or strong. About a minute."
+      ]
+    },
+    {
       "name": "The glass comes down with the kick",
       "shard": "sound",
       "run": "npm run beatstroke",
@@ -2103,6 +2122,20 @@
         "where View > Projector Drawn by Metal is kept: the launch's show.json,",
         "off by default, CG_METAL_PROJECTOR for one run, the old defaults key",
         "carried once and only on the app's own folder.",
+        "Then (scripts/macshell-plate.mjs again, 13-native-6b-27 and 6b-25) the",
+        "surfaces the plate's helper is told of: which sets are still there as",
+        "an open is named and answered, through the probe's `platesurfaces`,",
+        "with the plate as it was (holding nothing) as the control that shows a",
+        "named set gone before its helper took it, in the order the fault was",
+        "reported too (an open, then a second box before the answer); and the",
+        "app's half read from its source with every comment dropped (line and",
+        "block, never inside a string): where the hold is named, answered and",
+        "ended, and that nothing else touches it; no new set and no resize",
+        "before the helper's first `ready`, with the places that make a set or",
+        "send a resize counted so a new one is a red line; and each row's size",
+        "asked of the system once, never set by hand as width times the bytes",
+        "of a pixel. Not covered (13-native-6b-27d): a second open sent before",
+        "the first one's `ready`.",
         "Then (scripts/macshell-platewall.mjs, 13-native-1h) the projector wall",
         "fed by the Metal plate: which surface the helper may draw into next when",
         "two walls show its frames, on known answers; which wall a state of the",
@@ -5889,19 +5922,14 @@
     {
       "name": "The rhythm sheet is solved",
       "shard": "open",
-      "run": "npm run sheet -- --owed=hold2",
+      "run": "npm run sheet",
       "timeout": 4,
       "why": [
         "Beat Squeeze's sheet solved (PLAN 27f-4): the dent against the theory",
         "of a floating sheet in water, oil and glycerine, exact per mode, its",
         "rim, its release's pace; on the plate the gap is the solve's cell for",
         "cell, its ring past rest, no ratchet, the frame still. In the open",
-        "shard: the plate shard is near its timeout.",
-        "Owed (hold2, PLAN 38r-11c): the held weights on the app's own spring at a 2% bar,",
-        "read against the dent's own no-spring volume (6c): the default oil's dent reads",
-        "97.18% and glycerine's 97.95% of it (main's finger-sigma path is short), excused",
-        "only while that path is in src/lib/sheet.ts; the build that closes it takes hold2",
-        "out of --owed."
+        "shard: the plate shard is near its timeout."
       ]
     },
     {
