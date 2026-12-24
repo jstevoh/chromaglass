@@ -241,7 +241,7 @@ const row = (r) => `beat ${f2(r.beat)}x (${r.beats}), clap ${f2(r.clap)}x (${r.c
 /** The mean movement at each frame from 0.2 s before a hit to 0.4 s after, thousandths of a pixel. */
 const track = (m, hits) => Array.from({ length: 19 }, (_, k) => {
   const at = hits.map((t) => Math.ceil(t * FPS - 1e-6) + k - 6).filter((i) => i >= 1 && i < m.length);
-  return at.length ? (1000 * mean(at.map((i) => m[i]))).toFixed(0).padStart(4) : ' n/a';
+  return at.length ? (1000 * mean(at.map((i) => m[i]))).toFixed(0).padStart(5) : '  n/a';
 }).join('');
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
