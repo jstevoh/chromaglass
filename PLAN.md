@@ -45,15 +45,18 @@ estimates, its coverage of the sources) and rebuilt from what they found. Once t
 named the first show's date it was read twice more, as a pre-mortem of that show and from
 a buyer's seat, and "Now" was rebuilt around the date. What it says:
 
-- **The first deadline is a show.** An online live show on 2026-12-30 (moved from about
-  2026-12-13 by the owner, 2026-12-08), on the owner's new Mac, which arrived 2026-12-07. It
-  plays in the Electron app, the only one of the three that can stream today, from one
-  release candidate cut on 2026-12-23, soaked and then frozen; the Air is the rehearsed
-  fallback. The pages that
-  take the money are made true and buyable before it. 54r-0 is the dated list. It is
-  played unlisted, as the full-length rehearsal: **the public launch show is the first one
-  in the native Mac app, with Electron gone, on 2027-01-19** (the owner, 2026-11-29, the
-  date 2026-12-17; 54r-0b), so Gate A is worked from now, beside the rehearsal.
+- **The first deadline is a show, and the shows come before a public launch.** A live show
+  in person on 2026-12-30 (moved from about 2026-12-13 by the owner, 2026-12-08), on the
+  owner's new Mac, through the projector: not streamed and not recorded (the owner,
+  2026-12-24). It plays in the native Mac app, and Electron is left as soon as the native
+  cut is proven (the owner, 2026-12-24: "I want the native app running the show"); the Air
+  is the backup rig, rehearsed on the projector (54r-0d). No release freeze runs from
+  12-23: releases stop only a day or two before a show (the owner, 2026-12-24). 54r-0 is
+  the dated list. It is the full-length rehearsal for the client show in January and **the
+  show of 2027-01-19, in person, in the native Mac app** (the owner, 2026-11-29, the date
+  2026-12-17; 54r-0b). The work that only serves a public launch (the store's move, the
+  pages that take the money, the download's takeover, the store apps, the marketing pages
+  and the launch video) comes behind the shows (the owner, 2026-12-24).
 
 - **The show cannot stop comes first again.** In the week of 2026-11-23, 111 of 219 merges
   were for the picture and 2 for the gig. Every item still open in Wave 1 (nothing at a
@@ -184,23 +187,51 @@ launch is judged on.
   whole move was pulled into the week of 2026-12-19 (code done about 12-26, a Metal soak and
   the owner's set 12-31 to 01-05, go or no-go 01-13 under 13-native-6g). Measured first: the
   GPU's work costs the same through the web view as through Metal (the M5 Max within 3% at
-  768² and 1024²), so the gain is the plumbing around the GPU, not a faster solver. From
-  2026-12-19 the Electron app takes fixes only and plays the 12-30 rehearsal; its own items
+  768² and 1024²), so the gain is the plumbing around the GPU, not a faster solver. The
+  Electron app was dropped on 2026-12-23 (the owner): the 12-30 rehearsal plays on the native
+  app and the installed Electron copy stays untouched only as the spare; its own items
   (such as 55-22, the projector unplugged in Electron) leave the set once the rehearsal is
   played, and the web-view plate route goes only after the 01-13 go. Two items from the Metal
   research (PR 1787) join N before the launch: 52-13a-5, the GPU's counter trace on the new
   Mac, and 52-3a, the display's live HDR headroom on the Metal plate. Its solver ideas
   (53-59, 53-60, 53-61) wait for that trace and the launch. The plan and its numbers:
   `docs/plan/13-vj-software-3.md`, "The Mac app on Metal".
+- **Native risks, ranked (2026-12-24, from the new Mac's readings of 12-23 and 12-24).** Tier N
+  is taken in this order, not by id; each risk is closed by a reading on the new Mac, not by a
+  merge. The rehearsal show of 12-30 is played in person through the projector, not streamed and
+  not recorded (the owner, 2026-12-24), so this is the order a projector show needs. (1) **The
+  page's process leaks** (13-native-11): the first native soak grew 63% against a bar of 25%,
+  about 190 MB an hour in the page's process, the GPU's process flat. It was measured with the
+  stream on and is read again in the show's shape, the stream off and the projector on
+  (54r-1n-f); it holds the native cut, so it is due before the 12-30 rehearsal. (2) **The
+  projector on Metal is unread** (13-native-1h, 13-native-6g-2): the rehearsal plays through it,
+  so its reading is due before 12-30 and no longer before the go or no-go; it needs the
+  projector plugged into the new Mac. (3) **The plate driven from the page is slow**
+  (13-native-6b-22): 4.2 to 4.5 frames a second at a 7 Hz refresh, against 119 at 120 Hz without
+  the page; due before the rehearsal. (4) **The helper ends with code 11** (13-native-9e) in a
+  grab after 111 frames and in a take after 66; due before the owner's set of 12-31. (5)
+  **Frames dropped at the wall** (13-native-1e, 13-native-6b-7a); due before Gate A. (6) **Takes
+  filmed through the worker come out short and silent** (50c-2i, 50c-2m); it slows every film
+  that judges the rest. **After the show** (the owner, 2026-12-24: "live in person - not
+  streamed or even recorded", "we can move things like online streaming and recording to after
+  the show"): the stream's sound that goes silent (13-native-9c-sound-d, -e and -b), record and
+  stream in the native app (13-native-5, and 13-native-9 but for its helper crash 13-native-9e)
+  and Record streaming to disk (13-recmem). What is merged stays in the app, what is built is
+  landed, the open faults wait, and nothing is deleted. Closed 2026-12-24: sound heard about 200
+  ms late (54i-13e: 212.5 → 52.8 ms on the new Mac). Likely to slip past 12-26 and said so now:
+  13.8b (MetalFX temporal), 13-native-6a-1 (the mach ports). 13-native-8 (Syphon and NDI from
+  the surface) waits until the show is played (the owner, 2026-12-24).
 - **Dated work first, by week.** An item a date needs is picked ahead of open-ended work in
-  any tier, in the week named here: the week of 12-21, the rehearsal's candidate cut 12-23 and
+  any tier, in the week named here: the week of 12-21, the native cut for the rehearsal and
   the new Mac's soak (54r-0), the Metal plate's code (13-native-6), 52-13a-5 in the new Mac's
   readings; the week of 12-28, the dress rehearsals and the rehearsal show 12-30 (54r-0), the
-  Metal soak and the owner's set from 12-31; the week of 01-04, Gate A's parity rows (54n, the
-  gate about 01-10) and the client show's logo reveal (its date from the owner); the week of
-  01-11, the Stripe switch about 01-12 (54p-1) with the pages that take the money, the go or
-  no-go 01-13, the native rehearsals 01-11 to 01-16; then the launch show 01-19 (54r-0b) and
-  one Mac path about 01-20. The picker's order is V1, N, S, P, V2, V3.
+  Metal soak and the owner's set from 12-31; the week of 01-04, the client show's logo reveal
+  (its date from the owner); the week of 01-11, the go or no-go 01-13, the native rehearsals
+  01-11 to 01-16; then the show of 01-19 (54r-0b), one Mac path about 01-20 and, in the same
+  week, the native app taking the download (54n: after the show, the owner 2026-12-24); in
+  February, the Stripe switch (54p-1, moved from 01-12 by the owner on 2026-12-24) with the
+  pages that take the money. The picker's order is N, V1, S, P, V2, V3 (N first,
+  the owner 2026-12-24, until the go or no-go of 01-13).
 - **Photoreal is built as fully as there is room (the owner, 2026-12-19).** V3 is kept whole
   and is the main lane for Antigravity and for any Claude thread the Metal week does not need:
   almost none of it needs the new Mac, which is the bottleneck, and Antigravity built about 48
@@ -217,14 +248,21 @@ launch is judged on.
 - **New checks wait until after the launch,** except one that proves a launch item's claim or
   guards a red the shows would see. Main's reds go to one owning thread a day, not a thread
   for each red.
-- **The picture.** Tiers V1 to V3 below (with N after V1, and dated work ahead as above): frames that arrive on
+- **The picture.** Tiers V1 to V3 below (with N ahead of V1 until the 01-13 go or
+  no-go, and dated work ahead as above): frames that arrive on
   time with nothing between a hand or a beat and the light (V1), then a step that is cheap and
   right (V2), then light and liquid that read as a photograph (V3). The physics stays real (the
   owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
   shortcut taken for speed is named in its PR with an item to replace it.
-- **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A for the launch
-  show (54r-0b: the gate by about 2027-01-10), the move to Stripe (54p-1, the switch about
-  2027-01-12) and the show's reliability. Tiers S and P are picked right after N; an item whose date
+- **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A (54r-0b: the
+  native app takes the download in the week of 2027-01-20, after the show), the move to Stripe (54p-1, the switch in February 2027, before
+  the store's provider stops on 03-31) and the show's reliability. The owner, 2026-12-24: the
+  live shows come first, not a public launch, so the gate follows the show and the switch moved a month.
+  Six groups the shows do not need wait until the shows are played, kept, not deleted (the
+  owner, 2026-12-24: 50 items, listed in that day's log entry): the Stripe move and the pages
+  that take the money, the sales and marketing pages, the parity rows a show does not play on,
+  the native app's updates, the Mac runner's lane items and a few odd ones. Tiers S and P are picked right after V1;
+  an item whose date
   needs a thread this week takes one first (the dated list above). A rehearsal's candidate is
   frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
 - **Always allowed: important fixes.** A red on main, a crash, a regression, anything a
@@ -239,98 +277,96 @@ launch is judged on.
 
 The set itself, read by the plan's picker and the Antigravity feed (one tier a line; an id in
 backticks covers its own sub-items, `53-1` covers `53-1b` but not `53-12`; a `§` covers a
-section's files; the ledger's numbered rows count by the ids they name). Change the launch set
+section's files; the ledger's numbered rows count by the ids they name; the line that starts "After the shows"
+is not a tier: it names ids a family key above still covers that wait until the shows are
+played, and the picker leaves them out). Change the launch set
 here, in a PR, and nowhere else:
 
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-d` `47p-7c-2u` `47p-7c-2w` `47p-7c-2w-d` `47p-7c-2w-d-3` `47p-7c-2w-d-3b` `47p-7c-2w-d-3c` `47p-7c-2w-d-3d` `47p-7c-2w-d-3e` `47p-7c-2w-d-3e-b` `47p-7c-2w-d-3f` `47p-7c-2w-d-3f-b` `47p-7c-2w-d-3f-c` `47p-7c-2w-d-3f-d` `47p-7c-2w-d-3g` `47p-7c-2w-d-3h` `47p-7c-2w-e-5a` `47p-7c-2w-e-5b`
-- **N** one Mac path: the app on Metal and Gate A on it (after V1; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13-native-8` `13-native-9` `13.8b` `13.8d` `13.8e` `54r-0b` `54n` `13-native-2d` `13-native-4` `13-native-5` `13.3-7` `52-13a-5` `52-3a`
+- **N** one Mac path: the app on Metal and Gate A on it (first, the owner 2026-12-24, until the go or no-go of 01-13; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13.8b` `13.8d` `13.8e` `54r-0b` `54n-4` `54n-11f` `54n-11g` `54n-11h` `13-native-2d` `52-13a-5` `52-3a` `13-native-11` `13-native-9e`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16` ~~`38h-18b`~~ `38h-18e`
-- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `13-recmem` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
-- **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
+- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54n-2` `50h-10` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-40` `55-10` `37x-12`
+- **P** the store's move and the pages that take the money: nothing here until the shows are played (the owner, 2026-12-24); its items are kept in their sections and listed in the 2026-12-24 log entry
+- **After the shows** (kept, not deleted, and not in the set though a family key above still covers them; the picker reads this line and leaves them out): `13-native-6b-3d` `13-native-6b-12` `13-native-6b-14f` `13-native-6b-24` `54n-2b` `54n-2d` `54r-0c-3`
 <!-- /launch-set -->
 
 ## Now
 
-**Standing, ahead of the list:** the launch focus above decides what is picked; a red on main that blocks a merge is fixed first, and
-work already built is landed before new work starts (50p's list of open PRs, one thread
-at a time). **Until the rehearsal show (2026-12-30):** each Mac's first call on its hold days
-(`mac-lanes.json`: the new Mac 12-23 and 12-28 to 12-30, the Air 12-26) is the show's
-candidate soak and dress rehearsals; main keeps merging, but no Mac app release is cut after
-the show's candidate (2026-12-23) except to fix the show, since the Electron app serves its own
-frozen copy of the site and so plays exactly what was rehearsed.
+**Standing, ahead of the list:** the launch focus above decides what is picked, and from
+2026-12-24 its first tier is N, the native app on Metal, taken in the order of "Native risks,
+ranked" above until the go or no-go of 2027-01-13 (the owner: "focus on metal and native app a
+lot and get those risks worked out"). A red on main that blocks a merge is fixed first, and work
+already built is landed before new work starts (50p's list of open PRs, one thread at a time).
+**Until the rehearsal show (2026-12-30):** it plays on the native app (the owner, 2026-12-23),
+in person through the projector, not streamed and not recorded (the owner, 2026-12-24). No
+native cut is made until the leak is fixed (13-native-11) and a three-hour soak on the new Mac
+passes in the show's shape, the projector on and the stream off (54r-1n-f; a pass with the
+stream on counts too); each Mac's first call on its hold days (`mac-lanes.json`) is that soak
+and the dress rehearsals. Stream and record work waits until the show is played: nothing new is
+started on it. **There is no release freeze from 12-23** (the owner, 2026-12-24, which voids
+54r-0's "no release after the candidate"): native builds go out as fixes land, and releases stop
+only a day or two before a show, so about 12-28 for the rehearsal and about 01-17 for the show
+of 01-19. The native app runs every show from here and Electron is left as soon as possible:
+the Electron copy already installed stays untouched on both Macs only as a last spare until the
+native cut has played a dress rehearsal, and no Electron release is cut again. The backup rig
+is the Air, rehearsed on the projector in the native app (54r-0d), and the native show is
+checked against a pulled projector cable and a sleep (54r-0e). The store apps for TVs and
+phones, the marketing pages and the launch video wait until the shows are played (the owner,
+2026-12-24): kept, not picked.
 
 The list holds **seven lines and no more**. Each line is one thread and one PR at a time.
-Lines that need the Air take it in this order. When a line closes, the first line of "Next
-in" enters; the owner may reorder or swap at any time. Sizes are §53's scale.
+Lines that need the new Mac take it in this order, one job at a time under its lock. When a
+line closes, the first line of "Next in" enters; the owner may reorder or swap at any time.
+A line names its items; what each item is and what was measured is in its section file and
+its need, never here.
 
-1. **54r-0: the online live show, 2026-12-30 (moved from 12-13 by the owner, 2026-12-08),
-   unlisted: the full-length rehearsal for the launch show (54r-0b).** It plays a fresh
-   Electron candidate cut 2026-12-23, not 1.3.2360 (why: §54r-0, "Moved"). The dated list in §54r: three calls
-   that are the owner's by 2026-11-30 (the streaming service, the music and its licence
-   under 37x-1, live switched on for the channel, which takes a day), two full-length
-   unlisted rehearsals, the candidate, the new Mac's bring-up, the dress rehearsals and the
-   go or no-go.
-2. **54r-0b: Gate A, so that the launch show plays in the native Mac app on
-   2027-01-19** (L; the owner, 2026-11-29, the date 2026-12-17; the gate by about 01-10). The parity list is written (54n-A, 2026-11-29):
-   36 rows, every thing a Pro buyer has in the Electron download with its check, 22 owed (20 since 54n-8 and 54n-9, 2026-12-05),
-   and the gate's date of about 01-03 rechecked against it and held, with two risks named
-   there (the page's storage at the hand-over, and signing on macOS 26). Then ~~13-native-5~~ (record and stream: shipped 2026-12-05,
-   the take's length the last of it), ~~13-native-4~~ (updates, never during a
-   show: shipped 2026-12-11, the first Native release 13-native-4e next), 13.3-7 (NDI), 14s and 54n-1. It is the Mac app's own code and stays out of the
-   rehearsal's candidate. If the gate is not passed, the date moves and the gate does not.
-   Beside it, never in its way: the Mac app on Metal (tier N; 13-native-120, the page held at 60
-   on the 120 Hz laptop, shipped 2026-12-10 at 120, its follow-ups 120c to 120e open; and 13-native-6a, the road out of the page, shipped 2026-12-12: the engine's WGSL on Dawn in the app's Node helper draws
-   into IOSurfaces the app shows on its own layer with no copy, 60.6 frames a second at 512² on the 120 Hz laptop beside the web view's
-   48.4 (`npm run dawnplate`; 13-native-6a-2, two frames in flight to lift the 60 cap, shipped 2026-12-12, its laptop rows 6a-2a measured 2026-12-13 with the GPU idle: 512² 116 → 120 a second, 768² 28 → 40, 1024² slower on main than before it: 13-native-6a-2c found it is the carry paying in full for an unstable oil tension at 1024², 47p-7c-2w-d-3g; 6a-2d settled by the idle re-run; 6a-1 and 6a-2b open); then 13-native-6b, the plate on the app's own Metal surface by its go or no-go on
-   01-13, 13-native-6g).
-3. **54r-1a, the soak's script, run on the Electron app with the stream on** (S, 3 Mac-h a
-   run; the script shipped 2026-11-29 as `npm run soak`, its first Air run owed), and rehearsal 1 beside it. Nothing today runs longer than 14 s a rung, and the
-   longest stream seen on the service is 42 minutes. 37x-4g-1 (sound drifting from picture)
-   is fixed only if a rehearsal shows it. Then, in the same thread: **54r-3 with a stream
-   on, the crash drill timed, and 54r-6 as the go or no-go check** (S each); S8-on with
-   54r-2 the day the owner flips the switch, so the show fortnight gives the first
-   crash-free number; 54r-5 before the candidate (PR #1151 has merged).
-4. **53-2 with 53-3** (S each; the 2026-12-03 date passed with both shipped): never clamp a carry; the
-   oil's mix paced in real time. Both shipped 2026-11-29 (`npm run carrycap`, `npm run oilpace`);
-   the Air's readings 53-2c and 53-3b follow. Today the oil's pace is set by the machine, so the looks
-   would change on the new Mac. **53-1** runs as a measurement only; **53-1b**, its fix,
-   waits until after the show.
-5. **The pages that take the money, true and buyable, before the Stripe switch (about 2027-01-12; first dated 2026-12-06)** (S): `/pro` gets a
-   way to buy and says what ships today (34a-7); the Terms' Pro line promises only what
-   ships (34a-7b); the share card and its price (34a-5); a line for the launch
-   show (54r-0b) and its replay; a tagged link so that show's sales can be counted (37l).
-6. **54n-2, everything backed up to one file, and the new Mac's show bring-up** (S to M; the file shipped 2026-11-29, 54n-2b's Air round trip and the card left):
-   the set, the maps and the room reach the new Mac from a file, and a one-page card covers
-   the licence key, the stream keys, the screen-recording grant, the phone's link and MIDI.
-   This is 50h's first half; its runner lanes (50h-1 to 50h-3: one runner and one maclock lane on
-   each Mac, one pause switch) go live 2026-12-10, each Mac held on its show days (the new
-   Mac 12-23 and 12-28 to 12-30, the Air 12-26; until 2026-12-08 they were 12-10 to 12-13).
-7. **54p-1: the move to Stripe's Managed Payments.** Prepared 2026-11-29 (the events and
-   signatures mapped, the build cut into 54p-1a to 54p-1h in §54p); the build (L) starts the day
-   the migration tools arrive, 2026-12-02 by the provider's date, and stays off the live
-   store and the licence Worker until the show is played. The owner chose on 2026-12-05 to
-   build 54p-1b to 54p-1d now and deploy nothing before the show; 54p-1b (the Stripe door,
-   `server/stripe-webhook.js`) built 2026-12-05; 54p-1c (paid checkouts filed, the filing
-   shared by both stores, `server/stripe-checkout.js`, `license-filing.js`) built 2026-12-05;
-   54p-1d (refunds and lost disputes, the refund shared by both stores, `server/stripe-refund.js`)
-   built 2026-12-05.
+1. **54r-0: the rehearsal show plays on the native app, in person through the projector, 2026-12-30.**
+   In order: the leak fixed (13-native-11), the projector on Metal read on the new
+   Mac (13-native-1h, 13-native-6g-2; needs the projector plugged in), one clean three-hour soak
+   in the show's shape, the projector on and the stream off (54r-1n-f, on the tooling of
+   54r-1n-d and 54r-1n-e), the native cut, the dress rehearsals on the projector. Done when the
+   show is played.
+2. **The native risks in rank order, each closed by its reading on the new Mac.** The ones no
+   line below owns: the helper that ends with code 11 (13-native-9e), takes filmed through the
+   worker (50c-2i, 50c-2m), then the readings waiting in `docs/plan/needs/`.
+3. **Frames on the Metal plate arrive on time.** The plate driven from the page (13-native-6b-22:
+   about 4 frames a second against 119 without the page), then frames dropped at the wall
+   (13-native-1e, 13-native-6b-7a), each display's clock, EDR and P3 out (13-native-7).
+4. **Sound in the native app: heard and on time.** The tap's lead kept where 54i-13e put it
+   (212.5 → 52.8 ms on the new Mac), read again on the cut that plays the rehearsal. The
+   stream's sound (13-native-9c-sound-d, -e and -b) waits until after the show.
+5. **The show of 2027-01-19 (54r-0b), in person, and the client show before it.** The Metal soak and
+   the owner's set 12-31 to 01-05, the go or no-go 01-13 (13-native-6g), the native
+   rehearsals 01-11 to 01-16, the client's logo reveal on its own date.
+6. **54r-0b, Gate A: the native app takes the download in the week of 2027-01-20, after the
+   show (54n).** The owner, 2026-12-24: the live shows come first, so the takeover follows
+   the show. What it needs waits with it until the shows are played: the parity rows a show
+   does not play on, updates (13-native-4), and the installed copies moved by hand (54n-13). NDI (13.3-7)
+   does not hold the gate: the native app can take the download without it (the owner,
+   2026-12-24).
+   Record and stream (13-native-5, 13-native-9) go out as they stand; their open faults and
+   their parity rows are read after the show.
+7. **The money: pages true and buyable, the switch to Stripe in February 2027 (54p-1).**
+   Moved from 01-12 (the owner, 2026-12-24); the store's provider stops on 2027-03-31, so the
+   switch cannot slip past March.
+   With 54p-7, 34a-7, 34a-5 and 37l; starts when Stripe's instructions arrive.
 
-**Next in, in this order** (now, or sooner where a thread is free and the work
-stays out of the show's candidate): 50c's next moves (the frame loop out of React; about
-ten left; first, since 13-native-6 now waits only on them (2026-12-08); on main only until
-the show) · what the rehearsal show taught, fixed in the native app, and its two
-full-length rehearsals there (54r-0b) · the show tag (0.8: 19o with 14p) · 13-recmem
-(Record streams to disk) · 13-native-6b and 13-native-6 (tier N, moved up 2026-12-08) · 53-1b · 54i-10 (the first
-five minutes of a new visitor) with the UI red team's first-visit items (55-4 the first-visit
-hint and the No sound chip, 55-7 WebGPU asked before the sign-in; 55-33 the starter desk and
-55-34 play before the sign-in, both chosen by the owner 2026-12-05) · 53-5 (probes P1, P2/`53-5d`, and P4/`53-5f` measured 2026-12-06; P3 as 53-5e) with 53-5b (measured 2026-12-06; 11 ms sustainable budget; `WORK_BUDGET_MS` 9 → 11 at 60 Hz and sixty steps built as 53-5b-2 2026-12-09, thirty steps kept at 9 and faster screens at 54 %; 53-5b-3 2026-12-11, one line read twice: no frame past 11 ms, the average under 13 × R / 16.7 − 2; reserve reading 53-5b-4 open) · 14h (the site works offline) · 53-6 (shipped 2026-12-06: 41-look pace/form/spectrum + 30 s drops alive, `53-16a` and `53-6c` found, The Well split to `53-6b`, whose reaction-diffusion linear-theory first part shipped `npm run rxntheory`, leaving GPU checks, shear flow, Rayleigh-Bénard & Well data open; Gate 1 closes
-here) · 54i-3 (the ear in an AudioWorklet, shipped 2026-12-07; 54i-3b WebKit owed on the Mac) · 14t with 54i-4 (the bar from what already
-knows it) · 14k's two fixes · 53-2b (14aa-4, the governor's cost model) · 53-5c (a
-step-time gate) · 54i-2 (every input stamped where it starts) · 53-4 (the smear, measured)
-· 37a and 37b, with the launch show's 60 to 90 second cut as 37f's video. After these, each
-stage's next step in "The order from here".
+**Next in, in this order** (sooner where a thread is free and the work needs no Mac): the rest
+of tier N in the picker's order (13.8b, 13.8d, 13.8e, 52-3a) · what the rehearsal show taught, fixed in the native app · 50c's and 50d's last
+moves (the frame loop out of React, the worker) · the show tag (0.8: 19o with 14p) · 53-5 with
+53-5b and 53-5c · 53-2b (the governor's cost model) · 54i-2 (every input stamped where it
+starts) · 14k's two fixes · 14t with 54i-4 · 53-1b · 53-4 (the smear, measured) · 54i-10 (a new
+visitor's first five minutes) with 55-4, 55-7, 55-33 and 55-34 · 37a and 37b (37f's video was to
+be cut from the launch show's recording: it waits on the owner's word whether that show is
+filmed). After the show is played (the owner, 2026-12-24): record and stream in the native app
+(13-native-5, 13-native-9's open items, the stream's sound 13-native-9c-sound-d, -e and -b) and
+13-recmem (Record streams to disk), and NDI and Syphon out (13-native-8 from the surface,
+13.3-7 in the native app): the projector plugs straight into the Mac. After the go of 01-13: the web-view plate route and the
+Electron folders are deleted, on the owner's typed word. After these, each stage's next step in
+"The order from here". Photoreal (V3) runs beside all of this as Antigravity's lane and is not a
+line here.
 
 **Moved on 2026-12-08** (the owner): the rehearsal show from about 12-13 to 2026-12-30;
 the launch show to 2027-01-19, with Gate A by about 01-10 and the native rehearsals 01-11 to
@@ -342,6 +378,24 @@ push by another week"): held in reserve, and asked on 01-13 only if the Metal pl
 **Moved on 2026-12-17** (the owner): the launch show back to **2027-01-19** (it replaces 01-23);
 the native rehearsals are 01-11 to 01-16, Gate A about 01-10, the store's switch 01-12 and the
 Metal plate's go or no-go 01-13, which now falls between the two rehearsals.
+
+**Moved on 2026-12-23 and 2026-12-24** (the owner): the rehearsal show of 12-30 plays on the
+native app, not Electron ("I don't want to run anything on electron if possible"; the installed
+copies move by hand, 54n-13, and no Electron release is cut again); tier N is picked first,
+ahead of V1, until the go or no-go of 01-13 ("focus on metal and native app a lot and get those
+risks worked out"). "Now" was rewritten on 2026-12-24 around those two: its seven lines of
+2026-11-29 (54r-0 in Electron, 54r-1a, 53-2 with 53-3, the money pages, 54n-2, 54p-1) are in
+this file's history, and their items keep their places in the section files. On 2026-12-24 the
+owner also said the show is "live in person - not streamed or even recorded", that this covers
+the rehearsal's YouTube stream, and "we can do that live with a projector": the rehearsal of
+12-30 plays through the projector with no stream and no recording, so the projector on Metal is
+read before it, and the stream and record ids (13-native-5, 13-native-9 but for 13-native-9e,
+13-recmem) left the launch set until the launch show is played, when they return. Nothing was
+deleted.
+
+**Left the Now on 2026-12-24, shipped:** **53-2** with 53-3 (never clamp a carry; the oil's mix
+paced in real time; both shipped 2026-11-29, `npm run carrycap`, `npm run oilpace`). The Air's
+readings 53-2c and 53-3b stay in `docs/plan/needs/` and the section file.
 
 **Decided on 2026-11-29.** *By the owner:* an online live show about 2026-12-13, played on
 the owner's new Mac (the M5 Max), which becomes the default show rig; that date is stage
@@ -364,15 +418,18 @@ order; where a step of §53 and a batch of the 2026-11-27 physics queue are the 
 it is done once, at whichever comes first (§53's table); a build is called gig-ready at
 99.5% crash-free show sessions (54p-2); TV
 stores beyond Google Play and Apple TV are parked until there are buyers; the show plays
-in the Electron app with the Air as its rehearsed fallback, and the show's sales pages are
-a line of "Now" (from the pre-mortem and the buyer's read of 2026-11-29).
+in the native app with the Air as its rehearsed backup rig, and the store apps, the
+marketing pages and the launch video wait until the shows are played (the pre-mortem and
+the buyer's read of 2026-11-29, as the owner changed them on 2026-12-24).
 
-**Waiting on the owner.** *By 2026-11-30, for the show:* which streaming service; the
-music and its licence (37x-1); live switched on for the channel. *Five minutes each:* the
-S8-on switch; the bar on PR #1138 (NDI
-frame size, a check's bar and so not judging). *A session each, booked when it
-suits:* the show's dress rehearsal (54r-0); a projector for the soak's pass, the latency
-film and probe P3; the judging tools (53-7).
+**Waiting on the owner.** *For the readings:* the projector plugged into the new Mac before the
+rehearsal of 12-30, which plays through it (13-native-1h, 13-native-6g-2). *A session each,
+booked when it suits:* the rehearsal show (2026-12-30) and the owner's own set on Metal, 12-31
+to 01-05; the client show's date. *His word only:* whether the launch show of 01-19, in person
+and not streamed (the owner, 2026-12-24), is filmed for 37f's video; a check's bar
+(the open Antigravity PRs held on one), deleting the Electron folders after the 01-13 go, and
+Stripe's start once its instructions arrive. What a thread still needs from the owner sits in
+`docs/plan/needs/` with `Need: owner`.
 
 ## The order from here
 
