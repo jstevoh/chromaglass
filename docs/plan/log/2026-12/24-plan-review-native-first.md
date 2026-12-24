@@ -103,8 +103,33 @@ before the stream and record ids left it (N 82, V1 80, S 36, P 13, V2 19, V3 105
   native cut, not an Electron one: the native app runs the rehearsal and every show after it,
   and Electron is left as soon as the native cut is proven (the owner, the same day).
 - **55-22**: Electron only (the desk stays in view when the projector is unplugged). With the
-  shows on the native app its reading moves to 54r-0e; it stays in the set until the owner
-  answers the proposal of what the shows do not need.
+  shows on the native app its reading moves to 54r-0e; it leaves the set with the groups
+  below.
 - **54r-0b**: the store apps for TVs and phones, the marketing pages and the launch video wait
   until the shows are played (the owner, 2026-12-24). None of their ids was in the launch set,
   so no line of the set changes; the front page now says so in words.
+- **54r-0b**: the owner chose "Move all six groups" on 2026-12-24: 50 open items the live
+  shows do not need leave the launch set until the shows are played, kept in their sections,
+  not deleted. The set went from 343 open items to 293 by the plan's picker, exactly these 50
+  and no other. Gate A, the native app taking the download, follows the show in the week of
+  2027-01-20 instead of about 01-17. The groups are the notes below.
+- **54p-1**: group A, the Stripe move and the pages that take the money, out of the set
+  until the shows are played: 54p-1, 54p-1a, 54p-1e, 54p-1f, 54p-1g, 54p-1h and 54p-7. Tier
+  P's line names no id until then. The switch itself stays in February 2027.
+- **37l**: group B, the sales and marketing pages, out of the set until the shows are
+  played: 37l, 55-33, 55-34, 34a-7c, 34a-7e, 34a-7h and 34a-7i-2.
+- **54n-1b**: group C, the parity rows a show does not play on, out of the set until the shows
+  are played: 54n-1b, 54n-1c, 54n-1d, 54n-2b, 54n-2d, 54n-6, 54n-7, 54n-8b, 54n-11d, 54n-11e,
+  54n-11i, 54n-11j, 54n-11k and 54n-13b. The family key left the N line; 54n-4, 54n-11f,
+  54n-11g and 54n-11h stay in N by their own ids, and 54n-2 stays through tier S.
+- **13-native-4**: group D, the native app's updates, out of the set until the shows are
+  played: 13-native-4b, 4c, 4d, 4d-4, 4d-5, 4d-6, 4f and 4g. A show is played from a copy
+  installed by hand.
+- **13-native-6**: group E, a few odd ones, out of the set until the shows are played:
+  13-native-6b-3d, 13-native-6b-12, 13-native-6b-14f, 13-native-6b-24, 54r-0c-3, 54p-2 and
+  55-22. The first five are still covered by a family key (13-native-6, 54n-2, 54r), so the
+  set's block names them, with 54n-2b and 54n-2d, on a line that starts "After the shows";
+  the picker reads that line and gives those ids no tier.
+- **50h**: group F, the Mac runner's lane items, out of the set until the shows are played:
+  50h, 50h-1, 50h-2b, 50h-3, 50h-4, 50h-5 and 50h-6. 50h-10 (a show's Mac job goes first)
+  stays in tier S by its own id.

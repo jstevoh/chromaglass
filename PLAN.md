@@ -227,8 +227,8 @@ launch is judged on.
   readings; the week of 12-28, the dress rehearsals and the rehearsal show 12-30 (54r-0), the
   Metal soak and the owner's set from 12-31; the week of 01-04, the client show's logo reveal
   (its date from the owner); the week of 01-11, the go or no-go 01-13, the native rehearsals
-  01-11 to 01-16 and Gate A's parity rows (54n, the gate about 01-17: a week later than first
-  set, the owner 2026-12-24); then the show of 01-19 (54r-0b) and one Mac path about 01-20; in
+  01-11 to 01-16; then the show of 01-19 (54r-0b), one Mac path about 01-20 and, in the same
+  week, the native app taking the download (54n: after the show, the owner 2026-12-24); in
   February, the Stripe switch (54p-1, moved from 01-12 by the owner on 2026-12-24) with the
   pages that take the money. The picker's order is N, V1, S, P, V2, V3 (N first,
   the owner 2026-12-24, until the go or no-go of 01-13).
@@ -255,9 +255,13 @@ launch is judged on.
   owner's standing rule): a tier is never met by a shortcut that only imitates the look; a
   shortcut taken for speed is named in its PR with an item to replace it.
 - **Kept to their dates:** the rehearsal show (54r-0, 2026-12-30), Gate A (54r-0b: the
-  gate by about 2027-01-17), the move to Stripe (54p-1, the switch in February 2027, before
+  native app takes the download in the week of 2027-01-20, after the show), the move to Stripe (54p-1, the switch in February 2027, before
   the store's provider stops on 03-31) and the show's reliability. The owner, 2026-12-24: the
-  live shows come first, not a public launch, so the gate moved a week and the switch a month. Tiers S and P are picked right after V1;
+  live shows come first, not a public launch, so the gate follows the show and the switch moved a month.
+  Six groups the shows do not need wait until the shows are played, kept, not deleted (the
+  owner, 2026-12-24: 50 items, listed in that day's log entry): the Stripe move and the pages
+  that take the money, the sales and marketing pages, the parity rows a show does not play on,
+  the native app's updates, the Mac runner's lane items and a few odd ones. Tiers S and P are picked right after V1;
   an item whose date
   needs a thread this week takes one first (the dated list above). A rehearsal's candidate is
   frozen, so picture work lands on main and reaches the launch show, not the rehearsal.
@@ -273,16 +277,19 @@ launch is judged on.
 
 The set itself, read by the plan's picker and the Antigravity feed (one tier a line; an id in
 backticks covers its own sub-items, `53-1` covers `53-1b` but not `53-12`; a `§` covers a
-section's files; the ledger's numbered rows count by the ids they name). Change the launch set
+section's files; the ledger's numbered rows count by the ids they name; the line that starts "After the shows"
+is not a tier: it names ids a family key above still covers that wait until the shows are
+played, and the picker leaves them out). Change the launch set
 here, in a PR, and nowhere else:
 
 <!-- launch-set -->
 - **V1** frame pacing and latency (no jitter, no lag): `§46` `50a` `50c` `50d` `50e` `50f` `14aa` `14ab` `14j` `H2c` `46e-7` `52-12` `53-2b` `53-5` `53-12` `53-13` `54i-1` `54i-2` `54i-3` `14k` `47p-7c-2` `47p-7c-2f` `47p-7c-2g` `47p-7c-2n` `47p-7c-2o` `47p-7c-2q` `47p-7c-2q-a` `47p-7c-2q-b` `47p-7c-2q-c` `47p-7c-2q-d` `47p-7c-2r` `47p-7c-2s` `47p-7c-2t` `47p-7c-2t-b` `47p-7c-2t-d` `47p-7c-2u` `47p-7c-2w` `47p-7c-2w-d` `47p-7c-2w-d-3` `47p-7c-2w-d-3b` `47p-7c-2w-d-3c` `47p-7c-2w-d-3d` `47p-7c-2w-d-3e` `47p-7c-2w-d-3e-b` `47p-7c-2w-d-3f` `47p-7c-2w-d-3f-b` `47p-7c-2w-d-3f-c` `47p-7c-2w-d-3f-d` `47p-7c-2w-d-3g` `47p-7c-2w-d-3h` `47p-7c-2w-e-5a` `47p-7c-2w-e-5b`
-- **N** one Mac path: the app on Metal and Gate A on it (first, the owner 2026-12-24, until the go or no-go of 01-13; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13.8b` `13.8d` `13.8e` `54r-0b` `54n` `13-native-2d` `13-native-4` `52-13a-5` `52-3a` `13-native-11` `13-native-9e`
+- **N** one Mac path: the app on Metal and Gate A on it (first, the owner 2026-12-24, until the go or no-go of 01-13; G folded in 2026-12-19): `13-native-120` `13-native-6` `13-native-1c` `13-native-1e` `13-native-1g` `13-native-1h` `13-native-7` `13.8b` `13.8d` `13.8e` `54r-0b` `54n-4` `54n-11f` `54n-11g` `54n-11h` `13-native-2d` `52-13a-5` `52-3a` `13-native-11` `13-native-9e`
 - **V2** the step cheap and right (§53 stages A to C): `53-1` `53-2` `53-3` `53-4` `53-6` `53-7` `53-8` `53-9` `53-10` `53-11` `18a-13h` `52-13a` `47a-4`
 - **V3** a picture that reads as a photograph (§53 stages D to F, §52): `§52` `53-14` `53-15` `53-16` `53-17` `53-18` `53-19` `53-20` `53-21` `53-22` `53-23` `53-24` `48q` `38w` `47f` `47g` `38e` `47z` `48u` `18l` `47c` `31f` `47j` `38q` `19ak-31` `19ak-31g` `38h-16` ~~`38h-18b`~~ `38h-18e`
-- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54p-2` `54n-2` `50h` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-22` `55-40` `55-10` `37x-12`
-- **P** the store's move and the pages that take the money: `54p-1` `54p-7` `54p-9` `34a-7` `34a-5` `37l` `55-34` `55-33`
+- **S** the show cannot stop: `54r` `0.8` `19o` `14p` `14s` `14h` `14g` `S15-b` `S16` `S20` `S21` `S7` `S8-on` `54n-2` `50h-10` `14r-8` `37x-4g` `55-2` `55-6` `55-9` `55-20` `55-40` `55-10` `37x-12`
+- **P** the store's move and the pages that take the money: nothing here until the shows are played (the owner, 2026-12-24); its items are kept in their sections and listed in the 2026-12-24 log entry
+- **After the shows** (kept, not deleted, and not in the set though a family key above still covers them; the picker reads this line and leaves them out): `13-native-6b-3d` `13-native-6b-12` `13-native-6b-14f` `13-native-6b-24` `54n-2b` `54n-2d` `54r-0c-3`
 <!-- /launch-set -->
 
 ## Now
@@ -333,9 +340,10 @@ its need, never here.
 5. **The show of 2027-01-19 (54r-0b), in person, and the client show before it.** The Metal soak and
    the owner's set 12-31 to 01-05, the go or no-go 01-13 (13-native-6g), the native
    rehearsals 01-11 to 01-16, the client's logo reveal on its own date.
-6. **54r-0b, Gate A: the native app takes the download, by about 2027-01-17 (54n).**
-   A week later than first set (the owner, 2026-12-24: the live shows come first). The parity
-   rows, updates (13-native-4), and the installed copies moved by hand (54n-13). NDI (13.3-7)
+6. **54r-0b, Gate A: the native app takes the download in the week of 2027-01-20, after the
+   show (54n).** The owner, 2026-12-24: the live shows come first, so the takeover follows
+   the show. What it needs waits with it until the shows are played: the parity rows a show
+   does not play on, updates (13-native-4), and the installed copies moved by hand (54n-13). NDI (13.3-7)
    does not hold the gate: the native app can take the download without it (the owner,
    2026-12-24).
    Record and stream (13-native-5, 13-native-9) go out as they stand; their open faults and
