@@ -387,6 +387,13 @@ try {
       if (unfilled) row.problems.push(unfilled);
       await page.waitForTimeout(9000);
       const running = await untilRunning(page);
+      // Kept, and printed with the look, because how long the engine took to
+      // run steadily is itself a reading (PLAN 50c-2j): 50c-2f's Mac need
+      // asked for it under `engine=worker`, and only pass or fail came out.
+      // `waited` counts from this call, after the 9 s above, and stops at
+      // untilRunning's 11 s settle unless it saw a 3 s gap first, so a healthy
+      // start reads about 11 s. Compare two runs by it, not as a start time.
+      row.running = running;
       if (!running.ok) row.problems.push('the show never ran steadily');
       if (SETTLE > 0) await page.waitForTimeout(SETTLE * 1000);
       const snap = () => page.evaluate(() => {
@@ -495,6 +502,8 @@ try {
     const q = row.quiet;
     const last = row.passes?.at(-1);
     console.log(`\n== ${look} ==  ${last?.label ?? row.start?.label ?? '?'}  grid ${last?.grid} dpr ${last?.dpr} stepRate ${last?.stepRate} sps ${n1(last?.stepsPerSec)} frameMs ${n2(last?.frameMs)} simMs ${n2(last?.simMs)} otherMs ${n2(last?.otherMs)} cpuMs ${n2(last?.cpuMs)}`);
+    const run = row.running;
+    if (run) console.log(`start: ${run.ok ? 'steady' : 'NEVER steady'} after ${n1(run.waited)} s of waiting (from 9 s after the screen was filled), longest gap with no beat ${n2(run.gap)} s${run.why ? `; ${run.why}` : ''}`);
     if (q) {
       console.log(`quiet ${n1(q.seconds)} s at ${n1(q.hz)} Hz: missed ${q.missed} (${n1(q.perMin)}/min); gaps ${q.missGaps.slice(0, 16).join(' ')}`);
       console.log(`  app rAF ms/frame: p50 ${n2(q.cbMs.p50)} p90 ${n2(q.cbMs.p90)} p99 ${n2(q.cbMs.p99)} max ${n2(q.cbMs.max)}; on the frame before a miss p50 ${n2(q.cbBeforeMiss.p50)} p90 ${n2(q.cbBeforeMiss.p90)} max ${n2(q.cbBeforeMiss.max)}; frames over 80% of a refresh ${q.overBudget}`);
