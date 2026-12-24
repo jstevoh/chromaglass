@@ -213,6 +213,13 @@ export class BubbleField {
   liquidOstwald = OIL_AIR.ostwald;
   /** The gap between the glasses, metres: the dish's rest gap. */
   gapMetres = DISH_GAP_METRES;
+  /**
+   * The solver's field width, metres (PLAN 58-2): the bubbles live on its
+   * grid, so a cell is this over the grid. Set each step from the lead
+   * solver beside gapMetres (sim/speciesPoll.ts); the 0.2 m dish until then,
+   * and the fixed 0.2 m everywhere until 58-2b.
+   */
+  dishMetres = DISH_METRES;
   /** The gap at which current bubble radii were computed, so changing `gapMetres` conserves V = πr²b. */
   private areaGap = DISH_GAP_METRES;
   /**
@@ -282,6 +289,7 @@ export class BubbleField {
     this.bubbles.length = 0;
     this.events.length = 0;
     this.strawBubble = null;
+    this.scratch.mergeEventsUsed = 0;
     this.scratch.drain.clear();
     this.snap = null;
     this.poured = null;
@@ -308,6 +316,7 @@ export class BubbleField {
     for (const b of s.bubbles) this.bubbles.push({ ...b });
     this.events.length = 0;
     this.strawBubble = null;
+    this.scratch.mergeEventsUsed = 0;
     this.scratch.drain.clear();
     this.nextId = s.nextId;
     this.areaGap = s.areaGap;
@@ -333,7 +342,7 @@ export class BubbleField {
 
   /** The film a front moving at `cellsPerSecond` lays on the glass, as a fraction of the gap. */
   private filmAt(cellsPerSecond: number, mu = this.liquidMu, sigma = this.liquidSigma): number {
-    return filmThickness(cellsPerSecond, DISH_METRES / this.grid, mu, sigma);
+    return filmThickness(cellsPerSecond, this.dishMetres / this.grid, mu, sigma);
   }
 
   /**
@@ -514,9 +523,9 @@ export class BubbleField {
     // The film under it is the one its growing rim lays down.
     if (speed > 0) b.film = this.filmAt(speed);
     // Paterson's count at the plate's own gap (above): fingers only from two up, as long as the growth is fast.
-    const uMps = Math.max(0, speed) * (DISH_METRES / N);
+    const uMps = Math.max(0, speed) * (this.dishMetres / N);
     const Ca = (this.liquidMu * uMps) / this.liquidSigma;
-    const rOverB = (b.r * (DISH_METRES / N)) / this.gapMetres;
+    const rOverB = (b.r * (this.dishMetres / N)) / this.gapMetres;
     const fingers = strawFingers(Ca, rOverB);
     const want = fingers >= 2 ? Math.min(1, speed / (N * 0.03)) * 0.55 : 0;
     b.fing += (want - b.fing) * (1 - Math.exp(-dt / 0.25));
@@ -565,11 +574,16 @@ export class BubbleField {
     this.syncGap();
     const N = this.grid;
     const bs = this.bubbles;
-    const m = DISH_METRES / N;            // metres a cell
+    const m = this.dishMetres / N;            // metres a cell
     const gap = this.areaGap;
-    this.events.length = 0;
+    // Pop instead of `length = 0`: V8 discards an array's backing store on
+    // `length = 0`, which forced a fresh backing-store allocation on the next
+    // step's first `events.push` (measured ~69 B/merge saved in steady state,
+    // PLAN 46j-4d).
+    while (this.events.length > 0) this.events.pop();
 
     const scratch = this.scratch;
+    scratch.mergeEventsUsed = 0;
     const sp = scratch.params;
     sp[0] = dt;
     sp[1] = plateSin(tiltX, 0);
@@ -585,6 +599,7 @@ export class BubbleField {
     sp[11] = this.liquidRho;
     sp[12] = this.liquidOstwald;
     sp[13] = this.dissolve;
+    sp[14] = this.dishMetres;
     scratch.grid = N;
     scratch.snap = this.snap;
     scratch.poured = this.poured;
@@ -605,7 +620,7 @@ export class BubbleField {
   pack(): number {
     const N = this.grid;
     // The half-gap in cells, the radius past which a pocket flattens against both glasses.
-    const rhoCells = (0.5 * this.gapMetres) / (DISH_METRES / N);
+    const rhoCells = (0.5 * this.gapMetres) / (this.dishMetres / N);
     let n = 0;
     for (const b of this.bubbles) {
       if (n >= MAX_BUBBLES) break;

@@ -49,6 +49,22 @@ import { DISH_METRES } from '../../lib/turntable';
 import { FERRO_MS_TESLA, FERRO_CHI, FERRO_DENSITY_KG, WATER_DENSITY_KG } from '../../lib/liquidProps';
 
 export const SPIKE_PITCH = 0.04;
+/*
+  SPIKE_PITCH is a share of the plate, and what it stands for is not: the
+  onset's wavelength 2π l_c is set by the ferrofluid's tension and density,
+  so l_c is 1.27 mm whatever width the solver's field is (PLAN 58-2b). It was
+  measured as 0.04 of the 0.2 m dish, and that is where FERRO_LC_METRES
+  comes from; spikePitchOf gives the pitch as a share of any other field, so
+  a 25 mm Macro field holds one spike every 0.32 of its width, not the old
+  plate's 0.04 (which would put eight times too many domes across it). At
+  the 0.2 m default spikePitchOf gives SPIKE_PITCH back exactly.
+*/
+/** The ferrofluid's capillary length l_c in metres (1.27 mm): SPIKE_PITCH of the 0.2 m dish over 2π. */
+export const FERRO_LC_METRES = SPIKE_PITCH * DISH_METRES / (2 * Math.PI);
+/** SPIKE_PITCH as a share of a field `plate` metres across: 2π l_c over the field. */
+export function spikePitchOf(plate = DISH_METRES): number {
+  return plate === DISH_METRES ? SPIKE_PITCH : 2 * Math.PI * FERRO_LC_METRES / plate;
+}
 export const SPIKE_H_REF = 0.13;
 
 /**
@@ -114,7 +130,7 @@ function langevinSlope(x: number): number { return x < 1e-3 ? 1 / 3 : 1 / (x * x
   (standing.ts), and the jump at the onset is the film's (9t-3 has its
   hysteresis).
 */
-export function ferroOnsetTesla(msTesla = FERRO_MS_TESLA, chi = FERRO_CHI, deltaRho = FERRO_DENSITY - WATER_DENSITY, lc = SPIKE_PITCH * DISH_METRES / (2 * Math.PI)): number {
+export function ferroOnsetTesla(msTesla = FERRO_MS_TESLA, chi = FERRO_CHI, deltaRho = FERRO_DENSITY - WATER_DENSITY, lc = FERRO_LC_METRES): number {
   const ms = msTesla / MU0;
   const k = 3 * chi / ms;
   const stress = deltaRho * 9.81 * lc;

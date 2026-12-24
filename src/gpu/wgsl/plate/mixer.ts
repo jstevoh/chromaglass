@@ -6,6 +6,7 @@
 
 import { FILM_FRAME_WGSL } from '../plateFilm';
 import { LAMP_MIX_WGSL } from '../plateLamp';
+import { LUMIA_WGSL } from './lumia';
 
 export const DISPLAY_MIXER_WGSL = /* wgsl */ `
 struct FsOut {
@@ -76,18 +77,7 @@ fn gelColor(uv: vec2f) -> vec3f {
   return gradeMix(mix(g0, g1, smoothstep(0.86, 1.0, gf)), U.mixGrade[4]);
 }
 
-/** The lumia's light at uv: Wilfred's slow folded sheets, in two of the look's dyes, graded. */
-fn lumiaLight(uv: vec2f) -> vec3f {
-  let aspect = U.resolution.x / max(1.0, U.resolution.y);
-  let lp = uv * vec2f(aspect, 1.0) * 1.35;
-  let lt = U.time * 0.035;
-  let h = fbm3(lp + vec2f(lt * 0.7, -lt * 0.4)) * 0.6 + fbm3(lp * 2.1 - vec2f(lt * 0.3, lt * 0.5)) * 0.4;
-  let sheet = pow(abs(sin(h * 9.42 + lt)), 3.0);
-  let veil = 0.25 + 0.75 * fbm3(lp * 0.6 + vec2f(lt * 0.2, lt * 0.15));
-  let lcol = gradeMix(mix(U.lumiaA, U.lumiaB, smoothstep(0.25, 0.75, fbm3(lp * 0.7 + lt))), U.mixGrade[5]);
-  return lcol * (0.12 + 0.9 * sheet) * veil;
-}
-
+${LUMIA_WGSL}
 ${FILM_FRAME_WGSL}
 ${LAMP_MIX_WGSL}
 

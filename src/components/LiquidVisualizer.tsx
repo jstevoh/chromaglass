@@ -11,6 +11,7 @@ import { onPlateTakenBack } from './plateMac';
 import { fitLayers } from '../engine/layers';
 import type { Emit } from '../engine/inbox';
 import { AudioData } from '../hooks/useAudioAnalyzer';
+import type { EarPortMaker } from '../lib/tapClock';
 import { VisualizerSettings, LiquidType } from '../types';
 import { PRESET_CONTRACTS, LAYS_BACK } from '../presetPlate';
 import { type GpuFailure } from '../gpu/device';
@@ -39,7 +40,7 @@ interface LiquidVisualizerProps {
   /** The ear's view's `subscribe`: a call at each reading it publishes (PLAN.md 46f). */
   heardNews?: (fn: () => void) => () => void;
   /** The ear on the audio clock's port lending (`useAudioAnalyzer`'s `earPorts`): a worker's plate hears the hits on a port of its own (PLAN 50d-5e-6). */
-  earPorts?: (make: () => MessagePort | null) => () => void;
+  earPorts?: (make: EarPortMaker) => () => void;
   settings: VisualizerSettings;
   /**
    * The settings now, with a MIDI fader's moves that React has not rendered

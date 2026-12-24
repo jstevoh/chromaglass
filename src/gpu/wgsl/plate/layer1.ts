@@ -42,51 +42,117 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
 
     // The grain after the edge, not before it, and the lamp's T^grain: see the front plate's.
     var lampGrain1 = 1.0;
+    var grainScale1 = 1.0;
     if (U.granulation > 0.002 && fluid1.a > 0.004) {
+      let preGrain1 = fluid1.a;
       let grain = max(0.0, 1.0 + U.granulation * pigmentGrain(grain1, fuv1) * 1.6);
       fluid1.a = min(1.0, fluid1.a * grainedDepth(bare1, grain));
+      grainScale1 = fluid1.a / max(preGrain1, 1e-4);
       more1 *= grain;
       lampGrain1 = grain;
     }
 
-    let sharp1 = dof < 0.55;
-    var near1 = vec4f(0.0);
-    if (sharp1 && U.derivedOn > 0.5) { near1 = bicubicSigned(derived1, fuv1); }
-    var normal1 = vec3f(0.0, 0.0, 1.0);
-    if (sharp1) {
-      // The back layer's own air (air1): the app cuts bubbles in the lead
-      // layer's dye only and hands this one the 1x1 blank, so nothing is
-      // held here, and the front plate's air, in coordinates a layer zoom or
-      // drift moves, is never read against this layer's dye.
-      if (U.derivedOn > 0.5) { normal1 = gradNormal(near1.xy); } else { normal1 = sobelNormal(layer1, air1, fuv1); }
-    }
-    normal1 = reliefGain(surfaceNormal(1, fuv1, normal1));
     if (darkBlend) { fluid1.a *= 0.6; }
 
-    if (sharp1 && fluid1.a > 0.03) {
-      if (!isCamera && U.derivedOn > 0.5) {
-        // The back plate's shadowgraph on its own dye, until 18e-1 puts it at its own height.
-        fluid1 = vec4f(fluid1.rgb * wallLight1(fuv1), fluid1.a);
-        // Painted shortcut (see refractionOptics note 5, PLAN 18e-1 / 31a):
-        // keeps the upper dish's boundary brightness until 31a separates the
-        // two dishes' focal heights Δz in the projector cone.
-        if (U.boundaryContrast > 0.005) {
-          let edge1 = smoothstep(0.1, 0.6, length(near1.xy));
-          fluid1 = vec4f(fluid1.rgb + fluid1.rgb * edge1 * U.boundaryContrast * 1.6 + vec3f(edge1 * U.boundaryContrast * 0.25), fluid1.a);
+    /*
+      Each band's lights through the front surface (PLAN 52-4b): backFluid
+      already decodes layer 1's dye at each band's own Cauchy ray when the
+      bands separate by at least a tenth of a screen pixel (allBands). Without
+      the same per-band sampling here, wallLight1, boundaryContrast's edge1,
+      meniscus and backRingLight all land at the green ray fuv1, pulling the
+      black-ground fringe down to 0.65 of Cauchy's and misplacing the ring
+      light's colours. We keep one loop over the active bands (i = 1 alone when
+      !allBands, preserving Classic and flat Physical bit for bit) and reuse
+      surfRay from backRay(fuv1).
+    */
+    let sharp1 = dof < 0.55;
+    let spread1 = length(surfRay.xy) * max(abs(surfRay.z - 1.0), abs(surfRay.w - 1.0));
+    let allBands = surfOn() && spread1 >= 0.1 * phasePx1;
+    let bandK = vec3f(surfRay.z - 1.0, 0.0, surfRay.w - 1.0);
+    var near1 = vec4f(0.0);
+    var normal1 = vec3f(0.0, 0.0, 1.0);
+    var lit1Rgb = fluid1.rgb;
+    var ring1 = vec3f(0.0);
+    var reliefVec = vec3f(1.0);
+    for (var i = select(1u, 0u, allBands); i < select(2u, 3u, allBands); i++) {
+      let buv = fuv1 + surfRay.xy * bandK[i];
+      var nearB = vec4f(0.0);
+      if (sharp1 && U.derivedOn > 0.5) { nearB = bicubicSigned(derived1, buv); }
+      var normalB = vec3f(0.0, 0.0, 1.0);
+      if (sharp1) {
+        // The back layer's own air (air1): the app cuts bubbles in the lead
+        // layer's dye only and hands this one the 1x1 blank, so nothing is
+        // held here, and the front plate's air, in coordinates a layer zoom or
+        // drift moves, is never read against this layer's dye.
+        if (U.derivedOn > 0.5) { normalB = gradNormal(nearB.xy); } else { normalB = sobelNormal(layer1, air1, buv); }
+      }
+      normalB = reliefGain(surfaceNormal(1, buv, normalB));
+      if (i == 1u) {
+        near1 = nearB;
+        normal1 = normalB;
+      }
+
+      // Per-band raw and contrasted coverage so each channel keeps its own
+      // gooey edge, wall light, boundary contrast and meniscus instead of
+      // inheriting bare1 / fluid1.a = max(a_R, a_G, a_B).
+      var rawA = bare1;
+      var aB = fluid1.a;
+      if (allBands) {
+        rawA = decodeFluid(layer1, buv, blurFluid, useBlur).a * dish1.x;
+        aB = rawA;
+        if (useBlur && aB > 0.0) {
+          aB = clamp((aB - 0.5) * (1.2 + U.gooey * 4.0) + 0.5, 0.0, 1.0);
+        }
+        aB *= grainScale1;
+        if (darkBlend) { aB *= 0.6; }
+        aB = min(aB, fluid1.a);
+      }
+      let bandShare = select(1.0, aB / max(fluid1.a, 1e-4), allBands);
+      let bandDye = select(0.0, clamp(fluid1[i] * bare1 / rawA, 0.0, 1.0), rawA > 1e-4);
+
+      var bandRgb = select(fluid1.rgb, vec3f(bandDye), allBands);
+      var rBand = tint1;
+      if (sharp1 && aB > 0.03) {
+        if (!isCamera && U.derivedOn > 0.5) {
+          // The back plate's shadowgraph on its own dye, until 18e-1 puts it at its own height.
+          let wl = wallLight1(buv);
+          bandRgb *= wl;
+          if (allBands) { rBand *= wl; }
+          // Painted shortcut (see refractionOptics note 5, PLAN 18e-1 / 31a):
+          // keeps the upper dish's boundary brightness until 31a separates the
+          // two dishes' focal heights Δz in the projector cone.
+          if (U.boundaryContrast > 0.005) {
+            let edgeB = smoothstep(0.1, 0.6, length(nearB.xy));
+            bandRgb = bandRgb + bandRgb * edgeB * U.boundaryContrast * 1.6 + vec3f(edgeB * U.boundaryContrast * 0.25);
+            if (allBands) {
+              rBand = rBand + rBand * edgeB * U.boundaryContrast * 1.6 + vec3f(edgeB * U.boundaryContrast * 0.25);
+            }
+          }
         }
       }
+      if (plateOn && U.edgeRelief > 0.005 && sharp1) {
+        if (isCamera || U.derivedOn <= 0.5) {
+          bandRgb = mix(bandRgb, meniscus(bandRgb, normalB, aB, isCamera), plateAmt);
+          if (allBands) { rBand = mix(rBand, meniscus(rBand, normalB, aB, isCamera), plateAmt); }
+        }
+      }
+      if (allBands) {
+        lit1Rgb[i] = bandRgb[i] * bandShare;
+        reliefVec[i] = reliefOf(gradeMix(rBand, U.mixGrade[2]), tint1, aB);
+        if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
+          ring1[i] = backRingLight(nearB, normalB)[i];
+        }
+      } else {
+        lit1Rgb = bandRgb;
+      }
     }
+    fluid1 = vec4f(lit1Rgb, fluid1.a);
     // The per-pixel tests mask the result instead of branching around the
     // call: lacing measures two widths with fwidth, and WGSL reads a
     // derivative across the whole quad or not at all.
     if (U.lacing > 0.005) {
       let laced1 = lacing(fluid1.rgb, layer1, grain1, fuv1, fluid1.a, U.lacing);
       if (fluid1.a > 0.02 && sharp1) { fluid1 = vec4f(laced1, fluid1.a); }
-    }
-    if (plateOn && U.edgeRelief > 0.005 && sharp1) {
-      if (isCamera || U.derivedOn <= 0.5) {
-        fluid1 = vec4f(mix(fluid1.rgb, meniscus(fluid1.rgb, normal1, fluid1.a, isCamera), plateAmt), fluid1.a);
-      }
     }
 
     if (closeup) {
@@ -110,7 +176,20 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       instead drew every drop of the back plate flat and unlit (the pre-push
       review).
     */
-    let bm = mixBlendOf(U.backBlend);
+    /*
+      Filter (blendMode 5, 59-22) is the back plate as coloured glass in the
+      front's light: Multiply's sum, with the ground left dark. Multiply as a
+      look's Blend Mode also turns the whole ground white and thins both dyes
+      (darkBlend), which is a different picture; the mixer's Multiply row does
+      not, but a row is the room's and no look may set it. The gain and the
+      saturation are the judged picture's: a filter only takes light away, so
+      an ungained one dimmed the whole plate.
+    */
+    var bm = mixBlendOf(U.backBlend);
+    if (bm == 0 && U.blendMode == 5) {
+      fluid1 = vec4f(gradeMix(fluid1.rgb, vec4f(FILTER_GAIN, 1.0, FILTER_SAT, 0.0)), fluid1.a);
+      bm = 3;
+    }
     if (U.photo > 0.5) {
       let lit1 = pow(fluid1.rgb, vec3f(1.0 + 0.9 * fluid1.a)) * mix(outColor, vec3f(1.0), 0.22 * smoothstep(0.1, 0.6, fluid1.a)) * (1.0 + 0.2 * fluid1.a);
       if (bm != 0) { outColor = blendRow(outColor, lit1, fluid1.a, bm); } else { outColor = mix(outColor, lit1, fluid1.a); }
@@ -140,7 +219,8 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         rides a var so grainedDepth keeps its one use (Metal folded it).
       */
       if (U.lampGround > 0.001) {
-        let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * reliefOf(fluid1.rgb, tint1, alpha1);
+        let relief1 = select(vec3f(reliefOf(fluid1.rgb, tint1, alpha1)), reliefVec, allBands);
+        let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1;
         var lit1 = outColor * filt1;
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
@@ -148,6 +228,10 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
         } else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {
           wallB = backRingLight(near1, normal1) * filt1;
           lit1 = wallAdd(lit1, wallB);
+        }
+        if (allBands && U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5 && !(U.twoProjectors > 0.5 && U.layerCount > 1)) {
+          wallB = ring1 * filt1;
+          lit1 = wallAdd(outColor * filt1, wallB);
         }
         outColor = mix(painted1, lit1, U.lampGround);
       } else {

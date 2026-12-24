@@ -206,6 +206,8 @@ export interface RemoteState {
     skipped?: number;
     /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
     standby?: boolean;
+    /** Why the stream's sound is silent, or null when it is heard (PLAN 13-native-9c-sound). Optional: an older display sends none. */
+    silent?: string | null;
   } | null;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show

@@ -89,6 +89,31 @@ export function settingDisabledReason(
     case 'tankDrain':
     case 'tankHue':
       return !live(settings, 'tank', 0.001) && 'needs Tank above 0';
+    // With none on the glass `gelsOn` is false and the post chain skips them (post.ts). No cord can aim at Cut Gels (sceneMap.ts), so the dial is the whole of it.
+    case 'cutKind':
+    case 'cutSpeed':
+    case 'cutCount':
+    case 'cutSize':
+    case 'cutLiquid':
+    case 'cutLift':
+    case 'cutKick':
+    case 'cutSnare':
+    case 'cutHats':
+      return (settings.cutGels ?? 0) <= 0.001 && 'needs Cut Gels above 0';
+    // Card has holes in it and no colour (gpu/wgsl/cutGels.ts `hole`).
+    case 'cutHue':
+    case 'cutSpread':
+      if ((settings.cutGels ?? 0) <= 0.001) return 'needs Cut Gels above 0';
+      return settings.cutKind === 'card' && 'needs gels, not black card';
+    // The same for the slit-scan camera: at 0 it is not built.
+    case 'slitShape':
+    case 'slitSpeed':
+    case 'slitReach':
+    case 'slitAt':
+    case 'slitSweep':
+    case 'slitTurn':
+    case 'slitFlash':
+      return (settings.slitScan ?? 0) <= 0.001 && 'needs Slit-Scan above 0';
     // The particle fold runs only under `U.particles > 0.001` (wgsl/plate.ts, foldRaw).
     case 'particleMix':
       return !live(settings, 'particles', 0.001) && 'needs Dye Particles above 0';
@@ -126,6 +151,36 @@ export function settingDisabledReason(
     */
     case 'postBlurRadius':
       return !live(settings, 'gooeyEffect', 0.0066) && 'needs Gooey Blending above 0';
+    // Each old video machine reads its own dials only while it is up (gpu/videoSignal.ts `signalOn`, wgsl/videoSignal.ts).
+    case 'tapeTear':
+    case 'tapeRoll':
+    case 'tapeSmear':
+    case 'tapeSnow':
+    case 'tapeLines':
+      return !live(settings, 'tape', 0.001) && 'needs Worn Tape above 0';
+    case 'colorizerBands':
+    case 'colorizerTurn':
+      return !live(settings, 'colorizer', 0.001) && 'needs Colouriser above 0';
+    case 'rasterLines':
+    case 'rasterHeight':
+      return !live(settings, 'raster', 0.001) && 'needs Scan Relief above 0';
+    // Without the loop none of its passes run (gpu/post.ts `videoLoop`, `loopOn` ≤ 0.001); the mirrored view is filmed only under feedbackGlass > 0.001 (wgsl/videoLoop.ts).
+    case 'feedbackZoom':
+    case 'feedbackTurn':
+    case 'feedbackShiftX':
+    case 'feedbackShiftY':
+    case 'feedbackDelay':
+    case 'feedbackFocus':
+    case 'feedbackPeaking':
+    case 'feedbackContrast':
+    case 'feedbackGain':
+    case 'feedbackHue':
+    case 'feedbackKey':
+    case 'feedbackGlass':
+      return !live(settings, 'feedback', 0.001) && 'needs Video Feedback above 0';
+    case 'feedbackGlassTurn':
+      if (!live(settings, 'feedback', 0.001)) return 'needs Video Feedback above 0';
+      return !live(settings, 'feedbackGlass', 0.001) && 'needs Half Mirror above 0';
     // The stock pass returns at `stock ≤ 0.001` (post.ts); grain size is read only under stockGrain > 0.001 (wgsl/post.ts).
     case 'stockGrain':
     case 'stockWeave':

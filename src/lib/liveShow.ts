@@ -39,6 +39,8 @@ import {
 export type { LiveSource } from './liveStream';
 import { setStandby, standbyAudio, standbyOn } from './liveStandby';
 import { handStandby } from './standbyHand';
+import { macDrawsPlate } from './macApp';
+import type { LiveAppVideoDoor } from './liveAppVideo';
 
 // --- The Mac app's bridge ------------------------------------------------------
 
@@ -50,6 +52,29 @@ interface NativeLive {
   state(): Promise<LiveTransportState | null>;
   onEvent(fn: (e: { event: string; detail: unknown; state: LiveTransportState | null }) => void): () => void;
   keys: { set(name: string, key: string): Promise<boolean>; list(): Promise<{ name: string; set: string | null }[]>; remove(name: string): Promise<boolean> };
+  // The native app's own picture (13-native-9c): present only in a native build that can encode
+  // the Metal plate's frames itself. Electron's preload has none of these, so it keeps the page's
+  // encoders, as does a native build older than the door.
+  video?: LiveAppVideoDoor['video'];
+  videoStop?: LiveAppVideoDoor['videoStop'];
+  overlay?: LiveAppVideoDoor['overlay'];
+}
+
+/**
+ * The app's picture door, when the app draws the plate and this build of it can encode that plate.
+ *
+ * Since 13-native-6g the Metal plate is on by default in the native app, and under it the page's
+ * canvas is empty: the page's VideoEncoders would stream a black picture. So when the plate is the
+ * app's (`macDrawsPlate`) and the bridge has the door, the app encodes its own wall frames and the
+ * page sends only its sound and the cards over the picture. The 'stack' source (the mixer's
+ * stack drawn square, 37x-4d-1) stays with the page's encoders: the app has no such picture of its
+ * own yet (PLAN 13-native-9c-4).
+ */
+function appVideoDoor(native: NativeLive, source: LiveConsoleOptions['source']): LiveAppVideoDoor | undefined {
+  if (source === 'stack' || !macDrawsPlate()) return undefined;
+  const { video, videoStop, overlay } = native;
+  if (typeof video !== 'function' || typeof videoStop !== 'function' || typeof overlay !== 'function') return undefined;
+  return { video: (spec) => video(spec), videoStop: () => videoStop(), overlay: (o) => overlay(o) };
 }
 
 /** The Mac app's bridge to its RTMPS client (desktop/preload.cjs), or null outside the app. */
@@ -246,6 +271,12 @@ export interface LiveShowState {
   /** Streaming to the destinations for tests. */
   test: boolean;
   error: string | null;
+  /**
+   * Why the stream's sound is silent while the picture goes on, or null when it is
+   * heard (PLAN 13-native-9c-sound): the source could not be read, so the stream
+   * carries its silent track. The native app's stream was mute this way with no word.
+   */
+  soundError: string | null;
   seconds: number;
   names: string[];
   destinations: LiveDestinationHealth[];
@@ -253,7 +284,7 @@ export interface LiveShowState {
   skipped: number;
   grabMs: number;
 }
-const IDLE: LiveShowState = { phase: 'idle', test: false, error: null, seconds: 0, names: [], destinations: [], frames: 0, skipped: 0, grabMs: 0 };
+const IDLE: LiveShowState = { phase: 'idle', test: false, error: null, soundError: null, seconds: 0, names: [], destinations: [], frames: 0, skipped: 0, grabMs: 0 };
 
 let snap: LiveShowState = IDLE;
 const listeners = new Set<() => void>();
@@ -280,7 +311,7 @@ let ceilingBefore: LiveUpload | null = null;
 
 function show(s: LiveState): LiveShowState {
   return {
-    phase: s.phase, test: testing, error: s.error, seconds: Math.floor(s.seconds), names,
+    phase: s.phase, test: testing, error: s.error, soundError: s.audioError, seconds: Math.floor(s.seconds), names,
     destinations: s.transport?.destinations ?? [], frames: s.frames, skipped: s.skipped, grabMs: s.timing.grabMs,
   };
 }
@@ -323,7 +354,7 @@ export async function startLive(o: LiveConsoleOptions & { test?: boolean }): Pro
   upload = { heldKbps: 0, saturatedKbps: null };
   ceilingBefore = loadUpload();
   // Stand-by already on at Go (lib/liveStandby.ts): the stream opens on the card and its sound.
-  const enc = new LiveEncoder({ canvas, audio: standbyAudio() ?? deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate' });
+  const enc = new LiveEncoder({ canvas, audio: standbyAudio() ?? deps.audio(), transport, outputs, destinations, fps: o.fps ?? 30, audioBitrate: o.audioBitrate, acceleration: o.acceleration, frames: o.source === 'stack' ? 'stack' : 'plate', appVideo: appVideoDoor(native, o.source) });
   current = enc;
   publish({ ...IDLE, phase: 'starting', test: testing, names });
   try {

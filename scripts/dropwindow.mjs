@@ -254,15 +254,21 @@ const WINDOW = 0.25, KEEP = 0.02, PUSH = [0.7, 1.3], CALM = 0.15, HOLD = 0.35, O
     above cannot reach: LiquidPhase.deposit must hand `volume` on to its
     onDeposit, and the sim's onDeposit must pour only when push is not false.
     The first runs here for real; the second is pinned by its text, so a
-    rename fails rather than passes.
+    rename fails rather than passes. It was pinned in fluidSimulation.ts
+    until PLAN 38c-1 (#1977) moved the deposit's lay into its own module,
+    src/sim/pourLay.ts, as `if (thinGap) { if (g.pour && push !== false)`:
+    the same guard, the thin gap now the branch it sits in. Main read the
+    guard "missing" from that merge on (deploy 2055, 12-22), though it was
+    there; it is pinned where it lives now, branch and all, so a pour that
+    leaves the thin gap's branch or drops its push test still fails.
   */
   const phase = new D.LiquidPhase(192);
   const forwarded = [];
   phase.onDeposit = (...a) => forwarded.push(a[6]);
   phase.deposit(96, 96, 4, SYRUP, 1, 1 / 60, false);
   phase.deposit(96, 96, 4, SYRUP, 1, 1 / 60);
-  const simSrc = fs.readFileSync('src/sim/fluidSimulation.ts', 'utf8');
-  const guard = /this\.thinGap && g\.pour && push !== false/.test(simSrc);
+  const simSrc = fs.readFileSync('src/sim/pourLay.ts', 'utf8');
+  const guard = /if \(thinGap\) \{\s*if \(g\.pour && push !== false\)/.test(simSrc);
   check('10. a bottle\'s drop comes in through the queue with its liquid, its deposit pushes nothing, and the hand\'s three drops and the resting dish\'s feed are bottle drops',
     syrup.n === sch.steps && syrup.sp && Math.abs(syrup.dye / want - 1) < 1e-3 && syrup.push.join() === 'false'
       && ink.n === sch.steps && ink.sp && ink.push.join() === 'false'

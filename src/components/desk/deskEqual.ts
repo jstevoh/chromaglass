@@ -58,7 +58,7 @@ const ROOM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const MARK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
+  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning',
 ];
 
 const SIMULATION_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -74,6 +74,11 @@ const LAYERS_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 // claimed knob (directly or via `settingDisabledReason`, PLAN 46h-2).
 const LOOK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
   'stock', 'layerCount', 'renderStyle', 'plateScale', 'macroZoom', 'gooeyEffect',
+];
+
+// Liquid Texture was the liquid's half of Light Show Look (PLAN 35c-8) and took the gates that read these with it.
+const TEXTURE_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
+  'stock', 'layerCount', 'renderStyle', 'plateScale', 'macroZoom', 'gooeyEffect', 'projectorFocus',
 ];
 
 const SHOW_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -125,12 +130,14 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   ...ROOM_EMBED_KEYS,
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
+  'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
+  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
   'plateUpright', 'tiltDirection', 'plateTiltX', 'plateTiltY', 'plateSpring', 'slosh',
-  'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
+  'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning',
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
@@ -192,6 +199,7 @@ const SECTION_EMBED_KEYS: Record<string, readonly (keyof VisualizerSettings)[]> 
   layers: LAYERS_EMBED_KEYS,
   projectors: MIXER_SETTING_KEYS,
   look: LOOK_EMBED_KEYS,
+  texture: TEXTURE_EMBED_KEYS,
   show: SHOW_EMBED_KEYS,
   camera: CAMERA_EMBED_KEYS,
   macro: MACRO_EMBED_KEYS,

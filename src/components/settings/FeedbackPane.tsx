@@ -13,7 +13,7 @@ import {
   Not a section of settings: it changes nothing on the plate, so it is not in
   `SETTINGS_SECTIONS`, is never a desk panel and never pinned, and the search
   does not find it as a place full of controls. It is the last row of the
-  rail, under the seven groups, and the pane it opens; the phone's Settings
+  rail, under the eight groups, and the pane it opens; the phone's Settings
   sheet is the same panel, so the phone has it at the end of its strip, and
   the phone's menu has a Feedback tile that opens the sheet straight at it.
 

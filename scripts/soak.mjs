@@ -134,9 +134,10 @@ const ask = (what, p) => {
 };
 const fmt = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) ? '?' : Number(n).toFixed(d));
 
-const presets = readFileSync(join(REPO, 'src', 'presets.ts'), 'utf8');
+// The looks are spread over src/presets*.ts (Soap Film moved to presetsSoap.ts on 12-23), so every file of the family is read.
+const presets = readdirSync(join(REPO, 'src')).filter((f) => /^presets\w*\.ts$/.test(f)).map((f) => readFileSync(join(REPO, 'src', f), 'utf8')).join('\n');
 const unknown = LOOKS.filter((l) => !presets.includes(`id: '${l}'`));
-if (unknown.length) { console.error(`FAIL  no such look in src/presets.ts: ${unknown.join(', ')}`); process.exit(1); }
+if (unknown.length) { console.error(`FAIL  no such look in src/presets*.ts: ${unknown.join(', ')}`); process.exit(1); }
 if (!existsSync(join(REPO, 'dist', 'index.html'))) { console.error('FAIL  no build in dist/: run "npm run build" first (npm run soak does)'); process.exit(1); }
 
 /** The Electron to run: as `npm run desktop` finds it (scripts/desktop.mjs, whichApp). */

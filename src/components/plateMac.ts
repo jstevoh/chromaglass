@@ -21,6 +21,7 @@
  */
 import { useSyncExternalStore } from 'react';
 import { wireOf } from '../engine/macWire';
+import { isTakeAnswer, type MacTakeAnswer } from '../engine/macTake';
 import type { ToWorker, FromWorker } from '../engine/workerLane';
 
 /** The app's door (engine.js): a line out, and who hears the helper's lines. */
@@ -213,6 +214,9 @@ export function macThread(door: MacEngineDoor, hear: (m: FromWorker) => void, lo
     try { m = JSON.parse(line) as FromWorker; } catch { counts.unread++; return; }
     if (!m || typeof m !== 'object' || typeof (m as { type?: unknown }).type !== 'string') { counts.unread++; return; }
     counts.heard++;
+    // The app's answers to the page's Record and still (13-native-9b, engine/macTake.ts)
+    // come back on this door with the helper's lines; the engine's `hear` would drop them.
+    if (isTakeAnswer(m)) { tellMacTake(m); return; }
     hear(m);
   });
   return {
@@ -228,4 +232,25 @@ export function macThread(door: MacEngineDoor, hear: (m: FromWorker) => void, lo
       door.post(JSON.stringify(w.line));
     },
   };
+}
+
+/*
+  The take's listeners (13-native-9b). The door has one listener a channel and
+  the wall's plate thread holds it (above), so the app's answers to a Record or
+  a still are passed on from there to whoever asked: app/useMacTake.ts. A set,
+  not one slot, so a second listener (a check, the desk and the phone both
+  mounted) never unhooks the first.
+*/
+const takeListeners = new Set<(m: MacTakeAnswer) => void>();
+
+/** Hears each take answer the wall's door brings; returns the unhook. */
+export function hearMacTake(fn: (m: MacTakeAnswer) => void): () => void {
+  takeListeners.add(fn);
+  return () => { takeListeners.delete(fn); };
+}
+
+function tellMacTake(m: MacTakeAnswer): void {
+  for (const fn of takeListeners) {
+    try { fn(m); } catch (e) { console.warn('[engine mac] a take listener threw', e); }
+  }
 }

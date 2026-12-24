@@ -104,6 +104,7 @@ export function stepPlateBeads(
       ? thicknessViscosity(Number.isFinite(settings.gapThickness) ? settings.gapThickness! : 0.45)
       : carrierViscosity(settings.viscosity);
     liquidScratch.gapMetres = lead?.gpu?.coverMetres ?? DISH_GAP_METRES;
+    liquidScratch.dishMetres = lead?.gpu?.dishMetres;
     liquidScratch.muOut = WATER_AIR.rho * carrierNu;
     beads.setLiquid(liquidScratch);
     sampleVx = lead?.readVx;

@@ -59,10 +59,17 @@ check(three.count === 3 && [3, 9, 15].every((t, i) => three.hitches[i]?.kind ===
 const held = dropsOf(read({ holds: [10] }));
 check(held.count === 1 && held.hitches[0].kind !== 'gap' && Math.abs(held.hitches[0].t - 10) < P / 2, '(d) a picture shown twice on an even clock is one hitch at 10.00 s, not a gap', `${held.count}: ${held.hitches.map(h => `${h.kind} ${h.t}`).join(', ')}`);
 
-// (e) The recorder's start: a gap after the first frame is not the show's.
-const startRaw = read({ gaps: [0] });
+// (e) The recorder's start: a gap in the first quarter second is not the show's. Until reelreader
+// 0.9.0 the read itself listed the interval after the very first frame, and this line planted its
+// gap there. 0.9.0 leaves that one out (reelreader R-196), so a gap at 0 no longer reaches
+// `dropsOf` and planting it would test nothing here. The gap is planted at 0.1 s instead, still
+// inside the start this file leaves out, where the read does list it; the first frame's own gap
+// must come to nothing as well, whichever of the two drops it.
+const startRaw = read({ gaps: [0.1] });
 const start = dropsOf(startRaw);
-check(startRaw.hitchCount >= 1 && start.count === 0, `(e) a gap at the take's first frame is the recorder starting, left out (first ${JITTER.start} s)`, `read ${startRaw.hitchCount}, kept ${start.count}`);
+check(startRaw.hitchCount >= 1 && start.count === 0, `(e) a gap at 0.1 s is the recorder starting, left out (first ${JITTER.start} s)`, `read ${startRaw.hitchCount}, kept ${start.count}`);
+const first = dropsOf(read({ gaps: [0] }));
+check(first.count === 0, "(e) and so is one at the take's first frame", `kept ${first.count}`);
 
 // (f) A long hitch: four refreshes missed is one hitch of about 67 ms, and in
 // a minute's take (one a minute, inside the rate) fails the bar on its size alone.

@@ -19,6 +19,14 @@
  *    set;
  *  - a width the solver cannot be (5 m, not a number) is today's dish, not
  *    a plate of NaN;
+ *  - the CPU's own uses of the width (PLAN 58-2b) read the solver's dish:
+ *    at 0.2 m each returns exactly what it returned when the width was the
+ *    constant (to the bit: today's look), and at 25 mm each scales as its
+ *    physics says. Ferrofluid's capillary length stays 1.27 mm in metres, so
+ *    the spike pitch in plate widths grows 8 times (0.04 to 0.32); the oil's
+ *    open-film tension term, a capillary pull per plate width cubed, grows
+ *    512 times; the labyrinth's period, a multiple of the gap in metres,
+ *    grows 8 times in plate widths;
  *  - and the physics follows the width, not only the number: the same
  *    molecular diffusivity (D_MOLECULAR, m²/s) spreads a spot of dye 64
  *    times as far in cells² on the 25 mm dish, because each cell is an
@@ -28,12 +36,60 @@
  *   npm run dishsize  (any adapter that computes: scripts/lab.mjs)
  */
 import { openLab } from './lab.mjs';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push({ name, ok: !!ok });
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
+
+// The CPU's uses of the width, bundled from the source as the app bundles them
+// (no solver, no GPU): the numbers the solver and the plate are handed.
+{
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const out = await build({
+    stdin: {
+      contents: `export { oilTensionOf, OIL_TENSION, OIL_TENSION_SIGMA } from './src/gpu/fluid/constants';
+        export { spikePitchOf, SPIKE_PITCH, FERRO_LC_METRES } from './src/gpu/wgsl/spikes';
+        export { mazePeriodOf, mazeBond, MAZE_WIDEST } from './src/gpu/fluid/mazeBond';
+        export { DISH_METRES, DISH_GAP_METRES } from './src/lib/turntable';`,
+      resolveDir: root, loader: 'ts',
+    },
+    bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent',
+  });
+  const M = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+  const SIGMA = 0.03; // an oil against water, N/m: any σ serves, the factor is what is read
+  const oilOld = M.OIL_TENSION * SIGMA / M.OIL_TENSION_SIGMA; // the open branch before 58-2b
+  const oil200 = M.oilTensionOf(SIGMA, false), oil200x = M.oilTensionOf(SIGMA, false, 0.2), oil25 = M.oilTensionOf(SIGMA, false, 0.025);
+  console.log(`     oil open-film term: was ${oilOld}, 200 mm ${oil200x}, 25 mm ${oil25} (${(oil25 / oil200).toFixed(2)} times)`);
+  check('the oil\'s open-film tension at 0.2 m is exactly what it was',
+    oil200 === oilOld && oil200x === oilOld, `${oil200x} against ${oilOld}`);
+  check('and at 25 mm it is 512 times (a pull per plate width cubed, (200/25)³)',
+    Math.abs(oil25 / oilOld / 512 - 1) < 1e-9, `${(oil25 / oilOld).toFixed(6)} times`);
+
+  const lcMm = M.FERRO_LC_METRES * 1000, p200 = M.spikePitchOf(), p200x = M.spikePitchOf(0.2), p25 = M.spikePitchOf(0.025);
+  console.log(`     ferrofluid capillary length ${lcMm.toFixed(4)} mm; spike pitch 200 mm ${p200x}, 25 mm ${p25.toFixed(6)} plate widths`);
+  check('ferrofluid\'s capillary length is 1.27 mm in metres, as it always was',
+    Math.abs(lcMm - 1.2732) < 1e-3, `${lcMm.toFixed(4)} mm`);
+  check('the spike pitch at 0.2 m is exactly SPIKE_PITCH, and 8 times it at 25 mm',
+    p200 === M.SPIKE_PITCH && p200x === M.SPIKE_PITCH && Math.abs(p25 / M.SPIKE_PITCH / 8 - 1) < 1e-12,
+    `${p200x} and ${p25.toFixed(6)} (${(p25 / M.SPIKE_PITCH).toFixed(6)} times)`);
+
+  // A Labyrinth whose 25 mm period stays under the MAZE_WIDEST cap, so the
+  // ratio is the physics and not the clamp.
+  const FIELD = 1;
+  // The formula as it stood before 58-2b, written out here from the Bond number
+  // so the 0.2 m line is held against the old code and not against itself.
+  const mOld = Math.min(M.MAZE_WIDEST, (M.DISH_GAP_METRES / M.DISH_METRES) * (1.906 * Math.exp(4 * Math.PI / M.mazeBond(FIELD)) - 0.5));
+  const m200 = M.mazePeriodOf(FIELD), m200x = M.mazePeriodOf(FIELD, 0.2), m25 = M.mazePeriodOf(FIELD, 0.025);
+  console.log(`     labyrinth period at Labyrinth ${FIELD}: 200 mm ${m200x.toFixed(6)}, 25 mm ${m25.toFixed(6)} plate widths (cap ${M.MAZE_WIDEST})`);
+  check('the labyrinth\'s period at 0.2 m is what it was, and 8 times it at 25 mm',
+    m200 === m200x && m200 === mOld && m25 < M.MAZE_WIDEST && Math.abs(m25 / m200 / 8 - 1) < 1e-12,
+    `${m200x.toFixed(6)} and ${m25.toFixed(6)} (${(m25 / m200).toFixed(6)} times)`);
+}
 
 const N = 192;
 const STEPS = 60;

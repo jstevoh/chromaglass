@@ -4,6 +4,7 @@
  */
 
 import { STAGE_METRES } from '../lampField';
+import { LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
@@ -388,9 +389,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     - **A black band from the aperture.** Light crossing the drop's curved
       part further out than DROP_CORE of the way leaves it too steeply for
       the projection lens, so the screen there is dark: the outer three
-      tenths of a droplet, a hair round a pancake. Not quite black (0.15 of
-      the plate is left, as the lamp's spread and the oil's scatter leave
-      some in the photographs), with a pixel's
+      tenths of a droplet, a hair round a pancake. Not quite black: 0.15 of
+      the plate is left, as the photographs show, and since PLAN 38h-16j
+      that is the lamp's own, the condenser's stray glow a ray bent off the
+      bulb still finds (lib bubbleOptics LAMP_STRAY_FLOOR, the bubbles'
+      band under the same law), on the screen's curve. With a pixel's
       softening at its inner edge and none of its own at the contact,
       where the mask's coverage fades it into the plate.
     - **The middle, upright and as bright as the plate.** Traced in focus,
@@ -448,7 +451,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
     let curved = max((1.0 - flat) * R, edge);
     let soft = clamp(0.7 * edge / curved, 0.02, 0.3);
     let black = smoothstep(DROP_CORE - soft, DROP_CORE + soft, t);
-    let projected = 1.0 - 0.85 * black;
+    let projected = mix(1.0, ${Math.pow(LAMP_STRAY_FLOOR, 1 / 2.2).toFixed(4)}, black);
     /*
       The camera's line, about two and a half texels of the plate wide
       whatever the drop's size, as a fraction of this one's radius. Up

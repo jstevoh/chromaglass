@@ -72,6 +72,9 @@ fn gradeMix(c: vec3f, g: vec4f) -> vec3f {
 fn mixBlendOf(v: f32) -> i32 { return i32(v + 0.5); }
 
 const MIX_KEY_LO = 0.18;
+// The back plate as a filter (blendMode 5, layer1.ts): its light and its colour raised to stand in the front's beam.
+const FILTER_GAIN = 1.4;
+const FILTER_SAT = 1.3;
 
 /*
   A row's named blend (the Mixer's Blend picker: Screen, Add, Multiply, Key)

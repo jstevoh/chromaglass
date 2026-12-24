@@ -20,7 +20,7 @@
 import { Disposer, PipelineCache } from './kit';
 import { groupOf } from './groupCache';
 import { DROP_KERNELS, gapLc } from './wgsl/ferroDrop';
-import { SPIKE_PITCH } from './wgsl/spikes';
+import { SPIKE_PITCH, spikePitchOf } from './wgsl/spikes';
 import { LIFT_ONSET } from './wgsl/standing';
 import { MAGNET_RADIUS } from './wgsl/magnetDisc';
 import { CHI0, LANGEVIN } from './standing';
@@ -177,7 +177,7 @@ export class FerroDrop {
    * before). `magnets` is the plate's uniform of four (x, y, height,
    * strength), as the display draws them.
    */
-  solve(pass: GPUComputePassEncoder, view: GPUTexture, relief: number, magnets: number[], gapMetres?: number): GPUTexture | null {
+  solve(pass: GPUComputePassEncoder, view: GPUTexture, relief: number, magnets: number[], gapMetres?: number, dishMetres?: number): GPUTexture | null {
     if (!this.ready) { void this.prepare(); return null; }
     const pipes = (Object.keys(DROP_KERNELS) as (keyof typeof DROP_KERNELS)[]).map((k) => this.pipelines.computePipeline(k, DROP_KERNELS[k]));
     if (pipes.some((p) => !p)) return null;
@@ -186,7 +186,12 @@ export class FerroDrop {
     const s = this.ensure(n);
     const args = new Float32Array(24);
     const lc = gapLc(gapMetres);
-    args.set([n, LC_UV * n, dropPlateau(relief), PULL, LANGEVIN, 0.95 * lc, MAGNET_RADIUS, lc / DISH_REST_GAP]);
+    // l_c in cells: the liquid's 1.27 mm over the solver's cell, so a share
+    // of its field from spikePitchOf (PLAN 58-2b; the 0.2 m plate's LC_UV
+    // before, and still exactly that at the default dish). The gap over l_c
+    // (gapLc) is metres over metres and needs no dish.
+    const lcUv = dishMetres === undefined ? LC_UV : spikePitchOf(dishMetres) / (2 * Math.PI);
+    args.set([n, lcUv * n, dropPlateau(relief), PULL, LANGEVIN, 0.95 * lc, MAGNET_RADIUS, lc / DISH_REST_GAP]);
     args.set(magnets.slice(0, 16), 8);
     this.device.queue.writeBuffer(s.args, 0, args);
     const groups = Math.ceil(n / 8);
