@@ -50,6 +50,9 @@
  *     at thirty sat where the walk was cut, a lone thread's cell inside a
  *     patch of film and a film running into its drop's open edge. Since
  *     3f-d-2 the walk runs on through both: 3.80 → 7.44 (1.96).
+ *   - Since 13-native-1h-2i a film has no kind of its own: Film Hold's push
+ *     is laid at the faces on the edge's own σκ, and the edge is a body's
+ *     like any other, spread at a body's width. What that reads is below.
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -68,8 +71,11 @@
  *      is at least MOVING cells a step (a plate gone still reads any ratio).
  *   2. The control: the same run on a lab built with a film's whole pull
  *      laid as a thread's, at the thread's width (lab.mjs's plugins, the
- *      one line that gives a film its kind; the run throws if the plugin
- *      did not take it) fails ask 1, so the ask can see the fault.
+ *      line that says which law an edge is laid by, given the films back;
+ *      the run throws if the plugin did not take it) moves as much at sixty
+ *      and grows too fast at thirty, or is capped there, so the ask can see
+ *      the fault. A control that had stopped the plate shows nothing, and is
+ *      a FAIL.
  *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
  * from 256² to 1024² and every step rate the governor takes, the linear
@@ -89,10 +95,10 @@ import { openLab } from './lab.mjs';
 const N = Number(process.env.N) || 512, GRID = 192;
 const SETTLE = 15, WINDOW = 0.3, LAST = 4;
 /*
-  A step twice as long carries twice as far: 2. This PR's films read 2.12
-  (3.90 → 8.24 cells a step), its window's last four steps 2.26; main's
-  (the control) 3.84 and 4.79, still climbing when the carry capped two
-  steps. 2.4 leaves the doubling a fifth for which faces the kicks land
+  A step twice as long carries twice as far: 2. #1549's films read 2.12
+  (3.90 → 8.24 cells a step), its window's last four steps 2.26; the
+  main it was cut from 3.84 and 4.79, still climbing when the carry capped
+  two steps. 2.4 leaves the doubling a fifth for which faces the kicks land
   near. 19ak-54's films, slowed as threads at the thread's width, read 2.11
   (3.72 → 7.86), the window's end 1.98; 3f-c's, whole up to FILM_S_MOST 16,
   2.10 (3.77 → 7.90), the window's end 2.16. 3f-d's walk cut at every
@@ -177,16 +183,16 @@ const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
 const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
 
 /*
-  The control's lab: capCurve's film laid as a thread is (KIND_SLOW, the
-  thread's width), its pull whole, as before #1549: the one line that gives
-  a film its own kind (47p-7c-2w-d-3f-d), and so the line the control proves
-  the check can see. Fails loudly if the line moved. Since the edge vote
-  (47p-7c-2w-d-3h (g)) the line also carries the vote's four non-film kinds
-  (slowed or whole, each read wide or thin); the control keeps them and
-  drops only the film's own, so a film still lands as KIND_SLOW.
+  The control's lab: a film's edge laid at the thread's width with its pull
+  whole, as before #1549, the fault this check was written for. A film has
+  no kind of its own since 13-native-1h-2i, so the control finds the films
+  as the kernel does, by filmPush's own answer (oil across less than
+  FILM_REACH cells of water), and lays those cells by the slowed law. Each
+  keeps its own read of its body, so the next step's vote is as it was and
+  only the law changes. Fails loudly if the line it swaps has moved.
 */
-const FILM_LINE = 'let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film);';
-const FILM_AS_THREAD = 'let kind = select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole);';
+const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
+const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0));';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',
@@ -251,6 +257,7 @@ const now = await run([], '');
 line(asked(now), `1. the fastest face ${say(now)}: at most ${PACE} times (twice is the step's length), none capped, at least ${MOVING} at sixty`);
 const ctl = await run([asThread], 'filmrate-control');
 if (!controlTook) throw new Error('filmrate: the control lab was not built on the films\' pull line');
-line(!asked(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must fail ask 1)`);
+const tooFast = (r) => r.m60 >= MOVING && (r.m30 > PACE * r.m60 || r.late30 > PACE * r.m60 || r.capped > 0);
+line(tooFast(ctl), `2. control, a film's pull whole at the thread's width: ${say(ctl)} (must move at sixty and grow past ${PACE} times or be capped at thirty)`);
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }

@@ -3,13 +3,14 @@ import type { RoomCalibration } from '../lib/audioCalibration';
 import { SoundLevels, smoothLevels } from '../lib/soundLevels';
 import { AudioFeatures, ANALYSER_FFT_SIZE, ANALYSER_SMOOTHING } from '../lib/audioFeatures';
 import { EarClock, onWallAsk, onPlateFrame } from '../lib/earClock';
+import { connectSides, type EarSides } from '../lib/earSides';
 import { EarWorklet } from '../lib/earWorkletNode';
 import { heardClockOf, type EarPortMaker } from '../lib/tapClock';
 import { pumpShowIntervals } from '../lib/showClock';
 import { handSounds, listenForHands } from '../lib/handSounds';
 import { installLiveConsole, setLiveAudio } from '../lib/liveShow';
 import { canUseHomeFeature } from '../lib/tierGates';
-import { createEarView, type EarView } from './useEarView';
+import { createEarView, earNews, type EarView } from './useEarView';
 
 // The reading's shape lives in lib/ since PLAN 50d-5d, so the engine can hold one; re-exported for every reader of it here.
 export type { AudioData } from '../lib/audioData';
@@ -87,6 +88,17 @@ export interface Ear {
    * unsubscribe.
    */
   onReading: (fn: (a: AudioData) => void) => () => void;
+  /**
+   * The plate's news of the ear: `fn` is called when there is something new
+   * to `hear`, and once more when the ear stops (it then hears nothing).
+   * Ten times a second as the view publishes, which is all a plate on this
+   * page needs: its frame asks for the reading itself and the news covers
+   * the moments between frames. With `every`, at each reading as it is made
+   * (PLAN 50d-5e-6b): a plate in a worker cannot ask, so what it is told is
+   * all it hears, and ten a second drew its bands in steps of up to 100 ms
+   * while the page's plate moved every frame.
+   */
+  news: (fn: () => void, every?: boolean) => () => void;
   /**
    * A port for the ear on the audio clock to post its readings to as well
    * (PLAN 50d-5e-6: the wall's engine in a worker, which then hears the hits
@@ -182,7 +194,7 @@ export function useAudioAnalyzer(
   /** Whether the ear made the context it holds (and so closes it), or was handed it. */
   const ownsContextRef = useRef(true);
   const analyzerRef = useRef<AnalyserNode | null>(null);
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const sidesRef = useRef<EarSides | null>(null);
   const animationFrameRef = useRef<number | null>(null);
 
   const stopAudio = useCallback(() => {
@@ -201,12 +213,12 @@ export function useAudioAnalyzer(
     // frees them, but a context it was handed stays open, and an analyser left
     // in it is pulled every quantum until the source changes (a restart on
     // Recalibrate would leave one more each time).
-    sourceRef.current?.disconnect();
+    sidesRef.current?.disconnect();
     analyzerRef.current?.disconnect();
     if (audioContextRef.current && ownsContextRef.current) audioContextRef.current.close();
     audioContextRef.current = null;
     analyzerRef.current = null;
-    sourceRef.current = null;
+    sidesRef.current = null;
     liveRef.current = null;
     publishedAtRef.current = -Infinity;
     earView.publish(null);
@@ -236,8 +248,12 @@ export function useAudioAnalyzer(
       analyzerRef.current = analyzer;
 
       const source = audioContext.createMediaStreamSource(stream);
-      source.connect(analyzer);
-      sourceRef.current = source;
+      // One channel for both ears, the analyser here and the worklet below: the
+      // mean of the two sides, or the louder one where the mean would halve the
+      // sound or cancel it (PLAN 14g-1a, lib/earSides.ts).
+      const sides = connectSides(audioContext, source);
+      sides.output.connect(analyzer);
+      sidesRef.current = sides;
 
       const binCount = analyzer.frequencyBinCount; // 512
       const frequencyData = new Uint8Array(binCount);
@@ -273,7 +289,7 @@ export function useAudioAnalyzer(
         `?earframes` keeps it off: the control `npm run onsettime` compares.
       */
       if (!new URLSearchParams(window.location.search).has('earframes')) {
-        void EarWorklet.start(audioContext, source, handSounds, () => paramsRef.current.hearsRoom).then((w) => {
+        void EarWorklet.start(audioContext, sides.output, handSounds, () => paramsRef.current.hearsRoom).then((w) => {
           if (earRef.current === ear) {
             workletRef.current = w;
             if (w) for (const make of portMakersRef.current) { const port = make(heardClockOf(audioContext)); if (port) w.lend(port); }
@@ -300,6 +316,7 @@ export function useAudioAnalyzer(
         const nowSec = performance.now() / 1000;
         const dt = Math.max(0, Math.min(0.25, nowSec - lastFrame));
         lastFrame = nowSec;
+        sides.listen(dt);
 
         // ── Fit the analyser's window to the room ─────────────────
         // Do this before reading the byte data so the spectrum this frame is
@@ -502,6 +519,9 @@ export function useAudioAnalyzer(
     return () => { set.delete(fn); };
   }, []);
 
+  // Every reading or the view's ten a second, and the stop with either (`earNews`, useEarView.ts).
+  const news = useCallback((fn: () => void, every?: boolean) => earNews(earView.view, onReading, fn, every), [earView, onReading]);
+
   const earPorts = useCallback((make: EarPortMaker) => {
     portMakersRef.current.add(make);
     const w = workletRef.current;
@@ -517,5 +537,5 @@ export function useAudioAnalyzer(
     };
   }, []);
 
-  return { view: earView.view, live: liveRef, onReading, earPorts, deaf: deaf && isActive, debug };
+  return { view: earView.view, live: liveRef, onReading, news, earPorts, deaf: deaf && isActive, debug };
 }

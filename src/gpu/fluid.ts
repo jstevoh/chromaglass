@@ -56,11 +56,12 @@ import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
+import { DropDye } from './fluid/dropDye';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, magnetStepPlan, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
-import { slumpPlan } from './fluid/slump';
+import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -262,6 +263,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.
       ['phaseDisplace', [dye], open.displace],
+      ['dropHeightRelax', [R32], open.displace],
+      ['dropDyeSlip', [dye], open.displace],
       // And the rest of what a step can run: the mix's push on the flow,
       // sharpening, the bubbles clearing dye, the reaction's deposit, the
       // drain. None was seen in a look's first steps, the mix's and the
@@ -278,7 +281,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
-      ['airExcludeDeposit', [dye], false],
+      ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
@@ -306,6 +309,8 @@ export class WebGPUFluid extends FluidAlcohol {
     if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
       for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
+      // The dye's slump starts when built, first behind the show (53-12d-4, `slumpBuilds`).
+      for (const [key, code] of slumpBuilds(dye)) add(key, code, false);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
       if (open.phase) add('phaseFaces:thin', kernel('phaseFaces', 'rgba16float'), true);
       add('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'), open.mix || open.oil);
@@ -386,10 +391,6 @@ export class WebGPUFluid extends FluidAlcohol {
       [`bodyAdvectSub:${dye}`, kernel('bodyAdvectSub', dye)],
       [`bodyAdvectSub:${VEL}`, kernel('bodyAdvectSub', VEL)],
       [`dyeDisperse:${dye}`, kernel('dyeDisperse', dye)],
-      // The dye's slump (PLAN 18m), which runs on every thin step of a liquid thin enough to let it.
-      [`slumpFaces:${R32}`, kernel('slumpFaces', R32)],
-      [`slumpSmooth:${R32}`, kernel('slumpSmooth', R32)],
-      [`slumpApply:${dye}`, kernel('slumpApply', dye)],
     ];
   }
 
@@ -489,6 +490,28 @@ export class WebGPUFluid extends FluidAlcohol {
     return this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
   }
 
+  private readonly liftAsked = new Set<string>();
+  /**
+   * Whether a lift kernel is built, asking for it once off the frame if not
+   * (as sealReady and stirReady do), unless the behind-the-show queue is
+   * already building it. Checked before hsRun so a thin opening never compiles
+   * hsLiftSource or hsLiftRelax synchronously on a frame (53-12d-6).
+   */
+  private liftKernelReady(name: string): boolean {
+    if (this.liftBuilt(name)) return true;
+    if (!this.pipelines.isBehind && !this.liftAsked.has(name)) {
+      this.liftAsked.add(name);
+      void this.pipelines.prepareCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
+    }
+    return false;
+  }
+
+  private liftReady(relax: string): boolean {
+    const src = this.liftKernelReady('hsLiftSource');
+    const rel = this.liftKernelReady(relax);
+    return src && rel;
+  }
+
   /** One solver step. Call applyDeltas first when there is anything to add. */
   step(p: GpuStepParams, deltasApplied: boolean): void {
     const N = this.N;
@@ -544,7 +567,7 @@ export class WebGPUFluid extends FluidAlcohol {
       come back with them).
     */
     const flowStale = thin && !this.thinLive && !!this.hsFlow;
-    if (!this.phaseLive) this.phaseGapPrimed = false;
+    if (!this.phaseLive) { this.phaseGapPrimed = false; this.dropDye?.cool(); }
     if (!thin || !this.mixLive) this.mixGapPrimed = false;
     this.thinLive = thin;
     this.coverAdvance(p);
@@ -737,8 +760,9 @@ export class WebGPUFluid extends FluidAlcohol {
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
-      // Film Hold's push between two drops (and post-rupture bridge pull once drained).
-      if (film) this.stepMixFilm(pass, mix!.read, smooth, pull, cells, hold);
+      // Film Hold's push between two drops (and post-rupture bridge pull once drained), at the cells only where the
+      // oil's pull is too: on the open thin gap and in a bottle (cells < 0) capFaces lays both on the edge itself (filmPush, capFace.ts).
+      if (film && !(cells < 0 && pull > 0)) this.stepMixFilm(pass, mix!.read, smooth, pull, cells, hold);
     }
     /*
       Every body force after 'thin gap keep' (magnet, maze, phase capillary,
@@ -793,30 +817,34 @@ export class WebGPUFluid extends FluidAlcohol {
         const ph = liqOn && this.phaseLive ? this.phase.read : this.blankPhase();
         let closed = [0, 0];
         if (lifting) {
-          const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
-          // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
-          const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
-          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
-            [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
-          const omega = 2 / (1 + Math.sin(Math.PI / m));
-          for (let k = 0; k < LIFT_SWEEPS; k++) {
-            for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
-                [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
+          if (this.liftReady('hsLiftRelaxOil')) {
+            const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
+            // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
+            const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
+            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
+              [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
+            const omega = 2 / (1 + Math.sin(Math.PI / m));
+            for (let k = 0; k < LIFT_SWEEPS; k++) {
+              for (const parity of [0, 1]) {
+                this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
+                  [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
+              }
             }
+            closed = [lnB, 1];
           }
-          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelaxOil')) closed = [lnB, 1];
         } else if (closing) {
-          const m = this.liftN, blank = this.blank('rgba');
-          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
-            [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph], m * m);
-          const omega = 2 / (1 + Math.sin(Math.PI / m));
-          for (let k = 0; k < LIFT_SWEEPS; k++) {
-            for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+          if (this.liftReady('hsLiftRelax')) {
+            const m = this.liftN, blank = this.blank('rgba');
+            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
+              [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph], m * m);
+            const omega = 2 / (1 + Math.sin(Math.PI / m));
+            for (let k = 0; k < LIFT_SWEEPS; k++) {
+              for (const parity of [0, 1]) {
+                this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+              }
             }
+            closed = [0, 2];
           }
-          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelax')) closed = [0, 2];
         }
         this.hsRun(pass, 'hsBody',
           this.arg('thin body', [dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
@@ -1164,16 +1192,22 @@ export class WebGPUFluid extends FluidAlcohol {
       After the advection, so the dye that moved this step is the dye the
       hole is cut from; before anything reads the plate, so nothing sees
       liquid where the bubble is. Skipped entirely when no bubble is on the
-      plate, which is most looks — `stage` does not open a pass it is told
-      not to, so the profiler reads zero rather than the cost of nothing.
+      plate, which is most looks, so the profiler reads zero there rather
+      than the cost of nothing.
+      It runs once more on the step the last air leaves (`air.leaving`):
+      that is the step the popped bubble's hole fills from the liquid round
+      it, and with no air on the plate `any` alone would skip it and leave
+      the hole empty (measured: 0.00 against the pool's 2.99).
 
       Only off a thin gap now (PLAN 15g-8b). On a thin gap the bubble's
       liquid leaves across its cells' faces as the air arrives (the air's
       source in hsDivergence, carried per unit of liquid by airLiquid), so
-      the colour goes where the liquid goes and none is deleted here, nor
-      painted back by the CPU (depositBubbleRims stands down there).
+      the colour goes where the liquid goes and none is deleted here. Off
+      it, this stage keeps the displaced dye on the plate itself (the comment
+      on `airExclude`, wgsl/fluid/gap.ts); the ring the CPU once painted back
+      from a readback mirror is gone.
     */
-    if (!thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001) {
+    if (!thin && !!(this.air?.any || this.air?.leaving) && (p.bubbleClear ?? 1) > 0.001) {
       const pass = this.stage('air exclude');
       this.runAirExclude(pass, p.bubbleClear ?? 1);
     }
@@ -1364,9 +1398,19 @@ export class WebGPUFluid extends FluidAlcohol {
     const displace = Math.max(0, Math.min(1.2, p.phaseDisplace ?? 0));
     if (this.phaseLive && displace > 0.001) {
       const pass = this.stage('phase displace');
+      this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
+        run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
+        arg: (name, v) => this.arg(name, v),
+        fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
+      });
+      const hTex = this.dropDye.solve(pass, this.phase.read, this.squeeze.read);
+      const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
+      const slipArgs = this.arg('drop dye slip', [disp, Math.min(1, displace), nuRatio, 0]);
+      this.run(pass, 'dropDyeSlip', this.dye.write, [this.dye.read, this.ride(), this.phase.read, hTex, this.squeeze.read], slipArgs);
+      this.dye.swap();
       const args = this.arg('phase displace', [DISPLACE_PUSH * displace, DISPLACE_INSIDE * displace, 0, 0]);
       for (let k = 0; k < DISPLACE_ITERS; k++) {
-        this.run(pass, 'phaseDisplace', this.dye.write, [this.dye.read, this.phase.read], args);
+        this.run(pass, 'phaseDisplace', this.dye.write, [this.dye.read, this.phase.read, hTex, this.squeeze.read], args);
         this.dye.swap();
       }
     }
@@ -1559,7 +1603,7 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap, this.dishMetres) : null;
-    if (slump) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
+    if (slump && this.pipelines.startsBuilt(slumpBuilds(this.dyeFormat))) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     // Oil Bodies: water's share only (decayKernel).
@@ -1667,7 +1711,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.hsBuilding = (async () => {
         // The kernels; the snapshot before the forces and the copy the dye
         // rides, both into the velocity's format; the dye's carry in substeps.
-        for (const [key, code] of WebGPUFluid.thinBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        for (const [key, code] of [...WebGPUFluid.thinBuilds(this.dyeFormat), ...slumpBuilds(this.dyeFormat)]) await this.pipelines.prepareCompute(key, code);
         for (const name of THIN_GAP_LATER_KERNELS) await this.pipelines.prepareCompute(`${name}:thin`, kernel(name, 'rgba16float'));
         // And the oil's (carryPlan), which only a look with the mix asks for.
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
@@ -1675,6 +1719,8 @@ export class WebGPUFluid extends FluidAlcohol {
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         for (const [key, code] of airEdgeBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         await this.buildStir();
+        await this.pipelines.prepareCompute('hsLiftSource:thin', WebGPUFluid.liftCode('hsLiftSource'));
+        await this.pipelines.prepareCompute('hsLiftRelaxOil:thin', WebGPUFluid.liftCode('hsLiftRelaxOil'));
       })();
     }
     return this.hsBuilding;

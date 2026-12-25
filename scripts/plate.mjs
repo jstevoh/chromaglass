@@ -73,7 +73,7 @@ const behaviourOf = new Map(DEFAULT_LIQUID_TYPES.map(l => [l.id, l.behaviour]));
   // LiquidVisualizer), which a look with no Ferrofluid never does: an entry
   // for one, or a typo in an id, would sit there doing nothing, silently.
   const stray = Object.entries(PRESET_PHASE_POUR)
-    .filter(([id, shape]) => !(PRESETS.find(p => p.id === id)?.settings.phaseAmount > 0.002) || !['ring', 'scatter'].includes(shape))
+    .filter(([id, shape]) => !(PRESETS.find(p => p.id === id)?.settings.phaseAmount > 0.002) || !['ring', 'scatter', 'onedrop'].includes(shape))
     .map(([id, shape]) => `${id}:${shape}`);
   check('every ferrofluid pour is for a look that pours ferrofluid, in a shape that exists', stray.length === 0, stray.join(', '));
 }

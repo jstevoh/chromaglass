@@ -22,7 +22,9 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `AreaPicker.tsx`: area picked on a plate thumbnail.
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
+- `GuestPad.tsx`: `GuestPad`, the guest's own page (`?guest=1`): Drop, Blow and Finger, the dyes and a plate to touch, nothing else (PLAN 14m-guest).
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
+- `PhoneReady.tsx`: `PhoneReady`, the More sheet's **Ready for the show** card (`phone-ready`, PLAN 54r-6): the desk's `ReadyPanel` in the phone's card, with 44 px controls. The same list from the same stores, so the phone and the desk cannot disagree.
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (PLAN 59-19b).
 - `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (PLAN 59-19, 59-19c).
@@ -31,7 +33,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneCutGels.tsx`: `PhoneCutGels`, Cut Gels on the Looks sheet and the remote: the pieces, how much of them, and their dials once they are down (PLAN 59-20).
 - `PhoneSlitScan.tsx`: `PhoneSlitScan`, the slit-scan camera, the same way (PLAN 59-20).
 - `PhoneLens.tsx`: `PhoneLens`, the Lens Type picker and its dials (`f-number`, `Distortion`, `Dispersion`, `Prism Turn`) on the Looks sheet (PLAN 31f-4).
-- `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Heat, Ben-Day Dots, Reaction, PLAN 55-3).
+- `PhoneLookControls.tsx`: `PhoneLookControls`, the Looks sheet's collapsed "Look controls" fold (Lamp Ground, Moiré, Two Projectors, Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size, Drop Light, Heat, Ben-Day Dots, Reaction, PLAN 55-3, 29f).
 - `PhoneUi.tsx`: `PhoneSheet`, `PhoneSheetStop`, `SectionLabel`, `Tile`, `pinSlider`, shared phone sheet primitives.
 - `PhoneBackup.tsx`: `PhoneBackup`, the More sheet's Backup: Back up everything and Restore…, the desk's Set menu's two through the same `lib/showKit.ts` functions, no props (PLAN 54n-2; `npm run showkitapp`).
 - `PhoneRecordExtras.tsx`: `PhoneRecordExtras`, the More › Record sheet's Sound in the video, Quality, Frame rate, Format and saved Takes (Replay, Stop and delete) through `app/recordNow.ts` (`useRecordNow`, `askRecord`, PLAN 44k-11a).
@@ -47,6 +49,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneStage.tsx`: the stage. Its microscope opens the Macro Zoom (`onZoom(zoom)`, the slider's value; it was the closeup's on/off until PLAN QA-32c).
 - `PhonePads.tsx`: `PhonePads`, the APC40's three pad layouts on Motion → Pads (PLAN 30c) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's.
 - `TvLink.tsx`: the `?tvlink` page: sign in, then type the code a TV shows, to link it to the account's Home or Pro (PLAN 12-tv-signin). `main.tsx` routes it before the show, like the remote; it loads no engine.
+- `GuestPad.tsx`: the `?guest=1` page (PLAN 14m-guest): a guest's phone or tablet as a hand on the plate, Drop, Blow and Stir with the palette's dyes, on the guest key alone. `main.tsx` routes it before the show, like the remote; it loads no engine. The show's own side, the remote's Guests card and kill, is `../GuestsControls.tsx`.
 
 ## Checks
 

@@ -10,6 +10,7 @@
  * with a typo in it reads as "this preset has no liquid", silently, forever.
  */
 import { DEFAULT_LIQUID_TYPES } from './types';
+import { lookOrigin } from './lib/lookOrigin';
 import type { PhasePourShape } from './lib/phasePour';
 import { MOIRE_LOOKS } from './presetsMoire';
 import { CUT_LOOKS } from './presetsCut';
@@ -88,6 +89,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   'chemical-clock':     [16, 20, 19, 8, 3],   // teal, magenta, emerald, ultramarine and red indicator pools under the ferroin waves
   'magnet-garden':      [17, 1, 0],           // one warm family: a bright gold for the dark ferrofluid to stand on
   'ferro-paint':        [0, 1, 21, 7, 9],     // yellow, orange, coral, icy blue, cobalt: warm and cool kept in separate cells (PLAN 9ag; 28i-7 took cool out because alternating warm/cool cells went brown)
+  'ferro-drop':         [7, 23, 20],          // icy blue, lavender, magenta: bright neighbours for one black drop (PLAN 29e)
   'lava-lamp':          [4, 1, 20, 17, 21, 11],  // the wax: crimson, orange, magenta, amber, coral, raspberry
   'roy':                [3, 0, 9],            // red, yellow, cobalt: the three a comic was printed in (the print snaps to them anyway)
   'home-movie':         [1, 21, 17, 0, 16, 19], // the colours a Super 8 cartridge loved
@@ -207,6 +209,7 @@ export const PRESET_INJECT_STYLES: Record<string, string[]> = {
   'chemical-clock':     ['drop'],
   'magnet-garden':      ['pour'],                 // a pour is what lays the ferrofluid
   'ferro-paint':        ['drop', 'pour'],
+  'ferro-drop':         ['drop', 'pour'],
   'lava-lamp':          ['pour', 'drop'],         // wax poured in, a drop now and then to start a plume
   'roy':                ['pour', 'drop'],         // big flat shapes, and a drop now and then to break one
   'home-movie':         ['drop', 'pour'],
@@ -308,6 +311,7 @@ export const PRESET_LIQUIDS: Record<string, string[]> = {
   'chemical-clock':     ['water', 'activator'],  // the gel's touches (PLAN 25i), in its areas
   'magnet-garden':      ['water', 'oil'],
   'ferro-paint':        ['water', 'oil', 'water'],
+  'ferro-drop':         ['water', 'oil', 'water'],
   // Wax that is heavier than the liquid round it, and a liquid thick enough
   // that it falls in plumes rather than drops.
   'lava-lamp':          ['glycerine', 'water'],
@@ -372,6 +376,8 @@ if (VORTEX_ON_HOLD) {
 export const PRESET_PHASE_POUR: Record<string, PhasePourShape> = {
   // Colored I and II: ferrofluid worked through the colour edge to edge.
   'ferro-paint':        'scatter',
+  // Ferro Drop (PLAN 29e): one body near the middle for the calm magnet walk.
+  'ferro-drop':         'onedrop',
 };
 /**
  * The one place a look's pour is looked up, for the app and the lab alike.
@@ -437,4 +443,5 @@ for (const [id, from] of MOIRE_BASE) {
  * otherwise itself. The dye's seed (seedPreset) is written per house look, a
  * case for each, so a pack's look seeds as its house look does.
  */
-export const plateLook = (id: string): string => MOIRE_BASE.get(id) ?? id;
+// A saved look lays as the built-in it was saved from (lib/lookOrigin.ts, PLAN 59-53).
+export const plateLook = (id: string): string => MOIRE_BASE.get(lookOrigin(id)) ?? lookOrigin(id);

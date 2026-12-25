@@ -131,9 +131,9 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
-  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
-  'dyeIndexBoost', 'heat',
+  'dyeIndexBoost', 'heat', 'macroRelief', 'phaseScale', 'dropLight',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
@@ -465,6 +465,7 @@ export function panelBodyEqual(id: string, a: DeskProps, b: DeskProps, sameNarro
     case 'tools': return toolsEqual(a, b);
     case 'phone': return a.status.phone === b.status.phone;
     case 'live': return true;
+    case 'ready': return true;
     case 'score': return a.score === b.score && a.onSound === b.onSound;
     case 'songs': return a.screens.songs === b.screens.songs;
     case 'sequences': return a.screens.sequences === b.screens.sequences;

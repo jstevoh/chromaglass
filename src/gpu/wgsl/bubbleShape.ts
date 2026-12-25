@@ -51,9 +51,19 @@
  */
 import { AIR_RIM_WGSL } from './air';
 
+/** Number of vec4f words per bubble in the touching-neighbour tail of `airGeo` (two 10-bit indices packed per float, 16 slots per bubble). */
+export const AIR_GEO_NBR_VEC4S = 2;
+
 export const BUBBLE_SHAPE_WGSL = /* wgsl */ `
 ${AIR_RIM_WGSL}
-/** The bubbles as the air field was last stamped from them (WebGPUAir.geo): interleaved disc and rim pairs. */
+const AIR_GEO_NBR_VEC4S: u32 = ${AIR_GEO_NBR_VEC4S}u;
+/**
+ * The bubbles as the air field was last stamped from them (WebGPUAir.geo):
+ * first 2 * cap interleaved disc and rim pairs (kept in front so plateSurface.ts
+ * reads them unchanged), then AIR_GEO_NBR_VEC4S * cap touching-neighbour words
+ * (each float packs two 10-bit slots lo + hi * 1024; 0 marks end, 1..512 maps
+ * to bubble index v - 1; max 524,800 stays exact in float32 with no subnormals).
+ */
 @group(0) @binding(20) var<storage, read> airGeo: array<vec4f>;
 
 /** A bubble at a point: where its centre is taken to be, its radius, its film, its number, and how opaque this pixel of it is. */
@@ -79,16 +89,120 @@ fn airIndex(v: f32) -> i32 {
 }
 
 /*
-  The bubble here and how far inside its rim the point is, in plate uv
-  (negative outside). The point in its bubble is in units of the rim at its
-  angle, as the field's position is (wgsl/air.ts), and the angle is read in
-  clip space's y-up, as the stamp reads it.
+  Where a ray from bubble i's centre in unit direction uRay (pixel at
+  distance r) meets the shared wall with touching neighbour j, returning
+  min(edge, hit). Two pressed pockets share one film obeying Laplace's law
+  (PLAN 38g-2): curvature 1/R_small - 1/R_big, straight between equals, and
+  bulging into the larger pocket. sag and the arc-circle roots are written
+  in rationalized form so float32 does not cancel when R and Q are close.
 */
-fn airDisc(fuv: vec2f, i: i32) -> vec4f {
+fn airWallEdge(edge: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, j: i32) -> f32 {
+  let dj = airGeo[2 * j];
+  let Q = dj.z;
+  if (Q <= 0.0 || dj.w <= 0.0) { return edge; }
+  let toJ = dj.xy - ci;
+  let D = length(toJ);
+  let diff = abs(R - Q);
+  if (D <= diff || D >= R + Q) { return edge; }
+  let eu = dot(uRay, toJ / D);
+  let t = (D * D + R * R - Q * Q) / (2.0 * D);
+  if (diff <= 1e-4 * max(R, Q)) {
+    if (eu > 1e-6) { return min(edge, t / eu); }
+    return edge;
+  }
+  let rho = R * Q / diff;
+  let h2 = max(0.0, R * R - t * t);
+  let sag = h2 / (rho + sqrt(max(0.0, rho * rho - h2)));
+  if (R < Q) {
+    let xApex = t + sag;
+    let k = xApex - rho;
+    // Small pocket pushed past the wall: its centre sits outside its own side of the arc.
+    if (k <= -rho) {
+      let m0 = rho * rho * eu * eu + xApex * (2.0 * rho - xApex) * (1.0 - eu * eu);
+      if (eu < 0.0 && m0 > 0.0) {
+        let sRoot = sqrt(m0);
+        let s1 = k * eu - sRoot;
+        let s2 = k * eu + sRoot;
+        if (r < s1) { return min(edge, 2.0 * r - s1); }
+        return min(edge, s2);
+      }
+      return min(edge, k + rho);
+    }
+    let m = max(0.0, rho * rho * eu * eu + xApex * (2.0 * rho - xApex) * (1.0 - eu * eu));
+    let sRoot = sqrt(m);
+    let ke = k * eu;
+    let hit = select(ke + sRoot, (xApex * (2.0 * rho - xApex)) / max(sRoot - ke, 1e-12), ke < 0.0);
+    return min(edge, hit);
+  }
+  if (eu <= 0.0) { return edge; }
+  let xApex = t - sag;
+  if (xApex <= 0.0) { return min(edge, xApex); }
+  let k = xApex + rho;
+  let m = rho * rho * eu * eu - xApex * (2.0 * rho + xApex) * (1.0 - eu * eu);
+  if (m > 0.0) {
+    let hit = (xApex * (2.0 * rho + xApex)) / max(k * eu + sqrt(m), 1e-12);
+    return min(edge, hit);
+  }
+  return edge;
+}
+
+fn airCutWord(edgeIn: f32, word: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, cap: i32) -> f32 {
+  let v = u32(word);
+  let lo = i32(v & 1023u);
+  if (lo == 0) { return edgeIn; }
+  var edge = edgeIn;
+  let j0 = lo - 1;
+  if (j0 >= 0 && j0 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j0); }
+  let hi = i32(v >> 10u);
+  if (hi != 0) {
+    let j1 = hi - 1;
+    if (j1 >= 0 && j1 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j1); }
+  }
+  return edge;
+}
+
+struct AirDiscN {
+  d: vec4f,
+  nbr0: vec4f,
+};
+
+fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   let d = airGeo[2 * i];
   let off = fuv - d.xy;
-  let edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
-  return vec4f(off / max(edge, 1e-6), d.z, edge - length(off));
+  let r = length(off);
+  var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
+  let nbrBase = cap * 2 + i * i32(AIR_GEO_NBR_VEC4S);
+  let nbr0 = airGeo[nbrBase];
+  if (nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0) {
+    let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
+    edge = airCutWord(edge, nbr0.x, r, uRay, d.xy, d.z, cap);
+    if (nbr0.y != 0.0) { edge = airCutWord(edge, nbr0.y, r, uRay, d.xy, d.z, cap); }
+    if (nbr0.z != 0.0) { edge = airCutWord(edge, nbr0.z, r, uRay, d.xy, d.z, cap); }
+    if (nbr0.w != 0.0) { edge = airCutWord(edge, nbr0.w, r, uRay, d.xy, d.z, cap); }
+    // Read the second vec4f only when slot 7 is filled (9 or more touching neighbours).
+    if (u32(nbr0.w) >= 1024u) {
+      let nbr1 = airGeo[nbrBase + 1];
+      if (nbr1.x != 0.0) { edge = airCutWord(edge, nbr1.x, r, uRay, d.xy, d.z, cap); }
+      if (nbr1.y != 0.0) { edge = airCutWord(edge, nbr1.y, r, uRay, d.xy, d.z, cap); }
+      if (nbr1.z != 0.0) { edge = airCutWord(edge, nbr1.z, r, uRay, d.xy, d.z, cap); }
+      if (nbr1.w != 0.0) { edge = airCutWord(edge, nbr1.w, r, uRay, d.xy, d.z, cap); }
+    }
+  }
+  var res: AirDiscN;
+  res.d = vec4f(off / max(edge, 1e-6), d.z, edge - r);
+  res.nbr0 = nbr0;
+  return res;
+}
+
+/*
+  The bubble here and how far inside its rim (or shared wall) the point is,
+  in plate uv (negative outside). The point in its bubble is in units of the
+  rim at its angle, as the field's position is (wgsl/air.ts), and the angle
+  is read in clip space's y-up, as the stamp reads it.
+*/
+fn airDisc(fuv: vec2f, i: i32) -> vec4f {
+  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
+  return airDiscN(fuv, i, cap).d;
 }
 
 /*
@@ -103,12 +217,50 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   var best = -1;
   var bestIn = -1e9;
   var bestD = vec4f(0.0);
-  let n = i32(arrayLength(&airGeo)) / 2;
+  var bestNbr0 = vec4f(0.0);
+  var seen = vec4i(-1);
+  let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
   for (var j = 0; j < 4; j++) {
     let i = airIndex(looks[j]);
-    if (i >= 0 && i < n) {
-      let d = airDisc(fuv, i);
-      if (d.w > bestIn) { best = i; bestIn = d.w; bestD = d; }
+    if (i >= 0 && i < cap && i != seen.x && i != seen.y && i != seen.z && i != seen.w) {
+      seen[j] = i;
+      let dn = airDiscN(fuv, i, cap);
+      if (dn.d.w > bestIn) { best = i; bestIn = dn.d.w; bestD = dn.d; bestNbr0 = dn.nbr0; }
+    }
+  }
+  // By a wall the four field texels can all name the neighbour (the field's
+  // max blend keeps the higher index, whose wall cuts it back to negative
+  // here). Because a shared wall separates the two pockets cleanly, a positive
+  // bestIn already names the owner; otherwise try best's touching neighbours.
+  if (best >= 0 && bestIn <= 0.0 && bestNbr0.x != 0.0) {
+    let seed = best;
+    let seedNbr0 = bestNbr0;
+    var seedNbr1 = vec4f(0.0);
+    if (u32(seedNbr0.w) >= 1024u) {
+      seedNbr1 = airGeo[cap * 2 + seed * i32(AIR_GEO_NBR_VEC4S) + 1];
+    }
+    for (var k = 0; k < 2; k++) {
+      if (k == 1 && u32(seedNbr0.w) < 1024u) { break; }
+      let nw = select(seedNbr1, seedNbr0, k == 0);
+      var stop = false;
+      for (var lane = 0; lane < 4; lane++) {
+        let v = u32(nw[lane]);
+        let lo = v & 1023u;
+        if (lo == 0u) { stop = true; break; }
+        let nb0 = i32(lo) - 1;
+        if (nb0 >= 0 && nb0 < cap && nb0 != seen.x && nb0 != seen.y && nb0 != seen.z && nb0 != seen.w) {
+          let dn = airDiscN(fuv, nb0, cap);
+          if (dn.d.w > bestIn) { best = nb0; bestIn = dn.d.w; bestD = dn.d; }
+        }
+        let hi = v >> 10u;
+        if (hi == 0u) { stop = true; break; }
+        let nb1 = i32(hi) - 1;
+        if (nb1 >= 0 && nb1 < cap && nb1 != seen.x && nb1 != seen.y && nb1 != seen.z && nb1 != seen.w) {
+          let dn = airDiscN(fuv, nb1, cap);
+          if (dn.d.w > bestIn) { best = nb1; bestIn = dn.d.w; bestD = dn.d; }
+        }
+      }
+      if (stop) { break; }
     }
   }
   if (best >= 0) {
