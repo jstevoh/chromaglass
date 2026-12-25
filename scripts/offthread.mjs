@@ -56,6 +56,10 @@
  * judged against the run's own median). On the Mac it runs on Metal.
  * `--seconds N` sets each phase's length (default 8); `--json` prints the
  * numbers as one JSON line too.
+ *
+ * `--app` reads the built app instead of the probe, the plate on the page and
+ * then in its worker under a set's own loads (PLAN 53-13-4): see
+ * `scripts/offthread-app.mjs`. `--sim N` is its solver grid (default 512).
  */
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
