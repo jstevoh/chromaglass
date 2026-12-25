@@ -19,6 +19,7 @@ const DIALS = [
   { key: 'feedbackKey', label: 'Loop Key', rest: 0.6, step: 0.01, id: 'key', more: false },
   { key: 'feedbackGlass', label: 'Half Mirror', rest: 0, step: 0.05, id: 'glass', more: false },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', rest: 0, step: 1, id: 'glass-turn', more: true },
+  { key: 'feedbackEdge', label: 'Loop Edge', rest: 0, step: 0.05, id: 'edge', more: true },
   { key: 'feedbackShiftX', label: 'Loop Slide', rest: 0, step: 0.005, id: 'slide', more: true },
   { key: 'feedbackShiftY', label: 'Loop Lift', rest: 0, step: 0.005, id: 'lift', more: true },
   { key: 'feedbackFocus', label: 'Loop Blur', rest: 1, step: 0.1, id: 'blur', more: true },

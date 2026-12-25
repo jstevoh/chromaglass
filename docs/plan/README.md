@@ -1,9 +1,12 @@
 # The plan, one file a section
 
 `PLAN.md` at the root is the index: the summary and principles, "Now", the order from here,
-the waves (the order of work as first written, now the ledger), the running order
-and the rules, and a table of these files. Each file here is one section of the plan (a big
+the rules, and a table of these files. Each file here is one section of the plan (a big
 one cut between items into parts), and holds **only its open work**.
+
+Two files here are not sections: [`ledger.md`](ledger.md) (the sprint list of 2026-11-21 and the order of work's waves) and
+[`ledger-running-order.md`](ledger-running-order.md) (the running order), moved out of `PLAN.md` on 2026-12-24. `planarchive`
+and `planfold` leave them alone. [`60-native-app.md`](60-native-app.md) is the one home for the native app's open work.
 
 ## The log and the needs (50s, 50t, 2026-12-17)
 

@@ -139,7 +139,7 @@
   lift there (PLAN 38l-2).
 */
 import { DISH_GAP_METRES, DISH_GAP_FIELD_METRES } from './turntable.ts';
-import { sheetUnheldWeights } from './sheetHold.ts';
+import { applySprungSheetHold, copyPlateQuadrant, recordHeldRems, sumHeldSheetModes } from './sheetHold.ts';
 
 /** Cells across the sheet's own grid (a power of two). */
 export const SHEET_N = 128;
@@ -313,10 +313,9 @@ export class RhythmSheet {
   /** A unit force's held dent in Fourier, for pressVolume to integrate. */
   private readonly ur: Float64Array;
   private readonly ui: Float64Array;
-  /** Per-node unheld share and separable Gaussian scratch for live presses (`sheetHold.ts`). */
-  private readonly holdGx: Float64Array;
-  private readonly holdGy: Float64Array;
-  private readonly unheld: Float64Array;
+  /** Saved plate quadrant and per-press remaining holds for the held-press suction balance (`sheetHold.ts`). */
+  private readonly holdPlate: Float64Array;
+  private readonly holdRems: number[] = [];
   /** Whether anything on the sheet is still moving: false until the first press and again once it is quiet. */
   live = false;
   /** Steps laid, presses taken, and the gap laid summed over every cell (gap units): for the checks. */
@@ -360,7 +359,7 @@ export class RhythmSheet {
     this.unitGain = { M: -1, hold: -1, g: new Float64Array(n2) };
     this.sx = new Float64Array(n); this.sy = new Float64Array(n);
     const h1 = n / 2 + 1;
-    this.holdGx = new Float64Array(h1); this.holdGy = new Float64Array(h1); this.unheld = new Float64Array(h1 * h1);
+    this.holdPlate = new Float64Array(h1 * h1);
     this.ur = new Float64Array(n2); this.ui = new Float64Array(n2);
     this.rev = new Uint16Array(n);
     const bits = Math.round(Math.log2(n));
@@ -701,8 +700,8 @@ export class RhythmSheet {
     const dt = Number.isFinite(dtSeconds) && dtSeconds > 0 ? dtSeconds : 1 / 60;
     const lnFree = Math.log(1 - Math.max(0, Math.min(1, Number.isFinite(spring) ? spring : 0)));
     const sprung = lnFree < 0, G = this.gapMetres;
-    // Capture live-press hold weights before `evolve` advances and filters `presses`.
-    const hasHold = sprung && pressing && sheetUnheldWeights(this.presses, dt, this.n / 2, this.dx, FINGER_SIGMA, this.holdGx, this.holdGy, this.unheld);
+    // Record each live press's remaining hold before `evolve` advances `age`.
+    const hasHold = sprung && pressing && recordHeldRems(this.presses, dt, this.holdRems);
     // In pieces at each lift, so a load that ends inside the step presses for exactly its hold.
     let left = dt;
     while (left > 1e-12) {
@@ -716,6 +715,7 @@ export class RhythmSheet {
       }
       left -= piece;
     }
+    const heldModes = hasHold && sumHeldSheetModes(this.presses, this.holdRems, dt, this.n, this.kx, this.k2, this.finger, this.M, this.D, this.rhoG, this.sx, this.sy, this.ur);
     this.presses = this.presses.filter((p) => p.age < p.hold);
     if (!this.held || this.heldL !== L) this.sampleFor(L);
     const held = this.held!, at0 = this.at0!, at1 = this.at1!, wt = this.wt!, n = this.n;
@@ -750,26 +750,11 @@ export class RhythmSheet {
     this.closed += closed;
     this.peak = most / this.gapMetres;
     if (pressing) this.pressedCells += closing;
-    /*
-      Solve state node by node: suction keep scaled by 1 minus live press load
-      weight (`sheetHold.ts`, PLAN 38r-11); `held` above keeps the shader step.
-      Mirrored nodes take their plate node's keep so odd symmetry holds.
-    */
+    // Suction keep acts on w − w_held (`sheetHold.ts`, PLAN 38r-11b); `held` keeps the shader step.
     if (sprung) {
-      const h = n / 2, restN = this.restN, invN = this.invN, unheld = this.unheld, stride = h + 1;
-      for (let jj = 0; jj <= h; jj++) {
-        const mj = (n - jj) % n;
-        for (let ii = 0; ii <= h; ii++) {
-          const q = ii + jj * n, mi = (n - ii) % n;
-          const u = hasHold ? unheld[ii + jj * stride] : 1;
-          const x = Math.min(2 / STEFAN_FILM, Math.max(GAP_FLOOR, restN[q] - w[q] / G) * invN[q]);
-          const keep = u > 0 ? expNear0(lnFree * x * x * x * u) : 1;
-          // The node and its three images (on the plate's edges and middle lines some are the node itself, which is zero there).
-          w[q] *= keep;
-          if (mi !== ii) w[mi + jj * n] *= keep;
-          if (mj !== jj) { w[ii + mj * n] *= keep; if (mi !== ii) w[mi + mj * n] *= keep; }
-        }
-      }
+      let wHeld: Float64Array | null = null;
+      if (heldModes) { copyPlateQuadrant(w, this.holdPlate, n); this.ui.fill(0); wHeld = this.toSpace(this.ur, this.ui); }
+      applySprungSheetHold(w, this.holdPlate, wHeld, n, this.restN, this.invN, lnFree, G, GAP_FLOOR, STEFAN_FILM, expNear0);
       this.toModes(w);
     }
     this.steps++;

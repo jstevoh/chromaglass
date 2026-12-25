@@ -2,6 +2,8 @@
 
 Part 2 of 5 of §13; it begins at "The native Mac app". The section starts in `13-vj-software.md`.
 
+The open native-app items on the launch path (tier N) are in [`60-native-app.md`](60-native-app.md) since 2026-12-24.
+
 **The native Mac app** (asked 2026-11-28, the owner: "I hate all the electron stuff
 popping up", then "Let's do this", top priority). A Swift app in place of Electron, built
 in `mac/` beside `desktop/`, which keeps shipping until the native app does everything it
@@ -44,49 +46,10 @@ phone. In this order, one PR each:
     delay against the GPU's own timestamps, and find a reading it gives in time (the
     canvas's `getCurrentTexture` back-pressure, a timestamp query's resolve) before turning
     it on in the page.
-  - **13-native-1c-2** *(S)*: a show pinned past the GPU draws fewer frames held to two ahead.
-    Air, the app with the Metal wall at `?sim=512` (12-12, ~/cg-scratch/ahead-1c/ on the Air):
-    29.2 frames a second with the cap off (11 deep), 17.3 at two ahead and 17.5 at three, the
-    GPU 99 and 157 ms behind; without the wall 28.3 against 26.2. Chromium (`npm run framecost
-    -- --query '&sim=512'`): frame 116 → 158 ms, GPU lag 355-453 → 184-280 ms. The node model
-    (one frame at a time on the GPU) loses nothing at two, so the Mac's GPU must be doing
-    queued frames' work side by side: a deep queue fills the idle gaps between a step's many
-    small passes. Find which (Metal's GPU counters on one frame, capped and not) and fill the
-    gaps inside the frame (fewer passes, H2c, §53) rather than across frames, which is the
-    lateness. The governor steps the grid down from such a state within seconds, so the
-    show itself rarely sits there; a pinned grid (`?sim=`) does.
   - **13-native-1d** *(S)*: the web-view projector's frame clock ran at 70 a second while the
     show's rAF ran at 48 on the Air (measurement round 2, condition B): the projector's
     timer asks for frames the show has not drawn. Find whose clock that is and make it the
     show's.
-  - **13-native-1g** *(S)*: the Metal projector's show drew smaller than it asked, and not
-    the same twice. `npm run macshell` part 3b on the Air, 2026-12-05, four runs a few minutes
-    apart (thread "Make the native app ask for the local network"): asked 1280x720 into a
-    1920x1080 wall, drawn 960x540, 640x360, 960x540 and 640x360 in four runs, every other 3b line
-    green (frames, presents, the lit wall, closing). On 12-04 (13-native-1f) the same line
-    passed. 0.75 then 0.5 of the asked size reads like the governor's resolution steps under
-    load: find whether the show's render scale is being taken as the wall's size, and whether
-    the wall should ask for its own pixels whatever the governor does (as NDI's 13.3-8 did).
-    - 2026-12-18, #1719: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-    - 2026-12-18, #1772: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-    - 2026-12-18, #1792: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-    - 2026-12-18, #1822: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-    - 2026-12-18, #1937: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-    - 2026-12-18, #2006: Four macshell runs (one built, three `--no-build`): part 3b asked 1280x720 on   a 1920x1080 wall and drew 640x360 bgra8unorm every time. Not fixed; the size steps as before.   The same runs also failed "Record take plays" (0.0 s at 1440x900, ffprobe 135 to 142 frames "in   0.0 s") and the MIDI clock (121.44 and 130.80 BPM against 120). Projector 30.7 presents a   second, GPU 1.43 ms, latency 57.3 ms; frames drawn, sent, taken 351/351/351 in 10 s.
-  - **13-native-1e** *(S)*: the wall shows about two in three of the frames it is sent.
-    `npm run macshell` part 3b on the Air at 1280x720 into a 1920x1080 wall (2026-11-29): the
-    page drew, sent and the app took 600 of 600 in ten seconds (2.3 ms page to app), but the
-    wall presented 389 (38.9 a second, every one through MetalFX), repeated 208 refreshes and
-    replaced 212 frames unseen, with its GPU at 1.42 ms a frame and the pool never full. So
-    frames arrive faster than the display link presents them, not too slowly: find whether
-    the link runs at the display's 60 or slower, and whether two frames landing inside one
-    refresh (the page posts as each map resolves, not on the display's clock) is the cause.
-- **13-native-2d** *(S, needs a second display)*: the cover and park paths on real
-  windows. The check proves the rules on made-up displays (the core) and the page hearing a
-  made-up wall through the app's own door, but a borderless window covering a real wall,
-  above its menu bar on its own Space, and parked when the cable is pulled, has been seen
-  by no check: the owner's MacBook Pro with a monitor or projector, or a headless-display
-  plug on the Air, filmed.
 - **13-native-4e** *(S, next)*: the first Native release, and an update round trip proven on a
   throwaway copy: release N, install it, release N+1, and see N find, fetch and install it on
   quit (and hold it while a projector is open). Needs `SPARKLE_ED_PRIVATE_KEY` in the
@@ -142,57 +105,12 @@ phone. In this order, one PR each:
   copies update into it by themselves (**13-native-handover**: proven on a throwaway copy
   first; `show.json`, `license.json` and the page's storage must all carry over, and the
   storage is the open question, since it belongs to Chromium's profile today).
-- **13-native-6**: the plate on a Metal surface, outside the page (moved up to now, 2026-12-08: see "The Mac app on Metal" below). Waits on the engine
-  leaving the page (50c, 50d, 52-12) and decides, with the Metal thread, how the engine's
-  own code runs without a browser. The desks stay in the web view and speak the 50d
-  message shape.
-  - 2026-12-19, #1795: the switch exists (debug, next launch); 6g makes it the default.
-  - 2026-12-19, #1812: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
-  - 2026-12-19, #1817: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
-  - 2026-12-19, #1794: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-  - 2026-12-19, #1792: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-  - 2026-12-19, #1822: the switch exists (debug, next launch); 6g makes it the default.
-  - 2026-12-19, #1822: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
-  - 2026-12-19, #1822: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
-  - 2026-12-19, #1822: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-  - 2026-12-19, #1937: the switch exists (debug, next launch); 6g makes it the default.
-  - 2026-12-19, #1937: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
-  - 2026-12-19, #1937: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
-  - 2026-12-19, #1937: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-  - 2026-12-19, #2006: the switch exists (debug, next launch); 6g makes it the default.
-  - 2026-12-19, #2006: the wall is in; the switch can go on by default (6g) once 6c-2 has an   answer for Preview.
-  - 2026-12-19, #2006: its line "off until 13-native-6g" is now "on by default where the app   carries the helper; the page's plate where it does not, where the performer unticked it, or   in a build whose helper failed".
-  - 2026-12-19, #2006: the native app on Metal is now the only Mac path after the launch; Gate A's   items moved from tier G into N (2026-12-19).
-
-- **13-native-6c-7** (S, open): the Preview's box has rounded corners on the desk and the
-  Metal layer under it is square (the `rect` line carries no radius). Carry the radius in
-  `rect`, or square the box when the draft's door is there. Look at it on the MacBook Pro
-  first: the page's own frame may already cover the corners.
 
 - **13-native-6c-9** (S, open): the draft's black sheet lifts at the first frame after an
   `open`; a frame of the engine just closed that was still in flight could lift it early
   when a Preview is left and re-entered within a frame's time. Stamp the frame with its
   engine's open count and lift on a match.
 
-- **13-native-6c-10** (S, open): the draft's layer is put away by giving it no size; whether
-  the wall library's display link on a layer of no size keeps asking (a helper drawing
-  frames nobody sees) or stops and resumes is not known from a cloud session. Read it on
-  the MacBook Pro (the needs file) and stop the asks while put away if they run.
-
-- **13-native-6c-3** (S, open): a film and a poured video still decode on the page with Metal
-  on though no frame of them is read. Stop the page's playback once the surface lane
-  (13-native-6b-3) plays the desk's file, keeping the element only for its clock and sound.
-
-- **13-native-6c-4** (M, open): a poured still, the mark and poured words' logo cannot reach
-  the helper: `PictureRef`'s `pixels` kind is declared in `src/engine/messages.ts` and read by
-  no engine. The client's logo reveal needs it (or the surface kind) before it can play on
-  Metal.
-  - 2026-12-19, #1815: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
-  - 2026-12-19, #1822: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
-  - 2026-12-19, #1937: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
-  - 2026-12-19, #2006: the draft's helper is opened with no film, take or picture, as the   wall's has none from the desk yet; a poured still or the mark in a Preview waits on this   item as the wall's does.
-
-- **13-native-7b** (new, S, N): the Mac line grades the times the helper hands its engine against the link's targets, not what the engine makes of them. In page mode, read the engine's draw gate through the lane's `read` (`app.report()`'s `drawGate`: `refreshMs`, drawn and skipped by source) and set the bar on its refresh (within 1% of the link's) and on none skipped as a second frame in one refresh (a check-skeptic finding).
 - **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
   in the two Electron PRs (13.2, 13.3). Syphon's half reuses #723's add-on (13.2-1).
 - **Gate B**: `npm run sameapp` passes between the native plate and the website's.
