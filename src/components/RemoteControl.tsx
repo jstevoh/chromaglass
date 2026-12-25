@@ -648,10 +648,15 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   */
   useEffect(() => { if (padLayer > layerCount - 1) setPadLayer(layerCount - 1); }, [padLayer, layerCount]);
 
+  /*
+    The wall's own 16 : 9 on a phone and on a tablet on its side; 4 : 3 on a tablet upright, where the column is
+    tall and narrow. On its side a 4 : 3 pad was 381 px of an 11-inch iPad's 516 px column, so the pad was all
+    there was to see of it, and a finger that wanted the tools below painted instead of scrolling.
+  */
   const padSurface = (
     <div
       ref={padRef}
-      className={`relative w-full select-none rounded-xl border border-dashed aspect-video md:aspect-[4/3] md:min-h-[360px] ${connected ? 'border-white/25 bg-black/40' : 'border-white/10 bg-black/20'}`}
+      className={`relative w-full select-none rounded-xl border border-dashed aspect-video md:portrait:aspect-[4/3] md:portrait:min-h-[360px] ${connected ? 'border-white/25 bg-black/40' : 'border-white/10 bg-black/20'}`}
       style={{ touchAction: 'none' }}
       onPointerDown={onPadDown}
       onPointerMove={onPadMove}
@@ -888,8 +893,21 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
 
       <main className="px-5 pt-5 md:grid md:grid-cols-2 md:gap-8 md:px-8" data-testid="remote-main">
-        {/* Left on a tablet: the pad, kept in view while the right column scrolls */}
-        <section className="md:sticky md:top-44 md:self-start">
+        {/*
+          Left on a tablet: the pad, kept in view while the right column scrolls. The pad, the tools, the bottles
+          and the dyes together are some 1,150 px tall on an iPad and there are 516 to 1,062 between the header and the
+          transport bar, so a column that was only pinned kept its lower part behind the bar: at 1366 × 1024
+          every bottle and every dye, at 1180 × 820 the tools as well, and no scrolling of the page brought them
+          out until the other column had run all the way out, some 10,000 px down. So the column scrolls by itself.
+          Its height leaves the header (the 11rem of top-44) and the bar (81 px, plus the 33 px the column sits
+          lower before the page has scrolled at all), and its last rows fade, because an iPad shows no scroll bar
+          and a list that ends on a clean edge looks finished. A phone on its side is wide enough for the two columns
+          and far too short for this (86 px would be left), so it keeps the plain pinned column.
+        */}
+        <section
+          className="md:sticky md:top-44 md:self-start md:[@media(min-height:600px)]:max-h-[calc(100dvh_-_19rem_-_env(safe-area-inset-bottom))] md:[@media(min-height:600px)]:overflow-y-auto md:[@media(min-height:600px)]:overscroll-contain md:[@media(min-height:600px)]:pb-6 md:[@media(min-height:600px)]:[mask-image:linear-gradient(to_bottom,black_calc(100%_-_1.5rem),transparent)]"
+          data-testid="remote-pad-column"
+        >
           <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-projectionist">
             <div className="mb-3 flex items-center justify-between">
               <span className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.2em] text-white/70">

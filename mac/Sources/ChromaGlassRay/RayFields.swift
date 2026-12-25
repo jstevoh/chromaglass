@@ -126,6 +126,9 @@ public struct RayFields {
     public static let finishMagic: UInt32 = 0x3154_4743, finishBytes = 16
     /// The oil's tail: `CGO1`, its grid's side, Cauchy's A and B (B in nm²), then side² floats of thickness in metres.
     public static let oilMagic: UInt32 = 0x314f_4743, oilHeaderBytes = 16
+    /// The foam cells' tail (src/lib/rays.ts, RAY_CELLS_MAGIC): `CGP1`, the two counts, then 24 bytes a wall
+    /// (sphere, unit normal out of that bubble, distance from its centre, film in nm) and 40 a border.
+    public static let cellsMagic: UInt32 = 0x3150_4743, cellsHeaderBytes = 12, planeBytes = 24, borderBytes = 40
     public enum Lamp: Int { case bright = 0, dark = 1, gels = 2 }
 
     public var frame: UInt32 = 0
@@ -135,6 +138,10 @@ public struct RayFields {
     public var dye: (side: Int, data: [Float]) = (1, [0, 0, 0, 0])
     public var motion: (side: Int, data: [Float])? = nil
     public var spheres: [RaySphere] = []
+    /// The flat walls between bubbles that press on each other, and how many Plateau borders the page found
+    /// where three of them meet (52-13g-2). The borders are counted and not yet drawn.
+    public var planes: [RayPlane] = []
+    public var borderCount = 0
     public var sentMs: Double = 0
     /// What of the plate the page's plate frames (52-13l); the whole dish when the body carries none.
     public var view = RayView.whole
@@ -208,6 +215,22 @@ public struct RayFields {
                     // An index no liquid has (below air's, or no number) would bend every ray to nowhere: the
                     // grid is stepped over and the plate drawn as water, rather than drawn wrong.
                     if a.isFinite, b.isFinite, a >= 1, a <= 4 { oil = (side, thickness, a, b) }
+                } else if word == Self.cellsMagic, raw.count >= at + Self.cellsHeaderBytes {
+                    let walls = u32(at + 4), borders = u32(at + 8)
+                    // Counted before multiplied: a count the body cannot hold must not overflow the sum that checks it.
+                    guard walls >= 0, borders >= 0, walls <= raw.count / Self.planeBytes, borders <= raw.count / Self.borderBytes,
+                          raw.count >= at + Self.cellsHeaderBytes + walls * Self.planeBytes + borders * Self.borderBytes else { break }
+                    let first = at + Self.cellsHeaderBytes
+                    planes = (0..<walls).compactMap { (i: Int) -> RayPlane? in
+                        let w = first + i * Self.planeBytes, sphere = u32(w)
+                        let normal = SIMD3<Float>(f32(w + 4), f32(w + 8), f32(w + 12)), off = f32(w + 16), film = f32(w + 20)
+                        // A wall of no sphere, or one that is not a plane, is left out: its bubble is drawn whole there.
+                        guard sphere >= 0, sphere < n, normal.x.isFinite, normal.y.isFinite, normal.z.isFinite, off.isFinite, film.isFinite,
+                              abs(simd_length(normal) - 1) < 1e-3 else { return nil }
+                        return RayPlane(sphere: sphere, normal: normal, off: off, film: max(0, film))
+                    }
+                    borderCount = borders
+                    at = first + walls * Self.planeBytes + borders * Self.borderBytes
                 } else { break }
             }
         }
@@ -249,6 +272,7 @@ public struct RayFields {
         }
         s.dye = (dye.data, dye.side)
         s.spheres = spheres
+        s.planes = planes
         let H = Self.eyeHeight, a = Self.pupil
         // The plate's +v up the picture: scripts/rayscene.mjs measured it, framing the plate shader's own close-up
         // on the bubbles' pupils both ways up, and the lab's answer was "y up" (scene.json's up [0, 1, 0]). Turned
