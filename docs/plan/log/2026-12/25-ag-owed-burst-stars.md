@@ -11,10 +11,10 @@ Both are the owner's Antigravity work carried into one change.
   weak drop, 0.94 on the strong one at 2 s. 6/6.
 - #2273 (47d-2, star glints): one README conflict; the aperture words are on the render page.
 
-## Found
+One thing was wrong in the carry and is fixed here. The new `alcoholVel` kernel did not read
+temperature, so landing it over main's heat holes (18f-2) would have switched them off on any
+plate with alcohol. It now adds the same γ/SOAP_DROP per kelvin as `marangoniVel`. `heathole` 7/7.
 
-- The new `alcoholVel` kernel did not read temperature, so landing it over main's heat holes
-  (18f-2) would have switched them off on any plate with alcohol. It now adds the same
-  γ/SOAP_DROP per kelvin as `marangoniVel`. `heathole` 7/7.
-- #1802 (the press's rim) stays open: `lift` reads 29/33 on the merged tree. Its reds are the
-  roundness and spoke lines, not a hold length or a bar that the physics would move.
+## Notes
+
+- **38w-19e** — #1802 (the press's rim) stays open: `lift` reads 29/33 on the merged tree. Its reds are the roundness and spoke lines, not a hold length or a bar that the physics would move.
