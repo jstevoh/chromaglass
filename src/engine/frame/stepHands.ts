@@ -33,6 +33,7 @@ import { pourTint, laidColour } from '../../lib/liquidColour';
 import { smoothPointerFinger, stepRemoteHands, holdRemoteStirBar } from '../../lib/remoteHands';
 import { STIR_BAR } from '../../lib/stirBar';
 import { showNow } from '../../lib/showClock';
+import { viewerShare } from '../../lib/viewers';
 import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import { dropBottle, layStream } from '../../sim/dropSplash';
@@ -220,7 +221,7 @@ export function makeStepHands(refs: StepRefs) {
           else hand.magnetAt = showNow();
         } else if (tool === 'press') {
           // A hand on the top glass, its rate laid as this step's share (PLAN 18a-5).
-          handPress(af, x, y, k, currentSettings.fingering ?? 0, simStepS, GRID_SCALE);
+          handPress(af, x, y, k, currentSettings.fingering ?? 0, simStepS, GRID_SCALE, viewerShare(currentSettings.closestViewers));
 
           /*
             That is the whole press. It used to add a twist on top: a

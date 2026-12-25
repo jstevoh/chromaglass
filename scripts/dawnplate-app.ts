@@ -55,10 +55,19 @@
  * page's, and only some of it is the app's: the engine's own messages
  * (status, phase, event, answer, fault, clock replies) go out as lines; a
  * device that failed or was lost goes out as a fault, the app's word for it;
- * the shot (the camera, a post every frame) is kept for the report rather
- * than sent sixty times a second; and what only a page can do (keep storage,
- * aim its pointer, size its element, take the 100 ms reads of the page's
- * controls) is counted and dropped.
+ * and what only a page can do (keep storage, aim its pointer, take the
+ * 100 ms reads of the page's controls) is counted and dropped.
+ *
+ * Two lines say where a touch lands, and the page needs both, because the
+ * mouse, a finger's first touch, a pinch and the phone remote's pad are all
+ * mapped there: `drawn`, the shape of the picture inside its box, and the
+ * shot, the camera. Both used to stop here. Under a projector's stage the
+ * page then took the picture to fill a box it only stood in the middle of,
+ * 6.1 of the solver's 192 cells out at the edge of a 663 × 342 box, and a
+ * closeup or a turned dish put a first touch 49 cells away (PLAN.md
+ * 13-native-1h-2c, `npm run enginehop`). `drawn` now goes straight out, a
+ * few lines a show; the shot goes when it moves a touch, at most some
+ * thirty times a second (`makeShotRule`, dawnplate-shot.ts, says why).
  */
 import { lastDisplayName } from '../src/gpu/plate';
 import { installPageGlobals } from '../src/engine/workerGlobals';
@@ -67,6 +76,7 @@ import type { SurfaceOpener } from '../src/engine/workerPictures';
 import { carryTo, grabPlateFrame } from '../src/lib/crashLog';
 import type { FromWorker, ToWorker, WorkerOpen } from '../src/engine/workerLane';
 import type { OpenMsg, ShotMsg } from '../src/engine/messages';
+import { makeShotRule } from './dawnplate-shot';
 
 type Mutable = Record<string, unknown>;
 
@@ -470,6 +480,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   const canvas = new EventTarget() as unknown as Mutable;
   Object.assign(canvas, { width: pixels.width, height: pixels.height, style: {}, getContext: (kind: string) => (kind === 'webgpu' ? ctx : null) });
 
+  const tellShot = makeShotRule();
   let lastShot: ShotMsg | null = null;
   let shots = 0;
   const dropped: Record<string, number> = {};
@@ -500,7 +511,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       case 'lost':
         if (o.lost) say({ type: 'fault', kind: 'deviceLost', message: 'the engine lost its device' });
         return;
-      case 'store': case 'aim': case 'drawn': case 'reads':
+      case 'store': case 'aim': case 'reads':
         dropped[o.type] = (dropped[o.type] ?? 0) + 1;
         return;
       default: say(o);
@@ -620,6 +631,9 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const encodeMs = performance.now() - t0;
       current = null;
       if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
+      // The camera, once a frame rather than on the engine's post, so one that stops inside the rule's gap still has its last place told.
+      const seen = lastShot as ShotMsg | null;
+      if (seen && tellShot(seen, performance.now())) say(seen);
       return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,

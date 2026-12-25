@@ -17,6 +17,7 @@ import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
+import type { ReadyReport } from './show/showReady';
 import type { SongSection } from './musicTypes';
 import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
@@ -320,6 +321,15 @@ export interface RemoteState {
    * present, so its arrival is a change of one key and never a full state.
    */
   plateLost?: { plate: 'wall' | 'draft'; item: string; words: string; at: number } | null;
+  /**
+   * The Ready list (PLAN 54r-6a): the display's finished report, sentences and
+   * all, because every reading behind it is the display's and this page could
+   * work out none of them. Null until the list is first worked out for a
+   * listening remote (`app/readyReport.ts`), and always present, so its arrival
+   * is a change of one key and never a full state. It has a key of its own so a
+   * line that moves sends the seven lines and nothing else.
+   */
+  ready?: ReadyReport | null;
 }
 
 /**
@@ -481,6 +491,16 @@ export interface MidiNow {
   inputs: string[]; outputs: string[];
   /** `all`, or an input's name; `auto`, `off`, or an output's name. A port chosen and since unplugged reads as its word. */
   input: string; output: string;
+  /**
+   * The controller chosen in Settings is not one of those plugged in (PLAN 54r-6d).
+   * `input` cannot say it: a choice that is not in the list is published as `all`,
+   * so the remote's menu never shows an id. But the hook wires only the chosen port
+   * (hooks/useMidi.ts `wireInputs`), so with the chosen one unplugged and another
+   * plugged in the app hears no controller at all while the rest of this reads "all,
+   * one input". Absent from a display built before it was sent, which is not the
+   * same as "still plugged in": such a display does not know.
+   */
+  inputGone?: boolean;
   /** MIDI clock arriving, and the map in use, by its name and its bindings' count. */
   clocked: boolean; map: { name: string; bindings: number };
 }
@@ -559,6 +579,8 @@ export type RemoteMessage =
   | { type: 'mirrors'; count: number }
   /** Relay → display: how many phones (controllers) are connected. */
   | { type: 'controllers'; count: number }
+  /** Relay → controllers, when a show page goes: how many are left. None left, and what a phone holds is the past. */
+  | { type: 'displays'; count: number }
   /** Relay → display: how many assistants are connected. */
   | { type: 'assistants'; count: number }
   /**

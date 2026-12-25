@@ -15,11 +15,13 @@
  * (projectorNow, outputsNow, soundNow, inputLostNow, lib/show/wallFill) and is
  * read from there, so no state has two owners.
  *
- * What costs something runs only while a Ready list is on screen: the
+ * What costs something runs only while there is someone to read the list: the
  * sound's level is sampled four times a second and the kept files are
- * counted every few seconds, both inside `useShowReady()`'s effects. A show
- * with the panel shut pays for one small publish when the engine's status
- * changes and nothing else.
+ * counted every few seconds, both inside `useShowReady()`'s effects, so they
+ * run while a Ready list is on screen or a remote is connected
+ * (components/ReadyForRemote.tsx mounts it for the phone that holds one,
+ * PLAN 54r-6a). A show with the panel shut and no phone pays for one small
+ * publish when the engine's status changes and nothing else.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { BASE } from '../lib/basePath';
@@ -29,7 +31,7 @@ import { readyCache, showReady, soundMoving, type ReadyCache, type ReadyReport, 
 import { readWallFill, subscribeWallFill } from '../lib/show/wallFill';
 import { readLiveAudio } from './earNow';
 import { useInputLost } from './inputLostNow';
-import { midiChosenGone, useOutputsNow } from './outputsNow';
+import { useOutputsNow } from './outputsNow';
 import { useProjectorNow } from './projectorNow';
 import { soundSourceWords, useSoundNow } from './soundNow';
 
@@ -185,9 +187,6 @@ export function useShowReady(): ReadyReport {
   const moving = useSoundMoving();
   const cache = useOfflineCopy();
   const midi = outputs.midi;
-  // Read during render, beside the store it belongs to: publishMidi sets it in the same call that changes
-  // `midi.inputs`, so a controller coming or going has already asked for this render.
-  const chosenGone = midiChosenGone();
   return useMemo(() => {
     const app = typeof window !== 'undefined' && isDesktopApp();
     return showReady({
@@ -198,8 +197,8 @@ export function useShowReady(): ReadyReport {
       wall: projector.wall ? { test: projector.wall.test, identifying: projector.wall.identifying } : null,
       wake: feed?.wake ?? null,
       cache,
-      midi: midi ? { supported: midi.supported, on: midi.on, open: midi.open, error: midi.error, inputs: midi.inputs, input: midi.input, chosenGone } : null,
+      midi: midi ? { supported: midi.supported, on: midi.on, open: midi.open, error: midi.error, inputs: midi.inputs, input: midi.input, chosenGone: !!midi.inputGone } : null,
       engine: feed?.engine ?? null,
     });
-  }, [feed, projector.cast, projector.wall, sound, lost, fills, moving, cache, midi, chosenGone]);
+  }, [feed, projector.cast, projector.wall, sound, lost, fills, moving, cache, midi]);
 }

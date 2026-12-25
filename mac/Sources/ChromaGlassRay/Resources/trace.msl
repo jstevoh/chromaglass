@@ -13,7 +13,7 @@ struct RayScene {
   uint4 dims;        // traced width, height; frame number; camera samples a pixel
   uint4 counts;      // bounces, layers, grid side, lights
   uint4 layerMedia;  // x, y: each layer's medium above | (below << 8); z spectral strata; w spheres
-  float4 misc;       // x, y the frame's sub-pixel jitter; z the lights' edge blur; w unused
+  float4 misc;       // x, y the frame's sub-pixel jitter; z the lights' edge blur; w 1 where the denoiser will read this frame's guides
   float4x4 viewProj;
   OpticsLight lights[4];
 };
@@ -57,10 +57,94 @@ kernel void rayMesh(texture2d<float> h [[texture(0)]], device packed_float3* pos
 static uint rayHash(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
 static float rayRand(thread uint& s) { s = rayHash(s + 0x9e3779b9u); return float(s >> 8) / 16777216.0; }
 static float rayIor(constant RayScene& S, uint m, float nm) { return m == 0 ? 1.0 : optCauchy(S.media[m].x, S.media[m].y, nm); }
+// The dish's floor: liquid, glass, air. Two flat faces a hair apart bend the
+// ray as one would, and each takes its Fresnel share; past the critical
+// angle nothing leaves and the light goes back up into the liquid. The way out in xyz, the share in w.
+static float4 rayFloor(constant RayScene& S, float3 d, uint medium, float nm) {
+  float n1 = rayIor(S, medium, nm), ng = optCauchy(CAUCHY_GLASS.x, CAUCHY_GLASS.y, nm);
+  float4 out = optRefract(d, float3(0, 0, 1), n1, 1.0);
+  float4 inGlass = optRefract(d, float3(0, 0, 1), n1, ng);
+  return float4(out.xyz, out.w * inGlass.w * (1.0 - optFresnel(-d.z, n1, ng)) * (1.0 - optFresnel(-inGlass.z, ng, 1.0)));
+}
 static float3 rayLights(constant RayScene& S, float3 o, float3 d, bool below) {
   float3 L = 0;
   for (uint i = 0; i < S.counts.w; i++) { OpticsLight l = S.lights[i]; if ((l.pos.z < 0) == below) L += optLightAlong(l, o, d, S.misc.z); }
   return L;
+}
+
+// What one ray of the accelerator met, kept in plain numbers so that the next path can use the answer.
+struct RayMet { float3 o, d; float t; bool hit; int layer; uint prim; float2 bc; };   // layer -1: a sphere
+
+// The colour strata of one camera sample leave the lens as one ray and stay one ray until a face bends each by
+// its own index (52-13h). Tracing each for itself asked the accelerator the same question four times: a pixel of
+// level water over the lamp cost 11.4 traversals, and 8 of them had been answered already. So a path keeps what
+// its first few rays met, and the next path takes the answer where its own ray is the same ray, the same floats
+// and not merely near. The picture is therefore the same to the last bit (line 0h of `npm run raytrace` holds it
+// to that, against this file with the sharing off). Four steps deep because that is as far as the paths can agree:
+// a dome's film bends nothing, so its two walls and the water under them are met by one ray, and past the first
+// bend no two are the same.
+#ifndef RAY_SHARE
+#define RAY_SHARE 1
+#endif
+#define RAY_KEPT 4
+
+// How many faces the denoiser's guide looks through before it takes what it has: a liquid's two faces, a bubble's
+// two walls and the floor are five.
+#define RAY_GUIDE_FACES 8
+
+// What a path finds where it lands: the point and the normal that bends it (turned to face the ray), the soap
+// film's thickness there if it is one, and what the ray is in if it goes through. `none` where the mesh is there
+// and the liquid's surface is not. The light's paths and the denoiser's guides both ask it, so what a guide says
+// is in front of the camera is what the light is bent by.
+struct RayFace { float3 p, n; float film; uint next; int inside; bool none; };
+static RayFace rayFace(constant RayScene& S, device const packed_float3* nrm, device const uint* idx, device const RaySphere* sph,
+                       texture2d<float> h0, texture2d<float> h1, RayMet met, float3 p, float3 d, uint medium, int inside) {
+  constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
+  float2 plate = float2(S.up.w, S.fwd.w); uint G = S.counts.z, layers = S.counts.y;
+  RayFace f; f.p = p; f.n = float3(0, 0, 1); f.film = 0; f.next = medium; f.inside = inside; f.none = false;
+  if (met.layer >= 0) {
+    if (inside >= 0) { f.none = true; return f; }   // inside a bubble there is no liquid surface: the bubble's own wall is it
+    uint layer = uint(met.layer), q = met.prim * 3; float2 bc = met.bc;
+    // Where there is no oil its underside lies in the top (52-13n-3): two meshes in one place, and which of
+    // them a ray meets first is a coin's toss of the last bit. Taken for two faces, a ray met one, stepped
+    // past the other (nearer than its shortest step) and went on down through the water as though it were
+    // oil: undyed, at the wrong index. So under half a micron of oil the two are the one face they are, air
+    // over water: whichever is met first crosses the whole of it, on the top's own normal, and if the other
+    // is met after it, the ray is already in the liquid it is going into and passes on. Each face is asked
+    // by the medium the ray is in and not by a count, so a ray that enters where there is oil and leaves
+    // where there is none, or the other way round, is still in the right liquid. Half a micron because the
+    // heights are floats of a few millimetres, good to a nanometre, and a film that thin shows by its
+    // interference colours and not by bending light, which is not drawn here (52-13n's log).
+    bool bare = false;
+    if (layers > 1) { float2 uv = p.xy / plate + 0.5; bare = h0.sample(lin, uv, level(0)).r - h1.sample(lin, uv, level(0)).r < 5e-7; }
+    if (bare) layer = 0;
+    f.n = normalize((1.0 - bc.x - bc.y) * float3(nrm[layer * G * G + idx[q]]) + bc.x * float3(nrm[layer * G * G + idx[q + 1]]) + bc.y * float3(nrm[layer * G * G + idx[q + 2]]));
+    uint lm = layer == 0 ? S.layerMedia.x : S.layerMedia.y, above = lm & 255u, below = lm >> 8;
+    if (bare) { above = S.layerMedia.x & 255u; below = S.layerMedia.y >> 8; }
+    f.next = dot(f.n, d) < 0 ? below : above;
+    if (bare && f.next == medium) { f.none = true; return f; }
+  } else {
+    RaySphere b = sph[met.prim];
+    f.n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * f.n; f.p = p;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
+    bool entering = dot(f.n, d) < 0;
+    float2 uv = p.xy / plate + 0.5;
+    float z0 = layers > 0 ? h0.sample(lin, uv, level(0)).r : 0.0, z1 = layers > 1 ? h1.sample(lin, uv, level(0)).r : -1.0;
+    uint outside = p.z >= z0 ? 0u : (p.z >= z1 ? (S.layerMedia.x >> 8) : (S.layerMedia.y >> 8));
+    uint in = uint(b.film.w);
+    if (in == 0 && outside == 0) {
+      // A bubble's dome, above the waterline: soap film with air on both sides, thick at
+      // the waterline where it drains to and thin at the crown. Too thin to shift the
+      // ray; what it does is reflect by Airy's sum, a colour for each thickness.
+      float top = b.cr.z + b.cr.w, span = max(top - z0, 1e-9);
+      f.film = mix(b.film.y, b.film.x, saturate((p.z - z0) / span));
+      f.inside = entering ? int(met.prim) : -1;
+    } else {
+      f.next = entering ? in : outside;
+      if (in == 0) f.inside = entering ? int(met.prim) : -1;
+    }
+  }
+  if (dot(f.n, d) > 0) f.n = -f.n;
+  return f;
 }
 
 kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersection_function_table<triangle_data, instancing> ift [[buffer(1)]],
@@ -69,6 +153,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
                      texture2d<float> h0 [[texture(0)]], texture2d<float> h1 [[texture(1)]], texture2d<float> dye [[texture(2)]],
                      texture2d<float, access::write> oColor [[texture(3)]], texture2d<float, access::write> oDepth [[texture(4)]],
                      texture2d<float, access::write> oNormal [[texture(5)]], texture2d<float, access::write> oAlbedo [[texture(6)]],
+                     texture2d<float, access::write> oSpec [[texture(7)]],
                      uint2 g [[thread_position_in_grid]]) {
   if (g.x >= S.dims.x || g.y >= S.dims.y) return;
   constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
@@ -76,7 +161,11 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
   uint G = S.counts.z, layers = S.counts.y, strata = max(S.layerMedia.z, 1u), per = OPTICS_BANDS / strata;
   intersector<triangle_data, instancing> isect;
   float3 fwdN = normalize(S.fwd.xyz), rightN = normalize(S.right.xyz), upN = normalize(S.up.xyz);
-  float3 acc = 0, gN = float3(0, 0, 1), gTint = 1; float gDepth = 1;
+  float3 acc = 0;
+#if RAY_SHARE
+  RayMet kept[RAY_KEPT]; for (uint i = 0; i < RAY_KEPT; i++) kept[i].d = float3(0);
+  float3 keptFrom = 0, keptWay = 0; bool keptClear = false;
+#endif
   for (uint s = 0; s < S.dims.w; s++) {
     for (uint k = 0; k < strata; k++) {
       // Every stratum's path draws the same numbers, so where colours do not part the
@@ -86,7 +175,10 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
       uint band = k * per + min(uint(rayRand(seed) * float(per)), per - 1);
       float nm = optBandNm(band);
       float3 W = 0; for (uint j = 0; j < per; j++) W += optBandRgb(k * per + j);
-      float2 px = (float2(g) + 0.5 + S.misc.xy + (s == 0 ? float2(0) : float2(rayRand(seed), rayRand(seed)) - 0.5)) / float2(S.dims.xy) * 2.0 - 1.0;
+      // The denoiser is told where in the pixel this frame looked, one place, and lays the frame down there. So
+      // when it is on every sample looks there; spread over the pixel they are a blur it cannot undo, half a
+      // traced pixel wide, which is a whole one of the picture (52-13i).
+      float2 px = (float2(g) + 0.5 + S.misc.xy + (s == 0 || S.misc.w > 0 ? float2(0) : float2(rayRand(seed), rayRand(seed)) - 0.5)) / float2(S.dims.xy) * 2.0 - 1.0;
       float3 dir = normalize(S.fwd.xyz + px.x * S.right.xyz - px.y * S.up.xyz);
       float3 focus = S.eye.xyz + dir * (S.right.w / dot(dir, fwdN));
       float la = 6.2831853 * rayRand(seed), lr = S.eye.w * sqrt(rayRand(seed));
@@ -94,98 +186,126 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
       float3 T = 1, L = 0; uint medium = 0; int inside = -1;
       for (uint bounce = 0; bounce < S.counts.x; bounce++) {
         float tPlate = d.z < 0 ? -o.z / d.z : 1e3;
-        ray r(o, d, 2e-7, tPlate);
-        auto hit = isect.intersect(r, as, 0xFFu, ift);
-        float t = hit.type == intersection_type::none ? tPlate : hit.distance;
+        RayMet met; bool known = false;
+#if RAY_SHARE
+        if (bounce < RAY_KEPT) { met = kept[bounce]; known = all(met.d == d) && all(met.o == o); }
+#endif
+        if (!known) {
+          ray r(o, d, 2e-7, tPlate);
+          auto hit = isect.intersect(r, as, 0xFFu, ift);
+          met.o = o; met.d = d; met.hit = hit.type != intersection_type::none; met.t = met.hit ? hit.distance : tPlate;
+          met.layer = -1; met.prim = 0; met.bc = float2(0);
+          if (met.hit) met.prim = hit.primitive_id;
+          if (hit.type == intersection_type::triangle) { met.layer = int(hit.geometry_id); met.bc = hit.triangle_barycentric_coord; }
+#if RAY_SHARE
+          if (bounce < RAY_KEPT) kept[bounce] = met;
+#endif
+        }
+        float t = met.t;
         float3 p = o + t * d;
         if (S.media[medium].z > 0) T *= optBeer(dye.sample(lin, (o.xy + p.xy) * 0.5 / plate + 0.5, level(0)).rgb * S.media[medium].z, t);
         float u = rayRand(seed);
-        if (hit.type == intersection_type::none) {
+        if (!met.hit) {
           // Added to L and not put in its place: L already holds the first surface's mirror image
           // of the lamps (below), and a path that ended here used to wipe it, so no dome ever
           // showed a lamp. Line 5 of `npm run raytrace` is what saw it.
           if (d.z >= 0) { L += T * rayLights(S, o, d, false); break; }
-          // The dish's floor: liquid, glass, air. Two flat faces a hair apart bend the
-          // ray as one would, and each takes its Fresnel share; past the critical
-          // angle nothing leaves and the light goes back up into the liquid.
-          float n1 = rayIor(S, medium, nm), ng = optCauchy(CAUCHY_GLASS.x, CAUCHY_GLASS.y, nm);
-          float4 out = optRefract(d, float3(0, 0, 1), n1, 1.0);
-          float4 inGlass = optRefract(d, float3(0, 0, 1), n1, ng);
-          float pass = out.w * inGlass.w * (1.0 - optFresnel(-d.z, n1, ng)) * (1.0 - optFresnel(-inGlass.z, ng, 1.0));
-          if (bounce == 0 && s == 0 && k == 0) { gDepth = t; }
-          if (u < pass) { L += T * rayLights(S, p, out.xyz, true); break; }
+          float4 out = rayFloor(S, d, medium, nm);
+          if (u < out.w) { L += T * rayLights(S, p, out.xyz, true); break; }
           o = p; d.z = -d.z; continue;
         }
-        float3 n; float n1, n2; float film = 0; uint next = medium; int nextInside = inside;
-        if (hit.type == intersection_type::triangle) {
-          if (inside >= 0) { o = p; continue; }   // inside a bubble there is no liquid surface: the bubble's own wall is it
-          uint layer = hit.geometry_id, q = hit.primitive_id * 3; float2 bc = hit.triangle_barycentric_coord;
-          // Where there is no oil its underside lies in the top (52-13n-3): two meshes in one place, and which of
-          // them a ray meets first is a coin's toss of the last bit. Taken for two faces, a ray met one, stepped
-          // past the other (nearer than its shortest step) and went on down through the water as though it were
-          // oil: undyed, at the wrong index. So under half a micron of oil the two are the one face they are, air
-          // over water: whichever is met first crosses the whole of it, on the top's own normal, and if the other
-          // is met after it, the ray is already in the liquid it is going into and passes on. Each face is asked
-          // by the medium the ray is in and not by a count, so a ray that enters where there is oil and leaves
-          // where there is none, or the other way round, is still in the right liquid. Half a micron because the
-          // heights are floats of a few millimetres, good to a nanometre, and a film that thin shows by its
-          // interference colours and not by bending light, which is not drawn here (52-13n's log).
-          bool bare = false;
-          if (layers > 1) { float2 uv = p.xy / plate + 0.5; bare = h0.sample(lin, uv, level(0)).r - h1.sample(lin, uv, level(0)).r < 5e-7; }
-          if (bare) layer = 0;
-          n = normalize((1.0 - bc.x - bc.y) * float3(nrm[layer * G * G + idx[q]]) + bc.x * float3(nrm[layer * G * G + idx[q + 1]]) + bc.y * float3(nrm[layer * G * G + idx[q + 2]]));
-          uint lm = layer == 0 ? S.layerMedia.x : S.layerMedia.y, above = lm & 255u, below = lm >> 8;
-          if (bare) { above = S.layerMedia.x & 255u; below = S.layerMedia.y >> 8; }
-          next = dot(n, d) < 0 ? below : above;
-          if (bare && next == medium) { o = p; continue; }
-        } else {
-          RaySphere b = sph[hit.primitive_id];
-          n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * n;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
-          bool entering = dot(n, d) < 0;
-          float2 uv = p.xy / plate + 0.5;
-          float z0 = layers > 0 ? h0.sample(lin, uv, level(0)).r : 0.0, z1 = layers > 1 ? h1.sample(lin, uv, level(0)).r : -1.0;
-          uint outside = p.z >= z0 ? 0u : (p.z >= z1 ? (S.layerMedia.x >> 8) : (S.layerMedia.y >> 8));
-          uint in = uint(b.film.w);
-          if (in == 0 && outside == 0) {
-            // A bubble's dome, above the waterline: soap film with air on both sides, thick at
-            // the waterline where it drains to and thin at the crown. Too thin to shift the
-            // ray; what it does is reflect by Airy's sum, a colour for each thickness.
-            float top = b.cr.z + b.cr.w, span = max(top - z0, 1e-9);
-            film = mix(b.film.y, b.film.x, saturate((p.z - z0) / span));
-            nextInside = entering ? int(hit.primitive_id) : -1;
-          } else {
-            next = entering ? in : outside;
-            if (in == 0) nextInside = entering ? int(hit.primitive_id) : -1;
-          }
-        }
-        if (dot(n, d) > 0) n = -n;
-        float cosI = -dot(n, d);
-        n1 = rayIor(S, medium, nm); n2 = rayIor(S, next, nm);
-        float F = film > 0 ? optFilmReflect(1.0, max(sph[hit.primitive_id].film.z, 1.0), 1.0, film, nm, cosI, OPTICS_BAND_WIDTH) : optFresnel(cosI, n1, n2);
+        RayFace face = rayFace(S, nrm, idx, sph, h0, h1, met, p, d, medium, inside);
+        p = face.p;
+        if (face.none) { o = p; continue; }
+        float3 n = face.n; float film = face.film;
+        float cosI = -dot(n, d), n1 = rayIor(S, medium, nm), n2 = rayIor(S, face.next, nm);
+        float F = film > 0 ? optFilmReflect(1.0, max(sph[met.prim].film.z, 1.0), 1.0, film, nm, cosI, OPTICS_BAND_WIDTH) : optFresnel(cosI, n1, n2);
         float4 bent = film > 0 ? float4(d, 1.0) : optRefract(d, n, n1, n2);
         if (bent.w == 0) F = 1.0;
         if (bounce == 0) {
-          if (s == 0 && k == 0) { gN = n; gDepth = t; gTint = film > 0 ? float3(1) : optBeer(dye.sample(lin, p.xy / plate + 0.5, level(0)).rgb, 0.002); }
           // The first surface the camera sees is split, not gambled on: its mirror image of a
           // lamp is a small bright thing a one-in-fifty coin would draw as sparks.
           float3 m = reflect(d, n);
-          ray back(p + 1e-6 * n, m, 2e-7, 1e3);
-          if (F < 1.0 && isect.intersect(back, as, 0xFFu, ift).type == intersection_type::none && m.z > 0) L += T * F * rayLights(S, p, m, false);
+          float3 from = p + 1e-6 * n; bool clear = false;
+          if (F < 1.0 && m.z > 0) {
+            bool asked = false;
+#if RAY_SHARE
+            asked = all(keptWay == m) && all(keptFrom == from); clear = asked && keptClear;
+#endif
+            if (!asked) {
+              ray back(from, m, 2e-7, 1e3);
+              clear = isect.intersect(back, as, 0xFFu, ift).type == intersection_type::none;
+#if RAY_SHARE
+              keptFrom = from; keptWay = m; keptClear = clear;
+#endif
+            }
+          }
+          if (clear) L += T * F * rayLights(S, p, m, false);
           if (F < 1.0) { T *= 1.0 - F; u = 2.0; }
         }
         if (u < F) { d = reflect(d, n); }
-        else { d = bent.xyz; medium = next; inside = nextInside; }
+        else { d = bent.xyz; medium = face.next; inside = face.inside; }
         o = p;
       }
       acc += W * L;
     }
   }
   acc /= float(S.dims.w);
-  float4 clip = S.viewProj * float4(S.eye.xyz + gDepth * normalize(S.fwd.xyz), 1.0);
   oColor.write(float4(acc, 1.0), g);
+  if (S.misc.w <= 0) return;
+
+  // What the denoiser is told is in front of this pixel (52-13i). It keeps a pixel's history while these planes say
+  // the same thing is there, and shares light between neighbours that they say are one surface, so an edge it is
+  // not told of is an edge it rubs out. It used to be told of the first face a light path met: a bubble lying
+  // under the water was level water, at the water's depth, and its rim went. So the guide is a ray of its own, one
+  // ray and no gamble: the lens's middle (a pupil's worth of rays gave each frame another normal), the frame's
+  // stated place in the pixel, one green colour, bent by every face as the light is. It looks through the liquid
+  // for a bubble or a glass sphere, and where there is none it says the liquid's surface.
+  //
+  // The two albedos are the shares the denoiser divides the light by before it smooths it and multiplies back
+  // after. Glass and liquid have no paint; what stands in its place is the share this ray passes, each face's
+  // 1 - F, the dye's absorbance and the dish's floor, and beside it the share the first face mirrors. Both
+  // are smooth and noise-free, and a rim, where they change fast, comes back as sharp as they are. Where a face
+  // turns all the light back the guide stops: past there it would follow a mirrored view and not the thing.
+  float2 at = (float2(g) + 0.5 + S.misc.xy) / float2(S.dims.xy) * 2.0 - 1.0;
+  float3 o = S.eye.xyz, d = normalize(S.fwd.xyz + at.x * S.right.xyz - at.y * S.up.xyz);
+  float3 gP = o + d, gN = float3(0, 0, 1), pass = 1, mirror = 0; uint medium = 0; int inside = -1; bool found = false, seen = false;
+  const float nm = 555.0;
+  for (uint i = 0; i < RAY_GUIDE_FACES; i++) {
+    float tPlate = d.z < 0 ? -o.z / d.z : 1e3;
+    ray r(o, d, 2e-7, tPlate);
+    auto hit = isect.intersect(r, as, 0xFFu, ift);
+    RayMet met; met.o = o; met.d = d; met.hit = hit.type != intersection_type::none; met.t = met.hit ? hit.distance : tPlate;
+    met.layer = -1; met.prim = 0; met.bc = float2(0);
+    if (met.hit) met.prim = hit.primitive_id;
+    if (hit.type == intersection_type::triangle) { met.layer = int(hit.geometry_id); met.bc = hit.triangle_barycentric_coord; }
+    float3 p = o + met.t * d;
+    if (S.media[medium].z > 0) pass *= optBeer(dye.sample(lin, (o.xy + p.xy) * 0.5 / plate + 0.5, level(0)).rgb * S.media[medium].z, met.t);
+    if (!met.hit) {
+      if (d.z >= 0) break;
+      if (!found) gP = p;
+      pass *= rayFloor(S, d, medium, nm).w;
+      break;
+    }
+    RayFace face = rayFace(S, nrm, idx, sph, h0, h1, met, p, d, medium, inside);
+    o = face.p;
+    if (face.none) continue;
+    float cosI = -dot(face.n, d), n1 = rayIor(S, medium, nm), n2 = rayIor(S, face.next, nm);
+    float4 bent = face.film > 0 ? float4(d, 1.0) : optRefract(d, face.n, n1, n2);
+    float3 F = face.film > 0 ? optFilmRgb(face.film, cosI, 1.0, max(sph[met.prim].film.z, 1.0), 1.0) : float3(bent.w == 0 ? 1.0 : optFresnel(cosI, n1, n2));
+    if (i == 0) mirror = F;
+    bool ball = met.layer < 0;
+    if (!found || (ball && !seen)) { gP = face.p; gN = face.n; }
+    found = true; seen = seen || ball;
+    if (bent.w == 0) break;
+    pass *= 1.0 - F;
+    d = bent.xyz; medium = face.next; inside = face.inside;
+  }
+  float4 clip = S.viewProj * float4(gP, 1.0);
   oDepth.write(float4(saturate(clip.z / clip.w)), g);
   oNormal.write(float4(gN, 0.0), g);
-  oAlbedo.write(float4(gTint, 1.0), g);
+  oAlbedo.write(float4(pass, 1.0), g);
+  oSpec.write(float4(mirror, 1.0), g);
 }
 
 // Without the denoiser (a Mac that has none, or a tier that leaves it off) the frames

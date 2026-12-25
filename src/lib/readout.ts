@@ -30,6 +30,7 @@ import type { EngineStatus } from './platform';
 import { DISH_GAP_METRES, SPIN_AUTO_NAMES } from './turntable';
 import { lensTypeLabelAt } from './lensUi';
 import { viewerReadout } from './viewers';
+import { shutterLabel } from './shutter';
 
 const signedZero = (v: number, digits = 1): number => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v);
 const lfoShapeUnit = (v: number): string => LFO_SHAPES[Math.max(0, Math.min(LFO_SHAPES.length - 1, Math.round(v)))] ?? 'sine';
@@ -63,6 +64,7 @@ const UNITS: Record<string, (v: number) => string> = {
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   cutSpeed: v => `${v.toFixed(2)}×`,
+  lumiaSpeed: v => `${v.toFixed(1)}×`,
   slitSpeed: v => `${v.toFixed(2)}×`,
   slitTurn: v => `${signedZero(v, 2).toFixed(2)}`,
   cutHue:   v => `${Math.round(v)}°`,
@@ -152,6 +154,7 @@ const UNITS: Record<string, (v: number) => string> = {
   glowRecharge: v => `${v.toFixed(1)} s`,
   lensStop:   v => `f/${v.toFixed(1)}`,
   lensType:   v => lensTypeLabelAt(v),
+  cameraShutter: v => shutterLabel(v),
   lensFNumber: v => (v <= 0 ? 'Nominal' : `f/${Math.max(0.7, v).toFixed(1)}`),
   lensDistortion: v => (v <= 0.005 ? 'Off' : `${v.toFixed(2)}×`),
   lensDispersion: v => (v <= 0.005 ? 'Off' : `${v.toFixed(2)}×`),

@@ -47,11 +47,24 @@
  *      every look once Lava Lamp had run. The ring hands the memory of the
  *      moment that falls off its end to the next keep; the newest moment
  *      must still equal a keep read alone; two plain keeps make their own
+ *   8. nor any bind groups after the first (54r-1n-j): the bead fold still
+ *      made one a keep, and WebKit may keep its proxy as it kept the rest.
+ *      On a thin gap, where there are beads to fold; stood still, then with
+ *      a step between keeps and the fields turned to their other ping-pong
+ *      side, each side's keep equal to one through new scratch.
+ *      The control: a move's carry still makes its own
+ *   9. a solver disposed while a keep's maps are pending (a grid move) still
+ *      gives the moment, byte for byte a keep read alone, and everything the
+ *      keeps made is destroyed after it (54r-1n-k). It used to reject and
+ *      the ring lost the moment. The control: the device destroyed instead
+ *      gives none, and leaves nothing either
  *
  * What it is not: the app. Whether the show keeps the ring, lays it on its
  * new device and fades the plate in is `npm run crash`'s line 3 (on a device
- * that presents: the Mac). How long the plate is dark is 54r-3's to measure
- * and shorten; the pipelines a new device compiles are most of it.
+ * that presents: the Mac), and its section 8 for a GPU process that crashes.
+ * How long the plate is dark the engine times itself (engine/lossDark.ts, `npm
+ * run lossdark`); shortening it is 54r-3's, and the pipelines a new device
+ * compiles are most of it.
  *
  * No canvas, so it runs on any adapter that computes: Metal on a Mac, a
  * Linux box's software WebGPU anywhere else.
@@ -101,7 +114,7 @@ const CHANS = ['oil', 'soap', 'acid'];
 const { page, close } = await openLab({ entry: 'scripts/lab-keep.ts' });
 try {
   /** A plate no look pours: a ferrofluid L and pool, six oil bodies, soap, acid and two dyes, played so the edges are the solver's own. */
-  const pour = (N) => page.evaluate(async ({ N, FERRO, MIX }) => {
+  const pour = (N, plate = {}, steps = 40) => page.evaluate(async ({ N, FERRO, MIX, plate, steps }) => {
     await lab.create(N);
     const s = lab.solver();
     for (let k = 0; k < 5; k++) lab.addPhase(0.22 + k * 0.06, 0.3, 0.06, 0.9);
@@ -112,8 +125,8 @@ try {
     lab.dye(0.4, 0.5, 0.12, [0.9, 0.2, 0.1], 1);
     lab.dye(0.65, 0.35, 0.1, [0.1, 0.3, 0.9], 1);
     lab.flush();
-    await lab.step(40, { ...FERRO, ...MIX });
-  }, { N, FERRO, MIX });
+    await lab.step(steps, { ...FERRO, ...MIX, ...plate });
+  }, { N, FERRO, MIX, plate, steps });
   const read = () => page.evaluate(async () => ({ phase: await lab.phase(), mix: await lab.chemistry('mix'), dye: await keepLab.dye() }));
   const dyeTotal = (d) => amount(d.data, d.n, 4, 3).total;
 
@@ -224,6 +237,48 @@ try {
       && rec.keeps.slice(4).every((k) => k.fresh === 0) && rec.same && rec.held === 3 && rec.spareBytes > 0
       && rec.plain.every((p) => p > 0),
     `fresh buffers per keep ${rec.keeps.map((k) => `${k.fresh}/${k.fields}`).join(', ')}; newest equals a keep alone: ${rec.same}; held ${rec.held}, spare ${(rec.spareBytes / 1e6).toFixed(1)} MB; plain keeps ${rec.plain.join(', ')}`);
+
+  // ── 8. Nor any bind groups ───────────────────────────────────────────
+  // PLAN 54r-1n-j. The bead fold bound its own group at every keep, through
+  // kit's bindGroup rather than the scratch's. Counted on a fresh solver as
+  // it stands, then with a step between keeps and the fields turned to their
+  // other ping-pong side each time: both sides' groups are made once, so of
+  // eight keeps the first makes some (or no second side was met) and the last
+  // four none. And a held group is a held source, so a keep through held
+  // groups must equal one through new scratch on each side, byte for byte,
+  // where the two sides differ. The move is the control again, and the beads must
+  // have been folded at every keep or the pass counted never ran: oil rides
+  // on the glass only on a thin gap, so this plate runs thin, as the app's do. Four
+  // steps are enough to make every field a keep copies; nothing here reads
+  // the flow.
+  const THIN = { ...FERRO, ...MIX, thinGap: 1 };
+  await pour(384, { thinGap: 1 }, 4);
+  const still = await page.evaluate(() => keepLab.creates(3));
+  const stepped = await page.evaluate((THIN) => keepLab.creates(8, THIN), THIN);
+  const sides = await page.evaluate(() => keepLab.sides());
+  check('nor any bind groups, the bead fold\'s included, on either side of a field\'s ping-pong',
+    [...still.keeps, ...stepped.keeps].every((k) => k.read && k.folded) && still.keeps[0].group > 1
+      && still.keeps.slice(1).every((k) => k.group === 0) && stepped.keeps[0].group > 1 && stepped.keeps.slice(4).every((k) => k.group === 0)
+      && !!sides && sides.fields >= 4 && sides.same.every((n) => n === sides.fields) && sides.differ > 0
+      && still.control.given && still.control.group > 0,
+    `bind groups per keep ${still.keeps.map((k) => k.group).join(', ')}; a step and a turned side between ${stepped.keeps.map((k) => k.group).join(', ')}; a move ${still.control.group}; beads folded ${stepped.keeps.every((k) => k.folded)}; ${sides ? `held groups against new scratch, ${sides.same.map((n) => `${n}/${sides.fields}`).join(' and ')} fields equal on the two sides, which differ in ${sides.differ}` : 'no keep on both sides'}`);
+
+  // ── 9. A solver let go mid-keep still gives its moment ───────────────
+  // PLAN 54r-1n-k. A grid move disposes the solver it moved from; a keep
+  // whose maps were still pending had its buffers destroyed under it, came
+  // back null, and the ring lost a moment just when the plate had changed.
+  // The keep must come back whole, equal byte for byte to one read alone,
+  // with everything the keeps made destroyed after it. The control is the
+  // device itself gone mid-read: no moment then, and nothing left either.
+  await pour(384, { thinGap: 1 }, 4);
+  const midMove = await page.evaluate(() => keepLab.goneMidRead('solver'));
+  await pour(384, { thinGap: 1 }, 4);
+  const midLoss = await page.evaluate(() => keepLab.goneMidRead('device'));
+  const tell = (r) => (r ? `${r.pending} maps pending, kept ${r.kept}, ${r.same}/${r.fields} fields equal, ${r.left.length} of ${r.made} left, ${r.errors} errors` : 'nothing kept');
+  check('a solver let go while its keep is being read still gives the moment, and leaves nothing behind',
+    !!midMove && midMove.pending > 0 && midMove.kept && midMove.fields >= 4 && midMove.same === midMove.fields && midMove.made >= 16 && midMove.left.length === 0 && midMove.errors === 0
+      && !!midLoss && midLoss.pending > 0 && !midLoss.kept && midLoss.left.length === 0,
+    `${tell(midMove)}; the control (the device gone): ${tell(midLoss)}`);
 } finally {
   await close();
 }

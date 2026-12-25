@@ -374,7 +374,7 @@ check(
   'stepDish.ts drives Plate Rock through kickRock, stepRock, rockSwing and rockPast on BarGrid',
   /kickRock\(rock, bass01, accent, barGridRef\.current\.placeAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
   /stepRock\(rock, simStepS\)/.test(stepDish) &&
-  /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\)\)/.test(stepDish) &&
+  /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\), viewerShare\(currentSettings\.closestViewers\)\)/.test(stepDish) &&
   /fluid\.rockGain = rockPast\(R\)/.test(stepDish),
 );
 

@@ -37,6 +37,7 @@ modulators: shapes.
 padColours: pad palette.
 performanceTake: takes.
 lookOrigin: a saved look's built-in (`lookOrigin`, `registerSavedPresetOrigin`; 59-53).
+openingSame: Same Opening, a look laid from one fixed number every night (`openLook(event, same)`, asked for every look laid, `OPENING_STREAMS`, `OPENING_SEED`; rng's `restartStreams(event, prefix, fixed?)`; 59-55, `npm run opening`).
 plateAreas: dish areas (`PRESET_AREAS`, `plateAreas`, a saved look's by its origin, 25h-5), and the square dish a look with them is laid on (layAngle).
 ride: fader ride (`SettingRide`: `write(key, value, at?)` holds a write to its stamp plus Input Delay, an unstamped one the delay from arrival; `lay` is the view a plate draws, each write once it has landed, `ahead` the newest value written, for the cast; one `rideSlot` per reader and view; `rideOfPatch(patch, delay)` is the keys of a phone's patch when it is a ride, numbers only and a delay above 0, else null; 54i-2d, `npm run inputstamp`).
 rng: show seed.
@@ -56,4 +57,4 @@ soundLearn: sound triggers (`SoundLearn.step` hands back one list it clears and 
 timecode: MIDI timecode.
 userPresets: preset files (`PRESET_VERSION` 5: an older saved look is read with Thin Gap on, the music's stir cord (under 3), its other cords (under 4), and beat hands (under 5), in `parsePresetFile` and `upgradeSaved`; `UserPreset.fromPreset` remembers the built-in look a saved look came from; `extrasOf`: what it hands an engine, 59-53).
 videoSense: video reading.
-viewers: the room's Closest Viewers (`closestViewers` 0 Far, 1 Middle, 2 Close; 59-57): `viewerShare` the nearest seat's distance over the two picture-widths the show was tuned from (1, 1/2, 1/4), `softenPress(press, v)` the beat's whole-picture press at that share of its footprint (the same object at Far), `viewerScaled` (plateRock's `roomSway(settings)` is Frame Sway at that share), `viewerWidths` (2, 1, 1/2 picture-widths), `viewerAngle`, `viewerName`, `viewerReadout` (`npm run viewers`).
+viewers: the room's Closest Viewers (`closestViewers` 0 Far, 1 Middle, 2 Close; 59-57): `viewerShare` the nearest seat's distance over the two picture-widths the show was tuned from (1, 1/2, 1/4), `softenPress(press, v)` the beat's whole-picture press at that share of its footprint (the same object at Far), `viewerScaled` (plateRock's `roomSway(settings)` is Frame Sway at that share; the frame hands the same share to the hand's Press (`handPress`), a sent press and a flick (engine), Plate Rock (`rockSwing`) and Bass Press's palm, PLAN 59-57b, 59-57c), `viewerWidths` (2, 1, 1/2 picture-widths), `viewerAngle`, `viewerName`, `viewerReadout` (`npm run viewers`).

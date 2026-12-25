@@ -84,10 +84,13 @@
  *   5. door: the page asked for no GPU adapter;
  *   6. door: with the film and the pour playing (checked) and a still and
  *      the mark given, the page made no bitmap at all, and said once each
- *      that it went without the four (the lines are printed from inside the
+ *      that it went without the three it cannot send (the lines are printed from inside the
  *      branches that would have made the bitmap, so a pump that never
- *      reached a ready film cannot pass as one that made nothing of it);
- *   7. door: no `picture` (a poured frame is one, 50d-5e-2b) or `draw` was posted, to the door or
+ *      reached a ready film cannot pass as one that made nothing of it).
+ *      The mark was a fourth until 37x-12e sent it as pixels: line 7 has it;
+ *   7. door: the one `picture` posted is the mark, once, as its pixels, at its own size and
+ *      not empty (37x-12e: the helper's Reveal logo pours it), and no other picture (a poured
+ *      frame is one, 50d-5e-2b) and no `draw` was posted, to the door or
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
  *  7b. door: none of 1c's five crossed the door or was dropped at it (the
@@ -120,6 +123,13 @@
  *      (`open` with the draft's role, `hello`, `rect` and `settings`);
  *  11. preview door: the box it posted is where the Preview's canvas lies in
  *      the desk, with size (the app places the second layer by it);
+ * 11b. preview door: the corners of that box (13-native-6c-7). The desk's
+ *      preview is a box with rounded corners and the app's second layer is a
+ *      square one under it, so the page has to cover the four corners or the
+ *      plate shows square past the round line. In a picture with no backdrop,
+ *      with the app's clear style in, every pixel of the posted box outside
+ *      the round line is opaque and the box inside it is clear; with the
+ *      desk's background only taken off, the control, the same pixels are bare;
  *  12. preview door: the wall's plate stayed at its own door, opened once as
  *      the show and never closed (the audience's plate plays on);
  *  13. preview door: the page asked for no GPU adapter, through two Previews;
@@ -261,7 +271,7 @@ const until = async (fn, ms, every = 500) => {
   `plateWorker.ts` reaches its engine's thread without the door.
 */
 const INIT = (door) => {
-  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], roles: [], rect: null, unread: 0, listening: 0, draft: null };
+  const mp = { adapter: 0, bitmaps: 0, bitmapStacks: [], worker: {}, types: {}, films: [], pictures: [], roles: [], rect: null, unread: 0, listening: 0, draft: null };
   window.__mp = mp;
   const gpu = {
     requestAdapter: () => { mp.adapter++; return Promise.resolve(null); },
@@ -291,6 +301,19 @@ const INIT = (door) => {
         const m = JSON.parse(text);
         mp.types[m.type] = (mp.types[m.type] ?? 0) + 1;
         if (m.type === 'film') mp.films.push(m.kind);
+        // What each picture was, small enough to read back whole: the mark's own size and how many
+        // of its bytes hold anything, so an empty picture of the right size is not taken for it.
+        // `off` is the furthest any pixel's alpha stands from the ramp the mark is (`MARK`: opaque at the
+        // left, nothing at the right), so a solid block, a mirrored mark or noise of the right size is not either.
+        if (m.type === 'picture') {
+          const raw = m.picture?.rgba ? atob(m.picture.rgba) : '';
+          let set = 0;
+          for (let i = 0; i < raw.length; i++) if (raw.charCodeAt(i)) set++;
+          const w = m.picture?.width ?? 0;
+          let off = raw.length ? 0 : 255;
+          for (let i = 3; i < raw.length; i += 4) off = Math.max(off, Math.abs(raw.charCodeAt(i) - 255 * (1 - (((i - 3) / 4) % w + 0.5) / w)));
+          mp.pictures.push({ off, use: m.use, kind: m.picture?.kind ?? 'none', width: m.picture?.width, height: m.picture?.height, bytes: raw.length, set });
+        }
         if (m.type === 'open') mp.roles.push(m.role);
         if (m.type === 'rect') mp.rect = m.rect;
       } catch { mp.unread++; }
@@ -326,6 +349,124 @@ const INIT = (door) => {
     listen: (fn) => { if (fn) dr.listening++; },
   });
 };
+
+/*
+  The app's clear style and its two parts, for the pictures taken with no
+  backdrop: the rule that paints the desk's colour back around the plate's
+  box, and the style without it, which is the control for both. A rule that is
+  not found throws: a control that quietly ran the real style would agree with
+  it and prove nothing.
+*/
+const strike = (text, part) => {
+  if (!text.includes(part)) throw new Error(`metalpage: the app's clear style has no "${part}" to strike out for the control`);
+  return text.replace(part, '');
+};
+const HOLE = ' [data-plate-hole] { position: relative; z-index: -1; box-shadow: 0 0 0 200vmax var(--color-bg); }';
+/** Puts a clear style in the page in place of the one there (null: none), and says whether one is in once it is drawn. */
+const restyle = (page, script) => page.evaluate(({ id, script }) => {
+  document.getElementById(id)?.remove();
+  if (script) eval(script);
+  return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!!document.getElementById(id)))));
+}, { id: CLEAR.id, script });
+
+/*
+  The corners of the Preview's box (13-native-6c-7). The app's second layer
+  is square and lies on the box the page posted (`rect`); the desk draws that
+  box round. Whatever of the layer lies past the round line shows unless the
+  page covers it, and the page is the only one that can say: the desk's colour
+  is its own, painted back as the hole's shadow, which by CSS follows the
+  hole's round corners. So each corner of the posted box is photographed with
+  no backdrop, and the pixels in the box but past the hole's own round line
+  (read from the page: the box and radius it is drawn with) are counted, with
+  one pixel of margin for the line's soft edge. `naive` is the style with the
+  painting back struck out. The deepest pixels of each picture, well inside
+  the round line, are read for being clear: an opaque page would cover the
+  corners too.
+*/
+const TILE = 12;
+async function corners(page, rect) {
+  if (!rect) return null;
+  const hole = await page.evaluate(() => {
+    const el = document.querySelector('[data-plate-hole]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect(), c = getComputedStyle(el);
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom,
+      radii: [c.borderTopLeftRadius, c.borderTopRightRadius, c.borderBottomLeftRadius, c.borderBottomRightRadius].map(parseFloat) };
+  });
+  if (!hole) return null;
+  const count = async () => {
+    const all = [];
+    for (let i = 0; i < 4; i++) {
+      const right = i % 2 === 1, low = i > 1;
+      const clip = { x: right ? rect.left + rect.width - TILE : rect.left, y: low ? rect.top + rect.height - TILE : rect.top, width: TILE, height: TILE };
+      const png = (await page.screenshot({ omitBackground: true, type: 'png', clip })).toString('base64');
+      all.push(await page.evaluate(async ({ png, clip, hole, right, low, radius }) => {
+        const bmp = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `data:image/png;base64,${png}`; });
+        const cv = document.createElement('canvas');
+        cv.width = bmp.width; cv.height = bmp.height;
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0);
+        const d = cx.getImageData(0, 0, cv.width, cv.height).data;
+        const k = cv.width / clip.width;
+        // How far each pixel lies past the round line, in the page's points, from the arc's own centre.
+        const ax = right ? hole.right - radius : hole.left + radius, ay = low ? hole.bottom - radius : hole.top + radius;
+        // More than `by` points inside the round line, which is the straight edge away from the arc.
+        const inside = (px, py, by) => {
+          const dx = right ? px - ax : ax - px, dy = low ? py - ay : ay - py;
+          return dx > 0 && dy > 0 ? Math.hypot(dx, dy) < radius - by : dx < radius - by && dy < radius - by;
+        };
+        let past = 0, covered = 0, bare = 0, deep = 0, clear = 0;
+        for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+          const px = clip.x + (x + 0.5) / k, py = clip.y + (y + 0.5) / k;
+          const dx = right ? px - ax : ax - px, dy = low ? py - ay : ay - py;
+          const a = d[(y * cv.width + x) * 4 + 3];
+          if (dx > 0 && dy > 0 && Math.hypot(dx, dy) > radius + 1 / k) { past++; if (a > 250) covered++; if (a < 13) bare++; }
+          else if (inside(px, py, 2)) { deep++; if (a < 13) clear++; }
+        }
+        return { past, covered, bare, deep, clear };
+      }, { png, clip, hole, right, low, radius: hole.radii[i] }));
+    }
+    return all;
+  };
+  // The box between its corners, 2 points in from its edges: a page that covers the middle would hide
+  // the plate however well its corners read. The desk's own first-visit card (DeskPlateHint) lies on
+  // the plate on purpose, so its box is left out of the count, and its size is said: it may not grow
+  // into an excuse. With no clear style in, the control, nothing here is clear.
+  const middle = async () => {
+    const clip = { x: rect.left + 2, y: rect.top + 2 + Math.max(...hole.radii), width: rect.width - 4, height: rect.height - 4 - 2 * Math.max(...hole.radii) };
+    const png = (await page.screenshot({ omitBackground: true, type: 'png', clip })).toString('base64');
+    return page.evaluate(async ({ png, clip }) => {
+      const card = document.querySelector('[data-testid="desk-plate-hint"] > div')?.getBoundingClientRect();
+      const im = new Image();
+      await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = `data:image/png;base64,${png}`; });
+      const cv = document.createElement('canvas');
+      cv.width = im.width; cv.height = im.height;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.drawImage(im, 0, 0);
+      const d = cx.getImageData(0, 0, cv.width, cv.height).data;
+      const k = cv.width / clip.width;
+      let px = 0, clear = 0, under = 0;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) {
+        const at = clip.x + (x + 0.5) / k, down = clip.y + (y + 0.5) / k;
+        if (card && at > card.left - 1 && at < card.right + 1 && down > card.top - 1 && down < card.bottom + 1) { under++; continue; }
+        px++;
+        if (d[(y * cv.width + x) * 4 + 3] < 13) clear++;
+      }
+      return { px, clear, under };
+    }, { png, clip });
+  };
+  const was = await page.evaluate((id) => !!document.getElementById(id), CLEAR.id);
+  const styled = await restyle(page, CLEAR.script);
+  const fixed = await count();
+  const mid = await middle();
+  await restyle(page, strike(CLEAR.script, HOLE));
+  const naive = await count();
+  await restyle(page, null);
+  const shut = await middle();
+  // As it was found, so the lines read after this one read the same page.
+  await restyle(page, was ? CLEAR.script : null);
+  return { styled, radii: hole.radii, fixed, mid, shut, naive };
+}
 
 /** A video of its own on the page, a canvas's stream (a bar crossing a colour that turns), handed to the wall's pour. */
 const POUR = () => {
@@ -493,26 +634,16 @@ async function phase(browser, door) {
       and a rule that is not found throws: a control that quietly ran the real
       style would agree with it and prove nothing.
     */
-    const restyle = (script) => page.evaluate(({ id, script }) => {
-      document.getElementById(id)?.remove();
-      if (script) eval(script);
-      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!!document.getElementById(id)))));
-    }, { id: CLEAR.id, script });
-    const strike = (text, part) => {
-      if (!text.includes(part)) throw new Error(`metalpage: the app's clear style has no "${part}" to strike out for the control`);
-      return text.replace(part, '');
-    };
-    const HOLE = ' [data-plate-hole] { position: relative; z-index: -1; box-shadow: 0 0 0 200vmax var(--color-bg); }';
     const naive = strike(CLEAR.script, HOLE);
     const before13 = strike(naive, ', [data-desk]:has([data-plate-hole])');
     const shot = async () => (await page.screenshot({ omitBackground: true, type: 'png' })).toString('base64');
     const styledIn = await page.evaluate((id) => !!document.getElementById(id), CLEAR.id);
     const shotIn = await shot();
-    await restyle(before13);
+    await restyle(page, before13);
     const shotOld = await shot();
-    await restyle(naive);
+    await restyle(page, naive);
     const shotNaive = await shot();
-    const styled = styledIn && (await restyle(null)) === false;
+    const styled = styledIn && (await restyle(page, null)) === false;
     const coverBare = await cover();
     const shotBare = await shot();
     const probe = await browser.newPage();
@@ -648,7 +779,9 @@ async function plain(browser) {
 */
 async function preview(browser, door) {
   const name = door === 'both' ? 'preview door' : 'preview control';
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Three pixels to a point with both doors: what a round corner leaves over is under two points
+  // deep, a handful of pixels at one to a point and enough to count at three.
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: door === 'both' ? 3 : 1 });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`${name}: ${String(e).slice(0, 200)}`));
@@ -686,6 +819,7 @@ async function preview(browser, door) {
     out.up = await draftUp();
     await page.waitForTimeout(1500);
     out.drafting = await read();
+    if (door === 'both') out.corners = await corners(page, out.drafting.draft?.rect);
     await page.click('[data-testid="plate-mode-segmented-live"]');
     out.gone = await draftGone();
     await page.waitForTimeout(500);
@@ -847,9 +981,10 @@ try {
     const kept = (o, type) => o.said.some((s) => s.includes(`[engine mac] ${type} stays on the page`));
     // What the page says, once each, that it went without. A zero of bitmaps passes as well on a
     // pump that never reached a ready film as on one that reached it and made none; these lines
-    // are printed from inside the branches that would have made the bitmap, so all four said is
-    // the film's frame, the pour's frame, the still and the mark each arriving and being refused.
-    const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still', 'the mark'];
+    // are printed from inside the branches that would have made the bitmap, so all three said is
+    // the film's frame, the pour's frame and the still each arriving and being refused.
+    // The mark was the fourth until 37x-12e: it crosses as its pixels now, and the line below holds it to that.
+    const WITHOUT = ['the film\'s frames', 'the poured video\'s frames', 'a poured still'];
     const unsaid = WITHOUT.filter((w) => !d.said.some((s) => s.includes(`[engine mac] ${w} not made on the page`)));
 
     line('control: on a plain address (the page\'s own engine) the page asks for a GPU adapter as it starts',
@@ -879,10 +1014,17 @@ try {
     line('door: the page asked for no GPU adapter', d.end.adapter === 0, `${d.end.adapter} asks`);
     line('door: with the film and the pour playing and a still and the mark given, the page made no bitmap',
       !!d.playing?.moved && d.end.bitmaps === 0 && d.counted === 1 && unsaid.length === 0,
-      `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without all four'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
-    const stray = ['picture', 'draw'].filter((k) => t[k] || kept(d, k));
-    line('door: no picture, pour frame or draw was posted, to the door or short of it',
-      d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
+      `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without all three'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
+    // The one picture that crosses is the mark, as text a line can carry (37x-12e), once, at the 128 by 32
+    // it was given (`MARK`) with four bytes to a pixel. Anything else posted, a second mark too, is a stray.
+    const pics = d.end.pictures ?? [];
+    const markSent = pics.length === 1 && pics[0].use === 'mark' && pics[0].kind === 'pixels' && pics[0].width === 128 && pics[0].height === 32
+      && pics[0].bytes === 128 * 32 * 4 && pics[0].set > pics[0].bytes / 4 && pics[0].off <= 4;
+    const others = pics.filter((q) => q.use !== 'mark').map((q) => `${q.use} as ${q.kind}`);
+    const dropped = ['picture', 'draw'].filter((k) => kept(d, k));
+    line('door: the mark crosses once, as its pixels at its own size, and no other picture, pour frame or draw was posted, to the door or short of it',
+      d.wall && markSent && (t.picture ?? 0) === 1 && !t.draw && dropped.length === 0,
+      `${pics.map((q) => `${q.use} as ${q.kind} ${q.width ?? '?'}x${q.height ?? '?'}, ${q.bytes} bytes, ${q.set} set, alpha within ${Math.round(q.off * 10) / 10} of 255 of the ramp drawn`).join('; ') || 'no picture'}; others ${others.length ? others.join(', ') : 'none'}; draws ${t.draw ?? 0}; kept on the page ${dropped.length ? dropped.join(', ') : 'none'}`);
     const st = d.small?.types ?? {};
     // `media` has no control beside it: a headless browser's screen never changes its range.
     const leaked = [...SMALL, 'media'].filter((k) => t[k] || kept(d, k));
@@ -954,6 +1096,15 @@ try {
     line('preview door: the box it posted is where the Preview\'s canvas lies, in the desk\'s preview, with size',
       !!g && near(g.rect, pd.drafting.canvas) && pd.drafting.canvas.width > 100 && pd.drafting.canvas.height > 50 && !pd.drafting.canvas.hidden,
       g?.rect && pd.drafting.canvas ? `posted ${g.rect.left.toFixed(0)},${g.rect.top.toFixed(0)} ${g.rect.width.toFixed(0)}x${g.rect.height.toFixed(0)}; the canvas ${pd.drafting.canvas.left.toFixed(0)},${pd.drafting.canvas.top.toFixed(0)} ${pd.drafting.canvas.width.toFixed(0)}x${pd.drafting.canvas.height.toFixed(0)}` : 'no box to read');
+    const cn = pd.corners;
+    const sum = (set, k) => (set ?? []).reduce((n, q) => n + q[k], 0);
+    const cnSay = (set) => (set ? `${sum(set, 'covered')} of ${sum(set, 'past')} px past the round line covered, ${sum(set, 'bare')} bare, ${set.map((q) => q.covered).join('/')} a corner; inside ${sum(set, 'clear')} of ${sum(set, 'deep')} clear` : 'unread');
+    line('preview door: the four corners of the posted box past the desk\'s round line are covered by the page and the box inside is clear, so the app\'s square layer shows round; with the desk\'s background only taken off they are bare (the control)',
+      !!cn?.styled && cn.radii.every((q) => q > 0) && cn.fixed.length === 4 && cn.naive.length === 4
+        && cn.fixed.every((q) => q.past >= 12 && q.covered === q.past && q.deep > 0 && q.clear === q.deep)
+        && cn.mid.px > 10000 && cn.mid.clear === cn.mid.px && cn.mid.under < cn.mid.px / 8 && cn.shut.clear === 0
+        && cn.naive.every((q) => q.past >= 12 && q.bare === q.past),
+      why(pd) || (cn ? `radius ${cn.radii.join('/')}; clear style in: ${cnSay(cn.fixed)}, the middle ${cn.mid.clear} of ${cn.mid.px} clear beside the tip card's ${cn.mid.under} (${cn.shut.clear} with no style); background only off: ${cnSay(cn.naive)}` : 'no box or no hole to read'));
     line('preview door: the wall\'s plate stayed at its own door, opened once as the show, and never closed',
       !!pd.up && count(pd.second, 'open') === 1 && pd.second.roles.join() === 'show' && count(pd.second, 'close') === 0 && pd.second.unread === 0,
       why(pd) || `open ${count(pd.second, 'open')} as [${(pd.second?.roles ?? []).join(', ')}], close ${count(pd.second, 'close')}`);
