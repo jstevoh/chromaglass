@@ -14,6 +14,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { borderLines } from './raycpuBorders.mjs';
 
 const MSL = 'mac/Sources/ChromaGlassRay/Resources';
 // A folder of its own for each run, gone when the run is: two runs at once over one folder each read whichever kernel
@@ -278,6 +279,9 @@ export function rayCpuLines(check, O) {
       a.seen > 3000 && a.through > 500 && a.wrong === 0 && b.wrong > 0.5 * a.through,
       `${a.seen} pixels of the pair, ${a.through} of them through the wall (${p3(rim / R)} of a radius), ${a.wrong} passing the wrong share (worst ${p3(a.worst)}, bar 0.002); drawn whole, as they were, ${b.wrong} are wrong`);
   }
+
+  // 0k. the water where three walls meet (52-13o), in its own file: its known answer is a tracer of its own.
+  borderLines(check, O, { exe: ship.exe, text, base, size, jitter, rayOf, nw });
 
   // 0h. the shared rays (52-13h)
   {

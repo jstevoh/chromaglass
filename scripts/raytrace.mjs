@@ -303,7 +303,7 @@ const sameScene = (report, scene) => {
 }
 // 0d to 0i. What the denoiser is told, off the kernel's own text on this machine's processor.
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
-await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
+await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts'; export { computeFoamCells } from './src/lib/rayCells.ts'; export { packRaySpheres, FILM_TOP_NM, FILM_WATERLINE_NM, FILM_IOR } from './src/lib/rays.ts'; export { DISH_METRES } from './src/lib/turntable.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
 const O = await import(`../${cpu}`);
 {
   const drawn = rayCpuLines(check, O);
