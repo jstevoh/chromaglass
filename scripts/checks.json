@@ -9321,11 +9321,12 @@
       "why": [
         "PLAN 47z-1d-carry (scripts/oildyecarry.mjs): the oil's edge moves oil every step, and the",
         "dye of the cell it leaves goes with it. A hazy disc un-mixes for a second and the dye in",
-        "each unit of oil stays within 1.2% of what was laid (0.8%; 2.2% with the oil's fluxes never",
-        "booked, the control), and stray dye laid in the water beside a small drop is home in it in",
-        "a second and a half (99%; 35% with the way home taken out, the control) and never in the",
-        "larger drop across the water. Every colour's total is kept. 2 min 52 s on SwiftShader here",
-        "beside another check, so 2.9 x 1.65 = 4.8 minutes."
+        "each unit of oil stays within 0.6% of what was laid (0.29%; 2.2% with the oil's fluxes never",
+        "booked, the control). Stray dye laid in the water on four sides of a small drop is home in it",
+        "in a second and a half (99.9%; 33% with the way home taken out, the control) and never in the",
+        "larger drop across the water; the drops keep one strength within 2%. Every colour's total is",
+        "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
+        "beside other checks, so 3 x 1.65 = 5 minutes."
       ]
     }
   ]

@@ -88,9 +88,9 @@
  *      drop's dye found outside the hole's circle, and the host's dye found
  *      inside the ring's middle circle, are each under LEAK (0.02) of the
  *      inner drop's dye as laid; and so is either drop's dye left in water
- *      anywhere (cells under a tenth oil: 0.004 at 10 s, 0.003 at 40 s
- *      built; colour that left the inner drop and never reached the host
- *      is on neither side of the circles, and with the partition's
+ *      anywhere (cells under a tenth oil: 0.012 at 10 s, 0.016 at 40 s
+ *      with the oil's own flux, 0.004 and 0.003 with the guess before it;
+ *      colour that left the inner drop and never reached the host is on neither side of the circles, and with the partition's
  *      levelling and drift both off a fifth of the drop's colour sat
  *      there); and nothing is lost on the way (each drop's dye whole
  *      within LEAK of the inner drop's, the two together the field's own
@@ -109,7 +109,8 @@
  *      0.643 at 20 s, a halo of the inner drop's colour over the host's
  *      ((101, 191, 0) on a host of (255, 193, 0)): this is the dark place
  *      "where they meet" once the ring holds; with only the gate 0.848;
- *      built 0.963 at 10 s and 0.978 at 40 s
+ *      built 0.976 at 10 s and 0.941 at 40 s (the guess before it 0.963
+ *      and 0.978)
  *
  * Where the picture is read, and what the first writing of line 3 compared.
  * The lab's picture at zoom 1 is not the plate edge to edge: the plate

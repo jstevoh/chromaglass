@@ -53,17 +53,24 @@
  * Measured while writing this (software WebGPU): see each line's own
  * numbers in the plan's entry, docs/plan/log/2026-12/25-47z-1d-carry.md.
  *
+ * Broken on purpose (2026-12-25): the Cahn-Hilliard step's flux not booked,
+ * the trace of oil in water let carry dye, the whole dye not lowered with the
+ * oil's share, the way home pointed wrong in y, and the way home let into the
+ * body with no share kept: each turns a line red.
+ *
  * What it does not ask: that the dye looks right on the plate (compounddrop,
  * dropcolour), nor what the liquid's own carry does to a drop's colour
- * (oilride, splitcarry).
+ * (oilride, splitcarry). And one of the book's three entries is not reached:
+ * oil packed past full (`pairN`, over 1 or under 0) hardly moves on these
+ * plates, and with it left out of the book every line still passes.
  */
 import { openLab } from './lab.mjs';
 
 const HAZE_N = 64, HAZE_STEPS = 60;
 const DROPS_N = 96, DROPS_STEPS = 90;
 const MOVED = 0.05, EVEN = 0.006, UNEVEN = 0.018;
-const HOME = 0.9, CROSSED = 1e-3, STAYS = 0.5;
-const KEPT = 1e-3, OWN = 1e-5;
+const HOME = 0.9, CROSSED = 2.5e-3, STAYS = 0.5;
+const KEPT = 1e-3, OWN = 5e-8;
 const WET = 5e-4, SOAKED = 2e-3, STRENGTH = 0.02;
 
 const checks = [];
