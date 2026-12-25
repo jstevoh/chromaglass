@@ -489,7 +489,7 @@ export const VOTE_SLOW = 0.85;
 /** The least share of it that must be a thread's own (oil narrower than the gap) for that law to be slowed at all. */
 export const VOTE_THREAD = 0.2;
 /** The least capFaces' S (cells³ a step, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
-export const VOTE_S_LEAST = 16;
+export const VOTE_S_LEAST = 0;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
 fn onFaces(kind: f32) -> bool { return kind >= 0.7; }
