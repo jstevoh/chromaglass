@@ -227,6 +227,14 @@ export class BubbleField {
    * (PLAN 38h-16e); the step's own laws still read the one rest gap.
    */
   gapCurve = 0;
+  /**
+   * The solver's latest async gap readback (`rbGapView`, `gapFieldSize`² floats
+   * in gap units, matching `viewAt(uv).gap` in `gpu/wgsl/bubbleOptics.ts`), or
+   * `null` before a read lands or off a thin gap (PLAN 38h-16w). Only `pack()`
+   * reads it, falling back to `gapMetres` and `gapCurve` when absent or <= 0.001.
+   */
+  gapField: Float32Array | null = null;
+  gapFieldSize = 0;
   /** The gap at which current bubble radii were computed, so changing `gapMetres` conserves V = πr²b. */
   private areaGap = DISH_GAP_METRES;
   /**
@@ -639,16 +647,21 @@ export class BubbleField {
       0.78, was packed at 0.68 too. So the solver took liquid and dye for one
       shape and the plate drew another (`npm run bubblephysics`, 15).
 
-      The gap is the solver's own rest law in closed form (fluid/gap.ts): the
-      cover's gap less the curve's rise, clamped to the dish's range. Not the
-      grooves cut in the glass nor a live press on it, which that law lays on
-      top and only the gap field holds; a pocket over either is packed by the
-      smooth dish under it.
+      The gap comes from the solver's latest async readback (`gapField`,
+      PLAN 38h-16w) when one has landed, sampled bilinearly at the pocket's
+      position with the same `> 0.001` guard as `airHalfGap`, so grooves and a
+      live press agree between the solver and the shader. Before a read lands
+      (or off a thin gap), it falls back to the closed-form rest law
+      (fluid/gap.ts): the cover's gap less the curve's rise, clamped to the
+      dish's range.
     */
     const cellsPerUnit = (0.5 * DISH_GAP_FIELD_METRES) / (this.dishMetres / N);
     const coverUnits = this.gapMetres / DISH_GAP_FIELD_METRES;
     const flatRho = (0.5 * this.gapMetres) / (this.dishMetres / N);
     const bow = DISH_REST_GAP * this.gapCurve * 2;
+    const gapField = this.gapField;
+    const gapSide = this.gapFieldSize;
+    const hasField = gapField !== null && gapSide > 0 && gapField.length === gapSide * gapSide;
     let n = 0;
     for (const b of this.bubbles) {
       if (n >= MAX_BUBBLES) break;
@@ -668,7 +681,26 @@ export class BubbleField {
         leaves by shrinking (above), and this is its geometry.
       */
       let rhoCells = flatRho;
-      if (bow !== 0) {
+      let fromField = false;
+      if (hasField) {
+        const fx = Math.max(0, Math.min(gapSide - 1, (b.x / N) * gapSide - 0.5));
+        const fy = Math.max(0, Math.min(gapSide - 1, (b.y / N) * gapSide - 0.5));
+        const i0 = Math.floor(fx), j0 = Math.floor(fy);
+        const i1 = Math.min(gapSide - 1, i0 + 1), j1 = Math.min(gapSide - 1, j0 + 1);
+        const tx = fx - i0, ty = fy - j0;
+        const g00 = gapField[j0 * gapSide + i0];
+        const g10 = gapField[j0 * gapSide + i1];
+        const g01 = gapField[j1 * gapSide + i0];
+        const g11 = gapField[j1 * gapSide + i1];
+        const g0 = g00 + (g10 - g00) * tx;
+        const g1 = g01 + (g11 - g01) * tx;
+        const g = g0 + (g1 - g0) * ty;
+        if (g > 0.001) {
+          rhoCells = cellsPerUnit * g;
+          fromField = true;
+        }
+      }
+      if (!fromField && bow !== 0) {
         const ux = b.x / N - 0.5, uy = b.y / N - 0.5;
         const r2 = Math.min(1, (ux * ux + uy * uy) * 4);
         rhoCells = cellsPerUnit * Math.min(DISH_GAP_RANGE[1], Math.max(DISH_GAP_RANGE[0], coverUnits - bow * (r2 - 0.5)));

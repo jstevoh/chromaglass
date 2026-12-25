@@ -131,7 +131,9 @@ const COARSE = [
 ];
 // How far one place on a coarse grid may leave a pocket's volume. The splat's sixteen points leave 2.8%.
 const PLACE = 0.05;
-const EXPECTED = 7 + COARSE.length;
+// Sub-texel volume spread bar for 38h-16x: half a percent across all 64 eighth-texel offsets.
+const SPREAD = 0.005;
+const EXPECTED = 9 + COARSE.length;
 
 // The old law, put back for the control: a flat disc whose last quarter fades. A build where the line has moved throws, so it cannot pass by patching nothing.
 const CHORD_MEAN = 'a /= 16.0;';
@@ -208,7 +210,35 @@ const readIn = (page, controlOnly) => page.evaluate(async ({ sizes, bareSizes, C
       for (const z of c.sizes) rows.push({ ...z, ...(await lay(z.r, z.share)) });
       coarse.push({ name: c.name, rows });
     }
-    return { res, bare, empty, coarse };
+    // 38h-16x: sub-texel spread at 1 texel (R 0.5 cells) and 2 texels (R 1.0 cell) at N=256, L=128,
+    // plus a live pressed plate read back through readGapAsync() (38h-16w).
+    await bench(128);
+    const subTexel = [];
+    for (const r of [0.5, 1.0]) {
+      const share = sizes.find((z) => z.r === r)?.share ?? (r <= 0.96 ? (2 / 3) * (r / 0.96) : 1 - (2 - Math.PI / 2) * (0.96 / r) + (5 / 3 - Math.PI / 2) * (0.96 / r) ** 2);
+      const vol = Math.PI * r * r * share;
+      subTexel.push({ r, share, vol, ...(await lay(r, share)) });
+    }
+    // 38h-16w: press the middle of a flat plate, read rbGapView back asynchronously, and compare with readSqueeze().
+    const pressOver = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, gapMemory: 0, plateCurve: 0, dt: DT, advection: look.advection, gapSpring: 0, bubbleClear: 1 };
+    lab.flush(DT);
+    await lab.step(2, pressOver);
+    for (let k = 0; k < 20; k++) {
+      lab.squish(L / 2, L / 2, 22, 0.004, 0, 'press', 0, true);
+      lab.flush(DT);
+      await lab.step(1, pressOver, true);
+    }
+    const exactSq = await s.readSqueeze();
+    let gapLanded = false;
+    for (let i = 0; i < 40 && !gapLanded; i++) {
+      if (s.readGapAsync()) gapLanded = true;
+      await s.device.queue.onSubmittedWorkDone();
+      if (!gapLanded) await new Promise((res) => setTimeout(res, 8));
+    }
+    const cIdx = (L / 2) * L + (L / 2);
+    const sqMid = exactSq ? exactSq.gap[(N / 2) * N + (N / 2)] : NaN;
+    const rbMid = gapLanded && s.rbGapView ? s.rbGapView[cIdx] : NaN;
+    return { res, bare, empty, coarse, subTexel, pressGap: { sqMid, rbMid, gapLanded } };
   }, { sizes, bareSizes, COARSE, controlOnly });
 
 let failed = false;
@@ -232,6 +262,22 @@ try {
   for (const l of lines) console.log(`  ${l}`);
   check(`volume: a pocket's air in the field is the solid's volume to ${100 * VOLUME}%, from half a cell to 9.6`,
     out.res.length === sizes.length && worst < VOLUME, `off by ${(100 * worst).toFixed(2)}% at worst`);
+
+  // 38h-16x: sub-texel conservation at 1 texel (R 0.5) and 2 texels (R 1.0) radius.
+  const spreads = out.subTexel.map((row) => {
+    const mn = Math.min(...row.sums) / row.vol, mx = Math.max(...row.sums) / row.vol;
+    return { r: row.r, mn, mx, spread: mx - mn };
+  });
+  const worstSpread = Math.max(...spreads.map((x) => x.spread));
+  check(`sub-texel: deposited air varies by under ${(100 * SPREAD).toFixed(1)}% over 64 positions at 1 and 2 texels (38h-16x)`,
+    spreads.length === 2 && worstSpread < SPREAD,
+    spreads.map((x) => `R ${x.r} (${x.r * 2} tex): ${x.mn.toFixed(4)} to ${x.mx.toFixed(4)} (spread ${(100 * x.spread).toFixed(2)}%)`).join(', '));
+
+  // 38h-16w: live pressed gap returned by readGapAsync() matches squeeze.read.r at the press middle.
+  const { sqMid, rbMid, gapLanded } = out.pressGap;
+  check('gap readback: readGapAsync() matches the pressed solver gap at the middle (38h-16w)',
+    gapLanded && Number.isFinite(sqMid) && Number.isFinite(rbMid) && sqMid < 0.025 && Math.abs(rbMid - sqMid) < 5e-4,
+    `rbGapView ${rbMid.toFixed(5)} vs squeeze ${sqMid.toFixed(5)} (rest 0.03000)`);
 
   for (const c of out.coarse) {
     const v = readVolumes(c.rows);

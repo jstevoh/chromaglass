@@ -39,6 +39,7 @@ import { GRID_SIZE, GRID_SCALE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import { musicAirRolls } from '../../sim/musicAir';
 import { stepPlateBubbles } from '../../sim/speciesPoll';
+import { requestGapRead } from '../../sim/sheetGapSync';
 import { kickCenter } from '../../sim/tools';
 import type { VisualizerSettings } from '../../types';
 import type { PlateKick } from '../../lib/plateKick';
@@ -232,6 +233,8 @@ export function makeStepDish(refs: StepRefs) {
           bubbles.spawn(bx, by, (0.45 + bass01 * 0.5) * GRID_SCALE, 2 + DICE.music.int(3), 3 * GRID_SCALE);
         }
         stepPlateBubbles(bubbles, fluidsRef.current[0], currentSettings, simStepS, tiltX, tiltY);
+      } else if (bubbles.bubbles.length === 0) {
+        requestGapRead(fluidsRef.current[0]?.gpu ?? null, false);
       }
       rock.lastBass = bass01;
     }

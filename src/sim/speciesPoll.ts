@@ -19,6 +19,7 @@ import type { VisualizerSettings } from '../types';
 import { GRID_SCALE, GRID_SIZE, particleFlowScale } from './constants';
 import type { FluidSimulation } from './fluidSimulation';
 import { bubbleSqueeze } from './pressLay';
+import { requestGapRead } from './sheetGapSync';
 
 export interface SolverSpeciesSnap extends SpeciesSnapshot {
   poured: PouredLiquid;
@@ -128,8 +129,14 @@ export function stepPlateBubbles(
   bubbles.dishMetres = lead?.gpu?.dishMetres ?? DISH_METRES;
   // The curve the gap field was laid with, so the pack reads each pocket's own gap (38h-16e).
   bubbles.gapCurve = lead?.gpu?.restCurve ?? 0;
-  bubbles.liquid(currentSettings);
   const thinGap = (currentSettings.thinGap ?? 1) > 0 && !!lead?.thinGap;
+  // Keep the solver's async gap readback warm while bubbles sit on a thin gap (38h-16w).
+  requestGapRead(lead?.gpu ?? null, thinGap && bubbles.bubbles.length > 0);
+  const gapView = thinGap && lead?.gpu && (lead.gpu.rbGapLanded ?? -1) >= 0 ? lead.gpu.rbGapView : undefined;
+  const gapSide = gapView ? Math.round(Math.sqrt(gapView.length)) : 0;
+  bubbles.gapField = gapView && gapSide * gapSide === gapView.length ? gapView : null;
+  bubbles.gapFieldSize = bubbles.gapField ? gapSide : 0;
+  bubbles.liquid(currentSettings);
   const snap = thinGap && lead ? lead.speciesPoll.latest : null;
   bubbles.species(snap, snap ? snap.poured : null);
   sampleVx = lead?.readVx;
@@ -205,6 +212,7 @@ export function stepPlateBubbles(
 export function syncBubblesGpu(lead: FluidSimulation | undefined, bubbles: BubbleField): void {
   const gpu = lead?.gpu;
   if (!(gpu instanceof WebGPUFluid)) return;
+  if (bubbles.bubbles.length <= 0) requestGapRead(gpu, false);
   if (bubbles.bubbles.length <= 0 && !gpu.airLive) return;
   const live = Math.min(bubbles.pack(), MAX_BUBBLES);
   gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);

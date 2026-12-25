@@ -119,14 +119,67 @@ struct VOut {
   @location(3) @interpolate(flat) index: f32,
   /** How much of a pancake's radius its meniscus takes (chordRim, lib/airChord.ts); 1 for a ball. */
   @location(4) @interpolate(flat) wall: f32,
+  /** Bubble centre (y-down, matching builtin position) and radius in texels, for exact shared-edge bounds (38h-16x). */
+  @location(5) @interpolate(flat) boxTex: vec4f,
 };
 
-/** The share of the column a pocket packed at share fills at t of its radius (airChord, lib/airChord.ts), its wall x of that radius. */
-fn airChord(t: f32, share: f32, x: f32) -> f32 {
-  if (t >= 1.0) { return 0.0; }
-  if (share <= ${2 / 3}) { return 1.5 * share * sqrt(1.0 - t * t); }
-  let m = clamp((t - (1.0 - x)) / x, 0.0, 1.0);
-  return sqrt(1.0 - m * m);
+/**
+ * Radial antiderivative H(u) = int_0^u s * airChord(s, share, wall) ds (38h-16x).
+ * For a ball: share/2 * (1 - (1 - u^2)^(3/2)). For a pancake with flat core
+ * c0 = 1 - wall: u^2/2 inside c0, then c0*wall/2 * (m*sqrt(1-m^2) + asin(m))
+ * + (wall^2/3) * (1 - (1-m^2)^(3/2)) across the half-round meniscus.
+ * At u = 1, 2*pi*H(1) = pi*share, the pocket's exact volume per unit R^2.
+ */
+fn chordRadial(u: f32, share: f32, wall: f32) -> f32 {
+  if (u <= 0.0) { return 0.0; }
+  if (share <= ${2 / 3}) {
+    let s = min(1.0, u);
+    let om2 = max(0.0, 1.0 - s * s);
+    return 0.5 * share * (1.0 - om2 * sqrt(om2));
+  }
+  let c0 = 1.0 - wall;
+  if (u <= c0) { return 0.5 * u * u; }
+  let m = min(1.0, (u - c0) / wall);
+  let om2 = max(0.0, 1.0 - m * m);
+  return 0.5 * c0 * c0
+    + 0.5 * c0 * wall * (m * sqrt(om2) + asin(m))
+    + (wall * wall / 3.0) * (1.0 - om2 * sqrt(om2));
+}
+
+/**
+ * Green's-theorem flux sample at parameter t in (0, 1) along one canonical
+ * axis-aligned texel edge (horizontal: y = c, x in [a, b]; vertical: x = c,
+ * y in [a, b], both oriented positively so adjacent texels evaluate the exact
+ * same segment and cancel to machine precision). Works for fingered rims too:
+ * div((E(theta)^2 * H(r / E(theta)) / r) r_hat) = airChord(r / E(theta)).
+ */
+fn edgeFluxAt(isVert: bool, c: f32, a: f32, b: f32, t: f32, share: f32, wall: f32, rim: vec4f, px: f32) -> f32 {
+  let d = abs(c);
+  if (d <= 1e-7 * px) { return 0.0; }
+  let span = b - a;
+  let cross = select(-c * span, c * span, isVert);
+  let dot = a * b + c * c;
+  let dth = atan2(cross, dot);
+  let ra = length(vec2f(a, c));
+  let rb = length(vec2f(b, c));
+  let rMax = max(ra, rb);
+  let rMin = select(min(ra, rb), d, a <= 0.0 && b >= 0.0);
+  let isRound = clamp(rim.x, 0.0, 1.0) <= 0.001;
+  if (isRound && share > ${2 / 3} && rMax <= 1.0 - wall) { return 0.5 * cross; }
+  if (isRound && rMin >= 1.0) { return chordRadial(1.0, share, wall) * dth; }
+  let ta = select(atan2(c, a), atan2(a, c), isVert);
+  let th = ta + dth * t;
+  let proj = select(abs(sin(th)), abs(cos(th)), isVert);
+  let r = min(rMax, d / max(1e-7, proj));
+  if (isRound) {
+    if (rMax <= 1.0) {
+      let k0 = select(0.5, 0.75 * share, share <= ${2 / 3});
+      return k0 * cross + (chordRadial(r, share, wall) - k0 * r * r) * dth;
+    }
+    return chordRadial(r, share, wall) * dth;
+  }
+  let e = max(rimAt(th, rim), 1e-3);
+  return e * e * chordRadial(r / e, share, wall) * dth;
 }
 
 /** The share of its column a pocket of plan radius r fills in a gap of half-height rho: voidShare, lib/bubbles.ts. */
@@ -174,61 +227,52 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   o.index = f32(i);
   let root = sqrt(max(0.0, ${CHORD_B * CHORD_B} - ${4 * CHORD_A} * (1.0 - clamp(share, ${2 / 3}, 1.0))));
   o.wall = clamp((${CHORD_B} - root) / ${2 * CHORD_A}, 1e-3, 1.0);
+  o.boxTex = vec4f(d.x * A.grid, d.y * A.grid, d.z * A.grid, 0.0);
   return o;
 }
 
 @fragment
 fn fs(in: VOut) -> @location(0) vec4f {
-  // A texel, in units of this bubble's radius (before anything is discarded).
-  let px = fwidth(in.local.x);
+  // Exact texel size in units of this bubble's radius, and exact shared texel edges from builtin position.
+  let cTex = in.boxTex.xy;
+  let rTex = max(in.boxTex.z, 1e-6);
+  let px = 1.0 / rTex;
   let r = length(in.local);
   let edge = rimAt(atan2(in.local.y, in.local.x), in.rim);
   // Past the skirt, nothing.
   if (r > edge + AIR_SKIRT * px) { discard; }
   /*
-    How much of the column is air here: the pocket's own chord (38h-16g).
+    How much of the column is air here: the pocket's own chord (38h-16g),
+    integrated over the texel square by Green's theorem along its four
+    canonical edges (38h-16x).
 
-    The share a bubble is packed with is the mean over its disc (voidShare,
-    lib/bubbles.ts), and it was laid as that same number everywhere on the
-    disc with the soft rim taken off it: a short cylinder standing in the
-    liquid. No pocket is that. A ball under the half-gap is deepest in the
-    middle, 2R of a gap 2ρ, and nothing at its edge; a pancake touches both
-    glasses out to r - ρ and its meniscus closes the last ρ as a quarter
-    circle. So liquid and dye were taken evenly from under a ball whose rim
-    has almost none of either to give, and the soft rim took air away
-    besides: the disc with a quarter of its radius soft sums to 0.77 of the
-    πr²·share that the pour's coverage and the ring deposit count, and one
-    two texels in radius, whose rim was never drawn sharper than a texel and
-    a half and so faded over three quarters of it, to 0.42 (the integral of
-    that law over the disc).
-
-    Both shapes follow from the share alone (lib/airChord.ts, the same law
-    and the same two constants): 2/3 or less is a ball, whose R/ρ is
-    3·share/2; more is a pancake whose ρ/r is the root of voidShare's own
-    quadratic. The mean of this over the disc is the share again, which
-    bubblephysics holds.
-
-    Averaged over the texel, sixteen points of it (38h-16v), because the
-    meniscus is as wide as the half-gap and that is about a texel: 0.96
-    cells at rest and 0.58 at the curved dish's rim, against a texel of 0.75
-    at the app's lowest rung. Read at the texel's middle a pocket gains and
-    loses whole texels as it drifts and a small one is a staircase; and the
-    first cure, a meniscus never drawn under a texel and a half, widened it
-    inward and cost a pancake up to 15% of its air (R 0.96 cells at the
-    lowest rung and the rim's gap). The mean over the texel is the volume
-    that is in the texel, so the sum is the pocket's at any resolution (npm
-    run airchord, 1b; npm run bubblelevel, held), and a texel the rim only
-    crosses holds its sliver.
-    The rim's angle is the texel middle's for all sixteen, the fingers
-    turning little across one.
+    The 4x4 midpoint average (38h-16v) kept the mean over sub-texel offsets
+    near the solid's volume, but any single pocket a texel or two in radius
+    still varied by several percent depending on whether it landed on or
+    between texel centres (5.5% at 1 texel, 1.7% at 2 texels). Converting the
+    area integral to a boundary integral of H(u) = int_0^u s*airChord(s) ds
+    makes adjacent texels share bit-identical edges of opposite sign (from
+    in.pos.xy +- 0.5 against cTex), so interior edges cancel and the sum over
+    the field equals 2*pi*H(1) = pi*share*R^2 wherever the pocket lands — for
+    balls, pancakes and fingered rims alike, with only float16 rounding left.
   */
+  let tx0 = (in.pos.x - 0.5 - cTex.x) * px;
+  let tx1 = (in.pos.x + 0.5 - cTex.x) * px;
+  let ty0 = (cTex.y - (in.pos.y + 0.5)) * px;
+  let ty1 = (cTex.y - (in.pos.y - 0.5)) * px;
+  let invArea = rTex * rTex;
   var a = 0.0;
   if (in.amt > 0.0) {
     for (var k = 0; k < 16; k++) {
-      let at = in.local + px * (vec2f(f32(k & 3), f32(k >> 2)) - 1.5) * 0.25;
-      a += airChord(length(at) / max(edge, 1e-3), in.amt, in.wall);
+      let t = (f32(k) + 0.5) / 16.0;
+      let flux = edgeFluxAt(false, ty0, tx0, tx1, t, in.amt, in.wall, in.rim, px)
+        + edgeFluxAt(true, tx1, ty0, ty1, t, in.amt, in.wall, in.rim, px)
+        - edgeFluxAt(false, ty1, tx0, tx1, t, in.amt, in.wall, in.rim, px)
+        - edgeFluxAt(true, tx0, ty0, ty1, t, in.amt, in.wall, in.rim, px);
+      a += flux * invArea;
     }
     a /= 16.0;
+    a = clamp(a, 0.0, 1.0);
   }
   /*
     Where in the bubble this is, across and down in units of its radius, in
