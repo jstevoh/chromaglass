@@ -15,7 +15,7 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, AIR_LIFT_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
@@ -834,8 +834,8 @@ export class FluidPasses extends FluidFields {
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.stepSurfaceHeight(enc, p);
-    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, fineDye.ts).
-    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt);
+    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, 47a-2, fineDye.ts).
+    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
     if (want <= 0) {
       if (this.particles) { this.particles.dispose(); this.particles = null; }
@@ -1391,7 +1391,7 @@ export class FluidPasses extends FluidFields {
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
    * and the rim's held pressure, which hsDivergence lays through every face
    * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
-   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 1 in a bottle).
+   * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
@@ -1399,28 +1399,29 @@ export class FluidPasses extends FluidFields {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'slow', 'film'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
-    /*
-      The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
-      reference liquid's mobility being σ times the cap's disp·N; an edge's
-      waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
-      reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
-      a third on the lab's plate, nearer one for a thin wax in a thick liquid.
-      A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
-    */
+    // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
-    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
+    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    // A bottle's body at its own step's width, not sixty's (a[3]; fluid/bottle.ts, 2).
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds))), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
-    // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
-    const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
-    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
-    this.runTo(pass, 'capSpread', this.capS, [now], args);
-    this.run(pass, 'capVote', this.capV!, [now], args);
-    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
+    // own step's (a[3]; fluid/bottle.ts, 2).
+    const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    const lay = (from: number, voted: boolean, label: string) => {
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
+      const last = this.capKs[from], now = this.capKs[1 - from];
+      this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
+      this.runTo(pass, 'capSpread', this.capS, [now], args);
+      this.run(pass, 'capVote', this.capV!, [now], args);
+      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+      return now;
+    };
+    // A step with none before it has no vote to go by, so it is laid twice, the first only for its vote (capFace.ts says why).
+    if (!this.capHist && S60 > VOTE_S_LEAST) lay(1 - this.capLast, false, 'cap face, for its vote');
+    const now = lay(this.capLast, true, 'cap face');
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;

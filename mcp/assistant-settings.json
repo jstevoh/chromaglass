@@ -580,6 +580,14 @@
   "learnable": true,
   "help": "How far a dropped liquid falls. Zero lays it on the plate, one splashes."
  },
+ "dropLight": {
+  "label": "Drop Light",
+  "min": 0,
+  "max": 360,
+  "section": "macro",
+  "learnable": true,
+  "help": "Turns the close-up ferrofluid drop's key light around the plate from upper left, keeping its height. Zero is the default light."
+ },
  "dryTime": {
   "label": "Dry Time",
   "min": 0,
@@ -2500,6 +2508,14 @@
   "learnable": true,
   "help": "Brightens the lamp behind the slit: a hit is a bright band that runs down the tunnel. Rests at 0 for a cord to move."
  },
+ "slitGel": {
+  "label": "Slit Gel",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Drops a pink gel over part of the slit: a hit is a band of another colour down the tunnel. Rests at 0 for a cord."
+ },
  "slitReach": {
   "label": "Slit Reach",
   "min": 0,
@@ -2515,6 +2531,14 @@
   "section": "slitscan",
   "learnable": true,
   "help": "A camera with a slit for a shutter films the liquid, and its film is shown as a tunnel. 0 is off."
+ },
+ "slitShut": {
+  "label": "Slit Shutter",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "The shutter crosses the slit once each time this rises: a hit is one dark hairline down the tunnel. Rests at 0 for a cord."
  },
  "slitSpeed": {
   "label": "Slit Speed",

@@ -75,6 +75,7 @@ import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-e
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
@@ -120,6 +121,51 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   off.take({ type: 'settings', at: 1000, source: 'desk', patch: {} }, 1007);
   line(off.lags[0] === 7 - 10_000, `control, an origin 10 s later: the same input reads ${off.lags[0]} ms, not 7`);
 
+  // 50d-5b-2: a setting the look no longer has. The lane's own clock and plate, a line as it comes off the pipe (JSON).
+  {
+    const warm = { ...classic, heat: 0.8, clearFilm: 0.4 };
+    const drop = new EngineLane(origin);
+    drop.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const dropPlate = { settings: warm, over: stepOver(warm) };
+    drop.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: warm, desk }, dropPlate);
+    const off = (m) => drop.take(JSON.parse(JSON.stringify(m)), 1001);
+    // The control first: the form before (the key `undefined` in the patch) is an empty patch once it is a line, and the lane keeps the value.
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { heat: undefined } });
+    const keptBefore = dropPlate.settings.heat;
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { lampWarmth: 2 }, gone: ['heat'] });
+    line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
+      && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
+      `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
+  // 50d-5b-1a: a ride (a fader, a cord, the sound) lies over the desk's settings, and let go gives the desk's back.
+  {
+    const base = { ...classic, dimmer: 0.4, turbulenceScale: 0.2 };
+    const under = new EngineLane(origin);
+    under.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const p = { settings: base, over: stepOver(base) };
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    const say = (m) => under.take(JSON.parse(JSON.stringify({ type: 'settings', at: 1000, ...m })), 1001);
+    const step0 = JSON.stringify(p.over);
+    say({ source: 'ride', patch: { dimmer: 0.9, turbulenceScale: 1 } });
+    const up = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 1 && JSON.stringify(p.over) !== step0;
+    // The desk moves something else, and then the ridden setting itself, while the fader is held.
+    say({ source: 'desk', patch: { lampWarmth: 2, dimmer: 0.5 } });
+    const held = p.settings.dimmer === 0.9 && p.settings.lampWarmth === 2;
+    // One of the two let go: the overlay comes whole each time, so what it leaves out is let go.
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    const one = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 0.2 && JSON.stringify(p.over) === JSON.stringify(stepOver(p.settings));
+    say({ source: 'ride', patch: {} });
+    const back = p.settings.dimmer === 0.5 && p.settings.turbulenceScale === 0.2 && p.settings.lampWarmth === 2 && JSON.stringify(p.over) === step0;
+    // The control, the lane as it was: each ride merged into the settings, so the empty one changes nothing.
+    let merged = base;
+    for (const patch of [{ dimmer: 0.9, turbulenceScale: 1 }, { dimmer: 0.9 }, {}]) merged = settingsAfter(merged, patch);
+    line(up && held && one && back && merged.dimmer === 0.9 && merged.turbulenceScale === 1,
+      `a ride lies over the desk's settings (dimmer 0.4 → 0.9: ${up}), stays over a desk patch (${held}), lets go of what it leaves out (${one}) and, empty, gives the desk's back, the step too (dimmer ${p.settings.dimmer}, Turbulence ${p.settings.turbulenceScale}; control, merged as before: ${merged.dimmer} and ${merged.turbulenceScale} for good)`);
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    say({ source: 'desk', patch: { lampWarmth: 1 } });
+    line(p.settings.dimmer === 0.4, `a plate opened again starts with no ride of the last one's (dimmer ${p.settings.dimmer})`);
+  }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
@@ -574,6 +620,32 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-27b: a resize whose import throws. The helper said only a
+     * bare `error` line, and the app lifts its "a resize is on its way" mark at
+     * `resized` alone, so it asked for no frame again until a later resize
+     * worked. Bars: the failed resize is answered `resized: null` with the
+     * reason; a draw asked for while the helper has no surfaces of this size
+     * is answered as not drawn and kept, for the surface it named, and the one
+     * after it too (never an error, never silence, or the app's frame stays in
+     * flight); the next resize works and its draw draws;
+     * no other fault.
+     */
+    const { failed: f, failedDraw: fd, failedDraw2: fd2, good: g, goodDraw: gd } = sz.bad;
+    const passed = (m, name) => m?.drawn !== undefined && m.drawn === sz.asked[name] && m.drew === false && m.kept === true;
+    const why = String(f?.error ?? '').split('\n')[0].slice(0, 120);
+    line(f?.resized === null && !!why && passed(fd, 'failedDraw') && passed(fd2, 'failedDraw2') && !!g?.resized && gd?.drew === true && sz.lateFaults.length === 0,
+      `a resize whose import throws is answered, and the next one draws again: answered ${f ? (f.resized === null ? 'resized: null' : f.resized ? 'resized' : 'a bare error') : 'nothing'} ("${why}"); the two draws after it not drawn and kept, each for its own surface: ${passed(fd, 'failedDraw')}, ${passed(fd2, 'failedDraw2')}; the next resize ${g?.resized ? 'resized' : 'not'}, its draw drew ${gd?.drew === true}; ${sz.lateFaults.length} other faults (bar 0)`);
+    // Three orders the run above cannot reach without a second engine or a lost device, read from
+    // the helper's code with its comments out: an open clears the mark with its new surfaces; the
+    // undrawn answer stands ahead of the lost device's re-import, which would import the numbers
+    // that just failed; and the engine's own resize is inside the answered `try`.
+    const host = readFileSync(join(root, 'scripts/dawnplate-host.mjs'), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\s+/g, '');
+    const clears = host.includes('surfacesLost=false;surfacesFormat=format;unsized=false;');
+    const ahead = host.indexOf('if(app&&unsized){'), reimport = host.indexOf('if(app&&surfacesOn!==app.device){');
+    const inside = host.includes('try{({width,height}=named??surfacePixels(r.width,r.height,r.dpr));canvas=app.resize(');
+    line(clears && ahead >= 0 && reimport > ahead && inside,
+      `the helper's mark of a failed resize is cleared by an open ${clears}, read before a lost device's surfaces are imported again ${ahead >= 0 && reimport > ahead}, and set by a throw of the engine's own resize too ${inside}`);
   }
   {
     /*

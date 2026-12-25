@@ -67,6 +67,7 @@ import type { FluidSimulation } from './fluidSimulation';
 import { layStream } from './dropSplash';
 import { PALETTE_RGB } from '../constants';
 import { LIQUIDS_BY_ID } from '../presetPlate';
+import { lookOrigin } from '../lib/lookOrigin';
 import { HELD_POUR } from '../lib/liquidProps';
 
 export interface LookPump {
@@ -143,7 +144,8 @@ export function stepPump(af: FluidSimulation, look: string | null, dyes: readonl
   let clock = CLOCKS.get(af);
   if (!clock) CLOCKS.set(af, (clock = { look: look ?? '', seconds: 0 }));
   else if (clock.look !== (look ?? '')) { clock.look = look ?? ''; clock.seconds = 0; }
-  const p = look ? LOOK_PUMPS[look] : undefined;
+  // A saved copy of a pumped look keeps its pump (lib/lookOrigin.ts, PLAN 59-53).
+  const p = look ? LOOK_PUMPS[lookOrigin(look)] : undefined;
   if (!p || !af.thinGap || !af.gpu) return;
   const t = clock.seconds;
   clock.seconds = t + seconds;

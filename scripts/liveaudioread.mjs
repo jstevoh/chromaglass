@@ -30,11 +30,29 @@
  *                ten seconds, and a mapping that jumps back half a second
  *                never stamps a chunk at or before the one before it
  *
+ *   the fit      fitChunk, the resampler between the reader's rate and the
+ *                encoder's. What was found (2026-12-24, PLAN 13-native-9c-sound-d):
+ *                the native soak's stream still read -200 dBFS with the worklet
+ *                reader in, because about one resampled chunk in 130 began with
+ *                a NaN. The next chunk's start was worked out as
+ *                `pos + count * step - n`, which floating point now and then put
+ *                at 0.9999999999993, and the cubic read one sample before its
+ *                history; Apple's AAC encoder goes silent from the first NaN on.
+ *                Here: twenty thousand chunks at four rate pairs, made chunk
+ *                lengths and skips, never a sample that is not a finite number
+ *                and never a start before 1; a 1 kHz sine fitted from 44.1 kHz
+ *                to 48 kHz in 1024-frame chunks lands on the true
+ *                sine within 0.0005 at every output time, so the fit is not only finite but
+ *                right; and the same sound cut into 128-frame chunks gives the
+ *                same samples to within 1e-5, so the edge between chunks is
+ *                seamless
+ *
  * A control for each: the tap with its zero-fill taken out fails the dropout
- * line, and the clock fed jitter past its deadband does move, so a check that
- * reads nothing fails.
+ * line, the clock fed jitter past its deadband does move, and the fit with the
+ * old start rule put back does make NaN, so a check that reads nothing fails.
  */
 import { TAP_FRAMES, TAP_SOURCE, TapClock } from '../src/lib/liveAudioRead.ts';
+import { fitChunk, makeAudioFit } from '../src/lib/liveAudioSwitch.ts';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -173,6 +191,70 @@ const CHUNK_MS = (TAP_FRAMES / SR) * 1000;
     prev = us;
   }
   check('a mapping that jumps back never stamps a chunk before the one before it', back === 0, `${back} stepped back`);
+}
+
+// --- the fit ---------------------------------------------------------------------------
+/** A made AudioData: planar f32, its samples drawn by `sample(frame, channel)`. */
+function madeChunk(rate, channels, frames, first, sample) {
+  return {
+    sampleRate: rate, numberOfChannels: channels, numberOfFrames: frames,
+    copyTo(dst, { planeIndex }) { for (let i = 0; i < frames; i++) dst[i] = sample(first + i, planeIndex); },
+  };
+}
+/** Run a sound through a fit in chunks of `lengths()`, optionally with the old start rule put back. */
+function runFit({ inRate, outRate, channels = 2, outChannels = 2, chunks, lengths, skips = () => 0, oldRule = false, sample }) {
+  const f = makeAudioFit(inRate, channels, outRate, outChannels);
+  let frame = 0, nonFinite = 0, badStart = 0, lowest = Infinity;
+  const out = Array.from({ length: outChannels }, () => []);
+  for (let c = 0; c < chunks; c++) {
+    const len = lengths(c), skip = Math.min(skips(c), len);
+    const startPos = f.pos;
+    lowest = Math.min(lowest, startPos);
+    if (startPos < 1) badStart++;
+    const planes = fitChunk(f, madeChunk(inRate, channels, len, frame, sample), skip);
+    if (oldRule) f.pos = startPos + planes[0].length * f.step - (len - skip);
+    for (let ch = 0; ch < planes.length; ch++) for (const v of planes[ch]) { if (!Number.isFinite(v)) nonFinite++; out[ch].push(v); }
+    frame += len;
+  }
+  return { nonFinite, badStart, lowest, out };
+}
+{
+  // Twenty thousand chunks at four rate pairs, ragged lengths and some skips: never a non-finite sample.
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) >>> 0) / 2 ** 32);
+  const tone = (i, ch) => Math.sin(i * (0.031 + 0.007 * ch));
+  let nonFinite = 0, badStart = 0, lowest = Infinity, chunks = 0;
+  for (const [inRate, outRate] of [[44100, 48000], [48000, 44100], [22050, 48000], [96000, 48000]]) {
+    for (const outChannels of [2, 1]) {
+      const r = runFit({ inRate, outRate, outChannels, chunks: 2500, sample: tone,
+        lengths: (c) => (c % 3 === 0 ? 1024 : c % 3 === 1 ? 128 + Math.floor(rnd() * 1500) : 1115),
+        skips: (c) => (c % 97 === 5 ? Math.floor(rnd() * 200) : 0) });
+      nonFinite += r.nonFinite; badStart += r.badStart; lowest = Math.min(lowest, r.lowest); chunks += 2500;
+    }
+  }
+  check('the fit never hands the encoder a sample that is not a finite number', nonFinite === 0 && chunks === 20000, `${nonFinite} non-finite in ${chunks} chunks`);
+  check('the fit never starts a chunk before its history', badStart === 0 && lowest >= 1, `${badStart} starts under 1, lowest ${lowest}`);
+}
+{
+  // A 1 kHz sine from 44.1 kHz into 48 kHz: every output sample on the true sine at its own time.
+  const IN = 44100, OUT = 48000, HZ = 1000;
+  const r = runFit({ inRate: IN, outRate: OUT, chunks: 200, lengths: () => 1024, sample: (i) => Math.sin(2 * Math.PI * HZ * i / IN) });
+  // Output sample k sits at input position k * step: the first chunk's start, HISTORY, is input frame 0
+  // (the two-sample latency is in when a sample can be made, not where it sits).
+  let worst = 0;
+  const y = r.out[0];
+  for (let k = 100; k < y.length; k++) worst = Math.max(worst, Math.abs(y[k] - Math.sin(2 * Math.PI * HZ * (k * IN / OUT) / IN)));
+  check('a 1 kHz sine fitted to 48 kHz lands on the true sine', y.length > 200 * 1024 && worst < 5e-4, `${y.length} samples, worst ${worst.toExponential(2)}`);
+  const small = runFit({ inRate: IN, outRate: OUT, chunks: 1600, lengths: () => 128, sample: (i) => Math.sin(2 * Math.PI * HZ * i / IN) }).out[0];
+  let seam = 0;
+  const n = Math.min(y.length, small.length);
+  for (let k = 0; k < n; k++) seam = Math.max(seam, Math.abs(y[k] - small[k]));
+  check('the same sound in 128-frame chunks gives the same samples (the chunk edge is seamless)', n > 200000 && seam < 1e-5, `${n} compared, worst ${seam.toExponential(2)}`);
+}
+{
+  // Control: the old start rule, `pos + count * step - n`, does start a chunk under 1 and make NaN.
+  const r = runFit({ inRate: 44100, outRate: 48000, chunks: 2000, lengths: () => 1024, oldRule: true, sample: (i, ch) => Math.sin(i * (0.01 + ch)) });
+  check('control: the old start rule makes NaN, so the line above can see it', r.nonFinite > 0 && r.badStart > 0, `${r.nonFinite} non-finite, ${r.badStart} starts under 1`);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);
