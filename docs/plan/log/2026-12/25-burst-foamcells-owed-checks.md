@@ -43,7 +43,7 @@ mis-read (a gate on "any oil on the plate", a half-built threshold still printin
 colour not asked to be kept, only the dye read, bars at 1.3 times where main reads 3.4 and
 5.7, and the oil read only as laid); each is closed above, in the PR that adds the check.
 
-**Foam cells as clipped spheres (52-13g): `npm run raycontract -- --owed=oil,wall,cells,borders`**
+**Foam cells as clipped spheres (52-13g): `npm run raycontract -- --owed=wall,cells,borders`**
 (lines 9 to 13b, new, in `scripts/raycontractCells.mjs` beside the check; no existing line or bar
 changed). Bubbles pressed together reach the tracer as whole spheres that pass through one
 another: the control (line 9) reads 5 crossing spheres for the pressed pairs and, for a raft of
@@ -61,14 +61,14 @@ and 13b move the raft's bytes by 0.6 mm and ask the planes and borders read back
 them, so they are carried in the bytes and not worked out by whoever reads them.
 
 With `cells` and `borders` taken out of `--owed`, lines 10, 11, 11b, 12 (live), 12b, 13 and 13b
-fail: 7 of 18; as owed, all 11 held lines are ok. The lines were run against five stand-in
+fail: 7 of 22; as owed, all 15 held lines are ok. The lines were run against five stand-in
 builds in a scratch copy: one that sends walls and borders in the bytes passes every line; one
 whose reader derives them fails 12b, 13 and 13b; walls half way fail 10, 11b, 12, 12b, 13 and
 13b (offsets off by 1.31 mm); a border point far above the dish fails 12b, 13 and 13b; walls on
-the enclosed bubble fail 11b (8 planes for the 6 asked), 12b, 13 and 13b. Run against the
-reader of PR 52-13n (which adds `decodeRayFields`), the owed lines stay owed and the controls
-hold, so the lines stand whichever merges first; the run line then reads
-`--owed=wall,cells,borders`.
+the enclosed bubble fail 11b (8 planes for the 6 asked), 12b, 13 and 13b. 52-13n's page half
+(which adds `decodeRayFields`) merged first, so the run line reads `--owed=wall,cells,borders`;
+against its reader the owed lines read 0 planes of the raft's 24 and 0 borders of its 6, and
+the controls hold.
 
 ## Found
 - **47g-6b** (M, open, V3): the droplets. Keiser's drop sheds droplets of 50 µm to 2.5 mm from its

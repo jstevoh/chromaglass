@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
+import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -64,6 +64,16 @@ export class FluidFields extends FluidCore {
   protected oilBodyLnEffective(nu: number, oilThickness?: number, oilWeight?: number): number {
     if (this.oilNuPoured === null && this.oilRhoPoured === null) return oilBodyLn(nu, oilThickness);
     return Math.log((this.oilDensityGcm3Effective(oilWeight) * this.oilNuEffective(oilThickness)) / nu);
+  }
+
+  /**
+   * The pair's reduced mobility, which an edge's waves relax at (capFaces' account in passes.ts): S is σ·disp·N
+   * times it. Here beside the ratio it is made of, and not in passes.ts, which is at its size's ceiling: the
+   * step reads it too, to hold a bottle's pull to what the faces carry (bottle.ts, PLAN 59-37b).
+   */
+  protected capPair(p: GpuStepParams): number {
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    return NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
   }
 
   /**

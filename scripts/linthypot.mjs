@@ -38,15 +38,14 @@ import { execFileSync } from 'node:child_process';
 /* Calls per file on 2026-12-18 (main at f231d0f plus 46j-2b), lowered on
    2026-12-19 by 46j-2d, which swapped the calls that run every frame, every
    pointer move, every cell of a loop, every bin of a spectrum or every probe
-   of the magnets' field each step (35 files, 59 calls: 100 to 41). What is
+   of the magnets' field each step (35 files, 59 calls: 100 to 41), and by
+   46j-2d-b (PhonePlay.tsx and gpu/fluid/inputs.ts: 5 more calls). What is
    left runs once (a layout, a preset's set-up), runs only in a check (the
-   lamp's JS mirror), takes three arguments, or is in a file an open PR is
-   rewriting (PhonePlay, gpu/fluid/inputs, vortexFilaments). Lower a number
-   when a PR swaps calls away; never raise one. */
+   lamp's JS mirror), takes three arguments, or is in a file held on ice
+   (vortexFilaments). Lower a number when a PR swaps calls away; never raise
+   one. */
 const ALLOWED = {
   'src/components/RemoteControl.tsx': 1,
-  'src/components/phone/PhonePlay.tsx': 3,
-  'src/gpu/fluid/inputs.ts': 2,
   'src/gpu/fluid/reads.ts': 1,
   'src/gpu/lampBoil.ts': 1,
   'src/gpu/output.ts': 1,

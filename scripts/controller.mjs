@@ -89,6 +89,8 @@ import { PRESETS } from '../src/presets';
 import { SETLIST_KEY } from '../src/lib/setList';
 import { SHOWS_KEY } from '../src/lib/songShows';
 import { SHOW_PATH } from '../src/lib/showPath';
+import { LINK_LATE_MS, LINK_METER_WINDOW, linkReadingPoor, linkReadingText, makeLinkMeter } from '../src/lib/linkMeter';
+import { RELAY_PING_MS, RELAY_RTT_TRUST_MS } from '../src/lib/relayClock';
 
 const APP_PORT = port(4291, 'CONTROLLER_PORT');
 const RELAY_PORT = APP_PORT + 1;
@@ -299,11 +301,298 @@ await part('scan', async () => {
   await bad.ctx.close();
 
   const web = await phone(null);
+  // ── Local Network Access (PLAN.md 54n-4, docs/venue-wifi.md) ──────
+  // What this line is for: a show in a room whose network nobody on the
+  // crew has seen before. Two things go wrong there and both come down to
+  // where the phone's page reaches. Chrome sorts every address into public,
+  // local (a LAN's 192.168.x.x and its kin) or loopback, and since Chrome 142
+  // a page that reaches from a more public space into a more private one is
+  // stopped for a permission prompt ("look for and connect to any device on
+  // your local network"), web sockets included since Chrome 147. A prompt
+  // nobody expects, on a guest's phone, in the dark, is a remote that does
+  // not link. And a page that reaches the other way, out to the internet for
+  // a font, a script or a sign-in, hangs on a travel router that has no
+  // uplink, which is the network docs/venue-wifi.md tells the crew to bring.
+  //
+  // The page a QR opens is the laptop's own copy, at the laptop's address, so
+  // the rule that keeps both away is one fact that can be counted: every
+  // request and every socket that page makes goes back to the origin it came
+  // from. Same origin is same host, same host is same address space, so
+  // Chrome has nothing to ask; and nothing leaves the room. The count is of
+  // requests, taken on the context and not the page so that a service worker's
+  // fetches would be in it too (127.0.0.1 is a secure context and may register
+  // one; a phone on plain http at a LAN address does not, which only makes the
+  // phone's list shorter), and of the page's own sockets. What neither
+  // listener hears is a peer connection's own traffic: the remote opens none,
+  // and the two the app has elsewhere name no server to find a route through.
+  //
+  // Why not classify addresses here: the stand-in laptop is on loopback, so
+  // every address in this run is loopback and a classifier would pass
+  // whatever the page did. "Its own origin and nothing else" is the stronger
+  // claim and needs no table of ranges. What it cannot see is a real phone's
+  // Chrome on a real LAN; that reading is docs/plan/needs/54n-4-venue-wifi-mac.md.
+  //
+  // The control: a list that hears nothing passes for the wrong reason, so
+  // after the count the page is made to fetch from the app's origin (another
+  // host and port), and the line fails unless that one request is heard and
+  // told apart. The document itself and the relay's socket must be in the
+  // list too, or the listener was attached too late to count anything.
+  const reached = [];
+  web.ctx.on('request', (r) => reached.push(r.url()));
+  web.page.on('websocket', (ws) => reached.push(ws.url()));
   await web.page.goto(PRINTED, { waitUntil: 'load' });
   await until(web.page, () => linked(web.page));
   check('the website\'s remote has no Scan (it has no camera plugin, and needs no address)', !(await visible(web.page, 'laptop-scan')));
+  // Controls and its looks, then Songs, so what the remote loads on a tap is
+  // in the count. Each visit is part of the verdict: a tap that missed would
+  // leave only Draw counted under a line that says "the page", so the line is
+  // red unless both screens were seen open.
+  await web.page.getByTestId('draw-controls').tap();
+  const sawControls = await until(web.page, () => visible(web.page, 'remote-presets-light-show'), 5000);
+  await web.page.waitForTimeout(1500);
+  await web.page.getByTestId('remote-to-songs').first().tap();
+  const sawSongs = await until(web.page, () => visible(web.page, 'remote-songs'), 5000);
+  await web.page.waitForTimeout(1000);
+  const HOME = new URL(PRINTED).host;
+  // data: and blob: never leave the page; anything else that will not parse
+  // counts as elsewhere, so an odd address cannot slip through as "home".
+  const elsewhere = (u) => { try { const x = new URL(u); return /^(data|blob|about):$/.test(x.protocol) ? false : x.host !== HOME; } catch { return true; } };
+  const outside = reached.filter(elsewhere);
+  const counted = reached.length;
+  const sawPage = reached.some((u) => u.startsWith(`${RELAY}/?remote=1`));
+  const sawSocket = reached.some((u) => u.startsWith(`ws://${HOME}/`));
+  const PLANT = `${APP}/favicon.svg?planted`;
+  await web.page.evaluate((u) => fetch(u, { mode: 'no-cors' }).then(() => {}, () => {}), PLANT);
+  const heardPlant = await until(web.page, async () => reached.filter(elsewhere).includes(PLANT), 5000);
+  check('Local Network Access: the page a QR opens reaches the laptop and nothing else, so Chrome has nothing to ask and no internet is needed',
+    outside.length === 0 && sawPage && sawSocket && sawControls && sawSongs && heardPlant,
+    `${counted} requests and sockets across Draw, Controls (opened ${sawControls}) and Songs (opened ${sawSongs}), ${outside.length} elsewhere${outside.length ? ` (${[...new Set(outside.map((u) => { try { return new URL(u).host; } catch { return u.slice(0, 40); } }))].slice(0, 4).join(', ')})` : ''}; page heard ${sawPage}, socket heard ${sawSocket}, planted request elsewhere heard ${heardPlant}`);
   await web.ctx.close();
 });
+// ── The link meter (PLAN 54n-5, src/lib/linkMeter.ts) ──────────────
+// The remote prints its round trip to the laptop and how many answers came
+// late, beside "Linked", so a bad room is seen at soundcheck and not felt in
+// the set (docs/venue-wifi.md). Two halves, because a meter can be wrong two
+// ways. The arithmetic is held with made pings and answers worked out by
+// hand: the module is pure and this script is bundled, so these lines run the
+// module itself. The wiring is held on the real page against the real show
+// server, and it is the half a unit test cannot see: that the pings the link
+// already sends are the ones counted, and their answers the ones matched.
+// Its controls are wires this script makes slow: a phone's socket goes
+// through Playwright's own relay, which holds every `clock-pong` before
+// handing it on. Three wires, because each can be told from the others only
+// by a meter that reads the answers' arrival. A good one prints a millisecond
+// or two. One held 20 ms past what the relay clock trusts and short of late
+// has to print at least the hold and be amber for the round trip alone, which
+// is the line a halved round trip or a different trust bar turns red. One held
+// for twice the late bar has to say every answer was late.
+// Then that wire is let go, which gives the longest words the readout has, a
+// round trip and a share, and they are measured where they were first found
+// not to fit: on Draw's narrow header the share stays alone, on the Controls
+// page both are drawn, and neither makes the banner taller than a good wire
+// does. Last the page is told it was hidden and shown, as a locked phone is:
+// hidden, nothing may be counted, and shown again the meter has to start its
+// minute over and read a clean link within a few seconds. Without that, the
+// late answers would stay in the window for a minute and the last line would
+// be red.
+await part('The link meter', async () => {
+  const fed = (pairs, window, lateMs) => {
+    const m = makeLinkMeter(window, lateMs);
+    for (const [t0, back] of pairs) { m.sent(t0); if (back !== null) m.answered(t0, t0 + back); }
+    return m;
+  };
+  const text = (m, now) => linkReadingText(m.read(now));
+  const none = makeLinkMeter();
+  none.sent(0); none.sent(250); none.sent(500);
+  check('link meter: no answer yet is no reading, not "100% late" (a laptop from before the clock never answers)',
+    none.read(5000).known === false && text(none, 5000) === '', JSON.stringify(none.read(5000)));
+  const steady = fed([[0, 8], [2000, 8], [4000, 8], [6000, 8], [8000, 8]]);
+  const rs = steady.read(8100);
+  check('link meter: five answers back in 8 ms read "8 ms", none late',
+    rs.known && rs.pings === 5 && rs.late === 0 && rs.rtt === 8 && text(steady, 8100) === '8 ms' && !linkReadingPoor(rs, RELAY_RTT_TRUST_MS),
+    `${JSON.stringify(rs)} → "${text(steady, 8100)}"`);
+  const mid = fed([[0, 5], [2000, 50], [4000, 7], [6000, 9]]);
+  check('link meter: the round trip is the median (5, 7, 9, 50 read 8 ms), so one slow answer does not move it',
+    mid.read(6100).rtt === 8 && text(mid, 6100) === '8 ms', `${mid.read(6100).rtt}`);
+  // Eighteen in time, one answered after 400 ms, one never answered, and one
+  // sent 50 ms before the reading: that last is neither late nor counted.
+  const rough = fed([...Array.from({ length: 18 }, (_, i) => [i * 2000, 6]), [36000, 400], [38000, null], [40250, null]]);
+  const rr = rough.read(40300);
+  check('link meter: an answer after 400 ms and one that never came are 2 late of 20; a ping 50 ms old is not counted',
+    rr.pings === 20 && rr.late === 2 && rr.rtt === 6 && text(rough, 40300) === '6 ms · 10% late' && linkReadingPoor(rr, RELAY_RTT_TRUST_MS),
+    `${JSON.stringify(rr)} → "${text(rough, 40300)}"`);
+  const edge = fed([[0, LINK_LATE_MS], [2000, LINK_LATE_MS + 1]]);
+  check(`link meter: ${LINK_LATE_MS} ms is in time and ${LINK_LATE_MS + 1} ms is late`,
+    edge.read(2300).late === 1 && edge.read(2300).rtt === LINK_LATE_MS, JSON.stringify(edge.read(2300)));
+  const dead = fed([[0, 4], [2000, null], [4000, null], [6000, null]]);
+  check('link meter: a link that answered once and then went quiet counts the silence (3 late of 4), and with nothing in time prints only the share',
+    dead.read(7000).late === 3 && dead.read(7000).pings === 4
+      && text(fed([[0, 300], [2000, null]]), 3000) === '100% late', `${JSON.stringify(dead.read(7000))} → "${text(fed([[0, 300], [2000, null]]), 3000)}"`);
+  const rolled = fed([...Array.from({ length: 10 }, (_, i) => [i * 2000, 900]), ...Array.from({ length: LINK_METER_WINDOW }, (_, i) => [20000 + i * 2000, 3])]);
+  const rw = rolled.read(20000 + LINK_METER_WINDOW * 2000);
+  check(`link meter: the window is the last ${LINK_METER_WINDOW} pings, so ten late ones followed by ${LINK_METER_WINDOW} good ones read clean`,
+    rw.pings === LINK_METER_WINDOW && rw.late === 0 && rw.rtt === 3, JSON.stringify(rw));
+  const slow = fed([[0, 150], [2000, 150], [4000, 150]]);
+  check('link meter: 150 ms with nothing late is still one to worry about (past the 100 ms the relay clock trusts), and 8 ms is not',
+    linkReadingPoor(slow.read(4200), RELAY_RTT_TRUST_MS) && slow.read(4200).late === 0 && !linkReadingPoor(steady.read(8100), RELAY_RTT_TRUST_MS), JSON.stringify(slow.read(4200)));
+  rough.reset();
+  check('link meter: a reset forgets every ping, and an answer to a forgotten ping is not counted',
+    (rough.answered(36000, 36005), rough.read(50000).known === false && rough.read(50000).pings === 0), JSON.stringify(rough.read(50000)));
+  const tiny = fed([[0, 0.2], [2000, 0.3]]);
+  const once = fed([...Array.from({ length: 29 }, (_, i) => [i * 2000, 4]), [58000, 500]]);
+  check('link meter: a round trip under a millisecond prints "1 ms", and 1 late in 30 prints "3% late", never 0',
+    text(tiny, 2100) === '1 ms' && text(once, 58600) === '4 ms · 3% late', `"${text(tiny, 2100)}", "${text(once, 58600)}"`);
+
+  // The two numbers the readout's words lean on, held as numbers: its title
+  // says "in the last minute", which is thirty pings only while the link pings
+  // every two seconds, and the lines above take the late bar from the module,
+  // so without this one a bar moved to a second would pass them all.
+  check('link meter: thirty pings two seconds apart are the minute the readout promises, and late is past 200 ms, twice what the relay clock trusts',
+    LINK_METER_WINDOW * RELAY_PING_MS === 60_000 && LINK_LATE_MS === 200 && RELAY_RTT_TRUST_MS === 100,
+    `window ${LINK_METER_WINDOW} × ${RELAY_PING_MS} ms, late past ${LINK_LATE_MS} ms, trusted to ${RELAY_RTT_TRUST_MS} ms`);
+
+  // What the page shows, read whole each time: the words, the two attributes,
+  // whether the colour drawn is the theme's amber (the attribute and the class
+  // are two expressions in the component, so the attribute alone would stay
+  // true with the colour gone), and where the readout sits. "On the line" is
+  // the readout's middle within 3 px of the middle of "Linked": the banner's
+  // row wraps, so a readout pushed to a line of its own is still inside the
+  // banner and would pass a test of the box alone.
+  const meter = async (page) => page.evaluate(() => {
+    const el = document.querySelector('[data-testid="remote-link-meter"]');
+    if (!el) return null;
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--color-warn)';
+    document.body.appendChild(probe);
+    const amber = getComputedStyle(probe).color;
+    probe.remove();
+    const m = el.getBoundingClientRect();
+    const l = document.querySelector('[data-testid="remote-link-label"]')?.getBoundingClientRect();
+    const b = el.closest('[data-testid="remote-link-banner"]')?.getBoundingClientRect();
+    return {
+      text: el.textContent, shows: el.innerText, late: Number(el.getAttribute('data-late')), poor: el.getAttribute('data-poor'),
+      amber: getComputedStyle(el).color === amber,
+      inside: !!b && m.left >= b.left && m.right <= b.right && m.top >= b.top && m.bottom <= b.bottom,
+      onLine: !!l && Math.abs((m.top + m.bottom) / 2 - (l.top + l.bottom) / 2) <= 3,
+      w: Math.round(m.width), h: Math.round(m.height), banner: b ? Math.round(b.height) : -1,
+      row: Math.round(el.parentElement.getBoundingClientRect().width),
+      address: (() => {
+        const a = el.parentElement.querySelector('[data-testid="remote-desk-address"]')?.getBoundingClientRect();
+        return a ? { w: Math.round(a.width), onLine: !!l && Math.abs((a.top + a.bottom) / 2 - (l.top + l.bottom) / 2) <= 3 } : null;
+      })(),
+    };
+  });
+  // A phone whose answers this script holds: its socket goes through
+  // Playwright's own relay, which hands every `clock-pong` on `holdMs` late
+  // while `wire.holding` is true. Everything else passes at once, so the
+  // remote links and draws as on any wire.
+  const slowPhone = async (holdMs) => {
+    const p = await phone(null);
+    const wire = { holding: true, held: 0 };
+    await p.page.routeWebSocket(/\/remote-ws/, (ws) => {
+      const server = ws.connectToServer();
+      ws.onMessage((m) => server.send(m));
+      server.onMessage((m) => {
+        if (wire.holding && typeof m === 'string' && m.includes('"clock-pong"')) { wire.held++; setTimeout(() => { try { ws.send(m); } catch { /* the page went */ } }, holdMs); }
+        else ws.send(m);
+      });
+    });
+    await p.page.goto(PRINTED, { waitUntil: 'load' });
+    await until(p.page, () => linked(p.page));
+    return { ...p, wire };
+  };
+
+  const good = await phone(null);
+  await good.page.goto(PRINTED, { waitUntil: 'load' });
+  await until(good.page, () => linked(good.page));
+  await until(good.page, async () => (await meter(good.page)) !== null, 8000);
+  const g = await meter(good.page);
+  check('link meter: the remote prints its round trip beside "Linked", in milliseconds, nothing late and not amber on this machine\'s own wire',
+    !!g && /^\d+ ms$/.test(g.text) && Number.parseInt(g.text, 10) <= RELAY_RTT_TRUST_MS && g.late === 0 && g.poor === 'false' && !g.amber, JSON.stringify(g));
+  check('link meter: the readout is whole, inside the banner and on the "Linked" line on a phone 390 px wide',
+    !!g && g.inside && g.onLine && g.w > 20 && g.h <= 20, JSON.stringify(g));
+  await good.ctx.close();
+
+  // The number itself. The lines above and below would all pass with half the
+  // round trip printed (an answer's one-way time, say): a good wire reads a
+  // millisecond or two either way, and a wire held far past the bar is late
+  // either way. So one wire is held between the two bars, 20 ms past what the
+  // relay clock trusts and 80 ms short of late. The readout has to print at
+  // least the hold, count nothing late, and be amber for the round trip alone,
+  // which is also the only place the trusted bar the page passes is seen: on
+  // every other wire here "poor" is decided by lateness, whatever that bar is.
+  // A machine so loaded that it adds 80 ms to a timer turns this red with the
+  // number printed, which is the right answer to give about such a run.
+  const NEAR = RELAY_RTT_TRUST_MS + 20;
+  const near = await slowPhone(NEAR);
+  await until(near.page, async () => (await meter(near.page)) !== null && near.wire.held >= 4, 10_000);
+  await near.page.waitForTimeout(1200);
+  const n = await meter(near.page);
+  const nearMs = n ? Number.parseInt(n.text, 10) : NaN;
+  check(`link meter: on a wire that holds every answer ${NEAR} ms the readout prints at least ${NEAR} ms, nothing late, and is amber for the round trip alone`,
+    !!n && /^\d+ ms$/.test(n.text) && nearMs >= NEAR && nearMs <= LINK_LATE_MS && n.late === 0 && n.poor === 'true' && n.amber && near.wire.held >= 4,
+    `${JSON.stringify(n)}, ${near.wire.held} answers held`);
+  await near.ctx.close();
+
+  const HOLD = LINK_LATE_MS * 2;
+  const bad = await slowPhone(HOLD);
+  await until(bad.page, async () => ((await meter(bad.page))?.late ?? 0) >= 3, 10_000);
+  const b = await meter(bad.page);
+  check(`link meter: on a wire that holds every answer ${HOLD} ms the remote says so, in amber`,
+    !!b && b.late >= 3 && /\d+% late$/.test(b.text) && b.poor === 'true' && b.amber && bad.wire.held >= 3, `${JSON.stringify(b)}, ${bad.wire.held} answers held`);
+  // The wire is let go with the late answers still in the window, so the next
+  // answers in time give the longest thing the readout ever says, a round trip
+  // and a share: four times the width of "1 ms". Draw's header on an upright
+  // phone is where the banner is narrowest, and this line was red there when it
+  // was first written: the whole of "6 ms · 63% late" is 108 px on a line of
+  // 147, it dropped to a line of its own and the banner grew from 54 to 58 px.
+  // So the rule read here is the one the page now follows on a narrow block:
+  // the share stays, in amber, the round trip steps aside (`shows` is what is
+  // drawn, `text` what is in the page), and the banner is no taller than on a
+  // good wire.
+  bad.wire.holding = false;
+  const long = await until(bad.page, async () => /^\d+ ms · \d+% late$/.test((await meter(bad.page))?.text ?? ''), 8000);
+  const w = await meter(bad.page);
+  check('link meter: with a round trip and a share to say, Draw\'s narrow header shows the share alone, on the "Linked" line, and the banner is no taller',
+    long && !!w && !!g && /^\d+% late$/.test(w.shows.trim()) && w.amber && w.inside && w.onLine && w.h <= 20 && w.banner <= g.banner, `${JSON.stringify(w)}; the banner on a good wire is ${g?.banner} px`);
+  // And where there is room both are said. The Controls page's banner runs the
+  // width of the phone, so there the same reading is drawn whole; its height
+  // is held against the same banner a few lines down, once the phone has woken
+  // to a clean wire. The height alone would not have caught what the long
+  // readout did there: this banner is taller than two lines of its words, so
+  // when the desk's address was pushed off the "Linked" line it dropped under
+  // it and the banner stayed 54 px (read with the page's rule switched off:
+  // the address 101 px wide and off the line). So the address is read too: it
+  // has to be on the line, and some of it still drawn.
+  await bad.page.getByTestId('draw-controls').tap();
+  await until(bad.page, async () => (await bad.page.locator('[data-testid="remote-presets-light-show"]').count()) > 0, 5000);
+  await until(bad.page, async () => ((await meter(bad.page))?.row ?? 0) > 200, 3000);
+  const wide = await meter(bad.page);
+  // A phone that is locked and woken. While the page is hidden its timers are
+  // throttled and its answers arrive whenever the phone next runs, so nothing
+  // sent then is counted, and showing the page again starts the minute over.
+  // Both halves are read: hidden for longer than a ping, the readout has to be
+  // gone (the late answers forgotten and nothing new counted), and shown again
+  // it has to read the wire as it now is within a few seconds, where without
+  // the start-over the late answers would sit in the window for a minute.
+  const hide = (hidden) => bad.page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await bad.page.waitForTimeout(HOLD + 200);
+  await hide(true);
+  await bad.page.waitForTimeout(RELAY_PING_MS + 800);
+  const asleep = await meter(bad.page);
+  await hide(false);
+  const clean = await until(bad.page, async () => { const r = await meter(bad.page); return !!r && r.late === 0 && /^\d+ ms$/.test(r.text); }, 8000);
+  const after = await meter(bad.page);
+  check('link meter: on the Controls page, where the banner is the phone\'s width, the round trip and the share are both drawn on the "Linked" line, the desk\'s address stays on it, cut short, and the banner is no taller',
+    !!wide && !!after && /^\d+ ms · \d+% late$/.test(wide.shows.trim()) && wide.row > 200 && wide.amber && wide.inside && wide.onLine && wide.h <= 20 && wide.address?.onLine === true && wide.address.w > 0 && wide.banner <= after.banner, `${JSON.stringify(wide)}; woken, the banner is ${after?.banner} px`);
+  check('link meter: a locked phone counts nothing, and woken it starts its minute over and reads the wire as it now is',
+    asleep === null && clean && after?.poor === 'false' && !after?.amber, `asleep ${JSON.stringify(asleep)}; woken ${JSON.stringify(after)}`);
+  await bad.ctx.close();
+});
+
 mac.close();
 
 // ── The laptop's half: the real app, as the Mac runs it ────────────
