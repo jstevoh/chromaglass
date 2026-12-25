@@ -51,10 +51,17 @@ export const DRAW_AMOUNT_MAX = 2;
  * (`lib/phone.ts`: under 600 is a phone). Not the width: a phone held on its
  * side is 844 wide and still has a phone's 390 of height, which the iPad's
  * three-row grid would leave a 200 px plate in.
+ *
+ * `large` is the 13-inch iPad (1024 × 1366), either way up. Its short side is
+ * 1024 with the page on its own and about 900 once Safari has taken its two
+ * bars off the height, while the next size down is 834 at best, so the line is
+ * drawn between them at 880.
  */
-function useScreen(): { tablet: boolean; side: boolean } {
+const LARGE_SHORT_SIDE = 880;
+function useScreen(): { tablet: boolean; large: boolean; side: boolean } {
   const read = () => ({
     tablet: Math.min(window.innerWidth, window.innerHeight) >= 600,
+    large: Math.min(window.innerWidth, window.innerHeight) >= LARGE_SHORT_SIDE,
     side: window.innerWidth > window.innerHeight,
   });
   const [screen, setScreen] = useState(read);
@@ -190,7 +197,7 @@ export interface DrawScreenProps {
 const GLASS = 'border border-white/10 bg-[rgba(17,17,19,.78)] backdrop-blur-[16px]';
 
 export function DrawScreen(p: DrawScreenProps) {
-  const { tablet, side } = useScreen();
+  const { tablet, large, side } = useScreen();
   /*
     A phone on its side has 390 of height. With the portrait bottom bar
     (Amount over the three buttons) the wall's frame was 316×178 on an
@@ -374,7 +381,8 @@ export function DrawScreen(p: DrawScreenProps) {
     </div>
   );
 
-  const dyes = (dye: number) => (
+  // `h` is '100%' on the large iPad, where the grid row sets the height.
+  const dyes = (dye: number, h: number | string = dye) => (
     <>
       {PALETTE.map((c) => {
         const on = p.color?.toLowerCase() === c.hex.toLowerCase();
@@ -384,7 +392,7 @@ export function DrawScreen(p: DrawScreenProps) {
             onClick={() => p.chooseColor(c.hex)}
             disabled={!p.connected}
             className="shrink-0 transition-transform active:scale-95 disabled:opacity-65"
-            style={{ width: dye, height: dye, borderRadius: 14, backgroundColor: c.hex, boxShadow: on ? '0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-text)' : undefined }}
+            style={{ width: dye, height: h, borderRadius: 14, backgroundColor: c.hex, boxShadow: on ? '0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-text)' : undefined }}
             title={c.name}
             aria-label={c.name}
             aria-pressed={on}
@@ -400,7 +408,7 @@ export function DrawScreen(p: DrawScreenProps) {
           disabled={!p.connected}
           aria-pressed={p.color?.toLowerCase() === bottle.own.toLowerCase()}
           className={`shrink-0 border-2 border-dashed disabled:opacity-65 ${p.color?.toLowerCase() === bottle.own.toLowerCase() ? 'border-text' : 'border-white/30'}`}
-          style={{ width: dye, height: dye, borderRadius: 14, backgroundColor: isClearLiquid(bottle) ? 'transparent' : bottle.own }}
+          style={{ width: dye, height: h, borderRadius: 14, backgroundColor: isClearLiquid(bottle) ? 'transparent' : bottle.own }}
           title={`Natural: ${bottle.name.toLowerCase()} with no dye`}
           aria-label={`Natural ${bottle.name}`}
           data-testid="draw-dye-natural"
@@ -409,7 +417,7 @@ export function DrawScreen(p: DrawScreenProps) {
     </>
   );
 
-  const tile = (t: RemoteToolDef, h: number, w?: number) => {
+  const tile = (t: RemoteToolDef, h: number | string, w?: number) => {
     const on = p.tool === t.id;
     const compact = w !== undefined;
     return (
@@ -504,10 +512,40 @@ export function DrawScreen(p: DrawScreenProps) {
       the right, Amount and the buttons along the bottom. The layer is a
       segmented control in the header because an iPad has the width for it.
     */
+    const bottles = DEFAULT_LIQUID_TYPES.map((liq) => {
+      const on = p.liquid === liq.id;
+      return (
+        <button
+          key={liq.id}
+          onClick={() => p.chooseLiquid(liq.id)}
+          disabled={!p.connected}
+          className={`flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] border px-2 text-left text-[12px] font-medium disabled:opacity-65 ${on ? LIT : 'border-border bg-surface text-text-2'}`}
+          title={liq.description}
+          aria-pressed={on}
+          data-testid={`draw-bottle-${liq.id}`}
+        >
+          <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-white/30" style={bottleSwatch(liq)} />
+          <span className={large ? 'min-w-0 leading-[1.15]' : 'truncate'}>{liq.name}</span>
+        </button>
+      );
+    });
+    /*
+      The 13-inch iPad, the one the owner runs a show from. The grid above was
+      drawn for 1180 × 820, where the wall fills the middle. At 1366 × 1024 the
+      same grid left 115 px empty above and below a 16:9 wall, while the last
+      tool was cut in half, all eighteen bottles sat under it with nothing to
+      say so, and eleven of the twenty-four dyes were off the bottom. In a dark
+      room a control you must scroll to is a control you do not have. So here
+      nothing scrolls: the bottles go in the empty band under the wall, the dyes
+      go two across, and the rows stretch or give a little (never under 44, a
+      fingertip) so the same page fits with Safari's bars on and off. The second
+      column of dyes costs the wall 58 px of its 1150, the one thing given up.
+    */
     return (
       <div
         className="fixed inset-0 z-50 grid bg-bg text-text"
-        style={{ ...safe, gridTemplateColumns: '104px 1fr 88px', gridTemplateRows: '58px 1fr 92px', overscrollBehavior: 'none' }}
+        data-large={large ? 'true' : 'false'}
+        style={{ ...safe, gridTemplateColumns: large ? '104px minmax(0, 1fr) 146px' : '104px 1fr 88px', gridTemplateRows: '58px 1fr 92px', overscrollBehavior: 'none' }}
         data-testid="remote-draw"
         data-linked={p.connected ? 'true' : 'false'}
         data-layout="tablet"
@@ -544,33 +582,50 @@ export function DrawScreen(p: DrawScreenProps) {
           )}
           {p.connected && touches}
         </header>
-        <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-border p-3" data-testid="draw-tools">
-          {REMOTE_TOOLS.map(t => tile(t, 72))}
-          <div className="mt-3 px-1 text-[12px] font-medium uppercase tracking-wider text-dim">Bottle</div>
-          <div className="flex flex-col gap-2" data-testid="draw-bottles">
-            {DEFAULT_LIQUID_TYPES.map((liq) => {
-              const on = p.liquid === liq.id;
-              return (
-                <button
-                  key={liq.id}
-                  onClick={() => p.chooseLiquid(liq.id)}
-                  disabled={!p.connected}
-                  className={`flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] border px-2 text-left text-[12px] font-medium disabled:opacity-65 ${on ? LIT : 'border-border bg-surface text-text-2'}`}
-                  title={liq.description}
-                  aria-pressed={on}
-                  data-testid={`draw-bottle-${liq.id}`}
-                >
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-sm border border-white/30" style={bottleSwatch(liq)} />
-                  <span className="truncate">{liq.name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-        <main className="relative min-h-0">{pad}</main>
-        <aside className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto border-l border-border py-3" data-testid="draw-dyes">
-          {dyes(56)}
-        </aside>
+        {large ? (
+          <aside
+            className="grid min-h-0 content-start gap-2 overflow-y-auto border-r border-border p-3"
+            style={{ gridAutoRows: 'minmax(56px, 84px)' }}
+            data-testid="draw-tools"
+          >
+            {REMOTE_TOOLS.map(t => tile(t, '100%'))}
+          </aside>
+        ) : (
+          <aside className="flex min-h-0 flex-col gap-2 overflow-y-auto border-r border-border p-3" data-testid="draw-tools">
+            {REMOTE_TOOLS.map(t => tile(t, 72))}
+            <div className="mt-3 px-1 text-[12px] font-medium uppercase tracking-wider text-dim">Bottle</div>
+            <div className="flex flex-col gap-2" data-testid="draw-bottles">{bottles}</div>
+          </aside>
+        )}
+        {large ? (
+          <main className="flex min-h-0 flex-col">
+            <div className="relative min-h-0 flex-1">{pad}</div>
+            <div
+              className="grid shrink-0 gap-2 px-3 pb-3"
+              style={{ gridTemplateColumns: `repeat(${side ? 9 : 6}, minmax(0, 1fr))` }}
+              role="group"
+              aria-label="Bottle"
+              data-testid="draw-bottles"
+            >
+              {bottles}
+            </div>
+          </main>
+        ) : (
+          <main className="relative min-h-0">{pad}</main>
+        )}
+        {large ? (
+          <aside
+            className="grid min-h-0 grid-cols-2 content-start justify-center gap-2 overflow-y-auto border-l border-border p-3"
+            style={{ gridAutoRows: 'minmax(44px, 56px)' }}
+            data-testid="draw-dyes"
+          >
+            {dyes(56, '100%')}
+          </aside>
+        ) : (
+          <aside className="flex min-h-0 flex-col items-center gap-2 overflow-y-auto border-l border-border py-3" data-testid="draw-dyes">
+            {dyes(56)}
+          </aside>
+        )}
         <footer data-testid="draw-footer" className="col-span-3 flex items-center gap-4 border-t border-border px-6">
           {amountRow(420)}
           <div className="ml-auto flex gap-3">
