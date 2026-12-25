@@ -421,7 +421,7 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall stayed open after the page closed it', bent('after.open', true)],
   ];
   const slipped = wrong.filter(([, a]) => fails(a) === 0).map(([name]) => name);
-  check('plate walls, the judge: a passing reading passes, with whole surfaces and with a held rung's, and each of twenty-two wrong walls fails a line',
+  check('plate walls, the judge: a passing reading passes, with whole surfaces and with a held rung\'s, and each of twenty-two wrong walls fails a line',
     fails(good) === 0 && fails(held) === 0 && slipped.length === 0, fails(good) || fails(held) ? `the passing reading failed ${fails(good)} lines, the held rung's ${fails(held)}` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
   check('plate walls, the judge: an app that did not answer is one red line, not a throw', fails(null) === 1 && judgeWall({ code: 1, answer: null, said: 'x' }).length === 1, '');
 }
