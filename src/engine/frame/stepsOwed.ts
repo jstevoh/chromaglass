@@ -54,13 +54,17 @@ export function catchUpCap(paceMs: number, simMs: number, maxCatchUp: number): n
 /**
  * Where a step's drawing stops fitting beside it, as shares of the refresh:
  * past the first the step goes after the drawing, and it comes back in front
- * under the second. Below one, because the cost read is low by as much as
- * half a drawing where the plate's picture is kept (a pass that runs every
- * other frame reads as its average, `src/lib/gpuPasses.ts`), and apart, because a
+ * under the second. Below one, because the cost reads low by half a drawing
+ * where the plate's picture is kept (a pass that runs every other frame reads
+ * as its average, `src/lib/gpuPasses.ts`): 9 ms of step and 8.5 of drawing,
+ * which is late, reads as 13.25. At 0.7 every overrun is caught whose drawing
+ * is up to three fifths of the refresh; the 0.8 this opened at missed that
+ * one and ones like it. What it costs is a look at 12 to 16 ms in truth, on
+ * time today, whose picture comes a refresh later. And apart, because a
  * reading wavers a few percent and each turn moves one picture by a refresh.
  */
-const SPLIT_OVER = 0.8;
-const SPLIT_UNDER = 0.65;
+const SPLIT_OVER = 0.7;
+const SPLIT_UNDER = 0.6;
 
 /**
  * Whether this frame's step goes to the GPU after its drawing instead of

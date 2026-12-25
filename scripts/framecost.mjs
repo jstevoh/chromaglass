@@ -524,7 +524,7 @@ try {
     const gd = row.gpuDone;
     const gs = x => `n ${x.n} p50 ${n2(x.p50)} p90 ${n2(x.p90)} p99 ${n2(x.p99)} max ${n2(x.max)} over a refresh ${x.overRefresh}`;
     if (gd) console.log(`  GPU done after submit, ms: stepping frames ${gs(gd.stepFrames)} | drawing frames ${gs(gd.drawFrames)} | before a miss ${gs(gd.beforeMiss)} (with a step ${gd.beforeMiss.withStep}); frames/rAF ${n2(gd.framesPerRaf)} unsettled ${gd.unsettled}`);
-    if (gd?.splitFrames.n) console.log(`  the step sent after the picture: picture done ${gs(gd.splitFrames)} | picture and step done ${gs(gd.splitAll)}`);
+    if (gd) console.log(`  the step sent after the picture: picture done ${gs(gd.splitFrames)} | picture and step done ${gs(gd.splitAll)}`);
     if (row.sys?.length) {
       const ut = k => row.sys.map(x => x[k]).filter(Number.isFinite);
       console.log(`  whole GPU % (ioreg, 1/s): device p50 ${pct(ut('device'), 0.5)} max ${Math.max(0, ...ut('device'))}; renderer p50 ${pct(ut('renderer'), 0.5)}; tiler p50 ${pct(ut('tiler'), 0.5)}`);

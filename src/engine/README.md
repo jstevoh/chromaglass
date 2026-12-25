@@ -514,9 +514,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   `laidFresh(lead, seen, openedOnCarry)` (a plate laid from nothing owes no steps on the
   frame after) and `catchUpCap(paceMs, simMs, maxCatchUp)`, the three decisions on how many
   steps a frame may owe, as plain functions `tick.ts` calls and `npm run rungs` holds
-  (`scripts/rungs-pace.mjs`, 19ak-66i). And `stepAfterDraw(simSteps, stepS, refreshS,
-  gpuMs, was, asked)`, which `loop.ts` asks: whether the frame's one step goes to the GPU after
-  its drawing, where the two do not fit a refresh and the next refresh owes no step
+  (`scripts/rungs-pace.mjs`, 19ak-66i). And
+  `stepAfterDraw(simSteps, stepS, refreshS, gpuMs, was, asked)`, which `loop.ts` asks:
+  whether the frame's one step goes to the GPU after its drawing, where the two do not fit a refresh and the next refresh owes no step
   (47p-7c-2g-4; `npm run cadence` draws both orders; `?stepafter=1|0` pins it).
   The frame's length (a render's 1/fps, else the refresh interval the draw gate let
   through when it agrees with the wall clock), the kick verdict and everything on the

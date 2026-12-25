@@ -58,10 +58,18 @@
  *     for. The control is the order before, where every stepped picture is
  *     late in the same model. The step keeps its place where the two fit,
  *     where there is no second refresh to use, and where nothing is timed.
+ *     The rule is handed the cost as the page reads it, low by half a drawing,
+ *     and not the model's own sum;
+ *   - and the frame loop does what the rule says: the real `makeLoop` with
+ *     every part it calls stubbed, so the steps and the drawings are written
+ *     down in the order they are sent. One stepping call a frame, every step
+ *     owed taken, and the step in front of its drawing for a render and for a
+ *     film stepped by the fixed clock, where each frame is its own picture.
  */
 import { StepClock } from '../src/lib/stepClock';
 import { DrawGate } from '../src/lib/drawGate';
 import { stepAfterDraw } from '../src/engine/frame/stepsOwed';
+import { stepAfterAsked } from '../src/lib/pinnedSteps';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -239,29 +247,29 @@ for (const [i, [show, wall]] of [[60, 50], [60, 48], [60, 60], [120, 60], [60, 7
    * The GPU as one queue, a refresh at a time: `stepMs` a step, `drawMs` a
    * redraw of the plate (due on the first drawing after a step), `blitMs` the
    * kept picture laid again. The step clock says which frames step and `order`
-   * whether that frame's step goes in after its drawing. Counts the pictures
-   * not finished when the next refresh comes, the refreshes that held both,
-   * the steps taken, and the redraws that a second step overtook (a step
-   * nobody saw).
+   * whether that frame's step goes in after its drawing. `order` is told
+   * what the page would read, the step and half the drawing
+   * (`src/lib/gpuPasses.ts`: the drawing runs every other frame). Counts the
+   * pictures not finished when the next refresh comes and the refreshes that
+   * held both.
    */
   const queue = (order, { stepMs, drawMs, blitMs = 0.4, hz = 60, rate = 30, seconds = 20 }) => {
     const frames = display({ hz, seconds, drop: 0, seed: 7 });
     const clock = new StepClock();
     let free = 0, owed = false, was = false;
-    const out = { late: 0, both: 0, steps: 0, unseen: 0, drawn: 0 };
+    const out = { late: 0, both: 0, drawn: 0 };
     for (let i = 1; i < frames.length; i++) {
       const at = frames[i].stamp;
       const n = clock.steps((at - frames[i - 1].stamp) / 1000, 1 / rate, 4);
-      was = order(n, 1 / rate, clock.refreshS, stepMs + drawMs, was);
+      was = order(n, 1 / rate, clock.refreshS, stepMs + drawMs / 2, was);
       const judged = i > 2 * hz;
-      let redrew = false;
       free = Math.max(free, at);
-      const step = () => { if (n === 0) return; if (owed && judged) out.unseen++; free += n * stepMs; owed = true; out.steps += n; };
+      const step = () => { if (n > 0) { free += n * stepMs; owed = true; } };
       if (!was) step();
-      redrew = owed;
+      const redrew = owed;
       free += owed ? drawMs : blitMs;
       owed = false;
-      if (judged) { out.drawn++; if (free > at + 1000 / hz) out.late++; if (redrew && n > 0 && !was) out.both++; }
+      if (judged) { out.drawn++; if (free > at + 1000 / hz) out.late++; if (redrew && n > 0) out.both++; }
       if (was) step();
     }
     return out;
@@ -273,12 +281,27 @@ for (const [i, [show, wall]] of [[60, 50], [60, 48], [60, 60], [120, 60], [60, 7
     before.late > 0.45 * before.drawn, `${before.late} of ${before.drawn} pictures late, ${before.both} refreshes holding both`);
   check('given the two in two refreshes, every picture is finished inside its own', after.late === 0 && after.both === 0,
     `${after.late} of ${after.drawn} late, ${after.both} refreshes holding both`);
-  check('and it takes the same steps, each one drawn before the next', after.steps === before.steps && after.unseen === 0,
-    `${after.steps} steps against ${before.steps}, ${after.unseen} never drawn`);
+  // Only just past the refresh, which is where a rule fed a cost that reads low would miss it.
+  for (const [stepMs, drawMs] of [[9, 8.5], [8, 10], [6, 12]]) {
+    const was = queue(() => false, { stepMs, drawMs }), now = queue(stepAfterDraw, { stepMs, drawMs });
+    check(`a ${stepMs} ms step and a ${drawMs} ms drawing, just past the refresh, are parted too`,
+      was.late > 0.45 * was.drawn && now.late === 0 && now.both === 0, `${was.late} late before, ${now.late} after, read as ${stepMs + drawMs / 2} ms`);
+  }
+  {
+    const fast = { stepMs: 5, drawMs: 5, hz: 120, rate: 60 };
+    const was = queue(() => false, fast), now = queue(stepAfterDraw, fast);
+    check('sixty steps on a 120 Hz screen are the same case, and answered the same way', was.late > 0.45 * was.drawn && now.late === 0 && now.both === 0,
+      `5 ms and 5 ms in 8.3: ${was.late} late before, ${now.late} after`);
+  }
 
   const R = 1 / 60, S = 1 / 30;
   check('the step keeps its place where both fit the refresh (the picture would come a refresh later for nothing)',
     !stepAfterDraw(1, S, R, 9, false), '9 ms of a 16.7 ms refresh');
+  // The two lines, from both sides, at 60 Hz: over 11.67 ms it parts them, under 10 it puts them back.
+  check('the lines sit where they are said to: parted past 11.67 ms, back under 10, and between them as it was',
+    !stepAfterDraw(1, S, R, 11.6, false) && stepAfterDraw(1, S, R, 11.7, false) && stepAfterDraw(1, S, R, 10.1, true) && !stepAfterDraw(1, S, R, 9.9, true),
+    '11.6 no, 11.7 yes, 10.1 still, 9.9 no');
+  check('a second refresh to use is a step at least a refresh and a half long', !stepAfterDraw(1, 1.4 * R, R, 30, false) && stepAfterDraw(1, 1.6 * R, R, 30, false), '1.4 no, 1.6 yes');
   check('at one step a refresh there is no other refresh to use', !stepAfterDraw(1, R, R, 30, false) && !stepAfterDraw(1, 1 / 60, 1 / 30, 30, false), 'sixty on 60 Hz, sixty on 30 Hz');
   check('a frame catching up two steps takes them before it draws', !stepAfterDraw(2, S, R, 30, true), 'two owed');
   check('an unjudged screen, or a GPU nothing times, is left as it was',
@@ -287,18 +310,62 @@ for (const [i, [show, wall]] of [[60, 50], [60, 48], [60, 60], [120, 60], [60, 7
   {
     let was = false, turns = 0;
     for (let i = 0; i < 600; i++) {
-      const now = stepAfterDraw(1, S, R, 13.4 * (i % 2 ? 1.06 : 0.94), was);
+      const now = stepAfterDraw(1, S, R, 11.5 * (i % 2 ? 1.06 : 0.94), was);
       if (now !== was) turns++;
       was = now;
     }
     check('a cost that wavers across the line turns the order once, not every frame', turns === 1, `${turns} turns in 600 stepped frames`);
-    check('and a look light again gets its step back before the drawing', was && !stepAfterDraw(1, S, R, 10, was), '10 ms after 13.4');
+    check('and a look light again gets its step back before the drawing', was && !stepAfterDraw(1, S, R, 9, was), '9 ms after 11.5');
   }
   check('?stepafter= answers for the cost and for nothing else',
     stepAfterDraw(1, S, R, 0, false, true) && !stepAfterDraw(1, S, R, 30, true, false)
       && !stepAfterDraw(1, R, R, 30, true, true) && !stepAfterDraw(2, S, R, 30, true, true), 'untimed 1, over 0, sixty on 60 Hz, two owed');
+  check('and it is read off the address only where it is asked',
+    stepAfterAsked('') === null && stepAfterAsked('?stepafter=1') === true && stepAfterAsked('?stepafter=0') === false && stepAfterAsked('?stepafter=x') === null,
+    'absent null, 1 true, 0 false, x null');
   // A frame with no step has nothing to move, and it must not forget the order the steps are in.
   check('a frame that owes no step keeps the order', stepAfterDraw(0, S, R, 22, true) && !stepAfterDraw(0, S, R, 22, false), 'held true, held false');
+}
+
+// The frame loop itself, with every part it calls stubbed (47p-7c-2g-4): what goes to the GPU, in order.
+{
+  // The solver's modules name WebGPU's flags as they load, and the loop reads the address; Node has neither.
+  for (const n of ['GPUTextureUsage', 'GPUBufferUsage', 'GPUShaderStage', 'GPUMapMode', 'GPUColorWrite']) globalThis[n] ??= new Proxy({}, { get: () => 1 });
+  globalThis.window ??= { location: { search: '' } };
+  const { makeLoop } = await import('../src/engine/frame/loop');
+  const { beginFixedClock, endFixedClock } = await import('../src/lib/showClock');
+  const no = () => {}, box = (current) => ({ current });
+  /** `frames` frames of the loop, owed `steps` in turn, on a GPU that reads `gpuMs` for a frame with a step. */
+  const sent = ({ gpuMs, steps = [1, 0], frames = 24, rendering = null, search = '' }) => {
+    let log = '', i = 0, owed = 0, taken = 0, twice = 0, calls = 0;
+    window.location.search = search;
+    const loop = makeLoop({
+      framesDrawnRef: box(0), glLostRef: box(false), isDraftRef: box(true), isMouseDownRef: box(false),
+      governorRef: box({ stepRate: 30, sample: no, hearCarry: no }), fluidsRef: box([{ syncFromGpu: no, gpu: null }]), renderingRef: box(rendering),
+      stepClockRef: box({ refreshS: 1 / 60, late: false }), liquidRingRef: box({ every: 0, lastAt: 0, kept: [], spare: [], busy: [] }),
+      canvas: { width: 8, height: 8 }, gpu: { renderer: { gpuFrameMs: (n) => (n === 1 ? gpuMs : 8.5) } },
+      faults: { throwFrames: 0, stepDownFrames: 0, stormFrames: 0 }, rearm: no, syncLook: no, releaseHeld: no, magnetFor: no,
+      foldFrame: () => ({ currentAudioData: null, patch: {}, patchCtx: {}, patchNow: 0, currentSettings: {} }),
+      tickFrame: () => { const n = steps[i++ % steps.length]; owed += n; return { now: i, realDt: 1 / 60, time: i, simSteps: n, sixtieths: n }; },
+      drainFrame: no, gridFrame: () => null, chemFrame: no, roomFrame: () => ({}), houseFrame: () => false, macroFrame: () => ({}),
+      stepPlate: (n) => { calls++; taken += n; log += n || ''; }, presentFrame: () => { log += 'P'; },
+    });
+    for (let k = 0; k < frames; k++) { calls = 0; loop(); if (calls !== 1) twice++; log += ' '; }
+    return { log: log.trim(), kept: twice === 0 && taken === owed && owed > 0, says: `${taken} of ${owed} steps, ${twice} frames without exactly one stepping call` };
+  };
+  const is = (name, of, cycle) => {
+    const r = sent(of), n = r.log.split(' ').length / cycle.split(' ').length;
+    check(name, r.kept && r.log === Array(n).fill(cycle).join(' '), `${r.log.slice(0, 23)}…, ${r.says}`);
+  };
+  is('the loop sends a step that does not fit after the drawing, and the next frame draws it', { gpuMs: 18.25 }, 'P1 P');
+  is('one that fits goes in front of it, as it did', { gpuMs: 9 }, '1P P');
+  is('a frame owed two takes both in front, and the frames after it carry on', { gpuMs: 18.25, steps: [1, 0, 1, 0, 2, 0] }, 'P1 P P1 P 2P P');
+  is('a render keeps the step in front: each of its frames is a picture', { gpuMs: 18.25, rendering: { stepRate: 30, fps: 60 } }, '1P P');
+  is('?stepafter=0 holds the old order on the page, whatever it costs', { gpuMs: 18.25, search: '?stepafter=0' }, '1P P');
+  is('and ?stepafter=1 the new one', { gpuMs: 0, search: '?stepafter=1' }, 'P1 P');
+  beginFixedClock(60);
+  is('a film stepped by the fixed clock keeps it in front, like a render', { gpuMs: 18.25 }, '1P P');
+  endFixedClock();
 }
 
 const failed = checks.filter((c) => !c.ok);
