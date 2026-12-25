@@ -1258,7 +1258,10 @@ final class DawnPlate: NSObject {
         let surfacePixels: [Int] = surfaces.first.map { [IOSurfaceGetWidth($0), IOSurfaceGetHeight($0)] } ?? []
         let drawablePixels: [Double] = under?.drawableSize ?? []
         let headroomScreen = window?.screen ?? under?.container.window?.screen ?? NSScreen.main
+        // What the surface on screen holds, read from its own pixels (13-native-1h-13).
+        let lit: Any = c.shown.map { seen(surfaces[$0]) as Any } ?? NSNull()
         let out: [String: Any] = [
+            "lit": lit,
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
@@ -1303,6 +1306,17 @@ final class DawnPlate: NSObject {
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
+        }
+        // Then the page is asked what it paints over the box, and the report is written
+        // again with its answer (13-native-1h-13). Twice, a few milliseconds apart: a page
+        // that never answers still leaves the report above, and a reader that finds no
+        // `cover` reads the file once more.
+        under?.cover { [out, to = options.out] cover in
+            var covered = out
+            covered["cover"] = cover
+            if let data = try? JSONSerialization.data(withJSONObject: covered, options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: to)
+            }
         }
         if let url = options.png, let i = c.shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).

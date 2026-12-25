@@ -274,6 +274,24 @@ final class PlateUnderPage {
     }
 
     var drawableSize: [Double] { [Double(metal.drawableSize.width), Double(metal.drawableSize.height)] }
+
+    /// What the page paints over the plate's box (PLAN 13-native-1h-13, core `PlateSeen`).
+    /// The plate's layer is behind the whole web view, so the surface can be lit while
+    /// the laptop shows black: the opening's splash stood there for a minute, and any
+    /// opaque element at the box does the same. Only the page knows, so it is asked,
+    /// and what it says rides on the plate's report beside the surface's own reading.
+    /// With the layer taken back there is nothing to cover, and the answer says so.
+    func cover(_ done: @escaping ([String: Any]) -> Void) {
+        guard up, let web else { done(["error": "the plate is not under the page"]); return }
+        web.evaluateJavaScript(PlateSeen.coverScript) { value, error in
+            if let text = value as? String, let data = text.data(using: .utf8),
+               let read = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] {
+                done(read)
+            } else {
+                done(["error": error.map { String(describing: $0) } ?? "the page gave no answer"])
+            }
+        }
+    }
 }
 
 /// Top-left origin, as the page's rects are; and a refit when the backing scale changes
