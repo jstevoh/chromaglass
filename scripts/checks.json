@@ -9413,6 +9413,31 @@
       ]
     },
     {
+      "name": "Off the thin gap a bubble keeps the plate's total of everything the liquid holds",
+      "shard": "lab",
+      "run": "npm run bubblecarry -- --owed=liquids,chem,grow",
+      "minutes": 1.2,
+      "timeout": 8,
+      "why": [
+        "PLAN 38h-16z, 38h-16ab, 38h-16ag (scripts/bubblecarry.mjs). A bubble is air: it makes and",
+        "destroys nothing the liquid holds, so the plate's total of each must not move. bubbleair and",
+        "bubblelevel read that for the dye under a drifting and a standing bubble; nothing read the",
+        "poured liquids or the chemistry, or a bubble that grows. One pool of dye, two poured liquids",
+        "and reagent on a 128-cell plate with Thin Gap off; a bubble put down, standing, popped,",
+        "drifting fast and slow, and growing; each family's worst channel against 0.1% of its total.",
+        "Held now (35 lines): the pool holds every channel the lines name and no other, no bubble",
+        "keeps each to 0.02%, every bubble empties the cell at its middle (on its first step too) and",
+        "the pop refills it, the drifting bubble moves every channel cell by cell (so a total kept is",
+        "a carry that conserves and not a field left alone), the dye through all but growth (drift",
+        "-0.019%, held to 0.04% as well; put-down +0.055%), and the poured liquids and chemistry put",
+        "down, standing and popped. Owed: liquids and chem (38h-16z: a drift loses the poured liquid",
+        "0.60% and 0.79%, the chemistry up to 4.5%, on the plain kernel) and grow (38h-16ag: a growing",
+        "bubble adds 0.57% of the dye and takes 0.40% and 0.34% of the others: the air's displacement",
+        "is counted by the carry and again by the exclusion). An owed line is still red past one and",
+        "a half times what main leaves on it. About 55 s on SwiftShader."
+      ]
+    },
+    {
       "name": "Air pockets pressed together share one wall",
       "shard": "lab48",
       "run": "npm run bubbleraft",
