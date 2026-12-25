@@ -25,6 +25,7 @@ import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
+import { displayHalves, splitRig, timeHalves, type Shown } from './wgsl-split';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -240,11 +241,55 @@ async function pipelinesOf(device: GPUDevice, label: string, code: string, modul
   return out;
 }
 
-(window as unknown as { runWgsl: (time?: boolean) => Promise<string[]> }).runWgsl = async (time = false) => {
+/**
+  The lean displays this file builds, each mask with the look that first asks for it ('' when none does): every shipped look's, the
+  one with every gate out, and each gate alone. One list for the two runs that use it, `npm run wgsl` (each compiled and built) and
+  `npm run halves` (each cut in two), so the halves are cut from the displays the other run compiles and not from a list of their own
+  that could fall behind it.
+*/
+function leanMasks(): Map<number, string> {
+  const masks = new Map<number, string>([[0, '']]);
+  displayGateTests().forEach((_t, i) => masks.set(gateBit(i), ''));
+  for (const p of PRESETS) {
+    const m = displayMayMask({ ...DEFAULT_SETTINGS, ...p.settings });
+    if (!masks.get(m)) masks.set(m, p.id);
+  }
+  return masks;
+}
+
+(window as unknown as { runWgsl: (time?: boolean, halves?: boolean) => Promise<string[]> }).runWgsl = async (time = false, halves = false) => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
-  if (time) return timeStrip(adapter, device);
+  if (time) {
+    // The strip and the pair first, as before; then Classic's lean display against its two real halves (PLAN 50e-7, scripts/wgsl-split.ts).
+    const timed = await timeStrip(adapter, device);
+    const rig = await splitRig();
+    if (typeof rig === 'string') return [...timed, rig];
+    const classic = PRESETS.find((p) => p.id === 'classic');
+    return [...timed, ...await timeHalves(rig, leanDisplayWgsl(plateWgsl(DISPLAY_MAIN), displayMayMask({ ...DEFAULT_SETTINGS, ...classic?.settings })))];
+  }
+  if (halves) {
+    /*
+      `npm run halves` (PLAN 50e-7, scripts/wgsl-split.ts): the whole display and every lean one cut in two passes, both halves
+      compiled and built as pipelines, one lean display's picture for each distinct list of carried values held to the one-pass
+      picture value for value, every carried float sent back through the restores, and two red controls. A run of its own and
+      not a part of `npm run wgsl`, which it was while it was written: there it took that check from 4 min 13 s to 10 min 23 s
+      on the cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on
+      the Mac shard it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The
+      plate does not draw in halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open.
+    */
+    const whole = plateWgsl(DISPLAY_MAIN);
+    const masks = leanMasks();
+    const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
+    let least = Infinity, most = 0;
+    for (const [m, look] of masks) {
+      const code = leanDisplayWgsl(whole, m);
+      least = Math.min(least, code.length); most = Math.max(most, code.length);
+      shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true });
+    }
+    return [`lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`, ...await displayHalves(shown)];
+  }
   const out: string[] = [];
   /*
     Each shader is built twice (PLAN 19ai-8). The module's own report (the
@@ -286,11 +331,9 @@ async function pipelinesOf(device: GPUDevice, label: string, code: string, modul
     with no `if`, is an error here in seconds rather than a blank plate.
   */
   const whole = plateWgsl(DISPLAY_MAIN);
-  const masks = new Set<number>([0]);
-  displayGateTests().forEach((_t, i) => masks.add(gateBit(i)));
-  for (const p of PRESETS) masks.add(displayMayMask({ ...DEFAULT_SETTINGS, ...p.settings }));
+  const masks = leanMasks();
   let least = Infinity, most = 0;
-  for (const m of masks) {
+  for (const m of masks.keys()) {
     const code = leanDisplayWgsl(whole, m);
     least = Math.min(least, code.length); most = Math.max(most, code.length);
     await check(`plate.display lean ${m}`, code);

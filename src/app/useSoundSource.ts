@@ -266,8 +266,8 @@ export function useSoundSource({
         // is. Fall back to plain audio if a device rejects the constraints.
         //
         // Both channels, as a mixing desk sends them. This asked for one until
-        // 14g-1: the ear already hears the mean of whatever channels a stream
-        // has (the analyser's own down-mix, and earHopReader's), so asking the
+        // 14g-1: the ear hears both sides of a stream, or the one with the
+        // sound on it (lib/earSides.ts, 14g-1a), so asking the
         // device for one only left it to the driver what became of the other
         // side, and a driver that hands over input 1 leaves everything on input
         // 2 unheard. `ideal`, so a mono microphone still opens as it is.

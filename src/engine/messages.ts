@@ -266,7 +266,11 @@ export interface WireGesture {
 export interface GestureMsg { type: 'gesture'; at: SenderMs; source: InputSource; gesture: WireGesture }
 
 /** What a look, a preset or a plate carries besides its settings (the handle's `extras`). */
-export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }
+// `fromPreset` is the built-in a saved look was copied from. It rides with the
+// dyes because a worker, the Mac's helper and a cast screen have no list of
+// saved looks to ask, and everything keyed by a built-in's id (lib/lookOrigin)
+// has to answer for the copy there too.
+export interface PresetExtras { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null; fromPreset?: string | null }
 
 /**
  * The handle's acts, one `op` each (components/visualizerHandle.ts). The
@@ -486,7 +490,7 @@ export type AnswerValue =
   | { what: 'macroCentre'; centre: { x: number; y: number } | null }
   | { what: 'layerReport'; layers: { index: number; fill: number; colour: string }[] }
   | { what: 'dyeRoom'; room: number }
-  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[] }
+  | { what: 'describePlate'; contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null }
   | { what: 'plateReading'; reading: { wetness: number; colour: [number, number, number]; cells: number[]; flow: number; swirl: number } | null }
   | { what: 'digest'; digest: FrameDigest | null }
   | { what: 'debug'; value: unknown }

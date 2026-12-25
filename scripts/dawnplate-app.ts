@@ -151,6 +151,19 @@ export interface AppReport {
   step: { dt: number; turbScale: number; advection: number; time: number } | null;
   stepsPerSec: number | null;
   /**
+   * What the solver is asked for and what a step costs it, beside the rate it
+   * reached above: the step rate the governor (or `?steps=`) asks, the grid
+   * and the frame's scale the engine's own status says it is running (not
+   * the governor's rung: a pinned grid turns the governor off, and its rung
+   * then says nothing of the plate), whether the governor is choosing, and
+   * the solver's own time for a step in ms. 13-native-120d read thirty steps
+   * a second in the app against a browser's sixty-one at one grid, and the
+   * question it left is which of these sits lower in the app: the rate
+   * asked, the grid, or the time. `npm run dawnplate -- --app --page --sim
+   * <edge>` prints them; null before the engine has a status.
+   */
+  solver: { stepRate: number | null; grid: number | null; dpr: number | null; governed: boolean | null; simMs: number | null } | null;
+  /**
    * The lead plate's count of solver steps taken since it opened
    * (WebGPUFluid.swirlCount.steps, read through the debug report's
    * `webgpu.swirl()`): the step's clock is only the time it was handed, so
@@ -167,6 +180,21 @@ export interface AppReport {
    */
   stamp: number | null;
   stampFallbacks: number | null;
+  /**
+   * The engine's draw gate as its debug report hands it, for the Mac line
+   * that grades it (PLAN 13-native-7b, scripts/dawnplate-gate.mjs): the
+   * refresh the gate has measured from the times it was offered (ms, the
+   * median of its last eight gaps), the time of the last offer it drew (ms on
+   * the clock it was offered, which is what lets the grade count the link's
+   * refreshes between two readings), the offers it drew and turned down by
+   * source (`frame` is the show's own clock, the only one the helper runs;
+   * `ask` is a second window's), whether it is drawing once an image at this
+   * instant, and the step rate that rule reads. The helper hands its engine
+   * times on the display link's grid (13-native-7); this is what the engine
+   * made of them, which the app's own `frameClock` cannot say. Null without
+   * `debug` in the query, and `stepRate` null before the governor exists.
+   */
+  drawGate: { refreshMs: number; lastDraw: number; drawn: { frame: number; ask: number }; skipped: { frame: number; ask: number }; onceAnImage: boolean; stepRate: number | null } | null;
   /**
    * The draw gate's own counts for this window's frames (19ak-77c): offers it
    * drew and offers it turned down (the once-an-image floor and the two-clock
@@ -600,7 +628,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const call = (k: string) => (typeof dbg?.[k] === 'function' ? (dbg[k] as () => unknown)() : dbg?.[k]);
       const fluids = dbg?.fluids as Array<{ lastStep?: { dt: number; turbScale: number; advection: number; time: number } }> | undefined;
       const p = fluids?.[0]?.lastStep;
-      const solver = call('solver') as { stepsPerSec?: number } | undefined;
+      const solver = call('solver') as { stepsPerSec?: number; stepRate?: number; simMs?: number } | undefined;
+      const status = dbg?.status as { grid?: number; dpr?: number; governed?: boolean } | null | undefined;
       const shot = lastShot as ShotMsg | null;
       return {
         debug: !!dbg,
@@ -610,8 +639,13 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         frameAt: (dbg?.frameAt as number | undefined) ?? null,
         step: p ? { dt: p.dt, turbScale: p.turbScale, advection: p.advection, time: p.time } : null,
         stepsPerSec: solver?.stepsPerSec ?? null,
+        solver: solver ? { stepRate: solver.stepRate ?? null, grid: status?.grid ?? null, dpr: status?.dpr ?? null, governed: status?.governed ?? null, simMs: solver.simMs ?? null } : null,
         stamp: ((dbg?.drawGate as { lastDraw?: number } | undefined)?.lastDraw) ?? null,
         stampFallbacks: ((dbg?.drawGate as { stampFallbacks?: number } | undefined)?.stampFallbacks) ?? null,
+        drawGate: (() => {
+          const g = dbg?.drawGate as NonNullable<AppReport['drawGate']> | undefined;
+          return g ? { refreshMs: g.refreshMs, lastDraw: g.lastDraw, drawn: { ...g.drawn }, skipped: { ...g.skipped }, onceAnImage: g.onceAnImage, stepRate: g.stepRate ?? null } : null;
+        })(),
         gate: gateOf(dbg?.drawGate),
         steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
         rotation: dbg?.rotation ?? null,

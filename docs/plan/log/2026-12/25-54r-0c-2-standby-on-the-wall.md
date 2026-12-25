@@ -41,8 +41,18 @@ as it joins, and a notice put back over the card each turn it red. `macshell` re
 up within two seconds, on top, over the whole wall, its picture whole and centred, the clip running
 and the show still presented under it. `assistant-projector` presses both words from an assistant
 and is refused in Play mode. `liveshow` (51 of 51), `remotedelta` (36 of 36), `showwarning` and
-`panelkinds` (21 of 21) are green. `panel` reads 283 of 284 on this branch and on `main` alike: the
-one red line is "two hundred random looks reach nearly every house liquid", 51 of 57 on both.
+`panelkinds` (21 of 21) are green.
+
+Read on the MacBook Air at `004e3a9e6` (12-25, 7:22 AM Pacific, the wall a 960 x 540 window, no
+projector): all three card lines green. The card was up 393 ms after the press with its clip
+running (1.43 s played 1.5 s on), over the whole wall and on top, its picture whole and centred
+(720 x 540 at 120), and the show presented 47 frames under it in 1.5 s; it came down when asked. The
+whole `macshell` run was 485 of 493. One red was this change's own, the Electron bridge without the
+new `standby` member, and is fixed. Of the
+other seven, six are in the Air's earlier readings (`docs/plan/needs/13-native-3a-mac.md`): the
+saved take's length (two lines), the MIDI clock's tempo, the Show menu's NDI rows, the wall asked
+1280 x 720 and drawn 640 x 360, and the show's rate with the copy running (28.2 to 12.9 frames a
+second). The seventh, ambient TV's display cap, is not in them (54r-0c-2c).
 
 ## Found
 
@@ -53,6 +63,10 @@ one red line is "two hundred random looks reach nearly every house liquid", 51 o
   plate goes on being presented under the card, so the show should come back at full rate, but the
   seconds while the card is up have no number on the show Mac
   (`docs/plan/needs/54r-0c-2-card-on-the-wall.md`).
+- **54r-0c-2c** (open, S): `macshell`'s ambient TV line was red on the Air in that run: 22 frames
+  drawn and 30 of 120 offers turned away, where the bar wants 45 turned away. `main` was not read
+  beside it, so whether this is the Air drawing too slowly to be offered enough, or a fault, is not
+  known. Nothing here touches the ambient setting or the draw gate.
 
 ## Notes
 

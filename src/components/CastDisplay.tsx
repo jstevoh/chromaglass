@@ -423,7 +423,7 @@ function CastReceiver() {
     if (!state) return;
     if (state.presetSeq > lastPresetSeq.current && state.presetId) {
       lastPresetSeq.current = state.presetSeq;
-      visualizerRef.current?.applyPreset(state.presetId);
+      visualizerRef.current?.applyPreset(state.presetId, state.presetExtras ?? undefined);
     }
     if (state.pictureDyes) setPictureDyes(state.pictureDyes);
     // A palette the sender chose after this display came up recolours its
