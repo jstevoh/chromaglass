@@ -35,16 +35,16 @@ main).
 
 ## Found
 
-- 19ak-59c. **The wall's mirrored ray still takes a yes or no at the critical angle.** The same
+- **19ak-59c** The wall's mirrored ray still takes a yes or no at the critical angle. The same
   face reflects it on the same curve, which would dim the outline's outer thread between s 0.912
   and about 0.95 in water. Laws 3 and 16 of `npm run bubbleoptics` are written to the yes or no
   (law 16 pins the shader's line), so this waits on the owner's word to restate them. It draws no
   beads today: line 5 read 5.87 with it and without it.
-- 19ak-59d. **What the face takes back is counted as trapped whole.** A ray that steep loses a
+- **19ak-59d** What the face takes back is counted as trapped whole. A ray that steep loses a
   little again at each later face; following it through GUIDE_GAPS faces would leave the ring a
   shade darker just inside its bright edge.
 
 ## Notes
 
-- 38h-12: `airlens` reads 7 of 11 in the cloud, the same four lines with the same numbers on main
+- **38h-12** `airlens` reads 7 of 11 in the cloud, the same four lines with the same numbers on main
   without this change (16 and 17% at tilt where the law says 2%; the closeup's wall 1.19).
