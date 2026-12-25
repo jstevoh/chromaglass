@@ -42,8 +42,11 @@
  *
  * That bar was half a cell, and hid a smaller fault: the Gaussian read out
  * to 2.5 widths lets a little of the short waves through, and 96 teeth round
- * this drop stood 0.22 of a cell high by the last step. Read to three widths
- * (capFace.ts, CAP_LONG_FROM, PLAN 53-16s) the tallest is 0.02 (Dawn).
+ * this drop stood 0.22 of a cell high by the last step. Read as far as the
+ * leak asks (capFace.ts, CAP_ENDS, PLAN 53-16s) the tallest is 0.02 (Dawn).
+ * No run here puts 2.5 widths back, which would be a third lab and ten more
+ * minutes: capbound's 5e holds that leak in node, and the control below still
+ * has to break the half-cell bar it was written for.
  *
  * The control: the spread cut as it was (the pass along y reading only
  * cells of the cell's own kind) must fail on the same drop, so the check
@@ -164,6 +167,6 @@ check(`1. the laid wave (${WAVE} round, ${HIGH} cells high, R ${R}, S 241) dies 
 check('2. no other wave grows past a tenth of a cell in 24 steps', a.other < 0.1, `the tallest ${a.other.toFixed(2)} cells`);
 check('3. the fastest carry face stays under two cells a step in every step', a.fastest < 2, `${a.fastest.toFixed(2)} cells a step at most`);
 check('4. the control: with the spread cut on slanted edges as before 2w-d-3g, 2 or 3 fails on the same drop',
-  !(b.other < 0.1) || !(b.fastest < 2), `the tallest other wave ${b.other.toFixed(2)} cells, the fastest face ${b.fastest.toFixed(2)} cells a step`);
+  !(b.other < 0.5) || !(b.fastest < 2), `the tallest other wave ${b.other.toFixed(2)} cells, the fastest face ${b.fastest.toFixed(2)} cells a step`);
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall ok');

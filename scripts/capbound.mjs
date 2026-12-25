@@ -58,7 +58,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_FACE_KERNELS } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_ENDS, CAP_FACE_KERNELS } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -116,58 +116,76 @@ const soft = most(0.2, 0, T);
 check('4. a soft edge (S 0.2) is not spread at all, and its worst wave is under the limit as it is', capSpreadFor(0.2) === 0 && soft.m <= CAP_LIMIT,
   `spread ${capSpreadFor(0.2)}, worst ${soft.m.toFixed(3)}`);
 
-// 5. The reach, on the finest grid. The spread reads CAP_REACH cells either way at most and is kept to three widths inside that, so past
-// some stiffness it can widen no more and the bound goes. At 16 cells that was S 193, and 1024² at sixty is past it: the worst
-// wave was 3.608 at Oil Tension 0.9 and over the step's own bound of 4 from S 273 (PLAN 53-16s). So the same two promises are
-// asked there, at the S the solver itself works out (fluid.ts's pull and fields.ts's capPair: oilTensionOf, Δt, N³ and the
-// pair's mobility) for the default oil, for all the tension the dial has, and for what stiffens it further: the thinnest
-// liquid, a thinned oil with it, and the glass lifted to twice its rest gap (the pull goes as the gap squared).
+// 5. The reach, on the finest grid. The spread reads CAP_REACH cells either way at most and is kept to what fits whole inside
+// that, so past some stiffness it can widen no more and the bound goes. At 16 cells that was S 193, and 1024² at sixty is past
+// it: the worst wave was 3.608 at Oil Tension 0.9 and over the step's own bound of 4 from S 273 (PLAN 53-16s). So the same two
+// promises are asked there, at the S the solver itself works out (fluid.ts's pull and fields.ts's capPair: oilTensionOf, Δt, N³
+// and the pair's mobility) for the default oil, for all the tension the dial has, and for what stiffens it further: the
+// thinnest liquid, the glass lifted to twice its rest gap (the pull goes as the gap squared), and the thinnest oil with the
+// thinnest liquid, every dial at its end. And at every S between, half a percent apart, since a promise kept at six values
+// can be broken between them. What is past it is said and not held: those last two dials under a lifted glass.
 const c = await load('src/gpu/fluid/constants.ts');
 const stiff = (N, tension, thickness = c.THIN_GAP_THICKNESS, oilThickness = undefined, lift = 1) => {
   const nu = c.thinGapViscosity(thickness);
   return tension * c.oilTensionOf(c.OIL_TENSION_SIGMA, true) * lift * lift / 60 * N ** 3 * c.NU_REF / nu / (1 + Math.exp(c.oilBodyLn(nu, oilThickness)));
 };
 const FINE = [['Oil Tension 0.9', stiff(1024, 0.9)], ['1', stiff(1024, 1)], ['1, Thickness 0', stiff(1024, 1, 0)],
-  ['1, glass lifted to twice', stiff(1024, 1, undefined, undefined, 2)], ['1, Thickness 0, oil thinned to 0.3', stiff(1024, 1, 0, 0.3)]];
+  ['1, glass lifted to twice', stiff(1024, 1, undefined, undefined, 2)], ['1, Thickness 0, Oil Thickness 0.3', stiff(1024, 1, 0, 0.3)],
+  ['1, Thickness 0, Oil Thickness 0', stiff(1024, 1, 0, 0)]];
+const STIFFEST = FINE[FINE.length - 1][1];
 const fine = FINE.map(([name, S]) => ({ name, S, w: capSpreadFor(S), ...most(S, capSpreadFor(S), T) }));
+const SCAN = [];
+for (let S = 0.5; S < STIFFEST; S *= 1.005) SCAN.push({ S, w: capSpreadFor(S) });
+const scanned = SCAN.map((r) => ({ ...r, ...most(r.S, r.w, T) }));
+const highest = scanned.reduce((a, r) => (r.m > a.m ? r : a)), lowest = scanned.reduce((a, r) => (r.m < a.m ? r : a));
 const sayFine = (rs) => rs.map((r) => `${r.name} (S ${r.S.toFixed(0)}): w ${r.w.toFixed(2)}, worst ${r.m.toFixed(3)}`).join('; ');
-check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to the stiffest settings asked',
-  Math.abs(fine[0].S - 241.39) < 0.5 && held(fine) && narrow(fine), sayFine(fine));
+check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to every dial at its stiffest with the glass at rest, and at every S between',
+  Math.abs(fine[0].S - 241.39) < 0.5 && STIFFEST > 9000 && SCAN.length > 1500 && held(fine) && narrow(fine) && held(scanned) && narrow(scanned),
+  `${sayFine(fine)}; of ${SCAN.length} S from 0.5 up, the most ${highest.m.toFixed(3)} (S ${highest.S.toFixed(1)}), the least ${lowest.m.toFixed(3)} (S ${lowest.S.toFixed(1)})`);
 
 // 5b. What the shader adds up is not the whole Gaussian but whole cells of it out to an end, and the step it is cut on lets a
 // little of the short waves through, which a stiff edge multiplies: cut at 2.5 widths everywhere, the spread 5 passes is
 // 5.8 at S 1073, over the step's own bound of 4 (this line, written for the reach alone, is what found it). So the worst wave
-// is read under the shader's own sum, its end worked out from the WGSL the kernels carry (2.5 widths, three past
-// CAP_LONG_FROM, CAP_REACH at most), at every S above. The bar is 3.5, midway from the limit to the step's own bound.
-const text = Object.values(CAP_FACE_KERNELS).join('\n');
-const ENDS = /min\(i32\(ceil\(select\(([\d.]+), ([\d.]+), (\w+) > ([\d.]+)\) \* \3\)\), (\d+)\)/g;
-const ends = [...text.matchAll(ENDS)].map((m) => [m[1], m[2], m[4], m[5]].map(Number));
-const loose = (text.replace(ENDS, '').match(/i32\(ceil\(/g) ?? []).length;
-const [near, far, from5b, cap] = ends[0] ?? [0, 0, 0, 0];
-const endOf = (w) => Math.min(Math.ceil((w > from5b ? far : near) * w), cap);
-const cut = (w, reach) => (k) => { let s = 0, n = 0; for (let j = -reach; j <= reach; j++) { const g = Math.exp(-0.5 * j * j / (w * w)); s += g * Math.cos(j * k); n += g; } return s / n; };
-const asRead = (S, w, reach) => { const g = cut(w, reach); let m = 0; for (let k = 0.005; k <= Math.PI; k += 0.005) m = Math.max(m, Math.abs(g(k)) * (3 * S * k ** 3 * T(k) + 2)); return m; };
-const all = [...STIFF.map((S) => ({ S, w: capSpreadFor(S) })), ...fine];
-const summed = all.map((r) => asRead(r.S, r.w, endOf(r.w)));
+// is read under the shader's own sum, at every S above. The bar is 3.5, midway from the limit to the step's own bound.
+//
+// The sum is worked out here from the end, the law and the weight the WGSL carries, so each of those is held to the one shape
+// it is worked out from, once each and out of the comments: a loop with another end, a step of two cells, a weight of another
+// width or one law's end used for the other's would each leave these numbers standing (the skeptic's pass, 2026-12-25).
+const text = Object.values(CAP_FACE_KERNELS).join('\n').replace(/\/\/[^\n]*/g, '');
+const once = (part) => text.split(part).length === 2;
+const wgslEnd = (v) => `min(i32(ceil(select(2.5, sqrt(${CAP_ENDS} + 4.0 * log(max(${v}, 1.0))), ${v} > ${CAP_LONG_FROM}.0) * ${v})), ${CAP_REACH})`;
+const SHAPE = [`let rw = ${wgslEnd('sw')};`, `let rs = ${wgslEnd('ss')};`, 'let reach = max(rw, rs);', 'for (var i = -reach; i <= reach; i++) {', 'let ii = f32(i * i);',
+  'if (abs(i) <= rw && ofLaw(c.w, 1.0)) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }', 'if (abs(i) <= rs && ofLaw(c.w, 0.75)) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }',
+  `let reach = ${wgslEnd('s')};`, 'for (var j = -reach; j <= reach; j++) {', 'sum += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz;'];
+const missing = SHAPE.filter((part) => !once(part));
+const ends = text.split('i32(ceil(').length - 1, loops = text.split('= -reach;').length - 1;
+const endOf = (w) => Math.min(Math.ceil((w > CAP_LONG_FROM ? Math.sqrt(CAP_ENDS + 4 * Math.log(Math.max(w, 1))) : 2.5) * w), CAP_REACH);
+const cut = (w, reach) => { const g = []; let n = 0; for (let j = -reach; j <= reach; j++) n += Math.exp(-0.5 * j * j / (w * w)); for (let j = 0; j <= reach; j++) g.push((j ? 2 : 1) * Math.exp(-0.5 * j * j / (w * w)) / n); return (k) => { let s = 0; for (let j = 0; j <= reach; j++) s += g[j] * Math.cos(j * k); return s; }; };
+// The worst wave under that sum, and what the cut end alone adds to a wave's own damped pull: (the sum − the Gaussian)·3λΔt.
+const asRead = (S, w, reach) => { const g = cut(w, reach); let m = 0, leak = 0; for (let k = 0.01; k <= Math.PI; k += 0.01) { const v = g(k), l = 3 * S * k ** 3 * T(k); m = Math.max(m, Math.abs(v) * (l + 2)); leak = Math.max(leak, Math.abs(v - Math.exp(-0.5 * k * k * w * w)) * l); } return { S, m, leak }; };
+const top = (rs, of) => rs.reduce((a, r) => (r[of] > a[of] ? r : a));
+const ALL = [...SCAN, ...fine].filter((r) => r.w > 0);
+const summed = ALL.map((r) => asRead(r.S, r.w, endOf(r.w)));
 check('5b. and as the shader sums it, whole cells out to where its loops end, the worst wave is under 3.5 at every S above',
-  ends.length > 0 && loose === 0 && ends.every((e) => e.join() === ends[0].join()) && cap === CAP_REACH && from5b === CAP_LONG_FROM && summed.every((m) => m < 3.5),
-  `${ends.length} loops, all to ${near} widths, ${far} past ${from5b} cells, ${cap} cells at most; ${all.map((r, i) => `S ${r.S.toFixed(0)}: ${endOf(r.w)} cells, ${summed[i].toFixed(3)}`).join('; ')}`);
+  missing.length === 0 && ends === 3 && loops === 2 && ALL.every((r) => r.w * Math.sqrt(CAP_ENDS + 4 * Math.log(Math.max(r.w, 1))) <= CAP_REACH) && summed.every((r) => r.m < 3.5),
+  missing.length ? `not found once each in the kernels: ${missing.join(' | ')}` : `the most ${top(summed, 'm').m.toFixed(3)} at S ${top(summed, 'm').S.toFixed(1)}; ${fine.map((r) => `S ${r.S.toFixed(0)}: ${endOf(r.w)} cells, ${asRead(r.S, r.w, endOf(r.w)).m.toFixed(3)}`).join('; ')}`);
 
 // 5c, 5d. The controls: the sixteen cells the reach was, whose widest spread is 6.4, fail 5 at every one of them; and the
-// spread cut at 2.5 widths however wide it is fails 5b at the two stiffest.
+// spread cut at 2.5 widths however wide it is fails 5b at the three stiffest.
 const short = FINE.map(([name, S]) => { const w = Math.min(capSpreadFor(S), 16 / 2.5); return { name, S, w, ...most(S, w, T) }; });
 check('5c. the control: the same with the reach at the 16 cells it was goes over the limit at every one of them, so 5 fails', short.every((r) => r.m > CAP_LIMIT * OVER), sayFine(short));
-const cutShort = fine.slice(-2).map((r) => asRead(r.S, r.w, Math.ceil(2.5 * r.w)));
-check('5d. the control: cut at 2.5 widths at any width, the two stiffest go over the step\'s own bound of 4, so 5b fails', cutShort.every((m) => m > 4), cutShort.map((m) => m.toFixed(3)).join(', '));
+const cutShort = fine.slice(3).map((r) => asRead(r.S, r.w, Math.ceil(2.5 * r.w)));
+check('5d. the control: cut at 2.5 widths at any width, the three stiffest go over the step\'s own bound of 4, so 5b fails', cutShort.every((r) => r.m > 4), cutShort.map((r) => r.m.toFixed(3)).join(', '));
 
-// 5e. The same leak well under the bound: what the cut adds to a wave's own damped pull, (the sum − the Gaussian)·3λΔt. On the
-// solver a still drop kept teeth eight cells long and a quarter of a cell high where it was 1.1 (S 103) to 2.6 (S 396), and none
-// where it is 0.24 (S 30, 512²) or, read to three widths, up to 0.62 (S 396). So under 0.7 at every S to 396; at 2.5 widths, all over 1.
-const TEETH = [30, 103, ...FINE.slice(0, 3).map(([, S]) => S)].map((S) => ({ S, w: capSpreadFor(S) }));
-const leak = (S, w, reach) => { const g = cut(w, reach); let m = 0; for (let k = 0.005; k <= Math.PI; k += 0.005) m = Math.max(m, Math.abs(g(k) - Math.exp(-0.5 * k * k * w * w)) * 3 * S * k ** 3 * T(k)); return m; };
-const leaks = TEETH.map((r) => leak(r.S, r.w, endOf(r.w))), leaksShort = TEETH.slice(1).map((r) => leak(r.S, r.w, Math.ceil(2.5 * r.w)));
-check('5e. what the cut end lets of the short waves through stays under 0.7 from 512² to 1024², and cut at 2.5 widths it is over 1 past 512² (the control)',
-  leaks.every((m) => m < 0.7) && leaksShort.every((m) => m > 1), `${TEETH.map((r, i) => `S ${r.S.toFixed(0)}: ${leaks[i].toFixed(2)}`).join('; ')}; at 2.5 widths ${leaksShort.map((m) => m.toFixed(2)).join(', ')}`);
+// 5e. The same leak well under the bound. On the solver a still drop kept teeth eight cells long and a quarter of a cell high
+// where it was 1.1 (S 103) and 1.65 (S 241), and none where it is 0.24 (S 30, 512²). So under 0.7 at every S above, which the
+// law for the end is made to do (√(CAP_ENDS + 4·ln w) widths). Two ends that do not hold it: 2.5 widths, which is over 1 at
+// every width past 512²'s, and three, which holds to S 396 and is over 1 again at a lifted glass.
+const leaks = top(summed, 'leak');
+const at25 = fine.map((r) => asRead(r.S, r.w, Math.ceil(2.5 * r.w)).leak), at3 = fine.slice(3).map((r) => asRead(r.S, r.w, Math.ceil(3 * r.w)).leak);
+check('5e. what the cut end lets of the short waves through stays under 0.7 at every S above; cut at 2.5 widths it is over 1 on 1024², and at three over 1 where that is stiffest (the controls)',
+  leaks.leak < 0.7 && at25.every((m) => m > 1) && at3.every((m) => m > 1),
+  `the most ${leaks.leak.toFixed(3)} at S ${leaks.S.toFixed(1)}; at 2.5 widths ${at25.map((m) => m.toFixed(2)).join(', ')}; at three ${at3.map((m) => m.toFixed(2)).join(', ')}`);
 
 // 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
