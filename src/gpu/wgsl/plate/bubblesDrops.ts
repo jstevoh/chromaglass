@@ -283,8 +283,11 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
           different place on each pixel round the circle, and the ring of a
           bubble in oil varied 9.6 levels round a circle past a round
           picture's (npm run bubbleround, bar 8) where its parent drew 5.4.
-          Eight points an eighth apart draw 5.7 (PLAN 19ak-59). Only pixels
-          on a bubble's band pay it.
+          Eight points an eighth apart drew 5.7 on a flat plate and 8.8 on
+          the clock-glass dish, and 32 points only took that to 7.7: the rest
+          was the light's own step at the dish's outer face, now a rise on
+          Fresnel's curve (faceLeaves in bubbleOptics.ts), and eight draw 5.9
+          (PLAN 19ak-59). Only pixels on a bubble's band pay it.
         - **The window, afresh.** Inside the rim nothing of the plate under it
           is used: that is the grid's hole, its facets, its lag behind a
           moving bubble and its glow. A pocket holds no dye and the wetting
