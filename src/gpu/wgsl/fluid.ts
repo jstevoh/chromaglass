@@ -13,6 +13,7 @@ import { MG_TAIL_KERNELS } from './fluid/mgTail';
 import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { OIL_KERNELS } from './fluid/oil';
+import { OIL_DYE_CARRY_KERNELS } from './fluid/oilDyeCarry';
 import { OIL_PHASE_KERNELS } from './fluid/oilPhase';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
@@ -58,6 +59,7 @@ export const KERNELS: Record<string, string> = {
   macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
+  ...OIL_DYE_CARRY_KERNELS,
   ...OIL_PHASE_KERNELS,
   ...CAPILLARY_KERNELS,
   ...CAP_FACE_KERNELS,

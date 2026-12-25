@@ -1,0 +1,182 @@
+/**
+ * An oil's dye goes where the oil goes (PLAN 47z-1d-carry).
+ *
+ * A dye dissolved in oil has no way to move except with the oil it is in (and
+ * by its own slow diffusion through it), so what of it crosses a face is what
+ * oil crosses that face times how much dye a unit of that oil holds. The
+ * carry by the flow has done that since 38w-33: the dye's oil share goes
+ * through the same faces, with the same Courant numbers, as the oil
+ * (wgsl/fluid/split.ts). But the flow is not all that moves oil. After it,
+ * every step, `mixUpdate` shares out oil packed past full and relaxes the
+ * edge's curvature (Cahn-Hilliard), and `mixPhase` sharpens the edge back to
+ * its width (Jain) and holds two drops' film open. Each of those is a flux of
+ * oil through faces, and each moved the oil and left its dye standing.
+ *
+ * So the carry smeared an edge a fraction of a cell into the water, oil and
+ * dye together; the sharpening then fetched the oil home and not the dye; and
+ * the plate was left with an oil's dye in water, which is a thing that does
+ * not happen. `bodyPartition` had to find it and sort it, by guessing which
+ * body it had come from. The guess is what PLAN 47z-1d was about: 24% of a
+ * compound drop's inner dye was handed to the host round it in ten seconds.
+ *
+ * Here the two kernels keep the volume of oil they put through each cell's
+ * east and north faces, summed over all of a step's substeps (`flux`), and
+ * `dyeWithOil` moves the dye through the same faces after them. Once for the
+ * whole step rather than beside each substep, because the sharpening's dozen
+ * passes mostly pass the same oil to and fro: the net is what moved, and it is
+ * one dye pass a step instead of a dozen.
+ *
+ * And a dye that dissolves in oil and not in water stays where the oil is
+ * oil. A body's edge on a grid has a tail, a few thousandths to a few
+ * hundredths of oil in cells that are water, and the substeps pass that trace
+ * about all the time: across a film between two drops it is a slow trickle of
+ * oil from the one's tail to the other's. Sent along with it, the dye went
+ * too (measured on the compound drop at 192², `npm run compounddrop`: 0.21%
+ * of the inner drop's colour in the host at 3 s and 0.49% at 5 s, a tenth of
+ * a percent more every second). Real oil does dissolve in water a little, and
+ * what dissolves is the oil's own small molecules one by one, not the dye,
+ * which has no more to do with water for a trace of oil in it. So oil passing
+ * between two cells that are both water (DISSOLVED) passes without colour,
+ * and none of the inner drop's colour is in the host at 3 s (0.00004).
+ *
+ * The kernels with a book are the plain ones with the summing written in
+ * (`booked`, which refuses to build if the text it hangs on has moved), so a
+ * look without Oil Bodies runs what it ran, byte for byte.
+ */
+import { HEAD, W } from './shared';
+import { OIL_KERNELS } from './oil';
+
+/** `from` in `src` as `to`, once and only once: a kernel edited elsewhere fails the build here, not on the plate. */
+function booked(src: string, from: string, to: string): string {
+  if (src.split(from).length !== 2) throw new Error(`oilDyeCarry: the oil's kernel no longer reads as expected at: ${from.slice(0, 60)}`);
+  return src.replace(from, () => to);
+}
+
+const BOOK = (binding: number) => `@group(0) @binding(${binding}) var<storage, read_write> flux: array<vec2f>;
+fn book(p: vec2i, n: i32, gain: vec2f) { flux[p.y * n + p.x] += gain; }
+`;
+
+const phaseCall = (e: string, a: string, b: string) =>
+  `faceFlux(p, vec2i(${e}), ni, sc, ${a}, ic, ${b}, mEff, hasSq, hasFilm)`;
+
+/*
+  Every gain below is the volume of oil the cell takes through that face,
+  share times gap: a share's change times the cell's own gap. The kernels
+  weight a face by min(h_p, h_q) / h_p, so this is the same number, sign
+  turned, seen from the other side, and one cell can keep a face for both.
+*/
+function bookedUpdate(): string {
+  let s = booked(OIL_KERNELS.mixUpdate, '\nfn mm4(', `\n${BOOK(5)}fn mm4(`);
+  s = booked(s, '    let outVal = vec4f(m.r - out, m.gba);',
+    `    book(p, ni, -hp * vec2f(wE * pairN(e, p, vec2i(1, 0), ni, k), wN * pairN(e, p, vec2i(0, 1), ni, k)));
+    let outVal = vec4f(m.r - out, m.gba);`);
+  return booked(s, '  let g = vec2f(-8.0, 8.0);',
+    `  if (A.a.x > 0.0) {
+    book(p, i32(n), A.a.x * hp * vec2f(wE * cMob(m.r, nE.r) * (nE.a - m.a), wN * cMob(m.r, nN.r) * (nN.a - m.a)));
+  }
+  let g = vec2f(-8.0, 8.0);`);
+}
+
+function bookedPhase(): string {
+  const east = phaseCall('1, 0', '1, 12', '1'), north = phaseCall('0, 1', '12, 1', '10');
+  let s = booked(OIL_KERNELS.mixPhase, '\nfn mm4(', `\n${BOOK(8)}fn mm4(`);
+  s = booked(s, `    let divJ = ${east}`, `    let fE = ${east};\n    let fN = ${north};\n    book(p, ni, tH[ic] * vec2f(fE, fN));\n    let divJ = fE`);
+  return booked(s, `             + ${north}`, '             + fN');
+}
+
+export const OIL_DYE_CARRY_KERNELS: Record<string, string> = {
+  mixUpdateBooked: bookedUpdate(),
+  mixPhaseBooked: bookedPhase(),
+  /*
+    The dye's turn. A cell gave the volume `out` through its faces in all, and
+    held h·c of oil before it did; the share out/(h·c) of its oil dye goes
+    with it, face by face, and never more than all of it (a cell that passed
+    on more oil than it held was only a way through). What it held before is
+    what it holds now less what the faces brought, so nothing has to be kept
+    from before the substeps.
+
+    The dye is an amount a cell holds, not a share of its gap (split.ts), so
+    amounts are what cross, and what leaves one cell is what enters the next.
+    The whole dye changes by exactly what the oil's share does: the water's
+    share, which is the difference, is not touched.
+
+    A.a.x at 1 empties the book for the next step, as its own dispatch of the
+    same pipeline: a cell cannot clear its own faces while its neighbours are
+    still reading them.
+  */
+  dyeWithOil: `${HEAD}
+@group(0) @binding(2) var dye: texture_2d<f32>;
+@group(0) @binding(3) var oil: texture_2d<f32>;
+@group(0) @binding(4) var mixT: texture_2d<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(7) var dst2: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(8) var<storage, read_write> flux: array<vec2f>;
+// Under this share of oil in both of a face's cells, what crosses is a trace
+// dissolved in water and brings no colour; from twice it up, it is oil. Between
+// a film's own trace (0.004 to 0.03 with two drops four cells apart) and a rim.
+const DISSOLVED = 0.05;
+const HOMEWARD = 0.2;
+const NO_OIL = 1e-4;
+fn at(p: vec2i, n: i32) -> vec2f {
+  if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0); }
+  return flux[p.y * n + p.x];
+}
+// What a cell gains through its faces: east, north, west, south.
+fn gains(p: vec2i, n: i32) -> vec4f {
+  return vec4f(at(p, n), -at(p - vec2i(1, 0), n).x, -at(p - vec2i(0, 1), n).y);
+}
+fn gapAt(p: vec2i) -> f32 {
+  if (S.thinGap < 0.5 || textureDimensions(sq).x <= 1u) { return 1.0; }
+  return max(textureLoad(sq, p, 0).r, 0.004);
+}
+fn share(p: vec2i) -> vec4f {
+  return clamp(textureLoad(oil, p, 0), vec4f(0.0), max(textureLoad(dye, p, 0), vec4f(0.0)));
+}
+// The oil dye a cell gives with each unit of oil that leaves it.
+fn rich(p: vec2i, g: vec4f) -> vec4f {
+  let out = dot(max(-g, vec4f(0.0)), vec4f(1.0));
+  let held = gapAt(p) * textureLoad(mixT, p, 0).r - dot(g, vec4f(1.0));
+  return share(p) / max(max(held, out), 1e-6);
+}
+// How far the oil crossing between two cells is oil: 0 where both are water, and what passes is only oil dissolved in it.
+fn liquid(p: vec2i, q: vec2i) -> f32 {
+  return smoothstep(DISSOLVED, 2.0 * DISSOLVED, max(textureLoad(mixT, p, 0).r, textureLoad(mixT, q, 0).r));
+}
+// What crosses between p and its neighbour q, with the giver's dye in it: more than 0 into p.
+fn crossing(p: vec2i, q: vec2i, gain: f32, n: i32) -> vec4f {
+  if (gain == 0.0) { return vec4f(0.0); }
+  let giver = select(p, q, gain > 0.0);
+  return gain * liquid(p, q) * rich(giver, gains(giver, n));
+}
+fn oilAt(p: vec2i, n: i32) -> f32 { return textureLoad(mixT, clamp(p, vec2i(0), vec2i(n - 1)), 0).r; }
+// The share of a cell's oil dye that goes home over each face this step: east, north, west, south.
+fn homeward(p: vec2i, n: i32) -> vec4f {
+  let c = oilAt(p, n);
+  let up = vec2f(oilAt(p + vec2i(1, 0), n) - oilAt(p - vec2i(1, 0), n), oilAt(p + vec2i(0, 1), n) - oilAt(p - vec2i(0, 1), n));
+  let steep = length(up);
+  if (steep < NO_OIL) { return vec4f(0.0); }
+  let way = up / steep;
+  let open = vec4f(f32(p.x + 1 < n), f32(p.y + 1 < n), f32(p.x > 0), f32(p.y > 0)); // nothing leaves the plate's edge
+  return HOMEWARD * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = i32(S.n);
+  if (A.a.x > 0.5) { flux[p.y * n + p.x] = vec2f(0.0); return; }
+  let g = gains(p, n);
+  let t = textureLoad(dye, p, 0);
+  let o = share(p);
+  let E = p + vec2i(1, 0); let N = p + vec2i(0, 1); let O = p - vec2i(1, 0); let U = p - vec2i(0, 1);
+  let homes = homeward(E, n).z * share(E) + homeward(N, n).w * share(N) + homeward(O, n).x * share(O) + homeward(U, n).y * share(U)
+            - dot(homeward(p, n), vec4f(1.0)) * o;
+  let d = homes + crossing(p, p + vec2i(1, 0), g.x, n) + crossing(p, p + vec2i(0, 1), g.y, n)
+        + crossing(p, p - vec2i(1, 0), g.z, n) + crossing(p, p - vec2i(0, 1), g.w, n);
+  let no = max(o + d, vec4f(0.0));
+  let nt = max(t + d, no);
+  let ok = finite4(d);
+  textureStore(dst, p, select(t, nt, ok));
+  textureStore(dst2, p, select(o, no, ok));
+}`,
+};
