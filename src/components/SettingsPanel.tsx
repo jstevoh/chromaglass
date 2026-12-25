@@ -18,6 +18,8 @@ import { KaleidoscopeSection, TiltSection, SpinSection, PhysicsSection, Automati
 import { RoomSection, FilmSection } from './settings/RoomFilmSections';
 import { MoireSection } from './settings/MoireSection';
 import { CutGelsSection } from './settings/CutGelsSection';
+import { LookBuildSection } from './settings/LookBuildSection';
+import { lookPartsShown } from '../lib/lookParts';
 import { SlitScanSection } from './settings/SlitScanSection';
 import { VideoLoopSection } from './settings/VideoLoopSection';
 import { VideoSignalSection } from './settings/VideoSignalSection';
@@ -61,6 +63,7 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   master: MasterSection,
   mixer: MixerSection,
   'audio-input': AudioInputSection,
+  build: LookBuildSection,
   look: LookSection,
   texture: TextureSection,
   show: ShowSection,
@@ -97,7 +100,7 @@ const EMBED_SECTION_BY_ID: Record<string, React.ComponentType<{ c: SectionCtx }>
   layers: LayersSection,
 };
 
-export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, engineStatus, getLiveEngineStatus, scene, cameras = [], film, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, wall, wakeLock, tempo, readTempo, readEar, spinBpm = 0, oscOut, onOscOut, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, dawStatus, phone = false,
+export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ settings, onUpdate, songDetection, onSongDetection, earView, onRecalibrate, onLayLook, engineStatus, getLiveEngineStatus, scene, cameras = [], film, markLoaded = false, mixTakes, backLook, lookId = null, onMarkFile, onMarkClear, audioSource = 'none', onAudioSource, onAudioFile, audioInputs = [], audioInputId = '', onAudioInput, blackout = false, onBlackout, projectorMode = 'ask', onProjectorMode, projectorName = null, wall, wakeLock, tempo, readTempo, readEar, spinBpm = 0, oscOut, onOscOut, midiClocked = false, timecode = null, focusSection = null, liquids, pins, midi, onOpenMidi, soundSources, onClose, onFlickPlate, embed = null, scope = 'all', onGoTo, dawStatus, phone = false,
 }) => {
   const filmInputRef = useRef<HTMLInputElement>(null);
   /*
@@ -105,9 +108,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
     each drawn in its family's colours from the look's own dyes. None for a
     look built the old way, and then the picker is not drawn at all.
   */
-  const lookAreas = useMemo(() => plateAreas(lookId), [lookId]);
+  // The look's areas and dyes as the sheet's Build section has them (lib/lookParts.ts), else its own.
+  const { lookDyes, lookAreas: madeAreas, lookOpening } = settings;
+  const lookParts = useMemo(() => lookPartsShown(lookId, { lookDyes, lookAreas: madeAreas, lookOpening }), [lookId, lookDyes, madeAreas, lookOpening]);
+  const lookAreas = useMemo(() => (lookParts.areas.length ? [...lookParts.areas] : null), [lookParts]);
   const areaColours = useMemo(() => (lookAreas ?? []).map(a => areaFamily(a).map((_, k) =>
-    PALETTE[areaDye(a, PRESET_CONTRACTS[lookId ?? ''] ?? [0], 0, k)]?.hex ?? '#888')), [lookAreas, lookId]);
+    PALETTE[areaDye(a, lookParts.dyes.length ? lookParts.dyes : [0], 0, k)]?.hex ?? '#888')), [lookAreas, lookParts]);
   const markInputRef = useRef<HTMLInputElement>(null);
   /** Whether this browser can capture a window at all. Every phone cannot. The Mac app's page
    *  may have no getDisplayMedia, but the app captures the window itself (filmAppWindow.ts). */
@@ -283,7 +289,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
     onAudioSource, audioInputs, audioInputId, onAudioInput, blackout, onBlackout, projectorMode,
     onProjectorMode, projectorName, wall, wakeLock, tempo, readTempo, readEar, spinBpm, oscOut, onOscOut,
     midiClocked, timecode, focusSection, liquids, pins, midi, onOpenMidi, soundSources,
-    onFlickPlate, embed, dawStatus, phone, filmInputRef, markInputRef, lookAreas, areaColours,
+    onFlickPlate, embed, dawStatus, phone, filmInputRef, markInputRef, lookAreas, areaColours, lookId, onLayLook,
     canCaptureWindow, live, showFrameSplit, blendModes, keep, shown, detectedFactory, goTo,
     listens, CARD, GRID, TITLE,
   };
@@ -292,6 +298,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = React.memo(({ setting
       <MasterSection c={c} />
       <MixerSection c={c} />
       <AudioInputSection c={c} />
+      <LookBuildSection c={c} />
       <LookSection c={c} />
       <TextureSection c={c} />
       <ShowSection c={c} />
