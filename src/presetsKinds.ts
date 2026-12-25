@@ -77,8 +77,9 @@ export const KIND_LOOKS: readonly {
     still: true,
     /*
       Saffron Lace's own palm on the kick (presetsBeat.ts, PLAN 59-38c) is left out. This look's
-      music press is already a palm on the kick on that spot (finishKindLooks), so the two would
-      push 0.6 and 0.5 together, and the mirror shows one push eight times over. A look takes a
+      music press is already a palm on the kick in the same area (finishKindLooks), which here lies
+      under the mirror's middle (plateAreas.ts, 59-47), so the two would push 0.6 and 0.5
+      together, and the mirror shows one push eight times over. A look takes a
       palm where its own film shows it, and there is no film of this one with it.
     */
     without: ['areaPress'],
