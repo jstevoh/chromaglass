@@ -1184,7 +1184,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {/* More */}
           <div ref={(el) => { sectionRefs.current.more = el; }} id="remote-sec-more" data-testid="remote-sec-more">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">More</h2>
-            <GuestsRemoteCard plates={settings?.layerCount} />
+            <GuestsRemoteCard plates={state?.desk?.hand?.layers ?? settings?.layerCount} />
             <div className="mb-6 flex gap-3">
               <button
                 aria-pressed={state?.recording != null}

@@ -49,7 +49,10 @@ export const GUEST_FRAME_MAX = 1024;
 /*
   The rates. A guest page sends a moving finger about twenty times a second,
   which is what one guest alone gets. More guests share what the plate is given
-  in all (`ALL`), so forty phones are no harder on the solver than six. Drops
+  in all (`ALL_RATE`), so forty phones are no harder on the solver than six. The
+  share is among the hands moving now, not the phones in the room: split by the
+  phones, one person playing while thirty-nine watched had 32 of their 182
+  strokes land, and a tap a second mostly did nothing. Drops
   are held lower than strokes because each one adds dye that stays: sixteen a
   second between everybody is a busy plate, and more is a brown one.
 */
@@ -65,6 +68,22 @@ export const ALL_RATE = { gestures: 120, drops: 16 };
 */
 export const FRAME_RATE = 60;
 export const FRAME_BURST = 120;
+/** A hand still counts as moving this long after its last gesture, ms. */
+const PLAYING_MS = 2000;
+/** Two strokes closer than this are one touch, ms: the page sends every 55 while a finger moves. */
+const SAME_TOUCH_MS = 300;
+/*
+  Wrong guest codes, a minute: from one address, and from everybody. They are
+  counted apart from the show key's own (three, then five minutes shut out;
+  remote-server.js), and shut out guests only. A wrong guest code is mostly
+  last night's card, scanned after a restart has forgotten that code was ever
+  good, and through one router or one tunnel three of those would have kept
+  the performer's own phone out of the show. What guessing is worth is small
+  and what it takes is long: at sixty a minute, eight digits last over two
+  years, and the key lives an evening and opens three gestures.
+*/
+export const WRONG_GUESTS = { address: 12, all: 60 };
+const WRONG_MS = 60_000;
 
 /** Tokens that fill at `rate` a second and hold one second's worth, at least one. */
 const bucket = (now, first) => {
@@ -98,7 +117,7 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
   /** The plate new guests are given. */
   let plate = 0;
   let seq = 0;
-  /** socket → { id, plate, address, laptop, frames, gestures, drops } */
+  /** socket → { id, plate, own, address, laptop, frames, gestures, drops, at, owed } */
   const inside = new Map();
   /*
     Keys that were good once. A guest whose page tries again after the kill is
@@ -108,6 +127,13 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
   */
   const retired = [];
   const all = { gestures: bucket(now, ALL_RATE.gestures), drops: bucket(now, ALL_RATE.drops) };
+
+  /** Wrong codes this minute, by address and in all. Emptied each minute, so it cannot grow past the sixty. */
+  const wrong = { since: now(), all: 0, by: new Map() };
+  const wrongNow = () => {
+    if (now() - wrong.since > WRONG_MS) { wrong.since = now(); wrong.all = 0; wrong.by.clear(); }
+    return wrong;
+  };
 
   const freshKey = () => {
     let k;
@@ -146,8 +172,10 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
       }
       if (isPlate(message.plate) && message.plate !== plate) {
         // The guests on the common plate move with it; one given a plate of
-        // their own keeps it, which is why they were given it.
-        for (const g of inside.values()) if (g.plate === plate) g.plate = message.plate;
+        // their own keeps it, which is why they were given it. That is
+        // remembered, not read off the plate they are on: the common plate
+        // passing through theirs would otherwise pick them up and carry them.
+        for (const g of inside.values()) if (!g.own) g.plate = message.plate;
         plate = message.plate;
         changed = true;
       }
@@ -158,27 +186,42 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
     setPlate(message) {
       if (!isPlate(message.plate)) return false;
       const g = [...inside.values()].find((x) => x.id === message.id);
-      if (!g || g.plate === message.plate) return false;
+      if (!g) return false;
+      g.own = true;
+      if (g.plate === message.plate) return false;
       g.plate = message.plate;
       return true;
     },
 
-    /** 'ok', 'closed' (no guests now, or a key from before the last kill: not a guess), or 'wrong' (a guess). */
-    checkKey(given) {
+    /**
+     * 'ok', 'closed' (no guests now, or a key from before the last kill: not a
+     * guess), 'wrong' (a guess, counted here), or 'busy' (too many of those
+     * this minute, answered before the key is looked at, or a script would
+     * still be told when it had found the right one). The laptop is not counted.
+     */
+    checkKey(given, address, laptop = false) {
       if (key === null) return 'closed';
+      const w = wrongNow();
+      const mine = w.by.get(address) ?? 0;
+      if (!laptop && (mine >= WRONG_GUESTS.address || w.all >= WRONG_GUESTS.all)) return 'busy';
       if (same(given, key)) return 'ok';
-      return retired.includes(String(given ?? '')) ? 'closed' : 'wrong';
+      if (retired.includes(String(given ?? ''))) return 'closed';
+      if (!laptop) { w.by.set(address, mine + 1); w.all++; }
+      return 'wrong';
     },
 
     /** Lets a guest in and says who they are, or null when there is no room. The laptop's own tabs are not counted by address. */
     admit(socket, address, laptop = false) {
       if (inside.size >= GUESTS_MAX) return null;
       if (!laptop && [...inside.values()].filter((g) => !g.laptop && g.address === address).length >= GUESTS_PER_ADDRESS) return null;
-      // One gesture in hand, not a second's worth: leaving and coming back is
-      // not a way to be handed a fresh handful of drops.
+      // Nothing in hand: leaving and coming back is not a way round the rate.
+      // With one drop each, a phone rejoining twenty times a second landed 175
+      // in ten seconds against the 40 it may have. A quarter of a second fills
+      // the first one, before a thumb has reached the pad.
       inside.set(socket, {
-        id: ++seq, plate, address, laptop,
-        frames: bucket(now, FRAME_BURST), gestures: bucket(now, 1), drops: bucket(now, 1),
+        id: ++seq, plate, own: false, address, laptop,
+        frames: bucket(now, FRAME_BURST), gestures: bucket(now, 0), drops: bucket(now, 0),
+        at: -Infinity, owed: null,
       });
       return this.you(socket);
     },
@@ -208,9 +251,23 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
       if (!isNum(x) || !isNum(y)) return null;
       const hard = clamp(isNum(amount) ? amount : 0.5, 0, 1) * level;
       if (hard <= 0) return null;
+      const t = now();
+      /*
+        A stroke the rate holds back gives its travel to the next one of the
+        same touch, as the page does with the moves between its own sends.
+        Thrown away instead, a stir in a busy room came out weak and broken:
+        with forty playing, 18% of each hand's travel reached the liquid.
+      */
+      const owed = type !== 'drop' && g.owed && t - g.owed.at < SAME_TOUCH_MS ? g.owed : { dx: 0, dy: 0 };
+      const travel = (v, held) => clamp((isNum(v) ? clamp(v, -1, 1) : 0) + held, -1, 1);
+      const mx = type === 'drop' ? 0 : travel(dx, owed.dx);
+      const my = type === 'drop' ? 0 : travel(dy, owed.dy);
+      g.owed = type === 'drop' ? null : { dx: mx, dy: my, at: t };
+      g.at = t;
+      let n = 0;
+      for (const other of inside.values()) if (t - other.at < PLAYING_MS) n++;
       // Every bucket is asked before any is spent, so a drop held back by the
       // drops' rate does not use up a stroke.
-      const n = Math.max(1, inside.size);
       const share = (kind) => Math.min(GUEST_RATE[kind], ALL_RATE[kind] / n);
       const spend = [];
       for (const kind of type === 'drop' ? ['gestures', 'drops'] : ['gestures']) {
@@ -222,8 +279,9 @@ export function createGuests({ now = () => performance.now(), mint = mintEight, 
       if (type === 'drop') {
         if (Number.isInteger(dye) && dye >= 0 && dye < 256) out.dye = dye;
       } else {
-        out.dx = isNum(dx) ? clamp(dx, -1, 1) : 0;
-        out.dy = isNum(dy) ? clamp(dy, -1, 1) : 0;
+        out.dx = mx;
+        out.dy = my;
+        g.owed = { dx: 0, dy: 0, at: t };
       }
       return out;
     },

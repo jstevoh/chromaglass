@@ -31,7 +31,7 @@ import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
-import { askDesk } from './deskNow';
+import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
@@ -710,14 +710,16 @@ export function useRemote({
           the Guests level, the guest's own plate. What only the display knows
           is left to do here. The plate may have been taken off since the desk
           chose it, and the hand then lands on the topmost there is, rather
-          than on none. The dye is a number in PALETTE and not a colour, so a
+          than on none. The plates counted are those on the stage (deskNow's
+          hand), since a look sent to the back plate stands over a front look
+          that asks for one plate only. The dye is a number in PALETTE and not a colour, so a
           page somebody wrote themselves cannot bring one the show does not
           have; no number, or one past the end, is the bottle the desk holds.
         */
         case 'guest': {
           const { x, y, amount } = message;
           if (![x, y, amount].every(Number.isFinite)) break;
-          const layer = Math.min(message.layer, Math.max(0, settings.layerCount - 1));
+          const layer = Math.min(message.layer, Math.max(1, readDesk().hand?.layers ?? settings.layerCount) - 1);
           const { dx, dy } = message;
           const at = (kind: 'stroke' | 'lean') => (dx || dy)
             ? onWall(true, x, y, layer, dx, dy, kind) : onWall(true, x, y, layer);

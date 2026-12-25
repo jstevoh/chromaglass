@@ -18,9 +18,9 @@ import { ToolGlyph } from '../ui/ToolGlyph';
   would only pull their eyes down to their hand.
 
   Paced a little under what the relay lets through, 20 strokes and 4 drops a
-  second. Over that the relay throws strokes away, and which ones is then
-  chance: a circle comes out with pieces missing. Under it the path is whole,
-  since a stroke held back adds its travel to the next one.
+  second to a hand. Past six hands at once the relay shares out what the plate
+  takes and passes on fewer strokes, but a stroke held back, here or there,
+  adds its travel to the next one, so the path stays whole.
 */
 const STROKE_MS = 55;
 const DROP_MS = 270;

@@ -200,6 +200,25 @@ async function thePages(desk, heard) {
   await finger([[0.5, 0.5]], { hold: 300 });
   check('and back up gives them back', heard.length > n, `${heard.length - n} reached the display`);
   await shot(desk, 'desk-open');
+  // A laptop's width, where the header was tight before the kill joined it.
+  await desk.setViewportSize({ width: 1024, height: 700 });
+  await desk.waitForTimeout(600);
+  const laid = await desk.evaluate(() => {
+    const box = (el) => el?.getBoundingClientRect();
+    const kill = document.querySelector('[data-testid="guests-kill"]');
+    const header = kill?.closest('header');
+    const k = box(kill);
+    const lies = [...(header?.querySelectorAll('button, a') ?? [])].filter((el) => {
+      const b = box(el);
+      return el !== kill && !el.contains(kill) && b.width > 0 && getComputedStyle(el).visibility !== 'hidden'
+        && Math.min(b.right, k.right) - Math.max(b.left, k.left) > 1 && Math.min(b.bottom, k.bottom) - Math.max(b.top, k.top) > 1;
+    }).map((el) => (el.getAttribute('data-testid') ?? el.textContent ?? '').slice(0, 24));
+    return k && header ? { right: Math.round(k.right), left: Math.round(k.left), lies, buttons: header.querySelectorAll('button').length } : null;
+  });
+  check('at a laptop\'s 1024 the kill is whole in the header, with nothing over it', !!laid && laid.buttons > 4 && laid.left >= 0 && laid.right <= 1024 && laid.lies.length === 0,
+    laid ? `${laid.left} to ${laid.right} of 1024; over it: ${laid.lies.join(', ') || 'nothing'}` : 'no kill in the header');
+  await shot(desk, 'desk-1024');
+  await desk.setViewportSize({ width: 1440, height: 900 });
 
   // ── The phone's card and its kill ───────────────────────────────────
   const { page: remote } = await open('remote', PHONE);
@@ -213,6 +232,16 @@ async function thePages(desk, heard) {
   await card.scrollIntoViewIfNeeded().catch(() => {});
   await shot(remote, 'remote-card');
   check('its Controls have the Guests card, with the same key in its code', new URL(await card.getByTestId('guests-url').textContent()).searchParams.get('key') === guestKey);
+  // A front look of one plate with another look sent to the back plate is two
+  // plates on the stage, though its own settings still say one.
+  const choices = async () => [await desk.locator('[data-testid^="guests-plate-"]').count(), await card.locator('[data-testid^="guests-plate-"]').count()].join(' and ');
+  await desk.evaluate(() => window.chromaglassSettings?.({ layerCount: 1 }));
+  const alone = await until(async () => (await choices()) === '0 and 0');
+  await desk.evaluate(() => window.chromaglassAction?.('cue-next'));
+  await desk.waitForTimeout(300);
+  await desk.evaluate(() => window.chromaglassAction?.('go-back-plate'));
+  const both = await until(async () => (await choices()) === '2 and 2');
+  check('a look sent to the back plate gives guests a second plate to be put on, on the desk and the phone', !!alone && !!both, `${alone ? 'none' : 'some'} on one plate, then ${await choices()}`);
   await remote.getByTestId('guests-kill').first().click();
   const out = await until(async () => { const t = await guest.getByTestId('guest-note').textContent({ timeout: 300 }).catch(() => ''); return /put its guests out/.test(t) && t; });
   await shot(guest, 'guest-out');

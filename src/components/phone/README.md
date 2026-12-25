@@ -22,6 +22,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `AreaPicker.tsx`: area picked on a plate thumbnail.
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
+- `GuestPad.tsx`: `GuestPad`, the guest's own page (`?guest=1`): Drop, Blow and Finger, the dyes and a plate to touch, nothing else (PLAN 14m-guest).
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (PLAN 59-19b).

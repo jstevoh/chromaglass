@@ -9,6 +9,7 @@ import {
   mixerBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
 } from './deskEqual';
 import { GuestsControls } from '../GuestsControls';
+import { useDeskNow } from '../../app/deskNow';
 import { QrCodeImage } from './QrCodeImage';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
@@ -1248,6 +1249,8 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
     : `${window.location.origin}${at(SHOW_PATH)}`;
 
   const showCode = p.status.phone === 0 || moreOpen;
+  // The plates on the stage, not the look's: a look sent to the back plate stands over a one-plate front.
+  const plates = useDeskNow().hand?.layers ?? p.settings.layerCount;
 
   return (
     <div className="flex flex-col gap-1.5 text-[13px]" data-testid="phone-link">
@@ -1319,7 +1322,7 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
             </div>
           )}
           {hasRelay && info && (
-            <GuestsControls origin={`http://${info.hosts[0]}:${info.port}`} plates={p.settings.layerCount} className="mt-2 border-t border-border pt-3" />
+            <GuestsControls origin={`http://${info.hosts[0]}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
           )}
         </>
       )}

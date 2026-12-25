@@ -56,6 +56,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { launchChromium, port } from './chromium.mjs';
+import { createGuests } from '../server/guests.js';
 
 const PORT = port(4197, 'SHOWKEY_PORT');
 const DIR = mkdtempSync(join(tmpdir(), 'showkey-'));
@@ -312,6 +313,11 @@ try {
     const phone = await open('127.0.0.1', { headers: { 'cf-connecting-ip': '203.0.115.1' } });
     listen(phone.ws, phoneHeard);
     phone.ws.send(JSON.stringify({ type: 'hello', role: 'controller', key: KEY }));
+    // A network display is a screen in the room, so what it hears is public.
+    const mirror = await open('127.0.0.1', { headers: { 'cf-connecting-ip': '203.0.115.12' } });
+    const mirrorHeard = [];
+    listen(mirror.ws, mirrorHeard);
+    mirror.ws.send(JSON.stringify({ type: 'hello', role: 'mirror', key: KEY }));
     await wait(400);
     /** A guest that stays: its socket, what it hears, and how it was let in or closed. */
     const guestIn = async (ip, key) => {
@@ -323,7 +329,8 @@ try {
       s.ws.on('error', () => {});
       listen(s.ws, got);
       s.ws.send(JSON.stringify({ type: 'hello', role: 'guest', key }));
-      await wait(250);
+      // Long enough for its first drop: a guest starts with none in hand.
+      await wait(400);
       return g;
     };
     const say = (g, message) => { if (g.ws?.readyState === 1) g.ws.send(JSON.stringify(message)); };
@@ -352,6 +359,21 @@ try {
       !!gkey && [asPhone, asDisplay, asMirror, showAsGuest].every((r) => r.verdict === 'denied' && r.reason === 'key'),
       `phone ${asPhone.verdict}, laptop ${asDisplay.verdict}, network display ${asMirror.verdict}, show key as guest ${showAsGuest.verdict}`);
 
+    // A key this server never made: last night's card, after a restart has
+    // forgotten it. Three of those from one address must not shut out the
+    // show's own phone standing behind the same router.
+    const stale = [];
+    for (let i = 0; i < 5; i++) stale.push((await tunnelHello('203.0.115.13', 'guest', gkey === '10000001' ? '10000002' : '10000001')).reason ?? 'let in');
+    const host = await tunnelHello('203.0.115.13', 'controller', KEY);
+    check("a guest code from another night locks out nobody at its address", stale.every((r) => r === 'key') && host.verdict === 'in',
+      `${stale.join(' ')}; then the show's phone from there: ${host.verdict}${host.reason ? ` (${host.reason})` : ''}`);
+    // Guessing at it is still slow: past a dozen a minute an address's guests wait.
+    const guessed = [];
+    for (let i = 0; i < 12; i++) guessed.push((await tunnelHello('203.0.115.13', 'guest', String(20000000 + i))).reason ?? 'let in');
+    const right = await tunnelHello('203.0.115.13', 'guest', gkey);
+    check('and an address that keeps guessing is told to wait, even with the right code', guessed.at(-1) === 'busy' && right.reason === 'busy',
+      `17 wrong: the last ${guessed.at(-1)}; then the right one: ${right.reason ?? right.verdict}`);
+
     // Everything a phone may say, from a guest's socket, among its gestures.
     const g1 = await guestIn('203.0.115.7', gkey);
     heard.length = 0; phoneHeard.length = 0;
@@ -372,6 +394,13 @@ try {
     const leakedPhone = phoneHeard.map((m) => m.type);
     check("a guest's patch is dropped, and everything else a phone may say", !!drop && leaked.length === 0 && leakedPhone.length === 0,
       `${forbidden.length} sent; the laptop heard ${leaked.join(', ') || 'none'}, the phone ${leakedPhone.join(', ') || 'none'}`);
+    const toGuest = [...new Set(g1.got.map((m) => m.type))];
+    check('and nothing it asks for is answered: a guest is told only who it is', toGuest.length === 1 && toGuest[0] === 'guest-you' && !JSON.stringify(g1.got).includes(gkey),
+      `the guest heard ${toGuest.join(', ') || 'nothing'}`);
+    laptop.ws.send(JSON.stringify({ type: 'cast', n: 1 }));
+    await wait(150);
+    check('and a network display, which hears the show, never hears the guest key', mirrorHeard.some((m) => m.type === 'cast') && !JSON.stringify(mirrorHeard).includes(gkey),
+      `it heard ${mirrorHeard.map((m) => m.type).join(', ') || 'nothing'}`);
     check('it lands on the plate the show chose, in one of its dyes, not where or what the guest said',
       !!drop && drop.layer === 1 && drop.dye === 3 && drop.color === undefined && drop.extra === undefined, drop ? JSON.stringify(drop) : '');
     const bad = [
@@ -417,15 +446,24 @@ try {
     phone.ws.send(JSON.stringify({ type: 'guests-set', level: 1 }));
     await wait(1200);
 
-    // How fast. Thirty strokes a second for three seconds is more than a hand
-    // asks for (the guest's own page sends twenty), and less than closes it.
-    heard.length = 0;
-    for (let i = 0; i < 90; i++) { say(g1, i % 3 ? { type: 'finger', x: 0.5, y: 0.5, dx: 0.1 } : { type: 'drop', x: 0.5, y: 0.5 }); await wait(33); }
-    await wait(200);
-    const drops = gestures().filter((m) => m.do === 'drop').length;
-    const all = gestures().length;
-    check('a guest is held to about twenty gestures and four drops a second', all >= 30 && all <= 90 * 0.95 && drops >= 8 && drops <= 20,
-      `90 sent in about 3 s, 30 of them drops: ${all} arrived, ${drops} drops`);
+    // How fast, each limit alone: together the drops' limit hid a missing
+    // stroke limit (the review of this item). Fifty strokes a second is over
+    // the twenty it may have and under the sixty that puts it out, and what
+    // may arrive is counted from the seconds that really passed.
+    const pelt = async (message, n, every) => {
+      await wait(1200);
+      heard.length = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) { say(g1, message); await wait(every); }
+      const secs = (performance.now() - t0) / 1000;
+      await wait(200);
+      return { n, secs, got: gestures().length };
+    };
+    const strokes = await pelt({ type: 'finger', x: 0.5, y: 0.5, dx: 0.1 }, 150, 20);
+    const drops = await pelt({ type: 'drop', x: 0.5, y: 0.5 }, 30, 100);
+    const held = ({ secs, got }, rate) => got <= rate * (secs + 1) + 2 && got >= rate * secs * 0.7;
+    check('a guest is held to about twenty strokes a second, and to four drops', held(strokes, 20) && held(drops, 4),
+      `${strokes.got} of ${strokes.n} strokes in ${strokes.secs.toFixed(1)} s, ${drops.got} of ${drops.n} drops in ${drops.secs.toFixed(1)} s`);
     for (let i = 0; i < 600; i++) say(g2, { type: 'finger', x: 0.5, y: 0.5 });
     await wait(500);
     check('and one that floods is put out', g2.closed && last(g2.got, 'denied')?.reason === 'busy', g2.closed ? `denied: ${last(g2.got, 'denied')?.reason}` : 'still in after 600 at once');
@@ -463,8 +501,61 @@ try {
     crowd.forEach((g) => g.ws?.terminate());
     laptop.ws.send(JSON.stringify({ type: 'guests-set', open: false }));
     await wait(200);
-    [laptop, phone, g1, g2, g3].forEach((s) => s.ws?.terminate());
+    [laptop, phone, mirror, g1, g2, g3].forEach((s) => s.ws?.terminate());
     await wait(300);
+  }
+
+  // A roomful, on a clock of the check's own: forty guests at real pace would
+  // be a minute of sockets to learn what the rules say in a millisecond.
+  {
+    let t = 0;
+    const room = (n) => {
+      t = 0;
+      const guests = createGuests({ now: () => t });
+      guests.set({ open: true });
+      const people = Array.from({ length: n }, (_, i) => ({ i }));
+      people.forEach((p) => guests.admit(p, `10.0.0.${p.i}`));
+      t = 1000;
+      return { guests, people };
+    };
+    /** Ten seconds of the first `playing` people stirring at the guest page's own pace: how far the liquid was told each moved, of how far they did. */
+    const stir = (n, playing) => {
+      const { guests, people } = room(n);
+      const moved = people.map(() => 0);
+      let landed = 0;
+      for (let k = 0; k < 182; k++) {
+        t += 55;
+        for (const p of people.slice(0, playing)) {
+          const out = guests.gesture(p, { type: 'finger', x: 0.5, y: 0.5, dx: 0.01, dy: 0 });
+          if (out) { landed++; moved[p.i] += out.dx; }
+        }
+      }
+      return { landed, share: Math.min(...moved.slice(0, playing)) / 1.82 };
+    };
+    const alone = stir(40, 1);
+    check('a guest playing alone in a full room keeps a whole hand', alone.landed >= 175, `${alone.landed} of 182 strokes land with 39 guests standing by`);
+    const all = stir(40, 40);
+    check('forty playing at once are held to what one plate takes, and nobody loses their path', all.landed <= 120 * 11 && all.share > 0.9,
+      `${(all.landed / 10).toFixed(0)} strokes a second in all; the worst-off guest's travel ${(all.share * 100).toFixed(0)}% there`);
+
+    const own = room(3);
+    const plateOf = (i) => own.guests.you(own.people[i]).plate;
+    own.guests.setPlate({ id: 2, plate: 2 });
+    own.guests.setPlate({ id: 3, plate: 0 });
+    own.guests.set({ plate: 2 });
+    own.guests.set({ plate: 3 });
+    check('a guest given a plate keeps it when the common one moves, even through theirs', plateOf(0) === 3 && plateOf(1) === 2 && plateOf(2) === 0,
+      `common 0 to 2 to 3: plates ${[0, 1, 2].map(plateOf).join(' ')}, wanted 3 2 0`);
+
+    const { guests, people: [p] } = room(1);
+    let rained = 0;
+    for (let k = 0; k < 200; k++) {
+      guests.drop(p);
+      guests.admit(p, '10.0.0.1');
+      t += 50;
+      if (guests.gesture(p, { type: 'drop', x: 0.5, y: 0.5 })) rained++;
+    }
+    check('leaving and coming back is no way round the rate', rained <= 42, `${rained} drops in 10 s of rejoining twenty times a second`);
   }
 
   // ── Big frames, silent sockets ───────────────────────────────────

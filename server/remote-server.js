@@ -561,8 +561,30 @@ const tellGuests = () => {
   broadcastTo('display', now);
   broadcastTo('controller', now);
 };
+/*
+  Somebody coming or going, told four times a second at most. Each of these
+  redraws the desk and every phone of the show, and a phone that joins and
+  leaves in a loop would have them do nothing else. What the performer does
+  (the kill, the level, a plate) is told at once, by `tellGuests` itself.
+*/
+const GUESTS_TOLD_MS = 250;
+let guestsTold = 0;
+let guestsToTell = null;
+const tellGuestsSoon = () => {
+  if (guestsToTell) return;
+  const say = () => { guestsToTell = null; guestsTold = Date.now(); tellGuests(); };
+  const left = guestsTold + GUESTS_TOLD_MS - Date.now();
+  if (left <= 0) { say(); return; }
+  guestsToTell = setTimeout(say, left);
+  guestsToTell.unref();
+};
 const tellGuestsThemselves = () => { for (const g of guests.sockets()) sendTo(g, guests.you(g)); };
-const refuseGuest = (socket, reason) => { sendTo(socket, { type: 'denied', reason }); try { socket.close(); } catch { /* gone */ } };
+/** Told why, asked to close, and cut off a second later: `close()` alone waits half a minute for a phone that does not answer, and hears whatever it sends meanwhile. */
+const refuseGuest = (socket, reason) => {
+  sendTo(socket, { type: 'denied', reason });
+  try { socket.close(); } catch { /* gone */ }
+  setTimeout(() => socket.terminate(), 1000).unref();
+};
 const pairingWatch = setInterval(() => {
   const old = pairing.expire();
   for (const s of old) refuseTv(s, 'expired');
@@ -681,7 +703,7 @@ wss.on('connection', (socket, req) => {
         const was = guests.drop(socket);
         roles.set(socket, 'gone');
         refuseGuest(socket, 'busy');
-        if (was) tellGuests();
+        if (was) tellGuestsSoon();
         return;
       }
       if (data.length > GUEST_FRAME_MAX) return;
@@ -729,13 +751,13 @@ wss.on('connection', (socket, req) => {
       // A guest: its own key, and never the show's (nor its key any other
       // role's: those compare with SHOW_KEY below). Closed is not a guess, so
       // a card scanned before the desk opened the guests, or after the kill,
-      // locks nobody out.
+      // locks nobody out. And a wrong one is counted by `guests` for guests
+      // alone, never here with the show's own (`WRONG_GUESTS` says why).
       if (role === 'guest') {
-        const say = guests.checkKey(message.key);
-        if (say === 'wrong' && !laptop) wrongKey(address);
+        const say = guests.checkKey(message.key, address, laptop);
         const you = say === 'ok' ? guests.admit(socket, address, laptop) : null;
         if (!you) {
-          const reason = say === 'closed' ? 'guests-closed' : say === 'wrong' ? 'key' : 'guests-full';
+          const reason = say === 'closed' ? 'guests-closed' : say === 'wrong' ? 'key' : say === 'busy' ? 'busy' : 'guests-full';
           console.log(`  guest refused: ${reason}`);
           refuseGuest(socket, reason);
           return;
@@ -745,7 +767,7 @@ wss.on('connection', (socket, req) => {
         roles.set(socket, 'guest');
         console.log(`  guest ${you.n} connected (${guests.sockets().length} now)`);
         sendTo(socket, you);
-        tellGuests();
+        tellGuestsSoon();
         return;
       }
       // A TV asking to pair has no key to be wrong: it waits for the
@@ -1140,7 +1162,7 @@ wss.on('connection', (socket, req) => {
       broadcastTo('display', JSON.stringify({ type: 'mirrors', count }));
     }
     if (role === 'pairing' && pairing.drop(socket)) tellPairing();
-    if (role === 'guest' && guests.drop(socket)) tellGuests();
+    if (role === 'guest' && guests.drop(socket)) tellGuestsSoon();
     if (role === 'tv') {
       const display = tvDisplay.get(socket);
       if (display) sendTo(display, { type: 'tv-leave', id: tvIds.get(socket) });
