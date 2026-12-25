@@ -17,7 +17,7 @@
  * And the Mac's own reading of the same thing (scripts/sleepwake.mjs) is judged
  * by a function kept pure for this: its known answers are the last lines.
  */
-import { judgeSleep } from './sleepjudge.mjs';
+import { byHandRead, judgeSleep } from './sleepjudge.mjs';
 
 const STAGE = { width: 1920, height: 1080 };
 /** A plate that keeps up: what the machine that showed the fault spends on a frame, of 16.7 ms. */
@@ -87,7 +87,22 @@ export function linesSleep({ check, ladderAt, QualityGovernor }) {
   const soft = judgeSleep({ samples: reading({ drawn: '960x540', grid: 384 }), sleep: 0, wake: 20, moves: [{ at: 25, why: 'dropping', rung: 5, stepRate: 60 }] });
   const early = judgeSleep({ samples: reading({}).map((s) => (s.at < -10 ? { ...s, size: '3840x2160' } : s)), sleep: 0, wake: 20, moves: [] });
   const deaf = judgeSleep({ samples: reading({}), sleep: 0, wake: 20, moves: [], governed: false });
+  const blind = judgeSleep({ samples: reading({}).map((s) => ({ ...s, grid: null })), sleep: 0, wake: 20, moves: [] });
+  check('and fails a reading that never saw the solver\'s grid', red(blind).length === 1 && /grid/.test(red(blind)[0]), red(blind).join('; ') || 'passed');
   check('and fails the wall as it was reported, on its size, its rate and its quality step', red(shrunk).length === 3, red(shrunk).join('; '));
   check('and fails a full-size surface with half a picture drawn into it, and a coarser grid', red(soft).length === 3, red(soft).join('; '));
   check('and fails a wall that had shrunk before the sleep began, and a governor nobody heard', red(early).length === 1 && red(deaf).length === 1, [...red(early), ...red(deaf)].join('; '));
+  // The Mac's sound, tapped: packets every second, or none after the wake.
+  const listened = (after) => { let n = 0; return reading({}).map((s) => ({ ...s, tapped: true, packets: (n += s.at < 0 ? 40 : s.at < 20 ? 0 : after) })); };
+  const [kept, lost] = [40, 0].map((after) => red(judgeSleep({ samples: listened(after), sleep: 0, wake: 20, moves: [] })));
+  check('and fails a wall that came back whole to a sound input that did not', kept.length === 0 && lost.length === 1 && /sound/.test(lost[0]), lost.join('; '));
+
+  // What a person did, from the script's own seconds: a sleep is a hole in them, a lid is read.
+  const secs = (...parts) => parts.reduce((out, [t, shut]) => [...out, { t: t * 1000, shut: !!shut }], []);
+  const nap = byHandRead(secs([0], [1], [2], [40], [41])), clam = byHandRead(secs([0], [1], [2, 1], [3, 1], [4])), doze = byHandRead(secs([1], [2, 1], [30, 1], [31, 1], [60], [61]));
+  const none = byHandRead(secs([0], [1], [2.4], [6])), still = byHandRead(secs([0], [1], [2, 1], [3, 1]));
+  const read = (r) => [r.sleep / 1000, r.wake / 1000, r.slept / 1000, r.lid ? 'lid' : 'no lid'].join(' ');
+  check('a sleep by hand is the hole in the seconds, a lid closed on a Mac that stays awake is not a sleep, and a doze behind the lid ends when it opens',
+    read(nap) === '2 40 38 no lid' && read(clam) === '1 4 0 lid' && read(doze) === '1 60 57 lid', [nap, clam, doze].map(read).join('; '));
+  check('and nobody touching it, or a lid still closed, is no wake', !none.sleep && !none.wake && still.sleep > 0 && !still.wake, `${read(none)}; ${read(still)}`);
 }

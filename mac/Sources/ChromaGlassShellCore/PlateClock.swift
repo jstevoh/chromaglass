@@ -33,15 +33,6 @@ import Foundation
 /// and seven at 30, far past any late callback, and short enough that the desk's plate is
 /// moving again before a hand has reached the cable.
 ///
-/// Taking the asking back must not change how often it is done (54r-0e). The laptop's link
-/// goes on ticking 120 times a second while the displays sleep (read on the show Mac,
-/// 2026-12-24), so a wall asleep handed a plate at the projector's 3840 x 2160 straight
-/// back to the 120 a second that had cost it its size in the first reading above, for as
-/// long as the sleep lasted, and a quality given up is not taken back by itself. So the
-/// laptop asks in the wall's place at the wall's pace: the mean gap between its refreshes
-/// while it was heard, sixty a second for one that never was. The desk's plate moves as
-/// often as it did a moment before, and the wall that wakes finds the engine it left.
-///
 /// Kept here, with no window and no GPU, so `npm run macshell -- --core` asks it known
 /// answers through `cgshell-probe plateclock`; `DawnPlate.tick` asks this same rule on
 /// every refresh of either link, so the rule checked is the rule that runs.
@@ -53,22 +44,7 @@ public struct PlateClock {
     /// How long the fed wall's link may say nothing before the plate's own link asks again.
     public static let silence = 0.25
 
-    /// The pace taken for a fed wall that has not yet said its own: sixty a second.
-    static let unheard = 1.0 / 60
-
-    /// How much of the wall's gap must have passed since the last ask before the laptop's
-    /// refresh asks in its place. Under one, because a refresh lands a little early as often
-    /// as a little late, and one refused for being a hair early waits a whole refresh more.
-    /// Seven eighths is 2 ms of that at 60 Hz, and still refuses the laptop's third refresh
-    /// of the four that make up a 30 Hz wall's gap.
-    static let due = 0.875
-
     private var fed = false
-    /// The fed wall's gap between refreshes, a running mean over about eight: one gap would
-    /// carry whatever the queue made it wait.
-    private var gap = PlateClock.unheard
-    /// When either link last asked.
-    private var asked = -Double.infinity
     /// When the fed wall last ticked, or when the feeding began if it has not yet: a wall
     /// whose link never starts is silent from the moment it was fed.
     private var heard = 0.0
@@ -79,7 +55,6 @@ public struct PlateClock {
     public mutating func feed(_ on: Bool, at now: Double) {
         fed = on
         heard = now
-        gap = PlateClock.unheard
     }
 
     /// Whether a refresh of `link` at `now` asks for a frame. A fed wall's refresh after
@@ -88,15 +63,10 @@ public struct PlateClock {
         switch link {
         case .fed:
             guard fed else { return false }
-            // The gap a wall comes back over is its silence, not its pace.
-            let since = now - heard
-            if since > 0, since <= PlateClock.silence { gap += (since - gap) / 8 }
             heard = now
+            return true
         case .own:
-            guard fed else { break }
-            guard now - heard > PlateClock.silence, now - asked >= gap * PlateClock.due else { return false }
+            return !fed || now - heard > PlateClock.silence
         }
-        asked = now
-        return true
     }
 }

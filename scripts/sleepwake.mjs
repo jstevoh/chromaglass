@@ -2,7 +2,7 @@
  * The projector's wall through a display sleep, in the native Mac app
  * (PLAN 54r-0e, the sleep half).
  *
- *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--settle 45] [--query <app query>] [--not-on-top] [--tap 20] [--no-sleep] [--name <file name>] [--no-build]
+ *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--settle 45] [--query <app query>] [--not-on-top] [--tap 20] [--no-sleep | --by-hand] [--name <file name>] [--no-build]
  *
  * What was reported (2026-12-24, a 4K projector at 60 Hz): after the displays
  * had slept 20 s, the wall drawn by Metal came back by itself but at 1440x810
@@ -18,9 +18,16 @@
  * which needs CG_DAWN_NODE as `npm run macshell`'s wall does. The Mac runs its
  * own sleep and wake (`pmset displaysleepnow`, `caffeinate -u`), so nobody
  * touches it, and nobody may: a touch ends the sleep early, which the reading
- * would see as a wall that never slept. A real system sleep and a closed lid
- * are not here: they stop this script too, and belong to the owner's hands
- * (docs/plan/needs/54r-0e-sleep-lid-mbp.md).
+ * would see as a wall that never slept.
+ *
+ * A real system sleep and a closed lid belong to the owner's hands
+ * (docs/plan/needs/54r-0e-sleep-lid-mbp.md), so `--by-hand` orders neither: it
+ * says when to begin, then watches once a second for the two things a person can
+ * do. A sleep stops this script with everything else, so it is seen as a hole in
+ * the script's own seconds; a lid is read from the Mac. They are told apart
+ * because a Mac on power with a second screen may close its lid and stay awake,
+ * and then the wall has to go on through it. `--asleep` is how long the person
+ * has for it.
  *
  * What it has read so far (2026-12-24, one run of each). The page's plate came
  * back whole from two sleeps of three, and in a run with no sleep at all it
@@ -28,6 +35,11 @@
  * themselves and the governor answered. So a reading here says two things apart,
  * whether the wall was whole when the sleep began and whether it is whole after,
  * and `--no-sleep` is the same reading with the displays left alone.
+ *
+ * The helper's plate, the way shows play, came back whole: at 3840x2160 one
+ * second after the wake of a 60 s sleep, nothing clicked, 55 of its 60 frames a
+ * second to the end. Nobody was asking for frames in the sleep: both displays'
+ * refreshes had stopped.
  *
  * Under the helper the surface keeps the wall's size whatever was drawn into it,
  * so the size judged there is the engine's own canvas (`drawn`), and the column
@@ -48,7 +60,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { judgeSleep } from './sleepjudge.mjs';
+import { byHandRead, judgeSleep } from './sleepjudge.mjs';
 
 /** Asked of the page: open the wall, then once a second what the page and the wall say. */
 const question = (arm, seconds, tapAt) => `
@@ -106,7 +118,7 @@ const question = (arm, seconds, tapAt) => `
       surfaces: (p.receiver && p.receiver.surfaces) || 0, received: (p.receiver && p.receiver.received) || 0, size: p.wall && p.wall.inWidth ? p.wall.inWidth + 'x' + p.wall.inHeight : (p.receiver && p.receiver.size) || '',
       screen: p.wall ? p.wall.drawableWidth + 'x' + p.wall.drawableHeight + ' at ' + Math.round(p.wall.hz) + ' Hz' : '',
       gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden, focus: document.hasFocus(), look: d && (d.look || d.preset) || null,
-      drawn: r.drawn || '', drawnLeast: r.drawnLeast || '', dropped: (p.wall && p.wall.dropped) || 0,
+      tapped: !!tapped, drawn: r.drawn || '', drawnLeast: r.drawnLeast || '', dropped: (p.wall && p.wall.dropped) || 0,
       rung: g ? g.rungIndex : theirs ? theirs.index : null, stepRate: g ? g.stepRate : st.stepRate ?? null, frameMs: g ? g.frameMs : st.frameMs ?? null, lagMs: g ? g.lagMs : st.gpuLagMs ?? null, grid: st.grid ?? null,
       packets, sound,
     });
@@ -120,7 +132,7 @@ async function main() {
   if (process.platform !== 'darwin') { console.log('sleepwake: a Mac\'s to run (the native app, a projector and its displays\' sleep)'); process.exit(2); }
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
   const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : or; };
-  const arm = arg('arm', 'page'), asleepS = Number(arg('asleep', 20)), afterS = Number(arg('after', 60)), name = arg('name', arm);
+  const arm = arg('arm', 'page'), asleepS = Number(arg('asleep', process.argv.includes('--by-hand') ? 240 : 20)), afterS = Number(arg('after', 60)), name = arg('name', arm);
   const out = resolve(arg('out', join(root, 'scratch', 'sleepwake')));
   mkdirSync(out, { recursive: true });
   if (!process.argv.includes('--no-build')) {
@@ -136,11 +148,13 @@ async function main() {
     if (!existsSync(node)) { console.log('sleepwake: --arm helper needs CG_DAWN_NODE (mac/dawn/build.sh)'); process.exit(2); }
     const bundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
     await (await import('./dawnplate-pack.mjs')).buildPlateBundle(bundle);
-    Object.assign(extra, { CG_METAL_PLATE: '1', CG_DAWN_NODE: node, CG_DAWNPLATE_BUNDLE: bundle });
+    // The page's `?debug` never reaches the helper, which answers a report only under its own: without
+    // this the first reading of this arm had no governor and no grid in it at all (2026-12-24).
+    Object.assign(extra, { CG_METAL_PLATE: '1', CG_DAWN_NODE: node, CG_DAWNPLATE_BUNDLE: bundle, CG_HELPER_QUERY: '?debug' });
     delete extra.CG_METAL_PROJECTOR;
   }
   // The wall settles its quality over the first half minute, so the sleep waits for 45 s of it.
-  const settleS = Number(arg('settle', 45)), total = settleS + asleepS + afterS, tapS = Number(arg('tap', -1)), noSleep = process.argv.includes('--no-sleep');
+  const settleS = Number(arg('settle', 45)), total = settleS + asleepS + afterS, tapS = Number(arg('tap', -1)), noSleep = process.argv.includes('--no-sleep'), byHand = process.argv.includes('--by-hand');
   const data = mkdtempSync(join(tmpdir(), 'cg-sleepwake-')), file = join(data, 'question.js');
   writeFileSync(file, question(arm, total, tapS >= 0 ? Math.max(0, settleS - tapS) : -1));
   const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_WALL: '1',
@@ -156,15 +170,31 @@ async function main() {
   const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
   // The page opens the wall some 8 to 12 s in; a slower opening only lengthens the before.
   await wait(12 + settleS);
-  const sleep = Date.now(); if (!noSleep) spawnSync('pmset', ['displaysleepnow']); console.log(noSleep ? 'the displays are left awake' : 'displays told to sleep');
-  await wait(asleepS);
-  const wake = Date.now(); if (!noSleep) { spawnSync('caffeinate', ['-u', '-t', '2']); console.log('displays told to wake'); }
+  let sleep = Date.now(), wake = 0, hand = null;
+  if (byHand) {
+    console.log(`NOW: put the Mac to sleep, or close its lid; leave it half a minute, then wake or open it. ${asleepS} s to do it in.`);
+    const seconds = [{ t: sleep, shut: false }];
+    // By the clock, as the page's own window is: a wake that comes later than this has no samples after it to judge.
+    while (!hand?.wake && Date.now() - seconds[0].t < asleepS * 1000) {
+      await wait(1);
+      const shut = /"AppleClamshellState" = Yes/.test(spawnSync('ioreg', ['-r', '-k', 'AppleClamshellState', '-d', '1'], { encoding: 'utf8' }).stdout ?? '');
+      seconds.push({ t: Date.now(), shut });
+      hand = byHandRead(seconds);
+    }
+    if (!hand?.wake) { console.log(`FAIL sleepwake ${name}: nobody put the Mac to sleep and woke it, or closed and opened its lid, in ${asleepS} s`); child.kill('SIGKILL'); process.exit(1); }
+    ({ sleep, wake } = hand);
+    console.log(`${hand.lid ? 'the lid was closed' : 'the Mac was put to sleep'}; it ${hand.slept ? `slept ${Math.round(hand.slept / 1000)} s` : 'stayed awake through it'}`);
+  } else {
+    if (!noSleep) spawnSync('pmset', ['displaysleepnow']); console.log(noSleep ? 'the displays are left awake' : 'displays told to sleep');
+    await wait(asleepS);
+    wake = Date.now(); if (!noSleep) { spawnSync('caffeinate', ['-u', '-t', '2']); console.log('displays told to wake'); }
+  }
   await gone; clearTimeout(cap);
   rmSync(data, { recursive: true, force: true });
   const line = said.split('\n').find((l) => l.startsWith('RESULT '));
   let a = null;
   try { a = line ? JSON.parse(line.slice(7)) : null; } catch { a = null; }
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ arm, query: env.CHROMAGLASS_QUERY, onTop: env.CHROMAGLASS_CHECK_ON_TOP === '1', settleS, tapS, noSleep, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ arm, query: env.CHROMAGLASS_QUERY, onTop: env.CHROMAGLASS_CHECK_ON_TOP === '1', settleS, tapS, noSleep, hand, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
   if (!a || a.error) { console.log(`FAIL sleepwake ${name}: ${a?.error ?? `no answer; the app said ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`}`); process.exit(1); }
 
   // Everything on one clock, in seconds from the sleep.
@@ -180,7 +210,7 @@ async function main() {
   console.log(`the wall's screen: ${samples.at(-1)?.screen}; the moves:\n  ${(a.trail.length ? a.trail : moves.map((m) => `${m.at.toFixed(1)} s ${m.why} → rung ${m.rung}, ${m.stepRate} steps`)).join('\n  ')}`);
   let failed = 0;
   for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves, governed: a.governed })) {
-    if (noSleep && line.startsWith('the displays really slept')) continue;
+    if ((noSleep || (hand && !hand.slept)) && line.startsWith('the displays really slept')) continue;
     if (!ok) failed++;
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${line} — ${detail}`);
   }
