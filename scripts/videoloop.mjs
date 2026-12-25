@@ -48,7 +48,7 @@ let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const W = 320, H = 180;
 /** A loop that does nothing: what each check moves one dial of. */
-const STILL = { feedback: 1, feedbackZoom: 1, feedbackTurn: 0, feedbackShiftX: 0, feedbackShiftY: 0, feedbackDelay: 0.2, feedbackFocus: 0, feedbackPeaking: 0, feedbackContrast: 0, feedbackGain: 1.02, feedbackHue: 0, feedbackKey: 0.5, feedbackGlass: 0, feedbackGlassTurn: 0 };
+const STILL = { feedback: 1, feedbackZoom: 1, feedbackTurn: 0, feedbackShiftX: 0, feedbackShiftY: 0, feedbackDelay: 0.2, feedbackFocus: 0, feedbackPeaking: 0, feedbackContrast: 0, feedbackGain: 1.02, feedbackHue: 0, feedbackKey: 0.5, feedbackGlass: 0, feedbackGlassTurn: 0, feedbackEdge: 0 };
 
 const { page, close } = await openLab({ entry: 'scripts/videoloop-entry.ts' });
 const run = (s, discs, seconds, fps = 30, w = W, h = H, more = {}) =>
@@ -98,6 +98,48 @@ try {
   const hued = blob((await run({ feedbackHue: 60 }, flash, after)).px);
   const dh = ((hueOf(hued.rgb) - hueOf(plain.rgb)) % 360 + 360) % 360;
   check('Loop Hue at 60° comes back 60° round the wheel', Math.abs(dh - 60) < 10, `${f(dh, 1)}°`);
+
+  /*
+    Loop Edge. A camera zoomed out films the whole screen, and the screen's
+    frame comes back smaller inside it on every trip: Mirror Loop's films
+    were rectangles inside rectangles. The dial is a lens that vignettes, so
+    what comes back is an oval with a soft edge. The plate here is lit all
+    over for a moment, so the copy a trip later at Loop Zoom 70% is the
+    screen itself (at about 90 of 255 and not the plate's 230: the camera
+    closed down on a wall lit all over). At 0 it is a rectangle: as bright by
+    its top, by its right side, in its corner and on the way to the corner as
+    in the middle, with one hard step, nearly the whole of that, where its
+    top is (0.35 of the height from the middle), and one across at its side
+    (three quarters of it: the lens is a little softer that way). At 1 it is an oval: dark by
+    the top, by the right side, in the corner and seven tenths of the way to
+    it, where a box with soft sides would still be lit; as bright as ever
+    from the middle to four tenths of the way out; and no step between two
+    neighbours down the middle or across it. At a half it is between: seven
+    tenths of the way up, where at 1 half the light is gone, it has not yet
+    begun to fall, so the dial is a dial and not a switch. Places are shares
+    of the way from the copy's middle to its top, its side or its corner.
+  */
+  const allLit = [{ x: 0, y: 0, r: 3, rgb: [230, 230, 230], from: 0, to: LIT }], Z = 0.7;
+  const framed = async (edge) => {
+    const px = (await run({ feedbackZoom: Z, feedbackEdge: edge }, allLit, after)).px;
+    const b = (x, y) => Math.max(px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y * W + x) * 4 + 2]);
+    let step = 0, stepRow = -1, across = 0;
+    for (let y = 1; y < H; y++) { const d = Math.abs(b(W / 2, y) - b(W / 2, y - 1)); if (d > step) { step = d; stepRow = y; } }
+    for (let x = 1; x < W; x++) across = Math.max(across, Math.abs(b(x, H / 2) - b(x - 1, H / 2)));
+    const up = (share) => spot(px, 0, share * Z / 2), along = (share) => spot(px, share * Z * W / H / 2, 0), diagonal = (share) => spot(px, share * Z * W / H / 2, share * Z / 2);
+    return { middle: up(0), near: up(0.4), seven: up(0.7), top: up(0.93), right: along(0.93), corner: diagonal(0.9), slant: diagonal(0.7), step, across, stepAt: Math.abs(stepRow - H / 2) / H };
+  };
+  const sharp = await framed(0), oval = await framed(1), between = await framed(0.5);
+  const flat = (v) => Math.abs(v - sharp.middle) <= 5, dark = (v) => v < 0.12 * sharp.middle;
+  check('Loop Edge at 0 gives the screen back with its frame: lit to its top, its side and into its corner, one hard step where its top is',
+    sharp.middle > 60 && [sharp.top, sharp.right, sharp.corner, sharp.slant, sharp.seven].every(flat) && sharp.step > 0.8 * sharp.middle && sharp.across > 0.6 * sharp.middle && Math.abs(sharp.stepAt - Z / 2) < 0.02,
+    `the middle ${sharp.middle}, by the top ${sharp.top}, by the right side ${sharp.right}, in the corner ${sharp.corner}, seven tenths of the way to it ${sharp.slant}; the steepest step down the middle ${sharp.step} of 255, ${f(sharp.stepAt)} of the height from the middle, and across it ${sharp.across}`);
+  check('at 1 it comes back an oval with a soft edge: the top, the side, the corner and the way to it dark, the middle as it was, no step either way',
+    Math.abs(oval.middle - sharp.middle) <= 3 && Math.abs(oval.near - sharp.near) <= 3 && [oval.top, oval.right, oval.corner, oval.slant].every(dark) && oval.step < 0.15 * sharp.middle && oval.across < 0.15 * sharp.middle,
+    `the middle ${oval.middle}, four tenths out ${oval.near} for ${sharp.near}, by the top ${oval.top}, by the right side ${oval.right}, in the corner ${oval.corner}, seven tenths of the way to it ${oval.slant}; the steepest step ${oval.step} down and ${oval.across} across`);
+  check('and at a half it is between the two: seven tenths of the way up is still whole, where at 1 it has lost a third or more, and its top is dim and not yet dark',
+    Math.abs(between.seven - sharp.seven) <= 3 && oval.seven < 0.7 * sharp.seven && oval.seven > 0.3 * sharp.seven && between.top < 0.3 * sharp.middle && between.top > oval.top && between.right < 0.3 * sharp.middle,
+    `seven tenths up: ${sharp.seven} at 0, ${between.seven} at a half, ${oval.seven} at 1; by the top ${sharp.top}, ${between.top} and ${oval.top}`);
 
   const wall = (v) => [{ x: 0, y: 0, r: 3, rgb: [v, v, v] }], mid = async (s, d, more) => spot((await run({ feedbackGain: 1, ...s }, d, after, 30, W, H, more)).px, at.x, at.y);
   const dim = await mid({ feedbackKey: -0.5 }, wall(40)), bright = await mid({ feedbackKey: -0.5 }, wall(230)), cut = await mid({ feedbackKey: 1 }, wall(230)), over = await mid({}, wall(230));
