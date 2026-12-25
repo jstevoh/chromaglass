@@ -2,7 +2,7 @@
 /**
  * Video feedback is a camera's loop, and a trip does what its dials say (PLAN 59-19).
  *
- *   npm run videoloop        (the lab, on SwiftShader or a GPU: about four minutes)
+ *   npm run videoloop        (the lab, on SwiftShader or a GPU: about five minutes)
  *
  * The plate here is a drawn disc on black, lit for a moment and put out, so
  * that what is on the wall afterwards is the loop's alone. Then:
@@ -26,7 +26,10 @@
  *      got a black wall: the screen's contrast puts out anything that dim, as
  *      a real one does.) And under the maze look's own camera it stays a
  *      maze, its lines running every way: the camera the look first had
- *      combed it into stripes once the tube lagged;
+ *      combed it into stripes once the tube lagged. And with a liquid left
+ *      lit beside it, as the look's is: the camera's automatic gain meters
+ *      the liquid with the loop, and the gain and key the look had then,
+ *      which make a maze on a bare wall, are starved of one;
  *   8. it does not flicker: no picture comes back. A delay of two steps was
  *      two loops that never met, and the maze look showed two mazes in turn,
  *      thirty times a second, in every film of it. Nothing here had read two
@@ -245,7 +248,8 @@ try {
     camera is still, runs every way; and the camera the look first had (zoom
     1.012 a trip, turned 0.7°) combs the look's maze. Read eight seconds
     after the dots: at three the lines still run out from the dots they grew
-    from (0.45), from six on it holds (0.34 to 0.39 in five readings). Each
+    from (0.45), from six on it holds (0.34 to 0.39 in five readings, at
+    the gain and key the look had then; 0.29 at eight with today's). Each
     bar is there because a wall that was no maze passed without it.
   */
   const drawn = (at) => { const px = new Uint8Array(480 * 270 * 4); for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) px.fill(Math.round(255 * at(x, y)), (y * 480 + x) * 4, (y * 480 + x) * 4 + 3); return wallOf(px); };
@@ -265,6 +269,58 @@ try {
   check('a still camera\'s maze runs every way', fine.oneWay < 0.3 && fine.lined > 0.9, says(fine));
   check('the maze look\'s own camera leaves it a maze', isMaze(own) && own.steps === 481, `zoom ${look.feedbackZoom} a trip, turned ${look.feedbackTurn}°: ${says(own)}; ${own.steps} steps`);
   check('the camera it first had combs the same maze into stripes', first.oneWay > 0.6 && first.lined > 0.4 && !isMaze(first) && first.steps === 481, `zoom 1.012, turned 0.7°: ${says(first)}`);
+
+  /*
+    The dots go out, and a look's liquid does not: every line above reads a
+    maze with nothing else on the wall, and the app's film of the look those
+    lines passed (2026-12-24) was dots and short dashes, the dark parts empty
+    for eleven seconds. The camera's automatic gain meters the whole wall,
+    the liquid keyed into it as well, and past a mean of 0.34 of white it
+    closes down on all of it at once. A liquid that is most of that by
+    itself leaves the maze nothing to grow on.
+    So here a liquid stays lit: two half discs at the wall's ends, each 22%
+    of it, one bright enough to cover the loop at any key the look has had
+    (235 of 255) and one that a key of 0.65 mostly lets in (72% of it) and
+    0.75 does not (3%; 190 of 255). That is the house look's range, read
+    off eight frames of its app film: keyed at 0.65 the liquid is 0.16 to
+    0.39 of white as a mean over the wall, at 0.75 it is 0.08 to 0.23; the
+    discs are 0.32 and 0.21. The maze is read in the strip between them,
+    where nothing covers it (its lit share and stripe width in the middle
+    half of the strip, as on a whole wall).
+    The answers known beforehand: the look's own dials must make a maze of
+    the strip by the same bars as above. The dials the film had (gain 1.05,
+    key 0.65) leave it nearly dark, 9% lit with lines in 58% of it; what is
+    left here is a few long lone lines, not the film's dots, so this line
+    holds that the maze is starved and not what the starved wall looks like.
+    And it is the liquid that starves it: with no liquid the same old dials
+    make a maze of the whole wall (0.34 one way, 40% lit, a stripe every 51
+    lines), which is asked here too, or a look that had simply stopped
+    growing mazes would pass for one starved. (Once, by hand: the liquid
+    lit and the camera's gain held open, the old dials made a maze of the
+    strip, 54% lit, a stripe every 45.) Measured between and not asked:
+    gain 1.5 with key 0.65 a thinner maze (38% lit, a stripe every 55
+    lines), gain 1.05 with key 0.75 lines too far apart for one (24% lit, a
+    stripe every 88); and with both discs at 235 the look's own dials fail
+    too (29% lit, a stripe every 74), so the line holds the look over a
+    liquid like its own, about a fifth of white, and not over any liquid.
+  */
+  const liquid = [{ x: -0.89, y: 0, r: 0.5, rgb: [235, 235, 235] }, { x: 0.89, y: 0, r: 0.5, rgb: [190, 190, 190] }];
+  const X0 = 143, X1 = 337;   // 0.36 of the height either side of the middle; the discs end at 0.39
+  const under = async (s) => {
+    const r = await run(s, [...dots, ...liquid], 8, 60, 480, 270), strip = new Uint8Array((X1 - X0) * 270 * 4);
+    for (let y = 0; y < 270; y++) for (let i = 0; i < (X1 - X0) * 4; i++) strip[y * (X1 - X0) * 4 + i] = r.px[(y * 480 + X0) * 4 + i];
+    // The discs as the wall shows them, a patch of nine pixels in the middle of each: the channel of it that is brightest, as a mean.
+    const disc = (x) => { let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const at = ((135 + dy) * 480 + x + dx) * 4; t += Math.max(r.px[at], r.px[at + 1], r.px[at + 2]); } return t / 9; };
+    return { ...wallOf(strip, X1 - X0, 270), steps: r.steps, bright: disc(40), mid: disc(440) };
+  };
+  const WAS = { feedbackGain: 1.05, feedbackKey: 0.65 };
+  const beside = await under(look), starved = await under({ ...look, ...WAS }), bare = await lines({ ...look, ...WAS });
+  check('with a liquid left lit on the wall the maze look still grows a maze beside it', isMaze(beside) && beside.steps === 481 && Math.abs(beside.bright - 235) < 6,
+    `gain ${look.feedbackGain}, key ${look.feedbackKey}: ${says(beside)}; the bright disc ${f(beside.bright, 0)} of 255 on the wall`);
+  // The second disc at 190, as it is only where the key has let it in: where it has not, the loop is there, at 15 to 242 in six runs.
+  check('the gain and key its film had make a maze with no liquid on the wall, and with the liquid lit the camera closes down on it and starves the same maze',
+    isMaze(bare) && bare.steps === 481 && !isMaze(starved) && starved.lit < 0.2 && starved.steps === 481 && Math.abs(starved.bright - 235) < 6 && Math.abs(starved.mid - 190) < 6,
+    `gain 1.05, key 0.65, no liquid: ${says(bare)}. With it: ${says(starved)}; the discs ${f(starved.bright, 0)} and ${f(starved.mid, 0)} of 255 on the wall`);
 
   /*
     8. A flicker is a picture that comes back: the next frame differs more than

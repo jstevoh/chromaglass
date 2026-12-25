@@ -131,7 +131,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -477,6 +477,26 @@ case "projectorchoice":
     if let word = choice.word() { said["word"] = word }
     if let forced { said["forced"] = forced }
     out(json(said))
+case "platewalls":
+    // Which surface the helper may draw into next when its frames go to more than one
+    // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
+    //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
+    //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    if args.first == "half" {
+        let bits = args.dropFirst().map { UInt16($0) }
+        guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
+        out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
+    guard args.count == 4, args[0] == "free" else { exit(64) }
+    func lists(_ word: String) -> [[UInt32]] {
+        guard let a = (try? JSONSerialization.jsonObject(with: Data(word.utf8))) as? [[Int]] else { exit(64) }
+        return a.map { $0.map { UInt32($0) } }
+    }
+    guard let taken = (try? JSONSerialization.jsonObject(with: Data(args[3].utf8))) as? [Int] else { exit(64) }
+    let free = PlateWalls.free(carried: lists(args[1]), busy: lists(args[2]).map { Set($0) }, taken: Set(taken))
+    out(json(["free": free.map { $0 as Any } ?? NSNull()]))
+
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives

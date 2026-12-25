@@ -25,7 +25,7 @@
 //
 // What this cannot see is macOS carrying any of it out: the display modes a real projector
 // reports, the mirror let go, the window on the glass. That is a Mac with a cable in it, and
-// `npm run macshell -- --projector` there (`wallInTheApp`, below) presses every item of the
+// `npm run macshell -- --projector` there (`projectorInTheApp`, below) presses every item of the
 // menu on whatever projector is plugged in. It is asked for by name because it blanks the
 // projector several times; it puts the wall back as it found it.
 
@@ -295,7 +295,7 @@ const wallQuestion = `
 `;
 
 /** `npm run macshell -- --projector`: the Projector menu pressed on the projector plugged into this Mac. */
-export async function wallInTheApp({ ask, check, note }) {
+export async function projectorInTheApp({ ask, check, note }) {
   const got = await ask(wallQuestion, { offline: true, timeoutMs: 300_000 });
   const a = got.answer, S = a?.steps ?? {};
   const wall = (s) => s?.displays?.find((d) => !d.builtIn);

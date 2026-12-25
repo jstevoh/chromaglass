@@ -36,12 +36,12 @@ takes a click, and Escape goes back. And the slow-link notice blamed the cable e
 same size faster: it now says the picture can go faster at the same size, and speaks of the cable
 only when nothing faster exists at that size.
 
-**Measured.** `npm run macshell -- --core`: 273 of 273 with main merged, 15 of them this item's
+**Measured.** `npm run macshell -- --core`: 304 of 304 with main merged, 15 of them this item's
 (`scripts/macshell-wall.mjs`, "unknown projector: …", and who may draw on the wall): 720p to 4K in 16:9, 16:10
 and 4:3, the wall changed under the show, two outside screens, the pick kept on disk, mirrored,
 swapped, two of one model, the slow link and the way back. On the MacBook Pro with a 4K 60 Hz
-projector, `npm run macshell -- --projector`: 275 of 275 (the third run; before the two sheet
-changes above). Its first run left the projector at 1280 × 720: the 2x mode it was found in is only in
+projector, `npm run macshell -- --projector`: 288 of 288, the two sheet changes above in it.
+That was before main's wall fed by the Metal plate (13-native-1h) came into this branch. Its first run left the projector at 1280 × 720: the 2x mode it was found in is only in
 macOS's longer list, which the trial's own way back now reads. Seen from outside the app: a check's launch put 0 windows on the projector
 in 14 looks, 0 in 15 with the Metal plate, and with `CHROMAGLASS_WALL=1` one window covering it at
 3840 × 2160 and 60 Hz.

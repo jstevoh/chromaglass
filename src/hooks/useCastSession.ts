@@ -4,7 +4,8 @@ import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
 import { holdSdr } from '../lib/screenRange';
-import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector } from '../lib/metalProjector';
+import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector, wallKindOf } from '../lib/metalProjector';
+import { stageMoved, wallWanted } from '../lib/wallKind';
 import { showWarningElapsed } from '../lib/showWarning';
 import { pickProjector, type ProjectorScreen } from './useProjector';
 
@@ -54,6 +55,8 @@ export function useCastSender(
   readyRef.current = onReceiverReady;
   const stageRef = useRef(onStage);
   stageRef.current = onStage;
+  /** The size the app last named for a Metal wall the page feeds (lib/wallKind.ts `stageMoved`). */
+  const toldStage = useRef<{ width: number; height: number } | null>(null);
   const troubleRef = useRef(onTrouble);
   troubleRef.current = onTrouble;
   /** Bumped per open, so a fresh window never reuses a stale window's name. */
@@ -110,6 +113,7 @@ export function useCastSender(
     channelRef.current?.close();
     channelRef.current = null;
     stageRef.current?.(null);
+    toldStage.current = null;
     setIsCasting(false);
     setWindowFullscreen(null);
     setFillDismissed(false);
@@ -314,7 +318,9 @@ export function useCastSender(
       const metal = await openMetalProjector((message) => troubleRef.current?.(message));
       if (metal) {
         hold(metal.wall);
-        stageRef.current?.(metal.stage);
+        // A wall fed by the Metal plate has no stage (null): the page draws nothing for it.
+        toldStage.current = metal.stage;
+        if (metal.stage) stageRef.current?.(metal.stage);
         readyRef.current();
         return true;
       }
@@ -427,11 +433,24 @@ export function useCastSender(
     up: the wall changes kind there and then, rather than at the next Send to
     wall, so the menu's tick is always what is on the wall. Off a projector
     that cannot keep up is the way back the Metal one's warning names.
+
+    Two more things the app's word can change with a wall up (PLAN 13-native-1h,
+    lib/wallKind.ts). The Metal plate's helper ended and the page has the plate
+    again: the wall its frames fed is closed and opened as the kind the menu
+    chose, since a wall is given its feed and its pixel format when it opens.
+    And the projector changed size under a wall the page feeds (another
+    resolution picked on it, or the cable moved to another one): the app names
+    the new size and the show is told to draw at it.
   */
-  useEffect(() => subscribeMetalProjector(() => {
+  useEffect(() => subscribeMetalProjector((s) => {
     const live = windowRef.current;
     if (!live || live.closed || connectionRef.current) return;
-    if (isMetalWall(live) === metalProjectorChosen()) return;
+    const kind = wallKindOf(live);
+    if (kind === wallWanted(s)) {
+      const moved = stageMoved(kind, s, toldStage.current);
+      if (moved) { toldStage.current = moved; stageRef.current?.(moved); }
+      return;
+    }
     try { live.close(); } catch { /* already gone */ }
     cleanup();
     void openWindow(castAddress());
