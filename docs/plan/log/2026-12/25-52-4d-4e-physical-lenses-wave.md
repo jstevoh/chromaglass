@@ -96,11 +96,11 @@ No control and no setting changed, so there is nothing for the phone.
   in the cloud (about 21 minutes on software WebGPU; line 13 alone takes over six), the two lenses
   read back as before (0.979, 0.970, 0.987 f and 1.004, 0.963, 0.983 f) and the drawn plate moves
   8.15% by the trace (7.92% before 52-8c).
-- **19ak-40** (found, fixed here): on `main` at `b879cc0` lab48 added to 18.4 of its 18 minutes
-  (caustics 2.2 and viewers 8 joined it the same night from two pull requests), which fails
-  `node scripts/checks.mjs --selftest` for every pull request cut from it. The caustics check moves
-  to lab6 (13 + 3.2 = 16.2), the part three other pull requests open that night move it to as well,
-  and lab48 reads 16.2. Its 3.2 minutes are an
+- **19ak-40** (found here, fixed on `main` first): on `main` at `b879cc0` lab48 added to 18.4 of
+  its 18 minutes (caustics 2.2 and viewers 8 joined it the same night from two pull requests),
+  which failed `node scripts/checks.mjs --selftest` for every pull request cut from it. Another
+  pull request moved the caustics check to lab6 before this one merged (15.2 there at 2.2); this
+  one keeps it there and raises it to 3.2 for line 14's four checks (lab6 16.2). Its 3.2 minutes are an
   estimate (main's 2.2 for 13 lines, plus 1.0 for line 14 scaled from the cloud run): raise it from
   main's first run if that reads longer.
 
