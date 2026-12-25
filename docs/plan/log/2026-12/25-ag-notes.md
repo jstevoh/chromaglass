@@ -1,0 +1,5 @@
+# Antigravity notes 2026-12-25
+Ships: 12-tv-loops-5g
+
+## Notes
+- **12-tv-loops-5g** already shipped by #1603 (`82da7d3cf`, merged 2026-12-15; marked `**12-tv-loops-5g shipped**` in `docs/plan/ledger-running-order.md:27`, with follow-ups #1605, #1606, #1617, #1618, #1620, and #1702). On `origin/main`, `src/lib/restingDish.ts` plans the resting hand (feed, reagent, heat, tilt), `src/engine/frame/stepRest.ts` runs it after Evolve's step with `DICE.rest` and `REST_X`/`REST_Y` through `tipPlate`, and `scripts/restingdish.mjs` (`npm run restingdish`, `scripts/checks.json:1042-1049`) checks its silence gate, pace, picks, holds, and film reader controls. The feed picked it up because `docs/plan/12-app-stores.md:559` still carries the unmarked bullet (even though line 566 right below references `(the resting hand, 5g)`). No code or `scripts/evolvemoves.mjs` harness was added; `12-tv-loops-5g` is listed on `Ships:` so the next plan fold closes and archives the stale entry at `docs/plan/12-app-stores.md:559`.
