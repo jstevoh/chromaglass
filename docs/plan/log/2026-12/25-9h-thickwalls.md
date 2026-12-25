@@ -20,13 +20,7 @@ After the fix, new harness `scripts/thickwalls.mjs` (`npm run thickwalls`):
 - Maze 18 (`phys λ = 21.3` cells): `w2AP 8.6` cells (`0.40λ`), ridge p50/p90/max `9/15/25`, spectral `λ = 24.4` (`1.14λ`), cover `17.2%`.
 - No-field control: `w2AP 45.4` cells (`2.13λ`); mass drift `0.0001%`.
 
-## Notes
-- **9p**: keeping `repel` out of `phaseMu.g` (`local` alone) made `npm run fingers -- --owed=far`'s held/free width ratio pass (`0.85`, band `0.75–1.33`).
-- **9h**: check moves owed for `scripts/fingers.mjs` (`free.end.width > 0.02` pins `main`'s coarsened 16-cell walls on 384² where a physical 16-cell labyrinth's half-period is `0.0164` raw `2A/P`; `0.8 * SPIKE_ONSET` rim fingers and `+0.06` ring count under full coil) and `scripts/spikes.mjs` (dome/foot counts with `ferroLabyrinth: 0.58` under sharp-interface `α`).
-
-## Judged on the owner's Mac (real GPU, Metal), 12-25
-
-The change was merged onto `main` (`cf39f42`) and every ferrofluid check was run once on both trees on the MacBook Pro, before and after, and Magnet Garden and Ferro Paint were filmed 40 s each way (Chromium on the MacBook Pro, physics only, colour not judged).
+**Judged on the owner's Mac (real GPU, Metal), 12-25.** The change was merged onto `main` (`cf39f42`) and every ferrofluid check was run once on both trees on the MacBook Pro, before and after, and Magnet Garden and Ferro Paint were filmed 40 s each way (Chromium on the MacBook Pro, physics only, colour not judged).
 
 | check | main | with the walls |
 |---|---|---|
@@ -36,12 +30,15 @@ The change was merged onto `main` (`cf39f42`) and every ferrofluid check was run
 | `ferrodye` | 3 of 5 | 3 of 5, the same two lines |
 | `fingers -- --owed=far` | 4 of 6 | 4 of 7 |
 
-- `spikes` is green on the real GPU both ways (10 domes 0.026 apart, 5.3% white, against main's 13 domes 0.028 apart, 4.0% white), so the 4 of 7 read on the software GPU does not carry to Metal and no bar of `spikes` moves.
-- `fingers`' far region: free width 0.0180 over 21.0%, held 0.0153, ratio 0.85 inside 0.75 to 1.33 (main 0.0324, 0.0194, 0.60). The owed line passes, so `far` leaves `--owed` in `scripts/checks.json` here. `thickwalls` is registered there too (open shard).
-- Films (reelreader): Ferro Paint's form scale 2.28% of the width before, 1.46% after; Magnet Garden 2.97% and 2.62%; liquid speed a little lower both (4.2 to 3.4 and 1.9 to 1.7% of the width a second).
+`spikes` is green on the real GPU both ways (10 domes 0.026 apart, 5.3% white, against main's 13 domes 0.028 apart, 4.0% white), so the 4 of 7 read before this does not carry to Metal and no bar of `spikes` moves. `fingers`' far region reads a free width of 0.0180 over 21.0% and a held width of 0.0153, ratio 0.85 inside 0.75 to 1.33 (main 0.0324, 0.0194, 0.60): the owed line passes, so `far` leaves `--owed` in `scripts/checks.json` here, and `thickwalls` is registered there too (open shard). The films, read by reelreader: Ferro Paint's form scale is 2.28% of the width before and 1.46% after, Magnet Garden's 2.97% and 2.62%; the liquid is a little slower in both (4.2 to 3.4 and 1.9 to 1.7% of the width a second), and both pictures turn over faster (half-life 0.8 s before, 0.3 s after).
+
+**Answers `docs/plan/needs/9h-spikes-fingers-checks.md`**, which this PR deletes. `npm run spikes` needs no move and no fix. `npm run fingers`' `far` line passes and leaves `--owed`. Its far control's floor and its line 1 stay red and are the owner's call (`docs/plan/needs/9h-fingers-bars.md`); the check was red on main on the real GPU before this (4 of 6), so nothing green turns red. The six readings the need asked to retake are in the table above.
 
 ## Found
-- **`fingers` is red on main on the real GPU** (4 of 6): the hand's magnet reads 3 fingers on the +0.06 circle where the bar is 7, and the black is drawn 15% where the bar is under 15%. No run of main read by `npm run culprit` in its last 40 printed the check, so nothing had said so.
-- **`ferrodye` is red on main on the real GPU** (3 of 5, the same with the walls): "where the black grows into colour, the colour leaves" (36% left) and "dye poured under a pool comes out of its middle" (41% kept after 600 passes, 89% with the exchange off).
-- **`fingers`' two bars that the walls now miss wait on the owner's answer** (`docs/plan/needs/9h-fingers-bars.md`): the far region's control floor `free.end.width > 0.02` sits above a true-wavelength wall (0.0164 at 384²), and line 1 reads 0/9/16/6 with the hand's magnet and 5/0/0/0 under the spike onset.
-- Both looks' pictures turn over faster with the walls: reelreader's half-life 0.8 s before, 0.3 s after.
+- **9h-2** (S, open): `npm run fingers` is red on main on the real GPU and no run had said so. On Metal at `cf39f42` it reads 4 of 6: the hand's magnet draws 3 fingers on the +0.06 circle where the bar is 7 (3/18/13/3 on the four circles), and the black is drawn 15% where the bar is under 15%. `npm run culprit` finds the check in none of main's last 40 runs. With 9h's walls it reads 4 of 7: 0/9/16/6 with the hand's magnet and 5/0/0/0 under the spike onset, and the far control's floor `free.end.width > 0.02` sits above a true-wavelength wall (0.0164 at 384², 0.0180 measured). Both bars wait on the owner's answer (`docs/plan/needs/9h-fingers-bars.md`); a still of each case, to say whether the fingers under the onset are the thin-gap labyrinth's own (the magnet's normal field raises the local Bond number in `mazePeriod`) or a fault, is owed with it.
+
+## Notes
+- **9p**: keeping `repel` out of `phaseMu.g` (`local` alone) made `npm run fingers -- --owed=far`'s held/free width ratio pass (`0.85`, band `0.75–1.33`).
+- **9h**: check moves owed for `scripts/fingers.mjs` (`free.end.width > 0.02` pins `main`'s coarsened 16-cell walls on 384² where a physical 16-cell labyrinth's half-period is `0.0164` raw `2A/P`; `0.8 * SPIKE_ONSET` rim fingers and `+0.06` ring count under full coil) and `scripts/spikes.mjs` (dome/foot counts with `ferroLabyrinth: 0.58` under sharp-interface `α`).
+- **9h**: `npm run spikes` reads 7 of 7 on the real GPU with the walls, so the `scripts/spikes.mjs` move the line above expected is not owed.
+- **29b**: the two `ferrodye` lines 29b logged as owed moves read the same on Metal on main and with the walls (36% left; 41% kept, 89% with the exchange off), so 9h does not change them.

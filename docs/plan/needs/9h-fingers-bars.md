@@ -1,6 +1,9 @@
 # 9h: two bars of `npm run fingers` wait on the owner's answer
 
-**Waits on:** the owner (a check's bar or input changes only on the owner's own answer).
+Need: owner
+Item: 9h
+Waits: `npm run fingers` going green on a real GPU. Two of its bars pin the walls main had before 9h, and a check's bar or input changes only on the owner's own answer.
+Added: 2026-12-25
 
 With the walls at the Bond-number wavelength (9h), `npm run fingers` reads 4 of 7 on the real GPU; main read 4 of 6 before it, so the check was red already.
 
