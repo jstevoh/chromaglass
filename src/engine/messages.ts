@@ -451,7 +451,16 @@ export type EngineEvent =
    * `setStage`): the page fits its canvas inside its box while it is (PLAN
    * 50d-5d-2; it was a state setter the page lent the engine).
    */
-  | { event: 'staged'; staged: boolean };
+  | { event: 'staged'; staged: boolean }
+  /**
+   * The first frame drawn after the plate stepped (with the show paused, the
+   * first frame drawn at all): what the opening picture was covering for
+   * (`introPlateFrame` in `lib/intro.ts`). Said only by an engine that runs
+   * away from the page, a worker or the Mac app's helper, whose frame loop has
+   * no document to take the picture down in (13-native-1h-13: under the helper
+   * it stood over a lit plate for its whole sixty second cap).
+   */
+  | { event: 'plateFrame' };
 export interface EventMsg { type: 'event'; at: SenderMs; event: EngineEvent }
 
 /** The answer to an `ask`, a `command` with an id, or a `render` act; `error` in place of `value` when it failed. */
