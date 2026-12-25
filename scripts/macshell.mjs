@@ -73,6 +73,7 @@ import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
+import { plateWatchCore } from './macshell-platewatch.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { showModeCore, showModeOnThisMac } from './macshell-showmode.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
@@ -782,6 +783,15 @@ try {
   check('the plate reading part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-3. a helper that answers nothing, an open with no surfaces and a resize that failed: when
+// each is given up, and what the note then says (scripts/macshell-platewatch.mjs, PLAN
+// 13-native-6b-29b, 29h, 27h) ──
+try {
+  plateWatchCore({ check, probeSays, root });
+} catch (err) {
+  check('the silent plate part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
 try {
   wallsCore({ check, probeSays });
@@ -823,7 +833,7 @@ try {
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
-  ambientCore({ check });
+  await ambientCore({ check });
   await dawnNodeCore({ check, root });
 } catch (err) {
   check('the ambient part ran to its end', false, String(err?.stack ?? err));

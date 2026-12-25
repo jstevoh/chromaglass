@@ -15,6 +15,8 @@ Since the shared walls between pressed pockets landed (38g-2, `83df0f7`), `npm r
 
 `npm run stillcloseup`: no line in 9 min before, every line ok in 2 min 49 s after. `npm run bubbleraft`: 10/10, as before. The check's bar and input are untouched.
 
+Read again on main at `0b68727`, with the closeup's lens-depth lines of 38q-2 in the check: 39 of 39 in 3 min 11 s, as it read at `11bae14` before the walls. That answers `docs/plan/needs/38g-2s-stillcloseup-stalls.md`, which landed while this was in review, so its file is gone.
+
 ## Found
 - **38g-2s** (S, GPU): the closeup's compile and draw stalled by the unrolled shared walls; fixed here.
 - **38g-2t** (S, check): nothing at pull request time sees a shader grow like this, because the browser and lab checks run on main only. A node check could count each WGSL function's pasted copies through the call graph (240 for `airWallEdge` on `83df0f7`) and fail a function past a set number.

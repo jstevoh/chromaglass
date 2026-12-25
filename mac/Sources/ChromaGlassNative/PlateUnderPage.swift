@@ -469,7 +469,8 @@ extension ShowWindow {
     ///
     /// A page that took it in place says the loss itself, on the desk's strip and the phone's
     /// (13-native-6b-14j), and then the note stays off the picture (6b-14n): the page is asked
-    /// for its mark as the note is laid, in one script, so there is no moment between.
+    /// for its mark as the note is laid, in one script, so there is no moment between. The
+    /// note's sentence goes to the page with the event, so its own word is the same (6b-29b).
     func takePlateBack(note: String) {
         let scripts = web.configuration.userContentController
         let plates: Set<String> = [PlateUnderPage.draftDoorScript, (try? Bridge.engineScript()) ?? "", PlateUnderPage.clearScript]
@@ -477,7 +478,7 @@ extension ShowWindow {
         let kept = PlateFallback.keptScripts(all.map(\.source), plates: plates).map { all[$0] }
         scripts.removeAllUserScripts()
         for script in kept { scripts.addUserScript(script) }
-        web.evaluateJavaScript(PlateFallback.takeBackScript) { [weak self] value, _ in
+        web.evaluateJavaScript(PlateFallback.takeBackScript(note)) { [weak self] value, _ in
             guard let self else { return }
             if (value as? Bool) == true {
                 AppLog.say("metal", "the page takes the plate back in place: \(all.count - kept.count) of \(all.count) scripts out, no reload")

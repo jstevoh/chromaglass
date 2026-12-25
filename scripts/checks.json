@@ -670,6 +670,18 @@
       ]
     },
     {
+      "name": "Freeing the site's storage never deletes the copy being served",
+      "shard": "logic",
+      "run": "npm run hostingspace -- --selftest",
+      "why": [
+        "On 2026-12-25 every deploy failed on Firebase Hosting's storage quota: it keeps every",
+        "release ever published. scripts/hostingspace.mjs deletes old ones by hand run only, and",
+        "a deleted copy is gone for good, so its rules are held here against a small stand-in for",
+        "the API: nothing goes without --delete, each channel's current copy stays whatever its",
+        "age, and a live channel it cannot read stops the run before the first delete."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
@@ -2091,6 +2103,23 @@
       ]
     },
     {
+      "name": "A song render and the governor's reading cross to a worker's engine",
+      "shard": "logic",
+      "run": "npm run renderwire",
+      "why": [
+        "PLAN 50d-5c-2, 50d-5e-3b (scripts/renderwire.mjs, components/plateWorkerRender.ts,",
+        "engine/renderLane.ts, engine/governorReading.ts): with the engine in a worker the plate",
+        "answered null for render() and governor(), so Render Song and the loop render found no",
+        "plate on a wall that was drawing. The real modules on both sides of a structured clone",
+        "that moves what is transferred: begin, a step a frame, digest, settle and end go as",
+        "messages answered by id, the frame arrives as the worker's own object, the worker's clock",
+        "stands at frame n for frame n and its look is laid from the page's seed, both given back",
+        "at the end, at a refused begin and at a close, and the governor crosses as a plain reading",
+        "of all sixteen values. Two realms whose clock and seed do not follow each other are the",
+        "control. Node only, about a second."
+      ]
+    },
+    {
       "name": "The small words between the page and its engine",
       "shard": "logic",
       "run": "npm run seamwords",
@@ -2569,12 +2598,16 @@
         "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
         "draws with Metal's shading language, and its laws of light are",
         "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
-        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "third time. `--core` holds the lines a machine with no Metal can: the",
         "file in the repository is what the rewrite gives today, so a law changed",
-        "in the shared module and not carried across is red. The lines that draw",
+        "in the shared module and not carried across is red; and the kernel's own",
+        "text, compiled for the runner's processor (g++), tells the denoiser the",
+        "right depth, normal, passed and mirrored light, looks where the frame",
+        "says, and shares its rays without moving a bit of the picture (52-13i,",
+        "52-13h). The lines that draw",
         "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
         "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
-        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "Airy, the denoiser against a reference, still and moving) need Metal ray tracing: `npm run",
         "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
         "takes it (52-13e)."
       ]
@@ -8315,7 +8348,9 @@
         "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
-        "the first makes no textures or buffers (54r-1n-i). Beside regrid."
+        "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "Beside regrid."
       ]
     },
     {

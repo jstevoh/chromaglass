@@ -751,7 +751,7 @@ async function engineIn(raw) {
   } catch (e) {
     const message = String(e?.stack ?? e).slice(0, 600);
     say({ type: 'fault', kind: 'crash', message });
-    if (m.type === 'open') openFailed(message);
+    if (m.type === 'open') { closeHalfOpen(); openFailed(message); }
   }
 }
 
@@ -779,14 +779,30 @@ async function engineIn(raw) {
  * said for a resize: no `type`, so it is not the engine's wire (the page
  * never sees it, and the fault's shape, which the page and the worker share,
  * stays as it was). The app reads it in PlateFallback.openFailed and takes
- * the plate back as it does for a helper that ended (mac/README.md). The
- * engine a failed open mounted before it threw is left as it is: the app
- * retires this helper on the word, and a second open closes it first.
+ * the plate back as it does for a helper that ended (mac/README.md). An
+ * engine the open mounted before it threw is closed first (`closeHalfOpen`,
+ * below), so nothing is left running behind the word.
  * `npm run enginehelper -- --open-only` holds the word; `npm run macshell`
  * holds the app's reading of it.
  */
 function openFailed(message) {
   say({ opened: null, error: message });
+}
+
+/*
+ * An open can fail after its engine mounted: `openApp` answers, then a surface will not import
+ * (13-native-6b-29d). That engine used to stay in `app`, so a helper that had just said it could
+ * not open went on taking settings, drawing nothing anyone could see, and answered a resize as if
+ * the plate were up. It is closed as a second open closes the first. (One that `openApp` itself
+ * gave up on, after its engine started, never reaches `app`: 13-native-6b-29k.) A close that throws may not cost the app the word it is waiting for.
+ */
+function closeHalfOpen() {
+  if (!app) return;
+  const half = app;
+  app = null;
+  closedApps.push(half);
+  lives.closes++;
+  try { half.close(); } catch (e) { say({ type: 'fault', kind: 'crash', message: `closing a failed open: ${String(e?.stack ?? e).slice(0, 500)}` }); }
 }
 
 /*

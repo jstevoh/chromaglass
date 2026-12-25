@@ -396,9 +396,16 @@ export type PictureMsg =
  * per call, at the render's own times, and its frames handed back as
  * pictures. `step` carries the reading for that frame, since an offline
  * render has no ear.
+ *
+ * `begin` carries the seed the look is laid from (PLAN 50d-5c-2). On one
+ * thread the renderer sets it (`setShowSeed`) before it calls `begin`, and
+ * the engine reads it from the same module; an engine on another thread has
+ * its own copy of that module, so the seed has to come with the message or
+ * the same song and seed give a different film. Left out, the engine lays
+ * from the seed it has (a host that shares the renderer's thread).
  */
 export type RenderAct =
-  | { act: 'begin'; fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean }
+  | { act: 'begin'; fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean; seed?: number }
   | { act: 'step'; timestampUs: number; durationUs: number; bands: EarBands | null; reading: WireReading | null }
   | { act: 'settle' }
   | { act: 'end' };

@@ -86,6 +86,15 @@ on:
         description: "Put this commit of main on Stable (chromaglass.art); empty publishes main to Latest (chromaglass.art/latest) as usual"
         type: string
         default: ''
+      free_space:
+        description: "Firebase's storage is full: list the old copies of the site, or delete them for good (the owner approves each deletion). Nothing is published"
+        type: choice
+        options: ['no', list, delete]
+        default: 'no'
+      keep:
+        description: "With free_space: how many of the newest copies stay (the one being served always does)"
+        type: string
+        default: '10'
 
 # Never let two deploys race each other onto the live channel.
 # Read-only unless a job says otherwise; what the deploy gate and the checks
@@ -128,7 +137,8 @@ jobs:
     # A promote run publishes a commit that already went out on Latest and was
     # checked there: it runs the `promote` job alone. Skipping this skips
     # what needs it (the Latest deploy).
-    if: ${{ !inputs.promote }}
+    # So does a run that only frees storage (`hosting-space`).
+    if: ${{ !inputs.promote && inputs.free_space != 'list' && inputs.free_space != 'delete' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -370,3 +380,39 @@ jobs:
         env:
           SHA: ${{ steps.pick.outputs.sha }}
         run: bash scripts/channelbuild.sh verify "$SHA" "$GITHUB_SHA"
+
+  # Firebase keeps the files of every release until somebody deletes them, and
+  # once its storage is full it refuses every deploy (2026-12-25). By hand only:
+  # `free_space` = list says which old copies would go, delete deletes them, and
+  # a deleted copy cannot be brought back, so each deletion is the owner's to
+  # approve. scripts/hostingspace.mjs says what is never deleted. It is a job
+  # here, not a workflow of its own, because the deploy key is named in this
+  # file and nowhere else (scripts/cisecrets.mjs).
+  hosting-space:
+    name: Free hosting space
+    if: ${{ !inputs.promote && (inputs.free_space == 'list' || inputs.free_space == 'delete') }}
+    # The deploy's group: no release goes out while copies are deleted.
+    concurrency:
+      group: firebase-hosting-live
+      cancel-in-progress: false
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    environment: firebase-live
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Old copies of the site
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          KEEP: ${{ inputs.keep }}
+          FREE_SPACE: ${{ inputs.free_space }}
+        run: |
+          if [ "$FREE_SPACE" = "delete" ]; then
+            node scripts/hostingspace.mjs --keep "$KEEP" --delete
+          else
+            node scripts/hostingspace.mjs --keep "$KEEP"
+          fi

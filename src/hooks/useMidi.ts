@@ -113,7 +113,7 @@ export interface MidiFeedback {
   presetColor: (presetId: string) => { r: number; g: number; b: number } | null;
   /** Palette colour (0..1 RGB) by index, for the dye pads. */
   paletteColor: (index: number) => { r: number; g: number; b: number } | null;
-  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean; wallTest?: boolean; plateScaleMacro?: boolean };
+  toggles: { play: boolean; automate: boolean; overlays: boolean; sequencer: boolean; blackout: boolean; record: boolean; performance?: boolean; wallTest?: boolean; standby: boolean; plateScaleMacro?: boolean };
   /** A pad's colour (0..1 RGB) as it would lay now, with the hand's picks; null for one that lays none (PLAN 30c). */
   padColor?: (t: PadTarget) => { r: number; g: number; b: number } | null;
   /** Whether a Track Select button's tool or liquid is the one in hand. */
@@ -988,6 +988,7 @@ function toggleState(a: MidiAction, t: MidiFeedback['toggles']): boolean | null 
     case 'record-toggle': return t.record;
     case 'performance-toggle': return !!t.performance;
     case 'wall-test': return !!t.wallTest;
+    case 'standby-toggle': return !!t.standby;
     case 'plate-scale-toggle': return !!t.plateScaleMacro;
     default: return null;
   }
