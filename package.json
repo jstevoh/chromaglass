@@ -489,6 +489,7 @@
     "royopen": "node scripts/royopen.mjs",
     "lamp": "node scripts/lamp.mjs",
     "lampzero": "node scripts/lampzero.mjs",
+    "lampink": "node scripts/lampink.mjs",
     "moire": "node scripts/moire.mjs",
     "videoloop": "node scripts/videoloop.mjs",
     "videosignal": "node scripts/videosignal.mjs",
