@@ -45,9 +45,18 @@ import { KEPT_SHARE, LIVE_PER_SECOND, PHASE_SECONDS, wallQuestion } from './macs
 export const FOLLOW_SECONDS = 5;
 /** How long the reading goes on asking, so that a late one is told from one that never came. */
 export const ASK_SECONDS = 20;
-/** The least of a surface the engine's canvas may be, each way: a stage over 2880 x 1620
- * opens at three quarters (13-native-1h-2b), and the two pixels are for rounding. */
+/** The least of a surface the engine's canvas may be, each way, when the surface is over
+ * CANVAS_WHOLE pixels: such a stage opens at three quarters (13-native-1h-2b). A smaller one
+ * opens whole, so it is held to the whole of it: with the share allowed everywhere, a canvas
+ * stuck at 1920 x 1080 passed for one that had followed the wall to 2560 x 1440. */
 export const CANVAS_SHARE = 0.75;
+export const CANVAS_WHOLE = 2880 * 1620;
+/** How much of the light it had before the change the wall must have after it. A picture
+ * left in one corner of a bigger wall is over half lit, and passed a bar on light alone. */
+export const LIT_KEPT = 0.8;
+/** Where the helper's list of its own errors stops growing (DawnPlate.swift): a list this
+ * long cannot say whether there was another. */
+const ERRORS_FULL = 20;
 /** How long the laptop's plate is read once the wall has closed, in seconds. */
 export const AFTER_SECONDS = 45;
 
@@ -71,9 +80,17 @@ export function pickModes(display) {
   return { other: other, thin: thin };
 }
 
+/** Is the engine's canvas the size a surface this big is drawn at? Printed into the page's
+ * question too, so the known answers are of the code that runs there. */
+export function fits(drawn, b, share, whole) {
+  const least = b[0] * b[1] > whole ? share : 1;
+  return Array.isArray(drawn) && drawn.length === 2 && [0, 1].every((i) => drawn[i] >= b[i] * least - 2 && drawn[i] <= b[i] + 2);
+}
+
 /** The question the page runs: the covered check's wall, with the changes in its middle. */
 export const modeChangeQuestion = () => wallQuestion('plate', `
 const pickModes = ${pickModes.toString()};
+const drawnAs = ${fits.toString()};
 const menu = (body) => app('check-projector-menu', body || {});
 const outside = (s) => ((s && s.displays) || []).find((d) => !d.builtIn) || null;
 const brief = (d) => d && { id: d.id, width: d.width, height: d.height, hz: d.hz, scaled: !!d.scaled, mirrors: d.mirrors || null };
@@ -82,11 +99,26 @@ const whole = async () => {
   const state = (await m.state()) || {};
   const s = (await m.stats(false)) || {};
   const p = s.projector || {};
-  return { open: !!state.open, byPlate: !!state.byPlate, output: state.output || null, size: pair((p.receiver || {}).size), drawn: pair((p.receiver || {}).drawn), gpuErrors: (p.wall || {}).gpuErrors || 0 };
+  return { open: !!state.open, byPlate: !!state.byPlate, output: state.output || null, size: pair((p.receiver || {}).size), drawn: pair((p.receiver || {}).drawn), hz: (p.wall || {}).hz || 0, gpuErrors: (p.wall || {}).gpuErrors || 0 };
 };
-const look = async () => { const l = ((await app('metal-projector', { op: 'look' })) || {}).look || {}; return { max: l.max || 0, lit: l.lit || 0 }; };
+// The wall answers an ask with the picture it drew just after the ask before, however long
+// ago that was, and with nothing when none was waiting. So whatever is waiting is thrown
+// away first, then one picture is asked for and waited for: a single ask read a lit wall
+// as dark, and a picture from before the change as one from after it.
+const look = async () => {
+  const one = async () => ((await app('metal-projector', { op: 'look' })) || {}).look || null;
+  for (let i = 0; i < 5 && (await one()); i++);
+  for (const end = performance.now() + 2000; performance.now() < end; ) {
+    await sleep(30);
+    const l = await one();
+    if (l) return { max: l.max || 0, lit: l.lit || 0, size: [l.width || 0, l.height || 0] };
+  }
+  return { max: 0, lit: 0, size: null, none: true };
+};
+// Every line the helper itself counts as an error. The wall's own count cannot see those.
+const helperErrors = async () => { const e = ((await app('check-plate-size')) || {}).errors; return Array.isArray(e) ? e : null; };
 const near = (a, b) => !!a && a.length === 2 && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2;
-const fits = (drawn, b) => !!drawn && drawn.length === 2 && [0, 1].every((i) => drawn[i] >= b[i] * ${CANVAS_SHARE} - 2 && drawn[i] <= b[i] + 2);
+const fits = (drawn, b) => drawnAs(drawn, b, ${CANVAS_SHARE}, ${CANVAS_WHOLE});
 // The screen's own way of being named a mode: as it is scaled now, or else not scaled.
 const take = async (mode) => {
   const now = outside(await menu());
@@ -95,7 +127,8 @@ const take = async (mode) => {
   return !!(made && made.did);
 };
 const stage = async (name, mode) => {
-  const step = { name: name, asked: mode, wallMs: null, surfaceMs: null, canvasMs: null, litMs: null, gpuErrors: 0 };
+  const step = { name: name, asked: mode, wallMs: null, surfaceMs: null, canvasMs: null, clockMs: null, litMs: null, gpuErrors: 0, drawnLeast: null };
+  const before = await helperErrors();
   await m.stats(true);
   const from = performance.now();
   step.did = await take(mode);
@@ -112,9 +145,12 @@ const stage = async (name, mode) => {
     step.wallMs = near(w.output, to) ? (step.wallMs === null ? ms() : step.wallMs) : null;
     step.surfaceMs = near(w.size, to) ? (step.surfaceMs === null ? ms() : step.surfaceMs) : null;
     step.canvasMs = fits(w.drawn, to) ? (step.canvasMs === null ? ms() : step.canvasMs) : null;
-    if (step.wallMs === null || step.surfaceMs === null || step.canvasMs === null) continue;
+    // The rate the wall runs its own clock at. At the same size under another clock it is
+    // the only one of these that has anything to follow.
+    step.clockMs = Math.abs(w.hz - mode.hz) < 1.5 ? (step.clockMs === null ? ms() : step.clockMs) : null;
+    if (step.wallMs === null || step.surfaceMs === null || step.canvasMs === null || step.clockMs === null) continue;
     const l = await look();
-    if (l.max > 64 && l.lit > 0.3) { step.litMs = ms(); break; }
+    if (l.max > 64 && l.lit >= ${LIT_KEPT} * out.start.look.lit && near(l.size, to)) { step.litMs = ms(); break; }
   }
   await sleep(2000);
   const settled = await whole();
@@ -123,6 +159,11 @@ const stage = async (name, mode) => {
   step.gpuErrors += step.phase.gpuErrors;
   step.end = await whole();
   step.look = await look();
+  const after = await helperErrors();
+  step.helper = { before: before && before.length, after: after && after.length, said: before && after ? after.slice(before.length, before.length + 3).map((e) => String(e).slice(0, 200)) : [] };
+  // The least the canvas was drawn at, for telling a stage the governor turned down from
+  // one that never followed: both are red, and they are different faults.
+  step.drawnLeast = [step.last, settled, step.end].map((w) => (w && w.drawn) || []).filter((d) => d.length === 2).sort((a, b) => a[0] * a[1] - b[0] * b[1])[0] || null;
   step.display = brief(outside(await menu()));
   return step;
 };
@@ -174,8 +215,9 @@ try {
 const LEFT = 'the projector may be left in another mode: the Displays pane puts it back, and so does a log out';
 const NAMES = { other: 'changed to another size', back: 'changed back', thin: 'its own size at half the clock', home: 'and back to the full clock' };
 const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2;
-const fits = (drawn, b) => Array.isArray(drawn) && drawn.length === 2 && [0, 1].every((i) => drawn[i] >= b[i] * CANVAS_SHARE - 2 && drawn[i] <= b[i] + 2);
-const lit = (look) => (look?.max ?? 0) > 64 && (look?.lit ?? 0) > 0.3;
+const drawnWhole = (drawn, b) => fits(drawn, b, CANVAS_SHARE, CANVAS_WHOLE);
+const lit = (look, size) => (look?.max ?? 0) > 64 && (look?.lit ?? 0) > 0.3 && near(look?.size, size);
+const clock = (hz, want) => Math.abs((hz ?? 0) - want) < 1.5;
 const rate = (p) => (p?.seconds > 0 ? p.presented / p.seconds : 0);
 const slowest = (p) => (p?.each?.length >= PHASE_SECONDS ? Math.min(...p.each.map(([ms, shown]) => (ms > 0 ? (shown * 1000) / ms : 0))) : 0);
 const x = (a) => (Array.isArray(a) && a.length === 2 ? `${a[0]}x${a[1]}` : 'nothing');
@@ -190,14 +232,16 @@ export function judgeModeChange(got) {
   const back = (now) => !!a.home && !!now && now.id === a.home.id && now.width === a.home.width && now.height === a.home.height && Math.abs(now.hz - a.home.hz) <= 0.02 && now.scaled === a.home.scaled;
   const restored = [name('the screen is put back exactly as it was found'), back(a.restored), `found ${at(a.home)}, left ${at(a.restored)}${a.restoreError ? ` (${a.restoreError})` : ''}${back(a.restored) ? '' : `; ${LEFT}`}`];
   // Stopped part way: its reason, and whether the screen came back if one was touched.
-  if (a.error) return [[name('the app answers the reading'), false, a.error], ...(a.home ? [restored] : [])];
+  // The question's own answers carry its arm; one with neither arm nor screen is the app
+  // saying the page broke, which can be in the middle of a change.
+  if (a.error) return [[name('the app answers the reading'), false, a.home || a.arm ? a.error : `${a.error}. If a change had begun, ${LEFT}`], ...(a.home ? [restored] : [])];
   const lines = [];
   const s = a.start ?? {};
   const own = [a.home?.width, a.home?.height];
   const startRate = rate(s.phase);
   lines.push([name('before it, the helper\'s wall is up on the outside screen at its own size, lit and live'),
-    s.open === true && s.byPlate === true && near(s.output, own) && near(s.size, own) && fits(s.drawn, own) && lit(s.look) && slowest(s.phase) >= LIVE_PER_SECOND && s.phase.gpuErrors === 0,
-    `screen ${at(a.home)}, wall ${x(s.output)}, surfaces ${x(s.size)}, canvas ${x(s.drawn)}, fed by the plate ${s.byPlate}, ${startRate.toFixed(1)} new frames/s, slowest second ${slowest(s.phase).toFixed(1)}, brightest ${s.look?.max}, lit ${s.look?.lit}, ${s.phase?.gpuErrors} GPU errors`]);
+    s.open === true && s.byPlate === true && near(s.output, own) && near(s.size, own) && drawnWhole(s.drawn, own) && clock(s.hz, a.home?.hz) && lit(s.look, own) && slowest(s.phase) >= LIVE_PER_SECOND && s.phase.gpuErrors === 0,
+    `screen ${at(a.home)}, wall ${x(s.output)}, surfaces ${x(s.size)}, canvas ${x(s.drawn)}, the wall's clock ${s.hz} Hz, fed by the plate ${s.byPlate}, ${startRate.toFixed(1)} new frames/s, slowest second ${slowest(s.phase).toFixed(1)}, brightest ${s.look?.max}, lit ${s.look?.lit} of a ${x(s.look?.size)} picture, ${s.phase?.gpuErrors} GPU errors`]);
   // The steps are the ones the modes picked call for, by name: a list cut short is red.
   const want = a.picked?.thin ? ['other', 'back', 'thin', 'home'] : ['other', 'back'];
   for (const [i, which] of want.entries()) {
@@ -209,15 +253,20 @@ export function judgeModeChange(got) {
     lines.push([name(`${NAMES[which]}: macOS took the mode`), took, `asked ${at(mode)}, in ${step.askMs} ms, the screen says ${at(d)}`]);
     const inTime = (ms) => typeof ms === 'number' && ms <= FOLLOW_SECONDS * 1000;
     const e = step.end ?? {};
-    lines.push([name(`${NAMES[which]}: the wall, the surfaces and the engine's canvas are at the new size within ${FOLLOW_SECONDS} s, and stay`),
-      took && inTime(step.wallMs) && inTime(step.surfaceMs) && inTime(step.canvasMs) && e.open === true && e.byPlate === true && near(e.output, to) && near(e.size, to) && fits(e.drawn, to),
-      `wall in ${step.wallMs} ms, surfaces ${step.surfaceMs}, canvas ${step.canvasMs}; at the end wall ${x(e.output)}, surfaces ${x(e.size)}, canvas ${x(e.drawn)}, open ${e.open}, fed by the plate ${e.byPlate}`]);
-    // A slower clock allows fewer frames; a faster one is no reason to ask for more.
+    lines.push([name(`${NAMES[which]}: the wall's size and clock, the surfaces and the engine's canvas have followed within ${FOLLOW_SECONDS} s, and stay`),
+      took && inTime(step.wallMs) && inTime(step.surfaceMs) && inTime(step.canvasMs) && inTime(step.clockMs) && e.open === true && e.byPlate === true && near(e.output, to) && near(e.size, to) && drawnWhole(e.drawn, to) && clock(e.hz, mode.hz),
+      `wall in ${step.wallMs} ms, surfaces ${step.surfaceMs}, canvas ${step.canvasMs}, clock ${step.clockMs}; at the end wall ${x(e.output)} at ${e.hz} Hz, surfaces ${x(e.size)}, canvas ${x(e.drawn)} (least seen ${x(step.drawnLeast)}), open ${e.open}, fed by the plate ${e.byPlate}`]);
+    // A slower clock allows fewer frames; a faster one is no reason to ask for more. A
+    // bigger picture than the one it was timed on may cost more than the GPU has, which is
+    // not the change's doing: such a step is held to being live, and its rate is printed.
     const share = a.home?.hz > 0 && mode.hz > 0 ? Math.min(1, mode.hz / a.home.hz) : 1;
-    const bar = Math.max(LIVE_PER_SECOND, startRate * share * KEPT_SHARE);
+    const bigger = mode.width * mode.height > own[0] * own[1];
+    const bar = bigger ? LIVE_PER_SECOND : Math.max(LIVE_PER_SECOND, startRate * share * KEPT_SHARE);
+    const h = step.helper ?? {};
+    const helperClean = Number.isFinite(h.before) && h.before < ERRORS_FULL && h.after === h.before;
     lines.push([name(`${NAMES[which]}: lit within ${FOLLOW_SECONDS} s and live at its rate, with no GPU error`),
-      took && inTime(step.litMs) && lit(step.look) && rate(step.phase) >= bar && slowest(step.phase) >= LIVE_PER_SECOND && step.gpuErrors === 0,
-      `lit in ${step.litMs} ms, brightest ${step.look?.max}, lit ${step.look?.lit}, ${rate(step.phase).toFixed(1)} new frames/s (at least ${bar.toFixed(1)}), slowest second ${slowest(step.phase).toFixed(1)}, ${step.gpuErrors} GPU errors`]);
+      took && inTime(step.litMs) && lit(step.look, to) && step.look.lit >= LIT_KEPT * (s.look?.lit ?? 1) && rate(step.phase) >= bar && slowest(step.phase) >= LIVE_PER_SECOND && step.gpuErrors === 0 && helperClean,
+      `lit in ${step.litMs} ms, brightest ${step.look?.max}, lit ${step.look?.lit} (it had ${s.look?.lit}) of a ${x(step.look?.size)} picture, ${rate(step.phase).toFixed(1)} new frames/s (at least ${bar.toFixed(1)}), slowest second ${slowest(step.phase).toFixed(1)}, ${step.gpuErrors} GPU errors on the wall, the helper's list of its own went from ${h.before} to ${h.after}${h.said?.length ? `: ${h.said.join(' | ')}` : ''}`]);
   }
   lines.push(restored);
   return lines;
@@ -244,13 +293,13 @@ export function modeChangeCore({ check }) {
   };
   const at4k = { width: 3840, height: 2160, hz: 60, scaled: false };
   const thin = { width: 3840, height: 2160, hz: 30 };
-  const bright = { max: 240, lit: 0.9 };
-  const whole = (m, over = {}) => ({ open: true, byPlate: true, output: [m.width, m.height], size: [m.width, m.height], drawn: [m.width, m.height], gpuErrors: 0, ...over });
+  const bright = (m, over = {}) => ({ max: 240, lit: 0.9, size: [m.width, m.height], ...over });
+  const whole = (m, over = {}) => ({ open: true, byPlate: true, output: [m.width, m.height], size: [m.width, m.height], drawn: [m.width, m.height], hz: m.hz, gpuErrors: 0, ...over });
   const display = (m, over = {}) => ({ id: 7, width: m.width, height: m.height, hz: m.hz, scaled: false, mirrors: null, ...over });
-  const step = (name, m, over = {}) => ({ name, asked: m, did: true, askMs: 900, wallMs: 1000, surfaceMs: 1400, canvasMs: 1500, litMs: 1700, gpuErrors: 0, phase: phase({ shown: m.hz < 40 ? 29 : 58 }), end: whole(m), look: bright, display: display(m), ...over });
+  const step = (name, m, over = {}) => ({ name, asked: m, did: true, askMs: 900, wallMs: 1000, surfaceMs: 1400, canvasMs: 1500, clockMs: 1100, litMs: 1700, gpuErrors: 0, helper: { before: 0, after: 0, said: [] }, phase: phase({ shown: m.hz < 40 ? 29 : 58 }), end: whole(m), look: bright(m), display: display(m), ...over });
   const plan = { other: [hd, 0], back: [at4k, 1], thin: [thin, 2], home: [at4k, 3] };
   const reading = ({ steps = {}, start = {}, ...over } = {}) => ({ code: 0, answer: JSON.stringify({
-    home: display(at4k), picked: { other: hd, thin }, start: { ...whole(at4k), phase: phase(), look: bright, ...start },
+    home: display(at4k), picked: { other: hd, thin }, start: { ...whole(at4k), phase: phase(), look: bright(at4k), ...start },
     steps: Object.entries(plan).map(([k, [m]]) => step(k, m, steps[k])), restored: display(at4k), ...over }) });
   const reds = (got) => judgeModeChange(got).map(([, ok], i) => (ok ? null : i)).filter((i) => i !== null);
   const known = (name, over, want) => { const got = reds(reading(over)); check(`mode change, the judge: ${name}`, same(got, want), `red lines ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
@@ -268,29 +317,47 @@ export function modeChangeCore({ check }) {
   known('a canvas left at 1080p on the way back is red: the picture is not whole again', { steps: { back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [5]);
   known('a canvas at three quarters of a 4K wall is green, the size a large stage opens at', { steps: { back: { end: whole(at4k, { drawn: [2880, 1620] }) } } }, []);
   known('a canvas a little under three quarters is red', { steps: { back: { end: whole(at4k, { drawn: [2870, 1614] }) } } }, [5]);
+  const qhd = { width: 2560, height: 1440, hz: 60 };
+  known('a canvas stuck at 1080p under a 1440p wall is red, though it is three quarters of it', { steps: { other: { asked: qhd, display: display(qhd), look: bright(qhd), end: whole(qhd, { drawn: [1920, 1080] }) } } }, [2]);
+  known('a canvas that followed to 1440p is green', { steps: { other: { asked: qhd, display: display(qhd), look: bright(qhd), end: whole(qhd) } } }, []);
+  known('a wall that goes on at 60 Hz under a 30 Hz screen is red: at its own size, only its clock can follow', { steps: { thin: { clockMs: null, end: whole(at4k) } } }, [8]);
+  known('a wall left at 30 Hz once the screen is back at 60 is red', { steps: { home: { clockMs: null, end: whole(thin) } } }, [11]);
   known('sizes that arrive in time and are gone by the end are red', { steps: { back: { end: whole(at4k, { size: [1920, 1080] }) } } }, [5]);
-  for (const [k, what] of [['wallMs', 'wall'], ['surfaceMs', 'surfaces'], ['canvasMs', 'canvas']]) {
+  for (const [k, what] of [['wallMs', 'wall'], ['surfaceMs', 'surfaces'], ['canvasMs', 'canvas'], ['clockMs', 'clock']]) {
     known(`the ${what} at its new size after 5.1 s is red`, { steps: { other: { [k]: FOLLOW_SECONDS * 1000 + 100 } } }, [2]);
     known(`the ${what} at its new size after 4.9 s is green`, { steps: { other: { [k]: FOLLOW_SECONDS * 1000 - 100 } } }, []);
   }
   known('a wall that closed on the change is red', { steps: { other: { end: whole(hd, { open: false }) } } }, [2]);
   known('a wall that fell back to the page\'s plate is red', { steps: { other: { end: whole(hd, { byPlate: false }) } } }, [2]);
   known('a wall black for longer than 5 s after the change is red, though it lights in the end', { steps: { other: { litMs: 7000 } } }, [3]);
-  known('a wall that never lights is red', { steps: { other: { litMs: null, look: { max: 0, lit: 0 } } } }, [3]);
-  known('a wall that lit and is black at the end is red', { steps: { other: { look: { max: 0, lit: 0 } } } }, [3]);
+  known('a wall that never lights is red', { steps: { other: { litMs: null, look: { max: 0, lit: 0, size: null, none: true } } } }, [3]);
+  known('a wall that lit and is black at the end is red', { steps: { other: { look: bright(hd, { max: 0, lit: 0 }) } } }, [3]);
+  known('a picture left in one corner of the bigger wall, 56% of the light it had, is red', { steps: { back: { look: bright(at4k, { lit: 0.9 * 0.5625 }) } } }, [6]);
+  known('a look that has turned a little darker, 81% of the light it had, is green', { steps: { back: { look: bright(at4k, { lit: 0.9 * 0.81 }) } } }, []);
+  known('a picture of the size it was before the change says nothing of after it, and is red', { steps: { other: { look: bright(at4k) } } }, [3]);
+  known('one error of the helper\'s own across a change is red, though the wall counted none', { steps: { back: { helper: { before: 2, after: 3, said: ['device lost'] } } } }, [6]);
+  known('errors the helper had before the change are not the change\'s', { steps: { back: { helper: { before: 2, after: 2, said: [] } } } }, []);
+  known('a helper list already full cannot say there was no more, and is red', { steps: { back: { helper: { before: 20, after: 20, said: [] } } } }, [6]);
+  known('a helper list nobody could read is red', { steps: { back: { helper: { before: null, after: null, said: [] } } } }, [6]);
   known('one GPU error across a change is red', { steps: { back: { gpuErrors: 1 } } }, [6]);
   known('a wall dead after the change is red', { steps: { other: { phase: phase({ shown: 0 }) } } }, [3]);
   known('a wall with one dead second in eight is red, though its average is 87%', { steps: { other: { phase: phase({ dead: 4 }) } } }, [3]);
   known('a phase cut short is red', { steps: { other: { phase: phase({ seconds: 3 }) } } }, [3]);
   known('79% of the rate it had is red', { steps: { other: { phase: phase({ shown: 58 * 0.79 }) } } }, [3]);
   known('81% of the rate it had is green', { steps: { other: { phase: phase({ shown: 58 * 0.81 }) } } }, []);
+  // A 1080p projector goes up to 4K: more to draw than the picture it was timed on.
+  const up = { ...at4k };
+  const small = { home: display(hd), restored: display(hd), picked: { other: up, thin: null }, start: { ...whole(hd), look: bright(hd) } };
+  const upward = (shown) => { const a = JSON.parse(reading(small).answer); a.steps = [step('other', up, { phase: phase({ shown }) }), step('back', hd)]; return reds({ code: 0, answer: a }); };
+  check('mode change, the judge: a step up to a bigger picture is held to being live, not to the small one\'s rate', same(upward(58 * 0.6), []) && same(upward(5), [3]), JSON.stringify([upward(58 * 0.6), upward(5)]));
   known('at half the clock, 79% of half the rate is red', { steps: { thin: { phase: phase({ shown: 29 * 0.79 }) } } }, [9]);
   known('at half the clock, 81% of half the rate is green', { steps: { thin: { phase: phase({ shown: 29 * 0.81 }) } } }, []);
   known('back at the full clock, a wall still at half its rate is red', { steps: { home: { phase: phase({ shown: 29 }) } } }, [12]);
   known('a wall the page fed before the change is red on the first line', { start: { byPlate: false } }, [0]);
   known('a wall that was not on the outside screen at the start is red on the first line', { start: { output: [1512, 982], size: [1512, 982], drawn: [1512, 982] } }, [0]);
   known('a wall dead before the change is red on the first line, and its nothing is no bar for the rest', { start: { phase: phase({ shown: 0 }) }, steps: { other: { phase: phase({ shown: 5 }) } } }, [0, 3]);
-  known('a wall dark before the change is red on the first line', { start: { look: { max: 10, lit: 0 } } }, [0]);
+  known('a wall dark before the change is red on the first line', { start: { look: bright(at4k, { max: 10, lit: 0 }) } }, [0]);
+  known('a wall whose own clock was not the screen\'s before the change is red on the first line', { start: { hz: 30 } }, [0]);
   const none = JSON.parse(reading().answer); none.steps = [];
   check('mode change, the judge: a reading with no steps in it is red on all twelve of their lines', same(reds({ code: 0, answer: none }), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), JSON.stringify(reds({ code: 0, answer: none })));
   known('a screen left at 1080p is red on the last line', { restored: display(hd) }, [13]);
@@ -298,8 +365,10 @@ export function modeChangeCore({ check }) {
   known('a screen left scaled is red on the last line', { restored: display(at4k, { scaled: true }) }, [13]);
   const stopped = judgeModeChange(reading({ error: 'the reading stopped: lost', restored: display(hd) }));
   check('mode change, the judge: a reading that stopped is red with its reason, and red for the screen it left changed', stopped.length === 2 && stopped.every(([, ok]) => ok === false) && /lost/.test(stopped[0][2]) && /Displays pane/.test(stopped[1][2]), JSON.stringify(stopped));
-  const early = judgeModeChange({ code: 0, answer: JSON.stringify({ error: 'the wall did not open' }) });
-  check('mode change, the judge: one that stopped before it touched the screen is one red line', early.length === 1 && early[0][1] === false && /did not open/.test(early[0][2]), JSON.stringify(early));
+  const early = judgeModeChange({ code: 0, answer: JSON.stringify({ arm: 'plate', error: 'the wall did not open' }) });
+  check('mode change, the judge: one that stopped before it touched the screen is one red line', early.length === 1 && early[0][1] === false && /did not open/.test(early[0][2]) && !/Displays pane/.test(early[0][2]), JSON.stringify(early));
+  const broke = judgeModeChange({ code: 0, answer: JSON.stringify({ error: 'the page went away' }) });
+  check('mode change, the judge: a page that broke part way is one red line that says where the projector may be', broke.length === 1 && broke[0][1] === false && /went away/.test(broke[0][2]) && /Displays pane/.test(broke[0][2]), JSON.stringify(broke));
   const quit = judgeModeChange({ code: 1, answer: null, said: 'crashed' });
   check('mode change, the judge: an app that quit is one red line that says where the projector may be', quit.length === 1 && quit[0][1] === false && /crashed/.test(quit[0][2]) && /Displays pane/.test(quit[0][2]), JSON.stringify(quit));
   // The question is a string until a Mac runs it, so a slip in it would first show there.
