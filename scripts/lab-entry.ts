@@ -890,6 +890,8 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** The show's state while its later pipelines build behind it (`PipelineCache.setBehind`), which a lab never enters by itself: with it on, a part that starts when built (`startsBuilt`, PLAN 53-12d-4) waits here as it does there. */
+  behind(on: boolean) { PipelineCache.setBehind(lab!.solver['device'] as GPUDevice, on); },
   /** Marangoni pool layer thickness H = h / h₀ and resting depth in mm (PLAN 47g-4). */
   setLayer(data: number[] | number, depthMm: number) {
     lab!.solver.setLayer(Array.isArray(data) ? new Float32Array(data) : data, depthMm);
