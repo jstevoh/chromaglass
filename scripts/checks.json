@@ -3156,17 +3156,19 @@
     {
       "name": "A drop inside another drop keeps the water ring between them on a still plate",
       "shard": "lab39",
-      "run": "npm run compounddrop -- --owed=dark",
+      "run": "npm run compounddrop",
       "minutes": 13,
       "timeout": 25,
       "why": [
         "PLAN 47z-1d (scripts/compounddrop.mjs): a compound drop as the Splodascope lays one",
         "(a drop of one oil in a hole of water in a drop of another) on a still 192-square thin",
         "gap under the look's Film Hold: nothing presses the two together, so the ring of water",
-        "stays open to 40 s and where the oils meet is no darker than the darkest liquid. Film",
-        "Hold 0 closes it within 4 s (the control). Both lines owed until 47z-1d is built: main",
-        "closes the ring at about 28 s, and the water in it reads darker than the open water (0.22 of",
-        "white to 0.55) while it is still open. About thirteen minutes on SwiftShader; its own part."
+        "stays open to 40 s, where the oils meet is no darker than the darkest liquid, and each",
+        "drop keeps its own dye: under 0.02 of the inner drop's found on the wrong side of the ring",
+        "at 10 s and 40 s (0.24 at 10 s before 47z-1d was built, 2.5% a second through the ring's",
+        "open water), and no halo of it drawn over the host (0.68 of the host's luminance before).",
+        "Film Hold 0 closes the ring within 4 s, and dye moved in the reading is told (the controls).",
+        "About thirteen minutes on SwiftShader; its own part."
       ]
     },
     {
