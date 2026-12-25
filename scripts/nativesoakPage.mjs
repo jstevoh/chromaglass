@@ -20,7 +20,24 @@
  * picture every tick, 13-native-9c-2; the sound path, PR 2082) could not be
  * told from memory the show itself keeps. With `stream: false` the page never
  * asks for the key or the stream, and the soak measures the show alone.
+ *
+ * Why a Metal arm (54r-1n-s2, 12-25): the show draws with the Metal plate, a
+ * helper process whose frames go to the app's Metal layers and never through
+ * the page, and under it the page draws nothing: its `webgpu.frames` stays 0
+ * for the whole show. The soak therefore set CG_METAL_PLATE=0 and measured
+ * the page plate, which is not the plate the room sees, and it could not look
+ * at the projector's wall at all. With `metal: true` every reading of the
+ * plate's frames is asked of the app instead (the `plate-minute` message,
+ * PlateMinuteReport.swift): how many frames the helper handed over, the
+ * longest time it handed none, and its memory. With `wall: true` the page
+ * opens the projector's wall the way a person does, from the palette, and
+ * reads the wall's own counts each minute (the bridge's `metalProjector.stats`,
+ * which has carried them since 13-native-1h): frames presented, the display's
+ * refresh, the wall's drawable size and the smallest picture the helper drew
+ * for it in that minute.
  */
+
+import { MEMORY_MB_PER_HOUR, SHORTEST_JUDGED_MINUTES, slopePerHour, WARMUP_MINUTES } from './soakmarks.mjs';
 
 /**
  * @param {object} o
@@ -34,22 +51,70 @@
  * @param {number} [o.width]
  * @param {number} [o.height]
  * @param {number} o.fps
+ * @param {boolean} [o.metal]     the plate is the Metal helper's: ask the app for its frames, not the page
+ * @param {boolean} [o.wall]      open the projector's wall and read it each minute (only with `metal`)
  * @returns {string} the body of an async function, as `--check-eval` runs it
  */
-export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key = 'nativesoak', url = '', width = 1920, height = 1080, fps }) {
+export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key = 'nativesoak', url = '', width = 1920, height = 1080, fps, metal = false, wall = false }) {
   const J = JSON.stringify;
   return `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const out = { rows: [], songs: [], looks: [], stream: ${J(!!stream)} };
-  const STREAM = ${J(!!stream)};
+  const out = { rows: [], songs: [], looks: [], stream: ${J(!!stream)}, metal: ${J(!!metal)} };
+  const STREAM = ${J(!!stream)}, METAL = ${J(!!metal)}, WALL = ${J(!!(metal && wall))};
+  // The app's own count of the Metal helper's frames (PlateMinuteReport.swift). Asked of the app's
+  // message door directly, not through the bridge: it is a check's reading, and the bridge is the
+  // contract the page and Electron's preload share. A door that refuses, or an app too old to know
+  // the message, is an answer with an error in it, which the marks fail as "no reading".
+  const minuteOf = async (reset) => {
+    try {
+      const door = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.chromaglass;
+      if (!door) return { error: 'this page has no door to the app' };
+      return (await door.postMessage({ name: 'plate-minute', body: { reset: reset } })) || { error: 'the app said nothing' };
+    } catch (e) { return { error: String((e && e.message) || e) }; }
+  };
   // The stream's door is asked for only when the stream is: a show plays without it, and a page that had none would still play.
   const ready = () => window.chromaglassMusic && window.chromaglassGo && (window.__cgLive || !STREAM);
   for (let i = 0; i < 150 && !ready(); i++) await sleep(200);
   const live = window.__cgLive;
   if (!ready()) return JSON.stringify({ error: 'the page has no ' + (STREAM ? '__cgLive, ' : '') + 'chromaglassMusic or chromaglassGo' });
   const dbg = () => { try { return window.chromaglassDebug && window.chromaglassDebug(); } catch { return null; } };
-  for (let i = 0; i < 240; i++) { const d = dbg(); out.plateFrames = (d && d.webgpu && d.webgpu.frames) || 0; if (out.plateFrames > 60) break; await sleep(250); }
-  if (!(out.plateFrames > 60)) return JSON.stringify({ ...out, error: 'the plate did not draw 60 frames in a minute' });
+  for (let i = 0; i < 240; i++) {
+    if (METAL) { const m = await minuteOf(false); out.plateFrames = (m && m.plate && m.plate.frames) || 0; if (m && m.error) out.plateSaid = m.error; }
+    else { const d = dbg(); out.plateFrames = (d && d.webgpu && d.webgpu.frames) || 0; }
+    if (out.plateFrames > 60) break;
+    await sleep(250);
+  }
+  if (!(out.plateFrames > 60)) return JSON.stringify({ ...out, error: METAL ? 'the Metal helper did not hand the app 60 frames in a minute' + (out.plateSaid ? ' (' + out.plateSaid + ')' : '') : 'the plate did not draw 60 frames in a minute' });
+  // The wall (54r-1n-s2), opened as a person opens it: the palette's "Send the show" row, which is
+  // what scripts/macshell-platewall.mjs does and for the same reason: a wall opened by a private
+  // call would be a wall the show never opens. CG_METAL_PROJECTOR=1 only turns the choice on. Each
+  // step that fails ends the soak with its own words: three hours measured with no wall up would
+  // read as a soak of the wall.
+  const projector = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
+  if (WALL) {
+    const fail = (error) => JSON.stringify({ ...out, error });
+    if (!projector) return fail('no metalProjector on the bridge');
+    let st = null;
+    for (let end = performance.now() + 60000; performance.now() < end; await sleep(250)) { st = await projector.state().catch(() => null); if (st && st.byPlate) break; }
+    if (!st || !st.byPlate) return fail('the app never said the plate can feed a wall (the helper did not open, or the Metal projector is not chosen)');
+    await sleep(5000);
+    const key = (k, o) => window.dispatchEvent(new window.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, o)));
+    key('k', { ctrlKey: true });
+    await sleep(400);
+    if (!document.querySelector('[data-testid="palette-input"]')) { key('k', { metaKey: true }); await sleep(400); }
+    const input = document.querySelector('[data-testid="palette-input"]');
+    if (!input) return fail('the palette did not open');
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await sleep(400);
+    const row = document.querySelector('[data-testid="palette-row-open-wall"]');
+    if (!row) return fail('the palette has no Send the show row');
+    row.click();
+    for (let end = performance.now() + 10000; performance.now() < end; await sleep(200)) { st = await projector.state().catch(() => null); if (st && st.open) break; }
+    if (!st || !st.open) return fail('the wall did not open within 10 s of Send the show');
+    out.wall = st;
+    await sleep(3000);
+  }
   const SONGS = ${J(songs)}, LOOKS = ${J(looks)};
   let song = 0, lookAt = 0;
   try { out.songs.push({ t: 0, song: window.chromaglassMusic(SONGS[0]).src }); } catch (e) { out.songs.push({ t: 0, error: String(e) }); }
@@ -62,6 +127,10 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   const t0 = performance.now();
   const since = () => (performance.now() - t0) / 1000;
   let nextMinute = 60, lastFrames = (dbg()?.webgpu?.frames) || 0, lastSent = 0;
+  // The minute's counts start here in the app too, and the wall's with them.
+  if (METAL) await minuteOf(true);
+  let wallAt = performance.now();
+  if (WALL) await projector.stats(true).catch(() => null);
   // The watch (54r-1n-s). The 5 s pass below gives a minute's average, and an average hides a stall:
   // four seconds without a frame leave a minute at 28 fps of 30. With the stream on, the listener's
   // "no gap over 2 s" catches that from outside; a show has no listener, so the page watches itself.
@@ -116,6 +185,38 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
     };
     lastFrames = frames;
+    if (METAL) {
+      // Under the helper the page's own count never moves, so the minute's pace and its longest
+      // stall are the app's: frames the helper handed over in the seconds since the last asking,
+      // and the longest time it handed none (PlateMinute.swift; it counts the silence up to this
+      // asking, so a helper that stopped reads as its whole silence, and it carries the last
+      // frame's time across the asking, so a stall over the turn of a minute is one stall). No
+      // answer is no number: a null, which the marks fail, never a 0 that would pass as "no stall".
+      const m = await minuteOf(true), p = (m && m.plate) || null, h = (m && m.helper) || null;
+      const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+      const secs = p ? num(p.seconds) : null;
+      shown.plateFps = p && secs > 0 && num(p.frames) !== null ? Math.round(p.frames / secs * 10) / 10 : null;
+      shown.stall = p && num(p.gap) !== null ? Math.round(p.gap * 1000) / 1000 : null;
+      shown.helper = {
+        pid: h ? num(h.pid) : null, footprintMB: h && num(h.footprintMB) !== null ? Math.round(h.footprintMB * 10) / 10 : null,
+        frames: p ? num(p.frames) : null, fed: p ? num(p.fed) : null, seconds: secs !== null ? Math.round(secs * 10) / 10 : null,
+        presented: p ? num(p.presented) : null, vsyncs: p ? num(p.vsyncs) : null, repeats: p ? num(p.repeats) : null,
+        ...(m && m.error ? { error: m.error } : {}),
+      };
+      if (WALL) {
+        const now = performance.now();
+        const s = await projector.stats(true).catch((e) => ({ error: String((e && e.message) || e) }));
+        const st = (s && s.state) || {}, pr = (s && s.projector) || {}, rc = pr.receiver || {}, wl = pr.wall || {};
+        shown.wall = {
+          open: st.open === true, byPlate: st.byPlate === true, output: Array.isArray(st.output) ? st.output : null, hz: num(st.screenHz),
+          seconds: Math.round((now - wallAt) / 100) / 10,
+          presented: num(wl.presented), vsyncs: num(wl.vsyncs), repeats: num(wl.repeats), gpuErrors: num(wl.gpuErrors), dropped: num(wl.dropped),
+          surfaces: num(rc.surfaces), drawn: rc.drawn || null, drawnLeast: rc.drawnLeast || null,
+          ...(s && s.error ? { error: s.error } : {}),
+        };
+        wallAt = now;
+      }
+    }
     // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
     watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0;
     if (!STREAM) { out.rows.push(shown); continue; }
@@ -130,6 +231,8 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     lastSent = st.frames || 0;
   }
   watch.on = false;
+  // The wall is left as the soak found it: closed, so the next launch does not open onto the projector.
+  if (WALL) out.wallClosed = await projector.close().then(() => true, (e) => String((e && e.message) || e));
   if (STREAM) {
     out.stopped = await live.stop().then(() => true, (e) => e.message);
     out.removed = await live.keys.remove(${J(key)}).then(() => true, () => false);
@@ -221,11 +324,19 @@ export function soundMark(rows, warmup) {
   runs only on a Mac: a --show that left the stream on, or a show verdict
   that left the watch marks out, would otherwise first be found three hours
   into a soak. --show wins over everything: a show is never streamed.
+  --metal plays the plate the show draws with and --wall puts it on the
+  projector (54r-1n-s2); their marks are metalMarks, below.
 */
 export function soakMode(argv) {
   const show = argv.includes('--show');
-  const stream = !show && !argv.includes('--no-stream');
-  return { show, stream, mode: show ? 'show mode: no stream, no recorder' : stream ? 'with the stream' : 'without the stream' };
+  // --wall is the Metal plate's wall, so it asks for the Metal plate; and the Metal plate is soaked
+  // without the stream: the show has none, and what the stream sends while the helper draws has
+  // never been read, so a streamed Metal soak would be judged by marks nobody has seen pass.
+  const wall = argv.includes('--wall');
+  const metal = wall || argv.includes('--metal');
+  const stream = !show && !metal && !argv.includes('--no-stream');
+  const base = show ? 'show mode: no stream, no recorder' : stream ? 'with the stream' : 'without the stream';
+  return { show, stream, metal, wall, mode: base + (metal ? ', the Metal plate' : '') + (wall ? ', on the projector wall' : '') };
 }
 export function watchMarks(rows, warmup) {
   const stall = stallMark(rows, warmup), sound = soundMark(rows, warmup);
@@ -233,4 +344,152 @@ export function watchMarks(rows, warmup) {
     [`no stall in the plate's drawing longer than ${STALL_SECONDS} s`, stall.ok, stall.why],
     ["every minute's sound reached the plate's ear, above zero and moving", sound.ok, sound.why],
   ];
+}
+
+/*
+  The Metal plate's marks (54r-1n-s2), for `--metal` and `--wall`.
+
+  What was wrong: the show soak passed or failed on the page plate
+  (CG_METAL_PLATE=0), because the page could count only its own frames. The
+  show draws with the Metal helper, and on a projector the helper's frames go
+  to a second Metal layer the soak never opened. On 12-24 that wall was read
+  by hand for ninety seconds at a time (3840x2160, about 58 presented of 60 a
+  second), and twice it was found drawing at 1920x1080 within half a minute
+  of opening while everything the soak read stayed green. Three hours of it
+  had never been read.
+
+  Each mark below reads the rows the page question wrote from the app's own
+  counts, minute by minute past the warm-up, and each fails on a minute with
+  no reading and on a run with no minute past the warm-up: none can pass by
+  not having looked.
+
+  The plate mark: the run was told to use the Metal plate AND every minute
+  the app named a helper process that handed it frames. The second half is
+  there because the app falls back to the page plate when the helper cannot
+  open or dies (PlateFallback), and a soak that asked for Metal and measured
+  the page would otherwise say "Metal" on the word of an environment variable.
+
+  The pace mark: the helper's frames a second, from the app's count, against
+  the bar the page plate's mark has always used (nine tenths of --fps).
+
+  The stall mark is stallMark itself: in this mode the row's `stall` is the
+  app's longest time with no frame from the helper, held to the same two
+  seconds.
+
+  The wall's frames: each minute the wall presented at least WALL_FRAME_SHARE
+  of its display's refreshes. The refresh is what the display reported that
+  minute unless the run named one (--wall-hz), in which case a display that
+  came up slower fails: a 4K projector on the wrong cord links at 30 Hz, and
+  a wall presenting 29 of 30 would pass a bar that only read the display. The
+  share is the stream's (95% of the frames promised) and is not calibrated:
+  the two readings on 12-24 were 57.9 and 59.9 of 60, so it sits just under
+  what the wall did on its better and its worse day. A wall that is closed,
+  or that the plate is not feeding, has no frames to count and fails.
+
+  The wall's size: in every minute the smallest picture the helper drew for
+  the wall was at least the wall's own drawable size in both directions, and
+  that size never fell below the bar. The bar is the size the run named
+  (--wall-size), else the display's pixels as the Mac listed them at launch,
+  else the largest drawable the wall reported in the run. Smallest, not last:
+  the fallback this is for (the governor dropping the plate to 1920x1080 on a
+  3840x2160 wall, 13-native-1h-2h) can come and go inside a minute.
+
+  Memory: the WebContent process, the WebKit GPU process and the helper are
+  each fitted a least-squares line past soakmarks' ten-minute warm-up and
+  held to its 50 MB an hour, each on its own, because a sum hides which
+  process grows and lets one that shrinks pay for one that leaks. Under half
+  an hour of readings past the warm-up says nothing about an hour's slope
+  (soakmarks' rule): a run asked to be that short is said to be too short and
+  passes, as the older memory mark does under an hour, and a run asked to be
+  long that came back with too few readings fails.
+*/
+export const WALL_FRAME_SHARE = 0.95;
+/** '3840x2160' (the app's word for a size) as [3840, 2160]; null for anything else. */
+export function sizeOf(s) {
+  if (Array.isArray(s)) return s.length === 2 && s.every((v) => Number.isFinite(v) && v > 0) ? [s[0], s[1]] : null;
+  const m = /^(\d+)\s*[x×]\s*(\d+)$/.exec(String(s ?? '').trim());
+  return m && +m[1] > 0 && +m[2] > 0 ? [+m[1], +m[2]] : null;
+}
+const past = (rows, warmup) => rows.filter((r) => r.t > warmup * 60);
+const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
+const first = (bad, say) => bad.slice(0, 5).map(say).join('; ');
+
+export function metalPlateMark(rows, warmup, asked) {
+  const judged = past(rows, warmup);
+  const helped = (r) => isNum(r.helper?.pid) && r.helper.pid > 0 && isNum(r.helper.frames) && r.helper.frames > 0;
+  const bad = judged.filter((r) => !helped(r));
+  const ok = asked === true && judged.length > 0 && bad.length === 0;
+  return { ok, why: asked !== true ? 'the run was not told to use the Metal plate' : !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes with no helper frames; ${first(bad, (r) => `${r.helper?.error ?? (isNum(r.helper?.frames) ? r.helper.frames + ' frames' : 'no reading')} at ${r.t} s`)}` : `CG_METAL_PLATE=1, and helper ${[...new Set(judged.map((r) => r.helper.pid))].join(', ')} handed over frames in all ${judged.length} minutes` };
+}
+export function metalPaceMark(rows, warmup, fps) {
+  const judged = past(rows, warmup);
+  const bad = judged.filter((r) => !(isNum(r.plateFps) && r.plateFps >= 0.9 * fps));
+  const slowest = judged.reduce((m, r) => (isNum(r.plateFps) && r.plateFps < (m?.plateFps ?? Infinity) ? r : m), null);
+  const ok = judged.length > 0 && bad.length === 0;
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${first(bad, (r) => `${isNum(r.plateFps) ? r.plateFps + ' fps' : 'no reading'} at ${r.t} s`)}` : `slowest ${slowest?.plateFps} fps, at ${slowest?.t} s` };
+}
+export function wallFramesMark(rows, warmup, hzAsked = null) {
+  const judged = past(rows, warmup);
+  const rate = (r) => (isNum(r.wall?.presented) && isNum(r.wall?.seconds) && r.wall.seconds > 0 ? r.wall.presented / r.wall.seconds : null);
+  const hz = (r) => (isNum(r.wall?.hz) && r.wall.hz > 0 ? r.wall.hz : null);
+  const good = (r) => r.wall?.open === true && r.wall.byPlate === true && rate(r) !== null && hz(r) !== null
+    && (hzAsked === null || hz(r) >= hzAsked) && rate(r) >= WALL_FRAME_SHARE * Math.max(hz(r), hzAsked ?? 0);
+  const bad = judged.filter((r) => !good(r));
+  const say = (r) => (!r.wall ? 'no reading' : r.wall.error ? r.wall.error : r.wall.open !== true ? 'the wall was closed' : r.wall.byPlate !== true ? 'the plate was not feeding the wall' : rate(r) === null || hz(r) === null ? 'no count' : `${rate(r).toFixed(1)} of ${hz(r)} Hz`) + ` at ${r.t} s`;
+  const least = judged.reduce((m, r) => (rate(r) !== null && hz(r) !== null && rate(r) / hz(r) < (m ? rate(m) / hz(m) : Infinity) ? r : m), null);
+  const ok = judged.length > 0 && bad.length === 0;
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${first(bad, say)}` : `fewest ${rate(least).toFixed(1)} a second of ${hz(least)} Hz, at ${least.t} s` };
+}
+export function wallSizeMark(rows, warmup, sizeAsked = null) {
+  const judged = past(rows, warmup);
+  const outputs = judged.map((r) => sizeOf(r.wall?.output)).filter(Boolean);
+  const bar = sizeOf(sizeAsked) ?? (outputs.length ? outputs.reduce((m, o) => (o[0] * o[1] > m[0] * m[1] ? o : m)) : null);
+  const covers = (a, b) => !!a && !!b && a[0] >= b[0] && a[1] >= b[1];
+  const good = (r) => covers(sizeOf(r.wall?.output), bar) && covers(sizeOf(r.wall?.drawnLeast), sizeOf(r.wall?.output));
+  const bad = judged.filter((r) => !good(r));
+  const name = (v) => { const z = sizeOf(v); return z ? z.join('x') : 'no size'; };
+  const ok = judged.length > 0 && !!bar && bad.length === 0;
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : !bar ? 'the wall never said its size' : bad.length ? `${bad.length} of ${judged.length} minutes under ${bar.join('x')}; ${first(bad, (r) => `drew ${name(r.wall?.drawnLeast)} for a wall of ${name(r.wall?.output)} at ${r.t} s`)}` : `never under ${bar.join('x')} in ${judged.length} minutes` };
+}
+/**
+ * @param {{ name: string, points: { t: number, v: number }[] }[]} series  each process's megabytes, t in seconds
+ * @param {number} minutesAsked  how long the run was asked to be
+ */
+export function processMemoryMark(series, minutesAsked) {
+  const fits = series.map(({ name, points }) => {
+    const kept = points.filter((p) => isNum(p.t) && isNum(p.v) && p.v > 0 && p.t >= WARMUP_MINUTES * 60);
+    return { name, n: kept.length, slope: kept.length >= SHORTEST_JUDGED_MINUTES ? slopePerHour(kept) : null };
+  });
+  const say = fits.map((f) => `${f.name} ${f.slope === null ? `not fitted (${f.n} readings past minute ${WARMUP_MINUTES})` : `${f.slope >= 0 ? '+' : ''}${f.slope.toFixed(1)} MB/h`}`).join(', ');
+  if (minutesAsked < WARMUP_MINUTES + SHORTEST_JUDGED_MINUTES) return { ok: true, why: `too short to judge (${minutesAsked} minutes asked; a slope needs ${SHORTEST_JUDGED_MINUTES} past minute ${WARMUP_MINUTES}); ${say}` };
+  const ok = fits.length > 0 && fits.every((f) => f.slope !== null && f.slope <= MEMORY_MB_PER_HOUR);
+  return { ok, why: fits.length ? say : 'no process was read' };
+}
+/**
+ * The Metal arm's marks as the rows the verdict takes.
+ * @param {object} o
+ * @param {object[]} o.rows        the page's minute rows
+ * @param {number} o.warmup        minutes left out at the start
+ * @param {number} o.fps           the soak's --fps
+ * @param {boolean} o.asked        the launch set CG_METAL_PLATE=1
+ * @param {boolean} o.wall         --wall
+ * @param {string|number[]|null} [o.wallSize]  the size the wall must hold (--wall-size, or the display's pixels)
+ * @param {number|null} [o.wallHz] the refresh the wall must hold (--wall-hz)
+ * @param {{ name: string, points: { t: number, v: number }[] }[]} o.memory
+ * @param {number} o.minutes       how long the run was asked to be
+ */
+export function metalMarks({ rows, warmup, fps, asked, wall, wallSize = null, wallHz = null, memory, minutes }) {
+  const plate = metalPlateMark(rows, warmup, asked), pace = metalPaceMark(rows, warmup, fps), stall = stallMark(rows, warmup), mem = processMemoryMark(memory, minutes);
+  const marks = [
+    ['the plate drawn was the Metal plate', plate.ok, plate.why],
+    [`the Metal plate drew at least ${0.9 * fps} fps every minute`, pace.ok, pace.why],
+    [`no stall in the Metal helper's frames longer than ${STALL_SECONDS} s`, stall.ok, stall.why],
+    [`memory: WebContent, the WebKit GPU process and the helper each grew at most ${MEMORY_MB_PER_HOUR} MB an hour`, mem.ok, mem.why],
+  ];
+  if (wall) {
+    const frames = wallFramesMark(rows, warmup, wallHz), size = wallSizeMark(rows, warmup, wallSize);
+    marks.push([`the wall presented at least ${Math.round(WALL_FRAME_SHARE * 100)}% of its display's refreshes every minute`, frames.ok, frames.why]);
+    marks.push(["the wall's picture was never drawn under the wall's size", size.ok, size.why]);
+  }
+  return marks;
 }
