@@ -189,6 +189,18 @@
       ]
     },
     {
+      "name": "A look's opening varies and holds",
+      "shard": "logic",
+      "run": "npm run opening",
+      "why": [
+        "A look opened on the same composition every night: its pools are",
+        "places typed into the lay (PLAN.md 59-55). Opening Variety moves them",
+        "by one smooth map and Same Opening lays from a fixed number. With no",
+        "variety the lay is the old one to the cell; with it the dish keeps its",
+        "dye and a look with areas keeps its pools on them."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",

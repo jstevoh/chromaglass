@@ -1130,6 +1130,19 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             </div>
             <Slider label="Speed" field="globalSpeed" step={0.005} value={value('globalSpeed') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Evolve Speed" field="automateRate" step={0.01} value={value('automateRate') as number | undefined} {...sliderProps} connected={connected} />
+            <Slider label="Opening Variety" field="openingVariety" step={0.05} value={value('openingVariety') as number | undefined} {...sliderProps} connected={connected} />
+            {/* Same Opening (PLAN 59-55): the look opens on one picture every night. */}
+            <button
+              aria-pressed={!!value('openingSame')}
+              onClick={() => patch({ openingSame: !value('openingSame') })}
+              disabled={!connected}
+              data-testid="remote-opening-same"
+              className={`mb-7 w-full rounded-2xl border py-4 text-[12px] font-bold uppercase tracking-widest transition-colors active:scale-95 disabled:opacity-65 ${
+                value('openingSame') ? LIT : 'border-white/10 bg-white/5 text-text-2'
+              }`}
+            >
+              Same opening
+            </button>
             <Slider label="Plate Rock" field="plateRock" step={0.01} value={value('plateRock') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Slosh" field="slosh" step={0.05} value={value('slosh') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Tilt Left/Right" field="plateTiltX" step={0.01} value={(value('plateTiltX') ?? 0) as number} {...sliderProps} connected={connected} />

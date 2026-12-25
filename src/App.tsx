@@ -40,6 +40,7 @@ import { RunLocallyCard } from './components/RunLocallyCard';
 import { ProjectorChips } from './components/ProjectorChips';
 import { PhoneStage } from './components/phone/PhoneStage';
 import { useLookLists } from './app/useLookLists';
+import { lookPhase } from './app/lookPhase';
 import { useLookThumbCapture } from './app/useLookThumbCapture';
 import { PhonePlay } from './components/phone/PhonePlay';
 import { PHONE_OFF_KEY } from './lib/phone';
@@ -1081,8 +1082,6 @@ export default function App() {
     the solver, so what turns the amount up is ferrofluid that is there, and
     the "turned up on a bare plate" pour never sees a bare plate.
   */
-  /** What a look asks of the ferrofluid, for the plate to lay it by before the look's settings arrive. */
-  const lookPhase = (s: Partial<VisualizerSettings>) => ({ phaseAmount: s.phaseAmount ?? 0, phaseScale: s.phaseScale ?? DEFAULT_SETTINGS.phaseScale });
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
     // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).

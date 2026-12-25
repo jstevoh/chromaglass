@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
-import { Slider } from '../ui';
+import { Slider, Toggle } from '../ui';
 import { PhoneLens } from './PhoneLens';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneCutGels } from './PhoneCutGels';
@@ -92,6 +92,13 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
           </div>
           {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
               the size it pours at, and where its corner light sits. */}
+          {/* The look's opening (PLAN 59-55): how fresh it is each time, or the same one every night. */}
+          <div className="mt-3">
+            <Slider label="Opening Variety" value={p.mixer.settings.openingVariety ?? 0} {...pinSlider('openingVariety', p.mixer.settings.openingVariety ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ openingVariety: v })} touch testId="phone-opening-variety" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">How differently the look's first picture is set down each time it opens.</p>
+            <Toggle label="Same Opening" on={!!p.mixer.settings.openingSame} onChange={on => p.mixer.onSetting({ openingSame: on })} testId="phone-opening-same" />
+          </div>
           <div className="mt-3">
             <Slider label="Relief / 3D" value={p.mixer.settings.macroRelief ?? 0.7} {...pinSlider('macroRelief', p.mixer.settings.macroRelief ?? 0.7)} step={0.05}
               onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />

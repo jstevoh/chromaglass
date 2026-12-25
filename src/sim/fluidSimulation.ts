@@ -46,6 +46,7 @@ import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
+import { drawOpening, smallestArea, splat, type Opening } from './openingPicture';
 import { showNow } from '../lib/showClock';
 import { squeezeStep } from '../lib/pressRing';
 import { dyeAbsorbances } from '../lib/dye';
@@ -1014,25 +1015,8 @@ export class FluidSimulation {
     this.stepIndex = out.stepIndex; this.oilAdd = out.oilAdd; this.dirty = out.forceUpload;
   }
 
-  private splatBlob(cx: number, cy: number, radius: number, amount: number, r: number, g: number, b: number) {
-    radius *= GRID_SCALE; // caller radii are in 128-grid units
-    // A round window, wide enough that the Gaussian has died away at its
-    // edge: the old square window cut the blob off where it was still 14%
-    // strong, and seeded plates showed square blobs with soft middles.
-    const rCeil = Math.ceil(radius * 2.6);
-    const rLimit2 = rCeil * rCeil;
-    for (let dy = -rCeil; dy <= rCeil; dy++) {
-      for (let dx = -rCeil; dx <= rCeil; dx++) {
-        const dist2 = dx * dx + dy * dy;
-        if (dist2 > rLimit2) continue;
-        const nx = Math.floor(cx) + dx, ny = Math.floor(cy) + dy;
-        if (nx < 1 || nx >= this.size - 1 || ny < 1 || ny >= this.size - 1) continue;
-        const w = Math.exp(-dist2 / (2 * radius * radius));
-        if (w < 0.01) continue;
-        this.addDensity(nx, ny, amount * w, r, g, b);
-      }
-    }
-  }
+  opening: Opening | null = null;
+  private splatBlob(cx: number, cy: number, radius: number, amount: number, r: number, g: number, b: number) { splat(this, cx, cy, radius, amount, r, g, b); }
 
   /**
    * A look built on areas of the dish (lib/plateAreas.ts) is laid as a pool in
@@ -1088,7 +1072,8 @@ export class FluidSimulation {
     return harmony;
   }
 
-  seedPreset(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null): number[] {
+  seedPreset(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null, variety = 0): number[] {
+    this.opening = drawOpening(variety, smallestArea(plateAreas(plateLook(look))), this.layerIndex);
     return this.owed.lay(!this.gpu && this.seeds.plain(), look, noise2D, () => this.layLook(look, noise2D, dyes), dyes);
   }
 

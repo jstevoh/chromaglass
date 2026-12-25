@@ -25,6 +25,8 @@
 import type { StepRefs } from './stepRefs';
 import { harmonyColor, pickHarmony } from '../../constants';
 import { plateAreas } from '../../lib/plateAreas';
+import { holdOpening } from '../../lib/openingSame';
+import { lookOrigin } from '../../lib/lookOrigin';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
@@ -85,7 +87,9 @@ export function makeStepHandover(refs: StepRefs) {
             if (!id) return null;
             if (i === 0) {
               let seeded: number[] = [];
-              const seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(id, noise2D, harmonyLockRef.current); });
+              // The look's opening as a cut would lay it (PLAN 59-55): the same one when it asks, through its variety's map.
+              if (h.phase?.openingSame) holdOpening(`look:${lookOrigin(id)}`);
+              const seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(id, noise2D, harmonyLockRef.current, h.phase?.openingVariety ?? 0); });
               if (!harmonyLockRef.current && !presetContractRef.current) harmonyRef.current = seeded;
               return seed;
             }

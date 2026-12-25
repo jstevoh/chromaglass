@@ -152,6 +152,7 @@ const SECTION_OF: Record<string, string> = {
   macroSync: 'macro',
   macroChase: 'macro',
   hueJourney: 'show',
+  openingVariety: 'show',
   backgroundLoop: 'show',
   dishVignette: 'show',
   lumia: 'lamp',
