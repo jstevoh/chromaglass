@@ -392,6 +392,7 @@
     "satellites": "node scripts/satellites.mjs",
     "ringlight": "node scripts/ringlight.mjs",
     "backfoam": "node scripts/backfoam.mjs",
+    "bassdrop2": "node scripts/bassdrop2.mjs",
     "finite": "node scripts/finite.mjs",
     "densedye": "node scripts/densedye.mjs",
     "derive": "node scripts/derive.mjs",
