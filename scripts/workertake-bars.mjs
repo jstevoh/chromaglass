@@ -91,6 +91,17 @@
  * moving, not noise. On a GPU the file must also hold KEPT_SHARE of the
  * pictures asked for: a capture that drops some is not red, one picture is.
  *
+ * Both of those are the most any one picture reads, so a review of the
+ * portrait take (PLAN 50c-2n) wrote a film they pass: one picture of the plate
+ * and then black to the end, or two pictures and then the second one held. That
+ * is the very fault the proxy can have, a canvas painted at the start and never
+ * again. So the second half of the pictures is read by itself: `lateDetail` is
+ * the detail its middle picture has (half of them or more hold a picture, so
+ * neither one good frame nor one black one decides it), and `lateMoved` is the
+ * most any of them changes from the first of that half. A cloud take can hold
+ * four pictures, and two of them drawn a frame apart may hardly differ, so
+ * `lateMoved` is held only on a GPU, where the half is hundreds of pictures.
+ *
  * The length. It is held against when the engine drew, not against the wall
  * clock. A fresh Mac runner has been seen to freeze for about 9 s a few
  * seconds after load; the check waits that out before it presses Record, as
@@ -145,23 +156,39 @@ export const LOUD_SHARE = 0.8;
  * one picture's cells (how much picture there is in it: a black or a flat
  * frame has none); `moved` is the largest mean absolute difference of any
  * picture's cells from the first picture's (whether the film ever shows
- * anything but its first frame). Both are in levels of 255.
+ * anything but its first frame). `lateDetail` and `lateMoved` read the second
+ * half of the pictures by itself: the middle one's detail, and the largest
+ * change from that half's own first picture. All four are in levels of 255.
  */
 export function pictureMeasures(bytes, cells = CELLS_W * CELLS_H) {
   const pictures = Math.floor(bytes.length / cells);
+  const half = Math.floor(pictures / 2);
+  const late = [];
   let detail = 0;
   let moved = 0;
+  let lateMoved = 0;
   for (let p = 0; p < pictures; p++) {
     let sum = 0;
     let diff = 0;
-    for (let i = 0; i < cells; i++) { const v = bytes[p * cells + i]; sum += v; diff += Math.abs(v - bytes[i]); }
+    let lateDiff = 0;
+    for (let i = 0; i < cells; i++) {
+      const v = bytes[p * cells + i];
+      sum += v;
+      diff += Math.abs(v - bytes[i]);
+      lateDiff += Math.abs(v - bytes[half * cells + i]);
+    }
     const mean = sum / cells;
     let sq = 0;
     for (let i = 0; i < cells; i++) sq += (bytes[p * cells + i] - mean) ** 2;
-    detail = Math.max(detail, Math.sqrt(sq / cells));
+    const spread = Math.sqrt(sq / cells);
+    detail = Math.max(detail, spread);
     moved = Math.max(moved, diff / cells);
+    if (p >= half) { late.push(spread); lateMoved = Math.max(lateMoved, lateDiff / cells); }
   }
-  return { pictures, detail, moved };
+  // The lower of the two middle ones when their number is even, so exactly half black is black.
+  late.sort((a, b) => a - b);
+  const lateDetail = late.length ? late[Math.floor((late.length - 1) / 2)] : 0;
+  return { pictures, detail, moved, lateDetail, lateMoved };
 }
 
 /**
@@ -196,7 +223,8 @@ export function held(t, software) {
     judged: enough(t, software),
     asks: t.asks >= least && t.asks <= most,
     kept: t.frames / Math.max(1, could),
-    pictures: !!t.file && t.frames >= fewest && t.detail >= MIN_DETAIL && t.moved >= MIN_MOVED,
+    pictures: !!t.file && t.frames >= fewest && t.detail >= MIN_DETAIL && t.moved >= MIN_MOVED
+      && t.lateDetail >= MIN_DETAIL && (software || t.lateMoved >= MIN_MOVED),
     length: !!t.file && t.span >= t.drew - SPAN_SLACK_S && t.gap <= t.still + SPAN_SLACK_S,
     sound: !!t.file && t.sound.whole > 0 && t.sound.seconds >= t.seconds - SPAN_SLACK_S && t.sound.loud >= LOUD_SHARE * t.sound.whole,
   };

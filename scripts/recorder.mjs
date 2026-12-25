@@ -115,6 +115,8 @@ export async function untilRunning(target, { limit = 45000, settle = 11000, slow
     const done = () => steady() && (gap >= 3 || performance.now() - t0 >= settle);
     while (!done() && performance.now() - t0 < limit) {
       const b = beats(), now = performance.now();
+      // A count that falls is a plate made anew, or a stand-in going back and forth: what was seen before it says nothing of this one.
+      if (b !== null && last !== null && b < last) rises.length = 0;
       if (b !== null && b !== last) { gap = Math.max(gap, (now - lastAt) / 1000); last = b; lastAt = now; rises.push({ n: b, at: now }); }
       seen.push(b);
       if (!done()) await new Promise((r) => setTimeout(r, 250));

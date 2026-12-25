@@ -181,6 +181,10 @@ function workerPage({ appearAfter = 0, never = false } = {}) {
   check('a plate that beat well and then stopped is not steady once the stop is longer than `slowest`', !later.ok, `ok ${later.ok}, longest gap ${later.gap.toFixed(1)} s`);
   const apart = await untilRunning(sideOf(ticking(700)), { limit: LONG, settle: SETTLE, slowest: 0.5 });
   check('beats further apart than `slowest` are not steady', !apart.ok, `ok ${apart.ok}, waited ${apart.waited.toFixed(1)} s`);
+  // A count going back and forth changes at every beat and gets nowhere: a change is not a beat, a rise is.
+  const back = ticking(600);
+  const flips = await untilRunning(sideOf(() => back() % 2), { limit: LONG, settle: SETTLE, slowest: 3 });
+  check('a count that goes back and forth is not steady with `slowest`', !flips.ok, `ok ${flips.ok}, waited ${flips.waited.toFixed(1)} s`);
 }
 
 await sleep(0);
