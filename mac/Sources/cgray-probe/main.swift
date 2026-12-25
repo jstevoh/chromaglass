@@ -14,7 +14,8 @@
 //
 // A scene file is RayScene as JSON: plate [w, h]; media [[a, b, dye], ...]; layers
 // [{flat: z} or {file: raw float32, side: n}, above, below]; dye {file, side};
-// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; planes [[sphere, nx, ny, nz, off, film], ...]; lights
+// spheres [[x, y, z, r, filmTop, filmWaterline, filmIor, inside], ...]; planes [[sphere, nx, ny, nz, off, film], ...];
+// borders [[[i, j, k], [x, y, z], [dx, dy, dz], r], ...]; lights
 // [[x, y, z, kind, ax, ay, az, rIn, r, g, b, rOut], ...]; eye, target, up, fovY,
 // aperture, focus, lightBlur. Lengths in metres.
 #if canImport(Metal) && canImport(MetalFX)
@@ -51,8 +52,15 @@ func scene(_ path: String) -> RayScene {
     }
     if let dye = j["dye"] as? [String: Any], let file = dye["file"] as? String { s.dye = (floats(at(file)), Int(f(dye["side"]))) }
     s.spheres = (j["spheres"] as? [[Any]] ?? []).map { RaySphere(center: SIMD3(f($0[0]), f($0[1]), f($0[2])), radius: f($0[3]), filmTop: f($0[4]), filmWaterline: f($0[5]), filmIor: f($0[6]), inside: Int(f($0[7]))) }
-    // A bubble's flat walls (52-13g-2): [sphere, nx, ny, nz, distance from the centre, film nm].
-    s.planes = (j["planes"] as? [[Any]] ?? []).map { RayPlane(sphere: Int(f($0[0])), normal: SIMD3(f($0[1]), f($0[2]), f($0[3])), off: f($0[4]), film: f($0[5])) }
+    // A bubble's flat walls (52-13g-2): [sphere, nx, ny, nz, distance from the centre, film nm], the two sides of
+    // a wall one after the other, as the page sends them, so that each knows the bubble it faces.
+    let walls = j["planes"] as? [[Any]] ?? []
+    s.planes = walls.enumerated().map { (i, w) in RayPlane(sphere: Int(f(w[0])), normal: SIMD3(f(w[1]), f(w[2]), f(w[3])), off: f(w[4]), film: f(w[5]), toward: (i ^ 1) < walls.count ? Int(f(walls[i ^ 1][0])) : -1) }
+    // The liquid where three walls meet (52-13o): [[three spheres], a point of its axis, the axis, the faces' radius].
+    s.borders = (j["borders"] as? [[Any]] ?? []).map { b in
+        let of = b[0] as? [Any] ?? [], at = v3(b[1]), axis = v3(b[2])
+        return RayBorder(cells: (Int(f(of[0])), Int(f(of[1])), Int(f(of[2]))), at: at, axis: axis, r: f(b[3]))
+    }
     s.lights = (j["lights"] as? [[Any]] ?? []).map { RayLight(pos: SIMD3(f($0[0]), f($0[1]), f($0[2])), kind: f($0[3]), axis: SIMD3(f($0[4]), f($0[5]), f($0[6])), rIn: f($0[7]), radiance: SIMD3(f($0[8]), f($0[9]), f($0[10])), rOut: f($0[11])) }
     if j["eye"] != nil { s.eye = v3(j["eye"]) }; if j["target"] != nil { s.target = v3(j["target"]) }; if j["up"] != nil { s.up = v3(j["up"]) }
     if j["fovY"] != nil { s.fovY = f(j["fovY"]) }; s.aperture = f(j["aperture"]); s.focus = j["focus"] != nil ? f(j["focus"]) : simd_length(s.target - s.eye)

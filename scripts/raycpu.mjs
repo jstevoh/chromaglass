@@ -175,10 +175,11 @@ export function rayCpuLines(check, O) {
   // 0e. a bubble under level water, and one whose dome stands out of it: what is in front of the camera is the
   // bubble, where Snell puts it. A dome is met first and straight, and mirrors by Airy's law at the thickness its
   // film has there, 700 nm at the water and 150 at the crown; round its foot the rest of it is seen through the water.
+  // A speck is asked the same questions as line 0l, from closer: `more` moves the camera and names its film and its neighbours.
   {
-    const film = [150, 700, 1.33], under = { c: [0.0004, -0.0003, 0.001], R: 0.0008 }, dome = { c: [-0.0003, 0.0004, 0.0021], R: 0.0009 };
-    const read = (exe, { c, R }) => {
-      const im = traceCpu(exe, 'ball', { ...base, eye: [0.004, -0.006, 0.03], fovY: 0.12, spheres: [[...c, R, ...film, 0]] }, { size, jitter });
+    const FILM = [150, 700, 1.33], under = { c: [0.0004, -0.0003, 0.001], R: 0.0008 }, dome = { c: [-0.0003, 0.0004, 0.0021], R: 0.0009 };
+    const read = (exe, { c, R }, { film = FILM, spheres = [[...c, R, ...film, 0]], ...view } = {}) => {
+      const im = traceCpu(exe, 'ball', { ...base, eye: [0.004, -0.006, 0.03], fovY: 0.12, spheres, ...view }, { size, jitter });
       const meet = (o, d) => { const oc = sub(o, c), tc = -dot(oc, d), miss = Math.hypot(...along(oc, d, tc)); return { miss, p: miss < R ? along(o, d, tc - Math.sqrt(R * R - miss * miss)) : null }; };
       let ball = 0, out = 0, wrong = 0, worst = 0, far = 0, mirrored = 0, passed = 0, lost = 0;
       for (const i of pixels) {
@@ -212,6 +213,25 @@ export function rayCpuLines(check, O) {
     check('0e. the denoiser is told of a bubble, under the water or standing out of it: its own round normal and depth, inside the outline Snell\'s law draws and nowhere else, and the share its film mirrors by Airy\'s',
       a.ball > 500 && a.out === 0 && a.lost > 100 && s.out > 500 && good(a) && good(s) && b.wrong > 0.9 * a.ball && t.mirrored > 0.5,
       `under it ${a.ball} pixels of bubble, ${a.wrong} normals wrong (worst ${p3(a.worst)}, bar 0.01), the depth out by ${p3(a.far * 1e6)} µm at most, no light through where the floor turns it all back (${a.lost} pixels); standing out ${s.out} of ${s.ball} are dome, ${s.wrong} wrong (worst ${p3(s.worst)}), ${p3(s.far * 1e6)} µm, its mirrored share out by ${p3(s.mirrored)} of 1 (told as 1, ${p3(t.mirrored)}) and ${s.passed + a.passed} passed shares more than what is left; stopped at the first face, as it was, ${b.wrong} are wrong`);
+    // 0l. the glinting specks (52-13o), as the page packs them (src/lib/rays.ts) from the plate's own list: a fraction
+    // of a millimetre of air, floating, a quarter of it out of the water. Nothing in the tracer knows a speck from a
+    // bubble, and that is the claim: one of the smallest the plate makes and one of the largest are each asked every
+    // question line 0e asks a bubble, and a slot of the list with no speck in it draws nothing. Placed off the middle of
+    // the dish, where a float has fewer digits left for a ball this small than it has at the origin.
+    // The two stand across the middle from each other: at 2 mm apart, light one of them had bent flat enough to be turned back at the floor met the
+    // other on its way down and got out through it (4 pixels), which is right and is not what the lone ball of 0e answers.
+    const specks = [[0.53, 0.46, 200e-6, 1], [0.47, 0.54, 700e-6, 1], [0.535, 0.465, 500e-6, 0]], list = new Float32Array(specks.length * 8);
+    specks.forEach(([u, v, r, live], k) => list.set([u, v, r, 0, 0, live, 0, 0], k * 8));
+    const sent = O.packRaySpheres({ packed: new Float32Array(0), count: 0 }, list, O.DISH_METRES, SURFACE), film = [O.FILM_TOP_NM, O.FILM_WATERLINE_NM, O.FILM_IOR];
+    const spheres = [...Array(sent.length / 8).keys()].map((k) => [...sent.slice(k * 8, k * 8 + 8)]), live = specks.filter((q) => q[3]);
+    const placed = spheres.length === live.length && live.every(([u, v, r], k) => Math.hypot(spheres[k][0] - (u - 0.5) * O.DISH_METRES, spheres[k][1] - (v - 0.5) * O.DISH_METRES, spheres[k][3] - r) < 1e-8);
+    const seen = placed ? live.map(([, , R], k) => {
+      const c = spheres[k].slice(0, 3), view = { film, spheres, target: [c[0], c[1], SURFACE], eye: [c[0] + 0.004, c[1] - 0.006, 0.03], fovY: R * 100 };
+      return { R, a: read(ship.exe, { c, R }, view), none: read(ship.exe, { c, R }, { ...view, spheres: [] }) };
+    }) : [];
+    check('0l. a speck is a bubble a fraction of a millimetre across: as the page packs it, the tracer draws a round ball with its own film, a dome above the water and the rest seen through it, and an empty slot of the list draws nothing',
+      seen.length === 2 && seen.every(({ a, none }) => a.out > 300 && a.ball - a.out > 300 && good(a) && none.wrong > 0.9 * a.ball),
+      placed ? seen.map(({ R, a, none }) => `${p3(R * 1e6)} µm: ${a.ball} pixels, ${a.out} of them dome, ${a.wrong} normals wrong (worst ${p3(a.worst)}, bar 0.01), ${p3(a.far * 1e6)} µm out in depth, its mirrored share out by ${p3(a.mirrored)}, ${a.passed} passed shares wrong; with no speck there ${none.wrong} wrong`).join('; ') : `the page sends ${spheres.length} specks for ${live.length} live ones, or not where they are`);
   }
   // 0g. a hard-edged lamp behind the bare floor and nothing else: a pixel whose stated place looks past the lamp's rim
   // is black, unless some sample looked elsewhere. (Read outside the rim and not within it: the floor sends some
