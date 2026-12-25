@@ -9490,7 +9490,7 @@
       "minutes": 0.7,
       "timeout": 8,
       "why": [
-        "PLAN 38h-16al (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
+        "PLAN 38h-16ap (scripts/bubblecaustic.mjs). Bubble Glow and Projector Focus draw",
         "where a bubble's bent light lands. A glow that is simply too bright looks better",
         "than a right one, so the pass's own target is counted in eleven circles round each",
         "of three bubbles and held to a trace that shares no code with it: 0.001 of the",

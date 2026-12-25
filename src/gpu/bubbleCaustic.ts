@@ -1,5 +1,5 @@
 /**
- * The lamp's light as each bubble bends it, landed where the lens is focused (PLAN.md 38h-16al).
+ * The lamp's light as each bubble bends it, landed where the lens is focused (PLAN.md 38h-16ap).
  *
  * Reported by the owner about the bubbles as they stood: still not exciting. Measured before
  * this: racking Projector Focus changed nothing at a bubble, not its rim and not the plate beside
@@ -19,7 +19,7 @@
  * What it costs is per bubble and not per pixel, and nothing at all with the focus at rest: no
  * target is held, and the plate reads the one texel it has always been given for "nothing here".
  *
- * Written down as shortcuts, each a plan item's worth (38h-16al): the wall bends a ray once, at the
+ * Written down as shortcuts, each a plan item's worth (38h-16ap): the wall bends a ray once, at the
  * gap's middle plane, along the radius of the outline and not its true normal; green's index stands
  * for all three colours; two bubbles that touch each throw a whole rim; a neighbour's wall is not
  * in the way of the light.

@@ -1030,7 +1030,7 @@ export class WebGPUPlate {
     // Faraday waves' forward ray-map caustic (PLAN 48f-11, gpu/faradayCaustic.ts), then the lumia's light off its bent metal (PLAN 59-36, gpu/lumia.ts).
     holdFaradayCaustic(this.device, this.disposer, this.pipelines, encoder, this.faradayCaustic,
       fields[0].faraday?.eta, fields[0].faraday?.n ?? 0, this.pack.scalar('faraday'), fields[0].dishMetres);
-    // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16al, gpu/bubbleCaustic.ts).
+    // The lamp's light as each bubble bends it, where the lens is focused past the liquid (PLAN 38h-16ap, gpu/bubbleCaustic.ts).
     holdBubbleCaustic(this.device, this.disposer, this.pipelines, encoder, this.bubbleCaustic, fields[0].airGeo, fields[0].view,
       this.pack.scalar('bubbleStrength') > 0.001 ? this.pack.scalar('bubbleThrow') : 0, this.pack.scalar('bubbleNa'));
     throwLumia(this.device, this.pipelines, encoder, this.lumiaGrid, this.pack.scalar('lumia'), this.pack.scalar('resolution', 0) / Math.max(1, this.pack.scalar('resolution', 1)), this.pack.scalar('lumiaSeconds'));
@@ -1391,7 +1391,7 @@ export class WebGPUPlate {
       parts(0), parts(1), air(0), air(1), view(0),
       soap ?? this.blankStore, (soap && this.soapLut) || this.blankSoapLut,
       // The lead plate's bubbles as its air was stamped (38h-15); per-pixel oil dye (47z-1b) in slot 21.
-      // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16al).
+      // With the bubbles' landed light laid inside it when the lens is off the liquid (38h-16ap).
       this.bubbleCaustic.lit ?? fields[0].airGeo?.data ?? this.blankList, hasOil ? this.oilBuf! : this.blankStore,
       // The rings' list the beads' mask was drawn from, read at the screen's resolution (38h-17).
       rings?.args ?? this.blankBeadArgs, rings?.beads ?? this.blankBeads, rings?.tiles ?? this.blankList,

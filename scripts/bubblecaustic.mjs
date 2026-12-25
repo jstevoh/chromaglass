@@ -1,6 +1,6 @@
 /**
  * The light a bubble bends, held to a ray trace that shares no code with it
- * (PLAN 38h-16al).
+ * (PLAN 38h-16ap).
  *
  *   npm run bubblecaustic
  *

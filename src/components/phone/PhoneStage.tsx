@@ -375,7 +375,7 @@ export interface PhoneStageProps {
    */
   projectorFocus: number;
   onProjectorFocus: (v: number) => void;
-  /** Bubble Glow (PLAN 38h-16al): how far past the liquid the lens is focused as the bubbles see it, so each one's bent light shows. */
+  /** Bubble Glow (PLAN 38h-16ap): how far past the liquid the lens is focused as the bubbles see it, so each one's bent light shows. */
   bubbleGlow: number;
   onBubbleGlow: (v: number) => void;
   /**

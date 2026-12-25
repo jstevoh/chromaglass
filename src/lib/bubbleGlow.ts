@@ -25,6 +25,20 @@
  * was before the dial existed.
  */
 
+/** The setting itself, kept here so its reasons sit beside it (types.ts is at its size limit). */
+export interface BubbleGlowSettings {
+  /**
+   * Bubble Glow (PLAN 38h-16ap), 0 to 1, 0 as it was: how many millimetres past
+   * the liquid the lens is focused as the bubbles see it, so the light each rim
+   * bends fills its dark ring and lands on the dye outside as a rim and a glow.
+   * Real for the first half; past it the lens also opens wider than any
+   * projector's.
+   */
+  bubbleGlow?: number;
+}
+
+export const BUBBLE_GLOW_DEFAULTS = { bubbleGlow: 0 } satisfies BubbleGlowSettings;
+
 const finite = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 /** The focus shift at the dial's end, in metres: twice the plate's gap. */

@@ -67,7 +67,7 @@ const AIR_RING_ON_DYE: f32 = ${f(AIR_RING_ON_DYE)};
 var<private> bubbleOil: f32 = 0.0;
 /*
   The bulb's light where it lands once the lens is focused past the liquid
-  (PLAN 38h-16al, wgsl/bubbleCaustic.ts), set by the caller before bubbleLight:
+  (PLAN 38h-16ap, wgsl/bubbleCaustic.ts), set by the caller before bubbleLight:
   the light as a share of the lamp's, how much of the layer's dye it crossed,
   and how far to take it, 0 the picture in focus. A module variable, as the
   oil share above is, so the laws that call bubbleLight still read it as it was.

@@ -1,5 +1,5 @@
 /**
- * The bubbles' landed light as the plate draws it (PLAN 38h-16al).
+ * The bubbles' landed light as the plate draws it (PLAN 38h-16ap).
  *
  * gpu/bubbleCaustic.ts lands the lamp's light, bent by each bubble's rim, on
  * the plane the lens is focused on, and keeps it as a grid over the plate: the

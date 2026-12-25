@@ -89,7 +89,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
   */
   let fuvAir = rim0 - beadShift;
   /*
-    The rim's light landed beside the bubble (PLAN 38h-16al, plate/bubbleLit.ts):
+    The rim's light landed beside the bubble (PLAN 38h-16ap, plate/bubbleLit.ts):
     with the lens focused past the liquid, light the rim bent aside arrives
     here as well as the lamp's own, tinted by the wedge of dye it crossed. The
     dye is read at this point rather than at the rim it came from, a millimetre

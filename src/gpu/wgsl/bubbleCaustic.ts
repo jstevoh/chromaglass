@@ -1,5 +1,5 @@
 /**
- * Where a bubble throws the light it bends (PLAN 38h-16al).
+ * Where a bubble throws the light it bends (PLAN 38h-16ap).
  *
  * The plate's shader draws a bubble as the lens would show it focused exactly
  * on its middle: each point of the wall shows what the ray through it carries,
