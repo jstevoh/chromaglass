@@ -38,6 +38,7 @@ import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL,
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { LIQUID_LEAST, airDonorFns, airLiquidAt, airMixed } from './fluid/airCarry';
+import { airDonorStart, airDonorStep } from './fluid/airDonor';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
 export { SIM_STRUCT, NOISE_WGSL } from './fluid/shared';
@@ -261,27 +262,49 @@ function airLiquid(src: string, name: string, frac: string): string {
   // The pair carry reads either of its two textures through one mx(t, …).
   const t = src.match(outA)![2];
   // A texture for the pair; the split carry's share index (wgsl/fluid/split.ts), whatever type its mx takes.
-  const tParam = t ? `t: ${src.match(/fn mx\(t: ([^,]+),/)?.[1] ?? 'texture_2d<f32>'}, ` : '';
+  const type = src.match(/fn mx\(t: ([^,]+),/)?.[1] ?? 'texture_2d<f32>';
+  const kind = !t ? 'plain' : type.startsWith('texture') ? 'pair' : 'split';
+  const d = kind === 'pair' ? 'don, ' : t;
   const liquid = `@group(0) @binding(${last + 1}) var airWas: texture_2d<f32>;
 @group(0) @binding(${last + 2}) var airNow: texture_2d<f32>;
-@group(0) @binding(${last + 3}) var airGive: texture_2d<f32>;
-@group(0) @binding(${last + 4}) var airIn: texture_2d<f32>;
+@group(0) @binding(${last + 3}) var airDon: texture_2d<f32>;
+${t ? `@group(0) @binding(${last + 4}) var airDon2: texture_2d<f32>;` : ''}
 ${airLiquidAt(frac)}
-${airDonorFns(t, tParam)}
+${airDonorFns(kind)}
 `;
   // A held carry's donor with air in it keeps the air's own bound (wgsl/fluid/held.ts).
-  return (src.slice(0, at) + liquid + src.slice(at))
+  const carry = (src.slice(0, at) + liquid + src.slice(at))
     .replace(HELD_DONOR_ANY, HELD_DONOR_LIQUID)
     .replace(outA, `let la = liquidAt(a, n);
     let lb = liquidAt(b, n);
     if (la >= 1.0 && lb >= 1.0) { return c * ($1 + 0.5 * (1.0 - c) * s$3); }
     if (la >= 1.0) { return c * $1; }
-    return c * airDonor(${t}a, n);`)
+    return c * airDonor(${d}a, n);`)
     .replace(outB, `let la = liquidAt(a, n);
   let lb = liquidAt(b, n);
   if (la >= 1.0 && lb >= 1.0) { return c * ($1 - 0.5 * (1.0 + c) * s$2); }
   if (lb >= 1.0) { return c * $1; }
-  return c * airDonor(${t}b, n);`);
+  return c * airDonor(${d}b, n);`);
+  return kind === 'pair' ? pairDonors(carry, name) : carry;
+}
+/**
+ * The pair carry's one flux serves both of its textures, so each call hands it the donor solved
+ * for the texture it reads (wgsl/fluid/airDonor.ts).
+ */
+function pairDonors(src: string, name: string): string {
+  const T = 'texture_2d<f32>';
+  let out = src;
+  for (const [from, to] of [
+    [`fn flux(t: ${T}, `, `fn flux(t: ${T}, don: ${T}, `],
+    [`fn held(t: ${T}, `, `fn held(t: ${T}, don: ${T}, `],
+    ['flux(t, a, e, c, n)', 'flux(t, don, a, e, c, n)'],
+    ['held(src, ', 'held(src, airDon, '],
+    ['held(src2, ', 'held(src2, airDon2, '],
+  ]) {
+    if (!out.includes(from)) { throw new Error(`${name} cannot take the pair's donors: ${from} moved`); }
+    out = out.replaceAll(from, to);
+  }
+  return out;
 }
 /*
   airGive: one over what a cell with air in it divides its liquid's amount
@@ -410,6 +433,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 KERNELS.airShedSplit = perShare(KERNELS.airShed, 'airShedSplit');
 KERNELS.airGiveSub = airGiveKernel(true);
 KERNELS.airGiveThin = airGiveKernel(false);
+// What a cell with air hands on, solved as deep as the bubble needs before each carry (wgsl/fluid/airDonor.ts).
+KERNELS.airDonorStart = airDonorStart(false);
+KERNELS.airDonorStartSplit = airDonorStart(true);
+KERNELS.airDonorSub = airDonorStep(true, false);
+KERNELS.airDonorSubSplit = airDonorStep(true, true);
+KERNELS.airDonorThin = airDonorStep(false, false);
 KERNELS.bodyAdvectSub = heldOutflow(prebuiltFaces(cornered(thinFaced(substepped('bodyAdvect'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub'), 'bodyAdvectSub');
 /*
   Each carry of amounts twice: as it was, which every step with no air on
