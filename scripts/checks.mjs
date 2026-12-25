@@ -442,15 +442,17 @@ export function selectMeasure(files, ctx) {
   merge, and 69% of the week's Linux hours went there; 102 of 184 deploys
   carried a lab red that an earlier deploy had already reported.
 
-  Now a deploy runs `logic`, `sound` and `sound2` in full, as before, and of
-  the lab and browser checks only those that read a file changed since main's
-  last deploy (reach.mjs finds it): a check's own scripts and the src/ files
+  Now main's checks (mainchecks.yml, one run per batch of merges since
+  2026-12-25; beside each deploy before that) run `logic`, `sound` and
+  `sound2` in full, as before, and of the lab and browser checks only those
+  that read a file changed since the last run that answered (reach.mjs finds
+  it): a check's own scripts and the src/ files
   its bundles import (`checkReads`, the tracing `npm run quick` and `npm run
   culprit` use), and every check that opens the whole site for a change to
   src/, public/ or index.html. A change that reaches more than a quarter of
   them, or that cannot be placed at all (a workflow, the lock file, a config,
   a shared lab script, or esbuild missing so what the lab imports is unknown),
-  runs none of them on its deploy: they wait for the nightly sweep
+  runs none of them there: they wait for the nightly sweep
   (sweep.yml), which runs every part on main's head and names the merge
   behind a red (`npm run culprit`).
 
@@ -463,7 +465,7 @@ export function selectMeasure(files, ctx) {
   in the week. Those run at once, because a narrow change is cheap to check
   and its red points at one merge; a wide one is checked once a night with the
   rest of the day's, since the sweep would run those same checks anyway.
-  `always` checks run on every deploy whatever the reach.
+  `always` checks run every time whatever the reach.
 
   Returns { all, deferred, names, parts, why } as `selectMeasure` does;
   `deferred` is true when the lab and browser checks wait for the sweep.
@@ -662,7 +664,7 @@ export function roomWarning(shard, secs, manifest) {
   slower than any measured, about a third. A check alone in its part is
   held by the bound itself (it has nowhere to move; a check past the room
   alone is split with its own `--part`, as faraday's, garden's and
-  satellites' are, or said in PLAN, as faraday's `break` is in 19ak-40b).
+  satellites' are; faraday's `break` was the last, two parts since 19ak-40b).
   The minutes are a reading, not a bar: when a check grows, its line here
   is raised with the run that measured it, and its part rebalanced.
 */

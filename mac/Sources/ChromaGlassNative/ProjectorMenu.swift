@@ -86,7 +86,8 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         }
     }
 
-    private func state() -> WallScreens.State {
+    /// Read by Show mode's own line too (ShowModeHost), so the two say one thing.
+    func state() -> WallScreens.State {
         WallScreens.State(attached: Self.attached(), show: projectors.showScreen, pick: pick.key(), before: before.mapValues(Self.mode))
     }
 
