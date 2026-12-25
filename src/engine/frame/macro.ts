@@ -33,7 +33,7 @@
  * reordered. The arrow's signature and the four lines that refill and return
  * the view are the only new lines.
  */
-import { frameSway } from '../../lib/plateRock';
+import { roomSway } from '../../lib/plateRock';
 import type { MacroShot } from '../../lib/macroCamera';
 import { GRID_SIZE, macroAmountOf, macroZoomOf } from '../../sim/constants';
 import { filmGainOf, filmLevels } from '../../sim/filmExposure';
@@ -128,7 +128,7 @@ export function makeMacro(refs: MacroRefs) {
             // How far the music may move the frame (Frame Sway, lib/plateRock.ts):
             // the sync's punch-in, push and tremor ride it, as the plate's own
             // sway does; 0 by default, so the song times the cuts and moves nothing.
-            sway: frameSway(currentSettings.frameSway),
+            sway: roomSway(currentSettings),
             bass: camBass,
             beat: kickRef.current.kick,
             treble: currentAudioData ? Math.min(1, currentAudioData.treble / 70) : 0,

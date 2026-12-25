@@ -39,6 +39,7 @@ import { showNow } from '../../lib/showClock';
 import {
   AutoSpin, GRIP_SECONDS, dishFollow, dishFrame, lookMotor, lookMotorRate, type SpinDrag,
 } from '../../lib/turntable';
+import { viewerShare } from '../../lib/viewers';
 import { GRID_AREA, GRID_SIZE } from '../../sim/constants';
 import type { VisualizerSettings } from '../../types';
 import type { ClockRefs } from '../clocks';
@@ -264,7 +265,20 @@ export function makeHouse(refs: HouseRefs) {
           friction term as well: without it a flicked plate creeps for
           ever at a speed too small to see and too large to be stopped.
         */
+        /*
+          And only as fast as the room allows (Closest Viewers,
+          lib/viewers.ts): the motor's speed and the music's push on it,
+          times the room's share, so a dish turning as one crosses the
+          nearest eye no faster than it did from two picture widths
+          back. It is the motor that is asked for less, so the flywheel,
+          the drag and the liquid's lag behind the glass are the same
+          physics at a lower speed. A flick and a hand on the dish are
+          not the motor and are not scaled. At Far, the default, the
+          share is 1 and this is the arithmetic it was.
+        */
+        const roomShare = viewerShare(currentSettings.closestViewers);
         const motor = lookMotor(motorRate, motorWay, musicSpeed, dirMod);
+        const roomMotor = roomShare === 1 ? motor : motor * roomShare;
         const bed = (currentSettings.viscosity === 'thin' ? 0.8 : 1.7)
           * (1 + (patch.layer(l).platePressure ?? 0) * 0.8);
         /*
@@ -278,7 +292,7 @@ export function makeHouse(refs: HouseRefs) {
         const dragRate = (0.04 + (currentSettings.spinDrag ?? 0.25) * 1.2) * bed;
         const vel0 = spinVelRef.current[l] ?? 0;
         // Dry friction, toward the motor's speed: with no motor that is rest (dishFollow).
-        const vel = dishFollow(vel0, motor, dragRate, realDt);
+        const vel = dishFollow(vel0, roomMotor, dragRate, realDt);
         if (Number.isFinite(vel)) spinVelRef.current[l] = vel;
         /*
           The turntable (PLAN §22, lib/turntable.ts): Auto Spin's motor
@@ -301,8 +315,12 @@ export function makeHouse(refs: HouseRefs) {
         const clock = beatClockRef.current;
         const tempo = clock.period > 0 && clock.confidence >= 0.5 && clock.nextBeat > 0
           ? { periodMs: clock.period, nextBeatMs: clock.nextBeat, nowMs: showNow() } : null;
-        const autoRate = way * auto.target(Math.round(currentSettings.spinAuto ?? 0), currentSettings.spinRpm ?? 6,
-          currentSettings.spinBeats ?? 16, tempo, way * (dishAngleRef.current[l] ?? 0));
+        // Auto Spin at the room's share too. The tempo lock reads the dish's
+        // angle, so it is shown the angle with the share divided out: a dish
+        // asked for half the speed is then on its lock at half the angle, a
+        // turn in twice the beats, still landing on the beat.
+        const autoRate = way * roomShare * auto.target(Math.round(currentSettings.spinAuto ?? 0), currentSettings.spinRpm ?? 6,
+          currentSettings.spinBeats ?? 16, tempo, way * (dishAngleRef.current[l] ?? 0) / roomShare);
         const dish0 = dishSpinRef.current[l] ?? 0;
         /*
           A hand on the dish turns it: the dish takes the hand's speed
