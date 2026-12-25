@@ -510,6 +510,7 @@
     "decks": "node scripts/decks.mjs",
     "litstage": "node scripts/litstage.mjs",
     "milk": "node scripts/milk.mjs",
+    "milkscatter": "node scripts/milkscatter.mjs",
     "colours": "node scripts/colours.mjs",
     "lace": "node scripts/lace.mjs",
     "mixer": "node --experimental-strip-types scripts/mixer.mjs",
