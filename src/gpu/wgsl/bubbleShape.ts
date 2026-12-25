@@ -57,6 +57,7 @@ export const AIR_GEO_NBR_VEC4S = 2;
 export const BUBBLE_SHAPE_WGSL = /* wgsl */ `
 ${AIR_RIM_WGSL}
 const AIR_GEO_NBR_VEC4S: u32 = ${AIR_GEO_NBR_VEC4S}u;
+const AIR_NBR_SLOTS: i32 = ${AIR_GEO_NBR_VEC4S * 8};
 /**
  * The bubbles as the air field was last stamped from them (WebGPUAir.geo):
  * first 2 * cap interleaved disc and rim pairs (kept in front so plateSurface.ts
@@ -146,19 +147,13 @@ fn airWallEdge(edge: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, j: i32) -> f32
   return edge;
 }
 
-fn airCutWord(edgeIn: f32, word: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, cap: i32) -> f32 {
-  let v = u32(word);
-  let lo = i32(v & 1023u);
-  if (lo == 0) { return edgeIn; }
-  var edge = edgeIn;
-  let j0 = lo - 1;
-  if (j0 >= 0 && j0 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j0); }
-  let hi = i32(v >> 10u);
-  if (hi != 0) {
-    let j1 = hi - 1;
-    if (j1 >= 0 && j1 < cap) { edge = airWallEdge(edge, r, uRay, ci, R, j1); }
-  }
-  return edge;
+/*
+  The neighbour in a touching list's slot (two to a word, four words to a
+  vec4f), or -1 past the list's end.
+*/
+fn airNbr(words: vec4f, slot: i32) -> i32 {
+  let v = u32(words[(slot >> 1u) & 3]);
+  return i32(select(v & 1023u, v >> 10u, (slot & 1) == 1)) - 1;
 }
 
 struct AirDiscN {
@@ -173,20 +168,15 @@ fn airDiscN(fuv: vec2f, i: i32, cap: i32) -> AirDiscN {
   var edge = rimAt(atan2(-off.y, off.x), airGeo[2 * i + 1]) * d.z;
   let nbrBase = cap * 2 + i * i32(AIR_GEO_NBR_VEC4S);
   let nbr0 = airGeo[nbrBase];
-  if (nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0) {
-    let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
-    edge = airCutWord(edge, nbr0.x, r, uRay, d.xy, d.z, cap);
-    if (nbr0.y != 0.0) { edge = airCutWord(edge, nbr0.y, r, uRay, d.xy, d.z, cap); }
-    if (nbr0.z != 0.0) { edge = airCutWord(edge, nbr0.z, r, uRay, d.xy, d.z, cap); }
-    if (nbr0.w != 0.0) { edge = airCutWord(edge, nbr0.w, r, uRay, d.xy, d.z, cap); }
-    // Read the second vec4f only when slot 7 is filled (9 or more touching neighbours).
-    if (u32(nbr0.w) >= 1024u) {
-      let nbr1 = airGeo[nbrBase + 1];
-      if (nbr1.x != 0.0) { edge = airCutWord(edge, nbr1.x, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.y != 0.0) { edge = airCutWord(edge, nbr1.y, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.z != 0.0) { edge = airCutWord(edge, nbr1.z, r, uRay, d.xy, d.z, cap); }
-      if (nbr1.w != 0.0) { edge = airCutWord(edge, nbr1.w, r, uRay, d.xy, d.z, cap); }
-    }
+  let uRay = select(vec2f(1.0, 0.0), off / r, r > 1e-6);
+  let slots = select(0, AIR_NBR_SLOTS, nbr0.x != 0.0 && d.z > 0.0 && d.w > 0.0);
+  var words = nbr0;
+  for (var slot = 0; slot < slots; slot++) {
+    // The second vec4f is read only when the first is full (nine or more touching neighbours).
+    if (slot == 8) { words = airGeo[nbrBase + 1]; }
+    let j = airNbr(words, slot);
+    if (j < 0) { break; }
+    if (j < cap) { edge = airWallEdge(edge, r, uRay, d.xy, d.z, j); }
   }
   var res: AirDiscN;
   res.d = vec4f(off / max(edge, 1e-6), d.z, edge - r);
@@ -220,48 +210,32 @@ fn airHere(fuv: vec2f, looks: vec4f, airC: vec4f, spx: f32, dropCam: f32) -> Air
   var bestNbr0 = vec4f(0.0);
   var seen = vec4i(-1);
   let cap = i32(arrayLength(&airGeo) / (2u + AIR_GEO_NBR_VEC4S));
-  for (var j = 0; j < 4; j++) {
-    let i = airIndex(looks[j]);
-    if (i >= 0 && i < cap && i != seen.x && i != seen.y && i != seen.z && i != seen.w) {
-      seen[j] = i;
-      let dn = airDiscN(fuv, i, cap);
-      if (dn.d.w > bestIn) { best = i; bestIn = dn.d.w; bestD = dn.d; bestNbr0 = dn.nbr0; }
-    }
-  }
-  // By a wall the four field texels can all name the neighbour (the field's
-  // max blend keeps the higher index, whose wall cuts it back to negative
-  // here). Because a shared wall separates the two pockets cleanly, a positive
-  // bestIn already names the owner; otherwise try best's touching neighbours.
-  if (best >= 0 && bestIn <= 0.0 && bestNbr0.x != 0.0) {
-    let seed = best;
-    let seedNbr0 = bestNbr0;
-    var seedNbr1 = vec4f(0.0);
-    if (u32(seedNbr0.w) >= 1024u) {
-      seedNbr1 = airGeo[cap * 2 + seed * i32(AIR_GEO_NBR_VEC4S) + 1];
-    }
-    for (var k = 0; k < 2; k++) {
-      if (k == 1 && u32(seedNbr0.w) < 1024u) { break; }
-      let nw = select(seedNbr1, seedNbr0, k == 0);
-      var stop = false;
-      for (var lane = 0; lane < 4; lane++) {
-        let v = u32(nw[lane]);
-        let lo = v & 1023u;
-        if (lo == 0u) { stop = true; break; }
-        let nb0 = i32(lo) - 1;
-        if (nb0 >= 0 && nb0 < cap && nb0 != seen.x && nb0 != seen.y && nb0 != seen.z && nb0 != seen.w) {
-          let dn = airDiscN(fuv, nb0, cap);
-          if (dn.d.w > bestIn) { best = nb0; bestIn = dn.d.w; bestD = dn.d; }
-        }
-        let hi = v >> 10u;
-        if (hi == 0u) { stop = true; break; }
-        let nb1 = i32(hi) - 1;
-        if (nb1 >= 0 && nb1 < cap && nb1 != seen.x && nb1 != seen.y && nb1 != seen.z && nb1 != seen.w) {
-          let dn = airDiscN(fuv, nb1, cap);
-          if (dn.d.w > bestIn) { best = nb1; bestIn = dn.d.w; bestD = dn.d; }
-        }
+  // The four field texels' own bubbles first, then (c from 4) the touching
+  // neighbours of the one the point is nearest inside. By a wall the four
+  // texels can all name the neighbour (the field's max blend keeps the higher
+  // index, whose wall cuts it back to negative here). Because a shared wall
+  // separates the two pockets cleanly, a positive bestIn after the texels
+  // already names the owner, and the neighbours are not tried.
+  var words = vec4f(0.0);
+  var nbrBase = 0;
+  for (var c = 0; c < 4 + AIR_NBR_SLOTS; c++) {
+    var i = -1;
+    if (c < 4) {
+      i = airIndex(looks[c]);
+    } else {
+      if (c == 4) {
+        if (best < 0 || bestIn > 0.0) { break; }
+        words = bestNbr0;
+        nbrBase = cap * 2 + best * i32(AIR_GEO_NBR_VEC4S);
       }
-      if (stop) { break; }
+      if (c == 12) { words = airGeo[nbrBase + 1]; }
+      i = airNbr(words, c - 4);
+      if (i < 0) { break; }
     }
+    if (i < 0 || i >= cap || any(vec4i(i) == seen)) { continue; }
+    if (c < 4) { seen[c] = i; }
+    let dn = airDiscN(fuv, i, cap);
+    if (dn.d.w > bestIn) { best = i; bestIn = dn.d.w; bestD = dn.d; bestNbr0 = dn.nbr0; }
   }
   if (best >= 0) {
     let d = airGeo[2 * best];
