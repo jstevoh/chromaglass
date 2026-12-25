@@ -231,12 +231,12 @@ export function LiveShowPanel() {
       {/*
         Stand by (PLAN 54r-0c, lib/liveStandby.ts): the stream shows the
         looping card and its organ instead of the plate and the show's sound,
-        until pressed again. Before Go too, so a stream opens on the card.
+        until pressed again; the wall shows it too, silent (54r-0c-2). Before Go too, so a stream opens on the card.
         One press, not two like Go: it is undone by the next press, and a
         viewer meets a card that says the show is coming, not a stream gone.
       */}
       <Button height={32} full pressed={standby.on} onClick={() => { void setLiveStandby(!standby.on); }} testId="live-standby"
-        title={standby.on ? 'Back to the plate and the show\'s sound' : 'Show the stand-by card and its music on the stream, until pressed again'}>
+        title={standby.on ? 'Back to the plate and the show\'s sound' : 'Put the stand-by card on the wall and on the stream, until pressed again: silent in the room, with its music on the stream'}>
         {standby.on ? 'On stand-by · back to the show' : 'Stand by'}
       </Button>
       {standby.error && <p className="text-[12px] text-warn" data-testid="live-standby-error">{standby.error}</p>}

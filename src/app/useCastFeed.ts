@@ -215,7 +215,7 @@ export function useCastFeed({
 
   // The stand-by card goes to the wall the same way, on every press (PLAN
   // 54r-0c-2). The Metal wall is not on this channel: `metalProjector.ts`
-  // listens for the press itself and sends that wall the card's frames.
+  // listens for the press itself and asks that wall to play the card.
   useEffect(() => subscribeStandby(() => {
     const message: CastMessage = { type: 'standby', on: standbyOn() };
     if (castingRef.current) castSendRef.current(message);
