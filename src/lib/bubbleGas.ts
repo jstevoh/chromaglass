@@ -69,10 +69,12 @@ const SITE_HI = 60e-6;
 export const BEAD_CELLS = 0.4;
 /** The pressure on the dish, pascals: a room's. */
 const P0 = 101325;
-/** Most bubbles on the plate while beads are still let go: the rest of the field's 128 stays free for the music and the straw. */
+/**
+ * Most bubbles on the plate while beads are still let go: the rest of the
+ * field's 128 stays free for the music and the straw.
+ */
 export const FIZZ_BUBBLES = 96;
-/** The share of the plate under air at which the feed starts to go, and where it is gone (the same sixth `spawn` keeps). */
-const COVER_EASE = 0.1;
+/** The share of the plate under air at which the feed is gone at the top of the dial (the same sixth `spawn` keeps). */
 export const COVER_FULL = 0.16;
 /** How far out from its rim a bubble reads the liquid it draws on, cells. */
 const REACH = 2;
@@ -105,23 +107,40 @@ const unit = (v: number | undefined): number => (Number.isFinite(v) ? Math.max(0
  * room's temperature lets it keep. 0.4 at the top, where soda just poured is
  * 3 or more, and on purpose: the lower the charge, the more the lamp's own
  * 0.33 (oil, 20 K warmer) decides where the bubbles come, which is the thing
- * to see. It is not zero, so a dish with no lamp heat fizzes too.
+ * to see. It starts at 0.08 rather than nothing, because at 0.02 a dish with
+ * no lamp heat never bubbled at all in two minutes and the bottom of the
+ * dial read as broken.
  */
-export const fizzCharge = (v: number | undefined): number => 0.4 * unit(v);
+export const fizzCharge = (v: number | undefined): number => {
+  const x = unit(v);
+  return x > 0 ? 0.08 + 0.32 * x : 0;
+};
 
 /**
  * How many times faster than nature the gas crosses the liquid. Real carbon
  * dioxide would take hours to grow a millimetre bead in the default oil, and
- * the flow carries a bubble to the rim in 5 to 30 seconds. See the figures
- * in `npm run bubblefizz`, which holds the dial to them.
+ * the flow carries a bubble to the rim in 5 to 30 seconds: 3,000 times at
+ * the bottom of the dial and 200,000 at the top. The bottom is as high as
+ * that so that the few bubbles a low dial lets go are seen to grow; at 280
+ * they stayed specks under half a millimetre and read as dust. What the dial
+ * comes to on the plate is held by `npm run bubblefizz`.
  */
 export const fizzSpeed = (v: number | undefined): number => {
   const x = unit(v);
-  return x > 0 ? Math.pow(10, 2.3 + 3 * x) : 0;
+  return x > 0 ? Math.pow(10, 3.4 + 1.9 * x) : 0;
 };
 
-/** The feed's time to bring the liquid back to its charge, seconds. */
-const feedSeconds = (x: number): number => 8 / Math.max(0.05, x);
+/**
+ * The most bubbles on the plate at this Fizz while beads are still let go.
+ * With one ceiling for the whole dial the plate filled to it at every
+ * setting, and a low dial was 96 specks sharing what little gas there was.
+ * Fewer of them each get more of it and grow. In a real dish that number is
+ * how many scratches are awake; holding it by a count is a shortcut.
+ */
+export const fizzRoom = (v: number | undefined): number => Math.round(24 + (FIZZ_BUBBLES - 24) * unit(v));
+
+/** The feed's time to bring the liquid back to its charge, seconds: three minutes at the bottom of the dial, three seconds at the top. */
+const feedSeconds = (x: number): number => 4 / ((0.1 + x) * (0.1 + x));
 
 /** What the gas phase needs of the field it lives in. */
 export interface BubbleGasHost {
@@ -262,7 +281,7 @@ export class BubbleGas {
     this.warm(liquid.B, warmth);
     this.carry(dt, x, d, liquid.beta, m, velocity, host.bubbles);
     this.growBubbles(host.bubbles, dt, d, liquid, m, gap);
-    this.growBeads(host, dt, d, liquid, m, gap);
+    this.growBeads(host, fizzRoom(x), dt, d, liquid, m, gap);
   }
 
   /** How much each cell can hold at its own warmth. */
@@ -294,7 +313,10 @@ export class BubbleGas {
     let air = 0;
     for (let i = 0; i < bs.length; i++) air += bs[i].r * bs[i].r + bs[i].inject;
     const share = (Math.PI * air) / (this.grid * this.grid);
-    const open = Math.max(0, Math.min(1, (COVER_FULL - share) / (COVER_FULL - COVER_EASE)));
+    // How much air the plate may carry goes with the dial. With a sixth of it
+    // at every setting, three quarters and full came to the same plate.
+    const full = COVER_FULL * (0.25 + 0.75 * x);
+    const open = Math.max(0, Math.min(1, (full - share) / (0.4 * full)));
     // Fed, the liquid comes back to its charge; with the plate full of air,
     // to nothing at all, as an open dish goes flat.
     const target = (1 + fizzCharge(x)) * open - 1;
@@ -389,7 +411,7 @@ export class BubbleGas {
    * once it is big enough and there is room. A scratch with a bubble sitting
    * over it waits: that bubble has the gas.
    */
-  private growBeads(host: BubbleGasHost, dt: number, d: number, liquid: BubbleGasLiquid, m: number, gap: number): void {
+  private growBeads(host: BubbleGasHost, room: number, dt: number, d: number, liquid: BubbleGasLiquid, m: number, gap: number): void {
     const bs = host.bubbles;
     const cs = this.grid / GAS_SIDE;
     const g = this.gas, holds = this.holds, bead = this.bead;
@@ -427,7 +449,7 @@ export class BubbleGas {
         g[c] -= took / perCell;
         given += took;
       }
-      if (r < BEAD_CELLS || bs.length >= FIZZ_BUBBLES) continue;
+      if (r < BEAD_CELLS || bs.length >= room) continue;
       const sx = this.siteX[n], sy = this.siteY[n];
       let covered = false;
       for (let k = 0; k < bs.length; k++) {
