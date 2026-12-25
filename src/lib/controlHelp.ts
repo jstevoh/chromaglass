@@ -27,7 +27,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
   stageMode: 'Darkens the desk and phone around the plate so the screen does not light your face.',
   deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
-  closestViewers: 'How near the front row sits. Nearer makes whole-picture presses, sway and spin smaller; the liquid\'s own flow stays.',
+  closestViewers: 'How near the front row sits. Nearer makes presses, flicks, Plate Rock, sway and spin smaller; the liquid\'s own flow stays.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',
   automateRate: 'How fast Evolve wanders the look on its own. At zero it stays where you left it.',
   globalSpeed: 'How fast everything on the plate moves. It is a gentle curve, so most of the useful range is at the low end.',
