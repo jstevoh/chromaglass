@@ -21,9 +21,9 @@ import QuartzCore
 ///  - BGRA, 8 bits: the helper imports a film surface as `bgra8unorm`, the one format the
 ///    plate's film blit reads as it reads the page's bitmaps. A film in 10-bit HDR would need
 ///    a half-float or a biplanar import (PLAN 13-native-6b-3 log, Found).
-///  - Global surfaces (`kIOSurfaceIsGlobal`): the helper finds each by its number with
-///    `IOSurfaceLookup`, as it finds the window's own (DawnPlate's surfaces say why, and
-///    13-native-6a-1 is the mach-port channel that retires the flag).
+///  - Surfaces the helper can open: global, found by number with `IOSurfaceLookup`, or
+///    private and asked for by mach port, whichever way the plate's own go in this run
+///    (`PlateSurfacePorts.filmSurface`, 13-native-6a-1b).
 ///  - A ring of the last `KEEP` buffers held here: a buffer let go goes back to the decoder's
 ///    pool and is written again, so the frame the helper was told about must live until it
 ///    is drawn. Four covers the frames in flight (two) and one named but not yet drawn, with
@@ -59,7 +59,7 @@ final class FilmFrames {
     init(url: URL) {
         let attributes: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [kIOSurfaceIsGlobal as String: true],
+            kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
         output = AVPlayerItemVideoOutput(pixelBufferAttributes: attributes)

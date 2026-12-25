@@ -143,7 +143,7 @@ final class FilmSteps {
         guard let track = box.track else { failed = "no video track in \(url.lastPathComponent)"; return false }
         let settings: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
-            kCVPixelBufferIOSurfacePropertiesKey as String: [kIOSurfaceIsGlobal as String: true],
+            kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,
             kCVPixelBufferMetalCompatibilityKey as String: true,
         ]
         let out = AVAssetReaderTrackOutput(track: track, outputSettings: settings)

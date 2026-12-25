@@ -8,13 +8,23 @@
  * page, no `<video>`, and a bitmap is a CPU copy of a megabyte or eight a
  * frame across a pipe, which is the cost the Metal plate is there to drop.
  * The Mac app decodes the film itself (AVFoundation, mac/Sources/
- * ChromaGlassNative/FilmFrames.swift) into CVPixelBuffers backed by global
+ * ChromaGlassNative/FilmFrames.swift) into CVPixelBuffers backed by
  * IOSurfaces, and names each new frame's surface on the engine lane as a
  * `picture` whose `picture` is `{kind:'surface', id, width, height}`. The
  * engine hands that reference to this module (`opener`, passed through
  * openApp to runEngine), which gives back a HostPicture the draw opens on its
  * device and blits into the plate's film texture (WebGPUPlate.setSourceTexture):
  * no pixel of the film reaches the CPU on either side.
+ *
+ * How a surface is opened from its number is not this file's: it takes the
+ * plate's own road (`surfaceRoute`, dawnplate-surfaces.mjs), by number while
+ * the app makes its surfaces global and by mach port when it named a service
+ * (13-native-6a-1b). Until then the film was opened by number whatever the
+ * app said, so its frames had to stay global after the plate's did not. A
+ * dawn.node that cannot take the road the app asked for stops the helper at
+ * its first open, on the plate's surfaces, with the reason; here the same
+ * error is met at the frame, which `opener` leaves undrawn with the reason in
+ * `lastError`, and never turned into a lookup by number.
  *
  * Why a cache of imports and not one import a frame. AVFoundation decodes into
  * a pool of a few buffers and hands them round, so the same dozen surfaces
@@ -48,15 +58,19 @@
  * (kCVPixelFormatType_32BGRA), so the blit reads the same swizzle.
  */
 
+import { SURFACE_SERVICE, surfaceRoute } from './dawnplate-surfaces.mjs';
+
 /* Imports kept at once: AVFoundation's pool for a playing item is some six to ten buffers. */
 const CAP = 12;
 
 /**
  * The opener the engine is given, and what it counted.
- * `dawn` is the module the helper loaded; `now` its clock in milliseconds.
+ * `dawn` is the module the helper loaded; `now` its clock in milliseconds;
+ * `env` where the app's service is named.
  */
-export function makeFilmSurfaces(dawn, now = () => performance.now()) {
-  const real = typeof dawn.importIOSurface === 'function';
+export function makeFilmSurfaces(dawn, now = () => performance.now(), env = process.env) {
+  /* Real where the module can import at all, or the app named a service: a named service is never answered by a stand-in. */
+  const real = typeof dawn.importIOSurface === 'function' || !!env[SURFACE_SERVICE]?.trim();
   /* Stand-ins by id (the cloud's surfaces): their size and colour, and a count that changes with the colour. */
   const standIns = new Map();
   /* Imports by id, in the order they were last drawn (a Map keeps insertion order: drawn again is deleted and set). */
@@ -81,7 +95,7 @@ export function makeFilmSurfaces(dawn, now = () => performance.now()) {
    */
   function importOn(device, id, width, height) {
     if (real) {
-      const imp = dawn.importIOSurface(device, id, width, height, 'bgra8unorm');
+      const imp = surfaceRoute(dawn, env).open(device, id, width, height, 'bgra8unorm');
       return { device, texture: imp.texture, width, height, ver: 0, begin: () => imp.begin(true), end: () => { imp.end(); } };
     }
     const s = standIns.get(id);

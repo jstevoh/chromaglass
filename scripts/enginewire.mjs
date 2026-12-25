@@ -1187,7 +1187,7 @@ const macEngineDoorIn = (win, draft) => {
       return /FilmCapture\.shared\.openCamera\(named:/.test(follow) && /FilmCapture\.shared\.window/.test(follow)
         && /live\?\.picture\(forHostTime: hostTime\)/.test(follow)
         && /SCContentSharingPicker\.shared/.test(capture) && /func take\(_ source: CVPixelBuffer\)/.test(capture)
-        && /kIOSurfaceIsGlobal/.test(capture) && /frames\.serve\(FilmCapture\.route/.test(capture)
+        && /kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts\.filmSurface/.test(capture) && /frames\.serve\(FilmCapture\.route/.test(capture)
         && /case "film-window":/.test(show) && /filmWindow\(/.test(show)
         && /filmWindow: Object\.freeze\(\{/.test(uncommented(read('mac/Sources/ChromaGlassShellCore/Resources/bridge.js')))
         && /func serve\(_ name: String/.test(uncommented(read('mac/Sources/ChromaGlassNative/FrameDoor.swift')))

@@ -36,6 +36,15 @@
 // packed app, is the channel under this file: `--surface-ports-check` (main.swift) runs
 // two processes of the app's own binary against each other, with the check's own answer
 // and not this class's. This class and the plate's closure run only in that reading.
+//
+// The film's frames (13-native-6a-1b). The plate's own surfaces are not the only ones the
+// helper opens: a playing film's frames (FilmFrames), a stepped film's (FilmStep) and a
+// window's or a camera's (FilmCapture) are surfaces too, a fresh handful per film, and
+// until this item each was made global whatever the word said. They now follow the same
+// rule from the same place, `filmSurface` below, and the helper asks for them on the same
+// name. Nothing here had to learn about them: the answer is a lookup by number in this
+// process, and a buffer the app holds is found by it whoever made it (the decoder is
+// another process, which is why that was read on a Mac and not assumed).
 #if canImport(AppKit)
 import CGSurfacePorts
 import Foundation
@@ -50,11 +59,39 @@ final class PlateSurfacePorts {
     /// One name per plate: the wall's plate and the Preview's each run a helper.
     private static var made = 0
 
+    /// Whether this run was started with the word, read once: `filmSurface` is asked on
+    /// every captured frame, and `environment` builds a dictionary each time.
+    private static let asked = ProcessInfo.processInfo.environment[word] == "1"
+    /// A name that could not be checked in, on any plate of this run: that plate's helper
+    /// looks its surfaces up by number, so every film surface made from then on is global
+    /// again. One flag for all the plates, and it never clears, because a film's buffers do
+    /// not know which plate will show them and a global surface is found on either road; only
+    /// the reverse, a private one named to a helper with no service, shows nothing.
+    private static var failed = false
+    private static let lock = NSLock()
+
+    /// Whether a film's surfaces must be made global for a helper to find them. Asked from
+    /// the capture's queue as well as the main thread, so it takes the lock.
+    static var filmByNumber: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !asked || failed
+    }
+
+    /// The `kCVPixelBufferIOSurfacePropertiesKey` of every film buffer a helper is to open:
+    /// global when it finds them by number, private when it asks for them by port. An empty
+    /// dictionary still asks for an IOSurface behind the buffer.
+    static var filmSurface: [String: Any] { filmByNumber ? [kIOSurfaceIsGlobal as String: true] : [:] }
+
     let name: String
     private let service: OpaquePointer
 
-    /// `find` is asked on the main queue, where the plate's surfaces are written, for the
-    /// surface numbered `id` on behalf of process `pid`; nil is "no". Nil from here means
+    /// `find` is asked on a queue of its own for the surface numbered `id` on behalf of
+    /// process `pid`; nil is "no". Not the main queue, where it first ran: the helper waits
+    /// for the answer inside the frame it is drawing, and while the plate's own surfaces are
+    /// asked for once an open, a film's come a few at a time while the show plays, so a main
+    /// thread busy with a menu or the page would hold the plate's frame for as long. The
+    /// answer needs nothing of the main thread's: it reads the helper's pid and asks the
+    /// system for a surface. Nil from here means
     /// the surfaces go by number: the word was not given, or the name could not be
     /// checked in (said in the log, since the helper would then find no service).
     init?(environment: [String: String] = ProcessInfo.processInfo.environment, _ find: @escaping (IOSurfaceID, pid_t) -> IOSurfaceRef?) {
@@ -64,9 +101,12 @@ final class PlateSurfacePorts {
         var kernel: Int32 = 0
         // A send right made here is moved into the reply by the C side, which also frees
         // it if the reply cannot be sent; MACH_PORT_NULL is the refusal.
-        guard let service = CGSurfacePortsServe(name, DispatchQueue.main, { id, pid in
+        guard let service = CGSurfacePortsServe(name, DispatchQueue(label: "art.chromaglass.plate.ports", qos: .userInteractive), { id, pid in
             find(id, pid).map(IOSurfaceCreateMachPort) ?? mach_port_t(MACH_PORT_NULL)
         }, &kernel) else {
+            Self.lock.lock()
+            Self.failed = true
+            Self.lock.unlock()
             AppLog.say("plate", "surface ports: the name \(name) could not be checked in (kernel \(kernel)); surfaces go by number")
             return nil
         }

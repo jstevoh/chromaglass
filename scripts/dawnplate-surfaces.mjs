@@ -39,9 +39,9 @@
  * open that failed at its surfaces from any other by that word
  * (scripts/enginehelper-open.mjs, scripts/macshell-plate.mjs).
  *
- * The film's frames (scripts/dawnplate-film.mjs) are not the plate's
- * surfaces: the app's film reader makes them, global, and they still come by
- * number (13-native-6a-1b in the plan log).
+ * The film's frames (scripts/dawnplate-film.mjs) take the same road
+ * (13-native-6a-1b): the app makes them global or not by the same word, and
+ * its one answer finds them by number as it finds the plate's.
  */
 
 /** The environment word the app names its surface service in. */

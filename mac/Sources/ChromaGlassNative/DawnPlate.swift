@@ -375,8 +375,9 @@ final class DawnPlate: NSObject {
     /// unless CG_SURFACE_PORTS=1. In the process that made it a number finds a surface for as
     /// long as anything here holds it, global or not (the two-process check's `local`), so a
     /// set an `open` named and the helper has not answered for is found without reading the hold.
-    private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
-        guard let self, pid == self.child.processIdentifier else { return nil }
+    /// It holds the child and not the plate: it runs off the main thread, where a plate must not end.
+    private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [child] id, pid in
+        guard pid == child.processIdentifier else { return nil }
         return IOSurfaceLookup(id)
     }
     /// The stage (PLAN 13-native-1h-2): the size the page asked its plate to be drawn at
@@ -526,11 +527,12 @@ final class DawnPlate: NSObject {
             wall.useDisplayP3(true)
             gamut = "p3"
         }
+        // Before the film: this first asks for `ports`, whose answer the film's surfaces follow.
+        guard makeSurfaces(width: options.size, height: options.size) else { return nil }
         if options.page, let url = options.film {
             if options.filmStep > 0 { filmSteps = FilmSteps(url: url) } else { film = FilmFrames(url: url) }
         }
         filmStep = FilmStep(fps: options.filmStep)
-        guard makeSurfaces(width: options.size, height: options.size) else { return nil }
         let env = ProcessInfo.processInfo.environment
         let script: URL, bundle: String
         if let packed = options.helper {
@@ -559,9 +561,8 @@ final class DawnPlate: NSObject {
     /// own hold on any it still shows, and the helper on any it imported.
     private func makeSurfaces(width: Int, height: Int) -> Bool {
         let half = format == "rgba16float"
-        // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
-        // the flag deprecated in favour of passing mach ports, which needs a channel this
-        // first version has not built (PLAN 13-native-6a-1).
+        // Global when the helper finds each by its number (IOSurfaceLookup), private when it
+        // asks for them by port (PlateSurfacePorts.swift, PLAN 13-native-6a-1).
         // The row is the one the system says a surface of this width takes, not the width
         // times the bytes of a pixel (PLAN.md 13-native-6b-25). What was reported: with the
         // page's canvas 1326 pixels wide the helper ended at once with "IOSurface bytesPerRow

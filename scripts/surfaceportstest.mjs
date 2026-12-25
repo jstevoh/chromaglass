@@ -30,14 +30,25 @@
  *   wired     the host calls the route and nothing else: neither import's name is left in the
  *             code of scripts/dawnplate-host.mjs, called or reached by a quoted name, the
  *             import inside `openSurfaces` is `route.open` with
- *             the same five arguments, and the classic `ready` says `by`. The control is the
- *             film module, which still imports by number (13-native-6a-1b) and which the same
- *             reading does find it in, so the pattern is one that can see a call.
+ *             the same five arguments, and the classic `ready` says `by`. The film module
+ *             reaches the import's name once, to ask whether this dawn.node has one at all,
+ *             and calls neither. The control is the route's own file, in which the same
+ *             reading does find both calls, so the pattern is one that can see a call.
+ *   film      `makeFilmSurfaces` run for real over the same stand-in dawn.node (13-native-6a-1b;
+ *             until it, a film's frames went by number whatever the app said, so they had to
+ *             stay global). A frame named with no service is imported by number, with a service
+ *             by port on that name and never by number, once however often it is drawn, and in
+ *             the format its blit reads. A service and a dawn.node with no port import leaves
+ *             the frame undrawn with the reason in `lastError`: neither the number nor the
+ *             cloud's made-up surface stands in for it.
  *   swift     the app's side, as text, over every `DawnPlate*.swift` joined (the file is being
  *             split, 13-native-6b-22c): the name's variable in PlateSurfacePorts.swift is the
  *             one the helper reads, and its init returns nil before serving a name unless the
  *             word is `1`; the plate's surfaces are global exactly when there is no port
- *             service (`kIOSurfaceIsGlobal: ports == nil`), never a bare `true`; the plate's one
+ *             service (`kIOSurfaceIsGlobal: ports == nil`), never a bare `true`, and every
+ *             film buffer's surface is `PlateSurfacePorts.filmSurface`, the one other place in
+ *             the app the flag is written, global unless the word was given and no name failed;
+ *             the plate's surfaces are made before its film, whose kind they settle; the plate's one
  *             answer to an ask is the pid guard and then the lookup, nothing between; and each
  *             place the child's environment is set tells it the name on the next line, so no
  *             launch path (packed or from the repository) gets surfaces it cannot find. This
@@ -72,6 +83,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SURFACE_SERVICE, surfaceRoute, surfaceWord } from './dawnplate-surfaces.mjs';
+import { makeFilmSurfaces } from './dawnplate-film.mjs';
 import { CHILD_BITS, childWords, surfacePortsBars } from './macpack-ports.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -179,17 +191,46 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
   // Code alone: the host's comments name `importIOSurface` as history, and may.
   const host = code(text('scripts', 'dawnplate-host.mjs'));
   const film = code(text('scripts', 'dawnplate-film.mjs'));
+  const way = code(text('scripts', 'dawnplate-surfaces.mjs'));
   // Any spelling of either import, called or reached by a quoted name (`dawn['importIOSurface']`).
   const CALL = /importIOSurface(ByPort)?/g;
   const inHost = (host.match(CALL) ?? []).length;
   const inFilm = (film.match(CALL) ?? []).length;
-  line(inHost === 0 && inFilm >= 1, 'the host imports no surface itself (the film module, which still does, is the control the pattern finds)', `host ${inHost}, film ${inFilm}`);
+  const CALLED = /dawn\.importIOSurface(ByPort)?\(/g;
+  const inRoute = (way.match(CALLED) ?? []).length;
+  line(inHost === 0 && inFilm === 1 && count(film, "typeof dawn.importIOSurface === 'function'") === 1 && (film.match(CALLED) ?? []).length === 0 && inRoute === 2 && count(film, "surfaceRoute(dawn, env).open(device, id, width, height, 'bgra8unorm')") === 1,
+    'neither the host nor the film module imports a surface itself (the route\'s own file is the control the pattern finds)', `host ${inHost}, film ${inFilm} (the question whether there is an import), route ${inRoute} calls`);
   // The function's own text: from its name to the next line that begins a function at the left edge.
   const open = host.slice(host.indexOf('async function openSurfaces('));
   const body = open.slice(0, open.slice(1).search(/\n(async )?function /) + 1);
   line(host.includes("import { surfaceRoute, surfaceWord } from './dawnplate-surfaces.mjs';") && count(body, 'const route = surfaceRoute(dawn);') === 1 && count(body, 'route.open(device, id, width, height, format)') === 1 && count(body, 'console.error(surfaceWord(route, ids.length))') === 1,
     'openSurfaces takes the route once, opens each surface through it with the same five arguments, and says which way on stderr', `${body.length} bytes read`);
   line(/say\(\{ ready: \{[^\n]*\bby: surfaceRoute\(dawn\)\.by \} \}\)/.test(host), 'the classic lane\'s ready says how its surfaces came (`by`)');
+}
+
+// ---- film ------------------------------------------------------------------------------------
+{
+  const FRAME = { kind: 'surface', id: 91, width: 1280, height: 720 };
+  const run = (has, env) => {
+    const calls = [];
+    const dawn = {};
+    for (const name of has) dawn[name] = (...args) => { calls.push([name, ...args]); return { texture: { destroy() {} }, begin: () => true, end: () => {} }; };
+    const film = makeFilmSurfaces(dawn, () => 0, env);
+    // Named and opened three times over, as a pool's buffer that comes round again is.
+    const opens = [0, 1, 2].map(() => {
+      const shot = film.opener(FRAME)?.open(DEVICE) ?? null;
+      shot?.drew?.(true);
+      return !!shot;
+    });
+    return { calls, opens, counts: film.report() };
+  };
+  const both = ['importIOSurface', 'importIOSurfaceByPort'];
+  const id = run(both, {});
+  line(JSON.stringify(id.calls) === JSON.stringify([['importIOSurface', DEVICE, 91, 1280, 720, 'bgra8unorm']]) && id.opens.every(Boolean), 'no service named: a film\'s frame is imported by number, once for three showings', JSON.stringify(id.calls));
+  const port = run(both, { [SURFACE_SERVICE]: NAME });
+  line(JSON.stringify(port.calls) === JSON.stringify([['importIOSurfaceByPort', DEVICE, NAME, 91, 1280, 720, 'bgra8unorm']]) && port.opens.every(Boolean), 'a service named: a film\'s frame is asked for by port on that name, and never by number', JSON.stringify(port.calls));
+  const old = ['importIOSurface', null].map((name) => run(name ? [name] : [], { [SURFACE_SERVICE]: NAME }));
+  line(old.every((r) => r.calls.length === 0 && r.opens.every((o) => !o) && /importIOSurfaceByPort/.test(r.counts.lastError ?? '')), 'a service named and a dawn.node with no port import: the frame is not drawn, the reason is kept, and nothing is looked up by number', old[0].counts.lastError?.slice(0, 80));
 }
 
 // ---- swift -----------------------------------------------------------------------------------
@@ -209,12 +250,26 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
     'the service exists only when the app is run with CG_SURFACE_PORTS=1: the init returns nil on any other word, before it serves a name', `word ${word}, guard at ${guarded}, serve at ${named}`);
   const globals = plate.match(/kIOSurfaceIsGlobal[^\n]*/g) ?? [];
   line(globals.length >= 1 && globals.every((g) => /^kIOSurfaceIsGlobal: ports == nil,/.test(g)), 'the plate\'s surfaces are global exactly when there is no port service, in every DawnPlate file', `${files.length} files, ${globals.length} uses: ${globals.join(' | ').slice(0, 120)}`);
+  // Every other file of the app: the flag is written once, in PlateSurfacePorts, and each film
+  // buffer's surface properties are that value.
+  const others = readdirSync(dir).filter((f) => f.endsWith('.swift') && !/^DawnPlate/.test(f)).sort();
+  const flagged = others.flatMap((f) => (code(readFileSync(join(dir, f), 'utf8')).match(/kIOSurfaceIsGlobal/g) ?? []).map(() => f));
+  const asked = others.concat(files).flatMap((f) => (code(readFileSync(join(dir, f), 'utf8')).match(/kCVPixelBufferIOSurfacePropertiesKey as String:[^\n]*/g) ?? []).map((m) => [f, m]));
+  const ruled = asked.filter(([, m]) => m === 'kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,').map(([f]) => f);
+  line(flagged.join() === 'PlateSurfacePorts.swift' && ['FilmCapture.swift', 'FilmFrames.swift', 'FilmStep.swift'].every((f) => ruled.includes(f)) && asked.every(([f]) => ruled.includes(f) || !/^(Film|Dawn)/.test(f)),
+    'every film buffer the helper opens takes its surface\'s kind from the one place that knows the road', `flag in ${flagged.join()}; ${ruled.join()} of ${asked.map(([f]) => f).join()}`);
+  line(count(ports, 'private static let asked = ProcessInfo.processInfo.environment[word] == "1"') === 1 && count(ports, 'return !asked || failed') === 1 && count(ports, 'Self.failed = true') === 1 && ports.indexOf('Self.failed = true') > named && count(ports, 'failed = false') === 1
+    && count(ports, 'static var filmSurface: [String: Any] { filmByNumber ? [kIOSurfaceIsGlobal as String: true] : [:] }') === 1,
+    'a film\'s surface is private only when the word was given and no plate\'s name failed to check in');
+  const surfacesFirst = plate.search(/guard makeSurfaces\(width: options\.size/);
+  const filmThen = plate.search(/film = FilmFrames\(url: url\)/);
+  line(surfacesFirst >= 0 && filmThen > surfacesFirst, 'the plate\'s surfaces are made, and its service with them, before the film whose kind that settles', `${surfacesFirst} < ${filmThen}`);
   const sets = plate.match(/child\.environment = [^\n]*\n[^\n]*/g) ?? [];
   const told = sets.filter((s) => /\n\s*child\.environment\?\[PlateSurfacePorts\.key\] = ports\?\.name\s*$/.test(s)).length;
   line(sets.length >= 1 && told === sets.length && count(plate, 'child.environment?[PlateSurfacePorts.key] = ports?.name') === sets.length, 'every place the helper\'s environment is set tells it the service\'s name on the next line', `${told} of ${sets.length}`);
   // The closure whole, as code: nothing between the guard and the lookup, nothing after `else`
   // but the refusal, so neither `|| true` nor an early `return IOSurfaceLookup(id)` fits.
-  const answer = /PlateSurfacePorts \{ \[weak self\] id, pid in\s*guard let self, pid == self\.child\.processIdentifier else \{ return nil \}\s*return IOSurfaceLookup\(id\)\s*\}/g;
+  const answer = /PlateSurfacePorts \{ \[child\] id, pid in\s*guard pid == child\.processIdentifier else \{ return nil \}\s*return IOSurfaceLookup\(id\)\s*\}/g;
   const answers = (plate.match(answer) ?? []).length;
   line(answers === 1 && count(plate, 'PlateSurfacePorts {') === 1 && count(plate, 'PlateSurfacePorts(') === 0, 'the app hands a surface only to the process it started: the one answer the plate gives is the pid guard, then the lookup', `${answers} such answer, ${count(plate, 'PlateSurfacePorts {') + count(plate, 'PlateSurfacePorts(')} made`);
 }

@@ -13,13 +13,14 @@ import VideoToolbox
 /// 6b-3g): every frame the capture hands over copied into a surface of this app's own that
 /// the helper can open, and named to it on the refresh, as FilmFrames names a decoded file's.
 ///
-/// Why a copy, and not the capture's own buffer. The helper opens a picture by its surface's
-/// id (`IOSurfaceLookup`), which finds only a surface made global; ScreenCaptureKit's and the
+/// Why a copy, and not the capture's own buffer. When the helper opens a picture by number
+/// (`IOSurfaceLookup`) it finds only a surface made global; ScreenCaptureKit's and the
 /// camera's buffers are private to this process, so the id of one means nothing over there.
 /// AVPlayerItemVideoOutput can be asked for global surfaces (FilmFrames.swift); the capture
 /// cannot. So each frame is copied once, by VideoToolbox's pixel transfer (the GPU's scaler,
-/// not a loop over bytes), into a pool of BGRA surfaces made global and Metal-ready, which is
-/// the very kind FilmFrames hands the helper, so the helper's side needs nothing new. The copy
+/// not a loop over bytes), into a pool of Metal-ready BGRA surfaces made the way the helper
+/// opens them in this run (`PlateSurfacePorts.filmSurface`: global, or private and asked for
+/// by port), the very kind FilmFrames hands it, so its side needs nothing new. The copy
 /// also scales: a 6K display or a 4K camera arrives at most `LONGEST` pixels on its long side,
 /// which is more than the plate's film texture ever shows and a quarter of the bytes.
 ///
@@ -37,6 +38,9 @@ final class LiveFilm {
     private var transfer: VTPixelTransferSession?
     private var pool: CVPixelBufferPool?
     private var poolSize = (0, 0)
+    /// Which kind of surface the pool makes: this film can be older than the plate whose
+    /// port service turns out not to start, and must then make global ones.
+    private var poolByNumber = true
     private var kept: [CVPixelBuffer] = []
     /// Counted up on every frame kept; `shownSerial` is the last one named to the helper, so
     /// a refresh with no new frame names nothing (a still window sends none for a long while).
@@ -67,18 +71,20 @@ final class LiveFilm {
             if let made { VTSessionSetProperty(made, key: kVTPixelTransferPropertyKey_ScalingMode, value: kVTScalingMode_Letterbox) }
             transfer = made
         }
-        if pool == nil || poolSize != (w, h) {
+        let byNumber = PlateSurfacePorts.filmByNumber
+        if pool == nil || poolSize != (w, h) || poolByNumber != byNumber {
             let attributes: [String: Any] = [
                 kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
                 kCVPixelBufferWidthKey as String: w,
                 kCVPixelBufferHeightKey as String: h,
-                kCVPixelBufferIOSurfacePropertiesKey as String: [kIOSurfaceIsGlobal as String: true],
+                kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,
                 kCVPixelBufferMetalCompatibilityKey as String: true,
             ]
             var made: CVPixelBufferPool?
             CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &made)
             pool = made
             poolSize = (w, h)
+            poolByNumber = byNumber
             kept = []
         }
         var out: CVPixelBuffer?

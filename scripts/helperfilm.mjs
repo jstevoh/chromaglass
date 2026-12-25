@@ -48,8 +48,9 @@
  *     film plays on: frames are drawn on the new device, the surface is
  *     imported again on it (`reimports`), and the patch reads green again.
  *
- * What this cannot say: that AVFoundation's buffers are IOSurface-backed and
- * global, that importIOSurface takes them, or how a real film's frame ages on
+ * What this cannot say: that AVFoundation's buffers are IOSurface-backed,
+ * that the helper can open them (by number, or by mach port when the app names
+ * a service: `npm run surfaceports` holds which is asked), or how a real film's frame ages on
  * the MacBook Pro over sixty seconds. Those are the Mac's reading
  * (docs/plan/needs/13-native-6b-3-film-mbp.md), through the app's own
  * `--film` harness option in DawnPlate.swift.
