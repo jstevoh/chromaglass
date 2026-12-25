@@ -373,13 +373,18 @@ export const PRESETS: Preset[] = [
   {
     id: 'bass-drop',
     name: 'Bass Drop',
-    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick.',
+    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick, with a second plate answering underneath.',
     settings: {
       globalSpeed: 0.02248,
       beads: 0.25,
       surge: 1.0,
       layerCount: 2,
       blendMode: 'lighter',
+      // Second plate (59-40, as Soap Film 59-22): calmer backdrop at a larger scale, swept by LFO 1 (presetsBass.ts).
+      backgroundLoop: 0.3,
+      layerScaleVariety: 1,
+      cometAngle: 20,
+      lfo1Bars: 4,
       gooeyEffect: 0.6,
       rotationSpeed: 0.008,      // low steady turn so the plate rests between gusts and leaps on the drop (PLAN 28i-2: peak >= 2.5x median)
       centerGravity: 0.15,       // was 0.4, which slid every well's dye into the middle (PLAN 25b-3)
