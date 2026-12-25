@@ -332,7 +332,7 @@ final class DawnPlate: NSObject {
     private var opened = false
     var engineReady = false
     private var waiting: [String] = []
-    private var fromPageCounts: [String: Int] = [:]
+    var fromPageCounts: [String: Int] = [:]
     private var toPageCounts: [String: Int] = [:]
     /// Opens after the first and closes the page sent the helper (13-native-6b-13).
     private var reopens = 0
@@ -365,12 +365,14 @@ final class DawnPlate: NSObject {
     /// devicePixelRatio, whether the helper's engine is open, and a resize asked and not yet
     /// answered (no frames meanwhile).
     private var heldOpen: [String: Any]?
-    private var place: PlatePlace?
-    private var pageDpr = 2.0
+    var place: PlatePlace?
+    var pageDpr = 2.0
     var engineOpen = false
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
-    private var resizes = 0
+    var resizes = 0
+    /// One resize on its way at a time (13-native-6b-27c; the core's ResizeTurn).
+    private var turn = ResizeTurn()
     /// The sets an engine's `open` has named to the helper and the helper has not answered
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
@@ -665,7 +667,9 @@ final class DawnPlate: NSObject {
         guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
               let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))),
               stage == nil else { if stage != nil { fitToPlace() }; return }
+        guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { resizeFailed("no surfaces of \(px.width)×\(px.height)", sent: false); return }
+        turn.sent(surfaces)
         rescues.asked()
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -698,7 +702,9 @@ final class DawnPlate: NSObject {
         guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
         let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         guard again || !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
+        guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { resizeFailed("no surfaces of \(px.width)×\(px.height)", sent: false); return }
+        turn.sent(surfaces)
         rescues.asked()
         frames.sync { resizing = true }
         if let line = stageOwed(px) { send(line) }
@@ -1094,6 +1100,7 @@ final class DawnPlate: NSObject {
             // lines go.
             if type == "ready", !engineReady {
                 engineReady = true
+                turn = ResizeTurn()
                 // The canvas's box may have changed size while the open was unanswered, when no
                 // resize was sent (`placed`): one resize now, to the latest box, before any frame
                 // is asked (13-native-6b-27).
@@ -1126,6 +1133,11 @@ final class DawnPlate: NSObject {
             frames.async { [weak self] in self?.resizing = false }
             frames.async { [weak self] in self?.stepAsk() }
             resizes += 1
+            if turn.answered() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + ResizeTurn.rest) { [weak self] in
+                    if let self, self.under != nil, self.turn.rested() { self.fitToPlace(again: self.rescues.stillOwed) }
+                }
+            }
             if m["resized"] is [String: Any] { resizeTaken() } else { resizeFailed("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
             // The answer to `--grab` or to a page's `still`: the engine's own frame, read
@@ -1576,6 +1588,7 @@ final class DawnPlate: NSObject {
             named.ended()
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
+            turn = ResizeTurn()
             // The Preview's helper went with its plate up: its layer is put away and the sheet
             // over the wall's plate comes off, so the box shows the wall's plate through the
             // page rather than black until the desk leaves Preview.
