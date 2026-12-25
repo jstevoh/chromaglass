@@ -131,7 +131,8 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'soapBreakdown', 'alcoholBurst', 'dryTime', 'filmRing',
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
-  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
+  'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
@@ -142,7 +143,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
-  'deskBrightness',
+  'deskBrightness', 'closestViewers',
   'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
@@ -464,6 +465,7 @@ export function panelBodyEqual(id: string, a: DeskProps, b: DeskProps, sameNarro
     case 'tools': return toolsEqual(a, b);
     case 'phone': return a.status.phone === b.status.phone;
     case 'live': return true;
+    case 'ready': return true;
     case 'score': return a.score === b.score && a.onSound === b.onSound;
     case 'songs': return a.screens.songs === b.screens.songs;
     case 'sequences': return a.screens.sequences === b.screens.sequences;

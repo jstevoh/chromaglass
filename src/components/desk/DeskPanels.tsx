@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortalBody } from '../portalBody';
 import { ImagePlus, Palette, SlidersHorizontal, Video } from 'lucide-react';
@@ -8,8 +8,12 @@ import {
   SECTION_SETTING_KEYS, bottlesEqual, cuesEqual, dyesEqual, knobsEqual,
   mixerBodyEqual, recipeEqual, ridesEqual, sectionBodyEqual, toolsEqual,
 } from './deskEqual';
+import { GuestsControls } from '../GuestsControls';
+import { useDeskNow } from '../../app/deskNow';
+import { QrCodeImage } from './QrCodeImage';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
+import { ReadyPanel } from '../ReadyPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -21,7 +25,6 @@ import { PIN_RANGE, type DeskSpec } from '../../lib/deskPins';
 import { PANEL_BY_ID, drawnElsewhere, whereIs } from '../../lib/deskLayout';
 import { relayInfo, type RelayInfo } from '../../lib/remoteProtocol';
 import { useAccountShows, joinAccountShow } from '../../lib/accountShows';
-import { encodeQr, qrPath } from '../../lib/qr';
 import { bottleSwatch, isClearLiquid, isNatural } from '../../lib/liquidColour';
 import type { PlateScale, VisualizerSettings } from '../../types';
 import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../../lib/plateScale';
@@ -806,9 +809,19 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
     Silicone, BZ Activator, Glycerine, Ferrofluid); wrapped by their own
     widths all eighteen fit whole in five rows at both 1440×900 and 1280×800
     while keeping all eight Rides visible below (`npm run layout`,
-    `npm run deskreach`'s rides1280). On short windows (`short-desk`, under
-    900 px tall) the rows tighten to 20 px so the last ride stays above the
-    fold at 1280×800.
+    `npm run deskreach`'s rides1280).
+
+    On short windows (`short-desk`, under 900 px tall) the bottles are 24 px
+    tall, the least a target can be (WCAG 2.5.8, PLAN 55-47b), and fit in
+    four rows. They had been 20 px in five rows so the last ride stayed above
+    the fold at 1280×800, which left rows 22 px apart, so no bottle could
+    own a 24 px target however its padding was drawn, and the last ride
+    2 px from the fold. The gap between bottle and name is 1 px here rather
+    than 2: eighteen chips a pixel narrower wrap into four rows of the
+    Bench's 315 px at 1280 wide, and four rows of 24 (102 px with their gaps)
+    take less height than five of 20 (108), so the rides gained 6 px of
+    slack (last ride 448 → 442 against a fold at 450; deskreach's
+    bottle-target line and rides1280).
   */
   return (
     <div className="flex flex-wrap gap-0.5" role="radiogroup" aria-label="Bottles" data-testid="bench-left">
@@ -820,7 +833,7 @@ const BottlesBody = memo(function BottlesBody({ p }: { p: DeskProps }) {
           onClick={() => p.onBottle(l.id)}
           title={l.behaviour ? `${l.name}: changes the plate where it lands` : l.name}
           aria-label={l.name}
-          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[20px] short-desk:gap-0.5 short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
+          className={`flex min-h-[26px] min-w-0 flex-auto items-center gap-1 rounded-md border px-1 py-0.5 text-left transition-colors short-desk:min-h-[24px] short-desk:gap-px short-desk:px-0.5 short-desk:py-0 short-desk:[&_svg]:h-[16px] short-desk:[&_svg]:w-auto ${
             p.bottleId === l.id ? LIT : 'border-transparent text-muted hover:bg-hover hover:text-text'
           }`}
           data-testid={`bottle-${l.id}`}
@@ -1237,6 +1250,8 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
     : `${window.location.origin}${at(SHOW_PATH)}`;
 
   const showCode = p.status.phone === 0 || moreOpen;
+  // The plates on the stage, not the look's: a look sent to the back plate stands over a one-plate front.
+  const plates = useDeskNow().hand?.layers ?? p.settings.layerCount;
 
   return (
     <div className="flex flex-col gap-1.5 text-[13px]" data-testid="phone-link">
@@ -1307,42 +1322,14 @@ const PhoneBody = memo(function PhoneBody({ p }: { p: DeskProps }) {
               </div>
             </div>
           )}
+          {hasRelay && info && (
+            <GuestsControls origin={`http://${info.hosts[0]}:${info.port}`} plates={plates} className="mt-2 border-t border-border pt-3" />
+          )}
         </>
       )}
     </div>
   );
-}, (a, b) => a.p.status.phone === b.p.status.phone);
-
-/*
-  The link as a QR code (PLAN 8f): the address is sixty-odd characters with a
-  key in it, typed on a phone in a dark room, and a camera reads this instead.
-  Drawn from `lib/qr.ts`, one path of a unit per module, black on white with
-  the standard's four-module quiet zone: a reader needs the light border and
-  the dark-on-light polarity, so it is white in a dark panel on purpose, and
-  sized in whole pixels per module so no module blurs across two.
-*/
-function QrCodeImage({ text, maxPx = 168 }: { text: string; maxPx?: number }) {
-  const code = useMemo(() => encodeQr(text), [text]);
-  if (!code) return null;
-  const span = code.size + 8;
-  const px = Math.max(2, Math.floor(maxPx / span)) * span;
-  return (
-    <svg
-      viewBox={`0 0 ${span} ${span}`}
-      width={px}
-      height={px}
-      shapeRendering="crispEdges"
-      className="shrink-0 rounded-sm"
-      role="img"
-      aria-label="QR code of the address"
-      data-testid="phone-link-qr"
-      data-qr-version={code.version}
-    >
-      <rect width={span} height={span} fill="#fff" />
-      <path d={qrPath(code)} fill="#000" />
-    </svg>
-  );
-}
+}, (a, b) => a.p.status.phone === b.p.status.phone && a.p.settings.layerCount === b.p.settings.layerCount);
 
 // ── Which body ───────────────────────────────────────────────────────
 
@@ -1356,6 +1343,7 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'tools': return <ToolsBody p={p} />;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
+    case 'ready': return <ReadyPanel />;
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;

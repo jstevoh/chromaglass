@@ -18,6 +18,8 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
 import { NdiRemoteRow } from './NdiRemoteRow';
+import { GuestsKill, GuestsRemoteCard } from './GuestsControls';
+import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
@@ -178,6 +180,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   }, [status]);
 
   const settings = state?.settings;
+  const guestsOpen = useGuests()?.open === true;
   /*
     Ben-Day Dots is shown while the plate prints (the Roy look), and kept
     through a thumb taking it to 0, which would otherwise lose the slider it
@@ -322,7 +325,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
   const connected = status === 'connected' && state !== null;
   const remotePadDoor = useMemo<PadDoor>(() => ({
-    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
     lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
     pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
@@ -437,32 +440,34 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const padSend = (kind: PadTool, e: ReactPointerEvent, p: { x: number; y: number },
                    from?: { x: number; y: number }) => {
     const amount = Math.max(0.05, Math.min(1, pressureOf(e) * padAmount));
+    // Pass the event's own timeStamp so a phone slow to run its handler does not add that wait to the light (PLAN 54i-2g).
+    const at = e.timeStamp;
     if (kind === 'rings') { if (!from) ringFrom.current.set(e.pointerId, p); return; }
     if (kind === 'drop' || kind === 'spray' || kind === 'splatter') {
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined }, at);
     } else if (kind === 'pour') {
-      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined });
+      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined }, at);
     } else if (kind === 'streak') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined });
+      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined }, at);
     } else if (kind === 'press' || kind === 'magnet') {
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount }, at);
     } else if (kind === 'spin' || kind === 'stirbar') {
       // A finger on the dish (PLAN §22), or a stir bar under it (PLAN 47f): held still keeps sending.
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId }, at);
     } else if (kind === 'finger') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy });
+      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy }, at);
     } else {
       const t = tiltOf(e);
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) });
+      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }, at);
     }
   };
   const onPadDown = (e: ReactPointerEvent) => {
@@ -501,7 +506,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ringFrom.current.delete(e.pointerId);
     if (from && to && connected && e.type !== 'pointercancel') {
       const dx = to.x - from.x, dy = to.y - from.y, flick = Math.hypot(dx, dy) > 0.02;
-      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) });
+      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) }, e.timeStamp);
     }
     padTouches.current.delete(e.pointerId);
     padLastSend.current.delete(e.pointerId);
@@ -838,7 +843,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${state?.live ? '10rem' : '6.5rem'})`,   // clear of the fixed transport bar, and the live chip on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -1155,6 +1160,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">Mix</h2>
             <Slider label="Dimmer" field="dimmer" step={0.01} value={value('dimmer') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Desk brightness" field="deskBrightness" step={0.01} value={value('deskBrightness') as number | undefined} {...sliderProps} connected={connected} />
+            {/* Where the room's front row sits: Far, Middle, Close (lib/viewers.ts). */}
+            <Slider label="Closest Viewers" field="closestViewers" step={1} value={value('closestViewers') as number | undefined} {...sliderProps} connected={connected} />
             {settings && (
               <details className="mb-7 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="remote-mixer">
                 <summary className="flex min-h-11 cursor-pointer items-center py-2 text-[12px] font-bold uppercase tracking-[0.2em] text-text-2">Mixer</summary>
@@ -1177,6 +1184,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {/* More */}
           <div ref={(el) => { sectionRefs.current.more = el; }} id="remote-sec-more" data-testid="remote-sec-more">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">More</h2>
+            <GuestsRemoteCard plates={state?.desk?.hand?.layers ?? settings?.layerCount} />
             <div className="mb-6 flex gap-3">
               <button
                 aria-pressed={state?.recording != null}
@@ -1308,6 +1316,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Drain Rate" field="soapFilmRate" step={0.25} value={value('soapFilmRate') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Film Angle" field="soapFilmAngle" step={1} value={value('soapFilmAngle') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Frame Tilt" field="soapFilmTilt" step={1} value={value('soapFilmTilt') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Film Lamp" field="soapFilmLamp" step={1} value={value('soapFilmLamp') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Thinner Film" field="soapFilmThin" step={10} value={value('soapFilmThin') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
             <Slider label="Water Glass" field="waterGlass" step={0.05} value={value('waterGlass') as number | undefined} {...sliderProps} connected={connected} />
@@ -1339,6 +1349,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.thinGap ?? 1) > 0.5 && (
               <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {(settings?.thinGap ?? 1) > 0.5 && (
+              <Slider label="Shear Thinning" field="shearThinning" step={0.05} value={value('shearThinning') as number | undefined} {...sliderProps} connected={connected} />
+            )}
             <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
@@ -1350,6 +1363,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.clearFilm ?? 0) > 0.001 && (
               <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {/* A milk or glycerine pour's film: how much of the colour it drags to its rim. */}
+            <Slider label="Pour Sweep" field="pourSweep" step={0.05} value={(value('pourSweep') ?? 1) as number} {...sliderProps} connected={connected} />
             {(settings?.oilTension ?? 0) > 0.001 && (
               <>
                 <Slider label="Oil Bodies" field="oilBodies" step={0.05} value={value('oilBodies') as number | undefined} {...sliderProps} connected={connected} />
@@ -1391,6 +1406,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>
         )}
+        {guestsOpen && <div className="mx-auto mb-3 flex max-w-6xl"><GuestsKill touch className="flex-1" /></div>}
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <button
             aria-pressed={!!state?.blackout}

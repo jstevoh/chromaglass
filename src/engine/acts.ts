@@ -66,7 +66,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
-  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt } = plate;
+  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt } = plate;
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
@@ -344,8 +344,12 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       markRef.current = { source, aspect: width > 0 && height > 0 ? width / height : 1, dirty: true };
     },
     clearMark: () => { markRef.current = null; },
-    fireEnvelopes: (velocity = 1, source) => modRef.current.strike(velocity, source),
-    noteVoice: (e, target) => handleNoteVoiceEvent(noteVoicesRef.current, voiceDropsRef.current, e, target, melodyLineRef.current, showNow() * 0.001),
+    // A struck note and a note's voice wait on the hands' line (heldGestures.ts, PLAN.md 54i-2d): held to the note's own
+    // stamp plus the Input Delay, behind every gesture made before them, so a pad's strike lands in the frame its
+    // gesture does. At delay 0 `actAt` runs the act here and now, as these two always did. The voice reads the show
+    // clock and its boxes inside the act, when it lands, not when it was asked for: it starts at the time it is heard.
+    fireEnvelopes: (velocity = 1, source, at) => actAt(() => modRef.current.strike(velocity, source), at),
+    noteVoice: (e, target, at = e.at) => actAt(() => handleNoteVoiceEvent(noteVoicesRef.current, voiceDropsRef.current, e, target, melodyLineRef.current, showNow() * 0.001), at),
     setHarmonyLock: (indices: number[] | null, recolourSeconds = 0) => {
       harmonyLockRef.current = indices;
       if (indices) harmonyRef.current = indices;

@@ -418,6 +418,7 @@ after 12-tv-hls (below).
     test, and the site's December Permafrost film (Chemical Clock, with music) fades the same
     way after about three minutes. The judge passed it because its light line is relative
     to the film's own median minute, so a film dim from the start passes (12-tv-loops-5e).
+    - 2026-12-24, #2146: - `src/engine/frame/stepRest.ts` still keeps the reaction feed disabled (`if (wax || reaction) dish.feed = false;`) after `#1620` (`83a069581`, 2026-12-15) reverted `layGelPool`, even though `#1627` (`634274973`) subsequently fixed `Exposure` to an iris gain on light so `npm run gelpool` no longer blows out fresh pools.   - `scripts/restingdish.mjs:268` currently pins `if (wax || reaction) dish.feed = false;`, `} else if (!s.keepFull && !clear && !reaction) {`, and `!/layGelPool\(/` — any fix that re-enables `layGelPool` in `stepRest.ts` owes a check move there (leave the check untouched and record `check move owed`).   - Next steps: (1) measure what drives the dye loss (`0.692` → `0.126`) over 10 silent minutes — e.g. `SlowEvolve` drift on `evaporationRate` / `globalSpeed` / `dyeBudget` (via esbuild bundle, since bare Node fails on `src/types`), `stepEvolve.ts` `thinPatch` / `blowAir(..., true)` / zero-dye `autoInject`, and uniform evaporation with no dye return; (2) check the BZ `exc` threshold in `scripts/clockalive.mjs` (currently `v > 0.25`) against Oregonator wave amplitude before treating the second failure as real; (3) implement the physical gel fix (likely restoring diffused `lib/gelPool.ts` pool feeding and/or stopping one-way dye loss on reaction gels) and re-run `npm run clockalive`.
   - **12-tv-loops-5b: Clock Glass breaks into small dark holes over the half hour, and its
     render ran ten times slower.** At 768 the first six minutes are clean (large oil cells,
     440 s in 4.3 min, pattern 22.7 of 23.8), but the half hour turned dark brown and broke
@@ -467,6 +468,7 @@ after 12-tv-hls (below).
     - 2026-12-18, #1822: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #1937: the oils going dark is untouched here; the before/after stills show it on both.
     - 2026-12-18, #2006: the oils going dark is untouched here; the before/after stills show it on both.
+    - 2026-12-18, #2097: the oils going dark is untouched here; the before/after stills show it on both.
   - **12-tv-loops-5s: Clock Glass's water browns under the automatic hands.** From minute 9
     of the half hour the purple water turns brown: it gains dye heavy in the blue-absorbing
     channel while the oil loses 37% of its own colour. Candidates: the oil bottle's and the
@@ -556,12 +558,6 @@ after 12-tv-hls (below).
     `tvloops.mjs`'s Song-film render (save-picker stand-in, Evolve on, the grid pin) rather
     than move it out of a script whose Mac half no cloud session can run; move both onto one
     module after the half-hour run has proved the copy on the Mac.
-  - **12-tv-loops-5g: with nothing heard, Evolve should do what a light-show artist does.**
-    A real dish left alone does what 5a to 5d show: dyes mix toward one muddy colour,
-    the reaction runs down, the wax settles; artists keep it alive with fresh drops, a
-    tilt, heat. Evolve now only glides dials and turns the palette. Give it the artist's
-    physical moves (a drop of fresh dye or oil, a slow tilt, lamp heat) at a calm pace
-    when the music is silent, so the liquid is fed the way a real one is, not repainted.
   - **12-tv-loops-5m: Lava Lamp remade, Jellyfish Bloom kept** (2026-12-15). Both rendered on
     the MacBook Pro at 768 on main e329863 (the resting hand, 5g). Lava Lamp passes all seven
     lines (first-minute least: light 1.02, colour 0.94, pattern 0.74 at minute 26, motion 0.75

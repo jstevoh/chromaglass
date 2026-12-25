@@ -61,6 +61,15 @@
  *   5. Sound learn can bind a control to a hit: it comes back from a map
  *      file and becomes a `hits` patch; a trigger bound to a hit's level
  *      (which has no moment of its own) is dropped as the file is read.
+ *   6. A drum never flashes the lamp. The owner, watching Lava Lamp on a
+ *      projector (2026-12-24): "the lava lamp is flickering a bit", "seems
+ *      like seizure risk". Its bulb was on a kick gate with no rise at all:
+ *      Wax Glow went from 0.75 to 1 between one frame and the next, which the
+ *      plate's own shader draws as 1.67 times the light over the whole
+ *      picture, on every kick. So every look's hits on the wax's light are
+ *      played a train of kicks at sixty frames a second, from one a second to
+ *      six, soft and hard, and the light may move no faster than a filament's
+ *      does and no further than a glance forgives.
  */
 
 import { analysePcm, SOURCE_NAMES } from '../src/lib/audioFeatures.ts';
@@ -76,9 +85,18 @@ import { FRAME_MOTION } from '../src/lib/drift.ts';
 import { isStirCord } from '../src/lib/stir.ts';
 import { isSlideCord } from '../src/lib/glassSlide.ts';
 import { isShakeCord, musicShakeOf } from '../src/lib/shakeCord.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { arrange, SR } from './arrangement.mjs';
+/*
+  The looks on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n: Lava Lamp and the two
+  stacks built on it) are off the shelf, so a show cannot reach them, but their
+  code is kept to come back. Their patches are held to the same bars as the
+  shelf's, so a look that returns returns hearing: every loop below reads the
+  shelf and the held looks together, and Lava Lamp stays one of the pattern looks.
+*/
+const PRESETS = [...SHELF, ...HELD_PRESETS];
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -143,10 +161,19 @@ for (const p of PRESETS) {
     const layers = plate < 0 ? 1 : p.settings.layerCount ?? 1;
     const base = { ...DEFAULT_SETTINGS, ...p.settings, [m.setting]: mid, sceneMappings: [m], layerCount: layers };
     const bay = new PatchBay(base, layers);
-    bay.fold(base, ctx, layers, 0);
+    /*
+      A gate that takes time to rise reads nothing in a fold with no time in it,
+      so a gated cord is folded for two seconds of the same reading, past any
+      gate's rise, as the hands' cords above are; the rest are read at once.
+    */
+    const settle = (b, from) => {
+      if (m.mode !== 'gate') return b.fold(from, ctx, layers, 0);
+      for (let s = 0; s < 120; s++) b.fold(from, ctx, layers, (s * 1000) / 60);
+    };
+    settle(bay, base);
     const own = { ...DEFAULT_SETTINGS, ...p.settings, sceneMappings: [m], layerCount: layers };
     const ownBay = new PatchBay(own, layers);
-    ownBay.fold(own, ctx, layers, 0);
+    settle(ownBay, own);
     const moved = bay.out[1 + plate] ?? base, ownMoved = ownBay.out[1 + plate] ?? own;
     const span = travel ? travel.max - travel.min : 1;
     const gated = m.setting === 'airVelocity' && ownMoved.airVelocity <= 0.1;
@@ -345,6 +372,67 @@ console.log('\nSound learn');
     `${kept.length} of 4 kept (${kept.map((b) => b.id).join(', ')}); patches ${patchesOf.map((p) => `${p.source}:${p.feature}`).join(', ')}`);
   check('a hit\'s name is not a band\'s, a drum\'s or a trigger\'s (a binding is stored by name alone)',
     HIT_FEATURES.every((f) => !SOURCE_NAMES.includes(f) && !MUSIC_SOURCES.includes(f)));
+}
+
+// ── 6. A drum never flashes the lamp ────────────────────────────────────────
+
+console.log('\nA drum on the light');
+{
+  /*
+    Wax Glow is the bulb's drive, and the wax's light goes with it one for one
+    (wgsl/plate/wax.ts), so a share of the look's own setting is that share of
+    the lamp's light before the picture's own contrast, which steepens it. Read
+    on one settled Lava Lamp plate through the display's own shader, up from
+    0.75 (2026-12-24): to 0.85 the picture's mean light is 1.26 times, and to 1
+    it is 1.67 times.
+
+      RISE   a frame may lift the bulb by at most a fiftieth of where it rests.
+             A tungsten lamp's filament takes a tenth of a second or more to
+             warm; from 0.75 to 1 in one frame is a third.
+      SWING  and a whole hit by at most 15%: the step the picture can take and
+             still read as a lamp breathing (0.75 to 0.85 is 13%).
+      FLASHES the general flash rule (WCAG 2.3.1) counts pairs of opposed
+             changes of a tenth, and allows three in any second. Counted here on
+             the bulb itself, at a tenth of its rest, and at every tempo.
+  */
+  const RISE = 0.02, SWING = 0.15, FLASHES = 3;
+  const DRUMS = { kickHit: 'kick', snareHit: 'snare', hatsHit: 'hats' };
+  // At 30 frames a second, not 60: a projector on a 30 Hz link shows two of
+  // the plate's frames of rise as one step, and so did the wall while a film
+  // rendered (2026-12-24: 0.15 s of rise, 1.5% a frame here at 60, was a step of
+  // 6.5% in the picture there).
+  const HIT_FALL = 0.25, FPS = 30, SECONDS = 6;
+  const flashy = [], read = [];
+  for (const p of PRESETS) {
+    const cords = (p.settings.sceneMappings ?? []).filter((m) => m.source === 'hits' && m.setting === 'waxGlow' && DRUMS[m.feature]);
+    if (!cords.length) continue;
+    const own = { ...DEFAULT_SETTINGS, ...p.settings, sceneMappings: cords, layerCount: 1 };
+    let rise = 0, swing = 0, flashes = 0;
+    for (const rate of [1, 2, 3, 4, 5, 6]) for (const strength of [0.4, 0.5, 0.7, 1]) {
+      const bay = new PatchBay(own, 1);
+      let hit = 0, next = 0.5, prev = own.waxGlow, low = prev, high = prev, dir = 0;
+      const turns = [];
+      for (let i = 0; i < SECONDS * FPS; i++) {
+        hit *= Math.exp(-1 / FPS / HIT_FALL);
+        if (i / FPS >= next) { hit = Math.max(hit, strength); next += 1 / rate; }
+        bay.fold(own, { ...ctx, hits: { value: (f) => (DRUMS[f] ? hit : 0) } }, 1, (i * 1000) / FPS);
+        const v = (bay.out[0] ?? own).waxGlow;
+        rise = Math.max(rise, Math.abs(v - prev) / own.waxGlow);
+        swing = Math.max(swing, Math.abs(v - own.waxGlow) / own.waxGlow);
+        // Opposed changes of a tenth of the rest: the extreme since the last turn, against now.
+        low = Math.min(low, v); high = Math.max(high, v);
+        const tenth = 0.1 * own.waxGlow;
+        if (dir <= 0 && v - low >= tenth) { dir = 1; high = v; turns.push(i / FPS); }
+        else if (dir >= 0 && high - v >= tenth) { dir = -1; low = v; turns.push(i / FPS); }
+        prev = v;
+      }
+      for (const t of turns) flashes = Math.max(flashes, turns.filter((u) => u >= t && u < t + 1).length / 2);
+    }
+    read.push(`${p.id} ${(rise * 100).toFixed(1)}% a frame, ${(swing * 100).toFixed(0)}% a hit, ${flashes} flashes in a second`);
+    if (!(rise <= RISE && swing <= SWING && flashes <= FLASHES)) flashy.push(p.id);
+  }
+  check(`a kick warms the wax's bulb and never steps it (${read.length} looks; at most ${RISE * 100}% of its rest in a frame, ${SWING * 100}% in a hit, ${FLASHES} flashes in a second)`,
+    read.length > 0 && flashy.length === 0, read.join('; '));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

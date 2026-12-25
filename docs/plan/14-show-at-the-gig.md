@@ -391,6 +391,7 @@ the checks and the build §19.
   on a card. *Measure:* `npm run showkey`: a guest socket's `patch` is dropped.
   - 2026-12-22, #1937: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
   - 2026-12-22, #2006: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
+  - 2026-12-22, #2097: audit (2026-12-22, no code changed): blocked on (1) `server/remote-server.js` keys, auth, roles, and security filtering belonging to Claude Code (`docs/handoff.md`, `.agents/rules/server.md`, and feed rules keep Antigravity out of auth, keys, and server security); (2) the named check (`npm run showkey`, `scripts/showkey.mjs`) having no guest-key case or `patch`-dropped assertion yet (only regular `controller` sockets using `SHOW_KEY`); and (3) wire/protocol shape changes in `src/lib/remoteProtocol.ts` and `/remote-info.json` between `server/` and `src/` for a `guest` role, guest key, chosen plate, Guests level, and kill control. Tracked in `docs/plan/needs/14m-guest-key-and-check.md`. A Claude Code implementation of the server role/key, protocol shape, and `scripts/showkey.mjs` guest check (or splitting the desk/phone UI once those land on `main`) clears `14m-guest`.
 - **14m-tunnel** (S, the Mac): behind `npm run tunnel` the server counts each phone by
   `cf-connecting-ip`, so tunnel phones no longer share one address's caps and lock; but
   the upgrade's Origin check assumes the tunnel passes the phone's Host and Origin through
@@ -539,3 +540,15 @@ floor at any movement passed the three alone.
   `showWarning` on and ask the band dark top-centre in the first second, and the film's green
   back once the nine seconds are over; red if the card is missing, never drops, or covers more
   than its band.
+
+- **14g-1a** (S, Claude, open) the mean halves a feed that is on one input only (0.357 RMS was
+  0.178 after this change) and cancels two sides of opposite polarity. The auto gain covers the
+  first. If the hardware reading shows a quiet feed struggling, follow the louder side instead.
+
+- **14g-1b** (S, Claude, open) the interface moved to another USB socket while the app is closed:
+  its id is new and WebKit hides names before the first capture, so it cannot be recognised and
+  has to be picked from the list. Open the default input once to unlock the names, then match.
+  Only for an interface with no serial number: the owner's has one and keeps its id on any socket.
+
+- **14g-1c** (S, Claude, open) the Sound panel says nothing of the input's sample rate, channel
+  count or clipping. After the hardware reading, show them on the desk and the phone.

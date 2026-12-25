@@ -121,15 +121,26 @@ export const PRESS_ONLY: Readonly<Record<string, number>> = {
 /*
   A gate on a hit, opening at once and let go over `release`. At once and not
   over the reel's 0.01 to 0.02 s: a speaker's drive and a lamp's lever answer
-  within a frame, and a setting's gate folded with no time passing (the patch
-  bay's own read, `npm run soundpatch` 1) should see the hit.
+  within a frame. A bulb does not, so a cord on one names its own `attack`:
+  the filament has to warm, and light that steps up between two frames over a
+  whole wall is a flash (Lava Lamp, below).
 */
-const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number): SceneMapping =>
-  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack: 0, release });
+const onHit = (feature: 'kickHit' | 'snareHit', setting: SceneMapping['setting'], depth: number, release: number, attack = 0): SceneMapping =>
+  ({ source: 'hits', feature, setting, depth, mode: 'gate', threshold: 0.3, attack, release });
+
+/**
+ * How long a tungsten bulb's filament takes to follow its lever up, seconds: a
+ * tenth to a quarter, by its size. The slow end, because a projector on a
+ * 30 Hz link shows two of the plate's frames as one step: at 0.15 s that was a
+ * step of 6.5% in the wall's mean light on a kick (2026-12-24).
+ */
+const FILAMENT_WARMS = 0.25;
 
 interface BeatLook {
   /** Settings set on the look (the reel's patch, where it held). */
   set?: Partial<VisualizerSettings>;
+  /** Color route override laid before musicCordsFor (34a-9i-6: walk all bottles instead of pinning timbre). */
+  color?: AudioFeature;
   /** The press's depth (the music's hand, `withMusicHand`), where the look presses harder than laid. */
   press?: number;
   /** Cords added to the look's own. */
@@ -139,12 +150,67 @@ interface BeatLook {
 }
 
 /*
-  The music's stir traded for a stir on the kick (PLAN 34a-9i, 34a-9i-2):
+  The music's stir traded for a stir on the kick (PLAN 34a-9i, 34a-9i-2, 34a-9i-6):
   the mids on Turbulence dropped, a hit's cord on Turbulence in its place.
-  The kick's depth is Acid Trip's own, which it carried already.
+  `KICK_STIR` stays ungated for the still mandalas (`finishKindLooks`,
+  `npm run kindlooks`), while the fixed looks in `BEAT_LOOKS` use the gated
+  `FIXED_KICK_STIR` (threshold 0.3, release 0.08 s): at 128 bpm (0.47 s/beat)
+  an ungated 0.25 s tail stayed above zero on 87-88% of all frames, putting
+  the stirring stick right back in the water between beats and collapsing hues
+  over three minutes (Cyberpunk 28.5° → 3.3°, Acid Trip 77.6° → 14.4°, Macro
+  Bead 76.6° → 18.6°).
 */
 const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
 const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
+const FIXED_KICK_STIR: SceneMapping = onHit('kickHit', 'turbulenceScale', 0.18, 0.08);
+
+/*
+  The palm on the clap (PLAN 59-38, 2026-12-24).
+
+  What was reported. The owner, judging Galaxy against Stardust Collapse to one
+  song: "To fit the music better there needs to be move movement on the clap".
+  Neither look had any cord on the snare (16 of the 69 looks did not), so the plate
+  moved as much on a plain beat as on a clap: `npm run beatlock` reads the
+  clap over the beat at 1.02 on Galaxy and 1.03 on Stardust Collapse.
+
+  What was tried, each filmed whole in the Mac app to the same song. A paddle
+  (Classic's hand on the snare) moves the most liquid and keeps it moving: big
+  enough to see, it broke Galaxy's spiral into strands and left a scribble in
+  Stardust's middle. A slug of dye let go on the clap laid blobs and straight
+  seams and moved nothing more. A palm that came down somewhere else each time
+  left a seam down Galaxy's disc, because the glass has one hand on it
+  (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
+  at once. So this is the hand the look already has, the bass's palm at the
+  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
+  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  away, so it is off the glass before the next beat.
+
+  On the bass's own spot, because there the two palms are two pushes on one
+  glass and their depths add (areaCords.ts `lay`). Until they did,
+  the deeper palm was the hand and the other did nothing, and in a loud bar
+  the bass's palm is the deeper: this same cord took Galaxy's clap over its
+  beat from 1.01 only to 1.27.
+
+  What it measured, before and after from one build, each film the whole song
+  (a kick on every beat, a snare on two and four). After a clap against just
+  before it, Galaxy is carried 1.42x -> 3.64x as far and Stardust Collapse
+  1.24x -> 2.29x; the clap over the plain beat 1.02 -> 2.50 and 1.02 -> 1.86;
+  the plain beat is as it was (1.39x and 1.46x, 1.21x and 1.23x). Of what the
+  clap changes in the picture, 84% and 89% is the liquid sliding (outward from
+  the palm's middle), where before it was 41% and 73%. Both looks are still
+  themselves at 10, 25 and 36 s (Galaxy has a white puff left of the middle at
+  25 s that the before lacks, broken into wisps by 36 s; no seam).
+
+  On a song with claps off the beat (drop.wav) the beat's number rises too,
+  because a clap that lands a sixteenth after a beat is inside the beat's 0.2 s
+  window: of the beats with no clap that soon after, Galaxy reads 1.21x before
+  and 1.26x after.
+
+  0.6 is the most the one-second fade bar lets a look's own cord have
+  (`npm run desk`). A cord following the snare's level in place of the gate
+  read the same (2.96x and 2.14x), so it is the gate every other hit has.
+*/
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
@@ -163,8 +229,17 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     the pull and the heat lift off and both Turbulence cords pulled).
   */
   cyberpunk: {
-    drop: [{ setting: 'beads', feature: 'hatsHit' }, MIDS_STIR],
-    add: [onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
+    /*
+      34a-9i-6: lie flat on the projector stage (plateUpright 0, as Fractal Dream
+      and Aurora Borealis in 34a-9i-2: 0.25 drove a downhill gravity-current
+      conveyor that collapsed hues 28.2° → 6.7° even in silence), walk all five
+      neon bottles on treble instead of timbre pinning 51% to bottle 0, and gate
+      the kick's stir so the stick leaves the water between beats.
+    */
+    set: { plateUpright: 0 },
+    color: 'treble',
+    drop: [{ setting: 'beads', feature: 'hatsHit' }, MIDS_STIR, { setting: 'turbulenceScale', feature: 'kickHit' }],
+    add: [FIXED_KICK_STIR, onHit('snareHit', 'lampHotspot', 0.55, 0.25)],
   },
   /*
     The other looks whose colours are dyes in one water and went to one
@@ -200,7 +275,17 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     and the tilt off) and Ferro Paint (56%, 69% calm) mix by something not
     found yet (34a-9i-5).
   */
-  'acid-trip': { drop: [MIDS_STIR] },
+  /*
+    34a-9i-6: lie flat on the projector stage (plateUpright 0, removing the 15°
+    downhill conveyor), gate the kick's stir so the water rests between beats,
+    and trigger surfactant soap bursts on the snare instead of running
+    continuous level-driven Marangoni shear across quiet passages.
+  */
+  'acid-trip': {
+    set: { plateUpright: 0 },
+    drop: [MIDS_STIR, { setting: 'turbulenceScale', feature: 'kickHit' }, { setting: 'surfactantFlow', feature: 'level' }],
+    add: [FIXED_KICK_STIR, onHit('snareHit', 'surfactantFlow', 0.25, 0.12)],
+  },
   /*
     Lava Lamp: the bulb on the kick, and no hand on the bottle (PLAN 59-37).
     It had the squeeze (Sound Drive 0.35), and with it came the mids' stir at
@@ -209,8 +294,28 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     dye in a sealed bottle), and this table had put both back. Now the kick
     turns up the bulb under the wax, which is the one thing a player at a real
     lamp has, and lets it down slowly, as a filament cools.
+
+    And it warms as a filament does, and less far (the owner, 2026-12-24, on a
+    projector: "flickering a bit", "seems like seizure risk"). It was 0.25 with
+    no rise, so a full kick took Wax Glow from 0.75 to 1 between two frames:
+    1.67 times the light over the whole picture through the plate's own shader,
+    about once a second in the films. Now a full kick is 0.1 over 0.25 s, 1.26
+    times at its top. `npm run soundpatch` 6 holds it, for every look that puts
+    a drum on this light.
+
+    And its cord from a held chord to Hue Journey goes (PLAN 59-37b). Filmed in
+    the Mac app, 2026-12-24: at 19.97 s every blob of wax turned from red to
+    gold in one frame (the frame's mean colour stepped 25 of 255, where its
+    largest step otherwise is 21). The wax is drawn in the look's first dye
+    (wgsl/plate/wax.ts), a palette colour, so a step of the journey recolours
+    all of it at once, and that cord had cut the journey's three minutes to
+    about eighteen seconds on a steady song. A lamp's wax is one colour for as
+    long as the lamp is on; presetsRetune.ts stops the journey itself. Dropped
+    here and not in presets.ts, because Zoom Tunnel is laid from this look
+    first (presetsMoire.ts) and counts that cord among its two (`npm run
+    soundpatch`).
   */
-  'lava-lamp': { add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
+  'lava-lamp': { drop: [{ setting: 'hueJourney', feature: 'tonalMid' }], add: [onHit('kickHit', 'waxGlow', 0.1, 0.5, FILAMENT_WARMS)] },
   /*
     Each keeps three answers to the drums (`npm run soundpatch` 2), so the
     stir on a hit takes the place of one: on Stardust Collapse and Fractal
@@ -220,9 +325,31 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     (the tonal mids on Oil Tension), so its kick's cells and snare's lacing
     stay.
   */
-  'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
-  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
+  'macro-bead': { color: 'treble', drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [FIXED_KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [FIXED_KICK_STIR, CLAP_PRESS] },
+  galaxy: { add: [CLAP_PRESS] },
+  /*
+    Saffron Lace on the beat (59-38c). The owner's note on it in the rating round of 2026-12-23
+    was "a little more movement on the beat". Its hands all act in its small soap pool, and the
+    kick's own cords (Plate Pressure, the bottle's bloom) move next to nothing a film can see:
+    what changed on a hit was mostly new dye landing. So it takes a second palm, on the kick, on
+    the spot the bass's palm presses (the soap pool, `area` 1, the whole of it): the pool opens
+    outward on the beat and the lace is as full as before at 10, 25 and 36 s.
+
+    Eighteen ways were filmed in the Mac app to a 125 bpm song. With this one the picture was
+    carried 1.97x as far after a beat or a clap as before it, against 1.30x without (68 hits):
+    beat 1.18x to 1.38x, clap 1.34x to 2.18x, 48% of the change a slide (`npm run beatlock`).
+    A wide or deep palm (depth 0.32 and up at size 0.9, 0.6 at 0.42) wiped the lace to flat
+    yellow; Beat Squeeze and the kick on the glass wiped it too and did not follow the hits;
+    Plate Rock did nothing; a palm on the kick off the pool slid nearly the whole frame one way.
+    A soft palm over the whole plate measured higher (2.38x) but left the lace thinner at the
+    upper right, and may read as the picture pumping.
+
+    Lace Mandala is Saffron Lace through a mirror and leaves this palm out (presetsKinds.ts);
+    Slit Gate is copied from it without any look's own hits (presetsCut.ts `laySlitLooks`).
+  */
+  'saffron-lace': { add: [{ ...onHit('kickHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 1, area: 1, masters: ['audioImpact'] }] },
+  'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...FIXED_KICK_STIR, feature: 'snareHit' }] },
 };
 
 /** Before the stir and the music's hands are laid (presetsLay.ts): the silent looks get Sound Drive and a press on the kick, and no pulse; the looks here their dials. */
@@ -234,7 +361,15 @@ export function prepBeatLooks(looks: Preset[]): void {
     p.settings.audioImpact = drive;
     p.settings.audioMappings = { ...am, velocity: am.velocity === 'none' ? 'bass' : am.velocity, density: am.density === 'none' ? 'bass' : am.density };
   }
-  for (const p of looks) { const b = BEAT_LOOKS[p.id]; if (b?.set) Object.assign(p.settings, b.set); }
+  for (const p of looks) {
+    const b = BEAT_LOOKS[p.id];
+    if (!b) continue;
+    if (b.set) Object.assign(p.settings, b.set);
+    if (b.color) {
+      const am = p.settings.audioMappings ?? { velocity: 'bass', density: 'bass', color: 'treble', rotation: 'none' };
+      p.settings.audioMappings = { ...am, color: b.color };
+    }
+  }
 }
 
 /** A look's cords with the always-on pours out, the press as a squeeze on the kick, and the pulse under Kick Bloom where that is 0. */

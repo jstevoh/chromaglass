@@ -20,6 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
+import type { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -122,8 +123,6 @@ export class FluidCore {
   foldZero = true;
   /** How the projection solves: multigrid V-cycles (the show), or the sweeps alone (kept for A/B checks). */
   pressureSolver: 'multigrid' | 'sweeps' = 'multigrid';
-  /** The squeeze film's pressure, packed as two colour planes like `press`. */
-  protected readonly spress: GPUBuffer;
   protected readonly cur: PingPong;
   protected readonly curP: PingPong;
   /** The spun dish's swirl, on the current's grid, and its projection's pressure and divergence (spinSwirl). */
@@ -253,6 +252,41 @@ export class FluidCore {
    * the shares, not the sum.
    */
   stageTimings = false;
+  /** The step's encoder while each stage has its own pass (`stageTimings`), and the pass the stages encode into; null between steps. */
+  protected stageEnc: GPUCommandEncoder | null = null;
+  protected stagePass: GPUComputePassEncoder | null = null;
+
+  /**
+   * The pass a named stage of `step` encodes into: one pass, or one per stage.
+   *
+   * Off (the show), every stage goes into a single compute pass with one
+   * timestamp pair around it, the cheapest thing to submit, and this hands
+   * that pass back. On (`stageTimings`), each named stage gets its own pass
+   * and its own pair, so the profiler can say which of the hundred-odd
+   * dispatches the time is in: this ends the stage before and opens the
+   * next. The same dispatches in the same order either way; nothing but
+   * stages is encoded between the first and the step's close of the last,
+   * so a stage's pass can stay open until the next stage asks.
+   *
+   * A stage with nothing to do must not ask (the `if` round it in `step`).
+   * A pass that dispatches nothing still takes a timestamp pair, which gives
+   * no usable interval: the profiler's sanity check rejects it and leaves
+   * the label at whatever it last read. So turning dye diffusion off skipped
+   * four Jacobi passes, the solver took 14% more steps a second, and the
+   * profiler went on reporting the stage at 1.31 ms. Not opening the pass
+   * lets the entry decay to zero, which is the truth.
+   *
+   * A method and not an arrow in `step` (PLAN 46v-2): the stages were
+   * forty-three `stage('…', (pass) => …)` arrows, a new function object each
+   * every step, over a heap context holding the locals they shared.
+   * `npm run encode` holds `step` to no function made at all.
+   */
+  protected stage(label: string): GPUComputePassEncoder {
+    const enc = this.stageEnc;
+    if (!enc) return this.stagePass!;
+    this.stagePass?.end();
+    return (this.stagePass = enc.beginComputePass({ label, timestampWrites: this.profiler.pass(label) }));
+  }
   /**
    * Dye carried by particles (H1, `gpu/particles.ts`), or null until a step
    * asks for some. Built on demand and released when the amount goes back to
@@ -262,6 +296,8 @@ export class FluidCore {
   protected particles: WebGPUParticles | null = null;
   /** The air field (H6): where the bubbles are, so the dye can be taken out of it. */
   protected air: WebGPUAir | null = null;
+  /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
+  protected airLiftBuf: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
@@ -298,6 +334,8 @@ export class FluidCore {
   /** What the step's hsPrep reads as the velocity after the body forces: hsMid, or hsPrev when no body force ran. */
   protected hsMidNow: GPUTexture | null = null;
   protected hsMob: GPUBuffer | null = null;
+  /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
+  protected hsShear: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;
@@ -462,6 +500,10 @@ export class FluidCore {
   /** Clear carrier wetness mask (`0` = bare dry glass, `1` = clear wet carrier; PLAN RM-F). */
   protected carrierWet: PingPong | null = null;
   protected carrierWetLive = false;
+  /** Marangoni pool layer thickness H = h / h₀ (`r32float`, PLAN 47g, 47g-4) and its resting depth h₀ in metres. */
+  protected dropLayer: PingPong | null = null;
+  protected layerLive = false;
+  protected layerDepthM = 0;
   /*
     The chemical garden (PLAN 48t; src/lib/garden.ts for the physics,
     wgsl/fluid/garden.ts for its kernels): `garden` the metal ion, the
@@ -599,6 +641,8 @@ export class FluidCore {
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */
   protected phaseVelT: GPUTexture | null = null;
+  /** Sessile drop height solver for dye over a ferrofluid drop (PLAN §29b). */
+  protected dropDye: DropDye | null = null;
   /*
     The ferrofluid standing up under a close magnet (standing.ts, PLAN §9t):
     the film, made the first time a magnet is that close, and the window the
@@ -773,11 +817,6 @@ export class FluidCore {
       const make = (label: string) => this.disposer.track(device.createBuffer({ label, size: Math.max(16, cells * 4), usage: GPUBufferUsage.STORAGE }));
       this.mg.push({ n, p: make(`mg p ${n}`), b: make(`mg b ${n}`) });
     });
-    this.spress = this.disposer.track(device.createBuffer({
-      label: 'squeeze pressure',
-      size: this.N * this.N * 4,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-    }));
     this.cur = pp(this.M, VEL, 'current');
     this.curP = pp(this.M, R32, 'current pressure');
     this.swirl = pp(this.M, VEL, 'swirl');
@@ -1065,6 +1104,7 @@ export class FluidCore {
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.
     this.phaseGapPrimed = false;
+    this.dropDye?.cool();
     this.mixGapPrimed = false;
     this.wetStarted = false;
     this.wetDirty = false;
@@ -1148,7 +1188,6 @@ export class FluidCore {
     if (this.lies) for (const t of [this.lies.a, this.lies.b]) this.fill(pass, t, [0, LIES_B0, 0, 0], LIES_GRID);
     pass.end();
     enc.clearBuffer(this.press);
-    enc.clearBuffer(this.spress);
     // A pour laid since the last step is poured onto the plate that was cleared, not the new one.
     if (this.hsPour) enc.clearBuffer(this.hsPour);
     // The oil lift's Ψ is the last oil's shape; the next plate's starts from still.

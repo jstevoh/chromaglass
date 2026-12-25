@@ -42,7 +42,7 @@ import { touch, touchKey, subscribeTouch, subscribeAllTouches, touchKeysWatched,
 import { settingLed, SoftTakeover, parseMidiMap, LEARNABLE_SETTINGS } from '../src/lib/midi.ts';
 import { luckyLook } from '../src/lib/lucky.ts';
 import { randomLooks } from './panelRandomLooks.mjs';
-import { remoteVideoDials, SPLIT_SECTIONS } from './panelSections.mjs';
+import { remoteVideoDials, patchBayDrawn, SPLIT_SECTIONS } from './panelSections.mjs';
 import { evolvedLook } from '../src/lib/lookFade.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -77,6 +77,7 @@ const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
 const plateSrc = (await import('./plateSource.mjs')).plateSource(f => readFileSync(join(root, f), 'utf8'));
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
+const { solverReads } = await import('./solverReads.mjs');
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -448,14 +449,7 @@ for (const id of SPLIT_SECTIONS) {
   check(`${id}: the sliders it draws are the ones the registry files under it`, drawn.length > 0 && strays.length === 0, strays.join(', '));
 }
 remoteVideoDials({ check, root });
-const bay = sectionSource('patches');
-check('and the bay is drawn there, not in The Room',
-  bay.includes('data-testid="scene-map-add"') && !sectionSource('room').includes('scene-map-add')
-  && bay.includes('settingKey="shapeImpact"') && !MASTERS.filter(k => k !== 'shapeImpact').some(k => bay.includes(`settingKey="${k}"`)));
-check('no source can ride a master',
-  !PATCH_TARGETS.some(t => MASTERS.includes(String(t.key))),
-  PATCH_TARGETS.filter(t => MASTERS.includes(String(t.key))).map(t => t.label).join(', '));
-check('and what a patch can aim at is grouped by section', /<optgroup key=\{g\.id\} label=\{g\.name\}>/.test(bay));
+patchBayDrawn({ check, root, sectionSource, MASTERS, PATCH_TARGETS });
 
 check('the wall keeps its id',
   SECTION_BY_ID.get('projectors')?.name === 'Wall');
@@ -502,26 +496,11 @@ check('and every factory map has a pattern that finds it',
 // dropdown offering a choice that does nothing is worse than one that does not
 // offer it.
 //
-// `PER_LAYER` is a written list, because it decides what a dropdown shows. This
-// is what stops it becoming a lie: the solver's own source is read and every
-// name on the list has to appear in it.
-// The class runs to the end of its own file (src/sim/, PLAN 19ai-3).
-const cls = sim.indexOf('class FluidSimulation {');
-const solver = cls < 0 ? '' : sim.slice(cls);
+// `PER_LAYER` is a written list, because it decides what a dropdown shows. This is what stops it becoming
+// a lie: the solver's own source is read (solverReads.mjs) and every name on the list has to appear in it.
+const { solver, readsInSolver, readsBeside } = solverReads(sim, panel0, readFileSync(join(root, 'src/gpu/besidePlate.ts'), 'utf8'));
 check('the solver can be found to read', solver.length > 2000, `${solver.length} characters`);
-
-/*
-  And the plate's own dish. The frame turns each plate's dish from that
-  plate's settings, `patch.layer(l).rotationSpeed`, and outside the solver's
-  class: since PLAN 22j the solver has no use for the motor at all (it used to
-  stir the current with it). One plate's motor is still that plate's, so a
-  key the frame reads per plate counts as the solver's would.
-*/
-const readsInSolver = new Set([
-  ...[...solver.matchAll(/settings\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-  ...[...panel0.matchAll(/patch\.layer\(l\)\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-]);
-const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k));
+const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k) && !readsBeside.has(k));
 check('every per-plate setting is one the solver actually reads', phantom.length === 0,
   phantom.length
     ? `${phantom.join(', ')} — the panel offers a plate for these and the solver never looks at them`
@@ -1864,9 +1843,9 @@ check('and neither starts over the limit',
   }
   check('the vignette blends as the old grade did, to 1.5% in the corners of the dish, from 0 to 1',
     shaderForm && worstCorner < 0.015, `shader form ${shaderForm}, worst ${(worstCorner * 100).toFixed(2)}% over 21 notches and three corner depths`);
-  const pinLamp = readFileSync(join(root, 'src/lib/deskPins.ts'), 'utf8'), settingsSrc = settingsSource();
+  const rows = readFileSync(join(root, 'src/lib/panelLearnable.ts'), 'utf8'), settingsSrc = settingsSource();
   check('the pin range, the Settings slider (typed as the number the sheet reads) and the bulb all end at the library\'s top',
-    /key: 'lampWarmth'[^}]*max: LAMP_WARMTH_MAX/.test(pinLamp) && /settingKey="lampWarmth"/.test(settingsSrc) && Number(/label="Lamp Warmth"[\s\S]{0,160}max=\{([\d.]+)\}/.exec(settingsSrc)?.[1]) === LAMP_WARMTH_MAX &&
+    /key: 'lampWarmth'[^}]*max: LAMP_WARMTH_MAX/.test(rows) && /settingKey="lampWarmth"/.test(settingsSrc) && Number(/label="Lamp Warmth"[\s\S]{0,160}max=\{([\d.]+)\}/.exec(settingsSrc)?.[1]) === LAMP_WARMTH_MAX &&
     /<Bulb warmth=\{at \* LAMP_WARMTH_MAX\}/.test(readFileSync(join(root, 'src/components/ui/Pace.tsx'), 'utf8')));
   const hot = blackbodyHex(9000), warm = blackbodyHex(1900), halo = blackbodyHex(3200);
   const ch = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);

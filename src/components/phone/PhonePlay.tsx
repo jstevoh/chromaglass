@@ -8,7 +8,9 @@ import type { PlateScale, VisualizerSettings } from '../../types';
 import { plateScaleOf, scaleZoomOf, withPlateScale } from '../../lib/plateScale';
 import type { PhoneLook, PhoneTool } from './PhoneStage';
 import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../lib/playGesture';
+import { eventTime } from '../../lib/relayClock';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
+import { hypot } from '../../lib/hypot';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
 import { findPreset } from '../../presets';
@@ -233,10 +235,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
       stamps are what say the finger went first (`Finger.dragMs`). A stamp
       off that clock (none, or ahead of now) falls back to now.
     */
-    const stamp = (e: Event) => {
-      const now = performance.now();
-      return e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
-    };
+    const stamp = (e: Event) => eventTime(e.timeStamp, performance.now());
     let d0 = 0;
     let timer = 0;
     let firstFrame = 0;
@@ -265,8 +264,8 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
       let span = 1;
       if (down.size >= 2) {
         const [a, b] = down.values();
-        if (d0 === 0) d0 = Math.max(10, Math.hypot(a.x - b.x, a.y - b.y));
-        span = Math.hypot(a.x - b.x, a.y - b.y) / d0;
+        if (d0 === 0) d0 = Math.max(10, hypot(a.x - b.x, a.y - b.y));
+        span = hypot(a.x - b.x, a.y - b.y) / d0;
       }
       const next = playHand(pickedRef.current, hand, [...down.values()].map(f => ({ travel: f.travel, ms: landing ? 0 : now - f.t0, dragMs: f.dragAt === undefined ? undefined : f.dragAt - f.t0 })), pinchesRef.current, span, most);
       if (next !== hand) { hand = next; onToolRef.current(next === 'pinch' ? pickedRef.current : next); }
@@ -301,7 +300,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
         if (!f) continue;
         f.x = t.clientX;
         f.y = t.clientY;
-        f.travel = Math.max(f.travel, Math.hypot(t.clientX - f.x0, t.clientY - f.y0));
+        f.travel = Math.max(f.travel, hypot(t.clientX - f.x0, t.clientY - f.y0));
         if (f.dragAt === undefined && f.travel >= DRAG_PX) f.dragAt = stamp(e);
         any = true;
       }

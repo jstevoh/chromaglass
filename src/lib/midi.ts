@@ -21,6 +21,7 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { PANEL_LEARNABLE } from './panelLearnable.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -322,6 +323,7 @@ export const isMapping = (b: SoundBinding): boolean => b.target.kind === 'settin
 // Nor Two Projectors, which switches the rig between one lamp and two.
 // Nor Video on LED Ring, which moves the picture under the dish (PLAN 14ag-9).
 // Nor the projector bank's lamps, shutters and crossfade, the operator's hands (PLAN 51a).
+// Nor Closest Viewers, which says where the room's front row sits (lib/viewers.ts).
 const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeImpact', 'pacing', 'songFollow', 'thinGap', 'clearFilm', 'twoProjectors', 'filmRing',
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   'lfo1Bars', 'lfo1Shape', 'lfo1Restart', 'lfo2Bars', 'lfo2Shape', 'lfo2Restart',
@@ -333,6 +335,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'frameSway',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
+  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts).
+  'closestViewers',
   // So are the Tilt knobs: a kick routed to them would be the sound tipping the plate (lib/handTilt.ts).
   'plateTiltX', 'plateTiltY',
   // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
@@ -442,10 +446,13 @@ export const curveOf = (key: keyof VisualizerSettings): number =>
  * gives the gentle end its travel back and leaves every stored value alone.
  * Kept here rather than in `deskPins.ts`, which reads this file, so that every
  * surface asks `curveOf` and nobody has two tables to keep together.
+ *
+ * Since PLAN 35c-9 Bass Boost is the only dial left here. The other eight this
+ * table held, Gel Speed among them, are learnable now and carry their curve in
+ * their own row (`panelLearnable.ts`), where `curveOf` reads it first.
  */
 export const PANEL_CURVES: Partial<Record<keyof VisualizerSettings, number>> = {
-  gelSpeed: 2, stockGrain: 2, stockGrainSize: 2, stockWeave: 2, grainScale: 2,
-  macroHold: 2, bassBoost: 2, evaporationRate: 3, spinImpulse: 1.5,
+  bassBoost: 2,
 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -568,6 +575,11 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
   { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },
+  // Where the nearest viewers sit (lib/viewers.ts): Far, Middle, Close. A whole
+  // step each, because it is a fact about the room set once at the load-in;
+  // learnable all the same, as every setting is, for a rig that keeps its room
+  // controls on a bank of buttons.
+  { key: 'closestViewers',  label: 'Closest Viewers',  min: 0, max: 2, step: 1 },
   { key: 'audioImpact',     label: 'Sound Drive',      min: 0, max: 1 },
   { key: 'automateRate',    label: 'Evolve Speed',     min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'globalSpeed',     label: 'Speed',            min: 0,   max: 0.3, curve: 3 },
@@ -608,6 +620,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },
   { key: 'edgeRelief',      label: 'Edge Relief',      min: 0, max: 1 },
   { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
+  { key: 'pourSweep',       label: 'Pour Sweep',       min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
@@ -678,6 +691,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'slitSweep',       label: 'Slit Sweep',       min: 0, max: 1 },
   { key: 'slitTurn',        label: 'Slit Turn',        min: -1, max: 1 },
   { key: 'slitFlash',       label: 'Slit Flash',       min: 0, max: 1 },
+  { key: 'slitGel',         label: 'Slit Gel',         min: 0, max: 1 },
+  { key: 'slitShut',        label: 'Slit Shutter',     min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.
@@ -699,6 +714,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
+  { key: 'feedbackEdge', label: 'Loop Edge', min: 0, max: 1 },
   // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
@@ -713,6 +729,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'raster', label: 'Scan Relief', min: 0, max: 1 },
   { key: 'rasterLines', label: 'Relief Lines', min: 24, max: 240, step: 1, wanderSpan: 60 },
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
+  { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.
@@ -760,6 +777,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'soapFilmRate',    label: 'Drain Rate',       min: 0.25, max: 8 },
   { key: 'soapFilmAngle',   label: 'Film Angle',       min: 0, max: 70 },
   { key: 'soapFilmTilt',    label: 'Frame Tilt',       min: 0, max: 90 },
+  { key: 'soapFilmLamp',    label: 'Film Lamp',        min: 1, max: 64 },
+  { key: 'soapFilmThin',    label: 'Thinner Film',     min: 0, max: 300 },
   // The water's glow (PLAN 48c): how bright, the shear it fires at, how fast it refills.
   { key: 'glow',            label: 'Glow',             min: 0, max: 2 },
   { key: 'glowShear',       label: 'Glow Shear',       min: 5, max: 200 },
@@ -845,6 +864,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // to coast and the plate loosens.
   { key: 'thinGap',         label: 'Thin Gap',         min: 0, max: 1, step: 1 },
   { key: 'gapThickness',    label: 'Thickness',        min: 0, max: 1 },
+  // How much the gap's liquid thins where it is sheared (PLAN 53-17): a
+  // fader up turns the oil into a paint, whose fingers narrow and branch.
+  { key: 'shearThinning',   label: 'Shear Thinning',   min: 0, max: 1 },
   // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
   // down makes the next pour drag the water into a ring.
   { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },
@@ -892,6 +914,15 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'env2Attack',      label: 'Envelope 2 Attack', min: 0.001, max: 1 },
   { key: 'env2Decay',       label: 'Envelope 2 Decay',  min: 0.02, max: 4 },
   { key: 'env2On',          label: 'Envelope 2 Trigger', min: 0, max: 4, step: 1 },
+  /*
+    The panel's sliders a hand rides (lib/panelLearnable.ts, PLAN 35c-9):
+    Exposure, Lamp Warmth, Film Stock, Plate Pressure, Gravity, Ferrofluid,
+    Magnet Strength and eighty more, which a desk could pin and no knob
+    could learn. They are written in their own file because this one is
+    close to the size `npm run sizes` allows a file; that file says which
+    nine of the panel's sliders were left out, and why.
+  */
+  ...PANEL_LEARNABLE,
   /*
     The mixer (lib/mixer.ts): each source's level and its four grade controls.
     Learnable because they are what a video mixer's channel strip is, and a

@@ -262,11 +262,12 @@ for (const [key, half, lean] of [['7a', 0.35, 1], ['7b', 0.5, 1], ['7c', 0.7, 1]
     const massErr = Math.abs(d.mass() - m0) / m0;
     const fr = peakSpeed / SLOSH_C;
     console.log(`  half-period ${String(half).padEnd(4)}${lean > 1 ? ` x${lean} lean` : ''} ${String(secs).padStart(3)} s: fastest ${peakSpeed.toFixed(3)} plate widths/s (Froude ${fr.toFixed(2)}), shallowest ${lowest.toFixed(2)} of rest, peak energy ${peakE.toExponential(1)}, mass off by ${massErr.toExponential(1)}, ${d.blowups} resets`);
-    check(`half-period ${half} s${lean > 1 ? `, at ${lean} times the dial's lean: mass conserved, no dry cell, finite` : ': mass conserved, no dry cell, finite, inside the scheme\'s Courant limit'}`,
-      // At twice the dial's lean the claim is only that it holds (the lean is a choice now, not the scheme's limit); a lean that big
-      // would want a shorter step (its Courant number is printed), so that is not asked of it.
-      massErr < 1e-5 && lowest >= SLOSH_FLOOR - 1e-6 && d.blowups === 0 && (lean > 1 || d.courant < SLOSH_COURANT_MAX) && peakE < 1e-2,
-      `mass ${massErr.toExponential(1)}, depth ≥ ${lowest.toFixed(2)}, Froude ${fr.toFixed(2)}, Courant ${d.courant.toFixed(2)}${lean > 1 ? `, past the limit of ${SLOSH_COURANT_MAX} at this lean and not asked of it` : ` < ${SLOSH_COURANT_MAX}`}`);
+    check(`half-period ${half} s${lean > 1 ? `, at ${lean} times the dial's lean` : ''}: mass conserved, no dry cell, finite, inside the scheme's Courant limit`,
+      // At twice the dial's lean this once asked only that the dish held: the step was SLOSH_DT's whatever the tip, and its
+      // Courant number ran past the limit (0.91). Since 18a-13o the step is cut past the dial's lean (sloshSteps' accel,
+      // sloshAccelFast), so a hand tipping the dish that far is asked the same as one inside it.
+      massErr < 1e-5 && lowest >= SLOSH_FLOOR - 1e-6 && d.blowups === 0 && d.courant < SLOSH_COURANT_MAX && peakE < 1e-2,
+      `mass ${massErr.toExponential(1)}, depth ≥ ${lowest.toFixed(2)}, Froude ${fr.toFixed(2)}, Courant ${d.courant.toFixed(2)} < ${SLOSH_COURANT_MAX}`);
   }
 }
 

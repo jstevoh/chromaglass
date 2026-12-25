@@ -324,6 +324,13 @@ const gateThreshold = (m: SceneMapping): number => Math.max(0, Math.min(1, m.thr
  * attack; closed, it falls from that height to nothing over `release`. The
  * height is the most the reading reached while the gate was open, so a hard
  * kick opens it further than a soft one. An attack or release of 0 is a step.
+ *
+ * A softer hit that opens it again while a harder one is still falling lets
+ * that fall go on, at the harder hit's own pace, until it meets the softer
+ * hit's height. The envelope took the softer height as its ceiling at once
+ * before, a step down of up to the whole difference: on the projector
+ * (2026-12-24) Lava Lamp's bulb dropped 6.2% between two readings there, and
+ * 1.3 to 1.5% a picture since.
  */
 export class CordGate {
   env = 0;
@@ -331,6 +338,8 @@ export class CordGate {
   /** Times the gate opened. */
   fires = 0;
   private height = 0;
+  /** The height the envelope last stood at or climbed to: what its fall is paced by. */
+  private from = 0;
   /*
     `stepIn`'s inputs (PLAN 50c-7c-8): the reading, and the cord's threshold
     held to 0..1 and attack and release at 0 or more, written here by the
@@ -365,10 +374,12 @@ export class CordGate {
     if (!this.open && x > th) { this.open = true; this.fires++; this.height = x; }
     else if (this.open && x < th - GATE_HYSTERESIS) this.open = false;
     if (this.open) this.height = Math.max(this.height, x);
-    if (this.open) {
-      this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
+    const floor = this.open ? this.height : 0;
+    if (this.env > floor || !this.open) {
+      this.env = release > 0 ? Math.max(floor, this.env - this.from * dt / release) : floor;
     } else {
-      this.env = release > 0 ? Math.max(0, this.env - this.height * dt / release) : 0;
+      this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
+      this.from = this.height;
     }
   }
 }
@@ -502,6 +513,8 @@ const keyOf = (m: SceneMapping): string =>
 */
 const N_DEPTH = 0, N_REACH = 1, N_WANDER = 2, N_ROAM = 3, N_VOLUME = 4, N_DROPS = 5, N_BOTTLE = 6, N_GATED = 7, N_THRESH = 8, N_ATTACK = 9, N_RELEASE = 10, N_FADE_K = 11;
 const CORD_NUMS = 12;
+/** How many places `lay` keeps apart in a step; palms past that are one hand, the deepest, as all were. */
+const PRESS_SPOTS = 4, SPOT_NUMS = 4;
 
 type ReadingFadeEnd = NonNullable<SceneMapping['readingFade']>['from'];
 function writeFadeEnd(dst: SceneMapping, base: SceneMapping, end: ReadingFadeEnd): void {
@@ -552,6 +565,8 @@ export class AreaHands {
   pressAt: PressAt | null = null;
   /** The one PressAt `lay` writes in place (no object a step), `pressAt` pointing at it or null. */
   private readonly press: PressAt = { x: 0, y: 0, r: 0, depth: 0 };
+  /** The places pressed this step, `SPOT_NUMS` a place (x, y, reach, the depths summed): where palms on one spot add. Written in place, no object a step. */
+  private readonly spot = new Float64Array(PRESS_SPOTS * SPOT_NUMS);
   /*
     Each cord's state key, built once for the list the settings hand over
     and not again every step (PLAN 50c-7c-6). `keyOf` is a template string
@@ -877,6 +892,8 @@ export class AreaHands {
     const held = pourRoomOf(fill), hit = hitRoomOf(fill);
     let press: PressAt | null = null;
     const pressOut = this.press, acts = this.acts, nums = this.nums;
+    const spot = this.spot;
+    let spots = 0;
     for (let i = 0; i < acts.length; i++) {
       const a = acts[i], area = a.area, o = a.slot * CORD_NUMS, isGated = nums[o + N_GATED] === 1;
       /*
@@ -897,7 +914,37 @@ export class AreaHands {
       }
       if (a.target === 'areaPress') {
         const depth = Math.min(PRESS_MAX, PRESS_DEPTH * Math.max(0, a.amount));
-        if (depth > 0 && (!press || depth > press.depth)) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        if (depth > 0) {
+          /*
+            Palms on one spot add (PLAN 59-38). The glass has one hand on it
+            a step (BassPress), and until now that was the deepest cord's and
+            the others did nothing: a look whose bass holds the glass down,
+            given a second palm on the clap at the same place, moved on a
+            clap only as far as the clap's depth passed the bass's, which in
+            a loud bar is not at all. Two palms on the same place are two
+            pushes on the same glass, and what a cord lays here is the push,
+            not the gap it leaves: the hand stamps it and the gap closes it
+            as Stefan's squeeze film does, 1/h² growing by 6 × depth / h₀³
+            (lib/sheet.ts `stampedDepth`, wgsl/fluid/gap.ts). Pushes add in
+            1/h², so the two depths are summed here and the film's law, which
+            makes the second push close less than the first did, is left to
+            the gap, where it is counted once. (The first version of this
+            summed them in 1/h² here as well, and so counted the film twice:
+            two palms at 0.004 and 0.0048 closed 0.0109 of the 0.03 gap where
+            the stamps of both close 0.0119.) The sum stops at `PRESS_MAX`,
+            as one palm does. A lone palm lays its own depth, bit for bit as
+            before, and palms in different places are still one hand: the
+            place pressed deepest.
+          */
+          let k = 0;
+          while (k < spots && !(spot[k * SPOT_NUMS] === cx && spot[k * SPOT_NUMS + 1] === cy && spot[k * SPOT_NUMS + 2] === R)) k++;
+          if (k < PRESS_SPOTS) {
+            const q = k * SPOT_NUMS;
+            if (k === spots) { spots++; spot[q] = cx; spot[q + 1] = cy; spot[q + 2] = R; spot[q + 3] = depth; }
+            else spot[q + 3] = Math.min(PRESS_MAX, spot[q + 3] + depth);
+            if (!press || spot[q + 3] > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = spot[q + 3]; press = pressOut; }
+          } else if (!press || depth > press.depth) { pressOut.x = cx; pressOut.y = cy; pressOut.r = R; pressOut.depth = depth; press = pressOut; }
+        }
         continue;
       }
       if (a.target === 'areaHeat') {

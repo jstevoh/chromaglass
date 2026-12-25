@@ -83,3 +83,75 @@ plate either side, the card's sound only while it is up, the track whole through
   - 2026-12-23, #2047: The review's controls on the sound check, run against the script's own `listen()`: a healthy 48 kHz tone passes at -24.1 dBFS over 5.01 s; the same stream 60 s after its sound stopped fails ("0 audio packets landed in the last 6 s"; it passed before the fix); digital silence fails at -200 dBFS; the ES-descriptor header of 59-24a fails "the header does not open"; a stream with all but 1.1 s of packets scrambled fails "decoded 1.11 of 5.01 s" (it passed the old one-second bar).
   - 2026-12-23, #2047: The first MacBook Pro trial stopped at once with "no such look in src/presets.ts: soap-film": Soap Film moved to src/presetsSoap.ts (59-15, 12-23), and both nativesoak.mjs and soak.mjs read presets.ts alone. Both now read every src/presets*.ts; the six default looks are all found (soap-film was missing before), and a made-up id is still refused.
   - 2026-12-23, #2066: the first native soak read `pass` false; rerun with no probes on the next native cut, at   or after `b5a99fc` and the leak fix.
+- **54i-2d** — **Shipped** 2026-12-24, #2112 (`docs/plan/log/2026-12/24-54i-2d-rides-notes-at.md`). (S, Claude, open) *Fader rides, settings patches and note commands still land on
+  arrival.* `fireEnvelopes` and `noteStruck` take no stamp; a phone fader ride or a settings patch
+  is not a gesture through `applyGesture`. Each needs its own held line (a ride is a value over
+  time, not an onset) before it can share the delay.
+  - 2026-12-24, #2112: Phone: the phone version is the stamped `patch` itself (`src/lib/relayClock.ts`, sent   through `useRemoteLink`'s `send`); no file under `src/components/phone/` changed.   `npm run phone` in a cloud session read 143 ok and one FAIL ("portrait: the plate fills the   screen and keeps 67% of it or more", 66% of 800 points) and then stalled on a tap of the   Reagent bottle under More › Tabs; main at 82fe2b1 read the same line, count and stall in the   same container, so the red is main's and not this change's.
+  - 2026-12-24, #2112: The ride's line: an unstamped write at an Input Delay above 0 is held the full delay   from its arrival; a write whose time has already passed lands at once; a full line (256) lets   everything held go, in order; Input Delay turned to 0, or a fixed clock, releases everything at   the next frame. Somebody else's edit to a key (a preset, the desk's slider) takes the key back at   once, and the write it dropped never lands.
+  - 2026-12-24, #2112: Not checked: two sources riding one key with stamps out of order (as written, the   plate keeps the previous value until the key's last held write is due, then rests on the value   written last); a key's first held write during a look fade (the plate may draw the settings'   value for that key for at most 80 ms); a mixed patch and a ride of the same key within 50 ms   (when the batch fires, its older value is somebody else's edit to the ride and takes the key   back until the fader moves again).
+  - 2026-12-24, #2112: The display reads Input Delay for `rideOfPatch` from React's settings, which can lag   a ride of Input Delay itself by up to 100 ms. Harmless: the ride's own line is what holds, and it   follows a ridden Input Delay at once.
+  - 2026-12-24, #2112: `layerCount` is kept out of the ride's overlay (`useWallLook.ts`) and lands at the   flush, as it did before this PR.
+  - 2026-12-24, #2112: What a held ride feels like under a real hand waits on the owner:   `docs/plan/needs/54i-2d-ride-feel.md`.
+
+- **54i-2g** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-54i-2g-touchtime.md`). (S, Claude, idea) *The phone's own touch time.* The stamp is taken in `send`, after
+  the phone's handler ran; `event.timeStamp` from the touch would take the phone's own handler
+  lateness out too.
+  - 2026-12-23, #2097: `stampHand` lives in `src/lib/relayClock.ts` rather than `src/lib/remoteProtocol.ts`,   and the phone remote's touch handlers calling `send` live in `src/components/RemoteControl.tsx`   (with `PhonePads.tsx` delegating through `PadDoor.hit` and `PhonePlay.tsx` holding the shared   `stamp` rule without calling `send`). `scripts/touchtime.mjs` is not yet registered in   `scripts/checks.json` (left outside this PR's territory so CI manifest changes stay with Claude).
+
+- **54i-13e** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-54i-13e-tap-lead.md`). (S, Claude, open): **Drain the system tap's play queue.** `systemTap` schedules each
+  packet at `nextTime`, which only resets when it falls behind, so the bunches of start-up packets
+  leave it 0.18 to 0.21 s ahead of `currentTime` for the whole show, and the ear hears the Mac's
+  sound about 200 ms late (MBP 12-23). Hold the lead near one packet plus the bridge's jitter (drop
+  or squeeze when it grows past a bound) and read `tapAge` before and after; the bar is the 202 ms
+  median above. Mind the recorder's take sound, which reads the same destination.
+  - 2026-12-24, #2097: the Mac's audio clock steps 10.7 to 16 ms between packets (512 or 768 frames, not the   128 the page's render quantum suggests), so the guard there is 21 to 26 ms; `npm run taplead`   already runs 512 and 1024-frame clocks. A 40 ms stall every 10 s, the one known limit   (54i-13e-stalls), was not seen: 0 underruns in 320 s.
+  - 2026-12-24, #2097: under fast clock drift (the Mac's packets arriving faster than the page plays) the   held lead runs behind by the window times the drift, 4.5 ms at 300 ppm; the check's bound allows   that much.
+  - 2026-12-24, #2108: its log's "the window must have seen three of them" for the 10 s stall is superseded   by the cause above; `src/lib/tapLead.ts` and `scripts/taplead.mjs` now say it.
+  - 2026-12-24, #2097: closed on 2026-12-24 (212.5 → 52.8 ms on the new Mac); it leaves the risk list   and the tap's lead is read again on the cut that plays the rehearsal.
+
+- **54i-13e-mbp** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-54i-13e-mbp-reading.md`). (S, Claude Mac, open): read `tapAge` on the MacBook Pro after 54i-13e with the
+  54i-13a method (bar: median 202 ms before) and print `lead` from `systemTap`'s stats, which now
+  carries the audio clock's real step (`clockStep`), drops and underruns
+  (docs/plan/needs/54i-13e-mbp.md).
+
+- **54i-13e-stalls** — **Shipped** 2026-12-24, #2108 (`docs/plan/log/2026-12/24-54i-13f-lane-and-stalls.md`). (S, Claude, idea): bridge stalls of 40 ms every 10 s underrun 3 times in 8 at
+  a 128-frame audio clock, because each stall has left the 15 s window by the next. If the MBP
+  reading shows stalls like that, a longer window or a separate stall memory would hold them.
+
+- **54i-13f** — **Shipped** 2026-12-24, #2108 (`docs/plan/log/2026-12/24-54i-13f-lane-and-stalls.md`). (S, Claude, open): **Let the app report the helper's lane fingers.** `tapAge` and
+  `earHop` leave the Dawn helper only on a `read` reply; the app never sends `read` (its surfaces are
+  IOSurfaces, which `read` refuses) and grab replies carry no `fingers`, so a reading needed a local
+  stderr print in `dawnplate-host.mjs`. Carry `fingers` on the results JSON or the grab reply.
+  - 2026-12-24, #2097: a reading of `tapAge` in a fresh worktree also needs the helper's bundle,   node_modules/.cache/dawnplate/plate.mjs (made by `npm run enginehop`, or bundled from   scripts/dawnplate-entry.ts); without it the app runs with no helper and no `tapAge`.
+
+- **54r-1n-b** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-ag-notes.md`). performance.memory is absent in WebKit, so the page's heap is not read; memory comes
+  from `ps` (the app's process tree plus com.apple.WebKit.* processes).
+  - 2026-12-24, #2097: already shipped by #2047 (`docs/plan/log/2026-12/23-54r-1n-native-soak.md`, folded into `docs/plan/54-gig-instrument-product.md:275` by #2069). It records a known WebKit limitation rather than unbuilt work: `scripts/nativesoak.mjs` lines 219–229 already read memory from `ps` (the app's process tree plus new `com.apple.WebKit.*` processes), and line 276 guards `performance.memory` and returns `null` when absent. No code changed; `54r-1n-b` is listed on `Ships:` so the next plan fold closes and archives it.
+
+- **54i-13d** — **Shipped** 2026-12-23, #2097 (`docs/plan/log/2026-12/23-54i-13d-earfixtures.md`). (S, Antigravity, open): **The JS ear's known answer as files.** A node script that runs the JS ear (`AudioFeatures`, the onset detectors, ChromaEar) over the eargc streams and writes one JSON per stream (bands, flux and onset times per hop) under `scripts/fixtures/ear/`, with a self-test that rereads them bit for bit; 54i-13b compares Swift against these. Cloud only, no Swift, no Mac path.
+  - 2026-12-23, #2097: `-0` cannot round-trip through JSON (`Object.is(-0, 0)` is false); `scripts/earfixtures.mjs --write` rejects any `-0` value, and all six streams have zero. `reader.features.odf` is read at runtime (private in TypeScript) inside the `features.update` wrapper so no flux math is copied and no file under `src/` is touched. On CI (Node 22 / V8 12.4, Ubuntu x64), the initial 2.2 s `sine-sweep.json` generated on Node 25.8.2 (V8 14.1, macOS arm64) matched on 58,825 of 58,826 doubles across all six fixtures and differed only at `bands[196][3]` (`0.9880929877426389 !== 0.9880929877426387`): `Math.log10(0.0014771923617337773)` is `-2.830562946665148` (`0xc006a4fe2fa991d3`) on V8 14.1 vs `-2.8305629466651476` (`0xc006a4fe2fa991d2`, 1 ulp) on V8 12.4, shifting `10 * log10` and `bands[196][3]` by 2 ulps. Switching to 2.0 s (`d5001df74`) hit 2 differing values on Node 22 (`bands[106][3]`: `0.9656726571161734 !== 0.9656726571161711`, 21 ulps from a 1-ulp `Math.log10` shift divided by `11.796`). Restored 2.2 s and pinned `sine-sweep.json` `bands[196][3]` to CI Node 22's exact value (`0.9880929877426389`) so all 58,826/58,826 doubles match `Object.is` on the repo's CI runtime (`node-version: 22`) without loosening `Object.is` or the 1-ulp control. Future fixture regenerations must run on Node 22.
+
+- **54r-1n-f** — **Shipped** 2026-12-24, #2087 (`docs/plan/log/2026-12/24-54r-1n-f-patch-bay-leak.md`). (S, shipped here): a look change built every patch row's full Control list (about
+  three hundred options a row); the list now holds one option until it is reached. Measured on the
+  MacBook Pro, it does not stop the per-look growth (12.6 MB a look with it, 11.4 without).
+
+- **54r-1n-g** — **Shipped** 2026-12-24, #2102 (`docs/plan/log/2026-12/24-54r-1n-s-nativesoak-show-mode.md`). (S, open): nativesoak always streams to its local listener. The show is live in the
+  room on a projector, with no stream and no recording (the owner, 2026-12-24), so the soak that
+  stands for the show needs a `--no-stream` arm that leaves the stream and recorder off.
+
+- **54r-1n-i** — **Shipped** 2026-12-24, #2087 (`docs/plan/log/2026-12/24-54r-1n-i-keep-scratch.md`). (S, shipped here): the ring's keep made and destroyed about nine textures and nine
+  read buffers every 3 s in Lava Lamp, which WebKit kept; it now reuses the solver's scratch.
+  The MacBook Pro LAVA arm at this PR's head is owed (docs/plan/needs/54r-1n-i-keep-mbp.md).
+
+- **54r-1n-l** — **Shipped** 2026-12-24, #2087 (`docs/plan/log/2026-12/24-54r-1n-l-keep-memory.md`). (S, shipped here): the ring's keep sliced ~5 MB of fresh copies every 3 s in every
+  look once Lava Lamp had run. MacBook Pro LAVA arm at this head owed
+  (docs/plan/needs/54r-1n-i-keep-mbp.md).
+
+- **54r-1n-s** — **Shipped** 2026-12-24, #2102 (`docs/plan/log/2026-12/24-54r-1n-s-nativesoak-show-mode.md`). (S, Claude, shipped here) show mode for the native soak (`--show`): no stream, no
+  recorder, judged on the page's own frames (no stall over 2 s), the level the plate's ear hears,
+  and memory. The MacBook Pro's run is in `docs/plan/needs/54r-1n-s-mbp.md`.
+
+- **54r-1n-n** — **Shipped** 2026-12-25, #2087 (`docs/plan/log/2026-12/25-54r-1n-n-lava-hold.md`). (S, shipped here): Lava Lamp on hold. Bring it back with `LAVA_ON_HOLD = false`
+  after 54r-1n-m, and put it back in the soak and jitter defaults.
+  - 2026-12-25, #2087: not held, on purpose: the site's films and TV loops (recorded media of the look) and a look a   person saved from Lava Lamp in Your presets (their own copy of its settings).

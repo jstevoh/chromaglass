@@ -57,15 +57,28 @@
  *    light does) it sees the liquid's own light over GUIDE_GAPS gaps, which is
  *    why the menisci of bubbles in a glowing liquid shine (a luminescent
  *    sheet's light is carried to and comes out at its edges and holes by the
- *    same trapping). Under the lamp it finds no lamp: the dark band.
- *    Steeper than that, it leaves upward into the room: dark either way.
+ *    same trapping). Under the lamp it finds no lamp, only the lamp light the
+ *    dye round the pocket has scattered into the layer (layerLight, PLAN
+ *    38h-16l): the dark band, black in clear liquid and faintly the dye's
+ *    colour in a dyed one.
+ *    Not trapped, it leaves the stack, and which way depends on the wall's
+ *    tilt. Under 45° the reflected ray still heads up: it leaves into the dark
+ *    room (sin 2φ < 1/n, tilts under 24.3° in water). Past 45° it heads DOWN
+ *    and outward, and once it is steep enough to pass the bottom glass (tilts
+ *    over 65.7° in water, s past 0.912) the wall is a mirror that shows the
+ *    lens the lamp, at sine n·sin 2φ in the air below: the thin bright thread
+ *    at a bubble's very outline. (Until 38h-16l this line said the steep part
+ *    left upward into the room; the ray is (sin 2φ, cos 2φ), up positive, and
+ *    cos 2φ is negative past 45°.)
  *
  * So, as the projector throws it, a bubble is not two levels:
  *
  * - **On the lamp** (Lamp Ground 1): a clear window the colour of the lamp
  *   (no dye in air), a band that darkens smoothly as the bend walks the
  *   bulb's image off the aperture, every channel at its own index (water's
- *   1.331 at 656 nm, 1.337 at 486), and black where the light is trapped.
+ *   1.331 at 656 nm, 1.337 at 486), the trapped band lit only by what the
+ *   layer carries (black in clear liquid, faintly the dye's colour in a dyed
+ *   one), and a bright thread at the outline where the wall mirrors the lamp.
  * - **On the dye-as-light ground** (Lamp Ground 0): the lamp's window (since
  *   38h-19d; black before, no dye to glow, which read as a hole beside every
  *   real show filmed, where a pocket in black dye is the lamp: a show's
@@ -88,8 +101,13 @@
  * - One ray per point at the bend's centre, the bulb's spread handled by the
  *   pupil overlap (as every slope on the plate is), and the condenser's
  *   stray glow as a uniform disc round it (lampPass, PLAN 38h-16j), where a
- *   real one fades toward its edge. The plate's own slopes and the
- *   satellites still see the bulb alone: PLAN 38h-16m.
+ *   real one fades toward its edge. The satellites' splat and the plate's
+ *   edge pass ask the same lampPass (PLAN 38h-16m); the slope loss the live
+ *   projector path draws (oplPupilLoss) is still a painted ramp, not this
+ *   overlap (PLAN 38h-16u).
+ * - The layer's carried light is a filled, uniform guide: the dye at the
+ *   pocket stands for the dye all round it, its scatter goes equally every
+ *   way, and one albedo serves every colourant (layerLight, PLAN 38h-16l).
  * - The ray from the far face re-reflected inside the pocket (Fresnel's
  *   (1 − R)·R) is dropped: at most 4% at the band's inner edge.
  * - The liquid was water only until PLAN 38h-18b: `bubbleIndexRgb(oil)` mixes
@@ -149,8 +167,14 @@ export interface MeniscusRay {
   sinOut: number;
   /** The share trapped in the liquid layer, which sees the liquid edge-on. */
   guided: number;
-  /** The share reflected up and out into the room. */
+  /** The share reflected out of the dish: up into the room or, past 45° of tilt, down toward the lamp. */
   escaped: number;
+  /** The part of `escaped` that leaves downward through the bottom glass: the wall as a mirror showing the lamp. */
+  down: number;
+  /** The sine of that mirrored ray's angle in the air under the dish, n·sin 2φ (0 where none leaves). */
+  sinDown: number;
+  /** Its path through liquid, in gaps: the wedge over the wall, then down and outward to the bottom glass. */
+  downPath: number;
   /** The liquid's share of the gap along this line. */
   share: number;
 }
@@ -167,15 +191,28 @@ export function meniscusRay(s: number, n: number, ball = 1): MeniscusRay {
   const share = Math.min(Math.max(1 - Math.min(ball, 1) * ci, 0), 1);
   const R = fresnelOut(ss, n);
   // The reflected ray turned 2φ from straight down: trapped if flatter than the critical angle.
-  const trapped = 2 * ss * ci >= 1 / n;
+  const sin2 = 2 * ss * ci;
+  const trapped = sin2 >= 1 / n;
   let lamp = 0, sinOut = 0, guided = trapped ? R : 0, escaped = trapped ? 0 : R;
+  /*
+    Past 45° of tilt (ss > ci) the reflected ray heads down and outward, so
+    what escapes of it leaves through the bottom glass, back toward the lamp,
+    at sine n·sin 2φ in the air. Its way there through liquid: the wedge
+    between the top glass and the wall (half of `share`, the wall being a
+    half-circle), then from the wall's height, the rest of the gap, down to
+    the bottom glass along a line whose cosine to the vertical is |cos 2φ| =
+    2s² − 1.
+  */
+  const down = !trapped && ss > ci ? R : 0;
+  const sinDown = down > 0 ? n * sin2 : 0;
+  const downPath = down > 0 ? 0.5 * (share + (2 - share) / Math.max(2 * ss * ss - 1, 1e-3)) : 0;
   if (n * ss < 1) {
     const T = (1 - R) * (1 - R);
     const delta = 2 * (Math.asin(n * ss) - Math.asin(ss));
     sinOut = n * Math.sin(delta);
     if (sinOut < 1) lamp = T; else guided += T;
   }
-  return { lamp, sinOut, guided, escaped, share };
+  return { lamp, sinOut, guided, escaped, down, sinDown, downPath, share };
 }
 
 /**
@@ -244,8 +281,8 @@ export function pupilPass(d: number, fill: number): number {
   past (2.36 + 1) × 0.25 = 0.84, for water s past about 0.62 of the
   meniscus), and the trapped ring, whose ray
   traced back runs along the liquid layer and never meets the lamp at all.
-  Light carried in the layer (lamp light coupled in by every other
-  meniscus and the dye's scatter) would light that part: PLAN 38h-16l.
+  Light carried in the layer (the dye's scatter of the lamp's beam) lights
+  that part since PLAN 38h-16l: layerLight, below.
 */
 /** The share of the lamp's light that leaves the condenser astray, a dim glow round the bulb's image. */
 export const LAMP_STRAY = 0.08;
@@ -266,6 +303,110 @@ export const LAMP_STRAY_FLOOR = LAMP_STRAY_W / (LAMP_STRAY_FILL * LAMP_STRAY_FIL
  */
 export function lampPass(d: number): number {
   return LAMP_BULB_W * pupilPass(d, BUBBLE_BULB_FILL) + LAMP_STRAY_W * pupilPass(d, LAMP_STRAY_FILL);
+}
+
+/*
+  The light the liquid layer carries (PLAN 38h-16l).
+
+  Reported: after 38h-16j the films still showed a bubble's ring pure black
+  on the lamp, where footage of a real plate shows it dark but not empty.
+  Measured in the lab (zoom 4, a pocket of 10 cells in red dye, lamp
+  ground): 0.0 of 255 in every channel from s = 0.72 to 0.88, the band whose
+  ray is turned back by the wall and cannot leave the glass. The obvious
+  thing, a floor under the band, would be a painted stand-in. What is really
+  there is light already inside the layer.
+
+  Where it comes from. The lamp's beam crosses the liquid once, bottom to
+  top. Whatever the colourant takes out of that beam it either turns to heat
+  or sends on in another direction; the second share is its single
+  scattering albedo. A light sent sideways inside a slab of index n between
+  two faces in air cannot leave if it runs flatter than the critical angle:
+  of light sent equally every way the share √(1 − 1/n²) is caught (0.66 in
+  water, 0.73 in oil; the figure a luminescent solar concentrator is designed
+  round), and it then runs along the layer, glass face to glass face, until
+  the dye absorbs it, scatters it again (the same share staying caught) or it
+  meets another surface. That carried light is what a ray traced back from
+  the lens along the layer finds.
+
+  How much, in steady state, for a layer the same all round the pocket.
+  With X the beam's loss across one gap (its optical depth, dye and haze
+  together), S the part of X that is scatter, and E the chance per gap of
+  path of meeting another surface (1/GUIDE_GAPS, the same choice the
+  dye-as-light ground makes for how far such a ray looks: counting those
+  meetings as pure loss keeps this on the dark side), the caught radiance
+  settles where what the beam feeds in equals what is lost:
+
+    L = (S · Ē / 4π) / (X + E − S·√(1 − 1/n²)),   Ē = E₀ · (1 − e^−X) / X
+
+  Ē being the beam's mean strength through the depth of the layer. The lens
+  takes from it what its aperture's cone takes, π·NA² of projected solid
+  angle, of a radiance that falls by n² on leaving to air; and the level
+  plate the shader calls 1 is that same aperture's take of the lamp, whose
+  whole light at the plate is E₀ = LAMP_WHOLE of it (the glow's disc being
+  wider than the aperture). The bulb's fill and π drop out:
+
+    layerLight = LAMP_WHOLE · NA² / (4n²) · ω / (1 − ω·√(1 − 1/n²)) · (1 − e^−X) / X,
+    ω = S / (X + E)
+
+  a share of the lamp's light, like lampPass. It is small because the
+  aperture is: NA²/4n² is 0.0088 in water. Clear liquid has nothing to
+  scatter with (S = 0) and its ring stays black, as an air bubble's border
+  in clean water does under any bright-field microscope.
+
+  DYE_ALBEDO, the one number this needs that the app does not hold: the
+  share of what a colourant takes from the beam that it scatters rather
+  than absorbs. 0.16 is India ink's, a carbon pigment in water, measured at
+  632.8 nm by three laboratories for use as a reference absorber (Di Ninni,
+  Martelli and Zaccanti, Optics Express 18, 2010: 0.161 there, about 0.115
+  at 751 and 833 nm). One value for every colourant and channel is a
+  shortcut and is on the plan (38h-16n): a true dye in solution scatters a
+  hundredth of that and its ring would be darker still, a coloured pigment
+  scatters most of what it passes, and a fluorescent dye sends on a third
+  to nine tenths of what it absorbs, at a longer wavelength. Left out, each
+  its own plan item: lamp light other menisci and drop edges turn into the
+  layer, milk's haze at the pocket (the `haze` argument, 0 from the shader
+  until the pocket reads it), and the projector's own veiling glare, which
+  lifts every black on a real screen and is likely most of why real
+  footage never shows a pure black ring.
+*/
+/** The lamp's whole light at the plate, per unit of what the aperture takes of it on a level plate. */
+export const LAMP_WHOLE = LAMP_BULB_W + LAMP_STRAY_W;
+/** The share of what a colourant takes from the beam that it scatters on rather than absorbs (see above). */
+export const DYE_ALBEDO = 0.16;
+
+/**
+ * The lamp light the liquid layer carries, as a ray trapped in it sees it:
+ * a share of the lamp's light (1 on a level, clear plate), for one channel
+ * of index n whose beam the dye dims by e^−x across one gap. `haze` is any
+ * colourless scatter's optical depth across the gap (milk), all of it sent on.
+ */
+export function layerLight(x: number, n: number, haze = 0): number {
+  const dye = Math.max(x, 0), fog = Math.max(haze, 0);
+  const X = dye + fog;
+  if (X <= 0) return 0;
+  const w = (DYE_ALBEDO * dye + fog) / (X + 1 / GUIDE_GAPS);
+  const kept = Math.sqrt(1 - 1 / (n * n));
+  // The beam's mean strength through the layer; its series where X is too small to divide by.
+  const mean = X < 1e-3 ? 1 - 0.5 * X : (1 - Math.exp(-X)) / X;
+  return LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / (4 * n * n) * w / (1 - w * kept) * mean;
+}
+
+/**
+ * The lamp's light at `s` on the lamp ground, in the three ways it reaches
+ * the lens, each a share of the lamp's light for one channel of index n
+ * whose beam the dye dims by e^−x across one gap: `through` the pocket (the
+ * window and its band), off the wall as a `mirror` (the outline's thread),
+ * and from the `layer` (the trapped band). The shader's lampT, in light.
+ */
+export function meniscusLamp(s: number, n: number, x: number, ball = 1, haze = 0): { through: number; mirror: number; layer: number } {
+  const ray = meniscusRay(s, n, ball);
+  const dye = Math.max(x, 0);
+  return {
+    through: Math.exp(-dye * ray.share) * ray.lamp * lampPass(ray.sinOut / BUBBLE_NA),
+    mirror: Math.exp(-dye * ray.downPath) * ray.down * lampPass(ray.sinDown / BUBBLE_NA),
+    // The trapped ray reaches the wall through the wedge of liquid over it, half of `share`.
+    layer: Math.exp(-dye * 0.5 * ray.share) * ray.guided * layerLight(dye, n, haze),
+  };
 }
 
 /**

@@ -43,7 +43,7 @@ interface CastFeedDeps {
   shownOutput: OutputConfig;
   castSend: (msg: CastMessage) => void;
   mirrorCount: number;
-  ridePlate: { desk: (base: VisualizerSettings) => VisualizerSettings; wall: (base: VisualizerSettings) => VisualizerSettings; };
+  ridePlate: { desk: (base: VisualizerSettings) => VisualizerSettings; wall: (base: VisualizerSettings) => VisualizerSettings; cast: (base: VisualizerSettings) => VisualizerSettings; };
   markUrlRef: RefObject<string | null>;
   bothEngines: () => LiquidVisualizerHandle[];
   setToastRef: RefObject<(m: string) => void>;
@@ -163,10 +163,15 @@ export function useCastFeed({
       With a fader's moves React has not rendered yet (PLAN.md §14f): React
       hears a ride ten times a second, and a receiver that drew only that
       would take a ride to black as the staircase CAST_STATE_MS is there to
-      prevent. The wall's view of the ride, since a receiver draws the wall.
+      prevent. The wall's keys of the ride, since a receiver draws the wall,
+      but read ahead of the held line (PLAN.md 54i-2d): with an Input Delay
+      the plate's own view shows a write only once it has landed, and this
+      send happens when the fader is written, not when its write lands. Sent
+      the held view, a single fader jump would leave the receiver on the old
+      value until something else moved.
     */
     const told = castStateRef.current;
-    const laid = ridePlate.wall(told.settings);
+    const laid = ridePlate.cast(told.settings);
     const state = laid === told.settings ? told : { ...told, settings: laid };
     const send = castSendRef.current;
     castSentAtRef.current = performance.now();

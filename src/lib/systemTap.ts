@@ -1,5 +1,8 @@
 import { makeHeardClock, bindHeardClock } from './tapClock';
 import { makeTapLead, type TapLeadStats } from './tapLead';
+import { makeTapTime, bindTapTime } from './tapTime';
+
+export { tapTimeOf } from './tapTime';
 
 /*
   The Mac app's System audio source (PLAN.md 23.8): what the Mac plays, heard
@@ -113,6 +116,8 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
   if (ctx.state === 'suspended') void ctx.resume();
   const heard = makeHeardClock();
   bindHeardClock(ctx, heard);
+  const tapTime = makeTapTime();
+  bindTapTime(ctx, tapTime);
   const dest = ctx.createMediaStreamDestination();
   let displayStream: MediaStream | null = null;
   let display: SystemTapStats['display'] = 'pending';
@@ -122,11 +127,16 @@ export function startSystemTap(nativeTap: NativePcmTap, stillWanted: () => boole
   let samples = 0;
   let stereoPackets = 0;
   const unsubPcm = nativeTap((pcm, sampleRate, channelsIn, stamp) => {
+    const arrivalMs = performance.timeOrigin + performance.now();
     // Counted on arrival, before anything can throw (the preload swallows a
     // throw), so the check's "packets in the page" is the wire and not the scheduling.
     packets += 1;
     if (!pcm || pcm.length === 0 || ctx.state === 'closed') return;
     if (ctx.state === 'suspended') void ctx.resume();
+    if (stamp) {
+      const outputTs = typeof ctx.getOutputTimestamp === 'function' ? ctx.getOutputTimestamp() : undefined;
+      tapTime.feed(stamp, arrivalMs, outputTs);
+    }
     const sr = sampleRate > 0 ? sampleRate : ctx.sampleRate;
     // One buffer channel for each of the host's. The destination is two channels
     // (its default), so a one-channel buffer was played to both sides alike: a

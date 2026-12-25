@@ -7,6 +7,7 @@ import {
   type RemoteMessage,
   type RemoteState,
 } from '../lib/remoteProtocol';
+import { putGuests } from '../lib/guests';
 import {
   RELAY_PING_BURST,
   RELAY_PING_BURST_MS,
@@ -15,6 +16,7 @@ import {
   stampHand,
   type RelayClock,
 } from '../lib/relayClock';
+import { REMOTE_LINK_METER } from '../lib/linkMeter';
 
 /**
  * 'denied' means the relay is there but this page's show key is wrong or missing.
@@ -25,7 +27,7 @@ export type RemoteStatus = 'connecting' | 'connected' | 'offline' | 'denied' | '
 
 interface UseRemoteLinkOptions {
   /** `tv` is a TV at home playing the plate as video (PLAN 12-tv, components/TvDisplay.tsx); it takes the show key, as a mirror does. */
-  role: 'display' | 'controller' | 'mirror' | 'tv';
+  role: 'display' | 'controller' | 'mirror' | 'tv' | 'guest';
   /** Called for every message addressed to this role. */
   onMessage?: (message: RemoteMessage) => void;
   /** Display only: called for binary frames (`CGPC` DAW bridge audio). */
@@ -115,16 +117,18 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
   const clock = clockRef.current;
   const pingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const send = useCallback((message: RemoteMessage) => {
+  const send = useCallback((message: RemoteMessage, at?: number) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
       // A phone's hand carries when it began, on the relay's clock, once that
       // clock is known; the display lays it Input Delay after that, so Wi-Fi's
       // wobble on the way is no longer in the lag (PLAN 54i-2b). Stamped here,
       // at the one door every hand goes out of, rather than in each of the
-      // remote's handlers: a handler sends as the touch event runs, so now is
-      // when the finger moved, to within that event's own dispatch.
-      const raw = JSON.stringify(stampHand(message, role, clock, performance.now()));
+      // remote's handlers; a touch handler passes the event's `timeStamp` as
+      // `at` (PLAN 54i-2g) so a phone slow to run its handler does not add that
+      // lateness to the light. `stampHand` ignores an `at` that is not > 0 and
+      // <= now, falling back to now.
+      const raw = JSON.stringify(stampHand(message, role, clock, performance.now(), at));
       // The relay closes a socket that sends more than MAX_FRAME_BYTES (PLAN 14m),
       // so a message that large is dropped here and the link kept: losing one
       // oversized patch is better than every phone losing the laptop while it
@@ -152,7 +156,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       // page has nothing to talk to. Probe before opening a socket, since a
       // refused handshake is a console error nothing can suppress. A phone
       // was pointed here deliberately, so it connects straight away.
-      if (role !== 'controller') {
+      // A guest comes from a card with its key in the address, as a phone does.
+      if (role !== 'controller' && role !== 'guest') {
         void relayInfo().then((info) => {
           if (closedRef.current) return;
           if (info) {
@@ -222,12 +227,16 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         // two to follow its drift. A server from before the relay clock never
         // answers, and every hand then lands as it arrives, as before.
         clock.reset();
+        if (role === 'controller') REMOTE_LINK_METER.reset();
         if (role === 'display' || role === 'controller') {
           let sent = 0;
           const ping = () => {
             pingTimer.current = null;
             if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
-            socket.send(JSON.stringify({ type: 'clock-ping', t0: performance.now() } satisfies RemoteMessage));
+            const t0 = performance.now();
+            socket.send(JSON.stringify({ type: 'clock-ping', t0 } satisfies RemoteMessage));
+            // The phone's link meter counts the same pings (lib/linkMeter.ts, PLAN 54n-5).
+            if (role === 'controller' && !document.hidden) REMOTE_LINK_METER.sent(t0);
             sent++;
             pingTimer.current = setTimeout(ping, sent < RELAY_PING_BURST ? RELAY_PING_BURST_MS : RELAY_PING_MS);
           };
@@ -263,11 +272,13 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           // hears why too: pairing has more reasons than a wrong key.
           closedRef.current = true;
           setStatus('denied');
-          if (role === 'tv') onMessageRef.current?.(message);
+          if (role === 'tv' || role === 'guest') onMessageRef.current?.(message);
           return;
         }
         if (message.type === 'clock-pong') {
-          clock.sample(message.t0, message.t1, performance.now());
+          const t2 = performance.now();
+          clock.sample(message.t0, message.t1, t2);
+          if (role === 'controller') REMOTE_LINK_METER.answered(message.t0, t2);
           return;
         }
         if (message.type === 'tv-key') keyRef.current = message.key;
@@ -284,11 +295,16 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           }
           return;
         }
+        // Who is playing as a guest goes to the one small store the desk's and
+        // the phone's Guests rows read (lib/guests.ts), with this link's own
+        // door back, so no component between here and there carries it.
+        if (message.type === 'guests') { putGuests(message, send); return; }
         onMessageRef.current?.(message);
       };
 
       socket.onclose = () => {
         socketRef.current = null;
+        if (role === 'display' || role === 'controller') putGuests(null);
         if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
         clock.reset();
         if (closedRef.current || lockedRef.current) return;   // refused, locked out, or torn down on purpose: keep that status
@@ -324,8 +340,21 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
 
     connect();
 
+    /*
+      A phone that is locked, or put behind another app, stops this page's
+      timers with a ping still out, and the answer is read when the page wakes:
+      a round trip of however long the phone slept, which is the phone's nap
+      and not the network's. Left in, every wake would print a late answer for
+      a minute. So the meter starts its minute over whenever the page is hidden
+      or shown, and counts no ping sent while it is hidden (PLAN 54n-5).
+    */
+    const onVisibility = () => { if (role === 'controller') REMOTE_LINK_METER.reset(); };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       closedRef.current = true;
+      if (role === 'display' || role === 'controller') putGuests(null);
       retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);
       if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }

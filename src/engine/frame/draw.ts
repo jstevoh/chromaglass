@@ -63,7 +63,7 @@ import { screenDirect, sdrHeld } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
 import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib/outputConfig';
 import { sourceSettings } from '../../lib/plateSources';
-import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
+import { type BubbleField } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorDialsInto, projectorLensIdAt } from '../../lib/lensUi';
 import type { ProjectorLensDials } from '../../lib/lens';
@@ -431,6 +431,8 @@ export function makeDraw(
         // The Vortex Rings look's rings, over the plate and under the lens, the effects and the stock (PLAN 56-1b).
         plate.drawRings(encoder, plateTarget, size, !!cam || !!post || !!out, plateFormat, ringList, ringSegments(view.settings));
         if (cam && plate.auxTarget) {
+          // Cut Gels lie on the glass with the liquid, before the lens (PLAN 59-20e).
+          cam.gels(encoder, view.settings, view.cutTurn ?? 0, light > 0);
           cam.draw(
             encoder, afterEffects, plate.auxTarget,
             gpu.stage?.profiler.renderPass('camera'), !!post || !!out,
@@ -438,10 +440,8 @@ export function makeDraw(
           );
         }
         if (post) {
-          // The gels on the glass: with the liquid, so before the slit, the loop, the stock and the finish.
-          // The one thing they miss is the Camera setting's own lens (`cam.draw` above): its blur, bloom and
-          // grain are on the liquid and not on the cut edges, as if the gels lay on the lens (PLAN 59-20e).
-          post.gels(encoder, view.settings, view.cutTurn ?? 0);
+          // When the camera is on, the gels already went onto its scene above; otherwise onto the chain's picture.
+          if (!(cam && plate.auxTarget)) post.gels(encoder, view.settings, view.cutTurn ?? 0);
           post.effects(encoder, view.fxFrame, view.fxSeed, postTest);
           post.slitScan(encoder, view.settings, view.seconds);
           post.videoLoop(encoder, view.settings, view.seconds);
@@ -489,18 +489,8 @@ export function makeDraw(
       // The lead plate only: bubbles sit on the front of the dish, so background layers stay empty.
       const lead = fluidsRef.current[0];
       if (lead?.gpu instanceof WebGPUFluid) {
-        const live = Math.min(bubblesRef.current.bubbles.length, MAX_BUBBLES);
+        // The dye those bubbles displace stays on the plate in the solver (airExclude), so nothing more is laid here.
         if (!isActiveRef.current || drainFrameRef.current !== 0) syncBubblesGpu(lead, bubblesRef.current);
-        /*
-          And the dye those bubbles displace, put back as a ring
-          (H6 · A). Before the hand-off in reading order but after it in
-          effect: the deposit goes into the CPU's delta buffers and is
-          folded in on the next flush, by which time the solver has
-          taken the disc. Measured without it, the plate drained to 83%
-          of its dye in twenty seconds and a popped bubble never got
-          its colour back.
-        */
-        lead.depositBubbleRims(bubblesRef.current.packed, live);
       }
     }
     /*

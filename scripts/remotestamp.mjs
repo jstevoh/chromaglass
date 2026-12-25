@@ -49,7 +49,9 @@
  *      (a bundle tagged 30 ms ago lands 30 ms before it was sent; a tag in
  *      the future is held until its time and stamped with it, a dye before a
  *      drop kept in order, one two seconds ahead laid at arrival as a wrong
- *      clock (PLAN 54i-2e); tilt carries no stamp, on purpose).
+ *      clock (PLAN 54i-2e); tilt carries no stamp, on purpose); and with
+ *      OSC_HELD_MAX of them waiting, one more goes at arrival, stamped so,
+ *      and the line holds again once they have gone (PLAN 54i-2e-cap).
  *   4. The measure. A phone tapping eight times a second through a modelled
  *      Wi-Fi hop, the relay, localhost and a busy display handler, on clocks
  *      that are a quarter of an hour apart and learned only by pinging, into
@@ -76,7 +78,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
-import { makeRelayClock, relayAtOf, stampHand, handAtOf, HAND_MESSAGES, RELAY_CLOCK_WINDOW, RELAY_PING_BURST, RELAY_PING_BURST_MS, RELAY_PING_MS } from '../src/lib/relayClock.ts';
+import { makeRelayClock, relayAtOf, stampHand, handAtOf, HAND_MESSAGES, RIDE_MESSAGES, RELAY_CLOCK_WINDOW, RELAY_PING_BURST, RELAY_PING_BURST_MS, RELAY_PING_MS } from '../src/lib/relayClock.ts';
 import { makeHeldGestures } from '../src/engine/heldGestures.ts';
 import { readOsc, encodeOsc, encodeBundle, oscTimeToUnixMs, oscHandAt, oscLeadOf, OSC_HELD_MAX, NTP_UNIX_OFFSET_S, OSC_STAMP_TRUST_MS } from '../server/osc.js';
 import { port } from './ports.mjs';
@@ -147,7 +149,7 @@ console.log('\n1. the relay clock estimator');
   check(`and leaves after ${RELAY_CLOCK_WINDOW} newer ones`, win.rtt === 50 && Math.abs(win.offset - 5) < 1e-9, `rtt ${win.rtt}, offset ${win.offset}`);
 
   check('relayAtOf takes finite numbers only', relayAtOf({ at: 12.5 }) === 12.5 && relayAtOf({ at: NaN }) === undefined && relayAtOf({ at: '12' }) === undefined && relayAtOf({}) === undefined && relayAtOf(null) === undefined);
-  check('hands are stamped, tilt and settings are not', ['blow', 'drop', 'press', 'pad-hold'].every((t) => HAND_MESSAGES.has(t)) && !HAND_MESSAGES.has('tilt') && !HAND_MESSAGES.has('patch'));
+  check('the hands are named as hands; tilt and a settings patch are not hands', ['blow', 'drop', 'press', 'pad-hold'].every((t) => HAND_MESSAGES.has(t)) && !HAND_MESSAGES.has('tilt') && !HAND_MESSAGES.has('patch'));
   // The two functions the hooks call, on a clock 1000 ms ahead of this page.
   const k = makeRelayClock();
   const drop = { type: 'drop', x: 0.5, y: 0.5 };
@@ -156,6 +158,30 @@ console.log('\n1. the relay clock estimator');
   check('a controller\'s hand is stamped on the relay\'s clock', stampHand(drop, 'controller', k, 10).at === 1010 && !('at' in drop));
   check('a display\'s message, tilt, and a hand already stamped are left alone', stampHand(drop, 'display', k, 10) === drop && stampHand({ type: 'tilt', x: 0 }, 'controller', k, 10).at === undefined && stampHand({ ...drop, at: 7 }, 'controller', k, 10).at === 7);
   check('handAtOf maps a stamp back to this page, and none to undefined', handAtOf({ type: 'drop', at: 1010 }, k) === 10 && handAtOf(drop, k) === undefined && handAtOf({ type: 'drop', at: 1010 }, makeRelayClock()) === undefined);
+  // A fader ride is not a hand, but it is stamped all the same (PLAN.md 54i-2d). The phone
+  // sends a ride as a `patch`; until 54i-2d it left with no time on it, so the display could
+  // only draw it when it arrived, the Wi-Fi's jitter and all. `stampHand` stamps what
+  // `RIDE_MESSAGES` names beside the hands, and the display holds a stamped ride to its stamp
+  // plus Input Delay on the ride's own line (src/lib/ride.ts, measured by `npm run inputstamp`
+  // part 5), never through `applyGesture`. Tilt stays in neither set: it is a held pose, drawn
+  // as it comes. The last three lines hold the edges a careless stamp would break: a display's
+  // own patch (a look it tells the phones about) is never stamped, a stamp already there is
+  // kept, and the settings ride inside the message untouched, with no `at` among them for
+  // `sanitizePatch` to meet.
+  const patch = { type: 'patch', settings: { dimmer: 0.5 } };
+  check('a ride is not a hand: RIDE_MESSAGES holds the patch, HAND_MESSAGES does not, and tilt is in neither',
+    RIDE_MESSAGES.has('patch') && !RIDE_MESSAGES.has('tilt') && !HAND_MESSAGES.has('tilt') && [...RIDE_MESSAGES].every((t) => !HAND_MESSAGES.has(t)), [...RIDE_MESSAGES].join(', '));
+  const stamped = stampHand(patch, 'controller', k, 10);
+  check('a controller\'s settings patch (a fader ride) is stamped on the relay\'s clock', stamped.at === 1010 && !('at' in patch), `at ${stamped.at}`);
+  check('and the display maps that stamp back to its own clock, as it does a hand\'s', handAtOf(stamped, k) === 10, `${handAtOf(stamped, k)}`);
+  check('a patch with a touch\'s own time is stamped from the touch, not the send', stampHand(patch, 'controller', k, 10, 6).at === 1006, `at ${stampHand(patch, 'controller', k, 10, 6).at}`);
+  // "On the message" is asserted, not assumed. With no stamp at all `stampHand` hands back the patch
+  // it was given, whose settings are trivially the ones sent, so this line stayed green beside the
+  // red ones when a review's control stopped the stamping of a ride.
+  check('the stamp sits on the message: the settings go as they were sent',
+    stamped !== patch && 'at' in stamped && stamped.settings === patch.settings && !('at' in stamped.settings));
+  check('a display\'s patch and one already stamped are left alone', stampHand(patch, 'display', k, 10) === patch && stampHand({ ...patch, at: 7 }, 'controller', k, 10).at === 7);
+  check('before the clock is known a patch goes out as it came', stampHand(patch, 'controller', makeRelayClock(), 10) === patch);
   // Every hand case in useRemote passes the mapped stamp on; one that forgot
   // would lay that tool on arrival with nothing here to say so. The outer
   // `case` of each type is the last one in the file (press also has an inner
@@ -170,6 +196,31 @@ console.log('\n1. the relay clock estimator');
     return end < 0 || !rest.slice(0, end).includes('handAt(message)');
   });
   check('every hand case in useRemote.ts passes handAt(message)', missing.length === 0, missing.join(', '));
+  // The display's half of a ride (PLAN.md 54i-2d). The `patch` case asks `rideOfPatch` whether
+  // this patch is a pure ride at the Input Delay in force, hands each of its keys to
+  // `rideSetting` with the one stamp `handAt(message)` mapped, and leaves every other patch
+  // (a toggle, a pick, a tile that sets a group, any patch at delay 0) on the 50 ms batch it
+  // has always had. The case's body is cut the way the hands' are above, and its comments are
+  // taken out first, the `//` lines and the blocks alike (a quoted string is stepped over, so a
+  // slash inside one starts nothing), so neither a sentence about the call nor the call itself
+  // inside a comment can stand in for the call. The `else` is read as the else of that same
+  // `if`. A review's control put the ride's line inside a block comment with an empty
+  // `if (!rides) { }` above the `else`, so no ride reached `rideSetting` at all, and the
+  // three lines here stayed green: only `//` comments were cut, and each line was read on
+  // its own.
+  {
+    const start = src.lastIndexOf('\n        case \'patch\':');
+    const rest = start < 0 ? '' : src.slice(start + 1);
+    const end = rest.search(/\n {10}break;/);
+    const body = (end < 0 ? '' : rest.slice(0, end))
+      .replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (cut, quoted) => quoted ?? '');
+    const ride = String.raw`\n[ \t]*if \(rides\) \{ const at = handAt\(message\); for \(const \[k, v\] of rides\) rideSetting\([^;]*, v, at\); \}`;
+    check('the patch case in useRemote.ts asks rideOfPatch, at the Input Delay in force, whether the patch is a ride',
+      /\n[ \t]*const rides = rideOfPatch\(message\.settings, [^;]*inputDelay\);/.test(body));
+    check('a ride\'s keys go to rideSetting with the one stamp handAt(message) mapped', new RegExp(ride).test(body));
+    check('and every other patch is still batched through queuePatch: the else of that same if',
+      new RegExp(ride + String.raw`\s*else queuePatch\(message\.settings\);`).test(body) && (body.match(/queuePatch\(/g) || []).length === 1);
+  }
   // The gamepad's hand (54i-2f): useGamepad hands its pad's timestamp to the
   // host as the gesture's seventh argument (npm run timers drives that); the
   // host in useControllers must pass it on to applyGesture, or the stamp
@@ -343,6 +394,63 @@ console.log('\n3. the show server');
     check('an immediate bundle and a loose message are stamped at arrival', p1?.at - d1?.at >= 0 && p1?.at - d1?.at <= 8, `${(p1?.at - d1?.at).toFixed(1)} ms apart`);
     check('a tag a second or more ahead is laid at arrival', b2?.at - p1?.at >= 15 && b2?.at - p1?.at <= 60 && b2._rx - aheadLocal < 120, `${(b2?.at - p1?.at).toFixed(1)} ms after the press, 20 ms sleep between`);
     check('tilt carries no stamp (undelayed on purpose)', tl && !('at' in tl));
+
+    // 54i-2e-cap: past OSC_HELD_MAX held at once a tagged message goes at
+    // arrival. Section 2 only bounds the constant; nothing had ever filled the
+    // line, so a server that forgot to count, or that dropped the message it
+    // had no room for, read green. Here the line is filled to the last place
+    // with drops all tagged for one moment, each told apart by its x, and one
+    // more is sent on its own for that same moment. It has to reach the display
+    // while the others wait, stamped with its arrival and not with the time
+    // it could not be held for (a stamp ahead of now is one the display's
+    // trustStamp throws away). Then the line has to be whole again: every held
+    // drop at its time, once and in order, and the next tagged one held as if
+    // nothing had happened, which is only so if each release gives its place back.
+    // Sixty-four to a datagram, because a burst of 256 datagrams can overrun a
+    // socket's buffer on a loaded machine and a UDP loss would read as a fault here.
+    const LEAD = 700;
+    const PER = 64;
+    const xOf = (i) => i / (2 * OSC_HELD_MAX);
+    const isOne = (m, i) => m.type === 'drop' && Math.abs(m.x - xOf(i)) < 1e-4;
+    const dropAt = (i) => encodeOsc('/chromaglass/drop', [xOf(i), 0.5]);
+    display.got.length = 0;
+    const fillLocal = performance.now();
+    const fillTag = Date.now() + LEAD;
+    for (let i = 0; i < OSC_HELD_MAX; i += PER) await send(bundle(fillTag, Array.from({ length: Math.min(PER, OSC_HELD_MAX - i) }, (_, k) => dropAt(i + k))));
+    const overLocal = performance.now();
+    await send(bundle(fillTag, [dropAt(OSC_HELD_MAX)]));
+    const over = await until(display.got, (m) => isOne(m, OSC_HELD_MAX), LEAD * 3);
+    const overIn = over?._rx - overLocal;
+    const early = display.got.filter((m) => m.type === 'drop' && m !== over && m._rx <= (over?._rx ?? 0)).length;
+    check(`with ${OSC_HELD_MAX} held, the next tagged message goes at arrival, ahead of them all`, over && early === 0 && overIn < LEAD / 2, `${overIn?.toFixed(1)} ms after it was sent, for a tag ${LEAD} ms ahead; ${early} of the held ones out before it`);
+    const overAt = dc.toLocal(over?.at);
+    check('and is stamped with its arrival, not with the time it could not wait for', overAt !== undefined && overAt - overLocal >= -dueBar && overAt <= over._rx + dueBar, `${overAt === undefined ? 'unmapped' : (overAt - overLocal).toFixed(2) + ' ms after the send'}`);
+    const heldOnes = () => display.got.filter((m) => m.type === 'drop' && m !== over);
+    for (let t = 0; t < LEAD * 3 && heldOnes().length < OSC_HELD_MAX; t += 20) await sleep(20);
+    const filled = heldOnes();
+    // Each against its own stamp, both ways: a line that let one go per timer
+    // would still start on time and end with the last a third of a second late.
+    const lags = filled.map((m) => m._rx - dc.toLocal(m.at));
+    const [least, most] = [Math.min(...lags), Math.max(...lags)];
+    const firstIn = filled.length ? Math.min(...filled.map((m) => m._rx)) - fillLocal : NaN;
+    check(`the ${OSC_HELD_MAX} it passed were each held to their time, none lost, in order`, filled.length === OSC_HELD_MAX && filled.every((m, i) => isOne(m, i)) && firstIn >= LEAD - 10 && least >= -dueBar && most <= 150, `${filled.length} arrived, the first ${firstIn.toFixed(1)} ms after the first was sent, each ${least.toFixed(1)} to ${most.toFixed(1)} ms after its stamp`);
+    display.got.length = 0;
+    const againLocal = performance.now();
+    await send(bundle(Date.now() + 200, [dropAt(1)]));
+    const again = await until(display.got, (m) => isOne(m, 1));
+    check('and once they have gone the line holds again', again && again._rx - againLocal >= 190, `a drop tagged 200 ms ahead reached the display ${(again?._rx - againLocal).toFixed(1)} ms after it was sent`);
+    // The line is in the order of the tags, not of arrival: a later message for
+    // an earlier moment goes in front of one that waits, and the one timer has
+    // to be set again for it. The 256 above share a tag and never ask this.
+    display.got.length = 0;
+    const mixLocal = performance.now();
+    const mixTag = Date.now();
+    await send(bundle(mixTag + 400, [dropAt(2)]));
+    await send(bundle(mixTag + 100, [dropAt(3)]));
+    const far = await until(display.got, (m) => isOne(m, 2));
+    const near = display.got.find((m) => isOne(m, 3));
+    const nearIn = near?._rx - mixLocal, farIn = far?._rx - mixLocal;
+    check('one tagged sooner than a message already waiting goes ahead of it, at its own time', nearIn >= 90 && nearIn <= 250 && farIn >= 390 && farIn <= 550, `tagged 400 then 100 ms ahead, arrived ${farIn?.toFixed(1)} and ${nearIn?.toFixed(1)} ms after they were sent`);
   } catch (e) {
     check('the show server ran', false, String(e?.message ?? e).slice(0, 400));
   } finally {

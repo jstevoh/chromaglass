@@ -36,6 +36,9 @@ Every address starts `/chromaglass/`; anything else on the port (Resolume's own
 | `/chromaglass/drop` | x y [amount] | Dye at a point. x and y run 0 to 1 across the plate, y up; amount 0 to 1, 0.5 if left out. |
 | `/chromaglass/blow` | x y [amount] [dx dy] | Air at a point, with a direction if given. |
 | `/chromaglass/press` | x y [amount] | A hand on the top glass: the film thins and the dye rings out. |
+| `/chromaglass/wall/drop` | x y [amount] | Same as `/drop`, in wall space (0 to 1 across the projected picture, y up), mapped through the camera and dish turn (PLAN 8-draw-a-3). |
+| `/chromaglass/wall/blow` | x y [amount] [dx dy] | Same as `/blow`, in wall space; `dx dy` turns with the dish. |
+| `/chromaglass/wall/press` | x y [amount] | Same as `/press`, in wall space. |
 | `/chromaglass/tilt` | x y | Rocks the plate; each -1 to 1, held at the edge past it. |
 | `/chromaglass/dye` | `#rrggbb` (the `#` may be left off) | The dropper's colour. |
 
@@ -76,8 +79,9 @@ The built-in looks by id: `classic`, `comet`, `galaxy`, `cyberpunk`, `acid-trip`
 `stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`,
 `cell-bloom`, `lace-run`, `crowd-plate`, `milk-marble`, `soap-film`,
 `oil-and-water`, `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`,
-`clock-glass`, `splodascope`, `ferro-paint`, `roy`, `lava-lamp`, `saffron-lace`. A look you saved
-yourself has an id starting `user-`.
+`clock-glass`, `splodascope`, `foam-cells`, `foam-light`, `ferro-paint`, `roy`,
+`lava-lamp`, `saffron-lace`. A look you saved yourself has an id starting
+`user-`.
 
 ### Settings worth a fader
 
@@ -134,6 +138,10 @@ each arrives as what the tables above say, so the examples here are known to wor
 /chromaglass/tilt 0.4 -0.2
 /chromaglass/dye #ff6a00
 ```
+
+For a pad that shows the projected wall (TouchOSC and similar), send `/chromaglass/wall/drop`,
+`/chromaglass/wall/blow` or `/chromaglass/wall/press` with the same arguments; the display maps
+them through the camera and dish turn just like the phone remote's Draw pad (`npm run oscwall`).
 
 ## A starter map for Resolume
 

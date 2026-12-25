@@ -8,6 +8,7 @@ import { TvFeedSender, setTvFeedSender } from '../lib/tvFeed';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { handAtOf } from '../lib/relayClock';
+import { rideOfPatch } from '../lib/ride';
 import type { MixSource } from '../lib/mixer';
 import { unhandled } from '../lib/unhandled';
 import { laidColour } from '../lib/liquidColour';
@@ -30,7 +31,7 @@ import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
-import { askDesk } from './deskNow';
+import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
@@ -53,6 +54,7 @@ import { setNdiOut } from '../lib/ndiOut';
 import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
+import { PALETTE } from '../constants';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -95,10 +97,21 @@ interface RemoteDeps {
   setSeedCount: Dispatch<SetStateAction<number>>;
   setClearTrigger: Dispatch<SetStateAction<number>>;
   setDrainTrigger: Dispatch<SetStateAction<number>>;
-  triggerLucky: () => void;
+  /*
+    The fader ride's door (`rideSetting` in App.tsx; PLAN.md 54i-2d). With an
+    Input Delay a phone's fader patch goes through it key by key with the
+    patch's stamp, so the ride lands a fixed delay after the finger moved
+    rather than whenever the patch and its 50 ms batch happened to arrive.
+    It is the same door a MIDI fader uses, and it does what `updateSettings`
+    does for a level (sanitises the key, marks the hand, tells the cast,
+    keeps React told ten times a second).
+  */
+  rideSetting: (key: keyof VisualizerSettings, value: number, at?: number) => void;
   clearPlate?: () => void;
   drainPlate?: () => void;
-  luckyPlate?: () => void;
+  /* Lucky under the Undo toast. Once also passed as `triggerLucky`, the same
+     function twice; it is asked for once now. */
+  luckyPlate: () => void;
   undoNotice?: RemoteState['undo'];
   restorePlateUndo?: () => void;
   setIsAutomated: Dispatch<SetStateAction<boolean>>;
@@ -131,7 +144,7 @@ export function useRemote({
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
   cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
-  setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
+  setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, rideSetting, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
   hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording, togglePerformance,
   goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName, runActionRef, runAction,
   tempoRef, oscOutHearRef, midiRef,
@@ -340,9 +353,25 @@ export function useRemote({
           break;   // the relay's word to a TV, never a display's
         case 'tv-pick':
           break;   // a TV's to the relay, which hands the display a `preset` (server/tv-remote.js)
-        case 'patch':
-          queuePatch(message.settings);
+        case 'patch': {
+          // A fader ride is a value over time, not an onset, so it is not a
+          // gesture and never went through the plate's held line: it landed
+          // when its patch arrived, up to 50 ms of batch later still (PLAN.md
+          // 54i-2d). With an Input Delay a patch that is only levels (every
+          // value a finite number: a fader, an xy pad) is a ride, and each
+          // key goes through the ride's own held line with the one stamp the
+          // phone put on the patch, to land the delay after the finger moved.
+          // Anything else (a mode, a palette, a mixed patch) is batched as it
+          // always was, and so is everything at no delay or on a fixed clock,
+          // where `rideOfPatch` says no. The delay read here is React's, which
+          // can trail a ride of Input Delay itself by a tenth of a second;
+          // that only picks the door, the ride's own line reads the newest
+          // value, and at 0 it lands a write at the plate's next frame.
+          const rides = rideOfPatch(message.settings, snapshotDepsRef.current?.settings.inputDelay);
+          if (rides) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
+          else queuePatch(message.settings);
           break;
+        }
         case 'preset':
           cuePreset(message.presetId);
           break;
@@ -597,7 +626,7 @@ export function useRemote({
             case 'seed':          setSeedCount(prev => prev + 1); break;
             case 'clear':         (clearPlate ?? (() => setClearTrigger(prev => prev + 1)))(); break;
             case 'drain':         (drainPlate ?? (() => setDrainTrigger(prev => prev + 1)))(); break;
-            case 'lucky':         (luckyPlate ?? triggerLucky)(); break;
+            case 'lucky':         luckyPlate(); break;
             case 'rings-fire':    askRingsFire(); break;
             case 'logo-reveal':   askLogoReveal(); break;
             case 'show-warning':  showShowWarning(); break;
@@ -673,6 +702,35 @@ export function useRemote({
           const g = parseRemoteGesture(message);
           if (!g || g.type !== 'finger') break;
           wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') }, handAt(message));
+          break;
+        }
+        /*
+          A guest's hand (PLAN 14m-guest). The relay wrote this message itself
+          from what it checked: one of three tools, an amount already scaled by
+          the Guests level, the guest's own plate. What only the display knows
+          is left to do here. The plate may have been taken off since the desk
+          chose it, and the hand then lands on the topmost there is, rather
+          than on none. The plates counted are those on the stage (deskNow's
+          hand), since a look sent to the back plate stands over a front look
+          that asks for one plate only. The dye is a number in PALETTE and not a colour, so a
+          page somebody wrote themselves cannot bring one the show does not
+          have; no number, or one past the end, is the bottle the desk holds.
+        */
+        case 'guest': {
+          const { x, y, amount } = message;
+          if (![x, y, amount].every(Number.isFinite)) break;
+          const layer = Math.min(message.layer, Math.max(1, readDesk().hand?.layers ?? settings.layerCount) - 1);
+          const { dx, dy } = message;
+          const at = (kind: 'stroke' | 'lean') => (dx || dy)
+            ? onWall(true, x, y, layer, dx, dy, kind) : onWall(true, x, y, layer);
+          if (message.do === 'drop') {
+            const dye = message.dye === undefined ? undefined : PALETTE[message.dye]?.hex;
+            wallRef.current?.applyGesture({ tool: 'drop', ...onWall(true, x, y, layer, undefined, undefined, 'stroke', true, true), layer, amount, ...laidColour(selectedLiquid, dye) });
+          } else if (message.do === 'blow') {
+            wallRef.current?.applyGesture({ tool: 'blow', layer, amount, ...at('lean') });
+          } else if (message.do === 'finger') {
+            wallRef.current?.applyGesture({ tool: 'finger', layer, amount, ...at('stroke') });
+          }
           break;
         }
         // A ring fired from the pad (PLAN 56-1a), along its flick turned onto the plate.
@@ -804,6 +862,11 @@ export function useRemote({
         case 'resync':
         case 'clock-ping':
         case 'clock-pong':
+        // The relay's own talk about guests: read by useRemoteLink (lib/guests.ts).
+        case 'guests':
+        case 'guests-set':
+        case 'guest-plate':
+        case 'guest-you':
           break;
         default: unhandled('a message from the phone', message);
       }

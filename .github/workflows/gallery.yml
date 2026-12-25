@@ -43,8 +43,8 @@ on:
         description: 'Lamp Ground values to photograph each moment at, e.g. 0,1 (blank: as each look ships)'
         required: false
         default: ''
-  pull_request:
-    types: [labeled]
+  # Called by labels.yml, which is what listens for the label.
+  workflow_call:
 
 # The label is in the group so that labelling a PR `controls` (whose run of
 # this workflow skips its one job) never cancels a gallery that is

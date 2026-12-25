@@ -206,6 +206,11 @@ async function encodeWebp(
   dstH: number,
   maxBytes: number,
 ): Promise<{ bytes: string; size: number; quality: number }> {
+  const hostEncoder = (globalThis as { __cgEncodeWebp?: typeof encodeWebp }).__cgEncodeWebp;
+  if (typeof OffscreenCanvas === 'undefined' && hostEncoder) {
+    return hostEncoder(rgba, srcW, srcH, dstW, dstH, maxBytes);
+  }
+
   const full = new OffscreenCanvas(srcW, srcH);
   const fctx = full.getContext('2d')!;
   fctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), srcW, srcH), 0, 0);
@@ -557,7 +562,6 @@ const lookStillsApi = {
             stepPlateBubbles(bubbles, fluid, stepSettings, dt, tx, ty);
             const live = Math.min(bubbles.bubbles.length, MAX_BUBBLES);
             solver.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
-            fluid.depositBubbleRims(bubbles.packed, live);
           } else {
             solver.setBubbles(bubbles.packed, 0, 0.25, bubbles.packedFinger);
           }
@@ -829,4 +833,4 @@ const lookStillsApi = {
   },
 };
 
-(window as unknown as { lookStills: typeof lookStillsApi }).lookStills = lookStillsApi;
+(globalThis as unknown as { lookStills: typeof lookStillsApi }).lookStills = lookStillsApi;

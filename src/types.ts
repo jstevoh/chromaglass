@@ -343,6 +343,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   feedbackKey: number;        // how bright the plate must be to cover the loop; below 0, how dark; at either end it is cut out
   feedbackGlass: number;      // the half-silvered glass: a second, mirrored view folded in
   feedbackGlassTurn: number;  // that view's own turn, degrees
+  feedbackEdge: number;       // how far the screen falls away round towards its edge: 0 a sharp frame
   onNewSong: OnNewSongMode;
   /*
     The song's title painted as ink, then swept away (PLAN 37x-10,
@@ -533,9 +534,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     `gapThickness` is the liquid's viscosity for it, 0 to 1 on a log scale
     from water (1 mm²/s) to glycerine (about 1000): it sets how long a push
     lasts. It does nothing while Thin Gap is off.
+
+    `shearThinning` makes that liquid a paint, not an oil (PLAN 53-17,
+    lib/rheology.ts): 0 to 1, how much it thins the faster it is sheared,
+    by Carreau's law with index 1 − 0.9 × this. At 0 it is the Newtonian
+    liquid every look has had, to the bit; at 1 its viscosity falls almost
+    as fast as the shear rate rises (index 0.1, a strongly thinning polymer
+    ink), down to water's and no further. It thins where it moves, so a
+    finger's tip runs ahead of its sides: fingers narrow and branch.
   */
   thinGap: number;
   gapThickness: number;
+  shearThinning: number;
   /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
@@ -761,6 +771,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   airVelocity: number;
   vibrationFrequency: number;
   dropHeight?: number;        // how far a dropped liquid falls: 0 lays it on the plate, 1 splashes
+  /** Pour Sweep: the share of a poured liquid's colour its spreading film carries out to the rim (milk, glycerine), 0 to 1. 1 is all of it, as every look had it; less keeps colour in the middle. */
+  pourSweep?: number;
   
   // Mixer
   layerCount: number;
@@ -902,6 +914,21 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * played before this existed. A room setting, like Pacing.
    */
   songFollow: number;
+  /**
+   * Closest Viewers (lib/viewers.ts): how near the nearest person sits to
+   * the picture, which is how much of their eye it fills. 0 is Far (two
+   * picture widths back or more, 28 degrees: the default, and the picture
+   * exactly as every look was tuned), 1 Middle (one width, 53 degrees), 2
+   * Close (half a width, 90 degrees). Nearer than Far, the motions that move
+   * the whole picture at once are scaled to the nearest seat's share of two
+   * widths (a half, a quarter): the beat's press of the whole glass takes a
+   * smaller footprint, Frame Sway slides the frame less, and the dish's
+   * motors turn it slower. Flow inside the liquid, and a hand, are untouched.
+   *
+   * A room setting, like Pacing: no look sets it and a look change leaves
+   * it. Optional so a show saved before it reads as Far.
+   */
+  closestViewers?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -1139,6 +1166,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
+  soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
+  soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
@@ -1268,6 +1297,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackKey: 0.6,
   feedbackGlass: 0,
   feedbackGlassTurn: 0,
+  feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
@@ -1362,6 +1392,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
+  shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift
@@ -1413,6 +1444,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   airVelocity: 0.0,
   vibrationFrequency: 0.0,
   dropHeight: 0,
+  pourSweep: 1,             // the pour's film carries the colour it sweeps, as it always did
   layerCount: 1,
   blendMode: 'screen',
   twoProjectors: 0,
@@ -1481,6 +1513,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   surge: 0.55,
   pacing: 0,
   songFollow: 0,
+  closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments
@@ -1553,6 +1586,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmRate: 1,
   soapFilmAngle: 0,
   soapFilmTilt: 90,
+  soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
+  soapFilmThin: 0,          // drawn at its full thickness
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
   glowRecharge: 8,
