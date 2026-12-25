@@ -14,7 +14,6 @@
  * so bubble trajectories are unchanged.
  */
 import { hypot } from './hypot';
-import { ringPull, ringDrag } from './bubbleRing';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
 
@@ -384,8 +383,10 @@ export function stepBubbleMotions(
     }
     // What the flow asks of the outline, and its liquid's pull and drag: `stepBubbleRings` moves it (lib/bubbleRing.ts).
     b.ringX = tx; b.ringY = ty;
-    b.ringPull = ringPull(R, sigma, lq.rho);
-    b.ringDrag = ringDrag(R, gap, mu, lq.rho);
+    // W and B of bubbleRing.ts, written out here: as calls they took this loop
+    // past V8's inlining budget and boxed 31 B a bubble a step.
+    b.ringPull = (6 * sigma) / (lq.rho * R * R * R);
+    b.ringDrag = (12 * mu) / (lq.rho * gap * gap) + (24 * mu) / (lq.rho * R * R);
 
     // Dissolving at Henry's law rate scaled by `dissolve`, and venting at OPEN_RIM (PLAN 18g-1).
     const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;

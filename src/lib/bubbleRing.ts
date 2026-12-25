@@ -40,22 +40,16 @@
  * way round it is itself, so its angle counts double. And an ellipse long by
  * q along x IS one long by −q along y. In this pair a bubble that swings
  * through round comes out stretched across, which is what the real one does;
- * along a fixed axis it would need a negative length.
+ * along a fixed axis it would need a negative length. And ln is the right
+ * measure of it for a second reason: for an ellipse of fixed area the weight
+ * of the liquid it moves and the drag on it do not change with q at all,
+ * however long it is, and the rim's pull is 1.5q + q³/16, a straight line to
+ * within a few percent at the stretch a merge leaves.
  */
 import type { Bubble } from './bubbles';
 
 /** The most a ringing outline may stretch: `ln(1 + s)` at the merge's own limit (`MAX_STRETCH`, D = 0.95). */
 const MOST_Q = 0.5 * Math.log(1.95 / 0.05);
-
-/** The rim's pull on the n = 2 shape, 1/s². */
-export function ringPull(R: number, sigma: number, rho: number): number {
-  return (6 * sigma) / (rho * R * R * R);
-}
-
-/** The drag on it, 1/s: the glasses', and the liquid's own. */
-export function ringDrag(R: number, gap: number, mu: number, rho: number): number {
-  return (12 * mu) / (rho * gap * gap) + (24 * mu) / (rho * R * R);
-}
 
 /**
  * Move every pocket's outline on by `dt`, with the liquid's weight `k` times
