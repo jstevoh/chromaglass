@@ -3233,16 +3233,32 @@
       "name": "The camera's shutter blurs what moved, by as far as it moved",
       "shard": "lab",
       "run": "npm run shutter",
-      "minutes": 4,
+      "minutes": 1.5,
       "env": {"PW_WEBGPU":"1"},
       "why": [
         "PLAN 52-9b, scripts/shutter.mjs: one frame with the Shutter open against",
         "the average, in light, of the instants of the same exposure drawn one by",
-        "one. A turning plate, a pan with a push in, turning mirrors and a leaning",
-        "dish each leave under 0.15 of what the sharp frame leaves, moving liquid",
-        "under 0.35 (read 0.147; its speed is held steady over the exposure); an arc",
-        "is speed times time long and none on the axis; the light is kept; and off,",
-        "paused or across a cut the frame is the same to the byte."
+        "one. Of what the sharp frame leaves, a turning plate, a pan with a push in",
+        "and a dish on its stage each leave under 0.15, mirrors turning under 0.07,",
+        "zooming under 0.1 and turning with the plate under 0.15, moving liquid under",
+        "0.2 and trailing within a tenth of the instants, and one dot pushed on a",
+        "turned plate under 0.22 (it catches a flow looked up or turned the wrong",
+        "way); an arc is speed times time long and none on the axis; the light is",
+        "kept; and off, paused or across a cut the frame is the same to the byte."
+      ]
+    },
+    {
+      "name": "The shutter's speeds are the motion's own, and a cut has none",
+      "shard": "logic",
+      "run": "npm run shutterclock",
+      "minutes": 0.1,
+      "why": [
+        "PLAN 52-9b, scripts/shutterclock.mjs, in node: what ShutterClock",
+        "(src/lib/shutter.ts) reads off made-up frames whose speeds are known.",
+        "Steady motion at 24, 60 and 120 frames a second and across both wraps,",
+        "a move that has ended, a cut of the turn, pan, zoom or mirrors in the",
+        "middle of a move, liquid stepping on every other frame, a pause, a clock",
+        "that ran back and a long gap."
       ]
     },
     {

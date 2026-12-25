@@ -15,10 +15,14 @@
  *      axis is drawn out over an angle of speed times time, its middle half
  *      that angle behind; half the time is half the arc; the dot on the axis
  *      does not change; no light is made or lost.
- *  (b) the camera panning and pushing in; (c) a kaleidoscope's mirrors turning;
- *  (d) a dish leaning away in perspective (Dish Spread) while it turns.
+ *  (b) the camera panning and pushing in; (c) a kaleidoscope: its mirrors
+ *      turning, its zoom moving, and mirrors and plate both turning.
+ *  (d) the plate as a disc on a stage (Dish Spread), small and off the frame's
+ *      middle, while it turns.
  *  (e) the liquid itself: the solver steps between instants and the exposure
- *      is over the dye it carried.
+ *      is over the dye it carried, once pushed all together and once pushed at
+ *      one dot under a turned plate, where the speed is right only if it is
+ *      looked up at the right place.
  *  (f) Off is off: the frame is byte for byte the frame before the shutter
  *      existed and neither the pass nor its second picture is built. A stopped
  *      show is sharp, a cut is not a streak.
@@ -31,7 +35,7 @@
  * all, 0 perfect.
  *
  * Two pages work side by side, one on what moves over the plate and one on the
- * leaning dish and the liquid. Most of the time is the software adapter's all
+ * dish on its stage and the liquid. Most of the time is the software adapter's all
  * the same: building the plate's display is over a minute, and each instant
  * drawn is a second. That is what an answer from the plate's own geometry costs.
  *
@@ -54,7 +58,7 @@ const TURN = 1.6, OPEN = 0.25;
 /** The dots, as distance from the axis (plate widths), angle and radius; the last sits on the axis. */
 const DOTS = [[0.19, 0.3, 0.02], [0.15, 2.4, 0.02], [0.1, 4.4, 0.018], [0, 0, 0.018]];
 /**
- * Twice as wide for the leaning dish, which stands small in the frame: at two or
+ * Twice as wide for the dish on its stage, which stands small in the frame: at two or
  * three pixels a dot is all rim, and a rim is what a tap between pixels softens.
  */
 const WIDE_DOTS = DOTS.map(([r, a, size]) => [r, a, 2 * size]);
@@ -106,8 +110,13 @@ function arc(p, r, about, near = 11) {
 /** A dot spread evenly along an arc gains the arc's own variance, length²/12: so the length, back from the two spreads. */
 const drawnOut = (blurred, sharp) => Math.sqrt(12 * Math.max(0, blurred.spread - sharp.spread));
 
+/** The middle of a picture's light, in pixels. */
+const centre = (p) => { let s = 0, sx = 0, sy = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (x + y * W) * 3, v = p[i] + p[i + 1] + p[i + 2]; s += v; sx += v * x; sy += v * y; } return [sx / s, sy / s]; };
+
+/** A frame of `spec` as `at` places it; a move may carry settings of its own (the kaleidoscope's zoom is one). */
+const placed = (spec, move) => ({ ...spec, ...move, settings: { ...spec.settings, ...move.settings } });
 /** The frames before the one that is read, at the show's rate: the shutter learns the plate's speeds from them. */
-const running = (at, end, spec) => [4, 3, 2, 1].map((k) => ({ ...spec, ...at(end - k / FPS), seconds: end - k / FPS, unseen: true }));
+const running = (at, end, spec) => [4, 3, 2, 1].map((k) => ({ ...placed(spec, at(end - k / FPS)), seconds: end - k / FPS, unseen: true }));
 
 /** A page of its own: the lab, the frames it draws and the exposures made of them. */
 async function bench() {
@@ -134,9 +143,9 @@ async function bench() {
     const settings = { ...PLAIN, ...looks }, spec = { settings: { ...settings, cameraShutter: open } };
     const instants = Array.from({ length: n }, (_, k) => end - open * (k + 0.5) / n);
     const got = (await b.frames([
-      ...instants.map((t) => ({ settings, ...at(t), seconds: t, read: true })),
-      { settings, ...at(end), seconds: end, read: true },
-      ...running(at, end, spec), { ...spec, ...at(end), seconds: end, read: true },
+      ...instants.map((t) => ({ ...placed({ settings }, at(t)), seconds: t, read: true })),
+      { ...placed({ settings }, at(end)), seconds: end, read: true },
+      ...running(at, end, spec), { ...placed(spec, at(end)), seconds: end, read: true },
     ])).map(light);
     const truth = mean(got.slice(0, n)), sharp = got[n], blurred = got[n + 1];
     picture(`${name}-sharp`, sharp); picture(`${name}-blurred`, blurred); picture(`${name}-sum`, truth);
@@ -223,13 +232,26 @@ async function overThePlate(b) {
   check('(b) a pan with a push in is the sum of its instants', push.left < 0.15, `left ${f2(push.left, 3)}`);
   // ── (c) the mirrors ────────────────────────────────────────────────────────
   const mirrors = await exposure('mirrors', (t) => ({ rotation: 0.4, kaleidoPhase: 1.2 * (t - 2) + 0.35 }), OPEN, 14, { kaleidoscope: FOLDS });
-  check('(c) turning mirrors are the sum of their instants', mirrors.left < 0.2, `left ${f2(mirrors.left, 3)}`);
+  check('(c) turning mirrors are the sum of their instants', mirrors.left < 0.07, `left ${f2(mirrors.left, 3)}`);
+  // The mirrors' zoom is a setting, so it moves by a hand on the dial or by the beat's sway.
+  const zoomed = await exposure('mirror-zoom', (t) => ({ rotation: 0.4, kaleidoPhase: 0.35, settings: { kaleidoZoom: 0.72 + 0.6 * (t - 2) } }), OPEN, 14, { kaleidoscope: FOLDS });
+  check('(c) the mirrors zooming are the sum of their instants', zoomed.left < 0.1, `left ${f2(zoomed.left, 3)}`);
+  /*
+    Mirrors and plate at different speeds: now the plate's own speed is seen
+    through the mirrors, reflected in every other wedge. What slides into a
+    mirror is gone from this frame's picture, so no blur made from one frame can
+    know what it was, and a pixel on a mirror is left sharp (PLAN 52-9b-3). That
+    is what this line has left over that the two above, whose plate stands
+    still, do not, and why its bar is its own.
+  */
+  const both = await exposure('mirrors-and-plate', (t) => ({ rotation: 0.4 + 0.8 * (t - 2), kaleidoPhase: 0.6 * (t - 2) + 0.35 }), OPEN, 14, { kaleidoscope: FOLDS });
+  check('(c) mirrors and plate both turning are the sum of their instants', both.left < 0.15, `left ${f2(both.left, 3)}`);
 }
 
 async function dishAndLiquid(b) {
   const { page, frames, exposure } = b;
   await b.plate(WIDE_DOTS, { dishSpread: SPREAD });
-  // ── (d) the leaning dish ───────────────────────────────────────────────────
+  // ── (d) the dish on its stage ──────────────────────────────────────────────
   /*
     Open twice as long as the plate above, with the bar where it was. Seen from
     here the dish is a third of the frame, so the same turn draws an arc a third
@@ -238,11 +260,14 @@ async function dishAndLiquid(b) {
     left were one pixel stripes along the dots' rims, drawn hard at this size, so
     each instant has its own staircase and one frame's staircase smeared is not
     the average of them all. Twice the arc and the rims are half as much of it:
-    0.105. It still tells the lean: the best turn of the same frame flat in the
-    screen, tried about every middle, leaves 0.183.
+    0.105. A streak a tenth too long or too short still fails, at 0.174.
+    The dish is a disc drawn smaller and off the frame's middle, never tilted
+    (`dishToPlate`), so what this line holds is the turn's centre and its size.
+    The stage round the disc is one even black here, which looks the same
+    whether or not it is followed: that it stands still is not measured.
   */
   const dish = await exposure('dish', spin, 2 * OPEN, 28, { dishSpread: SPREAD });
-  check('(d) a dish in perspective, turning, is the sum of its instants', dish.left < 0.15, `left ${f2(dish.left, 3)}`);
+  check('(d) a dish on its stage, turning, is the sum of its instants', dish.left < 0.15, `left ${f2(dish.left, 3)}`);
 
   // ── (e) the liquid ─────────────────────────────────────────────────────────
   /*
@@ -254,29 +279,46 @@ async function dishAndLiquid(b) {
     tightly than the turning plate, which is exact.
   */
   // The kick is laid again every step, as a hand on the plate would: one alone is spent within a few.
-  const STEPS = 12, KICK = 1.6;
-  const stirred = (n) => page.evaluate(async ([k, n]) => {
+  const STEPS = 12;
+  const stirred = (kick, n) => page.evaluate(async ([kick, n]) => {
     const l = window.lab;
     let clock = 0;
-    for (let i = 0; i < n; i++) { l.vel(0.5, 0.5, 0.45, [k, 0.5 * k, 0, 0]); l.flush(); clock = await window.shutterLab.step(1); }
+    for (let i = 0; i < n; i++) { l.vel(...kick); l.flush(); clock = await window.shutterLab.step(1); }
     return clock;
-  }, [KICK, n]);
-  const nearly = { settings: { ...PLAIN, cameraShutter: 1e-4 }, read: true }, flown = [];
-  // Eight seconds after the last frame: a show that was away and came back, whose gap must not be taken for a still plate.
-  let clock = await stirred(6);
-  for (let k = 0; k <= STEPS; k++) {
-    if (k) clock = await stirred(1);
-    const seconds = 10 + k / FPS;
-    if (k < STEPS) flown.push(...await frames([{ ...nearly, seconds, cellClock: clock }]));
-    else flown.push(...await frames([{ settings: { ...PLAIN, cameraShutter: STEPS / FPS }, seconds, cellClock: clock, read: true }, { settings: PLAIN, seconds, cellClock: clock, read: true }]));
-  }
-  const pics = flown.map(light), open = pics[STEPS], shut = pics[STEPS + 1];
-  const sum = mean([...pics.slice(0, STEPS), shut], Array.from({ length: STEPS + 1 }, (_, k) => (k === 0 || k === STEPS ? 0.5 : 1)));
-  picture('flow-sharp', shut); picture('flow-blurred', open); picture('flow-sum', sum); picture('flow-first', pics[0]);
-  const centre = (p) => { let s = 0, sx = 0, sy = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (x + y * W) * 3, v = p[i] + p[i + 1] + p[i + 2]; s += v; sx += v * x; sy += v * y; } return [sx / s, sy / s]; };
-  const [from, to] = [centre(pics[0]), centre(shut)], went = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  const left = apart(open, sum) / apart(shut, sum);
-  check('(e) moving liquid is the sum of its instants', went > 3 && left < 0.35, `left ${f2(left, 3)}, the dye went ${f2(went, 1)} px at ${f2(went * FPS / STEPS, 0)} px/s`);
+  }, [kick, n]);
+  const flowing = async (name, kick, from, view = {}) => {
+    const nearly = { ...view, settings: { ...PLAIN, cameraShutter: 1e-4 }, read: true }, flown = [];
+    // Eight seconds after the last frame: a show that was away and came back, whose gap must not be taken for a still plate.
+    let clock = await stirred(kick, 6);
+    for (let k = 0; k <= STEPS; k++) {
+      if (k) clock = await stirred(kick, 1);
+      const seconds = from + k / FPS;
+      if (k < STEPS) flown.push(...await frames([{ ...nearly, seconds, cellClock: clock }]));
+      else flown.push(...await frames([{ ...nearly, settings: { ...PLAIN, cameraShutter: STEPS / FPS }, seconds, cellClock: clock }, { ...nearly, settings: PLAIN, seconds, cellClock: clock }]));
+    }
+    const pics = flown.map(light), open = pics[STEPS], shut = pics[STEPS + 1];
+    const sum = mean([...pics.slice(0, STEPS), shut], Array.from({ length: STEPS + 1 }, (_, k) => (k === 0 || k === STEPS ? 0.5 : 1)));
+    picture(`${name}-sharp`, shut); picture(`${name}-blurred`, open); picture(`${name}-sum`, sum); picture(`${name}-first`, pics[0]);
+    const [first, last, middle, truth] = [pics[0], shut, open, sum].map(centre);
+    const back = [truth[0] - last[0], truth[1] - last[1]], long = Math.hypot(...back);
+    return {
+      left: apart(open, sum) / apart(shut, sum), went: Math.hypot(last[0] - first[0], last[1] - first[1]),
+      // How far the blurred light hangs back along the way the instants' does, over how far theirs does: the speed, where `left` is the shape.
+      trails: ((middle[0] - last[0]) * back[0] + (middle[1] - last[1]) * back[1]) / long ** 2,
+    };
+  };
+  const pushed = await flowing('flow', [0.5, 0.5, 0.45, [1.6, 0.8, 0, 0]], 10);
+  check('(e) moving liquid is the sum of its instants', pushed.went > 3 && pushed.left < 0.2, `left ${f2(pushed.left, 3)}, the dye went ${f2(pushed.went, 1)} px at ${f2(pushed.went * FPS / STEPS, 0)} px/s`);
+  check('(e) and trails by as far as the instants do', Math.abs(pushed.trails - 1) < 0.1, `×${f2(pushed.trails, 3)}`);
+  /*
+    One push the size of a dot, on a dot well off the axis, seen on a plate that
+    has been turned: the liquid is still everywhere but there, so a speed read
+    at the wrong place (the turn the wrong way, rows upside down, always the
+    middle) is no speed, or another dot's.
+  */
+  const [r, a] = WIDE_DOTS[0];
+  const poked = await flowing('poke', [0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a), 0.1, [-1.2, 2.4, 0, 0]], 30, { rotation: 0.9 });
+  check('(e) one dot pushed on a turned plate is the sum of its instants', poked.went > 1 && poked.left < 0.22, `left ${f2(poked.left, 3)}, trailing ×${f2(poked.trails, 3)}, the light went ${f2(poked.went, 1)} px`);
 }
 
 const benches = [];

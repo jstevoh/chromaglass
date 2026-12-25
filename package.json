@@ -363,6 +363,7 @@
     "vortexrings": "node --experimental-strip-types scripts/vortexrings.mjs",
     "cutgels": "node --experimental-strip-types scripts/cutgels.mjs",
     "shutter": "node --experimental-strip-types scripts/shutter.mjs",
+    "shutterclock": "node scripts/shutterclock.mjs",
     "gelslens": "node --experimental-strip-types scripts/gelslens.mjs",
     "filmhold": "node scripts/filmhold.mjs",
     "dropcolour": "node scripts/dropcolour.mjs",
