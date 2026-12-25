@@ -566,7 +566,10 @@ try {
     // section itself (with that section in it), or the desk panel's own list.
     const OWN_BODY = { cues: 'cue-list', rides: 'rides', recipe: 'recipe', bottles: 'bench-left', dyes: 'dye-natural', tools: 'tool-segmented', phone: 'phone-link', mixer: 'deck-mixer', score: 'song-score',
       // The screens that were the Sequence and Sound chips', drawn in a panel (`Sheet embed`).
-      songs: 'songs-panel-box', sequences: 'sequencer-panel-box' };
+      songs: 'songs-panel-box', sequences: 'sequencer-panel-box',
+      // Ready for the show (54r-6) is a desk panel of its own, a list of words
+      // rather than a settings section, so its body is the list's own box.
+      ready: 'ready' };
     // Why each one failed, so a red run says which of three things it was:
     // the panel never reached the deck, it did and drew no body, or the body
     // is there and has no height.

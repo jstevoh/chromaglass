@@ -944,8 +944,16 @@ export function Desk(p: DeskProps) {
         {!live && !!p.dots.wall && (
           <WallPreviewStrip liveName={p.liveName} onSendToWall={p.onSendToWall} />
         )}
-        {/* The hole the plate's canvas is painted over. It is never re-parented. */}
-        <div ref={setPlateEl} className="min-h-0 flex-1 rounded-lg border border-border" data-testid="desk-preview" />
+        {/* The hole the plate's canvas is painted over. It is never re-parented.
+            `data-plate-hole` is the name the Mac app's clear style goes by (PLAN
+            13-native-1h-13, mac/Sources/ChromaGlassNative/PlateUnderPage.swift): there the
+            plate is a Metal layer UNDER the page, the canvas over this hole draws nothing,
+            and the desk's own background, which lies across the whole window, this hole
+            included, painted the plate out (a capture of the laptop read 11, the desk's
+            near black, where the plate was lit). The app's style takes the background off
+            the desk and paints it again from this hole outward, so the name must stay on
+            the box the canvas is laid over; `npm run metalpage` line 8c fails if it moves. */}
+        <div ref={setPlateEl} className="min-h-0 flex-1 rounded-lg border border-border" data-testid="desk-preview" data-plate-hole />
       </section>
 
       {narrow ? foldedColumn() : column('right')}
