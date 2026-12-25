@@ -301,6 +301,8 @@ export class FluidCore {
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
   protected phaseLive = false;
+  /** Incremented whenever `clearPhase` runs so coarse async phase reads drop stale landings. */
+  protected phaseClears = 0;
   /*
     The liquids' own physics and chemistry (docs/physics-plan.md), made only
     when a look uses them: the mix (oil, surfactant, acidity, and the oil's
