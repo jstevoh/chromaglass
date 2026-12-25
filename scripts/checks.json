@@ -391,6 +391,21 @@
       ]
     },
     {
+      "name": "Phone touches carry event.timeStamp into stampHand",
+      "shard": "logic",
+      "run": "npm run touchtime",
+      "why": [
+        "PLAN 54i-2g, 54i-2g-2 (scripts/touchtime.mjs, src/lib/relayClock.ts,",
+        "src/hooks/useRemoteLink.ts, src/components/RemoteControl.tsx,",
+        "src/components/phone/PhonePlay.tsx, src/components/phone/PhonePads.tsx,",
+        "src/engine/heldGestures.ts): a phone touch waited for the handler before it was",
+        "stamped. Holds eventTime, stampHand with touchAt, makeHeldGestures landing Input",
+        "Delay after the touch, and comment-stripped source wiring (padSend at/count/sends,",
+        "PhonePlay onStart/dragAt, HAND_MESSAGES' 13 types, RIDE_MESSAGES patch) with standing",
+        "controls. `--break` drops touchAt and must go red."
+      ]
+    },
+    {
       "name": "OSC /wall/ hands land through the wall mapping",
       "shard": "logic",
       "run": "npm run oscwall",
