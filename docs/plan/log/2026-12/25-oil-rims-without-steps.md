@@ -69,6 +69,11 @@ at the faces there too. The joined readings are in the pull request.
 - **13-native-1h-2i-2** (S, open): the wall itself, before and after, at 3840x2160: the picture of an edge
   one to one and the frames a second. Needs `docs/plan/needs/13-native-1h-2i-2-mbp.md`.
 
+- **13-native-1h-2i-3** (S, open): Lava Lamp's two long readings on the joined tension, on a real GPU. In the
+  lab its hardest step (512² at thirty) was read beside main for one second of lamp time: the oil kept on
+  both, roundness 0.836 against main's 0.829. Two minutes of it takes a Mac. Needs
+  `docs/plan/needs/13-native-1h-2i-3-mac.md`.
+
 ## Notes
 - **53-16q**: the test of a true film (`filmFaces`) is gone with the two laws that asked it; nothing in the
   oil's tension asks which cells are a film's now. What it let go of has no reader left.
