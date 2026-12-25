@@ -42,6 +42,13 @@ API_AVAILABLE(macos(14.0))
 /**
  * The newest frame, a BGRA surface (or 'RGhA', half-float, on an extended-range wall). Answers the frame's number. The surface
  * must not be written again while `busy` lists that number.
+ *
+ * How many frames wait for a refresh (13-native-1h-2n, the rule is `CGWallQueue.h`): one, the newest, for a host that
+ * pushes on a clock of its own, so a frame not yet taken is replaced and counted in `dropped`. Two, shown in the order they
+ * came, while `onRefresh` is set, because then this wall's refresh is what asked for each frame: a frame that lands a hair
+ * after its refresh waits for the next one and the frame behind it waits in turn, where one slot threw it away (a repeat and
+ * a drop for one late frame). The price is one refresh more delay from the first late frame on. A host that holds its
+ * surfaces in a pool needs room for the two that wait and the one being read by the GPU.
  */
 - (uint32_t)pushSurface:(IOSurfaceRef)surface visibleWidth:(int)width visibleHeight:(int)height;
 
@@ -53,7 +60,7 @@ API_AVAILABLE(macos(14.0))
  */
 - (uint32_t)pushPixels:(const uint8_t *)bgra width:(int)width height:(int)height bytesPerRow:(int)stride;
 
-/** The numbers of the frames still pending or being read by the GPU. */
+/** The numbers of the frames still waiting (up to two while `onRefresh` is set) or being read by the GPU. */
 - (NSArray<NSNumber *> *)busy;
 
 @property(nonatomic) CGWallMode mode;
@@ -65,7 +72,9 @@ API_AVAILABLE(macos(14.0))
  * that makes its frames on this clock asks for one here, on the display's own beat, at 120 Hz
  * on an XDR screen and 60 on a projector, whatever its main thread is doing. Keep it short:
  * the wall presents after it returns. Set it before the first frame; nil (the default) for
- * none.
+ * none. While it is set the wall keeps two frames waiting, not one (see `pushSurface:`): the
+ * wall reads the property at each push, so a host that sets or clears it mid-show changes
+ * the depth from the next frame on, and a frame over the new depth is dropped oldest first.
  */
 @property(atomic, copy, nullable) void (^onRefresh)(CFTimeInterval target, CFTimeInterval now);
 
@@ -89,7 +98,7 @@ API_AVAILABLE(macos(14.0))
 - (void)useDisplayP3:(BOOL)on;
 @property(nonatomic, readonly) BOOL displayP3;
 
-/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used; gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. */
+/** Counts and times since the last reset: received, presented (and how many of those went through MetalFX), gpuErrors, dropped, repeats, vsyncs, poolFull (frames `pushPixels:` refused with every surface busy), gpuMsMean, latencyMsMean, the sizes, the scaler last used; gpuMsMeanMetalFX and gpuMsMeanOther with framesMetalFX and framesOther (the GPU time split by path, for the MetalFX on/off reading), and the layer's format and colorSpace. For the question of where a missing refresh went (13-native-1h-2n): skipped (refreshes the display link never called back for, read from the gap between two callbacks' target times at the rate the wall was made with), pauses (gaps of a quarter second or more, a sleep or a covered window, not counted as skipped), noDrawable (callbacks the layer had no drawable for), queueHigh (the most frames that waited at once) and queueKeeps (how many may wait now: 2 while `onRefresh` is set, else 1). */
 - (NSDictionary<NSString *, id> *)stateAndReset:(BOOL)reset;
 
 /**

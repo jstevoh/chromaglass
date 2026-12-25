@@ -2,7 +2,8 @@
 
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
-import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
+import { GAP_KERNELS } from './fluid/gap';
+import { macCormackAirKernel } from './fluid/macCormackAir';
 import { PHASE_KERNELS } from './fluid/phase';
 import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
@@ -173,7 +174,8 @@ function cornered(src: string, name: string): string {
   so on: a cell covered in four steps kept a third of its colour, and one
   covered in one step of K substeps e⁻¹ of it. What the multiply after it
   (airExclude) then deleted was that third, and what the CPU painted back
-  round the rim (depositBubbleRims) was its copy in a mirror frames old.
+  round the rim (a ring laid by the simulation's CPU half, since removed)
+  was its copy in a mirror frames old.
   Divided by the liquid, a cell the air fills empties exactly as it fills.
 
   The air is the step's own, the field before it and after it (air.prev and

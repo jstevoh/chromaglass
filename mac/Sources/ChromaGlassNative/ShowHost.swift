@@ -16,7 +16,7 @@ import WebKit
 /// what the licence allows (`ShowServer.onState`), so what is grey here is what the
 /// server refuses, and a key put in while the app is open lights the items without a
 /// restart. Nothing in this file decides what Pro is.
-final class ShowHost: NSObject {
+final class ShowHost: NSObject, NSMenuDelegate {
     let menu = NSMenu(title: "Show")
     weak var show: ShowWindow?
     weak var server: ShowServer?
@@ -36,12 +36,17 @@ final class ShowHost: NSObject {
     private var soundPages = NSHashTable<WKWebView>.weakObjects()
     /// NDI® Out (NdiHost.swift): the menu's switch and status line follow its state.
     let ndi: NdiHost
+    /// Show mode (ShowModeHost.swift): the top of the menu is its items, which it owns.
+    let mode: ShowModeHost
 
     init(launch: Launch) {
         self.launch = launch
         self.store = ShowStore(dataDir: launch.dataDir)
         self.ndi = NdiHost(packed: launch.packed)
+        self.mode = ShowModeHost(launch: launch)
         super.init()
+        mode.wall = { [weak self] in self?.show?.projectorMenu?.state() }
+        mode.note = { [weak self] title, text in self?.note(title, text) }
         state.oscMode = launch.oscMode
         // From the repository with no sign-in asked the show is open, Pro included,
         // until the helper says otherwise a moment later (desktop/main.js `isProTier`).
@@ -100,6 +105,12 @@ final class ShowHost: NSObject {
     /// learnt this for its Link item; here it is how the whole menu works).
     private func build() {
         menu.autoenablesItems = false
+        menu.delegate = self
+        // Show mode first: it is thrown at every show, and the rest of the menu is not. It is
+        // the Mac's own settings, so it is not in the core's `ShowMenu`, which is held to the
+        // Electron app's items one for one.
+        mode.items.forEach(menu.addItem)
+        menu.addItem(.separator())
         var superset = ShowMenu.State()
         superset.pro = false
         func make(_ item: ShowMenu.Item, into parent: NSMenu) {
@@ -120,6 +131,9 @@ final class ShowHost: NSObject {
         redraw()
     }
 
+    /// The lines under Show Mode say how the Mac stands now, so they are read as it opens.
+    func menuNeedsUpdate(_ menu: NSMenu) { mode.redraw() }
+
     private func redraw() {
         var want: [String: ShowMenu.Item] = [:]
         for item in ShowMenu.items(state) {
@@ -128,7 +142,7 @@ final class ShowHost: NSObject {
         }
         func apply(_ parent: NSMenu) {
             for made in parent.items {
-                guard let id = made.identifier?.rawValue else { continue }
+                guard let id = made.identifier?.rawValue, !id.hasPrefix("show-mode") else { continue }
                 if let item = want[id] {
                     made.isHidden = false
                     made.isEnabled = item.enabled
@@ -154,6 +168,8 @@ final class ShowHost: NSObject {
     /// What a pick does. Its own function so the check can pick without a mouse.
     func pick(_ id: String) {
         switch id {
+        case "show-mode":
+            mode.toggle()
         case "ambient":
             setAmbient(!state.ambient)
         case "details":
@@ -372,6 +388,9 @@ final class ShowHost: NSObject {
             guard let id = body as? String else { return false }
             pick(id)
             return true
+        case "check-show-mode":
+            mode.redraw()
+            return ["on": mode.on, "busy": mode.busy]
         case "check-details":
             return ShowMenu.details(key: "########", port: port, httpsPort: httpsPort, hosts: hosts, pro: state.pro, oscMode: state.oscMode, oscPort: launch.oscPort)
         case "check-midi-loop":

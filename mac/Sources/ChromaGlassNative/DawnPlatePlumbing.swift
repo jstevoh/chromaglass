@@ -230,6 +230,22 @@ extension DawnPlate {
             "framesPerRefresh": c.refreshes > 0 ? Double(c.drawn + c.kept) / Double(c.refreshes) : 0,
         ]
     }
+
+    /// The plate's own reading of the surface on screen (PLAN 13-native-1h-13, core
+    /// `PlateSeen.lit`): how much of it is lit, read from the pixels the helper drew and
+    /// the layer is showing, not from a capture of the screen. The release check of
+    /// 1.3.3397 saw a black box in its screenshots while the owner saw the plate lit;
+    /// a capture needs Screen Recording and goes through the window server, and this
+    /// needs neither. The surface is locked read-only for the read, as `writePNG` does.
+    func seen(_ surface: IOSurfaceRef) -> [String: Any] {
+        IOSurfaceLock(surface, .readOnly, nil)
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        let w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface), row = IOSurfaceGetBytesPerRow(surface)
+        let half = IOSurfaceGetPixelFormat(surface) == 0x5247_6841
+        let bytes = UnsafeRawBufferPointer(start: UnsafeRawPointer(IOSurfaceGetBaseAddress(surface)), count: row * h)
+        let lit = PlateSeen.lit(bytes, width: w, height: h, row: row, half: half)
+        return ["mean": lit.mean, "share": lit.share, "peak": lit.peak, "samples": lit.samples, "bar": PlateSeen.bar, "half": half]
+    }
 }
 
 /// The window's view: the wall's layer, its drawable the size of the frames, so the wall

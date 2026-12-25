@@ -3,7 +3,7 @@
  * (PLAN.md 14ab-4).
  *
  * With the GPU solver attached, the plate's CPU arrays are not the plate but
- * what the CPU's writers added since the last step: a bubble's rim, a hand in
+ * what the CPU's writers added since the last step: a hand in
  * the liquid, a breath, a tool's few cells. `flushDeltas` used to copy all
  * 192² cells of them into two interleaved arrays and upload all three grids,
  * about 1.3 MB through three `writeTexture`s a step, and a hand's grid and a
@@ -59,8 +59,6 @@
  * there again by then.
  */
 
-import { holeRing, rimBand } from './bubbleDye';
-
 /** Inclusive rows [first, last] of a grid. */
 export type RowSpan = readonly [number, number];
 
@@ -96,14 +94,6 @@ export class DeltaRows {
 
   /** A disc of reach `r` round row `y`, as layFinger and layBreath lay one. */
   disc(y: number, r: number): void { this.add(Math.round(y) - Math.ceil(r), Math.round(y) + Math.ceil(r)); }
-
-  /**
-   * The rows a bubble of radius R round row `y` writes (bubbleDye.ts): its rim
-   * deposit's ring, or (`hole`) the wider ring a popped bubble's hole is filled
-   * from, a cell past it. The two differ past R = 22 cells, where marking the
-   * deposit's ring for a fill left rows unsent (the review of 14ab-4).
-   */
-  rim(y: number, R: number, hole = false): void { const r = hole ? holeRing(R) + 1 : rimBand(R).rOut; this.add(y - r, y + r); }
 
   /** Something was written that did not say where: the whole grid goes. */
   whole(): void { this.all = true; }

@@ -147,11 +147,16 @@ export function useWallLook({
       if (g >= 1 || laid === base || laid.dimmer === base.dimmer) return laid;
       return { ...laid, dimmer: (laid.dimmer ?? 1) * g };
     };
-    return {
+    const laid = {
       desk: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, deskTakes, deskSlot) as unknown as VisualizerSettings),
       wall: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, wallTakes, wallSlot) as unknown as VisualizerSettings),
       cast: (base: VisualizerSettings) => capBlackout(base, ride.ahead(base as unknown as Live, wallTakes, castSlot) as unknown as VisualizerSettings),
     };
+    // `news` rides on the two a plate is laid by: a plate in a worker or in the Mac app's helper
+    // cannot ask `lay`, so the page sends it the ride, and sends it when a write is made (50d-5b-1).
+    // It is hung on afterwards, not written into the lines above, because the input stamp's check
+    // reads those three lines as they stand to hold each view to its own keys and slot.
+    return { desk: Object.assign(laid.desk, { news: ride.news }), wall: Object.assign(laid.wall, { news: ride.news }), cast: laid.cast };
   }, [ride, blackoutGainRef]);
   const drafting = draftWanted && wallLook !== null;
   /*
@@ -182,7 +187,7 @@ export function useWallLook({
       setWallLook({
         settings: settingsRef.current, target: null, presetId: pinnedPresetId, castPresetId: activePresetId, presetSeq,
         seedCount, clearTrigger, drainTrigger, spinFlick, backLook, docId,
-        plate: plate ? { contract: plate.contract, injectStyles: plate.injectStyles, liquids: plate.liquids } : null,
+        plate,
       });
     } else if (!draftWanted && wallLookRef.current) {
       const w = wallLookRef.current;
@@ -244,8 +249,7 @@ export function useWallLook({
   const sendDraftToWall = () => {
     const w = wallLookRef.current;
     if (!w) return;
-    const raw = visualizerRef.current?.describePlate();
-    const plate = raw ? { contract: raw.contract, injectStyles: raw.injectStyles, liquids: raw.liquids } : null;
+    const plate = visualizerRef.current?.describePlate() ?? null;
     const to = settingsRef.current;
     const id = pinnedPresetId ?? w.presetId ?? OPENING_LOOK;
     wallRef.current?.adoptPreset(id, plate ?? undefined);

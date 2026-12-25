@@ -101,7 +101,7 @@ that stood here is what it grew from. In short:
 | Direction | Messages | Rate (most a second) |
 |---|---|---|
 | page → engine | `hello` (the port's clock origin), `open`, `resize`, `close` | on an act |
-| page → engine | `settings` (a patch, `source: 'ride'` for a MIDI fader, sent at once), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
+| page → engine | `settings` (a patch and the names `gone`, `source: 'ride'` for a MIDI fader, sent at once from its write), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
@@ -166,15 +166,21 @@ same engine runs on the page and each message is a call (Safari's worker support
   writer: it applies one `settings` (a patch), `desk`, `command` (`seed`, `clear`, `drain`,
   `spinFlick`; false for a command this slice does not take) or `ear` (the engine's own
   `AudioData` made from the bands and the reading, `null` for no ear, turned down while a
-  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsPatch(prev, next)` is the sender's half
-  of a `settings` message (a key taken away goes as `undefined`). `OpenCounts` (the counters
+  render holds the plate) when it arrives, between frames, where the component's copies were made. `settingsChange(prev, next)` is the sender's half
+  of a `settings` message: the `patch`, and under `gone` the names of the settings the look no longer has, since JSON drops a key
+  whose value is `undefined` and the Mac helper's lane is JSON (50d-5b-2); `settingsAfter(prev, patch, gone?)` is the receiver's half, the
+  one place a patch is laid, used by `take` and by the Mac helper's lane. `settingsPatch(prev, next)` (a key taken away as `undefined`)
+  is kept for what never crosses a codec: the ride's overlay against its base. `OpenCounts` (the counters
   the engine opens with; defined with `OpenMsg` in `messages.ts` and named here as well). `Emit`, the engine's voice back: the `status` and the `event`s
   that were the component's callbacks, which every stage that called one now sends
   (`clocks.ts`, `debug.ts`, `frame/grid.ts`, `frame/magnet.ts`, `frame/stepHands.ts`,
   `frame/tick.ts`). The page's side, posting the props and turning events back into the
   callbacks, is `components/plateInbox.ts`'s `usePlateInbox`. The fader's ride stays a
   function the frame calls on the page; the worker's host lays what the page's ride changes,
-  sent as `settings` with `source: 'ride'` (50d-5e). `heard()` (50d-5d-3): the last `ear` that
+  sent as `settings` with `source: 'ride'` (50d-5e). Since 50d-5b-1 that message leaves from the fader's own write and not from the
+  page's next frame: `components/plateRide.ts`'s `makeRideSender` (`RideSender`: `frame`, `desk`, `ridden`, `close`; `RIDE_DUES`) listens
+  to the ride's `news`, posts the overlay stamped with the hand's time, posts again by a timer when a write held by Input Delay comes
+  due, and wraps the desk's own `settings` so React's flush cannot put a held value on the plate early. Checked by `npm run ridewire`. `heard()` (50d-5d-3): the last `ear` that
   arrived, render or not, which the frame reads at its top when its host has no ear to ask.
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
@@ -205,7 +211,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
-  the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
+  the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
+  `keptFilm(state, keep)` hands a plate mounted in another's place the boxes the one before it
+  held, kept in the wrapper's `FilmKeep`, so a film plays on through the Mac's take-back,
+  13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
   app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
@@ -534,7 +543,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   picked, plus the canvas and the exposure's histogram) returns `(currentSettings,
   currentAudioData, realDt) => MacroView`: after the housekeeping, before what the frame is.
   How far in the camera is from the Macro Zoom alone, a fresh subject on the way in, the
-  camera's move on the active layer while the plate is live, the shot pulled to the middle
+  camera's move on the active layer while the plate is live (in Follow with ferrofluid,
+  polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
+  the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
   under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.
@@ -545,7 +556,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   to draw" test. What the frame is (the detail's slide, the kaleidoscope's phase, the lamp's
   wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects'
   frame, the beads' mask), the checks' digest when a render asked, the renderer's
-  `drawFrame`, the intro's first plate frame, the projector window and frame taps, and the
+  `drawFrame`, the intro's first plate frame (in a worker or the Mac app's helper there is
+  no document, so `workerHost.ts` hands `lib/intro.ts` a carrier, `introCarry`, and the
+  frame goes to the page as the `plateFrame` event, once per engine, 13-native-1h-13),
+  the projector window and frame taps, and the
   flash guard's tiles into the next frame's gain. 18 KB.
 - `frame/loop.ts`: `makeLoop(refs)` (`LoopRefs`, the debug report's, steps' and clocks' ref
   shapes picked, plus the render in progress, the canvas, `gpu`, the fault doors, `rearm`,

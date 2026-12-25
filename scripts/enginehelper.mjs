@@ -6,6 +6,7 @@
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
+ *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -119,6 +120,22 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   off.take({ type: 'settings', at: 1000, source: 'desk', patch: {} }, 1007);
   line(off.lags[0] === 7 - 10_000, `control, an origin 10 s later: the same input reads ${off.lags[0]} ms, not 7`);
 
+  // 50d-5b-2: a setting the look no longer has. The lane's own clock and plate, a line as it comes off the pipe (JSON).
+  {
+    const warm = { ...classic, heat: 0.8, clearFilm: 0.4 };
+    const drop = new EngineLane(origin);
+    drop.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const dropPlate = { settings: warm, over: stepOver(warm) };
+    drop.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: warm, desk }, dropPlate);
+    const off = (m) => drop.take(JSON.parse(JSON.stringify(m)), 1001);
+    // The control first: the form before (the key `undefined` in the patch) is an empty patch once it is a line, and the lane keeps the value.
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { heat: undefined } });
+    const keptBefore = dropPlate.settings.heat;
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { lampWarmth: 2 }, gone: ['heat'] });
+    line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
+      && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
+      `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
@@ -385,6 +402,56 @@ if (!args.includes('--lane-only')) {
   }
 
   /*
+   * 13-native-1h-13: the engine says its first frame. The page's opening
+   * picture (`#cg-intro`, a black sheet over everything) leaves when the
+   * plate has a frame to show, and the frame loop is what knows that
+   * (`introPlateFrame` in present.ts). Here the frame loop runs in this
+   * helper, with no document, so until 2026-12-25 its word went nowhere and
+   * the sheet stood over the Mac app's plate for its whole sixty-second cap:
+   * a screenshot of a lit plate taken in that minute is black, which is what
+   * the release check of native 1.3.3397 saw while the owner saw the plate.
+   * The engine now says it as an event (`plateFrame`, workerHost's
+   * `introCarry`), and the page's half is `npm run metalpage`'s line 8b.
+   *
+   * Read on the helper's two engines (`life('reopen')`), because one process
+   * holding two is where a once-per-process latch goes wrong: said on
+   * `introOut`'s own latch the second engine is silent, which is a page that
+   * reloaded and kept its sheet (read with the latch never reset: "the first
+   * engine 1 time(s) at line 4 ...; the second 0 at -"). The bars: one saying per engine
+   * and no more; each after its engine's `ready` and before the answer of
+   * that engine's first drawn frame; and none between the close and the
+   * second engine's `ready`, where two frames are asked of no engine (the
+   * control: the word is an engine's about a frame it drew, not the helper's
+   * about a frame asked).
+   *
+   * After `ready` is the bar that bit. The engine's first frames are the
+   * helper's warm ones, on a texture nobody sees, before any surface is
+   * imported, and the engine says its word there: the first run of this line
+   * read the first engine's word at line 2 with its `ready` at 4, and the
+   * second's ahead of its `ready` too, about eighteen seconds ahead of a
+   * picture on software Vulkan. scripts/dawnplate-app.ts now holds the word
+   * until a frame has drawn into a surface the app shows and says it inside
+   * that frame, so no drawn frame is answered ahead of it either: a saying
+   * that came late would leave the plate covered for those frames.
+   */
+  function introLine(r) {
+    const at = (test, from = -1) => r.got.findIndex((m, i) => i > from && test(m));
+    const isSaid = (m) => m.type === 'event' && m.event?.event === 'plateFrame';
+    const said = r.got.flatMap((m, i) => (isSaid(m) ? [i] : []));
+    const shut = r.got.indexOf(r.reads[0]);
+    const ready1 = at((m) => m.type === 'ready'), ready2 = at((m) => m.type === 'ready', shut);
+    const drew1 = at((m) => m.drew === true, ready1), drew2 = at((m) => m.drew === true, ready2);
+    const one = said.filter((i) => i < shut), idle = said.filter((i) => i > shut && i < ready2), two = said.filter((i) => i > ready2);
+    const inFrame = (s, ready, drew) => s.length === 1 && ready >= 0 && drew >= 0 && s[0] > ready && s[0] < drew;
+    line(shut >= 0 && ready2 > shut && inFrame(one, ready1, drew1) && inFrame(two, ready2, drew2) && idle.length === 0 && r.idle.length === 2,
+      `each engine says its first frame to the page once, inside that frame (13-native-1h-13): the first engine ${one.length} time(s) at line ${one[0] ?? '-'} (bar 1, between its \`ready\` at ${ready1} and its first drawn frame's answer at ${drew1}); the second ${two.length} at ${two[0] ?? '-'} (bar 1, between ${ready2} and ${drew2}); with no engine ${idle.length} over the ${r.idle.length} frames asked (the control, bar 0 of 2)`);
+  }
+  if (args.includes('--intro-only')) {
+    introLine(await life('reopen'));
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
+  /*
    * 13-native-6b-29: an open the helper cannot finish says `opened: null`,
    * once, straight after its fault, and nothing else says it
    * (scripts/enginehelper-open.mjs says why a word and not a rule about
@@ -523,6 +590,32 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-27b: a resize whose import throws. The helper said only a
+     * bare `error` line, and the app lifts its "a resize is on its way" mark at
+     * `resized` alone, so it asked for no frame again until a later resize
+     * worked. Bars: the failed resize is answered `resized: null` with the
+     * reason; a draw asked for while the helper has no surfaces of this size
+     * is answered as not drawn and kept, for the surface it named, and the one
+     * after it too (never an error, never silence, or the app's frame stays in
+     * flight); the next resize works and its draw draws;
+     * no other fault.
+     */
+    const { failed: f, failedDraw: fd, failedDraw2: fd2, good: g, goodDraw: gd } = sz.bad;
+    const passed = (m, name) => m?.drawn !== undefined && m.drawn === sz.asked[name] && m.drew === false && m.kept === true;
+    const why = String(f?.error ?? '').split('\n')[0].slice(0, 120);
+    line(f?.resized === null && !!why && passed(fd, 'failedDraw') && passed(fd2, 'failedDraw2') && !!g?.resized && gd?.drew === true && sz.lateFaults.length === 0,
+      `a resize whose import throws is answered, and the next one draws again: answered ${f ? (f.resized === null ? 'resized: null' : f.resized ? 'resized' : 'a bare error') : 'nothing'} ("${why}"); the two draws after it not drawn and kept, each for its own surface: ${passed(fd, 'failedDraw')}, ${passed(fd2, 'failedDraw2')}; the next resize ${g?.resized ? 'resized' : 'not'}, its draw drew ${gd?.drew === true}; ${sz.lateFaults.length} other faults (bar 0)`);
+    // Three orders the run above cannot reach without a second engine or a lost device, read from
+    // the helper's code with its comments out: an open clears the mark with its new surfaces; the
+    // undrawn answer stands ahead of the lost device's re-import, which would import the numbers
+    // that just failed; and the engine's own resize is inside the answered `try`.
+    const host = readFileSync(join(root, 'scripts/dawnplate-host.mjs'), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\s+/g, '');
+    const clears = host.includes('surfacesLost=false;surfacesFormat=format;unsized=false;');
+    const ahead = host.indexOf('if(app&&unsized){'), reimport = host.indexOf('if(app&&surfacesOn!==app.device){');
+    const inside = host.includes('try{({width,height}=named??surfacePixels(r.width,r.height,r.dpr));canvas=app.resize(');
+    line(clears && ahead >= 0 && reimport > ahead && inside,
+      `the helper's mark of a failed resize is cleared by an open ${clears}, read before a lost device's surfaces are imported again ${ahead >= 0 && reimport > ahead}, and set by a throw of the engine's own resize too ${inside}`);
   }
   {
     /*
@@ -892,6 +985,8 @@ if (!args.includes('--lane-only')) {
   line(rl?.opens === 2 && rl?.closes === 1 && rl?.idleFrames === 2 && reopen.idle.length === 2 && reopen.idle.every((m) => m.kept === true)
     && reopen.after.drew >= 8 && isLook(r1) && isLook(r2) && r2.lane.app.debug === true && r2.lane.app.frames <= newBar && rl && Object.keys(rl.late).length === 0 && r2.lane.app.devices === 1 && reopen.faults.length === 0,
     `a second open after a close mounts a new engine on the same surfaces: ${reopen.after.drew} frames drawn after it (bar ≥ 8; ${reopen.after.undrawn} not drawn while it built, ${reopen.after.kept} kept) in ${reopen.secsAfter.toFixed(1)} s; the ${reopen.idle.length} asked with no engine came back ${reopen.idle.map((m) => (m.kept ? 'kept' : 'drawn')).join(', ')}; opens ${rl?.opens}, closes ${rl?.closes}; the new engine counted ${r2?.lane?.app?.frames ?? '?'} frames of the helper's ${reopen.frames} (bar ≤ ${newBar}), late to the closed one: ${rl ? JSON.stringify(rl.late) : '?'}; a look before and after (${r1?.colours ?? 0} and ${r2?.colours ?? 0} colours); ${reopen.faults.length} faults${reopen.faults.length ? `: ${JSON.stringify(reopen.faults.slice(0, 2))}` : ''}`);
+  // 13-native-1h-13: see introLine, beside life().
+  introLine(reopen);
   // 13-native-6b-11 and its control 6b-17b: see loseLines, beside life().
   loseLines(lose, loseControl);
 }

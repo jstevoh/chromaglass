@@ -34,6 +34,11 @@
  * - A 1 MB frame closes its socket (1009, too big) without the server's
  *   memory growing by it, and a socket that has not said hello in 5 s is
  *   closed.
+ * - A guest (PLAN 14m-guest) has a key of its own, off until the show turns it
+ *   on. Its socket may drop, blow and finger and nothing else: a `patch` from
+ *   it, and every other thing a phone may say, reaches nobody. The show picks
+ *   its plate, scales it with one level, holds its rate, and puts every guest
+ *   out at once.
  * - A restart keeps the phone's key, and a real phone page and the real
  *   laptop page find each other again on their own: a look changed on the
  *   laptop after the restart reaches the phone.
@@ -51,6 +56,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import WebSocket from 'ws';
 import { launchChromium, port } from './chromium.mjs';
+import { createGuests } from '../server/guests.js';
 
 const PORT = port(4197, 'SHOWKEY_PORT');
 const DIR = mkdtempSync(join(tmpdir(), 'showkey-'));
@@ -289,6 +295,267 @@ try {
       `${held} of 6 opened; refusals ${[...new Set(silent.filter((s) => !s.ws).map((s) => s.refused))].join(', ')}`);
     silent.forEach((s) => s.ws?.terminate());
     await wait(300);
+  }
+
+  // ── Guests ───────────────────────────────────────────────────────
+  // The guest key (PLAN 14m-guest, server/guests.js). The laptop here is a
+  // real display socket that writes down everything it is sent, because the
+  // claim is about what reaches the show: a guest's socket is let in, says
+  // everything a phone may say, and the display hears the three gestures.
+  {
+    const heard = [];
+    const phoneHeard = [];
+    const listen = (ws, into) => ws.on('message', (d) => { try { into.push(JSON.parse(d.toString())); } catch { /* binary */ } });
+    const last = (list, type) => list.filter((m) => m.type === type).at(-1);
+    const laptop = await open('127.0.0.1');
+    listen(laptop.ws, heard);
+    laptop.ws.send(JSON.stringify({ type: 'hello', role: 'display', key: DISPLAY }));
+    const phone = await open('127.0.0.1', { headers: { 'cf-connecting-ip': '203.0.115.1' } });
+    listen(phone.ws, phoneHeard);
+    phone.ws.send(JSON.stringify({ type: 'hello', role: 'controller', key: KEY }));
+    // A network display is a screen in the room, so what it hears is public.
+    const mirror = await open('127.0.0.1', { headers: { 'cf-connecting-ip': '203.0.115.12' } });
+    const mirrorHeard = [];
+    listen(mirror.ws, mirrorHeard);
+    mirror.ws.send(JSON.stringify({ type: 'hello', role: 'mirror', key: KEY }));
+    await wait(400);
+    /** A guest that stays: its socket, what it hears, and how it was let in or closed. */
+    const guestIn = async (ip, key) => {
+      const s = await open('127.0.0.1', { headers: { 'cf-connecting-ip': ip } });
+      const got = [];
+      const g = { ws: s.ws, got, closed: false };
+      if (!s.ws) return g;
+      s.ws.on('close', () => { g.closed = true; });
+      s.ws.on('error', () => {});
+      listen(s.ws, got);
+      s.ws.send(JSON.stringify({ type: 'hello', role: 'guest', key }));
+      // Long enough for its first drop: a guest starts with none in hand.
+      await wait(400);
+      return g;
+    };
+    const say = (g, message) => { if (g.ws?.readyState === 1) g.ws.send(JSON.stringify(message)); };
+    const gestures = () => heard.filter((m) => m.type === 'guest');
+
+    // Off until somebody at the show turns it on, and asking then is not a guess.
+    const early = [];
+    for (let i = 0; i < 4; i++) early.push((await tunnelHello('203.0.115.2', 'guest', '12345678')).reason ?? 'let in');
+    const beside = await tunnelHello('203.0.115.2', 'controller', KEY);
+    check('no guest gets in until guests are turned on, and asking is not a guess at the key',
+      early.every((r) => r === 'guests-closed') && beside.verdict === 'in', `${early.join(' ')}; then a phone from the same address: ${beside.verdict}`);
+
+    laptop.ws.send(JSON.stringify({ type: 'guests-set', open: true, level: 1, plate: 1 }));
+    await wait(300);
+    const gkey = last(heard, 'guests')?.key ?? '';
+    check('turning guests on makes a key of their own, told to the laptop and the phone',
+      /^\d{8}$/.test(gkey) && gkey !== KEY && last(phoneHeard, 'guests')?.key === gkey, `laptop ${gkey ? `${gkey.length} digits` : 'told nothing'}, phone ${last(phoneHeard, 'guests')?.key === gkey && gkey ? 'the same' : 'not told'}`);
+    const roomInfo = LAN ? JSON.stringify(await info(LAN)) : '';
+    check('and nobody else is told it', !!gkey && !!roomInfo && !roomInfo.includes(gkey), LAN ? 'not in what the room is told' : 'no LAN address to ask from');
+
+    const asPhone = await tunnelHello('203.0.115.3', 'controller', gkey);
+    const asDisplay = await tunnelHello('203.0.115.4', 'display', gkey);
+    const asMirror = await tunnelHello('203.0.115.5', 'mirror', gkey);
+    const showAsGuest = await tunnelHello('203.0.115.6', 'guest', KEY);
+    check('the guest key opens no other role, and the show key is not a guest key',
+      !!gkey && [asPhone, asDisplay, asMirror, showAsGuest].every((r) => r.verdict === 'denied' && r.reason === 'key'),
+      `phone ${asPhone.verdict}, laptop ${asDisplay.verdict}, network display ${asMirror.verdict}, show key as guest ${showAsGuest.verdict}`);
+
+    // A key this server never made: last night's card, after a restart has
+    // forgotten it. Three of those from one address must not shut out the
+    // show's own phone standing behind the same router.
+    const stale = [];
+    for (let i = 0; i < 5; i++) stale.push((await tunnelHello('203.0.115.13', 'guest', gkey === '10000001' ? '10000002' : '10000001')).reason ?? 'let in');
+    const host = await tunnelHello('203.0.115.13', 'controller', KEY);
+    check("a guest code from another night locks out nobody at its address", stale.every((r) => r === 'key') && host.verdict === 'in',
+      `${stale.join(' ')}; then the show's phone from there: ${host.verdict}${host.reason ? ` (${host.reason})` : ''}`);
+    // Guessing at it is still slow: past a dozen a minute an address's guests wait.
+    const guessed = [];
+    for (let i = 0; i < 12; i++) guessed.push((await tunnelHello('203.0.115.13', 'guest', String(20000000 + i))).reason ?? 'let in');
+    const right = await tunnelHello('203.0.115.13', 'guest', gkey);
+    check('and an address that keeps guessing is told to wait, even with the right code', guessed.at(-1) === 'busy' && right.reason === 'busy',
+      `17 wrong: the last ${guessed.at(-1)}; then the right one: ${right.reason ?? right.verdict}`);
+
+    // Everything a phone may say, from a guest's socket, among its gestures.
+    const g1 = await guestIn('203.0.115.7', gkey);
+    heard.length = 0; phoneHeard.length = 0;
+    say(g1, { type: 'drop', x: 0.25, y: 0.75, layer: 4, amount: 0.5, dye: 3, color: '#123456', extra: 'x' });
+    const forbidden = [
+      { type: 'patch', patch: { viscosity: 0.9 } }, { type: 'preset', id: 'classic' }, { type: 'action', action: 'clear' },
+      { type: 'press', x: 0.5, y: 0.5, layer: 0 }, { type: 'pour', x: 0.5, y: 0.5, layer: 0 }, { type: 'tilt', x: 1, y: 1 },
+      { type: 'state', state: { presets: [] } }, { type: 'request-state' }, { type: 'resync' }, { type: 'clock-ping', t0: 1 },
+      { type: 'guests-set', open: true, level: 1, plate: 4 }, { type: 'guest-plate', id: 1, plate: 4 },
+      { type: 'guest', guest: 9, do: 'drop', x: 0.5, y: 0.5, layer: 0, amount: 1 }, { type: 'tv-allow', id: '1' },
+      { type: 'hello', role: 'controller', key: KEY },
+    ];
+    for (const m of forbidden) { say(g1, m); await wait(40); }
+    await wait(300);
+    const drop = gestures()[0];
+    check("a guest's drop reaches the laptop", !!drop && drop.do === 'drop' && drop.x === 0.25 && drop.y === 0.75, drop ? `at ${drop.x}, ${drop.y}` : 'nothing arrived');
+    const leaked = heard.filter((m) => m !== drop).map((m) => m.type);
+    const leakedPhone = phoneHeard.map((m) => m.type);
+    check("a guest's patch is dropped, and everything else a phone may say", !!drop && leaked.length === 0 && leakedPhone.length === 0,
+      `${forbidden.length} sent; the laptop heard ${leaked.join(', ') || 'none'}, the phone ${leakedPhone.join(', ') || 'none'}`);
+    const toGuest = [...new Set(g1.got.map((m) => m.type))];
+    check('and nothing it asks for is answered: a guest is told only who it is', toGuest.length === 1 && toGuest[0] === 'guest-you' && !JSON.stringify(g1.got).includes(gkey),
+      `the guest heard ${toGuest.join(', ') || 'nothing'}`);
+    laptop.ws.send(JSON.stringify({ type: 'cast', n: 1 }));
+    await wait(150);
+    check('and a network display, which hears the show, never hears the guest key', mirrorHeard.some((m) => m.type === 'cast') && !JSON.stringify(mirrorHeard).includes(gkey),
+      `it heard ${mirrorHeard.map((m) => m.type).join(', ') || 'nothing'}`);
+    check('it lands on the plate the show chose, in one of its dyes, not where or what the guest said',
+      !!drop && drop.layer === 1 && drop.dye === 3 && drop.color === undefined && drop.extra === undefined, drop ? JSON.stringify(drop) : '');
+    const bad = [
+      { type: 'drop', x: 'a', y: 0.5 }, { type: 'drop', x: 0.5 }, { type: 'drop', x: null, y: 0.5 }, { type: 'drop', x: 0.5, y: 0.5, dye: '#ff0000' },
+      { type: 'blow', x: 7, y: -3, amount: 1e9, dx: 1e9, dy: 'up' },
+    ];
+    heard.length = 0;
+    for (const m of bad) { say(g1, m); await wait(320); }
+    await wait(200);
+    const tame = gestures();
+    const wild = tame.filter((m) => !(m.x >= 0 && m.x <= 1 && m.y >= 0 && m.y <= 1 && m.amount >= 0 && m.amount <= 1
+      && (m.dx === undefined || Math.abs(m.dx) <= 1) && (m.dy === undefined || Math.abs(m.dy) <= 1) && (m.dye === undefined || Number.isInteger(m.dye))));
+    check('a gesture with no place is dropped, and one off the glass is brought back onto it', tame.length === 2 && wild.length === 0,
+      `${tame.length} of ${bad.length} arrived (two have a place), ${wild.length} out of range`);
+
+    // A plate of each performer's own (36f), chosen by the show.
+    const g2 = await guestIn('203.0.115.8', gkey);
+    const list = last(heard, 'guests')?.list ?? [];
+    const second = list.at(-1)?.id;
+    phone.ws.send(JSON.stringify({ type: 'guest-plate', id: second, plate: 3 }));
+    await wait(250);
+    heard.length = 0;
+    say(g1, { type: 'finger', x: 0.5, y: 0.5, dx: 0.1, dy: 0 });
+    say(g2, { type: 'finger', x: 0.5, y: 0.5, dx: 0.1, dy: 0 });
+    await wait(250);
+    const plates = gestures().map((m) => m.layer).sort().join(' ');
+    check('two guests play a plate each', list.length === 2 && plates === '1 3', `${list.length} listed; fingers on plates ${plates || 'none'}`);
+
+    // The level: how hard every guest's hand lands, and nothing at 0.
+    phone.ws.send(JSON.stringify({ type: 'guests-set', level: 0.5 }));
+    await wait(1200);
+    heard.length = 0;
+    say(g1, { type: 'drop', x: 0.5, y: 0.5, amount: 0.8 });
+    await wait(250);
+    const half = gestures()[0]?.amount;
+    phone.ws.send(JSON.stringify({ type: 'guests-set', level: 0 }));
+    await wait(1200);
+    heard.length = 0;
+    say(g1, { type: 'drop', x: 0.5, y: 0.5, amount: 0.8 });
+    await wait(250);
+    check('the Guests level scales every gesture, and holds them all at 0', Math.abs((half ?? -1) - 0.4) < 1e-6 && gestures().length === 0 && !g1.closed && !!g1.ws,
+      `0.8 at half: ${half}; at 0: ${gestures().length} arrived, the guest ${g1.closed ? 'thrown out' : 'still in'}`);
+    phone.ws.send(JSON.stringify({ type: 'guests-set', level: 1 }));
+    await wait(1200);
+
+    // How fast, each limit alone: together the drops' limit hid a missing
+    // stroke limit (the review of this item). Fifty strokes a second is over
+    // the twenty it may have and under the sixty that puts it out, and what
+    // may arrive is counted from the seconds that really passed.
+    const pelt = async (message, n, every) => {
+      await wait(1200);
+      heard.length = 0;
+      const t0 = performance.now();
+      for (let i = 0; i < n; i++) { say(g1, message); await wait(every); }
+      const secs = (performance.now() - t0) / 1000;
+      await wait(200);
+      return { n, secs, got: gestures().length };
+    };
+    const strokes = await pelt({ type: 'finger', x: 0.5, y: 0.5, dx: 0.1 }, 150, 20);
+    const drops = await pelt({ type: 'drop', x: 0.5, y: 0.5 }, 30, 100);
+    const held = ({ secs, got }, rate) => got <= rate * (secs + 1) + 2 && got >= rate * secs * 0.7;
+    check('a guest is held to about twenty strokes a second, and to four drops', held(strokes, 20) && held(drops, 4),
+      `${strokes.got} of ${strokes.n} strokes in ${strokes.secs.toFixed(1)} s, ${drops.got} of ${drops.n} drops in ${drops.secs.toFixed(1)} s`);
+    for (let i = 0; i < 600; i++) say(g2, { type: 'finger', x: 0.5, y: 0.5 });
+    await wait(500);
+    check('and one that floods is put out', g2.closed && last(g2.got, 'denied')?.reason === 'busy', g2.closed ? `denied: ${last(g2.got, 'denied')?.reason}` : 'still in after 600 at once');
+
+    // The kill: from the phone, every guest out at once and the key dead.
+    const g3 = await guestIn('203.0.115.9', gkey);
+    phone.ws.send(JSON.stringify({ type: 'guests-set', open: false }));
+    await wait(400);
+    const told = last(phoneHeard, 'guests');
+    check('the kill puts every guest out and forgets the key', !!g3.ws && g1.closed && g3.closed && told?.open === false && !told?.key && told?.list?.length === 0,
+      `guests ${g1.closed && g3.closed ? 'closed' : 'still in'}; key ${told?.key ? 'still shown' : 'gone'}`);
+    const after = [];
+    for (let i = 0; i < 4; i++) after.push((await tunnelHello('203.0.115.10', 'guest', gkey)).reason ?? 'let in');
+    laptop.ws.send(JSON.stringify({ type: 'guests-set', open: true }));
+    await wait(250);
+    const fresh = last(heard, 'guests')?.key;
+    const old = [];
+    for (let i = 0; i < 4; i++) old.push((await tunnelHello('203.0.115.10', 'guest', gkey)).reason ?? 'let in');
+    const calm = await tunnelHello('203.0.115.10', 'guest', fresh);
+    // Forty phones left open after a party all knock with the dead key. If
+    // that counted, the thirtieth would shut the door on everybody.
+    check('the old key stays dead when guests come back on, and knocking with it locks nobody out',
+      after.every((r) => r === 'guests-closed') && old.every((r) => r === 'guests-closed') && !!fresh && fresh !== gkey && calm.verdict === 'in',
+      `closed: ${after.join(' ')}; reopened: ${old.join(' ')}; then the new key: ${calm.verdict}`);
+
+    // The performer's phone and a room of guests can come through one router
+    // or one tunnel address, and the phone must still find a place.
+    const crowd = [];
+    for (let i = 0; i < 14; i++) crowd.push(await guestIn('203.0.115.11', fresh));
+    const stayed = crowd.filter((g) => g.ws && !g.closed).length;
+    const full = crowd.filter((g) => last(g.got, 'denied')?.reason === 'guests-full').length;
+    const mine = await tunnelHello('203.0.115.11', 'controller', KEY);
+    check("a crowd of guests leaves room at its address for the show's own phone", stayed === 12 && full === 2 && mine.verdict === 'in',
+      `${stayed} of 14 guests in, ${full} told it is full; the phone: ${mine.verdict}`);
+    crowd.forEach((g) => g.ws?.terminate());
+    laptop.ws.send(JSON.stringify({ type: 'guests-set', open: false }));
+    await wait(200);
+    [laptop, phone, mirror, g1, g2, g3].forEach((s) => s.ws?.terminate());
+    await wait(300);
+  }
+
+  // A roomful, on a clock of the check's own: forty guests at real pace would
+  // be a minute of sockets to learn what the rules say in a millisecond.
+  {
+    let t = 0;
+    const room = (n) => {
+      t = 0;
+      const guests = createGuests({ now: () => t });
+      guests.set({ open: true });
+      const people = Array.from({ length: n }, (_, i) => ({ i }));
+      people.forEach((p) => guests.admit(p, `10.0.0.${p.i}`));
+      t = 1000;
+      return { guests, people };
+    };
+    /** Ten seconds of the first `playing` people stirring at the guest page's own pace: how far the liquid was told each moved, of how far they did. */
+    const stir = (n, playing) => {
+      const { guests, people } = room(n);
+      const moved = people.map(() => 0);
+      let landed = 0;
+      for (let k = 0; k < 182; k++) {
+        t += 55;
+        for (const p of people.slice(0, playing)) {
+          const out = guests.gesture(p, { type: 'finger', x: 0.5, y: 0.5, dx: 0.01, dy: 0 });
+          if (out) { landed++; moved[p.i] += out.dx; }
+        }
+      }
+      return { landed, share: Math.min(...moved.slice(0, playing)) / 1.82 };
+    };
+    const alone = stir(40, 1);
+    check('a guest playing alone in a full room keeps a whole hand', alone.landed >= 175, `${alone.landed} of 182 strokes land with 39 guests standing by`);
+    const all = stir(40, 40);
+    check('forty playing at once are held to what one plate takes, and nobody loses their path', all.landed <= 120 * 11 && all.share > 0.9,
+      `${(all.landed / 10).toFixed(0)} strokes a second in all; the worst-off guest's travel ${(all.share * 100).toFixed(0)}% there`);
+
+    const own = room(3);
+    const plateOf = (i) => own.guests.you(own.people[i]).plate;
+    own.guests.setPlate({ id: 2, plate: 2 });
+    own.guests.setPlate({ id: 3, plate: 0 });
+    own.guests.set({ plate: 2 });
+    own.guests.set({ plate: 3 });
+    check('a guest given a plate keeps it when the common one moves, even through theirs', plateOf(0) === 3 && plateOf(1) === 2 && plateOf(2) === 0,
+      `common 0 to 2 to 3: plates ${[0, 1, 2].map(plateOf).join(' ')}, wanted 3 2 0`);
+
+    const { guests, people: [p] } = room(1);
+    let rained = 0;
+    for (let k = 0; k < 200; k++) {
+      guests.drop(p);
+      guests.admit(p, '10.0.0.1');
+      t += 50;
+      if (guests.gesture(p, { type: 'drop', x: 0.5, y: 0.5 })) rained++;
+    }
+    check('leaving and coming back is no way round the rate', rained <= 42, `${rained} drops in 10 s of rejoining twenty times a second`);
   }
 
   // ── Big frames, silent sockets ───────────────────────────────────

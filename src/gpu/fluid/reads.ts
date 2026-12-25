@@ -14,6 +14,9 @@ import { CARRY_CLAMP, CARRY_COURANT, CARRY_SUB_BYTES, CARRY_PAIRS, carryPairsFor
 import type { SurfaceProps } from '../surfaceHeight';
 import { FluidInputs } from './inputs';
 
+/** Edge length of the coarse phase readback Follow polls (PLAN 29e). */
+export const PHASE_READ_SIZE = 96;
+
 /** What the carries' pairs peak keeps a landed copy (PLAN 47p-7c-2w-d): half in about thirty, half a second at sixty steps. */
 const PAIRS_FADE = 0.977;
 
@@ -221,6 +224,86 @@ export class FluidReads extends FluidInputs {
    * like air in the right quantity. The only question that catches it is
    * *where*, which needs the field itself rather than a summary of it.
    */
+  private phaseTarget: GPUTexture | null = null;
+  private phaseRing: ReadbackRing | null = null;
+  private phaseView: Float32Array | null = null;
+  private rbPhase: Float32Array | null = null;
+  private phaseRow = 0;
+  private phaseAsked = -1;
+  private phaseTaken = -1;
+  private phaseSeq = -1;
+  private phaseClearSeen = 0;
+  private phaseDropThrough = -1;
+
+  /** Latest coarse phase field (96×96, 0 clear to 1 full) for Follow, or null before first read. */
+  get rbPhaseView(): Float32Array | null { return this.rbPhase; }
+  get rbPhaseSize(): number { return PHASE_READ_SIZE; }
+  get rbPhaseLanded(): number { return this.phaseSeq; }
+
+  /**
+   * Non-blocking coarse readback of the ferrofluid phase field (PLAN 29e).
+   *
+   * `readPhase()` stalls the queue and copies the full N×N grid, which is
+   * fine for checks and too slow for a live frame. Follow asks for this a few
+   * times a second while ferrofluid is live: it reuses `downsample` into a
+   * lazy 96×96 texture and a two-slot `ReadbackRing`, never awaits inside a
+   * frame, and returns true only on frames a fresh landing is copied into
+   * `rbPhaseView`.
+   */
+  readPhaseAsync(ask = true): boolean {
+    if (!this.phaseLive || !this.device) return false;
+    if (!this.phaseTarget || !this.phaseRing || !this.rbPhase) {
+      this.phaseTarget = this.disposer.track(this.device.createTexture({
+        label: 'phase readback', size: [PHASE_READ_SIZE, PHASE_READ_SIZE], format: RGBA32,
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+      }));
+      this.phaseRow = Math.ceil((PHASE_READ_SIZE * 16) / 256) * 256;
+      this.phaseRing = new ReadbackRing(this.device, this.disposer, this.phaseRow * PHASE_READ_SIZE, 2, 'phase readback');
+      this.rbPhase = new Float32Array(PHASE_READ_SIZE * PHASE_READ_SIZE);
+    }
+    if (this.phaseClearSeen !== this.phaseClears) {
+      this.phaseClearSeen = this.phaseClears;
+      this.phaseAsked = -1;
+      this.phaseSeq = -1;
+      this.phaseDropThrough = this.phaseRing.issued;
+    }
+    if (ask && this.phaseRing.hasFree && this.reads.count !== this.phaseAsked) {
+      const prevN = this.simF[0], prevL = this.simF[1];
+      this.simF[0] = this.N; this.simF[1] = PHASE_READ_SIZE;
+      this.simWrite();
+      const enc = this.device.createCommandEncoder({ label: 'phase readback' });
+      const pass = enc.beginComputePass({ label: 'downsample phase' });
+      this.run(pass, 'downsample', this.phaseTarget, [this.phase.read], this.arg4('none', 0), PHASE_READ_SIZE);
+      pass.end();
+      const slot = this.phaseRing.reserve();
+      if (slot) {
+        enc.copyTextureToBuffer({ texture: this.phaseTarget }, { buffer: slot, bytesPerRow: this.phaseRow }, [PHASE_READ_SIZE, PHASE_READ_SIZE]);
+        this.submitRead(enc);
+        this.phaseRing.collect(slot);
+        this.phaseAsked = this.reads.count;
+      }
+      this.simF[0] = prevN; this.simF[1] = prevL;
+      this.simWrite();
+    }
+    const data = this.phaseRing.latest;
+    const landed = this.phaseRing.landed;
+    if (!data || landed === this.phaseTaken || landed <= this.phaseDropThrough) return false;
+    this.phaseTaken = landed;
+    let src = this.phaseView;
+    if (!src || src.buffer !== data) {
+      src = new Float32Array(data);
+      this.phaseView = src;
+    }
+    const stride = this.phaseRow / 4;
+    const dst = this.rbPhase;
+    for (let y = 0; y < PHASE_READ_SIZE; y++) {
+      const s0 = y * stride, d0 = y * PHASE_READ_SIZE;
+      for (let x = 0; x < PHASE_READ_SIZE; x++) dst[d0 + x] = src[s0 + x * 4];
+    }
+    this.phaseSeq = landed;
+    return true;
+  }
+
   /**
    * The second phase, read back whole. For checks, not for a frame.
    *
