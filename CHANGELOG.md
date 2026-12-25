@@ -7,11 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — Mirror Loop without its screen's straight edges, Scan Relief without its jagged lines (PLAN 59-19i)
+
+- **Mirror Loop** now has Loop Edge at 0.6. Its films showed the screen the camera films, copy inside copy: straight edges, corners and slanted sides among the folded dye. With the dial the copies fall away softly into black. In the Mac app's film of the look the inner copies, the colour and the liquid are as they were; the picture is about 9% darker on average and the outer copies are fainter.
+- **Scan Relief** now has Relief Smooth at 1. Where the liquid is fine-grained its lines drew a zigzag, a tooth a segment; they are clean curves now and still follow the liquid's shapes, with sharp peaks a little rounder.
+- The owner chose both on the Mac app's films of each look with and without its dial (the same song and seed). To have either look as it was, turn its dial back to 0.
+
 ### Added — Loop Edge and Relief Smooth, two dials that are off until turned (PLAN 59-19o, 59-19p)
 
 - **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes
 - **Relief Smooth** (Settings → Effects → Analogue Video, the phone and remote, MIDI): Scan Relief's lines average their lift along the line. Over a fine-grained liquid the lines were a sawtooth; with the dial up they are smooth ridges, and anything wide keeps its height. At 0 nothing changes
-- No look uses either yet: Mirror Loop and Scan Relief are as they were
 
 ### Fixed — Screen Maze is a maze again over its liquid (PLAN 59-19l)
 

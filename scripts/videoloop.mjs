@@ -141,6 +141,25 @@ try {
     Math.abs(between.seven - sharp.seven) <= 3 && oval.seven < 0.7 * sharp.seven && oval.seven > 0.3 * sharp.seven && between.top < 0.3 * sharp.middle && between.top > oval.top && between.right < 0.3 * sharp.middle,
     `seven tenths up: ${sharp.seven} at 0, ${between.seven} at a half, ${oval.seven} at 1; by the top ${sharp.top}, ${between.top} and ${oval.top}`);
 
+  /*
+    Mirror Loop, the look. Its films were the rectangles above (59-19i), and
+    the owner chose the look with Loop Edge at 0.6 over the look without it
+    on the two films side by side. The line reads the dial off the look list
+    and gives the same lit screen back through it, so a look that loses the
+    dial (read then as 0, the rectangle), or has it lowered to where the
+    frame comes back (below about four tenths, where its top is no longer
+    dim), is red here: the
+    corner and the way to it dark, the top and the side dim, no hard step
+    either way, and the middle as bright as it was. The control is the
+    rectangle of the first line above, the same screen with the dial at 0,
+    which is what the look drew before.
+  */
+  const mirror = await page.evaluate(() => window.vloop.look('mirror-loop', [])), rimless = await framed(mirror.feedbackEdge ?? 0);
+  check('the Mirror Loop look carries enough Loop Edge to take the frame off its screen: the corner dark, the top and side dim, no hard step',
+    mirror.feedbackEdge > 0 && Math.abs(rimless.middle - sharp.middle) <= 3 && Math.abs(rimless.near - sharp.near) <= 3 && dark(rimless.corner) && dark(rimless.slant) && rimless.top < 0.3 * sharp.middle && rimless.right < 0.3 * sharp.middle
+      && rimless.step < 0.15 * sharp.middle && rimless.across < 0.15 * sharp.middle && sharp.step > 0.8 * sharp.middle,
+    `the look's Loop Edge ${mirror.feedbackEdge}: the middle ${rimless.middle}, four tenths out ${rimless.near}, by the top ${rimless.top}, by the right side ${rimless.right}, in the corner ${rimless.corner}, seven tenths of the way to it ${rimless.slant}; the steepest step ${rimless.step} down and ${rimless.across} across, for ${sharp.step} and ${sharp.across} without it`);
+
   const wall = (v) => [{ x: 0, y: 0, r: 3, rgb: [v, v, v] }], mid = async (s, d, more) => spot((await run({ feedbackGain: 1, ...s }, d, after, 30, W, H, more)).px, at.x, at.y);
   const dim = await mid({ feedbackKey: -0.5 }, wall(40)), bright = await mid({ feedbackKey: -0.5 }, wall(230)), cut = await mid({ feedbackKey: 1 }, wall(230)), over = await mid({}, wall(230));
   check('Loop Key covers the loop with the bright plate, below 0 with the dark one, and at its end with none', Math.abs(over - 230) < 3 && Math.abs(dim - 40) < 3 && bright < 12 && cut < 12, `wall at key 0.5 ${over}, -0.5 ${bright}, 1 ${cut} for 230; -0.5 ${dim} for 40`);
