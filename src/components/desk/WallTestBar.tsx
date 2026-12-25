@@ -1,7 +1,7 @@
 import { memo, useCallback } from 'react';
 import { askProjector, useProjectorNow } from '../../app/projectorNow';
 import { setLiveStandby } from '../../lib/liveShow';
-import { useStandby } from '../../lib/liveStandby';
+import { useStandby } from '../../hooks/useStandby';
 import { Button, Segmented } from '../ui';
 
 const WALL_TEST_OPTIONS = [['live', 'Live'], ['test', 'Test pattern']] as const;

@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import { at } from './basePath';
 
 /**
@@ -161,7 +160,10 @@ export function subscribeStandby(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
-const read = () => (snap.on === on && snap.error === error ? snap : (snap = { on, error }));
-export const readStandby = (): StandbyNow => read();
-/** Stand-by as the desk and the remote read it. */
-export const useStandby = () => useSyncExternalStore(subscribeStandby, read, read);
+/**
+ * Stand-by as the desk and the remote read it: the same object until something
+ * changes. The desk's hook over it is `hooks/useStandby.ts`, kept out of here
+ * because the engine reaches this file (through `metalProjector.ts`) and
+ * bundles with nothing from React.
+ */
+export const readStandby = (): StandbyNow => (snap.on === on && snap.error === error ? snap : (snap = { on, error }));

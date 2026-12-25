@@ -1,6 +1,6 @@
 import { Projector } from 'lucide-react';
 import { setLiveStandby } from '../lib/liveShow';
-import { useStandby } from '../lib/liveStandby';
+import { useStandby } from '../hooks/useStandby';
 
 /*
   The chip that says the stand-by card is on the wall (PLAN 54r-0c-2).

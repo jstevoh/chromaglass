@@ -10,7 +10,7 @@ import { probeVideoEncoders } from '../lib/liveStream';
 import { macDrawsPlate, onMacPlateBack } from '../lib/macApp';
 import { liveRates, type LiveEncodeRate } from '../lib/liveRate';
 import { TierLockBanner } from './TierLock';
-import { useStandby } from '../lib/liveStandby';
+import { useStandby } from '../hooks/useStandby';
 
 /**
  * The Live Show panel (PLAN.md 37x-4d): the Mac app streaming the show to

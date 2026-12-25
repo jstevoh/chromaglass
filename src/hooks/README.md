@@ -34,6 +34,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useRemoteLink.ts`: laptop side of the phone remote (returns `{ status, send, retry, notifyStateChanged, clock }`, `clock` the `RelayClock` its pings keep, and `send(message, at?)` stamps a controller's hands with `at` on the show server's clock, using the optional event `timeStamp` when > 0 and not ahead of now, PLAN 54i-2b, 54i-2g; takes `onBinary` for binary `CGPC` DAW bridge audio frames on display sockets); also a network display's, a TV's at home (role `tv`, PLAN 12-tv) and a guest's page (role `guest`, PLAN 14m-guest); a display's and a controller's hand the server's `guests` message to `lib/guests.ts`. Accepts `listening` and `buildState` so nothing is built or stringified while no peer is listening (PLAN 46p).
 - `useSceneCamera.ts`: the room camera.
 - `useSongChange.ts`: a new song, on a beat.
+- `useStandby.ts`: the stand-by card's state for the desk (`lib/liveStandby.ts` holds the switch, without React, because the engine reaches it).
 - `useSongRender.ts`: render a song.
 - `useSongShows.ts`: a song's show, ticking every frame (`SONG_SHOW_TICK_MS`) on `positionNow` when given.
 - `useUserPresets.ts`: own presets.
