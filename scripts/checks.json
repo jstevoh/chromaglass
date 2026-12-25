@@ -3375,9 +3375,9 @@
     },
     {
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
-      "shard": "lab48",
+      "shard": "lab6",
       "run": "npm run caustics",
-      "minutes": 2.2,
+      "minutes": 3.2,
       "why": [
         "PLAN 31s-2 (src/gpu/caustic.ts, src/gpu/wgsl/caustic.ts, scripts/caustics.mjs):",
         "the plate's own PlateCaustics on known paths. A flat path lights the wall",
@@ -3398,7 +3398,12 @@
         "and the display draws over 1% of the plate differently with the trace",
         "than without. --first-order (the old shadowgraph's law) fails 12 of the",
         "17: lines 3, 4, 6, 7, 8, 10, 12, 13 and the four of 14. lab4 would have",
-        "stood at 17.8 of its 18 minutes with lines 12 and 13."
+        "stood at 17.8 of its 18 minutes with lines 12 and 13, and lab48, where",
+        "52-8c put it, read 18.4 on main once viewers joined it the same night, so",
+        "it sits in lab6 (16.2 with it). Its 3.2 minutes are main's 2.2",
+        "for 13 lines plus 1.0 for line 14's four, scaled from a software-GPU run",
+        "where they took 306 s beside 359 s for lines 1 to 11 (1.2 on main's",
+        "runners): raise it from main's first run if that reads longer."
       ]
     },
     {

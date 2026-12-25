@@ -23,7 +23,7 @@ the header cleared each time nothing is traced (after a traced frame, so a stale
 and Classic to keep no surface buffer. A fourth draws line 6's plate under Physical at Focus 0.8 with
 the trace and with it taken out: 7.92% of the plate differs by 8 levels or more (bar 1%), so the
 display does read the tail the pass wrote. `npm run caustics` 11 of 11 before, 15 of 15 now; its
-control `-- --first-order` fails 10 of the 15 (lines 3, 4, 6, 7, 8, 10 and the four of 12). Faults made by hand each failed the right lines and were put back: the oil's
+control `-- --first-order` fails 10 of the 15 (lines 3, 4, 6, 7, 8, 10 and the four Physical lines). The back plate's caustics (52-8c) merged first with its own lines 12 and 13, so the four Physical lines are line 14 on `main` and the check reads 17 of 17 (Notes). Faults made by hand each failed the right lines and were put back: the oil's
 index 1.47 → 1.40 (oil read 2.05, 1.95, 1.91 f, alone), the top refracting into 1.1 instead of water
 (top 1.53, 1.48, 1.55 f and the oil with it), the tail read one cell late (both middles 0.000), and
 the header's clear removed from `src/gpu/plate.ts` (the taken-out frame kept the last trace's throw
@@ -78,19 +78,31 @@ No control and no setting changed, so there is nothing for the phone.
   the 512 plate's curvature at 4% with it. `docs/plan/needs/52-4e-3-wave-read-c2.md`.
 - **52-4d-3** (S, open): the back layer's half of the Physical tail has no check. The pass writes its
   throw at the header's third word and its texels after the front layer's, and the display picks it
-  by `P.offset > P.hdr + 4u` (`src/gpu/wgsl/caustic.ts`); line 12 only ever traces and reads the
+  by `P.offset > P.hdr + 4u` (`src/gpu/wgsl/caustic.ts`); line 14 only ever traces and reads the
   front layer. A lens on the back plate, read the same way, would close it; it sits with 52-8c.
-- **52-4d-2** (S, open): `npm run caustics` line 12 reads the focal length by the lens law away from
+- **52-4d-2** (S, open): `npm run caustics` line 14 reads the focal length by the lens law away from
   focus because the peak itself reads 8 to 16% long: the lamp's disc (0.02 of the throw) pulls the
   brightest plane toward the lens, z = f / (1 + (0.02 f / a)²), and the mesh's cells set the rest.
   The law reads about 3% short of f. A finer top-tier mesh (52-8b) should close both; when it lands,
-  tighten line 12's 6%.
+  tighten line 14's 6%.
 - **52-8e** (noted, closed by its own pull request while this one waited): `npm run surface` (c)
   "Physical with its surface held" (front disc 0.025 px against 0.02) and (f) "the front plate's own
   disc" (−0.402 px against 0.288) were red on `main` at `525d21a` in the cloud, with and without
   this change, and were not touched here. The pull request on 52-8e and 53-16g merged first; with
   `main` at `60b94df` merged in, `npm run surface` reads 17/17 (exit 0) with this change's three
   (g) lines unchanged (0.02%/0.02%, 0.26%/2.72%, 0.15%), and `npm run caustics` 15/15.
+- **52-8c** (noted, merged first): its two back-plate lines are `npm run caustics` 12 and 13, so this
+  change's four Physical lines are line 14. With `main` at `d95e548` merged in the check reads 17/17
+  in the cloud (about 21 minutes on software WebGPU; line 13 alone takes over six), the two lenses
+  read back as before (0.979, 0.970, 0.987 f and 1.004, 0.963, 0.983 f) and the drawn plate moves
+  8.15% by the trace (7.92% before 52-8c).
+- **19ak-40** (found, fixed here): on `main` at `b879cc0` lab48 added to 18.4 of its 18 minutes
+  (caustics 2.2 and viewers 8 joined it the same night from two pull requests), which fails
+  `node scripts/checks.mjs --selftest` for every pull request cut from it. The caustics check moves
+  to lab6 (13 + 3.2 = 16.2), the part three other pull requests open that night move it to as well,
+  and lab48 reads 16.2. Its 3.2 minutes are an
+  estimate (main's 2.2 for 13 lines, plus 1.0 for line 14 scaled from the cloud run): raise it from
+  main's first run if that reads longer.
 
 ## Notes
 
