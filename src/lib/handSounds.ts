@@ -44,7 +44,10 @@
  * reads in that frame's animation callbacks, after it, so a reading is late
  * to the mark only when the knock reached the analyser sooner than the event
  * reached the page; `npm run clicks` measures a frame's delay in handling it
- * against a laptop's input latency, and PLAN.md 14x holds the rest.
+ * against a laptop's input latency, and PLAN.md 14x holds the rest. The ear
+ * on the audio clock (`earWorkletReadings.ts`) asks a second time when its
+ * hits are taken for a frame, which is after the event was handled, so there
+ * the late mark still takes its knock out.
  */
 
 /** How long after a gesture's stamp a reading may still hold its sound, seconds. */
@@ -84,7 +87,7 @@ export const handSounds = new HandSounds();
  * marked only as it lands. Keys on the way down and up, but not the repeats
  * of one held down, which make none.
  */
-export function listenForHands(target: Window, hands: HandSounds = handSounds): () => void {
+export function listenForHands(target: Window, hands: Pick<HandSounds, 'mark'> = handSounds): () => void {
   const at = (e: Event) => (e.timeStamp > 0 ? e.timeStamp : performance.now()) / 1000;
   const down = (e: Event) => hands.mark(at(e));
   const up = (e: PointerEvent) => { if (e.pointerType !== 'touch') hands.mark(at(e)); };

@@ -87,9 +87,10 @@ export type RemoteAction =
    */
   | 'live-stop'
   /**
-   * The stand-by card on the Mac app's stream, or the show back (PLAN
-   * 54r-0c, lib/liveStandby.ts). Both ways from the phone, unlike Go: the
-   * card tells viewers the show is coming, and the next press undoes it.
+   * The stand-by card in place of the show, or the show back: on the Mac
+   * app's stream (PLAN 54r-0c, lib/liveStandby.ts) and on the wall
+   * (54r-0c-2), whichever of them there is. Both ways from the phone, unlike
+   * Go: the card says the show is coming, and the next press undoes it.
    */
   | 'standby-on' | 'standby-off'
   /**
@@ -157,6 +158,8 @@ export interface RemoteSequencer {
 export interface RemoteState {
   settings: VisualizerSettings;
   activePresetId: string | null;
+  /** The look on the plate: it stays that look when a dial is turned, where `activePresetId` goes null (Build a look's "its own", PLAN 59-54). */
+  plateLookId?: string | null;
   isActive: boolean;
   isAutomated: boolean;
   /** False while the display is showing nothing but the liquid. */
@@ -204,11 +207,18 @@ export interface RemoteState {
      */
     destinations?: { name: string; phase: string; kbps: number; secondsBehind: number; dropping: boolean; reconnects: number; error: string | null }[];
     skipped?: number;
-    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
+    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. `standby` below is the newer word; this one stays for a phone page a build older than its display. */
     standby?: boolean;
     /** Why the stream's sound is silent, or null when it is heard (PLAN 13-native-9c-sound). Optional: an older display sends none. */
     silent?: string | null;
   } | null;
+  /**
+   * The stand-by card is up in place of the show, on the stream, the wall or
+   * both (PLAN 54r-0c-2). Sent whether or not anything is streaming: a show
+   * in a room has only the wall. Optional: an older display sends none, and
+   * puts the card on its stream alone.
+   */
+  standby?: boolean;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show
    * panel's saved destinations by name, service and whether a key is kept,
@@ -502,10 +512,21 @@ export type TvSignal =
   | { kind: 'ice'; candidate: RTCIceCandidateInit | null }
   | { kind: 'refused'; reason: 'tier' | 'full' };
 
+/** Who plays as a guest, and what they may do (PLAN 14m-guest). The relay's own copy; nothing here is a setting of the look. */
+export interface GuestsStatus {
+  open: boolean;
+  key: string | null;
+  /** How hard a guest's hand lands, 0..1. */
+  level: number;
+  /** The plate a guest who joins next is given. */
+  plate: number;
+  list: { id: number; plate: number }[];
+}
+
 export type RemoteMessage =
   /** Sent on connect so the relay knows which way to route. A mirror is a network display: any browser on the LAN showing the show. */
   | {
-      type: 'hello'; role: 'display' | 'controller' | 'mirror' | 'assistant' | 'tv'; key?: string;
+      type: 'hello'; role: 'display' | 'controller' | 'mirror' | 'assistant' | 'tv' | 'guest'; key?: string;
       /** A TV with no key asking to pair by four digits (PLAN 12-tv-2, server/tv-pairing.js). */
       pair?: boolean;
       /** Controller (RemoteControl) supports versioned incremental `state` deltas. */
@@ -524,8 +545,13 @@ export type RemoteMessage =
        * (`refused`), nobody answered in two minutes or it asked again
        * (`expired`), four TVs already ask (`busy`), or its own key is one this
        * show does not hold, forgotten or another Mac's (`unpaired`).
+       *
+       * A guest (PLAN 14m-guest) hears two of its own: the show has put its
+       * guests out (`guests-closed`, which also ends a socket already
+       * playing), or as many are playing as it takes (`guests-full`).
        */
-      reason: 'key' | 'locked' | 'assistant-off' | 'not-laptop' | 'refused' | 'expired' | 'busy' | 'unpaired';
+      reason: 'key' | 'locked' | 'assistant-off' | 'not-laptop' | 'refused' | 'expired' | 'busy' | 'unpaired'
+        | 'guests-closed' | 'guests-full';
     }
   /** Relay → display, when a network display joins and needs the whole show. */
   | { type: 'request-cast' }
@@ -609,6 +635,28 @@ export type RemoteMessage =
    */
   | { type: 'tv-looks'; presets: { id: string; name: string }[]; active: string | null }
   | { type: 'tv-pick'; presetId: string }
+  /*
+    Guests (PLAN 14m-guest, server/guests.js): somebody handed the liquid and
+    nothing else. The show's own key opens the whole desk, so it cannot be
+    given to a singer or printed on a card; a guest's key opens a socket whose
+    only words are `drop`, `blow` and `finger`, held to a rate and a level by
+    the relay and landed on the plate the desk chose. What a guest sends is
+    never passed on as it came: the relay writes the `guest` message itself
+    from the few fields it checked.
+  */
+  /** Desk or phone → relay: let guests in or put them all out, how hard their hands land (0..1), the plate a new one gets. */
+  | { type: 'guests-set'; open?: boolean; level?: number; plate?: number }
+  /** Desk or phone → relay: move one guest to a plate of their own (PLAN 36f). */
+  | { type: 'guest-plate'; id: number; plate: number }
+  /** Relay → desk and phone, on joining and at every change. `key` is null while guests are out. */
+  | ({ type: 'guests' } & GuestsStatus)
+  /** Relay → a guest: which guest they are, the plate they play and the level. */
+  | { type: 'guest-you'; n: number; plate: number; level: number }
+  /** Relay → display: a guest's hand, checked, scaled by the level and put on their plate. `x`,`y` are the wall's; `dye` counts in PALETTE. */
+  | {
+      type: 'guest'; guest: number; do: 'drop' | 'blow' | 'finger';
+      x: number; y: number; layer: number; amount: number; dx?: number; dy?: number; dye?: number;
+    }
   /** Display → relay: a beat the plate pressed on, sent the frame it lands, while OSC out is on. Stops at the relay. */
   | { type: 'beat' }
   /**
@@ -790,7 +838,7 @@ export type RemoteMessage =
    * remote) the point is the plate's, as it always was.
    */
   | { type: 'blow'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; wall?: boolean }
-  | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
+  | { type: 'drop'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean; dye?: number }
   | { type: 'spray'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
   | { type: 'splatter'; x: number; y: number; layer: number; amount?: number; color?: string; wall?: boolean }
   | { type: 'pour'; x: number; y: number; layer: number; amount?: number; dx?: number; dy?: number; color?: string; wall?: boolean }
@@ -867,7 +915,7 @@ export type RemoteMessage =
  * the link named (found in review, and checked by `npm run applink`). A
  * controller outside the app has no reason to go anywhere but home either.
  */
-export function remoteSocketUrl(role: 'display' | 'controller' | 'mirror' | 'tv'): string {
+export function remoteSocketUrl(role: 'display' | 'controller' | 'mirror' | 'tv' | 'guest'): string {
   const relay = role === 'controller' && isPhoneApp() ? relayFromUrl() : null;
   if (relay) return relaySocketUrl(relay, REMOTE_WS_PATH);
   const scheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

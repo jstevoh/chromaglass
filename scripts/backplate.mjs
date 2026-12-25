@@ -362,11 +362,15 @@ check('the layer pickers offer the back plate while it has a look (the desk, pho
   && /setStageLayers\(stageLayers\)/.test(app) && /setActiveLayer\(l => \(l >= n \? Math\.max\(0, n - 1\) : l\)\)/.test(app) && !/settings\.layerCount - 1/.test(app));
 check('Follow the front keeps the back plate on the stage while it fades back, then lets it go',
   /setBackLook\(b => \(b && seconds > 0 \? \{ \.\.\.b, leaving: true \} : null\)\);/.test(app)
-  && /setTimeout\(\(\) => \{ backLeavingTimer\.current = null; setBackLook\(null\); \}, seconds \* 1000\)/.test(app));
+  // On the show clock since 13-native-film-1c, so a stepped film lets it go at the film's second,
+  // not the wall's: a one-shot showInterval that clears itself, then lets the back look go.
+  && /const once = showInterval\(\(\) => \{\s*clearShowInterval\(once\);\s*if \(backLeavingTimer\.current === once\) backLeavingTimer\.current = null;\s*setBackLook\(null\);\s*\}, seconds \* 1000, 'back-look-leaving'\);\s*backLeavingTimer\.current = once;/.test(app));
 check('App sends the look a Go would send (targetLook over the live settings) with a user look\'s dyes, and spends the cue',
   /visualizerRef\.current\?\.sendBack\(next\.id, targetLook\(settingsRef\.current, next\.settings\), seconds, next\.name, backExtras\(next\.id\)\)/.test(app)
   // The user look's dyes, read in one place since the deck Go (PLAN 51c-2) sends them too.
-  && /const backExtras = \(id: string\) => \{\s*const up = isUserPresetId\(id\) \? userPresetsRef\.current\.find\(p => p\.id === id\) : null;\s*return up \? \{ contract: up\.contract \?\? null, injectStyles: up\.injectStyles \?\? null, liquids: up\.liquids \?\? null \} : undefined;/.test(app)
+  && /const backExtras = \(id: string\) => \{\s*const up = isUserPresetId\(id\) \? userPresetsRef\.current\.find\(p => p\.id === id\) : null;\s*return up \? extrasOf\(up\) : undefined;/.test(app)
+  // `extrasOf` is the one list of what a saved look hands an engine (PLAN 59-53).
+  && /export const extrasOf = \(p: UserPreset\) => \(\{\s*contract: p\.contract \?\? null, injectStyles: p\.injectStyles \?\? null, liquids: p\.liquids \?\? null, fromPreset: p\.fromPreset \?\? null,/.test(src('src/lib/userPresets.ts'))
   && /setBackLook\(\{ id: next\.id, name: next\.name \}\);\s*setCued\(null\);/.test(app));
 check('and keeps the back plate on the stage while it has a look, whatever the front look\'s plate count',
   /return \(s\.layerCount \?\? 1\) < stageLayers \? \{ \.\.\.s, layerCount: stageLayers \} : s;/.test(app) && /settings=\{effectiveSettings\}/.test(app));
@@ -408,13 +412,13 @@ check('a controller reaches both (Go to Back Plate, Back Plate Follows Front)',
     STACKED_LOOKS.length >= 2 && lost.length === 0, `${STACKED_LOOKS.length} stacked (${STACKED_LOOKS.filter(s => held.has(s.id)).length} on hold), ${lost.map(s => s.id).join(', ') || 'none'} broken`);
 }
 check('a Go of a stacked look sends its back over the front\'s look, in the same dissolve',
-  /const backId = isUserPresetId\(next\.id\) \? undefined : stackBackOf\(next\.id\);/.test(app)
+  /const backId = stackBackFor\(next\.id, next\.settings\);/.test(app)
   && /if \(back\) \{\s*stopWait\(backWait\);\s*visualizerRef\.current\?\.sendBack\(back\.id, targetLook\(target, back\.settings\), fade, back\.name, backExtras\(back\.id\)\);\s*setBackLook\(\{ id: back\.id, name: back\.name \}\);\s*stackBack\.current = back\.id;/.test(app));
 {
   // The body of stackOnLay, from its head to the dependency list that ends it.
   const body = app.match(/const stackOnLay = useCallback\(\(presetId: string, frontSettings: Partial<VisualizerSettings>\) => \{([\s\S]*?)\}, \[sendBack\]\);/)?.[1] ?? '';
   check('a look laid at once sends a stacked look\'s back with no fade, over the look about to be laid, not the last one',
-    /const backId = isUserPresetId\(presetId\) \? undefined : stackBackOf\(presetId\);/.test(body)
+    /const backId = stackBackFor\(presetId, frontSettings\);/.test(body)
     // A back dissolve or deck Go still waiting is cancelled first, or it lands
     // after the stack's back and overwrites it; and the Mixer's Back Plate row
     // learns the back is there, as the Go's road above must.

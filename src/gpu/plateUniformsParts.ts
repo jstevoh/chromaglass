@@ -139,6 +139,7 @@ const B_MACRO_CELL_SCALE = plateBase('macroCellScale');
 const B_MACRO_LACING = plateBase('macroLacing');
 const B_MACRO_DEPTH = plateBase('macroDepth');
 const B_MACRO_RELIEF = plateBase('macroRelief');
+const B_DROP_LIGHT = plateBase('dropLight');
 const B_FLOW_RATE = plateBase('flowRate');
 const B_FILM_LEVEL = plateBase('filmLevel');
 const B_FILM_GAIN = plateBase('filmGain');
@@ -480,6 +481,7 @@ export function fillPlateBubblesAndMacroPart(pack: UniformPack, ctx: PlateContex
   pack.write1(B_MACRO_LACING, s.macroLacing ?? 0);
   pack.write1(B_MACRO_DEPTH, s.macroDepth ?? 0.5);
   pack.write1(B_MACRO_RELIEF, s.macroRelief ?? 0.7);
+  pack.write1(B_DROP_LIGHT, s.dropLight ?? 0);
   pack.write1(B_FLOW_RATE, view.flowRate);
   pack.write1(B_FILM_LEVEL, view.filmLevel);
   pack.write1(B_FILM_GAIN, clamp(view.filmGain, 0.5, 12));

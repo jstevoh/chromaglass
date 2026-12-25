@@ -2,6 +2,7 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -303,7 +304,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -534,9 +535,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     `gapThickness` is the liquid's viscosity for it, 0 to 1 on a log scale
     from water (1 mm²/s) to glycerine (about 1000): it sets how long a push
     lasts. It does nothing while Thin Gap is off.
+
+    `shearThinning` makes that liquid a paint, not an oil (PLAN 53-17,
+    lib/rheology.ts): 0 to 1, how much it thins the faster it is sheared,
+    by Carreau's law with index 1 − 0.9 × this. At 0 it is the Newtonian
+    liquid every look has had, to the bit; at 1 its viscosity falls almost
+    as fast as the shear rate rises (index 0.1, a strongly thinning polymer
+    ink), down to water's and no further. It thins where it moves, so a
+    finger's tip runs ahead of its sides: fingers narrow and branch.
   */
   thinGap: number;
   gapThickness: number;
+  shearThinning: number;
   /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
@@ -762,6 +772,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   airVelocity: number;
   vibrationFrequency: number;
   dropHeight?: number;        // how far a dropped liquid falls: 0 lays it on the plate, 1 splashes
+  /** Pour Sweep: the share of a poured liquid's colour its spreading film carries out to the rim (milk, glycerine), 0 to 1. 1 is all of it, as every look had it; less keeps colour in the middle. */
+  pourSweep?: number;
   
   // Mixer
   layerCount: number;
@@ -1232,6 +1244,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   macroDepth: number;         // the closeup camera's depth of field (it was also a drawn dome shading, contact shadow and paper grain until PLAN 38u-2)
   /** The dye finer than the grid in the closeup: carried over the frame without diffusion and added as detail below a cell (PLAN 47a-1, gpu/fineDye.ts), 0–1; 0 is the grid magnified. */
   macroFine: number;
+  /** The azimuth of the close-up ferrofluid drop's key light in degrees around the plate from upper left (0 keeps today's fixed corner key unchanged). */
+  dropLight: number;
   macroRelief: number;        // depth up close: the camera focused past the liquid (a shadowgraph of its curvature), and each cell's wall bending the light from beneath out of the lens (PLAN 38h-2)
 
   // The room — the camera read back as a sensor rather than shown as a slide.
@@ -1289,6 +1303,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it
@@ -1382,6 +1397,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
+  shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift
@@ -1433,6 +1449,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   airVelocity: 0.0,
   vibrationFrequency: 0.0,
   dropHeight: 0,
+  pourSweep: 1,             // the pour's film carries the colour it sweeps, as it always did
   layerCount: 1,
   blendMode: 'screen',
   twoProjectors: 0,
@@ -1715,6 +1732,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   macroLacing: 0,
   macroDepth: 0.5,
   macroRelief: 0.7,
+  dropLight: 0,              // keeps the upper-left corner key untouched until a hand turns it (PLAN 29f)
   macroFine: 1,              // the owner asked for the closeup's fine detail (2026-11-13); 0 is the closeup before it
   sceneDrive: 0,            // the room does nothing to the plate until it is asked to
   sceneHands: 0,

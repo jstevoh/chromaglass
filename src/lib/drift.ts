@@ -148,7 +148,7 @@ const NOT_THE_LOOK = new Set([
   // The song's title as ink (PLAN 37x-10): where it lands and how fast it goes are the show's, never a wander.
   'inkTitleSize', 'inkTitleY', 'inkTitleSweep',
   'macroHold', 'macroCells', 'macroCellScale', 'macroLacing', 'macroDepth',
-  'macroRelief', 'macroFine', 'macroSync', 'macroChase',
+  'macroRelief', 'dropLight', 'macroFine', 'macroSync', 'macroChase',
   // How far the music moves the frame (lib/plateRock.ts): a wander would
   // start the frame sliding under the viewer by itself, the very thing the
   // owner turned off (2026-10-11).
@@ -164,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // tear a look's crowd of drops into a few blobs for good, and up adds
   // nothing to a look without one. The look's own number, held.
   'filmHold',
+  // Pour Sweep (PLAN 59-20f): how full a look's middle stays after its pours is the look's own, held.
+  'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
@@ -271,7 +273,7 @@ const NOT_THE_LOOK = new Set([
     the music's.
   */
   'cutGels', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
-  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would

@@ -33,6 +33,10 @@
 //    text compiled when it starts, one of them written by scripts/opticsmsl.mjs
 //    from the shared optics. Empty off a Mac.
 //  - `cgray-probe`: that library from a terminal, for `npm run raytrace`.
+//  - `cgcover`: another app's window, for the check that covers the show
+//    (PLAN 13-native-1u): one dark titled window at the frame it is given, which
+//    takes the front as a clicked app does and ends with the app that started it.
+//    No code of the show in it. A line of text off a Mac.
 //
 // No dependencies. The package's floor is macOS 14 so the core and the probe build
 // on any current Mac; the app itself asks for macOS 26 when it starts, which is
@@ -49,6 +53,7 @@ let package = Package(
         .executable(name: "ChromaGlassNative", targets: ["ChromaGlassNative"]),
         .library(name: "ChromaGlassRay", targets: ["ChromaGlassRay"]),
         .executable(name: "cgray-probe", targets: ["cgray-probe"]),
+        .executable(name: "cgcover", targets: ["cgcover"]),
     ],
     targets: [
         .target(
@@ -69,11 +74,24 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "MetalFX"], .when(platforms: [.macOS])),
             ]
         ),
+        // A plate surface handed to the helper as a mach port (PLAN 13-native-6a-1): the
+        // service the app answers on, and the two-process check macpack runs. Plain C;
+        // its header's client half is also compiled into dawn.node (mac/dawn/apply.mjs).
+        // libbsm reads the asker's pid out of the kernel's audit trailer.
+        .target(
+            name: "CGSurfacePorts",
+            linkerSettings: [
+                .linkedFramework("IOSurface", .when(platforms: [.macOS])),
+                .linkedFramework("CoreFoundation", .when(platforms: [.macOS])),
+                .linkedLibrary("bsm", .when(platforms: [.macOS])),
+            ]
+        ),
         .executableTarget(
             name: "ChromaGlassNative",
             dependencies: [
                 "ChromaGlassShellCore",
                 .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+                .target(name: "CGSurfacePorts", condition: .when(platforms: [.macOS])),
                 // The plate drawn by rays on the Metal projector (RayShow.swift, PLAN 52-13d).
                 .target(name: "ChromaGlassRay", condition: .when(platforms: [.macOS])),
             ],
@@ -95,5 +113,6 @@ let package = Package(
             resources: [.copy("Resources/optics.msl"), .copy("Resources/trace.msl")]
         ),
         .executableTarget(name: "cgray-probe", dependencies: ["ChromaGlassRay"]),
+        .executableTarget(name: "cgcover"),
     ]
 )

@@ -3,10 +3,12 @@ import { CAST_CHANNEL, type CastMessage } from '../lib/castProtocol';
 import { castBuildNote, castBuildTag } from '../lib/castBuild';
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
+import { publishWallFill } from '../lib/show/wallFill';
 import { holdSdr } from '../lib/screenRange';
 import { isMetalWall, metalProjectorChosen, openMetalProjector, subscribeMetalProjector, wallKindOf } from '../lib/metalProjector';
 import { stageMoved, wallWanted } from '../lib/wallKind';
 import { showWarningElapsed } from '../lib/showWarning';
+import { standbyOn } from '../lib/liveStandby';
 import { pickProjector, type ProjectorScreen } from './useProjector';
 
 /**
@@ -31,6 +33,8 @@ export function useCastSender(
   useEffect(() => { holdSdr('cast', isCasting); return () => holdSdr('cast', false); }, [isCasting]);
   /** For a window we opened: whether it fills its screen (the browser's own fullscreen, no title bar); null when unknown or not a window. */
   const [windowFullscreen, setWindowFullscreen] = useState<boolean | null>(null);
+  // The Ready list (54r-6) is drawn with no props, far from App(): it reads this from lib/show/wallFill.ts.
+  useEffect(() => { publishWallFill(windowFullscreen); return () => publishWallFill(null); }, [windowFullscreen]);
   /**
    * The operator said "leave it" to the chip that asks for the projector
    * window's full screen. Held for that window only: a new one (a fresh Send
@@ -179,6 +183,8 @@ export function useCastSender(
         stageRef.current?.({ width: e.data.width, height: e.data.height });
         const elapsedMs = showWarningElapsed();
         if (elapsedMs !== null) bc.postMessage({ type: 'show-warning', elapsedMs } satisfies CastMessage);
+        // On or off: a wall that outlived a reload of the show may still have the card up.
+        bc.postMessage({ type: 'standby', on: standbyOn() } satisfies CastMessage);
       }
       // The receiver closing, at the moment it happens rather than whenever
       // the poll next comes round.

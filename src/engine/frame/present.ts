@@ -58,6 +58,7 @@ import type { PointerRefs } from '../pointer';
 import type { StartRefs } from '../start';
 import type { Folded } from './fold';
 import type { StepRefs } from './stepRefs';
+import { drawnLogo } from '../../lib/logoMelt';
 
 /**
  * What the frame's last stage reads and writes of the component, each under
@@ -299,7 +300,8 @@ export function makePresent(refs: PresentRefs) {
       dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
-      mark: markRef.current,
+      // A mark that came as pixels (the Mac app's helper, PLAN 37x-12e) pours and is not drawn: `drawnLogo` says why.
+      mark: drawnLogo(markRef.current),
       film: filmRef.current,
       audio: {
         pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,

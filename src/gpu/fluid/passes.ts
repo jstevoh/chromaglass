@@ -13,9 +13,9 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, AIR_LIFT_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
@@ -126,7 +126,7 @@ export class FluidPasses extends FluidFields {
     this.air = null;
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
-    if (this.airDispBuf) { this.disposer.release(this.airDispBuf); this.airDispBuf = null; }
+    if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
@@ -834,8 +834,8 @@ export class FluidPasses extends FluidFields {
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.stepSurfaceHeight(enc, p);
-    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, fineDye.ts).
-    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt);
+    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, 47a-2, fineDye.ts).
+    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
     if (want <= 0) {
       if (this.particles) { this.particles.dispose(); this.particles = null; }
@@ -852,7 +852,7 @@ export class FluidPasses extends FluidFields {
       disp: stepDisplacement(p.dt, p.advection, this.N),
       dt: p.dt,
       seed: 0x9e3779b9,
-    }, this.stageTimings ? (label) => this.profiler.pass(label) : undefined);
+    }, this.stageTimings ? this.particleTiming : undefined);
   }
 
   /** Step free-surface and oil-layer height h in metres (PLAN 31s-1). */
@@ -1391,7 +1391,7 @@ export class FluidPasses extends FluidFields {
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
    * and the rim's held pressure, which hsDivergence lays through every face
    * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
-   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 1 in a bottle).
+   * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
@@ -1399,28 +1399,29 @@ export class FluidPasses extends FluidFields {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'slow', 'film'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
-    /*
-      The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
-      reference liquid's mobility being σ times the cap's disp·N; an edge's
-      waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
-      reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
-      a third on the lab's plate, nearer one for a thin wax in a thick liquid.
-      A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
-    */
+    // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
-    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
+    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    // A bottle's body at its own step's width, not sixty's (a[3]; fluid/bottle.ts, 2).
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds))), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
-    // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
-    const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
-    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
-    this.runTo(pass, 'capSpread', this.capS, [now], args);
-    this.run(pass, 'capVote', this.capV!, [now], args);
-    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
+    // own step's (a[3]; fluid/bottle.ts, 2).
+    const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    const lay = (from: number, voted: boolean, label: string) => {
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
+      const last = this.capKs[from], now = this.capKs[1 - from];
+      this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
+      this.runTo(pass, 'capSpread', this.capS, [now], args);
+      this.run(pass, 'capVote', this.capV!, [now], args);
+      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+      return now;
+    };
+    // A step with none before it has no vote to go by, so it is laid twice, the first only for its vote (capFace.ts says why).
+    if (!this.capHist && S60 > VOTE_S_LEAST) lay(1 - this.capLast, false, 'cap face, for its vote');
+    const now = lay(this.capLast, true, 'cap face');
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;
@@ -1769,46 +1770,35 @@ export class FluidPasses extends FluidFields {
     f.swap();
   }
 
-  /**
-   * Off the thin gap, move newly displaced dye out of growing/arriving air
-   * pockets into the liquid beside them (PLAN 38h-16f, 38h-16k), conserving
-   * total dye and leaving still balls at `1 - share`.
-   */
+  /** Off the thin gap, the dye air displaces: summed over the plate, then put back (gap.ts `airLiftTiles`). */
   protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
     const air = this.air;
     if (!air) return;
-    if (!this.airDispBuf) {
-      this.airDispBuf = this.disposer.track(this.device.createBuffer({
-        label: 'air displaced dye',
-        size: this.N * this.N * 16,
-        usage: GPUBufferUsage.STORAGE,
-      }));
-    }
-    const exc = this.pipeline('airExclude', this.dye.write.format);
-    const dep = this.pipeline('airExcludeDeposit', this.dye.write.format);
-    if (!exc || !dep) return;
-    const args = this.arg('air clear', [bubbleClear, 0, 0, 0]);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude'), exc), args), this.dye.read), air.field);
-    let eGroup = eAt.group;
-    if (!eGroup) {
-      eGroup = bindGroup(this.device, exc, [this.sim, args, this.dye.read, air.field, air.prev, this.dye.write, this.airDispBuf]);
-      eAt.group = eGroup;
-    }
+    const dye = this.dye.read;
+    const sum = this.pipeline('airLiftTiles', dye.format);
+    const fold = this.pipeline('airLiftFold', dye.format);
+    const exc = this.pipeline('airExclude', dye.format);
+    if (!sum || !fold || !exc) return;
+    const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
+      label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
+    }));
+    const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
+    const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf]);
+    pass.setPipeline(sum);
+    pass.setBindGroup(0, sAt.group);
+    pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
+    const fAt = this.groupAt(this.groupAt(this.groupRoot, fold), count);
+    fAt.group ??= bindGroup(this.device, fold, [this.sim, count, buf]);
+    pass.setPipeline(fold);
+    pass.setBindGroup(0, fAt.group);
+    pass.dispatchWorkgroups(1);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(exc);
-    pass.setBindGroup(0, eGroup);
-    pass.dispatchWorkgroups(w, w);
-    this.dye.swap();
-
-    const dAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude deposit'), dep), args);
-    const dKey = this.groupAt(dAt, this.dye.read);
-    let dGroup = dKey.group;
-    if (!dGroup) {
-      dGroup = bindGroup(this.device, dep, [this.sim, args, this.dye.read, this.dye.write, this.airDispBuf]);
-      dKey.group = dGroup;
-    }
-    pass.setPipeline(dep);
-    pass.setBindGroup(0, dGroup);
+    pass.setBindGroup(0, eAt.group);
     pass.dispatchWorkgroups(w, w);
     this.dye.swap();
   }

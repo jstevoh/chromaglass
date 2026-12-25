@@ -73,7 +73,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     pourText: { op: 'pourText', rows: [{ text: 'School', weight: 1.2 }, { text: 'of Rock' }], colour: 'contrast', logo: { picture: pixels, aspect: 2 } },
     envelopes: { op: 'envelopes', velocity: 0.9, from: 'pad' },
     noteVoice: { op: 'noteVoice', event: { kind: 'noteon', channel: 1, number: 60, value: 100 }, target: { kind: 'voices', tool: 'dropper', liquid: 'oil', attack: 0.02, release: 0.4, cap: 8, area: 0.3 } },
-    stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' },
+    stopFilm: { op: 'stopFilm' }, clearMark: { op: 'clearMark' }, logoReveal: { op: 'logoReveal', beats: 8 },
     stage: { op: 'stage', size: { width: 3840, height: 2160 } },
     snapshot: { op: 'snapshot', act: 'take', snapshotId: 3 },
   };
@@ -89,7 +89,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     macroCentre: { what: 'macroCentre', centre: { x: 0.51, y: 0.49 } },
     layerReport: { what: 'layerReport', layers: [{ index: 0, fill: 0.62, colour: '#ff8800' }, { index: 1, fill: 0.2, colour: '#2233ff' }] },
     dyeRoom: { what: 'dyeRoom', room: 0.37 },
-    describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'] },
+    describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'], fromPreset: 'lava-lamp' },
     plateReading: { what: 'plateReading', reading: { wetness: 0.7, colour: [0.9, 0.4, 0.1], cells: [1, 2, 3, 4], flow: 0.3, swirl: 0.1 } },
     digest: { what: 'digest', digest: { frame: 123456, grid: 512, look: 'classic', flipped: false, back: null } },
     debug: { what: 'debug', value: { rung: 3, ladder: [256, 384, 512, 768] } },
@@ -109,6 +109,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     ferrofluidPoured: { event: 'ferrofluidPoured' },
     manualGesture: { event: 'manualGesture', gesture: { tool: 'blow', x: 0.3, y: 0.6, dx: 0.02, dy: -0.01, color: '#44ccff', clear: false } },
     staged: { event: 'staged', staged: true },
+    plateFrame: { event: 'plateFrame' },
   };
   const renderActs: ByKey<RenderAct, 'act'> = {
     begin: { act: 'begin', fps: 30, width: 1920, height: 1080, stepRate: 60, grid: null, lookId: 'classic', digest: true },
@@ -155,6 +156,8 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     { type: 'answer', id: 99, error: 'no plate yet' },
     ...Object.values(events).map((event): EngineOut => ({ type: 'event', at, event })),
     ...Object.values(renderActs).map((render, i): EngineIn => ({ type: 'render', id: i, render })),
+    // The Reveal logo press with no beats of its own: the engine holds it for the setting's (37x-12e).
+    { type: 'command', at, source: 'desk', id: 98, command: { op: 'logoReveal' } },
     { type: 'picture', at, use: 'mark', picture: pixels },
     { type: 'picture', at, use: 'image', picture: surface },
     { type: 'ear', at, bands, reading: null },

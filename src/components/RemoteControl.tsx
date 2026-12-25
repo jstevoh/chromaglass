@@ -17,10 +17,14 @@ import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../lib
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { standbyOffer } from './StandbyPill';
 import { NdiRemoteRow } from './NdiRemoteRow';
+import { GuestsKill, GuestsRemoteCard } from './GuestsControls';
+import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
@@ -178,6 +182,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   }, [status]);
 
   const settings = state?.settings;
+  const guestsOpen = useGuests()?.open === true;
   /*
     Ben-Day Dots is shown while the plate prints (the Roy look), and kept
     through a thumb taking it to 0, which would otherwise lose the slider it
@@ -840,7 +845,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${state?.live ? '10rem' : '6.5rem'})`,   // clear of the fixed transport bar, and the live chip on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -1007,6 +1012,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
             {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
@@ -1181,6 +1187,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           {/* More */}
           <div ref={(el) => { sectionRefs.current.more = el; }} id="remote-sec-more" data-testid="remote-sec-more">
             <h2 className="mb-3 text-[12px] uppercase tracking-[0.25em] text-dim">More</h2>
+            <GuestsRemoteCard plates={state?.desk?.hand?.layers ?? settings?.layerCount} />
             <div className="mb-6 flex gap-3">
               <button
                 aria-pressed={state?.recording != null}
@@ -1345,6 +1352,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.thinGap ?? 1) > 0.5 && (
               <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {(settings?.thinGap ?? 1) > 0.5 && (
+              <Slider label="Shear Thinning" field="shearThinning" step={0.05} value={value('shearThinning') as number | undefined} {...sliderProps} connected={connected} />
+            )}
             <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
@@ -1356,6 +1366,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.clearFilm ?? 0) > 0.001 && (
               <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {/* A milk or glycerine pour's film: how much of the colour it drags to its rim. */}
+            <Slider label="Pour Sweep" field="pourSweep" step={0.05} value={(value('pourSweep') ?? 1) as number} {...sliderProps} connected={connected} />
             {(settings?.oilTension ?? 0) > 0.001 && (
               <>
                 <Slider label="Oil Bodies" field="oilBodies" step={0.05} value={value('oilBodies') as number | undefined} {...sliderProps} connected={connected} />
@@ -1387,9 +1399,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {state?.live && (
+        {(state?.live || standbyOffer(state)) && (
           <div className="mx-auto mb-3 flex max-w-6xl">
-            <LiveRemoteChip live={state.live} action={action} className="flex-1" />
+            <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
         {state?.outputs?.ndi && (
@@ -1397,6 +1409,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             <NdiRemoteRow ndi={state.outputs.ndi} action={action} />
           </div>
         )}
+        {guestsOpen && <div className="mx-auto mb-3 flex max-w-6xl"><GuestsKill touch className="flex-1" /></div>}
         <div className="mx-auto flex max-w-6xl items-center gap-3">
           <button
             aria-pressed={!!state?.blackout}

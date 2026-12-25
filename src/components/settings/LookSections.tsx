@@ -949,6 +949,15 @@ export const MacroSection = ({ c }: { c: SectionCtx }) => {
           settingKey="macroRelief"
         />
             <Slider
+              label="Drop Light"
+              value={settings.dropLight ?? 0}
+              min={0}
+              max={360}
+              step={1}
+              onChange={(v: number) => onUpdate({ dropLight: v })}
+          settingKey="dropLight"
+        />
+            <Slider
               label="Fine Detail"
               value={settings.macroFine}
               min={0}

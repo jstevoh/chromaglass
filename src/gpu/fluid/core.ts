@@ -20,6 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
+import { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -295,12 +296,14 @@ export class FluidCore {
   protected particles: WebGPUParticles | null = null;
   /** The air field (H6): where the bubbles are, so the dye can be taken out of it. */
   protected air: WebGPUAir | null = null;
-  /** Fixed-point displaced-dye buffer used by off-thin-gap `airExclude` (PLAN 38h-16f). */
-  protected airDispBuf: GPUBuffer | null = null;
+  /** The plate's sums of displaced dye and `airExclude`'s rise and fill from them (PLAN 38h-16f). */
+  protected airLiftBuf: GPUBuffer | null = null;
   /** How hard the arriving air pushes the liquid aside (H6); 0 switches it off. */
   protected airPush = 0;
   /** Whether any of the second phase is on the plate; nothing runs without it. */
   protected phaseLive = false;
+  /** Incremented whenever `clearPhase` runs so coarse async phase reads drop stale landings. */
+  protected phaseClears = 0;
   /*
     The liquids' own physics and chemistry (docs/physics-plan.md), made only
     when a look uses them: the mix (oil, surfactant, acidity, and the oil's
@@ -333,6 +336,8 @@ export class FluidCore {
   /** What the step's hsPrep reads as the velocity after the body forces: hsMid, or hsPrev when no body force ran. */
   protected hsMidNow: GPUTexture | null = null;
   protected hsMob: GPUBuffer | null = null;
+  /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
+  protected hsShear: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;
@@ -638,6 +643,8 @@ export class FluidCore {
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */
   protected phaseVelT: GPUTexture | null = null;
+  /** Sessile drop height solver for dye over a ferrofluid drop (PLAN §29b). */
+  protected dropDye: DropDye | null = null;
   /*
     The ferrofluid standing up under a close magnet (standing.ts, PLAN §9t):
     the film, made the first time a magnet is that close, and the window the
@@ -1079,6 +1086,22 @@ export class FluidCore {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
   }
 
+  /**
+   * Build the sessile drop height solver once, outside `step` (PLAN 46v-2).
+   * PR #2223 built it lazily inside `step` with three closure arrows over the
+   * protected `run`/`arg`/`fill` helpers, which broke `npm run encode`'s
+   * zero-function rule on `step`'s source. Putting the lazy init here keeps
+   * `step` closure-free without changing `DropDyeRunner` or `scripts/lab-entry.ts`.
+   */
+  protected ensureDropDye(): DropDye {
+    this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
+      run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
+      arg: (name, v) => this.arg(name, v),
+      fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
+    });
+    return this.dropDye;
+  }
+
   // ── The plate ─────────────────────────────────────────────────────
 
   /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
@@ -1099,6 +1122,7 @@ export class FluidCore {
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.
     this.phaseGapPrimed = false;
+    this.dropDye?.cool();
     this.mixGapPrimed = false;
     this.wetStarted = false;
     this.wetDirty = false;

@@ -978,12 +978,12 @@ if (!gc) {
     const root = fileURLToPath(new URL('..', import.meta.url));
     await build({
       stdin: {
-        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { PatchBay, SETTING_TRAVEL } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
+        contents: "export { makeFold } from './src/engine/frame/fold.ts'; export { makeBuild } from './src/engine/build.ts'; export { PatchBay, SETTING_TRAVEL } from './src/lib/sceneMap.ts'; export { SoundLearn } from './src/lib/soundLearn.ts'; export { BackLook } from './src/lib/backLook.ts'; export { Modulators } from './src/lib/modulators.ts'; export { PRESETS } from './src/presets.ts';",
         resolveDir: root, loader: 'ts',
       },
       bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
     });
-    const { makeFold, PatchBay, SETTING_TRAVEL, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
+    const { makeFold, makeBuild, PatchBay, SETTING_TRAVEL, SoundLearn, BackLook, Modulators, PRESETS } = await import(pathToFileURL(out).href);
     const N = 600;
     /*
       The sounds, made before any window, each a new object as the ear hands
@@ -1019,6 +1019,17 @@ if (!gc) {
         tempoMulRef: { current: 1 }, soundLearnRef: { current: new SoundLearn() }, hitSourceRef: { current: null }, noteVoicesRef: { current: quiet },
         soundBindingsRef: { current: undefined },
       };
+      // 59-54: the fold asks, once a frame, whether a look's hand-picked parts
+      // were turned on the live plate (`watchBuild`). This harness first went
+      // red on that line ("watchBuild is not a function"), having no such ref.
+      // It is given the engine's own watch, made by `makeBuild` over empty
+      // boxes, and not an empty function, so that the bytes a frame counted
+      // below include what the watch costs on a frame where nothing was turned.
+      const none = () => ({ current: null });
+      refs.watchBuild = makeBuild({
+        presetContractRef: none(), injectStyleRef: none(), plateLiquidsRef: none(), areasRef: none(), areaBottlesRef: none(),
+        melodyLineRef: none(), harmonyRef: none(), harmonyLockRef: none(), livePresetRef: { current: id },
+      }, { settingsRef: refs.settingsRef }, () => null).watch;
       const fold = makeFold(refs);
       const play = () => { for (at.i = 0; at.i < N; at.i++) fold(null); };
       return { fold, play, refs, at };

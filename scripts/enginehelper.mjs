@@ -6,6 +6,8 @@
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
+ *   npm run enginehelper -- --reveal-only the lane's logic, then only the Reveal logo helpers and their controls (37x-12e)
+ *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
  * open; 6b-1 has it open with the page's settings and desk (`hello`, `open`)
@@ -74,9 +76,11 @@ import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-e
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
+import { bytesToB64 } from '../src/engine/messages';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -119,6 +123,51 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   off.take({ type: 'settings', at: 1000, source: 'desk', patch: {} }, 1007);
   line(off.lags[0] === 7 - 10_000, `control, an origin 10 s later: the same input reads ${off.lags[0]} ms, not 7`);
 
+  // 50d-5b-2: a setting the look no longer has. The lane's own clock and plate, a line as it comes off the pipe (JSON).
+  {
+    const warm = { ...classic, heat: 0.8, clearFilm: 0.4 };
+    const drop = new EngineLane(origin);
+    drop.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const dropPlate = { settings: warm, over: stepOver(warm) };
+    drop.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: warm, desk }, dropPlate);
+    const off = (m) => drop.take(JSON.parse(JSON.stringify(m)), 1001);
+    // The control first: the form before (the key `undefined` in the patch) is an empty patch once it is a line, and the lane keeps the value.
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { heat: undefined } });
+    const keptBefore = dropPlate.settings.heat;
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { lampWarmth: 2 }, gone: ['heat'] });
+    line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
+      && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
+      `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
+  // 50d-5b-1a: a ride (a fader, a cord, the sound) lies over the desk's settings, and let go gives the desk's back.
+  {
+    const base = { ...classic, dimmer: 0.4, turbulenceScale: 0.2 };
+    const under = new EngineLane(origin);
+    under.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const p = { settings: base, over: stepOver(base) };
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    const say = (m) => under.take(JSON.parse(JSON.stringify({ type: 'settings', at: 1000, ...m })), 1001);
+    const step0 = JSON.stringify(p.over);
+    say({ source: 'ride', patch: { dimmer: 0.9, turbulenceScale: 1 } });
+    const up = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 1 && JSON.stringify(p.over) !== step0;
+    // The desk moves something else, and then the ridden setting itself, while the fader is held.
+    say({ source: 'desk', patch: { lampWarmth: 2, dimmer: 0.5 } });
+    const held = p.settings.dimmer === 0.9 && p.settings.lampWarmth === 2;
+    // One of the two let go: the overlay comes whole each time, so what it leaves out is let go.
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    const one = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 0.2 && JSON.stringify(p.over) === JSON.stringify(stepOver(p.settings));
+    say({ source: 'ride', patch: {} });
+    const back = p.settings.dimmer === 0.5 && p.settings.turbulenceScale === 0.2 && p.settings.lampWarmth === 2 && JSON.stringify(p.over) === step0;
+    // The control, the lane as it was: each ride merged into the settings, so the empty one changes nothing.
+    let merged = base;
+    for (const patch of [{ dimmer: 0.9, turbulenceScale: 1 }, { dimmer: 0.9 }, {}]) merged = settingsAfter(merged, patch);
+    line(up && held && one && back && merged.dimmer === 0.9 && merged.turbulenceScale === 1,
+      `a ride lies over the desk's settings (dimmer 0.4 → 0.9: ${up}), stays over a desk patch (${held}), lets go of what it leaves out (${one}) and, empty, gives the desk's back, the step too (dimmer ${p.settings.dimmer}, Turbulence ${p.settings.turbulenceScale}; control, merged as before: ${merged.dimmer} and ${merged.turbulenceScale} for good)`);
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    say({ source: 'desk', patch: { lampWarmth: 1 } });
+    line(p.settings.dimmer === 0.4, `a plate opened again starts with no ride of the last one's (dimmer ${p.settings.dimmer})`);
+  }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);
@@ -385,6 +434,148 @@ if (!args.includes('--lane-only')) {
   }
 
   /*
+   * Reveal logo on the helper (PLAN 37x-12e). In the Mac app the button did
+   * nothing, for three reasons one after the other: the press was a note in
+   * the page's own memory that the helper's engine never read, the logo's
+   * picture was a bitmap and no bitmap crosses the pipe, and the helper has
+   * no 2D canvas to split the logo's inks on. The parts are each checked
+   * where they are cheap (`npm run enginewire` for the line and the split
+   * with no canvas, `npm run logoreveal` for the split against the canvas's
+   * own); this asks the whole of it of the helper itself, with the two lines
+   * the page now sends: the logo as its pixels, then the press as a command.
+   *
+   * The logo is a made one with a known answer: twice as wide as tall, its
+   * top half the red of a stage gel and its bottom half white, every pixel
+   * solid. The reveal pours it in the middle of the dish at 0.56 of the
+   * dish's width (LOGO_REVEAL_WIDTH) in the frame after the press and then
+   * holds it for beats before anything stirs, so the six frames a session
+   * draws after its messages end on the poured logo. The session's frame is
+   * the dish's middle, so the logo is most of the picture: read on software
+   * Vulkan, of the helper's 16×16 thumbnail it fills rows 5 to 10 and
+   * columns 2 to 13, with rows 4 and 11 and columns 1 and 14 its edge, and
+   * rows 3 and 12 are the bare run's to the level. The first line asks that
+   * the frame moved well inside that (rows 6 to 9, columns 4 to 11: 49.37
+   * levels when it was written, against 0.00 for the controls, so the bar
+   * is 20), and moved there far more than in the frame's top and bottom
+   * rows (0 to 2 and 13 to 15: 0.41), which the pour does not reach. A
+   * change that only reached the whole frame (a setting, a display) would
+   * move both and fail the second half.
+   *
+   * That much any blot in the middle would pass, so the second line asks
+   * for the logo's own two halves, the right way up. Classic's liquid is
+   * red with a little green and blue in it. The red ink takes all of that
+   * green and blue out (the upper three rows read 96/0/0 or so), the white
+   * ink dims the plate evenly and leaves some (the lower three read about
+   * 75/10/14). So the measure is the green and blue left under each half,
+   * and its control is the same logo sent upside down, where the two must
+   * change places: a split that lost the logo's shape, or one that poured
+   * one ink for both, shows the same number under both halves.
+   *
+   * Two more controls, because either half of the path alone is what was
+   * broken: the press with no logo sent must pour nothing (the engine has
+   * no logo to pour), and the logo with no press must pour nothing (a logo
+   * that arrives is kept, not shown: its watermark is not drawn from
+   * pixels). Both must match the bare run's frame as the six-frame control
+   * does.
+   */
+  const LOGO_W = 128, LOGO_H = 64, REVEAL_BAR = 20, HALVES_BAR = 4;
+  const logoOf = (redOnTop) => {
+    const bytes = new Uint8Array(LOGO_W * LOGO_H * 4);
+    for (let y = 0; y < LOGO_H; y++) for (let x = 0; x < LOGO_W; x++) bytes.set((y < LOGO_H / 2) === redOnTop ? [216, 30, 40, 255] : [255, 255, 255, 255], (y * LOGO_W + x) * 4);
+    return bytesToB64(bytes);
+  };
+  const logoMark = (at, redOnTop = true) => ({ type: 'picture', at: at(), use: 'mark', picture: { kind: 'pixels', width: LOGO_W, height: LOGO_H, rgba: logoOf(redOnTop) } });
+  const logoPress = (at) => ({ type: 'command', at: at(), source: 'desk', command: { op: 'logoReveal' } });
+  const revealRuns = async () => ({
+    logo: await session((at) => [logoMark(at), logoPress(at)]),
+    logoFlipped: await session((at) => [logoMark(at, false), logoPress(at)]),
+    logoPress: await session((at) => [logoPress(at)]),
+    logoMark: await session((at) => [logoMark(at)]),
+  });
+  // Mean difference of two thumbnails over the blocks `inside` picks, in levels.
+  const diffIn = (a, b, inside) => {
+    if (!a || !b) return NaN;
+    let s = 0, n = 0;
+    for (let k = 0; k < a.thumb.length; k++) { const blk = Math.floor(k / 3); if (inside(Math.floor(blk / 16), blk % 16)) { s += Math.abs(a.thumb[k] - b.thumb[k]); n++; } }
+    return s / n;
+  };
+  const inLogo = (row, col) => row >= 6 && row <= 9 && col >= 4 && col <= 11;
+  const atRim = (row) => row <= 2 || row >= 13;
+  // The green and blue left on the plate, in levels, over three of the thumbnail's rows well inside the logo.
+  const greenBlue = (read, from) => {
+    if (!read) return NaN;
+    let s = 0, n = 0;
+    for (let row = from; row < from + 3; row++) for (let col = 3; col <= 12; col++) { s += read.thumb[(row * 16 + col) * 3 + 1] + read.thumb[(row * 16 + col) * 3 + 2]; n += 2; }
+    return s / n;
+  };
+  function revealLines(bare, r) {
+    const mid = diffIn(r.logo.read, bare.read, inLogo), rim = diffIn(r.logo.read, bare.read, atRim);
+    const mp = most(r.logoPress.read, bare.read), mm = most(r.logoMark.read, bare.read);
+    line(isLook(r.logo.read) && mid > REVEAL_BAR && mid > 4 * rim && r.logo.faults.length === 0,
+      `37x-12e: the logo sent as its pixels and then a Reveal logo press pour the logo on the helper's plate: where the logo lies the frame is ${mid.toFixed(2)} levels from the bare run's (bar > ${REVEAL_BAR}), at the rim ${rim.toFixed(2)} (bar: under a quarter of that)`);
+    const up = [greenBlue(r.logo.read, 5), greenBlue(r.logo.read, 8)], down = [greenBlue(r.logoFlipped.read, 5), greenBlue(r.logoFlipped.read, 8)];
+    line(up[1] - up[0] > HALVES_BAR && down[0] - down[1] > HALVES_BAR && r.logoFlipped.faults.length === 0,
+      `the poured logo is the one sent, the right way up: the green and blue left under its red upper half is ${up[0].toFixed(2)} levels and under its white lower half ${up[1].toFixed(2)} (bar: the white leaves more than ${HALVES_BAR} more); control, the same logo sent upside down: ${down[0].toFixed(2)} above and ${down[1].toFixed(2)} below, the two changed places (bar: the same, the other way)`);
+    // A bare run that drew nothing would make both controls read 0 too, so the bare frame must be a look.
+    line(isLook(bare.read) && mp <= 0.5 && mm <= 0.5 && r.logoPress.faults.length === 0 && r.logoMark.faults.length === 0,
+      `control: the press with no logo sent, and the logo with no press, pour nothing: no block more than ${mp.toFixed(2)} and ${mm.toFixed(2)} levels from the bare run's (bar ≤ 0.5 each)`);
+  }
+  if (args.includes('--reveal-only')) {
+    revealLines(await session(() => []), await revealRuns());
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
+  /*
+   * 13-native-1h-13: the engine says its first frame. The page's opening
+   * picture (`#cg-intro`, a black sheet over everything) leaves when the
+   * plate has a frame to show, and the frame loop is what knows that
+   * (`introPlateFrame` in present.ts). Here the frame loop runs in this
+   * helper, with no document, so until 2026-12-25 its word went nowhere and
+   * the sheet stood over the Mac app's plate for its whole sixty-second cap:
+   * a screenshot of a lit plate taken in that minute is black, which is what
+   * the release check of native 1.3.3397 saw while the owner saw the plate.
+   * The engine now says it as an event (`plateFrame`, workerHost's
+   * `introCarry`), and the page's half is `npm run metalpage`'s line 8b.
+   *
+   * Read on the helper's two engines (`life('reopen')`), because one process
+   * holding two is where a once-per-process latch goes wrong: said on
+   * `introOut`'s own latch the second engine is silent, which is a page that
+   * reloaded and kept its sheet (read with the latch never reset: "the first
+   * engine 1 time(s) at line 4 ...; the second 0 at -"). The bars: one saying per engine
+   * and no more; each after its engine's `ready` and before the answer of
+   * that engine's first drawn frame; and none between the close and the
+   * second engine's `ready`, where two frames are asked of no engine (the
+   * control: the word is an engine's about a frame it drew, not the helper's
+   * about a frame asked).
+   *
+   * After `ready` is the bar that bit. The engine's first frames are the
+   * helper's warm ones, on a texture nobody sees, before any surface is
+   * imported, and the engine says its word there: the first run of this line
+   * read the first engine's word at line 2 with its `ready` at 4, and the
+   * second's ahead of its `ready` too, about eighteen seconds ahead of a
+   * picture on software Vulkan. scripts/dawnplate-app.ts now holds the word
+   * until a frame has drawn into a surface the app shows and says it inside
+   * that frame, so no drawn frame is answered ahead of it either: a saying
+   * that came late would leave the plate covered for those frames.
+   */
+  function introLine(r) {
+    const at = (test, from = -1) => r.got.findIndex((m, i) => i > from && test(m));
+    const isSaid = (m) => m.type === 'event' && m.event?.event === 'plateFrame';
+    const said = r.got.flatMap((m, i) => (isSaid(m) ? [i] : []));
+    const shut = r.got.indexOf(r.reads[0]);
+    const ready1 = at((m) => m.type === 'ready'), ready2 = at((m) => m.type === 'ready', shut);
+    const drew1 = at((m) => m.drew === true, ready1), drew2 = at((m) => m.drew === true, ready2);
+    const one = said.filter((i) => i < shut), idle = said.filter((i) => i > shut && i < ready2), two = said.filter((i) => i > ready2);
+    const inFrame = (s, ready, drew) => s.length === 1 && ready >= 0 && drew >= 0 && s[0] > ready && s[0] < drew;
+    line(shut >= 0 && ready2 > shut && inFrame(one, ready1, drew1) && inFrame(two, ready2, drew2) && idle.length === 0 && r.idle.length === 2,
+      `each engine says its first frame to the page once, inside that frame (13-native-1h-13): the first engine ${one.length} time(s) at line ${one[0] ?? '-'} (bar 1, between its \`ready\` at ${ready1} and its first drawn frame's answer at ${drew1}); the second ${two.length} at ${two[0] ?? '-'} (bar 1, between ${ready2} and ${drew2}); with no engine ${idle.length} over the ${r.idle.length} frames asked (the control, bar 0 of 2)`);
+  }
+  if (args.includes('--intro-only')) {
+    introLine(await life('reopen'));
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
+  /*
    * 13-native-6b-29: an open the helper cannot finish says `opened: null`,
    * once, straight after its fault, and nothing else says it
    * (scripts/enginehelper-open.mjs says why a word and not a rule about
@@ -523,6 +714,32 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 1 && b?.lane?.app?.devices === 1
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
+    /*
+     * 13-native-6b-27b: a resize whose import throws. The helper said only a
+     * bare `error` line, and the app lifts its "a resize is on its way" mark at
+     * `resized` alone, so it asked for no frame again until a later resize
+     * worked. Bars: the failed resize is answered `resized: null` with the
+     * reason; a draw asked for while the helper has no surfaces of this size
+     * is answered as not drawn and kept, for the surface it named, and the one
+     * after it too (never an error, never silence, or the app's frame stays in
+     * flight); the next resize works and its draw draws;
+     * no other fault.
+     */
+    const { failed: f, failedDraw: fd, failedDraw2: fd2, good: g, goodDraw: gd } = sz.bad;
+    const passed = (m, name) => m?.drawn !== undefined && m.drawn === sz.asked[name] && m.drew === false && m.kept === true;
+    const why = String(f?.error ?? '').split('\n')[0].slice(0, 120);
+    line(f?.resized === null && !!why && passed(fd, 'failedDraw') && passed(fd2, 'failedDraw2') && !!g?.resized && gd?.drew === true && sz.lateFaults.length === 0,
+      `a resize whose import throws is answered, and the next one draws again: answered ${f ? (f.resized === null ? 'resized: null' : f.resized ? 'resized' : 'a bare error') : 'nothing'} ("${why}"); the two draws after it not drawn and kept, each for its own surface: ${passed(fd, 'failedDraw')}, ${passed(fd2, 'failedDraw2')}; the next resize ${g?.resized ? 'resized' : 'not'}, its draw drew ${gd?.drew === true}; ${sz.lateFaults.length} other faults (bar 0)`);
+    // Three orders the run above cannot reach without a second engine or a lost device, read from
+    // the helper's code with its comments out: an open clears the mark with its new surfaces; the
+    // undrawn answer stands ahead of the lost device's re-import, which would import the numbers
+    // that just failed; and the engine's own resize is inside the answered `try`.
+    const host = readFileSync(join(root, 'scripts/dawnplate-host.mjs'), 'utf8').replace(/^\s*\/\*[\s\S]*?\*\//gm, '').replace(/(^|\s)\/\/.*$/gm, '$1').replace(/\s+/g, '');
+    const clears = host.includes('surfacesLost=false;surfacesFormat=format;unsized=false;');
+    const ahead = host.indexOf('if(app&&unsized){'), reimport = host.indexOf('if(app&&surfacesOn!==app.device){');
+    const inside = host.includes('try{({width,height}=named??surfacePixels(r.width,r.height,r.dpr));canvas=app.resize(');
+    line(clears && ahead >= 0 && reimport > ahead && inside,
+      `the helper's mark of a failed resize is cleared by an open ${clears}, read before a lost device's surfaces are imported again ${ahead >= 0 && reimport > ahead}, and set by a throw of the engine's own resize too ${inside}`);
   }
   {
     /*
@@ -670,6 +887,8 @@ if (!args.includes('--lane-only')) {
     { type: 'desk', at: at(), patch: { activeLayer: 1 } },
     { type: 'clock', port: 'page', sent: at() },
   ]);
+  // The Reveal logo sessions (37x-12e), among the runs so that the clean line below covers them.
+  Object.assign(runs, await revealRuns());
   /*
    * Lamp Warmth is past the opening's lean display (displayLean.ts: the lean
    * display Classic opens on has the lamp's test written false), and the app
@@ -741,6 +960,7 @@ if (!args.includes('--lane-only')) {
   const same = runs.control.read?.hash === runs.bare.read?.hash;
   line(mc <= 0.5 && ctl?.desk?.activeLayer === 1 && ctl?.lags?.length === 2 && !!reply,
     `control (Lamp Warmth set to its own value, a desk patch, a clock ping): the frame matches the bare run's, no block more than ${mc.toFixed(2)} levels apart (bar ≤ 0.5; every pixel the same: ${same ? 'yes' : 'no'}), desk taken, clock answered`);
+  revealLines(runs.bare, runs);
   /*
    * What each run last drew with (see the lamp run above): the lamp run the
    * whole display, the twin the same display with only a lean mask added,
@@ -892,6 +1112,8 @@ if (!args.includes('--lane-only')) {
   line(rl?.opens === 2 && rl?.closes === 1 && rl?.idleFrames === 2 && reopen.idle.length === 2 && reopen.idle.every((m) => m.kept === true)
     && reopen.after.drew >= 8 && isLook(r1) && isLook(r2) && r2.lane.app.debug === true && r2.lane.app.frames <= newBar && rl && Object.keys(rl.late).length === 0 && r2.lane.app.devices === 1 && reopen.faults.length === 0,
     `a second open after a close mounts a new engine on the same surfaces: ${reopen.after.drew} frames drawn after it (bar ≥ 8; ${reopen.after.undrawn} not drawn while it built, ${reopen.after.kept} kept) in ${reopen.secsAfter.toFixed(1)} s; the ${reopen.idle.length} asked with no engine came back ${reopen.idle.map((m) => (m.kept ? 'kept' : 'drawn')).join(', ')}; opens ${rl?.opens}, closes ${rl?.closes}; the new engine counted ${r2?.lane?.app?.frames ?? '?'} frames of the helper's ${reopen.frames} (bar ≤ ${newBar}), late to the closed one: ${rl ? JSON.stringify(rl.late) : '?'}; a look before and after (${r1?.colours ?? 0} and ${r2?.colours ?? 0} colours); ${reopen.faults.length} faults${reopen.faults.length ? `: ${JSON.stringify(reopen.faults.slice(0, 2))}` : ''}`);
+  // 13-native-1h-13: see introLine, beside life().
+  introLine(reopen);
   // 13-native-6b-11 and its control 6b-17b: see loseLines, beside life().
   loseLines(lose, loseControl);
 }
