@@ -651,6 +651,8 @@
     "regen": "node scripts/regen.mjs",
     "heathole": "PW_WEBGPU=1 node scripts/heathole.mjs",
     "soapfront": "PW_WEBGPU=1 node scripts/soapfront.mjs",
+    "blacklight": "node scripts/blacklight.mjs",
+    "soaptension": "node scripts/soaptension.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs",
     "narrowing": "npm run build && node scripts/narrowing.mjs"
   },

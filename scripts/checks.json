@@ -8617,6 +8617,74 @@
       ]
     },
     {
+      "name": "A soap film hangs by its surfactant's pull, stepped past the stiff limit",
+      "shard": "logic",
+      "run": "npm run soaptension -- --owed=hang,stiff,limit,poke",
+      "why": [
+        "The film's Marangoni flow stepped semi-implicitly (PLAN 53-speed row 20, its split 53-20c, with",
+        "32j; scripts/soaptension.mjs), on src/lib/soapFilm.ts in node, 5 s today and about 45 s once built.",
+        "Held now: today's path has no divergence (5.9e-5 of its fastest face) and sorts the uneven film",
+        "(rows move 0.0148 of h0 in 30 s), holds a quiet film still, is the same to the bit with an",
+        "elasticity of 0, agrees with a quarter of the step (1.2e-5 of h0), and the readers pass a made",
+        "film that hangs and stretches or relaxes by the law and fail half the pull, a film still falling,",
+        "one that did not stretch, and a surfactant painted flat, left alone, or moved without its liquid.",
+        "Owed (hang, stiff, limit, poke), on a film that carries `gamma` and a step that takes `elasticity`",
+        "in N/m: the pull across a quiet film, E x (gamma bottom - gamma top), is its weight per width",
+        "(4.94e-4 N/m) within 3% with no face past 1% of the bare weight's speed, and a soft film",
+        "(0.005 N/m) stretches by it (top row 0.906 of the bottom, h / gamma kept to 1%); 30 s at the",
+        "film's own 50 ms step, 5000 times the explicit limit, stays finite, keeps liquid and surfactant",
+        "to 1e-9 and ends within 0.001 of h0 of a quarter step; with the stretch taken out the film ends",
+        "within 0.002 of h0 of today's, ten times the elasticity bringing it 5 times nearer; and a 2%",
+        "poke of surfactant across the film relaxes as exp(-(E / zeta) k^2 t), with and without weight and",
+        "at two elasticities (0.381 and 0.145 left after 30 ms, within 0.03), the liquid going with it.",
+        "The poke is there because a review passed the first three with today's solve and a hydrostatic",
+        "gamma painted on. Owed means the film has no `gamma` at all; a gamma of another shape fails by",
+        "name. Main's film has none (shortcut (e)); a throwaway reference build read 0.00%, 0.9059,",
+        "3.3e-5, 8.6e-4, 9.9 times and 0.385 / 0.150."
+      ]
+    },
+    {
+      "name": "A soap film's border thins it only at the edge, and the thin film rises",
+      "shard": "logic",
+      "run": "npm run regen",
+      "why": [
+        "Marginal regeneration (PLAN 53-20a-b, scripts/regen.mjs) on src/lib/soapFilm.ts and the WGSL",
+        "copy's source in node, a few seconds, 6 lines: with no gravity a jump in thickness far from the",
+        "border does not move and the interior does not thin (0 nm over 5 s, where the old border",
+        "diffusivity smeared both), the thin film born at the border rises 16.6 mm in 60 s and sinks with",
+        "gravity reversed, and the two old constants are gone from the code. It shipped with its script",
+        "and no entry here, so no run saw it; scripts/soaptension.mjs names it as one of the checks an",
+        "elastic step must leave green, which is only a promise if something runs it. It passes on main",
+        "as it stands (6/6); no line or bar of it is changed."
+      ]
+    },
+    {
+      "name": "A blue lamp makes a dye glow green and a red lamp does not",
+      "shard": "logic",
+      "run": "npm run blacklight -- --owed=glow,uv,spectra,law,shade,turn",
+      "why": [
+        "Real dye spectra (PLAN 53-speed row 19; scripts/blacklight.mjs), in node, a second today and",
+        "about 20 s once built. Held now: today's three-band dye never changes its channels' order with",
+        "depth and, wrapped to the contract, fails all six lines; a made Gaussian ink set passes five",
+        "and misses `spectra` on every one of its four inks; the same set with a glow in proportion to",
+        "the ink misses `law`, and with a clamped glow misses `uv` on its bend; the amount finder is right",
+        "on a closed form. Owed, on src/lib/inkSpectra.ts (`INKS`, `inkLight(layer, lamp)` giving the",
+        "light through and the glow in linear sRGB): [glow] fluorescein under a 470 nm lamp glows green",
+        "(G 3 times R, 5 times B, 0.2 to 3 of the lamp's luminance), at most 3% of that under 640 nm, the",
+        "same colour at 450 and 490; rhodamine B orange under 530; beta-carotene none. [uv] a 365 nm",
+        "lamp is dark to the eye yet quinine glows blue, 10 times its lamp, levelling off as it soaks the",
+        "lamp up (2.0 at 16 times the half-glow amount, 1.4 to 1.6 at twice it; a clamp reads 2.0 there).",
+        "[spectra] fluorescein, rhodamine B, beta-carotene and chlorophyll a: three or four absorbance",
+        "ratios across each band, each in a two-sided window about what PhotochemCAD tabulates. [law]",
+        "the glow follows what was absorbed, 1 - T, within 10%, and the light passed falls as",
+        "exp(-amount) (2.0 within 0.06). [shade] one layer of fluorescein mixed with beta-carotene",
+        "glows by the fluorescein's share of what the mix absorbed: 0.587 of the bare glow within 10%.",
+        "[turn] chlorophyll a is green thin and blue deep. Owed means the file is absent; a file that",
+        "is there with an ink missing or misspelled fails by name. Main has no such module; a throwaway",
+        "build on the PhotochemCAD tables passed all six."
+      ]
+    },
+    {
       "name": "A drop of soap sends its front out at a real Marangoni speed",
       "shard": "lab45",
       "run": "npm run soapfront",
