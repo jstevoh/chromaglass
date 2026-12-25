@@ -2703,6 +2703,28 @@
       ]
     },
     {
+      "name": "The plate's surfaces by mach port: the helper's choice, the edits to Dawn, the reader of the app's line",
+      "shard": "logic",
+      "run": "npm run surfaceports",
+      "why": [
+        "PLAN 13-native-6a-1: with CG_SURFACE_PORTS=1 the Mac app makes the plate's IOSurfaces without",
+        "kIOSurfaceIsGlobal and hands each to the helper it started as a mach port (mac/Sources/CGSurfacePorts,",
+        "dawn.node's importIOSurfaceByPort). The hand-over itself runs on the packed app in the pull request's Mac",
+        "job (macpack --check); this holds what a wrong word around it would break with no compile error. Stand-in",
+        "dawn.nodes: no service named imports by number with the old five arguments, a service named imports by port",
+        "and never by number, an older dawn.node is refused by name before any import. As code with its comments",
+        "taken out (a sentence in a comment passed the first draft): the host imports only through the route, the",
+        "app's variable is the helper's and no service is made without the word, the surfaces are global exactly",
+        "when there is no service, the app's one answer is the pid guard then the lookup, every launch path tells the",
+        "helper the name, the port function asks the service and the other the number, the check's second process",
+        "raises each status bit the reader names, macpack's line passes on the reader's verdict alone.",
+        "mac/dawn/apply.mjs run on a made tree: both functions once, a second run changes nothing, a tree patched",
+        "before this item ends byte for byte where a fresh one does, a missing anchor ends non-zero. The reader of",
+        "the app's line fails sixteen made wrong answers, each by its own number. The app's own answer is not run",
+        "by anything automated: that is the owner's Mac's reading (docs/plan/needs/13-native-6a-1-ports-mbp.md)."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",
