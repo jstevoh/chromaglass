@@ -64,6 +64,7 @@ const UNITS: Record<string, (v: number) => string> = {
   gelSpeed:   v => `${v.toFixed(2)} rpm`,
   hueJourney: v => (v > 0 ? `${v.toFixed(1)} min/step` : 'Off'),
   cutSpeed: v => `${v.toFixed(2)}×`,
+  lumiaSpeed: v => `${v.toFixed(1)}×`,
   slitSpeed: v => `${v.toFixed(2)}×`,
   slitTurn: v => `${signedZero(v, 2).toFixed(2)}`,
   cutHue:   v => `${Math.round(v)}°`,

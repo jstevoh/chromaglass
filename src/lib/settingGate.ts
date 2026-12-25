@@ -185,6 +185,9 @@ export function settingDisabledReason(
     case 'feedbackGlass':
     case 'feedbackEdge':
       return !live(settings, 'feedback', 0.001) && 'needs Video Feedback above 0';
+    // The lumia's kernel is not run under `lumia ≤ 0.001` (gpu/lumia.ts throwLumia), so its metal's pace moves nothing then.
+    case 'lumiaSpeed':
+      return !live(settings, 'lumia', 0.001) && 'needs Lumia above 0';
     case 'feedbackGlassTurn':
       if (!live(settings, 'feedback', 0.001)) return 'needs Video Feedback above 0';
       return !live(settings, 'feedbackGlass', 0.001) && 'needs Half Mirror above 0';

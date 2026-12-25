@@ -78,6 +78,7 @@ import type { Box } from './types';
 import type { VisualizerSettings, LiquidType } from '../types';
 import type { HandTool } from '../sim/tools';
 import type { SoundBinding } from '../lib/midi';
+import { viewerShare } from '../lib/viewers';
 import { DEFAULT_OUTPUT, type OutputConfig } from '../lib/outputConfig';
 import type { AudioData } from '../lib/audioData';
 import type { SettingsMsg, DeskMsg, CommandMsg, DeskState, StatusMsg, EventMsg, EarMsg, OpenCounts } from './messages';
@@ -240,7 +241,20 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
     // speed the rotationSpeed slider asks for at its top (lookMotorRate) and
     // twelve times the fastest look's motor: a flick is meant to be seen.
     const top = 2 * Math.PI * 0.6;
-    const add = dir * Math.max(0, Math.min(2, strength)) * (settingsRef.current.spinImpulse ?? 0.5) * top;
+    /*
+      Times the room's share (Closest Viewers, PLAN 59-57b). A flick turns
+      the whole picture as one, which is the motion a near seat feels most,
+      and until now only the motor was asked for less (frame/house.ts): at
+      Close a flick threw the dish at the speed it has at Far, four times
+      the angular speed across the nearest eye. It is the push that is
+      smaller, so the flywheel coasts and the drag stops it by the same
+      physics from a lower speed, and a second flick still adds to the
+      first. At Far the share is exactly 1 and the product is the number it
+      was. A hand holding the dish on the Spin tool is not scaled: the dish
+      under a finger goes where the finger goes.
+    */
+    const room = viewerShare(settingsRef.current.closestViewers);
+    const add = dir * Math.max(0, Math.min(2, strength)) * (settingsRef.current.spinImpulse ?? 0.5) * top * room;
     if (Number.isFinite(add)) spinVelRef.current[l] = (spinVelRef.current[l] ?? 0) + add;
   };
 

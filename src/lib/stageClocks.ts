@@ -25,6 +25,13 @@ export interface StageClocks {
   gel: number;
   /** The upper moiré sheet's spin (moireSpin, turns a minute; negative turns it back). */
   moire: number;
+  /**
+   * How far the lumia's motor has run ahead of the show's own seconds (or behind, below 0), in
+   * seconds (Lumia Speed, PLAN 59-48). Kept as a lead and not as a clock of its own so that at
+   * Lumia Speed 1 it is 0 whatever the frames were, and the metal stands exactly where the
+   * show's seconds put it before there was a dial.
+   */
+  lumia: number;
   /** Cut Gels' moves (lib/cutGels.ts): counted up and not wrapped, because which arrangement comes next is read off the whole number. */
   cut: number;
   /** The speed the hand is going at, which follows Cut Speed with some weight; below 0 while the glass is bare. */
@@ -38,11 +45,20 @@ export interface StageClocks {
 }
 
 export function stageClocks(): StageClocks {
-  return { gel: 0, moire: 0, cut: 0, cutPace: -1, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
+  return { gel: 0, moire: 0, lumia: 0, cut: 0, cutPace: -1, shutters: new Float32Array(2), lamps: new Float32Array([1, 1]), rack: rackClock() };
 }
 
 /** Seconds the hand takes to come most of the way to a faster speed, and to a slower one. */
 const PACE_UP = 1.5, PACE_DOWN = 3;
+
+/**
+ * The lumia's motor (PLAN 59-48): its lead on the show's seconds grows by what Lumia Speed is
+ * over 1, on the frame's real seconds, so a change of speed changes the rate from where the
+ * metal stands. Walked only while the show runs, as the show's seconds are.
+ */
+export function turnLumia(c: StageClocks, realDt: number, speed: number | undefined): void {
+  c.lumia += realDt * (Math.max(0, speed ?? 1) - 1);
+}
 
 export function turnClocks(c: StageClocks, realDt: number, s: { gelSpeed?: number; moireSpin?: number } & Partial<CutSettings> & BankSettings): void {
   c.gel = (c.gel + realDt * (s.gelSpeed ?? 0.5) / 60) % 1;
