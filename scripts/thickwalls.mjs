@@ -39,7 +39,9 @@
  *   4. The maze's spectral peak wavelength sits within 0.7× to 1.45× `λ`,
  *      with black coverage in 12%–30%.
  *   5. Control (no field, `ferroLabyrinth: 0`, 18-drop pour, 480 steps): the
- *      drops stay fat blobs (> 1.5× `λ`), so 1–4 cannot pass by dissolving.
+ *      drops stay fat blobs (> 1.5× `λ`): the thin walls of 1–4 are the
+ *      field's doing, not the pour's. (Dissolving is caught by the cover
+ *      bars in 2 and 4, not here.)
  *   6. All three runs conserve ferrofluid mass within 0.5%.
  */
 import { build } from 'esbuild';

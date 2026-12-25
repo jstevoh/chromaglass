@@ -212,12 +212,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     pushed about as a whole, by the Hele-Shaw flow the maze force makes
     from the gradient of μ (mazeForce), which carries it without mixing.
     So μ is written twice: .r, all of it, for that flow; .g, for the
-    separation, without the push in the share the hand's magnet is in
-    (spikesClose), so with no hand every look's maze is as it was. With no
-    Labyrinth there is no coil (A.b.z is 0), so the step() keeps all of the
-    hand's push out of the diffusion; and gate holds the push off until
-    the liquid has gathered under the magnet (PLAN.md §9o), so scattered
-    drops gather first rather than pushing apart.
+    separation, without the push at all. Until PLAN 9h .g left the push out
+    only in the share the hand's magnet is in (spikesClose) and kept the
+    coil's, and the coil's stripes thinned into the same grey film (the
+    last paragraph here). And gate holds the push off until the liquid has
+    gathered under the magnet (PLAN.md §9o), so scattered drops gather
+    first rather than pushing apart.
 
     And the double well steepened as the push grows, so what the flow
     carries out stays past half full: a stripe survives the push where

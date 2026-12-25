@@ -71,8 +71,9 @@
  * fingers come out fewer and blunt. About half an hour in a cloud session.
  *
  * The magnet between no spikes and full, and a maze look's labyrinth far
- * from the hand while the hand is held, are measured below (PLAN.md 9p),
- * the second as an owed line (`--owed=far`) until it is built.
+ * from the hand while the hand is held, are measured below (PLAN.md 9p).
+ * The second was an owed line (`--owed=far`) until PLAN 9h kept the push
+ * out of the separation; it passes since, and is no longer run as owed.
  *
  * The ramp. `spikeAmp` runs from 0 at SPIKE_ONSET to 1 at SPIKE_FULL on the
  * magnet's field on its axis, so a low Tool Amount or a higher Ferrofluid
@@ -98,7 +99,8 @@
  * region's finger width (2A/P, the interface length P past half full, as
  * maze.mjs) with the same plate with no magnet. Measured on main: 0.0324 with
  * no magnet, 0.0191 with the hand held (0.59 of it, with more edge), so the
- * line is red there and is owed (`--owed=far`); the band it asks of is 0.75
+ * line was red there and owed (`--owed=far`) until PLAN 9h, where it reads
+ * 0.85 on a real GPU; the band it asks of is 0.75
  * to 1.33 of the free width. The control is the no-magnet plate itself, which
  * must have grown a labyrinth to compare: a width between 0.02 and 0.06 over 10 to
  * 40% of the region that is also under 0.75 of the width the fourteen drops are
