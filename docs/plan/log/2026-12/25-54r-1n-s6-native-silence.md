@@ -37,7 +37,7 @@ stage that stopped, which is what the last soak could not do.
 
 ## Notes
 
-- **13-native-9c-sound-d** (the stream's resampler making NaN) is a different fault, after the ear's
+- **54r-1n-s6**: the open pull request 2082 (the stream's resampler making NaN) is a different fault, after the ear's
   source and only with the stream on. A native stream reading silent may have had both.
 - **14s-2**: the reading above answers most of its need (a second and third song in WebKit).
 - **54r-1n-s3** (the sound mark reads the ear, not the Mac's output) is unchanged.
