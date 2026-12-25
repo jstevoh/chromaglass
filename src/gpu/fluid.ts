@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeAlphaScale, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -60,7 +60,7 @@ import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, pha
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
-import { CAP_BUILDS, disperseBuilds, HEAT_BUILDS, thinWaits } from './fluid/behind';
+import { CAP_BUILDS, CAP_ROWS, disperseBuilds, HEAT_BUILDS, thinBuilds, thinHeld, thinOptional } from './fluid/behind';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { list0, list1, list2, list3, list4, list5, list6, list7, list8, dsts3, nums4, visc4, ZERO } from './fluid/lists';
 import { OPEN_RIM } from '../lib/turntable';
@@ -273,7 +273,7 @@ export class WebGPUFluid extends FluidAlcohol {
       // compile on the frame mid-set is the same stop: built behind.
       ['mixForce', [VEL], open.gravity || open.oilPull],
       // The oil's pull at its faces starts when built (CAP_BUILDS, fluid/behind.ts).
-      ...CAP_BUILDS.map(([k]): [string, GPUTextureFormat[], boolean] => [k.split(':')[0], [RGBA32], false]),
+      ...CAP_ROWS,
       // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
       ['mixFilm', [VEL], false],
       ...FluidFilmDrain.filmDrainBuilds(),
@@ -307,7 +307,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
-      for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, !thinWaits(key, dye) && (!WebGPUFluid.thinSpares(key, dye) || (key === 'hsKrylov:thin' ? open.walls : !open.oilBodies || open.chemistry)));
+      for (const [key, code] of thinBuilds(dye)) add(key, code, thinHeld(key, dye, open));
       // The dye's slump starts when built, first behind the show (53-12d-4, `slumpBuilds`).
       for (const [key, code] of slumpBuilds(dye)) add(key, code, false);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
@@ -381,21 +381,6 @@ export class WebGPUFluid extends FluidAlcohol {
     let code = WebGPUFluid.liftSources.get(name);
     if (!code) WebGPUFluid.liftSources.set(name, code = kernel(name, 'rgba16float'));
     return code;
-  }
-
-  /** The thin kernels most looks never run (53-12d-4b): walls' first guess, and the unfused colour's carry. `prepare` waits only for looks that do; `thinBuilt` for none. */
-  private static thinSpares(key: string, dye: GPUTextureFormat): boolean {
-    return key === 'hsKrylov:thin' || (dye !== VEL && key === `bodyAdvectSub:${dye}`);
-  }
-
-  private static thinBuilds(dye: GPUTextureFormat): [string, string][] {
-    return [
-      ...THIN_GAP_KERNELS.map((name): [string, string] => [`${name}:thin`, kernel(name, 'rgba16float')]),
-      [`scaleDye:${VEL}`, kernel('scaleDye', VEL)],
-      [`bodyAdvectSub:${dye}`, kernel('bodyAdvectSub', dye)],
-      [`bodyAdvectSub:${VEL}`, kernel('bodyAdvectSub', VEL)],
-      [`dyeDisperse:${dye}`, kernel('dyeDisperse', dye)],
-    ];
   }
 
   /** The old plate's own pipelines, which a thin step never asks for (prepare, prepareOldPlate). */
@@ -1718,7 +1703,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.hsBuilding = (async () => {
         // The kernels; the snapshot before the forces and the copy the dye
         // rides, both into the velocity's format; the dye's carry in substeps.
-        for (const [key, code] of [...WebGPUFluid.thinBuilds(this.dyeFormat), ...slumpBuilds(this.dyeFormat)]) await this.pipelines.prepareCompute(key, code);
+        for (const [key, code] of [...thinBuilds(this.dyeFormat), ...slumpBuilds(this.dyeFormat)]) await this.pipelines.prepareCompute(key, code);
         for (const name of THIN_GAP_LATER_KERNELS) await this.pipelines.prepareCompute(`${name}:thin`, kernel(name, 'rgba16float'));
         // And the oil's (carryPlan), which only a look with the mix asks for.
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));
@@ -1751,6 +1736,6 @@ export class WebGPUFluid extends FluidAlcohol {
 
   /** Whether every pipeline a thin step needs is already built (at the opening, by prepare). */
   private thinBuilt(): boolean {
-    return WebGPUFluid.thinBuilds(this.dyeFormat).every(([key, code]) => WebGPUFluid.thinSpares(key, this.dyeFormat) || thinWaits(key, this.dyeFormat) || this.pipelines.hasCompute(key, code));
+    return thinBuilds(this.dyeFormat).every(([key, code]) => thinOptional(key, this.dyeFormat) || this.pipelines.hasCompute(key, code));
   }
 }

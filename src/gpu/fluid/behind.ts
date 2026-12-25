@@ -44,7 +44,8 @@
  * bubbles), and the flash guard's probe, which must see the first frames.
  */
 import { kernel } from '../wgsl/fluid';
-import { R32, RGBA32, VEL } from './constants';
+import type { Opening } from '../opening';
+import { R32, RGBA32, THIN_GAP_KERNELS, VEL } from './constants';
 
 /** A part's kernels as the pipeline cache names them, with their code. */
 export type Builds = readonly (readonly [string, string])[];
@@ -59,6 +60,8 @@ const thin = (name: string): Builds => [[`${name}:thin`, kernel(name, 'rgba16flo
 /** The heat's own pack and its carry, in the velocity's format (`carryHeat`, passes.ts). */
 export const HEAT_BUILDS: Builds = [...thin('heatPack'), ...named([['bodyAdvectSub', VEL]])];
 export const CAP_BUILDS = named([['capCurve', RGBA32], ['capSpread', RGBA32], ['capVote', RGBA32], ['capFace', RGBA32]]);
+/** The same four as rows of `prepare`'s list: named there, waited for by nobody. */
+export const CAP_ROWS = CAP_BUILDS.map(([k]): [string, GPUTextureFormat[], boolean] => [k.split(':')[0], [RGBA32], false]);
 export const CLAMP_BUILDS = thin('carryClamped');
 export const READ_BUILDS = named([['downsample', RGBA32]]);
 export const KEEP_BUILDS = named([['carryArea', R32], ['carryArea', RGBA32], ['carryArea', VEL], ['mixBeadFold', RGBA32]]);
@@ -78,4 +81,30 @@ export function disperseBuilds(dye: GPUTextureFormat): Builds {
  */
 export function thinWaits(key: string, dye: GPUTextureFormat): boolean {
   return key === HEAT_BUILDS[0][0] || (dye !== VEL && key === HEAT_BUILDS[1][0]) || key === CLAMP_BUILDS[0][0] || key === disperseBuilds(dye)[0][0];
+}
+
+/** The thin step's own kernels, as [pipeline key, code]. */
+export function thinBuilds(dye: GPUTextureFormat): [string, string][] {
+  return [
+    ...THIN_GAP_KERNELS.map((name): [string, string] => [`${name}:thin`, kernel(name, 'rgba16float')]),
+    [`scaleDye:${VEL}`, kernel('scaleDye', VEL)],
+    [`bodyAdvectSub:${dye}`, kernel('bodyAdvectSub', dye)],
+    [`bodyAdvectSub:${VEL}`, kernel('bodyAdvectSub', VEL)],
+    [`dyeDisperse:${dye}`, kernel('dyeDisperse', dye)],
+  ];
+}
+
+/** The thin kernels most looks never run (53-12d-4b): walls' first guess, and the unfused colour's carry. `prepare` waits only for looks that do; the step's own readiness for none. */
+function thinSpares(key: string, dye: GPUTextureFormat): boolean {
+  return key === 'hsKrylov:thin' || (dye !== VEL && key === `bodyAdvectSub:${dye}`);
+}
+
+/** Whether `prepare` holds the opening for this thin kernel: not one that waits behind the show, and a spare one only for a look that runs it. */
+export function thinHeld(key: string, dye: GPUTextureFormat, open: Opening): boolean {
+  return !thinWaits(key, dye) && (!thinSpares(key, dye) || (key === 'hsKrylov:thin' ? open.walls : !open.oilBodies || open.chemistry));
+}
+
+/** Whether the thin step may start while this kernel is still unbuilt. */
+export function thinOptional(key: string, dye: GPUTextureFormat): boolean {
+  return thinSpares(key, dye) || thinWaits(key, dye);
 }
