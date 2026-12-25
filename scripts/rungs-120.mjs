@@ -31,9 +31,9 @@
  * on the third never, 1135 steps drawn two to a frame in three minutes; at
  * one in five after 6.2 to 12.9 s. With the stamps scattered ±0.05 ms it is
  * 4.3 to 12.1 s at one in eight, 20 steps skipped on one seed. At ±0.1 ms
- * main all but passes, so how red main is on the owner's screen depends on a
- * scatter nobody has measured (46e-2); the build is held to both scatters
- * here. At 60 Hz the same machine gives sixty up at 4.0 s every time, with no
+ * main all but passes, so how red main is on the owner's screen depends on
+ * its scatter, which `npm run stutter -- --stamps` records (46e-2); the build
+ * is held to both scatters here. At 60 Hz the same machine gives sixty up at 4.0 s every time, with no
  * step skipped after the opening.
  *
  * What the replay is. The real frame loop's three pieces, the real ones:
@@ -55,13 +55,14 @@
  * misses it at the given share and takes one more. Stamps are rounded to a
  * tenth of a millisecond, as Chrome's are.
  *
- * Holding the loop for whole refreshes is a shortcut, and a named one. A real
- * browser keeps a frame or two in flight, so a long frame can show as a late
- * present with the callbacks still on time, and a ProMotion panel can change
- * its own refresh. Whether the app's real frames on the owner's 120 Hz
- * screen look like this replay is the Mac's to say (`npm run stutter`, 46c),
- * not this file's; this is the policy given that model, as the 60 Hz Poster
- * replay is.
+ * Holding the loop for whole refreshes is a shortcut, and a named one: one
+ * frame on the GPU at a time (`depth` 1), and the lines here are about that
+ * machine. A real browser keeps a frame or two in flight, so a long frame can
+ * show as a late present with the callbacks still on time; that is `depth` 2,
+ * replayed in rungs-inflight.mjs with what it changes (46e-2, 46e-6). Whether
+ * the app's real frames on the owner's 120 Hz screen look like this replay is
+ * the Mac's to say (`npm run stutter`, 46c), not this file's; this is the
+ * policy given that model, as the 60 Hz Poster replay is.
  *
  * What is measured is the feature, not the lines. A step is an image; on any
  * screen the plate is even when every image is held for one step's time
@@ -98,6 +99,7 @@
 import { readFileSync } from 'node:fs';
 import { StepClock } from '../src/lib/stepClock';
 import { imageGate } from '../src/lib/drawGate';
+import { FramesAhead } from '../src/lib/framesAhead';
 import { TakeFrames, holdTakeFrames, tapTakeFrame } from '../src/lib/takeFrame';
 import { frameLoopSource } from './frameloop-source.mjs';
 
@@ -105,6 +107,8 @@ import { frameLoopSource } from './frameloop-source.mjs';
 const MISS_ZONE_MS = 16.7 - 13;
 /** The opening, not judged: the governor settles, the step clock learns the refresh. */
 const OPENING_MS = 10_000;
+/** Finished on a refresh's edge is in time for it: the slack for floating point, ms. */
+const EDGE_EPS_MS = 1e-6;
 /** How far an image's hold may sit from one step's time and still be even: 6 %, the step clock's own slack for one interval. */
 const HOLD_SLACK = 0.06;
 
@@ -123,8 +127,15 @@ const HOLD_SLACK = 0.06;
  * as `kept`.
  * `inTake` counts the frames drawn in the window and `rungsInTake` the rungs
  * they were drawn on.
+ *
+ * `depth` is how many frames may be on the GPU at once, and `screen` a real
+ * screen's recorded refreshes in place of the made ones (`readStamps(…).screen`,
+ * screenstamps.mjs; pass its `hz` too). Both are PLAN 46e-2, and rungs-inflight.mjs
+ * says what each changes. `seenUneven` of `seenHolds` is `uneven` judged where
+ * the audience is: from the refresh an image comes on screen to the next one's,
+ * and not from draw to draw, which a queue shifts.
  */
-export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0, images = false, take = null }) {
+export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz, seconds = 180, seed = 1, jitter = 0, images = false, take = null, depth = 1, screen = null }) {
   const R = 1000 / hz;
   let x = seed >>> 0;
   const next = () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; };
@@ -132,7 +143,9 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   let y = (seed * 7919 + 17) >>> 0;
   const wobble = () => { y = (y * 1664525 + 1013904223) >>> 0; return (y / 2 ** 32) * 2 - 1; };
   const stamps = [];
-  const stamp = (i) => {
+  // When refresh i was, and what the frame is told of it: a recording (`screen`, screenstamps.mjs) has both.
+  const edge = screen ? screen.edge : (i) => i * R;
+  const stamp = screen ? screen.at : (i) => {
     while (stamps.length <= i) stamps.push(Math.round((stamps.length * R + jitter * wobble()) * 10) / 10);
     return stamps[i];
   };
@@ -147,6 +160,14 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
   const frameS = [];
   const kept = [];
   let inTake = 0, taking = false;
+  // The GPU: when each frame not yet finished will be, one after another; and the lag probe (gpuLag.ts), one in flight.
+  let idleAt = 0, probe = null, lagMs = 0;
+  // Past a depth of one the app's own count of them (FramesAhead) turns the gate down, answered in the replay's time.
+  const inFlight = [];
+  const queue = { onSubmittedWorkDone: () => ({ then: (ok) => inFlight.push({ done: idleAt, ok }) }) };
+  const ahead = depth > 1 ? new FramesAhead(depth) : null;
+  if (ahead) gate.ahead = ahead;
+  let seenUneven = 0, seenHolds = 0, lastSeen = -Infinity, lastSeenRate = 0;
   const rungsInTake = new Set();
   while (stamp(k) < seconds * 1000) {
     const t = stamp(k);
@@ -155,6 +176,7 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
       taking = now;
       holdTakeFrames(now ? new TakeFrames(take.fps ?? 60, () => kept.push(t0)) : null);
     }
+    while (inFlight.length && inFlight[0].done <= edge(k) + EDGE_EPS_MS) inFlight.shift().ok();
     // A frame the gate turns away costs nothing and the loop asks again next refresh.
     if (!gate.offer('frame', t)) { k += 1; continue; }
     if (taking) { inTake++; rungsInTake.add(`${g.rung.grid}@${g.rung.dpr}`); t0 = t; tapTakeFrame(t); }
@@ -168,8 +190,22 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
     const steps = clock.steps(dtS, 1 / rate, catchUp);
     const m = machine(g.rung, rate, t);
     const cost = m.draw + m.step * steps;
-    let held = Math.max(1, Math.ceil(cost / R - 1e-9));
-    if (m.share && held * R - cost < MISS_ZONE_MS && next() < m.share) held += 1;
+    // The GPU starts this frame when it has finished the one before; at a depth of one it always has.
+    let done = Math.max(edge(k), idleAt) + cost;
+    let free = k + 1;
+    while (edge(free) < done - EDGE_EPS_MS) free += 1;
+    if (m.share && edge(free) - done < MISS_ZONE_MS && next() < m.share) { done = edge(free) + 2 * EDGE_EPS_MS; free += 1; }
+    idleAt = done;
+    // On screen at the first refresh after the GPU has done it, which a queue can put a frame or more after the draw.
+    let shown = k + 1;
+    while (edge(shown) < done - EDGE_EPS_MS) shown += 1;
+    if (ahead) {
+      ahead.sent(queue, t);
+      // As the renderer asks it: the last answer that has landed, and a new question once it has.
+      if (probe && probe.done <= t) { lagMs = probe.done - probe.sent; probe = null; }
+      probe ??= { sent: t, done };
+      g.hearLag(lagMs);
+    }
     if (steps >= 1) {
       if (t > OPENING_MS) {
         skipped += steps - 1;
@@ -181,12 +217,19 @@ export function replayAt({ QualityGovernor, DrawGate, ladder, start, machine, hz
       }
       lastImage = t;
       lastImageRate = rate;
+      if (t > OPENING_MS && lastSeenRate === rate) {
+        const off = edge(shown) - lastSeen - 1000 / rate;
+        seenHolds++;
+        if (Math.abs(off) > HOLD_SLACK * 1000 / rate) seenUneven++;
+      }
+      lastSeen = edge(shown);
+      lastSeenRate = rate;
     }
     if (g.sample(dtS, 1, t / 1000, false, cost, m.step, steps, clock.late)) moves.push({ at: t / 1000, index: g.rungIndex, stepRate: g.stepRate });
-    k += held;
+    k = ahead ? k + 1 : free;
   }
   holdTakeFrames(null);
-  return { g, skipped, uneven, holds, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame, kept, inTake, rungsInTake };
+  return { g, skipped, uneven, holds, seenUneven, seenHolds, held: ahead?.held ?? 0, moves, frameS, carried: clock.carried, drawn: gate.drawn.frame, offered: gate.drawn.frame + gate.skipped.frame, kept, inTake, rungsInTake };
 }
 
 export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
@@ -219,7 +262,7 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
     rounds the other way now and then). The check-skeptic found the first
     version ran only the first, and that at ±0.1 ms main's governor all but
     passes, since half the 25.0s then read 25.1: whether main is red depends
-    on a scatter the owner's screen has not been measured for yet (46e-2).
+    on the screen's own scatter (46e-2, screenstamps.mjs reads it).
     Both are red on main, and a build is held to both.
   */
   const JITTERS = [0, 0.05];
@@ -364,9 +407,11 @@ export function lines120({ line, check, ladderAt, QualityGovernor, DrawGate }) {
   /*
     The same frames through the loop (a plate drawing 8 ms and stepping 7 at
     512² and one pixel, the rung it starts on) give sixty up at 4.0 s,
-    "dropping", on main's 25 ms line as on this one: a miss counted in the
-    opening, not the line. That is 46e-6, found here and owed; what is held
-    here is that the screen costs it no step and no picture.
+    "dropping", on main's 25 ms line as on this one, because one frame at a
+    time this loop makes each wait out three refreshes and the plate falls
+    behind for good; with a frame waiting behind it, it keeps sixty (46e-6,
+    rungs-inflight.mjs). What is held here is that the screen costs it no
+    step and no picture.
   */
   const dense = (rung) => ({ draw: 8.0 * rung.dpr ** 2, step: 7.0 * (rung.grid / 512) ** 2 });
   const denseAt = (hz) => JITTERS.map((jitter) => ({ name: `dense ±${jitter} ms`,
