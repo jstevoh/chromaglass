@@ -176,7 +176,8 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
         let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
         let glint = pow(max(dot(Nd, H), 0.0), 220.0);
-        pc += vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
+        var ferroFlatG = vec3f(1.0, 0.97, 0.92) * glint * 0.9 * amt;
+        if (SPEC_OUT <= 0.5) { pc += ferroFlatG; }
         /*
           And each dome lit by the same key (PLAN §9t). Where a magnet stands
           the layer up, a cell past full is a dome that much taller than the
@@ -214,7 +215,7 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let ang = atan2(Ns.y, Ns.x);
           let rays = 0.5 + 0.5 * cos(ang * 9.0 + rise * 3.0);
           pc += room * fres * body * amt * (0.25 + 0.95 * rays);
-          pc += vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
+          let gDome = vec3f(1.0, 0.97, 0.92) * pow(face, 70.0) * 1.2 * body * amt;
           /*
             And the top itself: the ring light round the lens reflected in
             it, a point on a peak and a line along a crest (PLAN 9e-2; why
@@ -225,7 +226,9 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let lapView = (viewAt(fuvBase + vec2f(cell, 0.0)).phase + viewAt(fuvBase - vec2f(cell, 0.0)).phase
                        + viewAt(fuvBase + vec2f(0.0, cell)).phase + viewAt(fuvBase - vec2f(0.0, cell)).phase - 4.0 * view.phase) / (cell * cell);
           let curv = -lapView * ${FILM_H0 * (SPIKE_PITCH / (2 * Math.PI)) ** 2};
-          pc += vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
+          let gRing = vec3f(1.0, 0.98, 0.95) * ringTop(lean, curv, rise, max(phasePx, 0.05 * cell)) * 0.9 * amt;
+          ferroFlatG += gDome + gRing;
+          if (SPEC_OUT <= 0.5) { pc += gDome + gRing; }
         }
         /*
           In the closeup, the drop as a camera sees it (PLAN §29a,
@@ -247,6 +250,13 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let edgeLit = outColor * insideT;
           let seen = ferroDropSeen(fuvBase, keyPlate, bgColor, max(view.gap, 0.005));
           pc = mix(pc, edgeLit + seen * (0.4 + 0.6 * amt), drop3d);
+        }
+        if (SPEC_OUT > 0.5) {
+          let flatSpecLin = max(vec3f(0.0), lightOf(pc + ferroFlatG) - lightOf(pc));
+          let dropGain = 0.4 + 0.6 * amt;
+          let dropSpecLin = ferroDropSpec * pow(dropGain, 2.2);
+          let flatZ = select(0.5, 0.5 + 0.5 * clamp(rise * 0.25, 0.0, 1.0), rise > 0.01);
+          specAdd(mix(flatSpecLin, dropSpecLin, drop3d) * cover * U.mixLevel.y, mix(flatZ, ferroDropZ, drop3d));
         }
 
         /*

@@ -430,6 +430,7 @@
     "liquidfall": "node scripts/liquidfall.mjs",
     "particles": "node scripts/particles.mjs",
     "glint": "node scripts/glint.mjs",
+    "stars": "node scripts/stars.mjs",
     "polar": "node scripts/polar.mjs",
     "darkfield": "node scripts/darkfield.mjs",
     "foamlight": "node scripts/foamlight.mjs",
