@@ -12,13 +12,30 @@ import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '..
 import { keepLiquid, makeLiquidRing, ringLay, ringReport } from '../src/engine/liquidRing';
 import type { FluidSimulation } from '../src/sim/fluidSimulation';
 
-const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown> } }).lab;
+const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown>; step: (n: number, params: object) => Promise<unknown> } }).lab;
 let kept: KeptLiquid | null = null;
 const sameBytes = (a?: ArrayBuffer, b?: ArrayBuffer) => {
   if (!a || !b || a.byteLength !== b.byteLength) return false;
   const x = new Uint8Array(a), y = new Uint8Array(b);
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
   return true;
+};
+/**
+ * The solver's next keep makes new scratch (the old set stays its disposer's,
+ * and goes with it), so what that keep gives cannot be left over from the
+ * last one's buffers or read through the last one's bind groups.
+ */
+const freshScratch = (s: WebGPUFluid) => { (s as unknown as { keepPool?: unknown }).keepPool = undefined; };
+/**
+ * Turn the fields every keep of this check's plate copies to their other
+ * ping-pong side. A step on this plate swaps each an even number of times,
+ * so stepping alone always finds a field where it was (measured: eight
+ * stepped keeps made no group the first had not); other looks swap an odd
+ * number, so both sides must be met.
+ */
+const otherSide = (s: WebGPUFluid) => {
+  const f = s as unknown as Record<'mix' | 'dye' | 'vel' | 'phase', { swap(): void }>;
+  f.mix.swap(); f.dye.swap(); f.vel.swap(); f.phase.swap();
 };
 const deviceOf = (s: WebGPUFluid) => (s as unknown as { device: GPUDevice }).device;
 /**
@@ -74,23 +91,34 @@ async function handOverBuilt(at: number) {
    * keep should make anything. The control is a move's carry (`handOver(0)`),
    * which still makes its own textures every time: if it counted 0 too, the
    * count would be blind.
+   *
+   * Bind groups are counted beside them (PLAN 54r-1n-j): not GPU memory, but
+   * a proxy WebKit may keep all the same, and the bead fold's was made by
+   * every keep. `folded` says the plate had beads to fold at each keep, or
+   * the count would be of a pass that never ran. With `steps`, the solver
+   * steps once between keeps at those settings and its fields are turned to
+   * their other ping-pong side (`otherSide`), so the first such keep must
+   * make groups and, once both sides have been met, none may.
    */
-  async creates(n = 3) {
+  async creates(n = 3, steps: object | null = null) {
     const dev = deviceOf(lab.solver());
-    const count = { tex: 0, buf: 0 };
+    const count = { tex: 0, buf: 0, group: 0 };
+    const group = dev.createBindGroup.bind(dev);
     const tex = dev.createTexture.bind(dev);
     const buf = dev.createBuffer.bind(dev);
     dev.createTexture = (d: GPUTextureDescriptor) => { count.tex++; return tex(d); };
     dev.createBuffer = (d: GPUBufferDescriptor) => { count.buf++; return buf(d); };
+    dev.createBindGroup = (d: GPUBindGroupDescriptor) => { count.group++; return group(d); };
     try {
-      const keeps: { tex: number; buf: number; read: boolean }[] = [];
+      const keeps: { tex: number; buf: number; group: number; read: boolean; folded: boolean }[] = [];
       for (let i = 0; i < n; i++) {
-        count.tex = count.buf = 0;
+        if (steps) { await lab.step(1, steps); otherSide(lab.solver()); }
+        count.tex = count.buf = count.group = 0;
         const carry = await handOverBuilt(KEEP_GRID);
         const read = carry ? await readKept(carry, performance.now()) : null;
-        keeps.push({ ...count, read: !!read });
+        keeps.push({ ...count, read: !!read, folded: !!carry?.mixBeads });
       }
-      count.tex = count.buf = 0;
+      count.tex = count.buf = count.group = 0;
       const move = await handOverBuilt(0);
       const control = { ...count, given: !!move };
       move?.destroy();
@@ -98,6 +126,88 @@ async function handOverBuilt(at: number) {
     } finally {
       dev.createTexture = tex;
       dev.createBuffer = buf;
+      dev.createBindGroup = group;
+    }
+  },
+  /**
+   * Whether a keep through held bind groups reads the side the fields are on
+   * now (PLAN 54r-1n-j): a held group is a held source, and one matched
+   * wrongly would hand over the last side's liquid with every count above
+   * still 0. A keep on each side, so both sides' groups are held; then on
+   * each again, against a keep of the same side through new scratch, byte for
+   * byte. `differ` is how many fields the two sides hold different bytes in:
+   * with none, the wrong side would read the same and nothing was asked.
+   */
+  async sides() {
+    const s = lab.solver();
+    const pool = s as unknown as { keepPool?: unknown };
+    const keep = () => handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, 1));
+    const names = (k: KeptLiquid) => Object.keys(k.fields) as (keyof KeptLiquid['fields'])[];
+    const equal = (a: KeptLiquid, b: KeptLiquid) => names(a).filter((f) => sameBytes(a.fields[f]?.bytes, b.fields[f]?.bytes)).length;
+    await keep(); otherSide(s); await keep(); otherSide(s);
+    const held = pool.keepPool;
+    const a = await keep(); otherSide(s);
+    const b = await keep(); otherSide(s);
+    if (!a || !b || pool.keepPool !== held) return null;
+    freshScratch(s);
+    const a2 = await keep(); otherSide(s);
+    freshScratch(s);
+    const b2 = await keep(); otherSide(s);
+    if (!a2 || !b2) return null;
+    return { fields: names(a).length, same: [equal(a, a2), equal(b, b2)], differ: names(a).length - equal(a, b) };
+  },
+  /**
+   * A keep whose solver goes while its read is in flight (PLAN 54r-1n-k): a
+   * grid move disposes the solver it moved from, and the keep it had started
+   * must still come back whole. First a keep read alone, then the same plate
+   * kept again through new scratch (so the first one's bytes are not what is
+   * read) and, with that read's maps still pending, `how` done to it:
+   * the solver disposed, or (the control) the device destroyed, which is the
+   * one loss a keep cannot survive. Every scratch texture and read buffer
+   * the solver's keeps made is counted, and how many of them were destroyed
+   * by the end: a read allowed to finish must not leave its buffers behind.
+   * What the device itself objected to is counted too.
+   */
+  async goneMidRead(how: 'solver' | 'device') {
+    const s = lab.solver(), dev = deviceOf(s);
+    const made: { label: string; gone: boolean; mapState?: () => string }[] = [];
+    const watch = <T extends { destroy(): undefined | void; label: string }>(o: T): T => {
+      if (!o.label.startsWith('kept ')) return o;
+      const m: (typeof made)[number] = { label: o.label, gone: false };
+      if ('mapState' in o) m.mapState = () => (o as unknown as GPUBuffer).mapState;
+      made.push(m);
+      const destroy = o.destroy.bind(o);
+      (o as { destroy: () => void }).destroy = () => { m.gone = true; destroy(); };
+      return o;
+    };
+    const tex = dev.createTexture.bind(dev);
+    const buf = dev.createBuffer.bind(dev);
+    dev.createTexture = (d: GPUTextureDescriptor) => watch(tex(d));
+    dev.createBuffer = (d: GPUBufferDescriptor) => watch(buf(d));
+    let errors = 0;
+    const onError = () => { errors++; };
+    dev.addEventListener('uncapturederror', onError);
+    try {
+      const alone = await handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, 1));
+      freshScratch(s);
+      const carry = await handOverBuilt(KEEP_GRID);
+      if (!alone || !carry) return null;
+      const reading = readKept(carry, 2);
+      const pending = made.filter((m) => m.mapState?.() === 'pending').length;
+      if (how === 'solver') s.dispose(); else dev.destroy();
+      const got = await reading;
+      if (how === 'solver') await dev.queue.onSubmittedWorkDone(); else s.dispose();
+      await new Promise((r) => setTimeout(r, 50));
+      const names = Object.keys(alone.fields) as (keyof KeptLiquid['fields'])[];
+      return {
+        pending, errors, kept: !!got, fields: names.length,
+        same: got ? names.filter((f) => sameBytes(alone.fields[f]?.bytes, got.fields[f]?.bytes)).length : 0,
+        made: made.length, left: made.filter((m) => !m.gone).map((m) => m.label),
+      };
+    } finally {
+      dev.createTexture = tex;
+      dev.createBuffer = buf;
+      dev.removeEventListener('uncapturederror', onError);
     }
   },
   /**

@@ -76,6 +76,33 @@ export function wallsCore({ check, probeSays }) {
   is('two walls, a short list is read as unshown', free([[3, 4, 5], [9]], [[], [9]]), 1);
   is('no wall at all: nothing to draw for', free([], []), null);
 
+  // How many surfaces there are to go round (PLAN 13-native-1h-4). The number was fixed when
+  // the plate had one wall, and since 13-native-1h-2n a fed wall keeps two frames waiting and
+  // one on the GPU: three it holds, one the helper is drawing (one ask in flight) and one the
+  // laptop's wall is showing is all five. The first line is the control: one wall is the pool
+  // the plate has always had.
+  const pool = (inFlight, walls) => {
+    const r = probeSays('platewalls', 'pool', String(inFlight), String(walls));
+    if (r.status !== 0) throw new Error(`cgshell-probe platewalls pool: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop()).pool;
+  };
+  const many = (name, got, want) => check(`plate walls: ${name}`, got === want, `${got} surfaces, want ${want}`);
+  many('one wall and two asks in flight has the five surfaces it always had', pool(2, 1), 5);
+  many('one wall and one ask in flight, four as before', pool(1, 1), 4);
+  many('a second wall adds one surface', pool(2, 2), 6);
+  many('no wall counted is read as one, never a smaller pool', pool(2, 0), 5);
+  // And what the sixth is for, asked of the rule that hands surfaces out: the projector holds
+  // three (41, 42 and 43), the helper is drawing into one, a take is still copying one. Of five
+  // surfaces none is left, which skips a frame on both screens; of six, one is. The laptop's
+  // frame (3) is the newest of the projector's three, since the same frame goes to both walls
+  // at once and the laptop's screen refreshes at least as often. A laptop that fell a frame
+  // behind and held one of its own is the last line: that refresh finds none, by design, since
+  // a seventh surface would be 66 MB for a stall that is already on the glass.
+  const worst = (n, laptop) => free([Array.from({ length: n }, (_, i) => i + 1), Array.from({ length: n }, (_, i) => i + 41)], [[laptop], [41, 42, 43]], [3, 4]);
+  is('two walls and a take, five surfaces: none is free (the fault)', worst(5, 3), null);
+  is('two walls and a take, the pool for two walls: one is free', worst(pool(2, 2), 3), 5);
+  is('and with the laptop a frame behind, on a surface of its own, none is', worst(pool(2, 2), 6), null);
+
   // A wall fed by a half-float plate is read back as sixteen-bit floats (MetalProjector's
   // look). The decode is by hand, so it has its own known answers: white, black, a half,
   // twice white (headroom the look clamps), a negative, the smallest value there is, the
@@ -241,6 +268,24 @@ export function clockCore({ check, probeSays, root }) {
   is('a 30 Hz wall is asked 30 frames and the laptop stays quiet',
     run(second([['on', 0]], own(), Array.from({ length: 30 }, (_, k) => ['fed', k * 33333 + 1000]))), { own: 0, fed: 30 });
 
+  // The rate a take is told (PLAN 13-native-1h-2j): the rate of the screen that is asking.
+  // The laptop's 120 was written on every take, also while a 60 Hz projector asked for the
+  // frames, so the encoder was promised twice the frames it got.
+  const rates = (events, own, fed) => {
+    const r = probeSays('plateclock', JSON.stringify(events), String(own), String(fed));
+    if (r.status !== 0) throw new Error(`cgshell-probe plateclock rate: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop()).rates;
+  };
+  const told = (name, got, want) => check(`plate clock: ${name}`, JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  told('a take with no wall fed is told the laptop\'s rate', rates([['rate', 1000]], 120, 60), [120]);
+  told('a take while a 60 Hz wall asks is told 60, and the laptop\'s 120 again once the wall goes',
+    rates([['on', 0], ['fed', 1000], ['rate', 2000], ['off', 3000], ['rate', 4000]], 120, 60), [60, 120]);
+  told('a take while the fed wall has gone silent is told the laptop\'s rate, since the laptop asks',
+    rates([['on', 0], ['fed', 1000], ['rate', 251000], ['rate', 252000], ['fed', 300000], ['rate', 301000]], 120, 60), [60, 120, 60]);
+  // Every case above has the wall as the slower screen, which the lesser of the two rates also answers.
+  told('a take on a 60 Hz laptop while a 120 Hz wall asks is told 120', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 60, 120), [120]);
+  told('a wall that cannot say its rate leaves the laptop\'s', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 120, 0), [120]);
+
   // As with the stage: the rule above runs in the probe, and the app's two files that
   // call it are AppKit code no probe can run, so each place is held to its text (white
   // space out, comments in: a comment inside one of these spans breaks its pin). What
@@ -261,6 +306,30 @@ export function clockCore({ check, probeSays, root }) {
   pin('the control clock (--clock view) is never handed a wall\'s', plate.includes('lettimed=options.wallClock?to:nil'));
   pin('the projector hands its wall\'s refresh to the plate, and takes it back',
     projector.includes('ifletrefresh{self.wall.onRefresh={target,_inrefresh(target)}}else{self.wall.onRefresh=nil}'));
+  // The rate itself has to follow the screen (13-native-1h-9): each wall was told one rate as
+  // it was made, and a wall that opens on the laptop and is moved to the projector, or a
+  // projector whose mode changes, kept counting skipped refreshes at the first one.
+  // Two notices, since neither covers the other: a window moved between screens of one scale
+  // changes nothing the layout hears, and a mode change moves no window.
+  // Comments out for these: a line that only a comment still holds is a line that does nothing.
+  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  const rate = code('mac/Sources/ChromaGlassNative/WallRate.swift');
+  const takes = code('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
+  const sized = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  pin('a wall is told its screen\'s rate when its window changes screens and when a screen changes mode',
+    rate.includes('(NSWindow.didChangeScreenNotification,window)') && rate.includes('(NSApplication.didChangeScreenParametersNotification,nil)')
+    && rate.includes('wall.refreshRate=Double(screen.maximumFramesPerSecond)}tell()letnotices'));
+  pin('each notice tells it, and is kept to be taken back',
+    rate.includes(']watching=notices.map{name,frominNotificationCenter.default.addObserver(forName:name,object:from,queue:.main){_intell()}}}')
+    && rate.includes('deinit{foroneinwatching{NotificationCenter.default.removeObserver(one)}}'));
+  pin('the projector\'s wall and the plate\'s wall under the page are both followed',
+    projector.includes('rate=WallRate(window:window,wall:wall)') && plate.includes('wallRate=WallRate(window:window,wall:wall)'));
+  pin('the projector tells the plate its wall\'s rate', projector.includes('rate:{[weakself]inself?.wall.refreshRate??0}'));
+  pin('a take is told the rate of the screen that asks',
+    plate.includes('frames.sync{clock.rate(own:wall.refreshRate,fed:feed?.rate(),at:CACurrentMediaTime())}') && takes.includes('letfps=askedRate()do{')
+    && takes.includes('fps:stepped?options.filmStep:max(30,fps)'));
+  pin('the pool is the rule\'s, counted again whenever the walls change', sized.includes('for_in0..<pool{') && sized.includes('surfaces.count>=pool')
+    && sized.includes('privatevarpool:Int{PlateWalls.pool(inFlight:options.inFlight,walls:stage==nil||options.draft?1:2)}'));
 }
 
 // ── the page's rules ────────────────────────────────────────────────────────

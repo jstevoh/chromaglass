@@ -80,8 +80,11 @@
     a 0.5 s relaxation to 8 nm that deleted the liquid, are replaced by the
     border and the black spots (PLAN 32f, 32g); what is still short of the
     real law there is 32f-1, 32f-2 and 32g-1 to 32g-3.
-  - (e) (PLAN 32j) Explicit Marangoni surfactant concentration transport is omitted; its
-    inextensibility constraint is carried directly by `div u = 0`.
+  - (e) (PLAN 32j, 53-20c) When `elasticity` is absent or 0, explicit Marangoni
+    surfactant transport is omitted and inextensibility is carried directly by
+    `div u = 0` (kept to the bit for existing callers). Passing a positive Gibbs
+    `elasticity` (N/m, both faces together) dispatches to `stepSoapFilmElastic`
+    in `soapFilmElastic.ts`, solving `gamma` implicitly under the full weight.
   - (f) Angled reflectance (`cosI < 1`) keeps normal-incidence Fresnel
     amplitudes r01, r12 = (n_a - n_b) / (n_a + n_b) (no s/p polarisation split);
     and on 2D films (`ny > 1`), `notchFloor = 0.0725` and `chromaRetention = 0.67`
@@ -94,6 +97,7 @@
 */
 
 import { filmColour, filmReflectance, SOAP } from './filmTable';
+import { stepSoapFilmElastic } from './soapFilmElastic';
 
 export interface SoapFilmOptions {
   nx?: number;
@@ -113,6 +117,8 @@ export interface SoapFilmStepOptions {
   sigma?: number;
   mu?: number;
   hamaker?: number;
+  /** Gibbs elasticity in N/m (both faces together); tension T = T0 - E * (gamma - 1). Absent or 0 is today's incompressible path to the bit (PLAN 53-20c / 32j). */
+  elasticity?: number;
 }
 
 export interface SoapFilmRgbOptions {
@@ -130,6 +136,8 @@ export interface SoapFilm {
   ny: number;
   dx: number;
   h: Float64Array;
+  /** Surfactant per cell as a share of its resting amount; 1 everywhere on a new film (PLAN 53-20c / 32j). */
+  gamma: Float64Array;
   uf: Float64Array;
   vf: Float64Array;
   u: Float64Array;
@@ -431,6 +439,7 @@ export function createSoapFilm(opts: SoapFilmOptions = {}): SoapFilm {
     ny,
     dx,
     h,
+    gamma: new Float64Array(n).fill(1),
     uf: new Float64Array((nx + 1) * ny),
     vf: new Float64Array(nx * (ny + 1)),
     u: new Float64Array(n),
@@ -472,6 +481,26 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
   const sigma = opts.sigma ?? SIGMA;
   const mu = opts.mu ?? MU;
   const hamaker = opts.hamaker ?? HAMAKER;
+  const elasticity = opts.elasticity ?? 0;
+
+  if (elasticity > 0) {
+    stepSoapFilmElastic(f, dt, g, zeta, elasticity);
+    if (dt <= 0) return;
+    if (border > 0) {
+      marginalRegeneration(f, dt, g, zeta, sigma);
+      drainToBorder(f, dt, border, g, zeta, sigma, hamaker);
+    }
+    if (evap > 0) {
+      const hEvapFloor = dlvoBlackThicknessNm(sigma, border > 0 ? f.borderRadius : 0, hamaker);
+      for (let i = 0; i < n; i++) {
+        if (!ruptured[i]) h[i] = Math.max(hEvapFloor, h[i] - evap * dt);
+      }
+    }
+    const hSpot = dlvoBlackThicknessNm(sigma, border > 0 ? f.borderRadius : 0, hamaker);
+    blackSpots(f, dt, sigma, mu, hamaker, hSpot);
+    return;
+  }
+
   const hBlack = dlvoBlackThicknessNm(sigma, f.borderRadius > 0 ? f.borderRadius : border, hamaker);
 
   // Mean thickness hbar for the buoyancy drive rho * g * (h - hbar). Keep

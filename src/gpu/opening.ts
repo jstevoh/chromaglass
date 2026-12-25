@@ -32,7 +32,6 @@ import { macroAmountOf } from '../sim/constants';
 import { closeupFine } from './closeupWindow';
 import { WHOLE_DISPLAY, displayMayMask } from './displayLean';
 import { COVER_FULL_ML, coverNew } from '../lib/cover';
-import { bottleAt } from './fluid/bottle';
 import { DISH_GAP_FIELD_METRES, carrierViscosity, dishFollow, dragSeconds, liquidFollow, lookMotorRate } from '../lib/turntable';
 import { magnetDepth, magnetRadiusAt } from '../lib/magnetSize';
 import { SPIKE_ONSET, fieldOnAxis } from './wgsl/spikes';
@@ -231,17 +230,17 @@ export interface Opening {
   oil: boolean;
   /** That oil's surface tension: smoothed shape, rim pressure and force (Oil Tension on, over oil that is there). */
   oilPull: boolean;
-  /**
-   * That pull laid at the faces of the open thin gap (PLAN 38e-2b: capCurve,
-   * capSpread, capFace) and of a standing bottle (PLAN 59-37b, fluid/bottle.ts),
-   * where the old plate and a tipped plate short of a bottle keep the clipped
-   * force in mixForce and never run the three.
-   */
-  capFaces: boolean;
   /** Oil Bodies: each body's colour kept to it (partition, unspread, land, lay), which runs only over oil that pulls. */
   oilBodies: boolean;
-  /** Film Hold's push between two drops, on over oil that pulls or under a standing plate's weight. */
-  filmHold: boolean;
+  /**
+   * Walls inside the thin gap from the start: grooved glass, or a dish of
+   * water glass, where a garden grows them. Only they run the thin solve's
+   * better first guess (`hsKrylov`, fluid/thinSolve.ts); every other thin look
+   * was waiting for a kernel it never asked for (53-12d-4b).
+   */
+  walls: boolean;
+  /** Trapped-air bubbles on the plate at the start, which alone splat the air's field (air.ts, 53-12d-4b). */
+  bubbles: boolean;
   /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
   oilLift: boolean;
 }
@@ -323,11 +322,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,
-    // A bottle (fluid/bottle.ts) lays its pull at the faces too, from its first step: without it here Lava Lamp's
-    // opening did not wait for capCurve, capSpread, capVote and capFace, and they compiled on a frame.
-    capFaces: oilPull && thin && (!on(s.plateUpright) || bottleAt(s.plateUpright ?? 0)),
     oilBodies: oilPull && on(s.oilBodies),
-    filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
+    walls: on(s.glassGrooves) || on(s.waterGlass),
+    bubbles: on(s.bubbles),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
   };
 }

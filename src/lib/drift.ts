@@ -136,6 +136,8 @@ export const FRAME_MOTION: ReadonlySet<string> = new Set([
 */
 const EVOLVE_OWN = new Set(['hueJourney', 'surge', 'tiltDirection', 'cometAngle', 'glassSmearAngle']);
 const NOT_THE_LOOK = new Set([
+  // Opening Variety (PLAN 59-55) is read once, when a look is laid: a wander changes nothing on the glass and leaves the person's dial somewhere else.
+  'openingVariety',
   'markMix', 'markScale', 'markX', 'markY',
   // Light (PLAN 52-2): how the picture is developed, not what is on the plate. A wander through 0 would swap Physical for Classic and rebuild the chain under nobody's hand.
   'lightModel',

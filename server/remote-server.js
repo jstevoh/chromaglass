@@ -504,7 +504,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'displays', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -1180,6 +1180,10 @@ wss.on('connection', (socket, req) => {
     if (role === 'display') {
       displayStates.delete(socket);
       for (const tv of clientsOf('tv')) if (tvDisplay.get(tv) === socket) pairTv(tv, socket);
+      // The phones are told too. Nothing else says it: their own link is to this server and stays up, so the last thing the show
+      // said would stand on the phone as if it were still being said (the Ready list kept its green lines with the laptop's lid shut).
+      const count = [...wss.clients].filter(c => c !== socket && roles.get(c) === 'display').length;
+      broadcastTo('controller', JSON.stringify({ type: 'displays', count }));
     }
     // The last assistant gone: nothing it started keeps gliding.
     if (role === 'assistant') {
