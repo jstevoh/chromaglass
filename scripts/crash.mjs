@@ -896,6 +896,18 @@ try {
       `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ` (54r-4g: a worker's canvas gets no more frames after the crash, and the page ${swapped ? 'did give it a new one' : 'never gave it a new one'})` : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
     check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0, back ? '' : 'not read: the plate did not come back');
     await paintedLine(gpuPage, 'and the frame it then draws is painted, after the crash', back);
+    // The canvas that replaced the one the worker lost is a new element (54r-4g), with none of the old one's listeners,
+    // so a plate can come back and take no hand. A press is held on it and read where the engine is. On the page the
+    // element is the same one and this is the control. Off the middle, clear of the desk's own bars.
+    const box = back ? await gpuPage.locator('#liquid-canvas').boundingBox() : null;
+    let pressed = false;
+    if (box) {
+      await gpuPage.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.4);
+      await gpuPage.mouse.down();
+      pressed = await engGpu.waitFor(() => window.chromaglassDebug().pointer?.()?.down === true, null, { timeout: slow, polling: 300 }).then(() => true).catch(() => false);
+      await gpuPage.mouse.up();
+    }
+    check('and a press on it reaches the engine, after the crash', pressed, pressed ? '' : box ? 'the press never arrived' : 'not read: the plate did not come back');
   } else if (mustDraw) {
     check('the plate draws in the browser whose GPU process is crashed', false, `no frame in ${drawWait / 1000} s`);
   } else {
