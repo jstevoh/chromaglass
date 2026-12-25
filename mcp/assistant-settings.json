@@ -1020,6 +1020,14 @@
   "learnable": true,
   "help": "How wet the foam is: how far each bubble's corners round off and how wide the glassy borders stand between them."
  },
+ "foamCoarsen": {
+  "label": "Foam Coarsening",
+  "min": 0,
+  "max": 1,
+  "section": "oil",
+  "learnable": true,
+  "help": "Ages a foam as a real one ages: gas seeps through the films, so few-sided cells shrink away and the rest grow. Needs Film Hold."
+ },
  "foamOptics": {
   "label": "Foam Optics",
   "min": 0,

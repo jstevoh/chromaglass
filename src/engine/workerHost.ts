@@ -129,8 +129,8 @@ export function runEngine(
   const pictures = makeWorkerPictures(state, acts, surface);
   // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
   const ear = makeWorkerEar(inbox.heard);
-  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for on
-  // each act, not kept: a remount makes a new one, and a render that outlives its plate is told so by an error.
+  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for when
+  // a render begins and kept by it: a remount makes a new one, and a render that outlives its plate is told so by the old one's error.
   const renderLane = makeRenderLane(() => acts.render());
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
