@@ -254,6 +254,68 @@ async function handOverBuilt(at: number) {
     }
     return { keeps, same, held: ring.kept[0]?.length ?? 0, spareBytes: ringReport(ring, 0).spareBytes, plain };
   },
+  /**
+   * The show's own ring through a keep that throws (PLAN 54r-1n-t): four
+   * keeps asked in a row, the second of which finds no memory for its third
+   * field. `ArrayBuffer.prototype.slice` is what a keep copies a mapped range
+   * out with while the ring is filling, so throwing there, the engine's own
+   * RangeError, is the failure as a show would meet it: two fields copied and
+   * unmapped, the third still mapped. For each keep, whether it was read
+   * (the layer not still marked busy by an earlier one) and whether it
+   * landed; then the newest moment against a keep read alone at the same
+   * plate, every field byte for byte, since a keep that lands on scratch the
+   * thrown one left mapped would hold nothing worth laying. Rejections no
+   * one caught are counted over the whole of it.
+   */
+  async throwsOnce() {
+    const s = lab.solver();
+    await handOverBuilt(KEEP_GRID).then((c) => c?.destroy());
+    const ring = makeLiquidRing();
+    ring.every = 1;
+    const fluids = [{ gpu: s } as unknown as FluidSimulation];
+    const slice = ArrayBuffer.prototype.slice;
+    let copies = 0, threw = 0, loose = 0;
+    const onLoose = (e: PromiseRejectionEvent) => { loose++; e.preventDefault(); };
+    window.addEventListener('unhandledrejection', onLoose);
+    const keeps: { asked: boolean; landed: boolean; freed: boolean }[] = [];
+    try {
+      for (let i = 0; i < 4; i++) {
+        const before = ring.kept[0]?.[0];
+        const asked = !ring.busy[0];
+        copies = 0;
+        if (i === 1) {
+          ArrayBuffer.prototype.slice = function (this: ArrayBuffer, ...a: [number, number?]) {
+            if (++copies === 3) { threw++; throw new RangeError('Array buffer allocation failed'); }
+            return slice.apply(this, a);
+          };
+        }
+        keepLiquid(ring, fluids, performance.now() + 10 * (i + 1), false);
+        // A keep that never frees its layer is waited on for as long as it takes to throw and a second more, not for ever.
+        let until = performance.now() + 30_000;
+        while (ring.busy[0] && performance.now() < until) {
+          if (!asked || (threw && i === 1)) until = Math.min(until, performance.now() + 1000);
+          await new Promise((r) => setTimeout(r, 5));
+        }
+        ArrayBuffer.prototype.slice = slice;
+        const k = ring.kept[0]?.[0];
+        keeps.push({ asked, landed: !!k && k !== before, freed: !ring.busy[0] });
+      }
+      // The browser tells of an uncaught rejection in a task of its own.
+      await new Promise((r) => setTimeout(r, 50));
+    } finally {
+      ArrayBuffer.prototype.slice = slice;
+      window.removeEventListener('unhandledrejection', onLoose);
+    }
+    const newest = ring.kept[0]?.[0];
+    const own = await handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, performance.now()));
+    const names = own ? Object.keys(own.fields) as (keyof KeptLiquid['fields'])[] : [];
+    const { failed, failedWith } = ringReport(ring, 0);
+    return {
+      keeps, threw, loose, held: ring.kept[0]?.length ?? 0, fields: names.length,
+      same: names.filter((f) => sameBytes(newest?.fields[f]?.bytes, own?.fields[f]?.bytes)).length,
+      failed, failedWith,
+    };
+  },
   /** The dye at the solver's own grid (rgba, N²). */
   async dye() { const s = lab.solver(); return { n: s.N, data: Array.from(await s.readField('dye', 'gpu')) }; },
   /**
