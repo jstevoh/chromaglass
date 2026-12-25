@@ -38,7 +38,7 @@ export function pressed(O, balls, CAP, WALL) {
  * The other road. `pass(o, d)` is the share a ray passes and the faces it crossed, by name, so that two
  * rays can be asked whether they met the same things in the same order.
  */
-function foam(O, balls, [, axis, along, r], { CAP, WALL, dye, nw }) {
+function foam(O, balls, [, axis, along, r], { CAP, WALL, dye, nw, level }) {
   // The thread's cross-section, in the plane square to its axis: each cell's side of it is a circle tangent to
   // that cell's two walls where the liquid gives out along them, r / √3 from the axis, whatever the walls' angle.
   const reach = r / Math.sqrt(3), arcs = balls.map(([c], i) => {
@@ -59,6 +59,7 @@ function foam(O, balls, [, axis, along, r], { CAP, WALL, dye, nw }) {
   const roots = (a, b, c) => { const q = b * b - a * c; return q < 0 ? [] : [(-b - Math.sqrt(q)) / a, (-b + Math.sqrt(q)) / a]; };
   const pass = (from, look) => {
     let o = from, d = look, here = where(from), share = [1, 1, 1], met = '', thin = false;
+    const wetFrom = [];   // each stretch in the thread's liquid: the height it starts at and the height it ends at
     for (let face = 0; face < 24; face++) {
       const cuts = [];
       for (const [c, R] of balls) { const q = sub(o, c); cuts.push(...roots(1, dot(q, d), dot(q, q) - R * R)); }
@@ -71,18 +72,20 @@ function foam(O, balls, [, axis, along, r], { CAP, WALL, dye, nw }) {
       const line = cuts.filter((t) => t > 1e-9 && Number.isFinite(t)).sort((a, b) => a - b);
       line.push((line.at(-1) ?? 0) + 1);
       const k = line.findIndex((t, i) => i + 1 < line.length && where(add(o, d, (t + line[i + 1]) / 2)) !== here);
-      if (k < 0) return { share, met, d, thin, stuck: here !== 'air' };
+      if (k < 0) return { share, met, d, thin, wetFrom, stuck: here !== 'air' };
       const next = where(add(o, d, (line[k] + line[k + 1]) / 2)), p = add(o, d, line[k]);
       // A stretch too short for a float to step over is an edge, and edges are not asked about.
       if (line[k] < 2e-6 || line[k + 1] - line[k] < 2e-6) thin = true;
-      if (here === 'water') share = share.map((v, c) => v * O.beer(dye[c], line[k]));
+      // Nor is a face that near to where the ray crosses the plate's level: the kernel has stepped past it.
+      if (level && Math.abs(p[2] - level) < 2e-6 * Math.abs(d[2])) thin = true;
+      if (here === 'water') { share = share.map((v, c) => v * O.beer(dye[c], line[k])); wetFrom.push([o[2], p[2]]); }
       met += `${here}>${next} `;
       if (here === 'water' || next === 'water') {
         // Past the domes a thread has no surface of its own yet (52-13o-2), so a ray that finds its open end has no answer.
         if (here === 'air' || next === 'air') return { share, met, d, thin, stuck: true };
         const arc = here === 'water' ? next : here, out = unit(sub(flat(p), mid[arc])), n = dot(out, d) < 0 ? out : out.map((v) => -v);
         const n1 = here === 'water' ? nw : 1, n2 = here === 'water' ? 1 : nw, bent = O.refract(d, n, n1, n2);
-        if (!bent) return { share, met: `${met}turned`, d, thin, stuck: false };
+        if (!bent) return { share, met: `${met}turned`, d, thin, wetFrom, stuck: false };
         const F = O.fresnel(-dot(d, n), n1, n2);
         share = share.map((v) => v * (1 - F)); d = bent;
       } else {
@@ -103,7 +106,9 @@ export function borderLines(check, O, { exe, text, base, size, jitter, rayOf, nw
   // The control beside the empty one: the same shader with the thread's sides drawn as wide as the liquid's reach
   // along a wall, which is what they would be if the page's radius were read for the other length.
   const RIGHT = 'a.r = corner.w * sinHalf / cosHalf;', fat = compileRayCpu('thin-thread', [], text.replace(RIGHT, 'a.r = corner.w;'));
-  const once = text.split(RIGHT).length === 2;
+  // And the one that lets the plate's own level cut a thread it stands in.
+  const LEVEL = 'if (inside <= -2) {', cut = compileRayCpu('cut-thread', [], text.replace(LEVEL, 'if (false) {'));
+  const once = text.split(RIGHT).length === 2 && text.split(LEVEL).length === 2;
   const CAP = 400, WALL = 250, dye = [300, 100, 20];
   // Held clear of the water, under a camera that looks up, so that nothing but the foam is in front of it: the
   // first an even three with the thread upright, turned off the camera's own axes; the second uneven in size and
@@ -118,16 +123,27 @@ export function borderLines(check, O, { exe, text, base, size, jitter, rayOf, nw
       balls: ring(0.003, 0.02), eye: [0.004, -0.04, 0.0185], fovY: 0.06, holds: { dye: [0, 0, 0], nw: O.cauchy(O.CAUCHY_OIL.a, O.CAUCHY_OIL.b, 555) },
       plate: { media: [[1, 0, 0], [O.CAUCHY_OIL.a, O.CAUCHY_OIL.b, 0], [O.CAUCHY_WATER.a, O.CAUCHY_WATER.b, 1]], layers: [{ flat: 0.003, above: 0, below: 1 }, { flat: 0.002, above: 1, below: 2 }] },
     },
+    // The first three again, with the water's level standing half way up the thread, as it does in foam that floats,
+    // seen from lower down and closer: a level ray crosses a level almost nowhere (2 pixels of 1,128 could
+    // tell), and only the rays that do cross it inside the thread, by the other road's count, are asked of the spoiled text. The
+    // liquid is one liquid above the level and below it, so a ray that crosses it in the thread meets nothing. The
+    // level is a narrow post up the middle of the foam, so that outside the foam there is only what the first had: the
+    // post under it is met by rays that go down, and those are left out already.
+    'three alike, the level through them': {
+      balls: ring(0.003, 0.02), eye: [0.012, -0.03, 0.004], fovY: 0.012, level: 0.02,
+      plate: { layers: [{ side: 33, heights: [...Array(33 * 33).keys()].map((i) => (Math.hypot(i % 33 - 16, Math.floor(i / 33) - 16) < 3 ? 0.02 : base.layers[0].flat)), above: 0, below: 1 }] },
+    },
   };
-  let ok = fat.ok && once, first = null;
+  let ok = fat.ok && cut.ok && once, first = null;
   const said = [];
-  for (const [what, { balls, eye, fovY, plate, holds }] of Object.entries(scenes)) {
+  for (const [what, { balls, eye, fovY, plate, holds, level }] of Object.entries(scenes)) {
     const cells = pressed(O, balls, CAP, WALL), one = cells.borders.length === 1 && cells.planes.length === 6;
     if (!one) { ok = false; said.push(`${what}: the page finds ${cells.planes.length} walls and ${cells.borders.length} threads, not 6 and 1`); continue; }
-    const scene = { ...base, ...plate, eye, target: cells.borders[0][1], fovY, dye, ...cells }, truth = foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw, ...holds });
+    const scene = { ...base, ...plate, eye, target: cells.borders[0][1], fovY, dye, ...cells }, truth = foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw, level, ...holds });
     const water = holds && foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw });
     const im = traceCpu(exe, 'thread', scene, { size, jitter }), bare = traceCpu(exe, 'nothread', { ...scene, borders: [] }, { size, jitter }), wide = traceCpu(fat.exe, 'thinthread', scene, { size, jitter });
-    const q = { seen: 0, wet: 0, bent: 0, turned: 0, wrong: 0, worst: 0, none: 0, thin: 0, left: 0, other: 0 };
+    const lid = level && traceCpu(cut.exe, 'cutthread', scene, { size, jitter });
+    const q = { seen: 0, wet: 0, bent: 0, turned: 0, wrong: 0, worst: 0, none: 0, thin: 0, left: 0, other: 0, across: 0, cut: 0 };
     for (let i = 0; i < size[0] * size[1]; i++) {
       const d = rayOf(im, i), t = truth.pass(im.eye, d);
       // An edge is where a ray a micron to one side meets other things: the kernel's floats may be on either side of it.
@@ -142,12 +158,13 @@ export function borderLines(check, O, { exe, text, base, size, jitter, rayOf, nw
       q.wet++; if (t.met.endsWith('turned')) q.turned++;
       if (bad(off(bare))) q.none++; if (bad(off(wide))) q.thin++;
       if (water) { const w = water.pass(im.eye, d).share; if (Math.max(...w.map((v, c) => Math.abs(v - t.share[c]))) > 2e-3) q.other++; }
+      if (lid && t.wetFrom.some(([a, b]) => (a < level) !== (b < level))) { q.across++; if (bad(off(lid))) q.cut++; }
     }
-    ok &&= q.seen > 5000 && q.wet > 500 && q.turned > 50 && q.wrong === 0 && q.none > 0.9 * q.wet && q.thin > 0.5 * q.wet && (!holds || q.other > 0.5 * q.wet);
-    said.push(`${what}: ${q.seen} pixels of foam, ${q.wet} of them through the thread (${p3(cells.borders[0][3] * 1e6)} µm, ${q.turned} turned back inside it), ${q.wrong} passing the wrong share (worst ${p3(q.worst)}, bar 0.002), ${q.left} on an edge or past it left out; with no thread, as it was, ${q.none} of the ${q.wet} are wrong, and with its sides too tight ${q.thin}${holds ? `; were its oil taken for water ${q.other}` : ''}`);
+    ok &&= q.seen > 5000 && q.wet > 500 && q.turned > 50 && q.wrong === 0 && q.none > 0.9 * q.wet && q.thin > 0.5 * q.wet && (!holds || q.other > 0.5 * q.wet) && (!level || (q.across > 100 && q.cut > 0.9 * q.across));
+    said.push(`${what}: ${q.seen} pixels of foam, ${q.wet} of them through the thread (${p3(cells.borders[0][3] * 1e6)} µm, ${q.turned} turned back inside it), ${q.wrong} passing the wrong share (worst ${p3(q.worst)}, bar 0.002), ${q.left} on an edge or past it left out; with no thread, as it was, ${q.none} of the ${q.wet} are wrong, and with its sides too tight ${q.thin}${holds ? `; were its oil taken for water ${q.other}` : ''}${level ? `; of the ${q.across} that cross the level inside it, ${q.cut} are wrong were the level to cut it` : ''}`);
     first ??= scene;
   }
   check('0k. three bubbles that press leave a thread of water where their walls meet: a ray is bent by its hollow sides, dyed by its water and turned back past the critical angle, and no wall runs on inside it',
-    ok, said.join('; ') + (once ? '' : '; the line that sizes the thread\'s sides is not in trace.msl once: bring it up to date in scripts/raycpuBorders.mjs') + (fat.ok ? '' : `; ${fat.said}`));
+    ok, said.join('; ') + (once ? '' : '; the line that sizes the thread\'s sides, or the one that keeps the level out of it, is not in trace.msl once: bring them up to date in scripts/raycpuBorders.mjs') + (fat.ok ? '' : `; ${fat.said}`));
   return first;
 }
