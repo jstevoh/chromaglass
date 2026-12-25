@@ -687,7 +687,7 @@
       "run": "npm run hostingspace -- --selftest",
       "why": [
         "On 2026-12-25 every deploy failed on Firebase Hosting's storage quota: it keeps every",
-        "release ever published. scripts/hostingspace.mjs deletes old ones by hand run only, and",
+        "release ever published. scripts/hostingspace.mjs deletes old ones (each deploy, and by hand), and",
         "a deleted copy is gone for good, so its rules are held here against a small stand-in for",
         "the API: nothing goes without --delete, each channel's current copy stays whatever its",
         "age, and a live channel it cannot read stops the run before the first delete."
@@ -1963,6 +1963,23 @@
       ]
     },
     {
+      "name": "What crosses the display's cut, worked out from its text",
+      "shard": "logic",
+      "run": "npm run halvestext",
+      "why": [
+        "PLAN 50e-7g (src/gpu/displayCarry.ts, displayReads.ts, displaySplit.ts): a display of a",
+        "dozen lines cut in two, and which floats cross held to answers worked out by hand. Each",
+        "rule has a line it must take and one it must leave: a value is worked out again only",
+        "from what was written before it, a sum moves to the first half only past lines that do",
+        "not write what it reads, a call's argument is read as its parameter is, and a second",
+        "half that already samples sixteen textures is no cut. What a called function reads and",
+        "writes out of sight is held too, two calls deep and through a pointer, and so are the",
+        "lines that write and restore each channel. Nine faults put into the splitter one at a",
+        "time were each caught. `npm run halves` draws the real display; a pull request cannot",
+        "run it."
+      ]
+    },
+    {
       "name": "The plate takes every kick",
       "shard": "logic",
       "run": "npm run platekick",
@@ -2128,7 +2145,9 @@
         "stands at frame n for frame n and its look is laid from the page's seed, both given back",
         "at the end, at a refused begin and at a close, and the governor crosses as a plain reading",
         "of all sixteen values. Two realms whose clock and seed do not follow each other are the",
-        "control. Node only, about a second."
+        "control. A GPU lost and rebuilt between two frames fails the render on the plate it",
+        "began on, and never draws or settles on the new one (50d-5e-3c). Node only, about a",
+        "second."
       ]
     },
     {
@@ -2546,6 +2565,12 @@
         "window goes to the Dock or four seconds before it comes back, a window",
         "that was never in the Dock, each bar from both sides. The drag and the",
         "Dock themselves are a Mac's: `npm run macshell -- --windowed`.",
+        "Then (scripts/macshell-modechange.mjs, 13-native-1h-2l) the projector's",
+        "mode changed under a wall the helper feeds: which modes to go to, and the",
+        "judge of the change and back, against a change macOS refused, surfaces or a",
+        "canvas left at the old size, a wall late, dark, dead or slow after it, a GPU",
+        "error, and a screen not put back. The change itself is a Mac's, with an",
+        "outside screen: `CHROMAGLASS_WALL=1 npm run macshell -- --modechange`.",
         "Then (scripts/macshell-plateresizes.mjs, 13-native-6b-27c) the resizes",
         "a drag sends its helper, through the probe's `plateresizes`: one at a",
         "time, each naming surfaces still there, the last at the box the drag",
@@ -3048,6 +3073,26 @@
       ]
     },
     {
+      "name": "The foam's coarsening marks",
+      "shard": "logic",
+      "run": "npm run foamagemarks",
+      "why": [
+        "Foam Coarsening's measure (PLAN.md 53-21; `npm run foamage` is the minute of a",
+        "384² foam on the lab, the Mac's by hand and never CI's: an hour and more on a",
+        "cloud runner) put to made foams with planted answers: power diagrams whose",
+        "weights move by each cell's sides less six. The cells and their sides are",
+        "read as planted; von Neumann's foam passes the law, in the dry law's words",
+        "too; its reverse, a foam that stands and a foam whose one change is a",
+        "broken film each fail it; a foam that ages by its cells' size and knows no",
+        "side count passes every part of the law but the climb at fixed size, and",
+        "fails; a square root, a square, no growth and a straight line over a",
+        "control that grew by its own pops fail the straight line; a run 3% short of",
+        "its control's oil fails the oil line; an empty control, a control that",
+        "coarsens, a zero at 6.8 or 3.5 sides, a share of 1.2 and a sum that is not",
+        "a number each fail. Fourteen marks, in node, about seven seconds."
+      ]
+    },
+    {
       "name": "A measuring run names the display it ran on",
       "shard": "logic",
       "run": "npm run displayname",
@@ -3359,6 +3404,19 @@
         "edited, bundled as the lab bundles them. It used to ask that two bundles differ exactly when",
         "their files do, and read FAIL on an export the lab never reaches. Now a dropped edit passes,",
         "and a lab that ran the other tree's program, in either direction, fails."
+      ]
+    },
+    {
+      "name": "The app's look guard tells a kept look from a moved one",
+      "shard": "logic",
+      "run": "npm run samelookapp -- --selftest",
+      "why": [
+        "The guard for a speed-up in the app's own frame loop, which the lab's guard cannot see",
+        "(scripts/samelook-app.mjs, PLAN.md 46-0c-d), on made-up frames with no browser: the same ones",
+        "and a rounding apart pass; a dish three percent slow, a clock three percent slow, a camera",
+        "elsewhere, a digest gutted or short, and a picture past samelook's bars each fail by name.",
+        "The run itself draws both apps on software WebGPU, takes a quarter of an hour, and is asked",
+        "by hand before a speed-up in src/engine, src/app or src/components."
       ]
     },
     {
@@ -3752,13 +3810,14 @@
       "name": "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
       "shard": "lab38",
       "run": "npm run classiclens",
-      "minutes": 1.6,
+      "minutes": 2.4,
       "timeout": 10,
       "why": [
         "PLAN 52-9d and 52-9e (scripts/classiclens.mjs): lateral colour as 0.35/V_eff of the",
         "height and light by cos^4 of the angle off the axis, read in light; the Standard 50 mm",
         "on both laws is the control and Light Classic's old fringe and vignette are held.",
-        "About a minute and a half."
+        "And axial colour: red and blue focus deeper than green by an achromat's secondary",
+        "spectrum, on the Standard and the Classic camera. About two and a half minutes."
       ]
     },
     {
@@ -4752,31 +4811,34 @@
       "name": "The display cut into two passes draws the one display's picture",
       "shard": "lab52",
       "run": "npm run halves",
-      "minutes": 9,
+      "minutes": 5,
       "timeout": 20,
       "why": [
         "PLAN 50e-7 (src/gpu/displaySplit.ts, scripts/wgsl-split.ts): the plate's display cut",
         "between two statements of its fragment function, the first half writing what the second",
-        "still reads into float colour targets. The whole display and every lean one (74) are",
-        "cut and both halves built as pipelines; one lean display for each distinct list of",
-        "carried values (16) is drawn in one pass and in two over the same noise, four seeds, and",
-        "compared value for value (786,432 values, 0 may differ); and every carried float those",
-        "pictures hold (441) is turned alone and sent through the second half's restores and the",
-        "first half's writes, and must come back as sent, because the pictures alone never read",
-        "13 of Classic's 29 (covers, the film mix, bubbles and milk are shut on made-up inputs).",
-        "Controls: a second half over a carry nobody wrote must draw another picture (34% of the",
-        "values change, bar 10%), and a restore that reads two channels crossed must be caught",
-        "(2,048 values wrong). The colour and aux outputs vary; wall share is one value on these",
-        "inputs and the check says so (50e-7f). A check of its own, not a part of `npm run wgsl`:",
-        "inside it the shader check went from 4 min 13 s to 10 min 23 s in a nightly part that",
-        "runs 19 to 25 of its 35 minutes, and the Mac's copy would have asked Metal for a",
-        "float-for-float picture nobody has read there (needs 50e-7d). Not a lab check: its own",
-        "part, because no part had nine minutes to spare under PART_ROOM's 18 (lab48 had ten",
-        "until two checks joined it on main while this was written; the emptiest now has six",
-        "and a half). 6 min 37 s in a cloud session; the 9 is that with a slower runner's",
-        "margin until main's first run reads it. The plate",
-        "does not draw in halves (the cut a device can carry fails 50e-7's 0.6 bar), so this",
-        "keeps the splitter true while 50e-7 is open and goes with it if the row closes."
+        "still reads into float colour targets. The whole display, every lean one and three pairs",
+        "of gates no look opens together (78) are cut and both halves built as pipelines. As many",
+        "are drawn (22) as it takes for every value sent, every float left unsent and every",
+        "statement worked out again in any of those cuts to be in a drawn one; each is drawn in",
+        "one pass and in two over the same made-up inputs, six hands of them, and compared value",
+        "for value (1,622,016 values, 0 may differ, bar one display drawn with the plate's own",
+        "numbers, where a constant folded in one shader and not in two is allowed 2.4e-7); and",
+        "every carried float those pictures hold (610) is turned alone and sent through the",
+        "second half's restores and the first half's writes, and must come back as sent. Then",
+        "each of those floats is turned under the second half's picture: every name a cut carries",
+        "must change some picture when turned alone (53 do), or be on a list of five that says",
+        "why it cannot, so no branch that reads a carried value stays shut (50e-7f). Two of the",
+        "hands lay the film, light the bubbles, the moire and the second projector's wall, which",
+        "noise left shut: colour, aux and wall share all vary. Controls: a second half over a",
+        "carry nobody wrote must draw another picture (26% of the values change at least, bar",
+        "10%), and a restore that reads two channels crossed must be caught (2,048 values wrong).",
+        "A check of its own, not a part of `npm run wgsl`: inside it the shader check went from 4",
+        "min 13 s to 10 min 23 s, and the Mac's copy would have asked Metal for a float-for-float",
+        "picture nobody has read there (needs 50e-7d). Four browsers side by side: in one, main's",
+        "first nightly run was stopped at its 20 minutes; in four it is about 3 min 10 s in a",
+        "cloud session, and the 5 is that with a hosted runner's margin. The plate does not draw",
+        "in halves (whether they pay is a Mac's reading, 50e-7d), so this keeps the splitter true",
+        "while 50e-7 is open and goes with it if the row closes."
       ]
     },
     {
@@ -5943,6 +6005,8 @@
         "back, and stay put if the operator picked another source meanwhile.",
         "In the Mac app (14g-1) an input missing at launch is named and waited",
         "for, and one back under a new id is known by its name.",
+        "Runs in full Chromium: the headless shell renames the inputs on every",
+        "page load, so a relaunch there never finds the one it was closed on.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
@@ -8078,7 +8142,10 @@
         "cat's-eye overlap (3%); the fisheye and the singlet's barrel within a",
         "quarter pixel of the law's own picture, in x and y; Classic, and a camera",
         "lens picked on the projected show, the plate to the byte; the picker and",
-        "lens.ts one list in the stored order. The lab, about eight minutes."
+        "lens.ts one list in the stored order. And the camera lens's glare (38q-1c):",
+        "round a small lamp it falls as ISO 9358's power law (15%) at the strength the",
+        "lens scatters (6%), with no gaps, alike on every side, round its own lamp off",
+        "the middle too, and adds as light. The lab, about nine minutes."
       ]
     },
     {
@@ -8389,7 +8456,8 @@
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
         "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
-        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k),",
+        "and a keep that throws is followed by one that lands (54r-1n-t).",
         "Beside regrid."
       ]
     },
@@ -8481,6 +8549,23 @@
         "ubuntu because it needs the app's frames read back, which software",
         "WebGPU does not do. The build above is the one it serves, so this",
         "calls the script and not `npm run render-app` (which builds first)."
+      ]
+    },
+    {
+      "name": "A song rendered in the app, with the engine in its worker",
+      "shard": "show",
+      "run": "node scripts/render-app.mjs --worker",
+      "timeout": 20,
+      "why": [
+        "The same renders with ?engine=worker (PLAN 50d-5e-3c): the page asks",
+        "for each frame by message and the worker's own plate draws it, so the",
+        "frames moved back, the encoder taking them a message later, the",
+        "canvas sized by the worker, a GPU lost over there failing the render",
+        "over here, and the worker's clock and seed given back are read on a",
+        "real plate. `npm run renderwire` holds the same seam in node with a",
+        "pretend one, and sees none of a real frame, encoder or canvas. The",
+        "same lines as the entry above, plus one that says the engine measured",
+        "is the worker's, and one that it answered after every render."
       ]
     },
     {
@@ -9154,6 +9239,19 @@
       ]
     },
     {
+      "name": "The dye probe reads a plate in real time, or says it did not",
+      "shard": "logic",
+      "run": "npm run probepace",
+      "why": [
+        "PLAN 50c-2q, scripts/probepacecheck.mjs: runs the real probe with --dry",
+        "and the real pace verdict in node. A live read asks for a grid of 384 and",
+        "a render for 768, on the page and in the worker; --sim= wins over both.",
+        "The live readings of 2026-12-25 on the Air at 768 (1.2 to 2.2 steps a",
+        "second) come out slow, those at 384 do not, and a run whose speed was",
+        "never read is not called fine. That 384 is real time there is a Mac's."
+      ]
+    },
+    {
       "name": "A thin step mixes its phase field once per half-step's worth of Cahn–Hilliard, and the open plate runs no squeeze sweeps it never uses",
       "shard": "lab40",
       "run": "npm run stepcuts",
@@ -9508,7 +9606,7 @@
     {
       "name": "Under the critical share a drop of alcohol and water sits on the oil",
       "shard": "lab49",
-      "run": "npm run marangoniburst -- --owed=threshold",
+      "run": "npm run marangoniburst",
       "minutes": 8.9,
       "timeout": 20,
       "env": {

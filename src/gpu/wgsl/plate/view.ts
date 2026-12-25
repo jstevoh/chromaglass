@@ -38,6 +38,21 @@ export const DISPLAY_BINDINGS = /* wgsl */ `
 
 /** Reading view0, between its texels. Only with the display's own bindings. */
 export const VIEW = /* wgsl */ `
+// When the lens pass runs (PLAN 47d-2), specular highlights are routed into
+// slot 2 (rgba16float, unclipped linear light + gap depth z) so PlateAperture
+// applies the camera's aperture disc and six-blade diffraction star to every
+// highlight instead of glitter alone. At 0 (every other draw) nothing moves.
+override SPEC_OUT: f32 = 0.0;
+var<private> specOut: vec4f = vec4f(0.0);
+fn specAdd(rgb: vec3f, z: f32) {
+  let p = max(rgb, vec3f(0.0));
+  let l = max(p.r, max(p.g, p.b));
+  if (l > 1e-5) {
+    let prevL = max(specOut.r, max(specOut.g, specOut.b));
+    let tot = prevL + l;
+    specOut = vec4f(specOut.rgb + p, (specOut.a * prevL + clamp(z, 0.0, 1.0) * l) / max(tot, 1e-5));
+  }
+}
 /*
   film: the clear film's share of the gap (PLAN §20b), 0 with none. The last
   word holds the gap in sixteen bits and BZ's activator (on a square-root

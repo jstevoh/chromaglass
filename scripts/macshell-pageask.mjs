@@ -70,7 +70,7 @@ export const pageAskCore = ({ check, probeSays, root }) => {
     still.asked.length === 6 && most(still.asked) <= 20, said(still));
 
   const src = (f) => bare(fs.readFileSync(path.join(root, 'mac/Sources/ChromaGlassNative', f), 'utf8'));
-  const wall = src('MetalProjector.swift'), show = src('ShowWindow.swift'), asker = src('PageAsker.swift');
+  const wall = src('MetalProjector.swift'), show = src('ShowWindowMetal.swift'), asker = src('PageAsker.swift');
   // The arrival is noted before anything can turn the frame away: noted after the rays'
   // guard, a wall whose rays draw would think its page had stopped, and ask it for ever.
   const take = wall.slice(wall.indexOf('functake('));

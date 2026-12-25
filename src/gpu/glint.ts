@@ -28,6 +28,7 @@ import { LENS_WGSL, SPECK_STRIDE, SPLAT_VERTS, SPLAT_WGSL, STEP_WGSL } from './w
 import { SIDE_RADIANCE, SPECK_MAX, glintWanted, speckCount } from '../lib/glint';
 import { satelliteCount } from '../lib/satellites';
 import { PlateSatellites } from './satellites';
+import { PlateAperture } from './aperture';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from '../lib/detailFlow';
 
 const GROUP = 256;
@@ -91,6 +92,7 @@ export class PlateGlint {
       cache.computePrep('glint step', STEP_WGSL, true),
       cache.renderPrep('glint splat', splatRecipe(device), true),
       ...PlateSatellites.prepare(cache, device, GLINT_FORMAT),
+      ...PlateAperture.prepare(cache, device),
       ...[...new Set([format, picture])].flatMap((f) => [false, true].map((t) => cache.renderPrep(lensName(f, t), lensRecipe(device, f, t), true))),
     ];
   }
@@ -101,12 +103,23 @@ export class PlateGlint {
     return glintWanted(pack.scalar('glitter'), pack.scalar('sideLight') / SIDE_RADIANCE, sats ? pack.scalar('satellites') : 0);
   }
 
+  /** Whether the frame carries specular highlights that pass through the lens aperture (PLAN 47d-2). */
+  static highlightsWanted(pack: UniformPack, foamOn = pack.scalar('foamOptics') > 0.001): boolean {
+    return (pack.scalar('macroOn') > 0.001 && pack.scalar('lightPlay') > 0.001 && pack.scalar('bubbleStrength') > 0.001)
+      || pack.scalar('phaseAmount') > 0.002
+      || pack.scalar('photo') > 0.5
+      || foamOn;
+  }
+
   /** The satellite bubbles (PLAN 47b-8), stepped and splatted inside this pass: `gpu/satellites.ts`. */
   readonly sats: PlateSatellites;
+  /** The aperture PSF pass for every non-glitter specular highlight (PLAN 47d-2): `gpu/aperture.ts`. */
+  readonly aperture: PlateAperture;
 
   constructor(private readonly device: GPUDevice, private readonly pipelines: PipelineCache, private readonly disposer: Disposer) {
     this.stepArgs = disposer.track(device.createBuffer({ label: 'glint step', size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
     this.sats = new PlateSatellites(device, pipelines, disposer, GLINT_FORMAT);
+    this.aperture = new PlateAperture(device, pipelines, disposer);
     this.blank = disposer.track(device.createTexture({
       label: 'glint blank', size: [1, 1], format: GLINT_FORMAT,
       usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
@@ -114,18 +127,25 @@ export class PlateGlint {
   }
 
   /** The pipelines this pass needs, or false while any is missing: then the plate draws straight to its target, as without it. */
-  ready(format: GPUTextureFormat, toTexture: boolean, specks: boolean, sats = false): boolean {
+  ready(format: GPUTextureFormat, toTexture: boolean, specks: boolean, sats = false, spec = false): boolean {
     const lens = lensName(format, toTexture);
     if (this.pipelines.isBehind) {
       if (!this.pipelines.hasRender(lens)) return false;
+      if (spec && !this.aperture.ready()) return false;
       if (sats && !this.sats.ready()) return false;
       if (!specks) return true;
       return this.pipelines.hasCompute('glint step', STEP_WGSL) && this.pipelines.hasRender('glint splat');
     }
     if (!this.pipelines.renderPipeline(lens, lensRecipe(this.device, format, toTexture))) return false;
+    if (spec && !this.aperture.ready()) return false;
     if (sats && !this.sats.ready()) return false;
     if (!specks) return true;
     return !!this.pipelines.computePipeline('glint step', STEP_WGSL) && !!this.pipelines.renderPipeline('glint splat', splatRecipe(this.device));
+  }
+
+  /** Where the plate routes non-glitter specular highlights while the lens pass runs (PLAN 47d-2). */
+  specView(width: number, height: number): GPUTextureView {
+    return this.aperture.specView(width, height);
   }
 
   /** Where the plate draws while this pass is on: its own picture, in half floats (GLINT_SCENE_FORMAT). */
@@ -183,6 +203,7 @@ export class PlateGlint {
     if (this.glints) { this.disposer.release(this.glints); this.glints = null; }
     if (this.specks) { this.disposer.release(this.specks); this.specks = null; }
     this.sats.release();
+    this.aperture.release();
     this.sceneFormat = null;
     this.size = [0, 0];
     this.lastClock = null;
@@ -224,7 +245,7 @@ export class PlateGlint {
   }
 
   /** Whether the pass holds anything to let go of. */
-  get holding(): boolean { return !!(this.scene || this.glints || this.specks || this.sats.specks); }
+  get holding(): boolean { return !!(this.scene || this.glints || this.specks || this.sats.specks || this.aperture.holding); }
 
   /** Read the stepped satellite specks buffer back whole, or null when no satellites are active (PLAN 52-13j). */
   readSatellites(): Promise<Float32Array | null> {
@@ -252,6 +273,7 @@ export class PlateGlint {
     mark: GPUTexture,
     view: GPUTexture,
     air: GPUTexture,
+    specOn?: boolean,
   ): void {
     if (!this.scene) return;
     const [width, height] = this.size;
@@ -310,12 +332,17 @@ export class PlateGlint {
     }
     const lens = this.pipelines.renderPipeline(lensName(format, toTexture), lensRecipe(this.device, format, toTexture));
     if (!lens) return;
+    const sideLight = pack.scalar('sideLight');
+    const runSpec = specOn ?? (sideLight > 0 || PlateGlint.highlightsWanted(pack));
+    const specPsf = runSpec
+      ? this.aperture.run(encoder, uniforms, sampler, aux, sideLight, pack.scalar('projectorFocus'), pack.scalar('lensStop'), Math.max(1, pack.scalar('camZoom')), width, height) ?? this.blank
+      : this.blank;
     const pass = encoder.beginRenderPass({
       label: 'glint lens',
       colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
     pass.setPipeline(lens);
-    pass.setBindGroup(0, groupOf(this.device, lens, [uniforms, sampler, this.scene, glints, aux, mark]));
+    pass.setBindGroup(0, groupOf(this.device, lens, [uniforms, sampler, this.scene, glints, aux, mark, specPsf]));
     pass.draw(6);
     pass.end();
   }
