@@ -9157,7 +9157,7 @@
     {
       "name": "A blue lamp makes a dye glow green and a red lamp does not",
       "shard": "logic",
-      "run": "npm run blacklight -- --owed=glow,uv,spectra,law,shade,turn",
+      "run": "npm run blacklight",
       "why": [
         "Real dye spectra (PLAN 53-speed row 19; scripts/blacklight.mjs), in node, a second today and",
         "about 20 s once built. Held now: today's three-band dye never changes its channels' order with",
