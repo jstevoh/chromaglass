@@ -8191,7 +8191,7 @@
     },
     {
       "name": "Oil keeps clean edges and full drops on the app's 512 grid",
-      "shard": "lab35",
+      "shard": "lab42",
       "run": "npm run oilspeckle",
       "minutes": 6,
       "timeout": 20,
@@ -8204,7 +8204,8 @@
         "e^-s, and Film Hold took a round pocket's own wall for a film's two faces. Control: the ruler",
         "reads a laid checkerboard and not a clean disc. Then the look's own crowd with its first drops:",
         "0.95 of the oil or more left where oil is poured in oil, a hole where water is, and after 25",
-        "steps at sixty a second and at thirty at most 5 specks and 15 ragged cells (144 and 204 before, 220 and 441 at thirty)."
+        "steps at sixty a second and at thirty at most 5 specks and 15 ragged cells (144 and 204 before, 220 and 441 at thirty).",
+        "In lab42 (6 + 11 min): in lab35 it took that part to 23 minutes once driftrate moved there too."
       ]
     },
     {
