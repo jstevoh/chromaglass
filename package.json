@@ -367,6 +367,7 @@
     "dishsize": "node scripts/dishsize.mjs",
     "macrodish": "node scripts/macrodish.mjs",
     "ferrolook": "node scripts/ferrolook.mjs",
+    "ferroblack": "node scripts/ferroblack.mjs",
     "maze": "node scripts/maze.mjs",
     "bondmaze": "node scripts/bondmaze.mjs",
     "spikes": "node scripts/spikes.mjs",
