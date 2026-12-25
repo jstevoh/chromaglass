@@ -27,11 +27,6 @@
  *   - `failure`, `lost`, `retry`: React's setters the mount was lent (the
  *     "needs WebGPU" screen, the "rebuilding" caption) and the screen's retry.
  *     The set's `fault` carries a loss, not the screen's reason.
- *   - `film` and `pour` (PLAN 50d-5e-2, `workerPictures.ts`): whether the
- *     page's film is on and which kind, and the poured video's frames (null
- *     when it pauses). The set's `picture` carries the film's frames, the
- *     still and the mark; it has no word for a film's kind or for the pour's
- *     frames (50d-5e-2b).
  *   - `draw`: the projector's and the checks' frame ask
  *     (`window.__chromaglassFrame` on the page, PLAN 50d-5e-3), with the
  *     refresh's time on the page's clock, which is the worker's too
@@ -79,9 +74,6 @@ import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
 import type { FrameCopyWants } from '../lib/frameTaps';
 
-/** The film's kind, as the engine's `filmRef` holds it. */
-export type FilmKind = 'none' | 'file' | 'camera' | 'window';
-
 /**
  * Which film the page's `<video>` plays, as the Mac app can open it again
  * (13-native-6b-3b, `macFilm.ts`): a file the app's own picker handed the page,
@@ -115,8 +107,6 @@ export type ToWorker =
   | WorkerOpen
   | Exclude<EngineIn, OpenMsg>
   | { type: 'tilt'; x: number; y: number; at: number }
-  | { type: 'film'; kind: FilmKind }
-  | { type: 'pour'; frame: { bitmap: ImageBitmap; source: string } | null }
   | { type: 'draw'; ts?: number }
   /** The engine's end of the ear's own port (PLAN 50d-5e-6): the worklet posts its readings on it (`workerEar.ts`). */
   | { type: 'earPort'; port: MessagePort }

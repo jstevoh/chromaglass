@@ -36,9 +36,9 @@
  * again: here it is the same unmount and mount, a task later, as React's
  * effect ran after the render that asked for it.
  *
- *   - the pictures (`picture`, and the lane's `film` and `pour`): the film's
- *     and the poured video's frames, a poured still and the mark, each as a
- *     transferred bitmap, where the frame reads its pictures
+ *   - the pictures (`picture`, and the `film` command that says which film is
+ *     on): the film's and the poured video's frames, a poured still and the
+ *     mark, each as a transferred bitmap, where the frame reads its pictures
  *     (`workerPictures.ts`, PLAN 50d-5e-2).
  *   - the projector's and the checks' frame ask (the lane's `draw`) to the
  *     run's `askFrame`, the one the page's plate puts on
@@ -222,6 +222,7 @@ export function runEngine(
       }
       case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
       case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
+      case 'film': pictures.film(c.kind); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       case 'stage': acts.setStage(c.size); break;
@@ -379,8 +380,6 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'film': pictures.film(m.kind); return;
-      case 'pour': pictures.pour(m.frame); return;
       case 'draw': frameAsk?.(m.ts); return;
       case 'earPort': ear.port(m.port); return;
       case 'visibility': globals.visibility(m.visibility); return;
