@@ -186,7 +186,7 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
   return (
     <div ref={el => { tip.anchor.current = el; }} {...tip.bind} className={`mb-3 flex min-w-0 flex-col gap-1 ${greyed ? 'opacity-65' : ''}`} title={muted || disabled || undefined} data-disabled={disabled ? 'true' : undefined} data-muted={muted ? 'true' : undefined} data-slider="">
       {tip.card}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         {/*
           The rail beside this pane is sentence case and so is every control
           on both desks; only in here was a control's own name shouted. Two
@@ -194,23 +194,33 @@ export const Slider = React.memo(({ label, value, min, max, step, onChange, icon
           programs, and the shouting one was the one describing eighty
           controls. Section headings keep their uppercase eyebrow, which the
           rail's category headers share — that is a level, not a label.
+
+          Labels wrap at word boundaries instead of truncating in the two-column
+          Settings drawer and Patches envelope cards (PLAN 55-13c: 19 slider
+          labels and all four Envelope Attack/Decay rows were cut in 49-96 px
+          label columns). Keeping the header row `flex-wrap` with default
+          `min-width: auto` on the label container lets short labels stay on one
+          line beside the pin button and readout, multi-word labels wrap cleanly
+          onto two lines at spaces, and any single word wider than the leftover
+          column push the pin and readout onto a second line instead of clipping
+          or breaking mid-word.
         */}
-        <div className={`flex min-w-0 items-center gap-2 text-[13px] font-medium ${greyed ? 'text-dim' : 'text-text-2'}`}>
-          {Icon && <Icon size={14} />}
+        <div className={`flex max-w-full flex-1 items-center gap-1.5 text-[13px] font-medium leading-tight ${greyed ? 'text-dim' : 'text-text-2'}`}>
+          {Icon && <span className="shrink-0"><Icon size={14} /></span>}
           {line ? (
             <button
               type="button"
               onClick={tip.toggle}
-              className="inline-flex min-h-6 min-w-6 items-center gap-1 text-left pointer-coarse:min-h-[44px]"
+              className="inline-flex min-h-6 min-w-6 max-w-full items-center gap-1 text-left pointer-coarse:min-h-[44px]"
             >
-              <span className="truncate">{label}</span>
+              <span>{label}</span>
               <Info size={12} className="hidden shrink-0 text-white/45 pointer-coarse:inline" aria-hidden />
             </button>
           ) : (
-            <span className="truncate">{label}</span>
+            <span>{label}</span>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           {settingKey && <PinChips settingKey={settingKey} />}
           {/*
             Keep the readout badge compact when disabled ("Off") so long
