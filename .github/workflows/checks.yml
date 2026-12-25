@@ -27,15 +27,22 @@ name: Checks
 # GitHub's merge of the head into its base, not the head. The deploy reads it
 # back (`scripts/deploygate.sh`) to ask whether main's new tree is the tree
 # this run passed on, directly, rather than inferring it from the head. Ignored
-# when `deploy.yml` calls this workflow, which keeps its own title.
+# when `mainchecks.yml` or `sweep.yml` calls this workflow: they keep their own.
 run-name: "${{ github.event.pull_request.title || 'Checks' }} (tests ${{ github.sha }})"
 
 on:
   workflow_call:
     inputs:
-      # Whether the Mac shards run at all. The deploy always passes false
-      # since the dev audit of 2026-12-24 (fix 2: the Mac shards left every
-      # deploy for one run a night); the nightly sweep passes what its `mac`
+      # True for main's own batched run (mainchecks.yml): the lab and browser
+      # checks that what merged since the last suite reaches, when they are few
+      # (reach.mjs), rather than every one. It cannot be read from the event:
+      # that run is started by a dispatch, as a sweep by hand is, and a sweep by
+      # hand means everything.
+      main:
+        type: boolean
+        default: false
+      # Whether the Mac shards run at all. Main's batched run passes false
+      # (since the dev audit of 2026-12-24, fix 2, they run once a night); the nightly sweep passes what its `mac`
       # probe answered, true only on a night the MacBook Pro is free to take
       # them. A pull request has no inputs and `reach` gives it no Mac shard.
       mac:
@@ -73,9 +80,8 @@ on:
 # expensive: three runners, one of them for most of an hour. Superseded pull
 # request runs are cancelled. Deploys are not — `deploy.yml` has its own
 # `cancel-in-progress: false` on the live channel, and a `workflow_call` run
-# inherits the caller's group rather than this one: main's checks job sits in
-# `main-checks-<ref>`, which since PLAN.md 50h-9d (2026-12-17) also lets a
-# running suite finish, GitHub keeping only the newest run waiting behind it.
+# inherits the caller's group rather than this one: main's batched suite sits
+# in `main-checks` (mainchecks.yml), where a running suite always finishes.
 #
 # Except a re-run. A re-run joins the group again, and with cancel-in-progress
 # it cancelled whatever was running there, which is the PR's newest push: on
@@ -104,12 +110,12 @@ jobs:
   # only check scripts and documents (19k-4, below). PLAN.md 19ak-20: 52 of 93
   # PR runs in the week to 2026-11-21 were red, on browser, lab and Mac lines
   # timing a page or a plate on a slow runner, and the owner took them off the
-  # PRs. Main's deploy (`workflow_call` from a push) runs the node parts in full
+  # PRs. Main's batched run (mainchecks.yml, `main: true`) runs the node parts in full
   # and of the lab and browser checks only those its diff reaches, when that is
   # a quarter of them or fewer (PLAN.md 19ak-70a); the rest wait for the
   # nightly sweep (sweep.yml), a `workflow_call` from a schedule, which runs
   # every part. Neither reaches the Mac unless its caller passed `mac: true`:
-  # the deploy never does (the dev audit of 2026-12-24, fix 2), and the sweep
+  # main's batched run never does (the dev audit of 2026-12-24, fix 2), and the sweep
   # does on a night its probe found the MacBook Pro free (sweep.yml's `mac`
   # job). The gate never trusts a run that skipped any of it.
   reach:
@@ -127,13 +133,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
-      # Main's deploy traces what each lab and browser check imports, which
+      # Main's batched run traces what each lab and browser check imports, which
       # takes esbuild, before `npm ci` has run (this job is five minutes and
       # installs nothing else): esbuild alone, at the lock file's version, into
       # the runner's temp folder. If it fails to install, reach.mjs cannot
       # trace and leaves the lab and browser checks to the sweep.
       - name: esbuild, to trace what the lab imports
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ inputs.main }}
         continue-on-error: true
         run: |
           v=$(node -p "require('./package-lock.json').packages['node_modules/esbuild'].version")
@@ -141,7 +147,7 @@ jobs:
           echo "ESBUILD_MODULE=$RUNNER_TEMP/esb/node_modules/esbuild/lib/main.js" >> "$GITHUB_ENV"
       # A pull request runs no Mac shard and only the Measure parts the
       # manifest names under `shards.pr` (PLAN.md 19ak-20, the owner's call of
-      # 2026-11-22). Main's deploy runs the node parts and the lab and browser
+      # 2026-11-22). Main's batched run takes the node parts and the lab and browser
       # checks its diff reaches when they are few (PLAN.md 19ak-70a); the Mac
       # shards run in the nightly sweep alone (50h-10). The deploy gate never
       # trusts a run that skipped any. The earlier
@@ -154,6 +160,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
           CALL_MAC: ${{ inputs.mac }}
+          CALL_MAIN: ${{ inputs.main }}
         run: node scripts/reach.mjs --diff
 
   # Measure, in seven parts side by side. As one job it took a median 14.3
@@ -261,9 +268,8 @@ jobs:
     # with the longest single checks alone (garden, glow, satellites, faraday's
     # ride, up to 21). Faraday runs as four entries and the lean display as
     # two halves of the looks. The bound stays, for the reason above. One
-    # entry, faraday's `break`, runs past it alone on SwiftShader and is said
-    # so in PLAN 19ak-40b, in a part of its own so nothing else is cut with
-    # it. The cost is the account's queue: 32 parts do not all start at once,
+    # entry, faraday's `break`, ran past it alone on SwiftShader, so since PLAN
+    # 19ak-40b it is two, break2 and break12, each in a part of its own. The cost is the account's queue: 32 parts do not all start at once,
     # so a deploy's Measure runs in two waves, about fifty minutes, where it
     # was one wave cut at 25.
     # And again (PLAN 19ak-57): from 12-09 to 12-14, 7 to 10 parts were cut
