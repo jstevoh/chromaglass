@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 import AVFoundation
+import ChromaGlassShellCore
 import CoreMedia
 import CoreVideo
 import Foundation
