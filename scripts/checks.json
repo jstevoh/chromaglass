@@ -3539,10 +3539,13 @@
       "minutes": 11.5,
       "timeout": 20,
       "why": [
-        "PLAN 47z-3 (scripts/filmwait.mjs): two pairs of oil drops, one twice the other's",
-        "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins both",
-        "at once (the control), the small pair waits, and both join within 22 s, the wait",
-        "four times as long for twice the radius within 30%. About nine minutes on SwiftShader; its own shard."
+        "PLAN 47z-3 (scripts/filmwait.mjs): pairs of oil drops, one size twice the other's",
+        "radius, on a water-thin gap at the Splodascope's Film Hold: Film Hold 0 joins every",
+        "pair at once (the control), the small ones wait, and every pair joins within 22 s, the",
+        "wait four times as long for twice the radius within 30%. Each size is laid at four",
+        "places within a cell: the ratio is of the two sizes' median waits, and three of the",
+        "four places must hold it by themselves (53-16p): laid once, it passed by where its",
+        "drops sat. About nine minutes on SwiftShader; its own shard."
       ]
     },
     {
@@ -6639,7 +6642,9 @@
         "most, the window's end too), nothing capped, and a control lab with a film's",
         "pull whole at the thread's width must move as much and grow too fast. Since",
         "13-native-1h-2i a film's edge is laid as a body's, with Film Hold's push on",
-        "it. About 15 minutes on SwiftShader at 512²."
+        "it. Each side is five kicks on five fresh plates, held by the mean ratio with",
+        "its spread printed (53-16o): one kick's ratio swings by 0.4. On SwiftShader",
+        "at 512² a kick is several minutes; on the Mac's GPU, seconds."
       ]
     },
     {
