@@ -8613,7 +8613,7 @@
     {
       "name": "A soap film hangs by its surfactant's pull, stepped past the stiff limit",
       "shard": "logic",
-      "run": "npm run soaptension -- --owed=hang,stiff,limit,poke",
+      "run": "npm run soaptension",
       "why": [
         "The film's Marangoni flow stepped semi-implicitly (PLAN 53-speed row 20, its split 53-20c, with",
         "32j; scripts/soaptension.mjs), on src/lib/soapFilm.ts in node, 5 s today and about 45 s once built.",
