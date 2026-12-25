@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Shutter: motion blur from the camera's shutter time (PLAN 52-9b)
+
+- **Shutter** (Settings → Look → Lens, the phone's Looks sheet, the remote and MIDI): how long the camera's shutter stays open, 0 to 2 seconds. The turning plate, the camera's own moves, the mirrors and the moving liquid streak by as far as they really travel in that time. 0, the default, is every look as it was.
+
 ### Added — Lumia Speed, the pace the lumia's metal turns at (PLAN 59-48)
 
 - **Lumia Speed** (Settings → Look → Lamp & Light, beside Lumia; MIDI; the patch bay): the lumia's bent metal turned at one fixed pace, a few turns an hour, and over twenty seconds its folds of light kept one arrangement. The dial is that pace: 1 as it was, up to 8, and 0 holds the folds still. A change of speed carries on from where the metal stands

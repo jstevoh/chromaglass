@@ -35,31 +35,37 @@
  * the bars the fix was measured against: the worker take read 0 asks and 1
  * picture for 6 frames drawn before it, 6 asks and 4 pictures after.
  *
- * A real GPU. The take keeps a frame when it is stamped at least
- * TAKE_KEEP_SHARE (0.8) of a picture's time after the last one kept, 13.3 ms
- * at 60 a second. What that asks for depends on the screen and on the frames
- * the plate misses:
+ * A real GPU. The take keeps a frame when its next mark is due, the marks a
+ * sixtieth of a second apart, and a frame up to 3.3 ms early counts
+ * (TAKE_KEEP_SHARE, 0.8 of a picture's time gone; src/lib/takeFrame.ts). What
+ * that asks for depends on the screen and on the frames the plate misses:
  *   60 Hz, every refresh drawn             every frame kept, 60 a second
  *   120 Hz, every refresh drawn            every other frame, 60 a second
- *   120 Hz missing every third refresh     40 of the 80 drawn, 0.67 of the 60 a take could hold
- *   120 Hz missing two refreshes of four   30 of the 60 drawn, 0.5
+ *   120 Hz missing every third refresh     60 of the 80 drawn, all a take could hold
+ *   120 Hz missing two refreshes of four   all of the 60 drawn
+ *   120 Hz under an uneven load            54 to 55 of the 60 drawn, 0.89 to 0.91
  *   any screen                             at most 75 a second (60 / 0.8)
- * The first draft of these bars held a GPU take to 0.8 of what it could hold,
- * as the software bars do. Rows three and four are a healthy fix failing that:
- * the rule itself asks for less when the frames come unevenly.
+ * Until 50c-2o (2026-12-25) the rule counted 13.3 ms from the last frame kept,
+ * and rows three to five read 40, 30 and 40 a second. The first draft of these
+ * bars held a GPU take to 0.8 of what it could hold, as the software bars do,
+ * and a healthy take on such a screen failed it.
  *
  * The floor, RULE_FLOOR of what the take could hold. A frame's stamp is taken
  * when the frame is tapped, not at its refresh, so a late frame lands nearer
- * the next one than the screen's step. At 60 Hz (16.7 ms steps) the frame
- * after a kept one is kept unless it is over 3.3 ms less late than that one
+ * the next one than the screen's step. No mark is ever set more than a
+ * picture's time after the frame that answered it, so a frame 13.3 ms after
+ * the last one kept is always kept. At 60 Hz (16.7 ms steps) the frame after a
+ * kept one is therefore kept unless it is over 3.3 ms less late than that one
  * was, and if it is dropped the one after it is kept unless the lateness has
  * fallen by over 20 ms: while the lateness varies by under 20 ms at least
  * every other frame is kept, half of what the take could hold. At 120 Hz
  * (8.3 ms steps) the third frame after a kept one is kept unless the lateness
- * has fallen by over 11.7 ms: at least one in three, 40 a second, 0.67. The
- * review ran the rule over 200 random takes a setting (60 and 120 Hz, 2 to
- * 12 ms of jitter, none to half of the refreshes missed) and read 0.61 at
- * worst. Under 0.5 the worker is not asking for the frames it draws.
+ * has fallen by over 11.7 ms: at least one in three, 40 a second, 0.67. Run
+ * over 200 random takes a setting (60 and 120 Hz, 2 to 12 ms of jitter, none
+ * to half of the refreshes missed) the rule read 0.73 at worst and 0.95 on
+ * average, where the one before it read 0.61 and 0.86. The floor stays at what
+ * the reasoning holds a take to, not at what the dice came to: a Mac's lateness
+ * is not a die. Under 0.5 the worker is not asking for the frames it draws.
  *
  * The ceiling, TAKE_MOST a second. A worker that asked at every frame it drew,
  * with no rate rule of its own, would ask 120 a second on a 120 Hz screen and
@@ -84,6 +90,17 @@
  * pixels a cell the plate's grain averages out, so `moved` is the fluid
  * moving, not noise. On a GPU the file must also hold KEPT_SHARE of the
  * pictures asked for: a capture that drops some is not red, one picture is.
+ *
+ * Both of those are the most any one picture reads, so a review of the
+ * portrait take (PLAN 50c-2n) wrote a film they pass: one picture of the plate
+ * and then black to the end, or two pictures and then the second one held. That
+ * is the very fault the proxy can have, a canvas painted at the start and never
+ * again. So the second half of the pictures is read by itself: `lateDetail` is
+ * the detail its middle picture has (half of them or more hold a picture, so
+ * neither one good frame nor one black one decides it), and `lateMoved` is the
+ * most any of them changes from the first of that half. A cloud take can hold
+ * four pictures, and two of them drawn a frame apart may hardly differ, so
+ * `lateMoved` is held only on a GPU, where the half is hundreds of pictures.
  *
  * The length. It is held against when the engine drew, not against the wall
  * clock. A fresh Mac runner has been seen to freeze for about 9 s a few
@@ -139,23 +156,39 @@ export const LOUD_SHARE = 0.8;
  * one picture's cells (how much picture there is in it: a black or a flat
  * frame has none); `moved` is the largest mean absolute difference of any
  * picture's cells from the first picture's (whether the film ever shows
- * anything but its first frame). Both are in levels of 255.
+ * anything but its first frame). `lateDetail` and `lateMoved` read the second
+ * half of the pictures by itself: the middle one's detail, and the largest
+ * change from that half's own first picture. All four are in levels of 255.
  */
 export function pictureMeasures(bytes, cells = CELLS_W * CELLS_H) {
   const pictures = Math.floor(bytes.length / cells);
+  const half = Math.floor(pictures / 2);
+  const late = [];
   let detail = 0;
   let moved = 0;
+  let lateMoved = 0;
   for (let p = 0; p < pictures; p++) {
     let sum = 0;
     let diff = 0;
-    for (let i = 0; i < cells; i++) { const v = bytes[p * cells + i]; sum += v; diff += Math.abs(v - bytes[i]); }
+    let lateDiff = 0;
+    for (let i = 0; i < cells; i++) {
+      const v = bytes[p * cells + i];
+      sum += v;
+      diff += Math.abs(v - bytes[i]);
+      lateDiff += Math.abs(v - bytes[half * cells + i]);
+    }
     const mean = sum / cells;
     let sq = 0;
     for (let i = 0; i < cells; i++) sq += (bytes[p * cells + i] - mean) ** 2;
-    detail = Math.max(detail, Math.sqrt(sq / cells));
+    const spread = Math.sqrt(sq / cells);
+    detail = Math.max(detail, spread);
     moved = Math.max(moved, diff / cells);
+    if (p >= half) { late.push(spread); lateMoved = Math.max(lateMoved, lateDiff / cells); }
   }
-  return { pictures, detail, moved };
+  // The lower of the two middle ones when their number is even, so exactly half black is black.
+  late.sort((a, b) => a - b);
+  const lateDetail = late.length ? late[Math.floor((late.length - 1) / 2)] : 0;
+  return { pictures, detail, moved, lateDetail, lateMoved };
 }
 
 /**
@@ -190,7 +223,8 @@ export function held(t, software) {
     judged: enough(t, software),
     asks: t.asks >= least && t.asks <= most,
     kept: t.frames / Math.max(1, could),
-    pictures: !!t.file && t.frames >= fewest && t.detail >= MIN_DETAIL && t.moved >= MIN_MOVED,
+    pictures: !!t.file && t.frames >= fewest && t.detail >= MIN_DETAIL && t.moved >= MIN_MOVED
+      && t.lateDetail >= MIN_DETAIL && (software || t.lateMoved >= MIN_MOVED),
     length: !!t.file && t.span >= t.drew - SPAN_SLACK_S && t.gap <= t.still + SPAN_SLACK_S,
     sound: !!t.file && t.sound.whole > 0 && t.sound.seconds >= t.seconds - SPAN_SLACK_S && t.sound.loud >= LOUD_SHARE * t.sound.whole,
   };
