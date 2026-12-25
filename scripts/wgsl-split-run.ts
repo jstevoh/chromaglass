@@ -19,13 +19,14 @@
 import type { DisplaySplit } from '../src/gpu/displaySplit';
 import { CARRY_PER_TARGET } from '../src/gpu/displaySplit';
 import { Inputs, NOISE } from './wgsl-split-inputs';
-import { BLANK_SHARE_MIN, FINALS, HANDS, OUTPUTS, OUTPUTS_VARY_MIN, cutFor, echoRandom, halvesModules, pictureSame, splitRig, stage, type SplitRig } from './wgsl-split';
+import { BLANK_SHARE_MIN, FINALS, HANDS, OUTPUTS, OUTPUTS_VARY_MIN, OUTPUT_DISTINCT_MIN, cutFor, echoRandom, halvesModules, pictureSame, splitRig, stage, type SplitRig } from './wgsl-split';
 
 /**
  * One display for the run: its label, its text, whether this rig can draw it in one pass (a lean display, yes; the whole one, no,
- * see `choose`), and whether it is drawn whatever the others hold (Classic, the look an install opens on).
+ * see `choose`), whether it is drawn whatever the others hold (Classic, the look an install opens on), and how far a value of its
+ * two-pass picture may be from the one pass's: nothing at all, except on the one display said in `REAL_TEXT_WITHIN`.
  */
-export interface Shown { label: string; code: string; draw: boolean; always?: boolean }
+export interface Shown { label: string; code: string; draw: boolean; always?: boolean; within?: number }
 
 /** One lane's tally, plain data so it can leave the page it was made in. */
 export interface HalvesPart {
@@ -49,9 +50,12 @@ export interface HalvesPart {
   crossLeast: number;
   floats: number;
   echoed: number;
-  /** Every carried scalar's name over all the displays, and those that changed a picture of this lane when turned. */
+  /** Every carried scalar's name over all the displays, those that changed a picture of this lane when turned alone, and those that did only over a carry whose every other float was turned too. */
   carried: string[];
   open: string[];
+  openTogether: string[];
+  /** What a display that is not drawn holds and no drawn one does (`choose`): a thing the splitter writes that no picture asks about. */
+  unshown: string[];
   /** Floats and targets of each cut. */
   cuts: { floats: number; targets: number }[];
   said: string[];
@@ -60,11 +64,14 @@ export interface HalvesPart {
 
 /**
  * The carried names no picture can open, each with the reason. The bar (REACH) is that every other name a cut carries changes some
- * picture when it is turned, and that these do not: a name here that opens has lost its reason, and fails until it is taken off.
+ * picture when it alone is turned, and that these do not: a name here that opens has lost its reason, and fails until it is taken
+ * off. A name that opens only once every other float is turned with it is not open (`openTogether`): the first version counted it
+ * so, and it was how `milkGap` passed for a value the pictures watch when no carry a first half writes can show it.
  */
 const DYE_THROUGH = 'the light left after the dye is a module variable that every decode sets before it changes it, and the second half reads it only after a decode of its own, so what crosses is always written over; the splitter carries it because it does not follow the order inside a called function';
 const GLOW_RED = 'the glow of the dye under a black lamp is blue, with no red in it (`GLOW_BLUE`, plateGlow.ts, whose first number is 0), so what the dye lets through of red is multiplied by nothing';
-const SHUT: Record<string, string> = { 'dyeThrough.x': DYE_THROUGH, 'dyeThrough.y': DYE_THROUGH, 'dyeThrough.z': DYE_THROUGH, 'glowFilter.x': GLOW_RED };
+const MILK_GAP = 'the milk is set back to none (`milkScatter = 0.0`, layer0.ts) as soon as the front plate is laid on its ground, which is before the cut, and with no milk nothing reads its gap; it opens once the milk is turned too';
+const SHUT: Record<string, string> = { milkGap: MILK_GAP, 'dyeThrough.x': DYE_THROUGH, 'dyeThrough.y': DYE_THROUGH, 'dyeThrough.z': DYE_THROUGH, 'glowFilter.x': GLOW_RED };
 
 /**
  * The display's text with one constant changed, for this run only, so that "the same picture" can go on meaning the same to the last
@@ -81,7 +88,25 @@ export function exactGap(whole: string): string {
   return whole.replace(GAP_READ, 'hi.z * 0.0625,');
 }
 
+/**
+ * How far the camera's display, cut from the plate's own text with the gap as it is written there, may be from the one pass: two
+ * steps of a 32-bit float at 1. Every other display is held to nothing at all. `exactGap` is what lets them be, but on its own it
+ * would leave the text the plate really compiles never drawn, and a fault that only shows with the real constant hidden behind the
+ * swapped one; so the one display where the two differ is drawn both ways, once exact and once like this (review of this check,
+ * 2026-12-25). The worst seen is a single step, 1.2e-7.
+ */
+export const REAL_TEXT_WITHIN = 2 ** -22;
+
 interface Cut { shown: Shown; split: DisplaySplit }
+
+/** What a cut holds that a picture can be right or wrong about, each as a line: see `choose`. */
+function holdsOf(split: DisplaySplit): string[] {
+  return [
+    ...split.carried.map((v) => `value ${v.scalars.join(' ')}: ${v.type}`),
+    ...split.carried.flatMap((v) => v.unsent.map((s) => `unsent ${s}`)),
+    ...split.workedOut.map((s) => `statement ${s}`),
+  ];
+}
 
 /**
  * Which displays are drawn. A picture costs a display's two backend compiles over again (software WebGPU compiles a pipeline at its
@@ -90,8 +115,16 @@ interface Cut { shown: Shown; split: DisplaySplit }
  * passes as in one). It draws a display when that one holds something the splitter writes which no display before it has shown:
  *
  *   a value, by name and type, that crosses the cut (a pack line, a load and a restore of its own);
+ *   a float of such a value that is NOT sent, because the splitter says nothing past the cut reads it (if something does, it reads
+ *   `UNSENT`, and only a picture can say so: the echo asks about what was sent);
+ *   a statement one half runs that the one display runs elsewhere, by its text: replayed after the cut, or taken early before it;
  *   a number of statements the second half replays, and a number of `let`s the first half takes early;
  *   a carry full to its last float (32 on eight targets), the packing's edge.
+ *
+ * The second and third were added after a review (2026-12-25): the count of replayed statements stood for which they were, and two
+ * displays that replay ten different ones each looked alike. And what a display that is NOT drawn holds must be held by one that is
+ * (`unshown`, an error if there is any): the whole display held four such things, a value, two unsent floats and a replayed
+ * statement, each behind two gates that no look opens as a pair, so `runHalves` (wgsl-entry.ts) now cuts those pairs as well.
  *
  * Until PLAN 50e-7f it was one display for each distinct LIST of carried values, which held the count at 16 by an accident: once the
  * splitter stopped sending values nobody reads (50e-7g) the lists came apart, 27 of them, most differing from another by one absent
@@ -104,22 +137,23 @@ interface Cut { shown: Shown; split: DisplaySplit }
  * WebGPU's GPU process down some 13 s in (exit code 11, with all-zero inputs and with a 2 by 2 scissor too; no pixels drawn, it
  * survives), before any half is involved, and a comparison needs its one-pass side (PLAN 50e-7e).
  */
-function choose(cuts: Cut[], budget: number): Set<Cut> {
+function choose(cuts: Cut[], budget: number): { drawn: Set<Cut>; unshown: string[] } {
   const seen = new Set<string>();
   const drawn = new Set<Cut>();
   // In the order the displays come, the ones always drawn in their own place and not ahead of the rest: ahead, Classic's values are
-  // taken off everyone behind it and the cover shrinks from 16 displays to 14, which is two pictures fewer for nothing gained.
+  // taken off everyone behind it and the cover shrinks, by two displays when this was tried, which is pictures lost for nothing gained.
   for (const c of cuts) {
     if (!c.shown.draw) continue;
     const { split } = c;
-    const holds = [...split.carried.map((v) => `${v.scalars.join(' ')}: ${v.type}`), `replays ${split.replayed}`, `early ${split.early}`];
+    const holds = [...holdsOf(split), `replays ${split.replayed}`, `early ${split.early}`];
     if (split.floats === budget * CARRY_PER_TARGET) holds.push('full');
     const fresh = holds.filter((h) => !seen.has(h));
     if (!fresh.length && !c.shown.always) continue;
     fresh.forEach((h) => seen.add(h));
     drawn.add(c);
   }
-  return drawn;
+  const unshown = new Set(cuts.flatMap((c) => holdsOf(c.split)).filter((h) => !seen.has(h)));
+  return { drawn, unshown: [...unshown] };
 }
 
 /** A display that is not drawn: both halves as pipelines, on the layouts `pictureSame` draws with. Returns the refusals as lines. */
@@ -149,8 +183,12 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
   if (typeof rig === 'string') return rig;
   const part: HalvesPart = {
     limits: rig.limits, budget: rig.budget, displays: 0, chosen: 0, built: 0, restored: 0, pictures: 0, values: 0, most: new Array<number>(FINALS).fill(0),
-    blankLeast: 1, crossLeast: 1e9, floats: 0, echoed: 0, carried: [], open: [], cuts: [], said: [], errors: [],
+    blankLeast: 1, crossLeast: 1e9, floats: 0, echoed: 0, carried: [], open: [], openTogether: [], unshown: [], cuts: [], said: [], errors: [],
   };
+  // A device that is lost says so nowhere else: a pipeline asked of it comes back as if built and its error scopes pop empty, so a
+  // lane whose software GPU died on its last display would have counted that one as built and passed (the same review).
+  let lost = '';
+  void rig.device.lost.then((info) => { lost = `${info.reason}: ${info.message.split('\n')[0]}`; });
   const cuts: Cut[] = [];
   for (const d of shown) {
     try {
@@ -160,15 +198,16 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
       if (lane === 0) part.errors.push(`${d.label} split: ${(e as Error).message}`);
     }
   }
-  const drawn = choose(cuts, rig.budget);
+  const { drawn, unshown } = choose(cuts, rig.budget);
   const mine = [...drawn, ...cuts.filter((c) => !drawn.has(c))].filter((_, i) => i % lanes === lane);
   // A display the splitter threw on is an error above, and still one this run owed: counted, so that "n of n" cannot come true without it.
   part.displays = shown.length;
   part.chosen = drawn.size;
+  part.unshown = unshown;
   part.carried = [...new Set(cuts.flatMap((c) => c.split.carried.flatMap((v) => v.scalars)))];
   part.cuts = cuts.map((c) => ({ floats: c.split.floats, targets: c.split.targets }));
   const inputs = new Inputs(rig.device, NOISE[0]);
-  const open = new Set<string>();
+  const open = new Set<string>(), openTogether = new Set<string>();
   for (const c of mine) {
     const { label, code } = c.shown;
     const refused = await halvesModules(rig, label, c.split);
@@ -185,21 +224,28 @@ export async function halvesLane(shown: Shown[], lane: number, lanes: number): P
     // A display that is drawn builds its pipelines there, inside the picture's own error scope; building them here too would
     // only pay its two backend compiles twice.
     const asked = performance.now();
-    const picture = await pictureSame(rig, label, code, c.split);
+    const picture = await pictureSame(rig, label, code, c.split, c.shown.within);
     part.floats += picture.floats;
     if (picture.errors.length) { part.errors.push(...picture.errors); continue; }
     part.built++;
     part.pictures++;
     // The time is printed and judged by nobody: it is what the check's `minutes` are read from, display by display. The names say which picture to look at when one stops opening.
-    part.said.push(`${picture.said}; ${((performance.now() - asked) / 1000).toFixed(0)} s; open: ${picture.open.join(' ')}`);
+    part.said.push(`${picture.said}; ${((performance.now() - asked) / 1000).toFixed(0)} s; open: ${picture.open.join(' ')}${picture.openTogether.length ? `; open only with every other float turned too: ${picture.openTogether.join(' ')}` : ''}`);
     part.values += picture.total;
     part.echoed += picture.echoed;
     part.blankLeast = Math.min(part.blankLeast, picture.blankShare);
     part.crossLeast = Math.min(part.crossLeast, picture.crossCaught);
     picture.distinct.forEach((n, o) => { part.most[o] = Math.max(part.most[o], n); });
     picture.open.forEach((n) => open.add(n));
+    picture.openTogether.forEach((n) => openTogether.add(n));
   }
   part.open = [...open];
+  part.openTogether = [...openTogether];
+  // Everything asked of the device answered, and one turn of the page for the loss to be told, before the lane's own destroy()
+  // makes every device a lost one.
+  await rig.device.queue.onSubmittedWorkDone().catch(() => undefined);
+  await new Promise((done) => setTimeout(done, 50));
+  if (lost) part.errors.push(`lane ${lane}: the device was lost during the run (${lost}), so what was asked of it after that was never built or drawn`);
   rig.device.destroy();
   return part;
 }
@@ -212,27 +258,31 @@ export function sumHalves(parts: HalvesPart[]): string[] {
   const out = parts.flatMap((p) => p.errors);
   const [head] = parts;
   if (!head) return ['display halves were asked for and no lane ran'];
-  if (parts.some((p) => p.displays !== head.displays || p.chosen !== head.chosen || p.carried.join() !== head.carried.join())) out.push('lanes: two lanes of one run cut their displays differently, so their shares do not add up to the whole');
+  if (parts.some((p) => p.displays !== head.displays || p.chosen !== head.chosen || p.budget !== head.budget || JSON.stringify([p.carried, p.cuts, p.unshown]) !== JSON.stringify([head.carried, head.cuts, head.unshown]))) out.push('lanes: two lanes of one run cut their displays differently, so their shares do not add up to the whole');
   const sum = (of: (p: HalvesPart) => number) => parts.reduce((n, p) => n + of(p), 0);
   const span = (xs: number[]) => (Math.min(...xs) === Math.max(...xs) ? `${xs[0]}` : `${Math.min(...xs)} to ${Math.max(...xs)}`);
   const built = sum((p) => p.built), pictures = sum((p) => p.pictures);
   if (built) out.push(`display halves: ${built} of ${head.displays} displays cut in two, both halves compiled and built as pipelines; this adapter grants ${head.limits}, so a cut may carry ${head.budget * CARRY_PER_TARGET} floats; the cuts carry ${span(head.cuts.map((c) => c.floats))} floats on ${span(head.cuts.map((c) => c.targets))} targets`);
   out.push(...parts.flatMap((p) => p.said).map((s) => `display halves: picture ${s}`));
   const most = OUTPUTS.map((_, o) => Math.max(...parts.map((p) => p.most[o])));
-  const varied = OUTPUTS.filter((_, o) => most[o] > 1);
-  const flat = OUTPUTS.filter((_, o) => most[o] <= 1);
+  const varied = OUTPUTS.filter((_, o) => most[o] >= OUTPUT_DISTINCT_MIN);
+  const flat = OUTPUTS.filter((_, o) => most[o] < OUTPUT_DISTINCT_MIN);
   out.push(`display halves: ${pictures} of ${head.chosen} pictures the same in two passes as in one, ${sum((p) => p.values)} values compared; ${varied.join(' and ') || 'no output'} varied (most distinct values: ${OUTPUTS.map((o, i) => `${o} ${most[i]}`).join(', ')})`);
-  if (flat.length > FINALS - OUTPUTS_VARY_MIN) out.push(`outputs: ${flat.join(' and ')} took one value in every picture, so "the same" was said of ${flat.length > 1 ? 'constants' : 'a constant'}`);
+  if (flat.length > FINALS - OUTPUTS_VARY_MIN) out.push(`outputs: ${flat.join(' and ')} took fewer than ${OUTPUT_DISTINCT_MIN} values in every picture, so "the same" was said of next to nothing`);
+  if (head.unshown.length) out.push(`cover: only displays this run does not draw hold ${head.unshown.map((h) => `\`${h}\``).join(', ')}, so no picture asks whether the splitter has ${head.unshown.length > 1 ? 'them' : 'it'} right; add the lean display that holds ${head.unshown.length > 1 ? 'them' : 'it'} in \`runHalves\` (wgsl-entry.ts)`);
   out.push(`display halves: ${sum((p) => p.restored)} of ${head.displays} displays' restores sent a random carry back as it was`);
   out.push(`display halves: ${sum((p) => p.echoed)} of ${sum((p) => p.floats)} carried floats came back through the restores as sent, each turned alone, over ${pictures} pictures`);
   // REACH: every carried name opens somewhere, but those with a reason not to; and those do not.
   const open = new Set(parts.flatMap((p) => p.open));
   const reachable = head.carried.filter((n) => !SHUT[n]);
   const missed = reachable.filter((n) => !open.has(n));
+  // The one thing the wider question is still for: a name no picture opens on its own, whose reader does run.
+  const together = new Set(parts.flatMap((p) => p.openTogether));
+  const pairOnly = missed.filter((n) => together.has(n));
   const reopened = head.carried.filter((n) => SHUT[n] && open.has(n));
   const closed = head.carried.filter((n) => SHUT[n] && !open.has(n));
-  out.push(`display halves: ${reachable.length - missed.length} of ${reachable.length} names a cut carries change some picture when turned${closed.length ? `; ${closed.join(' ')} cannot (${[...new Set(closed.map((n) => SHUT[n]))].join('; ')})` : ''}`);
-  if (missed.length) out.push(`reach: turning ${missed.join(' ')} changed no picture over ${HANDS.length} hands, so the statements that read ${missed.length > 1 ? 'them' : 'it'} ran in neither the one pass nor the two, and a value left out of the carry there would not be seen`);
+  out.push(`display halves: ${reachable.length - missed.length} of ${reachable.length} names a cut carries change some picture when turned alone${closed.length ? `; ${closed.join(' ')} cannot (${[...new Set(closed.map((n) => SHUT[n]))].join('; ')})` : ''}`);
+  if (missed.length) out.push(`reach: turning ${missed.join(' ')} alone changed no picture over ${HANDS.length} hands, so a wrong value there would not be seen${pairOnly.length ? `; ${pairOnly.join(' ')} did with every other float turned too, so its reader runs and is waiting on another value` : ''}`);
   if (reopened.length) out.push(`reach: turning ${reopened.join(' ')} changed a picture, and SHUT says it cannot: its reason no longer holds`);
   const blankLeast = Math.min(...parts.map((p) => p.blankLeast)), crossLeast = Math.min(...parts.map((p) => p.crossLeast));
   if (pictures && blankLeast >= BLANK_SHARE_MIN) out.push(`control ok: a second half over a carry never written draws another picture (${(blankLeast * 100).toFixed(0)}% of a picture's values change at least, against ${BLANK_SHARE_MIN * 100}%)`);

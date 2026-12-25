@@ -94,8 +94,9 @@ function planWith(f: Facts, cut: number, early: number[]): Plan {
     // of an update feeds which float of its answer is not worked out here.
     const read = readBy(false).size ? readBy(true) : new Set<number>();
     f.types.pack(type, name); // throws for a type no channel can hold
-    const scalars = layoutOf(m.structs, type).map((path) => name + path).filter((_, k) => read.has(k));
-    return { name, type, scalars, floats: scalars.length, global };
+    const all = layoutOf(m.structs, type).map((path) => name + path);
+    const scalars = all.filter((_, k) => read.has(k));
+    return { name, type, scalars, unsent: all.filter((_, k) => !read.has(k)), floats: scalars.length, global };
   };
   const carried = crossing.filter((name) => held.has(name)).map((name) => carry(name, f.types.ofLocal(name), false));
 

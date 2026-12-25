@@ -97,6 +97,44 @@ is('only what the second side reads crosses', crosses(plain), 'four.z lamp.y');
 is('`still` is worked out again, from `uv` as it stood then', plain.replayed, 2);
 const halves = splitDisplayWgsl(display(), plain.cut);
 is('the replay stops before the line that bends `uv`', /uv \+=/.test(halves.second), false);
+is('and what the second side works out again is named', halves.workedOut, ['var uv = in.pos.xy / U.size;', 'let still = uv;']);
+
+// Which channel each float leaves by and comes back by, in the text itself. The lists above are only a plan: a splitter that made the
+// right plan and then left the restore out, or took two floats back from each other's channels, would answer every line above the
+// same. A float no reader was found for is given a number no picture holds, so a reader that was missed shows.
+const lineOf = (text: string, start: string): string => text.split('\n').map((l) => l.trim()).find((l) => l.startsWith(start)) ?? 'none';
+is('the first half writes the two floats side by side', lineOf(halves.first, 'carryOut.c0 ='), 'carryOut.c0 = vec4f((four.z), (lamp.y), 0.0, 0.0);');
+is('the second takes the local from the first channel', lineOf(halves.second, 'let four'), 'let four: vec4f = vec4f(977.0, 977.0, carry0.x, 977.0);');
+is('and the private from the second', lineOf(halves.second, 'lamp ='), 'lamp = vec3f(977.0, carry0.y, 977.0);');
+is('one nothing reads is declared all the same', lineOf(halves.second, 'let bent'), 'let bent: vec2f = vec2f(977.0, 977.0);');
+is('the floats left behind are listed', plain.carried.flatMap((c) => c.unsent).join(' '), 'bent.x bent.y four.x four.y four.w lamp.x lamp.z');
+is('a restore stands before anything the second side runs', halves.second.indexOf('lamp = vec3f(') < halves.second.indexOf('let mark'), true);
+
+// ---- what a function does out of sight -----------------------------------------------------
+
+// The display's own `fs` seldom writes a private or samples a texture in plain sight: it calls something that does. Each case
+// here moves one line of the display into a function, two deep where the depth is the point, and the answer must not move with it.
+const withFns = (fns: string, ...swaps: [string, string][]): string => swaps.reduce((code, [from, to]) => {
+  if (!code.includes(from)) throw new Error(`halvestext: the display has no \`${from}\``);
+  return code.replace(from, to);
+}, display()).replace('@fragment', `${fns}\n@fragment`);
+const setsLamp = 'lamp = textureSampleLevel(dye, samp, bent, 0.0).rgb;';
+is('a private written only inside a function the first side calls crosses', crosses(at(withFns(
+  'fn inner(p: vec2f) { lamp = vec3f(p, 1.0); }\nfn light(p: vec2f) { inner(p); }', [setsLamp, 'light(bent);']))), 'four.z lamp.y');
+is('one read only inside a function the second side calls crosses', crosses(at(withFns(
+  'fn inner() -> f32 { return lamp.z; }\nfn glow() -> f32 { return inner(); }', ['lamp.y +', 'glow() +']))), 'four.z lamp.z');
+is('one a function writes through a pointer crosses', crosses(at(withFns(
+  'fn fill(p: ptr<private, vec3f>, v: vec2f) { *p = vec3f(v, 1.0); }', [setsLamp, 'fill(&lamp, bent);']))), 'four.z lamp.y');
+is('one the first side only reads does not', crosses(at(withFns('', [setsLamp, 'let unlit = lamp.x;']))), 'four.z');
+is('arithmetic in a function is still worked out again', crosses(at(withFns(
+  'fn half(p: vec2f) -> vec2f { return p * 0.5; }\nfn eased(p: vec2f) -> vec2f { return half(p); }', ['let still = uv;', 'let still = eased(uv);']))), 'four.z lamp.y');
+is('a function that samples, two calls down, is not', crosses(at(withFns(
+  'fn inner(p: vec2f) -> vec2f { return textureSampleLevel(dye, samp, p, 0.0).xy; }\nfn bend(p: vec2f) -> vec2f { return inner(p); }', ['let still = uv;', 'let still = bend(uv);']))), 'still.x still.y four.z lamp.y');
+is('nor one that reads a private', crosses(at(withFns(
+  'fn lit(p: vec2f) -> vec2f { return p * lamp.x; }', ['let still = uv;', 'let still = lit(uv);']))), 'still.x still.y four.z lamp.y');
+// `uv` is bent through a pointer before `still` copies it. Miss that write and `still` looks like plain arithmetic on the position.
+is('a local bent through a pointer is not worked out again', crosses(at(withFns(
+  'fn push(p: ptr<function, vec2f>) { *p += textureSampleLevel(dye, samp, *p, 0.0).xy; }', ['let still = uv;', 'push(&uv);\n  let still = uv;']))), 'still.x still.y four.z lamp.y');
 
 // The replayed value is taken from before the bend. Take it from after, and it must cross.
 const late = display().replace('let still = uv;', '').replace('let bent =', 'let still = uv;\n  let bent =');

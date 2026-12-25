@@ -110,6 +110,8 @@ export const BLANK_SHARE_MIN = 0.1;
  */
 export const OUTPUTS = ['colour', 'aux', 'wall share'];
 export const OUTPUTS_VARY_MIN = 3;
+/** And how many values "varies" is: a quarter of a thousand of a picture's 1,024 pixels. More than one was the first bar, which two stray pixels meet. The wall share, the flattest of the three, takes 998. */
+export const OUTPUT_DISTINCT_MIN = 256;
 
 export interface SplitRig {
   device: GPUDevice;
@@ -311,8 +313,10 @@ export interface PictureResult {
   echoed: number;
   /** The most values, on any hand, the echo with two channels crossed got wrong once the first float was turned: the echo's red control is good only above 0. */
   crossCaught: number;
-  /** The carried floats, by name, that change the picture on some hand: on those the picture itself would catch the value left out. */
+  /** The carried floats, by name, that change the picture on some hand when they alone are turned: on those the picture itself would catch the value left out. */
   open: string[];
+  /** Those that change it on some hand only over a carry whose every other float is turned too: their reader runs, but not on any carry the first half wrote here, so the picture would not catch them. */
+  openTogether: string[];
 }
 
 /**
@@ -338,15 +342,15 @@ export interface PictureResult {
  * Everything the device objects to (a layout over a limit, a target of the wrong kind, a bind group that does not fit) is
  * caught in one error scope and comes back as an error line.
  */
-export async function pictureSame(rig: SplitRig, label: string, code: string, split: DisplaySplit): Promise<PictureResult> {
+export async function pictureSame(rig: SplitRig, label: string, code: string, split: DisplaySplit, within = 0): Promise<PictureResult> {
   const { device } = rig;
   const errors: string[] = [];
   const seen: string[] = [];
-  let blankShare = 1, total = 0, differ = 0, rich = 0, crossCaught = 0;
+  let blankShare = 1, total = 0, differ = 0, worst = 0, rich = 0, crossCaught = 0;
   const distinct = new Array<number>(FINALS).fill(0);
   const names = scalarNames(split);
   const failedBack = new Set<string>();
-  const open = new Set<string>();
+  const open = new Set<string>(), together = new Set<string>();
   device.pushErrorScope('validation');
   try {
     const one = await stage(rig, code, FINALS, false);
@@ -369,7 +373,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
       const same = compare(whole, halves);
       differ += same.differ;
       total += same.total;
-      if (same.differ) errors.push(`${label} picture, ${hand.name}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}`);
+      worst = Math.max(worst, same.worst);
+      if (same.differ && same.worst > within) errors.push(`${label} picture, ${hand.name}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}${within ? `, and ${within} is the most it may be` : ''}`);
       // Is this seed's one-pass colour (the first layer) a picture? Only a rich one is asked to tell the blank carry apart.
       const colour = whole.subarray(0, SIDE * SIDE * 4);
       const outputValues = SIDE * SIDE * 4;
@@ -430,7 +435,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
         write(base);
       }
       // A float that changed nothing alone may be hidden behind another (the gap over the milk, where there is no milk): asked again
-      // over a carry whose every other float is turned too.
+      // over a carry whose every other float is turned too. Kept apart from the others: no first half here wrote such a carry, so
+      // this says the statement that reads the float is there and runs, not that a picture of this run would miss the float.
       const shut = names.map((_, c) => c).filter((c) => !open.has(names[c]));
       if (shut.length) {
         const every = sent.map(turn);
@@ -442,7 +448,7 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
           const layer = Math.floor(c / CARRY_PER_TARGET);
           for (let i = layer * layerFloats + (c % CARRY_PER_TARGET); i < (layer + 1) * layerFloats; i += CARRY_PER_TARGET) but[i] = sent[i];
           writeAll(but);
-          if (compare(turnedAll, await redrawn()).differ) open.add(names[c]);
+          if (compare(turnedAll, await redrawn()).differ) together.add(names[c]);
         }
       }
       back.texture.destroy();
@@ -455,8 +461,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
   const refused = await device.popErrorScope();
   if (refused) errors.push(`${label} picture: ${refused.message.split('\n')[0]}`);
   const echoed = split.floats - failedBack.size;
-  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values the same over ${HANDS.length} hands, ${differ} differ; distinct one-pass colour values by hand ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong; ${open.size} of ${split.floats} carried floats change the picture on some hand${open.size < split.floats ? `, not ${names.filter((n) => !open.has(n)).join(' ')}` : ''}`;
-  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught, open: [...open] };
+  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values compared over ${HANDS.length} hands, ${differ} differ${within ? ` (worst by ${worst.toExponential(1)}, and up to ${within.toExponential(1)} is let pass on this one)` : ''}; distinct one-pass colour values by hand ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong; ${open.size} of ${split.floats} carried floats change the picture on some hand${open.size < split.floats ? `, not ${names.filter((n) => !open.has(n)).join(' ')}` : ''}`;
+  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught, open: [...open], openTogether: [...together].filter((n) => !open.has(n)) };
 }
 
 // ---- timing ----

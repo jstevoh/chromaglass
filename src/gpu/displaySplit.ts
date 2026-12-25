@@ -127,7 +127,9 @@ export interface Carried {
   type: string;
   /** The f32s of it that are carried, as `name.member` (`drop.z`; `rim` for a scalar): those the second half reads somewhere, and none when it is only passed about. */
   scalars: string[];
-  /** How many they are. */
+  /** The rest of it: the floats no statement past the cut reads, restored there as `UNSENT`. If one of them is read after all, the picture is wrong, so a run asks for a picture of each. */
+  unsent: string[];
+  /** How many are carried. */
   floats: number;
   /** A module `var<private>` rather than a local of `fs`. */
   global: boolean;
@@ -147,6 +149,8 @@ export interface DisplayCut {
   replayed: number;
   /** Second-half `let`s the first half works out instead, because their answer is fewer floats than what they read (displayCarry.ts). */
   early: number;
+  /** The text of those two kinds of statement, the replayed and then the early: the ones one half runs that the one display runs elsewhere. */
+  workedOut: string[];
   /** Sampled textures the second half names, the carry's own among them: over `TEXTURES_MAX` no device builds it. */
   secondTextures: number;
   /** The first 60 characters of the statement the second half starts with. */
@@ -602,6 +606,7 @@ function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
     targets: Math.ceil(floats / CARRY_PER_TARGET),
     replayed: plan.replay.length,
     early: plan.first.length - cut,
+    workedOut: [...plan.replay, ...plan.first.slice(cut)].map((i) => m.stmts[i].text.trim().replace(/\s+/g, ' ')),
     secondTextures: textures.size + 1,
     head: m.stmts[cut].text.trim().replace(/\s+/g, ' ').slice(0, 60),
     plan,

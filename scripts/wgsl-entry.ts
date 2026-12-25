@@ -26,7 +26,7 @@ import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
 import { splitRig, timeHalves } from './wgsl-split';
-import { exactGap, halvesLane, sumHalves, type Shown } from './wgsl-split-run';
+import { REAL_TEXT_WITHIN, exactGap, halvesLane, sumHalves, type Shown } from './wgsl-split-run';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -271,21 +271,29 @@ function leanMasks(): Map<number, string> {
 Object.assign(window, {
   sumHalves,
   runHalves: async (lane: number, lanes: number) => {
-    const whole = exactGap(plateWgsl(DISPLAY_MAIN));
+    const real = plateWgsl(DISPLAY_MAIN), whole = exactGap(real);
     const masks = leanMasks();
     const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
     let least = Infinity, most = 0;
-    // One value crosses only where two gates are open together, the second dish's edge (`dish1`: a second plate, and dishes that
-    // spread), and no look opens just those two: on the lists above only the whole display carries it, which this rig cannot draw.
-    const spread = ['U.layerCount > 1', 'U.dishSpread > 0.001'].map((t) => displayGateTests().indexOf(t));
-    if (spread.includes(-1)) throw new Error('npm run halves: the gate on the second plate or on the dish spread has another text now');
-    const both = spread.reduce((m, i) => m + gateBit(i), 0);
-    if (!masks.has(both)) masks.set(both, '');
+    // Some of what the splitter writes is there only where two gates are open together, and no look opens just those two: on the
+    // lists above only the whole display holds it, which this rig cannot draw. The second dish's edge (`dish1`: a second plate, and
+    // dishes that spread); the glasses' whole view sent without its phase and oil (the camera, and a second plate, which moves the
+    // cut to where only its gap is still read); and the first dish's own stretch replayed past the cut (the camera, and dishes that
+    // spread). A pair that stops being enough is an error of the run and not a silence: `unshown` in `choose` (wgsl-split-run.ts).
+    const gateOf = (test: string) => {
+      const i = displayGateTests().indexOf(test);
+      if (i < 0) throw new Error(`npm run halves: no gate of the display reads \`${test}\` now`);
+      return gateBit(i);
+    };
+    const camera = gateOf('U.cameraOn > 1'), second = gateOf('U.layerCount > 1'), spread = gateOf('U.dishSpread > 0.001');
+    for (const pair of [second + spread, camera + second, camera + spread]) if (!masks.has(pair)) masks.set(pair, '');
     for (const [m, look] of masks) {
       const code = leanDisplayWgsl(whole, m);
       least = Math.min(least, code.length); most = Math.max(most, code.length);
       shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true, always: look === 'classic' });
     }
+    // The camera's once more, from the plate's own text: the one place the swapped constant (`exactGap`) shows.
+    shown.push({ label: `plate.display lean ${camera}, the plate's own text`, code: leanDisplayWgsl(real, camera), draw: true, always: true, within: REAL_TEXT_WITHIN });
     const said = `lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`;
     return { said, part: await halvesLane(shown, lane, lanes) };
   },

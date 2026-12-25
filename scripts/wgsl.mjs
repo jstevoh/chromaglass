@@ -70,7 +70,7 @@ try {
   const controls = lines.filter((l) => l.startsWith('control ok:')).length;
   if (halves) {
     /*
-      The halves' run must have said how much it did, and done all of it: every lean display and the whole one cut and both
+      The halves' run must have said how much it did, and done all of it: every lean display, the whole one and the camera's in the plate's own text cut and both
       halves built (a splitter that threw on every display would leave only error lines, which fail, but one handed an empty
       list would leave nothing at all), every picture it set out to draw the same in two passes as in one, every carried float
       those pictures hold sent back through the restores as it was written, every display's restores given a random carry, every
@@ -78,16 +78,18 @@ try {
       pictures the run draws today (`choose` in scripts/wgsl-split-run.ts says which): the first version asked for "at least
       one", so a change that folded every display onto one would have dropped the pictures to one with the check green. A
       change that honestly lowers the count lowers this number and says why.
+      `NAMES_MIN` is the same bar on the carried names a picture opens: a splitter that stopped carrying a float the second half
+      reads would also stop asking about it, and "all of them" would go on being true of a shorter list.
     */
-    const PICTURES_MIN = 18;
+    const PICTURES_MIN = 22, NAMES_MIN = 53;
     const lean = /^lean displays: (\d+) to cut/.exec(lines.find((l) => l.startsWith('lean displays:')) ?? '');
     const cut = /^display halves: (\d+) of (\d+) displays cut in two/.exec(lines.find((l) => /^display halves: \d+ of \d+ displays cut/.test(l)) ?? '');
     const pictures = /^display halves: (\d+) of (\d+) pictures the same/.exec(lines.find((l) => /^display halves: \d+ of \d+ pictures/.test(l)) ?? '');
     const echoed = /^display halves: (\d+) of (\d+) carried floats came back/.exec(lines.find((l) => /^display halves: \d+ of \d+ carried floats/.test(l)) ?? '');
     const restored = /^display halves: (\d+) of (\d+) displays' restores/.exec(lines.find((l) => /^display halves: \d+ of \d+ displays' restores/.test(l)) ?? '');
     const reach = /^display halves: (\d+) of (\d+) names a cut carries/.exec(lines.find((l) => /^display halves: \d+ of \d+ names/.test(l)) ?? '');
-    const whole = lean && cut && pictures && echoed && +cut[1] === +cut[2] && +cut[1] >= +lean[1] + 1 && +pictures[1] === +pictures[2] && +pictures[1] >= PICTURES_MIN && +echoed[1] === +echoed[2] && +echoed[1] >= 1
-      && restored && +restored[1] === +cut[2] && +restored[2] === +cut[2] && reach && +reach[1] === +reach[2] && +reach[1] >= 1;
+    const whole = lean && cut && pictures && echoed && +cut[1] === +cut[2] && +cut[1] === +lean[1] + 2 && +pictures[1] === +pictures[2] && +pictures[1] >= PICTURES_MIN && +echoed[1] === +echoed[2] && +echoed[1] >= 1
+      && restored && +restored[1] === +cut[2] && +restored[2] === +cut[2] && reach && +reach[1] === +reach[2] && +reach[1] >= NAMES_MIN;
     failed = !lines.every(said) || !whole || controls !== 2;
   } else {
     // Both red controls must have said they were refused, and pipelines must really have been built (a reader that finds no entry builds none).
