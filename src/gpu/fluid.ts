@@ -467,6 +467,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[48] = fin(p.magnetRadius, MAGNET_RADIUS);
     f[49] = p.surfaceClear ? 1 : 0;
     heatSlots(f, p.heatDecay, p.dimmer, this.coverGap * GAP_METRES, p.magnetSeconds);
+    if (f[50] > 0) this.heatLive = true;
     f[51] = this.coverGap;
     // The oil's weight and heat swelling (PLAN 27f-9c, OIL_RHO), for mixForce and sealSource; the lamp's glass cooling (27f-9e).
     const oilRho = this.oilRhoEffective(p.oilWeight);
@@ -1159,7 +1160,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const alc = this.alcoholDial(p, thin);
     const sp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown, this.dishMetres);
     if (alc > 0) this.evaporateAlcohol(this.stage('evaporate'), breath, p.magnetSeconds);
-    if ((!!mix && this.mixLive && soap > 0.001) || alc > 0) this.surfaceFlow(this.stage('marangoni'), sp, soap, alc, thin ? OPEN_RIM : 0);
+    if ((((!!mix && this.mixLive) || this.heatLive) && soap > 0.001) || alc > 0) this.surfaceFlow(this.stage('marangoni'), sp, soap, alc, thin ? OPEN_RIM : 0);
 
     /*
       Where air is, dye is not (H6 · A).

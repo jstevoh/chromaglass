@@ -148,7 +148,15 @@ export class FluidInputs extends FluidPasses {
       itself, in project().
     */
     this.uploads.write(q, this.cpuDyeTex, dyeAdd, 16, rows, this.L);
-    this.uploads.write(q, this.cpuVelTex, velAdd, 16, rows, this.L);
+    const velRows = this.uploads.write(q, this.cpuVelTex, velAdd, 16, rows, this.L);
+    if (!this.heatLive) {
+      for (const [v0, v1] of velRows) {
+        for (let k = v0 * this.L * 4; k < (v1 + 1) * this.L * 4; k += 4) {
+          if (velAdd[k + 2] !== 0) { this.heatLive = true; break; }
+        }
+        if (this.heatLive) break;
+      }
+    }
     this.uploads.write(q, this.cpuMulTex, dyeMul, 4, rows, this.L);
     if (hands) {
       if (!this.handTex) {
@@ -220,6 +228,12 @@ export class FluidInputs extends FluidPasses {
    */
   applySplats(list: SplatList, dt: number): void {
     if (list.empty) return;
+    if (!this.heatLive) {
+      const r = list.records;
+      for (let i = 10; i < r.length; i += SPLAT_FLOATS) {
+        if (r[i] !== 0) { this.heatLive = true; break; }
+      }
+    }
     const q = this.device.queue;
     this.splatRecords(list);
     this.simF[0] = this.N; this.simF[1] = this.L; this.simF[2] = dt;
@@ -1563,6 +1577,7 @@ export class FluidInputs extends FluidPasses {
     if (carry.vel) {
       this.run(pass, 'carryArea', this.vel.write, [carry.vel], this.arg('carry vel', [carry.n, this.N, 0, 0]));
       this.vel.swap();
+      this.heatLive = true;
       this.project(pass);
     }
     if (carry.phase) {
@@ -1823,6 +1838,7 @@ export class FluidInputs extends FluidPasses {
     const s = snap.scalars;
     this.phaseLive = s.phaseLive;
     this.mixLive = s.mixLive;
+    this.heatLive = true;
     this.filmDrainLive = !!s.filmDrainLive;
     this.oilPoured = s.oilPoured;
     this.soapPoured = !!s.soapPoured;

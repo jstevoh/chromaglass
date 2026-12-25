@@ -9,8 +9,13 @@
  */
 
 import { OPEN_RIM } from '../../../lib/turntable';
+import { WATER_THERMAL_DSIGMA } from '../../../lib/liquidProps';
+import { SOAP_DROP } from '../../fluid/soap';
 import { HEAD, W } from './shared';
 import { MIX_PHASE_EPS, MIX_PHASE_FLOW, MIX_PHASE_MAX_CFL } from '../../fluid/phase';
+
+/** Thermal pull in soap units per kelvin (γ / SOAP_DROP, PLAN 18f-2). */
+const HEAT_TO_SOAP = (WATER_THERMAL_DSIGMA / SOAP_DROP).toPrecision(7);
 
 /*
   The open rim for the mix's own evolution (PLAN 18g-7): which side of it a
@@ -489,13 +494,27 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     A.a.y = 1 / (1 + h · drag), semi-implicit drag factor;
     A.a.z = explicit CFL limit in m/s (cfl · dx / h);
     A.a.w = open rim radius on a thin gap (0 for a closed plate), the
-    grid's edge cells counted past it as in the flux below.
+    grid's edge cells counted past it as in the flux below;
+    A.b.x = heat's share of the dial not already carried in A.a.x (1 when
+    effDial carries Soap Bursts, max(0, soap) with alcohol where effDial is
+    1 and soap's dial lives inside tensionDrive).
+
+    Heat (binding 4, velocity .z in kelvin above room) lowers tension by
+    WATER_THERMAL_DSIGMA per kelvin, adding (γ/SOAP_DROP)·A.b.x·T outside
+    the [0, 1] clamp on the monolayer film so both share one gradient and
+    one pass (PLAN 18f-2).
   */
   marangoniVel: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var mix: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<rgba32float, write>;
-fn gm(p: vec2i, n: i32) -> f32 { return clamp(textureLoad(mix, clamp(p, vec2i(0), vec2i(n - 1)), 0).g, 0.0, 1.0); }
+@group(0) @binding(4) var heat: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+fn gm(p: vec2i, n: i32) -> f32 {
+  let c = clamp(p, vec2i(0), vec2i(n - 1));
+  let md = textureDimensions(mix);
+  let film = select(0.0, clamp(textureLoad(mix, clamp(c, vec2i(0), vec2i(md) - 1), 0).g, 0.0, 1.0), md.x > 1u);
+  return film + ${HEAT_TO_SOAP} * A.b.x * textureLoad(heat, c, 0).z;
+}
 fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.a.w > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
