@@ -1178,13 +1178,13 @@ export default function App() {
   ride.observe(settings as unknown as Record<string, unknown>);
   /** Tells the cast's throttle a ride moved (`castNudge` below): a receiver hears it at the cast's own rate. */
   const castNudgeRef = useRef<() => void>(() => {});
-  const rideSetting = useCallback((key: keyof VisualizerSettings, value: number) => {
-    if (typeof value !== 'number' || !Number.isFinite(value)) return;
+  const rideSetting = useCallback((key: keyof VisualizerSettings, value: number, at?: number) => {
+    if (!Number.isFinite(value)) return;
     const clean = sanitizePatch({ [key]: value });
     if (!Object.prototype.hasOwnProperty.call(clean, key)) return;
     const sanitizedVal = clean[key] as number;
     const k = String(key);
-    ride.write(k, sanitizedVal);
+    ride.write(k, sanitizedVal, at);
     driftGlide.current.delete(k);
     laterWrites.mark([String(key)], showNow());
     if (rowFades.handOn([String(key)])) setRowFading(rowFades.running());
@@ -1685,7 +1685,7 @@ export default function App() {
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
     cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
-    setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, triggerLucky: luckyPlate, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
+    setIsActive, setSeedCount, setClearTrigger, setDrainTrigger, rideSetting, clearPlate, drainPlate, luckyPlate, undoNotice, restorePlateUndo, setIsAutomated,
     hideOverlays, setOverlaysVisible, stepPreset, toggleBlackout, toggleRecording,
     togglePerformance, goLook, revertLook, fadeRow, selectedLiquid, phone, pinnedLookName,
     runActionRef, runAction, tempoRef, oscOutHearRef, midiRef,

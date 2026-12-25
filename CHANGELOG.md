@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed — Screen Maze is a maze again over its liquid (PLAN 59-19l)
+
+- **Screen Maze** since the flicker fix grew dots and short dashes in the app, and its dark parts stayed empty for about eleven seconds. The loop's camera has an automatic gain, as a video camera does: it closes down when the wall as a whole is bright, and over this look the liquid alone was bright enough to close it, before any maze had grown. The screen's gain is now at the top of its dial (Loop Gain 1.5, where it had 1.05) and less of the liquid is let into the loop (Loop Key 0.75, where it had 0.65), so the lines join up and the wall fills in the first few seconds. For a maze of your own over a bright liquid: Loop Gain up, and Loop Key high enough that the liquid covers a quarter of the wall or less
+
 ### Fixed — Screen Maze flickered thirty times a second (PLAN 59-19h)
 
 - A **Video Feedback** loop with a Loop Delay of two frames or more was that many separate loops shown in turn. In **Screen Maze** each grew a maze of its own and the wall swapped between two of them on every frame. The camera now has the lag of a real camera tube: half of each picture stays for the next, which ties them into one moving picture at any delay. Anything bright that moves in the loop trails a short comet, as on old video. A trip still takes Loop Delay, down to two frames: the dial's bottom, 17 ms, now does what 33 ms does
-- **Screen Maze** has a camera that zooms out slowly and hardly turns (Loop Zoom 100.5%, Loop Turn 0.1°, where it had 101.2% and 0.7°). A tube that lags smears whatever the camera carries along, and with the old camera the maze was combed into stripes streaming out of the middle. More of the liquid is let into the loop (Loop Key 0.65), so the maze starts all over the wall, and its colour knob is up (Loop Hue 1° a trip), so the lines run through the rainbow as they age. For a maze of your own, keep Loop Turn near 0: turning combs it more than zooming does
+- **Screen Maze** has a camera that zooms out slowly and hardly turns (Loop Zoom 100.5%, Loop Turn 0.1°, where it had 101.2% and 0.7°). A tube that lags smears whatever the camera carries along, and with the old camera the maze was combed into stripes streaming out of the middle. Its colour knob is up (Loop Hue 1° a trip), so the lines run through the rainbow as they age. For a maze of your own, keep Loop Turn near 0: turning combs it more than zooming does
 
 ### Changed — the video looks as analogue as the machines they copy (PLAN 59-19g)
 

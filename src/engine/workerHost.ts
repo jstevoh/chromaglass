@@ -192,7 +192,7 @@ export function runEngine(
   const ride = (base: VisualizerSettings) => ({ ...base, ...ridden });
 
   const snapshots = new Map<number, PlateSnapshot | null>();
-  const runCommand = (c: Command): AnswerValue | null => {
+  const runCommand = (c: Command, at?: number): AnswerValue | null => {
     switch (c.op) {
       case 'pour': acts.pour(c.gust); break;
       case 'applyPreset': acts.applyPreset(c.presetId, c.extras, c.phase); break;
@@ -218,8 +218,8 @@ export function runEngine(
         acts.pourText(c.rows, { colour: c.colour, logo });
         break;
       }
-      case 'envelopes': acts.fireEnvelopes(c.velocity, c.from); break;
-      case 'noteVoice': acts.noteVoice?.(c.event, c.target); break;
+      case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
+      case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
@@ -335,7 +335,7 @@ export function runEngine(
       case 'command': {
         if (inbox.take(m)) return;
         try {
-          const value = runCommand(m.command);
+          const value = runCommand(m.command, m.at);
           if (m.id !== undefined) post({ type: 'answer', id: m.id, value: value ?? { what: 'done' } });
         } catch (err) {
           if (m.id !== undefined) post({ type: 'answer', id: m.id, error: String(err) });
