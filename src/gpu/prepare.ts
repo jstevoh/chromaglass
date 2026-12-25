@@ -557,6 +557,32 @@ function prepareAirCarry(device: GPUDevice, opts: { float32Filterable: boolean }
 }
 
 /**
+ * Whether a pipeline built behind the show is one a part of the step is
+ * waiting for (`PipelineCache.startsBuilt`): the oil's surface levelling
+ * (`surfaceHeight/…`, `SurfaceHeight.step`) and the dye's slump
+ * (`fluid/slump…`, `slumpBuilds`). `prepareShow` builds these first of all
+ * the kernels behind the show (53-12d-4).
+ *
+ * They were in the opening, where `npm run openingtime -- --bar` on main
+ * 5bb1df5 (software WebGPU, 2026-12-25) had Classic ask for 88 pipelines
+ * before its first step against the owner's bar of 52. The plate can take
+ * its first steps without them, so they are built behind it, but each step
+ * until they are in is a step the oil's surface is not levelled and the dye
+ * does not settle: in their owners' order they would come anywhere in a
+ * list that took 18 s on the owner's second Mac (`movesFirst`, move.ts,
+ * has the run), which is far too long for the plate to hold still in.
+ * First, at that run's 70 ms each, the fifteen are in about a second after
+ * the first step. The grid move's kernels come right after them: a move is
+ * 8 s away at the soonest, and these are wanted now. The whole
+ * `surfaceHeight/` owner is taken, which carries its clear and its host's
+ * set along (two more, and the seed where the look has no oil of its own):
+ * a list of names here would be one more place to forget a tenth kernel.
+ */
+function startsFirst(key: string): boolean {
+  return key.startsWith('surfaceHeight/') || key.startsWith('fluid/slump');
+}
+
+/**
  * Builds what the show opens with and returns when it is done; then goes on
  * building the rest behind the show once the first step is under way.
  */
@@ -612,7 +638,8 @@ export async function prepareShow(device: GPUDevice, format: GPUTextureFormat, o
   const ahead = builds.filter((b) => !b.later).sort((a, b) => rank(a) - rank(b));
   const opening = await buildInTurn(device, 'opening', ahead, OPENING_LANES, opts.quiet);
   // Behind the show, a move's and a keep's kernels first among the compute ones (`movesFirst`, move.ts): a move may come 8 s into the show.
-  const rankLater = (b: Prep) => (movesFirst(b.key) ? 1.5 : rank(b));
+  // Before those, the kernels a part of the first steps is waiting for (`startsFirst` above).
+  const rankLater = (b: Prep) => (startsFirst(b.key) ? 1.4 : movesFirst(b.key) ? 1.5 : rank(b));
   const later = builds.filter((b) => b.later).sort((a, b) => rankLater(a) - rankLater(b));
   if (later.length > 0) PipelineCache.setBehind(device, true);
   // Nobody waits on it, so nobody would hear it fail: the builds cannot

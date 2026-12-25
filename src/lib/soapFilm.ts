@@ -307,7 +307,6 @@ function projectThickFlow(
   vfT: Float64Array,
   pT: Float64Array,
   rhsT: Float64Array,
-  warm: boolean,
 ): number {
   ufT.fill(0);
   vfT.fill(0);
@@ -351,10 +350,11 @@ function projectThickFlow(
       rhsT[c] = vSouth - vNorth + uEast - uWest;
     }
   }
-  if (!warm) pT.fill(0);
-  else {
-    for (let c = 0; c < nx * ny; c++) if (ruptured[c]) pT[c] = 0;
-  }
+  // From zero every step, never from the last step's pressure: a pocket of thick
+  // film shut in by black has a pressure level of its own, and when two join the
+  // step between their levels is a push that grows from step to step (the GPU's
+  // film reached 160 m/s that way; src/gpu/wgsl/soapFilm.ts, THICK_PROJECT).
+  pT.fill(0);
   const omega = 2 / (1 + Math.sin(Math.PI / Math.max(nx, ny)));
   const tol = 5e-5 * maxStar;
   for (let iter = 0; iter < 160; iter++) {
@@ -513,7 +513,6 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
     else { ox[i] = 0; oy[i] = 0; }
   }
   const hbar = hSum / n;
-  const warmG = f.lastG === g;
 
   // Unprojected vertical Darcy velocity on interior y-faces:
   //   v* = (rho * g / zeta) * (h_face - hbar) * 1e-9
@@ -635,7 +634,7 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
     const advU = anyBlack ? ufT : uf;
     const advV = anyBlack ? vfT : vf;
     const advMax = anyBlack
-      ? projectThickFlow(nx, ny, uf, vf, ruptured, ufT, vfT, pT, rhsT, warmG)
+      ? projectThickFlow(nx, ny, uf, vf, ruptured, ufT, vfT, pT, rhsT)
       : maxStar;
 
     if (advMax > 1e-18) {

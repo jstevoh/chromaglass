@@ -21,6 +21,14 @@
      Volume for a pour of dye, never for a pour of a reagent liquid (its
      drop is the dropper's own). A row with a control its cord does not
      have is as wrong as a row without one, so both are counted.
+     And no two rows are the same cord (19ak-82): as many rows as cords is
+     also what a sheet reads with one cord left out and another drawn twice,
+     so the rows' indices have to be all different, and each index must find a
+     cord in the show's list. The index is only the row's place in the list,
+     so what the row draws is read as well: its Depth number is its own cord's,
+     and two cords that differ in where they listen or what they move never
+     wear the same label. A row that draws its neighbour's cord passes the
+     first half and fails the second.
   3. Each row lies inside the screen's width: a list that runs off the
      right edge is a list whose sliders cannot be reached.
   4. Depth turned on the phone is the desk's Depth: the phone's slider is
@@ -41,7 +49,8 @@
 const LOOKS = [['bass-drop', 'Bass Drop', 18], ['classic', 'Classic', 8]];
 const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress']);
 
-const closeSheet = async (page) => {
+/** Close whatever phone sheet is open, by its scrim, near the corner: the sheet covers the scrim's middle. */
+export const closeSheet = async (page) => {
   await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
   await page.waitForTimeout(250);
 };
@@ -75,11 +84,16 @@ export async function patchListLines(page, tap, visible, check) {
           i, inside: r.width > 0 && r.left >= 0 && r.right <= W + 0.5,
           label: e.querySelector(`[data-testid="phone-patch-label-${i}"]`)?.textContent?.trim() ?? '',
           depth: has('depth'), size: has('size'), volume: has('volume'),
+          depthSays: e.querySelector(`[data-testid="phone-patch-depth-${i}"]`)?.innerText ?? '',
         };
       }), W);
     await closeSheet(page);
     const wrong = [];
+    const seen = new Set();
+    const labelOf = new Map();
     for (const r of rows) {
+      if (seen.has(r.i)) wrong.push(`row ${r.i} is drawn twice`);
+      seen.add(r.i);
       const m = plays?.[r.i];
       if (!m) { wrong.push(`row ${r.i} has no cord`); continue; }
       const size = HANDS.has(m.setting) && m.setting !== 'areaHue';
@@ -90,13 +104,23 @@ export async function patchListLines(page, tap, visible, check) {
       if (r.volume !== volume) says.push(r.volume ? 'a Volume it has no use for' : 'no Volume');
       if (!r.inside) says.push('off the screen');
       if (!/ → /.test(r.label)) says.push(`label "${r.label}"`);
+      // The number beside the slider, as a whole word: "0.50" is inside "-0.50".
+      if (r.depth && !r.depthSays.split(/\s+/).includes(m.depth?.toFixed(2))) {
+        says.push(`Depth reads "${r.depthSays.replace(/\s+/g, ' ').trim()}", the cord's is ${m.depth?.toFixed(2)}`);
+      }
+      // What the label is made of. A second plate's hand is not named apart
+      // from the first's (targetLabel), so the layer counts only off a hand.
+      const what = JSON.stringify([m.source ?? 'room', m.band ?? null, m.feature ?? null, m.setting,
+        m.area ?? null, HANDS.has(m.setting) ? null : m.layer ?? null]);
+      if (labelOf.has(r.label) && labelOf.get(r.label) !== what) says.push(`the label of another cord, "${r.label}"`);
+      labelOf.set(r.label, what);
       if (says.length) wrong.push(`${r.i} (${m.setting}): ${says.join(', ')}`);
     }
     const sizes = rows.filter((r) => r.size).length;
     const vols = rows.filter((r) => r.volume).length;
     check(`portrait: the Sound sheet lists every cord of ${name} (${want}), each with its Depth, Size for a hand and Volume for a pour, inside the screen`,
       rows.length === want && plays?.length === want && wrong.length === 0,
-      `${rows.length} rows, the show plays ${plays?.length ?? 'no'} cords; ${sizes} with Size, ${vols} with Volume${wrong.length ? `; ${wrong.slice(0, 4).join(' · ')}` : ''}`);
+      `${rows.length} rows of ${seen.size} different cords, the show plays ${plays?.length ?? 'no'} cords; ${sizes} with Size, ${vols} with Volume${wrong.length ? `; ${wrong.slice(0, 4).join(' · ')}` : ''}`);
     if (!moveOn) moveOn = { id, name, at: (plays ?? []).findIndex((m) => typeof m.role !== 'string') };
   }
 
@@ -182,4 +206,68 @@ export async function settingsPatchLines(page, tap, visible, box, check) {
     `${patchesBefore} patches before; ${featureFits ? 'the select fits' : 'the select is off the screen or missing'}; the show's patch says ${featurePicked.join(', ') || 'nothing'}; ${patchesAfter} patches after`);
   check('and a hit is patched from the phone too: the Hits source, Kick hit, lands in the show\'s patch as both',
     hitPicked === 'hits:kickHit', `the show's patch says ${hitPicked ?? 'nothing'}`);
+}
+
+/*
+  The remote's "the laptop lost its Metal plate" line, in a browser (PLAN
+  13-native-6b-14o). `remotedelta` holds that the word crosses the link; this
+  holds that the phone's page draws it. It lives here with phone.mjs's other
+  overflow, since that file may not grow.
+
+  The laptop is a stand-in: the page's socket is answered here and reaches no
+  server, so what it is told is exactly what is written below. The word is
+  given, then taken back, on one open page. That order matters: "no line" read
+  before anything arrived would pass with the link dead, so the absence is
+  asked last, after the same wire has been seen to put the line up. The
+  sentence is the wall's (components/plateMac.ts), the longer of the two, so
+  a narrow screen has the most to fit; held upright and on its side.
+*/
+const LOST = { plate: 'wall', item: 'Metal plate', words: 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.' };
+
+export async function plateLostLines(browser, origin, check) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  let wire = null;
+  let plateLost = { ...LOST, at: Date.now() };
+  const tell = () => wire.send(JSON.stringify({ type: 'state', state: { plateLost } }));
+  await page.routeWebSocket(/\/remote-ws/, (ws) => {
+    wire = ws;
+    ws.onMessage((m) => { if (JSON.parse(String(m)).type === 'hello') tell(); });
+  });
+  await page.goto(`${origin}/?remote=1&key=stand-in`, { waitUntil: 'load' });
+  // The phone opens on Draw; the line is in the header of Controls alone.
+  await page.getByTestId('draw-controls').tap({ timeout: 30_000 }).catch(() => {});
+  const line = page.getByTestId('remote-plate-lost');
+  await line.waitFor({ timeout: 10_000 }).catch(() => {});
+  // Whole: its words as sent, inside the screen, none cut off, and the thing
+  // a finger or an eye meets at its middle is the line, not something over it.
+  const read = () => line.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const text = el.querySelector('span');
+    return {
+      words: el.textContent, plate: el.dataset.plate, left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      cut: text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1,
+      onTop: el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+      w: window.innerWidth, h: window.innerHeight,
+    };
+  }, null, { timeout: 2000 }).catch(() => null);
+  let seen = false;
+  for (const [held, size] of [['upright', { width: 390, height: 844 }], ['on its side', { width: 844, height: 390 }]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(250);
+    const g = await read();
+    seen ||= !!g;
+    check(`the remote's Controls say the laptop lost its Metal plate, whole and on screen, held ${held}`,
+      !!g && g.words === LOST.words && g.plate === 'wall' && !g.cut && g.onTop && g.left >= 0 && g.right <= g.w && g.top >= 0 && g.bottom <= g.h,
+      JSON.stringify(g));
+  }
+  plateLost = null;
+  if (wire) tell();
+  await line.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  const left = await line.count();
+  // A page that had crashed, or gone to another view, would have no line
+  // either: the header the line sits in has to still be there.
+  const header = await page.getByTestId('remote-section-jumper').count();
+  check('and takes the line down when the laptop\'s word is that nothing is lost', seen && header === 1 && left === 0, `${seen ? 'it was up' : 'it was never up'}, ${left} line(s) left, ${header} header`);
+  await ctx.close();
 }
