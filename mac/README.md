@@ -232,6 +232,25 @@ the Dock still stops, whatever it is told, as in a browser; the projector window
 frames carry the wall then (`askFrame` in src/engine/frame/run.ts). `npm run macshell` measures
 both beside a bare web view.
 
+That hide is a window of the app's own, which macOS does not treat as another app's. A
+show on a projector is covered by something else: a browser, a mixer, a file window the
+operator opens over the desk (PLAN 13-native-1u, a wall seen frozen once under one).
+`cgcover` (`Sources/cgcover`) is that other app, a plain opaque square in a process of its
+own, and `check-cover-app` (`CoverCheck.swift`, debug builds only) has the app lay it over
+the show window, a little larger than it, and answer what macOS then says: whether the
+show window still counts as seen, which window is in front, how much of it is hidden, and
+where each wall is. `npm run macshell -- --covered` (`scripts/macshell-covered.mjs`) counts
+the projector's Metal wall a second at a time: 8 s before the cover, 30 s under it (the
+freeze was reported over twenty) and 8 s after, once fed by the page and once by the
+helper's plate. Under the cover both what the wall shows and what it is fed must hold four
+fifths of the clear rate, over the whole 30 s and over the last three by themselves.
+A cover with a title bar and a shadow is not enough: macOS goes on counting the window
+under it as seen, and the reading proves nothing.
+With an outside screen plugged in, the check's launch keeps off it like any other check's
+(`WallPermit.swift`) and the wall opens on the show's screen; `CHROMAGLASS_WALL=1` in the
+command puts the wall on the outside screen, which is where the freeze was seen. The
+"wall in view" line says which of the two was read.
+
 ## The screen's own rate
 
 WebKit holds a page's animation frames near 60 a second whatever the display does
