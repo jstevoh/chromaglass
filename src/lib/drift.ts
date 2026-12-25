@@ -164,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // tear a look's crowd of drops into a few blobs for good, and up adds
   // nothing to a look without one. The look's own number, held.
   'filmHold',
+  // Pour Sweep (PLAN 59-20f): how full a look's middle stays after its pours is the look's own, held.
+  'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.

@@ -14,7 +14,7 @@
  * lines with no id hold on main and keep each build from breaking what
  * already works. Ids and items:
  *
- *   oldplate  15g-8c   the old plate (Thin Gap off) carries the colour with its liquid
+ *   oldplate  15g-8c   the old plate (Thin Gap off) carries the colour with its liquid: a drifting bubble keeps it
  *   species   15g-8e   the species carried alone takes the air
  *   mix       15g-8e   the oil's mix (mixAdvectSub) takes the air
  *   maze      15g-8e   the colour on the maze's own path takes the air
@@ -49,6 +49,24 @@
  * HOLE_BACK of the pool in thirty steps, as bubbledye asks of the thin gap.
  * And the CPU's half is gone: no `depositBubbleRims` left in src/. What it is
  * owed for is absent while the old plate's step still runs `airExclude`.
+ *
+ * 2026-12-25, built in part, and said here because it is the one time this
+ * file's ids moved on its lines. 15g-8c asked for the colour's accounting in
+ * the old plate's carries and then for `airExclude` to go. What was built
+ * instead keeps `airExclude` and makes it keep the colour: it acts on the
+ * change of air and puts what a bubble displaces into the liquid's level
+ * (PLAN 38h-16f, the levelling in src/gpu/wgsl/fluid/gap.ts), fills a popped
+ * hole from its ring, and the CPU's painter is deleted. So four of these lines
+ * hold with the id still listed (whole 0.030%, popped 0.029%, the hole 0.978,
+ * no `depositBubbleRims`), which this file reads as red ("no longer owed"),
+ * and one does not: a drifting bubble gains 0.120% against the 0.1% bar,
+ * because the carry under it still moves the colour as a share of a full
+ * column and not per unit of liquid (PLAN 38h-16w), the very accounting
+ * 15g-8c is open for. Taking the id out of --owed would make that line red
+ * for a build nobody has made; leaving all five under it keeps this check
+ * red for four that hold. So the four built lines are plain lines now, which
+ * hold on main and break the day a build breaks them, and `oldplate` is owed
+ * for the drifting bubble alone. No bar, plate or reading changed.
  *
  * ## species, mix, maze (15g-8e)
  *
@@ -317,12 +335,16 @@ try {
     const end = r.popped ?? r.held;
     const kept = keptOf(r, end);
     console.log(`oldplate ${kind}: total ${f3(r.t0.t)} -> ${f3(end.t)} (${kept.toFixed(3)}%), deepest ${f3(r.held.mx)}, left under it ${f3(r.held.inside)}${r.popped ? `, the hole after ${f3(r.popped.inside)}` : ''}`);
-    line('oldplate', `15g-8c: Thin Gap off, a bubble ${kind === 'move' ? 'drifting' : kind === 'pop' ? 'popped' : 'put down whole'} keeps the plate's colour to ${TOTAL_KEPT}%`, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`, oldPlateExclude);
+    // Built since 2026-12-25 for the bubble put down whole and the popped one (see the header), so
+    // those two are plain lines now; the drifting one is what `oldplate` is still owed for.
+    const keeps = `15g-8c: Thin Gap off, a bubble ${kind === 'move' ? 'drifting' : kind === 'pop' ? 'popped' : 'put down whole'} keeps the plate's colour to ${TOTAL_KEPT}%`;
+    if (kind === 'move') line('oldplate', keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`, oldPlateExclude);
+    else check(keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`);
     check(`Thin Gap off, ${kind}: no ring, the deepest cell under ${PEAK_MOST}× the pool`, r.held.mx < PEAK_MOST && end.mx < PEAK_MOST, `${f3(r.held.mx)}, ${f3(end.mx)}`);
     check(`Thin Gap off, ${kind}: the bubble emptied, under ${LEFT_MOST} of the pool left in its middle`, r.held.inside < LEFT_MOST, f3(r.held.inside));
-    if (r.popped) line('oldplate', `15g-8c: Thin Gap off, the popped bubble's hole fills back to ${HOLE_BACK} of the pool in thirty steps`, r.popped.inside > HOLE_BACK, f3(r.popped.inside), oldPlateExclude);
+    if (r.popped) check(`15g-8c: Thin Gap off, the popped bubble's hole fills back to ${HOLE_BACK} of the pool in thirty steps`, r.popped.inside > HOLE_BACK, f3(r.popped.inside));
   }
-  line('oldplate', '15g-8c: the CPU paints no ring back from the mirror: no depositBubbleRims left in src/', !deposit.length, deposit.length ? `still in ${deposit.join(', ')}` : 'gone', oldPlateExclude);
+  check('15g-8c: the CPU paints no ring back from the mirror: no depositBubbleRims left in src/', !deposit.length, deposit.length ? `still in ${deposit.join(', ')}` : 'gone');
 
   // ── species, mix, maze (15g-8e) ──
   // What main leaves in a bubble's middle. The mix's was 0.203 with the quartic well; the deep

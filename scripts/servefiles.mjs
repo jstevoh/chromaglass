@@ -12,9 +12,9 @@
  * `application/octet-stream`, with no length, and a Range request with the whole
  * file and a 200. Chromium shrugs at all three, so no browser check ever saw it.
  * WebKit's player asks for bytes 0-1 first, to learn a file's length and whether
- * it can be had in parts. Whether that is also what silenced the ear is the
- * Mac's to say (docs/plan/needs/54r-1n-s6-mbp.md); a server owes a player these
- * answers either way.
+ * it can be had in parts. That was what silenced the ear: on the MacBook Pro the
+ * same song read 0 from the old server and 0.54 from a blob of the same bytes,
+ * and 0.54 from both once the server gave these answers (54r-1n-s6).
  *
  * So this asks the real server (`server/remote-server.js`, the one inside the
  * Mac app, with a small folder in place of `dist`) the questions a player asks,
