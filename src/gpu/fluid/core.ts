@@ -338,6 +338,10 @@ export class FluidCore {
   protected hsMob: GPUBuffer | null = null;
   /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
   protected hsShear: GPUBuffer | null = null;
+  /** Separate per-cell thinned share for poured shear-thinning liquids (PLAN 37x-12a): N² floats, allocated on first such pour. */
+  protected hsShearPoured: GPUBuffer | null = null;
+  /** 16-byte zero storage stand-in bound when no shear-thinning liquid is poured. */
+  protected blankShearBuf: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;
@@ -470,6 +474,13 @@ export class FluidCore {
   */
   protected species: PingPong | null = null;
   protected speciesLive = false;
+  /**
+   * Sidecar for poured shear-thinning liquids (PLAN 37x-12a, wgsl/thinShear.ts):
+   * share, Σ share·ln(ν_0/ν_water), Σ share·(n−1)/2. All four channels of
+   * `species` are already taken (share, lnNu, scatter, index).
+   */
+  protected pouredShear: PingPong | null = null;
+  protected pouredShearLive = false;
   /** Pours since the last read of the plate's poured share, so a read made before a pour cannot drop the field it landed in. */
   protected speciesQuiet = 0;
   /** Plate clears since the solver was made, so an in-flight species read started before a clear is dropped. */
@@ -1124,6 +1135,7 @@ export class FluidCore {
     this.airQuietSeconds = 0;
     this.air?.setBoilAlpha(null);
     this.speciesLive = false;
+    this.pouredShearLive = false;
     this.solventLive = this.cloudFresh = false;
     this.gardenLive = this.gardenFresh = false;
     this.carrierWetLive = false;
@@ -1184,6 +1196,7 @@ export class FluidCore {
     if (this.liquids1) for (const t of [this.liquids1.a, this.liquids1.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.surfaceHeight) this.surfaceHeight.clear(pass);
     if (this.species) for (const t of [this.species.a, this.species.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+    if (this.pouredShear) for (const t of [this.pouredShear.a, this.pouredShear.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.carrierWet) for (const t of [this.carrierWet.a, this.carrierWet.b]) this.fill(pass, t, [1, 0, 0, 1], this.N);
     if (this.oilDye) for (const t of [this.oilDye.a, this.oilDye.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
     if (this.rxn) for (const t of [this.rxn.a, this.rxn.b]) this.fill(pass, t, [0, 0, 0, 0], BZ_GRID);
@@ -1198,6 +1211,8 @@ export class FluidCore {
     if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);
     // And the stir's, the last noise's.
     if (this.hsStirPsi) enc.clearBuffer(this.hsStirPsi);
+    // And poured shear-thinning liquids' eased share.
+    if (this.hsShearPoured) enc.clearBuffer(this.hsShearPoured);
     // And the thin solve's faces, the flow's state (PLAN 18a-8): a wiped plate is still.
     if (this.hsFlow) enc.clearBuffer(this.hsFlow);
     this.submit(enc);

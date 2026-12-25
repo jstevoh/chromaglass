@@ -215,7 +215,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   let f = clamp(cover / f32(taps.x * taps.y) * A.a.x, 0.0, 1.0);
   let was = textureLoad(src, p, 0);
-  textureStore(dst, p, mix(was, vec4f(1.0, A.a.y, A.a.z, A.a.w), f));
+  // A.a.w < 0 replaces the masked share with zeros (a Newtonian pour over a shear-thinning pad, PLAN 37x-12a).
+  let poured = select(vec4f(1.0, A.a.y, A.a.z, A.a.w), vec4f(0.0), A.a.w < 0.0);
+  textureStore(dst, p, mix(was, poured, f));
 }`,
 
   speciesSplat: `${HEAD}
@@ -233,7 +235,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   }
   let d = length(uvOf(id) - A.a.xy) / A.a.z;
   let f = select(0.0, clamp((1.0 - d * d) * A.a.w, 0.0, 1.0), d < 1.0);
-  let poured = vec4f(1.0, A.b.xyz);
+  // A.b.w < -0.5 replaces the poured share with zeros (clearing pouredShear under a Newtonian lay, PLAN 37x-12a).
+  let poured = select(vec4f(1.0, A.b.xyz), vec4f(0.0), A.b.w < -0.5);
   let tall = max(textureLoad(sq, p, 0).r, ${DISH_GAP_RANGE[0]}) / ${DISH_REST_GAP};
   /*
     A.b.w says what the field holds and how the pour comes: 1 a pour with

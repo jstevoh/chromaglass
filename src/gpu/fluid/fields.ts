@@ -14,6 +14,7 @@ import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
 import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
+import { indexPower } from '../../lib/rheology';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -700,6 +701,59 @@ export class FluidFields extends FluidCore {
       this.blankRGBA = this.disposer.track(this.device.createTexture({ label: 'blank rgba', size: [1, 1], format: 'rgba32float', usage }));
     }
     return kind === 'r' ? this.blankR : this.blankRGBA;
+  }
+
+  /** Lazy 16-byte storage stand-in for `hsPrep`'s poured-shear buffer when no pad is down. */
+  protected blankShear(): GPUBuffer {
+    return (this.blankShearBuf ??= this.disposer.track(this.device.createBuffer({
+      label: 'blank poured shear', size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+    })));
+  }
+
+  protected ensurePouredShear(): PingPong {
+    return (this.pouredShear ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'poured shear'));
+  }
+
+  protected ensureHsShearPoured(): GPUBuffer {
+    return (this.hsShearPoured ??= this.disposer.track(this.device.createBuffer({
+      label: 'thin gap poured shear thinning', size: Math.max(16, this.N * this.N * 4),
+      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
+    })));
+  }
+
+  /** Lay a poured ink carrier's shear-thinning exponent into `pouredShear` (PLAN 37x-12a).
+   *  Stored as positive `(1 - n) / 2` because `bodyAdvect` floors carried channels at 0. */
+  protected layInkShear(pass: GPUComputePassEncoder, pad: GPUTexture, carrier: { share: number; lnNu: number; shearIndex?: number }): void {
+    const p = carrier.shearIndex === undefined ? 0 : indexPower(carrier.shearIndex);
+    if (p < 0) {
+      const ps = this.ensurePouredShear();
+      this.ensureHsShearPoured();
+      if (!this.pouredShearLive) for (const t of [ps.a, ps.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
+      this.run(pass, 'inkSpecies', ps.write, [ps.read, pad, this.sampler], this.arg('ink poured shear', [Math.min(1, carrier.share), Math.max(0, carrier.lnNu), -p, 0]));
+      ps.swap();
+      this.pouredShearLive = true;
+    } else if (this.pouredShearLive && this.pouredShear) {
+      const ps = this.pouredShear;
+      this.run(pass, 'inkSpecies', ps.write, [ps.read, pad, this.sampler], this.arg('ink poured shear clear', [Math.min(1, carrier.share), 0, 0, -1]));
+      ps.swap();
+    }
+  }
+
+  /** Replace `pouredShear` under a Newtonian pour laid in place (no push). */
+  protected splatPouredShear(pass: GPUComputePassEncoder, x: number, y: number, radius: number, take: number): void {
+    const ps = this.pouredShear;
+    if (!ps) return;
+    this.run(pass, 'speciesSplat', ps.write, [ps.read, this.squeeze.read], this.arg('poured shear clear', [x, y, radius, take, 0, 0, 0, -1]));
+    ps.swap();
+  }
+
+  /** Resample a carried `pouredShear` field onto this solver's grid (`takeOver`). */
+  protected takePouredShear(pass: GPUComputePassEncoder, tex: GPUTexture, n: number): void {
+    const ps = this.ensurePouredShear();
+    this.ensureHsShearPoured();
+    this.run(pass, 'carryArea', ps.write, [tex], this.arg('carry poured shear', [n, this.N, 0, 0]));
+    ps.swap();
+    this.pouredShearLive = true;
   }
 
   /**

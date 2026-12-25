@@ -70,6 +70,8 @@ export interface FieldCarry extends SolverCarry {
   readonly solvent: GPUTexture | null;
   /** The chemical garden's metal, silicate and precipitate (PLAN 48t): null with no garden on the plate. */
   readonly garden: GPUTexture | null;
+  /** Poured shear-thinning liquids' sidecar (share, sum share*lnNu, sum share*(n-1)/2; PLAN 37x-12a): null with none poured. */
+  readonly pouredShear?: GPUTexture | null;
   /** The Gray–Scott field and whether Turing Reagent fed it, carried across a rung change only while live (PLAN 46n, 50g). */
   readonly chem: GPUTexture | null;
   readonly reagentLive: boolean;

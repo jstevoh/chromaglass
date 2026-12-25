@@ -88,7 +88,16 @@ export class FluidReads extends FluidInputs {
     });
     if (clears !== this.speciesClears) { this.speciesSnap = null; return 0; }
     // Kept while a garden is on the plate (PLAN 48t): its reaction and its view are the species' stage's, and a dish drained of salt still holds its walls.
-    if (share < 1e-6 && pours === this.speciesQuiet && !this.gardenLive) { this.speciesLive = this.solventLive = this.cloudFresh = false; this.speciesSnap = null; return share; }
+    if (share < 1e-6 && pours === this.speciesQuiet && !this.gardenLive) {
+      if (this.pouredShearLive && this.hsShearPoured) {
+        const enc = this.device.createCommandEncoder({ label: 'clear poured shear' });
+        enc.clearBuffer(this.hsShearPoured);
+        this.submit(enc);
+      }
+      this.speciesLive = this.pouredShearLive = this.solventLive = this.cloudFresh = false;
+      this.speciesSnap = null;
+      return share;
+    }
     const data = this.shareRead.data;
     this.speciesSnap = data && this.speciesPoured ? { L: this.L, data, poured: this.speciesPoured } : null;
     return share;
