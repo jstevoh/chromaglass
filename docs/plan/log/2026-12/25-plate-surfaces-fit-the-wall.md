@@ -18,8 +18,8 @@ before, 0 after; a bright pixel's light 0 to 2.9 times its own before, 1 after; 
 
 **A surface for each wall (1h-4).** The plate's pool was `inFlight + 3`, sized for one wall. The
 reading of 1h-4 found no wait, but 13-native-1h-2n has since let two frames wait on the projector's
-wall. With one in flight, one on the laptop and three held by the wall all five are taken, and a take
-copying another leaves the helper none to draw into. The pool is now `inFlight + 2` and one for each
+wall. With one in flight and three held by the wall (the laptop's is the newest of them) four are taken,
+a take still copying one makes five, and the helper has none to draw into. The pool is now `inFlight + 2` and one for each
 wall (core `PlateWalls.pool`): five as before, six while a wall is up, 66 MB more at 4K half-float.
 
 **The rate of the screen a wall is on (1h-9, and 13-native-1h-2n-1).** A wall was told its refresh

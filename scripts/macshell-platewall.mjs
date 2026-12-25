@@ -93,10 +93,15 @@ export function wallsCore({ check, probeSays }) {
   many('no wall counted is read as one, never a smaller pool', pool(2, 0), 5);
   // And what the sixth is for, asked of the rule that hands surfaces out: the projector holds
   // three (41, 42 and 43), the helper is drawing into one, a take is still copying one. Of five
-  // surfaces none is left, which skips a frame on both screens; of six, one is.
-  const worst = (n) => free([Array.from({ length: n }, (_, i) => i + 1), Array.from({ length: n }, (_, i) => i + 41)], [[], [41, 42, 43]], [3, 4]);
-  is('two walls and a take, five surfaces: none is free (the fault)', worst(5), null);
-  is('two walls and a take, the pool for two walls: one is free', worst(pool(2, 2)), 5);
+  // surfaces none is left, which skips a frame on both screens; of six, one is. The laptop's
+  // frame (3) is the newest of the projector's three, since the same frame goes to both walls
+  // at once and the laptop's screen refreshes at least as often. A laptop that fell a frame
+  // behind and held one of its own is the last line: that refresh finds none, by design, since
+  // a seventh surface would be 66 MB for a stall that is already on the glass.
+  const worst = (n, laptop) => free([Array.from({ length: n }, (_, i) => i + 1), Array.from({ length: n }, (_, i) => i + 41)], [[laptop], [41, 42, 43]], [3, 4]);
+  is('two walls and a take, five surfaces: none is free (the fault)', worst(5, 3), null);
+  is('two walls and a take, the pool for two walls: one is free', worst(pool(2, 2), 3), 5);
+  is('and with the laptop a frame behind, on a surface of its own, none is', worst(pool(2, 2), 6), null);
 
   // A wall fed by a half-float plate is read back as sixteen-bit floats (MetalProjector's
   // look). The decode is by hand, so it has its own known answers: white, black, a half,
@@ -277,6 +282,8 @@ export function clockCore({ check, probeSays, root }) {
     rates([['on', 0], ['fed', 1000], ['rate', 2000], ['off', 3000], ['rate', 4000]], 120, 60), [60, 120]);
   told('a take while the fed wall has gone silent is told the laptop\'s rate, since the laptop asks',
     rates([['on', 0], ['fed', 1000], ['rate', 251000], ['rate', 252000], ['fed', 300000], ['rate', 301000]], 120, 60), [60, 120, 60]);
+  // Every case above has the wall as the slower screen, which the lesser of the two rates also answers.
+  told('a take on a 60 Hz laptop while a 120 Hz wall asks is told 120', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 60, 120), [120]);
   told('a wall that cannot say its rate leaves the laptop\'s', rates([['on', 0], ['fed', 1000], ['rate', 2000]], 120, 0), [120]);
 
   // As with the stage: the rule above runs in the probe, and the app's two files that
@@ -304,17 +311,25 @@ export function clockCore({ check, probeSays, root }) {
   // projector whose mode changes, kept counting skipped refreshes at the first one.
   // Two notices, since neither covers the other: a window moved between screens of one scale
   // changes nothing the layout hears, and a mode change moves no window.
-  const rate = tight('mac/Sources/ChromaGlassNative/WallRate.swift');
-  const takes = tight('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
+  // Comments out for these: a line that only a comment still holds is a line that does nothing.
+  const code = (path) => readFileSync(join(root, path), 'utf8').replace(/\/\/[^\n]*/g, '').replace(/\s+/g, '');
+  const rate = code('mac/Sources/ChromaGlassNative/WallRate.swift');
+  const takes = code('mac/Sources/ChromaGlassNative/DawnPlatePlumbing.swift');
+  const sized = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
   pin('a wall is told its screen\'s rate when its window changes screens and when a screen changes mode',
     rate.includes('(NSWindow.didChangeScreenNotification,window)') && rate.includes('(NSApplication.didChangeScreenParametersNotification,nil)')
-    && rate.includes('wall.refreshRate=Double(screen.maximumFramesPerSecond)'));
+    && rate.includes('wall.refreshRate=Double(screen.maximumFramesPerSecond)}tell()letnotices'));
+  pin('each notice tells it, and is kept to be taken back',
+    rate.includes(']watching=notices.map{name,frominNotificationCenter.default.addObserver(forName:name,object:from,queue:.main){_intell()}}}')
+    && rate.includes('deinit{foroneinwatching{NotificationCenter.default.removeObserver(one)}}'));
   pin('the projector\'s wall and the plate\'s wall under the page are both followed',
     projector.includes('rate=WallRate(window:window,wall:wall)') && plate.includes('wallRate=WallRate(window:window,wall:wall)'));
   pin('the projector tells the plate its wall\'s rate', projector.includes('rate:{[weakself]inself?.wall.refreshRate??0}'));
   pin('a take is told the rate of the screen that asks',
-    plate.includes('frames.sync{clock.rate(own:wall.refreshRate,fed:feed?.rate(),at:CACurrentMediaTime())}') && takes.includes('letfps=askedRate()'));
-  pin('the pool is the rule\'s, counted again whenever the walls change', plate.includes('for_in0..<pool{') && plate.includes('surfaces.count>=pool'));
+    plate.includes('frames.sync{clock.rate(own:wall.refreshRate,fed:feed?.rate(),at:CACurrentMediaTime())}') && takes.includes('letfps=askedRate()do{')
+    && takes.includes('fps:stepped?options.filmStep:max(30,fps)'));
+  pin('the pool is the rule\'s, counted again whenever the walls change', sized.includes('for_in0..<pool{') && sized.includes('surfaces.count>=pool')
+    && sized.includes('privatevarpool:Int{PlateWalls.pool(inFlight:options.inFlight,walls:stage==nil||options.draft?1:2)}'));
 }
 
 // ── the page's rules ────────────────────────────────────────────────────────
