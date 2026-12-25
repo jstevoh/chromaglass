@@ -70,6 +70,7 @@ import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { plateSeenCore } from './macshell-plateseen.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
+import { showModeCore, showModeOnThisMac } from './macshell-showmode.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
@@ -78,6 +79,8 @@ const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
 // The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
 const PROJECTOR = process.argv.includes('--projector');
+// Show mode on this Mac's own settings, put back after a switch-off and after a kill, and nothing else of part 3 (scripts/macshell-showmode.mjs).
+const SHOWMODE = process.argv.includes('--showmode');
 const NO_BUILD = process.argv.includes('--no-build');
 /*
   `--covered` runs, of part 3, only the covered show (scripts/macshell-covered.mjs,
@@ -180,7 +183,10 @@ const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cach
 // library the Electron app's binding wraps too. A copy put there in place of a link
 // would build, and drift: the next fix to native/metal would reach one app and not the
 // other. So each must be a link, and must land on native/metal's own file.
-for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h']]) {
+// CGWallQueue.h (PLAN 13-native-1h-2n) is the wall's waiting-frame rule, which the .mm
+// includes by name: it sits beside the .mm in the target, not under include/, because
+// Swift has no use for it and a C++ template in the public headers would not import.
+for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h'], ['Sources/CGMetalWall/CGWallQueue.h', 'native/metal/CGWallQueue.h']]) {
   const at = join(pkg, inApp);
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
@@ -752,6 +758,13 @@ try {
   check('the unknown projector part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2i-3. Show mode: every Mac setting it changes comes back, a killed app's too (scripts/macshell-showmode.mjs, PLAN 13-native-1v) ──
+try {
+  await showModeCore({ check, probeSays, probe: PROBE, scratch });
+} catch (err) {
+  check('the Show mode part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
   ambientCore({ check });
@@ -851,15 +864,19 @@ if (isMac && !CORE_ONLY) {
 }
 
 async function litInTheApp() {
-  if (!NO_BUILD) {
+  if (!NO_BUILD && !SHOWMODE) {
     const site = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8', timeout: 600_000 });
     check('the site builds', site.status === 0, site.status === 0 ? '' : String(site.stderr).split('\n').slice(-5).join(' | '));
     if (site.status !== 0) return;
   }
-  check('there is a built site to open', existsSync(join(root, 'dist', 'index.html')));
+  // Show mode's reading opens no window, so it needs no site.
+  if (!SHOWMODE) check('there is a built site to open', existsSync(join(root, 'dist', 'index.html')));
   const app = spawnSync('swift', ['build', '--package-path', pkg, '--product', 'ChromaGlassNative'], { encoding: 'utf8', timeout: 600_000 });
   check('the app builds', app.status === 0, app.status === 0 ? '' : `${app.stdout}\n${app.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
-  if (app.status !== 0 || !existsSync(join(root, 'dist', 'index.html'))) return;
+  if (app.status !== 0) return;
+  // Before the Mac's one GPU lock: nothing is drawn, so nobody has to wait for it.
+  if (SHOWMODE) { await showModeOnThisMac({ check, note, program: join(binDir, 'ChromaGlassNative'), scratch, overFocus: process.argv.includes('--over-focus') }); return; }
+  if (!existsSync(join(root, 'dist', 'index.html'))) return;
 
   /*
     The guard's proof. "A request to the outside failed" is what a Mac with its
