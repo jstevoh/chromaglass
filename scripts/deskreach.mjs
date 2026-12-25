@@ -85,6 +85,11 @@
  * drawn at its middle (or its knob is), so a folded body or a panel wrapped
  * under the fold cannot pass.
  *
+ * ## every bottle a 24 px target (55-47b)
+ *
+ * In `scripts/deskreachHits.mjs`: at 1280×800, 1440×872 and 1440×900 the
+ * 24 px square centred on each bottle is drawn as that bottle (WCAG 2.5.8).
+ *
  * ## deck names, the last panel, the desk hint (55-39, 55-43, 55-4)
  *
  * Lines with no --owed id, in `scripts/deskreachDeck.mjs` (this file is near
@@ -119,6 +124,7 @@ import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
 import { deckLines } from './deskreachDeck.mjs';
+import { hitLines } from './deskreachHits.mjs';
 
 const PORT = port(4393, 'DESKREACH_PORT');
 const URL = `http://localhost:${PORT}/?debug&look=classic&dpr=0.35`;
@@ -390,6 +396,9 @@ try {
   // ── the deck's names, last panel and "+ Panel here"; the first visit ──
   // (55-39, 55-43, 55-4: scripts/deskreachDeck.mjs)
   await deckLines(open, check);
+
+  // ── every bottle a 24 px target (55-47b: scripts/deskreachHits.mjs) ──
+  await hitLines(open, check);
 
   // ── remote ──
   for (const [w, h] of [[1024, 1366], [1366, 1024]]) {

@@ -52,7 +52,7 @@
  * the mount was lent (`failure`, `lost`) and the camera's landing (`aim`) to
  * the component's callbacks.
  */
-import { ENGINE_WIRE_VERSION, wireReading, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
+import { ENGINE_WIRE_VERSION, wireEar, wireScene, type Command, type EngineIn, type EarMsg, type AnswerValue, type Ask } from '../engine/messages';
 import { reportCalls, type ReportArg } from '../engine/reportParts';
 import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
@@ -162,15 +162,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     else worker?.postMessage(m, transfer);
   };
 
-  /** An `ear` as the wire carries it: the bands as numbers, the reading as `wireReading`'s copy. */
-  const wireEar = (m: EarMsg) => {
-    const b = m.bands;
-    post({
-      type: 'ear', at: m.at,
-      bands: b && { volume: b.volume, bass: b.bass, mid: b.mid, treble: b.treble, energy: b.energy, spectralCentroid: b.spectralCentroid, timbre: b.timbre, complexity: b.complexity, passage: b.passage },
-      reading: m.reading && wireReading(m.reading as Parameters<typeof wireReading>[0]),
-    });
-  };
+  /** An `ear` as the wire carries it (`messages.ts` `wireEar`, which keeps the tap's `heard`). */
+  const postEar = (m: EarMsg) => post(wireEar(m));
   /** The ear's port read on the page, while the plate is the Mac app's helper's (macEar.ts). */
   let macEar: MacEar | null = null;
 
@@ -179,7 +172,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     if (m.type === 'ear') {
       // On the Mac app's helper the ear's port is read here and goes as its own `ear` lines (macEar.ts, 13-native-6b-15); the page's ten a second go only while it is not live.
       if (macEar && !macEar.page(m)) return true;
-      wireEar(m);
+      postEar(m);
       return true;
     }
     if (m.type === 'desk') {
@@ -288,7 +281,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     awaiting.set(id, done);
     post({ type: 'ask', id, ask: a });
   });
-  const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
+  const command = (c: Command, at?: number) => post({ type: 'command', at: at ?? now(), source: 'desk', command: c });
   /*
     Whether the open thread takes a bitmap (PLAN 13-native-6c, the wall). A
     worker does. The Mac app's Dawn helper does not: it is another process,
@@ -380,8 +373,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     plateReading: (voices) => asked({ what: 'plateReading', voices }, `plateReading:${voices}`, (v) => (v as Extract<AnswerValue, { what: 'plateReading' }>).reading, null),
     // The film's six acts are the page's own, as for the page's plate; `pump` sends its frames.
     ...film.acts,
-    fireEnvelopes: (velocity, from) => command({ op: 'envelopes', velocity, from }),
-    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }),
+    fireEnvelopes: (velocity, from, at) => command({ op: 'envelopes', velocity, from }, at),
+    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }, event.at),
     setStage: (size) => command({ op: 'stage', size }),
     takeSnapshot: () => {
       const id = snapshotId++;
@@ -507,7 +500,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       lane, so this page keeps the engine's end and reads it (macEar.ts):
       each reading goes on as an `ear` line, sixty a second and on every hit.
     */
-    const ear = mac ? makeMacEar(wireEar) : null;
+    const ear = mac ? makeMacEar(postEar) : null;
     macEar = ear;
     const unEar = props.earPorts()?.((heard) => {
       const ch = new MessageChannel();

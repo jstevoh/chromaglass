@@ -10,7 +10,7 @@
  */
 import {
   DEFAULT_SETTINGS, BLEND_MODES, LED_MODES, ON_NEW_SONG_MODES, VISCOSITY_MODES,
-  MACRO_CAMERA_MODES, MIX_BLENDS, AUDIO_FEATURES, RENDER_STYLES, PLATE_SCALES,
+  MACRO_CAMERA_MODES, MIX_BLENDS, AUDIO_FEATURES, RENDER_STYLES, PLATE_SCALES, STOCK_TYPES,
 } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
 import { CUT_KINDS } from '../src/lib/cutGels.ts';
@@ -19,6 +19,7 @@ import { MOIRE_SHEETS } from '../src/lib/moire.ts';
 import { sanitizePatch } from '../src/lib/sanitizeSettings.ts';
 import { parseRemoteGesture } from '../src/lib/remoteProtocol.ts';
 import { parseMidiMap } from '../src/lib/midi.ts';
+import { makeUserPreset, serializePreset, parsePresetFile, cleanSettings } from '../src/lib/userPresets.ts';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {
@@ -214,6 +215,31 @@ const check = (name, ok, detail = '') => {
     midiMap.bindings.length === 2 &&
     midiMap.bindings[0].id === 'b1' && midiMap.bindings[0].target.min === 0 && midiMap.bindings[0].target.max === 0.3 &&
     midiMap.bindings[1].id === 'b5');
+}
+
+// Every film stock survives, as a phone patch and as a saved look.
+{
+  /*
+    The Film Stock control and the post pass had five stocks (Mono at 4) while
+    the sanitiser capped stockType at 3, so every saved look, set list and
+    phone patch with Mono came back as Super 8. The numeric clamp in the first
+    checks above only tries the defaults' and presets' values, and no preset
+    is Mono, so it passed. This walks every stock in the control's own list
+    through the phone's route (sanitizePatch) and a saved look's whole round
+    trip (save, write the file, read it back, clean it as a load does), and
+    checks that a stock past the list still clamps to the last one.
+  */
+  const lost = [];
+  STOCK_TYPES.forEach((name, i) => {
+    if (sanitizePatch({ stockType: i }).stockType !== i) lost.push(`${name} (${i}) as a patch`);
+    const saved = makeUserPreset(`stock ${name}`, '', { ...DEFAULT_SETTINGS, stockType: i }, null, null);
+    const back = cleanSettings(parsePresetFile(serializePreset(saved)).settings);
+    if (back.stockType !== i) lost.push(`${name} (${i}) as a saved look, came back ${back.stockType}`);
+  });
+  const past = sanitizePatch({ stockType: STOCK_TYPES.length + 3 }).stockType;
+  check(`all ${STOCK_TYPES.length} film stocks survive a phone patch and a saved look`,
+    STOCK_TYPES.length >= 5 && lost.length === 0 && past === STOCK_TYPES.length - 1,
+    lost.length ? `lost: ${lost.join(', ')}` : `a stock past the list clamps to ${past}`);
 }
 
 console.log(`\n${passed}/${passed + failed} checks passed`);

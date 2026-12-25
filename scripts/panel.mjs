@@ -1857,9 +1857,9 @@ check('and neither starts over the limit',
   }
   check('the vignette blends as the old grade did, to 1.5% in the corners of the dish, from 0 to 1',
     shaderForm && worstCorner < 0.015, `shader form ${shaderForm}, worst ${(worstCorner * 100).toFixed(2)}% over 21 notches and three corner depths`);
-  const pinLamp = readFileSync(join(root, 'src/lib/deskPins.ts'), 'utf8'), settingsSrc = settingsSource();
+  const rows = readFileSync(join(root, 'src/lib/panelLearnable.ts'), 'utf8'), settingsSrc = settingsSource();
   check('the pin range, the Settings slider (typed as the number the sheet reads) and the bulb all end at the library\'s top',
-    /key: 'lampWarmth'[^}]*max: LAMP_WARMTH_MAX/.test(pinLamp) && /settingKey="lampWarmth"/.test(settingsSrc) && Number(/label="Lamp Warmth"[\s\S]{0,160}max=\{([\d.]+)\}/.exec(settingsSrc)?.[1]) === LAMP_WARMTH_MAX &&
+    /key: 'lampWarmth'[^}]*max: LAMP_WARMTH_MAX/.test(rows) && /settingKey="lampWarmth"/.test(settingsSrc) && Number(/label="Lamp Warmth"[\s\S]{0,160}max=\{([\d.]+)\}/.exec(settingsSrc)?.[1]) === LAMP_WARMTH_MAX &&
     /<Bulb warmth=\{at \* LAMP_WARMTH_MAX\}/.test(readFileSync(join(root, 'src/components/ui/Pace.tsx'), 'utf8')));
   const hot = blackbodyHex(9000), warm = blackbodyHex(1900), halo = blackbodyHex(3200);
   const ch = (h, i) => parseInt(h.slice(1 + 2 * i, 3 + 2 * i), 16);

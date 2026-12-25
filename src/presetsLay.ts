@@ -13,7 +13,7 @@ import { holdLooks } from './lib/lavaHold';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
-import { prepBeatLooks, finishBeatLooks } from './presetsBeat';
+import { prepBeatLooks, finishBeatLooks, finishKindLooks } from './presetsBeat';
 import { finishSoapFilm } from './presetsSoap';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
@@ -79,6 +79,7 @@ export function layLooks(presets: Preset[]): void {
   layLightLooks(presets);
   layStackedLooks(presets);
   layKindLooks(presets);
+  finishKindLooks(presets);
   layVideoLooks(presets);
   laySlitLooks(presets);
   // On hold (lib/lavaHold.ts, PLAN 54r-1n-n): Lava Lamp and the looks made from it leave the

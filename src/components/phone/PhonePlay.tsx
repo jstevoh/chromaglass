@@ -8,6 +8,7 @@ import type { PlateScale, VisualizerSettings } from '../../types';
 import { plateScaleOf, scaleZoomOf, withPlateScale } from '../../lib/plateScale';
 import type { PhoneLook, PhoneTool } from './PhoneStage';
 import { playHand, HOLD_MS, DRAG_PX, type PlayHand, type PlayTool } from '../../lib/playGesture';
+import { eventTime } from '../../lib/relayClock';
 import { PHONE_SHORT_SIDE } from '../../lib/phone';
 import { PIN_RANGE } from '../../lib/deskPins';
 import { readSetting } from '../../lib/readout';
@@ -233,10 +234,7 @@ export const PhonePlay = memo(function PhonePlay(p: PhonePlayProps) {
       stamps are what say the finger went first (`Finger.dragMs`). A stamp
       off that clock (none, or ahead of now) falls back to now.
     */
-    const stamp = (e: Event) => {
-      const now = performance.now();
-      return e.timeStamp > 0 && e.timeStamp <= now ? e.timeStamp : now;
-    };
+    const stamp = (e: Event) => eventTime(e.timeStamp, performance.now());
     let d0 = 0;
     let timer = 0;
     let firstFrame = 0;

@@ -7,11 +7,12 @@ name: Mac app
 # scripts/desktop.mjs). The download is kept as this run's artifact.
 #
 # Its own workflow, like ios.yml: deploy.yml calls checks.yml, and the website
-# should not wait on, or be stopped by, the app's build. It runs on a pull
-# request when anything the app is made from changes: that is most of the
-# site, because the check is also what stops a font or a script from a CDN
-# creeping into a show that must open offline. By hand (Actions → Mac app →
-# Run workflow) for a download of today's show.
+# should not wait on, or be stopped by, the app's build. On a pull request
+# that changes anything the apps are made from, only the native app's job
+# runs (19ak-77, see the `build` job's `if:`); this Electron build and its
+# check, which is also what stops a font or a script from a CDN creeping into
+# a show that must open offline, run by hand (Actions → Mac app → Run
+# workflow), for a release or for a download of today's show.
 #
 # Signing: a run started by hand on main is signed with the owner's Developer
 # ID and notarized, from the secrets desktop/README.md lists; every other run
@@ -126,8 +127,17 @@ concurrency:
 jobs:
   build:
     name: Mac app (packed, checked, built)
-    # Every run but one started by hand to publish only the native app, or to promote.
-    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.promote == '' && (inputs.release || !inputs.native_release)) }}
+    # Only a run started by hand, and not one that publishes only the native app
+    # or promotes. Not on a pull request since 19ak-77 (2026-12-24): the owner's
+    # shows run on the native app since 2026-12-23 and this app is a spare kept at
+    # its last release, while its job was the one GitHub's macOS pool most often
+    # never started (29 of 92 on 2026-12-22, each a red mark on a change it never
+    # built) and the longest thing a pull request waited on. What a pull request
+    # no longer proves: that the Electron app packs and that `npm run desktop`
+    # passes on it (the show opening offline from the packed app among its
+    # lines). A release's run by hand still runs all of it before it publishes,
+    # and `scripts/macretry.mjs --selftest` holds this line to a run by hand.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.promote == '' && (inputs.release || !inputs.native_release) }}
     runs-on: macos-15
     # 75, not 40: the first signed builds (2026-10-27) spent most of their time
     # waiting on Apple's notary service, not building. The pull request's run took
@@ -384,6 +394,12 @@ jobs:
     name: Native Mac app (packed, checked)
     # Not on a run that only promotes a held release: that run builds nothing.
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.promote == '' }}
+    # The crash report's address, once for the whole job: the site is built with it and the
+    # packed app's "workers" line looks for it in that site and asks its Worker from the app's
+    # origin (PLAN 54n-13). Two step-level copies could disagree, and a check step that lost
+    # its copy would skip the line while the build still carried the address.
+    env:
+      VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
     # Where it is built. A pull request's run: GitHub's macOS 26 runner (a self-hosted
     # runner never takes a pull request's job: the repository is public, and a fork's
     # workflow is the fork's; checks.yml says the same). Main's runs by hand, which sign
@@ -427,7 +443,6 @@ jobs:
         env:
           CHROMAGLASS_VERSION: ${{ steps.version.outputs.version }}
           VITE_MAC_APP: '1'
-          VITE_CRASH_REPORT_URL: ${{ secrets.VITE_CRASH_REPORT_URL }}
           VITE_FEEDBACK_URL: ${{ secrets.VITE_FEEDBACK_URL }}
           VITE_BUILD_SHA: ${{ github.sha }}
           VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}

@@ -19,6 +19,7 @@ const MACHINES = [
   { key: 'raster', label: 'Scan Relief', step: 0.05, dials: [
     { key: 'rasterLines', label: 'Relief Lines', rest: 90, step: 1, more: false },
     { key: 'rasterHeight', label: 'Relief Height', rest: 0.2, step: 0.01, more: false },
+    { key: 'rasterSmooth', label: 'Relief Smooth', rest: 0, step: 0.05, more: false },
   ] },
 ] as const;
 

@@ -117,3 +117,30 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
 - **19ak-70c** — **Shipped** 2026-12-21, #1859 (`docs/plan/log/2026-12/21-ci-diet-main.md`). (S, open): `deploy.yml`'s watchdog and its every-part `hosted` re-runs removed.
 - **19ak-72** — **Shipped** 2026-12-22, #1974 (`docs/plan/log/2026-12/22-19ak-72-mac-app-retry.md`). (S, open): a pull request's Mac app job that GitHub cancels because it never got a
   Mac is asked for again by `macretry.yml`, up to three attempts, only at the open pull request's head.
+- **19ak-66g** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-19ak-73-standing-app-reds.md`). (S, Claude, open) open grainedge: crashes "foam-light: too few edge and body pixels to
+  measure" (grainedge.mjs:134) on every read back to 1620 (12-13): the foam-light picture
+  changed under it, the check needs a frame with foam in it again.
+
+- **19ak-73b** — **Shipped** 2026-12-23, #2006 (`docs/plan/log/2026-12/23-19ak-73-standing-app-reds.md`). (S, Claude, shipped here): the physics soap line's control, above.
+  - 2026-12-23, #2050: grainedge check 4 is still red on Metal (least texture 0.179, stack-lava-star back).
+
+- **19ak-73c** — **Shipped** 2026-12-23, #2050 (`docs/plan/log/2026-12/23-air-readings.md`). (S, Claude, open): "The liquid runs through the grooves in the glass" has been red
+  on every run since its own PR (59-9, #1990, deploy 2062): line 7 volume 0.9135, fastest 0.499,
+  on the Air. The check and the channels came in together, so the reading says what the grooves
+  do; read it in the cloud (`npm run grooves`) before choosing the cause.
+
+- **19ak-73d** — **Shipped** 2026-12-23, #2050 (`docs/plan/log/2026-12/23-air-readings.md`). (S, Claude, open): "The album's plate carries from song to song" red from deploy
+  2062 on the Air and 2066 on the MacBook Pro (correlation 0.034, bar at least 0.6); suspects
+  #1990, #1991, #1984, #1985, #1992, all of which change what it reads. Bisect on the Air.
+
+- **19ak-74** — **Shipped** 2026-12-23, #2033 (`docs/plan/log/2026-12/23-night-sweep-reds-19ak-74.md`). (S, Claude, shipped here): the sort, above.
+
+- **19ak-74e** — **Shipped** 2026-12-23, #2033 (`docs/plan/log/2026-12/23-night-sweep-reds-19ak-74.md`). (M, Claude, shipped here, the owner chose the condenser on 12-23): dark field on the clock glass. After the bend fix the cell
+  middles still read 78 levels (bar 3), and the light rises steadily from a third of the way out
+  to the corners (radial bins 0, 0, 16.5, 36.6, 58.7, 80.6, 103.4, 125.9, 140.4, 145.3): the dish
+  itself is a liquid lens, its bend growing with the radius. Real, but a projectionist focuses
+  the condenser through the dish, which takes out a pure focus term. Proposed: take the bend from
+  the departure from the dish's rest curve (a condenser focused through the dish). foamlight and
+  foamoptics read the same light (foamlight lights 83% of the dish under Dark Field; flat 41%;
+  foamoptics with the fix: centre 13 px off against 3, optics-off azure 41.0% against 20%).
+  Shipped as the condenser focused through the dish, above.

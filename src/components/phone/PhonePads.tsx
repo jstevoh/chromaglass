@@ -3,8 +3,10 @@ import { PALETTE } from '../../constants';
 import { LIT } from '../ui';
 import { DEFAULT_LIQUID_TYPES } from '../../types';
 import { padDoor, type PadDoor } from '../../lib/padDoor';
+import { eventTime } from '../../lib/relayClock';
 import { PAD_LAYOUT_HELP, PAD_LAYOUT_LABELS, padLayoutBindings, type PadLayout } from '../../lib/padLayouts';
 import { PAD_TOOL_LABELS, padTargetLabel, type PadTarget } from '../../lib/padTarget';
+import { padCaption } from '../../lib/padCaption';
 import type { MidiTarget } from '../../lib/midi';
 
 /**
@@ -61,7 +63,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
     e.preventDefault();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     held.current.add(i);
-    doorRef.current?.hit(i, t, squeezeOf(e));
+    doorRef.current?.hit(i, t, squeezeOf(e), eventTime(e.timeStamp, performance.now()));
   };
   const move = (i: number) => (e: ReactPointerEvent) => { if (!disabled && held.current.has(i) && e.pointerType === 'pen') doorRef.current?.press(i, squeezeOf(e)); };
   const up = (i: number) => () => { if (held.current.delete(i)) doorRef.current?.lift(i); };
@@ -91,7 +93,25 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-8 gap-1 select-none" style={{ touchAction: 'none' }}>
+      {/*
+        The pads are struck in time, so the whole cell is the pad (Fitts's
+        law, PLAN 55-47). Drawn as 41 px squares with a 4 px gap at 390 px,
+        each button was 41 px across, under the 44 pt a fingertip needs (Apple's
+        HIG, and phoneTabs.mjs's floor for the tabs), and a strike that landed
+        in a gap played nothing. Now the grid has no gap and each button pads
+        its swatch by 2 px: the button is the 44.5 px cell, the swatch and the
+        gap between swatches look exactly as before, and a strike between two
+        pads plays the nearer one. Track Select under it the same way.
+        `npm run fingertargets` measures both.
+
+        A caption is the whole name, on two lines when it is wider than its
+        swatch, broken at a syllable with a hyphen (lib/padCaption.ts): at
+        12 px in a 40.5 px swatch, one line with an ellipsis cut Splatter,
+        Streak, Alcohol, Orange and Ferrofluid, three on every layout (PLAN
+        55-47d). The caption has no side padding, so Streak, which has no
+        break, fits on its line.
+      */}
+      <div className="grid grid-cols-8 select-none" style={{ touchAction: 'none' }}>
         {grid.map((t, i) => t && (
           <button
             key={`${layout}-${i}`}
@@ -103,11 +123,16 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
             onContextMenu={e => e.preventDefault()}
             disabled={disabled}
             aria-label={padTargetLabel(t, id => liquidOf(id)?.name ?? id, d => PALETTE[d]?.name ?? `Dye ${d + 1}`)}
-            className="flex aspect-square min-h-[36px] items-end justify-center overflow-hidden rounded-md border border-black/40 text-[12px] leading-none text-black/80 active:brightness-150 disabled:opacity-65"
-            style={{ backgroundColor: swatch(t) }}
+            className="group aspect-square min-h-[40px] p-0.5 disabled:opacity-65"
             data-testid={`${testId}-pad-${i}`}
           >
-            <span className="truncate px-0.5 pb-0.5">{i < COLS || layout !== 'liquids-tools' ? caption(t, layout) : ''}</span>
+            <span
+              className="flex h-full w-full items-end justify-center overflow-hidden rounded-md border border-black/40 text-[12px] leading-none text-black/80 group-active:brightness-150"
+              style={{ backgroundColor: swatch(t) }}
+              data-pad-swatch
+            >
+              <span className="w-full pb-0.5 text-center" data-pad-caption>{i < COLS || layout !== 'liquids-tools' ? padCaption(caption(t, layout)) : ''}</span>
+            </span>
           </button>
         ))}
       </div>
@@ -119,7 +144,7 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
         swatch stays as the inset bar along the bottom, so the colour still
         shows through the lit fill.
       */}
-      <div className="grid grid-cols-8 gap-1" role="radiogroup" aria-label="Track select">
+      <div className="grid grid-cols-8" role="radiogroup" aria-label="Track select">
         {pickers.map((b, i) => (
           <button
             key={`${layout}-pick-${i}`}
@@ -132,11 +157,15 @@ export function PhonePads({ testId = 'phone-pads', door, disabled = false }: {
             role="radio"
             aria-checked={picked === i}
             aria-label={caption(b.target, layout)}
-            className={`min-h-[44px] overflow-hidden rounded-md border text-[12px] leading-tight disabled:opacity-65 ${picked === i ? LIT : 'border-white/10 text-text-2'}`}
-            style={b.target.kind === 'dye' ? { boxShadow: `inset 0 -6px 0 ${swatch(b.target)}` } : undefined}
+            className="flex min-h-[48px] p-0.5 disabled:opacity-65"
             data-testid={`${testId}-pick-${i}`}
           >
-            <span className="block truncate px-0.5">{caption(b.target, layout)}</span>
+            <span
+              className={`flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md border text-[12px] leading-tight ${picked === i ? LIT : 'border-white/10 text-text-2'}`}
+              style={b.target.kind === 'dye' ? { boxShadow: `inset 0 -6px 0 ${swatch(b.target)}` } : undefined}
+            >
+              <span className="block w-full text-center" data-pad-caption>{padCaption(caption(b.target, layout))}</span>
+            </span>
           </button>
         ))}
       </div>

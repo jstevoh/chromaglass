@@ -1,4 +1,6 @@
 import { Slider } from '../ui';
+import { CameraTiller, TrapButton } from '../ui/CameraTiller';
+import { tillerReadout } from '../../lib/videoLoopPlay';
 import { pinSlider } from './PhoneUi';
 import type { VisualizerSettings } from '../../types';
 
@@ -17,6 +19,7 @@ const DIALS = [
   { key: 'feedbackKey', label: 'Loop Key', rest: 0.6, step: 0.01, id: 'key', more: false },
   { key: 'feedbackGlass', label: 'Half Mirror', rest: 0, step: 0.05, id: 'glass', more: false },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', rest: 0, step: 1, id: 'glass-turn', more: true },
+  { key: 'feedbackEdge', label: 'Loop Edge', rest: 0, step: 0.05, id: 'edge', more: true },
   { key: 'feedbackShiftX', label: 'Loop Slide', rest: 0, step: 0.005, id: 'slide', more: true },
   { key: 'feedbackShiftY', label: 'Loop Lift', rest: 0, step: 0.005, id: 'lift', more: true },
   { key: 'feedbackFocus', label: 'Loop Blur', rest: 1, step: 0.1, id: 'blur', more: true },
@@ -40,6 +43,18 @@ export function PhoneVideoLoop({ settings, onSetting, all = false }: {
   return (
     <div className="mt-3" data-testid="phone-video-loop">
       <Slider label="Video Feedback" value={amount} {...pinSlider('feedback', amount)} step={0.05} onChange={v => onSetting({ feedback: v })} touch testId="phone-feedback-amount" />
+      {amount > 0.001 && (
+        <div className="mb-3 flex items-center gap-4" data-testid="phone-feedback-play">
+          <CameraTiller settings={settings} onSetting={onSetting} size={128} testId="phone-feedback-tiller" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <TrapButton settings={settings} onSetting={onSetting} testId="phone-feedback-trap" className="w-full" />
+            <p className="font-mono text-[12px] text-faint" data-testid="phone-feedback-tiller-readout">
+              {tillerReadout(settings.feedbackZoom, settings.feedbackTurn)}
+            </p>
+            <p className="text-[12px] leading-snug text-dim">Drag to turn and zoom the camera; double-tap to centre. Trap holds the loop alone.</p>
+          </div>
+        </div>
+      )}
       {amount > 0.001 && DIALS.filter(d => all || !d.more).map(d => {
         const v = settings[d.key] ?? d.rest;
         return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-feedback-${d.id}`} />;

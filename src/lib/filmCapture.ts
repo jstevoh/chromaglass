@@ -5,6 +5,7 @@
  * delivers only black overlay pixels.
  */
 import { openCamera } from './cameras';
+import { appFilmWindow, openAppFilmWindow } from './filmAppWindow';
 
 export interface FilmTargetHost {
   film: { video: HTMLVideoElement | null; kind: 'none' | 'file' | 'camera' | 'window'; stream: MediaStream | null; url: string | null };
@@ -22,6 +23,28 @@ export async function captureFilmWindow(
   const media = navigator.mediaDevices as MediaDevices & {
     getDisplayMedia?: (c: DisplayMediaStreamOptions) => Promise<MediaStream>;
   };
+  // The Mac app's page (WKWebView): its getDisplayMedia is missing or refused, so the app
+  // captures the window itself, by the system's picker (13-native-3e, filmAppWindow.ts).
+  // Only the Mac app's bridge has the member; Electron and the browsers use their own.
+  const app = appFilmWindow();
+  if (app) {
+    let stream: MediaStream | null = null;
+    stream = await openAppFilmWindow(app, () => {
+      if (host.film.stream !== stream) return;   // another film took the box since
+      const cb = host.getEnded();
+      host.stop();
+      cb?.();
+    });
+    host.stop();
+    const f = host.film;
+    const v = host.video();
+    f.stream = stream;
+    v.srcObject = stream;
+    f.kind = 'window';
+    host.setEnded(onEnded ?? null);
+    try { await v.play(); } catch { /* autoplay policy: plays on next gesture */ }
+    return;
+  }
   if (!media?.getDisplayMedia) throw new Error('This browser cannot capture a window.');
   const stream = await media.getDisplayMedia({
     video: { frameRate: { ideal: 30 }, displaySurface: 'browser' },

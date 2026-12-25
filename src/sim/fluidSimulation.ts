@@ -1917,9 +1917,9 @@ export class FluidSimulation {
       }
 
       case 'lava-lamp': {
-        // The wax as a liquid of its own, a pool and three bodies (PLAN 27f-9c; src/lib/oilLay.ts says why).
+        // Wax: a pool, warm bodies over it (PLAN 27f-9c; lib/oilLay.ts).
         const c = col(0);
-        layLavaLamp(S, this.wait.oil, (x, y, d) => this.addOilDensity(x, y, d, c.r, c.g, c.b));
+        layLavaLamp(S, this.wait.oil, (x, y, d) => this.addOilDensity(x, y, d, c.r, c.g, c.b), (x, y, t) => this.addTemp(x, y, t));
         break;
       }
 

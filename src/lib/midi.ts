@@ -21,6 +21,7 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { PANEL_LEARNABLE } from './panelLearnable.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -442,10 +443,13 @@ export const curveOf = (key: keyof VisualizerSettings): number =>
  * gives the gentle end its travel back and leaves every stored value alone.
  * Kept here rather than in `deskPins.ts`, which reads this file, so that every
  * surface asks `curveOf` and nobody has two tables to keep together.
+ *
+ * Since PLAN 35c-9 Bass Boost is the only dial left here. The other eight this
+ * table held, Gel Speed among them, are learnable now and carry their curve in
+ * their own row (`panelLearnable.ts`), where `curveOf` reads it first.
  */
 export const PANEL_CURVES: Partial<Record<keyof VisualizerSettings, number>> = {
-  gelSpeed: 2, stockGrain: 2, stockGrainSize: 2, stockWeave: 2, grainScale: 2,
-  macroHold: 2, bassBoost: 2, evaporationRate: 3, spinImpulse: 1.5,
+  bassBoost: 2,
 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -699,6 +703,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
+  { key: 'feedbackEdge', label: 'Loop Edge', min: 0, max: 1 },
   // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
@@ -713,6 +718,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'raster', label: 'Scan Relief', min: 0, max: 1 },
   { key: 'rasterLines', label: 'Relief Lines', min: 24, max: 240, step: 1, wanderSpan: 60 },
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
+  { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.
@@ -816,6 +822,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'vortexHueB',      label: 'Ring Dye B',       min: 0, max: 360 },
   // The Logo Reveal's hold (PLAN 37x-12), whole beats; the reveal itself is a pad (Reveal Logo, an action).
   { key: 'logoRevealBeats', label: 'Logo Hold',        min: 1, max: 32, step: 1 },
+  // Logo keep (logoRevealKeep, 37x-12d) is left out: a switch set before the show, not ridden, like Logo melt.
   // How hard the ferrofluid shoves the colour aside. A fader because riding
   // it is a gesture: down, the black slides over still colour; up, it cuts
   // channels through it and the colour piles along its edges.
@@ -830,6 +837,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // The oil's weight (PLAN 27f-9c): a fader sinks a floating oil to the bottom of a standing plate and lifts it again.
   { key: 'oilWeight',       label: 'Oil Weight',       min: -1, max: 1 },
   { key: 'oilThickness',    label: 'Oil Thickness',    min: 0, max: 1 },
+  { key: 'waxGlow',         label: 'Wax Glow',         min: 0, max: 1 },
   { key: 'soapBreakdown',   label: 'Soap Breakdown',   min: 0, max: 1 },
   { key: 'alcoholBurst',    label: 'Alcohol Bursts',   min: 0, max: 2 },
   // The clear film (PLAN §20b): a fader pours clear oil over the dish and
@@ -890,6 +898,15 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'env2Attack',      label: 'Envelope 2 Attack', min: 0.001, max: 1 },
   { key: 'env2Decay',       label: 'Envelope 2 Decay',  min: 0.02, max: 4 },
   { key: 'env2On',          label: 'Envelope 2 Trigger', min: 0, max: 4, step: 1 },
+  /*
+    The panel's sliders a hand rides (lib/panelLearnable.ts, PLAN 35c-9):
+    Exposure, Lamp Warmth, Film Stock, Plate Pressure, Gravity, Ferrofluid,
+    Magnet Strength and eighty more, which a desk could pin and no knob
+    could learn. They are written in their own file because this one is
+    close to the size `npm run sizes` allows a file; that file says which
+    nine of the panel's sliders were left out, and why.
+  */
+  ...PANEL_LEARNABLE,
   /*
     The mixer (lib/mixer.ts): each source's level and its four grade controls.
     Learnable because they are what a video mixer's channel strip is, and a

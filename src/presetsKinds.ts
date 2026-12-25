@@ -40,6 +40,8 @@ import type { VisualizerSettings } from './types';
  */
 export const KIND_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
+  /** The music presses this one and pours nothing on it (presetsBeat.ts finishKindLooks). */
+  still?: boolean;
 }[] = [
   {
     id: 'iron-mandala',
@@ -54,6 +56,7 @@ export const KIND_LOOKS: readonly {
     description: 'Splodascope through an eight-way mirror: packed oil drops become the rings of a rose window, red in blue in gold, and every drop that slides past another slides eight times over.',
     from: 'splodascope',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.008, kaleidoZoom: 1, dishVignette: 0 },
+    still: true,
   },
   {
     id: 'pop-mandala',
@@ -61,6 +64,7 @@ export const KIND_LOOKS: readonly {
     description: 'Lava Pop through a six-way mirror: flat round cells of orange and blue oil in magenta water, dealt out like a poster and pressed together on the kick.',
     from: 'classic',
     settings: { kaleidoscope: 6, kaleidoSpin: 0.012, kaleidoZoom: 1.1 },
+    still: true,
   },
   {
     id: 'lace-mandala',
@@ -68,6 +72,7 @@ export const KIND_LOOKS: readonly {
     description: 'Saffron Lace through an eight-way mirror: a yellow film over violet and cobalt opens as a slow sunflower. The quiet one of the four.',
     from: 'saffron-lace',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
+    still: true,
   },
   {
     /*

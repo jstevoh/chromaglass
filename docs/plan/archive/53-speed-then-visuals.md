@@ -103,3 +103,7 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
 - **53-12d-5** — **Shipped** 2026-12-17, #1671 (`docs/plan/log/2026-12/17-53-12d-5-keep-move-cold-open.md`). (S, Claude Code): the liquid ring's first keep and the first grid move compile
   nothing on a frame: the keep takes built kernels only, a move's kernels build first behind the
   show (`builtCompute`, `movesFirst`).
+- **16a-stacks-c** — **Shipped** 2026-12-22, #2006 (`docs/plan/log/2026-12/22-16a-stacks-c.md`). (S, open): two bright looks stacked under Two Projectors blow out
+  pink-white (Macro Bead over Cyberpunk Neon); a stack wants a dark-ground look over a lighter
+  one. A Stack page in the looks browser could say so.
+  - 2026-12-22, #2006: Check owed: a check asserting the desk's `All`/`Stack` toggle, `looks-stack-page`, `looks-stack-note`, `phone-stack-note`, and that stacked looks sit in their own `Stacked` group on both surfaces.

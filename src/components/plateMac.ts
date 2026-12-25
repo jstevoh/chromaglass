@@ -19,9 +19,11 @@
  * helper (a DEBUG build's `--dawn-plate … --from-page`), so the web, the
  * phone and the Electron app never see this and their worker stays as it is.
  */
+import { useSyncExternalStore } from 'react';
 import { wireOf } from '../engine/macWire';
 import { isTakeAnswer, type MacTakeAnswer } from '../engine/macTake';
 import type { ToWorker, FromWorker } from '../engine/workerLane';
+import { PLATE_TAKEN_BACK } from '../lib/macApp';
 
 /** The app's door (engine.js): a line out, and who hears the helper's lines. */
 export interface MacEngineDoor {
@@ -57,13 +59,11 @@ export function macEngineDoor(draft = false): MacEngineDoor | null {
 }
 
 /**
- * The event the Mac app fires on the page when it takes the plate back from
- * its helper (PLAN 13-native-6b-14i). Its value is the contract with
- * `PlateFallback.takeBackScript` in `mac/Sources/ChromaGlassShellCore`: the
- * two are spelled alike on purpose, and `scripts/metalpage.mjs` fires this
- * very name at the built page.
+ * The event the Mac app fires when it takes the plate back from its helper
+ * (PLAN 13-native-6b-14i); defined in `lib/macApp.ts`, where the stream hears
+ * it too (13-native-9c-3), and named here for the plate's own readers.
  */
-export const PLATE_TAKEN_BACK = 'chromaglass:plate-taken-back';
+export { PLATE_TAKEN_BACK };
 
 /*
  * Why the page closes its doors rather than the app taking them away. The
@@ -100,7 +100,85 @@ function hearTakeBack(e: Event): void {
   // clearing style and does not reload. A page from before this item has no
   // listener, the event goes uncancelled, and the app reloads as it did.
   e.preventDefault();
+  publishHelperLost(had.wall ? 'wall' : 'draft');
   for (const s of [...takenBack]) if (s.draft ? had.draft : had.wall) s.fn();
+}
+
+/*
+ * The page's own word that the Metal helper was lost (PLAN 13-native-6b-14j).
+ *
+ * Until this item the only sign of a take-back was the app's: a note it lays
+ * over the top of the page for about eight seconds (`PlateFallback.noteScript`
+ * in `mac/Sources/ChromaGlassShellCore`). That note is the app's, not the
+ * page's, so it sits where the app puts it, over whatever the desk has at the
+ * top, and it is gone after eight seconds while the plate stays on the page's
+ * own engine for the rest of the launch. Nothing the page draws knew, so the
+ * desk's status strip said "Nothing lost" through a show that had lost its
+ * Metal plate, and the phone in the performer's hand never heard of it at all.
+ *
+ * So the page keeps the fact itself, here, at the one place that knows it was
+ * taken: the moment `hearTakeBack` shuts the doors. It is set once and never
+ * cleared, because the doors never open again in this page's life either (see
+ * `doorsShut`); the next launch of the app starts a fresh page with the helper
+ * up again. The desk's strip puts it in its Lost slot (`stageMode.ts`'s
+ * `lostSummary`), the phone's strip counts it in its own, and the remote link
+ * carries it to the iPhone controller as `plateLost` (`remoteSnapshot.ts`).
+ *
+ * Why it is set only here, and the listener is not installed by a reader: the
+ * answer to the app's event is "taken in place" only when a plate on the page
+ * remounts on the page's engine (`onPlateTakenBack`'s subscribers, the
+ * visualizer). A status strip that installed the listener on its own would
+ * cancel the event on a page whose plate did not remount, and the app would
+ * then skip the reload that page needs. So a strip only reads. The event goes
+ * uncancelled only on a page with no door (the web, where nothing was lost)
+ * or with no plate mounted to take back, and there the app's reload and its
+ * note are the whole account, as before this item.
+ *
+ * Why the app's own note stays: a page from before this item has no word of
+ * its own, and the app cannot tell which page it has until it asks; the note
+ * costs nothing and is gone in eight seconds. Dropping it once every page in
+ * the field has this is PLAN 13-native-6b-14n.
+ *
+ * `plate` says which plate went: 'wall' when the wall's door was there (the
+ * take-back shuts every door, the Preview's with it), 'draft' when only the
+ * Preview's was (a page under an app whose wall plate was never on Metal).
+ * `item` is the few words a strip's Lost slot shows beside "Ear quiet" and
+ * "Film camera"; `words` the sentence the phone shows, in the app note's
+ * terms, so the owner reads one account of it wherever they look.
+ */
+export interface HelperLost {
+  plate: 'wall' | 'draft';
+  item: string;
+  words: string;
+  /** When the page heard it, ms since the epoch. */
+  at: number;
+}
+
+let helperLost: HelperLost | null = null;
+const lostListeners = new Set<() => void>();
+
+function publishHelperLost(plate: 'wall' | 'draft'): void {
+  if (helperLost) return;
+  helperLost = plate === 'wall'
+    ? { plate, item: 'Metal plate', words: 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.', at: Date.now() }
+    : { plate, item: 'Metal Preview', words: 'The Preview\'s Metal plate stopped, so the page is drawing the Preview itself for the rest of this launch.', at: Date.now() };
+  for (const fn of [...lostListeners]) fn();
+}
+
+/** The page's word that the Metal helper was lost, or null (always null outside the Mac app). The same object once set. */
+export function readHelperLost(): HelperLost | null {
+  return helperLost;
+}
+
+/** Call `fn` when the page hears the helper was lost (at most once in a page's life). Returns the unsubscribe. */
+export function subscribeHelperLost(fn: () => void): () => void {
+  lostListeners.add(fn);
+  return () => { lostListeners.delete(fn); };
+}
+
+/** `readHelperLost` as React state, for the desk's and the phone's status strips. */
+export function useHelperLost(): HelperLost | null {
+  return useSyncExternalStore(subscribeHelperLost, readHelperLost, () => null);
 }
 
 /**

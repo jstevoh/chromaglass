@@ -2,7 +2,7 @@ import type { Preset } from './presets';
 import { kickSqueeze, withMusicHand } from './lib/musicCords';
 import type { AudioFeature, SceneMapping, VisualizerSettings } from './types';
 import { STACK_BASE } from './presetsStacked';
-import { KIND_BASE } from './presetsKinds';
+import { KIND_BASE, KIND_LOOKS } from './presetsKinds';
 import { VIDEO_BASE } from './presetsVideo';
 
 /*
@@ -30,10 +30,13 @@ import { VIDEO_BASE } from './presetsVideo';
   field), and Sound Drive was the only master that turned them all off at
   once. The press pours nothing: it is the palm on the cover glass, and the
   flow it makes is the squeeze film's, the liquid run out from under the glass
-  as it comes down and drawn back as it lets up (lib/musicCords.ts). Pressed
+  as it comes down and drawn back as it lets up (lib/musicCords.ts). (Lava
+  Lamp went back to silence on 2026-12-23, PLAN 59-37: Sound Drive brought
+  the mids' stir and the drums' drops with the squeeze, and those tore its
+  wax. Its kick is on the bulb, below.) Pressed
   on the kick, a foam's cells slide past each other where the glass bows
   (the T1 rearrangements a squeezed foam makes), the clock glass's oil cells
-  spread and gather, the wax under a lamp's dish is pushed out and back. So
+  spread and gather. So
   these looks are given Sound Drive (PRESS_ONLY, each look's own) and their
   press on the kick. The music's always-on pours (the stream on the mids, the
   swell on the energy: `POURS`) are taken out, since they feed dye between
@@ -93,7 +96,6 @@ export const POURS: readonly string[] = ['stream', 'swell'];
 /** The silent looks given the squeeze: their Sound Drive (the press's master). */
 const PRESS_OWN: Readonly<Record<string, number>> = {
   classic: 0.5,
-  'lava-lamp': 0.35,
   'foam-cells': 0.35,
   'foam-light': 0.35,
   'moire-star': 0.5,
@@ -103,9 +105,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
 
 /*
   A stacked look (presetsStacked.ts) plays its front plate's settings, hands
-  and all, so it rides the beat as its front look does: Lava Lamp over Moiré
-  Star squeezes on the kick and pours nothing, as Lava Lamp does. Named here by
-  its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
+  and all, so it rides the beat as its front look does, and one in front of a
+  look that is squeezed and pours nothing does the same. Named here by its own id, so every reader of PRESS_ONLY (the music's checks, Bass Boost)
   sees the stack as the look it is in front, not as a look with every pour.
   A video look (presetsVideo.ts) and a kind look (presetsKinds.ts) are their
   house look the same way.
@@ -113,6 +114,8 @@ const PRESS_OWN: Readonly<Record<string, number>> = {
 export const PRESS_ONLY: Readonly<Record<string, number>> = {
   ...PRESS_OWN,
   ...Object.fromEntries([...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE].filter(([, front]) => PRESS_OWN[front] !== undefined).map(([id, front]) => [id, PRESS_OWN[front]])),
+  // And the mandalas the music only presses (finishKindLooks), at the Sound Drive their house looks have.
+  ...Object.fromEntries(KIND_LOOKS.filter(k => k.still && PRESS_OWN[k.from] === undefined).map(k => [k.id, 0.5])),
 };
 
 /*
@@ -142,6 +145,54 @@ interface BeatLook {
 */
 const MIDS_STIR = { setting: 'turbulenceScale', feature: 'mid' } as const;
 const KICK_STIR: SceneMapping = { source: 'hits', feature: 'kickHit', setting: 'turbulenceScale', depth: 0.25 };
+
+/*
+  The palm on the clap (PLAN 59-38, 2026-12-24).
+
+  What was reported. The owner, judging Galaxy against Stardust Collapse to one
+  song: "To fit the music better there needs to be move movement on the clap".
+  Neither look had any cord on the snare (16 of the 69 looks did not), so the plate
+  moved as much on a plain beat as on a clap: `npm run beatlock` reads the
+  clap over the beat at 1.02 on Galaxy and 1.03 on Stardust Collapse.
+
+  What was tried, each filmed whole in the Mac app to the same song. A paddle
+  (Classic's hand on the snare) moves the most liquid and keeps it moving: big
+  enough to see, it broke Galaxy's spiral into strands and left a scribble in
+  Stardust's middle. A slug of dye let go on the clap laid blobs and straight
+  seams and moved nothing more. A palm that came down somewhere else each time
+  left a seam down Galaxy's disc, because the glass has one hand on it
+  (lib/areaCords.ts) and a hand that jumps lets everything up in the old place
+  at once. So this is the hand the look already has, the bass's palm at the
+  middle and as wide (0.42), brought down once more on the clap: within 0.02 s
+  as far as the clap was hard, and let up over 0.12 s once the hit has died
+  away, so it is off the glass before the next beat.
+
+  On the bass's own spot, because there the two palms are two pushes on one
+  glass and their depths add (areaCords.ts `lay`). Until they did,
+  the deeper palm was the hand and the other did nothing, and in a loud bar
+  the bass's palm is the deeper: this same cord took Galaxy's clap over its
+  beat from 1.01 only to 1.27.
+
+  What it measured, before and after from one build, each film the whole song
+  (a kick on every beat, a snare on two and four). After a clap against just
+  before it, Galaxy is carried 1.42x -> 3.64x as far and Stardust Collapse
+  1.24x -> 2.29x; the clap over the plain beat 1.02 -> 2.50 and 1.02 -> 1.86;
+  the plain beat is as it was (1.39x and 1.46x, 1.21x and 1.23x). Of what the
+  clap changes in the picture, 84% and 89% is the liquid sliding (outward from
+  the palm's middle), where before it was 41% and 73%. Both looks are still
+  themselves at 10, 25 and 36 s (Galaxy has a white puff left of the middle at
+  25 s that the before lacks, broken into wisps by 36 s; no seam).
+
+  On a song with claps off the beat (drop.wav) the beat's number rises too,
+  because a clap that lands a sixteenth after a beat is inside the beat's 0.2 s
+  window: of the beats with no clap that soon after, Galaxy reads 1.21x before
+  and 1.26x after.
+
+  0.6 is the most the one-second fade bar lets a look's own cord have
+  (`npm run desk`). A cord following the snare's level in place of the gate
+  read the same (2.96x and 2.14x), so it is the gate every other hit has.
+*/
+const CLAP_PRESS: SceneMapping = { ...onHit('snareHit', 'areaPress', 0.6, 0.12), attack: 0.02, size: 0.42, masters: ['audioImpact'] };
 
 export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   'night-sea': {
@@ -199,6 +250,28 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
   */
   'acid-trip': { drop: [MIDS_STIR] },
   /*
+    Lava Lamp: the bulb on the kick, and no hand on the bottle (PLAN 59-37).
+    It had the squeeze (Sound Drive 0.35), and with it came the mids' stir at
+    0.28 and the drums' drops: presets.ts says why a lamp's Turbulence is 0
+    and its Sound Drive is 0 (a stir tears the wax into beads, a pour lays
+    dye in a sealed bottle), and this table had put both back. Now the kick
+    turns up the bulb under the wax, which is the one thing a player at a real
+    lamp has, and lets it down slowly, as a filament cools.
+
+    And its cord from a held chord to Hue Journey goes (PLAN 59-37b). Filmed in
+    the Mac app, 2026-12-24: at 19.97 s every blob of wax turned from red to
+    gold in one frame (the frame's mean colour stepped 25 of 255, where its
+    largest step otherwise is 21). The wax is drawn in the look's first dye
+    (wgsl/plate/wax.ts), a palette colour, so a step of the journey recolours
+    all of it at once, and that cord had cut the journey's three minutes to
+    about eighteen seconds on a steady song. A lamp's wax is one colour for as
+    long as the lamp is on; presetsRetune.ts stops the journey itself. Dropped
+    here and not in presets.ts, because Zoom Tunnel is laid from this look
+    first (presetsMoire.ts) and counts that cord among its two (`npm run
+    soundpatch`).
+  */
+  'lava-lamp': { drop: [{ setting: 'hueJourney', feature: 'tonalMid' }], add: [onHit('kickHit', 'waxGlow', 0.25, 0.5)] },
+  /*
     Each keeps three answers to the drums (`npm run soundpatch` 2), so the
     stir on a hit takes the place of one: on Stardust Collapse and Fractal
     Dream it is their Vorticity Confinement on the same drum, a swirl the
@@ -208,7 +281,8 @@ export const BEAT_LOOKS: Readonly<Record<string, BeatLook>> = {
     stay.
   */
   'macro-bead': { drop: [MIDS_STIR, { setting: 'oilTension', feature: 'tonalMid' }], add: [KICK_STIR] },
-  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR] },
+  'stardust-collapse': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'kickHit' }], add: [KICK_STIR, CLAP_PRESS] },
+  galaxy: { add: [CLAP_PRESS] },
   'fractal-dream': { set: { turbulenceScale: 0 }, drop: [MIDS_STIR, { setting: 'vorticityConfinement', feature: 'snareHit' }], add: [{ ...KICK_STIR, feature: 'snareHit' }] },
 };
 
@@ -224,18 +298,51 @@ export function prepBeatLooks(looks: Preset[]): void {
   for (const p of looks) { const b = BEAT_LOOKS[p.id]; if (b?.set) Object.assign(p.settings, b.set); }
 }
 
+/** A look's cords with the always-on pours out, the press as a squeeze on the kick, and the pulse under Kick Bloom where that is 0. */
+function pressedOnly(s: Preset['settings']): SceneMapping[] {
+  return (s.sceneMappings ?? [])
+    .filter(m => !(m.role && POURS.includes(m.role)))
+    // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
+    .map(m => m.role === 'press' && m.source === 'sound'
+      ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
+    .map((m): SceneMapping => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
+      ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
+}
+
+/**
+ * The mandalas the music only presses (presetsKinds.ts `still`, PLAN 59-42),
+ * once they are laid: a squeeze on the kick, the warmth, and no pour at all
+ * (Kick Bloom 0, which the bloom and the pulse both answer to, as on the
+ * foams). The stir on the mids is traded for a small one on the kick, in the
+ * place of the kick's cord on Plate Pressure, which the squeeze already is.
+ *
+ * What was seen, on the first films of these looks to a song (2026-12-23, the
+ * Mac app): Pop Mandala's yellow and orange cells covered 29% of the picture
+ * at the start and 2% six seconds in, all gone to magenta; Bead Mandala's
+ * drops broke into grain and dimmed; Lace Mandala washed out white. The house
+ * looks take the same hands and hold longer, because a pour lands in the
+ * middle of a wide dish and has the rest of it to spread in. A mirror shows
+ * that middle six or eight times over, so the bloom's eight drops on each
+ * kick were the whole picture. What a mirror wants of the music is the
+ * squeeze: one press read as eight.
+ */
+export function finishKindLooks(looks: Preset[]): void {
+  for (const k of KIND_LOOKS) {
+    const s = k.still ? looks.find(p => p.id === k.id)?.settings : undefined;
+    if (!s) continue;
+    s.kickBloom = 0;
+    s.sceneMappings = pressedOnly(s)
+      .filter(m => m.role || !(m.setting === MIDS_STIR.setting && m.feature === MIDS_STIR.feature))
+      .map(m => m.source === 'hits' && m.feature === 'kickHit' && m.setting === 'platePressure' ? { ...KICK_STIR, depth: 0.15 } : m);
+  }
+}
+
 /** After them: the silent looks' always-on pours taken out, and the three looks' own hands. */
 export function finishBeatLooks(looks: Preset[]): void {
   for (const p of looks) {
     const s = p.settings;
     if (PRESS_ONLY[p.id] !== undefined) {
-      s.sceneMappings = (s.sceneMappings ?? [])
-        .filter(m => !(m.role && POURS.includes(m.role)))
-        // The squeeze in place of the press on the level every other look has (lib/musicCords.ts, PLAN 57-12 says why these differ).
-        .map(m => m.role === 'press' && m.source === 'sound'
-          ? { ...kickSqueeze(m.feature as AudioFeature, m.area !== undefined), ...(m.area !== undefined ? { area: m.area } : {}), ...(m.size !== undefined ? { size: m.size } : {}) } : m)
-        .map(m => m.role === 'pulse' && s.kickBloom === 0 && !m.masters?.includes('kickBloom')
-          ? { ...m, masters: [...(m.masters ?? []), 'kickBloom'] } : m);
+      s.sceneMappings = pressedOnly(s);
     }
     const b = BEAT_LOOKS[p.id];
     if (!b) continue;

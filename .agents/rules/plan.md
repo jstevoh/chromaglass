@@ -8,14 +8,15 @@ Generated from .claude/rules/plan.md by npm run rules; edit that file, not this 
 # reading and updating the plan
 
 Before starting anything that is not a bug fix, read `PLAN.md`: it is the plan's index
-(about 145 KB, so read its first 330 lines and grep the rest): the **Summary** and the
+(about 70 KB, so read its first 330 lines and grep the rest): the **Summary** and the
 **Principles**, the **Launch focus** (2026-12-05: until the launch show only its launch set is
 worked, the picture first; everything else is after launch), then **Now** (the ranked list, 2026-11-29: what is worked on, in order) and
-**The order from here** (the stages, each naming its section file). Below them is the
-ledger: the sprint list of 2026-11-21, the **Order of work**'s waves (every item and where
-it stands), the running order, and a table of the sections. Then read only the file
+**The order from here** (the stages, each naming its section file), then a table of the sections. The
+ledger is in `docs/plan/ledger.md` (the sprint list of 2026-11-21 and the **Order of work**'s waves: every item and where
+it stands) and `docs/plan/ledger-running-order.md` (the running order). The native app's open work has one home,
+`docs/plan/60-native-app.md`, which opens with the ranked risks. Then read only the file
 your step names: each section is a file under `docs/plan/` (`00-dye-tools.md` to
-`54-gig-instrument-product.md`, a big one cut between items into parts of about 30 KB), and
+`60-native-app-2.md`, a big one cut between items into parts of about 30 KB), and
 `grep -rn '14ab-4' docs/plan/` finds an item from its id. Never read every section: the open
 plan is about 900 KB in all, and see "Keeping a session small" in `CLAUDE.md` for why that
 matters. The section files hold only open work. Closed items are in `docs/plan/archive/` under

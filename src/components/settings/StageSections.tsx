@@ -228,7 +228,9 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
             onClick={() => askLogoReveal()}
             disabled={!markLoaded}
             data-testid="logo-reveal"
-            title={markLoaded ? 'Pour the logo into the liquid, hold it for the beats below, then let the flow carry it away on the next kick' : 'Load a logo above first'}
+            title={!markLoaded ? 'Load a logo above first' : settings.logoRevealKeep
+              ? 'Pour the logo into the liquid and hold it until the next look starts, which sweeps it away'
+              : 'Pour the logo into the liquid, hold it for the beats below, then let the flow carry it away on the next kick'}
             className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-[13px] font-medium text-text-2 hover:bg-white/10 disabled:opacity-65"
           >
             Reveal logo
@@ -242,6 +244,13 @@ export const MarkSection = ({ c }: { c: SectionCtx }) => {
             onChange={(v: number) => onUpdate({ logoRevealBeats: v })}
             settingKey="logoRevealBeats"
           />
+          {/*
+            Logo keep (PLAN 37x-12d): the reveal held with no count until the next look
+            starts (a Go, or the sequencer moving on), for the gap between songs, which
+            has no tempo and no length. A switch, so MIDI does not learn it.
+          */}
+          <Toggle label="Logo keep" on={!!settings.logoRevealKeep} onChange={(v) => onUpdate({ logoRevealKeep: v })} testId="logo-reveal-keep-switch"
+            title="Reveal logo holds the logo until the next look starts, and the change of look sweeps it away; off, it is held for Logo hold's beats" />
           {/* The photosensitivity warning at a show's start (PLAN 14r-7, lib/showWarning.ts): on the same two edges as the logo. */}
           <Toggle label="Show warning" on={settings.showWarning !== false} onChange={(v) => onUpdate({ showWarning: v })} testId="show-warning-switch"
             title="When the Live Show goes on air or a recording starts, a photosensitivity warning goes up across the top of the picture for nine seconds, on the screen and in the stream" />

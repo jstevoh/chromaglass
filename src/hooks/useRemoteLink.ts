@@ -115,16 +115,18 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
   const clock = clockRef.current;
   const pingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const send = useCallback((message: RemoteMessage) => {
+  const send = useCallback((message: RemoteMessage, at?: number) => {
     const socket = socketRef.current;
     if (socket?.readyState === WebSocket.OPEN) {
       // A phone's hand carries when it began, on the relay's clock, once that
       // clock is known; the display lays it Input Delay after that, so Wi-Fi's
       // wobble on the way is no longer in the lag (PLAN 54i-2b). Stamped here,
       // at the one door every hand goes out of, rather than in each of the
-      // remote's handlers: a handler sends as the touch event runs, so now is
-      // when the finger moved, to within that event's own dispatch.
-      const raw = JSON.stringify(stampHand(message, role, clock, performance.now()));
+      // remote's handlers; a touch handler passes the event's `timeStamp` as
+      // `at` (PLAN 54i-2g) so a phone slow to run its handler does not add that
+      // lateness to the light. `stampHand` ignores an `at` that is not > 0 and
+      // <= now, falling back to now.
+      const raw = JSON.stringify(stampHand(message, role, clock, performance.now(), at));
       // The relay closes a socket that sends more than MAX_FRAME_BYTES (PLAN 14m),
       // so a message that large is dropped here and the link kept: losing one
       // oversized patch is better than every phone losing the laptop while it

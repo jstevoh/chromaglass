@@ -142,6 +142,15 @@ console.log('Part 1: the rule (src/lib/systemHeard.ts)');
     /systemAudioStats:\s*\(\)\s*=>\s*invoke\('system-audio-stats'\)/.test(read('mac/Sources/ChromaGlassShellCore/Resources/bridge.js')));
   check('the Electron bridge has the member too, answering null (one contract, `npm run macshell`)',
     /systemAudioStats\(\)\s*\{\s*return Promise\.resolve\(null\);\s*\}/.test(read('desktop/preload.cjs')));
+  // The button under the silence notice (PLAN.md 13-native-3a-3): the app opens the pane the
+  // notice names, by the anchor known to land on macOS 15 and 26 (ShowHost.swift says why not
+  // Privacy_AudioCapture), and answers whether macOS took the address.
+  check('the app opens the Screen & System Audio Recording pane by its message, and answers whether it opened',
+    /case "open-system-audio-settings":[\s\S]{0,1600}?URL\(string: "x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_ScreenCapture"\)\s*\n\s*reply\(pane\.map \{ NSWorkspace\.shared\.open\(\$0\) \} \?\? false, nil\)/.test(read('mac/Sources/ChromaGlassNative/ShowHost.swift')));
+  check('the native bridge asks by that message',
+    /openSystemAudioSettings:\s*\(\)\s*=>\s*invoke\('open-system-audio-settings'\)/.test(read('mac/Sources/ChromaGlassShellCore/Resources/bridge.js')));
+  check('the Electron bridge has the member too, answering that it opened nothing',
+    /openSystemAudioSettings\(\)\s*\{\s*return Promise\.resolve\(false\);\s*\}/.test(read('desktop/preload.cjs')));
 }
 
 // ── Part 2: the page ─────────────────────────────────────────────────────────
@@ -172,13 +181,17 @@ const PHONE = { name: 'phone', viewport: { width: 390, height: 844 }, touch: tru
 
 /*
   The made bridge. `member` is which app it stands for: 'count' the native app
-  with this change, 'none' a native app from before it, 'null' the Electron app.
+  with this change, 'none' a native app from before it, 'null' the Electron app,
+  'count-old' a native app that counts but has no button behind it (before
+  PLAN 13-native-3a-3). 'count' alone has `openSystemAudioSettings`, which
+  counts its presses and answers true, as the app does when macOS took the
+  address.
   The tap's frames rise only while the page is subscribed to its samples, and
   are kept when it lets go, as SystemSound's are kept for the app's run; no
   samples are ever delivered, which is what the page gets of a refused tap.
 */
 const bridge = (member) => {
-  const t = { subscribed: 0, since: 0, heldMs: 0, peak: 0, problem: '', asked: 0, reject: 0 };
+  const t = { subscribed: 0, since: 0, heldMs: 0, peak: 0, problem: '', asked: 0, reject: 0, opened: 0 };
   window.__tap = t;
   const api = {
     shell: 'desktop', platform: 'darwin',
@@ -187,6 +200,7 @@ const bridge = (member) => {
       return () => { t.subscribed--; t.heldMs += performance.now() - t.since; };
     },
   };
+  if (member === 'count') api.openSystemAudioSettings = () => { t.opened++; return Promise.resolve(true); };
   if (member !== 'none') {
     api.systemAudioStats = () => {
       t.asked++;
@@ -264,7 +278,24 @@ async function strays(screen, page, kind, ms) {
   }
   return -1;
 }
-const tap = (page) => page.evaluate(() => ({ asked: window.__tap.asked, subscribed: window.__tap.subscribed, reject: window.__tap.reject }));
+const tap = (page) => page.evaluate(() => ({ asked: window.__tap.asked, subscribed: window.__tap.subscribed, reject: window.__tap.reject, opened: window.__tap.opened }));
+/** The notice's button as the page shows it now: null when it is not there. */
+const button = (screen, page) => page.evaluate((id) => {
+  const el = document.querySelector(`[data-testid="${id}-open"]`);
+  if (!el) return null;
+  el.scrollIntoView({ block: 'nearest' });
+  const r = el.getBoundingClientRect();
+  const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  return {
+    text: el.textContent ?? '', height: r.height,
+    inView: r.width > 40 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth,
+    onTop: !!top && (top === el || el.contains(top)),
+  };
+}, screen.note);
+/** Press the notice's button as a person does. */
+const press = (screen, page) => (screen.touch
+  ? page.getByTestId(`${screen.note}-open`).first().tap()
+  : page.getByTestId(`${screen.note}-open`).first().click());
 const set = (page, over) => page.evaluate((o) => Object.assign(window.__tap, o), over);
 const secs = (ms) => (ms < 0 ? 'never' : `${(ms / 1000).toFixed(1)} s`);
 
@@ -304,12 +335,30 @@ try {
     check(`${at}the notice is in view, on top, and names the list to allow ChromaGlass under`,
       !!n && n.inView && n.onTop && /System Audio Recording Only/.test(n.text), n ? `in view ${n.inView}, on top ${n.onTop}` : 'no notice');
 
+    // The button that opens the pane the words name (PLAN.md 13-native-3a-3): in view, on
+    // top, big enough for a finger on the phone, named for where it goes, and one press is
+    // one ask of the app, never two (a tap is also a click on a touch screen).
+    const b = await button(screen, page);
+    check(`${at}the silence notice carries a button named for the pane it opens, in view and on top`,
+      !!b && b.inView && b.onTop && /Screen & System Audio Recording/.test(b.text) && b.height >= 28,
+      b ? `"${b.text}", ${Math.round(b.height)} px, in view ${b.inView}, on top ${b.onTop}` : 'no button');
+    const openedBefore = (await tap(page)).opened;
+    if (b) await press(screen, page);
+    await page.waitForTimeout(300);
+    const pressed = await tap(page);
+    check(`${at}one press of it asks the app to open the pane once`, pressed.opened === openedBefore + 1,
+      `asked ${pressed.opened - openedBefore} times`);
+    check(`${at}and the notice stays up after the press (the tap is still silent until it is allowed)`,
+      (await notice(screen, page))?.kind === 'silent');
+
     await set(page, { problem: 'this Mac has no sound output' });
     const toProblem = await until(screen, page, 'problem', 4000);
     const p = await notice(screen, page);
     check(`${at}a tap that gives a reason: the notice becomes the reason, without the permission steps`,
       toProblem >= 0 && !!p && p.text.includes('this Mac has no sound output') && !/System Settings/.test(p.text),
       `${secs(toProblem)}: ${p?.text.slice(0, 70) ?? 'no notice'}`);
+    check(`${at}and without the button: a reason is not a permission, Privacy is the wrong place`,
+      (await button(screen, page)) === null);
     await set(page, { problem: '' });
     const back = await until(screen, page, 'silent', 4000);
     check(`${at}the reason gone, the tap silent still: the silence notice again`, back >= 0, secs(back));
@@ -357,6 +406,17 @@ try {
     check(`${at}a reason given after sound was heard: the notice is the reason within one slow interval`,
       late >= 0, secs(late));
 
+    await context.close();
+  }
+
+  // A native app that counts but has no opener (before PLAN 13-native-3a-3): the words, no button.
+  {
+    const { context, page } = await open(LAPTOP, 'count-old');
+    await choose(LAPTOP, page, 'system');
+    const shown = await until(LAPTOP, page, 'silent', 9500);
+    const extra = await button(LAPTOP, page);
+    check('control, a native app with the count and no opener: the silence words, and no button',
+      shown >= 0 && extra === null, shown < 0 ? 'no notice' : extra ? `a button: "${extra.text}"` : `notice at ${secs(shown)}, no button`);
     await context.close();
   }
 

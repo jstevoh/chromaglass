@@ -33,7 +33,7 @@ import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN } from './DrawScreen';
 import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remoteTools';
 import { RemoteSongs } from './RemoteSongs';
 import { AppToast } from './ui/AppToast';
-import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
+import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemotePlateLost, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
 import { isClassicLensType, isPrismLensType } from '../lib/lensUi';
 import { lensDialsActive, lensPrismActive } from '../lib/lensFile';
@@ -322,7 +322,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
 
   const connected = status === 'connected' && state !== null;
   const remotePadDoor = useMemo<PadDoor>(() => ({
-    hit: (key, target, squeeze) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }),
+    hit: (key, target, squeeze, at) => send({ type: 'pad-hold', do: 'hit', key, target, squeeze }, at),
     press: (key, squeeze) => send({ type: 'pad-hold', do: 'press', key, squeeze }),
     lift: (key) => send({ type: 'pad-hold', do: 'lift', key }),
     pick: (target) => send({ type: 'pad-hold', do: 'pick', target }),
@@ -437,32 +437,34 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const padSend = (kind: PadTool, e: ReactPointerEvent, p: { x: number; y: number },
                    from?: { x: number; y: number }) => {
     const amount = Math.max(0.05, Math.min(1, pressureOf(e) * padAmount));
+    // Pass the event's own timeStamp so a phone slow to run its handler does not add that wait to the light (PLAN 54i-2g).
+    const at = e.timeStamp;
     if (kind === 'rings') { if (!from) ringFrom.current.set(e.pointerId, p); return; }
     if (kind === 'drop' || kind === 'spray' || kind === 'splatter') {
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, color: padColor ?? undefined }, at);
     } else if (kind === 'pour') {
-      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined });
+      send({ type: 'pour', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(from ? { dx: p.x - from.x, dy: p.y - from.y } : {}), color: padColor ?? undefined }, at);
     } else if (kind === 'streak') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined });
+      send({ type: 'streak', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy, color: padColor ?? undefined }, at);
     } else if (kind === 'press' || kind === 'magnet') {
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount }, at);
     } else if (kind === 'spin' || kind === 'stirbar') {
       // A finger on the dish (PLAN §22), or a stir bar under it (PLAN 47f): held still keeps sending.
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId });
+      send({ type: kind, x: p.x, y: p.y, wall: true, layer: padLayer, amount, id: e.pointerId }, at);
     } else if (kind === 'finger') {
       if (!from) return;
       const dx = p.x - from.x, dy = p.y - from.y;
       if (dx === 0 && dy === 0) return;
-      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy });
+      send({ type: 'finger', x: p.x, y: p.y, wall: true, layer: padLayer, amount, dx, dy }, at);
     } else {
       const t = tiltOf(e);
       padPressAmount.current.set(e.pointerId, amount);
-      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) });
+      send({ type: 'blow', x: p.x, y: p.y, wall: true, layer: padLayer, amount, ...(t ?? {}) }, at);
     }
   };
   const onPadDown = (e: ReactPointerEvent) => {
@@ -501,7 +503,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     ringFrom.current.delete(e.pointerId);
     if (from && to && connected && e.type !== 'pointercancel') {
       const dx = to.x - from.x, dy = to.y - from.y, flick = Math.hypot(dx, dy) > 0.02;
-      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) });
+      send({ type: 'rings', x: from.x, y: from.y, wall: true, layer: padLayer, amount: Math.max(0.05, Math.min(1, pressureOf(e) * padAmount)), ...(flick ? { dx, dy } : {}) }, e.timeStamp);
     }
     padTouches.current.delete(e.pointerId);
     padLastSend.current.delete(e.pointerId);
@@ -861,6 +863,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
           detail={!connected ? linkDetail : null}
           action={changeLaptopAction}
         />
+        <RemotePlateLost lost={state?.plateLost} />
         <RemoteSectionJumper active={activeSection} onJump={jumpTo} />
       </header>
 
@@ -1355,6 +1358,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Film Hold" field="filmHold" step={0.05} value={value('filmHold') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Weight" field="oilWeight" step={0.05} value={value('oilWeight') as number | undefined} {...sliderProps} connected={connected} />
                 <Slider label="Oil Thickness" field="oilThickness" step={0.05} value={value('oilThickness') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Wax Glow" field="waxGlow" step={0.05} value={value('waxGlow') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
             {((settings?.surfactantFlow ?? 0) > 0.001 || (settings?.soapBreakdown ?? 0) > 0.001) && (

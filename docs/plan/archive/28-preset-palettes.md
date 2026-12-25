@@ -64,3 +64,5 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   A show started by hand from the Songs sheet keeps its own clock and reads no
   sections, so the nudge leaves it alone.
   - 2026-12-18, #1824: check lines owed in `scripts/score.mjs` / `scripts/songs.mjs` (`docs/plan/needs/28h-4-stagelane-check.md`). `RemoteSongs.tsx` (`RemoteScore` over the show server) does not receive sequence stages yet (`remoteProtocol.ts` left untouched outside territory).
+- **28g-7a** — **Shipped** 2026-12-23, #2003 (`docs/plan/log/2026-12/23-28g-7a-showsure-wiring.md`). (S, open): add the `scripts/songs.mjs` check line for `28g-7` (`docs/plan/needs/28g-7-showsure.md`), wire `sure` from `musicIntel.state.follow` in `src/app/useSongScore.ts` (`docs/plan/needs/28g-7-wiring.md`), and add the same line to `src/components/RemoteSongs.tsx` (`docs/plan/needs/28g-7-phone-line.md`) after PR #1755 lands.
+  - 2026-12-23, #2003: the songs wiring line is anchored and also reads useSongShows' SongClock spread: commenting out   either link turns it red (52/53 each); before the anchors both stayed green.

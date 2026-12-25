@@ -58,7 +58,7 @@ const ROOM_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
 ];
 
 const MARK_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
-  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
+  'markMix', 'markScale', 'markX', 'markY', 'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning',
 ];
 
 const SIMULATION_EMBED_KEYS: readonly (keyof VisualizerSettings)[] = [
@@ -132,12 +132,13 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'moireSheetA', 'moireSheetB', 'moireAmount', 'moireAngle', 'moireSpin',
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
   'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
   'dyeIndexBoost', 'heat',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',
   'plateUpright', 'tiltDirection', 'plateTiltX', 'plateTiltY', 'plateSpring', 'slosh',
-  'inkTitle', 'logoMelt', 'logoRevealBeats', 'showWarning',
+  'inkTitle', 'logoMelt', 'logoRevealBeats', 'logoRevealKeep', 'showWarning',
   'vortexRings', 'vortexSpeed', 'vortexAngle', 'vortexEdge', 'vortexHold', 'vortexLight', 'vortexHueA', 'vortexHueB',
   'automateRate', 'plateScale', 'macroZoom', 'spinRpm', 'spinBeats',
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',

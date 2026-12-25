@@ -694,8 +694,12 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
   check('control: a follow blind to jumps and beats misses the seek and the beat (so the check reads them)',
     !missed[script.findIndex(([why]) => why === 'seek')] && !missed[script.findIndex(([why]) => why === 'beat')], JSON.stringify(deaf.counts));
   const video = (src, o = {}) => ({ paused: false, currentTime: 3, playbackRate: 1, currentSrc: src, ...o });
+  const track = (label) => ({ getVideoTracks: () => [{ label }] });
   const looks = {
-    camera: lookOf({ kind: 'camera', video: video('') }, 0).src,
+    camera: lookOf({ kind: 'camera', video: video(''), stream: track('FaceTime HD Camera') }, 0).src,
+    unlabelled: lookOf({ kind: 'camera', video: video(''), stream: null }, 0).src,
+    window: lookOf({ kind: 'window', video: video('') }, 0).src,
+    off: lookOf({ kind: 'none', video: video('') }, 0).src,
     none: lookOf({ kind: 'file', video: null }, 0).src,
     picked: lookOf({ kind: 'file', video: video('blob:http://localhost/abc'), named: { name: 'a.mov', size: 9 } }, 0).src,
     served: lookOf({ kind: 'file', video: video('http://localhost:7780/films/b.mp4'), named: null }, 0).src,
@@ -703,10 +707,33 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     // counts as unfound, 6b-3f), but a blob with no name has nothing the app could open.
     blob: lookOf({ kind: 'file', video: video('blob:http://localhost/abc'), named: null }, 0).src,
   };
-  check('6b-3b: the page names a picked file by name and size, a served film by its URL, and nothing else (a camera, a window, no video, an unnamed blob)',
-    looks.camera === null && looks.none === null && looks.blob === null && looks.picked?.kind === 'file' && looks.picked.name === 'a.mov' && looks.picked.size === 9
+  check('6b-3b: the page names a picked file by name and size, a served film by its URL, and nothing else (no film, no video, an unnamed blob)',
+    looks.off === null && looks.none === null && looks.blob === null && looks.picked?.kind === 'file' && looks.picked.name === 'a.mov' && looks.picked.size === 9
       && looks.served?.kind === 'url' && looks.served.url === 'http://localhost:7780/films/b.mp4',
     JSON.stringify(looks));
+  // 6b-3e: a camera by its track's label (the device's name, which FilmFollow.swift opens the
+  // camera by), with no stream an empty label (the app's default camera); the window by kind.
+  check('6b-3e: the page names a camera by its track\'s label and the app\'s window by its kind',
+    looks.camera?.kind === 'camera' && looks.camera.label === 'FaceTime HD Camera' && looks.unlabelled?.kind === 'camera' && looks.unlabelled.label === ''
+      && looks.window?.kind === 'window', JSON.stringify(looks));
+  // A live source has no clock to follow: across five seconds of a camera, then the same
+  // camera, another camera, the window and the window again, only the first, the changes of
+  // source and the beats are sent, never a seek, a pause or a rate.
+  const live = makeFilmFollow();
+  const liveAt = (src, ms) => lookOf({ kind: src.kind, video: video(''), stream: track(src.label ?? '') }, T0 + ms);
+  const livePlan = [];
+  for (let ms = 0; ms < 5000; ms += 16) {
+    const src = ms < 2000 ? { kind: 'camera', label: 'A' } : ms < 3000 ? { kind: 'camera', label: 'B' } : { kind: 'window' };
+    livePlan.push(live.read(liveAt(src, ms)));
+  }
+  const liveSent = livePlan.filter(Boolean).length;
+  check('6b-3e: a camera or window sends its first line, a line on each change of source and a beat a second, and no seek',
+    live.counts.first === 1 && live.counts.src === 2 && live.counts.seek === 0 && live.counts.pause === 0 && live.counts.rate === 0
+      && live.counts.beat >= 2 && live.counts.beat <= 4 && liveSent === 1 + 2 + live.counts.beat, JSON.stringify(live.counts));
+  const blind = makeFilmFollow();
+  blind.read({ src: { kind: 'camera', label: 'A' }, paused: true, time: 0, rate: 1, at: T0 });
+  check('control: a change of camera is a change of source (the label is compared, not just the kind)',
+    blind.read({ src: { kind: 'camera', label: 'B' }, paused: true, time: 0, rate: 1, at: T0 + 16 })?.src?.label === 'B' && blind.counts.src === 1, JSON.stringify(blind.counts));
 }
 
 // 6b-3b: the page's pictures over a stand-in film. On the Mac app's plate (no bitmap crosses) the page
@@ -923,9 +950,33 @@ const macEngineDoorIn = (win, draft) => {
     // 6b-3b: the open panel's files are kept by name and size, and the follow finds the film there and opens it.
     'ShowWindow keeps the open panel\'s files; FilmFollow finds and opens the desk\'s film (6b-3b)': /PickedFiles\.picked\(panel\.urls\)/.test(show)
       && /PickedFiles\.find\(name:/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift'))) && /FilmFrames\(url:/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
-      && /var showing: Bool \{ frames != nil \}/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
+      && /var showing: Bool \{ frames != nil \|\| live != nil \}/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
       && /if key != src \|\| \(frames == nil && url != nil\)/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift')))
       && /private let follow = FilmFollow\(\)/.test(uncommented(plate)),
+    // 6b-3e/3g: a camera or the app's picked window is the follow's live source, its frames the
+    // helper's pictures; the page asks the app's own picker (WKWebView refuses getDisplayMedia)
+    // and reads the window back through the frame door's served route.
+    'FilmFollow shows a camera or the picked window as live frames (6b-3e, 6b-3g)': (() => {
+      const follow = uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift'));
+      const capture = uncommented(read('mac/Sources/ChromaGlassNative/FilmCapture.swift'));
+      return /FilmCapture\.shared\.openCamera\(named:/.test(follow) && /FilmCapture\.shared\.window/.test(follow)
+        && /live\?\.picture\(forHostTime: hostTime\)/.test(follow)
+        && /SCContentSharingPicker\.shared/.test(capture) && /func take\(_ source: CVPixelBuffer\)/.test(capture)
+        && /kIOSurfaceIsGlobal/.test(capture) && /frames\.serve\(FilmCapture\.route/.test(capture)
+        && /case "film-window":/.test(show) && /filmWindow\(/.test(show)
+        && /filmWindow: Object\.freeze\(\{/.test(uncommented(read('mac/Sources/ChromaGlassShellCore/Resources/bridge.js')))
+        && /func serve\(_ name: String/.test(uncommented(read('mac/Sources/ChromaGlassNative/FrameDoor.swift')))
+        && /Access-Control-Allow-Origin/.test(read('mac/Sources/ChromaGlassNative/FrameDoor.swift'));
+    })(),
+    // 6b-3f: a dropped film is looked for on the drag pasteboard, on the main thread, before the follow hears it.
+    'DawnPlate looks for a dropped film before the follow hears the line (6b-3f)':
+      /PickedFiles\.lookForDropped\(m\["src"\]/.test(uncommented(plate))
+      && /NSPasteboard\(name: \.drag\)/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFollow.swift'))),
+    // 6b-3i: a new engine's ready names the held frame again on the next refresh.
+    'A new engine is named the film\'s held frame again (6b-3i)':
+      /frames\.async \{ \[weak self\] in self\?\.filmAgain = true \}/.test(uncommented(plate))
+      && /follow\.again\(forHostTime: target\)/.test(uncommented(plate))
+      && /func again\(forHostTime hostTime: CFTimeInterval\)/.test(uncommented(read('mac/Sources/ChromaGlassNative/FilmFrames.swift'))),
     // ... and the page's pictures are told when the plate is the Mac app's (no bitmap crosses, 6c), which sends the film's transport.
     'plateWorker tells the pictures when the plate is the Mac app\'s (6b-3b, 6c)': /makePagePictures\(post, [^\n]*, \(\) => bitmapsCross, without\)/.test(uncommented(read('src/components/plateWorker.ts')))
       && /bitmapsCross = !mac;/.test(uncommented(read('src/components/plateWorker.ts'))),
