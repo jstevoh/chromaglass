@@ -67,6 +67,22 @@ export function coverScriptFromSource(root) {
   }).join('\n');
 }
 
+/// The app's clear script (PlateUnderPage.swift), read out of the Swift source with its one
+/// interpolation, the style's id, filled in from PlateFallback.swift: the style that takes
+/// the page's own black away so the plate under the glass shows. A browser check that asks
+/// "does the page cover the plate" has to run it first, as the app does at document start,
+/// or the page's black body answers "covered" for ever (`npm run metalpage` reads that
+/// answer once, on purpose, as a control).
+export function clearScriptFromSource(root) {
+  const under = readFileSync(join(root, 'mac/Sources/ChromaGlassNative/PlateUnderPage.swift'), 'utf8');
+  const fallback = readFileSync(join(root, 'mac/Sources/ChromaGlassShellCore/PlateFallback.swift'), 'utf8');
+  const id = fallback.match(/public static let clearStyleId = "([^"]+)"/)?.[1];
+  const body = under.match(/static let clearScript = """\n([\s\S]*?)\n    """/)?.[1];
+  if (!id || !body) throw new Error('no clearScript in PlateUnderPage.swift, or no clearStyleId in PlateFallback.swift');
+  if (!body.includes('\\(PlateFallback.clearStyleId)')) throw new Error('PlateUnderPage.swift: clearScript no longer names PlateFallback.clearStyleId');
+  return { id, script: body.replaceAll('\\(PlateFallback.clearStyleId)', id) };
+}
+
 /// One word for a report, and why. `age` is how old the report file is in seconds.
 export function verdict(report, { age = 0, maxAge = 45 } = {}) {
   const say = (word, why) => ({ verdict: word, why });

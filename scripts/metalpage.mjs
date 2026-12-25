@@ -98,6 +98,12 @@
  *      through the door and then leaves, reason `plate`, seconds after the
  *      start and not at the sixty-second cap; it stands through another of the
  *      engine's words said first, the control (13-native-1h-13);
+ *  8c. door: the cover reading the Mac app runs in its page
+ *      (`PlateSeen.coverScript`, out of the Swift source), run here on the
+ *      built page with the app's clear style in: the splash covers the plate
+ *      while it stands and is named, nothing covers it once the splash has
+ *      left, and with the clear style taken out the page's own black does,
+ *      the control (13-native-1h-13);
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
  *      page had not asked for before (the ask 13-native-6c-2 removes, seen
@@ -188,7 +194,9 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { launchChromium, port, untilServing } from './chromium.mjs';
+import { clearScriptFromSource, coverScriptFromSource } from './plateseen.mjs';
 
 const PORT = port(4399);
 const QUERY = 'debug&gpu=mid&tier=local&look=classic&sim=128';
@@ -337,6 +345,10 @@ const PLAYING = () => {
   return { film: of(f), pour: of(p) };
 };
 const FIXTURE = readFileSync(new URL('./fixtures/video/loop-16x9.webm', import.meta.url)).toString('base64');
+// The app's two scripts for the plate under the page, out of the Swift source (13-native-1h-13).
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const COVER = coverScriptFromSource(ROOT);
+const CLEAR = clearScriptFromSource(ROOT);
 
 async function phase(browser, door) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
@@ -372,24 +384,55 @@ async function phase(browser, door) {
     or no line, takes down.
   */
   if (door) {
-    out.splash = await page.evaluate(async () => {
-      const read = () => ({
-        up: !!document.getElementById('cg-intro'),
-        out: window.__cgIntro?.out !== undefined,
-        reason: window.__cgIntro?.reason ?? null,
-        at: Math.round(performance.now()),
-      });
+    /*
+      What the page paints over the plate (13-native-1h-13), read by the script
+      the Mac app runs in its own page (`PlateSeen.coverScript`, taken out of the
+      Swift source so this is the app's text and not a copy), on the real built
+      page. The app's plate lies under a see-through web view, so anything
+      opaque the page paints at the plate's box hides it; the app's report
+      carries this reading as `cover`, and `npm run plateseen` says "covered"
+      from it. Three readings, each with a known answer. With the app's clear
+      style in (the app sets it at document start) and the splash up, the plate
+      is covered and the splash is named: that is the fault the owner's captures
+      showed. After `plateFrame`, with the splash gone, nothing covers it: the
+      page as a show sees it reads clear, so the script raises no false cover
+      on the real page's own boxes. And with the clear style taken out again
+      the page's own black covers it, which is the control for the second
+      reading: "clear" is not what the script says of any page.
+    */
+    const cover = async () => JSON.parse(await page.evaluate(COVER));
+    await page.evaluate(CLEAR.script);
+    const read = () => ({
+      up: !!document.getElementById('cg-intro'),
+      out: window.__cgIntro?.out !== undefined,
+      reason: window.__cgIntro?.reason ?? null,
+      at: Math.round(performance.now()),
+    });
+    const first = await page.evaluate(async (readText) => {
+      const read = eval(`(${readText})`);
       const say = (event) => window.__mpHear?.(JSON.stringify({ type: 'event', at: performance.now(), event }));
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       const before = read();
       say({ event: 'staged', staged: false });
       await wait(400);
-      const other = read();
-      say({ event: 'plateFrame' });
+      return { heard: typeof window.__mpHear === 'function', before, other: read() };
+    }, read.toString());
+    const coverUp = await cover();
+    const after = await page.evaluate(async (readText) => {
+      const read = eval(`(${readText})`);
+      window.__mpHear?.(JSON.stringify({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
       // The fade is 0.9 s and the node leaves a second after the word (FADE_MS, src/lib/intro.ts).
-      await wait(1800);
-      return { heard: typeof window.__mpHear === 'function', before, other, after: read() };
-    });
+      await new Promise((r) => setTimeout(r, 1800));
+      return read();
+    }, read.toString());
+    const coverGone = await cover();
+    const styled = await page.evaluate((id) => {
+      const style = document.getElementById(id);
+      style?.remove();
+      return !!style;
+    }, CLEAR.id);
+    const coverBare = await cover();
+    out.splash = { ...first, after, styled, coverUp, coverGone, coverBare };
   }
   /*
     The small words (13-native-6c-5): the window resized (a real resize, the
@@ -704,6 +747,14 @@ try {
       d.wall && !!sp?.heard && sp.before.up && !sp.before.out && sp.other.up && !sp.other.out
         && sp.after.out && sp.after.reason === 'plate' && !sp.after.up && sp.after.at < 55_000,
       `before ${spSay(sp?.before)}; after \`staged\` ${spSay(sp?.other)}; after \`plateFrame\` ${spSay(sp?.after)}${sp?.heard ? '' : '; the door kept no listener'}`);
+    const cvSay = (c) => (c ? `${Math.round(c.covered * 5)} of 5 points${c.by?.length ? ` by ${c.by.join(', ')}` : ''}${c.unread?.length ? ` (unread: ${c.unread.join(', ')})` : ''}, ${c.ms} ms` : 'unread');
+    const up = sp?.coverUp, gone = sp?.coverGone, bare = sp?.coverBare;
+    line('door: the app\'s cover reading on this page says the splash covers the plate while it stands, nothing does once it has left, and the page\'s own black does with the app\'s clear style out (the control)',
+      d.wall && !!sp?.styled && !!up?.canvas && up.covered === 1 && up.by.includes('#cg-intro')
+        && !!gone?.canvas && gone.covered === 0 && gone.by.length === 0
+        && !!bare?.canvas && bare.covered === 1 && !bare.by.includes('#cg-intro') && bare.by.length > 0
+        && [up, gone, bare].every((c) => c.box[2] > 100 && c.box[3] > 100 && c.ms < 50),
+      `splash up: ${cvSay(up)}; splash gone: ${cvSay(gone)}; clear style out: ${cvSay(bare)}; the plate's box ${gone?.box ? `${Math.round(gone.box[2])} x ${Math.round(gone.box[3])}` : 'unread'}${sp?.styled ? '' : '; the clear style was not in the page'}`);
 
     // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
     const pc = await preview(browser, true);
