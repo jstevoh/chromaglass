@@ -384,18 +384,29 @@ export function useLookFades({
     spent, as a Go spends it. A cued sequence is a whole show, not a dish, so
     it has no back-plate Go.
   */
-  const backLeavingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // On the show's clock, not the wall's (13-native-film-1c): a stepped film
+  // (a Song film, or the Mac app's `--film-step`) lets the back look go when
+  // the show reaches the fade's end, not when the wall does, so the stage's
+  // label does not leave seconds of film early. One shot: it clears itself.
+  const backLeavingTimer = useRef<ShowIntervalHandle | null>(null);
   const sendBack = useCallback((next: ArmedLook | null, seconds: number) => {
     // A hand on the back plate makes it the operator's, no longer the stack's.
     stackBack.current = null;
-    if (backLeavingTimer.current) { clearTimeout(backLeavingTimer.current); backLeavingTimer.current = null; }
+    if (backLeavingTimer.current) { clearShowInterval(backLeavingTimer.current); backLeavingTimer.current = null; }
     stopWait(backWait);
     stopDeck();
     if (!next) {
       visualizerRef.current?.sendBack(null, null, seconds);
       // Kept on the stage while it fades back (see `leaving`), then let go.
       setBackLook(b => (b && seconds > 0 ? { ...b, leaving: true } : null));
-      if (seconds > 0) backLeavingTimer.current = setTimeout(() => { backLeavingTimer.current = null; setBackLook(null); }, seconds * 1000);
+      if (seconds > 0) {
+        const once = showInterval(() => {
+          clearShowInterval(once);
+          if (backLeavingTimer.current === once) backLeavingTimer.current = null;
+          setBackLook(null);
+        }, seconds * 1000, 'back-look-leaving');
+        backLeavingTimer.current = once;
+      }
       return;
     }
     if (next.sequence) return;
@@ -449,11 +460,11 @@ export function useLookFades({
   /** The visualizer let go of the back look on its own (a render began or ended). */
   const backLookCleared = useCallback(() => {
     stackBack.current = null;
-    if (backLeavingTimer.current) { clearTimeout(backLeavingTimer.current); backLeavingTimer.current = null; }
+    if (backLeavingTimer.current) { clearShowInterval(backLeavingTimer.current); backLeavingTimer.current = null; }
     stopWait(backWait);
     setBackLook(null);
   }, []);
-  useEffect(() => () => { if (backLeavingTimer.current) clearTimeout(backLeavingTimer.current); }, []);
+  useEffect(() => () => { if (backLeavingTimer.current) clearShowInterval(backLeavingTimer.current); }, []);
 
   /** One step back, at the same fade. The fastest fix mid-show is undo. */
   const revertLook = useCallback(() => {

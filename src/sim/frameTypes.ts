@@ -21,6 +21,7 @@ import { type BarNow } from '../lib/barGrid';
 import { type CarryReading } from '../lib/carryWatch';
 import { type FluidSimulation } from './fluidSimulation';
 import type { BeadField } from '../lib/beads';
+import type { LookBuildSettings } from '../lib/lookBuild';
 
 /*
   How wide a tool lays the bottle: its own reach, but never wider than the
@@ -31,7 +32,8 @@ import type { BeadField } from '../lib/beads';
   Dropper's worth of the liquid (with its own, wider colour).
 */
 /** What a look asks of the ferrofluid: how much is drawn (Ferrofluid) and the size it is poured at (Scale). */
-export type LookPhase = { phaseAmount?: number; phaseScale?: number };
+// And the parts of the look picked by hand (lib/lookBuild.ts), which the lay needs as early as the ferrofluid.
+export type LookPhase = { phaseAmount?: number; phaseScale?: number } & Partial<LookBuildSettings>;
 
 /**
  * What a rendered frame was drawn from, apart from its pixels: for
@@ -110,6 +112,14 @@ export interface FilmFrame { picture: ImageBitmap | HostPicture; fresh: boolean;
  * The caller owns the show clock (`beginFixedClock` before `begin`,
  * `endFixedClock` before `end`) and the seed (`setShowSeed` before
  * `begin`, which lays the look).
+ *
+ * A plate on another thread holds the same shape (PLAN 50d-5c-2): there the
+ * hold is the page's (`components/plateWorkerRender.ts`), each call a
+ * `render` message and each answer matched by its id, so the frame and the
+ * digest come back later than the call. That is why `step` and `digest` may
+ * answer with a promise, and a caller awaits both: on one thread the await
+ * is of a value and costs a microtask, and the frame is still made in the
+ * task that drew it, which is the engine's side of the hold either way.
  */
 export interface VisualizerRender {
   /**
@@ -121,10 +131,10 @@ export interface VisualizerRender {
    * one's.
    */
   begin: (o: { fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean }) => Promise<{ grid: number; lookId: string; stepRate: number }>;
-  /** Draw the next frame with this frame's sound, and return it as a VideoFrame with these times. */
-  step: (audio: AudioData | null, timestampUs: number, durationUs: number) => VideoFrame;
+  /** Draw the next frame with this frame's sound, and return it as a VideoFrame with these times (a promise of it from a plate on another thread). */
+  step: (audio: AudioData | null, timestampUs: number, durationUs: number) => VideoFrame | Promise<VideoFrame>;
   /** The state the last frame was drawn from, when `begin` was asked for digests (the checks); else null. */
-  digest: () => FrameDigest | null;
+  digest: () => FrameDigest | null | Promise<FrameDigest | null>;
   /** Resolves once the GPU has finished the frame and every readback it asked for has landed. */
   settle: () => Promise<void>;
   /** Give the plate back to the live loop, at its own size. */
@@ -161,6 +171,8 @@ export interface FrameView {
    * of Loop Delay was 3.3 s on its slow plate.
    */
   seconds: number;
+  /** The lumia's own seconds: `seconds`, run ahead or held back by Lumia Speed (lib/stageClocks.ts `turnLumia`). */
+  lumiaSeconds?: number;
   /** Where the macro camera is parked, and how hard it is moving. */
   shot: MacroShot;
   /** How far into the macro closeup, 0 at the plate and 1 once it is in. */

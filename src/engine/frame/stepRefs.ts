@@ -42,6 +42,7 @@ import type { LookPhase } from '../../sim/frameTypes';
 import type { KeepFullState } from '../../sim/keepFull';
 import type { DropLaid, RemoteHoldMap } from '../../sim/tools';
 import type { VisualizerSettings, LiquidType, CordMaster } from '../../types';
+import type { LogoArt } from '../../lib/logoMelt';
 
 /** What the steps read of a look's handover (`engine/paletteRecolour.ts`'s `Handoff`, by the part used: it was components/', which the engine may not import from). */
 interface StepHandoff {
@@ -91,7 +92,7 @@ export interface StepRefs {
   musicSink: (af: FluidSimulation, base: AreaSink) => AreaSink;
   inkTitleRef: Box<InkTitleRun>;
   /** The loaded logo (the Mixer's mark, Settings → Logo & Titles): what the Logo Reveal pours (PLAN 37x-12). */
-  markRef: Box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>;
+  markRef: Box<(LogoArt & { dirty: boolean }) | null>;
   injectStyleRef: Box<string[]>;
   plateLiquidsRef: Box<string[]>;
   areasRef: Box<PlateArea[] | null>;

@@ -3,8 +3,11 @@
 // this only draws and reports. It prints one line of JSON.
 //
 //   cgray-probe compile <tier>           the shaders and pipelines built, nothing drawn
+//   cgray-probe shaders text             the shaders alone, which needs no ray tracing hardware: a hosted Mac can ask
 //   cgray-probe optics <cases.json>     every shared law asked of Metal (24 floats a case in, 4 out)
 //   cgray-probe render <scene.json> --tier <name> --frames <n> [--mean] [--size WxH] [--f32 file] [--png file] [--exposure x]
+//          [--move dx,dy] [--motion k]    the spheres come in from the side at dx,dy metres a frame and stand where the
+//                                         scene has them on the last; the denoiser is told k times that motion (1)
 //   cgray-probe bench <scene.json> [--size WxH]    each tier's GPU milliseconds, medians of 60 frames after 30
 //   cgray-probe livefilm <dir of .bin> --tier <name> [--size WxH] [--lamp bright|dark|gels] [--out dir]   numbered PNGs of the app's path
 //   cgray-probe live <fields.bin> --tier <name> [--frames n] [--size WxH] [--png file] [--dimmer d] [--knee k]   the app's path for the page's fields (52-13d), the finish's dials overridden (52-13q)
@@ -18,6 +21,7 @@
 import ChromaGlassRay
 import Foundation
 import Metal
+import MetalFX
 import ImageIO
 import UniformTypeIdentifiers
 import simd
@@ -87,6 +91,11 @@ do {
         // a Swift build does not compile.
         _ = try RayRenderer(device: dev, tier: RayTier.named(args[2]) ?? RayTier.all[0], width: 64, height: 64)
         emit(["compiled": true, "device": dev.name])
+    case "shaders":
+        let names = try RayRenderer.library(dev).functionNames.sorted()
+        var fx = false
+        if #available(macOS 26.0, *) { fx = MTLFXTemporalDenoisedScalerDescriptor.supportsDevice(dev) }
+        emit(["functions": names, "raytracing": dev.supportsRaytracing, "denoiser": fx, "device": dev.name])
     case "optics":
         let r = try RayRenderer(device: dev, tier: RayTier.named("still")!, width: 64, height: 64)
         emit(["out": r.optics(floats(args[2])).map { Double($0) }, "device": dev.name])
@@ -94,12 +103,33 @@ do {
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "low") ?? RayTier.all[1]
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h), s = scene(args[2]), n = Int(opt("--frames") ?? "60") ?? 60
         r.load(s)
-        var t: MTLTexture! = nil, trace: [Double] = [], finish: [Double] = []
-        for i in 0..<n { t = r.draw(mean: args.contains("--mean"), reset: i == 0); trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!) }
+        // The moving plate (PLAN 52-13p). Only the spheres move, so that what the picture ought to be on the last
+        // frame is the scene as its file has it, whichever way they came. The motion is worked out here from the
+        // camera and not asked of RayFields, whose sum is the thing in question: a metre across the plate is this
+        // many traced pixels, and a sphere going right was, a frame ago, to the left of where it is.
+        let step = (opt("--move") ?? "").split(separator: ",").compactMap { Float($0) }, told = Float(opt("--motion") ?? "1") ?? 1
+        if step.count == 2 {
+            let pxPerM = Float(r.tracedHeight) / (2 * tan(s.fovY / 2) * simd_distance(s.eye, s.target))
+            var m = [Float](repeating: -step[0] * pxPerM * told, count: r.tracedWidth * r.tracedHeight * 2)
+            for i in stride(from: 1, to: m.count, by: 2) { m[i] = step[1] * pxPerM * told }
+            r.setMotion(m)
+        }
+        func at(_ i: Int) -> RayScene {
+            var q = s
+            for k in q.spheres.indices { q.spheres[k].center += SIMD3(step[0], step[1], 0) * Float(i - (n - 1)) }
+            return q
+        }
+        var t: MTLTexture! = nil, trace: [Double] = [], finish: [Double] = [], looked: [[Double]] = []
+        for i in 0..<n {
+            if step.count == 2 { r.load(at(i)) }
+            t = r.draw(mean: args.contains("--mean"), reset: i == 0)
+            trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!); looked.append([Double(r.jitterUsed.x), Double(r.jitterUsed.y)])
+        }
         let px = r.pixels(args.contains("--traced") ? r.traced : t), pw = args.contains("--traced") ? r.tracedWidth : w, ph = args.contains("--traced") ? r.tracedHeight : h
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
-        emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+        emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
+              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
@@ -113,7 +143,12 @@ do {
         if let v = opt("--knee").flatMap(Float.init) { fields.knee = v }
         let (w, h) = size(), tier = RayTier.named(opt("--tier") ?? "still") ?? RayTier.all[0], n = Int(opt("--frames") ?? "8") ?? 8
         let r = try RayRenderer(device: dev, tier: tier, width: w, height: h)
-        r.load(fields.scene(aspect: Float(w) / Float(h)))
+        let scene = fields.scene(aspect: Float(w) / Float(h))
+        r.load(scene)
+        // The scene as it was handed to the tracer (52-13n): each liquid surface, upper first, and each medium. Taken
+        // from the scene and not from the fields, so what is compared with the page's reading is what is drawn.
+        let layers = scene.layers.map { (l) -> [String: Any] in ["side": l.side, "above": l.above, "below": l.below, "heights": l.heights.map { Double($0) }] }
+        let media = scene.media.map { [Double($0.x), Double($0.y), Double($0.z)] }
         // The last fields' view (52-13l), as RayShow holds it: the camera's own move goes into the motion.
         let previous = opt("--previous").flatMap { FileManager.default.contents(atPath: $0) }.flatMap { RayFields($0) }?.view
         let row = (w * 4 + 255) / 256 * 256, buf = dev.makeBuffer(length: row * h, options: .storageModeShared)!
@@ -147,7 +182,8 @@ do {
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
               "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
               "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
-              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name])
+              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
+              "layers": layers, "media": media])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from

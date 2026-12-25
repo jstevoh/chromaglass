@@ -153,10 +153,10 @@ export interface ReadySignals {
   cache: ReadyCache | null;
   midi: (Pick<MidiNow, 'supported' | 'on' | 'open' | 'error' | 'inputs' | 'input'> & {
     /**
-     * A controller was chosen by name and it is not among the ones plugged in. `MidiNow` cannot say this:
+     * A controller was chosen by name and it is not among the ones plugged in. `input` cannot say this:
      * the store names a missing choice `all` (app/outputsNow.ts), which is right for the remote's menu and
      * wrong here, because the hook wires only the chosen port and so hears nothing (hooks/useMidi.ts,
-     * `wireInputs`). app/outputsNow.ts `midiChosenGone` carries the true reading.
+     * `wireInputs`). `MidiNow.inputGone` carries the true reading (PLAN 54r-6d).
      */
     chosenGone: boolean;
   }) | null;

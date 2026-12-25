@@ -3,7 +3,7 @@
  * The ray tracer holds to the laws (PLAN 52-13c).
  *
  *   npm run raytrace              everything (a Mac with ray tracing; under the Mac lock on the owner's)
- *   npm run raytrace -- --core    lines 0 and 0b only (with 10's page half), what a machine with no Metal can hold
+ *   npm run raytrace -- --core    lines 0 to 0i only (with 10's page half), what a machine with no Metal can hold (it needs g++)
  *   npm run raytrace -- --bench   also print each tier's milliseconds on this Mac (a report, not a bar)
  *
  * The native Mac app's ray tracer (mac/Sources/ChromaGlassRay) draws bubbles and
@@ -41,12 +41,22 @@
  *      and its very first frame, with no history to lean on, is already nearer
  *      than the raw frame it was given. A Mac with no denoiser fails this line
  *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
- *      run reads as green.
+ *      run reads as green. And what it adds up helps (52-13i, scripts/raydenoise.mjs):
+ *      32 frames are no farther from the reference than its first one (6b; they were
+ *      farther by half), they keep the edges a plain mean keeps (6c), and the frames
+ *      look through as many places in a pixel as the scaler asks for (6d).
  *   0c. (runs anywhere) The page's reader (`decodeRayFields`, PLAN 52-13n) puts
  *      an off-centre drop of oil under its own cell and not under its
  *      reflections, and the comparison line 7 uses to hold the app's reading of
  *      an oil body to the page's agrees with the page's own scene and names each
  *      of eleven wrong ones (among them the grid mirrored or transposed).
+ *   0d to 0i. (run anywhere) What the denoiser is told is right, read off the kernel's own
+ *      text compiled for this machine (scripts/raycpu.mjs, 52-13i): it compiles, and
+ *      its depth, normal, passed share and mirrored share are the geometry's and the
+ *      law's (0d, 0f), a bubble under the water among them (0e); every sample of
+ *      a frame looks where the frame says (0g); the colours of a sample share the
+ *      rays they agree on without moving a bit of the picture (0h, 52-13h); and the
+ *      two readings lines 6b, 6c and 11 lean on tell soft from noisy (0i).
  *   7. The app's own path draws the page's fields (PLAN 52-13d): a body of fields
  *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
  *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
@@ -79,6 +89,9 @@
  *      the liquid's travel is turned and scaled into pixels by the same view; a
  *      camera that panned is motion of its own; and a framed view keeps its lamps,
  *      the bright field's white and dark field's black over clear liquid.
+ *  11. The denoiser reads the motion it is told (PLAN 52-13p): bubbles moving a known
+ *      step a frame are drawn where they have got to, across and up, nearer the
+ *      reference there than when it is told no motion or the opposite one.
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -94,6 +107,8 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { cases, mslSource, MSL_PATH } from './opticsmsl.mjs';
 import { plateSource } from './plateSource.mjs';
+import { rayCpuLines } from './raycpu.mjs';
+import { readingLines, stillLines, walkLines, movingLines } from './raydenoise.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -208,11 +223,12 @@ const RAYS_DISH = 0.2;
 // a centred round drop and every line passed. Here the drop's cell and its three reflections are four different
 // cells, the oil is under one of them only, and the page's own reader is held to that (the cell is typed here,
 // not read back from the reader) before the app's is held to the page's.
-const OIL_SIDE = 64, OIL_DROP = [0.62, 0.41], OIL_THICK = 0.0004, OIL_DEPTH = 0.002;
+const OIL_SIDE = 64, OIL_DROP = [0.62, 0.41], OIL_THICK = 0.0004, OIL_CONTROL = 0.0012, OIL_DEPTH = 0.002;
 const oilCell = (u, v) => Math.floor(v * OIL_SIDE) * OIL_SIDE + Math.floor(u * OIL_SIDE);
 /** An oil body: `live` is the shape the app is sent while it plays (no heights, so a level top, and the finish's
- *  tail before the oil's, which a reader has to step past to find the oil); otherwise a domed top and no finish. */
-const oilBody = ({ live = false } = {}) => {
+ *  tail before the oil's, which a reader has to step past to find the oil); otherwise a domed top and no finish.
+ *  `thick` is the drop's thickness: 0 is a grid with no oil in any cell, null no oil tail at all. */
+const oilBody = ({ live = false, thick = OIL_THICK, lamp = 'dark' } = {}) => {
   const side = OIL_SIDE, depth = OIL_DEPTH, top = new Float32Array(side * side), oil = new Float32Array(side * side);
   const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
   for (let i = 0; i < side * side; i++) {
@@ -220,10 +236,10 @@ const oilBody = ({ live = false } = {}) => {
     // A domed top (0.3 mm proud at its own off-centre crown) and a 0.4 mm drop of oil, none round it: the two
     // surfaces differ from each other and from a level one everywhere it matters.
     top[i] = depth + 0.0003 * Math.max(0, 1 - (Math.hypot(u - 0.44, v - 0.57) / 0.4) ** 2);
-    oil[i] = Math.hypot(u - OIL_DROP[0], v - OIL_DROP[1]) < 0.12 ? OIL_THICK : 0;
+    oil[i] = Math.hypot(u - OIL_DROP[0], v - OIL_DROP[1]) < 0.12 ? thick ?? 0 : 0;
     dye.set([0.4, 0.2, 0.05, 0], i * 4);
   }
-  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: live ? null : { side, data: top }, oil: { side, data: oil }, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0, bubbles: { packed: new Float32Array(0), count: 0 }, dyeStrength: 2.2, dish: RAYS_DISH, depth, finish: live ? { dimmer: 0.6, knee: 0.75 } : undefined });
+  return RAYS.encodeRayFields({ frame: 1, lamp, heights: live ? null : { side, data: top }, oil: thick === null ? null : { side, data: oil }, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0, bubbles: { packed: new Float32Array(0), count: 0 }, dyeStrength: 2.2, dish: RAYS_DISH, depth, finish: live ? { dimmer: 0.6, knee: 0.75 } : undefined });
 };
 /** What is different between the scene a reader reports and the page's own reading of the same bytes; empty when they are the same scene. */
 const sameScene = (report, scene) => {
@@ -284,16 +300,21 @@ const sameScene = (report, scene) => {
     two(scene) && two(live) && !!live.finish && placed(scene) && placed(live) && sameScene(good, scene).length === 0 && sameScene(liveGood, live).length === 0 && trips.every((t) => t.length > 0) && stopped.length > 0,
     `${scene.layers.length} layers and ${scene.media.length} media, and the live body's ${live.layers.length} and ${live.media.length} after its finish; the drop ${p3(thick(scene, spot) * 1000)} mm thick at its cell and ${ghosts.map((g) => p3(Math.abs(thick(scene, g)) * 1000)).join(', ')} mm at its reflections; the page's own reports differ in ${sameScene(good, scene).length} and ${sameScene(liveGood, live).length} ways; the wrong ones in ${trips.map((t) => t.length).join(', ')} and ${stopped.length} (${trips[1][0] ?? 'the low underside went unseen'})`);
 }
-if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 10 need Metal ray tracing: run `npm run raytrace` on a Mac');
-  done();
-}
-// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
-if (process.platform !== 'darwin') { check('lines 1 to 10 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
-
+// 0d to 0i. What the denoiser is told, off the kernel's own text on this machine's processor.
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
 await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
 const O = await import(`../${cpu}`);
+{
+  const drawn = rayCpuLines(check, O);
+  if (drawn) readingLines(check, drawn);
+}
+if (process.argv.includes('--core')) {
+  console.log(' note lines 1 to 11 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  done();
+}
+// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
+if (process.platform !== 'darwin') { check('lines 1 to 11 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
+
 const B = O.bands(16);
 const nOf = (c, nm) => O.cauchy(c.a, c.b, nm);
 
@@ -305,9 +326,9 @@ const probe = (...a) => {
   return JSON.parse(r.stdout);
 };
 /** Draw a scene on the reference tier, many frames averaged, and hand back its linear pixels. */
-const picture = (name, scene, { tier = 'reference', frames = 48, size = [640, 400], mean = true } = {}) => {
+const picture = (name, scene, { tier = 'reference', frames = 48, size = [640, 400], mean = true, probe: more = [] } = {}) => {
   writeFileSync(`${tmp}/${name}.json`, JSON.stringify(scene));
-  const info = probe('render', `${tmp}/${name}.json`, '--tier', tier, '--frames', String(frames), '--size', size.join('x'), '--f32', `${tmp}/${name}.f32`, '--png', `${tmp}/${name}.png`, ...(mean ? ['--mean'] : []));
+  const info = probe('render', `${tmp}/${name}.json`, '--tier', tier, '--frames', String(frames), '--size', size.join('x'), '--f32', `${tmp}/${name}.f32`, '--png', `${tmp}/${name}.png`, ...(mean ? ['--mean'] : []), ...more);
   const b = readFileSync(`${tmp}/${name}.f32`);
   return { ...info, w: info.width, h: info.height, px: new Float32Array(b.buffer, b.byteOffset, b.length / 4) };
 };
@@ -466,10 +487,9 @@ for (const nm of [150, 320]) {
   const den = picture('den-low', scene, { tier: 'low', frames: 32, mean: false });
   // Two more pictures say what the first line cannot. 32 frames against one would be passed by anything that
   // only averages, so the denoiser's first frame is asked too: it has no history, and what it gains over the
-  // raw frame is its own work. And the plain running mean of the same 32 frames (the `still` tier) is printed
-  // for scale and not held to: on a plate that does not move nothing beats averaging, which is why that tier
-  // exists; the denoiser is for the plate that moves, where there is nothing to average (its check, with
-  // motion vectors, is 52-13d's).
+  // raw frame is its own work. And the `still` tier's running average of 32 frames, which keeps nine
+  // tenths of what it had each frame, is printed for scale and not held to: on a plate that does not move
+  // nothing beats averaging, which is why that tier exists; the denoiser is for the plate that moves, where there is nothing to average (line 11).
   const first = picture('den-first', scene, { tier: 'low', frames: 1, mean: false });
   const plain = picture('den-mean', scene, { tier: 'still', frames: 32, mean: false });
   const rmse = (a) => { let s = 0; for (let i = 0; i < a.px.length; i++) if (i % 4 < 3) s += (Math.min(a.px[i], 4) - Math.min(ref.px[i], 4)) ** 2; return Math.sqrt(s / (a.px.length * 0.75)); };
@@ -477,8 +497,11 @@ for (const nm of [150, 320]) {
     if (process.argv.includes('--no-denoiser')) console.log(` note 6. not run, as asked: ${den.device} has no MetalFX denoiser`);
     else check('6. the denoiser ran', false, `${den.device} has no MetalFX denoiser (macOS 26 and Apple silicon): say so with -- --no-denoiser to run the rest without it`);
   } else {
-    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
+    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, the still tier's running average of 32 frames ${p3(rmse(plain))})`);
     check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
+    stillLines(check, { ref, one, den, first, plain });
+    walkLines(check, ['low', 'high', 'max'].map((tier) => picture(`walk-${tier}`, scene, { tier, frames: 40, size: [160, 100], mean: false })));
+    movingLines(check, { picture, base, lamp: lampBelow(0.02) });
   }
   // 7. The page's fields through the app's own path (52-13d).
   {
@@ -490,21 +513,43 @@ for (const nm of [150, 320]) {
     const l = probe('live', `${tmp}/fields-bright.bin`, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-bright.png`);
     check('7. every bubble the page wrote is read back by the app', d.spheres === 40 && l.spheres === 40, `${d.spheres} and ${l.spheres} spheres of 40`);
     // The oil (52-13n): the same bytes, the same scene, on both bodies of line 0c (the domed top, and the shape
-    // the app is sent live: no heights, the finish's tail before the oil's). The page's half landed first (the
-    // tail and its reader), so while the app's reader has no word of the oil's tail in its source, this line is
-    // owed and says so without counting: a probe that names no layers cannot be told from one that was never
-    // asked. That is read from RayFields.swift itself and not from the probe's silence, so the line cannot stay
-    // owed for ever: once the reader names the tail (its magic, as text or as the number), the line counts, and a
-    // probe that still prints no layers, or prints them under another name, is red, as is an app that reads the
-    // oil any other way than the page.
+    // the app is sent live: no heights, the finish's tail before the oil's). The page's half landed first, and
+    // this line was owed until RayFields.swift read the tail; it reads it now (52-13n-2), so the line always counts:
+    // a probe that prints no layers, or prints them under another name, is red, as is an app that reads the oil any
+    // other way than the page.
     {
-      const readerBuilt = /CGO1|314f_?4743/i.test(readFileSync('mac/Sources/ChromaGlassRay/RayFields.swift', 'utf8'));
       for (const [what, oilBytes] of [['under a domed top', oilBody()], ['as it is sent live, after the finish', oilBody({ live: true })]]) {
         const oilAt = `${tmp}/fields-oil.bin`; writeFileSync(oilAt, oilBytes);
         const o = probe('live', oilAt, '--tier', 'still', '--frames', '2', '--size', '640x400');
         const name = `7. the app makes of an oil body ${what} the scene the page's reader makes of it: the top and the oil's underside, air, oil and water (PLAN 52-13n)`;
-        if (!readerBuilt && !Array.isArray(o.layers)) console.log(` owed ${name} — RayFields.swift does not read the CGO1 tail yet and cgray-probe live prints no layers (docs/plan/needs/52-13n-oil-tail-mac-reader.md)`);
-        else { const off = sameScene(o, RAYS.decodeRayFields(oilBytes)); check(name, off.length === 0, off.length ? off.slice(0, 3).join('; ') : `${o.layers.length} layers and ${o.media.length} media, each height within 1e-7 m`); }
+        const off = sameScene(o, RAYS.decodeRayFields(oilBytes));
+        check(name, off.length === 0, off.length ? off.slice(0, 3).join('; ') : `${o.layers.length} layers and ${o.media.length} media, each height within 1e-7 m`);
+      }
+      // A cell with no oil is one face, air over water (52-13n-3). The oil's underside is drawn over the whole dish,
+      // so wherever there is no oil it lies in the top, and a ray that took the two for two faces met one, stepped
+      // past the other (they are nearer than the shortest step a ray takes) and went on down through the water as if
+      // it were oil: undyed, bent by the wrong index. So a grid with no oil in any cell has to be the picture a body
+      // with no oil tail is, over the bright lamp and dyed, where a water taken for oil loses its colour. The paths
+      // draw the same numbers in both, so it is held to one level of 255. The drop body is the control: the same
+      // means have to see oil that is there, or two equal readings would say nothing. The control's drop is 1.2 mm of
+      // the dish's 2, three times line 0c's: oil carries no dye, so what the means see is the dyed water it pushed
+      // aside. The 0.4 mm drop pushes a fifth of it aside over a twentieth of the plate and moved the domed picture
+      // 3.32 of 255 and the live one 1.99 (the same reading through that body's dimmer, 0.6), on the bar and not over
+      // it; before the fix it read 65.4 and 32.3, nearly all of it the fault itself, in the drop body's bare cells.
+      // Which is why the drop's body is held to one level too, over the picture's left half, where there is none of
+      // the drop (it spans 0.50 to 0.74 of the dish across): bare cells beside oil are the ones a show has, a grid of
+      // nothing is never sent, and without this the fault itself would have carried the control over its bar.
+      for (const [what, live] of [['under a domed top', false], ['level, as it is sent live', true]]) {
+        const drawn = (key, thick) => {
+          const at = `${tmp}/fields-oil-${key}${live ? '-live' : ''}.bin`; writeFileSync(at, oilBody({ live, thick, lamp: 'bright' }));
+          const r = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', at.replace('.bin', '.png'));
+          return { layers: r.layers?.length, seen: [...r.middle, r.meanR, r.meanB, ...r.halvesR], left: r.halvesR?.[0] };
+        };
+        const none = drawn('none', null), zero = drawn('zero', 0), drop = drawn('drop', OIL_CONTROL);
+        const apart = (a) => Math.max(...a.seen.map((v, i) => Math.abs(v - none.seen[i]))), beside = Math.abs(drop.left - none.left);
+        check(`7. a dish whose oil is nowhere, ${what}, is drawn as a dish with no oil: one face of air over water, not two in one place (PLAN 52-13n-3)`,
+          none.layers === 1 && zero.layers === 2 && apart(zero) < 1 && apart(drop) > 2 && beside < 1,
+          `at most ${p3(apart(zero))} of 255 apart in the middle, the means and the halves, to 1; a 1.2 mm drop of oil moves them ${p3(apart(drop))}, over 2, and the bare half beside it ${p3(beside)}, to 1 (middle ${none.seen.slice(0, 3).map(p3).join('/')} with none, ${zero.seen.slice(0, 3).map(p3).join('/')} with a grid of nothing)`);
       }
     }
     // The reader turns the liquid's travel into the denoiser's pixels: a uniform travel (du, dv) = (0.001, -0.0005)

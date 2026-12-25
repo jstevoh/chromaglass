@@ -20,7 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
-import type { DropDye } from './dropDye';
+import { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -461,6 +461,8 @@ export class FluidCore {
   protected lies: PingPong | null = null;
   protected liesLive = false;
   protected mixLive = false;
+  /** Whether heat has been laid or generated (vel.z) since the last clear, tracked on the CPU without readback (PLAN 18f-2). */
+  protected heatLive = false;
   /*
     The poured liquids that mix with the clear one (PLAN 18d,
     src/lib/liquidProps.ts): share, Σ share·ln(ν/ν_water), Σ share·ρ,
@@ -680,6 +682,7 @@ export class FluidCore {
   /** The air edge's wet fraction (PLAN 38r-16): 1 liquid, 0 air, lazy until air enters under the cover. */
   protected wet: PingPong | null = null;
   protected wetSoft: GPUTexture | null = null;
+  protected wetDiv: GPUTexture | null = null;
   protected wetGapSeen: GPUBuffer | null = null;
   protected wetJump: GPUBuffer | null = null;
   protected wetMost: GPUBuffer | null = null;
@@ -1086,6 +1089,22 @@ export class FluidCore {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
   }
 
+  /**
+   * Build the sessile drop height solver once, outside `step` (PLAN 46v-2).
+   * PR #2223 built it lazily inside `step` with three closure arrows over the
+   * protected `run`/`arg`/`fill` helpers, which broke `npm run encode`'s
+   * zero-function rule on `step`'s source. Putting the lazy init here keeps
+   * `step` closure-free without changing `DropDyeRunner` or `scripts/lab-entry.ts`.
+   */
+  protected ensureDropDye(): DropDye {
+    this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
+      run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
+      arg: (name, v) => this.arg(name, v),
+      fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
+    });
+    return this.dropDye;
+  }
+
   // ── The plate ─────────────────────────────────────────────────────
 
   /** Reset JS-side per-plate flags and sub-plates to a clean state (shared by `clear` and `clearSlice`). */
@@ -1138,6 +1157,7 @@ export class FluidCore {
     this.oilRhoPoured = null;
     this.soapPoured = false;
     this.mixLive = false;
+    this.heatLive = false;
     this.rxnLive = false;
     this.liesLive = false;
     // The clear film goes with the plate, and is laid fresh on the next step a look asks for one.
