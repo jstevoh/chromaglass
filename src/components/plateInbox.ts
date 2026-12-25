@@ -36,7 +36,7 @@
  * plate's, only what it sent.
  */
 import { useEffect, useRef, useState } from 'react';
-import { makeInbox, settingsPatch, type Emit, type OpenCounts } from '../engine/inbox';
+import { makeInbox, settingsChange, type Emit, type OpenCounts } from '../engine/inbox';
 import type { Box } from '../engine/types';
 import type { DeskState, EarMsg, SettingsMsg, DeskMsg, CommandMsg } from '../engine/messages';
 import type { AudioData } from '../lib/audioData';
@@ -142,9 +142,10 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
   */
   const sentSettingsRef = useRef(settings);
   useEffect(() => {
-    const patch = settingsPatch(sentSettingsRef.current, settings);
+    // `gone` with the patch: a setting the new look does not have is named, not left `undefined` (50d-5b-2).
+    const change = settingsChange(sentSettingsRef.current, settings);
     sentSettingsRef.current = settings;
-    take({ type: 'settings', at: now(), source: 'desk', patch });
+    take({ type: 'settings', at: now(), source: 'desk', ...change });
   }, [settings]);
 
   // A flick, once per `seq` (a counter, so two flicks in a row both land).

@@ -119,7 +119,40 @@ export function rideOfPatch(patch: unknown, delay: unknown): [string, number][] 
   return rides as [string, number][];
 }
 
+/**
+ * Word that the ride changed, for a plate that is not in this thread (50d-5b-1).
+ *
+ * The page's own plate asks `lay` at the top of every frame it draws, so a
+ * write is in the next picture whatever happens in between. An engine in a
+ * worker, or in the Mac's helper, cannot ask: it is sent the ride as a
+ * message, and until this existed the message left on the page's next
+ * animation frame, which is up to a whole frame after the fader moved (mean
+ * about 8 ms at 60 Hz) and never, on a page whose frames have stopped (a
+ * hidden tab, a window on another Space) while the wall plays on.
+ *
+ * `at` is when the fader moved, on the page's clock (the write's stamp where
+ * it can be trusted, its arrival otherwise). `due` is when the plate is to
+ * have it: `at` itself, or `at` plus Input Delay for a write that is held.
+ * The listener is called inside `write`, after the shadow has the value, so a
+ * `lay` made from it already shows the write (or, held, still shows the value
+ * before it, until `due`).
+ */
+export type RideNews = (at: number, due: number) => void;
+
+/**
+ * A ride as a plate is handed it: the function that lays it over a base, and,
+ * where the ride can say so, a way to hear that it changed. A plain function
+ * is still one of these, heard only by asking again.
+ */
+export interface RideLay<S> {
+  (base: S): S;
+  /** Hear every write. Returns the call that stops it. */
+  news?: (heard: RideNews) => () => void;
+}
+
 export class SettingRide {
+  /** Who is told of a write (`news`). Empty on the page's own plate, which asks every frame. */
+  private heard = new Set<RideNews>();
   /** What the fader last asked for. The truth, until React catches up. */
   private shadow = new Map<string, number>();
   /** What has actually been handed to React, for spotting other people's edits. */
@@ -158,25 +191,39 @@ export class SettingRide {
   write(key: string, value: number, at?: number): void {
     if (this.shadow.get(key) === value) return;
     const delay = this.delay();
-    if (delay > 0) {
-      const now = performance.now();
-      const started = trustStamp(at, now);
+    // The clock is read only when somebody needs the time: a hold, or a listener.
+    const timed = delay > 0 || this.heard.size > 0;
+    const now = timed ? performance.now() : 0;
+    const started = timed ? trustStamp(at, now) : 0;
+    let due = started;
+    if (delay > 0 && started + delay > now) {
       // Before the shadow takes the new value: the hold opens on the old one.
-      if (started + delay > now) this.hold(key, value, started);
+      // A hold that was refused (no drawn value, a full line) lands at once.
+      if (this.hold(key, value, started)) due = started + delay;
     }
     this.shadow.set(key, value);
     this.version++;
+    for (const tell of this.heard) tell(started, due);
   }
 
-  /** Keep `value` from the plate until its time, drawing what was there before. */
-  private hold(key: string, value: number, started: number): void {
+  /**
+   * Hear every write, as it is made (see `RideNews`). An arrow, so it can be
+   * handed over on its own beside `lay`. Returns the call that stops it.
+   */
+  news = (heard: RideNews): (() => void) => {
+    this.heard.add(heard);
+    return () => { this.heard.delete(heard); };
+  };
+
+  /** Keep `value` from the plate until its time, drawing what was there before. False when it was not held. */
+  private hold(key: string, value: number, started: number): boolean {
     let h = this.held.get(key);
     if (!h) {
       // What the plate draws for this key now: the last ridden value, or the
       // rendered one for a key no fader has touched yet. A key with neither has
       // nothing to go on being, so its write lands at once.
       const drawn = this.shadow.get(key) ?? this.live?.[key];
-      if (typeof drawn !== 'number' || !Number.isFinite(drawn)) return;
+      if (typeof drawn !== 'number' || !Number.isFinite(drawn)) return false;
       h = { late: drawn, left: 0 };
     }
     if (!holdInput(this.line, started, { key, value, hold: h })) {
@@ -184,10 +231,11 @@ export class SettingRide {
       // Nothing may be lost or land out of order, so everything held goes now,
       // oldest first, and this write with it.
       releaseInputs(this.line, performance.now(), 0, this.land);
-      return;
+      return false;
     }
     h.left++;
     this.held.set(key, h);
+    return true;
   }
 
   /** A held write's time has come. */
