@@ -230,6 +230,8 @@ export interface GpuStepParams {
   soapFilmRate?: number;
   /** The frame's tilt from flat, degrees (default 90, hanging; PLAN 32h): gravity along the film is g sin of it. */
   soapFilmTilt?: number;
+  /** Nanometres thinner the film is drawn (default 0, most SOAP_THIN_MOST; PLAN 59-50, gpu/soapFilmPlate.ts freshFilm). */
+  soapFilmThin?: number;
   /** Glow (0 off, else the light's brightness, 1 a fully charged sea at the stage's strength): the water's dinoflagellates flash where the flow shears them (PLAN 48c, gpu/glow.ts). The front plate's only. */
   glow?: number;
   /** The shear rate that fires them, per second (default 30, 0.03 Pa in seawater). */
