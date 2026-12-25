@@ -176,7 +176,7 @@ holds('edges', 'zero=1,1 nine=1,2 first=12 at=13,14',
   'a depth of 0 is held to one and a depth of 9 to two, so a slip cannot write past the slots');
 holds('drain', 'left=2 order=13,14 size=0 holds=0',
   'closing drains what is left, oldest first, for the wall to release');
-holds('high', 'reset=0', 'the high-water mark starts again from what is waiting');
+holds('high', 'reset=0 before=2 held=1', 'the high-water mark starts again from what is waiting: nothing on an empty queue, one with a frame still in it');
 holds('keeps', 'clocked=2 free=1',
   'a wall that asks its producer keeps two; a free-running producer keeps one, newest wins, as before');
 
@@ -192,33 +192,63 @@ holds('keeps', 'clocked=2 free=1',
  * of skips. */
 holds('skipped', 'first=0 one=0 two=1 three=2 early=0 late=1 half=0 back=0 fast=1 pause=0 nohz=0',
   'refreshes the link never called are counted from the gap between targets');
-holds('paused', 'short=0 edge=0 long=1 first=0',
-  'a gap over a quarter second is a pause, counted apart from skips');
+holds('paused', 'short=0 edge=0 under=0 over=1 long=1 first=0',
+  'a gap over a quarter second is a pause, counted apart from skips: 0.24 s is not one, 0.26 s is');
 
 /* The wall's source. It compiles only on a Mac, so here its text is held to
  * the calls that put the rule to use: a wall that kept its own one slot
- * beside an unused header would pass everything above. */
+ * beside an unused header would pass everything above.
+ *
+ * The text is read without its comments and without its white space, and
+ * each pin is a whole run of statements, not one call. The first pins here
+ * were single calls looked for anywhere in the file, and a review found what
+ * that lets through: the call left in a comment with `const int keeps = 1;`
+ * under it; the queue emptied the line before the push; a loop after the
+ * take that drains what is left; any one of the counters deleted, so the
+ * Mac reading prints a zero that means nothing. A run of statements cannot
+ * have a line slipped into or out of it and still match, and the counts
+ * below say the queue is touched in the eight places pinned and nowhere
+ * else. No string in the file holds a comment mark (the last line of this
+ * block fails if one ever does), so taking comments out by pattern is safe. */
 const squeeze = text => text.replace(/\s+/g, '');
-const wall = squeeze(readFileSync(join(root, 'native/metal/CGMetalWall.mm'), 'utf8'));
+const wallText = readFileSync(join(root, 'native/metal/CGMetalWall.mm'), 'utf8');
+const wall = squeeze(wallText.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, ''));
+const places = text => wall.split(text).length - 1;
 const pins = [
   ['#include"CGWallQueue.h"', 'the wall includes the rule'],
   ['CGWallQueue<WallFrame>_waiting;', 'its waiting frames are the queue'],
-  ['constintkeeps=cgWallKeeps(self.onRefresh!=nil);', 'the depth is asked on every push, from whether its refresh clocks the producer'],
-  ['out=_waiting.push(next,keeps,thrown);', 'a pushed surface goes to the back of the queue'],
-  ['_dropped+=(uint64_t)out;', 'every frame the queue throws away is counted as dropped'],
-  ['for(inti=0;i<out;i++)CFRelease(thrown[i].surface);', 'and its surface is released'],
-  ['if(_waiting.take(&frame)){', 'a refresh takes the oldest waiting frame'],
-  ['_waiting.holds(p.seq)', 'a pool surface still waiting is not written again'],
-  ['waiting=_waiting.drain(left);', 'closing drains the queue'],
-  ['cgWallSkipped(_previousTarget,refreshAt,_hz)', 'skipped refreshes are counted with the rule'],
-  ['cgWallPaused(_previousTarget,refreshAt)', 'and pauses'],
+  ['constintkeeps=cgWallKeeps(self.onRefresh!=nil);WallFramethrown[CG_WALL_QUEUE_SLOTS];intout=0;{std::lock_guard<std::mutex>hold(_lock);next.seq=++_seq;out=_waiting.push(next,keeps,thrown);_dropped+=(uint64_t)out;_received++;}for(inti=0;i<out;i++)CFRelease(thrown[i].surface);returnnext.seq;',
+    'a push asks the depth from whether its refresh clocks the producer, puts the surface at the back of the queue under the lock, counts every frame thrown away as dropped and releases its surface, with nothing between those steps'],
+  ['constboolwaiting=_waiting.holds(p.seq);if(!waiting&&std::find(_inflight.begin(),_inflight.end(),p.seq)==_inflight.end()){slot=&p;break;}',
+    'a pool surface is written again only when it is neither waiting nor being shown'],
+  ['for(inti=0;i<_waiting.size();i++)[outaddObject:@(_waiting.at(i).seq)];', 'every waiting frame is reported busy, not only the oldest'],
+  ['constintskipped=cgWallSkipped(_previousTarget,refreshAt,_hz);constboolpaused=cgWallPaused(_previousTarget,refreshAt);_previousTarget=refreshAt;',
+    'each refresh counts skips and pauses with the rule, from the target before it, and then becomes that target'],
+  ['{std::lock_guard<std::mutex>hold(_lock);_vsyncs++;_skipped+=(uint64_t)skipped;if(paused)_pauses++;if(_waiting.take(&frame)){_inflight.push_back(frame.seq);snap=_snapWanted;_snapWanted=NO;}elseif(_presented>0){_repeats++;}}',
+    'a refresh adds its skips and its pause, takes the oldest waiting frame and nothing more, and counts a repeat when none waited'],
+  ['_noDrawable++;CFRelease(frame.surface);return;', 'a refresh with no drawable is counted and its frame released'],
   ['@"skipped":@(_skipped)', 'the wall reports skipped'],
   ['@"pauses":@(_pauses)', 'the wall reports pauses'],
   ['@"noDrawable":@(_noDrawable)', 'the wall reports refreshes with no drawable'],
   ['@"queueHigh":@(_waiting.high())', 'the wall reports the most frames that waited'],
   ['@"queueKeeps":@(cgWallKeeps(self.onRefresh!=nil))', 'the wall reports the depth in force'],
+  ['_skipped=_pauses=_noDrawable=0;_waiting.resetHigh();', 'a reset of the numbers starts the new counters and the high-water mark again'],
+  ['WallFrameleft[CG_WALL_QUEUE_SLOTS];intwaiting=0;{std::lock_guard<std::mutex>hold(_lock);waiting=_waiting.drain(left);}for(inti=0;i<waiting;i++)CFRelease(left[i].surface);',
+    'closing drains the queue and releases every surface left in it'],
 ];
 for (const [text, what] of pins) line(wall.includes(text), `CGMetalWall.mm: ${what}`, wall.includes(text) ? undefined : `missing ${text}`);
+/* Once each, and the queue named nowhere else: push, holds, size, at, take,
+ * high, resetHigh, drain. A second push, a second take or a clear() added
+ * anywhere in the file changes one of these counts. */
+const uses = { '_waiting.': 8, '_waiting.push(': 1, '_waiting.take(': 1, '_waiting.drain(': 1, 'keeps=': 1, '_previousTarget=': 1, '_repeats++': 1, '_dropped+=': 1 };
+for (const [text, want] of Object.entries(uses)) {
+  const got = places(text);
+  line(got === want, `CGMetalWall.mm: \`${text}\` stands in ${want} place${want === 1 ? '' : 's'} of the code`, got === want ? undefined : `found ${got}`);
+}
+{
+  const marks = (wallText.match(/"(?:[^"\\\n]|\\.)*"/g) ?? []).filter(text => text.includes('//') || text.includes('/*'));
+  line(marks.length === 0, 'CGMetalWall.mm: no string holds a comment mark, so the text above was read as the compiler reads it', marks.length ? marks.slice(0, 3).join(' ') : undefined);
+}
 line(!wall.includes('_pending'), 'CGMetalWall.mm: the one waiting slot is gone', wall.includes('_pending') ? 'still names _pending' : undefined);
 
 /* The Mac app builds the wall through symbolic links (mac/Sources/CGMetalWall),

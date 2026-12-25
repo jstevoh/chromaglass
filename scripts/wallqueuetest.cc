@@ -149,7 +149,17 @@ int main() {
     const int left = q.drain(thrown);
     std::printf("drain left=%d order=%u,%u size=%d holds=%d\n", left, thrown[0].seq, thrown[1].seq, q.size(), q.holds(14));
     q.resetHigh();
-    std::printf("high reset=%d\n", q.high());
+    const int emptied = q.high();
+    // Reset with a frame still waiting, the mark starts from that frame, not
+    // from nothing: the wall's numbers are reset while it runs, and a mark
+    // set to zero would report "nothing waited" over a frame that did.
+    q.push(a, 2, thrown);
+    q.push(b, 2, thrown);
+    q.take(&out);
+    const int before = q.high();
+    q.resetHigh();
+    std::printf("high reset=%d before=%d held=%d\n", emptied, before, q.high());
+    q.drain(thrown);
   }
 
   // Which producers get which depth.
@@ -162,7 +172,7 @@ int main() {
               cgWallSkipped(100.0, 100.0 + 3 * p, hz), cgWallSkipped(100.0, 100.0 + 1.4 * p, hz), cgWallSkipped(100.0, 100.0 + 1.6 * p, hz),
               cgWallSkipped(100.0, 100.0 + 0.5 * p, hz), cgWallSkipped(100.0, 99.0, hz), cgWallSkipped(100.0, 100.0 + p, 120.0),
               cgWallSkipped(100.0, 160.0, hz), cgWallSkipped(100.0, 100.0 + 2 * p, 0));
-  std::printf("paused short=%d edge=%d long=%d first=%d\n", cgWallPaused(100.0, 100.0 + 2 * p), cgWallPaused(100.0, 100.2),
-              cgWallPaused(100.0, 160.0), cgWallPaused(0, 160.0));
+  std::printf("paused short=%d edge=%d under=%d over=%d long=%d first=%d\n", cgWallPaused(100.0, 100.0 + 2 * p), cgWallPaused(100.0, 100.2),
+              cgWallPaused(100.0, 100.24), cgWallPaused(100.0, 100.26), cgWallPaused(100.0, 160.0), cgWallPaused(0, 160.0));
   return 0;
 }

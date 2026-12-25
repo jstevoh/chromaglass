@@ -35,10 +35,19 @@ and climbed again. `src/engine/governor.ts` now remembers the rung each ladder w
 comes or goes, opens the returning ladder there in the same call. A resized stage and a re-laddered laptop
 keep the old rule; a fresh renderer forgets.
 
-Checks: `npm run wallqueue` (new; 42 lines: the queue's rule by known answers, the made-frame model before
+Checks: `npm run wallqueue` (new; 50 lines: the queue's rule by known answers, the made-frame model before
 and after, and that the wall's source uses the rule and the Mac app links it) and `npm run rungsreturn`
-(new; 9 lines on the engine's own feed: 6 of 9 before the fix, left on 512 at 2 and back on 512 at 1; 9 of
-9 after, back on 512 at 2 and held for twenty seconds; each control seen red with its rule broken).
+(new; 12 lines on the engine's own feed: 6 of the first 9 before the fix, left on 512 at 2 and back on 512
+at 1; 12 of 12 after, back on 512 at 2 and held for twenty seconds; each control seen red with its rule
+broken).
+
+One review of the two checks found seven ways they could pass on a broken rule, and each is closed: the
+wall's source is pinned as whole blocks with its comments stripped and each use counted (a rule left in a
+comment, or a second push that skips it, is red), the queue's high-water mark and the pause bound are held
+at their edges, and the ladder check now holds the rung the laptop was last left on rather than the first,
+a wall of another size met with a rung remembered from a different wall, a first wall met from a rung it
+shares, and the stage call's wiring read without its comments. Fourteen faults were then put in by hand,
+in the wall's source, the queue's rule, the governor and the stage call, and each turned a line red.
 
 ## Found
 
@@ -48,6 +57,9 @@ and after, and that the wall's source uses the rule and the Mac app links it) an
 - **13-native-1h-2n-2** (S): if the reading still finds missing frames with `skipped` near their count, the
   screen's link itself passes over refreshes. The next experiment is the link's `preferredFrameLatency` at
   2; no knob was added before a reading asks for it.
+- **13-native-1h-2n-4** (S): `npm run quick` does not trace a change under `native/` to `npm run wallqueue`,
+  so a session that edits the wall's source and trusts `quick` alone never runs the check that pins it. CI's
+  Measure runs it in full for `native/`; the reach map should name it too.
 - **13-native-1h-2n-3** (S): the one-refresh delay of the second waiting frame is unmeasured against sound.
   At 60 Hz it is 16.7 ms on top of the wall's own latency; read it with the wall's `latencyMsMean` and, if
   the kick reads late on the wall, weigh it in the sound's lead and not by going back to one slot.

@@ -181,8 +181,8 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
   const onWall = l.stageTo(WALL);
   drive(l, wallPlate, 30, 2);
   const wallLeft = l.rung();
-  check('the wall attached draws on the wall\'s own ladder',
-    wall.rungs.some((r) => same(r, onWall)) && l.refs.governorRef.current.rungs.map(text).join(' ') === wall.rungs.map(text).join(' '),
+  check('the wall attached draws on the wall\'s own ladder, and a wall never drawn on, met from a rung it does not have, opens on its start',
+    !wall.rungs.some((r) => same(r, home)) && same(onWall, wall.rungs[wall.start]) && l.refs.governorRef.current.rungs.map(text).join(' ') === wall.rungs.map(text).join(' '),
     `opened ${text(onWall)}, on ${text(wallLeft)} after 30 s`);
 
   const back = l.stageTo(null);
@@ -198,6 +198,24 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
   check('13-native-1h-2m: the same wall attached again opens on the rung that wall was left on',
     same(again, wallLeft),
     `left on ${text(wallLeft)}, back on ${text(again)} (the wall's start is ${text(wall.rungs[wall.start])})`);
+
+  // The memory is of the last leaving, not the first. The laptop's plate
+  // grows dear (a drawing of 14 ms at one pixel a point, which fits no 8.3 ms
+  // refresh on any rung) and falls by the governor's ordinary rule to a rung
+  // that is neither the one it climbed to nor its launch rung; a third wall
+  // comes and goes, and the laptop has to open where it fell to. A feed that
+  // kept only the first rung it ever stored for a ladder would hand back the
+  // climbed one, on a plate that has just shown it cannot hold it.
+  drive(l, wallPlate, 10, 5);
+  l.stageTo(null);
+  drive(l, { ...laptopPlate, draw: 14 }, 20, 6);
+  const fallen = l.rung();
+  l.stageTo(WALL);
+  drive(l, wallPlate, 10, 7);
+  const backFallen = l.stageTo(null);
+  check('the rung remembered is the one the laptop was last left on: fallen since the first wall, it returns from the third to where it fell, not to where it once climbed',
+    !same(fallen, home) && !same(fallen, laptop.rungs[laptop.start]) && same(backFallen, fallen),
+    `climbed to ${text(home)}, fell to ${text(fallen)}, back on ${text(backFallen)} (the launch rung is ${text(laptop.rungs[laptop.start])})`);
 }
 
 // ── 3: nothing invented for a ladder never drawn on ──
@@ -212,6 +230,49 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
   check('a launch with the wall already up has no laptop rung to return to: closing the wall opens the laptop as before (the same-spelled rung, else the start)',
     same(back, expected),
     `wall on ${text(was)}, laptop opens ${text(back)}, expected ${text(expected)}`);
+}
+
+// ── 3b: the same-spelled rung, where it is not the start ──
+{
+  // Case 3 cannot tell "the rung spelled the same" from "the start": the only
+  // rung a wall's ladder shares with the laptop's is 512²@1, which is the
+  // laptop's launch rung. The other way round it can be told: a laptop still
+  // on its launch rung (no frame drawn yet) meets a 4K wall for the first
+  // time. The wall has that rung, and it is one above the wall's own start,
+  // so a feed that dropped the same-spelled rule whenever a stage comes or
+  // goes would open the wall a rung lower than main does today.
+  clock = 0;
+  const l = launch(null);
+  const was = l.rung();
+  const onWall = l.stageTo(WALL);
+  check('a first wall met from a rung it also has opens on that rung, as before, not on the wall\'s start',
+    same(was, laptop.rungs[laptop.start]) && same(onWall, was) && !same(onWall, wall.rungs[wall.start]),
+    `laptop on ${text(was)}, wall opens ${text(onWall)} (the wall's start is ${text(wall.rungs[wall.start])})`);
+}
+
+// ── 3c: a wall of another size finds no memory ──
+{
+  // The memory is kept by the ladder's spelling, so a 1920x1080 wall after a
+  // 4K one is a ladder never drawn on and opens as it always has: the rung
+  // spelled as the laptop's, else its start. The 4K wall is held only three
+  // seconds, so it is left on a rung (its start, three quarters of the wall's
+  // pixels) that the smaller wall also has and would not open on: a feed that
+  // handed any wall the last wall's rung would show here.
+  clock = 0;
+  const small = { width: 1920, height: 1080 };
+  const a = qualityLadder('local', 'strong', small, Number.POSITIVE_INFINITY);
+  const l = launch(null);
+  drive(l, laptopPlate, 40);
+  const home = l.rung();
+  l.stageTo(WALL);
+  drive(l, wallPlate, 3, 2);
+  const wallLeft = l.rung();
+  l.stageTo(null);
+  const onSmall = l.stageTo(small);
+  const expected = a.rungs.find((r) => same(r, home)) ?? a.rungs[a.start];
+  check('a wall of another size has no rung remembered: it opens as before (the rung spelled as the laptop\'s, else its start), not on the rung the 4K wall was left on',
+    a.rungs.some((r) => same(r, wallLeft)) && !same(wallLeft, expected) && same(onSmall, expected),
+    `4K wall left on ${text(wallLeft)}, laptop on ${text(home)}, the 1920x1080 wall opens ${text(onSmall)}, expected ${text(expected)}`);
 }
 
 // ── 4: one wall size to another keeps the rung it is on now ──
@@ -261,8 +322,10 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
 
 // ── the wiring: a stage that comes or goes re-ladders through `govern` ──
 {
-  const mount = readFileSync(`${process.cwd()}/src/engine/mount.ts`, 'utf8');
-  const acts = readFileSync(`${process.cwd()}/src/engine/acts.ts`, 'utf8');
+  // Read without comments: a call that has been commented out is still text in the file.
+  const code = (path) => readFileSync(`${process.cwd()}/${path}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const mount = code('src/engine/mount.ts');
+  const acts = code('src/engine/acts.ts');
   const setStageAt = acts.indexOf('stageRef.current =');
   const reladderAt = acts.indexOf('reladderRef.current();', setStageAt);
   check('the engine re-ladders through this feed when a stage comes or goes (src/engine/mount.ts binds `reladderRef` to `govern(…, false)`; src/engine/acts.ts sets the stage, then calls it)',
