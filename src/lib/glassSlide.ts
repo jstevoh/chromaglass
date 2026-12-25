@@ -94,7 +94,8 @@ export class CoverSlide {
     const mag = hypot(p.smearX, p.smearY);
     if (!(mag > 0)) return;
     // Fluid Couette mean advances 0.25 * smear * disp plate widths, so the top glass advances twice that.
-    const stepM = 0.5 * mag * Math.max(0, disp) * DISH_METRES;
+    const plateUv = 0.5 * mag * Math.max(0, disp);
+    const stepM = plateUv * DISH_METRES;
     if (along * this.dir + stepM > GLASS_STROKE) this.dir = this.dir === 1 ? -1 : 1;
     if (this.dir < 0) {
       p.smearX = -p.smearX;

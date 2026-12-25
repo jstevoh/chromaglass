@@ -1,7 +1,8 @@
 
 
 import { SPLAT_KERNELS } from './fluid/splats';
-import { GAP_KERNELS } from './fluid/gap';
+import { MIX_POUR_KERNELS } from './fluid/mixPour';
+import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
 import { PHASE_KERNELS } from './fluid/phase';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
@@ -43,6 +44,7 @@ export { RIM_SAMPLES, FILM_REACH, FILM_DECAY } from './fluid/capillary';
  */
 export const KERNELS: Record<string, string> = {
   ...SPLAT_KERNELS,
+  ...MIX_POUR_KERNELS,
   ...GAP_KERNELS,
   ...PHASE_KERNELS,
   ...PHASE_FORCE_KERNELS,
@@ -50,6 +52,7 @@ export const KERNELS: Record<string, string> = {
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
+  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...OIL_PHASE_KERNELS,

@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { findPreset } from '../presets';
+import { ownPreset } from '../presets';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -1356,7 +1356,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = findPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
       return harmony;
     }
 
@@ -1931,7 +1931,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = findPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
     return harmony;
   }
 
@@ -2484,11 +2484,10 @@ export class FluidSimulation {
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
-    const disp = stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size);
-    this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, disp);
+    this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
     this.lastStep = p;
     // The closeup's cells ride this: as far as this step moves the dye.
-    this.cellClock = advanceCellClock(this.cellClock, disp);
+    this.cellClock = advanceCellClock(this.cellClock, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
 
     if (this.gpu) {
       // Unreachable CPU-path reference kept for scripts/widedials.mjs text check: settings.glassSmear > 0

@@ -77,6 +77,8 @@ export const VideoLoopSection = ({ c }: { c: SectionCtx }) => {
         onChange={(v: number) => onUpdate({ feedbackGlass: v })} settingKey="feedbackGlass" />
       <Slider label="Mirror Turn" disabled={settingDisabledReason('feedbackGlassTurn', settings)} value={settings.feedbackGlassTurn ?? 0} min={-180} max={180} step={1}
         onChange={(v: number) => onUpdate({ feedbackGlassTurn: v })} settingKey="feedbackGlassTurn" />
+      <Slider label="Loop Edge" disabled={settingDisabledReason('feedbackEdge', settings)} value={settings.feedbackEdge ?? 0} min={0} max={1} step={0.05}
+        onChange={(v: number) => onUpdate({ feedbackEdge: v })} settingKey="feedbackEdge" />
     </section>
     )}
     </>

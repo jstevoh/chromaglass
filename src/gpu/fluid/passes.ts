@@ -125,6 +125,7 @@ export class FluidPasses extends FluidFields {
     this.air = null;
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
+    if (this.airDispBuf) { this.disposer.release(this.airDispBuf); this.airDispBuf = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
@@ -1770,7 +1771,51 @@ export class FluidPasses extends FluidFields {
     f.swap();
   }
 
-  protected macCormack(pass: GPUComputePassEncoder, field: PingPong, velTex: GPUTexture, disp: number, label: string): void {
+  /**
+   * Off the thin gap, move newly displaced dye out of growing/arriving air
+   * pockets into the liquid beside them (PLAN 38h-16f, 38h-16k), conserving
+   * total dye and leaving still balls at `1 - share`.
+   */
+  protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
+    const air = this.air;
+    if (!air) return;
+    if (!this.airDispBuf) {
+      this.airDispBuf = this.disposer.track(this.device.createBuffer({
+        label: 'air displaced dye',
+        size: this.N * this.N * 16,
+        usage: GPUBufferUsage.STORAGE,
+      }));
+    }
+    const exc = this.pipeline('airExclude', this.dye.write.format);
+    const dep = this.pipeline('airExcludeDeposit', this.dye.write.format);
+    if (!exc || !dep) return;
+    const args = this.arg('air clear', [bubbleClear, 0, 0, 0]);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude'), exc), args), this.dye.read), air.field);
+    let eGroup = eAt.group;
+    if (!eGroup) {
+      eGroup = bindGroup(this.device, exc, [this.sim, args, this.dye.read, air.field, air.prev, this.dye.write, this.airDispBuf]);
+      eAt.group = eGroup;
+    }
+    const w = Math.ceil(this.N / 8);
+    pass.setPipeline(exc);
+    pass.setBindGroup(0, eGroup);
+    pass.dispatchWorkgroups(w, w);
+    this.dye.swap();
+
+    const dAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude deposit'), dep), args);
+    const dKey = this.groupAt(dAt, this.dye.read);
+    let dGroup = dKey.group;
+    if (!dGroup) {
+      dGroup = bindGroup(this.device, dep, [this.sim, args, this.dye.read, this.dye.write, this.airDispBuf]);
+      dKey.group = dGroup;
+    }
+    pass.setPipeline(dep);
+    pass.setBindGroup(0, dGroup);
+    pass.dispatchWorkgroups(w, w);
+    this.dye.swap();
+  }
+
+  protected macCormack(pass: GPUComputePassEncoder, field: PingPong, velTex: GPUTexture, disp: number, label: string, skipAirDiv = false): void {
     const fwd = this.arg('advect forward', [disp, 0, 0, 0]);
     const back = this.arg('advect back', [-disp, 0, 0, 0]);
     const phi0 = field.read;
@@ -1778,8 +1823,17 @@ export class FluidPasses extends FluidFields {
     this.run(pass, 'advect', this.scratchB, [this.scratchA, velTex, this.sampler], back);
     // The dye is an amount and thins where the flow spreads (see macCormack);
     // the velocity is carried as it was.
-    const last = label === 'dye' ? this.arg('advect dye conserving', [disp, 1, 0, 0]) : fwd;
-    this.run(pass, 'macCormack', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler], last);
+    if (skipAirDiv && this.air && this.airPush > 0) {
+      const invDt = 1 / Math.max(this.lastDt, 1e-4);
+      // Pass 0 for the CPU cover-rate mean: pressure.ts clamps after subtracting
+      // it, which left a non-zero offset everywhere outside the bubble when
+      // a fresh pocket clamped at 40; divCentre already zeroed that mean in vel.
+      const last = this.arg('advect dye air', [disp, 1, 0, 0, this.airPush, invDt, 0, 0]);
+      this.run(pass, 'macCormackAir', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler, this.air.field, this.air.prev], last);
+    } else {
+      const last = label === 'dye' ? this.arg('advect dye conserving', [disp, 1, 0, 0]) : fwd;
+      this.run(pass, 'macCormack', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler], last);
+    }
     field.swap();
   }
 }

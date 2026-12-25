@@ -51,11 +51,13 @@
  *    (with a lateral line-tension guard) so liquid volume, black area and
  *    every parcel's clock are conserved exactly (PLAN 32g-2b).
  *
- * 7. `soapBorderAndSpots`: drains the frame's Plateau border by its Laplace
- *    suction `sigma / r` with growing radius in `stats[7]` (53-20a, 32f-2),
- *    applies optional evaporation down to the DLVO equilibrium black thickness,
- *    and turns black spots on Vrij's clock into that DLVO thickness while
- *    handing their excess liquid to the rim (32g, 32g-2b).
+ * 7. `soapBorderAndSpots`: marginal regeneration at the frame's Plateau border
+ *    (side-border meniscus-pinch plume injection with zero interior diffusivity,
+ *    then Laplace suction `sigma / r` with growing radius in `stats[7]`;
+ *    53-20a-b, 53-20a, 32f-2), applies optional evaporation down to the DLVO
+ *    equilibrium black thickness, and turns black spots on Vrij's clock into
+ *    that DLVO thickness while handing their excess liquid to the rim
+ *    (32g, 32g-2b).
  */
 
 const ARGS = /* wgsl */ `
@@ -85,8 +87,8 @@ const DLVO_BISECT_LO_NM: f32 = 4.5;
 const DLVO_MAX_NM: f32 = 30.0;
 const BLACK_COHESION_SWEEPS: u32 = 2u;
 const PLATEAU_AREA_FACTOR: f32 = 0.42920367;
-const BORDER_SUCTION_COEF: f32 = 2.8e-6;
-const BORDER_DIFFUSIVITY: f32 = 5e-7;
+const MENISCUS_SUCTION_COEF: f32 = 3.0e-6;
+const PINCH_PLUME_RATE: f32 = 0.14;
 
 fn minmod(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
@@ -922,17 +924,60 @@ var<workgroup> wgDrain: array<f32, 256>;
   let nUf = (nx + 1u) * ny;
   let nVf = nx * (ny + 1u);
 
-  // Marginal regeneration at the frame's Plateau border as a flux boundary
-  // (src/lib/soapFilm.ts drainToBorder, PLAN 53-20a and 32f-2): the border's
-  // radius r sits in stats[7] (from cumulative drained nm*cells in stats[6] via
-  // A = (2 - pi/2) r^2), its Laplace suction sigma / r drives outflow along the
-  // side and bottom borders (bottom flips when g < 0), and conservative exchange
-  // flux (BORDER_DIFFUSIVITY) couples that suction across the interior.
+  // Marginal regeneration at the frame's Plateau border (src/lib/soapFilm.ts
+  // marginalRegeneration + drainToBorder, PLAN 53-20a-b, 53-20a, 32f-2):
+  // first the side-border meniscus pinch sheds thin film inward (and draws
+  // thicker interior film outward to feed the border) within one capillary-
+  // gravity wavelength lambda_c = 2 pi sqrt(sigma / (rho |g|)), with zero
+  // vertical flux and zero interior diffusivity; then the border's Laplace
+  // suction sigma / r drains the side and bottom borders (bottom flips when
+  // g < 0), growing stats[7] from cumulative drained nm*cells in stats[6].
   let r0 = U.film.x;
   let sigma = U.film.y;
   let vdwCoef = U.dlvo.x;
   if (r0 > 0.0) {
     let zeta = U.phys.w;
+    if (g != 0.0 && nx >= 4u) {
+      let absG = abs(g);
+      let lambdaC = 6.283185307179586 * sqrt(sigma / (RHO_WATER * absG));
+      let halfX = nx >> 1u;
+      let maxK = min(halfX, max(1u, u32(round(lambdaC / dx))));
+      let rate = (PINCH_PLUME_RATE * RHO_WATER * absG * 1e-9) / zeta;
+      for (var j = t; j < ny; j += 256u) {
+        let row = j * nx;
+        let cL0 = row;
+        if (ruptured[cL0] == 0u) {
+          for (var k = 1u; k <= maxK; k++) {
+            let cIn = row + k;
+            if (ruptured[cIn] != 0u) { break; }
+            let dh = h[cIn] - h[cL0];
+            if (dh > 0.0) {
+              let frac = min(0.45, (rate * dh * dt) / (f32(k) * dx));
+              let ex = dh * frac;
+              h[cL0] += ex;
+              h[cIn] -= ex;
+            }
+          }
+        }
+        let cR0 = row + nx - 1u;
+        if (ruptured[cR0] == 0u) {
+          for (var k = 1u; k <= maxK; k++) {
+            let cIn = row + nx - 1u - k;
+            if (ruptured[cIn] != 0u) { break; }
+            let dh = h[cIn] - h[cR0];
+            if (dh > 0.0) {
+              let frac = min(0.45, (rate * dh * dt) / (f32(k) * dx));
+              let ex = dh * frac;
+              h[cR0] += ex;
+              h[cIn] -= ex;
+            }
+          }
+        }
+      }
+      storageBarrier();
+      workgroupBarrier();
+    }
+
     let areaCoef = PLATEAU_AREA_FACTOR * f32(nx);
     if (t == 0u) {
       let rFrom = sqrt(r0 * r0 + (stats[6] * 1e-9 * dx) / areaCoef);
@@ -943,83 +988,51 @@ var<workgroup> wgDrain: array<f32, 256>;
     workgroupBarrier();
     let r = workgroupUniformLoad(&wgRadius);
     let hBlackBorder = dlvoBlackThicknessNm(sigma, r, vdwCoef);
-    let vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
-    let dSteps = max(1u, u32(ceil(max((BORDER_DIFFUSIVITY * dt) / (0.2 * dx * dx), (vb * dt) / (0.2 * dx)))));
+    let vb = (MENISCUS_SUCTION_COEF * (sigma / r)) / zeta;
+    let dSteps = max(1u, u32(ceil((vb * dt) / (0.2 * dx))));
     let dSubDt = dt / f32(dSteps);
-    let dCoef = (BORDER_DIFFUSIVITY * dSubDt) / (dx * dx);
     let fOut = 1.0 - exp((-vb * dSubDt) / dx);
     let bottomAtMaxY = g >= 0.0;
     var stepDrain = 0.0;
 
     for (var ds = 0u; ds < dSteps; ds++) {
-      for (var idx = t; idx < nUf; idx += 256u) {
-        let j = idx / (nx + 1u);
-        let i = idx % (nx + 1u);
-        var fVal = 0.0;
-        if (i == 0u) {
-          let cW = j * nx;
-          if (ruptured[cW] == 0u && h[cW] > hBlackBorder) {
-            fVal = -(h[cW] - hBlackBorder) * fOut;
-          }
-        } else if (i == nx) {
-          let cE = j * nx + nx - 1u;
-          if (ruptured[cE] == 0u && h[cE] > hBlackBorder) {
-            fVal = (h[cE] - hBlackBorder) * fOut;
-          }
-        } else {
-          let cL = j * nx + i - 1u;
-          let cR = j * nx + i;
-          if (ruptured[cL] == 0u && ruptured[cR] == 0u) {
-            fVal = -dCoef * (h[cR] - h[cL]);
-          }
+      var localDrain = 0.0;
+      for (var j = t; j < ny; j += 256u) {
+        let row = j * nx;
+        let cW = row;
+        let cE = row + nx - 1u;
+        if (ruptured[cW] == 0u && h[cW] > hBlackBorder) {
+          let out = (h[cW] - hBlackBorder) * fOut;
+          h[cW] -= out;
+          localDrain += out;
         }
-        fluxes[idx] = fVal;
-      }
-
-      for (var idx = t; idx < nVf; idx += 256u) {
-        let j = idx / nx;
-        let i = idx % nx;
-        var fVal = 0.0;
-        if (j == 0u) {
-          if (!bottomAtMaxY && ruptured[i] == 0u && h[i] > hBlackBorder) {
-            fVal = -(h[i] - hBlackBorder) * fOut;
-          }
-        } else if (j == ny) {
-          let cB = (ny - 1u) * nx + i;
-          if (bottomAtMaxY && ruptured[cB] == 0u && h[cB] > hBlackBorder) {
-            fVal = (h[cB] - hBlackBorder) * fOut;
-          }
-        } else {
-          let cN = (j - 1u) * nx + i;
-          let cS = j * nx + i;
-          if (ruptured[cN] == 0u && ruptured[cS] == 0u) {
-            fVal = -dCoef * (h[cS] - h[cN]);
-          }
+        if (ruptured[cE] == 0u && h[cE] > hBlackBorder) {
+          let out = (h[cE] - hBlackBorder) * fOut;
+          h[cE] -= out;
+          localDrain += out;
         }
-        fluxes[nUf + idx] = fVal;
       }
       storageBarrier();
       workgroupBarrier();
-
-      for (var c = t; c < n; c += 256u) {
-        if (ruptured[c] != 0u) { continue; }
-        let j = c / nx;
-        let i = c % nx;
-        let uRow = j * (nx + 1u);
-        let fxE = fluxes[uRow + i + 1u];
-        let fxW = fluxes[uRow + i];
-        let fyS = fluxes[nUf + (j + 1u) * nx + i];
-        let fyN = fluxes[nUf + j * nx + i];
-        h[c] -= (fxE - fxW) + (fyS - fyN);
-      }
-
-      var localDrain = 0.0;
-      for (var j = t; j < ny; j += 256u) {
-        let uRow = j * (nx + 1u);
-        localDrain += -fluxes[uRow] + fluxes[uRow + nx];
-      }
-      for (var i = t; i < nx; i += 256u) {
-        localDrain += -fluxes[nUf + i] + fluxes[nUf + ny * nx + i];
+      if (bottomAtMaxY) {
+        let row = (ny - 1u) * nx;
+        for (var i = t; i < nx; i += 256u) {
+          let cB = row + i;
+          if (ruptured[cB] == 0u && h[cB] > hBlackBorder) {
+            let out = (h[cB] - hBlackBorder) * fOut;
+            h[cB] -= out;
+            localDrain += out;
+          }
+        }
+      } else {
+        for (var i = t; i < nx; i += 256u) {
+          let cT = i;
+          if (ruptured[cT] == 0u && h[cT] > hBlackBorder) {
+            let out = (h[cT] - hBlackBorder) * fOut;
+            h[cT] -= out;
+            localDrain += out;
+          }
+        }
       }
       wgDrain[t] = localDrain;
       workgroupBarrier();

@@ -190,9 +190,23 @@ try {
   }
   // ── 2. A look whose dish stands up ──
   {
-    const { ctx, page } = await open(1440, 900, false, 'lava-lamp');
+    // Lava Lamp is on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n), and `hold=0` is the page's
+    // one door to it: the check is about the look whose dish stands up, so it opens that look.
+    const { ctx, page } = await open(1440, 900, false, 'lava-lamp&hold=0');
     await turnTo(page, 150);
     const before = await settingsOf(page);
+    /*
+      The dot slides to a new tip over 300 ms (TipPad's transition-transform), and on a
+      heavy look in software WebGPU the frames come slowly enough that 300 ms after the
+      turn it was still on its way: the read caught it mid-slide at (0, 1), where 180°
+      put it, with the settings and the pad's own aria text already at 150°. So the read
+      waits for the slide to end (no running animation on the dot, 5 s at most), and
+      then reads where it rests, which is what the line says it holds.
+    */
+    await page.waitForFunction(() => {
+      const d = document.querySelector('[data-testid="tip-pad"]')?.lastElementChild;
+      return !!d && d.getAnimations().every((a) => a.playState !== 'running');
+    }, null, { timeout: 5000 }).catch(() => {});
     // Where the dot rests, in the pad's radii from its middle (x right, y down), against where padDot puts a plate stood up at 150°.
     const dot = await page.evaluate(() => {
       const pad = document.querySelector('[data-testid="tip-pad"]');

@@ -122,7 +122,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|platestage|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -433,6 +433,78 @@ case "projectorchoice":
     if let word = choice.word() { said["word"] = word }
     if let forced { said["forced"] = forced }
     out(json(said))
+case "platewalls":
+    // Which surface the helper may draw into next when its frames go to more than one
+    // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
+    //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
+    //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    if args.first == "half" {
+        let bits = args.dropFirst().map { UInt16($0) }
+        guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
+        out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
+    guard args.count == 4, args[0] == "free" else { exit(64) }
+    func lists(_ word: String) -> [[UInt32]] {
+        guard let a = (try? JSONSerialization.jsonObject(with: Data(word.utf8))) as? [[Int]] else { exit(64) }
+        return a.map { $0.map { UInt32($0) } }
+    }
+    guard let taken = (try? JSONSerialization.jsonObject(with: Data(args[3].utf8))) as? [Int] else { exit(64) }
+    let free = PlateWalls.free(carried: lists(args[1]), busy: lists(args[2]).map { Set($0) }, taken: Set(taken))
+    out(json(["free": free.map { $0 as Any } ?? NSNull()]))
+
+case "platestage":
+    // The size the helper's plate is drawn at while a projector wall is up (PLAN
+    // 13-native-1h-2; PlateStage.swift). The harness gives every input:
+    //   word <line JSON>                           what a line from the page says about the stage
+    //   pixels <stage JSON [w,h] or null> <box width> <box height> <0|1 inside>
+    //   wall <width points> <height points> <scale>   the stage a plate-fed wall tells the page
+    guard let what = args.first else { exit(64) }
+    let rest = Array(args.dropFirst())
+    switch (what, rest.count) {
+    case ("word", 1):
+        guard let line = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8), options: [.fragmentsAllowed]) else { exit(64) }
+        switch PlateStage.word(line) {
+        case .other: out(json(["word": "other"]))
+        case .lifted: out(json(["word": "lifted"]))
+        case .at(let width, let height): out(json(["word": "at", "width": width, "height": height]))
+        }
+    case ("pixels", 4):
+        guard let said = try? JSONSerialization.jsonObject(with: Data(rest[0].utf8), options: [.fragmentsAllowed]),
+              let bw = Int(rest[1]), let bh = Int(rest[2]) else { exit(64) }
+        var stage: (width: Int, height: Int)?
+        if let pair = said as? [Int], pair.count == 2 { stage = (pair[0], pair[1]) } else if !(said is NSNull) { exit(64) }
+        let px = PlateStage.pixels(stage: stage, box: (bw, bh), inside: rest[3] == "1")
+        out(json(["width": px.width, "height": px.height]))
+    case ("wall", 3):
+        guard let w = Double(rest[0]), let h = Double(rest[1]), let s = Double(rest[2]) else { exit(64) }
+        let px = PlateStage.wall(width: w, height: h, scale: s)
+        out(json(["width": px.width, "height": px.height]))
+    default:
+        exit(64)
+    }
+
+case "plateclock":
+    // Which display's refresh asks the helper for a frame while a wall is fed (PLAN
+    // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
+    // in order, as [what, microseconds]: "own" and "fed" are refreshes of the two links,
+    // "on" and "off" a wall fed and no longer. The answer is one 0 or 1 for each refresh.
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var clock = PlateClock()
+    var asks: [Int] = []
+    for event in events {
+        guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
+        let now = Double(micros) / 1_000_000
+        switch what {
+        case "on": clock.feed(true, at: now)
+        case "off": clock.feed(false, at: now)
+        default:
+            guard let link = PlateClock.Link(rawValue: what) else { exit(64) }
+            asks.append(clock.asks(link, at: now) ? 1 : 0)
+        }
+    }
+    out(json(["asks": asks]))
+
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives

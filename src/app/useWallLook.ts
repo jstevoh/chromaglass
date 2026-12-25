@@ -121,13 +121,26 @@ export function useWallLook({
     - While the desk builds on a copy (Preview), the wall takes only the
       room's keys from the desk, as `wallSettings` does: the rest of what the
       desk rides is the copy's, not the show's.
+
+    And a third for the cast, which is not a plate (PLAN.md 54i-2d). With an
+    Input Delay a ride's write is held to its stamp plus the delay, and the
+    two views above show it only once it has landed, which is what a plate
+    drawing every frame wants. A receiver is not drawing our frames: it is
+    told the settings when a fader is written (and at the trailing send
+    after it), and nothing tells it again when a held write lands. Reading
+    the held view, a single fader jump would be sent while it was still held
+    and the receiver would keep the old value until something else moved.
+    So the cast takes the wall's keys but reads ahead of the held line
+    (`ahead` in lib/ride.ts): the newest value written, which is where the
+    plate will be by the time the receiver has drawn it. It has a slot of
+    its own because a slot remembers one reader's last view.
   */
   const overridesRef = useRef(musicIntel.overrides);
   overridesRef.current = musicIntel.overrides;
   const ridePlate = useMemo(() => {
     const deskTakes = (k: string) => k !== 'layerCount' && !(overridesRef.current && k in overridesRef.current);
     const wallTakes = (k: string) => deskTakes(k) && (!wallLookRef.current || RIG_KEYS.has(k as keyof VisualizerSettings));
-    const deskSlot = rideSlot(), wallSlot = rideSlot();
+    const deskSlot = rideSlot(), wallSlot = rideSlot(), castSlot = rideSlot();
     type Live = Record<string, unknown>;
     const capBlackout = (base: VisualizerSettings, laid: VisualizerSettings): VisualizerSettings => {
       const g = blackoutGainRef.current;
@@ -137,6 +150,7 @@ export function useWallLook({
     return {
       desk: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, deskTakes, deskSlot) as unknown as VisualizerSettings),
       wall: (base: VisualizerSettings) => capBlackout(base, ride.lay(base as unknown as Live, wallTakes, wallSlot) as unknown as VisualizerSettings),
+      cast: (base: VisualizerSettings) => capBlackout(base, ride.ahead(base as unknown as Live, wallTakes, castSlot) as unknown as VisualizerSettings),
     };
   }, [ride, blackoutGainRef]);
   const drafting = draftWanted && wallLook !== null;
