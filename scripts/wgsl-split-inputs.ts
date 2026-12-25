@@ -36,15 +36,24 @@ const OPEN = {
   lampGround: 0.7, exposure: 0.8, derivedOn: 1, layerCount: 2, projA: [0.9, 0.7, 0.8, 1], twoProjectors: 0,
   filmOn: 1, filmRing: 0, filmMix: 0.7, filmKey: 0.1, mixLevel: [0.8, 0.9, 0.7, 0.8], mixBlend: [0, 0, 0, 0],
   markRect: [0.5, 0.5, 0.4, 0.4], markOn: 1, bubbleStrength: 0.8, camZoom: 1,
+  blendMode: 0, backBlend: 0, darkField: 1, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
 };
 
 /**
  * Hands that open what noise leaves shut. Noise between 0 and 1 is a good way to fill a dial and a bad way to answer a question:
- * the mixer lays the film where `U.mixPos.z` equals a row, a whole number noise never is; the wall's own light is added only when a
- * projector's `projA.w` is up; a bubble is drawn where the air field names one and the bubble's list says it is there. Behind each
- * of those the second half reads carried values, so on noise alone a value the splitter had left out of the carry there would have
- * drawn the same picture (PLAN 50e-7f). Two hands and not one, because the film is laid at one place in the stack or the other:
- * below the back plate's rows' end (read before the front plate's own light is done) or above everything (read last).
+ * the mixer lays the film where `U.mixPos.z` equals a row, a whole number noise never is, and a bubble is drawn where the air field
+ * names one and the bubble's list says it is there. Behind each of those the second half reads carried values, so on noise alone a
+ * value the splitter had left out of the carry there would have drawn the same picture (PLAN 50e-7f). Two hands and not one,
+ * because the film is laid at one place in the stack or the other: with the back plate's rows (read before the front plate's own
+ * light is done) or above everything (read last).
+ *
+ * The third output, the wall share, took three doors at once, which is why no seed ever lit it. The back plate must be under the
+ * ring light (`backRing`, on the second hand only, so that `onWall` is drawn both ways); it must be laid with the plain blend, since
+ * any other goes round the lamp's arithmetic (`blendMode` and `backBlend` 0, where the seeds deal other modes); and its light must
+ * bend by an angle the ring sits at, between 1.1 and 2 times the lens's own. The bend is the plate's gradient times `logicalGrid`,
+ * 192 on a real plate, whose gradients are small. These textures are noise, a full swing from one texel to the next, so at 192
+ * nearly every pixel bends past the ring into the dark (77 distinct values among the share's 4,096) and at the 0 to 1 the seeds give
+ * few reach it. At 4 the share took 2,969 values on Microscopic Chaos; at 1, 2,567; at 20, 875.
  *
  * A name a display's gates have stripped is simply not read, so the same hands serve every lean display.
  */

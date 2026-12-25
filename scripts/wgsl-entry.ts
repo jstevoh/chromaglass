@@ -25,7 +25,8 @@ import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
-import { displayHalves, splitRig, timeHalves, type Shown } from './wgsl-split';
+import { splitRig, timeHalves } from './wgsl-split';
+import { halvesLane, sumHalves, type Shown } from './wgsl-split-run';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -257,7 +258,34 @@ function leanMasks(): Map<number, string> {
   return masks;
 }
 
-(window as unknown as { runWgsl: (time?: boolean, halves?: boolean) => Promise<string[]> }).runWgsl = async (time = false, halves = false) => {
+/*
+  `npm run halves` (PLAN 50e-7, scripts/wgsl-split-run.ts): the whole display and every lean one cut in two passes, both halves
+  compiled and built as pipelines, enough lean displays drawn that everything the splitter writes is drawn once and held to the
+  one-pass picture value for value, every carried float sent back through the restores, and two red controls. A run of its own and
+  not a part of `npm run wgsl`, which it was while it was written: there it took that check from 4 min 13 s to 10 min 23 s on the
+  cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on the Mac shard
+  it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The plate does not draw in
+  halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open. `runHalves` does one lane of
+  `lanes` and `sumHalves` adds them up; `scripts/wgsl.mjs` gives each lane a browser of its own.
+*/
+Object.assign(window, {
+  sumHalves,
+  runHalves: async (lane: number, lanes: number) => {
+    const whole = plateWgsl(DISPLAY_MAIN);
+    const masks = leanMasks();
+    const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
+    let least = Infinity, most = 0;
+    for (const [m, look] of masks) {
+      const code = leanDisplayWgsl(whole, m);
+      least = Math.min(least, code.length); most = Math.max(most, code.length);
+      shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true, always: look === 'classic' });
+    }
+    const said = `lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`;
+    return { said, part: await halvesLane(shown, lane, lanes) };
+  },
+});
+
+(window as unknown as { runWgsl: (time?: boolean) => Promise<string[]> }).runWgsl = async (time = false) => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
@@ -268,27 +296,6 @@ function leanMasks(): Map<number, string> {
     if (typeof rig === 'string') return [...timed, rig];
     const classic = PRESETS.find((p) => p.id === 'classic');
     return [...timed, ...await timeHalves(rig, leanDisplayWgsl(plateWgsl(DISPLAY_MAIN), displayMayMask({ ...DEFAULT_SETTINGS, ...classic?.settings })))];
-  }
-  if (halves) {
-    /*
-      `npm run halves` (PLAN 50e-7, scripts/wgsl-split.ts): the whole display and every lean one cut in two passes, both halves
-      compiled and built as pipelines, one lean display's picture for each distinct list of carried values held to the one-pass
-      picture value for value, every carried float sent back through the restores, and two red controls. A run of its own and
-      not a part of `npm run wgsl`, which it was while it was written: there it took that check from 4 min 13 s to 10 min 23 s
-      on the cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on
-      the Mac shard it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The
-      plate does not draw in halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open.
-    */
-    const whole = plateWgsl(DISPLAY_MAIN);
-    const masks = leanMasks();
-    const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
-    let least = Infinity, most = 0;
-    for (const [m, look] of masks) {
-      const code = leanDisplayWgsl(whole, m);
-      least = Math.min(least, code.length); most = Math.max(most, code.length);
-      shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true });
-    }
-    return [`lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`, ...await displayHalves(shown)];
   }
   const out: string[] = [];
   /*
