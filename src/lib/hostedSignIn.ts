@@ -60,6 +60,11 @@ async function providerAnswer(auth: Auth, ask: HostedAsk): Promise<object | null
 /** One visit of the tab: on to the provider, or back to the app with its answer. Leaves the page either way. */
 export async function runHostedSignIn(ask: HostedAsk): Promise<void> {
   const leave = (answer: string) => window.location.replace(answerAddress(ask, answer));
+  // Back from Google's page can bring this one back out of the browser's memory
+  // exactly as it was left, with nothing running: it would say "Taking you to
+  // Google…" for good. Started again, it finds its own mark and goes back to
+  // the app's tab, which offers another try.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) window.location.reload(); });
   try {
     const auth = hostedAuth();
     if (sessionStorage.getItem(SENT) !== ask.key) {
