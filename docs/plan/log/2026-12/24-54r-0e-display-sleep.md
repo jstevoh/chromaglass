@@ -19,6 +19,8 @@ What it measured on the MacBook Pro with the 4K projector at 60 Hz:
   of a 60 s display sleep, nothing clicked, no GPU error. It showed 59.8 new frames a second before the
   sleep, 49.9 in the first 15 s after it and 55.2 to the end. In the sleep nobody asked it for frames:
   2.1 a second in the first ten seconds and none after.
+  That is one run, with the grid and the governor blank in it (mended since) and no control, so whether
+  the few frames short afterwards are the sleep's is not known (docs/plan/needs/54r-0e-display-sleep-again-mbp.md).
 - **The page-fed wall, the reported case, is not shrunk by the sleep.** It came back whole from two sleeps
   of three, and shrank just the same in a run where the displays never slept: its frames fell from 120 a
   second to about 75 by themselves, the governor stepped down (1440x810, then 960x540, the grid at 384)
