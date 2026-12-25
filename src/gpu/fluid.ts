@@ -481,7 +481,7 @@ export class WebGPUFluid extends FluidAlcohol {
     f[58] = this.dishMetres;
     f[59] = fin(p.glassGrooves, 0);
     // The gear drop's coil field at 60..63 (fluid/gear.ts, PLAN 53-22b): with it on the maze's flow runs, Labyrinth or not.
-    const gear = writeGearField(f, 60, this.phaseLive, p);
+    this.gearOn = writeGearField(f, 60, this.phaseLive, p);
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();
@@ -532,7 +532,7 @@ export class WebGPUFluid extends FluidAlcohol {
     // Coil field RMS over MAZE_SETTLE; mazePeriod computes per-cell m² and α (PLAN 38d-2).
     this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
     const mazeDetailScale = Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
-    if (maze <= 0.001 && !spikes && !gear) this.mazeReady = false;
+    if (maze <= 0.001 && !spikes && !this.gearOn) this.mazeReady = false;
     const thin = this.thinGapOn(p);
     if (!thin) this.hsPrimed = false;
     /*
@@ -1351,7 +1351,7 @@ export class WebGPUFluid extends FluidAlcohol {
           this.phase.swap();
         });
       }
-      if (maze > 0.001 || spikes || gear) {
+      if (maze > 0.001 || spikes || this.gearOn) {
         // Once more on where the phase ended, for the next step's force.
         this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         this.mazeReady = true;
