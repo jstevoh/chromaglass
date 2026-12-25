@@ -21,7 +21,7 @@ export const SlitScanSection = ({ c }: { c: SectionCtx }) => {
         <Aperture size={12} /> Slit-Scan
       </h3>
       <Info>
-        A camera with a narrow slit where its shutter should be films the liquid while its film runs past without stopping, so every row of film is a different moment. Shown in perspective the film is a corridor of liquid running toward you, the way the star gate in 2001 was shot. Slit Sweep carries the slit across the liquid; Slit Flash rests at 0 and is there for a patch cord to play.
+        A camera with a narrow slit where its shutter should be films the liquid while its film runs past without stopping, so every row of film is a different moment. Shown in perspective the film is a corridor of liquid running away from you, the newest at the rim, made the way the star gate in 2001 was shot. Slit Sweep carries the slit across the liquid; Slit Flash, Slit Gel and Slit Shutter rest at 0 and are there for patch cords to play.
       </Info>
       <label className="mb-3 flex items-center gap-2 text-[12px] text-white/60">
         <span className="w-28 shrink-0">Slit</span>
@@ -49,6 +49,10 @@ export const SlitScanSection = ({ c }: { c: SectionCtx }) => {
         onChange={(v: number) => onUpdate({ slitTurn: v })} settingKey="slitTurn" />
       <Slider label="Slit Flash" disabled={settingDisabledReason('slitFlash', settings)} value={settings.slitFlash ?? 0} min={0} max={1} step={0.05}
         onChange={(v: number) => onUpdate({ slitFlash: v })} settingKey="slitFlash" />
+      <Slider label="Slit Gel" disabled={settingDisabledReason('slitGel', settings)} value={settings.slitGel ?? 0} min={0} max={1} step={0.05}
+        onChange={(v: number) => onUpdate({ slitGel: v })} settingKey="slitGel" />
+      <Slider label="Slit Shutter" disabled={settingDisabledReason('slitShut', settings)} value={settings.slitShut ?? 0} min={0} max={1} step={0.05}
+        onChange={(v: number) => onUpdate({ slitShut: v })} settingKey="slitShut" />
     </section>
     )}
     </>
