@@ -165,6 +165,13 @@ optics would not change.
   the gas adds about 0.11 to a swing that is the foam's own. Read the share's range every step, ask the
   coarsening run to stay within the bar of the control's range, and find what in the lay swings a quarter past
   full (whether it is new since the 12-25 merges is not known).
+- **53-21p** (S, open): the oil the gas moves is not in the oil's book. Main's 47z-1d-carry, merged under this
+  branch after the 20 s reading, sends an oil's dye after the oil its two edge kernels put through each face;
+  the gas's transfer moves oil through a film too and writes nothing there, so the dye of a cell that is
+  emptying is left behind and only finds its way home up the oil's slope. In a real foam the gas crosses the
+  film and the colour stays in the liquid, so it may be right that the dye does not follow; look at a shrinking
+  cell's colour with the dial up and decide, and if it should follow, write the transfer in the book. A 3.3 s
+  run on the merged tree holds its films (38 cells of 38, 14 films about to pop against 32 before that merge).
 
 ## Notes
 - **47z-7**: its check ("cells under six sides shrink and over six grow") is `npm run foamage` line 4, green with
