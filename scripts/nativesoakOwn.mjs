@@ -1,5 +1,5 @@
 /*
-  Whose processes a soak is reading (54r-1n-s-mem): the native soak's memory
+  Whose processes a soak is reading (54r-1n-s6): the native soak's memory
   marks are only as good as the list of processes they add up. Kept apart from
   nativesoakPage.mjs, which is past its size.
 */
@@ -46,7 +46,23 @@ export function appWebKit(rows, appPid, domainText) {
   mark of its own: every minute judged must have had the app's WebContent and
   GPU processes.
 */
-export function ownProcessMark(minutes) {
+export function ownProcessMark(minutes, listingError = '') {
   const missed = minutes.filter((m) => !(m.webContentIds?.length && m.webGpuIds?.length));
-  return { ok: minutes.length > 0 && missed.length === 0, why: `${missed.length} of ${minutes.length} minutes without one${missed.length ? `, first at minute ${missed[0].minute}` : ''}` };
+  return { ok: minutes.length > 0 && missed.length === 0, why: `${missed.length} of ${minutes.length} minutes without one${missed.length ? `, first at minute ${missed[0].minute}` : ''}${missed.length && listingError ? `; ${listingError}` : ''}` };
+}
+
+/*
+  One failed `launchctl` call would leave a whole minute without the app's
+  processes and fail a three-hour run, so a call that fails is made once more.
+  What it said is kept for the mark's line: an empty listing and a listing
+  that could not be read otherwise look the same. `run(pid)` is spawnSync's
+  result for `launchctl print pid/<pid>`.
+*/
+export function domainListing(run, pid) {
+  let last;
+  for (let tries = 0; tries < 2; tries++) {
+    last = run(pid);
+    if (last.status === 0) return { text: String(last.stdout), error: '' };
+  }
+  return { text: '', error: `launchctl print pid/${pid} failed: ${last.error?.message ?? `exit ${last.status}`} ${String(last.stderr ?? '').trim()}`.trim() };
 }

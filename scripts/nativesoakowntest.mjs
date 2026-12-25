@@ -7,7 +7,7 @@
  * nativesoak.mjs runs only on a Mac, so what it takes for its own is checked
  * here on rows and listings in the shape the Mac gave.
  */
-import { appWebKit, domainPids, ownProcessMark } from './nativesoakOwn.mjs';
+import { appWebKit, domainListing, domainPids, ownProcessMark } from './nativesoakOwn.mjs';
 import { processMemoryMark } from './nativesoakPage.mjs';
 
 let fails = 0;
@@ -45,6 +45,9 @@ const check = (name, cond, why) => {
   check('whose: the app and everything under it, and only its own three WebKit processes; a stray app\'s are left out', pids(got.app) === '200,201,210' && pids(got.webkit) === '220,221,222', `app ${pids(got.app)}; webkit ${pids(got.webkit)}`);
   const child = appWebKit([...rowsAt(3650), row(230, 210, 40, xpc('WebContent'))], 200, () => '');
   check('whose: a WebKit process whose parent is under the app counts without a listing, and counts once', pids(child.webkit) === '230' && pids(child.app) === '200,201,210', `app ${pids(child.app)}; webkit ${pids(child.webkit)}`);
+  // Where the app is a child of the process launched, only its own listing names the helpers.
+  const under = appWebKit([...rowsAt(3650), row(190, 100, 2, 'caffeinate')].map((p) => (p.pid === 200 ? { ...p, ppid: 190 } : p)), 190, domain);
+  check('whose: the helpers listed for a process under the launched one are found', pids(under.webkit) === '220,221,222', `webkit ${pids(under.webkit)}`);
   // An hour in which the app holds and the stray starts at minute 30 and grows: the mark reads the app alone.
   const series = (pick) => Array.from({ length: 60 }, (_, i) => {
     const ps = pick(rowsAt(i < 30 ? 0 : 200 + 40 * (i - 30))).filter((p) => /WebContent$/.test(p.comm) && p.rssMB > 0);
@@ -65,6 +68,14 @@ const check = (name, cond, why) => {
   const oneShort = read(domain);
   oneShort[2] = { ...oneShort[2], webGpuIds: [] };
   check('whose: one minute without the GPU process fails, and so does a run with no minute at all', ownProcessMark(oneShort).ok === false && /minute 4\b/.test(ownProcessMark(oneShort).why) && ownProcessMark([]).ok === false, ownProcessMark(oneShort).why);
+  const noPage = read(domain);
+  noPage[1] = { ...noPage[1], webContentIds: [] };
+  check('whose: one minute without the page process fails', ownProcessMark(noPage).ok === false && /minute 3\b/.test(ownProcessMark(noPage).why), ownProcessMark(noPage).why);
+  let calls = 0;
+  const once = domainListing(() => (++calls === 1 ? { status: null, error: new Error('ETIMEDOUT') } : { status: 0, stdout: own }), 200);
+  const never = domainListing(() => ({ status: 125, stderr: 'Domain does not support specified action\n' }), 200);
+  check('whose: a listing that fails once is asked again', once.text === own && once.error === '' && calls === 2, `${calls} calls`);
+  check('whose: a listing that keeps failing says why, on the failed mark\'s line', never.text === '' && /exit 125 Domain does not support/.test(ownProcessMark(read(() => ''), never.error).why), ownProcessMark(read(() => ''), never.error).why);
 }
 
 console.log(fails ? `FAIL  ${fails} of the checks on whose processes the soak reads` : "ok  the soak's memory marks read the app it launched and nothing else running beside it");

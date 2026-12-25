@@ -18,7 +18,7 @@ Apple says that listing is not for programs to read, so it could change and leav
 an app without its page. A new mark holds it: every minute judged found the app's WebContent and GPU
 processes.
 
-Checked in the cloud: `npm run nativesoakpage`, with 7 new lines in `scripts/nativesoakowntest.mjs`:
+Checked in the cloud: `npm run nativesoakpage`, with 11 new lines in `scripts/nativesoakowntest.mjs`:
 a stray app's three WebKit processes beside the soak's own are left out; over an hour in which the
 stray grows, the 50 MB an hour mark passes on the app's own WebContent (+0.0) and fails on the sum of
 every WebKit process (+1822.3); an unreadable listing fails the run.
@@ -29,3 +29,7 @@ every WebKit process (+1822.3); an unreadable listing fails the run.
   started, so another app on the same Mac could fail a soak. Found by the 12-24 show soak; fixed here.
 - **54r-1n-s7** The Metal wall soak (54r-1n-s2) and the show soak have not yet run with this filter
   on a Mac for longer than a short trial: read the new mark's line in the first long run.
+- **54r-1n-s8** The 25% memory mark of the page-plate soak adds up whatever processes it finds each
+  minute, so a WebKit process replaced halfway takes its growth with it (a made run: a GPU process
+  leaking 900 MB/h, replaced at minute 100, reads +5%). The Metal arm's mark fails on a replaced
+  process. Making this one as strict waits on seeing whether WebKit retires processes in a long run.
