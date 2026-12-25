@@ -191,7 +191,8 @@ try {
   const display = await dctx.newPage();
   display.setDefaultTimeout(30_000);
   display.on('pageerror', e => errors.push(`display: ${e.message}`));
-  await display.goto(`${BASE}/?debug&look=comet&dpr=0.35&key=${KEY}`, { waitUntil: 'networkidle' });
+  const DISPLAY = `${BASE}/?debug&look=comet&dpr=0.35&key=${KEY}`;
+  await display.goto(DISPLAY, { waitUntil: 'networkidle' });
   await display.evaluate(seed, [SONGS.map(mapOf), SONGS.map(fingerprintOf)]);
   await display.waitForFunction(() => typeof window.__tagSong === 'function' && typeof window.chromaglassAction === 'function');
   await display.mouse.click(720, 450);
@@ -259,20 +260,33 @@ try {
     await display.evaluate(() => window.chromaglassAction('wall-test'));
     const w2 = await until(wall, v => v === w0);
     check('the test card left up on the display turns the phone\'s Wall line, and taking it down turns it back',
-      w0 === 'ok' && (w1 === 'warn' || w1 === 'fail') && w2 === 'ok', `${w0} → ${w1} → ${w2}`);
+      w0 === 'ok' && w1 === 'fail' && w2 === 'ok', `${w0} → ${w1} → ${w2}`);
   }
 
   // ── 54r-0c-2a: Stand by from the action list MIDI reaches ──
   {
     const pill = () => controls.evaluate(() => document.querySelector('[data-testid="remote-standby"]')?.getAttribute('aria-pressed') ?? 'not shown');
-    const s0 = await pill();
+    // The laptop's own Stand by on its Setup tab, read beside the phone's pill: the pill goes away when there is nothing to offer, and gone is not "down".
+    await display.getByRole('tab', { name: 'Setup', exact: true }).click();
+    const desk = display.getByTestId('plate-standby');
+    const card = async () => (await desk.getAttribute('aria-pressed')) === 'true';
+    const s0 = [await card(), await pill()];
     await display.evaluate(() => window.chromaglassAction('standby-toggle'));
-    const s1 = await until(pill, v => v === 'true');
+    const s1 = [await until(card, v => v === true), await until(pill, v => v === 'true')];
     await display.evaluate(() => window.chromaglassAction('standby-toggle'));
-    const s2 = await until(pill, v => v !== 'true');
+    const s2 = [await until(card, v => v === false), await until(pill, v => v !== 'true')];
     // The pill reads the display's own published stand-by, so this is a round trip. That a pad's
     // binding reaches the action is held by the type, as the wall test's is.
-    check('the MIDI map\'s Stand by puts the card up, and pressed again takes it down', s0 !== 'true' && s1 === 'true' && s2 !== 'true', `${s0} → ${s1} → ${s2}`);
+    check('the MIDI map\'s Stand by puts the card up, and pressed again takes it down',
+      s0[0] === false && s1.join() === 'true,true' && s2[0] === false && s2[1] !== 'true', `${s0} → ${s1} → ${s2}`);
+    // Put up by something else (the desk's switch here; the phone's button ends in the same call), one press of the pad still takes it down:
+    // a pad with a flag of its own would ask for "on" here, and the card would stay over the wall.
+    await desk.click();
+    const o0 = await until(card, v => v === true);
+    await display.evaluate(() => window.chromaglassAction('standby-toggle'));
+    const o1 = await until(card, v => v === false);
+    check('a card put up from somewhere else comes down on one press of the pad', o0 === true && o1 === false, `${o0} → ${o1}`);
+    await display.getByRole('tab', { name: 'Perform', exact: true }).click();
   }
 
   // ── 28h-5: the song score on the phone ──
@@ -365,6 +379,23 @@ try {
     check('the phone\'s "Hear it again" forgets that song\'s map and fingerprint on the display',
       listed && both(before, PHONE) && neither(afterPhone, PHONE), `${listed ? '' : 'no button; '}${says(afterPhone)}`);
     check('…and keeps the played song\'s', neither(afterPhone, PHONE) && both(afterPhone, PLAYED), says(afterPhone));
+  }
+
+  // ── 54r-6a: a list from a laptop that has gone is not left up as now ──
+  {
+    const card = () => controls.evaluate(() => !!document.querySelector('[data-testid="remote-ready"]'));
+    const here = await until(card, v => v);
+    await display.close();
+    const gone = await until(card, v => !v);
+    check('the phone\'s Ready list goes when the show\'s page is closed', here === true && gone === false, `${here} → ${gone}`);
+    const again = await dctx.newPage();
+    again.on('pageerror', e => errors.push(`display again: ${e.message}`));
+    await again.goto(DISPLAY, { waitUntil: 'domcontentloaded' });
+    const back = await until(card, v => v);
+    check('…and is back when the show is', back === true, String(back));
+    stop(server);
+    const cut = await until(card, v => !v);
+    check('…and goes when the phone\'s own link is cut', back === true && cut === false, `${back} → ${cut}`);
   }
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

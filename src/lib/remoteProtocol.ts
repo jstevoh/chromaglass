@@ -579,6 +579,8 @@ export type RemoteMessage =
   | { type: 'mirrors'; count: number }
   /** Relay → display: how many phones (controllers) are connected. */
   | { type: 'controllers'; count: number }
+  /** Relay → controllers, when a show page goes: how many are left. None left, and what a phone holds is the past. */
+  | { type: 'displays'; count: number }
   /** Relay → display: how many assistants are connected. */
   | { type: 'assistants'; count: number }
   /**

@@ -148,10 +148,19 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const heldRef = useRef<HeldRemoteState>({ state: null, v: null, awaitingFull: false });
   /** Draw's painter for the wall's picture, when Draw is up: handed each one without a render here. */
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
+  /**
+   * Whether the show itself is still talking: true from each state it sends,
+   * false once its page has gone or this phone's own link has dropped. The rest
+   * of the page keeps the last values through a drop on purpose, so a slider
+   * does not jump; the Ready list is a claim about right now, and a green one
+   * left standing over a closed laptop is the one thing it must not say.
+   */
+  const [showTalking, setShowTalking] = useState(false);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
+      if (message.type === 'displays') { if (message.count === 0) setShowTalking(false); return; }
       if (message.type !== 'state') return;
       // A delta from a version this phone is not at cannot be laid on what
       // is held: the fold asks once for a whole one, and the next full
@@ -162,6 +171,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       if (!folded.applied) return;
       const isFull = message.base === undefined;
       setState(folded.held.state);
+      setShowTalking(true);
       // Only clear non-dragged overrides for keys this state update actually covers:
       // an unrelated delta (e.g. tempo or blackout) must not snap back a recently
       // released slider before the laptop's echo arrives. A key the laptop never
@@ -179,7 +189,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     },
   });
   useEffect(() => {
-    if (status !== 'connected') heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+    if (status === 'connected') return;
+    heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+    setShowTalking(false);
   }, [status]);
 
   const settings = state?.settings;
@@ -1260,7 +1272,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 Test pattern
               </button>
             </div>
-            <RemoteReady report={state?.ready} />
+            <RemoteReady report={showTalking ? state?.ready : null} />
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">

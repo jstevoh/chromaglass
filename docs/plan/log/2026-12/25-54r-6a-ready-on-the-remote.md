@@ -11,14 +11,18 @@ cannot work it out: the show does, and sends the finished report as `RemoteState
 worked out only while a remote is reading the whole state (`src/app/readyReport.ts`,
 `src/components/ReadyForRemote.tsx`), so a show with no remote samples nothing extra. The remote
 draws it at the top of Controls with the same component the desk uses (`src/components/ReadyList.tsx`),
-so the two cannot word a line differently. An older show that sends no report draws no card.
+so the two cannot word a line differently. An older show that sends no report draws no card. The card goes when the show's page
+closes or the remote's own link drops, and comes back with the next thing the show says: the first
+version left its green lines standing over a closed laptop, because the remote's link is to the relay
+and stays up. The relay now tells the remotes how many show pages are left (`displays`).
 
 **Ready on a shipped tab (54r-6b).** First on Setup's deck, before Simulation and the phone's code.
 A saved tab layout is not changed; putting the tabs back as they shipped brings it in.
 
 **A controller that is unplugged (54r-6d).** `MidiNow.input` said `all` for it, which is also what
 it says when no controller was chosen. `MidiNow.inputGone` tells them apart, for the remote, the
-assistant and the Ready list alike; the list's private `midiChosenGone()` is gone.
+assistant and the Ready list alike (and only once MIDI is open: before that the browser lists no ports,
+so every chosen controller would read as pulled out); the list's private `midiChosenGone()` is gone.
 
 **Stand By on a pad (54r-0c-2a).** A MIDI action beside Blackout: one press puts the card up, the
 next takes it down, the pad is lit while it is up, and it cannot be put on a beat.
@@ -33,8 +37,9 @@ for 45 turned away from a Mac too slow to be turned away that often. The line no
 held. Its bar is unchanged.
 
 Before and after, the new lines run on the old code first: `remotedelta` 37 of 43, then 43;
-`desklayout` 78 of 79, then 79; `assistant` one failed, then none; `remotesongs` now 27 with the
-list, the wall line turning with the test pattern, and a pad's Stand By.
+`desklayout` 78 of 79, then 79; `assistant` one failed, then none; `remotesongs` 29 of 31,
+then 31, with the list, the wall line turning with the test pattern, the list going with the show, and
+a pad's Stand By read on the show's own page; `apcdecks` 18 with a learned Stand By button's lamp.
 
 ## Found
 
@@ -45,6 +50,12 @@ list, the wall line turning with the test pattern, and a pad's Stand By.
   reading, not by bisecting: the Stand by button (54r-0c-2) made Setup's plate bar one button too
   wide for one row there, and it wraps. `npm run layout` is red on it, 107/108, on main as well as here, with the same numbers;
   layout runs only in the nightly sweep, so that change's own checks could not say so.
+- **54r-6h** (new, S): with the show's page closed the remote's header still says it is linked, and the
+  rest of the page keeps its last values. The relay's `displays` count is there to read; only the Ready
+  card reads it so far.
+- **54r-0c-2e** (new, S): a second press of Stand By inside the moment the card takes to start asks for
+  it up again rather than down, because "up" is read once the card is playing. By reading, not
+  reproduced; a third press puts it right.
 
 ## Notes
 

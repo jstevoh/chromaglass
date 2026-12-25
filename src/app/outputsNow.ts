@@ -46,7 +46,8 @@ export function publishMidi(m: {
     supported: m.supported, on: m.enabled, open: m.open, error: m.error,
     inputs: midiDevices.inputs.map((d) => d.name), outputs: midiDevices.outputs.map((d) => d.name),
     input: named(m.ports.input, midiDevices.inputs, ['all'], 'all'), output: named(m.ports.output, midiDevices.outputs, ['auto', 'off'], 'auto'),
-    inputGone: m.ports.input !== 'all' && !m.inputs.some((d) => d.id === m.ports.input),
+    // Only once MIDI is open: before that the browser hands over no ports at all, so a controller that is plugged in would read as pulled out.
+    inputGone: m.open && m.ports.input !== 'all' && !m.inputs.some((d) => d.id === m.ports.input),
     clocked: m.clocked, map: { name: m.map.name, bindings: m.map.bindings.length },
   } });
 }

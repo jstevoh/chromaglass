@@ -864,6 +864,7 @@ export function useRemote({
         case 'tv-refuse':
         case 'tv-forget':
         case 'resync':
+        case 'displays':
         case 'clock-ping':
         case 'clock-pong':
         // The relay's own talk about guests: read by useRemoteLink (lib/guests.ts).

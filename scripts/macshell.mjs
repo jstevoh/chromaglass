@@ -777,7 +777,7 @@ try {
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
-  ambientCore({ check });
+  await ambientCore({ check });
 } catch (err) {
   check('the ambient part ran to its end', false, String(err?.stack ?? err));
 }

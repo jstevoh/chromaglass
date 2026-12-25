@@ -142,7 +142,7 @@ export async function ambientInTheApp({ ask, check }) {
  * and each way the feature could be missing fails. Without it a judge that had lost a
  * term (the menu's tick, the rung) would still read green on the Mac and never say so.
  */
-export function ambientCore({ check }) {
+export async function ambientCore({ check }) {
   const good = {
     hadGovernor: true, before: false,
     on: { ambient: true, menu: true, offered: 120, stepRate: 30, rungIndex: 2, start: 2, frames: 60, drawn: 60, skipped: 60 },
@@ -182,4 +182,28 @@ export function ambientCore({ check }) {
   const air = judgeAmbient({ ...good, on: { ...good.on, frames: 22, drawn: 22, skipped: 30, held: 68 } });
   check('ambient TV: a Mac whose GPU holds the offers is refused as before, and the line says how many it held',
     !air.ok && air.detail.includes('68 held for the GPU'), air.detail.match(/drawn=.*?\)/)?.[0]);
+  // And the count itself, asked by the question the app is asked, of a page made here whose gate holds every third offer: a count read under a
+  // name the gate does not give comes back null, and the line above would go on printing the number typed into it.
+  let ambient = false;
+  const gate = { drawn: { frame: 7, ask: 0 }, skipped: { frame: 3, ask: 0 }, ahead: { held: 11 } };
+  let frames = 200;
+  let offers = 0;
+  const page = {
+    webkit: { messageHandlers: { chromaglass: { postMessage: async ({ name }) => {
+      if (name === 'check-menu-pick') { ambient = !ambient; return null; }
+      return { items: [{ id: 'ambient', checked: ambient, on: ambient }] };
+    } } } },
+    chromaglassDebug: () => structuredClone({ frames, webgpu: { frames }, drawGate: gate }),
+    chromaglassGovernor: () => ({ stepRate: ambient ? 30 : 60, rungIndex: 2, start: 2 }),
+    chromaglassCastState: () => ({ ambient }),
+    __chromaglassFrame: () => {
+      const k = offers++ % 3;
+      if (k === 0) { gate.drawn.frame++; frames++; } else if (k === 1) gate.skipped.frame++; else gate.ahead.held++;
+    },
+  };
+  const AsyncFunction = (async () => {}).constructor;
+  const read = JSON.parse(await new AsyncFunction('window', ambientQuestion)(page));
+  check('ambient TV: the question counts the offers the gate held, apart from the ones it turned away',
+    !read.error && read.on?.drawn === 40 && read.on?.skipped === 40 && read.on?.held === 40,
+    read.error ?? `drawn ${read.on?.drawn}, turned away ${read.on?.skipped}, held ${read.on?.held} of ${read.on?.offered}`);
 }

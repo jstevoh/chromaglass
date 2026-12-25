@@ -136,7 +136,7 @@ macApp: Mac download; `openSignInInBrowser(code, provider)`, `newHandoffCode`, `
 engineAddress: `workerEngineAsked()`, whether the address asks for the wall's engine in a web worker (`?engine=worker`) and the browser can hand it a canvas; the plate's `engineInWorker` and the start's early GPU ask both read it, and under it too the page asks for no GPU as it starts (PLAN 13-native-6c-6).
 oscOut: OSC out's switch, its target rule and what is remembered (PLAN 13.5-osc; the server's `osc.js` sends).
 padPicture: remote's picture.
-remoteProtocol: phone remote (`RemoteState.plateLost`, the page's word that the Mac app's Metal helper was lost, PLAN 13-native-6b-14j, shown on the remote by `RemoteChrome.tsx`'s `RemotePlateLost`).
+remoteProtocol: phone remote (relay → phones `displays`, how many show pages are left when one goes, 54r-6a; `RemoteState.plateLost`, the page's word that the Mac app's Metal helper was lost, PLAN 13-native-6b-14j, shown on the remote by `RemoteChrome.tsx`'s `RemotePlateLost`).
 
 **App infrastructure.**
 appVersion: `APP_VERSION`, the release's name, and `SOLVER_BUILD`, the `src/gpu/**` build digest.

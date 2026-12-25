@@ -173,6 +173,10 @@ export async function outputsPageLines(page, say) {
   const gone = [goneOf({}), goneOf({ ports: { input: 'in-x', output: 'off' } }), goneOf({ ports: { input: 'all', output: 'off' } }), goneOf({ inputs: [] })].join(' ');
   say(gone === 'Launch Control XL/false all/true all/false all/true',
     `a chosen MIDI input that is unplugged is told apart from listening to all of them (plugged, unplugged, all chosen, none plugged: ${gone})`);
+  // The browser hands over no list of ports until MIDI has opened, so before that every chosen port is missing from an empty one: MIDI off, or a second into
+  // a load-in, is not a controller pulled out. The two are read with the empty list they really come with.
+  const early = [goneOf({ enabled: false, open: false, inputs: [] }), goneOf({ open: false, inputs: [] })].map((v) => v.split('/')[1]).join(' ');
+  say(early === 'false false', `a chosen MIDI input is not called unplugged while MIDI is off or still opening (off, opening: ${early})`);
   page.publishMidi(midi());
   const did = [];
   page.setOscOutDoor((on, target) => { did.push(['osc', on, target ?? null]); return target !== 'nope'; });

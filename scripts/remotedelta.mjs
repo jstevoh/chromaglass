@@ -67,7 +67,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { applyRemoteState, diffRemoteState, foldRemoteState } from '../src/lib/remoteProtocol.ts';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores } from '../src/app/remoteSnapshot.ts';
-import { publishReadyReport, readReadyReport, wantReady } from '../src/app/readyReport.ts';
+import { publishReadyReport, readReadyReport, readReadyWanted, subscribeReadyWanted, wantReady } from '../src/app/readyReport.ts';
 import { PLATE_TAKEN_BACK, onPlateTakenBack, readHelperLost } from '../src/components/plateMac.ts';
 import { port } from './ports.mjs';
 
@@ -293,8 +293,13 @@ const deps = (settings) => ({
   check('ready: before a report the key is there and null', m1 && 'ready' in m1.state && m1.state.ready === null, JSON.stringify(m1?.state?.ready));
   let heard = 0;
   const unsub = subscribeRemoteStores(() => { heard++; });
+  // What mounts the list, and its timers, in the app (ReadyForRemote.tsx): one word when a phone comes and one when the last goes.
+  const asked = [];
+  const unask = subscribeReadyWanted(() => { asked.push(readReadyWanted()); });
+  const idle = readReadyWanted();
   publishReadyReport(report('early'));
   check('ready: a report nobody asked for is not kept', readReadyReport() === null && heard === 0, `heard ${heard}`);
+  wantReady(true);
   wantReady(true);
   publishReadyReport(report('The test card is up.'));
   check('ready: the remote\'s stores hear a report once', heard === 1, `${heard} calls`);
@@ -309,6 +314,10 @@ const deps = (settings) => ({
   check('ready: one sentence changed is sent', heard === 2 && m4?.state?.ready?.lines?.[0]?.says === 'On Live.', `${heard} calls`);
   wantReady(false);
   check('ready: nobody listening any more, the report is gone', readReadyReport() === null && heard === 3, `${heard} calls`);
+  wantReady(false);
+  check('ready: the list is worked out only while a phone is there, asked for once and let go once',
+    idle === false && asked.join() === 'true,false', `idle ${idle}, then ${asked.join()}`);
+  unask();
   unsub();
 }
 
