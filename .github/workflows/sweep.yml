@@ -183,3 +183,15 @@ jobs:
         run: |
           node scripts/culprit.mjs --reds "$GITHUB_RUN_ID" | tee culprit.txt
           { echo '### Which merge turned it red'; echo '```'; cat culprit.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Which of the night's reds are new and which were red already, each Mac's
+      # against its own earlier nights (19ak-77b). Main's checks print the same
+      # report for the Linux checks; since 50h-10 the Mac shards run here only,
+      # so this is the one place a Mac's reds are sorted. A report that cannot
+      # be read (GitHub's API) must not hide the culprit above: its own step.
+      - if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/culprit.mjs --standing --run "$GITHUB_RUN_ID" | tee standing.txt
+          { echo '### Which reds are new, Mac by Mac'; echo '```'; cat standing.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

@@ -31,7 +31,10 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
   its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, and
   every Mac shard on the MacBook Pro when its probe says the Mac is the checks' tonight (below), never cancelled, and skips a tree it has already swept green. On a red, its
   `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking main's
-  checks and sweeps as one list to the merge that turned each check red.
+  checks and sweeps as one list to the merge that turned each check red. Its next step prints
+  `npm run culprit -- --standing --run <run>`: which reds are new and which were red
+  already, each Mac's against its own earlier nights (19ak-77b; a red only one Mac has
+  is that Mac's standing red, not a new one each time the shards change Macs).
 - **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
   The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
   sweep asks the same question as it starts, so one night is swept once: a run stands down

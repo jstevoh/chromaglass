@@ -15,6 +15,7 @@ import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
 import { prepBeatLooks, finishBeatLooks, finishKindLooks } from './presetsBeat';
 import { finishSoapFilm } from './presetsSoap';
+import { finishBassDrop } from './presetsBass';
 import { layOwnerLooks } from './presetsOwner';
 import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
@@ -42,7 +43,8 @@ import { layVideoLooks } from './presetsVideo';
   Drive and the three looks' dials before the stir, so each stir cord is sized
   from the dials the look now has; their pours taken out and the three looks' own
   hands after), and Soap Film's larger pours and its second glass's cords
-  (presetsSoap.ts, PLAN 59-22); last, the owner's saved looks, which carry
+  (presetsSoap.ts, PLAN 59-22), and Bass Drop's second glass (presetsBass.ts,
+  PLAN 59-40); last, the owner's saved looks, which carry
   their cords already (presetsOwner.ts, PLAN 34b-7); and after them all,
   the looks that clip at Classic laid on the Light dial's Physical end
   (presetsLight.ts, PLAN 52-2a), last so it reaches the owner's looks too
@@ -75,6 +77,7 @@ export function layLooks(presets: Preset[]): void {
   layMusicCords(presets);
   finishBeatLooks(presets);
   finishSoapFilm(presets);
+  finishBassDrop(presets);
   layOwnerLooks(presets);
   layLightLooks(presets);
   layStackedLooks(presets);
