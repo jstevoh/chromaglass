@@ -297,6 +297,8 @@ export const CONTROL_HELP: Record<string, string> = {
   waxGlow: 'Lights the oil as a lava lamp\'s wax: cloudy bodies glowing from a bulb under the glass, hot near it. Needs Oil Tension.',
   oilWeight: 'How heavy the oil is against the water. Right, it sinks like a lava lamp\'s wax and the lamp lifts it. Needs Gravity.',
   meniscus: "Draws each drop's edge as the curved wall it is between the glasses: foam borders become two glass lenses with a clear core.",
+  filmStick: 'Films that stick, as an emulsion\'s do: drops that meet cling, flatten against each other and gather into a raft. Needs Film Hold.',
+  filmPop: 'Lets films burst as real ones do: each drains thinner, a small one first, then a hole opens at a moment nobody can call and the two drops run together. Needs Film Hold.',
   foamCoarsen: 'Ages a foam as a real one ages: gas seeps through the films, so few-sided cells shrink away and the rest grow. Needs Film Hold.',
   satellites: 'Tiny air bubbles held in the borders between a foam\'s cells, riding the flow, each a small lens: a ring of light under Dark Field.',
   filmHold: 'The water film between two oil drops holds them apart, so they crowd without merging until pressed. Needs Oil Tension.',

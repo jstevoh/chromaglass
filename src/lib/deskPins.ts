@@ -262,6 +262,8 @@ const SECTION_OF: Record<string, string> = {
   oilBodies: 'oil',
   filmHold: 'oil',
   meniscus: 'oil',
+  filmStick: 'oil',
+  filmPop: 'oil',
   foamCoarsen: 'oil',
   satellites: 'oil',
   oilWeight: 'oil',

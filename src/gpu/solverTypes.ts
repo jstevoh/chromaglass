@@ -110,6 +110,8 @@ export interface GpuStepParams {
   filmHold?: number;
   /** Film Stick, 0..1: how strongly the two faces of a water film between oil cells attract, as the contact angle they would meet at, 0 to 90 degrees (PLAN 47z-6, wgsl/fluid/filmStick.ts). Needs Film Hold; 0, the default, adds nothing. */
   filmStick?: number;
+  /** Film Popping, 0..1: how much of the soap holding the water films is gone, so they drain up to a thousand times faster and end when a hole opens by chance (PLAN 47z-7, wgsl/fluid/filmPop.ts). Needs Film Hold; 0, the default, leaves the clock as it was. */
+  filmPop?: number;
   /** Foam Coarsening, 0..1: gas passes through a foam's films from the cells at higher pressure to those at lower, so small cells empty and the foam grows coarse (PLAN 53-21, wgsl/fluid/foamGas.ts). 0, the default, runs nothing. */
   foamCoarsen?: number;
   /** Meniscus: a drop's edge drawn as the half-round wall it is in the gap, half the gap wide, 0 the field's outline (PLAN 47b-7, wgsl/fluid/meniscus.ts). */

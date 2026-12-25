@@ -20,6 +20,7 @@
 import { HEAD, W } from './shared';
 import { FILM_REACH } from './capillary';
 import { GAP_METRES } from '../../fluid/constants';
+import { FILM_POP_WGSL } from './filmPop';
 import { THERMAL_ROOM_C, THERMAL_GLYCERINE_B, THERMAL_GLYCERINE_T0 } from '../../../lib/liquidProps';
 
 export const FILM_DRAIN_KERNELS: Record<string, string> = {
@@ -90,6 +91,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(5) var vel: texture_2d<f32>;
 @group(0) @binding(6) var species: texture_2d<f32>;
 @group(0) @binding(7) var dst: texture_storage_2d<r32float, write>;
+${FILM_POP_WGSL}
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mixT, clampP(p, n), 0).r; }
 // Measure reach toward facing oil (c >= 0.5 out to FILM_REACH + 1) so drop-rim water
 // cells adjacent to the gap also track the contact clock instead of sitting at u = 0.
@@ -203,8 +205,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     }
   }
   let dt = A.a.w;
-  let hold = A.b.x;
-  if (c >= 0.5 || hold <= 0.001 || A.a.y <= 0.0) {
+  if (c >= 0.5 || A.a.x <= 0.0) {
     textureStore(dst, p, vec4f(0.0));
     return;
   }
@@ -222,7 +223,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       }
     }
   }
-  if (bestS <= 0.01) {
+  if (bestS <= 0.01 || (A.b.x > 0.0 && filmBorder(p, n))) {
     let healed = max(0.0, prevU - dt / max(A.b.w, 1e-4));
     textureStore(dst, p, vec4f(select(0.0, healed, finite1(healed)), 0.0, 0.0, 0.0));
     return;
@@ -242,17 +243,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let fWater = pow(10.0, 247.8 / (tK - 140.0) - 247.8 / ${(THERMAL_ROOM_C + 273.15 - 140).toFixed(2)});
   let fGlyc = exp(${THERMAL_GLYCERINE_B.toFixed(1)} / (tK - ${THERMAL_GLYCERINE_T0.toFixed(1)}) - ${THERMAL_GLYCERINE_B.toFixed(1)} / ${(THERMAL_ROOM_C + 273.15 - THERMAL_GLYCERINE_T0).toFixed(2)});
   let fClear = exp(mix(log(fWater), log(fGlyc), clamp(lnClear / ${Math.log(1000).toFixed(6)}, 0.0, 1.0)));
-  let mu = A.a.x * poured * fClear;
   let gapM = max(select(A.a.z, textureLoad(sq, p, 0).r * ${GAP_METRES.toFixed(8)}, S.thinGap > 0.5), 1e-4);
-  let sigma = max(A.a.y, 1e-6);
-  let tDrain = A.b.z * hold * (mu * rM * rM) / (gapM * sigma);
+  let tDrain = A.a.x * poured * fClear * (rM * rM) / gapM;
   // Once a contact film reaches rupture onset (0.92, matching filmDrainFactor's
   // smoothstep(0.92, 0.99, u)), rupture completes irreversibly and spreads
   // laterally across the same drained film (prevU >= 0.5) so the film's outer
   // shoulders cannot hold the drops apart while the centre tries to join,
   // without jumping across triple junctions into fresh undrained films.
-  let ruptured = prevU >= 0.92 || (prevU >= 0.5 && neighMaxU >= 0.92);
-  let nextU = select(min(1.0, prevU + dt / max(tDrain, 1e-6)), 1.0, ruptured);
+  let wind = dt / max(tDrain, 1e-6);
+  let ruptured = prevU >= 0.92 || (prevU >= 0.5 && neighMaxU >= 0.92) || filmHole(p, prevU, wind, rM);
+  let nextU = select(min(1.0, prevU + wind * filmSettle(prevU)), 1.0, ruptured);
   textureStore(dst, p, vec4f(select(0.0, nextU, finite1(nextU)), 0.0, 0.0, 0.0));
 }`,
 };

@@ -178,6 +178,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['waxGlow', 0.05],
   ['backDepth', 0.05],
   ['meniscus', 0.05],
+  ['filmStick', 0.05],
+  ['filmPop', 0.05],
   ['foamCoarsen', 0.05],
   ['satellites', 0.05],
   ['rheinberg', 0.05],
