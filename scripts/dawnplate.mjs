@@ -161,6 +161,36 @@ if (flag('app')) {
   if (clockOf === 'wall') line((fc.frameGaps ?? 0) > 0 && fc.onGrid >= 0.95 && fc.short === 0, `the frames are timed by the display link: ${fcText} (bar: 95% whole, none short)`);
   else line((fc.frameGaps ?? 0) > 0 && (fc.onGrid < 0.9 || fc.short > 0), `control, frames asked by the view's link and timed on arrival, off the grid: ${fcText} (bar: under 90% whole, or some short)`);
   line((app.wall?.presented ?? 0) > 0 && (app.wall?.gpuErrors ?? 1) === 0, `the wall presented them from the IOSurfaces, no copy: ${app.wall?.presented ?? 0} presented, ${app.wall?.gpuErrors ?? '?'} GPU errors, ${app.wall?.poolFull ?? 0} refused`);
+  /*
+   * The helper's lane, in the app's own results (54i-13f). What the helper
+   * holds (the ear's hops and the tap's age among it, when a page drives it)
+   * left it only on a `read` reply, and the app never sends `read`: its
+   * surfaces are IOSurfaces, which `read` refuses. So a reading on the Mac
+   * needed a print added to the helper by hand. The app now asks the lane's
+   * own word every five seconds and writes the latest answer, how old it is
+   * and how many it heard. This run has no page, so the lane here holds no
+   * fingers and no ear (those, and what one ask costs the helper, are
+   * `npm run enginehop`); what only a built app can show is that the Swift
+   * asks, on its period, and writes what it heard:
+   *   - the answer is the helper's lane, not an empty one: it has the clock
+   *     and the count of settings every lane holds;
+   *   - it is the latest, not the first: under 6 s old, which is the period
+   *     of five, the tenth of a delay that a main-queue timer may run late
+   *     by, and the answer's own trip. Asked once at the start it would be
+   *     as old as the run;
+   *   - it was asked on the period, by one chain: the count of answers lies
+   *     between the fewest and the most that a period of 5 to 5.5 s fits in
+   *     a run of `seconds` to a tenth more (4 or 5 in the default 20 s). One
+   *     ask reads 1; a chain started again by each `ready` reads double.
+   * The frame bars above are measured with these asks in the helper's line
+   * of work, as a show has them.
+   */
+  const laneKeys = Object.keys(app.lane ?? {});
+  const laneLeast = Math.ceil(seconds / 5.5), laneMost = 1 + Math.floor(seconds * 1.1 / 5);
+  line(typeof app.lane?.clock === 'object' && app.lane.clock !== null && Number.isFinite(app.lane?.settings)
+    && typeof app.laneAge === 'number' && app.laneAge >= 0 && app.laneAge < 6
+    && app.laneAnswers >= laneLeast && app.laneAnswers <= laneMost,
+    `the app's results carry the helper's lane, asked every five seconds: ${laneKeys.length ? laneKeys.join(', ') : 'no lane'}; the latest answer ${typeof app.laneAge === 'number' ? app.laneAge.toFixed(2) + ' s' : '?'} old (bar: under 6), ${app.laneAnswers ?? '?'} answers in ${seconds} s (bar: ${laneLeast} to ${laneMost})`);
 }
 
 const pageArgs = `${grid}, ${size}, ${seconds}, ${steps}`;
