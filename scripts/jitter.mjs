@@ -6,7 +6,7 @@
  * reelreader's frame-cadence read (0.3.7, R-166).
  *
  *   npm run jitter                                 the six looks the soak covers, 60 s each, on the Mac
- *   npm run jitter -- --looks classic,lava-lamp --seconds 30
+ *   npm run jitter -- --looks classic,ferro-paint --seconds 30
  *   npm run jitter -- --control                    the recorder's control alone: planted misses found (the check)
  *   npm run jitter -- --control --control-kind twin  the same in the take's twin (WebGPU, detail, sound)
  *   npm run jitter -- --out ~/cg-scratch/jitter-1  where the table and the takes go
@@ -143,7 +143,8 @@ if (!['timer', 'submit'].includes(CAPTURE)) { console.error('--capture is timer 
 */
 const WORKER = onWorker();
 if (WORKER && CAPTURE === 'submit') { console.error('--capture submit asks a frame at each submit, and the submit is in the worker under --worker (PLAN 50c-2k): run it without --worker'); process.exit(2); }
-const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
+// Lava Lamp is on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n): a show cannot reach it, and the app opened on it plays its stand-in, so the default no longer names it.
+const LOOKS = arg('looks', 'classic,soap-film,oil-and-water,chemical-clock,ferro-paint').split(',').map(s => s.trim()).filter(Boolean);
 /*
   The page, the controls' as well as the looks' so the twin stays the take's
   size: the old 1440×900 at one pixel, or (`--display native`, `--screen

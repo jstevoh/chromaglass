@@ -4429,6 +4429,24 @@
       ]
     },
     {
+      "name": "A look change builds few patch-bay options",
+      "shard": "browser",
+      "run": "npm run golookdom",
+      "timeout": 6,
+      "why": [
+        "The native leak of 2026-12-23 (scripts/golookdom.mjs): the Mac app's web view kept",
+        "about 11 MB of WebKit memory for every look change and never gave it back, while",
+        "Chromium stayed flat. A look's fade holds the old and new look's patches together",
+        "(crossfadePatches in lib/lookFade.ts), so each Go added patch rows, and each row's",
+        "Control list built about 300 options: the soap film's Go built 1,927. The built page",
+        "in Chromium counts the elements and options a Go adds, over two rounds of the six",
+        "looks the soak plays: at most 300 options a Go, rows that come and go with the fade,",
+        "a Control list nobody reached holding one option, and the whole list after a click",
+        "or a focus, so nobody who reaches it finds it short. Whether the web view's memory",
+        "is flat with it is the Mac's (docs/plan/needs/54r-1n-f-mbp.md)."
+      ]
+    },
+    {
       "name": "The spectrum strips draw only on screen",
       "shard": "browser",
       "run": "node scripts/stripdraw.mjs",
@@ -7402,7 +7420,8 @@
         "The liquid kept small every few seconds (PLAN 54r-4) is laid on a new",
         "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
         "and dye the same amounts in the same places, where today's recovery",
-        "(the control) had none of the mix or the ferrofluid. Beside regrid."
+        "(the control) had none of the mix or the ferrofluid; and a keep after",
+        "the first makes no textures or buffers (54r-1n-i). Beside regrid."
       ]
     },
     {
