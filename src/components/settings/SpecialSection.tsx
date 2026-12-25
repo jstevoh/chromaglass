@@ -41,6 +41,14 @@ export const SpecialSection = ({ c }: { c: SectionCtx }) => {
             <Slider label="Frame Tilt" value={settings.soapFilmTilt ?? 90} min={0} max={90} step={1} onChange={(v: number) => onUpdate({ soapFilmTilt: v })}
               settingKey="soapFilmTilt"
             />
+            {/* 59-50: the film's own lamp, with the iris closed for it, and a film
+                drawn thinner, in its first orders (lib/soapLamp.ts, freshFilm). */}
+            <Slider label="Film Lamp" value={settings.soapFilmLamp ?? 1} min={1} max={64} step={1} onChange={(v: number) => onUpdate({ soapFilmLamp: v })}
+              settingKey="soapFilmLamp"
+            />
+            <Slider label="Thinner Film" value={settings.soapFilmThin ?? 0} min={0} max={300} step={10} onChange={(v: number) => onUpdate({ soapFilmThin: v })}
+              settingKey="soapFilmThin"
+            />
           </>
         )}
         {/* The water's glow (PLAN 48c): plankton in the plate's water flash

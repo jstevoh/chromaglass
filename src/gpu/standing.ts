@@ -111,7 +111,9 @@ export function filmSecondFor(carrierRho = WATER_DENSITY): number {
 }
 export const FILM_SECOND = filmSecondFor(WATER_DENSITY);
 const FILM_DT = 0.25;
-const FILM_SUBSTEPS = 8;
+// 10 substeps cover a full 60 Hz frame (16.67 ms / 6.86 ms = 2.43 units) at
+// real time; 8 ran the film at 82% of real time (PLAN 57-10).
+const FILM_SUBSTEPS = 10;
 /*
   The patch: the plate's own cells, a power of two across for the FFT, at
   least a third of the plate (the hand's field is past the onset out to 0.155

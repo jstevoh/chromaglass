@@ -1647,9 +1647,12 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.4,
       secondLamp: 0.3,
-      // Ferro cords (9af, 9j): kick spikes magnet, bass drives labyrinth, snare sharpens seams.
+      // Ferro cords (9af, 9j, 57-10): kick spikes magnet (threshold 0.45 and
+      // release 0.08 let the gate close cleanly on the off-beat at 120 bpm,
+      // matching 57-17; at 0.3 / 0.45 it stayed open at 0.67..1.00 between kicks),
+      // bass drives labyrinth, snare sharpens seams.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.45, attack: 0, release: 0.08, masters: ['audioImpact'] },
         { source: 'bands', feature: 'bass', setting: 'ferroLabyrinth', depth: -0.2 },
         { source: 'hits', feature: 'snareHit', setting: 'phaseSharp', depth: 0.2 },
       ],
@@ -1920,9 +1923,10 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.3,
       secondLamp: 0.2,
-      // Ferro cords (9af): kick spikes magnet, level speeds walk, highs sharpen black walls.
+      // Ferro cords (9af, 57-10): kick spikes magnet (off-beat gate release,
+      // as on Magnet Garden), level speeds walk, highs sharpen black walls.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.3, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.3, mode: 'gate', threshold: 0.45, attack: 0, release: 0.08, masters: ['audioImpact'] },
         { source: 'bands', feature: 'level', setting: 'magnetWalk', depth: 0.35 },
         { source: 'bands', feature: 'tonalHigh', setting: 'phaseSharp', depth: 0.2 },
       ],
