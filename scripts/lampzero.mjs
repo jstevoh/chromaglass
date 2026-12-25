@@ -190,7 +190,10 @@ check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, by
 // used, because the sheets are not the same filter on every look: on Ripple, Garden, Press and
 // the tunnel they pass the same share at 0 as on the lamp (0.21 and 0.25, 0.34 and 0.34, 0.23
 // and 0.24, 0.39 and 0.39), but Star, Waves and Groove pass 0.64 to 0.68 at 0 and 0.22 to 0.26
-// on the lamp, and dividing by the smaller one read Star at 118% of nothing in particular. With
+// on the lamp, and dividing by the smaller one read Star at 118% of nothing in particular. (Those
+// three had a second plate, and on black a second plate's dye is painted over the sheets. Star and
+// Waves have one plate since and read alike at both ends; Groove still has two. `npm run lampink`
+// holds that reason, 45a-15.) With
 // the larger, all seven come out within three points of the same look with its sheets lifted
 // at both ends (Star 41% against 42%, Waves 43 and 42, Ripple 53 and 50, Garden 55 and 55,
 // Press 54 and 53, Groove 33 and 32, the tunnel 14.3 and 14.1), which is the evidence that
@@ -204,7 +207,8 @@ check(`every look at Lamp Ground 0 draws the plate as it was before the lamp, by
 // What this does not hold any more: how dense a sheet's ink may be before the lamp is lost under
 // it. At full ink the tunnel passes this line now (2.26% of the picture). `npm run litstage` c4
 // holds the ink by the dye it leaves in the frame, and "none black" here still reads the printed
-// picture; a bar on the lamp's own share under ink is 45a-15.
+// picture. How much of the lamp must show under the ink is `npm run lampink` (45a-15), which reads
+// the difference undivided.
 const up = rows.filter(r => r.lg > 0);
 const flat = up.filter(r => !(r.reach > 0.06) || r.litOwn < 5);
 const said = (r) => r.sheets === 1 ? `${r.id} ${(r.reach * 100).toFixed(0)}%`

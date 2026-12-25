@@ -57,6 +57,7 @@
  */
 import { CUT_KINDS, CUT_MAX, CUT_FLOATS, CUT_UNIFORMS, CUT_DEFAULTS, P_BOX, P_DISC, P_HALF, P_QUARTER, P_TRIANGLE, P_RING, fillGels } from '../src/lib/cutGels.ts';
 import { stageClocks, turnClocks } from '../src/lib/stageClocks.ts';
+import { SLIT_GEL, SLIT_GEL_SPAN, SLIT_LAMP_READY, stepSlitLamp } from '../src/lib/slitScan.ts';
 import { openLab } from './lab.mjs';
 
 const checks = [];
@@ -90,7 +91,7 @@ const lab = await openLab({ entry: 'scripts/cutgels-entry.ts' });
 try {
   const looks = await lab.page.evaluate(() => window.gelLab.looks());
   const gels = looks.filter(l => l.settings.cutGels > 0), slits = looks.filter(l => l.settings.slitScan > 0);
-  check('three looks with pieces on the glass and two filmed through a slit, each its own kind', gels.length === 3 && slits.length === 2 && looks.length === 5
+  check('four looks with pieces on the glass, of three kinds and no two alike, and two filmed through a slit, each its own shape', gels.length === 4 && slits.length === 2 && looks.length === 6 && new Set(gels.map(l => `${l.settings.cutKind} ${(l.settings.cutLiquid ?? 1) > 0.25}`)).size === 4
     && new Set(gels.map(l => l.settings.cutKind)).size === 3 && new Set(slits.map(l => l.settings.slitShape)).size === 2, looks.map(l => l.id).join(', '));
   {
     // A ring held in the short side never reaches a dish's rim; a slit as wide as the frame ends past it (gpu/wgsl/slitScan.ts), and its film has the black there in it.
@@ -120,7 +121,7 @@ try {
       if (c > 0.97) same.push(l.id);
       lines.push(`${l.id} ${c.toFixed(2)}`);
     }
-    for (const l of slits) for (const k of ['slitFlash', 'slitSpeed']) if (!l.settings.sceneMappings.some(m => m.setting === k && m.depth > 0.1)) dead.push(`${l.id} has no cord on ${k}`);
+    for (const l of slits) for (const k of ['slitFlash', 'slitGel', 'slitShut']) if (!l.settings.sceneMappings.some(m => m.setting === k && m.depth > 0.1)) dead.push(`${l.id} has no cord on ${k}`);
     check('(b) every wired part of the drums moves its pieces, and no two parts are the same', !dead.length && !same.length,
       `the closest two parts, 1 the same: ${lines.join(', ')}${dead.length ? `; ${dead}` : ''}`);
   }
@@ -154,7 +155,7 @@ try {
   // ── What is drawn ────────────────────────────────────────────────────
   const W = 320, H = 180, BW = 640, BH = 360, T = 4.9;
   // The slit held still over the middle of its reach, no turn: what the film shows is only when.
-  const HELD = { slitScan: 1, slitShape: 'tunnel', slitSpeed: 1, slitReach: 0, slitAt: 0.5, slitSweep: 0, slitTurn: 0, slitFlash: 0 };
+  const HELD = { slitScan: 1, slitShape: 'tunnel', slitSpeed: 1, slitReach: 0, slitAt: 0.5, slitSweep: 0, slitTurn: 0, slitFlash: 0, slitGel: 0, slitShut: 0 };
   const r = await lab.page.evaluate(async ({ W, H, BW, BH, T, HELD }) => {
     const L = window.gelLab, looks = L.looks(), out = {};
     const RED = 'vec3f(0.8, 0.1, 0.1)', BLUE = 'vec3f(0.1, 0.1, 0.8)', LIT = 'vec3f(0.9, 0.8, 0.7)';
@@ -205,16 +206,22 @@ try {
     const seen = async (s, pic) => { L.cut(); return bytes({ ...HELD, ...s }, { seconds: 1, pic }); };
     const DISC = `select(${BLUE}, ${RED}, length(p) < 0.28)`, SIDES = `select(${BLUE}, ${RED}, p.x < 0)`;
     out.slit = { inside: await seen({ slitAt: 0.2 }, DISC), outside: await seen({ slitAt: 0.8 }, DISC), swept: await seen({ slitSweep: 1, slitReach: 1 }, DISC), sides: await seen({}, SIDES) };
-    // A kick, and the film a third and two thirds of a second after it.
+    // A kick, and the film three quarters of a second and a second and a quarter after it.
     L.cut(); out.kick = [];
-    for (let i = 0; i <= 45; i++) { const o = { seconds: i / 60, pic: 'vec3f(0.3)' }, s = { ...HELD, slitFlash: i > 0 && i <= 4 ? 1 : 0 }; if (i === 25 || i === 45) out.kick.push(await bytes(s, o)); else await L.frame(SW, SH, s, o, false); }
+    for (let i = 0; i <= 75; i++) { const o = { seconds: i / 60, pic: 'vec3f(0.3)' }, s = { ...HELD, slitFlash: i > 0 && i <= 4 ? 1 : 0 }; if (i === 45 || i === 75) out.kick.push(await bytes(s, o)); else await L.frame(SW, SH, s, o, false); }
+    // The shutter, on a hit two frames long and on one twenty long: the wall half a second after each began.
+    out.shut = [];
+    for (const long of [2, 20]) { L.cut(); for (let i = 0; i <= 30; i++) { const o = { seconds: i / 60, pic: 'vec3f(0.3)' }, s = { ...HELD, slitShut: i > 0 && i <= long ? 1 : 0 }; if (i === 30) out.shut.push(await bytes(s, o)); else await L.frame(SW, SH, s, o, false); } }
+    // A snare's gel held for a quarter of a second over a white wall, and the same wall with no gel.
+    out.gel = [];
+    for (const g of [1, 0]) { L.cut(); for (let i = 0; i <= 30; i++) { const o = { seconds: i / 60, pic: 'vec3f(0.3)' }, s = { ...HELD, slitGel: i > 0 && i <= 15 ? g : 0 }; if (i === 30) out.gel.push(await bytes(s, o)); else await L.frame(SW, SH, s, o, false); } }
     L.cut();
     out.fades = [['cut-gels', 'classic', 'cut'], ['classic', 'gel-tiles', 'cut'], ['cut-gels', 'gel-tiles', 'cut'], ['slit-tunnel', 'classic', 'slit'], ['slit-tunnel', 'slit-gate', 'slit']].map(([a, b, k]) => ({ a, b, ...(k === 'cut' ? L.fade(a, b, 60, 'cutGels', 'cutKind', 'cutSize') : L.fade(a, b, 60, 'slitScan', 'slitShape', 'slitTurn')) }));
     out.errors = L.errors();
     return out;
   }, { W, H, BW, BH, T, HELD });
   const open = v => (typeof v === 'string' && v.startsWith('px:') ? new Uint8Array(Buffer.from(v.slice(3), 'base64')) : Array.isArray(v) ? v.map(open) : v);
-  for (const k of ['gels', 'tiles', 'card', 'halfCard', 'under', 'kick']) r[k] = open(r[k]);
+  for (const k of ['gels', 'tiles', 'card', 'halfCard', 'under', 'kick', 'shut', 'gel']) r[k] = open(r[k]);
   for (const o of [r.film, r.slit, r.swell]) for (const k of Object.keys(o)) o[k] = open(o[k]);
   check('the shaders compile and draw without a validation error', r.errors.length === 0, r.errors.join(' | ').slice(0, 300));
   check('(e) at 0 the frame is the same to the byte; at 1 it is not', Math.max(...r.off) === 0 && Math.min(...r.on) > 0.2, `changed at 0: ${Math.max(...r.off)}; at 1, at least ${pct(Math.min(...r.on))} of the frame`);
@@ -278,18 +285,19 @@ try {
     /** How far out the blue goes, over twelve rays: the middle one. */
     const edge = (px, ran) => {
       const all = [];
-      for (let i = 0; i < 12; i++) { let at = 0; for (let d = 0.165; d < 0.45; d += 0.001) { const o = ray(px, ran, i / 12 * 2 * Math.PI, d); if (o !== null && px[o + 2] > px[o]) at = d; } all.push(at); }
+      for (let i = 0; i < 12; i++) { let at = 0.49; for (let d = 0.489; d > 0.165; d -= 0.001) { const o = ray(px, ran, i / 12 * 2 * Math.PI, d); if (o !== null && px[o + 2] > px[o]) at = d; } all.push(at); }
       return all.sort((a, b) => a - b)[6];
     };
-    // Blue is the film since: a wall that far out shows REACH less its depth rows ago.
-    const want = rows => WALL * DEEP / (REACH - rows), F = r.film;
+    // Blue is the film since, from the rim in: the newest row is shown at the frame's furthest corner (NEAR rows of depth), and a wall this far out is its depth less NEAR rows old.
+    const NEAR = WALL * DEEP / (Math.hypot(hx, 0.5) + 0.09);
+    const want = rows => WALL * DEEP / (NEAR + rows), F = r.film;
     const got = { a: edge(F.a, RATE), b: edge(F.b, 1.5 * RATE), slow: edge(F.slow, 1.5 * RATE), fast: edge(F.fast, 1.5 * RATE), half: edge(F.half, 0.75 * RATE), paused: edge(F.paused, 1.5 * RATE) };
     const near = (v, w) => Math.abs(v - w) < 0.012;
-    check('(j) the film shows each moment as far down the tunnel as has run since, and brings it toward you', near(got.b, want(RATE)) && got.b > got.a + 0.02,
-      `blue a second old reaches ${got.b.toFixed(3)} of the short side out, by the sum ${want(RATE).toFixed(3)}; half a second old ${got.a.toFixed(3)}; at half the speed ${got.half.toFixed(3)}`);
+    check('(j) the newest film is at the rim, and each moment is as far down the tunnel as has run since', near(got.b, want(RATE)) && near(got.a, want(RATE / 2)) && got.b < got.a - 0.02 && near(got.half, want(RATE / 2)),
+      `a second of blue comes in from the rim to ${got.b.toFixed(3)} of the short side from the far end, by the sum ${want(RATE).toFixed(3)}; half a second of it to ${got.a.toFixed(3)}, by the sum ${want(RATE / 2).toFixed(3)}; a second at half the speed ${got.half.toFixed(3)}`);
     check('(j) the same at thirty and at a hundred and twenty frames a second, and still while the show is paused', near(got.slow, got.b) && near(got.fast, got.b) && got.paused === got.b && !near(got.half, got.b),
       `${got.slow.toFixed(3)}, ${got.fast.toFixed(3)}, paused ${got.paused.toFixed(3)}; at half the speed ${got.half.toFixed(3)}`);
-    const red = px => { let n = 0, all = 0; for (let i = 0; i < 24; i++) for (let d = 0.2; d < 0.45; d += 0.02) { const o = ray(px, 0, i / 24 * 2 * Math.PI, d); if (o !== null && px[o] + px[o + 2] > 20) { all++; if (px[o] > px[o + 2]) n++; } } return n / all; };
+    const red = px => { let n = 0, all = 0; for (let i = 0; i < 24; i++) for (let d = 0.1; d < 0.45; d += 0.02) { const o = ray(px, 0, i / 24 * 2 * Math.PI, d); if (o !== null && px[o] + px[o + 2] > 20) { all++; if (px[o] > px[o + 2]) n++; } } return n / all; };
     const side = left => { let n = 0, all = 0; for (let i = -5; i <= 5; i++) for (let d = 0.2; d < 0.45; d += 0.02) { const o = ray(r.slit.sides, 0, i / 5 * 1.3 + (left ? Math.PI : 0), d); all++; if ((r.slit.sides[o] > r.slit.sides[o + 2]) === left) n++; } return n / all; };
     const [i, o, s] = [red(r.slit.inside), red(r.slit.outside), red(r.slit.swept)];
     check('(j) the slit sees the line it stands on, and swept it sees the rest', i > 0.99 && o < 0.01 && s > 0.15 && s < 0.85 && Math.min(side(true), side(false)) > 0.98,
@@ -301,8 +309,31 @@ try {
     check('(j) no frame shows in the film: a light that swells smoothly is smooth down the near wall', even < 0.0015 && steps > 0.002, `${(1000 * even).toFixed(2)} thousandths of the swell off the smooth line at a pixel; a light that steps every fourth frame ${(1000 * steps).toFixed(2)}`);
     // (k) The bright band: where along a ray it is brightest, against the wall's own fall of light.
     const band = (px, ran) => { let best = 0, at = 0, floor = Infinity; for (let d = 0.17; d < 0.45; d += 0.002) { let v = 0, n = 0; for (let k = 0; k < 24; k++) { const q = ray(px, ran, k / 24 * 2 * Math.PI, d); if (q !== null) { v += px[q]; n++; } } v /= n; if (v > best) { best = v; at = d; } floor = Math.min(floor, v); } return [at, best / floor]; };
-    const [k1, k2] = [band(r.kick[0], 25 / 60 * RATE), band(r.kick[1], 45 / 60 * RATE)];
-    check('(k) a kick on the slit\'s lamp is a bright band that runs down the walls', k1[1] > 1.5 && k2[1] > 1.5 && k2[0] > k1[0] + 0.015, `${k1[0].toFixed(3)} out and ${k1[1].toFixed(1)}× the wall a third of a second after, ${k2[0].toFixed(3)} and ${k2[1].toFixed(1)}× two thirds after`);
+    const [k1, k2] = [band(r.kick[0], 45 / 60 * RATE), band(r.kick[1], 75 / 60 * RATE)];
+    check('(k) a kick on the slit\'s lamp is a bright band that runs off down the walls', k1[1] > 1.5 && k2[1] > 1.5 && k2[0] < k1[0] - 0.015, `${k1[0].toFixed(3)} out and ${k1[1].toFixed(1)}× the wall three quarters of a second after, ${k2[0].toFixed(3)} and ${k2[1].toFixed(1)}× a second and a quarter after`);
+    // (n) The lamp: five hits a second for four seconds, as the drums of (l) play them, and how many it lit.
+    {
+      let lamp = { ...SLIT_LAMP_READY }, lit = 0, up = false, most = 0, worst = 0; const at = [];
+      for (let i = 0; i < 240; i++) { const t = i / 60, a = t % 0.2; lamp = stepSlitLamp(lamp, 0.6 * Math.exp(-a / 0.12), 1 / 60); if (lamp.flash > 0.3 && !up) { lit++; at.push(t); } up = lamp.flash > 0.3; most = Math.max(most, lamp.flash); }
+      for (let i = 1; i < at.length; i++) worst = Math.max(worst, 1 / (at[i] - at[i - 1]));
+      // And a dial turned up by hand in a second is followed, with no flash.
+      let hand = { ...SLIT_LAMP_READY }, jump = 0; for (let i = 1; i <= 180; i++) { const was = hand.flash; hand = stepSlitLamp(hand, Math.min(1, i / 60), 1 / 60); jump = Math.max(jump, hand.flash - was); }
+      const lum = 0.2126 * SLIT_GEL[0] + 0.7152 * SLIT_GEL[1] + 0.0722 * SLIT_GEL[2];
+      check('(n) the lamp fires three times a second at most, at full strength, and a hand on its dial is followed without a flash', worst <= 3 && lit >= 8 && most > 0.59 && hand.flash > 0.99 && jump < 0.02,
+        `${lit} of 20 hits lit in four seconds, ${worst.toFixed(2)} a second at the closest, the brightest ${most.toFixed(2)} of the 0.60 asked; a dial turned to 1 in a second is there in three, ${jump.toFixed(3)} a frame at most`);
+      // The gel's band, on the ray it is on: as bright as the wall beside it, and another colour.
+      const ring = px => { let v = [0, 0, 0], n = 0; for (let k = 0; k < 96; k++) { if (!within(k / 96)) continue; const q = ray(px, 0.5 * RATE, k / 96 * 2 * Math.PI, WALL * DEEP / (NEAR + 0.37 * RATE)); if (q !== null) { v = v.map((c, j) => c + px[q + j]); n++; } } return v.map(c => c / n); };
+      // The first hit drops the flag 0.482 of the way round (0.1 and the golden step): the rays well inside it, and how much of the ring at that depth is not the wall's colour.
+      const within = u => { const a = ((u - 0.482) % 1 + 1) % 1; return a > 0.03 && a < SLIT_GEL_SPAN - 0.03; };
+      let tinted = 0; for (let k = 0; k < 360; k++) { const q = ray(r.gel[0], 0.5 * RATE, k / 360 * 2 * Math.PI, WALL * DEEP / (NEAR + 0.37 * RATE)); if (q !== null && Math.abs(r.gel[0][q] - r.gel[0][q + 1]) > 20) tinted++; }
+      const [g, w] = [ring(r.gel[0]), ring(r.gel[1])], Y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      check('(n) a snare\'s gel is a band of another colour, not a brighter one, over a fifth of the slit', Math.abs(lum - 1) < 0.01 && tinted / 360 > SLIT_GEL_SPAN - 0.03 && tinted / 360 < SLIT_GEL_SPAN + 0.01 && g[0] > w[0] * 1.3 && g[1] < w[1] * 0.8 && Math.abs(Y(g) / Y(w) - 1) < 0.2,
+        `the gel passes ${lum.toFixed(3)} of a white light; its band is ${g.map(c => c.toFixed(0)).join(', ')} where the wall is ${w.map(c => c.toFixed(0)).join(', ')}, ${(Y(g) / Y(w)).toFixed(2)}× as bright, over ${pct(tinted / 360)} of the way round`);
+      // The hairline: the share of the wall darker than the wall, after a short hit and a long one.
+      const dark = px => { let n = 0; for (let i = 0; i < px.length; i += 4) if (px[i] > 8 && px[i] < 0.75 * w[0]) n++; return n / (px.length / 4); };
+      const [short, long] = r.shut.map(dark);
+      check('(n) a hi-hat is one hairline of the shutter, however long the hit', short > 0.002 && short < 0.06 && Math.abs(long - short) < 0.25 * short, `${pct(short)} of the frame dark after a hit two frames long, ${pct(long)} after one twenty frames long`);
+    }
   }
   {
     // (m) A tick is a sixtieth of the change. The most of a kind that is seen as it is swapped is what there is of it on either side.
@@ -333,7 +364,7 @@ try {
           const t = i / FPS + 4;
           // Five hits a second between the kick and the snare: over the limit of three, so a look that blinked on them would show. The liquid is bright, for the same reason: a dark one hides a gap.
           const kick = hit(t, 0.4, 0), snare = hit(t, 0.4, 0.2), hats = hit(t, 0.125, 0);
-          const drums = { cutKick: depth('cutKick') * kick, cutSnare: depth('cutSnare') * snare, cutHats: depth('cutHats') * hats, slitFlash: depth('slitFlash') * Math.max(kick, snare) };
+          const drums = { cutKick: depth('cutKick') * kick, cutSnare: depth('cutSnare') * snare, cutHats: depth('cutHats') * hats, slitFlash: depth('slitFlash') * Math.max(kick, snare), slitGel: depth('slitGel') * snare, slitShut: depth('slitShut') * hats };
           if (l === strobe) drums.cutGels = 1 - Math.max(kick, snare);
           // Bars in it, so a camera whose film stood still would not be seen to move.
           const px = await L.frame(w, h, { ...l.settings, ...drums }, { turn: 3 + i / FPS * 0.5 * (l.settings.cutSpeed ?? 1) * 1.6, seconds: t, pic: l.settings.slitScan > 0 ? 'mix(vec3f(0.95, 0.9, 0.85), vec3f(0.6, 0.55, 0.5), 0.5 + 0.5 * sin(length(p) * 60))' : 'vec3f(0.95, 0.9, 0.85)' }, i >= 0);
@@ -344,7 +375,7 @@ try {
       const quiet = {};
       for (const l of looks) {
         quiet[l.id] = []; L.cut();
-        for (let i = 0; i < FPS; i++) quiet[l.id].push(tiles(await L.frame(w, h, { ...l.settings, cutKick: 0, cutSnare: 0, cutHats: 0, slitFlash: 0 }, { turn: 3 + i / FPS * 0.5 * (l.settings.cutSpeed ?? 1), seconds: 4 + i / FPS, pic: l.settings.slitScan > 0 ? 'mix(vec3f(0.95, 0.9, 0.85), vec3f(0.6, 0.55, 0.5), 0.5 + 0.5 * sin(length(p) * 60))' : 'vec3f(0.95, 0.9, 0.85)' })));
+        for (let i = 0; i < FPS; i++) quiet[l.id].push(tiles(await L.frame(w, h, { ...l.settings, cutKick: 0, cutSnare: 0, cutHats: 0, slitFlash: 0, slitGel: 0, slitShut: 0 }, { turn: 3 + i / FPS * 0.5 * (l.settings.cutSpeed ?? 1), seconds: 4 + i / FPS, pic: l.settings.slitScan > 0 ? 'mix(vec3f(0.95, 0.9, 0.85), vec3f(0.6, 0.55, 0.5), 0.5 + 0.5 * sin(length(p) * 60))' : 'vec3f(0.95, 0.9, 0.85)' })));
       }
       return { film: out, quiet, errors: L.errors() };
     }, { FPS, SEC, w, h, G });

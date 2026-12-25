@@ -403,6 +403,40 @@ case "wallpick":
         if word == "auto" { kept.set(nil) } else if word.hasPrefix("=") { kept.set(String(word.dropFirst())) } else { exit(64) }
     }
     out(json(["key": kept.key() ?? NSNull()]))
+case ShowMode.watchWord:
+    // The process that puts the Mac back after a crash, as the app starts it (main.swift).
+    guard args.count >= 3, let parent = Int32(args[0]), args[2] == "pretend" else { exit(64) }
+    let folder = URL(fileURLWithPath: args[1])
+    ShowMode.watch(parent: parent, keeper: ShowMode.Keeper(dataDir: folder, settings: PretendSettings(dataDir: folder)), every: 0.1)
+case "showmode":
+    // Show mode (ShowMode.swift) on made-up settings in a throwaway folder (args[0]). The
+    // words after it are done in turn: "on" (with the watcher) and "on-alone" (without) print
+    // the report, "quiet-again" is the one-time step done during the show, "off" whether all is back, "recover" whether to turn it on again, "leave"
+    // is a quit, and "wait" sits there until this process is killed.
+    guard let dir = args.first else { exit(64) }
+    let folder = URL(fileURLWithPath: dir)
+    let keeper = ShowMode.Keeper(dataDir: folder, settings: PretendSettings(dataDir: folder))
+    for word in args.dropFirst() {
+        switch word {
+        case "on": out(json(keeper.begin { _ = ShowMode.startWatcher(Bundle.main.executableURL!, dataDir: folder, pretend: true) }.json))
+        case "on-alone": out(json(keeper.begin {}.json))
+        case "quiet-again": out(json(["quiet": keeper.quietAgain().rawValue]))
+        case "off": out(json(["back": keeper.end()]))
+        case "recover": out(json(["again": keeper.recover()]))
+        case "leave": keeper.leaving()
+        case "wait": while true { sleep(60) }
+        default: exit(64)
+        }
+    }
+case "showmodelines":
+    // What the menu says under the switch: {report: {quiet, night, corners}, attached, show, sound, battery}.
+    guard let d = args.first.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+          let r = d["report"] as? [String: Any], let quiet = (r["quiet"] as? String).flatMap(ShowMode.Quiet.init(rawValue:)), let corners = r["corners"] as? Bool,
+          let list = d["attached"] as? [Any] else { exit(64) }
+    let there = list.compactMap { WallScreens.Attached(json: $0) }
+    guard there.count == list.count else { exit(64) }
+    out(json(["lines": ShowMode.lines(ShowMode.Report(quiet: quiet, night: r["night"] as? Bool, corners: corners), wall: there, show: (d["show"] as? NSNumber)?.uint32Value, pick: nil,
+                                      around: ShowMode.Around(soundOnScreen: d["sound"] as? String, onBattery: d["battery"] as? Bool)).map(\.json)]))
 case "fingers":
     // The touch screen's region as the app reads it (FingerRegion.swift): args[0] is the
     // body the page posts, each later "x,y" a finger asked about; prints the rectangles kept,
@@ -634,8 +668,12 @@ case "platesurfaces":
     // fault was reported in (an open named, a second box before the helper answered), and
     // without `box` this probe would only ever replace an open's set by another open's.
     // After every step the probe says which sets are alive, asked of weak references, so
-    // the answer is the runtime's and not a list this probe keeps:
-    //   <held|loose> <name|box|answered|ended>…
+    // the answer is the runtime's and not a list this probe keeps. `keep` is an open the
+    // plate keeps back for its canvas's box (13-native-6b-27d): not written, so no set is
+    // named for it until the next `name` sends it, and a newer `keep` takes its place. After
+    // every step `owed` is the core's word on whether the helper still owes an open an
+    // answer, which is what the plate asks at a `ready` before it ends its wait:
+    //   <held|loose> <name|keep|box|answered|ended>…
     guard let how = args.first, how == "held" || how == "loose" else { exit(64) }
     final class SurfaceSet {}
     struct Seen { weak var it: SurfaceSet? }
@@ -644,13 +682,18 @@ case "platesurfaces":
     var seen: [Seen] = []
     var alive: [[Int]] = []
     var holds: [Int] = []
+    var kept = false
+    var owed: [Bool] = []
     for step in args.dropFirst() {
         switch step {
         case "name":
             let made = SurfaceSet()
             seen.append(Seen(it: made))
             newest = made
+            kept = false
             if how == "held" { named.name(made) }
+        case "keep":
+            kept = true
         case "box":
             let made = SurfaceSet()
             seen.append(Seen(it: made))
@@ -664,11 +707,12 @@ case "platesurfaces":
         }
         alive.append(seen.indices.filter { seen[$0].it != nil })
         holds.append(named.count)
+        owed.append(!named.noneOwed(kept: kept))
     }
     // The newest set is read here, after the last step, so it is kept to the end as the
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
-    out(json(["alive": alive, "held": holds, "current": current.map { $0 as Any } ?? NSNull()]))
+    out(json(["alive": alive, "held": holds, "owed": owed, "current": current.map { $0 as Any } ?? NSNull()]))
 case "plateseen":
     // What the plate's own surface holds, and the text asked of the page over it (PLAN
     // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a

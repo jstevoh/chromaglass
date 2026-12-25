@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { ownPreset } from '../presets';
+import { seedBudgetOf } from './seedBudget';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -1142,7 +1142,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = seedBudgetOf(look);
       return harmony;
     }
 
@@ -1717,7 +1717,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = seedBudgetOf(look);
     return harmony;
   }
 

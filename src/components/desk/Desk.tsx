@@ -11,6 +11,7 @@ import { LaptopRemoteButton } from './LaptopRemote';
 import { RecordControls } from './RecordControls';
 import { DeskHeader } from './DeskHeader';
 import { DeskPlateHint } from './DeskPlateHint';
+import { WallPreviewStrip } from './WallPreviewStrip';
 import { LooksGrid } from './LooksGrid';
 import { LEFT_WIDTH, PanelBody, RIDES_WIDTH, panelMeta } from './DeskPanels';
 import { panelBodyEqual } from './deskEqual';
@@ -688,31 +689,32 @@ export function Desk(p: DeskProps) {
       onSendSaved={p.onSendSaved}
     />
   ), [p.lookName, p.edited, p.liveLookId, p.openLookId, p.savedLooks, p.onNew, p.onSave, p.onSaveOver, p.onOpenSaved, p.onDeleteSaved, p.onSendSaved]);
+  // Layout-edit control grouped beside the tab pencil in DeskHeader (PLAN 55-40).
+  const editAction = useMemo(() => (
+    <button
+      ref={browserButton}
+      onClick={openBrowser}
+      className="inline-flex h-8 shrink-0 items-center gap-1.5 px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
+      title="Open any panel (⌘P)"
+      aria-label="Open a panel"
+      data-testid="panel-browser-button"
+    >
+      +<span className="hidden xl:inline"> Panel</span>
+    </button>
+  ), [openBrowser]);
   const headerLeading = useMemo(() => (
-    <>
+    reopenIds.length > 0 ? (
       <button
-        ref={browserButton}
-        onClick={openBrowser}
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-border-strong px-2.5 text-[13px] font-medium text-text-2 transition-colors hover:bg-hover"
-        title="Open any panel (⌘P)"
-        aria-label="Open a panel"
-        data-testid="panel-browser-button"
+        type="button"
+        onClick={reopenWindows}
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-accent-border bg-accent-bg px-2.5 text-[13px] font-medium text-accent-text transition-colors hover:opacity-90"
+        title={`Reopen ${reopenIds.map(id => PANEL_BY_ID.get(id)?.name ?? id).join(', ')} in ${reopenIds.length === 1 ? 'its own window' : 'their own windows'}`}
+        data-testid="reopen-windows"
       >
-        +<span className="hidden xl:inline"> Panel</span>
+        Reopen the windows
       </button>
-      {reopenIds.length > 0 && (
-        <button
-          type="button"
-          onClick={reopenWindows}
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-accent-border bg-accent-bg px-2.5 text-[13px] font-medium text-accent-text transition-colors hover:opacity-90"
-          title={`Reopen ${reopenIds.map(id => PANEL_BY_ID.get(id)?.name ?? id).join(', ')} in ${reopenIds.length === 1 ? 'its own window' : 'their own windows'}`}
-          data-testid="reopen-windows"
-        >
-          Reopen the windows
-        </button>
-      )}
-    </>
-  ), [openBrowser, reopenIds, reopenWindows]);
+    ) : undefined
+  ), [reopenIds, reopenWindows]);
   const saveLabel = useMemo(() => (
     <span className="relative">
       Save
@@ -789,38 +791,16 @@ export function Desk(p: DeskProps) {
         onTabEdit={p.onTabEdit}
         onTabEditingChange={setEditMode}
         onAddPanel={openBrowser}
+        editAction={editAction}
         dots={p.dots}
         midiName={p.midiName}
         onSound={p.onSound}
         onVideo={p.onVideo}
-        onWall={p.onSendToWall}
-        wallSends={!live && !!p.dots.wall}
         onMidi={p.onMidi}
         onRecord={p.onRecordOptions ?? p.onToggleRecord}
         onLiveShow={openLiveShow}
         onSearch={p.onSearch}
         leading={headerLeading}
-        trailing={(
-          /*
-            Solid red while it is on: a blacked-out room is exactly when the
-            button has to say so without being read. It was a red outline
-            while off and white while on (PLAN 35a), which put red, the
-            colour of live, on the room that was lit, and white, the colour of
-            the primary, on the one that was dark.
-          */
-          <Button
-            height={32}
-            kbd="B"
-            pressed={!!p.blackout}
-            live
-            onClick={p.onBlackout}
-            midiKey="action:blackout-toggle"
-            testId="blackout-button"
-            icon={<LensCap capped={!!p.blackout} size={16} />}
-          >
-            {p.blackout ? 'Blacked out' : 'Blackout'}
-          </Button>
-        )}
       />
 
       {!narrow && column('left')}
@@ -846,77 +826,86 @@ export function Desk(p: DeskProps) {
           className="mb-2"
         />
         {/*
-          The plate bar. It wraps rather than runs under a column: at 1024 in
-          Gig the plate is 440 px wide and its bar holds the name, Record, the
-          layers, Live | Preview and Save.
+          The plate bar. Below 1600 px (including 1280×800 and 1440×900) it
+          uses two consistent rows so Perform, Sequence and Setup (whose
+          WallTestBar + Identify is ~110 px wider, 8e-2) keep the exact same
+          plate, Save and Blackout boxes on every tab (PLAN 55-36, 55-40); on
+          wider screens all of them share one row.
         */}
-        <div className={`${stacked ? 'mb-2' : 'mb-3'} flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2`}>
-          {/*
-            The name gives way first, so the bar is one row wherever the plate
-            is wider than about 930 px. On Load-in it gives way further: that
-            bar's switch is Live | Test pattern with Identify beside it (8e-2,
-            the owner's call of 2026-12-22 that Load-in's bar may differ),
-            110 px wider than Wall | Preview, and at 1440×900 the plate is
-            665 px, the bar's other pieces 576 px, so a 100 px floor wrapped
-            Load-in's bar to two rows and dropped its plate 42 px below
-            Perform's (`npm run layout`, "the same box"). The floor is a
-            wrap point, not a width: the name still takes all the room left,
-            89 px there, and truncates only on a plate narrower than that.
-            64 leaves 25 px for a Mac's wider type before the wrap comes back.
-          */}
-          <span className={`flex ${loadinBar ? 'min-w-[64px]' : 'min-w-[100px]'} flex-1 items-center gap-2`}>
-            <span
-              aria-hidden
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                live ? 'bg-live' : 'border border-dashed border-accent bg-transparent'
-              }`}
-              data-plate-shape={live ? 'solid' : 'dashed'}
-            />
-            <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
-            <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
-              {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
-            </span>
-          </span>
-          <RecordControls
-            videoRecording={p.videoRecording ?? false}
-            videoSeconds={p.videoSeconds ?? 0}
-            choice={p.recordChoice ?? DEFAULT_RECORD_CHOICE}
-            onToggleRecord={p.onToggleRecord ?? NOOP}
-            performance={p.performance}
-            onOptions={p.onRecordOptions ?? NOOP}
-          />
-          <Layers
-            layers={p.layers}
-            layer={p.layer}
-            onLayer={p.onLayer}
-            onAddLayer={p.onAddLayer}
-            onRemoveLayer={p.onRemoveLayer}
-            layerHeld={p.layerHeld}
-            layerReport={p.layerReport}
-            report={!live}
-          />
-          {/*
-            ml-auto: Save sits at the bar's right end whether the bar is one
-            row or two. On one row the name's flex already pushes it there;
-            on two (every tab at 1280×800, where the plate is 550 px) this
-            group starts the second row, and left there Save's place was the
-            width of the switch before it: x 509 behind Wall | Preview, 619
-            behind Live | Test pattern and Identify, so switching to Load-in
-            moved the button under a hand that had found it on Perform.
-          */}
-          <span className="ml-auto flex shrink-0 items-center gap-2">
+        <div className={`${stacked ? 'mb-2' : 'mb-2 min-[1600px]:mb-3'} flex shrink-0 flex-col gap-2 min-[1600px]:flex-row min-[1600px]:items-center min-[1600px]:gap-3`}>
+          <div className="flex min-w-0 items-center gap-2 min-[1600px]:flex-1">
             {/*
-              Live | Preview: the whole of the old Perform/Design split.
-              Preview holds the sequencer, a song's show and a new song's
-              look off, so a look is not rewritten while it is being built,
-              and with a wall up builds on a copy the wall does not see until
-              Send to wall (PLAN.md 8b): the header's Wall, or ⌘⏎.
-
-              Send to wall was a button here too until 2026-10-29, when the
-              owner asked why it was there with Wall in the bar above it, and
-              to take it away. In Live the two did the same thing, open the
-              projector; only in Preview with a wall up did the button do
-              something of its own, and Wall does that now (`wallSends`).
+              Save sits apart at the left, beside the look's name it saves, in the
+              default quieter style (PLAN 55-40). The name truncates first so Save
+              and Layers stay visible on narrow plates.
+            */}
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  aria-hidden
+                  className={`h-2 w-2 shrink-0 rounded-full ${
+                    live ? 'bg-live' : 'border border-dashed border-accent bg-transparent'
+                  }`}
+                  data-plate-shape={live ? 'solid' : 'dashed'}
+                />
+                <span className="truncate text-[16px] font-medium" data-testid="plate-name">{plateName}</span>
+                <span className="hidden shrink-0 whitespace-nowrap font-mono text-[12px] text-dim 2xl:inline">
+                  {live ? <>wall · <LiveFor since={p.liveSince} /></> : p.dots.wall ? 'preview · ⌘⏎ sends to wall' : 'preview · not on wall'}
+                </span>
+              </span>
+              {/*
+                The dirty mark takes no width. It used to be "Save •", 11 px
+                wider than "Save", and at 1280 in Build this bar is one row with
+                0–1 px to spare: the first change to a look wrapped it to two
+                rows, the plate's hole dropped 42 px and the canvas went with it,
+                so a hand (or the magnet check's second press, PLAN.md 19v-3)
+                aimed at the plate's top landed on the bar. Nothing in this bar
+                may change width with state; the dot hangs in the button's own
+                padding instead, and is only hidden when the look is clean.
+              */}
+              <span className="shrink-0">
+                <Button
+                  height={32}
+                  kbd="⌘S"
+                  onClick={p.onSave}
+                  testId="save-look"
+                  title={p.dirty ? 'The look has changed since it was last saved' : undefined}
+                >
+                  {saveLabel}
+                </Button>
+              </span>
+            </span>
+            <Layers
+              layers={p.layers}
+              layer={p.layer}
+              onLayer={p.onLayer}
+              onAddLayer={p.onAddLayer}
+              onRemoveLayer={p.onRemoveLayer}
+              layerHeld={p.layerHeld}
+              layerReport={p.layerReport}
+              report={!live}
+            />
+          </div>
+          {/*
+            One show group at the plate bar's right on every tab (PLAN 55-40):
+            Wall | Preview (or Load-in's Live | Test pattern + Identify, 8e-2),
+            Record, and Blackout (red edge when armed, solid red while on).
+            Tighter horizontal padding on Record and Blackout keeps all three
+            show actions well inside 400 px at 1280×800 while keeping 32 px
+            heights and full labels; ml-auto keeps the group — and Blackout at
+            its right end — in the same place on every tab.
+          */}
+          <span
+            className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1 rounded-lg border border-border bg-elevated p-0.5 [&_button[data-testid=blackout-button]]:px-2.5 [&_button[data-testid=record-button]]:px-2.5"
+            data-testid="plate-show-group"
+          >
+            {/*
+              Wall | Preview: Preview holds the sequencer, a song's show and a
+              new song's look off, and with a wall up builds on a copy the wall
+              does not see until Send to wall (PLAN.md 8b). Since 2026-12-05
+              (PLAN 55-10, reversing 2026-10-29), Preview with a wall up shows
+              a live thumbnail of the wall and a labelled "Send to wall ⌘⏎"
+              button directly above the plate (`WallPreviewStrip`).
             */}
             {loadinBar ? (
               <WallTestBar />
@@ -929,28 +918,32 @@ export function Desk(p: DeskProps) {
                 testId="plate-mode-segmented"
               />
             )}
-            {/*
-              The dirty mark takes no width. It used to be "Save •", 11 px
-              wider than "Save", and at 1280 in Build this bar is one row with
-              0–1 px to spare: the first change to a look wrapped it to two
-              rows, the plate's hole dropped 42 px and the canvas went with it,
-              so a hand (or the magnet check's second press, PLAN.md 19v-3)
-              aimed at the plate's top landed on the bar. Nothing in this bar
-              may change width with state; the dot hangs in the button's own
-              padding instead, and is only hidden when the look is clean.
-            */}
+            <RecordControls
+              videoRecording={p.videoRecording ?? false}
+              videoSeconds={p.videoSeconds ?? 0}
+              choice={p.recordChoice ?? DEFAULT_RECORD_CHOICE}
+              onToggleRecord={p.onToggleRecord ?? NOOP}
+              performance={p.performance}
+              onOptions={p.onRecordOptions ?? NOOP}
+            />
             <Button
               height={32}
-              variant="primary"
-              kbd="⌘S"
-              onClick={p.onSave}
-              testId="save-look"
-              title={p.dirty ? 'The look has changed since it was last saved' : undefined}
+              variant="danger"
+              kbd="B"
+              pressed={!!p.blackout}
+              live
+              onClick={p.onBlackout}
+              midiKey="action:blackout-toggle"
+              testId="blackout-button"
+              icon={<LensCap capped={!!p.blackout} size={16} />}
             >
-              {saveLabel}
+              {p.blackout ? 'Blacked out' : 'Blackout'}
             </Button>
           </span>
         </div>
+        {!live && !!p.dots.wall && (
+          <WallPreviewStrip liveName={p.liveName} onSendToWall={p.onSendToWall} />
+        )}
         {/* The hole the plate's canvas is painted over. It is never re-parented.
             `data-plate-hole` is the name the Mac app's clear style goes by (PLAN
             13-native-1h-13, mac/Sources/ChromaGlassNative/PlateUnderPage.swift): there the
