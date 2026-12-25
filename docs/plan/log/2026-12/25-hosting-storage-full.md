@@ -9,7 +9,7 @@ through. Hosting keeps the files of every release until a limit is set in its co
 deleted, and every merge here is a release.
 
 Nothing needs the old copies: a rollback is a promote, which builds the older commit again. So
-`scripts/hostingspace.mjs`, run by hand from the `Free hosting space` workflow, lists them and, only
+`scripts/hostingspace.mjs`, run by hand as `deploy.yml`'s `Free hosting space` job, lists them and, only
 when told to, deletes all but the newest ten. It keeps whatever any channel is serving, whatever
 its age (Stable and Latest are one copy), reads that again as it goes, and stops before the first
 delete when it cannot read it. Deleting is for good, so nothing starts it by itself and the owner

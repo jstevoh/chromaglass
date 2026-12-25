@@ -69,9 +69,9 @@ follows means Latest. Same origin, so sign-in and the Workers need nothing new; 
 service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm run latestpath`).
 
 **When the site's storage is full** (2026-12-25: every deploy ended in "You have exceeded the
-Hosting storage quota"). Firebase keeps every release ever published. The `Free hosting space`
-workflow (`hostingspace.yml`, by hand) says which old copies it would delete, and deletes them
-only with `delete` ticked, which is the owner's to approve each time: they do not come back. The
+Hosting storage quota"). Firebase keeps every release ever published. A hand run of
+`deploy.yml` with `free_space=list` says which old copies it would delete, and `free_space=delete`
+deletes them (job `Free hosting space`), which is the owner's to approve each time: they do not come back. The
 copy being served, Stable and Latest together, always stays. It shares the deploys' group, so
 start it when no deploy is waiting (the older waiting run is cancelled), then re-run main's
 newest failed deploy.
