@@ -323,6 +323,7 @@ export const isMapping = (b: SoundBinding): boolean => b.target.kind === 'settin
 // Nor Two Projectors, which switches the rig between one lamp and two.
 // Nor Video on LED Ring, which moves the picture under the dish (PLAN 14ag-9).
 // Nor the projector bank's lamps, shutters and crossfade, the operator's hands (PLAN 51a).
+// Nor Closest Viewers, which says where the room's front row sits (lib/viewers.ts).
 const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeImpact', 'pacing', 'songFollow', 'thinGap', 'clearFilm', 'twoProjectors', 'filmRing',
   'projLampA', 'projLampB', 'projShutterA', 'projShutterB', 'projCross', 'projFocusA', 'projFocusB', 'projRack', 'projDeck',
   'lfo1Bars', 'lfo1Shape', 'lfo1Restart', 'lfo2Bars', 'lfo2Shape', 'lfo2Restart',
@@ -334,6 +335,8 @@ const PATCH_MASTERS: ReadonlySet<string> = new Set(['filmDrive', 'filmImpact', '
   'frameSway',
   // Slosh is a hand's alone: the tilt is the owner's, never the room's (lib/slosh.ts).
   'slosh',
+  // Where the front row sits is set at the load-in, not ridden (lib/viewers.ts).
+  'closestViewers',
   // So are the Tilt knobs: a kick routed to them would be the sound tipping the plate (lib/handTilt.ts).
   'plateTiltX', 'plateTiltY',
   // Tank is whether the picture is a tank or the dish (PLAN 47n): the whole frame, never the beat's (sceneMap NOT_A_TARGET).
@@ -572,6 +575,11 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'stageMode',       label: 'Stage mode',       min: 0, max: 1, step: 1 },
   // Desk screen dimmer for dark rooms (PLAN 55-16): 25%..100%, never dims the plate.
   { key: 'deskBrightness',  label: 'Desk brightness',  min: 0.25, max: 1 },
+  // Where the nearest viewers sit (lib/viewers.ts): Far, Middle, Close. A whole
+  // step each, because it is a fact about the room set once at the load-in;
+  // learnable all the same, as every setting is, for a rig that keeps its room
+  // controls on a bank of buttons.
+  { key: 'closestViewers',  label: 'Closest Viewers',  min: 0, max: 2, step: 1 },
   { key: 'audioImpact',     label: 'Sound Drive',      min: 0, max: 1 },
   { key: 'automateRate',    label: 'Evolve Speed',     min: 0, max: 3, curve: 2, wanderSpan: 1 },
   { key: 'globalSpeed',     label: 'Speed',            min: 0,   max: 0.3, curve: 3 },
@@ -703,6 +711,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
+  { key: 'feedbackEdge', label: 'Loop Edge', min: 0, max: 1 },
   // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
@@ -717,6 +726,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'raster', label: 'Scan Relief', min: 0, max: 1 },
   { key: 'rasterLines', label: 'Relief Lines', min: 24, max: 240, step: 1, wanderSpan: 60 },
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
+  { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.

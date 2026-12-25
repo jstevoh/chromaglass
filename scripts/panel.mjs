@@ -42,7 +42,7 @@ import { touch, touchKey, subscribeTouch, subscribeAllTouches, touchKeysWatched,
 import { settingLed, SoftTakeover, parseMidiMap, LEARNABLE_SETTINGS } from '../src/lib/midi.ts';
 import { luckyLook } from '../src/lib/lucky.ts';
 import { randomLooks } from './panelRandomLooks.mjs';
-import { remoteVideoDials, SPLIT_SECTIONS } from './panelSections.mjs';
+import { remoteVideoDials, patchBayDrawn, SPLIT_SECTIONS } from './panelSections.mjs';
 import { evolvedLook } from '../src/lib/lookFade.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
@@ -448,14 +448,7 @@ for (const id of SPLIT_SECTIONS) {
   check(`${id}: the sliders it draws are the ones the registry files under it`, drawn.length > 0 && strays.length === 0, strays.join(', '));
 }
 remoteVideoDials({ check, root });
-const bay = sectionSource('patches');
-check('and the bay is drawn there, not in The Room',
-  bay.includes('data-testid="scene-map-add"') && !sectionSource('room').includes('scene-map-add')
-  && bay.includes('settingKey="shapeImpact"') && !MASTERS.filter(k => k !== 'shapeImpact').some(k => bay.includes(`settingKey="${k}"`)));
-check('no source can ride a master',
-  !PATCH_TARGETS.some(t => MASTERS.includes(String(t.key))),
-  PATCH_TARGETS.filter(t => MASTERS.includes(String(t.key))).map(t => t.label).join(', '));
-check('and what a patch can aim at is grouped by section', /<optgroup key=\{g\.id\} label=\{g\.name\}>/.test(bay));
+patchBayDrawn({ check, root, sectionSource, MASTERS, PATCH_TARGETS });
 
 check('the wall keeps its id',
   SECTION_BY_ID.get('projectors')?.name === 'Wall');

@@ -1,11 +1,11 @@
 /**
  * Where a look's missed refreshes come from (PLAN 47p-7c-2, V1 launch set).
  *
- *   npm run framecost                       classic, chemical-clock, lava-lamp
+ *   npm run framecost                       classic, chemical-clock
  *   npm run framecost -- --looks classic --seconds 20
  *   npm run framecost -- --display native                the screen's own scale, fullscreen (Retina: 2 px, HDR)
  *   npm run framecost -- --screen external               fullscreen on the projector, at its own scale
- *   npm run framecost -- --looks classic,lava-lamp --query "set=globalSpeed=0.3"   the carries at Speed 0.3 (46e-7e-2)
+ *   npm run framecost -- --looks classic,chemical-clock --query "set=globalSpeed=0.3"   the carries at Speed 0.3 (46e-7e-2)
  *
  * The jitter run (#1279) counts the refreshes a page's requestAnimationFrame
  * missed while a look plays: on the Air, Classic 70 a minute and Chemical
@@ -56,7 +56,8 @@ const arg = (name, dflt) => { const i = argv.indexOf(`--${name}`); return i >= 0
 const has = name => argv.includes(`--${name}`);
 const SECONDS = Number(arg('seconds', 30));
 const TRACE_SECONDS = Number(arg('trace-seconds', 6));
-const LOOKS = arg('looks', 'classic,chemical-clock,lava-lamp').split(',').map(s => s.trim()).filter(Boolean);
+// Lava Lamp is on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n): a show cannot reach it, and the app opened on it plays its stand-in, so the default no longer names it.
+const LOOKS = arg('looks', 'classic,chemical-clock').split(',').map(s => s.trim()).filter(Boolean);
 const EXTRA = arg('query', '');
 /*
   The page: the old 1440×900 at one pixel, or (`--display native`, `--screen

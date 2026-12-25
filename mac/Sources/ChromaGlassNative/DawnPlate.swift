@@ -278,6 +278,8 @@ final class DawnPlate: NSObject {
     /// own number for the frame each surface last carried. Both on `frames`.
     private var feed: PlateFeed?
     private var fedCarried: [UInt32] = []
+    /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
+    private var clock = PlateClock()
     private let child = Process()
     private let toChild = Pipe()
     private let fromChild = Pipe()
@@ -390,12 +392,74 @@ final class DawnPlate: NSObject {
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
     private var named = NamedSets<[IOSurfaceRef]>()
+    /// The stage (PLAN 13-native-1h-2): the size the page asked its plate to be drawn at
+    /// because a projector wall is up, which is the wall's own pixels, and nil while no wall
+    /// is. Read on the show Mac (2026-12-24) the plate's box in the laptop's window was 663
+    /// by 342 points, so its surfaces were 1326 by 684, and the projector's wall at 3840 by
+    /// 2160 showed them enlarged 2.9 times: lit, and soft. The engine has had a word for
+    /// this since the web app's first projector (`stage`, src/engine/acts.ts): the page says
+    /// it and the engine sizes its canvas to it. Here that word alone would only make the
+    /// engine's canvas larger than the surfaces it draws into, so the app takes the word
+    /// itself: it keeps the size, makes the surfaces that size (PlateStage.pixels), and
+    /// tells the helper's engine the stage and the resize together (`fitToPlace`).
+    ///
+    /// `stage` and `stageLine` (the page's own line, kept whole so the one sent on carries
+    /// its stamp and source) outlive an engine: the page says the stage once, when the wall
+    /// reports its size, and not again after it rebuilds its plate, while every new engine
+    /// in the helper starts with none (src/engine/state.ts). `stageTold` is what the open
+    /// engine has been told, the pixels or nil for none, and is forgotten at every open.
+    private var stage: (width: Int, height: Int)?
+    private var stageLine: [String: Any]?
+    private var stageTold: (width: Int, height: Int)?
+    /// The engine's canvas on the last frame drawn, as the helper said it with that frame. On `frames`.
+    private var canvas: (width: Int, height: Int)?
     /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
     private var film: FilmFrames?
     private var filmHeard: [String: Any] = [:]
     private var pageFilmLines = 0
+    /// What the helper last said its lane holds (54i-13f), when it said it, and how many
+    /// times it has. The ear's hops and the tap's age (`fingers.earHop`, `fingers.tapAge`:
+    /// how late the plate hears the Mac's sound) live in the helper's lane, and left it only
+    /// on a `read` reply. This app never sends `read`: its surfaces are IOSurfaces, which
+    /// `read` refuses, and a grab's reply carries none of it. So the two numbers that say
+    /// how late a show hears its sound could not be read from a running app at all, and the
+    /// MacBook Pro readings of 54i-13a and 54i-13e each needed a print added to the helper
+    /// by hand. The helper now answers `{"lane": true}` with what it holds, reading no
+    /// pixel for it, and the app asks and writes the answer in its results: the reading is
+    /// `lane.fingers.tapAge` there, once a page drives the plate and has an ear.
+    ///
+    /// It asks on a period of its own (`laneEvery`), not as it writes its results, for two
+    /// reasons. The results are written when the helper ends as well, and a helper that has
+    /// ended answers nothing: the last answer before it died is the reading to have, with
+    /// its age beside it (`laneAge`) so that nobody takes it for now. And the helper has one
+    /// line of work, so an ask waits in front of a frame: one in five seconds measured
+    /// 0.57 ms at the median and 1.26 ms at the most of twenty, with two thousand readings
+    /// held (`npm run enginehop`, bar 2 ms), against the 8.33 ms of a refresh at 120 Hz.
+    ///
+    /// The chain is a timer's, not the answers'. Were the next ask sent from the answer,
+    /// one answer that never came (a line `write` dropped, an error in the helper's read)
+    /// would end the asking for the rest of a show, and nothing would say so. It starts
+    /// once, however many times `begin` runs (`laneAsking`), and in the debug run without a
+    /// page too: `npm run dawnplate -- --app` holds, on a built app, that it asks on its
+    /// period and writes what it heard (`laneAnswers` tells a period from one fresh ask),
+    /// and that run's frame bars are then measured as a show runs, asks included. What ends
+    /// it: the helper's end (`helperEnded`), a stepped film's end (`filmDone`), or this
+    /// plate's release (the closure holds it weakly). A line sent after `quit`, in the
+    /// moment before the helper is known to have ended, is dropped by `write` like any
+    /// other. All of this is the main thread's: `took`, `begin`, `report` and the timer.
+    private var laneHeard: [String: Any] = [:]
+    private var laneAt = 0.0
+    private var laneAnswers = 0
+    private var laneAsking = false
+    private static let laneEvery = 5.0
+
+    private func askLane() {
+        guard !helperEnded, !filmDone else { return }
+        send(["lane": true])
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.laneEvery) { [weak self] in self?.askLane() }
+    }
     /// The desk's own film, following the page's transport (`filmPlay`, FilmFollow.swift, 13-native-6b-3b).
     /// `frames`' own, like the asks: tick takes its frames there, and the main thread reaches it
     /// only through `frames.sync` (the filmPlay case, filmShown, the report).
@@ -580,10 +644,16 @@ final class DawnPlate: NSObject {
     /// is carried by the same ratio as the screen's (a zoomed page keeps its zoom), and an
     /// open engine is resized to it exactly as a new box would be: new surfaces at the new
     /// pixels, frames held until the helper's `resized`.
+    ///
+    /// Under a stage (PLAN 13-native-1h-2) the pixels are the wall's, which a new scale on
+    /// the laptop's screen does not change (the Preview's can, its box being counted in
+    /// them): the guard's last condition sends that case to the stage's own fit, which
+    /// decides what the new scale moves and waits for the helper's `ready` by its own guard.
     private func rescaled(from: Double, to: Double) {
         pageDpr = PlateFallback.dpr(page: pageDpr, from: from, to: to)
         guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
-              let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))) else { return }
+              let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))),
+              stage == nil else { if stage != nil { fitToPlace() }; return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -597,13 +667,48 @@ final class DawnPlate: NSObject {
     /// box is only kept, and this brings the helper to it once: a new set, `resizing` up
     /// before the first frame is asked, and frames again from the helper's `resized`. A box
     /// the surfaces still fit costs nothing.
+    ///
+    /// The stage rides the same fit (13-native-1h-2): the pixels are the stage's while one
+    /// is held (the wall's own, or for the Preview the stage's shape inside its box), and
+    /// the engine is told the stage on the line before the resize, so by the time the helper
+    /// reads the resize its canvas is already the size of the surfaces the resize names.
+    /// The other order faults: the helper checks its canvas against the new surfaces as it
+    /// resizes, and an engine still unstaged has a canvas the box's shape, not the wall's.
+    /// `pixels` says the surfaces' size outright, which the box's points times the scale no
+    /// longer are. A stage that came or went while the surfaces already fit (a wall the
+    /// same size as the box) is only told.
     private func fitToPlace() {
         guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
-        let px = p.pixels(scale: pageDpr)
-        guard !fits(px) else { return }
+        let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
+        guard !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
         frames.sync { resizing = true }
-        send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+        if let line = stageOwed(px) { send(line) }
+        var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
+        if stage != nil { ask["pixels"] = [px.width, px.height] }
+        send(["resize": ask])
+    }
+
+    /// The stage line the open engine is owed for surfaces of these pixels, or nil when it
+    /// has been told already: the page's own line with the size made the pixels the app is
+    /// about to draw at (the page's size is the wall's in its own count, which the cap on a
+    /// texture's side or the Preview's box can lower), or with no size when the stage is
+    /// lifted. Asking marks it told, so the caller sends what it is given.
+    private func stageOwed(_ px: (width: Int, height: Int)) -> [String: Any]? {
+        let want = stage == nil ? nil : px
+        if want?.width == stageTold?.width, want?.height == stageTold?.height { return nil }
+        guard var line = stageLine, var command = line["command"] as? [String: Any] else { return nil }
+        command["size"] = want.map { ["width": $0.width, "height": $0.height] as Any } ?? NSNull()
+        line["command"] = command
+        stageTold = want
+        return line
+    }
+
+    /// The page's word for the stage (`fromPage`), or the wall's going (`feedWall`).
+    private func staged(_ to: (width: Int, height: Int)?, by line: [String: Any]?) {
+        stage = to
+        if let line { stageLine = line }
+        fitToPlace()
     }
 
     /// This plate is let go for good (13-native-6b-14e, 13-native-6c-8): its helper has
@@ -677,6 +782,9 @@ final class DawnPlate: NSObject {
             if opened { reopens += 1 }
             opened = true
             engineReady = false
+            // A new engine has no stage, whatever the last one was told (13-native-1h-2): the
+            // stage the page said is kept, and this engine is told it at its `ready`.
+            stageTold = nil
             frames.async { [weak self] in self?.asking = false }
             // Under the page the open waits for the canvas's box, which the page posts next.
             if options.under {
@@ -749,6 +857,17 @@ final class DawnPlate: NSObject {
             send(["grab": url.path])
         default:
             if type == "film", film != nil { pageFilmLines += 1; return }
+            // The stage is the app's to act on under the page (13-native-1h-2, `stage`
+            // above): the surfaces must become its size before the engine's canvas does, so
+            // the line is kept and not passed on as it came. In its own window the plate has
+            // no box to leave, and the line goes to the engine like any other.
+            if options.under {
+                switch PlateStage.word(m) {
+                case .other: break
+                case .lifted: staged(nil, by: m); return
+                case .at(let width, let height): staged((width, height), by: m); return
+                }
+            }
             if engineReady { sendLine(line) } else if waiting.count < 1000 { waiting.append(line) } else { dropped += 1 }
         }
     }
@@ -762,7 +881,10 @@ final class DawnPlate: NSObject {
         place = p
         guard options.under else { return }
         under?.put(p)
-        let px = p.pixels(scale: pageDpr)
+        // An open is always at the box's pixels: its engine starts with no stage and the
+        // helper checks its canvas against the surfaces as it opens. A stage held from
+        // before (a page that rebuilt its plate with the wall still up) follows at `ready`.
+        let px = heldOpen != nil ? p.pixels(scale: pageDpr) : PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         if var m = heldOpen {
             heldOpen = nil
             if !fits(px), !makeSurfaces(width: px.width, height: px.height) { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
@@ -789,9 +911,15 @@ final class DawnPlate: NSObject {
             // `place` and nothing more: a set made now would be a resize queued behind the
             // open, and every one but the last would name surfaces already let go. The
             // helper's `ready` brings it to the latest box with one resize (`fitToPlace`).
-            guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
-            frames.sync { resizing = true }
-            send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+            // The fit is that one function's now (13-native-1h-2), so a stage's pixels and
+            // its line are worked out in one place; its own guards are these again.
+            fitToPlace()
+        } else if moved, engineOpen, engineReady, stage != nil {
+            // The box moved under a stage whose surfaces still fit (the wall's pixels do not
+            // follow the laptop's window): no resize, but the engine maps a pointer through
+            // the box its canvas lies in, which a resize would have told it and now nothing
+            // does. Told alone, as the helper's own resize tells it.
+            send(["type": "rect", "rect": ["left": 0, "top": 0, "width": p.width, "height": p.height]])
         }
     }
 
@@ -913,6 +1041,8 @@ final class DawnPlate: NSObject {
             viewLink = link
         }
         begun = true
+        // The helper's lane, asked from here on its own period (54i-13f, `laneHeard`).
+        if !laneAsking { laneAsking = true; askLane() }
         let step = options.filmStep
         frames.sync {
             asking = true
@@ -1044,6 +1174,9 @@ final class DawnPlate: NSObject {
                 if let path = still { say(["type": "still", "path": path, "error": "\(m["error"] ?? "no frame")"]) }
             }
             if let f = m["film"] as? [String: Any] { filmHeard = f }
+        } else if let l = m["lane"] as? [String: Any] {
+            // The helper's answer to `askLane` (54i-13f): kept whole, with the time it came.
+            laneHeard = l; laneAt = CACurrentMediaTime(); laneAnswers += 1
         } else if let e = m["error"] as? String {
             errors.append(e)
             if ready.isEmpty { report() }
@@ -1076,6 +1209,13 @@ final class DawnPlate: NSObject {
         carried[i] = wall.push(surfaces[i], visibleWidth: Int32(IOSurfaceGetWidth(surfaces[i])), visibleHeight: Int32(IOSurfaceGetHeight(surfaces[i])))
         // The projector's wall takes the same surface (13-native-1h): no copy, and its number
         // is kept beside this wall's, so the surface is not drawn into while either shows it.
+        // The helper says the size of the engine's canvas with every frame (13-native-1h-2):
+        // kept for the report, and told to the fed wall before the push, since the surface's
+        // own size says only what the frame was drawn up to.
+        if let c = m["canvas"] as? [Int], c.count == 2 {
+            canvas = (c[0], c[1])
+            feed?.drew(c[0], c[1])
+        }
         if let feed, i < fedCarried.count { fedCarried[i] = feed.push(surfaces[i]) }
         shown = i
         if unveilOwed {
@@ -1140,11 +1280,28 @@ final class DawnPlate: NSObject {
     /// is: the same IOSurface, no copy, at the plate's own pixels. Nil stops it. Set from
     /// the main thread and waited for, so a wall that is closing is never handed a frame
     /// after this returns; `frames` waits on nothing of the main thread's, so the wait is short.
+    ///
+    /// The fed wall is the plate's clock too while it is fed (13-native-1h-2h): its refresh
+    /// asks for the frames, the laptop's does not, so a 60 Hz projector is drawn 60 frames a
+    /// second and not the laptop's 120, half of which it dropped while the engine gave up
+    /// pixels to keep up (`PlateClock`). Not under `--clock view`, which is the control.
     func feedWall(_ to: PlateFeed?) {
+        let timed = options.wallClock ? to : nil
         frames.sync {
+            feed?.clock(nil)
             feed = to
             fedCarried = Array(repeating: 0, count: carried.count)
+            clock.feed(timed != nil, at: CACurrentMediaTime())
         }
+        timed?.clock({ [weak self] target in
+            self?.frames.async { self?.tick(target: target, stamped: true, from: .fed) }
+        })
+        // A wall that is gone takes its stage with it (13-native-1h-2). The page says so
+        // itself when its wall closes, but a page that began again never does (its wall is
+        // closed for it, ShowWindow), and a stage kept past its wall would hold the laptop's
+        // plate at a projector's pixels with nothing to show them on. Said twice, the second
+        // finds nothing owed. A plate that has ended is left as it is (`fitToPlace` guards).
+        if to == nil, stage != nil { staged(nil, by: nil) }
     }
 
     /// The stream's encoder for this plate's frames (13-native-9c): the show window's
@@ -1166,7 +1323,9 @@ final class DawnPlate: NSObject {
     /// their way, into a surface the wall is done with and no asked frame is headed for. One a
     /// refresh, so the helper is never asked ahead of the screen. A stamped ask carries the
     /// refresh's target time and when it was sent, in milliseconds on CACurrentMediaTime's clock.
-    private func tick(target: CFTimeInterval, stamped: Bool) {
+    private func tick(target: CFTimeInterval, stamped: Bool, from link: PlateClock.Link = .own) {
+        // A fed wall's refresh asks while it is fed, and this plate's own only when none is or the fed one has gone quiet.
+        guard clock.asks(link, at: CACurrentMediaTime()) else { return }
         // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
         // A resize asked under the page and not yet answered: no frame into a surface of the wrong size.
         guard asking, !resizing else { return }
@@ -1270,6 +1429,7 @@ final class DawnPlate: NSObject {
         let filmCounts: [String: Any] = frames.sync {
             ["fps": options.filmStep, "warm": filmWarmFrames, "wanted": filmFrames, "seen": filmSeen, "kept": filmKept, "held": filmHeld, "whole": filmEnded]
         }
+        let drewAt = frames.sync { canvas }
         let seconds = started > 0 ? CACurrentMediaTime() - started : 0
         // The first frames build pipelines; the medians are of the rest.
         let skip = { (a: [Double]) in Array(a.dropFirst(min(10, a.count / 4))) }
@@ -1303,6 +1463,12 @@ final class DawnPlate: NSObject {
             // Under the page (6b-14): where the page said its canvas is, where the layer is in
             // the web view's own points, the surfaces' and the drawable's pixels, the resizes.
             "under": options.under, "resizes": resizes,
+            // The stage the page asked for, held here (13-native-1h-2), or null with no wall up:
+            // beside `surfacePixels` it says whether the plate is drawn at the wall's size.
+            "stage": stage.map { [$0.width, $0.height] as Any } ?? NSNull(),
+            // The engine's canvas on the last frame drawn: a share of the stage when its governor
+            // has stepped the plate down, drawn up over the surface by the helper.
+            "canvas": drewAt.map { [$0.width, $0.height] as Any } ?? NSNull(),
             // The Preview's plate (6c-2): which plate these numbers are, and whether it is up.
             "draft": options.draft, "showing": under?.showing ?? false,
             "canvasRect": canvasRect, "layerFrame": layerFrame,
@@ -1313,6 +1479,12 @@ final class DawnPlate: NSObject {
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
             // The stepped film (`--film-step`), or null for a take at the screen's pace.
             "steppedFilm": options.filmStep > 0 ? filmCounts as Any : NSNull(),
+            // What the helper's lane held at its last answer (54i-13f): the ear's hops and the
+            // tap's age are `lane.fingers` once a page drives it. `laneAge` is how many seconds
+            // ago that answer came (null before the first), `laneAnswers` how many have.
+            "lane": laneHeard,
+            "laneAge": laneAt > 0 ? CACurrentMediaTime() - laneAt as Any : NSNull(),
+            "laneAnswers": laneAnswers,
         ]
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)

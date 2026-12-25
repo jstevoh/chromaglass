@@ -27,6 +27,7 @@ export const CONTROL_HELP: Record<string, string> = {
   dimmer: 'The house dimmer for the whole picture. Down is blackout.',
   stageMode: 'Darkens the desk and phone around the plate so the screen does not light your face.',
   deskBrightness: 'Dims the desk controls for a dark room without changing the plate.',
+  closestViewers: 'How near the front row sits. Nearer makes whole-picture presses, sway and spin smaller; the liquid\'s own flow stays.',
   audioImpact: 'How hard the music moves the plate. At zero the plate ignores the sound.',
   automateRate: 'How fast Evolve wanders the look on its own. At zero it stays where you left it.',
   globalSpeed: 'How fast everything on the plate moves. It is a gentle curve, so most of the useful range is at the low end.',
@@ -241,6 +242,7 @@ export const CONTROL_HELP: Record<string, string> = {
   raster: 'The picture drawn in scan lines that its own light lifts, so the liquid stands up as a landscape. 0 is off.',
   rasterLines: 'How many lines the relief is drawn with. Needs Scan Relief above 0.',
   rasterHeight: 'How far bright liquid lifts a line. Needs Scan Relief above 0.',
+  rasterSmooth: 'Averages a line\'s lift along it: fine-grained liquid draws smooth ridges, not a sawtooth. Needs Scan Relief above 0.',
   // Video feedback
   feedback: 'A camera pointed at the wall and its picture shown on it: the plate films itself. 0 is off.',
   feedbackZoom: 'The size the picture comes back at each trip: under 100% it recedes, over it comes at you. Needs Video Feedback above 0.',
@@ -256,6 +258,7 @@ export const CONTROL_HELP: Record<string, string> = {
   feedbackKey: 'How bright the liquid must be to cover the loop; below 0, how dark; at either end it is cut out. Needs Video Feedback.',
   feedbackGlass: 'A half-silvered glass folds in a second, mirrored view: tunnels become snowflakes. Needs Video Feedback above 0.',
   feedbackGlassTurn: 'Turns the mirrored view on its own. Needs Half Mirror above 0.',
+  feedbackEdge: 'The screen falls away round and soft at its edge, so a zoomed-out loop shows no straight frame. Needs Video Feedback above 0.',
   // Film stock
   stock: 'What the whole show is photographed on, from clean digital to a film stock.',
   stockGrain: 'How much film grain is laid over the whole picture. Needs Film Stock above 0.',

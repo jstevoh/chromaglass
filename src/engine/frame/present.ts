@@ -43,7 +43,7 @@ import { introPlateFrame } from '../../lib/intro';
 import type { MacroShot } from '../../lib/macroCamera';
 import { DEFAULT_OUTPUT } from '../../lib/outputConfig';
 import { hypot } from '../../lib/hypot';
-import { frameSway, lampRock } from '../../lib/plateRock';
+import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
 import { turnClocks } from '../../lib/stageClocks';
@@ -144,7 +144,7 @@ export function makePresent(refs: PresentRefs) {
       const motion = c01(currentSettings.lampMotion ?? 0);
       const rock = rockRef.current;
       const lamp = lampRef.current;
-      const [rockLx, rockLy] = lampRock(rock, currentSettings.plateRock, currentSettings.frameSway);
+      const [rockLx, rockLy] = lampRock(rock, currentSettings.plateRock, roomSway(currentSettings));
       lampRockLen = hypot(rockLx, rockLy);
       lamp.x = 0.5 + noise2D(time * 0.021, 11.3) * 0.34 * motion + rockLx;
       lamp.y = 0.5 + noise2D(13.7, time * 0.017) * 0.34 * motion + rockLy;
@@ -226,7 +226,7 @@ export function makePresent(refs: PresentRefs) {
         coverVx: coverRef.current.vx,
         coverVy: coverRef.current.vy,
         lampRock: lampRockLen,
-        beatSway: frameSway(currentSettings.frameSway),
+        beatSway: roomSway(currentSettings),
         loudness: loudnessRef.current,
         tempoMul: tempoMulRef.current,
         phraseDrive: phraseRef.current.drive,
@@ -309,7 +309,7 @@ export function makePresent(refs: PresentRefs) {
             ? (((time * 1000 - beatClockRef.current.nextBeat) / beatClockRef.current.period) % 1.0 + 1.0) % 1.0
             : 0,
         // How far the beat may turn and breathe the frame (Frame Sway, lib/plateRock.ts).
-        beatSway: frameSway(currentSettings.frameSway),
+        beatSway: roomSway(currentSettings),
       },
       beadMask,
       outputCfg: rendering ? DEFAULT_OUTPUT : outputCfgRef.current,

@@ -1087,6 +1087,24 @@ const macEngineDoorIn = (win, draft) => {
     // ... and the page's pictures are told when the plate is the Mac app's (no bitmap crosses, 6c), which sends the film's transport.
     'plateWorker tells the pictures when the plate is the Mac app\'s (6b-3b, 6c)': /makePagePictures\(post, [^\n]*, \(\) => bitmapsCross, without\)/.test(uncommented(read('src/components/plateWorker.ts')))
       && /bitmapsCross = !mac;/.test(uncommented(read('src/components/plateWorker.ts'))),
+    // 54i-13f: the ear's hops and the tap's age leave the helper only in what its lane holds, and the app
+    // never read that (it sends no `read`: its surfaces are IOSurfaces, which `read` refuses), so a reading
+    // on the Mac needed a print added to the helper by hand. The app asks the lane's own word on a period
+    // of its own, started once however many times the helper says ready, keeps the answer with the time it
+    // came and a count of the answers, and writes all three in its results. Each piece is held here because
+    // each can be dropped alone and leave the rest compiling: no start (never asked), no re-ask (asked once,
+    // so the file's reading is the first second's), no keep (asked and thrown away), no age (a reading from
+    // before the helper died reads as now), no count (the Mac check below could not tell five asks from
+    // one that happened to be fresh). That the helper answers the word, and what one ask costs it, is
+    // `npm run enginehop`; that the built app writes it, on its period, is `npm run dawnplate -- --app` on a Mac.
+    'DawnPlate asks the helper\'s lane on its own period, keeps the answer, its time and a count, and writes all three in its results (54i-13f)':
+      /if !laneAsking \{ laneAsking = true; askLane\(\) \}/.test(uncommented(plate))
+      && /send\(\["lane": true\]\)/.test(uncommented(plate))
+      && /asyncAfter\(deadline: \.now\(\) \+ Self\.laneEvery\) \{ \[weak self\] in self\?\.askLane\(\) \}/.test(uncommented(plate))
+      && /else if let l = m\["lane"\] as\? \[String: Any\] \{\s*laneHeard = l; laneAt = CACurrentMediaTime\(\); laneAnswers \+= 1\s*\}/.test(uncommented(plate))
+      && /"lane": laneHeard,/.test(uncommented(plate))
+      && /"laneAge": laneAt > 0 \? CACurrentMediaTime\(\) - laneAt as Any : NSNull\(\),/.test(uncommented(plate))
+      && /"laneAnswers": laneAnswers,/.test(uncommented(plate)),
   };
   const missing = Object.entries(seams).filter(([, ok]) => !ok).map(([k]) => k);
   check('6b-7: the Mac app\'s pieces name each other (read, not built: the MBP builds it)', !missing.length, missing.join('; ') || Object.keys(seams).length + ' seams');

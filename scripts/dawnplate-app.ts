@@ -212,7 +212,16 @@ export interface AppHost {
    * this name loses its ` lean ` (about a minute on software Vulkan, a few
    * seconds on Metal). A check that moves such a setting waits for that.
    */
-  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string };
+  /**
+   * `canvas` is the engine's canvas as this frame was drawn, in pixels. It is
+   * not the surface's size: under a stage the engine's own governor draws a
+   * share of the stage (it opens a 3840 × 2160 stage at three quarters,
+   * 2880 × 1620, and climbs or falls with the frame times; `stageLadder`,
+   * src/lib/platform.ts) and the last pass draws that up over the surface. A
+   * reading that only knew the surface's size called such a wall sharp
+   * (13-native-1h-2), so every frame says what it was drawn at.
+   */
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number] };
   /**
    * The picture as the engine's `grabFrame` reads it (the crash report's
    * frame, the snapshot), drawn into the helper's own readable texture since
@@ -232,9 +241,12 @@ export interface AppHost {
    * a window's `resize` and the box's `rect`, so it sizes its canvas again on
    * its next frame with no new device, no new solver and no new look: what a
    * window drag or a desk toggle does to the page's own plate. Returns the
-   * canvas's backing size once the engine has heard it.
+   * canvas's backing size once the engine has heard it. `pixels` is the
+   * surfaces' size when it is not the box's (13-native-1h-2: the engine holds
+   * a stage, a projector's wall, and its canvas is that size whatever the box
+   * is); the canvas is checked against it then.
    */
-  resize(width: number, height: number, dpr: number): { width: number; height: number };
+  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }): { width: number; height: number };
   /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
@@ -504,12 +516,12 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       return (await grabPlateFrame()) ?? null;
     },
     send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
-    resize(width, height, scale) {
+    resize(width, height, scale, named) {
       if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
       const s = Number(scale) > 0 ? Number(scale) : 1;
       engine({ type: 'resize', width, height, dpr: s });
       engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
-      sized = { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+      sized = named ?? { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
       // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
       const e = misfit(Number(canvas.width), Number(canvas.height));
       if (e) say({ type: 'fault', kind: 'gpuError', message: e });
@@ -539,7 +551,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
-      return { drew: draws > before, threw, encodeMs, display: lastDisplayName() };
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,
     report() {

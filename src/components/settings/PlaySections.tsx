@@ -62,6 +62,24 @@ export const MasterSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ deskBrightness: v })}
           settingKey="deskBrightness"
         />
+        {/*
+          Where the room's front row sits (lib/viewers.ts). It is here with the
+          house lights and not with Beat Squeeze or Frame Sway because it is a
+          fact about the room, set once at the load-in and the same for every
+          look in the set: a picture that fills 28° of the eye from two widths
+          back fills 90° from half a width, and a whole-glass press tuned for
+          the first is a lunge at the second. Three whole steps, Far the
+          default, where nothing is scaled.
+        */}
+        <Slider
+          label="Closest Viewers"
+          value={settings.closestViewers ?? 0}
+          min={0}
+          max={2}
+          step={1}
+          onChange={(v: number) => onUpdate({ closestViewers: v })}
+          settingKey="closestViewers"
+        />
         {/* Not on a desk panel: the desk's header has Blackout, in every layout. */}
         {onBlackout && !embed && (
           <button
