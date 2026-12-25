@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { VisualizerSettings } from '../../types';
-import { Slider } from '../ui';
+import { Slider, Toggle } from '../ui';
 import { PhoneLens } from './PhoneLens';
 import { PhoneMoire } from './PhoneMoire';
 import { PhoneCutGels } from './PhoneCutGels';
+import { PhoneLookBuild } from './PhoneLookBuild';
 import { PhoneSlitScan } from './PhoneSlitScan';
 import { PhoneVideoLoop } from './PhoneVideoLoop';
 import { PhoneVideoSignal } from './PhoneVideoSignal';
@@ -21,7 +22,8 @@ export interface PhoneLookControlsProps {
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
   onReaction: (patch: Partial<Pick<VisualizerSettings, 'chemistryPattern' | 'chemistryWidth' | 'turingPrint' | 'turingInk' | 'turingDrift'>>) => void;
-  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void };
+  /** `lookId`: the look on the plate, for what Build a look calls "its own". */
+  mixer: { settings: VisualizerSettings; onSetting: (patch: Partial<VisualizerSettings>) => void; lookId?: string | null };
 }
 
 /**
@@ -58,6 +60,7 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               touch testId="phone-lamp-ground" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">Black, or the lamp shining up through the dye: clear liquid white, deep dye dark.</p>
           </div>
+          <PhoneLookBuild settings={p.mixer.settings} onSetting={p.mixer.onSetting} lookId={p.mixer.lookId} />
           <PhoneCutGels settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneSlitScan settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <PhoneMoire settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
@@ -89,6 +92,13 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Dye Index Boost" value={p.mixer.settings.dyeIndexBoost ?? 1} {...pinSlider('dyeIndexBoost', p.mixer.settings.dyeIndexBoost ?? 1)} step={1} onChange={(v) => p.mixer.onSetting({ dyeIndexBoost: v })}
               touch testId="phone-dye-index-boost" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the dye bends light: ×1 is real dye, too faint to see. Turn it up for the bright and dark lines at a dye&apos;s edge.</p>
+          </div>
+          {/* The look's opening (PLAN 59-55): how fresh it is each time, or the same one every night. */}
+          <div className="mt-3">
+            <Slider label="Opening Variety" value={p.mixer.settings.openingVariety ?? 0} {...pinSlider('openingVariety', p.mixer.settings.openingVariety ?? 0)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ openingVariety: v })} touch testId="phone-opening-variety" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">How differently the look's first picture is set down each time it opens.</p>
+            <Toggle label="Same Opening" on={!!p.mixer.settings.openingSame} onChange={on => p.mixer.onSetting({ openingSame: on })} testId="phone-opening-same" />
           </div>
           {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
               the size it pours at, and where its corner light sits. */}

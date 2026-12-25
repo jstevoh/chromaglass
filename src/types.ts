@@ -2,6 +2,7 @@ import { VIDEO_SIGNAL_DEFAULTS, type VideoSignalSettings } from './typesVideo.ts
 import type { SceneMapping } from './typesCord.ts';
 import { CUT_DEFAULTS, type CutSettings } from './lib/cutGels.ts';
 import { SLIT_DEFAULTS, type SlitSettings } from './lib/slitScan.ts';
+import { LOOK_BUILD_DEFAULTS, type LookBuildSettings } from './lib/lookBuild.ts';
 
 export const BLEND_MODES = ['screen', 'lighter', 'exclusion', 'multiply', 'overlay', 'filter'] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
@@ -303,7 +304,7 @@ export type CordMode = 'follow' | 'gate';
 export type { SceneMapping } from './typesCord.ts';
 
 /** With Cut Gels', the slit-scan camera's (lib/cutGels.ts, lib/slitScan.ts, PLAN 59-20) and the video signal's, each kept beside what it shapes. */
-export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings {
+export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSignalSettings, LookBuildSettings {
   // Sound Settings
   sensitivity: number;
   bassBoost: number;
@@ -973,6 +974,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   frameSway?: number;
   lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumiaSpeed: number;         // the pace the lumia's metal turns and flexes at, times its own (lib/lumia.ts LUMIA_RATE): 1 as it was built, 0 held still
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1091,6 +1093,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   kickGlass?: boolean;
   /**
+   * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
+   * look's opening picture is set down each time it is laid, 0 to 1. The
+   * picture slides, grows or shrinks, bends and swells a little, drawn from
+   * tonight's seed. 0 is the lay as it was: the same composition every night.
+   */
+  openingVariety?: number;
+  /**
+   * Same Opening (PLAN 59-55, lib/openingSame.ts): the look opens on the same
+   * picture every time, whatever tonight's seed is. Off: each night's own.
+   */
+  openingSame?: boolean;
+  /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
    * always had; 0 is none. It is the kick's visible outward pulse, apart from
@@ -1149,6 +1163,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   camera: number;             // the camera pass as a whole (0 = off): refraction, depth of field, bloom, chromatic aberration, the sensor's roll-off
   lensType: number;           // Lens Type index into LENS_TYPE_IDS (`lib/lensUi.ts`, 0 = 'classic' keeping today's projector and camera pixels bit for bit, PLAN 31f-4)
   lensOwn: string;            // an own Lens Type (Pro, PLAN 31f-5): its `*.lenses.json` entry as compact JSON, drawn in place of the built-in lensType; '' = none (`lib/lensFile.ts`)
+  cameraShutter: number;      // Shutter: how long the camera's shutter is open, seconds (0 = off, today's picture bit for bit; 1/48 a film camera's; up to 2), PLAN 52-9b
   lensFNumber: number;        // explicit f-number override (0 = use the chosen Lens Type's nominal f-number; 0..22)
   lensDistortion: number;     // radial Brown–Conrady distortion scale (0 = rectilinear, 1 = real lens glass, up to 3x past real)
   lensDispersion: number;     // glass Abbe dispersion scale (0 = achromatic, 1 = real glass, up to 3x past real)
@@ -1301,6 +1316,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   feedbackGlassTurn: 0,
   feedbackEdge: 0,
   ...VIDEO_SIGNAL_DEFAULTS,  // off (typesVideo.ts)
+  ...LOOK_BUILD_DEFAULTS,    // the look's own (lib/lookBuild.ts)
   /*
     Keep, until the boundary can be trusted. This was 'preset', and the owner
     found on 2026-10-24 that it does not catch where songs start and end: it
@@ -1552,6 +1568,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   hueJourney: 3,
   beatSqueeze: 0.0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
+  openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
+  openingSame: false,         // each night its own opening
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
@@ -1571,6 +1589,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   camera: 0,
   lensType: 0,              // Classic overhead / today's camera: bit-for-bit identical to before Lens Type existed (PLAN 31f-4)
   lensOwn: '',              // no own lens: the built-in Lens Type draws, as before 31f-5
+  cameraShutter: 0,         // Off: every frame is an instant, as before the shutter (PLAN 52-9b)
   lensFNumber: 0,           // Nominal: uses the chosen Lens Type's own f-number (and Aperture in camera)
   lensDistortion: 1,        // 1x the lens's real distortion (no-op on Classic)
   lensDispersion: 1,        // 1x the glass's real Abbe dispersion (no-op on Classic)
@@ -1638,6 +1657,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vortexHueA: 325,          // pink and cyan, as the preview the owner approved (12-05)
   vortexHueB: 190,
   lumia: 0,
+  lumiaSpeed: 1,
   chemistry: 0,
   chemistryPattern: 0,
   chemistryWidth: 0.5,

@@ -26,9 +26,11 @@
  *     pushed `reads`, or the last answer to an `ask` this sent the time
  *     before). A dissolve's plan is worked out here on a copy of the stage's
  *     rack clock, which follows the same acts, so `rack` answers at once and
- *     exactly. What a worker cannot do yet answers as the page's plate does
- *     before its canvas is up (no render, no governor), one PLAN item each
- *     (50d-5e-3b, 5e-5).
+ *     exactly. A song render's calls are `render` messages answered by
+ *     id (`plateWorkerRender.ts`, PLAN 50d-5c-2) and the governor is the
+ *     reading the worker last pushed (50d-5e-3b); the Mac's door answers
+ *     both as a plate does before its canvas is up, its pictures being
+ *     surfaces the page's encoder cannot take.
  *   - the pictures (PLAN 50d-5e-2, `plateWorkerPictures.ts`): the film and
  *     the poured video play on this page as they did and their frames go
  *     across as transferred bitmaps, each page frame; a poured still and the
@@ -59,6 +61,7 @@ import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
+import { makeWorkerRender } from './plateWorkerRender';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
 import { makeMacEar, type MacEar } from '../engine/macEar';
@@ -75,6 +78,7 @@ import { carryLogoReveal } from '../lib/logoReveal';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
+import { carryFrameCopies, keepFrameCopies } from '../lib/copies/frameCopies';
 import type { TellDevice } from '../engine/gpuState';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
@@ -224,7 +228,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
     Swift's fingers with the page's map of its picture: sent on the helper's
-    lane whenever it changes (the window, the desk's layer or tool) and before
+    lane whenever it changes (the window, the desk's layer or tool, the
+    picture's own shape when a projector's stage comes or goes) and before
     any down, so the lane has it when Swift's next finger lands. Only on the
     Mac (`macFingers`); a worker's pointer is this page's own.
   */
@@ -259,7 +264,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The handle's questions: the last answers, and the asks in flight ──
-  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true };
+  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true, governor: null };
   const answers = new Map<string, AnswerValue>();
   const waiting = new Map<number, string>();
   let nextId = 1;
@@ -308,6 +313,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     console.info(`[engine mac] ${what} not made on the page: a bitmap cannot cross to the helper (PLAN 13-native-6c; pictures are the surface lane, 13-native-6b-3)`);
   };
   const pictures = makePagePictures(post, film.boxes, () => held === null, () => bitmapsCross, without);
+  // A song render's calls and their answers by id (`plateWorkerRender.ts`); ids come from the one counter the asks use.
+  const render = makeWorkerRender(post, () => nextId++, () => worker !== null && bitmapsCross);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -320,8 +327,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   const handle: LiquidVisualizerHandle = {
-    render: () => null,
-    governor: () => null,
+    render: () => (worker && bitmapsCross ? render.hold : null),
+    governor: () => (bitmapsCross ? reads.governor : null),
     ...pictures.acts,
     pourText: (rows, opts) => {
       const logo = opts?.logo;
@@ -407,6 +414,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     switch (m.type) {
       case 'status': case 'event': calls.emit(m); return;
       case 'answer': {
+        if (render.answer(m)) return;
         const once = awaiting.get(m.id);
         if (once) { once(m.value ?? null); return; }
         const key = waiting.get(m.id);
@@ -419,7 +427,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       case 'failure': case 'lost': calls.device(m); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
       case 'shot': shot = m; return;
-      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; return;
+      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; sendFingerMap(); return;
       case 'store':
         try {
           if (m.write.value === null) localStorage.removeItem(m.write.key);
@@ -428,6 +436,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
       case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
+      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); else m.stack?.close(); post({ type: 'copied' }); return;   // a stack still on its way when the plate closed is let go here, or its pixels wait for the collector
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -456,8 +465,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const mac = macEngineDoor(draft);
     let w: EngineThread;
+    let macW: ReturnType<typeof macThread> | null = null;
     bitmapsCross = !mac;
-    if (mac) w = macThread(mac, hear);
+    if (mac) w = macW = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
       real.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
@@ -515,6 +525,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       (`canAskFrames`), which the Mac app's page is not.
     */
     const uncarry = draft || mac ? null : carryTakeFrames((fps) => post({ type: 'take', fps }));
+    const uncopy = draft || mac ? null : carryFrameCopies((wants) => post({ type: 'copies', wants }));   // the pad, the stream, a TV and NDI (50d-5e-8)
     /*
       The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
       each reading to this page and, from here on, to the worker as well, on
@@ -598,6 +609,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     riding?.close();
     const sender = riding = makeRideSender({ ride: props.ride, settings: props.settings, had: at.settings, post, now });
+    // Laid once more after each show step of a stepped film from the Mac app
+    // (plateMacStep.ts, 13-native-film-1c), so a look fade the step moved
+    // reaches the helper before its frame.
+    const layRide = () => { pictures.pump(); sender.frame(); };
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
@@ -605,6 +620,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sender.frame();
     };
     frame = requestAnimationFrame(rideFrame);
+    if (macW) macW.afterStep = layRide;
 
     /*
       The projector's and the checks' frame ask (PLAN 50d-5e-3), as the page's
@@ -708,14 +724,17 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       cancelAnimationFrame(frame);
       sender.close();
       if (riding === sender) riding = null;
+      if (macW) macW.afterStep = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      uncopy?.();
       unwatch?.();
       uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
       for (const done of [...awaiting.values()]) done(null);
+      render.closed();
       held = [];
       door = false;
       pictures.closed();

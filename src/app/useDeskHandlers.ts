@@ -95,6 +95,8 @@ export interface DeskHandlersDeps {
   docName: string;
   pinnedLookName: string | null;
   activePresetId: string | null;
+  /** The look on the plate, which stays that look when a dial is turned (`activePresetId` does not); Build a look's "its own". */
+  pinnedPresetId: string | null;
   allPresets: Preset[];
 
   // Recording & layers
@@ -466,9 +468,10 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   /*
     The Mac app's lost Metal helper, the page's own word (13-native-6b-14j).
     Read here, where the one stage status the desk's strip and the phone's
-    both show is built, so the two say it together. The app's own note over
-    the page is gone in eight seconds; this stays for the rest of the launch,
-    as the plate stays on the page's engine for the rest of it.
+    both show is built, so the two say it together. The app leaves its own
+    note off the picture because this says it (6b-14n), and this stays for
+    the rest of the launch, as the plate stays on the page's engine for the
+    rest of it.
   */
   const helperLost = useHelperLost()?.item ?? null;
   const stageStatus = useMemo(() => buildStageStatus({
@@ -647,8 +650,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
 
   const hasFilm = d.filmSource !== 'none';
   const phoneMixer = useMemo(
-    () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName }),
-    [d.settings, handlers.onSetting, hasFilm, d.markLoaded, mixTakes, backLookName],
+    () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName, lookId: d.pinnedPresetId ?? d.activePresetId }),
+    [d.settings, handlers.onSetting, hasFilm, d.markLoaded, mixTakes, backLookName, d.pinnedPresetId, d.activePresetId],
   );
 
   const setItems = useMemo(() => d.cues.map((c, index) => ({ index, name: c.name })), [d.cues]);

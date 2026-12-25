@@ -23,19 +23,21 @@ import { endLogoReveal } from '../lib/logoReveal';
 import { melodyLine } from '../lib/melodyWalk';
 import { phasePour } from '../lib/phasePour';
 import { plateAreas, layAngle } from '../lib/plateAreas';
-import { lookOrigin } from '../lib/lookOrigin';
+import { lookOpening, lookOrigin } from '../lib/lookOrigin';
 import { restartStreams } from '../lib/rng';
-import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LAYS_BACK } from '../presetPlate';
+import { PRESET_CONTRACTS, phasePourShape, LAYS_BACK } from '../presetPlate';
 import { GRID_SIZE } from '../sim/constants';
 import { DICE } from '../sim/dice';
+import { openLook } from '../lib/openingSame';
 import type { LookPhase } from '../sim/frameTypes';
 import { doseLiquid } from '../sim/tools';
+import type { Build } from './build';
 import type { EngineInbox } from './mount';
 import type { Palette } from './palette';
 import { box, type EngineState } from './state';
 
 /** The plate's lays, made once per plate from its state, its inbox and its palette. */
-export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Palette, 'noise2D' | 'layAreaLiquids' | 'harmonyFromContract'>) {
+export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Palette, 'noise2D' | 'layAreaLiquids' | 'harmonyFromContract'>, build: Build) {
   const {
     drainFrameRef, fluidsRef, harmonyRef, harmonyLockRef, journeyRef, paletteWindowRef, presetContractRef, backDyesRef,
     backHandoffRef, bubblesRef, areaBottlesRef, areaKicksRef, areasRef, injectStyleRef, plateLiquidsRef, dishSpinRef,
@@ -59,9 +61,22 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       rather than continuing". Only `plate.` streams: Lucky and
       the wander are a person's and the set's, not the look's.
     */
-    // The origin's dice, so a saved copy lays the look's own places and angle (PLAN 59-53).
-    const origin = lookOrigin(presetId);
+    // The parts of the look picked by hand, recorded before anything below asks
+    // for them by id: its areas and the opening picture it names (engine/build.ts).
+    const made = build.take(presetId, build.partsOf(phase));
+    // The origin's dice, so a saved copy lays the look's own places and angle (PLAN 59-53);
+    // the named picture's, when the look names one (PLAN 59-54).
+    const origin = lookOpening(presetId);
     restartStreams(`look:${origin}`, 'plate.');
+    /*
+      The look's opening (PLAN 59-55): kept the same every night when the look
+      asks (lib/openingSame.ts), and set down through a map of its own when it
+      has a variety (sim/openingPicture.ts). Read from the look's own words
+      when they came with it: `settingsRef` is the last look's until the
+      page's patch lands, which is after this.
+    */
+    const variety = phase?.openingVariety ?? settingsRef.current.openingVariety ?? 0;
+    openLook(`look:${origin}`, !!(phase?.openingSame ?? settingsRef.current.openingSame));
     laidPresetRef.current = presetId;
     /*
       A back plate with a look of its own (§16a) is not the front's to lay: a
@@ -84,12 +99,12 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
     dishSpinRef.current = dishSpinRef.current.map((v, i) => (i < laid.length ? 0 : v));
     liquidSpinRef.current = liquidSpinRef.current.map((v, i) => (i < laid.length ? 0 : v));
     autoSpinRef.current.forEach((a, i) => { if (i < laid.length) a?.release(); });
-    presetContractRef.current = PRESET_CONTRACTS[presetId] ?? null;
+    presetContractRef.current = made.dyes ?? PRESET_CONTRACTS[presetId] ?? null;
     journeyRef.current = { lead: 0, lastAt: -1 };
     const fluid = fluidsRef.current[0];
     if (fluid) {
       // In the pinned palette's dyes when there is one (43d-6, FluidSimulation.seedPreset).
-      const seeded = fluid.seedPreset(presetId, noise2D, harmonyLockRef.current);
+      const seeded = fluid.seedPreset(presetId, noise2D, harmonyLockRef.current, variety);
       const contract = presetContractRef.current;
       harmonyRef.current = harmonyLockRef.current ?? (contract && paletteWindowRef.current.size !== null ? harmonyFromContract(contract, false) : seeded);
     }
@@ -138,11 +153,9 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      } else if (LAYS_BACK.has(origin)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
+      } else if (LAYS_BACK.has(origin)) later.seedPreset(presetId, noise2D, harmonyLockRef.current, variety);
     }
-    injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
-    plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
-    areasRef.current = plateAreas(presetId);
+    build.fill(presetId, made);
     melodyLineRef.current = melodyLine(presetId);
     areaBottlesRef.current = true;
     areaKicksRef.current = 0;

@@ -15,6 +15,7 @@ import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
 import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
 import { indexPower } from '../../lib/rheology';
+import { CLAMP_BUILDS } from './behind';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -228,7 +229,7 @@ export class FluidFields extends FluidCore {
    * holds a face tighter than it needs and never makes colour.
    */
   protected clampCarried(pass: GPUComputePassEncoder, disp: number): void {
-    const pipe = this.thinPipe('carryClamped');
+    const pipe = this.pipelines.startsBuilt(CLAMP_BUILDS) ? this.thinPipe('carryClamped') : null;
     if (!pipe) return;
     const args = this.arg('carry courant', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
     const at = this.groupAt(this.groupAt(this.groupRoot, 'carry clamped'), args);
@@ -629,11 +630,17 @@ export class FluidFields extends FluidCore {
     return this.air;
   }
 
-  setBubbles(packed: Float32Array, count: number, soft = 0.25, finger?: Float32Array): void {
+  /**
+   * The bubbles, from the list. The third number was how much of a bubble's
+   * radius its edge faded over; every pocket is now laid with the wall
+   * surface tension gives it (wgsl/air.ts), so nothing reads the number and it
+   * stays only because every caller passes it (38h-16af).
+   */
+  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
-    air.setBubbles(packed, count, soft, finger);
+    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger);
   }
 
   /**

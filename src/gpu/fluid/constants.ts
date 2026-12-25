@@ -145,7 +145,7 @@ export const WET_SUBSTEPS = 97;
 export const WET_PAIRS = (WET_SUBSTEPS - 1) / 2;
 export const AIR_EDGE_KERNELS: [string, string][] = [
   ['wetInit', 'r32float'], ['wetGapInit', 'r32float'], ['wetGapSeen', 'r32float'],
-  ['wetSmooth', 'r32float'], ['wetPrep', 'rgba16float'], ['wetCourant', 'r32float'],
+  ['wetSmooth', 'r32float'], ['wetPrep', 'rgba16float'], ['wetDivSave', 'r32float'], ['wetPinUpdate', 'rgba16float'], ['wetCourant', 'r32float'],
   ['wetPlan', 'r32float'], ['wetAdvect', 'r32float'], ['wetRelax', 'r32float'],
   ['wetSharpen', 'r32float'], ['wetToAir', 'rgba16float'],
 ];
@@ -867,8 +867,16 @@ export const MAZE_FINEST = 3;
   eye (docs/judging.md).
 */
 export const MAZE_GAIN = 2;
-/** The share of the maze's field that is uniform (a coil under the whole plate); the hand magnet adds the rest where it is. */
-export const MAZE_UNIFORM = 0.45;
+/*
+  The share of the maze's field that is uniform (a coil under the whole plate);
+  the hand magnet adds the rest where it is. Set to 1 because `mazePeriod`
+  (`wgsl/fluid/labyrinth.ts`) and `mazeBond.ts` compute the Bond-number period
+  from the coil's full field `COIL_TESLA * ferroLabyrinth`; holding `chi` to
+  0.45 everywhere outside the magnet left the repulsion less than half the
+  strength that period assumes, widening the equilibrium walls and letting
+  domains coarsen (PLAN 9h).
+*/
+export const MAZE_UNIFORM = 1;
 /*
   A magnet close enough to stand the ferrofluid up into spikes (the Magnet
   tool pressed under the glass; wgsl/spikes.ts has why and where, and
@@ -1602,7 +1610,8 @@ export function bodyInside(dt: number, n2: number, plate = PLATE_METRES): number
   return (OIL_DYE_DIFFUSION / (plate * plate)) * dt * n2 / BODY_PASSES;
 }
 /*
-  How strongly colour astray from its liquid is steered back (bodyPartition):
+  How strongly the water's colour caught in oil is steered back (bodyPartition;
+  the oil's in water is carried home by oilDyeCarry.ts, PLAN 47z-1d-carry):
   the gain on the blurred oil's step across a face, so that any step at all
   points the way (it saturates at a fifth of a cell's colour a face), and how
   many blurs make the field it follows, each reaching two cells further.

@@ -21,6 +21,7 @@ import { layLightLooks } from './presetsLight';
 import { layStackedLooks } from './presetsStacked';
 import { layLightOnGlass, layKindLooks } from './presetsKinds';
 import { layVideoLooks } from './presetsVideo';
+import { layOpenings } from './presetsOpening';
 
 /*
   What is laid over the built-in looks once they are written, in this order:
@@ -85,6 +86,8 @@ export function layLooks(presets: Preset[]): void {
   finishKindLooks(presets);
   layVideoLooks(presets);
   laySlitLooks(presets);
+  // Every look's opening set down a little differently each time (presetsOpening.ts, PLAN 59-55), over them all.
+  layOpenings(presets);
   // On hold (lib/lavaHold.ts, PLAN 54r-1n-n): Lava Lamp and the looks made from it leave the
   // list last, after every pass has read them, so the derived looks were laid as they always are.
   holdLooks(presets);

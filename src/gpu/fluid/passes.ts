@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, AIR_LIFT_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
@@ -22,7 +22,7 @@ import { THREAD_PULL } from '../wgsl/fluid/capillary';
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { thinSolve, type ThinRig } from './thinSolve';
+import { thinSolve, type ThinLevel, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
 import { SoapFilmPlate, SOAP_PLATE_DX } from '../soapFilmPlate';
@@ -595,6 +595,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
     this.boilAlpha.swap();
     this.boilLive = true;
+    this.heatLive = true;
     this.airQuietSeconds = 0;
     this.ensureAir().setBoilAlpha(this.boilAlpha.read);
   }
@@ -717,8 +718,8 @@ export class FluidPasses extends FluidFields {
    * 6/6 → 2/6, the held hand's spot stalling at 52 °C and then cooling
    * 0.93 K/s at 1/60 s steps. One owner for the heat while the boil is on.
    *
-   * Carried in the velocity's half-float, whose carry pipeline is built
-   * before the show opens. A float32 carry was tried for Metal's lost heat
+   * Carried in the velocity's half-float, whose carry the show may
+   * open without (`HEAT_BUILDS`). A float32 carry was tried for Metal's lost heat
    * and changed nothing (96.8% kept either way, `npm run heat` line 9) while
    * its pipeline compiled in the frame; the loss was the store's rounding,
    * which heatUnpack now does to the nearest half-float itself.
@@ -1537,7 +1538,7 @@ export class FluidPasses extends FluidFields {
     const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     const lv = this.hsLevelsOf()[0];
     this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
-    thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
+    this.thinSolveStep(pass, lv, cycles, openEdge, walls);
     this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
@@ -1568,10 +1569,10 @@ export class FluidPasses extends FluidFields {
    * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
-  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[]; krylov: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsLevels: ThinLevel[] = [];
   private hsRig?: ThinRig;
 
-  private hsLevelsOf(): typeof this.hsLevels {
+  private hsLevelsOf(): ThinLevel[] {
     const mob = this.hsMob!, jump = this.wetJumpBuf(), z = this.wetJumpZero, r = this.blank('r');
     if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob && this.hsLevels[0].smooth[5] === jump) return this.hsLevels;
     this.hsLevels = [];
@@ -1615,8 +1616,12 @@ export class FluidPasses extends FluidFields {
     }
   }
 
+  /** One thin solve; FluidCover pins rim faces (38r-16b). */
+  protected thinSolveStep(p: GPUComputePassEncoder, l: ThinLevel, c: number, o: number, w: boolean): void {
+    thinSolve(this.hsRig!, p, l.warm, l.krylov, this.N, c, o, w);
+  }
   /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
-  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+  protected hsCycle(pass: GPUComputePassEncoder, l: number): void {
     const fold = this.foldZero && l > 0;
     if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS, fold); return; }
     this.hsSmoothLevel(pass, l, MG_SWEEPS, fold);
@@ -1770,40 +1775,7 @@ export class FluidPasses extends FluidFields {
     f.swap();
   }
 
-  /** Off the thin gap, the dye air displaces: summed over the plate, then put back (gap.ts `airLiftTiles`). */
-  protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
-    const air = this.air;
-    if (!air) return;
-    const dye = this.dye.read;
-    const sum = this.pipeline('airLiftTiles', dye.format);
-    const fold = this.pipeline('airLiftFold', dye.format);
-    const exc = this.pipeline('airExclude', dye.format);
-    if (!sum || !fold || !exc) return;
-    const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
-      label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
-    }));
-    const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
-    const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
-    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field);
-    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf]);
-    pass.setPipeline(sum);
-    pass.setBindGroup(0, sAt.group);
-    pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
-    const fAt = this.groupAt(this.groupAt(this.groupRoot, fold), count);
-    fAt.group ??= bindGroup(this.device, fold, [this.sim, count, buf]);
-    pass.setPipeline(fold);
-    pass.setBindGroup(0, fAt.group);
-    pass.dispatchWorkgroups(1);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field);
-    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf]);
-    const w = Math.ceil(this.N / 8);
-    pass.setPipeline(exc);
-    pass.setBindGroup(0, eAt.group);
-    pass.dispatchWorkgroups(w, w);
-    this.dye.swap();
-  }
-
-  protected macCormack(pass: GPUComputePassEncoder, field: PingPong, velTex: GPUTexture, disp: number, label: string, skipAirDiv = false): void {
+  protected macCormack(pass: GPUComputePassEncoder, field: PingPong, velTex: GPUTexture, disp: number, label: string): void {
     const fwd = this.arg('advect forward', [disp, 0, 0, 0]);
     const back = this.arg('advect back', [-disp, 0, 0, 0]);
     const phi0 = field.read;
@@ -1811,17 +1783,9 @@ export class FluidPasses extends FluidFields {
     this.run(pass, 'advect', this.scratchB, [this.scratchA, velTex, this.sampler], back);
     // The dye is an amount and thins where the flow spreads (see macCormack);
     // the velocity is carried as it was.
-    if (skipAirDiv && this.air && this.airPush > 0) {
-      const invDt = 1 / Math.max(this.lastDt, 1e-4);
-      // Pass 0 for the CPU cover-rate mean: pressure.ts clamps after subtracting
-      // it, which left a non-zero offset everywhere outside the bubble when
-      // a fresh pocket clamped at 40; divCentre already zeroed that mean in vel.
-      const last = this.arg('advect dye air', [disp, 1, 0, 0, this.airPush, invDt, 0, 0]);
-      this.run(pass, 'macCormackAir', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler, this.air.field, this.air.prev], last);
-    } else {
-      const last = label === 'dye' ? this.arg('advect dye conserving', [disp, 1, 0, 0]) : fwd;
-      this.run(pass, 'macCormack', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler], last);
-    }
+    // (With air on the old plate the dye takes fluid/airCarry.ts's carry instead.)
+    const last = label === 'dye' ? this.arg('advect dye conserving', [disp, 1, 0, 0]) : fwd;
+    this.run(pass, 'macCormack', field.write, [phi0, this.scratchA, this.scratchB, velTex, this.sampler], last);
     field.swap();
   }
 }

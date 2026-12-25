@@ -26,6 +26,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useEscape.ts`: Esc closes; given the window a sheet is drawn in (a panel's own window, 8g-1), it listens there and keeps the key from the desk.
 - `useMoirePreview.ts`: whether the moiré pack's controls move here, and a copy without it a minute's try (the desk's Moiré Sheets section and the phone's Looks sheet both call it; PLAN 45a).
 - `useEarView.ts`: the ear's view as a store, the hook a readout subscribes with, and `earNews(view, onReading, fn, every?)`, what `Ear.news` is made of.
+- `useInputFacts.ts`: `useInputFacts`, `InputFacts` (`rate`, `channels`, `clipping`), `inputFacts(stream, clipping)`, `inputFactsWords`, `INPUT_CLIPPING_WORDS`, `publishInputFacts`: what the input hands the show, a store `useAudioAnalyzer` fills and `components/InputFactsNote.tsx` reads (PLAN 14g-1c; `npm run earsides`, `inputpick`).
 - `useFilmSense.ts`: the film, read back.
 - `useGamepad.ts`: game controller as a hand. `GamepadHost.gesture` takes the pad's `Gamepad.timestamp` as its last argument, `at`, for Input Delay (PLAN 54i-2f).
 - `useMidiTouch.ts`: flash on a controller touch.

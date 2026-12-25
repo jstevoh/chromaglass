@@ -144,7 +144,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'chemistryPattern', 'chemistryWidth', 'turingDrift', 'turingInk', 'turingPrint',
   'clearFilm', 'clearFilmDye',
   'deskBrightness', 'closestViewers',
-  'lensType', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
+  'lensType', 'cameraShutter', 'lensFNumber', 'lensDistortion', 'lensDispersion', 'prismAngle',
   'stageMode',
   // These arrive as their own props too (`p.fingering`, `p.benDay`, ...), compared in
   // `phoneStageEqual`; listed so the list says everything the phone draws.

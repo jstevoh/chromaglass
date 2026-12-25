@@ -171,6 +171,25 @@ export const ShowSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ hueJourney: v })}
           settingKey="hueJourney"
         />
+        <Info>
+          Opening Variety is how differently the look's first picture is set down each time: the pools slide, grow, bend and swell a little, so the look opens fresh each night. At zero the pools go where the look has them. Same Opening lays the look from the same numbers every time, so it opens on one picture night after night.
+        </Info>
+        <Slider
+          label="Opening Variety"
+          value={settings.openingVariety ?? 0}
+          min={0}
+          max={1.0}
+          step={0.05}
+          onChange={(v: number) => onUpdate({ openingVariety: v })}
+          settingKey="openingVariety"
+        />
+        <Toggle
+          label="Same Opening"
+          on={!!settings.openingSame}
+          onChange={(v) => onUpdate({ openingSame: v })}
+          testId="opening-same-toggle"
+          title="The look opens on the same picture every time, whatever the night's dice"
+        />
         <Slider
           label="Kick Bloom"
           value={settings.kickBloom ?? 1}
@@ -430,6 +449,9 @@ export const CameraSection = ({ c }: { c: SectionCtx }) => {
           */}
           <LensDesigner settings={settings} onUpdate={onUpdate} />
         </div>
+        <Slider disabled={settingDisabledReason('cameraShutter', settings)} label="Shutter" value={settings.cameraShutter ?? 0} min={0} max={2} step={0.001} onChange={(v: number) => onUpdate({ cameraShutter: v })}
+          settingKey="cameraShutter"
+        />
         <Slider disabled={settingDisabledReason('lensFNumber', settings)} label="f-number" value={settings.lensFNumber ?? 0} min={0} max={22} step={0.1} onChange={(v: number) => onUpdate({ lensFNumber: v })}
           settingKey="lensFNumber"
         />
@@ -693,6 +715,16 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
           step={0.05}
           onChange={(v: number) => onUpdate({ lumia: v })}
           settingKey="lumia"
+        />
+        <Slider
+          label="Lumia Speed"
+          disabled={settingDisabledReason('lumiaSpeed', settings)}
+          value={settings.lumiaSpeed ?? 1}
+          min={0}
+          max={8}
+          step={0.1}
+          onChange={(v: number) => onUpdate({ lumiaSpeed: v })}
+          settingKey="lumiaSpeed"
         />
         <Slider
           label="Gel Wheel"

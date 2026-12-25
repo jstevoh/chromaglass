@@ -74,7 +74,7 @@
  * Arithmetic only, no DOM or GPU, so `npm run melody` drives it with the
  * readings of a made-up tune and the visualizer lays what it returns.
  */
-import { lookOrigin } from './lookOrigin';
+import { lookOrigin } from './lookOrigin.ts';
 import type { AudioReading } from './audioFeatures.ts';
 
 /** Where a look's melody is drawn, in the plate's own 0..1. */

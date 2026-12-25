@@ -40,6 +40,8 @@ export { EngineLane, gridOf, readEngineIn, ENGINE_WIRE_VERSION } from './dawnpla
 export { openApp } from './dawnplate-app';
 // The worker's own words the page's plate sends besides the engine shape's (PLAN 13-native-6b-7).
 export { MAC_WORKER_WORDS, MAC_HELPER_WORDS } from '../src/engine/macWire';
+// The film's kind as the app writes it, read back into the engine's command (PLAN 50d-5e-2b).
+export { MAC_FILM_LINE, filmCommand } from '../src/engine/macWire';
 // The Mac app's fingers straight to the helper, and the hops' timing (PLAN 13-native-6b-4, 6b-2).
 export { makeFingerLane, hopStats } from '../src/engine/fingerLane';
 // The show's fixed clock, for a stepped film (PLAN 13-native-film-1, the helper's `stepped`):
