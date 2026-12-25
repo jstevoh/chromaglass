@@ -15,6 +15,11 @@
        and when the device returns (`devicechange`) it is opened again by that id and the
        warning clears. Picking a different source by hand clears the warning for good: a
        device coming back later must not steal the sound from the source the operator chose.
+       An interface can also be missing before the app has opened (PLAN 14g-1): the Mac app
+       brings back the microphone it closed on, and with that input not plugged in it says
+       so by name and waits for it. And it can come back under another id, which is what macOS
+       gives an interface with no serial number in a different USB port: it is known by its
+       name then, unless the one of that name was there all along (two of one model).
     2. The projector's HDMI. A cable knocked out takes the second screen away and the
        browser moves the projector window onto the laptop's own screen; when the cable
        comes back nothing put it on the projector again. Now the screen list is watched
@@ -35,7 +40,8 @@
       three: `track.stop()` and an `ended` event on it (`__knock`), a filter on `enumerateDevices`
       (`__knock` too), and a `devicechange` event (sent by `__announce` and `__putBack`, so
       the lines that need it send it). The app's code is not touched, and `getUserMedia` is wrapped
-      only to write down every ask and every stream, as inputpick does.
+      only to write down every ask and every stream, as inputpick does; for the missing
+      interface it also refuses an id that is out, with the browser's own OverconstrainedError.
     - The projector. `window.open` returns a stand-in window that writes down `moveTo` and
       `resizeTo`, and `getScreenDetails` an event target holding the screens, which the
       harness edits and fires `screenschange` on. The window is opened the operator's way,
@@ -159,17 +165,31 @@ const knockable = () => {
   window.__gone = new Set();
   window.__asks = [];
   window.__streams = [];
+  // Ids an input is listed under in place of its own (an interface moved to another port), and the way back for an ask.
+  window.__moved = {};
+  // Inputs that are listed but will not open, as one another app holds.
+  window.__held = new Set();
+  // Before any input has been opened WebKit lists each with no id and no name; `__blank` does the same.
+  window.__blank = false;
   const md = navigator.mediaDevices;
   const gum = md.getUserMedia.bind(md);
   md.getUserMedia = async (c) => {
     const audio = c && typeof c.audio === 'object' ? c.audio : null;
-    window.__asks.push({ deviceId: audio?.deviceId?.exact ?? audio?.deviceId ?? null });
-    const s = await gum(c);
+    const id = audio?.deviceId?.exact ?? audio?.deviceId ?? null;
+    window.__asks.push({ deviceId: id });
+    const real = Object.keys(window.__moved).find((k) => window.__moved[k] === id);
+    if (window.__refuse && (window.__gone.has(id) || window.__moved[id])) throw new OverconstrainedError('deviceId', 'no such input');
+    if (window.__held.has(id)) throw new DOMException('in use', 'NotReadableError');
+    const s = await gum(real ? { audio: { deviceId: { exact: real } } } : c);
     window.__streams.push(s);
     return s;
   };
   const list = md.enumerateDevices.bind(md);
-  md.enumerateDevices = async () => (await list()).filter((d) => !(d.kind === 'audioinput' && (window.__gone.has('*') || window.__gone.has(d.deviceId))));
+  md.enumerateDevices = async () => (await list())
+    .filter((d) => !(d.kind === 'audioinput' && (window.__gone.has('*') || window.__gone.has(d.deviceId))))
+    .map((d) => (d.kind !== 'audioinput' ? d
+      : window.__blank ? { kind: d.kind, deviceId: '', label: '', groupId: '' }
+        : { kind: d.kind, deviceId: window.__moved[d.deviceId] ?? d.deviceId, label: window.__name?.[d.deviceId] ?? d.label, groupId: d.groupId }));
   // What a knocked cable does to the page, in the order it does it.
   window.__knock = (id) => {
     window.__gone.add(id || '*');
@@ -254,7 +274,7 @@ try {
       `new asks ${newAsks.map((id) => (id ? id.slice(0, 8) : 'no id')).join(', ') || 'none'}; ${back.live.length} live`);
     const backDot = await dotText();
     check('desk, cable back: the warning is gone from the header and the Sound panel, and the header hears the microphone again',
-      (await seen(page, 'input-lost-chip')) === 0 && (await seen(page, 'sound-input-lost')) === 0 && /Mic/.test(backDot), `chip ${await seen(page, 'input-lost-chip')}, note ${await seen(page, 'sound-input-lost')}, dot "${backDot}"`);
+      (await seen(page, 'input-lost-chip')) === 0 && (await seen(page, 'sound-input-lost')) === 0 && /Sound: Input/.test(backDot), `chip ${await seen(page, 'input-lost-chip')}, note ${await seen(page, 'sound-input-lost')}, dot "${backDot}"`);
 
     // Knocked again; this time a hand picks another source before the cable is back.
     const asksAgain = (await media()).asks.length;
@@ -307,6 +327,145 @@ try {
     check('phone, cable back: the microphone is opened again and both warnings are gone', back.asks.length > asksBefore && back.live.length === 1
       && (await seen(page, 'phone-input-lost-chip')) === 0 && (await seen(page, 'phone-sound-input-lost')) === 0,
       `${back.asks.length - asksBefore} new asks, ${back.live.length} live, chip ${await seen(page, 'phone-input-lost-chip')}, note ${await seen(page, 'phone-sound-input-lost')}`);
+    await context.close();
+  }
+
+  // ── 1c. The interface that is not there when the app opens, and the one that comes back as another ──
+  {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['microphone'] });
+    const launch = async (init, arg) => {
+      const page = await context.newPage();
+      page.setDefaultTimeout(30_000);
+      page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
+      // The Mac app is this page with its bridge, as opensource.mjs stands it in; a new page is a relaunch.
+      await page.addInitScript(() => { window.__CHROMAGLASS_NATIVE__ = { shell: 'desktop', platform: 'darwin', onSystemAudioPcm: () => () => {} }; });
+      await page.addInitScript(knockable);
+      await page.addInitScript(() => { sessionStorage.removeItem('chromaglass-audio-source'); window.__refuse = true; });
+      if (init) await page.addInitScript(init, arg);
+      await page.goto(URL, { waitUntil: 'load' });
+      await page.waitForSelector('[data-testid="dot-sound"]', { timeout: 60_000 });
+      return page;
+    };
+    const chip = async (page) => ((await seen(page, 'input-lost-chip')) ? (await page.locator('[data-testid="input-lost-chip"]').first().getAttribute('title')) || 'up' : '');
+    const lostNote = async (page) => {
+      if (!(await page.locator('[data-testid="sound-input-lost"]').first().isVisible().catch(() => false))) await page.click('[data-testid="dot-sound"]');
+      await page.locator('[data-testid="sound-input-lost"]').first().waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      return (await page.locator('[data-testid="sound-input-lost"]').first().innerText({ timeout: 1000 }).catch(() => '')).replace(/\s+/g, ' ').trim();
+    };
+
+    /** The interface as the one kept for the next launch, after a line that changed it. */
+    const keepUsb = (page) => page.evaluate((mic) => {
+      localStorage.setItem('chromaglass-audio-input', mic.id);
+      localStorage.setItem('chromaglass-mac-microphone', JSON.stringify(mic));
+    }, { id: usb.id, name: usb.label });
+
+    // The app is used once with an interface, and quit.
+    const first = await launch();
+    await first.click('[data-testid="dot-sound"]');
+    await first.click('[data-testid="sound-source-microphone"]');
+    const picker = first.locator('[data-testid="audio-input"]');
+    await picker.waitFor({ state: 'visible' });
+    await first.waitForFunction(() => document.querySelectorAll('[data-testid="audio-input"] option').length > 2, null, { timeout: 10_000 });
+    const [usb, other] = await first.evaluate(async () => (await navigator.mediaDevices.enumerateDevices())
+      .filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications').map((d) => ({ id: d.deviceId, label: d.label })));
+    await picker.selectOption(usb.id);
+    await first.waitForTimeout(1200);
+    await first.close();
+
+    // Reopened with the cable out, the list blank as WebKit's is before a first capture.
+    const cold = await launch((id) => { window.__gone.add(id); window.__blank = true; }, usb.id);
+    await cold.waitForFunction(() => window.__asks.length > 0, null, { timeout: 10_000 }).catch(() => {});
+    await cold.waitForTimeout(4000);
+    const waiting = await mediaOf(cold)();
+    const coldNote = await lostNote(cold);
+    check('Mac app opened with its interface unplugged: it says which input is missing, by name, where it used to open on Off and say nothing',
+      waiting.live.length === 0 && !!usb.label && coldNote.includes(usb.label), `chip ${(await chip(cold)) ? 'up' : 'none'}, note "${coldNote.slice(0, 120)}"`);
+    check('and it asks for no other input in the meantime', waiting.asks.every((id) => id === usb.id), `${waiting.asks.length} asks, ${waiting.asks.filter((id) => id !== usb.id).length} for another`);
+    // Plugged in, and no event sent: WebKit does not promise one to a page that has opened nothing.
+    await cold.evaluate((id) => { window.__gone.delete(id); }, usb.id);
+    await cold.waitForFunction(() => window.__streams.some((s) => s.getAudioTracks().some((t) => t.readyState === 'live')) && !document.querySelector('[data-testid="input-lost-chip"]'), null, { timeout: 12_000 }).catch(() => {});
+    await cold.waitForTimeout(800);
+    const heard = await mediaOf(cold)();
+    check('plugged in afterwards: that input is opened and the warning clears, with no event to go by', heard.live.length === 1 && heard.live[0] === usb.id && (await chip(cold)) === '',
+      `${heard.live.length} live${heard.live[0] === usb.id ? ', the right one' : ''}, chip ${(await chip(cold)) ? 'up' : 'none'}`);
+    await cold.close();
+
+    // The same launch, and the interface left at home: another input is chosen from the desk.
+    const without = await launch((id) => { window.__gone.add(id); }, usb.id);
+    await without.waitForSelector('[data-testid="input-lost-chip"]', { timeout: 10_000 }).catch(() => {});
+    await lostNote(without);
+    const way = without.locator('[data-testid="audio-input"]').first();
+    const wayShown = await way.isVisible().catch(() => false);
+    const reads = wayShown ? await way.evaluate((s) => s.selectedOptions[0]?.text ?? '') : '';
+    if (wayShown) await way.selectOption(other.id).catch(() => {});
+    await without.waitForTimeout(1500);
+    const chose = await mediaOf(without)();
+    check('with the interface missing, another input can be chosen from the desk and is heard', chose.live.length === 1 && chose.live[0] === other.id && (await chip(without)) === '',
+      `picker ${wayShown ? `drawn, reads "${reads}"` : 'not drawn'}; ${chose.live.length} live${chose.live[0] === other.id ? ', the one chosen' : ''}`);
+    check('and the picker reads the missing one by its name, not Default input', !!usb.label && reads.includes(usb.label), `"${reads}"`);
+    await keepUsb(without);
+    await without.close();
+
+    // Listed, but it will not open (another app has it): the warning stays up while the app keeps trying.
+    const held = await launch((id) => { window.__gone.add(id); }, usb.id);
+    await held.waitForSelector('[data-testid="input-lost-chip"]', { timeout: 10_000 }).catch(() => {});
+    await held.evaluate((id) => {
+      window.__held.add(id); window.__gone.delete(id);
+      window.__blinks = 0;
+      new MutationObserver(() => { if (!document.querySelector('[data-testid="input-lost-chip"]')) window.__blinks++; }).observe(document.body, { childList: true, subtree: true });
+    }, usb.id);
+    const heldAsks = (await mediaOf(held)()).asks.length;
+    await held.waitForTimeout(7500);
+    const tries = (await mediaOf(held)()).asks.length - heldAsks;
+    const blinks = await held.evaluate(() => window.__blinks);
+    check('an interface that is back but will not open yet: tried again, with the warning steady', tries >= 2 && blinks === 0 && (await chip(held)) !== '', `${tries} tries in 7.5 s, the warning gone ${blinks} times`);
+    await held.evaluate((id) => window.__held.delete(id), usb.id);
+    await held.waitForFunction(() => !document.querySelector('[data-testid="input-lost-chip"]'), null, { timeout: 8000 }).catch(() => {});
+    await held.waitForTimeout(500);
+    const let_go = await mediaOf(held)();
+    check('and it is heard once it does open', let_go.live.length === 1 && let_go.live[0] === usb.id, `${let_go.live.length} live`);
+    await held.close();
+
+    // Knocked out, and put back in another port: the same name under a new id.
+    const moved = await launch();
+    await moved.waitForFunction(() => window.__streams.length > 0, null, { timeout: 10_000 }).catch(() => {});
+    await moved.waitForTimeout(1200);
+    await moved.evaluate((id) => window.__knock(id), usb.id);
+    await moved.waitForSelector('[data-testid="input-lost-chip"]', { timeout: 10_000 }).catch(() => {});
+    const beforeMove = (await mediaOf(moved)()).asks.length;
+    await moved.evaluate((id) => { window.__moved[id] = 'another-port'; window.__putBack(id); }, usb.id);
+    await moved.waitForFunction(() => !document.querySelector('[data-testid="input-lost-chip"]'), null, { timeout: 8000 }).catch(() => {});
+    await moved.waitForTimeout(800);
+    const after = await mediaOf(moved)();
+    check('an interface put back in another USB port, so under a new id: known by its name and opened again', after.asks.at(-1) === 'another-port' && after.asks.length === beforeMove + 1 && after.live.length === 1 && (await chip(moved)) === '',
+      `${after.asks.length - beforeMove} new asks, last for ${after.asks.at(-1) === 'another-port' ? 'the new id' : 'the old id'}; ${after.live.length} live, chip ${(await chip(moved)) ? 'up' : 'none'}`);
+    const keptId = await moved.evaluate(() => localStorage.getItem('chromaglass-audio-input'));
+    check('and the new id is the one kept for the next launch', keptId === 'another-port', keptId === usb.id ? 'the old id is still kept' : String(keptId));
+    await keepUsb(moved);
+    await moved.close();
+
+    // Two of one model: the one still plugged in must not be taken for the one pulled out.
+    const twins = await launch(([a, b, name]) => { window.__name = { [a]: name, [b]: name }; }, [usb.id, other.id, usb.label]);
+    await twins.waitForFunction(() => window.__streams.length > 0, null, { timeout: 10_000 }).catch(() => {});
+    await twins.waitForTimeout(1200);
+    const beforeTwin = (await mediaOf(twins)()).asks.length;
+    await twins.evaluate((id) => window.__knock(id), usb.id);
+    await twins.evaluate(() => window.__announce());
+    await twins.waitForTimeout(4000);
+    const twin = await mediaOf(twins)();
+    check('control: a second interface of the same name, plugged in all along, is not opened in its place', beforeTwin === 1 && twin.asks.length === beforeTwin && twin.live.length === 0 && (await chip(twins)) !== '',
+      `${twin.asks.length - beforeTwin} new asks, ${twin.live.length} live, chip ${(await chip(twins)) ? 'up' : 'none'}`);
+    await twins.close();
+
+    // The same pair, and the kept one already out when the app opens.
+    const twinCold = await launch(([a, b, name]) => { window.__name = { [a]: name, [b]: name }; window.__gone.add(a); }, [usb.id, other.id, usb.label]);
+    await twinCold.waitForSelector('[data-testid="input-lost-chip"]', { timeout: 10_000 }).catch(() => {});
+    await twinCold.evaluate(() => window.__announce());
+    await twinCold.waitForTimeout(4000);
+    const twinLate = await mediaOf(twinCold)();
+    const twinKept = await twinCold.evaluate(() => localStorage.getItem('chromaglass-audio-input'));
+    check('control: the same when the app opens with one of the pair missing', twinLate.asks.length > 0 && twinLate.live.length === 0 && twinLate.asks.every((id) => id === usb.id) && twinKept === usb.id && (await chip(twinCold)) !== '',
+      `${twinLate.live.length} live, ${twinLate.asks.filter((id) => id !== usb.id).length} asks for the other, the choice ${twinKept === usb.id ? 'kept' : 'overwritten'}`);
     await context.close();
   }
 
