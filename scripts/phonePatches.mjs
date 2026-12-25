@@ -21,6 +21,10 @@
      Volume for a pour of dye, never for a pour of a reagent liquid (its
      drop is the dropper's own). A row with a control its cord does not
      have is as wrong as a row without one, so both are counted.
+     And no two rows are the same cord (19ak-82): as many rows as cords is
+     also what a sheet reads with one cord left out and another drawn twice,
+     so the rows' indices have to be all different. Each index must also find
+     a cord in the show's list, so the two together are every cord, once.
   3. Each row lies inside the screen's width: a list that runs off the
      right edge is a list whose sliders cannot be reached.
   4. Depth turned on the phone is the desk's Depth: the phone's slider is
@@ -79,7 +83,10 @@ export async function patchListLines(page, tap, visible, check) {
       }), W);
     await closeSheet(page);
     const wrong = [];
+    const seen = new Set();
     for (const r of rows) {
+      if (seen.has(r.i)) wrong.push(`row ${r.i} is drawn twice`);
+      seen.add(r.i);
       const m = plays?.[r.i];
       if (!m) { wrong.push(`row ${r.i} has no cord`); continue; }
       const size = HANDS.has(m.setting) && m.setting !== 'areaHue';
@@ -96,7 +103,7 @@ export async function patchListLines(page, tap, visible, check) {
     const vols = rows.filter((r) => r.volume).length;
     check(`portrait: the Sound sheet lists every cord of ${name} (${want}), each with its Depth, Size for a hand and Volume for a pour, inside the screen`,
       rows.length === want && plays?.length === want && wrong.length === 0,
-      `${rows.length} rows, the show plays ${plays?.length ?? 'no'} cords; ${sizes} with Size, ${vols} with Volume${wrong.length ? `; ${wrong.slice(0, 4).join(' · ')}` : ''}`);
+      `${rows.length} rows of ${seen.size} different cords, the show plays ${plays?.length ?? 'no'} cords; ${sizes} with Size, ${vols} with Volume${wrong.length ? `; ${wrong.slice(0, 4).join(' · ')}` : ''}`);
     if (!moveOn) moveOn = { id, name, at: (plays ?? []).findIndex((m) => typeof m.role !== 'string') };
   }
 

@@ -79,7 +79,7 @@ try {
   await page.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
   await eng.ready(60_000);
   const frames = () => eng.evaluate(() => window.chromaglassDebug().webgpu?.frames ?? 0);
-  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.frames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
+  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.paintedFrames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
   /*
     On a Mac (where both this and its `-- --worker` entry in checks.json run),
     a plate that does not draw is a failure, not a reason to skip: else the
