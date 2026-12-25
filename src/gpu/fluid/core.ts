@@ -20,7 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
-import type { DropDye } from './dropDye';
+import { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -1084,6 +1084,22 @@ export class FluidCore {
 
   protected fill(pass: GPUComputePassEncoder, dst: GPUTexture, value: [number, number, number, number], size: number): void {
     this.run(pass, 'fill', dst, [], this.arg(`fill ${dst.label}`, [...value, size, size, 0, 0]), size);
+  }
+
+  /**
+   * Build the sessile drop height solver once, outside `step` (PLAN 46v-2).
+   * PR #2223 built it lazily inside `step` with three closure arrows over the
+   * protected `run`/`arg`/`fill` helpers, which broke `npm run encode`'s
+   * zero-function rule on `step`'s source. Putting the lazy init here keeps
+   * `step` closure-free without changing `DropDyeRunner` or `scripts/lab-entry.ts`.
+   */
+  protected ensureDropDye(): DropDye {
+    this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
+      run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
+      arg: (name, v) => this.arg(name, v),
+      fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
+    });
+    return this.dropDye;
   }
 
   // ── The plate ─────────────────────────────────────────────────────

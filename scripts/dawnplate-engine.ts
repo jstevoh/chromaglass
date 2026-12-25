@@ -95,6 +95,17 @@ export type LanePlate = { settings: VisualizerSettings; over: Partial<GpuStepPar
 export class EngineLane {
   /** Where each port's clock starts (epoch ms), from its `hello`. */
   origins: Partial<Record<EnginePort, number>> = {};
+  /**
+   * What rides the desks' settings now (PLAN 50d-5b-1a): a MIDI fader, a cord
+   * or the sound, as the last `ride` message said it, laid over `settings`
+   * and never merged into them. The page and the worker's host
+   * (`src/engine/workerHost.ts`) both hold a ride this way since 50d-5b-1,
+   * and an empty ride is how the page lets one go. Merged, as this lane did
+   * until then, a fader let go left the plate at its last value for good:
+   * the empty patch had nothing in it to say what the desk had underneath,
+   * and the desk, whose own number never moved, had nothing to send.
+   */
+  private ridden: Partial<VisualizerSettings> = {};
   settings: VisualizerSettings | null = null;
   desk: DeskState | null = null;
   plate: LanePlate | null = null;
@@ -127,6 +138,7 @@ export class EngineLane {
   /** `open`: the look and desk the plate opens with. The host lays the plate and its surfaces; the lane keeps what a patch changes. */
   open(m: OpenMsg, plate: LanePlate) {
     this.settings = m.settings;
+    this.ridden = {};
     this.desk = m.desk;
     this.role = m.role;
     this.plate = plate;
@@ -142,13 +154,16 @@ export class EngineLane {
    * 50d-5b-2) is left out of the new object by the inbox's own rule, so the
    * helper goes back to that setting's default as the page's plate does: a
    * plain merge kept it, since JSON had dropped the `undefined` that said so.
+   * A ride (`source: 'ride'`) is the whole overlay each time and replaces the
+   * last one; the desk's settings under it are left as the desk said them.
    */
   patchSettings(m: SettingsMsg, now: number): EngineOut[] {
     if (!this.settings || !this.plate) return [this.beforeOpen('settings')];
     this.stamp(m.at, now);
-    this.settings = settingsAfter(this.settings, m.patch, m.gone);
-    this.plate.settings = this.settings;
-    this.plate.over = stepOver(this.settings);
+    if (m.source === 'ride') this.ridden = m.patch;
+    else this.settings = settingsAfter(this.settings, m.patch, m.gone);
+    this.plate.settings = { ...this.settings, ...this.ridden };
+    this.plate.over = stepOver(this.plate.settings);
     return [];
   }
 

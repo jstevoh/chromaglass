@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useLayoutEffect, useState, forwardRef, useImperativeHandle } from 'react';
 import { makeEngineState } from '../engine/state';
 import { usePlateInbox } from './plateInbox';
-import { pageHost } from './plateHost';
+import { hearDevice, pageHost } from './plateHost';
 import { mountEngine } from '../engine/mount';
 import { makePlate } from '../engine/plate';
 import { makeActs } from '../engine/acts';
@@ -37,8 +37,8 @@ interface LiquidVisualizerProps {
    * reads `audioData`.
    */
   hear?: () => AudioData | null;
-  /** The ear's view's `subscribe`: a call at each reading it publishes (PLAN.md 46f). */
-  heardNews?: (fn: () => void) => () => void;
+  /** The ear's `news`: a call when there is a new reading to `hear`, ten a second, or at every reading for a worker's plate, which cannot ask (PLAN.md 46f, 50d-5e-6b). */
+  heardNews?: (fn: () => void, every?: boolean) => () => void;
   /** The ear on the audio clock's port lending (`useAudioAnalyzer`'s `earPorts`): a worker's plate hears the hits on a port of its own (PLAN 50d-5e-6). */
   earPorts?: (make: EarPortMaker) => () => void;
   settings: VisualizerSettings;
@@ -333,15 +333,14 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     earPorts: () => propsRef.current!.earPorts,
   }, {
     emit: (m) => emitBox.current?.(m),
-    failure: (f) => setGpuFailure(f),
-    lost: (l) => setGlLost(l),
+    device: (word) => onDevice(word),
     aim: () => propsRef.current!.onAim,
     pinch: () => propsRef.current!.onPinchZoom,
   }, { acts: film.acts, boxes: state }, draft) : null)[0];
   const { inbox, emit, liveHeard, staged } = usePlateInbox({ spinVelRef, renderingRef, handedRef, lastFlickRef }, {
     audioData, hear, heardNews, settings, seedCount, clearTrigger, drainTrigger, spinFlick, activeLayer, selectedLiquid, activeTool, toolAmount,
     isActive, isAutomated, output, soundBindings, onEngineStatus, onBackLookCleared, onMagnetInHand, onFerrofluidPoured,
-    onManualGesture, onSoundTrigger,
+    onManualGesture, onSoundTrigger, everyReading: inWorker,
   }, workerPlate?.send);
   emitBox.current = emit;
   const {
@@ -400,6 +399,8 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
   useEffect(() => { if (gpuFailure) introOut('failure'); }, [gpuFailure]);
   const [glLost, setGlLost] = useState(false);
   const [glEpoch, setGlEpoch] = useState(0);
+  /** What the engine says of its device, the page's or the worker's, back into the three above (PLAN 50d-5c-1). */
+  const onDevice = useState(() => hearDevice({ setFailure: setGpuFailure, setLost: setGlLost, setEpoch: setGlEpoch }))[0];
 
   // Refs for reactive data (avoids useEffect thrashing). The sound is the page inbox's (`plateInbox.ts`, PLAN 50d-5d-2).
   /**
@@ -483,9 +484,9 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     // state, every stage's make, the device's start and the run, with the page's own parts (the window's resize,
     // the frame ask, the pointer, the debug report) behind the page's host. Its unmount is this effect's cleanup.
     return mountEngine(canvas, state, inbox, plate, {
-      sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
+      sceneRef, filmSenseRef, tempoRef, isDraftRef,
       ridingRef, onAimRef, onPinchZoomRef, frameRef,
-    }, pageHost(emit, liveHeard));
+    }, pageHost(emit, liveHeard, onDevice));
     /*
       What legitimately rebuilds the GL context, and nothing else.
 

@@ -48,10 +48,21 @@ moves exactly as the show would at that rate. The take is the engine's own surfa
 BT.2020 primaries, HLG (`--sdr` for H.264 BT.709). It checks the frame count, rate and colour tags
 with ffprobe and, with `--watch`, runs `npm run watch` on the take. Run it under maclock.
 
-What it does not do yet: the page's own automations (tours, timed looks) still run on the wall's
-clock, so a film of one is not stepped; a stepped take has no sound (the encoder is not fed in
-real time, so the Mac's sound would not line up); the wall draws what the encoder is given, so
-the screen runs at the film's pace while it records. The cloud half is `npm run helperstep`.
+The page's own show clock is stepped with the helper's (13-native-film-1c): the app tells the
+page the film's rate and steps it to each frame before that frame is drawn, so what the page
+times (Evolve's drift, the look fades, the sequencer, a song show's cues, the glides) moves on
+the film's clock, and a four-second fade is four seconds of film however long the film took to
+make. Frames are asked as fast as the helper draws them and the encoder takes them, not one a
+refresh of the wall (1f), so a film is no longer held to the page-mode wall's rate. `--film
+<movie>` puts a film under the plate; in a stepped film its frames are read in order and named
+by the show time of the frame they go under (1e). The run prints how fast the film was made.
+
+What it does not do yet: a stepped take has no sound (the encoder is not fed in real time, so
+the Mac's sound would not line up); the wall draws what the encoder is given, so the screen runs
+at the film's pace while it records; and a few things on the page still read the wall: the
+desk's own film beside the plate, the music's song position, and a press held on a pad (PLAN
+log 2026-12-23 native-film-step). The cloud halves are `npm run helperstep` (the helper's clock)
+and `npm run macstep` (the page's).
 
 ## Filming looks to a song in the native app
 

@@ -197,7 +197,9 @@ queued parts off the Macs.)
   fails with "The owner's Mac stayed busy", having measured nothing. It writes no deploy
   mark (`scripts/macbusy.sh`), so it never holds the queue's head the way a GPU shard
   does. That, and one job per runner, is the whole cap on the Mac's cores: the part is
-  not reniced or paused.
+  not reniced or paused. The busy gate does not count the turn the part itself holds as
+  another film (PLAN.md 50h-4g): the first real run, the sweep of 2026-12-25, waited 38
+  minutes for its turn on the Air and then gave up on its own lock with nothing measured.
 - **The hook must be main's.** A Mac whose job-started hook is older than the nightly
   sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
   `--dry`, from main before the first night.
