@@ -75,6 +75,7 @@ import { GRID_SIZE } from '../sim/constants';
 import { DEBUG_PAGE, engineLabel, PINNED_STEP_RATE } from '../sim/stepping';
 import type { DropLaid } from '../sim/tools';
 import type { ReportKey } from './reportParts';
+import type { Landed } from './heldGestures';
 
 /** A gesture from a hand that is not the pointer, as the component's `performGesture` takes it. */
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean; layer?: number; amount?: number; id?: number };
@@ -161,6 +162,7 @@ export interface DebugRefs {
   PALETTE_RGB: { r: number; g: number; b: number }[];
   performGesture: (g: Gesture) => void;
   performGestureBanked: (g: Gesture) => void;
+  landed: () => Landed;
   flickSpin: (layer: number, strength?: number) => void;
   outOfMemory: (grid: number, detail: string) => void;
 }
@@ -192,7 +194,7 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
     filmRef, rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, outputCfgRef, markRef, macroShotRef,
     aimProbeRef, harmonyRef, presetContractRef, paletteWindowRef, journeyRef, lampRef, settingsRef,
     livePresetRef, autoEventsRef, flashRef,
-    tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin, outOfMemory,
+    tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, landed, flickSpin, outOfMemory,
   } = refs;
   const { getRenderer, getGpuFailure } = lets;
   // ── What `?debug` shows ───────────────────────────────────────────
@@ -298,6 +300,8 @@ export function attachDebug(refs: DebugRefs, lets: DebugLets) {
       pointer: () => ({ ...mousePosRef.current, down: isMouseDownRef.current, grid: GRID_SIZE }),
       /** A gesture from a hand that is not the pointer (a replayed take, the pad, OSC): `npm run bottles`. */
       gesture: (g: Parameters<typeof performGesture>[0]) => performGestureBanked(g),
+      /** The last hands laid through the Input Delay's line (when each moved, and the frame's head it was laid at) and the last frames' heads (PLAN 54i-2c, `npm run padlanding`). */
+      landed,
       /** The tool the hand holds now, once the pick has reached the loop (`npm run bottles` waits on it). */
       tool: () => activeToolRef.current,
       /** Every finger on the glass, the pointer first, and whether two of them are the camera (npm run phone). */
