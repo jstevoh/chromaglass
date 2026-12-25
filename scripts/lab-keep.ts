@@ -20,6 +20,23 @@ const sameBytes = (a?: ArrayBuffer, b?: ArrayBuffer) => {
   for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
   return true;
 };
+/**
+ * The solver's next keep makes new scratch (the old set stays its disposer's,
+ * and goes with it), so what that keep gives cannot be left over from the
+ * last one's buffers or read through the last one's bind groups.
+ */
+const freshScratch = (s: WebGPUFluid) => { (s as unknown as { keepPool?: unknown }).keepPool = undefined; };
+/**
+ * Turn the fields every keep of this check's plate copies to their other
+ * ping-pong side. A step on this plate swaps each an even number of times,
+ * so stepping alone always finds a field where it was (measured: eight
+ * stepped keeps made no group the first had not); other looks swap an odd
+ * number, so both sides must be met.
+ */
+const otherSide = (s: WebGPUFluid) => {
+  const f = s as unknown as Record<'mix' | 'dye' | 'vel' | 'phase', { swap(): void }>;
+  f.mix.swap(); f.dye.swap(); f.vel.swap(); f.phase.swap();
+};
 const deviceOf = (s: WebGPUFluid) => (s as unknown as { device: GPUDevice }).device;
 /**
  * A keep takes only kernels already built and gives null until they are
@@ -79,8 +96,9 @@ async function handOverBuilt(at: number) {
    * a proxy WebKit may keep all the same, and the bead fold's was made by
    * every keep. `folded` says the plate had beads to fold at each keep, or
    * the count would be of a pass that never ran. With `steps`, the solver
-   * steps once between keeps at those settings, so a field is found on either
-   * of its two ping-pong sides and both sides' groups must be the ones kept.
+   * steps once between keeps at those settings and its fields are turned to
+   * their other ping-pong side (`otherSide`), so the first such keep must
+   * make groups and, once both sides have been met, none may.
    */
   async creates(n = 3, steps: object | null = null) {
     const dev = deviceOf(lab.solver());
@@ -94,7 +112,7 @@ async function handOverBuilt(at: number) {
     try {
       const keeps: { tex: number; buf: number; group: number; read: boolean; folded: boolean }[] = [];
       for (let i = 0; i < n; i++) {
-        if (steps) await lab.step(1, steps);
+        if (steps) { await lab.step(1, steps); otherSide(lab.solver()); }
         count.tex = count.buf = count.group = 0;
         const carry = await handOverBuilt(KEEP_GRID);
         const read = carry ? await readKept(carry, performance.now()) : null;
@@ -112,10 +130,38 @@ async function handOverBuilt(at: number) {
     }
   },
   /**
+   * Whether a keep through held bind groups reads the side the fields are on
+   * now (PLAN 54r-1n-j): a held group is a held source, and one matched
+   * wrongly would hand over the last side's liquid with every count above
+   * still 0. A keep on each side, so both sides' groups are held; then on
+   * each again, against a keep of the same side through new scratch, byte for
+   * byte. `differ` is how many fields the two sides hold different bytes in:
+   * with none, the wrong side would read the same and nothing was asked.
+   */
+  async sides() {
+    const s = lab.solver();
+    const pool = s as unknown as { keepPool?: unknown };
+    const keep = () => handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, 1));
+    const names = (k: KeptLiquid) => Object.keys(k.fields) as (keyof KeptLiquid['fields'])[];
+    const equal = (a: KeptLiquid, b: KeptLiquid) => names(a).filter((f) => sameBytes(a.fields[f]?.bytes, b.fields[f]?.bytes)).length;
+    await keep(); otherSide(s); await keep(); otherSide(s);
+    const held = pool.keepPool;
+    const a = await keep(); otherSide(s);
+    const b = await keep(); otherSide(s);
+    if (!a || !b || pool.keepPool !== held) return null;
+    freshScratch(s);
+    const a2 = await keep(); otherSide(s);
+    freshScratch(s);
+    const b2 = await keep(); otherSide(s);
+    if (!a2 || !b2) return null;
+    return { fields: names(a).length, same: [equal(a, a2), equal(b, b2)], differ: names(a).length - equal(a, b) };
+  },
+  /**
    * A keep whose solver goes while its read is in flight (PLAN 54r-1n-k): a
    * grid move disposes the solver it moved from, and the keep it had started
    * must still come back whole. First a keep read alone, then the same plate
-   * kept again and, with that read's maps still pending, `how` done to it:
+   * kept again through new scratch (so the first one's bytes are not what is
+   * read) and, with that read's maps still pending, `how` done to it:
    * the solver disposed, or (the control) the device destroyed, which is the
    * one loss a keep cannot survive. Every scratch texture and read buffer
    * the solver's keeps made is counted, and how many of them were destroyed
@@ -143,6 +189,7 @@ async function handOverBuilt(at: number) {
     dev.addEventListener('uncapturederror', onError);
     try {
       const alone = await handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, 1));
+      freshScratch(s);
       const carry = await handOverBuilt(KEEP_GRID);
       if (!alone || !carry) return null;
       const reading = readKept(carry, 2);

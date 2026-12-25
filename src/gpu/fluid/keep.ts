@@ -140,8 +140,15 @@ export class KeepPool {
   private readonly taken = new Map<string, number>();
   private readonly buffers = new Map<GPUTexture, GPUBuffer>();
   private readonly groups = new Map<GPUTexture, { src: GPUTexture; pipe: GPUComputePipeline; group: GPUBindGroup }[]>();
-  /** Reads whose maps are not back yet (one at a time for the ring; counted, so nothing depends on that). */
+  /**
+   * Reads whose maps are not back yet. The ring asks for one at a time, and
+   * must: a second would copy into buffers the first is mapping, and fail.
+   * Counted all the same, so that one failing never takes the scratch from
+   * under the other.
+   */
   private reading = 0;
+  /** A read failed: the scratch may be a lost device's, or still mapped, so it goes with the last read and the next keep makes its own. */
+  private spoilt = false;
   /** The solver has gone: nothing new is read, and the scratch goes with the last read. */
   private gone = false;
   /** `owner` is the solver's disposer (structural, so this module loads without kit, which reads GPU constants as it loads). */
@@ -150,8 +157,11 @@ export class KeepPool {
   /** A read of the scratch starts; false when the solver has gone, and there is nothing left to read. */
   reads(): boolean { if (this.gone) return false; this.reading++; return true; }
 
-  /** That read is over, whichever way; the last one out of a gone solver's pool lets the scratch go. */
-  readDone(): void { this.reading--; if (this.gone && this.reading === 0) this.forget(); }
+  /** That read is over, whichever way; the last one out of a gone solver's pool, or a spoilt one, lets the scratch go. */
+  readDone(): void { this.reading--; if ((this.gone || this.spoilt) && this.reading === 0) this.forget(); }
+
+  /** This read failed; called before its `readDone`. */
+  spoil(): void { this.spoilt = true; }
 
   /** The solver goes (its disposer's call): the scratch with it, or with the read in flight. */
   destroy(): void { this.gone = true; if (this.reading === 0) this.forget(); }
@@ -197,8 +207,9 @@ export class KeepPool {
   /** Whether a texture is scratch (so a carry must not destroy it). */
   holds(tex: GPUTexture): boolean { for (const l of this.textures.values()) if (l.includes(tex)) return true; return false; }
 
-  /** Destroy the scratch and forget it: the solver gone, or a map that failed (the device going), so no later keep reads a destroyed buffer. */
-  forget(): void {
+  /** Destroy the scratch and forget it: the solver gone, or a read that failed (the device going), so no later keep reads a destroyed buffer. */
+  private forget(): void {
+    this.spoilt = false;
     for (const b of this.buffers.values()) b.destroy();
     for (const l of this.textures.values()) for (const t of l) t.destroy();
     this.buffers.clear(); this.textures.clear(); this.groups.clear(); this.taken.clear();
@@ -259,46 +270,51 @@ export function keepSmall(
 export async function readKept(carry: FieldCarry, at: number, take?: (size: number) => ArrayBuffer | undefined): Promise<KeptLiquid | null> {
   const device = carry.device;
   if (carry.pool && !carry.pool.reads()) { carry.destroy(); return null; }
-  const enc = device.createCommandEncoder({ label: 'keep the liquid' });
   const reads: { name: KeptName; tex: GPUTexture; buf: GPUBuffer; row: number }[] = [];
-  for (const name of KEPT_FIELDS) {
-    const tex = carry[name];
-    const bpp = tex ? TEXEL_BYTES[tex.format] : 0;
-    if (!tex || !bpp) continue;
-    const row = Math.ceil(tex.width * bpp / 256) * 256;
-    // A keep reads through the buffer its scratch texture owns (made once per solver); a move makes one and lets it go.
-    const buf = carry.pool?.holds(tex) ? carry.pool.buffer(tex, row * tex.height) : device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-    enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [tex.width, tex.height]);
-    reads.push({ name, tex, buf, row });
-  }
-  device.queue.submit([enc.finish()]);
-  const scalars: KeptScalars = {
-    mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, soapPoured: carry.soapPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
-    speciesPoured: carry.speciesPoured ? { ...carry.speciesPoured } : null, reagentLive: carry.reagentLive,
-  };
   try {
-    await Promise.all(reads.map((r) => r.buf.mapAsync(GPUMapMode.READ)));
-  } catch {
+    const enc = device.createCommandEncoder({ label: 'keep the liquid' });
+    for (const name of KEPT_FIELDS) {
+      const tex = carry[name];
+      const bpp = tex ? TEXEL_BYTES[tex.format] : 0;
+      if (!tex || !bpp) continue;
+      const row = Math.ceil(tex.width * bpp / 256) * 256;
+      // A keep reads through the buffer its scratch texture owns (made once per solver); a move makes one and lets it go.
+      const buf = carry.pool?.holds(tex) ? carry.pool.buffer(tex, row * tex.height) : device.createBuffer({ label: `kept ${name}`, size: row * tex.height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      reads.push({ name, tex, buf, row });
+      enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [tex.width, tex.height]);
+    }
+    device.queue.submit([enc.finish()]);
+    const scalars: KeptScalars = {
+      mixBeads: carry.mixBeads, oilPoured: carry.oilPoured, soapPoured: carry.soapPoured, oilSigma: carry.oilSigma, oilNuPoured: carry.oilNuPoured, oilRhoPoured: carry.oilRhoPoured,
+      speciesPoured: carry.speciesPoured ? { ...carry.speciesPoured } : null, reagentLive: carry.reagentLive,
+    };
+    try {
+      await Promise.all(reads.map((r) => r.buf.mapAsync(GPUMapMode.READ)));
+    } catch {
+      carry.pool?.spoil();
+      return null;
+    }
+    const kept: KeptLiquid = { n: carry.n, at, fields: {}, scalars, bytes: 0 };
+    for (const r of reads) {
+      const mapped = r.buf.getMappedRange();
+      const into = take?.(mapped.byteLength);
+      if (into) new Uint8Array(into).set(new Uint8Array(mapped));
+      const bytes = into ?? mapped.slice(0);
+      r.buf.unmap();
+      kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };
+      kept.bytes += bytes.byteLength;
+    }
+    return kept;
+  } catch (e) {
+    // Thrown part way (no memory for the copy, say): a buffer may still be mapped, so the next keep must not find it.
+    carry.pool?.spoil();
+    throw e;
+  } finally {
+    // Every way out counts the read out, or a gone solver's scratch would wait for it for ever.
     for (const r of reads) if (!carry.pool?.holds(r.tex)) r.buf.destroy();
-    carry.pool?.forget();
     carry.pool?.readDone();
     carry.destroy();
-    return null;
   }
-  const kept: KeptLiquid = { n: carry.n, at, fields: {}, scalars, bytes: 0 };
-  for (const r of reads) {
-    const mapped = r.buf.getMappedRange();
-    const into = take?.(mapped.byteLength);
-    if (into) new Uint8Array(into).set(new Uint8Array(mapped));
-    const bytes = into ?? mapped.slice(0);
-    r.buf.unmap();
-    if (!carry.pool?.holds(r.tex)) r.buf.destroy();
-    kept.fields[r.name] = { w: r.tex.width, h: r.tex.height, format: r.tex.format, row: r.row, bytes };
-    kept.bytes += bytes.byteLength;
-  }
-  carry.pool?.readDone();
-  carry.destroy();
-  return kept;
 }
 
 /**
