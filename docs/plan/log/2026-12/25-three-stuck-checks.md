@@ -41,6 +41,20 @@ lamp 0 byte for byte what they were.
 42a-10 work of 12-23: the guard control names both live guards by the line under each. Checked here
 without running the lamp: each of the check's five control lines is found exactly once in today's source.
 
+**`npm run backfoam`'s control follows the shader line.** Its "before" build finds the back ring's light
+in `layer1.ts` by its text, and that text now reads `dyeNormal1`, so the control's find string moved with
+it (no bar moved). Run whole, the check finishes with four red lines, and they are main's: see Found.
+
+## Found
+- **47b-11h** (M, open): *The back foam's law is red on main, and the nightly cannot say so.* Lab34 stops at
+  its 30-minute limit (12-24 and 12-25) before the check prints a law line. Run whole in a cloud session it finishes, red
+  on four: at Light 0 the racked picture has 0.01% of its channels at white; at Light 1 the under picture's
+  correlation is 0.9784 (bar 0.98), the box fit's error 0.204 (bar 0.06; 0.027 on 12-17) and the swap 0.334
+  against 0.394 and 0.359. Light 1's five under pictures are the same to the byte with this PR's shader and
+  without it. Something between 12-17 and 12-25 moved them; 52-4b's per-band back lights (#2031), whose
+  fringe a plain box does not model, is the first place to look (not tested). The check also needs its
+  labs split so that it ends inside its limit.
+
 ## Notes
 - **52-8e**: any look under Physical with dye on a sloping surface loses the bright ring round the dye's edge.
 - **53-16g**: a check that brings back about ten 512² pictures or more in one `page.evaluate` as plain numbers will die the same way.
