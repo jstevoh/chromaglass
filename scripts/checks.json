@@ -13,13 +13,15 @@
     "(PLAN.md 19ak-18), on main's deploys too. `scripts/checks.mjs` holds the rules.",
     "`minutes` (PLAN.md 19ak-57), on every check in a `lab` part, is how long it takes on",
     "GitHub's slowest runner on main's recent deploys: a new check says its own (from its",
-    "first runs), and a part of two or more checks whose minutes add past 18 fails",
-    "`npm run checks`, so a check joins a part with room or a new part of its own.",
+    "first runs). A new lab check says `\"shard\": \"lab\"`, never a number: it is given its",
+    "part from the minutes each time this file is read (`scripts/labparts.mjs`, 19ak-57d),",
+    "so that two or more checks never add past 18 in one. The numbers on older entries are",
+    "where each stays while it fits; leave them. A lab check builds what it needs itself.",
     "`shards.pr` (PLAN.md 19ak-20, the owner's call of 2026-11-22) is the Measure parts a",
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49","lab50","lab51","lab52"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -718,6 +720,9 @@
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
         "before on the same film with no wait (control), one that outlives it, and under --again.",
+        "And 50h-4g: a shard started by maclock inside its own turn of the lock does not wait",
+        "on that turn, at the first look or before a check, while a lock held by any pid but",
+        "the turn's own is busy as before (control).",
         "And 19ak-75 (scripts/filmturn.mjs): films in line run between two shards, in order, a",
         "long soak behind them does not, and the shard then has the Mac; control: with no turn",
         "no film begins.",
@@ -1561,6 +1566,18 @@
       ]
     },
     {
+      "name": "The how-to-press hints stop after three starts",
+      "shard": "logic",
+      "run": "npm run starthints",
+      "why": [
+        "The hints that teach the hand (the phone's gesture lines, the desk's three over",
+        "the preview) are drawn on a person's first three starts and never again",
+        "(src/lib/startHints.ts, scripts/starthints.mjs), including in the native app when",
+        "the web view's storage is empty at every launch. The owner reported them at every",
+        "start (2026-12-24). The app's half is in `npm run macshell`. Node only, so `logic`."
+      ]
+    },
+    {
       "name": "Ready for the show reads every fault",
       "shard": "logic",
       "run": "npm run showready",
@@ -2022,6 +2039,19 @@
         "timer, and the engine never shows a held value early, in the gap between React's render",
         "and its patch too; each beside the page as it was as a control. One part runs the",
         "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
+      "name": "The small words between the page and its engine",
+      "shard": "logic",
+      "run": "npm run seamwords",
+      "why": [
+        "PLAN 50d-5c-1, 50d-5e-5, 50d-5e-6b, 50d-5e-6c (scripts/seamwords.mjs): what an engine in a",
+        "worker has no window for. The device's one word reaches the right React setter; a screen",
+        "that changes range turns the worker's own media answers (they were frozen at the open);",
+        "the page's events are posted and let go of; a room's own knock is taken out of the beat in",
+        "the worker's ear and the Mac's, a mark that comes late too; a worker hears every reading",
+        "and not the meters' ten a second. Each beside the old way as a control. Node only."
       ]
     },
     {
@@ -3072,6 +3102,23 @@
       ]
     },
     {
+      "name": "The stand-by card on the wall and the projector window",
+      "shard": "browser",
+      "run": "npm run wallcard",
+      "why": [
+        "PLAN 54r-0c-2: the stand-by card was on the stream only, so in a room nobody saw it.",
+        "In node: the clip in the site is H.264 at 4:3; the phone offers Stand by for a wall or a",
+        "stream and always while the card is up; the Mac app's Metal wall is asked for the card on",
+        "each press and as it opens with the card up, never with no wall open, and an app from",
+        "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
+        "bundled from source with a green plate stood in, and a clip the check records itself) as",
+        "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
+        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "without the layer red on the same probe. That the native wall really shows it is",
+        "`npm run macshell`, on a Mac. About half a minute."
+      ]
+    },
+    {
       "name": "The live stream",
       "shard": "lab",
       "run": "npm run live",
@@ -3934,6 +3981,21 @@
         "and emptying, and the hole filling back. Lab, so SwiftShader runs it,",
         "in lab2 then, lab12 since 19ak-40: under two minutes on a 128 grid (at 256 it ran nine and pushed",
         "lab2 past its 25-minute bound)."
+      ]
+    },
+    {
+      "name": "A pocket's air in the field is its own volume",
+      "shard": "lab48",
+      "run": "npm run airchord",
+      "minutes": 1.5,
+      "why": [
+        "The solver's splat lays a bubble as deep across its disc as the pocket",
+        "is (PLAN 38h-16g, scripts/airchord.mjs): a ball's chord, a pancake's flat",
+        "core and half-round meniscus, summing to the solid's volume to 3% from",
+        "half a cell to 9.6 (main laid its share flat with a soft rim off it:",
+        "0.34 to 0.77 of the volume). A ball's middle is 1.5 times its share; a",
+        "hole laid as the whole column keeps the soft disc, the control. Lab, at",
+        "256 for two texels to a cell: about thirty steps, a minute on SwiftShader."
       ]
     },
     {
@@ -5703,6 +5765,19 @@
       ]
     },
     {
+      "name": "An APC40 plugged into the Mac app",
+      "shard": "browser2",
+      "run": "npm run midiautosetup",
+      "why": [
+        "The native app switches MIDI on and loads the APC40 mkII's layout",
+        "by itself (scripts/midiautosetup.mjs): the rule to known answers in",
+        "node, then the built app over mac's own midi.js with a made CoreMIDI,",
+        "at launch, on hot-plug and after a restart. MIDI switched off, a",
+        "learned mapping, another controller and a plain browser are the",
+        "controls. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The MIDI ports a performer chose, in another app",
       "shard": "browser2",
       "run": "npm run midiports",
@@ -7083,6 +7158,24 @@
         "flat), and after a lost device the surface is imported again on the new one. On a",
         "Mac shard with `enginehelper`; the real AVFoundation surfaces and the 60-second",
         "drop count are the MacBook Pro's (docs/plan/needs/13-native-6b-3-film-mbp.md)."
+      ]
+    },
+    {
+      "name": "A stepped film from the native app steps the page's show clock with it",
+      "shard": "logic",
+      "run": "npm run macstep",
+      "timeout": 2,
+      "why": [
+        "PLAN 13-native-film-1c and 1f: in page mode the look is the page's (Evolve's drift, the",
+        "look fades, the sequencer and the glides run on the page's show clock), so a stepped",
+        "film from the native app must step that clock too, one frame per frame the helper draws.",
+        "The real macThread on a fake door with the real show clock: `stepped` at 60 answers frame",
+        "0 and never reaches the engine's reader; 60 steps fire a 250 ms interval exactly 4 times",
+        "and the look fades' 1 s one-shot once at frame 60, each answer after its ride; a step from",
+        "60 to 120 catches up in one answer. The control, the clock given back, answers -1 and",
+        "fires nothing. The app's Swift half is read as text: the answers are its own, a stepped",
+        "refresh asks nothing itself, the stepped ask waits for the copy. The film and its speed",
+        "are the MacBook Pro's (`npm run nativefilm`, docs/plan/needs/13-native-film-1-mbp.md)."
       ]
     },
     {

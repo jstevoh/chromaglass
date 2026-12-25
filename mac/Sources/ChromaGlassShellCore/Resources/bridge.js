@@ -423,6 +423,10 @@
     platform: 'darwin',
     updates,
     requireSignIn: Boolean(boot && boot.requireSignIn === true),
+    // How often the app had started before this launch (StartCount.swift): the page draws
+    // its how-to-press hints only on a person's first starts, and its own storage alone
+    // cannot be trusted to remember them here (src/lib/startHints.ts).
+    startsBefore: Math.max(0, Number(boot && boot.startsBefore) || 0),
     license: Object.freeze(license),
     onSystemAudioPcm,
     // What the tap on the system's sound has heard so far (PLAN.md 13-native-3a):
@@ -474,6 +478,8 @@
       // RayShow.swift): its tier ('off' gives the projector back to the plate) and lamp.
       // The fields themselves are POSTed to `cgframe://frame/fields`.
       rays: (tier, lamp) => invoke('metal-projector', { op: 'rays', tier: String(tier), lamp: String(lamp) }),
+      // The stand-by card over that projector, played by the app (PLAN 54r-0c-2, WallCard.swift).
+      standby: (onNow) => invoke('metal-projector', { op: 'standby', on: Boolean(onNow) }),
       onChange: on('metal-projector', (fn, p) => fn(p)),
     }),
     // The Mac's touch screen on the plate (PLAN 13-native-touch, src/engine/nativeFingers.ts):

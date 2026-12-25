@@ -56,6 +56,47 @@ const throws = (fn) => { try { fn(); return null; } catch (e) { return e.message
   check('a set with nothing usable says why', /Nothing in it|no items/.test(throws(() => readSetListFile('{"format":"chromaglass-setlist","items":[{"fade":1}]}', known)) ?? ''));
 }
 /*
+  The show block (PLAN 37x-12e). Logo keep is the room's setting, not a look's
+  (`RIG_KEYS` in lookFade.ts), so no look in a set could carry it and a show's
+  files could not say "this show holds its logo until the next Go": the owner
+  had to remember to switch it on at the venue. A set list file may now say it,
+  in a block of its own beside the items, and the reader hands it back for the
+  app to put in the room. Only what is written here crosses: a file with no
+  block says nothing about the room (so every file made before today reads as
+  it did), and a key the block may not carry, or a value that is not a switch,
+  is left out and named in the warnings, never guessed at.
+*/
+{
+  const file = (show) => JSON.stringify({ format: 'chromaglass-setlist', version: 1, name: 'S', items: [{ look: 'classic' }], ...(show === undefined ? {} : { show }) });
+  const on = readSetListFile(file({ logoRevealKeep: true }), known);
+  check('a show block that keeps the logo is read with the set, and warns of nothing',
+    on.show?.logoRevealKeep === true && Object.keys(on.show).length === 1 && on.warnings.length === 0 && on.list.items.length === 1, JSON.stringify([on.show, on.warnings]));
+  const off = readSetListFile(file({ logoRevealKeep: false }), known);
+  check('one that lets the logo go says off, which is not the same as saying nothing', off.show?.logoRevealKeep === false, JSON.stringify(off.show));
+  const none = readSetListFile(file(undefined), known);
+  check('a file with no show block says nothing about the room', !('show' in none) && none.warnings.length === 0, JSON.stringify(Object.keys(none)));
+  const odd = readSetListFile(file({ logoRevealKeep: 'yes', dimmer: 0.2 }), known);
+  check('a value that is not a switch and a key the block may not carry are each left out and named',
+    !('show' in odd) && odd.warnings.length === 2 && odd.warnings.some((w) => /logoRevealKeep/.test(w)) && odd.warnings.some((w) => /dimmer/.test(w)), JSON.stringify([odd.show, odd.warnings]));
+  const part = readSetListFile(file({ logoRevealKeep: true, simResolution: 512 }), known);
+  check('and the switch beside a stray key still crosses', part.show?.logoRevealKeep === true && Object.keys(part.show).length === 1 && part.warnings.length === 1 && /simResolution/.test(part.warnings[0]), JSON.stringify([part.show, part.warnings]));
+  const flat = readSetListFile(file(7), known);
+  check('a show block that is not a block is left out and said', !('show' in flat) && flat.warnings.length === 1 && /show/.test(flat.warnings[0]), JSON.stringify(flat.warnings));
+  // The app's own export writes the list, not the room: a show's files are made with the block (by hand or by a
+  // generator), and a list exported from the app says nothing about the room it was played in. Written as a
+  // line so that carrying the room in every export becomes a decision someone makes, not a side effect.
+  check('the app\'s own export carries no show block', !('show' in JSON.parse(writeSetListFile(on.list, [], []))));
+  // The Set panel's own import (PLAN 37x-12e). The reader above is one half: the hook that takes a dropped file has to hand
+  // the block to the room's settings, or a file that asks for Logo keep is read and nothing switches. The hook is React
+  // wiring no Node check can press, so it is read as source, as the logo's other wiring is (logoreveal.mjs).
+  {
+    const hook = fs.readFileSync('src/app/useSetActions.ts', 'utf8'), app = fs.readFileSync('src/App.tsx', 'utf8');
+    check('the Set panel\'s import hands a file\'s show block to the room\'s settings, and so does the assistant\'s door',
+      /if \(read\.show\) updateSettings\(read\.show\);/.test(hook) && /room: \(show\) => updateSettings\(show\),/.test(hook)
+      && /currentSong, rideKeys, settingsRef, updateSettings,/.test(app));
+  }
+}
+/*
   Thin Gap on in every look (PLAN §18a, the owner's pick of 2026-10-03), the
   owner's saved looks included. A saved look keeps every setting, so one saved
   while it was off by default says `thinGap: 0` without anyone having chosen

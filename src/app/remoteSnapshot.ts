@@ -416,6 +416,7 @@ export function createRemoteSnapshotBuilder() {
       markLoaded: deps.markLoaded,
       rowFading: cachedRowFading,
       live: getLive(deps.liveShow),
+      standby: readStandby().on,
       liveSetup: readLiveSetup(),
       sound: readSound(),
       bench: getBench(deps.liquidTypes, deps.selectedLiquidId),
