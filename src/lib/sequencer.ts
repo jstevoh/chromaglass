@@ -225,6 +225,8 @@ export const GLIDES: [keyof VisualizerSettings, number][] = [
   ['slitSweep', 0.05],
   ['slitTurn', 0.05],
   ['slitFlash', 0.05],
+  ['slitGel', 0.05],
+  ['slitShut', 0.05],
   ['lumia', 0.05],
   ['chemistry', 0.05],
   ['gelWheel', 0.05],

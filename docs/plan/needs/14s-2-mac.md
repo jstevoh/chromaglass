@@ -25,3 +25,7 @@ stopped. If the context stays suspended because the pick was not a gesture in We
 2026-12-21, the Air at `5a4c720df` (show on an external 4K screen, the built-in panel mirrored): not taken. The batch wrote this need's hand step as a shell line, and its unmatched backtick broke bash's parse of the whole script at this point (see the 21-air-readings log).
 
 2026-12-22 run (the night of 12-21), the Air at `801eea047`, under maclock: not taken; the steps need a person.
+
+2026-12-25, the MacBook Pro at `069176a`, from the show soak (54r-1n-s6): the second song is heard, 80.3
+against the first's 84.6, so within a tenth. Those came off the Music shelf, one after the other, not from
+the file picker, and there were only two. Still to read: the third, and the picker's road.

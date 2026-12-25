@@ -119,6 +119,14 @@ what is off is the films' thickness, which a power diagram under the same optics
   rougher lay, and not a wider bar on the halves.
 - **53-21k** (S, open): at the dial's 0.5 the oil share reached 1.058 at one sample (the line allows 1.05), where at
   the dial's 1 it stays under 1.023. One run; find whether it is the gas pass or a film going.
+- **53-21m** (S, open): the share line of `npm run foamage` reads the oil share only where it samples, every
+  1.7 s in a 20 s run and every 5 s in the 60 s one, and the first second after the lay is not seen by either. A
+  one second run, sampled every tenth of a second, shows the lay itself overshooting with the dial at 0 and no gas
+  moving: the control's largest share goes 1.0007 at 0.1 s, 1.25 at 0.6 s, 1.18 at 1.0 s, and it read 1.048 by
+  1.7 s in the longer runs. With the dial at 1 the peak is 1.37 at 0.5 s and the smallest share -0.026 at 0.3 s, so
+  the gas adds about 0.11 to a swing that is the foam's own. Read the share's range every step, ask the
+  coarsening run to stay within the bar of the control's range, and find what in the lay swings a quarter past
+  full (whether it is new since the 12-25 merges is not known).
 
 ## Notes
 - **47z-7**: its check ("cells under six sides shrink and over six grow") is `npm run foamage` line 4, green with
