@@ -22,8 +22,9 @@
  * the floor, play without a gap once started, hold that under the tap's clock
  * drifting 100 ppm either way, recover from a 150 ms stall of the page with
  * one underrun and drain again, keep a cushion for a stall that comes back
- * every 2, 3 or 5 s (one that comes back every 10 s or less often finds
- * the cushion part drained: the window must have seen three of them), and the heard clock must stay exact across a squeezed
+ * every 2, 3 or 5 s at every clock step and every 10 s at the MacBook Pro's
+ * (section 5b says what decides it: the guard against how much deeper a
+ * stall lands than the one before, not how many the window has seen), and the heard clock must stay exact across a squeezed
  * and a stretched packet. The ear works out each packet's span from the
  * packet's length and rate itself, not from what tapLead says it is, and
  * any gap or overlap between two packets is counted exactly. Then the wiring: systemTap.ts plays what tapLead says.
@@ -76,9 +77,10 @@ function oldRule() {
  * `drift` is the tap clock's error: 1e-4 is 100 ppm slow, a packet every
  * 21.33 ms times 1.0001 of the context's time. `stalls` are [start, length]
  * spans in which the page's main thread runs nothing, so packets wait and
- * come in together at the end.
+ * come in together at the end. `jitter` is the wire's, the 19 ms the
+ * MacBook Pro read unless a line sweeps it.
  */
-function run(rule, { seconds = 60, seed = 1, drift = 0, stalls = [], quantum = 128 } = {}) {
+function run(rule, { seconds = 60, seed = 1, drift = 0, stalls = [], quantum = 128, jitter = JITTER } = {}) {
   const rand = rng(seed);
   const q = quantum / SR;
   const pieces = [];
@@ -90,7 +92,7 @@ function run(rule, { seconds = 60, seed = 1, drift = 0, stalls = [], quantum = 1
   const n = Math.floor(seconds / (DUR * (1 + drift)));
   for (let k = 0; k < n; k++) {
     const made = k * DUR * (1 + drift) + 0.1;     // the Mac heard the packet's first frame
-    let arrive = made + DUR + BASE + rand() * JITTER;
+    let arrive = made + DUR + BASE + rand() * jitter;
     if (k < BUNCH) arrive = BUNCH * DUR * (1 + drift) + 0.1 + DUR + BASE;
     arrive = Math.max(arrive, lastArrival);
     arrive = stalledUntil(arrive);
@@ -201,12 +203,10 @@ for (const quantum of QUANTA) {
   }
 
   // 5. A stall that comes back: the window keeps the cushion it needs, so
-  // only the first one underruns. Each stall comes at another phase of the
-  // packet grid and dips up to a packet plus the jitter deeper than the one
-  // before, so the window must hold three of them or more to have seen the
-  // deep ones: every 5 s or more often. Every 10 s the window holds one or
-  // two and about one stall in three underruns (3 in 8 at 128 frames): that
-  // is the limit, written down in PLAN 54i-13e's log, not checked here.
+  // only the first one underruns. What it keeps is the guard (the floor and
+  // the clock's step) above the shallowest stall still in the window, so a
+  // stall is held when it lands no more than the guard deeper than that one.
+  // Every 2, 3 or 5 s that holds at every clock step. Every 10 s is 5b's.
   for (const period of [2, 3, 5]) {
     const stalls = [];
     for (let s = 10; s < 90; s += period) stalls.push([s, 0.04]);
@@ -215,6 +215,106 @@ for (const quantum of QUANTA) {
     check(`${at} a 40 ms stall every ${period} s is held with a cushion after the first`, j.gaps === 0 && j.overlaps === 0 && r.stats.underruns <= 1,
       `${r.stats.underruns} underruns over ${stalls.length} stalls, ${j.gaps} gaps after ${10 + period + 1} s, tapAge median ${ms(ageMedian(r, 30))}`);
   }
+}
+
+// 5b. A 40 ms stall every 10 s (PLAN 54i-13e-stalls). 54i-13e's log wrote
+// this down as the rule's limit: 3 underruns in 8 stalls at 128 frames, put
+// down to the jitter and to the window holding too few stalls to have seen
+// a deep one. Neither is the cause. Measured with the jitter taken out
+// altogether, 70 of 290 stalls still underran, every fourth one. 10 s is
+// 468.75 packets, so each stall starts a quarter of a packet later on the
+// packet grid than the one before: three in four find the first packet they
+// hold 5.3 ms younger (a shallower dip), and the fourth finds it 16 ms older
+// (three quarters of a packet deeper). When that fourth one comes the window
+// holds only the stall before it, and the queue has drained to the guard
+// plus the 2 ms deadband it does not squeeze out above that one: 14.7 ms at
+// 128 frames (10 + 2.7 + 2), under the 16 ms. A floor of 12 ms in place of
+// 10 (16.7 ms) ended it: 0 of 290 at every jitter up to 14 ms.
+//
+// The MacBook Pro's context clock does not step 128 frames. Read 12-24 it
+// steps 10.7 to 16 ms (512 to 768 frames), so the guard and the deadband
+// there come to 22.7 to 28 ms, over the 16 ms of the walk. With no jitter
+// that ends it: 0 of 290 at each of sixteen starts within a packet, at both
+// steps. With jitter it does not quite, because the packet a stall catches
+// can also arrive later than the one the last stall caught, by up to the
+// jitter, and that adds to the walk. This section's first draft started
+// every stall on the 10.000 s mark, read 0 of 1015 after the first at both
+// steps and said "held at every jitter"; its review moved the start through
+// a packet and found that was the luck of one phase. So the lines below
+// sweep the start in sixteenths of a packet, and the bar is one stall in
+// fifty at every start, not none: the worst start reads 17 of 1015 at 512
+// frames and 6 at 768, and 5 and 15 of the 16 starts read none. Over all
+// sixteen starts that is 82 of 16240 at 512 frames (none at 2 ms of jitter,
+// 11 to 17 of 2320 at each jitter from 5 ms up) and 6 of 16240 at 768 (none
+// under 17 ms of jitter). The fix that was tried and not
+// built is a packet more floor: it ends the underruns at 128 frames too (82
+// to 0 of 290) and costs 21.3 ms of delay in every show, for a stall the
+// MacBook Pro never showed (0 underruns in 320 s).
+//
+// Stalls that do not keep time read the same way: with each stall up to
+// half a second late (seeded), 8 in 1015 at 512 frames and 7 at 768 still
+// land more than the guard deeper than the one before (at 128 frames it is
+// 16 to 31 in 290, jitter by jitter), so that line's bar is one in fifty
+// too.
+//
+// Two controls say the lines can fail. A 4 s window has forgotten the last
+// stall when the next comes and underruns again and again on the same
+// stalls; and at 128 frames the rule itself shows the every-fourth underrun
+// above, which is the limit that stays, now with its cause.
+const MBP_QUANTA = [512, 768];
+const STALL_JITTERS = [0.002, 0.005, 0.008, 0.011, 0.014, 0.017, 0.019];
+const STALL_SEEDS = [1, 2, 3, 4, 5];
+// Where in a packet the first stall starts, in sixteenths of one. Every stall
+// after it keeps the quarter-packet walk above, so sixteen starts cover each
+// phase of that walk at four points.
+const STALL_STARTS = Array.from({ length: 16 }, (_, k) => k * DUR / 16);
+/**
+ * Underruns after the first stall over every jitter and seed, and the most
+ * any one run had at the first stall. `start` moves every stall that much
+ * later; `late` adds up to half a second to each, its own draw per stall.
+ */
+function stallsEvery10(make, quantum, { start = 0, late = false } = {}) {
+  let after = 0, firstMost = 0, overlaps = 0, n = 0;
+  STALL_JITTERS.forEach((jitter, k) => {
+    for (const seed of STALL_SEEDS) {
+      // Seeded by the jitter as well as the seed: with the seed alone the
+      // seven jitters shared five sets of late times, and 1015 stalls were
+      // 145 counted seven times over.
+      const rand = rng(seed * 7919 + k * 104729);
+      const stalls = [];
+      for (let s = 10; s < 300; s += 10) stalls.push([s + start + (late ? rand() * 0.5 : 0), 0.04]);
+      const r = run(make(), { seconds: 300, seed, stalls, quantum, jitter });
+      // An underrun is a gap: the queue starts again ahead of the clock. The
+      // first stall's is over a second after it starts, late or not.
+      const j = joins(r, 11);
+      after += j.gaps;
+      firstMost = Math.max(firstMost, r.stats.underruns - j.gaps);
+      overlaps += j.overlaps;
+      n += stalls.length;
+    }
+  });
+  return { after, firstMost, overlaps, n };
+}
+const stallRuns = `${STALL_JITTERS.length} jitters from 2 to 19 ms, ${STALL_SEEDS.length} seeds each`;
+for (const quantum of MBP_QUANTA) {
+  const at = `[clock step ${quantum} frames, the MacBook Pro's]`;
+  const starts = STALL_STARTS.map((start) => stallsEvery10(() => makeTapLead(), quantum, { start }));
+  const worst = starts.reduce((a, b) => (b.after > a.after ? b : a));
+  const clean = starts.filter((s) => s.after === 0).length;
+  check(`${at} a 40 ms stall every 10 s, started at any sixteenth of a packet: no more than one in fifty underruns after the first`,
+    starts.every((s) => s.after * 50 <= s.n && s.overlaps === 0 && s.firstMost <= 1),
+    `worst start ${ms(STALL_STARTS[starts.indexOf(worst)])} into a packet: ${worst.after} underruns after the first stall over ${worst.n} stalls; ${clean} of ${starts.length} starts have none; at most ${Math.max(...starts.map((s) => s.firstMost))} at the first stall in any run; ${stallRuns}`);
+  const off = stallsEvery10(() => makeTapLead(), quantum, { late: true });
+  check(`${at} with each stall up to half a second late no more than one in fifty underruns`, off.after * 50 <= off.n && off.overlaps === 0 && off.firstMost <= 1,
+    `${off.after} underruns after the first stall over ${off.n} stalls`);
+  const short = stallsEvery10(() => makeTapLead({ window: 4 }), quantum);
+  check(`${at} [control] a 4 s window has forgotten the last stall and underruns on the same stalls`, short.after * 50 > short.n,
+    `${short.after} underruns after the first stall over ${short.n} stalls`);
+}
+{
+  const fine = stallsEvery10(() => makeTapLead(), 128);
+  check('[clock step 128 frames] [control] the limit that stays: a guard under the 16 ms the fourth stall lands deeper underruns about one stall in four', fine.after * 6 > fine.n && fine.after * 3 < fine.n,
+    `${fine.after} underruns after the first stall over ${fine.n} stalls, ${stallRuns}`);
 }
 
 // 6. The heard clock across a squeezed and a stretched packet. A packet

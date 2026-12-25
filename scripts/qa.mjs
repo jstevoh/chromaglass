@@ -28,7 +28,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { installFrameReader, isGpuEngine, lastFrameRead } from './frame.mjs';
 import { clickAt, modeSwitchX, legibility, coveredControls, statusDots, COVER_WIDTHS } from './layoutProbe.mjs';
-import { chooseSourceOn, presetChecks, pinToRides, unpinRides, ridesShown } from './qaDesk.mjs';
+import { chooseSourceOn, presetChecks, patchBayChecks, pinToRides, unpinRides, ridesShown } from './qaDesk.mjs';
 import { spawn } from 'node:child_process';
 
 // Overridable so two runs can share a machine — measuring a change to this
@@ -918,32 +918,7 @@ try {
   check('switching the room camera on opens exactly one camera',
     (await page.evaluate(() => window.__media.length)) === 1,
     JSON.stringify(await page.evaluate(() => window.__media)));
-  // The patch bay has a section of its own now, after the sources it reads,
-  // so adding a room patch is one more row on the rail — and back again to
-  // switch the camera off, because a control in a hidden section cannot be
-  // clicked.
-  await clickOn('settings-nav-patches');
-  await settle(500);
-  const mapAdd = firstVisible('scene-map-add');
-  if (await mapAdd.count()) {
-    // Counted rather than assumed: a preset can arrive with mappings of its
-    // own, and Crowd Plate — applied earlier in this run — ships with three.
-    // Counted by test id, not by the label. The label used to say "Room
-    // feature" and a patch now names its own source, so the label changed and
-    // this counted zero of zero — a check that passes nothing and fails loudly,
-    // which is the good version of that mistake.
-    const before = await page.locator('[data-testid^="patch-feature-"]').count();
-    await clickOn(mapAdd);
-    await settle(700);
-    const rows = await page.locator('[data-testid^="patch-feature-"]').count();
-    check('a room mapping can be added and targeted', rows === before + 1, `${before} → ${rows}`);
-    if (rows) {
-      await page.locator('[data-testid^="patch-feature-"]').first().selectOption('crowd');
-      await page.locator('select[aria-label="Control"]').first().selectOption('dyeBudget');
-      await settle(600);
-      check('and choosing a feature and a control does not throw', true);
-    }
-  }
+  await patchBayChecks({ page, clickOn, settle, check, firstVisible });
   await clickOn('settings-nav-room');
   await settle(500);
   await clickOn(roomToggle);   // and off again

@@ -76,9 +76,18 @@ import { FRAME_MOTION } from '../src/lib/drift.ts';
 import { isStirCord } from '../src/lib/stir.ts';
 import { isSlideCord } from '../src/lib/glassSlide.ts';
 import { isShakeCord, musicShakeOf } from '../src/lib/shakeCord.ts';
-import { PRESETS } from '../src/presets.ts';
+import { PRESETS as SHELF } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { arrange, SR } from './arrangement.mjs';
+/*
+  The looks on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n: Lava Lamp and the two
+  stacks built on it) are off the shelf, so a show cannot reach them, but their
+  code is kept to come back. Their patches are held to the same bars as the
+  shelf's, so a look that returns returns hearing: every loop below reads the
+  shelf and the held looks together, and Lava Lamp stays one of the pattern looks.
+*/
+const PRESETS = [...SHELF, ...HELD_PRESETS];
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => {

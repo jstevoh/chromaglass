@@ -64,7 +64,12 @@
  *      which was a wrong reading of the model, and 34 specks read their
  *      middle at 109 of 255 against 254 at the annulus.) A control with the
  *      turned-back ray sent outside the pupil (NO_TIR) must fail the rim bar,
- *      so the rim read is the rim and not a smear of the annulus.
+ *      so the rim read is the rim and not a smear of the annulus. In bright
+ *      field the band at six tenths of the radius, which the bulb's image
+ *      misses, carries the condenser's stray glow at the level the law gives
+ *      (PLAN 38h-16m), the band at three quarters still dark; a control
+ *      reading the bulb alone (BULB_ALONE) must leave it as dark as that one,
+ *      so the light read there is the glow's.
  */
 import { openLab } from './lab.mjs';
 import { build } from 'esbuild';
@@ -95,7 +100,7 @@ const check = (name, ok, detail = '') => { results.push({ name, ok }); console.l
 // ── A. The laws ────────────────────────────────────────────────────
 const lawsOut = 'node_modules/.cache/satellites-laws.mjs';
 await build({
-  stdin: { contents: "export * from './src/lib/satellites.ts'; export { FOAM_LIGHT } from './src/presetsFoam.ts';", resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: "export * from './src/lib/satellites.ts'; export { FOAM_LIGHT } from './src/presetsFoam.ts'; export { lampPass } from './src/lib/bubbleOptics.ts';", resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: lawsOut, logLevel: 'warning',
 });
 const L = await import(pathToFileURL(`${process.cwd()}/${lawsOut}`).href);
@@ -154,6 +159,25 @@ const NO_TIR = {
       const from = 'bend = (PI - 2.0 * phi) / ${f(DROP_NA)};';
       if (src.split(from).length !== 2) throw new Error('satellites: the control found no turned-back ray');
       return { contents: src.replace(from, 'bend = 1e3;'), loader: 'ts' };
+    });
+  },
+};
+
+/*
+  The glow's control (PLAN 38h-16m): the splat's bright field reading the bulb
+  alone, as it did before the lamp was the bulb and the condenser's stray glow
+  round it (lampPass). The band's line below must find that band as dark as
+  the rim on it, or the light it reads there is not the glow's.
+*/
+const BULB_ALONE = {
+  name: 'bulbalone',
+  setup(b) {
+    b.onLoad({ filter: /src[\\/]gpu[\\/]wgsl[\\/]satellites\.ts$/ }, async (a) => {
+      const { readFileSync } = await import('node:fs');
+      const src = readFileSync(a.path, 'utf8');
+      const from = 'let keep = lampPass(vec3f(bend)).x;';
+      if (src.split(from).length !== 2) throw new Error('satellites: the control found no lamp in the bright field');
+      return { contents: src.replace(from, 'let keep = pupilPass(vec3f(bend), vec3f(0.9)).x;'), loader: 'ts' };
     });
   },
 };
@@ -376,6 +400,9 @@ if (asked('population')) try { pushless = await ctl.page.evaluate(population, { 
 const dim = asked('rest') ? await openLab({ plugins: [NO_TIR], tag: 'satellites-notir' }) : null;
 let lensDim;
 if (asked('rest')) try { lensDim = await dim.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await dim.close(); }
+const bulb = asked('rest') ? await openLab({ plugins: [BULB_ALONE], tag: 'satellites-bulbalone' }) : null;
+let lensBulb;
+if (asked('rest')) try { lensBulb = await bulb.page.evaluate(lensRead, { SIZE: LENS_SIZE, ZOOM: LENS_ZOOM }); } finally { await bulb.close(); }
 
 if (asked('rest')) {
   for (const [tag, o] of [['Light 0', offs.light0], ['Light 1', offs.light1]]) {
@@ -470,6 +497,29 @@ if (asked('rest')) {
   check('   and the rim is the turned-back light: with that ray sent outside the pupil (NO_TIR) the rim bar fails',
     c.n >= 3 && !(rimC > 2 * c.at[0.75] + 10), `${c.n} specks; rim ${rimC.toFixed(0)} against band ${c.at[0.75].toFixed(0)}`);
   check('   in bright field the centre keeps the plate\'s light and the rim is dark', b.n >= 3 && b.at[0] > 2 * b.at[0.9] + 10, `${b.n} specks; ${fmt(b)}`);
+  /*
+    The band the bulb misses (PLAN 38h-16m). A ray through a speck at six
+    tenths of its radius is bent 2.27 aperture radii off the axis: past the
+    bulb's image (which the aperture loses at 1.9) and inside the condenser's
+    stray glow (which reaches 3.36). With the bulb alone that band was as dark
+    as the band at three quarters, where the ray is bent past the glow too
+    (6 of 255 beside 7 on the day this line was written); with the lamp the
+    bubbles see it keeps the glow's share, which the CPU's law gives here as a
+    level on the screen: 27 of 255, and the lab read 32, the 5 over being the
+    floor every dark bin of this picture carries (the 6 above: a speck's band
+    is a ring a few pixels wide beside a lit annulus). The bar asks for the
+    law's level within a third, and for the band to stand clear of the dark
+    one at three quarters as the centre must of the rim above. It is not
+    measured against the rim's own bin: the turned-back rays that graze the
+    wall past 0.913 of the radius come back inside the glow, so that bin rose
+    with the band (7 to 12). The control, the same lab reading the bulb
+    alone, must leave the band no brighter than the dark one beside it.
+  */
+  const g = profile(lensBulb.bright);
+  const at6 = L.speckRay(0.6), want = b.at[0] * (at6.share * L.lampPass(at6.bend)) ** (1 / 2.2);
+  check('   and the band the bulb misses carries the lamp\'s stray glow, at the level the law gives, the band past it still dark; with the bulb alone (control) it is as dark as that one',
+    b.n >= 3 && Math.abs(b.at[0.6] - want) <= want / 3 && b.at[0.6] > 2 * b.at[0.75] + 10 && g.n >= 3 && g.at[0.6] <= g.at[0.75] + 2,
+    `band ${b.at[0.6].toFixed(1)} for the law's ${want.toFixed(1)} (bent ${at6.bend.toFixed(2)} aperture radii), the band past it ${b.at[0.75].toFixed(1)}, centre ${b.at[0].toFixed(0)}; bulb alone: band ${g.at[0.6].toFixed(1)}, past it ${g.at[0.75].toFixed(1)}`);
 }
 
 const failed = results.filter((r) => !r.ok).length;

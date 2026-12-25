@@ -6,6 +6,7 @@
  */
 
 import type { SolverCarry } from '../solverTypes';
+import type { KeepPool } from './keep';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
 import { OIL_THERMAL_DSIGMA, WATER_SIGMA } from '../../lib/liquidProps';
@@ -27,6 +28,8 @@ export type GroupNode = { kids: Map<unknown, GroupNode>; group?: GPUBindGroup };
 
 export interface FieldCarry extends SolverCarry {
   readonly device: GPUDevice;
+  /** A keep's (handOver(at)): the solver's scratch its textures are, which readKept reads through and leaves standing (keep.ts, 54r-1n-i). None on a move's carry. */
+  readonly pool?: KeepPool;
   readonly dye: GPUTexture | null;
   readonly vel: GPUTexture | null;
   readonly phase: GPUTexture | null;

@@ -503,24 +503,37 @@ export function surfacesCore({ check, probeSays, root }) {
     atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 4]),
     `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 4)`);
 
-  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){');
-  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,');
+  // Since PLAN 13-native-1h-2 the plate has a second size to be, the stage (a projector's
+  // wall, 3840 by 2160 say), and one function fits it to either: a new box asks
+  // `fitToPlace`, a new scale under a stage asks it too, and so does a stage that comes or
+  // goes (`staged`). So the guard that waits for the first `ready` is read where it now
+  // stands, at the head of `fitToPlace`, and each of those ways in is read to be that call
+  // and nothing more. A new scale with no stage keeps its own guard, as before, and that
+  // guard's last condition is what hands a new scale under a stage to `fitToPlace`.
+  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
+  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
+  const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
   const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
-      + 'letpx=p.pixels(scale:pageDpr)guard!fits(px)else{return}'
+      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
-      + 'frames.sync{resizing=true}send(["resize":["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]])}');
+      + 'frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+      + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
+      + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is
   // set in one place (set at the open as well, every guard would pass at once), and the
-  // file makes a set in five places and sends a resize in three, each read above or at the
+  // file makes a set in four places and sends a resize in two, each read above or at the
   // open. One more of either is a new way to name a set the helper may not have taken.
+  // (Five and three before 13-native-1h-2: a new box made its own set and sent its own
+  // resize, the same lines as `fitToPlace`'s; it calls `fitToPlace` now, so the count fell
+  // by one of each and no way in was taken away.)
   const ways = [count(plate, 'engineReady=true'), count(plate, 'makeSurfaces('), count(plate, 'send(["resize"')];
   // What this line does not claim (PLAN 13-native-6b-27d): `engineReady` says a `ready`
   // has arrived, not that every open is answered, so on a second open sent before the
   // first one's `ready` a new box can still resize ahead of the second answer.
-  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box or a new scale; at that `ready` it fits the latest box once, marked as resizing, and the file has no other way to make a set or send a resize',
-    noResize && noRescale && oneFit && same(ways, [1, 6, 3]),
-    `a new box waits ${noResize}, a new scale waits ${noRescale}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 6, 3)`);
+  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box, a new scale or a new stage; at that `ready` it fits the latest box or stage once, marked as resizing, and the file has no other way to make a set or send a resize',
+    noResize && noRescale && noStage && oneFit && same(ways, [1, 5, 2]),
+    `a new box waits ${noResize}, a new scale waits ${noRescale}, a new stage waits ${noStage}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 5, 2)`);
 
   const asked = plate.includes('letrow=IOSurfaceAlignProperty(kIOSurfaceBytesPerRow,width*(half?8:4))') && plate.includes('kIOSurfaceBytesPerRow:row,');
   const byHand = count(plate, 'kIOSurfaceBytesPerRow:width');
