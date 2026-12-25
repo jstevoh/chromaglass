@@ -1250,10 +1250,11 @@ try {
     const cluster = () => page.evaluate(() => {
       const el = document.querySelector('[data-testid="header-cluster"]');
       const c = el.getBoundingClientRect();
-      // The whole centred switch: the tabs' chips and the pencil that edits
-      // them (TabStrip), which is what the header keeps the cluster clear of.
-      const sw = document.querySelector('[data-testid="desk-tabs"]')?.getBoundingClientRect();
-      // NaN, not null, with no switch found: `null >= 0` is true, and every gap line would pass on nothing.
+      // The centred switch's right end: since 55-40 the + Panel and pencil
+      // group beside the chips (outside desk-tabs), else the chips.
+      const q = (t) => document.querySelector(`[data-testid="${t}"]`);
+      const sw = (q('desk-edit-group') ?? q('desk-tabs'))?.getBoundingClientRect();
+      // NaN, not null, with none found: `null >= 0` is true, and every gap line would pass.
       return { fold: el.getAttribute('data-fold'), gap: sw ? Math.round(c.left - sw.right) : NaN, button: !!document.querySelector('[data-testid="dot-fold"]') };
     });
     const extra = (on, w = 60) => page.evaluate(([on, w]) => {

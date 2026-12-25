@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+/**
+ * The air a pocket lays in the solver's field is the pocket's own volume,
+ * laid as deep across its disc as the pocket is (PLAN 38h-16g).
+ *
+ *   npm run airchord      (the lab: any adapter that computes; in Measure's lab48 part)
+ *
+ * What was wrong: a bubble is packed with its share of the liquid column
+ * (voidShare, the mean of its depth over its disc), and the splat laid that
+ * one number everywhere on the disc and then took a soft rim off it. That
+ * is a short cylinder with a bevel, which no pocket is, and it does not
+ * even hold the cylinder's volume: on main the field under a pocket summed
+ * to 0.77 of share·πr² at four cells and up, 0.58 at one and a half cells,
+ * 0.41 at the half-gap and 0.34 at half a cell (this script's first line,
+ * run on main, two texels to a cell). The solve pushes liquid out by this
+ * field and the plate reads its relief from it, so every pocket moved a
+ * quarter to two thirds less liquid than the air it is, and the small ones,
+ * which are most of what music blows, least of all.
+ *
+ * What it asks, on a bare plate at two solver texels to a logical cell and
+ * the rest gap (the app's 384 rung against its 192 cells; what the coarser
+ * rung and a shallower gap lose is under "What it cannot see"):
+ *
+ *   1. volume: sixty-four pockets of one size (four passes of sixteen),
+ *      each at its own eighth-texel offset from the lattice, sum in the
+ *      field to the solid's volume, on average within VOLUME of it. The solid is counted here, not taken
+ *      from the code: a ball's sphere, a pancake's flat core and half-round
+ *      meniscus, as slices. The average over offsets is the claim, because
+ *      a pocket a texel across is sampled at one or two texel centres and
+ *      any one position reads high or low; the spread is printed.
+ *   2. shape: a ball's middle texel holds 1.5 times its share (R/ρ of the
+ *      column, where the flat law held the share itself), and a pancake's
+ *      middle is the whole column.
+ *   3. the control: a hole handed in as the whole column (a share of 1,
+ *      which is what the labs' own rigs lay, and no packed bubble has)
+ *      keeps the soft-rimmed disc, 0.769 of its πr² at a quarter soft. A
+ *      measure that could not tell the two laws apart would read 1 here.
+ *   4. the control: with no pockets the field is empty.
+ *
+ * VOLUME is 3%, three times the worst read. The pockets three texels in
+ * radius and up read within 0.1% of the solid (R 1.5 to 9.6 cells); the
+ * one a texel in radius (half a cell) is the worst at 1.0%, because a
+ * chord falls to nothing with a vertical tangent at its edge and sixty-four
+ * positions are an eighth-texel lattice across it (sixteen read 2.9%). On
+ * main the same line reads 23% to 66% off.
+ *
+ * What it cannot see: the gap is taken as the rest gap (ρ 0.96 cells of
+ * 1.04 mm); a pocket's share on a curved dish is `npm run bubblephysics`,
+ * 15. And a pancake's meniscus is never laid narrower than a texel and a
+ * half (the staircase wgsl/air.ts describes), so wherever the half-gap is
+ * under a texel and a half a pancake reads low, and the app does run there:
+ * its lowest rung is 256 texels for 192 cells (1.33 to a cell), and the
+ * curved dish's rim has a half-gap of 0.58 cells. This script, pointed at
+ * those by hand (its grid and ρ changed, nothing else), read a pancake of
+ * 1.5 cells 4.4% low at the lowest rung and the rest gap, 4.8% low at two
+ * texels and the rim's gap, 14% low at the lowest rung and the rim's gap,
+ * each falling to 1 or 2% at 9.6 cells. PLAN 38h-16v is the filter that
+ * would keep the volume at any resolution, and these lines at those grids
+ * are its check.
+ */
+import { openLab } from './lab.mjs';
+
+const RHO = 0.96;
+const VOLUME = 0.03;
+const SOFT_DISC = 0.7688;
+
+// The solid's share of the column, by slices: depth at s from the axis over the gap 2ρ.
+const depthAt = (s, R, rho) => {
+  if (s >= R) return 0;
+  if (R <= rho) return Math.sqrt(R * R - s * s) / rho;
+  const core = R - rho;
+  return s <= core ? 1 : Math.sqrt(Math.max(0, rho * rho - (s - core) * (s - core))) / rho;
+};
+const solid = (R, rho, n = 200000) => {
+  let v = 0;
+  for (let k = 0; k < n; k++) { const s = ((k + 0.5) / n) * R; v += 2 * Math.PI * s * depthAt(s, R, rho) * (R / n); }
+  return v;
+};
+
+const checks = [];
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok: !!ok });
+  console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+const sizes = [0.5, 0.8, 0.96, 1.5, 2.5, 4, 9.6].map((r) => ({ r, vol: solid(r, RHO), share: solid(r, RHO) / (Math.PI * r * r) }));
+const EXPECTED = 5;
+
+const { page, close } = await openLab();
+let failed = false;
+try {
+  const out = await page.evaluate(async ({ sizes }) => {
+    const N = 256, L = 128, SIDE = 4, PITCH = L / SIDE;
+    const look = lab.look('classic').settings;
+    const DT = look.globalSpeed * 0.2;
+    const over = { thinGap: 1, gapThickness: look.gapThickness ?? 0.45, dt: DT, advection: look.advection, bubbleClear: 1 };
+    await lab.create(N, L);
+    const s = lab.solver();
+    lab.flush(DT);
+    await lab.step(2, over);
+    const texel = L / N;
+    // Sixteen pockets a pass, one to a window of the plate, each a quarter texel on from the last in x and in y.
+    const pass = async (r, share, sx, sy) => {
+      const packed = new Float32Array(SIDE * SIDE * 4);
+      const at = [];
+      for (let j = 0; j < SIDE; j++) for (let i = 0; i < SIDE; i++) {
+        const k = j * SIDE + i;
+        // The first sits on a texel's centre, so the shape line has a middle texel to read.
+        const x = (i + 0.5) * PITCH + (0.5 + i / SIDE + sx) * texel, y = (j + 0.5) * PITCH + (0.5 + j / SIDE + sy) * texel;
+        packed.set([x / L, y / L, r / L, share], k * 4);
+        at.push({ x, y });
+      }
+      s.setBubbles(packed, SIDE * SIDE, 0.25, new Float32Array(SIDE * SIDE * 4));
+      await lab.step(2, over);
+      const f = await s.readAir();
+      if (!f || f.n !== N) throw new Error(`the air field came back ${f ? f.n : 'missing'}, not ${N}`);
+      const sums = new Array(SIDE * SIDE).fill(0);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const w = Math.floor(((y + 0.5) * texel) / PITCH) * SIDE + Math.floor(((x + 0.5) * texel) / PITCH);
+        sums[w] += f.data[y * N + x] * texel * texel;
+      }
+      const mid = f.data[Math.floor(at[0].y / texel) * N + Math.floor(at[0].x / texel)];
+      return { sums, mid };
+    };
+    // Four passes an eighth of a texel apart: sixty-four positions on an eighth-texel lattice.
+    const lay = async (r, share) => {
+      const first = await pass(r, share, 0, 0);
+      const sums = [...first.sums];
+      for (const [sx, sy] of [[0.125, 0], [0, 0.125], [0.125, 0.125]]) sums.push(...(await pass(r, share, sx, sy)).sums);
+      return { sums, mid: first.mid };
+    };
+    const res = [];
+    for (const c of sizes) res.push({ ...c, ...(await lay(c.r, c.share)) });
+    const whole = await lay(9.6, 1);
+    s.setBubbles(new Float32Array(4), 0, 0.25, new Float32Array(4));
+    await lab.step(3, over);
+    const f = await s.readAir();
+    let empty = 0;
+    for (const v of f.data) empty += Math.abs(v);
+    return { res, whole, empty };
+  }, { sizes });
+
+  let worst = 0;
+  const lines = [];
+  for (const c of out.res) {
+    const mean = c.sums.reduce((a, b) => a + b, 0) / c.sums.length;
+    const off = mean / c.vol - 1;
+    worst = Math.max(worst, Math.abs(off));
+    lines.push(`R ${c.r}: ${(mean / c.vol).toFixed(3)} of the solid (one position ${(Math.min(...c.sums) / c.vol).toFixed(2)} to ${(Math.max(...c.sums) / c.vol).toFixed(2)})`);
+  }
+  for (const l of lines) console.log(`  ${l}`);
+  check(`volume: a pocket's air in the field is the solid's volume to ${100 * VOLUME}%, from half a cell to 9.6`,
+    out.res.length === sizes.length && worst < VOLUME, `off by ${(100 * worst).toFixed(2)}% at worst`);
+
+  const ball = out.res.find((c) => c.r === 0.8), cake = out.res.find((c) => c.r === 9.6);
+  check('shape: a ball is deepest in its middle, 1.5 times its share of the column',
+    Math.abs(ball.mid - 1.5 * ball.share) < 0.01 && Math.abs(1.5 * ball.share - 0.8 / RHO) < 1e-3,
+    `${ball.mid.toFixed(4)} against ${(1.5 * ball.share).toFixed(4)} (its share ${ball.share.toFixed(4)})`);
+  check('shape: a pancake fills the column in its middle', Math.abs(cake.mid - 1) < 0.005, cake.mid.toFixed(4));
+
+  const wholeMean = out.whole.sums.reduce((a, b) => a + b, 0) / out.whole.sums.length / (Math.PI * 9.6 * 9.6);
+  check(`the control: a hole laid as the whole column keeps its soft disc, ${SOFT_DISC} of its area`,
+    Math.abs(wholeMean - SOFT_DISC) < 0.01 && Math.abs(out.whole.mid - 1) < 0.005, `${wholeMean.toFixed(4)}, middle ${out.whole.mid.toFixed(4)}`);
+  check('the control: no pockets, no air', out.empty < 1e-6, `the field sums to ${out.empty.toExponential(1)}`);
+} catch (e) {
+  console.log(` FAIL the lab ran — ${e.message.slice(0, 300)}`);
+  failed = true;
+} finally {
+  await close();
+}
+failed ||= checks.some((c) => !c.ok);
+console.log(failed ? `\n${checks.filter((c) => !c.ok).length} of ${checks.length} failed${checks.length < EXPECTED ? ', and the lab stopped before the rest' : ''}` : `\nall ${checks.length} passed`);
+process.exit(failed ? 1 : 0);

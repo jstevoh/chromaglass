@@ -15,6 +15,8 @@ import { useEarView } from '../hooks/useEarView';
 import { publishRoom, setEarView, setLiveAudioReader } from './earNow';
 import { publishMedia, setMediaDoor } from './mediaNow';
 import { onShowWarning, showWarningElapsed } from '../lib/showWarning';
+import { standbyOn, subscribeStandby } from '../lib/liveStandby';
+import { extrasOf, isUserPresetId, loadUserPresets } from '../lib/userPresets';
 
 /**
  * Keeping a receiver in step: the cast window, the mirror and the network
@@ -78,6 +80,13 @@ export function useCastFeed({
     Send to wall moves it with the window's.
   */
   const wl = wallLook;
+  const castPresetId = wl ? wl.castPresetId : activePresetId;
+  const castPresetSeq = wl ? wl.presetSeq : presetSeq;
+  // Read from storage when a look is laid, not on every settings change.
+  const presetExtras = useMemo(() => {
+    const p = isUserPresetId(castPresetId) ? loadUserPresets().find(x => x.id === castPresetId) : undefined;
+    return p ? extrasOf(p) : null;
+  }, [castPresetId, castPresetSeq]);
   const castState = useMemo<CastState>(() => ({
     settings: wl ? wallSettings : effectiveSettings,
     isActive,
@@ -86,8 +95,9 @@ export function useCastFeed({
     seedCount: wl ? wl.seedCount : seedCount,
     clearTrigger: wl ? wl.clearTrigger : clearTrigger,
     drainTrigger: wl ? wl.drainTrigger : drainTrigger,
-    presetId: wl ? wl.castPresetId : activePresetId,
-    presetSeq: wl ? wl.presetSeq : presetSeq,
+    presetId: castPresetId,
+    presetSeq: castPresetSeq,
+    presetExtras,
     harmonyLock: lockHarmony(paletteLock),
     // A picture's palette (PLAN 43d) is four colours this page holds, not names a receiver knows, so they travel with the lock.
     pictureDyes: paletteLock === PICTURE_LOCK ? pictureDyes : null,
@@ -96,7 +106,7 @@ export function useCastFeed({
     // the HDMI wall does. Identify's end is a clock time, so a receiver whose
     // clock is a second off flashes a second more or less.
     output: shownOutput,
-  }), [wl, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount, clearTrigger, drainTrigger, activePresetId, presetSeq, paletteLock, pictureDyes, shownOutput]);
+  }), [wl, wallSettings, effectiveSettings, isActive, isAutomated, activeLayer, seedCount, clearTrigger, drainTrigger, castPresetId, castPresetSeq, presetExtras, paletteLock, pictureDyes, shownOutput]);
   const relaySendRef = useRef<((m: RemoteMessage) => void) | null>(null);
   /*
     The same mark as it crosses the show server to a network display: the
@@ -190,12 +200,14 @@ export function useCastFeed({
     if (withMark) {
       send({ type: 'mark', dataUrl: markUrlRef.current });
       if (elapsedMs !== null) send({ type: 'show-warning', elapsedMs });
+      send({ type: 'standby', on: standbyOn() });
     }
     if (mirrorCountRef.current > 0) {
       relaySendRef.current?.({ type: 'cast', message: { type: 'state', state } });
       if (withMark) {
         relaySendRef.current?.({ type: 'cast', message: { type: 'mark', dataUrl: markRelayUrlRef.current } });
         if (elapsedMs !== null) relaySendRef.current?.({ type: 'cast', message: { type: 'show-warning', elapsedMs } });
+        relaySendRef.current?.({ type: 'cast', message: { type: 'standby', on: standbyOn() } });
       }
     }
   }, []);
@@ -206,6 +218,15 @@ export function useCastFeed({
   useEffect(() => onShowWarning(() => {
     if (!castingRef.current && mirrorCountRef.current === 0) return;
     const message: CastMessage = { type: 'show-warning', elapsedMs: showWarningElapsed() };
+    if (castingRef.current) castSendRef.current(message);
+    if (mirrorCountRef.current > 0) relaySendRef.current?.({ type: 'cast', message });
+  }), []);
+
+  // The stand-by card goes to the wall the same way, on every press (PLAN
+  // 54r-0c-2). The Metal wall is not on this channel: `metalProjector.ts`
+  // listens for the press itself and asks that wall to play the card.
+  useEffect(() => subscribeStandby(() => {
+    const message: CastMessage = { type: 'standby', on: standbyOn() };
     if (castingRef.current) castSendRef.current(message);
     if (mirrorCountRef.current > 0) relaySendRef.current?.({ type: 'cast', message });
   }), []);

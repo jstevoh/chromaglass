@@ -36,7 +36,7 @@
  * of `gpu.<pass>` are field loads where they were variable loads.
  */
 import type { Box } from './types';
-import { failGpu, type GpuState } from './gpuState';
+import { failGpu, type GpuState, type TellDevice } from './gpuState';
 import { ringHeld, ringLay, ringLost, ringReport, type LiquidRing } from './liquidRing';
 import type { Guards } from './guards';
 import type { GovernorFeed } from './governor';
@@ -50,7 +50,7 @@ import { makeSolverSwap, type SwapBuildOpts } from './solverSwap';
 import { WebGPUPlate } from '../gpu/plate';
 import { WebGPUFrameProbe } from '../gpu/probe';
 import type { PostTest } from '../gpu/post';
-import { isGpuFailure, type GpuFailure } from '../gpu/device';
+import { isGpuFailure } from '../gpu/device';
 import { kitSelfTest, pressureSelfTest } from '../gpu/selftest';
 import { prepareShow } from '../gpu/prepare';
 import { openingOf } from '../gpu/opening';
@@ -96,10 +96,8 @@ export interface StartRefs {
   plateAtRef: Box<((clientX: number, clientY: number) => { x: number; y: number }) | null>;
   magnetHandRef: Box<{ x: number; y: number; at: number } | null>;
   lastMagnetRef: Box<{ x: number; y: number; strength: number; height: number; radius: number; held: boolean; field: number } | null>;
-  /** The component's state setters: the failure screen, the lost-device screen, and the epoch that runs the effect again. */
-  setGpuFailure: (failure: GpuFailure | null) => void;
-  setGlLost: (lost: boolean) => void;
-  setGlEpoch: (next: (n: number) => number) => void;
+  /** The host's ear for what became of the device: the failure screen, the lost-device caption, and the plate built again (PLAN 50d-5c-1). */
+  tellDevice: TellDevice;
   healStage: Guards['healStage'];
   outOfMemory: Guards['outOfMemory'];
   scopedFrame: Guards['scopedFrame'];
@@ -139,7 +137,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
     fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
     glLostRef, plateKeptRef, liquidRingRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
     flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
-    plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
+    plateAtRef, magnetHandRef, lastMagnetRef, tellDevice,
     healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
   } = refs;
 
@@ -210,11 +208,11 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         recoveryTriesRef.current = tries + 1;
         const wait = Math.min(30_000, 1000 * 2 ** tries);
         console.warn(`ChromaGlass: no device yet after a loss (${s.failure}: ${s.detail}); asking again in ${wait / 1000}s.`);
-        gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), wait);
+        gpu.retryTimer = setTimeout(() => tellDevice({ type: 'rebuild' }), wait);
         return;
       }
       console.error(`ChromaGlass needs WebGPU: ${s.failure} (${s.detail})`);
-      failGpu(gpu, setGpuFailure, s);
+      failGpu(gpu, tellDevice, s);
       return;
     }
     gpu.stage = s;
@@ -341,13 +339,13 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       flashRef.current.reset();
       flashGainRef.current = 1;
       glLostRef.current = true;
-      setGlLost(true);
+      tellDevice({ type: 'lost', lost: true });
       if (shortLived && recoveryTriesRef.current < RECOVERY_TRIES) {
         const tries = recoveryTriesRef.current++;
-        gpu.retryTimer = setTimeout(() => setGlEpoch((n) => n + 1), Math.min(30_000, 1000 * 2 ** tries));
+        gpu.retryTimer = setTimeout(() => tellDevice({ type: 'rebuild' }), Math.min(30_000, 1000 * 2 ** tries));
       } else {
         recoveryTriesRef.current = 0;
-        setGlEpoch((n) => n + 1);
+        tellDevice({ type: 'rebuild' });
       }
     });
 
@@ -373,7 +371,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
       if (!kept) layPlateRef.current(livePresetRef.current, true);
       if (ring.spent && !ring.looping) standBy(ring, true);
       glLostRef.current = false;
-      setGlLost(false);
+      tellDevice({ type: 'lost', lost: false });
       crashLog.recovered(`a new device (${s.gpu.label}), ${laid > 0 ? `the plate carried across with its liquid (${ring.last})` : kept ? 'the plate carried across (its dye alone)' : `${livePresetRef.current} laid again${ring.spent ? ' (the ring\'s tries ran out: stand-by on)' : ''}`}`);
     }
 
@@ -484,7 +482,7 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
             return true;
           }
           console.error('ChromaGlass: the WebGPU solver would not start.', err);
-          failGpu(gpu, setGpuFailure, {
+          failGpu(gpu, tellDevice, {
             failure: 'no-adapter',
             detail: `the solver would not start at ${wantRes}²: ${String(err).slice(0, 120)}`,
           });
@@ -525,6 +523,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
+          // Of those, the frames that drew the plate (55-20d): the one to read for "the plate draws".
+          paintedFrames: gpu.stage.paintedFrames,
           // Frames this stage skipped for want of a canvas texture (13-native-6b-17), for `npm run enginehelper`'s lost-device control (6b-17b).
           skipped: gpu.stage.skipped,
           // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.

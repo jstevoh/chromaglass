@@ -14,9 +14,13 @@ import type { HandSounds } from './handSounds.ts';
 const OFFSET_WINDOW = 64;
 
 /** One source's onset as the page publishes it: what `take` reports. */
-interface Published { at: number | null; last: number; hit: boolean; strength: number }
+interface Published {
+  at: number | null; last: number; hit: boolean; strength: number;
+  /** A hit a room's microphone heard: when it arrived, page seconds, and the onset it replaced, for `publish` to judge again. NaN for a wired source's. */
+  arrived: number; was: { at: number | null; last: number };
+}
 
-const fresh = (): Published => ({ at: null, last: 0, hit: false, strength: 0 });
+const fresh = (): Published => ({ at: null, last: 0, hit: false, strength: 0, arrived: NaN, was: { at: null, last: 0 } });
 
 /** The clock offset and the hits between takes. */
 export class EarWorkletReadings {
@@ -53,13 +57,20 @@ export class EarWorkletReadings {
     this.latest = r;
   }
 
+  /** Whether a room's hit heard at `at` and arrived at `now` may be the operator's own knock. */
+  private ownKnock(at: number, now: number): boolean {
+    return !!this.hands && (this.hands.covers(at) || this.hands.covers(now));
+  }
+
   private fold(p: Published, o: OnsetState, now: number, room: boolean, name: SourceName | null): void {
     if (!o.hit || o.at === null) return;
     const at = this.toPage(o.at);
-    if (room && this.hands && (this.hands.covers(at) || this.hands.covers(now))) {
+    if (room && this.ownKnock(at, now)) {
       if (name) this.swallowed[name]++;
       return;
     }
+    if (!p.hit) { p.was.at = p.at; p.was.last = p.last; }
+    p.arrived = room ? now : NaN;
     p.at = at; p.last = o.last; p.hit = true; p.strength = o.strength;
   }
 
@@ -72,8 +83,8 @@ export class EarWorkletReadings {
     const r = this.latest;
     if (!r) return null;
     r.time = this.toPage(r.time);
-    for (const name of SOURCE_NAMES) r.onsets[name] = this.publish(this.onsets[name]);
-    r.beat = this.publish(this.beat);
+    for (const name of SOURCE_NAMES) r.onsets[name] = this.publish(this.onsets[name], name);
+    r.beat = this.publish(this.beat, null);
     this.latest = null;
     this.held = r;
     return r;
@@ -98,7 +109,22 @@ export class EarWorkletReadings {
     return quiet;
   }
 
-  private publish(p: Published): OnsetState {
+  /*
+    A room's hit is judged against the hand twice: as it arrives (`fold`), and
+    here, as it is handed over. The two come by different roads. The knock goes
+    through the microphone and the audio thread; its mark comes from the
+    page's event, which a busy page handles late, and for an engine in a
+    worker takes one more post to get there (`engine/workerEar.ts`). A hit
+    that beat its mark was kept on arrival, and by the time a frame takes it
+    the mark is usually in. A hit taken out here gives back the onset it
+    replaced: the frame counts a kick by its `at` changing, so a new `at`
+    with no hit would still have been a kick.
+  */
+  private publish(p: Published, name: SourceName | null): OnsetState {
+    if (p.hit && p.at !== null && !Number.isNaN(p.arrived) && this.ownKnock(p.at, p.arrived)) {
+      p.hit = false; p.at = p.was.at; p.last = p.was.last;
+      if (name) this.swallowed[name]++;
+    }
     const o: OnsetState = { hit: p.hit, strength: p.hit ? p.strength : 0, at: p.at, last: p.last };
     p.hit = false; p.strength = 0;
     return o;

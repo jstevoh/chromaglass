@@ -51,7 +51,20 @@
  * for the helper is its surface lane's to say (13-native-6b-3), not this
  * file's.
  *
- * The film is the exception (13-native-6b-3b): the Mac app decodes it itself,
+ * The mark is the second exception (PLAN 37x-12e). Reveal logo did nothing
+ * in the Mac app (the owner, 2026-12-23), and one of its three causes was
+ * here: the helper never had the logo. A logo is one small picture sent
+ * once, not a film's sixty frames a second, so it can cross as what the wire
+ * does carry, a line of text: its pixels, read on the page at no more than
+ * MARK_PIXELS (and never more than the picture has), as base64 in a `pixels`
+ * picture. The size sent is the picture's own shape rounded to whole
+ * pixels, so the logo's width over its height arrives within half a pixel
+ * of its short side. The engine pours the reveal and the melt from those
+ * pixels (`engine/workerPictures.ts`, `lib/logoMelt.ts`); the watermark,
+ * which needs a texture's picture, is still not drawn there, and `without`
+ * is told "the mark" only when the pixels could not be read.
+ *
+ * The film is the first exception (13-native-6b-3b): the Mac app decodes it itself,
  * so to such a thread each pump says instead what the film is doing, when
  * that changed (`filmPlay`, `engine/macFilm.ts`). A camera or a picked window
  * the app opens itself too (13-native-6b-3e); only a film it cannot open (an
@@ -61,6 +74,7 @@ import type { LiquidVisualizerHandle } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import type { ToWorker, FilmKind } from '../engine/workerLane';
 import { lookOf, makeFilmFollow } from '../engine/macFilm';
+import { bytesToB64 } from '../engine/messages';
 
 type Post = (m: ToWorker, transfer?: Transferable[]) => void;
 
@@ -78,13 +92,42 @@ const shownOf = (v: HTMLVideoElement) => {
 export type PictureWithout = 'the film\'s frames' | 'the poured video\'s frames' | 'a poured still' | 'the mark';
 
 /**
+ * The most pixels of a mark sent as pixels (see the header): a square of 256
+ * a side, or the same area in the logo's own shape. The reveal lays the logo
+ * 0.6 of the plate across on a grid of 256 to 512 cells, so about 150 to 300
+ * cells wide: a wide logo arrives near that, a square one at 256. As base64
+ * it is at most about 350 KB, one line, once per logo.
+ */
+export const MARK_PIXELS = 256 * 256;
+
+/** Reads a picture's pixels at a size (RGBA rows, top first, colour not multiplied by its alpha), or null where it cannot. */
+export type PixelReader = (source: CanvasImageSource, width: number, height: number) => { width: number; height: number; data: Uint8ClampedArray | Uint8Array } | null;
+
+/** The page's reader: a canvas of that size. Null with no document, and for a picture a canvas will not give back (one from another origin). */
+export const readPixels: PixelReader = (source, width, height) => {
+  if (typeof document === 'undefined') return null;
+  try {
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(source, 0, 0, width, height);
+    return { width, height, data: g.getImageData(0, 0, width, height).data };
+  } catch { return null; }
+};
+
+/**
  * The page's side of the pictures (see the header). `bitmaps` says whether
  * the open thread takes a bitmap (a worker does, the Mac app's helper does
- * not); `without` hears what was not made for one that does not.
+ * not); `without` hears what was not made for one that does not; `read`
+ * reads the mark's pixels for such a thread (the page's canvas, or a
+ * stand-in where a check has none).
  */
 export function makePagePictures(
   post: Post, boxes: Pick<EngineState, 'filmRef' | 'videoPourRef'>, live: () => boolean,
   bitmaps: () => boolean = () => true, without: (what: PictureWithout) => void = () => { /* nobody to tell */ },
+  read: PixelReader = readPixels,
 ) {
   const { filmRef, videoPourRef } = boxes;
   const film = freshStream(), pour = freshStream();
@@ -116,7 +159,14 @@ export function makePagePictures(
   const sendMark = () => {
     const m = mark;
     if (!m || !live()) return;
-    if (!bitmaps()) { without('the mark'); return; }
+    if (!bitmaps()) {
+      // As pixels (the header): no larger than MARK_PIXELS, never larger than the picture is.
+      const w0 = Math.max(1, m.width), h0 = Math.max(1, m.height), k = Math.min(1, Math.sqrt(MARK_PIXELS / (w0 * h0)));
+      const px = read(m.source, Math.max(1, Math.round(w0 * k)), Math.max(1, Math.round(h0 * k)));
+      if (!px) { without('the mark'); return; }
+      post({ type: 'picture', at: now(), use: 'mark', picture: { kind: 'pixels', width: px.width, height: px.height, rgba: bytesToB64(px.data) } });
+      return;
+    }
     // An SVG with no size of its own will not make a bitmap at its own size: ask for the size the page gave.
     createImageBitmap(m.source as ImageBitmapSource)
       .catch(() => createImageBitmap(m.source as ImageBitmapSource, { resizeWidth: Math.max(1, Math.round(m.width)), resizeHeight: Math.max(1, Math.round(m.height)) }))

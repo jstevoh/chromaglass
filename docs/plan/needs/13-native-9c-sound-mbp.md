@@ -9,3 +9,8 @@ Added: 2026-12-23
 The cloud proves the worklet road in Chromium with the processor taken away (`npm run live --
 --no-processor`); only the Mac's WebKit says whether its AudioWorklet and `getOutputTimestamp`
 behave the same.
+
+2026-12-24: the native soak at 4a9e799 still read -200 dBFS with the worklet reader in: the
+stream's resampler made a NaN about one chunk in 130 (13-native-9c-sound-d). Read this from a
+build that carries 13-native-9c-sound-d; `npm run nativesoak`'s minute rows now say `audioReader`
+and `audioError` too.
