@@ -248,6 +248,15 @@
   "learnable": true,
   "help": "The lens as a whole: refraction, depth of field, bloom and the sensor's roll-off. Zero is off."
  },
+ "cameraShutter": {
+  "label": "Shutter",
+  "min": 0,
+  "max": 2,
+  "curve": 3,
+  "section": "camera",
+  "learnable": true,
+  "help": "How long the camera's shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp."
+ },
  "cellophaneAngle": {
   "label": "Cellophane Angle",
   "min": 0,

@@ -25,6 +25,7 @@
  */
 import type { RayView } from './rays';
 import { CELL_CLOCK_WRAP, CELL_TRAVEL } from './detailFlow';
+import { hypot } from './hypot';
 
 /** The longest the shutter stays open, seconds. A film camera at 24 pictures a second stops at 1/24; past that is a time exposure. */
 export const SHUTTER_MAX = 2;
@@ -129,7 +130,7 @@ export class ShutterClock {
     if (this.seen && dt > 0 && dt <= LONGEST_GAP) {
       const dTurn = turnBy(this.wasTurn, view.turn), dZoom = Math.log(view.span / this.wasSpan);
       const dx = view.cx - this.wasCx, dy = view.cy - this.wasCy;
-      if (Math.hypot(dx, dy) > CUT_PAN * view.span || Math.abs(dZoom) > CUT_ZOOM || Math.abs(dTurn) > CUT_TURN) this.stillView();
+      if (hypot(dx, dy) > CUT_PAN * view.span || Math.abs(dZoom) > CUT_ZOOM || Math.abs(dTurn) > CUT_TURN) this.stillView();
       else {
         m.turn = this.turn.add(dTurn, dt); m.zoom = this.zoom.add(dZoom, dt);
         m.cx = this.cx.add(dx, dt); m.cy = this.cy.add(dy, dt);
