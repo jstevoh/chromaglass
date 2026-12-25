@@ -365,9 +365,12 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
     check('a plate that fell to half of a 4K wall is drawn whole when the wall changes to 1920x1080: the same pixels, not a quarter of them',
       on4k.dpr === 0.5 && wanted.dpr === 1 && same(onHd, wanted),
       `4K drawn at ${drawn(WALL, on4k)}, then 1920x1080 at ${drawn(HD, onHd)}, expected ${drawn(HD, wanted)}`);
+    // What this says is that the governor leaves alone a frame that costs what the last
+    // one did. That a real GPU charges by the pixel is the plate's assumption, not a
+    // finding; the reading on a real wall is `npm run macshell -- --modechange`.
     drive(l, priced(DEAR, HD), 12, 6);
     const held = l.rung();
-    check('and it holds there, on the same plate, for the next twelve seconds',
+    check('and it holds there, for the next twelve seconds, if a pixel costs what it did',
       same(held, wanted), `on ${text(held)} after 12 s, opened on ${text(onHd)}`);
     const back = l.stageTo(WALL);
     check('and the 4K wall coming back opens on the half it was left on, not whole, which is four times the pixels',
@@ -382,6 +385,64 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
     check('a smaller wall whose ladder is spelled the same as the last one is fitted too (4K to 2560x1440)',
       on4k.dpr === 0.5 && wanted.dpr === 0.75 && same(onQhd, wanted),
       `4K drawn at ${drawn(WALL, on4k)}, then 2560x1440 at ${drawn(QHD, onQhd)}, expected ${drawn(QHD, wanted)}`);
+  }
+  {
+    // Part of the way back up: 2560x1440 has nearly twice the pixels of 1920x1080 and fewer than half of 4K's.
+    const l = fallen();
+    const most = pixels(WALL, l.rung());
+    const grid = l.rung().grid;
+    const onHd = l.stageTo(HD);
+    drive(l, priced(DEAR, HD), 12, 12);
+    const onQhd = l.stageTo(QHD);
+    check('a wall that grows part of the way back is drawn with the pixels carried, not whole and not at the half it was lifted from',
+      same(onHd, fits(HD, grid, most)) && onQhd.dpr === 0.75 && same(onQhd, fits(QHD, grid, most)),
+      `1920x1080 at ${drawn(HD, onHd)}, then 2560x1440 at ${drawn(QHD, onQhd)}`);
+  }
+  {
+    // Lifted twice on the way down, and the way back is to the first.
+    const l = fallen();
+    const on4k = l.rung();
+    const onQhd = l.stageTo(QHD);
+    drive(l, priced(DEAR, QHD), 12, 13);
+    const onHd = l.stageTo(HD);
+    drive(l, priced(DEAR, HD), 12, 14);
+    const back = l.stageTo(WALL);
+    check('a wall that shrinks twice and comes back opens on what the largest was left on, not on the step between',
+      on4k.dpr === 0.5 && onQhd.dpr === 0.75 && onHd.dpr === 1 && same(back, on4k),
+      `4K ${text(on4k)}, 2560x1440 ${text(onQhd)}, 1920x1080 ${text(onHd)}, back at 4K on ${text(back)}`);
+  }
+  {
+    // The plate grows far dearer on the small wall and falls below where the 4K wall had left it.
+    const l = fallen();
+    const on4k = l.rung();
+    l.stageTo(HD);
+    drive(l, priced(200, HD), 30, 15);
+    const fell = l.rung();
+    const back = l.stageTo(WALL);
+    check('a plate that fell further on the smaller wall is not put back up by the larger one coming back',
+      fell.grid * fell.dpr < on4k.grid * on4k.dpr && same(back, fell),
+      `4K left on ${text(on4k)}, fell to ${text(fell)} at 1920x1080, back at 4K on ${text(back)}`);
+  }
+  {
+    // How long proves it, from both sides: four seconds do not and nine do.
+    clock = 0;
+    store.clear();
+    const l = launch(HD);
+    drive(l, priced(160, HD), 60, 16);
+    const onHd = l.rung();
+    l.stageTo(WALL);
+    drive(l, priced(160, WALL), 4, 17);
+    const early = l.stageTo(HD);
+    clock = 0;
+    store.clear();
+    const m = launch(WALL);
+    const open4k = m.rung();
+    drive(m, wallPlate, 9, 18);
+    const on4k = m.rung();
+    const late = m.stageTo(QHD);
+    check('four seconds on a wall do not prove its pixels, and nine do',
+      onHd.dpr < 1 && early.dpr <= onHd.dpr && early.grid <= onHd.grid && same(on4k, open4k) && on4k.dpr === 0.75 && late.dpr === 1 && late.grid === on4k.grid,
+      `1920x1080 on ${text(onHd)}, 4 s at 4K, back on ${text(early)}; 4K on ${text(on4k)} for 9 s, then 2560x1440 on ${text(late)}`);
   }
   {
     // A window dragged smaller announces every size on the way, each a small step from the last.

@@ -26,6 +26,12 @@
  * held the large wall whole was never lifted, and keeps the governor's rule
  * both ways.
  *
+ * What it does not reach. "On the same grid" is only as good as the ladder:
+ * the smallest grid has one share on it, half, so a plate that had fallen all
+ * the way to 256² opens the smaller wall at half too, and climbs from there by
+ * the governor's own rule. A dearer grid is a price nobody has measured, and
+ * that plate was already missing frames.
+ *
  * Why not simply the ladder's start, which is what a launch on that wall
  * would get. The start is a guess made before anything is known about the
  * plate; here the last wall has said what it carries. A plate that had fallen
@@ -34,7 +40,8 @@
  *
  * What counts as proven. The pixels are the last wall's only once the plate
  * has stood on it for `PROVEN_S`, or once the governor has moved there, which
- * is it speaking. Without that, a wall window dragged smaller would compare
+ * is it speaking (that half is a second way to the same answer, no case in
+ * `npm run rungsreturn` turns on it alone). Without that, a wall window dragged smaller would compare
  * each size with the one just before it, find no step large enough to lift,
  * and end at a quarter of its pixels all the same; and a small wall that went
  * to 4K for two seconds and back would come back trusted with four times what
