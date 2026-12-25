@@ -112,8 +112,8 @@ Napi::Value Import(const Napi::CallbackInfo& info, bool byPort) {
 
     IOSurfaceRef surface = nullptr;
     if (byPort) {
-        // The app answers with a port for the surface it holds under this
-        // number, or says no (not its helper asking, or no such surface).
+        // The app answers with a port for the surface this number finds in its
+        // own process, or says no (not its helper asking, or no such surface).
         const std::string service = info[1].As<Napi::String>().Utf8Value();
         int why = CG_SURFACE_PORTS_OK;
         int kernel = 0;

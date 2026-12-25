@@ -24,7 +24,7 @@
 // surface is about 66 MB), and the helper may be slow to start, be reopened, or die
 // with messages still queued. Asking when the JSON line arrives means a right exists
 // only while somebody is waiting for it, and the app keeps no table of ports: it
-// answers from the surfaces it holds at that moment.
+// answers from whatever the number finds in its own process at that moment.
 //
 // Why the client is `static inline` in this header: the helper's half is compiled
 // into dawn.node by Dawn's own CMake build (mac/dawn/build.sh), which only copies
@@ -82,7 +82,7 @@ enum {
     CG_SURFACE_PORTS_OK = 0,
     CG_SURFACE_PORTS_NO_SERVICE = 1,   // the name is not checked in (the app is gone, or the name is wrong)
     CG_SURFACE_PORTS_NO_ANSWER = 2,    // the message was not sent or not answered in time
-    CG_SURFACE_PORTS_REFUSED = 3,      // the app holds no surface of that ID for this asker
+    CG_SURFACE_PORTS_REFUSED = 3,      // not the app's helper asking, or the ID finds no surface there
     CG_SURFACE_PORTS_MALFORMED = 4,    // an answer that is neither a surface nor a refusal
     CG_SURFACE_PORTS_NO_SURFACE = 5,   // a port arrived and IOSurface made nothing of it
     CG_SURFACE_PORTS_NO_PORT = 6       // this process could not make a port to be answered on
@@ -93,7 +93,7 @@ static inline const char *CGSurfacePortsWhy(int why) {
         case CG_SURFACE_PORTS_OK: return "ok";
         case CG_SURFACE_PORTS_NO_SERVICE: return "the app's surface service is not there";
         case CG_SURFACE_PORTS_NO_ANSWER: return "the app did not answer";
-        case CG_SURFACE_PORTS_REFUSED: return "the app holds no such surface for this helper";
+        case CG_SURFACE_PORTS_REFUSED: return "the app has no such surface for this asker";
         case CG_SURFACE_PORTS_MALFORMED: return "the answer was not a surface";
         case CG_SURFACE_PORTS_NO_SURFACE: return "the port that came is not a surface's";
         case CG_SURFACE_PORTS_NO_PORT: return "no port to be answered on";

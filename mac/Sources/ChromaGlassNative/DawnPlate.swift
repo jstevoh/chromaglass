@@ -397,10 +397,13 @@ final class DawnPlate: NSObject {
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
     private var named = NamedSets<[IOSurfaceRef]>()
-    /// PLAN 13-native-6a-1: the helper asks for a surface by port (PlateSurfacePorts.swift); nil unless CG_SURFACE_PORTS=1.
+    /// PLAN 13-native-6a-1: the helper asks for a surface by port (PlateSurfacePorts.swift); nil
+    /// unless CG_SURFACE_PORTS=1. In the process that made it a number finds a surface for as
+    /// long as anything here holds it, global or not (the two-process check's `local`), so a
+    /// set an `open` named and the helper has not answered for is found without reading the hold.
     private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
         guard let self, pid == self.child.processIdentifier else { return nil }
-        return (self.surfaces + self.named.held.joined()).first { IOSurfaceGetID($0) == id }
+        return IOSurfaceLookup(id)
     }
     /// The stage (PLAN 13-native-1h-2): the size the page asked its plate to be drawn at
     /// because a projector wall is up, which is the wall's own pixels, and nil while no wall

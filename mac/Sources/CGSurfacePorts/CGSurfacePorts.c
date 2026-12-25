@@ -167,9 +167,16 @@ void CGSurfacePortsStop(CGSurfacePortsService *service) {
 //
 // The child reports by its exit status (one bit per part that failed) and says why
 // on stderr; the parent prints one line of JSON for `node scripts/macpack.mjs
-// --check`, which runs this in the packed, signed, hardened app on the pull
-// request's Mac job, so the bootstrap name and the port are proven under the same
-// signature the owner's app carries.
+// --check`, which runs this in the packed app. A pull request's Mac job packs with
+// an ad hoc signature and without the hardened runtime (scripts/macpack.mjs, `sign`),
+// so what that job proves is the channel: the name, the port, the refusals. Under
+// the Developer ID signature and the hardened runtime the same line is first read
+// by the release run's own `--check` (desktop.yml), on the app the owner is sent.
+//
+// What it does not run is the app's own answer: the block below is the check's, and
+// PlateSurfacePorts.swift with DawnPlate's `ports` closure (which pid may ask, how a
+// number becomes a surface) is read as text by scripts/surfaceportstest.mjs and runs
+// only in the reading on the owner's Mac (docs/plan/needs/13-native-6a-1-ports-mbp.md).
 
 enum {
     CHECK_WIDTH = 64,
@@ -244,18 +251,24 @@ static IOSurfaceRef CheckSurface(int global) {
     CheckPut(props, kIOSurfaceHeight, CHECK_HEIGHT);
     CheckPut(props, kIOSurfaceBytesPerElement, 4);
     CheckPut(props, kIOSurfacePixelFormat, CHECK_FORMAT);
-    if (global) {
+    // The plate says `kIOSurfaceIsGlobal: false` in so many words when its surfaces go
+    // by port (DawnPlate.swift), it does not leave the key out. So the check's surface
+    // says false too: what the child must fail to find by number is a surface made the
+    // way the plate makes one, not one made a neighbouring way.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        CFDictionarySetValue(props, kIOSurfaceIsGlobal, kCFBooleanTrue);
+    CFDictionarySetValue(props, kIOSurfaceIsGlobal, global ? kCFBooleanTrue : kCFBooleanFalse);
 #pragma clang diagnostic pop
-    }
     IOSurfaceRef surface = IOSurfaceCreate(props);
     CFRelease(props);
     return surface;
 }
 
 int CGSurfacePortsCheckChild(const char *service, uint32_t surfaceID, uint32_t globalID) {
+    // The parent waits for this process with no clock of its own. A lookup that never
+    // came back would hold it, and the Mac job with it, until the job's limit; SIGALRM's
+    // default ends the child instead, and the parent reads a status that is no exit.
+    alarm(30);
     int faults = 0;
     IOSurfaceRef byID = IOSurfaceLookup(surfaceID);
     if (byID != NULL) {

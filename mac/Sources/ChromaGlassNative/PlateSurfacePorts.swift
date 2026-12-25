@@ -20,8 +20,11 @@
 //
 // Who may ask. The kernel stamps every message with its sender's audit token; the answer
 // below is given the sender's pid from it and the plate (DawnPlate) answers only its own
-// helper. Anyone else gets "no", the same answer as for a number the plate does not hold,
-// so a stranger learns nothing about which numbers exist.
+// helper. Anyone else gets "no", the same answer as for a number that finds nothing, so
+// a stranger learns nothing about which numbers exist. The helper is answered with
+// whatever its number finds in the app's own process (`IOSurfaceLookup` there finds the
+// app's surfaces whatever their flag, and any other program's global one, which the
+// helper could have found by that number itself).
 //
 // Why it is asked for and not yet the default. dawn.node is built on the release Mac by
 // mac/dawn/build.sh and a pull request's checks never build it, so the add-on's half of
@@ -30,8 +33,9 @@
 // the helper is told no service, unless the app itself was started with
 // `CG_SURFACE_PORTS=1`; the reading on the show Mac that lets the default turn over is
 // docs/plan/needs/13-native-6a-1-ports-mbp.md. What a pull request does prove, on the
-// packed and signed app, is this file's own half: `--surface-ports-check` (main.swift)
-// runs two processes of the app's own binary against each other.
+// packed app, is the channel under this file: `--surface-ports-check` (main.swift) runs
+// two processes of the app's own binary against each other, with the check's own answer
+// and not this class's. This class and the plate's closure run only in that reading.
 #if canImport(AppKit)
 import CGSurfacePorts
 import Foundation

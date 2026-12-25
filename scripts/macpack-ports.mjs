@@ -4,16 +4,24 @@
  *
  * What this reads. The app's binary carries a door, `--surface-ports-check`
  * (mac/Sources/CGSurfacePorts/CGSurfacePorts.c, `CGSurfacePortsCheck`), that plays both ends of
- * the hand-over the Metal plate uses when `CG_SURFACE_PORTS=1`: it makes two IOSurfaces that
- * are not global, draws a known picture into the first, checks a bootstrap name in, and starts
- * itself again as a second process that knows only that name and the two surfaces' numbers.
- * The second process must find neither by number (that is the whole point of dropping
- * `kIOSurfaceIsGlobal`), must be handed the first through the name and read the same picture
- * out of it at the same size, must be refused the second, which the first process chose not to
- * hand, and must be told plainly when it asks a name nobody checked in. Its control is a third
- * surface that is global, which the number does find: without it, "not found by number" would
- * also be what a broken lookup says. The first process then prints one line of JSON and ends 0
- * only when every one of those held.
+ * the channel the Metal plate uses when `CG_SURFACE_PORTS=1`: it makes one IOSurface that is
+ * not global and draws a known picture into it, makes a second that is global (the control),
+ * checks a bootstrap name in, and starts itself again as a second process that knows only
+ * that name and the two surfaces' numbers. The second process must not find the first by
+ * number (that is the whole point of dropping `kIOSurfaceIsGlobal`) and must find the control
+ * by number (without it, "not found by number" would also be what a broken lookup says). It
+ * must be handed the first through the name, read the same picture out of it at the same
+ * size and draw another into it; must be refused a number the first process never made; and
+ * must be told plainly when it asks a name nobody checked in. The first process then reads
+ * the second's picture out of its own surface (the same memory came by port, not a copy),
+ * finds that surface by number itself, prints one line of JSON and ends 0 only when every
+ * one of those held.
+ *
+ * What it is and is not. The answering block is the check's own. The app's own answer
+ * (PlateSurfacePorts.swift and the plate's closure: which pid may ask, how a number becomes
+ * a surface) is held as text by scripts/surfaceportstest.mjs and runs only on the owner's
+ * Mac. And a pull request's pack is ad hoc signed, without the hardened runtime, so the
+ * hardened reading of this line is the release run's.
  *
  * Why the reading is here and not in macpack.mjs. That line's exit status would be enough for
  * a pass, and one number is a thin thing to hold a claim by: a door that printed nothing and
@@ -35,7 +43,7 @@
  */
 
 /** The check's line in `node scripts/macpack.mjs --check`. */
-export const PORTS_LINE = 'a second process is handed the plate\'s surface by mach port, and cannot find it by number';
+export const PORTS_LINE = 'a second process is handed a surface that is not global by mach port, and cannot find it by number';
 
 /** The child's exit status, bit by bit (CGSurfacePorts.c's `CHILD_…`). */
 export const CHILD_BITS = {
@@ -43,7 +51,7 @@ export const CHILD_BITS = {
   CHILD_NO_PORT_SURFACE: [2, 'no surface came by port'],
   CHILD_WRONG_SHAPE: [4, 'the surface that came by port has another size or format'],
   CHILD_WRONG_PICTURE: [8, 'the surface that came by port does not carry the picture drawn into it'],
-  CHILD_ABSENT_NOT_REFUSED: [16, 'a surface the app did not hand was not refused'],
+  CHILD_ABSENT_NOT_REFUSED: [16, 'a number the app never made was not refused'],
   CHILD_MISSING_SERVICE_ANSWERED: [32, 'a name nobody checked in gave an answer'],
   CHILD_CONTROL_NOT_FOUND: [64, 'the control, a global surface, was not found by its number'],
   CHILD_USAGE: [128, 'the child was started with the wrong words'],
@@ -80,10 +88,10 @@ export function surfacePortsBars(status, stdout) {
   if (said.ok !== true) wrong.push(said.why ? `not ok: ${said.why}${said.kernel !== undefined ? ` (kernel ${said.kernel})` : ''}` : 'the run did not call itself ok');
   if (said.spawned !== true) wrong.push('the second process was not started');
   if (said.child !== 0) wrong.push(childWords(said.child));
-  if (said.asks !== 2) wrong.push(`${said.asks} asks reached the app (2 are expected: the surface it hands and the one it does not)`);
+  if (said.asks !== 2) wrong.push(`${said.asks} asks reached the app (2 are expected: the surface it hands and a number it never made)`);
   if (said.gives !== 1) wrong.push(`${said.gives} surfaces were handed (1 is expected)`);
   if (said.strangers !== 0) wrong.push(`${said.strangers} asks came from a process that was not the child (0 are expected)`);
-  if (said.drawn !== true) wrong.push('the surface lost its picture in the process that made it');
+  if (said.drawn !== true) wrong.push('the picture the second process drew is not in the surface of the process that made it (a copy came by port, or nothing was drawn)');
   if (said.local !== true) wrong.push('the process that made the surface could not find it by number');
   const read = `child ${said.child}, asks ${said.asks}, gives ${said.gives}, strangers ${said.strangers}`;
   return wrong.length ? { ok: false, detail: `${wrong.join('; ')} (${read})` } : { ok: true, detail: read };

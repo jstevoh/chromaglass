@@ -9,8 +9,9 @@ import CGSurfacePorts
 
 // PLAN 13-native-6a-1: the check of the surfaces handed as mach ports, run by
 // `npm run macpack -- --check` on the packed, signed app. It has to be this binary and
-// not a tool beside it, because what is in doubt is whether the hardened, signed app may
-// check a name in and hand a surface to a process it started. The first word makes two
+// not a tool beside it, because what is in doubt is whether the signed app may check a
+// name in and hand a surface to a process it started (a pull request's pack is ad hoc and
+// not hardened; the release run's is the first hardened reading). The first word makes two
 // surfaces, answers on a name and starts this binary again with the second; the child
 // asks, draws, and says what it found in its exit status. One line of JSON, no window.
 let launchWords = CommandLine.arguments

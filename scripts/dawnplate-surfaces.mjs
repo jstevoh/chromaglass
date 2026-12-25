@@ -20,7 +20,9 @@
  * dawn.node then asks that name for "surface N" and is answered with the
  * port (`importIOSurfaceByPort`, mac/dawn/DawnIOSurface.cpp, over
  * mac/Sources/CGSurfacePorts). The app answers only its own helper (the
- * kernel names the asker's pid) and only for a surface it holds.
+ * kernel names the asker's pid), with whatever surface that number finds in
+ * the app's own process: its own surfaces whatever their flag, and nothing
+ * the helper could not already have found by number while they were global.
  *
  * This file is the one place that chooses between the two, so a check with
  * no Mac can hold the choice to known answers (`scripts/surfaceportstest.mjs`):
