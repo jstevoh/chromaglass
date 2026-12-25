@@ -44,8 +44,8 @@ function splatRecipe(device: GPUDevice): RenderRecipe {
       label: 'air splat',
       /*
         Both stages: `layoutFromWgsl` gives every binding the one
-        visibility it is handed, and the fragment shader reads `A.soft`
-        for the rim.
+        visibility it is handed, and the vertex shader reads the gap and
+        the grid for the rim.
 
         (This was my first guess at why the field was empty, and it was
         wrong — the layout error in the console was a cascade from an
@@ -243,9 +243,11 @@ export class WebGPUAir {
 
   /**
    * The bubbles as the field should hold them, from `BubbleField.packed`
-   * (x/N, y/N, r/N, opacity). `count` is how many of them are real.
+   * (x/N, y/N, r/N, share of its column). `count` is how many of them are
+   * real, `rho` half the gap as a fraction of the plate: the radius of each
+   * pocket's wall (airWall, wgsl/air.ts).
    */
-  setBubbles(packed: Float32Array, count: number, soft: number, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, rho: number, finger?: Float32Array): void {
     this.live = Math.max(0, Math.min(count, Math.floor(this.buffer.size / STRIDE)));
     this.packed = packed;
     if (this.live > 0) {
@@ -295,7 +297,7 @@ export class WebGPUAir {
     }
     if (this.any) this.clearLeft = 2;
     this.uniformU32[0] = this.live;
-    this.uniformF32[0] = soft;
+    this.uniformF32[0] = rho;
     this.uniformF32[1] = this.grid;
     this.uniformF32[2] = 0;
     this.device.queue.writeBuffer(this.uniform, 0, this.uniformData);

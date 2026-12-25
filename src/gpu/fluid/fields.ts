@@ -611,11 +611,17 @@ export class FluidFields extends FluidCore {
     return this.air;
   }
 
-  setBubbles(packed: Float32Array, count: number, soft = 0.25, finger?: Float32Array): void {
+  /**
+   * The bubbles, from the list. The third number was how much of a bubble's
+   * radius its edge faded over; its edge is now the wall surface tension
+   * gives it in this layer's own gap (airWall, wgsl/air.ts), so the number is
+   * read by nothing and stays only because every caller passes it (38h-16aa).
+   */
+  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
-    air.setBubbles(packed, count, soft, finger);
+    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger);
   }
 
   /**

@@ -33,10 +33,19 @@
  * What that leaves out (the levelling wave itself, the inrush) is PLAN
  * 38h-16v; this check holds what it does do.
  *
+ * How much there is to move is the air field's to say, and it said too
+ * little (PLAN 38h-16z): each pocket was a flat top at its share averaged
+ * over the disc, faded out over a quarter of its radius, so a big one held
+ * 0.77 of its air and a ball a third, and the dye that stayed sat under the
+ * rim, where the plate should be lit (`npm run bubblelook`'s band line). The
+ * splat now lays the pocket's own shape, and the fifth run weighs it.
+ *
  * The plate: the lab's own step off the thin gap (as `bubbleround` runs
  * it, the path that was red), a 192² grid, one pool of one colour of
- * radius 0.45, 2.99 a cell. Four runs on the real stage:
+ * radius 0.45, 2.99 a cell. Five runs on the real stage:
  *
+ *   held    pockets of 0.8 to 13 cells, twelve places each against the
+ *           grid, the air field summed over each;
  *   fresh   four bubbles of 6, 4, 2.5 and 1.5 cells put down whole, thirty
  *           steps (bubbleround's sizes, the 1.5 cell one was its red);
  *   still   one of 6 cells held two hundred steps (38h-16f's owed
@@ -76,6 +85,14 @@
  *      of the pool before the bubble. Its control takes the wake's fill
  *      out of the stage and the wake must read clearly empty.
  *
+ *   5. held: at each size the air in the field, averaged over the twelve
+ *      places, within HELD_MEAN of the pocket's volume, and at every place
+ *      within HELD_EACH. The volume is geometry worked out here, not asked
+ *      of the app: a ball 4πR³/3, or past the half gap ρ a pancake of flat
+ *      radius a = R - ρ with a half-round rim, 2ρπ(a² + πaρ/2 + 2ρ²/3).
+ *      Its control puts the old fade back and must read clearly short,
+ *      under CONTROL_HELD at every size.
+ *
  * Every least, most and deepest cell is read channel by channel, the three
  * absorbances and the density, each against the pool's own mean in that
  * channel: a fill of the right sum in the wrong colour, or of dye with no
@@ -108,7 +125,17 @@
  * throws rather than reading as empty or full.
  */
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
+
+/* The gap at rest from the app's own dish (lib/turntable.ts), as bubblelook takes it: half of it is ρ. */
+const dish = await build({
+  stdin: { contents: "export { DISH_GAP_FIELD_UV, DISH_REST_GAP } from './src/lib/turntable.ts';", resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'ts' },
+  bundle: true, write: false, format: 'esm', platform: 'node',
+});
+const DISH = await import(`data:text/javascript;base64,${Buffer.from(dish.outputFiles[0].text).toString('base64')}`);
+const RHO_UV = 0.5 * DISH.DISH_GAP_FIELD_UV * DISH.DISH_REST_GAP;
 
 const N = 256;
 const PEAK_MOST = 1.25;
@@ -122,6 +149,10 @@ const SMALL_LEFT = 0.7;
 const DRIFT_KEPT = 0.15;
 const CONTROL_CLEAR = 0.5;
 const CONTROL_PILE = 1.5;
+const HELD_CELLS = [0.8, 1.3, 2, 3, 4.5, 7, 13];
+const HELD_MEAN = 0.02;
+const HELD_EACH = 0.05;
+const CONTROL_HELD = 0.85;
 
 /*
   The controls: a lab built with one line of the app taken back. A swap whose
@@ -140,6 +171,7 @@ const takenBack = (name, file, was, now) => ({
 });
 const NO_WAKE_FILL = takenBack('nowake', /src[\\/]gpu[\\/]wgsl[\\/]fluid[\\/]gap\.ts$/, 'var out = stay + stay * rise + fill * gain;', 'var out = stay + stay * rise;');
 const NO_LEAVING = takenBack('noleaving', /src[\\/]gpu[\\/]air\.ts$/, 'get leaving(): boolean { return !this.any && this.clearLeft === 1; }', 'get leaving(): boolean { return false; }');
+const OLD_FADE = takenBack('oldfade', /src[\\/]gpu[\\/]wgsl[\\/]air\.ts$/, 'a = select(0.0, a / 16.0, in.amt > 0.0);', 'a = in.amt * (1.0 - smoothstep(edge * (1.0 - clamp(max(0.25, 1.5 * px / max(edge, 1e-3)), 0.01, 0.9)), edge, r));');
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -261,6 +293,39 @@ const runIn = (page, kind, hold = 200) => page.evaluate(async ({ N, kind, hold }
   throw new Error(`no run called ${kind}`);
 }, { N, kind, hold });
 
+/*
+  The air the field holds for one pocket of each size at twelve places
+  against the grid, each over the pocket's volume (header, 5). The list's
+  own share goes in as the app packs it, so the control's old fade is the
+  one the app had. Alone on the plate, one at a time, so nothing else is in
+  the sum; no dye is needed, only the splat.
+*/
+const heldIn = (page) => page.evaluate(async ({ N, HELD_CELLS, RHO_UV }) => {
+  await lab.create(N);
+  const rho = RHO_UV * N, rows = [];
+  for (const R of HELD_CELLS) {
+    const a = Math.max(0, R - rho);
+    // In cells of a full column: the volume over the gap 2ρ.
+    const true_ = R <= rho ? (2 * Math.PI * R ** 3) / (3 * rho) : Math.PI * (a * a + (Math.PI * a * rho) / 2 + (2 * rho * rho) / 3);
+    const share = true_ / (Math.PI * R * R);
+    const got = [];
+    for (let k = 0; k < 12; k++) {
+      const u = 0.5 + (k * 0.618034 % 1) / N, v = 0.5 + ((k + 0.5) / 12) / N;
+      lab.solver().setBubbles(new Float32Array([u, v, R / N, share]), 1, 0.25, new Float32Array([0, 0, 1, 0.5]));
+      await lab.step(1);
+      const air = await lab.solver().readAir();
+      if (!air) throw new Error('there is no air field to read');
+      let sum = 0;
+      for (const x of air.data) sum += x;
+      if (!Number.isFinite(sum)) throw new Error('the air field holds a cell that is not a number');
+      // The volume is in cells of N; the field may be of another size.
+      got.push((sum * (N / air.n) ** 2) / true_);
+    }
+    rows.push({ R, mean: got.reduce((p, q) => p + q, 0) / got.length, lo: Math.min(...got), hi: Math.max(...got) });
+  }
+  return rows;
+}, { N, HELD_CELLS, RHO_UV });
+
 const pct = (a, b) => (100 * (a - b)) / b;
 const f = (x, n = 2) => x.toFixed(n);
 let failed = false;
@@ -298,6 +363,16 @@ try {
   check(`drift: no pile before the bubble or in its wake, the deepest cell under ${PEAK_MOST}× the pool`, dr.end.peak < PEAK_MOST, f(dr.end.peak, 3));
   check(`drift: the bubble is there, under ${LEFT_MOST} of the pool left in its middle`, dr.under.mean < LEFT_MOST, f(dr.under.mean, 3));
   check(`drift: the plate's dye within ${DRIFT_KEPT}% of the pool before the bubble (the 0.1% bar is bubbleair's, owed under PLAN 38h-16w)`, Math.abs(pct(dr.end.t, dr.t0)) < DRIFT_KEPT, `${f(pct(dr.end.t, dr.t0), 3)}%`);
+  const held = await heldIn(page);
+  const heldLine = (rows) => rows.map((h) => `${h.R}: ${f(h.mean, 3)} (${f(h.lo, 2)} to ${f(h.hi, 2)})`).join(', ');
+  console.log(`held: the field's air over the pocket's volume, by radius in cells: ${heldLine(held)}`);
+  check(`held: the field holds each pocket's own volume of air, within ${100 * HELD_MEAN}% over twelve places and ${100 * HELD_EACH}% at each`, held.length === HELD_CELLS.length && held.every((h) => Math.abs(h.mean - 1) < HELD_MEAN && h.lo > 1 - HELD_EACH && h.hi < 1 + HELD_EACH), `worst mean ${f(held.reduce((w, h) => (Math.abs(h.mean - 1) > Math.abs(w - 1) ? h.mean : w), 1), 3)}`);
+  await shut();
+
+  page = await lab([OLD_FADE], 'oldfade');
+  const hc = await heldIn(page);
+  console.log(`control, the old fade over a quarter of the radius: ${heldLine(hc)}`);
+  check(`control: with the old fade every size reads clearly short, under ${CONTROL_HELD} of its volume`, hc.length === HELD_CELLS.length && hc.every((h) => h.mean < CONTROL_HELD), `most ${f(Math.max(...hc.map((h) => h.mean)), 3)}`);
   await shut();
 
   page = await lab([NO_WAKE_FILL], 'nowake');
@@ -316,7 +391,7 @@ try {
 } finally {
   await shut();
 }
-const ALL = 17;
+const ALL = 19;
 failed ||= checks.some((c) => !c.ok) || checks.length !== ALL;
 console.log(failed ? `\n${checks.filter((c) => !c.ok).length} of ${checks.length} failed${checks.length < ALL ? ', and the lab stopped before the rest' : ''}` : `\nall ${checks.length} passed`);
 process.exit(failed ? 1 : 0);
