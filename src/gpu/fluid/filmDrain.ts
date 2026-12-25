@@ -8,7 +8,7 @@
 import type { GpuStepParams } from '../solverTypes';
 import { bindGroup, type PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
-import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity, VEL } from './constants';
+import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity, VEL } from './constants';
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { kernel } from '../wgsl/fluid';
 import { named } from './behind';
@@ -26,15 +26,6 @@ export const FILM_DRAIN_FACTOR = 7200;
 export const FILM_HEAL_SECONDS = 1.5;
 
 /**
- * Post-rupture van der Waals / capillary bridge pull in units of `pull` (`mixFilm`
- * `A.a.z`). While intact (`drainF > 0`), `mixFilm` pushes the drops out to 4-6 cells
- * apart so `mixSmooth` cannot bridge them; once the drained film ruptures, this pull
- * brings the facing interfaces across that grid gap in ~0.3-0.5 s without depending
- * on `filmHold`.
- */
-export const FILM_RUPTURE_PULL = 2.0;
-
-/**
  * Film Hold's four kernels, started together: the clock carried and wound on
  * (`filmDrainAdvect`, `filmDrainStep`), its potential in the oil's phase
  * field (`mixFilmMu`) and its push on the flow (`mixFilm`).
@@ -49,6 +40,11 @@ export const FILM_RUPTURE_PULL = 2.0;
  * clock starts from nought when they are in, as it does for any two drops
  * that have just met. All four or none: the clock alone would drain films
  * nothing was holding, and the push alone would hold them for ever.
+ *
+ * On the open thin gap and in a bottle the push is laid with the oil's own
+ * pull, on the edge itself (`filmPush`, wgsl/fluid/capFace.ts), so there it
+ * starts with that pull (`CAP_BUILDS`, behind.ts). A clock not yet running
+ * reads nought, which is a film still whole: the drops are held.
  *
  * They are the very first built behind the show (`prepareShow`,
  * `startsFirst`), ahead of the levelling and the slump, because two drops
