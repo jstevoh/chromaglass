@@ -26,6 +26,19 @@ import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
 
+/** Configuration for pulsed source-sink Hele-Shaw stirring (Jones & Aref 1988; PLAN 47f-4). */
+export interface PulsedPourParams {
+  sourceX: number;
+  sourceY: number;
+  sinkX: number;
+  sinkY: number;
+  radius: number;
+  /** Column-share amplitude at the disc centre per step (signed + for source, - for sink). */
+  take: number;
+  /** Full period in solver steps; first half injects at source, second half withdraws at sink. */
+  periodSteps: number;
+}
+
 export class FluidInputs extends FluidPasses {
   /*
     The Faraday dish's mean flow laid into the solver (PLAN 48f-10), and the
@@ -554,6 +567,7 @@ export class FluidInputs extends FluidPasses {
   override clear(): void {
     super.clear();
     this.videoPending = false;
+    this.pulseStep = 0;
   }
 
   /**
@@ -923,6 +937,77 @@ export class FluidInputs extends FluidPasses {
     }
     pass.end();
     this.submit(enc);
+  }
+
+  /** Scratch buffer and phase counter for pulsed source-sink stirring (PLAN 47f-4). */
+  private pulseBuf: Float32Array | null = null;
+  private pulseStep = 0;
+
+  /**
+   * Write a signed parabolic mass source (`take > 0`) or sink (`take < 0`)
+   * into the thin solve's `hsPour` buffer (PLAN 47f-4, Jones & Aref 1988).
+   * Normalizes the discrete dome to `(π r² N² / 2) * take` so a source and
+   * sink at different sub-cell positions exchange equal volume.
+   * Writes only the rows covering the disc and returns the signed share sum.
+   */
+  pulseVolume(x: number, y: number, radius: number, take: number): number {
+    if (!this.hsPour || !(radius > 0) || !take || !Number.isFinite(take)) return 0;
+    const n = this.N;
+    if (!this.pulseBuf || this.pulseBuf.length !== n * n) this.pulseBuf = new Float32Array(n * n);
+    const rCells = radius * n;
+    const y0 = Math.max(0, Math.floor(y * n - rCells));
+    const y1 = Math.min(n - 1, Math.ceil(y * n + rCells));
+    const x0 = Math.max(0, Math.floor(x * n - rCells));
+    const x1 = Math.min(n - 1, Math.ceil(x * n + rCells));
+    if (y0 > y1 || x0 > x1) return 0;
+    const buf = this.pulseBuf;
+    buf.fill(0, y0 * n, (y1 + 1) * n);
+    let raw = 0;
+    for (let j = y0; j <= y1; j++) {
+      const uy = (j + 0.5) / n - y;
+      for (let i = x0; i <= x1; i++) {
+        const ux = (i + 0.5) / n - x;
+        const d2 = (ux * ux + uy * uy) / (radius * radius);
+        if (d2 >= 1) continue;
+        const w = 1 - d2;
+        buf[i + j * n] = w;
+        raw += w;
+      }
+    }
+    if (raw <= 0) return 0;
+    const scale = (take * (0.5 * Math.PI * rCells * rCells)) / raw;
+    let sum = 0;
+    for (let j = y0; j <= y1; j++) {
+      const row = j * n;
+      for (let i = x0; i <= x1; i++) {
+        const k = i + row;
+        if (buf[k] !== 0) {
+          buf[k] *= scale;
+          sum += buf[k];
+        }
+      }
+    }
+    this.device.queue.writeBuffer(this.hsPour, y0 * n * 4, buf, y0 * n, (y1 - y0 + 1) * n);
+    return sum;
+  }
+
+  /**
+   * Advance the pulsed source-sink stirrer one step (PLAN 47f-4). First half
+   * of `periodSteps` injects `+take` at `(sourceX, sourceY)`; second half
+   * withdraws `-take` at `(sinkX, sinkY)`. Equal points give reversible
+   * Stokes flow; separated points fold dye into striations (Jones & Aref 1988).
+   */
+  stepPulsedPour(p: PulsedPourParams): number {
+    const period = Math.max(2, Math.round(p.periodSteps) & ~1);
+    const half = period >> 1;
+    const isSource = (this.pulseStep % period) < half;
+    this.pulseStep = (this.pulseStep + 1) % period;
+    return this.pulseVolume(
+      isSource ? p.sourceX : p.sinkX,
+      isSource ? p.sourceY : p.sinkY,
+      p.radius,
+      isSource ? p.take : -p.take,
+    );
   }
 
   /** The garden's share of a pour (PLAN 48t; `pour` says when): its field made, and filled with the dish's own silicate, on the first. */
