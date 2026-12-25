@@ -94,6 +94,10 @@
  *      page no longer posts them there, 13-native-6c-5), and the resize's
  *      new box (`rect`) did cross;
  *   8. door: the projector's frame ask is not set;
+ *  8b. door: the opening splash stands until the engine's `plateFrame` comes
+ *      through the door and then leaves, reason `plate`, seconds after the
+ *      start and not at the sixty-second cap; it stands through another of the
+ *      engine's words said first, the control (13-native-1h-13);
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
  *      page had not asked for before (the ask 13-native-6c-2 removes, seen
@@ -254,7 +258,13 @@ const INIT = (door) => {
       } catch { mp.unread++; }
       return true;
     },
-    listen: (fn) => { if (fn) mp.listening++; },
+    /*
+      The listener is kept (13-native-1h-13), so the check can say a line to the
+      page as the app does when its helper's engine speaks: the splash line
+      below says the engine's first-frame word through it. Kept on its own
+      name, not in `__mp`, which is read back whole and a function does not cross.
+    */
+    listen: (fn) => { if (fn) { mp.listening++; window.__mpHear = fn; } },
   });
   /*
     The Preview's door (13-native-6c-2), only when asked for by name: the app
@@ -345,6 +355,42 @@ async function phase(browser, door) {
   const out = { door, errors, said, wall: !!wall };
   if (!wall) { out.end = await mp(); await page.close(); return out; }
   out.boot = await mp();
+  /*
+    The opening splash under the door (13-native-1h-13). What was reported,
+    2026-12-24: in the Mac app the plate was lit and the page's black splash,
+    "Starting the graphics", stood over it for a minute; a capture of the box at
+    42 s read 33.7 of 255 where the same plate in its own window read 52.4. The
+    splash leaves on the plate's first drawn frame, and that frame is drawn in
+    the helper, where there is no page: until this fix nothing told the page,
+    and only the sixty-second cap took the splash down. The engine now says
+    `plateFrame` and the page's inbox answers it. No engine stands behind this
+    door, so the check says the word itself, as the app passes the helper's
+    lines on. Read here, seconds after the start, long before the cap could be
+    the one that took it. The control is another of the engine's words said
+    first (`staged`, false, which is what the page already holds): the splash
+    must stand through it, so the line cannot pass on a splash that any line,
+    or no line, takes down.
+  */
+  if (door) {
+    out.splash = await page.evaluate(async () => {
+      const read = () => ({
+        up: !!document.getElementById('cg-intro'),
+        out: window.__cgIntro?.out !== undefined,
+        reason: window.__cgIntro?.reason ?? null,
+        at: Math.round(performance.now()),
+      });
+      const say = (event) => window.__mpHear?.(JSON.stringify({ type: 'event', at: performance.now(), event }));
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const before = read();
+      say({ event: 'staged', staged: false });
+      await wait(400);
+      const other = read();
+      say({ event: 'plateFrame' });
+      // The fade is 0.9 s and the node leaves a second after the word (FADE_MS, src/lib/intro.ts).
+      await wait(1800);
+      return { heard: typeof window.__mpHear === 'function', before, other, after: read() };
+    });
+  }
   /*
     The small words (13-native-6c-5): the window resized (a real resize, the
     viewport made smaller, so the plate's box moves too), the tab's
@@ -652,6 +698,12 @@ try {
       `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',
       d.wall && d.end.frameAsk === 'undefined' && d.asked === 0, `frame ask ${d.end.frameAsk}`);
+    const sp = d.splash;
+    const spSay = (r) => (r ? `${r.up ? 'up' : 'gone'}${r.out ? ` (out: ${r.reason})` : ''} at ${(r.at / 1000).toFixed(1)} s` : 'unread');
+    line('door: the splash stands until the engine says its first frame is drawn, then leaves (and stands through another word, the control)',
+      d.wall && !!sp?.heard && sp.before.up && !sp.before.out && sp.other.up && !sp.other.out
+        && sp.after.out && sp.after.reason === 'plate' && !sp.after.up && sp.after.at < 55_000,
+      `before ${spSay(sp?.before)}; after \`staged\` ${spSay(sp?.other)}; after \`plateFrame\` ${spSay(sp?.after)}${sp?.heard ? '' : '; the door kept no listener'}`);
 
     // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
     const pc = await preview(browser, true);

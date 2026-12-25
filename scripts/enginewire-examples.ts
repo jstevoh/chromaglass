@@ -109,6 +109,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     ferrofluidPoured: { event: 'ferrofluidPoured' },
     manualGesture: { event: 'manualGesture', gesture: { tool: 'blow', x: 0.3, y: 0.6, dx: 0.02, dy: -0.01, color: '#44ccff', clear: false } },
     staged: { event: 'staged', staged: true },
+    plateFrame: { event: 'plateFrame' },
   };
   const renderActs: ByKey<RenderAct, 'act'> = {
     begin: { act: 'begin', fps: 30, width: 1920, height: 1080, stepRate: 60, grid: null, lookId: 'classic', digest: true },
