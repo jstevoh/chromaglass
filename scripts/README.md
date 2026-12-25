@@ -24,7 +24,7 @@ The checks, one script per check (about 265 `.mjs` files), and the helpers they 
 
 Under `?debug` the app installs `window.chromaglassDebug()` (a report), `chromaglassSettings(patch)`, `chromaglassAction`, `chromaglassApplyPreset` and others. `src/lib/checkHooks.ts` declares every such name; `LiquidVisualizer.tsx` and `src/app/useCheckHooks.ts` set them. Names starting `window.__cg` are markers: `__cgSeed`, `__cgIntro`, `__cgFadeLog` from the app, and `__cgFrame(w, h)` from `frame.mjs`, which returns a promise, so await it.
 
-A check that reads source as text reads App and its hooks through `appSource.mjs`, the settings panel and its sections through `settingsSource.mjs`, and the plate shader and its split modules under `src/gpu/wgsl/plate/` through `plateSource.mjs`.
+A check that reads source as text reads App and its hooks through `appSource.mjs`, the settings panel and its sections through `settingsSource.mjs`, and the plate shader and its split modules under `src/gpu/wgsl/plate/` through `plateSource.mjs`. `solverReads.mjs` lists the settings the fluid solver reads, for `panel`'s per-plate lines.
 
 ## Helpers and files that are not checks
 
