@@ -8,7 +8,7 @@ import { TvFeedSender, setTvFeedSender } from '../lib/tvFeed';
 import { canUseHomeFeature } from '../lib/tierGates';
 import { useRemoteLink } from '../hooks/useRemoteLink';
 import { handAtOf } from '../lib/relayClock';
-import { splitRidePatch } from '../lib/ride';
+import { rideOfPatch } from '../lib/ride';
 import type { MixSource } from '../lib/mixer';
 import { unhandled } from '../lib/unhandled';
 import { laidColour } from '../lib/liquidColour';
@@ -361,21 +361,19 @@ export function useRemote({
           // A fader ride is a value over time, not an onset, so it is not a
           // gesture and never went through the plate's held line: it landed
           // when its patch arrived, up to 50 ms of batch later still (PLAN.md
-          // 54i-2d). With an Input Delay, every finite-number key in a patch
-          // goes through the ride's own held line with the one stamp the
-          // phone, OSC or Art-Net put on the patch, to land the delay after
-          // the hand moved; non-numeric keys (a toggle, a pick, a list) stay
-          // on the 50 ms batch instead of pulling the numbers back to arrival
-          // (PLAN.md 54i-2d-mixed). At no delay or on a fixed clock,
-          // `splitRidePatch` sends nothing to the ride and the whole patch is
-          // batched as it always was (`54i-2d-batch` is separate). The delay
-          // read here is React's, which can trail a ride of Input Delay itself
-          // by a tenth of a second; that only picks the door, the ride's own
-          // line reads the newest value, and at 0 it lands a write at the
-          // plate's next frame.
-          const { rides, rest } = splitRidePatch(message.settings, snapshotDepsRef.current?.settings.inputDelay);
-          if (rides.length > 0) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
-          if (rest) queuePatch(rest);
+          // 54i-2d). With an Input Delay a patch that is only levels (every
+          // value a finite number: a fader, an xy pad) is a ride, and each
+          // key goes through the ride's own held line with the one stamp the
+          // phone put on the patch, to land the delay after the finger moved.
+          // Anything else (a mode, a palette, a mixed patch) is batched as it
+          // always was, and so is everything at no delay or on a fixed clock,
+          // where `rideOfPatch` says no. The delay read here is React's, which
+          // can trail a ride of Input Delay itself by a tenth of a second;
+          // that only picks the door, the ride's own line reads the newest
+          // value, and at 0 it lands a write at the plate's next frame.
+          const rides = rideOfPatch(message.settings, snapshotDepsRef.current?.settings.inputDelay);
+          if (rides) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }
+          else queuePatch(message.settings);
           break;
         }
         case 'preset':

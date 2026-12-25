@@ -27,6 +27,10 @@
  *   4. Source checks: `useRemoteLink.ts` threads `at` into `stampHand`,
  *      `PhonePlay.tsx` and `PhonePads.tsx` reuse `eventTime`, and
  *      `RemoteControl.tsx`'s pad handlers pass `e.timeStamp` / `at` to `send`.
+ *   5. A real show server (PLAN 54i-2d-osc): an OSC setting patch carries
+ *      `at` from its bundle's timetag (30 ms ago, loose, 120 ms ahead and
+ *      held), and an Art-Net setting patch carries its arrival, outside
+ *      `settings`, on the server's clock.
  *
  * `--break` drops `touchAt` so the 40 ms touch-time check must go red.
  */
@@ -40,9 +44,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import WebSocket from 'ws';
-import * as rideMod from '../src/lib/ride.ts';
-import { beginFixedClock, endFixedClock } from '../src/lib/showClock.ts';
-import { encodeBundle, encodeOsc, NTP_UNIX_OFFSET_S } from '../server/osc.js';
+import { encodeOsc, NTP_UNIX_OFFSET_S } from '../server/osc.js';
 import { ARTNET_PORT, encodeArtDmx } from '../server/artnet.js';
 
 const BREAK = process.argv.includes('--break');
@@ -304,112 +306,9 @@ console.log('\n4. source wiring');
   control('(patch-send) RemoteControl patch bypasses send', mutPatchSend === remoteSrc, checkRemote(mutPatchSend).ok);
 }
 
-// ---------------------------------------------------------------- 5. mixed phone patch split & OSC / Art-Net setting stamps (PLAN 54i-2d-mixed, 54i-2d-osc)
-console.log('\n5. mixed phone patch split and OSC / Art-Net setting stamps');
+// ---------------------------------------------------------------- 5. OSC / Art-Net setting stamps (PLAN 54i-2d-osc)
+console.log('\n5. OSC / Art-Net setting stamps');
 {
-  const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const splitRidePatch = typeof rideMod.splitRidePatch === 'function' ? rideMod.splitRidePatch : null;
-  check('ride.ts exports splitRidePatch', splitRidePatch !== null);
-
-  if (splitRidePatch) {
-    const pure = splitRidePatch({ dimmer: 0.5, swirl: 0.2 }, 40);
-    check('pure numeric patch at Input Delay 40 rides whole with rest null',
-      sameJson(pure, { rides: [['dimmer', 0.5], ['swirl', 0.2]], rest: null }), JSON.stringify(pure));
-
-    const mixed = splitRidePatch({ dimmer: 0.5, bloom: true, swirl: 0.2, mode: 'a' }, 40);
-    check('mixed patch at Input Delay 40 splits finite numbers to rides and the rest to rest',
-      sameJson(mixed, { rides: [['dimmer', 0.5], ['swirl', 0.2]], rest: { bloom: true, mode: 'a' } }), JSON.stringify(mixed));
-
-    const withBadNum = splitRidePatch({ dimmer: 0.5, flow: NaN, speed: Infinity, bloom: true }, 40);
-    check('mixed patch keeps non-finite numbers out of rides and inside rest',
-      sameJson(withBadNum.rides, [['dimmer', 0.5]]) &&
-      withBadNum.rest !== null &&
-      Number.isNaN(withBadNum.rest.flow) &&
-      withBadNum.rest.speed === Infinity &&
-      withBadNum.rest.bloom === true, JSON.stringify(withBadNum.rides));
-
-    const onlyNonNum = splitRidePatch({ bloom: true }, 40);
-    check('non-numeric patch stays whole in rest',
-      sameJson(onlyNonNum, { rides: [], rest: { bloom: true } }), JSON.stringify(onlyNonNum));
-
-    const empty = splitRidePatch({}, 40);
-    check('empty patch produces no rides and rest null',
-      sameJson(empty, { rides: [], rest: null }), JSON.stringify(empty));
-
-    const delayOffOk = [0, undefined, null, -5, NaN, '40'].every((d) =>
-      sameJson(splitRidePatch({ dimmer: 0.5, bloom: true }, d), { rides: [], rest: { dimmer: 0.5, bloom: true } }));
-    check('with no Input Delay a mixed patch stays whole in rest (default unchanged)', delayOffOk);
-
-    beginFixedClock(60);
-    let fixedSplit;
-    try { fixedSplit = splitRidePatch({ dimmer: 0.5, bloom: true }, 40); } finally { endFixedClock(); }
-    check('on a fixed clock a mixed patch stays whole in rest',
-      sameJson(fixedSplit, { rides: [], rest: { dimmer: 0.5, bloom: true } }), JSON.stringify(fixedSplit));
-
-    // End-to-end mixed patch through SettingRide: numeric key lands at stamp + Input Delay.
-    let T = 10_000;
-    const savedNow = globalThis.performance.now;
-    Object.defineProperty(globalThis.performance, 'now', { value: () => T, configurable: true, writable: true });
-    try {
-      const ride = new rideMod.SettingRide();
-      const slot = rideMod.rideSlot();
-      const base = { inputDelay: 60, dimmer: 0.2, bloom: false };
-      ride.observe(base);
-      const stamp = T - 30;
-      const got = splitRidePatch({ dimmer: 0.8, bloom: true }, base.inputDelay);
-      for (const [k, v] of got.rides) ride.write(k, v, stamp);
-      const atArrival = ride.lay(base, () => true, slot).dimmer;
-      T = 10_029;
-      const atEarly = ride.lay(base, () => true, slot).dimmer;
-      T = 10_030;
-      const atDue = ride.lay(base, () => true, slot).dimmer;
-      check('mixed patch numeric key is held until stamp + Input Delay while rest holds only bloom',
-        atArrival === 0.2 && atEarly === 0.2 && atDue === 0.8 && sameJson(got.rest, { bloom: true }),
-        `arrival=${atArrival}, +29=${atEarly}, +30=${atDue}, rest=${JSON.stringify(got.rest)}`);
-    } finally {
-      Object.defineProperty(globalThis.performance, 'now', { value: savedNow, configurable: true, writable: true });
-    }
-  } else {
-    check('mixed patch at Input Delay 40 splits finite numbers to rides and the rest to rest', false, 'splitRidePatch missing');
-    check('mixed patch numeric key is held until stamp + Input Delay while rest holds only bloom', false, 'splitRidePatch missing');
-  }
-
-  // Comment-stripped source wiring check for useRemote.ts case 'patch'.
-  const stripComments = (text) =>
-    text.replace(/("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (cut, quoted) => quoted ?? '');
-  const checkUseRemotePatch = (raw) => {
-    const start = raw.lastIndexOf("\n        case 'patch':");
-    const rest = start < 0 ? '' : raw.slice(start + 1);
-    const end = rest.search(/\n {10}break;/);
-    const body = stripComments(end < 0 ? '' : rest.slice(0, end));
-    const hasSplit = /\bconst \{ rides, rest \} = splitRidePatch\(message\.settings, [^;]*inputDelay\);/.test(body);
-    const hasRide = /\bif \(rides\.length > 0\) \{ const at = handAt\(message\); for \(const \[k, v\] of rides\) rideSetting\([^;]*, v, at\); \}/.test(body);
-    const hasRest = /\bif \(rest\) queuePatch\(rest\);/.test(body);
-    const noWholeQueue = !body.includes('queuePatch(message.settings)');
-    return {
-      ok: hasSplit && hasRide && hasRest && noWholeQueue,
-      detail: `split=${hasSplit}, ride=${hasRide}, rest=${hasRest}, noWholeQueue=${noWholeQueue}`,
-    };
-  };
-  const useRemoteSrc = readFileSync('src/app/useRemote.ts', 'utf8');
-  const patchWire = checkUseRemotePatch(useRemoteSrc);
-  check('useRemote.ts patch case splits mixed patches, rides numbers with handAt(message), and batches only rest',
-    patchWire.ok, patchWire.detail);
-
-  const wireControl = (name, mutated, expectedUnchanged = false) =>
-    check(`control ${name}`, expectedUnchanged || (mutated !== useRemoteSrc && !checkUseRemotePatch(mutated).ok));
-  if (patchWire.ok) {
-    wireControl('(mixed-no-at) rideSetting drops at',
-      useRemoteSrc.replace('rideSetting(k as keyof VisualizerSettings, v, at)', 'rideSetting(k as keyof VisualizerSettings, v)'));
-    wireControl('(mixed-whole-queue) queuePatch gets message.settings instead of rest',
-      useRemoteSrc.replace('if (rest) queuePatch(rest);', 'if (rest) queuePatch(message.settings);'));
-    wireControl('(mixed-commented-ride) ride line commented out above queuePatch(message.settings)',
-      useRemoteSrc.replace(
-        'if (rides.length > 0) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }',
-        '// if (rides.length > 0) { const at = handAt(message); for (const [k, v] of rides) rideSetting(k as keyof VisualizerSettings, v, at); }',
-      ).replace('if (rest) queuePatch(rest);', 'queuePatch(message.settings);'));
-  }
-
   // Real show server: OSC setting patches (tagged past, loose, future-held) and Art-Net setting patch.
   const freeTcpPort = () => new Promise((ok, no) => {
     const srv = createServer();
