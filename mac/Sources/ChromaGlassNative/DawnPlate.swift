@@ -367,6 +367,8 @@ final class DawnPlate: NSObject {
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
     private var resizes = 0
+    /// One resize on its way at a time (13-native-6b-27c; the core's ResizeTurn).
+    private var turn = ResizeTurn()
     /// The sets an engine's `open` has named to the helper and the helper has not answered
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
@@ -654,7 +656,9 @@ final class DawnPlate: NSObject {
         guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
               let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))),
               stage == nil else { if stage != nil { fitToPlace() }; return }
+        guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        turn.sent()
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
     }
@@ -681,7 +685,9 @@ final class DawnPlate: NSObject {
         guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
         let px = PlateStage.pixels(stage: stage, box: p.pixels(scale: pageDpr), inside: options.draft)
         guard !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
+        guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        turn.sent()
         frames.sync { resizing = true }
         if let line = stageOwed(px) { send(line) }
         var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
@@ -1069,6 +1075,7 @@ final class DawnPlate: NSObject {
             // lines go.
             if type == "ready", !engineReady {
                 engineReady = true
+                turn = ResizeTurn()
                 // The canvas's box may have changed size while the open was unanswered, when no
                 // resize was sent (`placed`): one resize now, to the latest box, before any frame
                 // is asked (13-native-6b-27).
@@ -1101,6 +1108,11 @@ final class DawnPlate: NSObject {
             frames.async { [weak self] in self?.resizing = false }
             frames.async { [weak self] in self?.stepAsk() }
             resizes += 1
+            if turn.answered() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + ResizeTurn.rest) { [weak self] in
+                    if let self, self.under != nil, self.turn.rested() { self.fitToPlace() }
+                }
+            }
             if !(m["resized"] is [String: Any]) { errors.append("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
             // The answer to `--grab` or to a page's `still`: the engine's own frame, read

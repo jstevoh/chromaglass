@@ -35,6 +35,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { resizesCore } from './macshell-plateresizes.mjs';
 
 const BUILD = '1.3.2900 (2900)';
 const LATER = '1.3.2901 (2901)';
@@ -240,6 +241,11 @@ export function plateCore({ check, probeSays, scratch, root }) {
     surfacesCore({ check, probeSays, root });
   } catch (err) {
     check('the plate surfaces part ran to its end', false, String(err?.stack ?? err));
+  }
+  try {
+    resizesCore({ check, probeSays, root });
+  } catch (err) {
+    check('the plate resizes part ran to its end', false, String(err?.stack ?? err));
   }
 }
 
@@ -667,11 +673,11 @@ export function surfacesCore({ check, probeSays, root }) {
   const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
   const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
-  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
+  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=trueturn=ResizeTurn()fitToPlace()')
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
-      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
+      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}guardturn.mayAsk()else{return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
-      + 'frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+      + 'turn.sent()frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
       + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
       + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is

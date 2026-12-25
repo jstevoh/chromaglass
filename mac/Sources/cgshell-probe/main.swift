@@ -725,6 +725,73 @@ case "platesurfaces":
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
     out(json(["alive": alive, "held": holds, "owed": owed, "wanted": wanted, "current": current.map { $0 as Any } ?? NSNull()]))
+case "plateresizes":
+    // Whose turn it is to size the plate (PLAN 13-native-6b-27c; PlateResizes.swift), played
+    // with sets that are nothing but objects and a helper that is nothing but a queue, so a
+    // drag can be run here box by box. The first word is who decides: `turn`, the core's
+    // rule, or `loose`, the plate as it was, which made a set and sent a resize for every
+    // box. Then the steps, in order:
+    //   box        the page reports a new canvas box
+    //   back       the page reports the box of the newest set again
+    //   answer     the helper reaches its oldest unread resize and answers it
+    //   rested     the rest after an answer is over
+    //   ready      an engine's `ready`, which starts the rule afresh
+    // As in the app, one set is kept, the newest, so a resize whose set went before the
+    // helper reached it is a lookup that fails, asked of the runtime by a weak reference.
+    // Out: which box each resize was for, in the order sent; whether each answer found its
+    // set; whether the frames were running after each step (the app holds them while the
+    // mark is up, and any answer takes it down) and how many resizes were unread then; and
+    // the last box, with the box the helper was last sized to.
+    guard let who = args.first, who == "turn" || who == "loose" else { exit(64) }
+    final class SizedSet { let box: Int; init(_ box: Int) { self.box = box } }
+    struct Line { let box: Int; weak var set: SizedSet? }
+    var mine: SizedSet?
+    var turn = ResizeTurn()
+    var pipe: [Line] = []
+    var box = 0
+    var sent: [Int] = []
+    var found: [Bool] = []
+    var running: [Bool] = []
+    var unread: [Int] = []
+    var held = false
+    var sized = 0
+    func fit() {
+        if mine?.box == box { return }
+        if who == "turn", !turn.mayAsk() { return }
+        mine = SizedSet(box)
+        turn.sent()
+        held = true
+        pipe.append(Line(box: box, set: mine))
+        sent.append(box)
+    }
+    for step in args.dropFirst() {
+        switch step {
+        case "box":
+            box += 1
+            fit()
+        case "back":
+            box = mine?.box ?? 0
+            fit()
+        case "answer":
+            guard !pipe.isEmpty else { exit(64) }
+            let line = pipe.removeFirst()
+            found.append(line.set != nil)
+            if line.set != nil { sized = line.box }
+            held = false
+            _ = turn.answered()
+        case "rested":
+            if turn.rested() { fit() }
+        case "ready":
+            turn = ResizeTurn()
+            fit()
+        default:
+            exit(64)
+        }
+        running.append(!held)
+        unread.append(pipe.count)
+    }
+    let newest = mine?.box ?? 0
+    out(json(["sent": sent, "found": found, "running": running, "unread": unread, "box": box, "sized": sized, "newest": newest, "rest": ResizeTurn.rest]))
 case "plateseen":
     // What the plate's own surface holds, and the text asked of the page over it (PLAN
     // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a
