@@ -64,6 +64,7 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { asksCore } from './macshell-plateasks.mjs';
 import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
@@ -718,6 +719,13 @@ try {
   plateCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-1. a plate the page has closed asks its helper for no frame (scripts/macshell-plateasks.mjs, PLAN 13-native-6c-10) ──
+try {
+  asksCore({ check, root });
+} catch (err) {
+  check('the put-away plate part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2h-2. how often the app has started, for the page's how-to-press hints (scripts/macshell-starts.mjs) ──
