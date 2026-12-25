@@ -76,6 +76,41 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
     var lit1Rgb = fluid1.rgb;
     var ring1 = vec3f(0.0);
     var reliefVec = vec3f(1.0);
+    /*
+      The back plate's own light on the wall (PLAN 52-8c): where its surface
+      gathers the lamp's beam and where it spreads it, at the plane this
+      plate's head images (wallLight1: the traced caustics, as the front
+      plate's are, or the first order where no trace was asked). It is the
+      whole plate's and not its dye's: a drop of clear oil is a lens with no
+      colour at all, and until this was read for every fragment it cast
+      nothing (measured in the lab, a clear drop on the back plate under a
+      lamp: 0.00% of the wall moved between Focus 0.5 and 0.8, against 5.55%
+      for the same drop on the front plate). It used to multiply the dye
+      alone, behind sharp1 and the dye's own coverage, and reached the lamp's
+      beam only as the dye's relief, held between 0 and 2 and faded out where
+      the dye thins. Now it is kept beside the dye, one value a band, and laid
+      once where the plate's light is made: on the dye's light where the dye
+      is the light, and on the plate's filter where a lamp shines through it.
+      Kept out of the dye itself so reliefOf does not carry it into the filter
+      a second time. 1 exactly in focus (wallDzB 0), for a camera, and outside
+      this plate's own dish, so every picture in focus is bit for bit as it was.
+
+      Not under the dark-field ring (U.backRing), which keeps the lines it
+      had: wall1 stays 1 there and the dye takes wallLight1 behind its old
+      gate, below. The ring draws the back plate as a deeper layer of the one
+      beam, and its light out of focus is already the focus pass's: the bent
+      light alone passes the stop, and the lens spreads it over the lamp's bar
+      by the plate's depth (PLAN 47b-11, held by npm run backfoam as "one
+      plate plus the back's light, boxed"). Tracing that light at the rack
+      plus the depth as well (52-8d as it was written) was built and measured:
+      Foam Light's back plate at 45 mm left the law by 0.316 where it stands
+      at 0.029, four lines of that check red, the lens's blur counted once by
+      the box and again by the trace. Which of the two the ring's back plate
+      should be is the owner's to say (docs/plan/needs), so nothing under the
+      ring moves here.
+    */
+    var wall1 = vec3f(1.0);
+    let ringBack = U.backRing > 0.5;
     for (var i = select(1u, 0u, allBands); i < select(2u, 3u, allBands); i++) {
       let buv = fuv1 + surfRay.xy * bandK[i];
       var nearB = vec4f(0.0);
@@ -116,12 +151,19 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
 
       var bandRgb = select(fluid1.rgb, vec3f(bandDye), allBands);
       var rBand = tint1;
+      if (!isCamera && U.derivedOn > 0.5 && !ringBack) {
+        // Each band's wall light at its own ray, as its dye is read (52-4b); the gate is retired (52-8c).
+        let wl = mix(1.0, wallLight1(buv), dish1.x);
+        if (allBands) { wall1[i] = wl; } else { wall1 = vec3f(wl); }
+      }
       if (sharp1 && aB > 0.03) {
         if (!isCamera && U.derivedOn > 0.5) {
-          // The back plate's shadowgraph on its own dye, until 18e-1 puts it at its own height.
-          let wl = wallLight1(buv);
-          bandRgb *= wl;
-          if (allBands) { rBand *= wl; }
+          if (ringBack) {
+            // Under the ring, the lines as they were: the shadowgraph on the plate's own dye (see wall1's note).
+            let wl = wallLight1(buv);
+            bandRgb *= wl;
+            if (allBands) { rBand *= wl; }
+          }
           // Painted shortcut (see refractionOptics note 5, PLAN 18e-1 / 31a):
           // keeps the upper dish's boundary brightness until 31a separates the
           // two dishes' focal heights Δz in the projector cone.
@@ -201,9 +243,9 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       outColor *= 1.0 - rim1 * fluid1.a * 0.4;
       outColor += vec3f(0.95, 0.97, 1.0) * pow(1.0 - clamp(normal1.z, 0.0, 1.0), 3.0) * fluid1.a * 0.15;
     } else if (bm != 0) {
-      outColor = blendRow(outColor, fluid1.rgb, fluid1.a, bm);
+      outColor = blendRow(outColor, fluid1.rgb * wall1, fluid1.a, bm);
     } else {
-      let blended = applyBlend(outColor, fluid1.rgb, U.blendMode);
+      let blended = applyBlend(outColor, fluid1.rgb * wall1, U.blendMode);
       var painted1 = mix(outColor, blended, fluid1.a);
       let sc1 = max(0.0, tex2(vel1, fuv1).a);
       if (sc1 > 0.001) {
@@ -224,7 +266,8 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       */
       if (U.lampGround > 0.001) {
         let relief1 = select(vec3f(reliefOf(fluid1.rgb, tint1, alpha1)), reliefVec, allBands);
-        let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1;
+        // wall1: the plate's own caustics on everything its filter passes (52-8c); 1 under the ring.
+        let filt1 = throughScaled(t1, dish1.x * lampGrain1 * U.mixLevel.z) * relief1 * wall1;
         var lit1 = outColor * filt1;
         if (U.twoProjectors > 0.5 && U.layerCount > 1) {
           wallB = lampScreen * filt1;
