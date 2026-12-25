@@ -462,6 +462,17 @@ case "fingers":
         "batch": FingerRegion.batch(phase: "move", fingers: [(id: 3, x: 10.123, y: 20.456)]),
         "flip": [FingerRegion.topDown(y: 10, height: 100, flipped: true), FingerRegion.topDown(y: 10, height: 100, flipped: false)],
     ]))
+case "mousepress":
+    // The pointer's press as the app reads it (MousePress.swift): each argument is an event,
+    // "down", "drag" or "up", with "+plate", "+option" and "+fingers" for what holds as it
+    // comes; prints the phase sent for each ("-" for nothing) and the id it goes under.
+    var press = MousePress()
+    let phases = args.map { said -> String in
+        let parts = said.split(separator: "+").map(String.init)
+        guard let event = parts.first.flatMap(MousePress.Event.init(rawValue:)) else { exit(64) }
+        return press.phase(event, onPlate: parts.contains("plate"), option: parts.contains("option"), fingers: parts.contains("fingers")) ?? "-"
+    }
+    out(json(["id": MousePress.id, "phases": phases, "down": press.down]))
 case "starts":
     // The count the page's how-to-press hints go by (StartCount.swift), on a throwaway data
     // folder: one start taken, `check` as a measuring launch takes it.
