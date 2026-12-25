@@ -17,7 +17,7 @@
  * What this does about it. Once a second the soak lists the Mac's processes
  * and looks for a probe tool whose command line is aimed at one of the soak's
  * own processes (the app, anything the app started, and the WebKit processes
- * that appeared after the soak began). The time a probe was seen is kept as
+ * launchd lists as the app's). The time a probe was seen is kept as
  * a span; each minute's row is stamped with how many of its seconds lay
  * inside a span, and the four marks a suspended page can fail (frames a
  * minute, the gap in the picture, the page plate's frames a minute, and show
@@ -50,6 +50,7 @@
  */
 import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
+import { webKitOwner } from './nativesoakOwn.mjs';
 
 /*
   The tools counted as probes. `heap` and `vmmap` are the two measured on
@@ -113,12 +114,11 @@ export function psRows(text) {
 /*
   Which processes are the soak's, for this purpose: the ones a probe can
   pause a frame in. Everything under `appPid` (the caffeinate the soak
-  started, whose child is the app), and every WebKit page or GPU process
-  that was not there before the soak began. The last is the rule
-  nativesoak.mjs already uses to weigh WebKit's memory, with the same
-  weakness: a browser tab opened during the soak makes WebKit processes that
-  are counted as the app's. Here that errs toward seeing a probe, which the
-  caps bound.
+  started, whose child is the app), and the WebKit page and GPU processes
+  that are the app's, `ownWebKit` (webKitOwner in nativesoakOwn.mjs, which
+  asks launchd). Until 54r-1n-s13 it was every WebKit process that was not
+  there before the soak, and a browser tab opened during a run was counted
+  as the app's: a `heap` on it forgave the soak a pause it had no part in.
 
   The caffeinate itself is not one: it only holds the Mac awake, a `heap` on
   it suspends nothing that draws, and counting it forgave the page a pause
@@ -130,7 +130,7 @@ export function psRows(text) {
   cannot be split on, and the first word's last part for the rest. A probe's
   own row is never one of ours, whatever its arguments name.
 */
-export function ourProcesses(rows, appPid, webkitBefore, appName) {
+export function ourProcesses(rows, appPid, ownWebKit, appName) {
   const pids = new Set([appPid]);
   for (let grew = true; grew;) {
     grew = false;
@@ -141,7 +141,7 @@ export function ourProcesses(rows, appPid, webkitBefore, appName) {
     const first = words(r.args)[0] ?? '';
     const tool = basename(first);
     if (PROBE_TOOLS.includes(tool)) { if (r.pid !== appPid) pids.delete(r.pid); continue; }
-    if (WEBKIT.test(first) && !webkitBefore.has(r.pid)) pids.add(r.pid);
+    if (WEBKIT.test(first) && ownWebKit.has(r.pid)) pids.add(r.pid);
     if (r.pid === appPid && tool === 'caffeinate') { pids.delete(r.pid); continue; }
     if (pids.has(r.pid) && r.pid !== appPid && tool.length >= 3) names.add(tool);
   }
@@ -421,9 +421,14 @@ export const listProcesses = () => new Promise((resolvePs, rejectPs) => {
   execFile('ps', ['-axwwo', 'pid=,ppid=,args='], { timeout: 5000, maxBuffer: 32 * 1024 * 1024 }, (err, out) => (err ? rejectPs(err) : resolvePs(out)));
 });
 
-export function probeWatcher({ appPid, webkitBefore = new Set(), appBin = '', ps = listProcesses, clock = Date.now }) {
+const listDomain = (pid) => new Promise((resolveList) => {
+  execFile('launchctl', ['print', `pid/${pid}`], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => resolveList(err ? null : String(out)));
+});
+
+export function probeWatcher({ appPid, appBin = '', ps = listProcesses, domainText = listDomain, clock = Date.now }) {
   const state = probeState();
   const appName = appBin ? basename(appBin) : '';
+  const owner = webKitOwner(appPid, domainText);
   let flying = null;
   const look = () => {
     if (flying) return flying;
@@ -433,7 +438,9 @@ export function probeWatcher({ appPid, webkitBefore = new Set(), appBin = '', ps
       .then((text) => {
         const rows = psRows(text);
         if (!rows.length) return probeBlind(state);
-        return probePoll(state, started, clock(), probesSeen(rows, ourProcesses(rows, appPid, webkitBefore, appName)));
+        // The list is from before launchd is asked whose the pages are, so the look ends here.
+        const ended = clock();
+        return owner(rows).then((webkit) => probePoll(state, started, ended, probesSeen(rows, ourProcesses(rows, appPid, webkit, appName))));
       })
       .catch(() => probeBlind(state))
       .finally(() => { flying = null; });

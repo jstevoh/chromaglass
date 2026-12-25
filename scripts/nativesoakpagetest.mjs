@@ -30,7 +30,7 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { looksMark, looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
 import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -211,6 +211,29 @@ async function ask({ page: fault, ...o }) {
   return { out: JSON.parse(await answer), calls: page.calls };
 }
 
+// ── Looks as often as rows, and none at all (54r-1n-p) ──────────────────
+{
+  const { out } = await ask({ stream: false, lookMinutes: 1 });
+  // Without the reading at each look's end, this is the mark as it was: the rows alone.
+  const rowsOnly = looksSeen(out.looks.map(({ held, heldAt, ...l }) => l), out.rows).filter((l) => l.seen).length;
+  const mark = looksMark(out.looks, out.rows, 4, 1);
+  check('looks every minute: the rows alone see none of them', out.looks.length >= 4 && rowsOnly === 0, `${rowsOnly} of ${out.looks.length}`);
+  check('looks every minute: read at the end of its time, every look is seen and the mark passes', mark[1] === true && new RegExp(`^${out.looks.length} of ${out.looks.length} seen$`).test(mark[2]), mark[2]);
+  check('looks every minute: no Go is made with under 15 s of the set left', out.looks.every((l) => l.t < 4 * 60 + 75 && l.heldAt - l.t > 10), out.looks.map((l) => `${l.t}-${l.heldAt}`).join(' '));
+  // A Go that did nothing leaves the glass as it was, at the end of its time and on every row.
+  const stuck = looksMark(out.looks.map((l) => ({ ...l, held: 'classic' })), out.rows.map((r) => ({ ...r, plate: 'classic' })), 4, 1);
+  check('looks every minute: a Go that did nothing still fails', stuck[1] === false && /not soap-film/.test(stuck[2]), stuck[2]);
+  // The glass read too soon after the Go says nothing about whether the look stayed.
+  const soon = looksMark([{ t: 60, id: 'soap-film', held: 'soap-film', heldAt: 65 }], [], 4, 1);
+  check('looks every minute: a reading within 10 s of the Go does not count', soon[1] === false, soon[2]);
+}
+{
+  const { out } = await ask({ stream: false, lookMinutes: 0 });
+  const mark = looksMark(out.looks, out.rows, 4, 0);
+  check('no looks asked: none is made and the mark passes, saying so', out.looks.length === 0 && mark[1] === true && /no look changes asked/.test(mark[2]), mark[2]);
+  check('no looks seen when some were asked still fails', looksMark([], out.rows, 4, 1)[1] === false && looksMark([], out.rows, 4, NaN)[1] === false);
+}
+
 // ── With the stream (the control) ───────────────────────────────────────
 {
   const { out, calls } = await ask({ stream: true });
@@ -230,15 +253,9 @@ async function ask({ page: fault, ...o }) {
   check('stream off: a row every minute of the set', out.rows.length === 5 && out.rows.every((r, i) => r.t === 60 * (i + 1)), out.rows.map((r) => r.t).join(' '));
   check('stream off: every row has the plate\'s pace (30 fps)', out.rows.every((r) => r.plateFps === 30), out.rows.map((r) => r.plateFps).join(' '));
   check('stream off: no row carries a stream field or an error', out.rows.every((r) => !('encoded' in r) && !('kbps' in r) && !r.error), JSON.stringify(out.rows[0]));
-  /*
-    The looks mark (nativesoak.mjs): each look gone to must be the plate on a
-    row more than 10 s after the Go and before the next. Go every two minutes
-    here: at one, the Go and the minute's row fall in the same pass, which is
-    the false fail of 1-minute looks the mark already has (54r-1n-p), not what
-    this check is about.
-  */
+  // The looks mark (nativesoak.mjs): each look gone to was the plate during its time.
   const seen = looksSeen(out.looks, out.rows).filter((l) => l.seen);
-  check('stream off: Go every two minutes, and each look is on a row after it', out.looks.length >= 2 && seen.length === out.looks.length, `${seen.length} of ${out.looks.length}: ${out.looks.map((l) => `${l.id}@${l.t}`).join(' ')}`);
+  check('stream off: Go every two minutes, and each look is seen', out.looks.length >= 2 && seen.length === out.looks.length, `${seen.length} of ${out.looks.length}: ${out.looks.map((l) => `${l.id}@${l.t}`).join(' ')}`);
   check('stream off: the songs moved on as each ended', out.songs.length >= 3 && out.songs.every((s) => !s.error), `${out.songs.length} songs`);
   // Each row names the song that was playing: the stand-in's songs are 100 s
   // long, so a row's song is never further in than that, and both play.
