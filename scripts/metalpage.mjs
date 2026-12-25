@@ -87,7 +87,7 @@
  *      that it went without the four (the lines are printed from inside the
  *      branches that would have made the bitmap, so a pump that never
  *      reached a ready film cannot pass as one that made nothing of it);
- *   7. door: no `picture`, `pour` frame or `draw` was posted, to the door or
+ *   7. door: no `picture` (a poured frame is one, 50d-5e-2b) or `draw` was posted, to the door or
  *      short of it (the thread's own count of what it kept is read from the
  *      console lines it prints once per kind);
  *  7b. door: none of 1c's five crossed the door or was dropped at it (the
@@ -278,7 +278,8 @@ const INIT = (door) => {
   const toWorker = Worker.prototype.postMessage;
   Worker.prototype.postMessage = function postMessage(m, ...rest) {
     if (m && typeof m.type === 'string') {
-      const key = m.type === 'picture' ? `picture:${m.use}` : m.type === 'pour' ? (m.frame ? 'pour:frame' : 'pour:none') : m.type;
+      // The poured video's frames are a `picture` since 50d-5e-2b, and its end is one with no picture.
+      const key = m.type !== 'picture' ? m.type : m.use === 'pour' ? (m.picture ? 'pour:frame' : 'pour:none') : `picture:${m.use}`;
       mp.worker[key] = (mp.worker[key] ?? 0) + 1;
     }
     return toWorker.call(this, m, ...rest);
@@ -879,7 +880,7 @@ try {
     line('door: with the film and the pour playing and a still and the mark given, the page made no bitmap',
       !!d.playing?.moved && d.end.bitmaps === 0 && d.counted === 1 && unsaid.length === 0,
       `${d.end.bitmaps} bitmaps (${d.bitmapsWhilePlaying ?? 'no'} while playing); ${play(d)}; the counter moved ${d.counted} for one made here; ${unsaid.length ? `the page never said it went without ${unsaid.join(', ')}` : 'the page said it went without all four'}${d.end.bitmapStacks?.length ? `; from ${d.end.bitmapStacks[0]}` : ''}`);
-    const stray = ['picture', 'pour', 'draw'].filter((k) => t[k] || kept(d, k));
+    const stray = ['picture', 'draw'].filter((k) => t[k] || kept(d, k));
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
     const st = d.small?.types ?? {};
