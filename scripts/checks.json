@@ -1976,6 +1976,20 @@
       ]
     },
     {
+      "name": "The plate fades up from the first picture after a GPU loss",
+      "shard": "logic",
+      "run": "npm run lossdark",
+      "why": [
+        "PLAN 54r-4b: the engine's own dark clock and fade on made times. The",
+        "0.6 s fade up used to start when the new solver was laid, before its",
+        "pipelines had compiled, so a slow first picture came on at most of its",
+        "light in one step; it now starts when the GPU has finished the first",
+        "picture. The old rule is the control, and a queue that never answers",
+        "holds the plate black for five seconds at most, after which its late",
+        "answer no longer takes a lit plate back down."
+      ]
+    },
+    {
       "name": "The show runs at most two frames ahead of the GPU",
       "shard": "logic",
       "run": "npm run ahead",
@@ -2163,7 +2177,11 @@
         "page's moves for it dropped and its end let go once; unmapped, unclaimed and cancelled",
         "fingers stay the page's. The ear's worklet messages go out as one `ear` line each, with",
         "the page's bands, the page's own `ear` held back while the port lives and handed back",
-        "when it goes stale. Node only, under a second."
+        "when it goes stale. Since 13-native-1h-2c the plate in a projector's shape: a touch at",
+        "the picture's edge lands within a quarter of a cell of it from the page's down and from",
+        "the lane's moves, and the phone remote's pad too, where taking the whole box lands 6 and",
+        "25 cells off; the stage lifted sends a new map; and the camera is told to the page when",
+        "it moves a touch by a quarter of a cell, never while it stands. Node only, seconds."
       ]
     },
     {
@@ -4029,15 +4047,18 @@
       "name": "A pocket's air in the field is its own volume",
       "shard": "lab48",
       "run": "npm run airchord",
-      "minutes": 1.5,
+      "minutes": 4,
       "why": [
         "The solver's splat lays a bubble as deep across its disc as the pocket",
         "is (PLAN 38h-16g, scripts/airchord.mjs): a ball's chord, a pancake's flat",
         "core and half-round meniscus, summing to the solid's volume to 3% from",
         "half a cell to 9.6 (main laid its share flat with a soft rim off it:",
-        "0.34 to 0.77 of the volume). A ball's middle is 1.5 times its share; a",
-        "hole laid as the whole column keeps the soft disc, the control. Lab, at",
-        "256 for two texels to a cell: about thirty steps, a minute on SwiftShader."
+        "0.34 to 0.77 of the volume), and since 38h-16v at the lowest rung and the",
+        "curved dish's shallow rim too, at 0.96, 1.5 and 4 cells (up to 15% low before). A pocket packed as",
+        "the whole column, which is what the labs' rigs lay, has the same shape",
+        "(38h-16ae); a second build with the old soft rim put back is the control.",
+        "Lab, at 256 for two texels to a cell: about two hundred steps and two builds,",
+        "five minutes on a shared four-core SwiftShader."
       ]
     },
     {
@@ -4071,7 +4092,8 @@
         "freed ring the pool's colour. Since 2026-12-25 oldplate is built and out",
         "of --owed: four lines with airExclude's levelling, then the drifting bubble",
         "(0.120% against 0.1% before, 0.010% since the carry moves the colour per",
-        "unit of liquid, PLAN 38h-16w). Each owed id",
+        "unit of liquid, PLAN 38h-16w), and the small bubble the carry empties without",
+        "airShed is held too (0.026 of the pool left before, 0.0198 now). Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
@@ -7166,7 +7188,9 @@
         "the show), Turbulence and Speed (the liquid's step), the show held, a look laid and",
         "the dish's motor (the frame loop) must each move what they move. On a Mac shard with",
         "`dawnplate`, since Linux runners have no Vulkan; a cloud session runs it on Mesa's",
-        "software Vulkan, where the lamp's wait for the whole display is about a minute."
+        "software Vulkan, where the lamp's wait for the whole display is about a minute. Since",
+        "13-native-1h-2c the page must be told the picture's shape under a stage and when it is",
+        "lifted, and the camera to within a quarter of a cell of the engine's own."
       ]
     },
     {
@@ -8753,6 +8777,7 @@
       "name": "The black box",
       "shard": "tools",
       "run": "node scripts/crash.mjs",
+      "timeout": 12,
       "why": [
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
@@ -8762,13 +8787,17 @@
         "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
         "only when a comeback follows the stop on this load, and a GPU that stays gone through",
         "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
-        "the first-run page about browsers, on the desk and on a 360-wide phone."
+        "the first-run page about browsers, on the desk and on a 360-wide phone.",
+        "2026-12-25 (54r-4b, 54r-4d): how long the plate was dark after a loss is timed and",
+        "logged in its four parts, and the browser's own GPU process is crashed once, in a",
+        "browser of its own: the adapter goes too, and the plate comes back with its liquid."
       ]
     },
     {
       "name": "The black box with the engine in its worker",
       "shard": "tools",
       "run": "node scripts/crash.mjs --worker",
+      "timeout": 12,
       "why": [
         "The same black box with ?engine=worker (PLAN 50c-2c): the engine's lines and its",
         "heartbeat are carried from the worker into the page's one log, and a line the engine",
@@ -8776,7 +8805,10 @@
         "a second log at the same key that the report never saw, and this harness died on the",
         "page's report copy.",
         "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
-        "the worker's comeback line must reach the page's log for the button to change."
+        "the worker's comeback line must reach the page's log for the button to change.",
+        "2026-12-25 (54r-4e): the worker's own loss path, against a crashed GPU process.",
+        "Its last lines are red where the browser stops the worker's canvas after a real",
+        "crash (54r-4g, seen in headless Chromium on Linux; a Mac's Chrome not yet read)."
       ]
     },
     {
@@ -9238,8 +9270,10 @@
         "(1.81 before, 1.00 now, bar 1.25), a still one keeps the plate's dye two",
         "hundred steps, a popped hole is full and even the step after (0.00 before; the",
         "claim the removed pops check asked of the CPU's fill), a drifting one's wake",
-        "refills (0.00 before). Each read is per channel, colour and density. Three",
-        "controls: a pile laid by hand fails the pile bar, and two labs with one line",
+        "refills (0.00 before). A fifth, 38h-16v: twelve bubbles of each size, 0.8 to 13",
+        "cells, hold in the air field the volume geometry gives them (0.33 to 0.77 of it",
+        "with the old faded rim). Each read is per channel, colour and density. Four",
+        "controls: a pile laid by hand fails the pile bar, and three labs with one line",
         "of the app taken back each fail their line clearly."
       ]
     },
