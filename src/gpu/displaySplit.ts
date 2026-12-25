@@ -31,10 +31,11 @@
  *  - but NOT a local the second half can work out again for nothing. `fragGl`, `aspect`,
  *    the kaleidoscope's `uv` and their like are plain arithmetic on the uniforms and the
  *    pixel's position: carrying them would spend a colour target on what three lines
- *    recompute. A statement is REPLAYED in the second half when it samples no texture,
- *    takes no screen derivative, calls only functions of which the same is true, and reads
- *    and assigns only locals whose every assignment before the cut is itself replayed (a
- *    greatest fixed point, so one texture read anywhere in a local's history carries it).
+ *    recompute, so their statements are REPLAYED in the second half;
+ *  - and only the floats of a value the second half reads, not the whole of it.
+ *
+ * Which half works out what, and why, is displayCarry.ts; which floats a text reads is
+ * displayReads.ts; this file parses `fs`, weighs the cuts and writes the halves' text.
  *
  * A carried value travels as f32 scalars, four to a target, in the order the locals are
  * declared: a bool as 0 or 1, an integer as its float (exact below 2^24), a struct field by
@@ -50,23 +51,22 @@
  * The second half reads the carry from ONE binding, a `texture_2d_array<f32>` with a layer
  * for each target, at `@group(1) @binding(0)`. The display already samples sixteen
  * textures, the most a stage is allowed on any device seen so far, so a texture a target
- * would not fit; one array costs one, and a lean second half has that one to spare
- * because it no longer names every texture the first half read.
+ * would not fit; one array costs one, and most second halves have that one to spare
+ * because they no longer name every texture the first half read. Not all of them
+ * (`TEXTURES_MAX`), so a cut that has none is not chosen.
  *
  * What the halves cost besides compile time is counted here too (`floats`, `targets`),
  * because it decides whether the split can be adopted. WebGPU allows a device eight colour
  * targets and, asked for, 128 bytes of colour a pixel: eight rgba32float targets, 32
  * floats (unasked a device gets 32 bytes, eight floats). Measured 2026-12-25 on the
- * stripped text, the cuts that fit and the cuts that would halve the work are not the
- * same cuts:
+ * stripped text (KB of 1,024 characters):
  *
  *   display          statements  budget     best cut  first / second KB  floats, targets
- *   whole            117         8 targets  102       154.9 / 45.2       24, 6
- *   whole            117         2 targets  19                           3, 1
- *   whole            117         even       90 to 94                     65, 17
- *   Classic's lean   100         8 targets  89        88.0 / 21.9        26, 7
- *   Classic's lean   100         2 targets  25                           7, 2
- *   Classic's lean   100         even       72 to 76                     56 to 60, 14 to 15
+ *   whole            118         8 targets  102       138.0 / 28.4       29, 8
+ *   whole            118         even       91 to 95  104 / 110          50 to 51, 13
+ *   Classic's lean   101         8 targets  78        58.5 / 45.4        31, 8
+ *   Classic's lean   101         2 targets  25        7.1 / 80.2         5, 2
+ *   Classic's lean   101         even       73 to 77  48.8 / 54.5        43 to 47, 11 to 12
  *
  * The middle of `fs` is where the most is alive: both layers' normals, colours, optics
  * and the bubbles' state are all still to be composited. And the first half keeps nearly
@@ -161,10 +161,11 @@ export interface DisplaySplit extends DisplayCut {
    * again, float for float, and that is the one test of the restores that does not wait for a
    * picture to use the value. It was added after the picture test was reviewed (2026-12-25):
    * 13 of one lean display's 29 carried floats could be turned into another number and all
-   * three outputs stayed as they were, because the made-up inputs of `npm run halves` leave
+   * three outputs stayed as they were, because the made-up inputs of `npm run halves` left
    * covers, the film's place in the mix, the bubbles and milk shut, so a restore that read
-   * the wrong channel there would have passed. Empty when `folded` (nothing to hold a folded
-   * carry to).
+   * the wrong channel there would have passed. Two sets of inputs open them now (50e-7f), and
+   * the echo still holds what a picture shows only as a pixel here or there. Empty when
+   * `folded` (nothing to hold a folded carry to).
    */
   echo: string;
   /** More floats than the targets hold were added together: a timing build, the picture is wrong. */
@@ -641,7 +642,7 @@ export function chooseCut(cuts: DisplayCut[], maxTargets = CARRY_TARGETS_MAX): D
  * channels the budget has, and the second half reads each from the channel it was added to.
  * Every carried value is still computed, written, read and used, so each half compiles the
  * work a real half at that cut would; what is lost is only which number arrives. It exists
- * because the balanced cuts carry 39 to 65 floats (measured 2026-12-25) and WebGPU grants a
+ * because the evenest cuts carry 43 to 51 floats (measured 2026-12-25) and WebGPU grants a
  * pass eight targets, 32 floats, at the very most: without it the cut the plan's 0.6 bar is
  * about could not be built to be timed at all.
  */

@@ -1931,6 +1931,20 @@
       ]
     },
     {
+      "name": "What crosses the display's cut, worked out from its text",
+      "shard": "logic",
+      "run": "npm run halvestext",
+      "why": [
+        "PLAN 50e-7g (src/gpu/displayCarry.ts, displayReads.ts, displaySplit.ts): a display of a",
+        "dozen lines cut in two, and which floats cross held to answers worked out by hand. Each",
+        "rule has a line it must take and one it must leave: a value is worked out again only from",
+        "what was written before it, a sum moves to the first half only past lines that do not",
+        "write what it reads, a call's argument is read as its parameter is, and a second half",
+        "that already samples sixteen textures is no cut. Each was broken in turn and one or more",
+        "lines went red. `npm run halves` draws the real display; a pull request cannot run it."
+      ]
+    },
+    {
       "name": "The plate takes every kick",
       "shard": "logic",
       "run": "npm run platekick",

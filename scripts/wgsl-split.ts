@@ -83,13 +83,14 @@ const FLOAT_BYTES = 16;
 /** The display's three outputs: colour, the aux the lens pass reads, the focus share. */
 export const FINALS = 3;
 /**
- * The made-up inputs a display is drawn over, one picture each: four seeds of noise and two hands with the doors noise leaves shut
- * held open (`OPENED`, wgsl-split-inputs.ts). Not every seed draws a picture worth comparing: the integers a seed deals the
- * plate's uniform choose its modes, and some hands leave most of the frame one colour. Measured on software WebGPU when this was
- * written, Classic's lean display, distinct values among the 4,096 of the one-pass colour: seed 0 3,072, seed 2 3,072, seed 4 302,
- * seed 6 3,070 (and 488 and 1,317 on seeds 8 and 10, which are not used). So every hand's picture must be the same in two passes as
- * in one, and at least `RICH_MIN` of the four seeds must be rich (the opened hands do not count towards it): `DISTINCT_MIN` distinct colour values, a quarter of all there are, and
- * `FINITE_SHARE_MIN` of them finite. A flat or all-NaN picture has one or two distinct values and would make "the same" mean nothing.
+ * The made-up inputs a display is drawn over, one picture each: four of plain noise (`NOISE`) and two of noise with the doors it
+ * leaves shut held open (`OPENED`, wgsl-split-inputs.ts). Not every seed of noise draws a picture worth comparing: the integers it
+ * deals the plate's uniform choose the modes, and some hands leave most of the frame one colour. Measured on software WebGPU when
+ * this was written, Classic's lean display, distinct values among the 4,096 of the one-pass colour: seed 0 3,072, seed 2 3,072,
+ * seed 4 302, seed 6 3,070 (and 488 and 1,317 on seeds 8 and 10, which are not used). So every hand's picture must be the same in
+ * two passes as in one, and at least `RICH_MIN` of the four of noise must be rich (the opened hands do not count towards it):
+ * `DISTINCT_MIN` distinct colour values, a quarter of all there are, and `FINITE_SHARE_MIN` of them finite. A flat or all-NaN
+ * picture has one or two distinct values and would make "the same" mean nothing.
  */
 export const HANDS: Hand[] = [...NOISE, ...OPENED];
 const RICH_MIN = 2;
