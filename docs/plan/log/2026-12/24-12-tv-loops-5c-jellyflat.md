@@ -1,0 +1,16 @@
+# 12-tv-loops-5c: add jellyflat harness and baseline release measurements
+
+Ships: none
+
+Added `scripts/jellyflat.mjs` (`"jellyflat"` in `package.json`) to render `jellyfish-bloom` (seed `1104`, `60 s` warm-up + `600 s` silent, Evolve on) through `chromaglassRender` with live layer, `autoEvents`, and dial probes, then read the output per minute via `scripts/halfhourmarks.mjs` (`light`, `colour`, `pattern`, `motion`, plus `dark<0.1` share). The harness also accepts `--read=<file|url> --from=<s> --keys` to judge existing release loops directly.
+
+The live GPU baseline render waited 15 minutes behind active deploy run `51714868762` (`Checks / WebGPU (macOS) · show` at 25 min, `plate` running, `open` started at 04:11:21Z) and was stopped per the shared queue rule with no `src/` change.
+
+Running `npm run jellyflat` in `--read` mode against the TV release loops reproduced the flatness and wash collapse:
+- `test-fail-jellyfish-bloom.mp4` (`5c`, 29 min after 20 s crossfade): `3 ok, 2 failed`; `pattern` dipped to `0.0354` at min 7 (`52.8%` of median `0.0670`, `65.0%` of min 1 `0.0544`), `light` fell to `0.1270` (`47.9%` at min 20), `colour` fell to `17.1271` (`11.4%` at min 28), `dark<0.1` started at `3.7%` and fell to `0.4%` at min 7.
+- `test-fail-5m-jellyfish-bloom.mp4` (`5m`, with resting hand `5g`): `4 ok, 1 failed`; `light` rose from `0.2668` to `0.4987`, `pattern` dipped to `0.0350` at min 5 (`58.3%` of median `0.0600`), `colour` fell to `64.3196` (`50.1%` at min 26), `dark<0.1` started at `1.7%` and hit `0.0%` by min 26.
+- `jellyfish-bloom.mp4` (November reference): `3 ok, 2 failed`; `dark<0.1` started at `50.1%`, `pattern` stayed `0.1287` to `0.1902` (`75.5%` of median min 2), `motion` was `0.0620` at min 1 (about a third of December's `0.1790`–`0.2307`), dipping narrowly to `59.2%` colour (min 24) and `59.3%` motion (min 22).
+
+## Notes
+- **12-tv-loops-5c**: Pure-Node inspection of `jellyfish-bloom` (`seed 1104`, `192²` mirror) shows the seed itself starts sparse and high-contrast (`seedMean 0.4017`, `dishMean 0.4252`, `std 1.2736`, `dark<0.05 65.6%`, `max 10.071` clamped to `6.0` on decay), with mixed mean absorbance `[0.55, 1.86, 0.33]` (violet-blue transmission `[0.79, 0.45, 0.87]`). The preset leaves `turbulenceScale` unset, so it inherits the default `0.5` (`turbulenceDetail: 3`), continuously stirring the closed dish via `stirPsi`, which matches December's 3–4× higher motion and immediate loss of dark water (`65.6%` → `1.7%–3.7%` after warm-up).
+- **12-tv-loops-5v**: Because `jellyfish-bloom` sets `plateUpright: 0.25`, `restingDish` selects `{ feed: true, reagent: false, heat: true, tilt: false }` — `12` feeds (`36` drops of amount `8`, each `105.5` dye mass) and `8` ten-second floor-heat holds in 10 silent minutes at `automateRate: 0.22` — and `seedMean` (`0.4017` on seed `1104`) sits below the `0.45` `sparseDark` threshold (`surfaceClear = 1`), whereas loads >= `0.45` flip it off. Once the Mac deploy queue clears, run `JELLYFLAT_OUT=scratch/jellyflat-main npm run jellyflat` to capture the untouched `main` live render and probes, then isolate `turbulenceScale`, `restingDish` feed/heat, `layerCount: 2` (`screen`), and `sealFlow`/`buoyancy` before committing the real-physics fix.
