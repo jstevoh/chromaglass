@@ -720,11 +720,13 @@ export class WebGPUFluid extends FluidAlcohol {
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
       let edge = smooth;
+      let edgeCells = 0;
       if (gearAsked(p)) {
         edge = this.scratchEdge();
-        this.run(pass, 'gearEdge', edge, [smooth], this.arg('gear edge', [(p as { gearEdge?: number }).gearEdge ?? GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, 0, 0]));
+        edgeCells = (p as { gearEdge?: number }).gearEdge ?? GEAR_EDGE_CELLS;
+        this.run(pass, 'gearEdge', edge, [smooth], this.arg('gear edge', [edgeCells, GEAR_EDGE_SLOPE, 0, 0]));
       }
-      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand()],
+      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand(), smooth],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }, phaseCapOn);

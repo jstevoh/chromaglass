@@ -629,8 +629,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var soft: texture_2d<f32>;
 @group(0) @binding(4) var stand: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var shape: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba16float, write>;
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
+fn sh(p: vec2i, n: f32) -> f32 { return textureLoad(shape, clampP(p, n), 0).r; }
 fn cssFace(p: vec2i, e: vec2i, n: f32) -> vec2f {
   let q = p + e;
   let ni = i32(n);
@@ -656,7 +658,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let g = vec2f(
       4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
       4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
-    f -= A.a.x * gearPull(vec2f(p) + 0.5, n, g) * g;
+    let m = vec2f(
+      4.0 * (sh(p + vec2i(1, 0), n) - sh(p - vec2i(1, 0), n)) + sh(p + vec2i(1, 1), n) - sh(p + vec2i(-1, 1), n) + sh(p + vec2i(1, -1), n) - sh(p + vec2i(-1, -1), n),
+      4.0 * (sh(p + vec2i(0, 1), n) - sh(p - vec2i(0, 1), n)) + sh(p + vec2i(1, 1), n) - sh(p + vec2i(1, -1), n) + sh(p + vec2i(-1, 1), n) - sh(p + vec2i(-1, -1), n)) / 12.0;
+    f -= A.a.x * gearPull(vec2f(p) + 0.5, n, m) * g;
   }
   let l = length(f);
   if (l > A.a.y) { f *= A.a.y / l; }
