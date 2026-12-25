@@ -64,9 +64,14 @@ const lost = ids.filter((id) => PRESETS.filter((p) => p.id === id).length !== 1 
 const before = KIND_LOOKS.filter((k) => !(at(k.id) > at(k.from) && at(k.from) >= 0)).map((k) => k.id);
 check('1. every kind look is on the shelf once, after its house look', ids.length >= 7 && lost.length === 0 && before.length === 0, [...lost, ...before].join(', ') || ids.join(', '));
 
+/** The house look's settings less the cords a row says it does without (`without`): its own on those settings, never one of the music's hands. */
+const rowFrom = (k) => {
+  const from = look(k.from).settings;
+  return k.without ? { ...from, sceneMappings: from.sceneMappings.filter((m) => m.role || !k.without.includes(m.setting)) } : from;
+};
 /** The keys a look differs from its house look in, beyond the ones its row names. */
 const drift = (k, settings) => {
-  const from = look(k.from).settings;
+  const from = rowFrom(k);
   return [...new Set([...Object.keys(from), ...Object.keys(settings)])]
     .filter((key) => !same(settings[key], key in k.settings ? k.settings[key] : k.still && key in unpoured(from) ? unpoured(from)[key] : from[key]));
 };
@@ -81,6 +86,15 @@ const unpoured = (from) => ({
 const drifted = KIND_LOOKS.map((k) => [k.id, drift(k, look(k.id).settings)]).filter(([, d]) => d.length);
 check('2. each is its house look but for the settings its row names', drifted.length === 0, drifted.map(([id, d]) => `${id}: ${d.join(' ')}`).join('; ') || `${KIND_LOOKS.length} looks`);
 check('2c. control: one key drifted is seen', drift(KIND_LOOKS[0], { ...look(KIND_LOOKS[0].id).settings, globalSpeed: 0.5 }).join() === 'globalSpeed');
+/* A row that leaves a cord out (Lace Mandala, Saffron Lace's palm on the kick, PLAN 59-38c): the house look has it, and the look carrying it again would be drift. */
+const sparing = KIND_LOOKS.filter((k) => k.without);
+const palmBack = sparing.map((k) => {
+  const own = look(k.from).settings.sceneMappings.filter((m) => !m.role && k.without.includes(m.setting));
+  const s = look(k.id).settings;
+  return { id: k.id, n: own.length, seen: drift(k, { ...s, sceneMappings: [...s.sceneMappings, ...own] }).join() };
+});
+check('2f. a row leaves out only a cord its house look has, and that cord back on the look is seen', sparing.length >= 1 && palmBack.every((r) => r.n > 0 && r.seen === 'sceneMappings'),
+  palmBack.map((r) => `${r.id}: ${r.n} left out`).join(', '));
 
 /*
   2d. On a look the music only presses, no cord can pour: every one on the pour is held by a dial at 0. Its first

@@ -283,6 +283,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       - 2026-12-18, #1822: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
       - 2026-12-18, #1937: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
       - 2026-12-18, #2006: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
+      - 2026-12-18, #2097: the second half (turning phone tilt and Plate Rock into the fluid frame) shipped as `18a-13e-2`. The first half (keeping the hand's Gravity apart from a look's, Evolve's, or a patch's Gravity before feeding `sloshAccel`) was left untouched and still waits on the owner.
     - **18a-13g. Lenses that move and pull back.** The dish reads where the oil is
       from the plate every frame and holds each lens at its capillary thickness: a
       lens has no inner wave and one stretched thinner does not dewet into droplets.
@@ -318,12 +319,7 @@ its frame rate live. "Free" means no new passes or texture reads.
       remote on a tipped plate before changing the sign, and fold it into 18a-13e's turn
       into the dish's frame. (The Tilt knobs, 18a-13m, already turn theirs into the dish:
       `stepHandTilt`'s `angle`, the place to turn the phone's too once its sign is checked.)
-    - **18a-13o. The dish's slop past the phone's tip.** A named shortcut: past the phone's
-      reach the knobs' tip no longer adds to the slosh dish's held tilt (`extTiltX`,
-      limited to √2 in `tipPlate`; `sloshAccel` clamps it to a unit an axis), because the
-      dish's step keeps its Courant limit only to the Slosh dial's own lean (lib/slosh.ts
-      rockAccel's note). The real answer is a dish step that substeps past that lean, so a
-      steep hand slops the dish as far as it tips it; then lift the limit.
+    - **18a-13o-2**: No check yet snaps a steep tilt back to level mid-wave (`sloshAccelFast`'s envelope; Antigravity's scratch run read Courant 0.61 with it and 1.13 without), or follows `tipPlate → sloshAccel` past the phone's `√2` into the dish's step. Both want a line in `scripts/slosh.mjs` beside the resonance loop.
   - **18a-14, a light press looked pixelated: shipped** (2026-11-22; the owner: "when I use
     the press tool on a small size, the pressed area becomes pixelated", with Press Amount
     low on its slider). The thin-gap press laid its bowl, a clamped plate's deflection

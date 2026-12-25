@@ -688,3 +688,9 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   (today the lane's `cover`, `workerLane.ts`): `HandSample` cannot carry it and the set
   the owner OK'd has no word for it. Proposed: `{ type: 'cover'; layer: number | null;
   hand: number }` beside `hands`.
+- **50c-2j** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-framecost-waited.md`). (S, check) framecost does not print `untilRunning`'s `waited`, which 50c-2f's need asked for.
+
+- **50c-2m** — **Shipped** 2026-12-24, #2133 (`docs/plan/log/2026-12/24-50c-2m-worker-take-frames.md`). (S, Claude, open): with `--worker`, `film` takes come out 0.3 s of the 120 asked and
+  silent (6 of 6 tried), and `moving`'s take 0.1 s of 30 with no sound, on the MacBook Pro. Without
+  takes that run their length, the film harnesses cannot judge the worker path.
+  - 2026-12-24, #2097: the cause of the worker takes' single held frame (50c-2g on the Air, `--worker`   takes hold 1 frame): `requestFrame` from `tapTakeFrame` runs inside the worker, so the main   thread's recorder never asks for a frame; the same shape as 19ak-62a.

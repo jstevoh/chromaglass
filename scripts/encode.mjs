@@ -53,7 +53,17 @@
  *     samples, which is also why the readback rings do not count), wrapped in the
  *     same counting, reads at least 50 KB more a dispatch;
  *   - a writeBuffer made by hand inside the window is counted.
+ *
+ * Since PLAN 46v-2 it also holds `step` itself: its source makes no function
+ * (it made fifty a step, forty-three of them the stages' arrows), the
+ * solver's own function of that name allocates under a ceiling, and the
+ * stages' passes, which roll from one to the next when they are timed one
+ * by one, make the same dispatches as the show's single pass, a pass for
+ * each stage asked, every pass ended and not one of them empty. Each has its control beside it, and the reasons are at
+ * `stepMakes` and above each block of lines.
  */
+import ts from 'typescript';
+import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 import { solveLines, gridLines } from './encode-solve.mjs';
 import { owedLines, installAirCounter } from './encode-owed.mjs';
@@ -67,7 +77,64 @@ const check = (name, ok, detail = '') => {
   console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
 };
 
-const { page, close } = await openLab();
+/*
+  What `step` in src/gpu/fluid.ts makes of functions, read from its source
+  (PLAN 46v-2). It was forty-three `stage('…', (pass) => …)` arrows and seven
+  more besides (the `stage` helper, two `built`, the phase's `adv`, the
+  grain's `crossed`, a `some` and a `forEach`): fifty function objects a
+  step, each over a heap context for the locals it closed over. The sampler
+  cannot hold that: over six hundred steps at 128² the solver's `step` read
+  2.1 KB a step with the arrows and 1.6 without, and the whole step 12.3 KB
+  and 11.1, but a check's thirty steps are about a hundred samples of it, a
+  reading good to 0.2 KB either way, so no bar on the bytes tells main from
+  the change every time. This line holds the cause instead, exactly, and says
+  so the day somebody adds an arrow; the sampler's line below is a ceiling
+  on what `step` allocates in all, set with room. What is counted is what the
+  body of the one method writes down: arrows, function expressions and
+  declarations, methods and accessors of an object literal, class
+  expressions, and a `.bind(…)`, which makes a bound function as surely as an
+  arrow does. Not counted, and said here so the line is not read as more: a
+  function made by something `step` calls (`packView` maps over its
+  textures, for one), which is that function's line to hold, and
+  `new Function`. The stages (`this.stage(…)`) are counted beside them, so a
+  `step` that was renamed or emptied reads no stages and fails; and `stage`
+  itself, in the core, is held by the same count, since an arrow made there
+  is made at every one of the forty-three sites.
+*/
+const stepMakes = (source, method = 'step') => {
+  const file = ts.createSourceFile('fluid.ts', source, ts.ScriptTarget.Latest, true);
+  const made = [ts.SyntaxKind.ArrowFunction, ts.SyntaxKind.FunctionExpression, ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.MethodDeclaration, ts.SyntaxKind.GetAccessor, ts.SyntaxKind.SetAccessor,
+    ts.SyntaxKind.ClassExpression, ts.SyntaxKind.ClassDeclaration];
+  const out = { functions: 0, stages: 0, found: 0 };
+  const count = (n) => {
+    if (made.includes(n.kind)) out.functions++;
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'bind') out.functions++;
+    if (ts.isCallExpression(n) && n.expression.getText() === 'this.stage') out.stages++;
+    ts.forEachChild(n, count);
+  };
+  const find = (n) => {
+    if (ts.isMethodDeclaration(n) && n.name.getText() === method && n.body) { out.found++; count(n.body); } else ts.forEachChild(n, find);
+  };
+  find(file);
+  return out;
+};
+// The sampler's bytes under a function of this name: the one that starts on `line` of the lab's bundle, or,
+// with no line given, every function so named.
+const bytesOf = (r, name, line) => [...r.at].reduce((sum, [k, b]) => sum + ((line === undefined ? k.startsWith(`${name}@`) : k === `${name}@${line}`) ? b : 0), 0);
+
+// The ceiling on what the solver's `step` allocates itself, KB a step: 1.7 to 1.8 measured at 512² without the
+// stage arrows (2026-12-25; what is left is the array literals its dispatches are written with), and four of
+// the sampler's standard deviations over that at thirty steps (about a hundred samples, 0.18 KB). It is not the
+// line that tells main (2.0) from the change, the source's count is; it is the one that says when `step` grows
+// a new habit of any kind. The function is found by where it starts in the lab's bundle and not by its name
+// alone: the lab's own `step`, which spreads its settings every step, reads another 0.5 KB under the same name.
+const STEP_BAR = 2.5;
+const SOLVER_STEP = /^\s*step\(p, deltasApplied\)\s*\{/;
+// The control's arrows a step: ten times what `step` made, so that the ten steps it runs read them 20 KB over
+// the run and not the 1.3 KB forty-three of them read, which ten steps of sampling cannot tell from nothing.
+const CONTROL_ARROWS = 430;
+
+const { page, close, js } = await openLab();
 if (process.argv.includes('--grids')) {
   /*
     H2c-10's residual clause, on its own (encode-solve.mjs `gridLines`): five
@@ -180,6 +247,7 @@ try {
     const r = await page.evaluate(fn, arg);
     const { profile } = await cdp.send('HeapProfiler.stopSampling');
     const by = new Map();
+    const at = new Map();
     let bytes = 0;
     const walk = (node) => {
       bytes += node.selfSize;
@@ -187,11 +255,13 @@ try {
         const f = node.callFrame;
         const k = process.env.ENCODE_LINES ? `${f.functionName || "(anonymous)"}@${f.lineNumber}` : `${f.functionName || "(anonymous)"}`;
         by.set(k, (by.get(k) ?? 0) + node.selfSize);
+        const where = `${f.functionName}@${f.lineNumber}`;
+        at.set(where, (at.get(where) ?? 0) + node.selfSize);
       }
       for (const c of node.children) walk(c);
     };
     walk(profile.head);
-    return { ...r, bytes, top: [...by].sort((a, b) => b[1] - a[1]).slice(0, process.env.ENCODE_LINES ? 14 : 6) };
+    return { ...r, bytes, by, at, top: [...by].sort((a, b) => b[1] - a[1]).slice(0, process.env.ENCODE_LINES ? 14 : 6) };
   };
 
   // The show's step, as many times as asked, with the counters on.
@@ -212,7 +282,7 @@ try {
     ms.sort((a, b) => a - b);
     return { writes: counts.writes, same: counts.same, groups: counts.groups, dispatches: counts.dispatches, indirect: counts.indirect, by: { ...counts.by }, restrict0: counts.restrict0, msMedian: ms[ms.length >> 1], msMax: ms[ms.length - 1], steps: ms.length };
   }, { steps: STEPS, waste: false });
-  const control = await sampled(async ({ steps, waste }) => {
+  const control = await sampled(async ({ steps, waste, arrows }) => {
     const { counts } = window.__encode;
     const s = lab.solver();
     const sink = [];
@@ -221,11 +291,21 @@ try {
     counts.writes = 0; counts.dispatches = 0; counts.on = true;
     s.device.queue.writeBuffer(s.sim, 0, new Float32Array(4));
     const hand = counts.writes;
+    // What `step` made before PLAN 46v-2, put back on purpose in a function of its own and tenfold (CONTROL_ARROWS
+    // says why), each arrow kept (one that escapes nowhere is one the optimiser may never make), for the line on
+    // `step`'s own bytes below.
+    const real = s.step;
+    const kept = [];
+    s.step = function stepArrows(p, applied) {
+      for (let i = 0; i < arrows; i++) kept[i] = (pass) => pass + i + kept.length;
+      return real.call(this, p, applied);
+    };
     await lab.step(steps, { thinGap: 1, holdApart: 0.5 });
     counts.on = false;
+    s.step = real;
     GPUComputePassEncoder.prototype.dispatchWorkgroups = dispatch;
     return { hand, writes: counts.writes, dispatches: counts.dispatches, steps };
-  }, { steps: 10, waste: true });
+  }, { steps: 10, waste: true, arrows: CONTROL_ARROWS });
 
   const perStep = (v, r = run) => v / r.steps;
   // Every dispatch the step encodes, direct and indirect, since PLAN.md 19ak-40d
@@ -252,9 +332,125 @@ try {
   check('no args buffer is written with what it already holds', run.same === 0, `${run.same} of ${run.writes} writes (${perStep(run.writes).toFixed(1)} a step)`);
   check('no bind group is made on a step after the first ones', run.groups === 0, `${run.groups} made in ${run.steps} steps`);
 
+  /*
+    PLAN 46v-2: `step` makes no function. The source says how many it makes
+    (above), of `step` and of the `stage` every stage of it calls; the
+    sampler says what the solver's `step` allocates itself, 2.0 KB a step on
+    main at 512² and 1.7 to 1.8 without the arrows: a ceiling, for the
+    reason given at `stepMakes`, and one that a reading of nothing does not
+    pass (the function has to be found in the bundle and to have allocated).
+    The control makes arrows again in a function of its own, ten times as
+    many as `step` did, and that function must read at least 4 KB a step
+    (20 KB measured), which shows the sampler does file a closure's bytes
+    under the function that made it; the run, which has no such function,
+    must read none there.
+  */
+  const source = readFileSync(new URL('../src/gpu/fluid.ts', import.meta.url), 'utf8');
+  const core = readFileSync(new URL('../src/gpu/fluid/core.ts', import.meta.url), 'utf8');
+  const makes = stepMakes(source);
+  const stageMakes = stepMakes(core, 'stage');
+  const back = stepMakes(source.replace('this.stage(', '((label) => this.stage(label))('));
+  const bound = stepMakes(source.replace('this.stage(', 'this.stage.bind(this)('));
+  const starts = js.split('\n').flatMap((l, i) => (SOLVER_STEP.test(l) ? [i] : []));
+  const stepBytes = starts.length === 1 ? perStep(bytesOf(run, 'step', starts[0])) : 0;
+  const arrowBytes = perStep(bytesOf(control, 'stepArrows'), control);
+  check('46v-2: step makes its stages without making a function, and neither does stage',
+    makes.found === 1 && makes.functions === 0 && makes.stages >= 40 && stageMakes.found === 1 && stageMakes.functions === 0,
+    `${makes.functions} functions made in step's source, ${makes.stages} stages (main: 50 and 43 arrows); ${stageMakes.functions} in stage's`);
+  check('control: one arrow put back in step is counted, and one bind', back.functions === 1 && back.stages === makes.stages && bound.functions === 1,
+    `${back.functions} and ${bound.functions} counted`);
+  check(`46v-2: the solver's step allocates under ${STEP_BAR} KB a step itself`, starts.length === 1 && stepBytes > 0 && stepBytes < STEP_BAR * 1024,
+    `${(stepBytes / 1024).toFixed(2)} KB (2.0 with the stage arrows), ${starts.length} such function in the bundle`);
+  check(`control: ${CONTROL_ARROWS} arrows a step made on purpose in a function are filed under it`, arrowBytes > 4096 && bytesOf(run, 'stepArrows') === 0,
+    `${(arrowBytes / 1024).toFixed(2)} KB a step under it, ${bytesOf(run, 'stepArrows')} B in the run`);
+
   // The residual bars were read on the plate as encode leaves it: the owed lines' steps (one with a bubble) come after.
   await solveLines(page, run, check);
   await owedLines(page, check);
+
+  /*
+    Timed stage by stage (`stageTimings`, what `?stages` and `npm run stages`
+    turn on), each stage of `step` has its own pass, and since PLAN 46v-2
+    the passes roll: asking for a stage's pass ends the one before, and the
+    step ends the last. Nothing checked that mode, so this does, last, on a
+    plate of its own (the lines above were read on the first), for the
+    stages these two plates reach (thirteen a step of the forty-three; the
+    magnet, the film, the reaction and the rest are not laid here): the
+    same dispatches a step as the show's one pass makes, in the thin gap and
+    on the open plate; exactly one pass begun for each stage asked for, and
+    the show's one a step, with `stage` wrapped to count the asking, so two
+    stages sharing a pass is a pass short; one pass open at a time and every
+    one ended; not one pass that dispatched nothing (a pass with nothing in
+    it leaves the profiler its last reading, fluid/core.ts `stage`); and no
+    validation error, which is what a pass left open when the encoder
+    finishes is. Two controls: the timed step again with the first stage it
+    asks for asked twice, which must read one empty pass for each time that
+    stage was asked and the dispatches unchanged; and a pass left open by
+    hand, whose error the scope must catch.
+  */
+  const timed = await page.evaluate(async (n) => {
+    const { counts } = window.__encode;
+    await lab.create(n);
+    lab.dye(0.5, 0.5, 0.2, [1, 0.6, 0.3], 3);
+    lab.flush();
+    const s = lab.solver();
+    const begin = GPUCommandEncoder.prototype.beginComputePass;
+    const end = GPUComputePassEncoder.prototype.end;
+    const seen = { begun: 0, ended: 0, open: 0, most: 0, empty: 0, at: 0, on: false };
+    const dispatched = () => counts.dispatches + counts.indirect;
+    GPUCommandEncoder.prototype.beginComputePass = function (d) {
+      if (seen.on) { seen.begun++; seen.most = Math.max(seen.most, ++seen.open); seen.at = dispatched(); }
+      return begin.call(this, d);
+    };
+    GPUComputePassEncoder.prototype.end = function () {
+      if (seen.on) { seen.ended++; seen.open--; if (dispatched() === seen.at) seen.empty++; }
+      return end.call(this);
+    };
+    const stage = s.stage;
+    const read = async (over, on, twice) => {
+      s.stageTimings = on;
+      Object.assign(seen, { begun: 0, ended: 0, open: 0, most: 0, empty: 0, on: true });
+      const asked = [];
+      s.stage = function (label) {
+        asked.push(label);
+        if (label === twice) stage.call(this, label);
+        return stage.call(this, label);
+      };
+      counts.dispatches = 0; counts.indirect = 0; counts.on = true;
+      s.device.pushErrorScope('validation');
+      await lab.step(4, over);
+      const error = await s.device.popErrorScope();
+      counts.on = false; seen.on = false; s.stageTimings = false;
+      delete s.stage;
+      return { dispatches: dispatched(), begun: seen.begun, ended: seen.ended, most: seen.most, empty: seen.empty, error: error?.message ?? '',
+        asked: asked.length, first: asked[0] ?? '', firsts: asked.filter((l) => l === asked[0]).length };
+    };
+    const plates = [];
+    for (const [name, over] of [['thin gap', { thinGap: 1, holdApart: 0.5 }], ['open plate', {}]]) {
+      await lab.step(12, over);
+      const show = await read(over, false);
+      const each = await read(over, true);
+      plates.push({ name, show, timed: each, twice: await read(over, true, each.first) });
+    }
+    s.device.pushErrorScope('validation');
+    const enc = s.device.createCommandEncoder();
+    enc.beginComputePass();
+    enc.finish();
+    const left = await s.device.popErrorScope();
+    GPUCommandEncoder.prototype.beginComputePass = begin;
+    GPUComputePassEncoder.prototype.end = end;
+    return { plates, left: left?.message ?? '' };
+  }, 256);
+  for (const { name, show, timed: each, twice } of timed.plates) {
+    check(`46v-2: timed stage by stage, the ${name}'s step makes the show's dispatches, a pass for each stage asked, each ended and every one used`,
+      each.dispatches === show.dispatches && show.dispatches > 200 && show.begun === 4 && each.asked === show.asked && each.asked > 4 * 8 && each.begun === each.asked
+        && each.begun === each.ended && each.most === 1 && each.empty === 0 && !each.error && !show.error,
+      `${each.dispatches / 4} dispatches a step against ${show.dispatches / 4}, ${each.begun / 4} passes a step for ${each.asked / 4} stages asked against ${show.begun / 4}, most open ${each.most}, ${each.empty} empty${each.error ? `, error: ${each.error.slice(0, 120)}` : ''}`);
+    check(`control: the ${name}'s first stage asked twice is a pass with no dispatch in it each time`,
+      each.firsts >= 4 && twice.empty === each.firsts && twice.begun === each.begun + each.firsts && twice.dispatches === each.dispatches,
+      `${twice.empty} empty passes for ${each.firsts} askings of '${each.first}', ${twice.dispatches / 4} dispatches a step`);
+  }
+  check('control: a pass left open when its encoder finishes is a validation error the scope catches', timed.left !== '', timed.left.slice(0, 90) || 'no error caught');
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failed.length}/${checks.length} checks passed`);

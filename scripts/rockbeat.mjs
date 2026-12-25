@@ -1,0 +1,382 @@
+#!/usr/bin/env node
+/**
+ * `npm run rockbeat`: Plate Rock reaches a real hand tilt (tens of degrees)
+ * and paces its Darcy flow by the bar (lib/plateRock.ts, PLAN 57-7).
+ *
+ * What was reported (PLAN 57-7): beat lock 0.06 at Plate Rock 3. On the 2 mm
+ * thin gap under oil's viscosity, Darcy flow u = (h²/12μ) Δρ g sinθ follows
+ * the plate's tilt with viscous relaxation τ = h²/12ν (~15 ms at default
+ * Thickness 0.45), so the liquid's visible speed |u(t)| tracks |sinθ(t)|.
+ * Before 57-7, Plate Rock's hand only leaned ~21° even at Plate Rock 3 and
+ * executed a single slow 1.6-beat crossover on beats 1 and 3, holding full
+ * tilt off-beat straight into the next strong beat and crossing zero near
+ * beats 2 and 4. On four-on-the-floor electronic music (club 128 bpm), that
+ * off-beat phase gave causal beat lock r_kick ≈ 0.07 (r_onset ≈ -0.07) — the
+ * reported 0.06 — and moved the liquid only a few percent of the plate per
+ * beat.
+ *
+ * How this checks it:
+ *   1. Real hand tilt at Plate Rock 3: peak tilt reaches tens of degrees
+ *      (≥ 45°, sinθ ≥ 0.70) while remaining strictly physical (|sinθ| < 1 even
+ *      under peak bass, accent 1.5 and live sway).
+ *   2. Beat lock at Plate Rock 3 (0.1 s bins, causal lags 0 and +0.1 s,
+ *      Pearson r of thin-gap Darcy liquid speed vs song onsets and heard
+ *      kicks, plus spectral beat SNR): clearly above main's 0.06 across
+ *      club 128 bpm (four-on-the-floor electronic), the built-in band 122 bpm,
+ *      and rock 110 bpm, both with beatPrediction = 0 and the app's default
+ *      beatPrediction = 0.5 / beatLead = 80 ms.
+ *   3. Darcy flow on the beat: moves the liquid at least 15%/s at Plate Rock 3
+ *      with on-beat speed at least twice off-beat speed, and scales as 1/μ
+ *      under Thickness 0.75 (7.9× thicker → 7.9× slower, Darcy).
+ *   4. Paced by the bar across tempos: at 90 bpm (0.667 s) and 140 bpm
+ *      (0.429 s), the peak-to-peak rock period tracks each tempo's beat within
+ *      10%, returns near level on the off-beat, cancels net drift over each
+ *      half-bar (back-and-forth), and settles level to 0 in silence.
+ *   5. Monotone dial (0 === peak(0) < peak(0.45) < peak(1) < peak(2) < peak(3)
+ *      < 1) and zero whole-frame motion at Frame Sway 0 even at Plate Rock 3
+ *      (cover slide 0, lamp rock 0).
+ *   6. App wiring: stepDish.ts drives the plate through kickRock, stepRock,
+ *      rockSwing and rockPast on BarGrid's beat period.
+ *
+ * Pure Node arithmetic, ~5 seconds: the `sound` shard.
+ */
+import { readFileSync } from 'node:fs';
+import { createNoise2D } from 'simplex-noise';
+import { renderBand } from './band.mjs';
+import { arrange, SR as ARR_SR } from './arrangement.mjs';
+import { SongEar } from '../src/lib/songTrack.ts';
+import { BeatClock } from '../src/lib/beatClock.ts';
+import { BarGrid, Accent } from '../src/lib/barGrid.ts';
+import { beatAt } from '../src/lib/hitSource.ts';
+import {
+  restingHand, kickRock, stepRock, rockSwing, swayAt, plateSin, rockPast,
+  HOLD_TILT, stepCover, coverDrag, coverRoom, lampRock,
+  ROCK_LEVEL_AFTER, ROCK_LEVEL_MOVE,
+} from '../src/lib/plateRock.ts';
+import { DISH_GAP_METRES, DISH_METRES, thicknessViscosity } from '../src/lib/turntable.ts';
+
+const FPS = 60;
+const DT = 1 / FPS;
+const BIN_S = 0.1;
+const WARMUP_S = 5;
+
+let failed = 0;
+const check = (name, ok, detail = '') => {
+  if (!ok) failed++;
+  console.log(`${ok ? ' ok  ' : ' FAIL'} ${name}${detail ? ` — ${detail}` : ''}`);
+};
+
+function pearson(a, b) {
+  const n = a.length;
+  let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+  ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) {
+    const x = a[i] - ma, y = b[i] - mb;
+    num += x * y; da += x * x; db += y * y;
+  }
+  return da > 0 && db > 0 ? num / Math.sqrt(da * db) : 0;
+}
+
+function beatSnr(series, bpm) {
+  const N = series.length;
+  let mean = 0;
+  for (let i = 0; i < N; i++) mean += series[i];
+  mean /= N;
+  const fs = 1 / BIN_S;
+  const pow = [], freqs = [];
+  for (let k = 1; k <= Math.floor(N / 2); k++) {
+    let re = 0, im = 0;
+    const w = (2 * Math.PI * k) / N;
+    for (let n = 0; n < N; n++) {
+      const v = (series[n] - mean) * (0.5 - 0.5 * Math.cos((2 * Math.PI * n) / (N - 1)));
+      re += v * Math.cos(w * n);
+      im -= v * Math.sin(w * n);
+    }
+    pow.push(re * re + im * im);
+    freqs.push((k * fs) / N);
+  }
+  const sorted = [...pow].sort((a, b) => a - b);
+  const med = sorted[Math.floor(sorted.length / 2)] || 1e-12;
+  const fBeat = bpm / 60;
+  let peak = 0;
+  for (let i = 0; i < freqs.length; i++) {
+    if (Math.abs(freqs[i] - fBeat) <= 0.15) peak = Math.max(peak, pow[i]);
+  }
+  return peak / med;
+}
+
+/**
+ * Drive the real audio ear + beat clock + bar grid + plateRock through the
+ * thin-gap Darcy velocity ODE: du/dt = (u_Darcy - u) / τ, with τ = h² / 12ν
+ * and u_Darcy = (h²/12μ) Δρ g sinθ (matching WebGPUFluid ROCK_FALL × rockGain
+ * at unit heavy-dye contrast on the 2 mm gap).
+ */
+function runTrack(tr, { R = 3, pred = 0.5, lead = 80, thickness = 0.45, withSway = true } = {}) {
+  const nuRef = thicknessViscosity(0.45);
+  const nu = thicknessViscosity(thickness);
+  const h = DISH_GAP_METRES;
+  const tau = (h * h) / (12 * nu);
+  const alpha = 1 - Math.exp(-DT / tau);
+  // Thin-gap Darcy speed per unit sinθ (plate widths/s) at unit dye contrast, scaled by ν_ref / ν.
+  const darcyPerSin = (12 * (h / 0.006) ** 2) * (0.003 * 0.45 * 60) * 0.5 * (nuRef / nu);
+
+  const ear = new SongEar(tr.pcm, tr.sr, FPS);
+  const clock = new BeatClock();
+  const grid = new BarGrid();
+  const acc = new Accent();
+  const hand = restingHand();
+  let seed = 11;
+  const noise = createNoise2D(() => ((seed = (seed * 16807) % 2147483647) / 2147483647));
+
+  let lastKickAt = null;
+  let ux = 0, uy = 0;
+  let peakSin = 0, totalTravel = 0;
+  let onBeatSum = 0, onBeatN = 0, offBeatSum = 0, offBeatN = 0;
+  let lastHeardS = -10;
+  const nBins = Math.floor((ear.frames / FPS) / BIN_S);
+  const motBins = new Float64Array(nBins);
+  const onsetBins = new Float64Array(nBins);
+  const kickBins = new Float64Array(nBins);
+  let prevDb = null;
+
+  for (let i = 0; i < ear.frames; i++) {
+    const t = i * DT;
+    const ad = ear.next();
+    const reading = ad.features;
+    const kickAt = beatAt(reading);
+    let heardAt = null;
+    if (kickAt !== null && kickAt !== lastKickAt) {
+      lastKickAt = kickAt;
+      heardAt = t * 1000;
+      lastHeardS = t;
+    }
+    const tick = clock.update(t * 1000, heardAt, pred, lead);
+    grid.update(reading, t);
+
+    const bass01 = Math.min(1, ad.bass / 70);
+    const meant = t + (tick.predicted ? lead / 1000 : 0);
+    const accent = tick.kick ? acc.kick(grid, meant, 0) : 1;
+    if (R > 0 && tick.kick) kickRock(hand, bass01, accent, grid.placeAt(meant), grid.now.period);
+    stepRock(hand, DT);
+
+    const [swX, swY] = withSway ? swayAt(noise, t) : [0, 0];
+    const [sx, sy] = rockSwing(hand, R, swX, swY);
+    const sinX = plateSin(sx * HOLD_TILT, sx);
+    const sinY = plateSin(sy * HOLD_TILT, sy);
+    const sinMag = Math.hypot(sinX, sinY);
+    const gain = rockPast(R);
+
+    ux += (darcyPerSin * gain * sinX - ux) * alpha;
+    uy += (darcyPerSin * gain * sinY - uy) * alpha;
+    const speed = Math.hypot(ux, uy);
+
+    if (t >= WARMUP_S) {
+      peakSin = Math.max(peakSin, sinMag);
+      totalTravel += speed * DT;
+      const sinceKick = t - lastHeardS;
+      const beatS = 60 / tr.bpm;
+      if (sinceKick >= 0.04 && sinceKick <= 0.45 * beatS) { onBeatSum += speed; onBeatN++; }
+      else if (sinceKick >= 0.62 * beatS && sinceKick <= 0.94 * beatS) { offBeatSum += speed; offBeatN++; }
+    }
+
+    const b = Math.floor(t / BIN_S);
+    if (b < nBins) {
+      motBins[b] += speed / (FPS * BIN_S);
+      let flux = 0;
+      if (prevDb && reading?.db) {
+        for (let k = 0; k < reading.db.length; k++) flux += Math.max(0, reading.db[k] - prevDb[k]);
+      }
+      prevDb = reading?.db ? reading.db.slice() : null;
+      onsetBins[b] += flux;
+      if (heardAt !== null) kickBins[b] += 1;
+    }
+  }
+
+  const b0 = Math.round(WARMUP_S / BIN_S);
+  const mv = Array.from(motBins.slice(b0));
+  const ov = Array.from(onsetBins.slice(b0));
+  const kv = Array.from(kickBins.slice(b0));
+  const r0 = pearson(mv, ov);
+  const r1 = pearson(mv.slice(1), ov.slice(0, -1));
+  const rk0 = pearson(mv, kv);
+  const rk1 = pearson(mv.slice(1), kv.slice(0, -1));
+  const dur = ear.frames * DT - WARMUP_S;
+  const meanOn = onBeatN ? onBeatSum / onBeatN : 0;
+  const meanOff = offBeatN ? offBeatSum / offBeatN : 0;
+  return {
+    peakSin,
+    peakDeg: Math.asin(Math.min(1, peakSin)) * (180 / Math.PI),
+    travelPerS: totalTravel / dur,
+    r0, r1, rOnset: Math.max(r0, r1),
+    rk0, rk1, rKick: Math.max(rk0, rk1),
+    snr: beatSnr(mv, tr.bpm),
+    onOffRatio: meanOff > 1e-9 ? meanOn / meanOff : Infinity,
+  };
+}
+
+const band = renderBand(40, 48000);
+const club = arrange({ bpm: 128, style: 'club', sections: [{ kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 12 }] });
+const rock = arrange({ bpm: 110, style: 'band', sections: [{ kind: 'verse', bars: 8 }, { kind: 'chorus', bars: 12 }] });
+const tracks = [
+  { name: 'club 128bpm', pcm: club.pcm, sr: ARR_SR, bpm: 128, minOnset: 0.25, minKick: 0.40, minSnr: 150 },
+  { name: 'band 122bpm', pcm: band.pcm, sr: 48000, bpm: 122, minOnset: 0.40, minKick: 0.35, minSnr: 300 },
+  { name: 'rock 110bpm', pcm: rock.pcm, sr: ARR_SR, bpm: 110, minOnset: 0.20, minKick: 0.20, minSnr: 150 },
+];
+
+// ── 1 & 2. Tilt reach and beat lock at Plate Rock 3 ─────────────────────
+const clubNoSway = runTrack(tracks[0], { R: 3, pred: 0, lead: 0, withSway: false });
+const clubLive = runTrack(tracks[0], { R: 3, pred: 0.5, lead: 80, withSway: true });
+
+// Stress-check physical |sinθ| < 1 at peak bass = 1, accent = 1.5, R = 3, max sway.
+let stressSin = 0;
+{
+  const h = restingHand();
+  kickRock(h, 1, 1.5, 0, 0.5);
+  for (let k = 0; k < 60; k++) {
+    stepRock(h, DT);
+    const [sx, sy] = rockSwing(h, 3, 1, 1);
+    stressSin = Math.max(stressSin, Math.hypot(plateSin(sx * HOLD_TILT, sx), plateSin(sy * HOLD_TILT, sy)));
+  }
+}
+
+check(
+  'Plate Rock 3 reaches a real hand tilt (≥ 45°, sinθ ≥ 0.70) and stays physical (|sinθ| < 1 even at accent 1.5)',
+  clubNoSway.peakDeg >= 45 && clubNoSway.peakSin >= 0.70 && clubLive.peakSin < 1 && stressSin < 1,
+  `no-sway ${clubNoSway.peakDeg.toFixed(1)}° (sinθ ${clubNoSway.peakSin.toFixed(3)}), live ${clubLive.peakDeg.toFixed(1)}° (sinθ ${clubLive.peakSin.toFixed(3)}), stress ${stressSin.toFixed(3)}`,
+);
+
+for (const tr of tracks) {
+  const p0 = runTrack(tr, { R: 3, pred: 0, lead: 0 });
+  const p5 = runTrack(tr, { R: 3, pred: 0.5, lead: 80 });
+  console.log(
+    `  ${tr.name}: pred=0 r_onset=${p0.rOnset.toFixed(3)} (${p0.r0.toFixed(3)},${p0.r1.toFixed(3)}) r_kick=${p0.rKick.toFixed(3)} snr=${p0.snr.toFixed(0)} travel=${(p0.travelPerS * 100).toFixed(1)}%/s | ` +
+    `pred=0.5 r_onset=${p5.rOnset.toFixed(3)} (${p5.r0.toFixed(3)},${p5.r1.toFixed(3)}) r_kick=${p5.rKick.toFixed(3)} snr=${p5.snr.toFixed(0)}`,
+  );
+  check(
+    `${tr.name} at Plate Rock 3: beat lock clearly above main's 0.06 (pred=0 and default pred=0.5)`,
+    p0.rOnset >= tr.minOnset && p0.rKick >= tr.minKick && p0.snr >= tr.minSnr &&
+    p5.rOnset >= tr.minOnset && p5.rKick >= tr.minKick && p5.snr >= tr.minSnr,
+    `pred=0 r_on ${p0.rOnset.toFixed(3)} / r_k ${p0.rKick.toFixed(3)} / snr ${p0.snr.toFixed(0)}; pred=0.5 r_on ${p5.rOnset.toFixed(3)} / r_k ${p5.rKick.toFixed(3)} / snr ${p5.snr.toFixed(0)}`,
+  );
+}
+
+// ── 3. Darcy travel rate, on-beat contrast, and 1/μ scaling ─────────────
+const clubThick = runTrack(tracks[0], { R: 3, pred: 0, lead: 0, thickness: 0.75, withSway: false });
+const viscRatio = clubNoSway.travelPerS / Math.max(clubThick.travelPerS, 1e-9);
+const expectVisc = thicknessViscosity(0.75) / thicknessViscosity(0.45);
+check(
+  'Darcy flow at Plate Rock 3 moves ≥ 15%/s, peaks on the beat (≥ 2× off-beat), and slows as 1/μ with oil viscosity',
+  clubNoSway.travelPerS >= 0.15 && clubNoSway.onOffRatio >= 2.0 && Math.abs(viscRatio / expectVisc - 1) < 0.10,
+  `travel ${(clubNoSway.travelPerS * 100).toFixed(1)}%/s, on/off ${clubNoSway.onOffRatio.toFixed(2)}×, thick 0.75 is ${viscRatio.toFixed(2)}× slower (expected ${expectVisc.toFixed(2)}×)`,
+);
+
+// ── 4. Bar pacing across tempos (90 bpm vs 140 bpm), drift cancellation, silence ──
+function tempoTrace(bpm) {
+  const beatS = 60 / bpm;
+  const hand = restingHand();
+  const totalS = 16 * beatS;
+  const steps = Math.round(totalS * FPS);
+  let nextBeat = 0, beatIdx = 0;
+  const sinMag = [], sinVec = [];
+  for (let k = 0; k < steps; k++) {
+    const t = k * DT;
+    if (t + 1e-9 >= nextBeat) {
+      kickRock(hand, 0.8, 1, beatIdx % 4, beatS);
+      beatIdx++;
+      nextBeat = beatIdx * beatS;
+    }
+    stepRock(hand, DT);
+    const [sx, sy] = rockSwing(hand, 3, 0, 0);
+    const tx = plateSin(sx * HOLD_TILT, sx);
+    const ty = plateSin(sy * HOLD_TILT, sy);
+    sinMag.push(Math.hypot(tx, ty));
+    sinVec.push([tx, ty]);
+  }
+  // Find local maxima after the first bar (4 beats)
+  const start = Math.round(4 * beatS * FPS);
+  const peak = Math.max(...sinMag.slice(start));
+  const peaks = [];
+  for (let k = start + 1; k < sinMag.length - 1; k++) {
+    if (sinMag[k] > 0.5 * peak && sinMag[k] >= sinMag[k - 1] && sinMag[k] > sinMag[k + 1]) {
+      if (!peaks.length || k - peaks.at(-1) > Math.round(0.4 * beatS * FPS)) peaks.push(k);
+    }
+  }
+  const intervals = peaks.slice(1).map((p, i) => (p - peaks[i]) * DT);
+  const meanInterval = intervals.length ? intervals.reduce((a, b) => a + b, 0) / intervals.length : 0;
+  // Minimum tilt on the off-beat (0.78..0.95 of a beat after each beat)
+  let offPeak = 0;
+  for (let b = 4; b < 14; b++) {
+    const f0 = Math.round((b + 0.82) * beatS * FPS);
+    const f1 = Math.round((b + 0.94) * beatS * FPS);
+    for (let k = f0; k <= Math.min(f1, sinMag.length - 1); k++) offPeak = Math.max(offPeak, sinMag[k]);
+  }
+  // Half-bar drift cancellation: net vector integral over beats [4, 6) vs total |sin| integral
+  const h0 = Math.round(4 * beatS * FPS), h1 = Math.round(6 * beatS * FPS);
+  let netX = 0, netY = 0, tot = 0;
+  for (let k = h0; k < h1; k++) {
+    netX += sinVec[k][0]; netY += sinVec[k][1]; tot += sinMag[k];
+  }
+  const netShare = tot > 0 ? Math.hypot(netX, netY) / tot : 1;
+  // Silence settle
+  const quietSteps = Math.round((ROCK_LEVEL_AFTER + ROCK_LEVEL_MOVE + 0.2) * FPS);
+  for (let k = 0; k < quietSteps; k++) stepRock(hand, DT);
+  const endMag = Math.hypot(hand.x, hand.y);
+  return { beatS, peak, meanInterval, offRatio: peak > 0 ? offPeak / peak : 1, netShare, endMag, nPeaks: peaks.length };
+}
+
+const t90 = tempoTrace(90);
+const t140 = tempoTrace(140);
+check(
+  'bar-paced across tempos: 90 bpm and 140 bpm match their beat periods within 10% and rest level on off-beats',
+  t90.nPeaks >= 8 && Math.abs(t90.meanInterval / t90.beatS - 1) < 0.10 && t90.offRatio < 0.10 &&
+  t140.nPeaks >= 8 && Math.abs(t140.meanInterval / t140.beatS - 1) < 0.10 && t140.offRatio < 0.10,
+  `90 bpm: interval ${t90.meanInterval.toFixed(3)}s (beat ${t90.beatS.toFixed(3)}s), off-beat ${(t90.offRatio * 100).toFixed(1)}%; ` +
+  `140 bpm: interval ${t140.meanInterval.toFixed(3)}s (beat ${t140.beatS.toFixed(3)}s), off-beat ${(t140.offRatio * 100).toFixed(1)}%`,
+);
+check(
+  'alternating rock cancels net drift over each half-bar (< 25%) and settles level in silence',
+  t90.netShare < 0.25 && t140.netShare < 0.25 && t90.endMag < 1e-6 && t140.endMag < 1e-6,
+  `net drift share 90 bpm ${(t90.netShare * 100).toFixed(1)}%, 140 bpm ${(t140.netShare * 100).toFixed(1)}%; silence end ${t90.endMag.toExponential(1)}`,
+);
+
+// ── 5. Monotone dial and zero whole-frame motion at Frame Sway 0 ────────
+function peakAt(R) {
+  const h = restingHand();
+  const cover = { x: 0, y: 0, vx: 0, vy: 0 };
+  const drag = coverDrag(0.45);
+  let pSin = 0, pSlide = 0, pLamp = 0;
+  for (let k = 0; k < 240; k++) {
+    if (R > 0 && k % 30 === 0) kickRock(h, 0.8, 1, (k / 30) % 4, 0.5);
+    stepRock(h, DT);
+    const [sx, sy] = rockSwing(h, R, 0, 0);
+    const tx = plateSin(sx * HOLD_TILT, sx), ty = plateSin(sy * HOLD_TILT, sy);
+    pSin = Math.max(pSin, Math.hypot(tx, ty));
+    stepCover(cover, tx, ty, drag, DT, coverRoom(0));
+    pSlide = Math.max(pSlide, 0.5 * Math.hypot(cover.vx, cover.vy) * DT / DISH_METRES);
+    const [lx, ly] = lampRock(h, R, 0);
+    pLamp = Math.max(pLamp, Math.hypot(lx, ly));
+  }
+  return { pSin, pSlide, pLamp };
+}
+const d0 = peakAt(0), d45 = peakAt(0.45), d1 = peakAt(1), d2 = peakAt(2), d3 = peakAt(3);
+check(
+  'dial is strictly monotone from 0 to 3 (0 at 0, < 1 at 3) with zero whole-frame motion at Frame Sway 0',
+  d0.pSin === 0 && d0.pSin < d45.pSin && d45.pSin < d1.pSin && d1.pSin < d2.pSin && d2.pSin < d3.pSin && d3.pSin < 1 &&
+  d3.pSlide === 0 && d3.pLamp === 0,
+  `sinθ 0=${d0.pSin.toFixed(3)} 0.45=${d45.pSin.toFixed(3)} 1=${d1.pSin.toFixed(3)} 2=${d2.pSin.toFixed(3)} 3=${d3.pSin.toFixed(3)}; Frame Sway 0 slide=${d3.pSlide} lamp=${d3.pLamp}`,
+);
+
+// ── 6. App wiring ───────────────────────────────────────────────────────
+const stepDish = readFileSync('src/engine/frame/stepDish.ts', 'utf8');
+check(
+  'stepDish.ts drives Plate Rock through kickRock, stepRock, rockSwing and rockPast on BarGrid',
+  /kickRock\(rock, bass01, accent, barGridRef\.current\.placeAt\(accentAt\), barGridRef\.current\.now\.period\)/.test(stepDish) &&
+  /stepRock\(rock, simStepS\)/.test(stepDish) &&
+  /rockSwing\(rock, R, \.\.\.swayAt\(noise2D, time\)\)/.test(stepDish) &&
+  /fluid\.rockGain = rockPast\(R\)/.test(stepDish),
+);
+
+if (failed) { console.log(`\nrockbeat: ${failed} FAILED`); process.exit(1); }
+console.log('\nrockbeat: all ok');

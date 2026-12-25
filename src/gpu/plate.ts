@@ -769,7 +769,8 @@ export class WebGPUPlate {
       fillPlateUniforms to the display's). Otherwise no byte differs.
     */
     const projLensWanted = !fields[0]?.tank && PlateProjectorLens.wanted(this.pack);
-    const projLensOn = projLensWanted && this.projLens.ready(format, toTexture);
+    const projScene = projLensWanted && this.projLens.ready(format, toTexture) ? this.projSceneFor() : null;
+    const projLensOn = !!projScene;
     if (!projLensWanted && this.projLens.holding) this.projLens.release();
     const downstreamFmt = projLensOn ? PROJECTOR_LENS_FORMAT : format;
     const downstreamToTex = projLensOn ? true : toTexture;
@@ -1055,7 +1056,9 @@ export class WebGPUPlate {
     if (projLensOn) {
       this.keptMissStreak = 0;
       this.releaseKept();
-      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT);
+      // The display chosen at the head (projSceneFor), which was named for this branch's aux: the camera's alone.
+      this.display(encoder, downstreamTarget, aux, this.uniformBuffer, this.pack.bytes, fields, timestamps, true, PROJECTOR_LENS_FORMAT,
+        projScene && !!aux === this.pack.scalar('cameraOn') > 0.5 ? { pipe: projScene } : undefined);
       this.projLens.run(encoder, target, toTexture, format, this.pack, this.uniformBuffer, this.sampler, this.source('mark'), lensFinish);
       return;
     }
@@ -1438,6 +1441,43 @@ export class WebGPUPlate {
       return { name: leanName, recipe: displayRecipe(this.device, format, toTexture, aux, lean.mask) };
     }
     return { name: wholeName, recipe: displayRecipe(this.device, format, toTexture, aux) };
+  }
+
+  /**
+   * The display the projector lens's pass reads from (gpu/projectorLens.ts,
+   * PLAN 14r-13), or null when the lens must wait: the plate then draws
+   * through Classic, as it does while the lens's own pass is not there.
+   *
+   * The owner reported that changing the lens "blanks the projector maybe,
+   * and then takes a while for it to come back". The head of the frame asked
+   * only whether the lens's own pass was built (`ready`), and took for
+   * granted the display that draws into the lens's half-float picture. Two
+   * things followed, both measured in the lab on software WebGPU (`npm run
+   * lenspick`). With that display's build refused, `display()` drew nothing,
+   * its false went unread and the lens ran over an empty picture: a black
+   * frame, mean 0.00, where Classic drew a lit one (the Prism is the lens
+   * the lab draws; the branch is one for every projector lens).
+   * And with the lens picked while the app still builds shaders behind the
+   * show, its pass built and this display not, the display was compiled on
+   * the frame: 6.8 to 7.6 s with no new picture. Now the lens is on only
+   * when both are there: after the guard the same two frames are Classic's,
+   * lit, with nothing built on them.
+   *
+   * It is asked here, at the head, and not where the lens draws, because by
+   * then the uniforms are written unfinished for the lens to finish
+   * (`finishInMain`, `lensFinish`): a fall back to Classic that late would
+   * draw a frame nothing finishes. Named for the plain branch (the camera's
+   * aux and no other), which is also where a frame lands when the glint or
+   * the focus pass finds its own display missing. Once the show is prepared
+   * a missing display is built on the frame as it always was: after a
+   * prepare that timed out nothing else would build it.
+   */
+  private projSceneFor(): GPURenderPipeline | null {
+    const { name, recipe } = this.displayNameFor(this.pack.bytes, true, PROJECTOR_LENS_FORMAT, this.pack.scalar('cameraOn') > 0.5);
+    if (this.pipelines.isBehind && !this.pipelines.hasRender(name)) return null;
+    const pipe = this.pipelines.renderPipeline(name, recipe);
+    if (pipe) lastDisplay = name;
+    return pipe;
   }
 
   private displayFor(bytes: ArrayBuffer, toTexture: boolean, format: GPUTextureFormat, aux: boolean): GPURenderPipeline | null {
