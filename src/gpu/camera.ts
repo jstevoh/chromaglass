@@ -67,6 +67,7 @@ export function fillCameraUniforms(pack: UniformPack, view: CameraView, width: n
   pack.set('chromatic', u.chromatic);
   pack.set('focus', u.focus);
   pack.set('aperture', u.aperture);
+  pack.set('axialMm', u.axialMm[0], u.axialMm[1]);
   pack.set('bloom', u.bloom);
   pack.set('filmic', u.filmic);
   pack.set('vignette', u.vignette);

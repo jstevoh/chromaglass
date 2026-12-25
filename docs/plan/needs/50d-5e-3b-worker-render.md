@@ -2,8 +2,9 @@
 Need: mac
 Mac: any
 Item: 50d-5e-3b
-Run: by hand, under maclock: the app in Chrome with `?debug&engine=worker`, a short song loaded, Render pressed; then the same song and seed without the word. No command covers it yet: `npm run render-app` renders off the page's own plate and has no word for the worker (50d-5e-3c)
-Waits: a file of the song's length with every frame drawn (no black or repeated frame at the start), the same look laid as the page's render of that song and seed, the Smooth row of the Performance panel showing the rung, the step rate and the frame time while the worker plays live, and the two renders' wall times side by side
+Run: npm run render-app -- --worker
+Run: npm run render-app
+Waits: the first run green (it says the file is the song's length with every frame in it, the canvas is given back at its size, the encoder took frames that came a message late, and a GPU lost in the worker fails the render on the page), each render's wall time in the two runs side by side, and two things neither run reads, by eye in the app with `?debug&engine=worker`: the Smooth row of the Performance panel showing the rung, the step rate and the frame time while the worker plays live, and that the worker's render of a song and a seed is the same look as the page's
 Added: 2026-12-25
 
 The cloud's check is `npm run renderwire` (node, about a second): the real lane, the real page
@@ -18,4 +19,7 @@ And what the round trip costs a frame: one message each way and one transferred 
 on one thread was a call.
 
 A software GPU in the cloud presents no frame from a worker's canvas, so none of this can be
-read here. This thread had no Mac linked, so the reading is owed rather than taken.
+read here. Since 50d-5e-3c the render check takes `--worker`, and main's Mac show shard runs it
+("A song rendered in the app, with the engine in its worker"), so the first run above may already
+be in that shard's log: read it there before taking a Mac for it. Its frame hashes are compared
+within a run, never between the two, so it does not say the two looks match.
