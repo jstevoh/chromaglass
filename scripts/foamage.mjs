@@ -42,37 +42,109 @@
  * its successor is the cell standing on its centre whose own centre lies in
  * its old ground. A cell with no successor that was small is counted as
  * shrunk away, at the rate that took all of it; a successor that gained most
- * of a lost neighbour's area is a popped film, and both are left out, since
- * a pop is the film's failure and not the gas's work.
+ * of a lost neighbour's area is a popped film, and so is a cell that gained
+ * more than JUMP of its own area in one interval (gas moves a hundredth of a
+ * cell in that time, a broken film a neighbour's whole area: the coarsening
+ * run's one reading of +71% was a cell whose neighbour's centre sat on a
+ * film, so no claim named it). Both are left out, since a pop is the film's
+ * failure and not the gas's work.
+ *
+ * What a wet foam owes the law. Von Neumann's six is a dry foam's: its films
+ * meet at points. Ours are four grid cells across on cells of about fifty,
+ * so every corner is a fat border of water that gas does not cross, and the
+ * border takes more of a cell's turning than the corner's 60°. The
+ * border-crossing model (Schimming and Durian, "Border-crossing model for
+ * the diffusive coarsening of two-dimensional and quasi-two-dimensional wet
+ * foams", Phys. Rev. E 96, 032805, 2017) gives dA/dt = K·[(n - 6) +
+ * 6·C·n·r/√(3πA)] for borders of radius r on a cell of area A and
+ * circularity C, and Chieco and Durian measured it ("Experimentally testing
+ * a generalized coarsening model for individual bubbles in quasi-two-
+ * dimensional wet foams", Phys. Rev. E 103, 012610, 2021): the rate still
+ * climbs by K for each side, but its zero sits below six, and six-sided
+ * cells grow. So two things are asked apart: the law every foam owes (4),
+ * and the dry law in the plan's own words (5), which a foam this wet is not
+ * expected to meet and which is here so that the day the films are thinner
+ * the line turns by itself.
  *
  * Asked:
  *
- *   1. a foam is laid: at least CELLS cells, at least INTERIOR of them interior
+ *   1. a foam is laid, in both runs: at least CELLS cells, at least INTERIOR of
+ *      them interior (a control with no foam would agree with anything)
  *   2. the dial at 0 runs nothing: the control has no live gas field, and its
  *      cells stay (at most CONTROL_SHRUNK shrink away), so what follows is the
  *      gas's doing
- *   3. the foam coarsens: at least SHRUNK cells shrink away with the dial up,
- *      and the mean cell ends at least GROWN of the control's
- *   4. cells of under six sides shrink while cells of over six grow: the mean
- *      rate of the interior cells' areas, sample to sample, is negative for
- *      n < 6 and positive for n > 6, on at least RATES readings each, and the
- *      rate climbs with n (a straight-line fit's slope, von Neumann's K·π/3,
- *      is positive with a correlation of at least CORR)
- *   5. the same reading on the control finds no such law (its slope under
- *      CONTROL_SLOPE of the coarsening run's), so 4 is not the lay relaxing
- *   6. the mean cell's area grows in a straight line: a line through the
- *      samples explains at least LINEAR of its variance, and climbs
- *   7. no oil is made or lost by the gas: the coarsening run's oil (the sum of
+ *   3. the foam coarsens: at least SHRUNK more cells shrink away with the dial
+ *      up than in the control, and the mean cell ends at least GROWN of the
+ *      control's
+ *   4. the count of sides sets a cell's rate: the mean rate of the interior
+ *      cells' areas, sample to sample, is negative for n < 6 and positive
+ *      for n >= 6, on at least RATES readings each; the rate climbs with n
+ *      (a straight-line fit's slope, von Neumann's K·π/3, is positive with a
+ *      correlation of at least CORR); it still climbs with n among cells of
+ *      one size (the correlation of rate with sides with the cell's area
+ *      held fixed, at least PARTIAL), which is what tells the law from small
+ *      cells shrinking for being small; and the fit's zero lies between
+ *      ZERO_LO and ZERO_HI sides, where a foam's can (six when dry, lower
+ *      the wetter)
+ *   5. the dry law, as the plan words it: five-sided cells shrink while
+ *      seven-sided grow, on at least RATES readings each
+ *   6. the same reading on the control finds no such law (its slope under
+ *      CONTROL_SLOPE of the coarsening run's, on at least RATES readings to
+ *      each side of six), so 4 is not the lay relaxing
+ *   7. the mean cell's area grows in a straight line, and by the gas: a line
+ *      through the samples explains at least LINEAR of its variance and
+ *      climbs, its two halves agree within HALVES, and the control's mean
+ *      cell ends within CONTROL_GROWN of where it began (a control whose own
+ *      films pop grows its mean cell too, and then a straight line says
+ *      nothing of gas)
+ *   8. no oil is made or lost by the gas: the coarsening run's oil (the sum of
  *      share times gap, which is what the pass conserves pair by pair) stays
- *      within OIL of the control's at every sample
- *   8. the oil share stays a share: within SHARE of 0..1 throughout
+ *      within OIL of the control's at every sample, and every sample is a
+ *      number above nothing (a field gone to NaN is thrown out where it is
+ *      read, and a sum that is not a number fails here and does not pass by
+ *      comparing false)
+ *   9. the oil share stays a share: within SHARE of 0..1 throughout, on
+ *      numbers that were read
  *
- * A pass that only deleted small cells would pass 3 and fail 7; one that
- * shrank every cell by its size and not its sides would fail 4's n > 6 half
- * and its fit; a dial that did nothing fails 3 and 4.
+ * A pass that only deleted small cells would pass 3 and fail 8; a dial that
+ * did nothing fails 3 and 4. One that shrank every cell by its size and not
+ * its sides is the hard one: few-sided cells are the small ones, so its
+ * signs, its slope, its correlation and its zero all read as the law's (the
+ * made foam of that kind reads 41 cells²/s per side, correlation 0.60, zero
+ * 5.3, and even passes the dry wording). Only 4's reading at fixed size
+ * tells them apart: -0.12 for that foam, 0.48 for von Neumann's made foam,
+ * 0.55 for the plate. The one review this check had (check-skeptic) found
+ * that hole, the NaN that read as consent and the empty control, and each
+ * now has a made foam that must fail.
  *
- * Measured: see the numbers at the foot of this comment, filled from the
- * run that set the bars.
+ * Two of the labelling's numbers have no made foam that fails without them:
+ * SIDE down to 1 and REACH up to 12 read the made foams the same, whose films
+ * are drawn clean. They are set by the plate's films (four cells across, and
+ * a corner's touch is under four pixels) and are not bars.
+ *
+ * The marks (`npm run foamagemarks`, node only, a few seconds, the part a
+ * pull request's CI runs) put the same asks to made foams with planted
+ * answers, fourteen of them: see marks() at the foot.
+ *
+ * Measured, 2026-12-25, a cloud session's software GPU, 20 s of plate
+ * (--seconds 20; each run of 20 s takes about an hour alone there, so the
+ * 60 s reading is the Mac's, docs/plan/needs/53-21-foamage-mac.md): 7/9.
+ * Laid 38 cells, 10 interior. With the dial at 1 four cells shrank away (the
+ * control one), 38 cells became 13 against the control's 22, and the mean
+ * cell ended 1.66 of the control's. By sides: four-sided -26.0 cells²/s on
+ * 20 readings, five-sided +3.6 on 13, six-sided +14.4 on 12; the line 20.9
+ * cells²/s per side, correlation 0.72, and 0.55 with the cell's size held
+ * fixed (0.56 at the dial's 0.5), zero at 5.1 sides; the control's line
+ * -0.0 on 53 readings under six sides and 10 of six. In the first five seconds, before any film has broken, the
+ * line is 10.9 per side at the dial's 1 and 5.2 at 0.5 (the rate is the
+ * dial's, in proportion), against the control's 0.3. Oil×gap at most 0.57%
+ * off the control's; the share -0.027..1.023. Red, and item 53-21's own two
+ * lines: 5 (five-sided cells hold, +3.6, where the dry law has them shrink,
+ * and the laid foam has no interior cell of seven sides to read; PLAN
+ * 53-21h), and 7 (the control's films go on their own from about five
+ * seconds: twenty cells lost with the dial at 0 and nothing pressed, its
+ * mean cell 1.66 of its start, so the coarsening run's straight line, 92%
+ * explained, is not evidence of gas; PLAN 53-21i).
  */
 import fs from 'node:fs';
 
@@ -103,6 +175,9 @@ const INNER = 0.9;
 // a successor that took this share of a lost neighbour's area took it through a popped film.
 const SMALL = 0.6;
 const POP = 0.6;
+// A cell that gains more than this share of itself in one interval swallowed a neighbour. The
+// gas's largest gain measured at the dial's 1 is 1.3% an interval, a merge's smallest 60%.
+const JUMP = 0.25;
 
 const CELLS = 20;
 const INTERIOR = 8;
@@ -111,9 +186,22 @@ const SHRUNK = 3;
 const GROWN = 1.08;
 const RATES = 6;
 const CORR = 0.3;
+// The same correlation with the cell's size held fixed (the partial correlation of rate with
+// sides, area taken out of both). Few-sided cells are small ones, so a foam that only shrank its
+// small cells and fed its large ones, knowing nothing of sides, shows a climb with sides too: a
+// made foam of that kind passes every other part of the law (marks) and reads 0.0 here, where
+// von Neumann's own made foam reads 0.5 and the plate 0.55. The bar is half the planted law's.
+const PARTIAL = 0.25;
+// Where the law's zero may sit: six in a dry foam, lower the wetter (the border-crossing model
+// puts ours near five); under four or over six and a half is no foam's law.
+const ZERO_LO = 4;
+const ZERO_HI = 6.5;
 const CONTROL_SLOPE = 0.35;
 const LINEAR = 0.8;
 const HALVES = 2;
+// The control's mean cell may end this multiple of its start and the mean's growth still be read
+// as the gas's: one film in forty popping moves it 3%.
+const CONTROL_GROWN = 1.1;
 const OIL = 0.01;
 const SHARE = 0.05;
 
@@ -156,8 +244,11 @@ async function runs() {
           const gas = await sv.readFoamGas();
           let oil = 0, vol = 0, lo = 9, hi = -9, bits = '';
           for (let q = 0; q < N * N; q++) {
-            const c = mix[q * 4];
-            oil += c; vol += c * (sqz ? sqz.gap[q] : 1);
+            const c = mix[q * 4], g = sqz ? sqz.gap[q] : 1;
+            // A share or a gap that is no number stops the run here: every comparison with NaN is
+            // false, so further down it would read as "within" and "no more than".
+            if (!Number.isFinite(c) || !Number.isFinite(g)) throw new Error(`sample ${k}: the oil share or the gap at grid cell ${q} is not a number`);
+            oil += c; vol += c * g;
             if (c < lo) lo = c; if (c > hi) hi = c;
             bits += c >= 0.5 ? '1' : '0';
           }
@@ -230,7 +321,7 @@ function follow(samples) {
   const frames = samples.map((s) => cells(s.bits));
   const at = (f, x, y) => f.by.get(f.lab[Math.round(x) + Math.round(y) * N]) ?? null;
   const rates = [];
-  let shrunk = 0, popped = 0;
+  let shrunk = 0, popped = 0, jumped = 0;
   for (let k = 0; k + 1 < frames.length; k++) {
     const a = frames[k], b = frames[k + 1], dt = (samples[k + 1].at - samples[k].at) / 60;
     const mean = a.cells.reduce((x, c) => x + c.area, 0) / Math.max(1, a.cells.length);
@@ -253,13 +344,14 @@ function follow(samples) {
       if (merged.has(c.id)) continue;
       const s = next.get(c.id);
       const interior = c.inner >= INNER;
-      if (s) { if (interior) rates.push({ k, sides: c.sides, rate: (s.area - c.area) / dt, area: c.area }); continue; }
-      if (c.area <= SMALL * mean) { shrunk++; if (interior) rates.push({ k, sides: c.sides, rate: -c.area / dt, area: c.area, gone: true }); }
+      if (s && s.area - c.area > JUMP * c.area) { popped++; if (interior) jumped++; continue; }      // it swallowed a neighbour no claim named
+      if (s) { if (interior) rates.push({ k, sides: c.sides, rate: (s.area - c.area) / dt, area: c.area, gain: s.area / c.area - 1 }); continue; }
+      if (c.area <= SMALL * mean) { shrunk++; if (interior) rates.push({ k, sides: c.sides, rate: -c.area / dt, area: c.area, gain: -1, gone: true }); }
       else popped++;
     }
   }
   const mean = (f) => f.cells.reduce((x, c) => x + c.area, 0) / Math.max(1, f.cells.length);
-  return { frames, rates, shrunk, popped, counts: frames.map((f) => f.cells.length), means: frames.map(mean),
+  return { frames, rates, shrunk, popped, jumped, counts: frames.map((f) => f.cells.length), means: frames.map(mean),
     interior: frames.map((f) => f.cells.filter((c) => c.inner >= INNER).length) };
 }
 
@@ -277,9 +369,17 @@ function law(rates) {
   const by = new Map();
   for (const r of rates) { const g = by.get(r.sides) ?? { n: 0, sum: 0 }; g.n++; g.sum += r.rate; by.set(r.sides, g); }
   const group = (test) => { const rs = rates.filter((r) => test(r.sides)); return { n: rs.length, mean: rs.length ? rs.reduce((a, r) => a + r.rate, 0) / rs.length : 0 }; };
+  // rate against (sides - 6): the slope is the law's K·π/3, and the line's zero the side count that holds
+  const fit = line(rates.map((r) => r.sides - 6), rates.map((r) => r.rate));
+  // and the same climb with the cell's size held fixed: the correlation of rate with sides less
+  // what each owes to area (see PARTIAL). Sides that only repeat the areas leave nothing to read.
+  const ra = line(rates.map((r) => r.area), rates.map((r) => r.rate)).r, sa = line(rates.map((r) => r.area), rates.map((r) => r.sides)).r;
+  const den = Math.sqrt((1 - ra * ra) * (1 - sa * sa));
+  const partial = den > 1e-9 ? (fit.r - ra * sa) / den : 0;
   return { by: [...by.entries()].sort((a, b) => a[0] - b[0]).map(([sides, g]) => ({ sides, n: g.n, mean: g.sum / g.n })),
     under: group((n) => n < 6), six: group((n) => n === 6), over: group((n) => n > 6),
-    fit: line(rates.map((r) => r.sides - 6), rates.map((r) => r.rate)) };
+    sixUp: group((n) => n >= 6), five: group((n) => n === 5), seven: group((n) => n === 7),
+    fit, partial, zero: fit.slope ? 6 - fit.at / fit.slope : NaN };
 }
 
 const f1 = (v) => v.toFixed(1), f3 = (v) => v.toFixed(3);
@@ -289,10 +389,13 @@ const f1 = (v) => v.toFixed(1), f3 = (v) => v.toFixed(3);
  * same questions the plate is put to. Each returns whether it holds and the line that says why.
  */
 const asks = {
-  laid: (gas) => {
-    const first = gas.frames[0];
-    return { ok: first.cells.length >= CELLS && gas.interior[0] >= INTERIOR,
-      detail: `${first.cells.length} cells, ${gas.interior[0]} interior (at least ${CELLS} and ${INTERIOR})` };
+  laid: (gas, ctl) => {
+    // both runs: every ask after this one is the coarsening run against the control, and a
+    // control with no foam in it agrees with anything
+    const first = gas.frames[0], other = ctl.frames[0];
+    const full = (f, inner) => f.cells.length >= CELLS && inner >= INTERIOR;
+    return { ok: full(first, gas.interior[0]) && full(other, ctl.interior[0]),
+      detail: `${first.cells.length} cells, ${gas.interior[0]} interior; the control ${other.cells.length} and ${ctl.interior[0]} (at least ${CELLS} and ${INTERIOR} in each)` };
   },
   stays: (data, ctl) => {
     const ctlLive = data.control.some((s) => s.live), gasLive = data.gas.slice(1).every((s) => s.live);
@@ -300,35 +403,47 @@ const asks = {
       detail: `control's gas field ${ctlLive ? 'live' : 'never made'}, the coarsening run's ${gasLive ? 'live' : 'not live'}; ${ctl.shrunk} of the control's cells shrank away (at most ${CONTROL_SHRUNK})` };
   },
   coarsens: (gas, ctl) => {
-    const last = gas.means.length - 1, grown = gas.means[last] / ctl.means[last];
-    return { ok: gas.shrunk >= SHRUNK && grown >= GROWN,
-      detail: `${gas.shrunk} cells shrank away (at least ${SHRUNK}; the control ${ctl.shrunk}); ${gas.counts[0]} cells to ${gas.counts[last]} against the control's ${ctl.counts[last]}; the mean cell ends ${grown.toFixed(2)} of the control's (at least ${GROWN})` };
+    // cells shrunk away over the control's own (a control loses the odd rim cell with nothing
+    // running), and a mean cell that is a number: a control with no cells left divides by nothing
+    const last = gas.means.length - 1, grown = gas.means[last] / ctl.means[last], more = gas.shrunk - ctl.shrunk;
+    return { ok: more >= SHRUNK && Number.isFinite(grown) && grown >= GROWN,
+      detail: `${gas.shrunk} cells shrank away, the control ${ctl.shrunk} (at least ${SHRUNK} more); ${gas.counts[0]} cells to ${gas.counts[last]} against the control's ${ctl.counts[last]}; the mean cell ends ${grown.toFixed(2)} of the control's (at least ${GROWN})` };
   },
   law: (gl) => ({
-    ok: gl.under.n >= RATES && gl.over.n >= RATES && gl.under.mean < 0 && gl.over.mean > 0 && gl.fit.slope > 0 && gl.fit.r >= CORR,
-    detail: `under six ${f1(gl.under.mean)} cells²/s on ${gl.under.n} readings, six ${f1(gl.six.mean)} on ${gl.six.n}, over six ${f1(gl.over.mean)} on ${gl.over.n} (at least ${RATES} each); ${f1(gl.fit.slope)} cells²/s per side, correlation ${gl.fit.r.toFixed(2)} (at least ${CORR})` }),
-  noLaw: (cl, gl) => ({ ok: cl.fit.slope <= CONTROL_SLOPE * gl.fit.slope,
-    detail: `the control's line ${f1(cl.fit.slope)} cells²/s per side against ${f1(gl.fit.slope)} (at most ${CONTROL_SLOPE} of it)` }),
-  straight: (ts, means) => {
+    ok: gl.under.n >= RATES && gl.sixUp.n >= RATES && gl.under.mean < 0 && gl.sixUp.mean > 0 && gl.fit.slope > 0 && gl.fit.r >= CORR && gl.partial >= PARTIAL
+      && gl.zero >= ZERO_LO && gl.zero <= ZERO_HI,
+    detail: `under six ${f1(gl.under.mean)} cells²/s on ${gl.under.n} readings, six and over ${f1(gl.sixUp.mean)} on ${gl.sixUp.n} (at least ${RATES} each); ${f1(gl.fit.slope)} cells²/s per side, correlation ${gl.fit.r.toFixed(2)} (at least ${CORR}), and ${gl.partial.toFixed(2)} with the cell's size held fixed (at least ${PARTIAL}); the line's zero at ${Number.isFinite(gl.zero) ? gl.zero.toFixed(1) : 'no'} sides (${ZERO_LO} to ${ZERO_HI})` }),
+  dry: (gl) => ({
+    ok: gl.five.n >= RATES && gl.seven.n >= RATES && gl.five.mean < 0 && gl.seven.mean > 0,
+    detail: `five-sided ${f1(gl.five.mean)} cells²/s on ${gl.five.n} readings, seven-sided ${f1(gl.seven.mean)} on ${gl.seven.n} (at least ${RATES} each)` }),
+  // the control must have been read to be found lawless: no readings is not "no law"
+  noLaw: (cl, gl) => ({ ok: cl.under.n >= RATES && cl.sixUp.n >= RATES && cl.fit.slope <= CONTROL_SLOPE * gl.fit.slope,
+    detail: `the control's line ${f1(cl.fit.slope)} cells²/s per side, on ${cl.under.n} readings under six sides and ${cl.sixUp.n} of six and over (at least ${RATES} each), against ${f1(gl.fit.slope)} (at most ${CONTROL_SLOPE} of it)` }),
+  straight: (ts, means, ctlMeans) => {
     // A line through the whole run, and the same line's slope over each half: a foam that grows as
     // the square root of time (a froth whose films thicken) or as its square (one that runs away)
     // is still mostly "explained" by a line, so the halves are asked to agree as well.
     const fit = line(ts, means), h = Math.floor(ts.length / 2);
     const a = line(ts.slice(0, h + 1), means.slice(0, h + 1)).slope, b = line(ts.slice(h), means.slice(h)).slope;
     const ratio = a > 0 ? b / a : Infinity;
-    return { ok: fit.slope > 0 && fit.r * fit.r >= LINEAR && ratio >= 1 / HALVES && ratio <= HALVES,
-      detail: `${f1(means[0])} to ${f1(means[means.length - 1])} cells², ${f1(fit.slope)} cells²/s, a line explains ${(fit.r * fit.r * 100).toFixed(0)}% (at least ${LINEAR * 100}%); the second half's slope is ${Number.isFinite(ratio) ? ratio.toFixed(2) : 'no multiple'} of the first's (between ${(1 / HALVES).toFixed(2)} and ${HALVES})` };
+    const ctlGrown = ctlMeans[ctlMeans.length - 1] / ctlMeans[0];
+    return { ratio, ok: fit.slope > 0 && fit.r * fit.r >= LINEAR && ratio >= 1 / HALVES && ratio <= HALVES && ctlGrown <= CONTROL_GROWN,
+      detail: `${f1(means[0])} to ${f1(means[means.length - 1])} cells², ${f1(fit.slope)} cells²/s, a line explains ${(fit.r * fit.r * 100).toFixed(0)}% (at least ${LINEAR * 100}%); the second half's slope is ${Number.isFinite(ratio) ? ratio.toFixed(2) : 'no multiple'} of the first's (between ${(1 / HALVES).toFixed(2)} and ${HALVES}); the control's mean cell ends ${ctlGrown.toFixed(2)} of its start (at most ${CONTROL_GROWN})` };
   },
   kept: (data) => {
     const gapped = data.gas.every((s) => s.gapped) && data.control.every((s) => s.gapped);
+    // a total that is no number (kept samples hold it as null) or nothing agrees with any bar
+    const sound = [...data.gas, ...data.control].every((s) => Number.isFinite(s.vol) && s.vol > 0);
     let worst = 0, worstAt = 0;
     data.gas.forEach((s, k) => { const off = s.vol / data.control[k].vol - 1; if (Math.abs(off) > Math.abs(worst)) { worst = off; worstAt = s.at / 60; } });
-    return { ok: gapped && Math.abs(worst) <= OIL,
-      detail: `${gapped ? '' : 'no gap read; '}the coarsening run's oil×gap is at most ${(worst * 100).toFixed(2)}% off the control's (at ${worstAt.toFixed(1)} s; within ${OIL * 100}%); the control itself ${f3(data.control[0].vol)} to ${f3(data.control[data.control.length - 1].vol)}` };
+    return { ok: gapped && sound && Math.abs(worst) <= OIL,
+      detail: `${gapped ? '' : 'no gap read; '}${sound ? '' : 'a sample whose oil×gap is no number, or none; '}the coarsening run's oil×gap is at most ${(worst * 100).toFixed(2)}% off the control's (at ${worstAt.toFixed(1)} s; within ${OIL * 100}%); the control itself ${f3(data.control[0].vol)} to ${f3(data.control[data.control.length - 1].vol)}` };
   },
   share: (data) => {
+    // read at all, in both runs: a sample no cell was read from keeps the 9..-9 it started at
+    const sound = [...data.gas, ...data.control].every((s) => Number.isFinite(s.lo) && Number.isFinite(s.hi) && s.lo <= s.hi);
     const lo = Math.min(...data.gas.map((s) => s.lo)), hi = Math.max(...data.gas.map((s) => s.hi));
-    return { ok: lo >= -SHARE && hi <= 1 + SHARE, detail: `${lo.toFixed(4)}..${hi.toFixed(4)} (within ${SHARE} of 0..1)` };
+    return { ok: sound && lo >= -SHARE && hi <= 1 + SHARE, detail: `${sound ? '' : 'a sample whose share was not read; '}${(+lo).toFixed(4)}..${(+hi).toFixed(4)} (within ${SHARE} of 0..1)` };
   },
 };
 
@@ -340,9 +455,14 @@ const asks = {
  * own walls at that moment and not by cells() above, and a seed that has lost all its ground
  * is gone. So rate > 0 is von Neumann's foam, rate < 0 its reverse (the few-sided cells
  * growing), rate 0 a foam that stands; `pop` takes one wall out half way, the way a film that
- * breaks does; `leak` loses that share of the oil×gap against the control.
+ * breaks does (`'small'` first shrinks the middle cell to under a fifth of the mean and breaks
+ * its longest wall, a small cell lost into a large one); `leak` loses that share of the oil×gap
+ * against the control; `size` moves each weight by that much times (the cell's ground less the
+ * mean cell's) and knows no side count, a foam where the small shrink and the large grow; and
+ * `swell` adds that much to the middle cell's weight half way, so it gains a third of itself in
+ * one interval with no neighbour lost.
  */
-function made({ rate = 0, pop = false, leak = 0 } = {}) {
+function made({ rate = 0, pop = false, leak = 0, size = 0, swell = 0 } = {}) {
   const n = N, R = 0.47 * n, FILM = 4, PITCH = 56, T = 12, WALL = 6;
   let seed = 12345; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
   const seeds = [];
@@ -392,15 +512,23 @@ function made({ rate = 0, pop = false, leak = 0 } = {}) {
     return { at: Math.max(1, Math.round(60 * SECONDS * k / T)), oil, vol: 1000, lo: 0, hi: 1, live: false, glo: 0, ghi: 0, gapped: true, bits };
   };
   const ws = seeds.map(() => 0);
-  const o0 = owner(ws), c0 = count(o0);
+  const middle = seeds.map((sd, i) => [Math.hypot(sd.x - n / 2, sd.y - n / 2), i]).sort((a, b) => a[0] - b[0])[0][1];
+  let o0 = owner(ws), c0 = count(o0);
   let popped = null;          // the longest wall between two cells with a full ring of neighbours: the film that breaks
-  if (pop) { let best = 0; for (const [key, len] of c0.walls) { const a = Math.floor(key / 1000), b = key % 1000; if (len > best && c0.sides[a] >= 5 && c0.sides[b] >= 5 && Math.hypot(seeds[a].x - n / 2, seeds[a].y - n / 2) < R / 2) { best = len; popped = [a, b]; } } }
+  if (pop === 'small') {
+    const whole = c0.held.reduce((a, b) => a + b, 0) / c0.held.filter((h) => h > 0).length;
+    while (c0.held[middle] > 0.2 * whole) { ws[middle] -= 100; o0 = owner(ws); c0 = count(o0); }
+    let best = 0;
+    for (const [key, len] of c0.walls) { const a = Math.floor(key / 1000), b = key % 1000; if ((a === middle || b === middle) && len > best) { best = len; popped = [a, b]; } }
+  } else if (pop) { let best = 0; for (const [key, len] of c0.walls) { const a = Math.floor(key / 1000), b = key % 1000; if (len > best && c0.sides[a] >= 5 && c0.sides[b] >= 5 && Math.hypot(seeds[a].x - n / 2, seeds[a].y - n / 2) < R / 2) { best = len; popped = [a, b]; } } }
   const still = paint(o0, 0, null), gas = [];
   let o = o0, c = c0;
   for (let k = 0; k <= T; k++) {
     if (k > 0) {
-      for (let i = 0; i < seeds.length; i++) if (ws[i] !== null) ws[i] = c.held[i] === 0 ? null : ws[i] + rate * (c.sides[i] - 6) / T;
-      if (rate !== 0) { o = owner(ws); c = count(o); }
+      const live = c.held.filter((h, i) => ws[i] !== null && h > 0), mean = live.reduce((a, b) => a + b, 0) / Math.max(1, live.length);
+      for (let i = 0; i < seeds.length; i++) if (ws[i] !== null) ws[i] = c.held[i] === 0 ? null : ws[i] + rate * (c.sides[i] - 6) / T + size * (c.held[i] - mean);
+      if (swell && k === T / 2 && ws[middle] !== null) ws[middle] += swell;
+      if (rate !== 0 || size !== 0 || swell) { o = owner(ws); c = count(o); }
     }
     const s = paint(o, k, k > T / 2 ? popped : null);
     gas.push({ ...s, vol: 1000 * (1 - leak * k / T), live: k > 0 });
@@ -414,7 +542,13 @@ function made({ rate = 0, pop = false, leak = 0 } = {}) {
  * to made foams whose answers are planted, so a reading of the plate means what it says. The
  * law's foam must pass the law; its reverse, a foam that stands and a foam whose only change is
  * a broken film must each fail it by name; and the straight line must refuse a square root and
- * a square.
+ * a square. The rest are the ways this check could have passed while measuring nothing, each
+ * as a made foam or a made reading that must fail: a foam that ages by its cells' size alone
+ * (every part of the law but the one at fixed size passes it), a small cell lost through a
+ * broken film (a pop, not a cell shrunk away), a cell that swells by more than a quarter in one
+ * interval (left out), a control with no foam in it, a control that coarsens as the run does, a
+ * gas field live in the control or dead in the run, a law whose zero sits at 6.8 or 3.5 sides,
+ * a share of 1.2 or one never read, and an oil sum that is not a number.
  */
 function marks() {
   const read = (d) => { const gas = follow(d.gas), ctl = follow(d.control); return { d, gas, ctl, gl: law(gas.rates), cl: law(ctl.rates) }; };
@@ -425,25 +559,92 @@ function marks() {
   for (const c of inner) { const want = yes.d.sides[yes.d.nearest(c.x, c.y)]; if (c.sides === want) agree++; }
   check('made foam: the cells and their sides are read as planted', inner.length >= INTERIOR && agree >= 0.9 * inner.length,
     `${f0.cells.length} cells, ${inner.length} inner, ${agree} with the planted side count (at least 90%)`);
-  const l = asks.law(yes.gl), c = asks.coarsens(yes.gas, yes.ctl);
-  check("made foam: von Neumann's foam passes the law and coarsens", l.ok && c.ok && asks.noLaw(yes.cl, yes.gl).ok, `${l.detail}; ${c.detail}`);
+  const l = asks.law(yes.gl), ld = asks.dry(yes.gl), c = asks.coarsens(yes.gas, yes.ctl);
+  check("made foam: von Neumann's foam passes the law, in the dry law's words too, and coarsens", l.ok && ld.ok && c.ok && asks.noLaw(yes.cl, yes.gl).ok && asks.laid(yes.gas, yes.ctl).ok && asks.stays(yes.d, yes.ctl).ok,
+    `${l.detail}; ${ld.detail}; ${c.detail}; ${yes.gas.jumped} interior readings left out for a gain over ${JUMP * 100}% in one interval`);
   const r = asks.law(no.gl);
-  check('made foam: the reverse (few-sided cells growing) fails the law', !r.ok && no.gl.fit.slope < 0, r.detail);
+  check('made foam: the reverse (few-sided cells growing) fails the law, in both wordings', !r.ok && !asks.dry(no.gl).ok && no.gl.fit.slope < 0, r.detail);
   const s = asks.law(still.gl), sc = asks.coarsens(still.gas, still.ctl);
-  check('made foam: a foam that stands fails the law and does not coarsen', !s.ok && !sc.ok && still.gas.shrunk === 0, `${s.detail}; ${sc.detail}`);
+  check('made foam: a foam that stands fails the law and does not coarsen', !s.ok && !asks.dry(still.gl).ok && !sc.ok && still.gas.shrunk === 0, `${s.detail}; ${sc.detail}`);
   const p = asks.law(film.gl), pc = asks.coarsens(film.gas, film.ctl);
   check('made foam: a broken film is a pop, not a cell shrunk away, and no law', film.gas.popped >= 1 && film.gas.shrunk === 0 && !p.ok && !pc.ok,
     `${film.gas.popped} popped, ${film.gas.shrunk} shrank away; ${film.gas.counts[0]} cells to ${film.gas.counts[film.gas.counts.length - 1]}`);
+  // The law's look-alike: small cells shrink and large ones grow, by size, with no side count
+  // anywhere in it. Few-sided cells are the small ones, so the signs, the slope, the correlation
+  // and the zero all come out as the law's; only the climb with the size held fixed does not.
+  // The mark holds it to exactly that: every other part of the law is asked of it here by hand
+  // and must pass, so the day the partial's bar is dropped or broken this mark is the one that
+  // goes red. (A stronger pull by size, 0.4 and up, empties the foam so fast that the signs fail
+  // too, and then the mark would prove nothing about the partial.)
+  const sized = read(made({ size: 0.1 }));
+  const z = asks.law(sized.gl), zl = sized.gl;
+  const alike = zl.under.n >= RATES && zl.sixUp.n >= RATES && zl.under.mean < 0 && zl.sixUp.mean > 0 && zl.fit.slope > 0 && zl.fit.r >= CORR
+    && zl.zero >= ZERO_LO && zl.zero <= ZERO_HI;
+  check('made foam: one that ages by the size of its cells and knows no side count passes all of the law but the size-held-fixed part, and fails',
+    !z.ok && alike && zl.partial < PARTIAL && yes.gl.partial >= PARTIAL,
+    `${z.detail}; von Neumann's own made foam ${yes.gl.partial.toFixed(2)} with the size held fixed`);
+  // A small cell lost through a broken film into a large one: the large one gains less than JUMP
+  // of itself, so only the claim on the lost cell's ground (POP) says it was a pop and not gas.
+  const lost = read(made({ pop: 'small' }));
+  check('made foam: a small cell lost through a broken film is a pop, not a cell shrunk away', lost.gas.popped >= 1 && lost.gas.shrunk === 0 && lost.gas.jumped === 0,
+    `${lost.gas.popped} popped, ${lost.gas.shrunk} shrank away, ${lost.gas.jumped} left out for their gain; ${lost.gas.counts[0]} cells to ${lost.gas.counts[lost.gas.counts.length - 1]}`);
+  // A cell that gains a third of itself in one interval with every neighbour still standing: no
+  // claim names it, so only JUMP keeps the reading out of the law.
+  const swollen = read(made({ swell: 500 }));
+  const most = Math.max(0, ...swollen.gas.rates.map((x) => x.gain));
+  check('made foam: a cell that gains over a quarter of itself in one interval is left out of the law', swollen.gas.jumped >= 1 && most <= JUMP && swollen.gas.shrunk === 0,
+    `${swollen.gas.jumped} interior readings left out; the largest gain kept ${(most * 100).toFixed(0)}% (at most ${JUMP * 100}%)`);
+  // The control. One with no foam in it, and one that coarsens exactly as the run does, each
+  // agree with everything unless they are asked for by name.
+  const emptied = follow(yes.d.control.map((x) => ({ ...x, bits: '0'.repeat(N * N) }))), el = law(emptied.rates);
+  check('made foam: a control with no foam in it fails the lay, the coarsening and "no such law"',
+    !asks.laid(yes.gas, emptied).ok && !asks.laid(emptied, yes.ctl).ok && !asks.coarsens(yes.gas, emptied).ok && !asks.noLaw(el, yes.gl).ok,
+    `${asks.laid(yes.gas, emptied).detail}; ${asks.noLaw(el, yes.gl).detail}`);
+  const twin = { ...yes.d, control: yes.d.gas.map((x) => ({ ...x, live: false })) }, lit = { ...yes.d, control: yes.d.control.map((x) => ({ ...x, live: true })) };
+  const dead = { ...yes.d, gas: yes.d.gas.map((x) => ({ ...x, live: false })) };
+  const tw = asks.stays(twin, yes.gas);
+  check('made foam: a control that coarsens as the run does, one whose gas field is live and a run whose own is not each fail',
+    !tw.ok && !asks.coarsens(yes.gas, yes.gas).ok && !asks.noLaw(yes.gl, yes.gl).ok && !asks.stays(lit, yes.ctl).ok && !asks.stays(dead, yes.ctl).ok,
+    `${tw.detail}; ${asks.noLaw(yes.gl, yes.gl).detail}`);
+  // The law's zero. Rates made straight from the law, 10·(n - zero), on areas that say nothing of
+  // sides: a zero where a wet foam's sits passes, one over six and a half or under four fails
+  // though under-six cells shrink and the rest grow in each.
+  const planted = (zero, counts) => {
+    const rs = []; let i = 0;
+    for (const [sides, m] of counts) for (let j = 0; j < m; j++, i++) rs.push({ k: 0, sides, rate: 10 * (sides - zero), area: 2500 + 300 * ((i * 7) % 5 - 2), gain: 0 });
+    return law(rs);
+  };
+  const wet = planted(5.1, [[4, 6], [5, 10], [6, 8], [7, 6]]), high = planted(6.8, [[5, 10], [6, 3], [7, 5], [8, 10]]), low = planted(3.5, [[3, 12], [4, 2], [5, 2], [6, 8]]);
+  const signs = (g) => g.under.mean < 0 && g.sixUp.mean > 0;
+  check('made rates: a law whose zero sits at 5.1 sides passes; at 6.8 or at 3.5 it fails, the signs being right in each',
+    asks.law(wet).ok && !asks.law(high).ok && !asks.law(low).ok && signs(high) && signs(low),
+    `zeros read ${wet.zero.toFixed(1)}, ${high.zero.toFixed(1)}, ${low.zero.toFixed(1)} (${ZERO_LO} to ${ZERO_HI})`);
   const ts = [...Array(13).keys()].map((k) => k * SECONDS / 12);
-  const lin = asks.straight(ts, ts.map((t, k) => 2500 + 40 * t + (k % 2 ? 25 : -25)));
-  const root = asks.straight(ts, ts.map((t) => 2500 + 600 * Math.sqrt(t / SECONDS)));
-  const square = asks.straight(ts, ts.map((t) => 2500 + 600 * (t / SECONDS) ** 2));
-  const flat = asks.straight(ts, ts.map((t, k) => 2500 + (k % 2 ? 25 : -25)));
-  check('made series: a straight line passes; a square root, a square and no growth fail', lin.ok && !root.ok && !square.ok && !flat.ok,
-    `line ${lin.ok ? 'ok' : 'FAIL'}, root ${root.ok ? 'ok' : 'FAIL'}, square ${square.ok ? 'ok' : 'FAIL'}, flat ${flat.ok ? 'ok' : 'FAIL'}`);
+  const stood = ts.map(() => 2500), wobble = (k) => (k % 2 ? 25 : -25);
+  const lin = asks.straight(ts, ts.map((t, k) => 2500 + 40 * t + wobble(k)), stood);
+  const root = asks.straight(ts, ts.map((t) => 2500 + 600 * Math.sqrt(t / SECONDS)), stood);
+  const square = asks.straight(ts, ts.map((t) => 2500 + 600 * (t / SECONDS) ** 2), stood);
+  const flat = asks.straight(ts, ts.map((t, k) => 2500 + wobble(k)), stood);
+  // the same straight line over a control whose own films popped (its mean cell a quarter up): not the gas's
+  const pops = asks.straight(ts, ts.map((t, k) => 2500 + 40 * t + wobble(k)), ts.map((t) => 2500 + 625 * t / SECONDS));
+  // Von Neumann's own made foam put to the same ask, said and not asked: it starts near regular,
+  // most of its cells six-sided and so holding, and speeds up as they lose their sixes, so its
+  // second half outruns its first. The straight line is the law's only once a foam has forgotten
+  // its lay (the scaling state), which is why the plate's reading wants a foam that is past it.
+  const own = asks.straight(yes.d.gas.map((x) => x.at / 60), yes.gas.means, yes.ctl.means);
+  check('made series: a straight line passes; a square root, a square, no growth and a control that grew fail', lin.ok && !root.ok && !square.ok && !flat.ok && !pops.ok,
+    `line ${lin.ok ? 'ok' : 'FAIL'}, root ${root.ok ? 'ok' : 'FAIL'}, square ${square.ok ? 'ok' : 'FAIL'}, flat ${flat.ok ? 'ok' : 'FAIL'}, grown control ${pops.ok ? 'ok' : 'FAIL'}; von Neumann's made foam, still leaving its near-regular lay, has a second half ${own.ratio.toFixed(2)} of its first (${own.ok ? 'ok' : 'FAIL'})`);
   const leak = made({ rate: 2600, leak: 0.03 });
   const k = asks.kept(leak), k0 = asks.kept(yes.d);
   check('made foam: a run that loses 3% of its oil against the control fails the oil line', !k.ok && k0.ok, k.detail);
+  // Numbers that are no numbers. A kept sample holds NaN as null; a sample no cell was read from
+  // keeps the 9..-9 its range began at. Each compares false with every bar, which reads as a pass.
+  const at5 = (change) => ({ ...yes.d, gas: yes.d.gas.map((x, i) => (i === 5 ? { ...x, ...change } : x)) });
+  const over = asks.share(at5({ hi: 1.2 }));
+  check('made foam: a share of 1.2, a share never read and an oil×gap that is no number each fail',
+    !over.ok && !asks.share(at5({ lo: 9, hi: -9 })).ok && !asks.share(at5({ lo: NaN })).ok && !asks.kept(at5({ vol: NaN })).ok && !asks.kept(at5({ vol: null })).ok
+      && !asks.kept({ ...yes.d, control: yes.d.control.map((x) => ({ ...x, vol: 0 })) }).ok && asks.share(yes.d).ok,
+    `${over.detail}; ${asks.kept(at5({ vol: NaN })).detail}`);
 }
 
 if (process.argv.includes('--marks')) {
@@ -461,20 +662,21 @@ if (process.argv.includes('--marks')) {
   for (const [name, run, f] of [['coarsening', data.gas, gas], ['control', data.control, ctl]]) {
     console.log(`  ${name}:`);
     run.forEach((s, k) => console.log(`    ${(s.at / 60).toFixed(1).padStart(5)} s  ${String(f.counts[k]).padStart(3)} cells (${String(f.interior[k]).padStart(2)} interior)  mean area ${f1(f.means[k]).padStart(7)}  oil ${f1(s.oil)}  oil×gap ${f3(s.vol)}  share ${s.lo.toFixed(4)}..${s.hi.toFixed(4)}${s.live ? `  gas ${s.glo.toExponential(2)}..${s.ghi.toExponential(2)}` : ''}`));
-    console.log(`    ${f.shrunk} cells shrank away, ${f.popped} lost to popped films`);
+    console.log(`    ${f.shrunk} cells shrank away, ${f.popped} lost to popped films; ${f.jumped} interior readings left out for a gain over ${JUMP * 100}% in one interval`);
     const l = name === 'control' ? cl : gl;
     for (const g of l.by) console.log(`    ${g.sides} sides: ${String(g.n).padStart(3)} readings, mean ${f1(g.mean).padStart(7)} cells²/s`);
-    console.log(`    line: ${f1(l.fit.slope)} cells²/s per side, correlation ${l.fit.r.toFixed(2)}`);
+    console.log(`    line: ${f1(l.fit.slope)} cells²/s per side, correlation ${l.fit.r.toFixed(2)}${name === 'control' || !Number.isFinite(l.zero) ? '' : `, zero at ${l.zero.toFixed(1)} sides`}`);
   }
   console.log('');
 
   const ask = (name, a) => check(name, a.ok, a.detail);
-  ask('a foam is laid', asks.laid(gas));
+  ask('a foam is laid, in both runs', asks.laid(gas, ctl));
   ask('with the dial at 0 nothing runs and the cells stay', asks.stays(data, ctl));
   ask('the foam coarsens', asks.coarsens(gas, ctl));
-  ask('cells of under six sides shrink while cells of over six grow', asks.law(gl));
+  ask("the count of sides sets a cell's rate: under six shrink, six and over grow", asks.law(gl));
+  ask('the dry law: five-sided cells shrink while seven-sided grow', asks.dry(gl));
   ask('the control shows no such law', asks.noLaw(cl, gl));
-  ask('the mean cell grows in a straight line', asks.straight(data.gas.map((s) => s.at / 60), gas.means));
+  ask('the mean cell grows in a straight line, and by the gas', asks.straight(data.gas.map((s) => s.at / 60), gas.means, ctl.means));
   ask('no oil made or lost by the gas', asks.kept(data));
   ask('the oil share stays a share', asks.share(data));
 }

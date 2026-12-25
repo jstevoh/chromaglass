@@ -30,10 +30,20 @@ import { FOAM_GAS_FACE_MAX, FOAM_GAS_PIN, FOAM_GAS_SPREAD } from '../wgsl/fluid/
  * metres and a wall moved one grid cell has gone a shorter way; the two
  * together leave a wall's speed across the plate what it was on any grid.
  *
- * Set by measurement (`npm run foamage`, PLAN 53-21): at this the laid foam
- * loses about a third of its cells in a minute. A real soap froth between
- * plates takes hours to do the same, so the top is some hundreds of times
- * nature's; a tenth of the dial is a foam that changes over a song.
+ * Set by measurement (`npm run foamage`, PLAN 53-21, a 384² plate): at
+ * the dial's 1 a cell's area changes by 10.9 grid cells² a second for each
+ * side it has over or under the law's zero, read in the first five seconds
+ * before any film has broken, and by 5.2 at the dial's 0.5, so the dial is
+ * the rate in proportion. On the 0.2 m dish a grid cell is 0.52 mm, so that
+ * is 2.95 mm² a second a side. A soap froth between plates does 1.20 mm²
+ * an hour a side (Roth, Jones and Durian, "Bubble statistics and coarsening
+ * dynamics for quasi-two-dimensional foams with increasing liquid content",
+ * Phys. Rev. E 87, 042304, 2013, the dry limit), so the top of the dial is
+ * about nine thousand times nature's and a real froth's own pace is a dial
+ * of 0.0001: the dial is for a show to watch a foam age, and that it runs
+ * so far past the real thing is PLAN 53-21b. In twenty seconds at the top
+ * the laid foam's 38 cells become 13, where with the dial at 0 its own
+ * films breaking leave 22.
  */
 export const FOAM_GAS_RATE = 120;
 /** Sweeps of the dissolved gas a step: a film FOAM_FILM cells wide settles in about four steps. */

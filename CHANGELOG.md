@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
 
-- **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell of fewer than six sides shrinks away, a cell of more than six grows, and the foam's mean cell grows steadily (von Neumann's law). Nothing is made or lost; the cells only trade. The dial is how leaky the films are: a real soap froth between glasses takes hours to lose a cell, and the top of the dial does it in seconds
+- **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell with few sides shrinks away and a cell with many grows, each at a rate set by its count of sides (von Neumann's law). Nothing is made or lost; the cells only trade. Our films are thick, so the foam follows the law as a wet froth does: four-sided cells shrink, five-sided hold, six-sided grow. The dial is how leaky the films are, and the rate follows it in proportion: a real soap froth between glasses takes hours to lose a cell, and the top of the dial is about nine thousand times that (in twenty seconds a foam of 38 cells is down to 13)
 - 0 by default and in every look, so a foam that ships keeps its cells as it did; it needs Oil Tension and a laid foam (Foam Cells, Foam Light)
 
 ### Changed — Foam Light's cells are dark glass, as the reference film's are (PLAN 53-21)

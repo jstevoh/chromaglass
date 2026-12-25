@@ -24,6 +24,18 @@
  * but how many sides it has. Five-sided cells shrink, seven-sided grow,
  * six-sided hold, whatever their size.
  *
+ * That six is a dry foam's, whose films meet at points. Where the films
+ * are thick the corners are fat borders of liquid that gas does not cross,
+ * and the law keeps its slope but its zero falls below six (the
+ * border-crossing model: Schimming and Durian, Phys. Rev. E 96, 032805,
+ * 2017; measured by Chieco and Durian, Phys. Rev. E 103, 012610, 2021:
+ * dA/dt = K[(n − 6) + 6Cnr/√(3πA)] for borders of radius r on a cell of
+ * area A). Our films are four grid cells across on cells of about fifty,
+ * which is a wet foam, and it behaves as one: measured (`npm run foamage`)
+ * four-sided cells shrink, five-sided hold and six-sided grow, the line's
+ * zero at 5.1 sides. Thinner films would bring it back towards six
+ * (PLAN 53-21h).
+ *
  * What is modelled here is exactly that chain, on the solver's own fields,
  * with the solver's oil cells standing for the gas cells as they do in the
  * whole foam (src/lib/oilLay.ts):
@@ -59,7 +71,8 @@
  *
  * What is not real, said plainly (PLAN 53-21b): the rate. A soap froth
  * between plates takes hours to lose half its cells; the dial runs from
- * nothing to far past that so a show can watch it. And the cells are oil,
+ * nothing to about nine thousand times that so a show can watch it (the
+ * sum is at FOAM_GAS_RATE). And the cells are oil,
  * whose pressure is the solver's, not a gas's: the smoothing above is what
  * makes it one number per cell.
  *
