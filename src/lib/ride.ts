@@ -33,10 +33,44 @@
  * move the setting, or soft takeover stops working. So each key remembers the
  * value that actually reached React, and a rendered value that disagrees with
  * *that* — never with the un-flushed shadow — is somebody else's edit.
+ *
+ * **The plate may be told later than the fader (PLAN.md 54i-2d).** A message
+ * reaches this class whenever the main thread got round to it: in
+ * `npm run inputstamp` the positions of a ride were drawn a mean 15 ms after
+ * the hand made them, anywhere from 5 to 30. Hits, presses and phone gestures
+ * already trade that wander for a constant (Input Delay: each is laid the same
+ * number of milliseconds after it was made, whenever it arrived), and a fader
+ * that landed on arrival beside them moved the picture a wandering moment
+ * before the hits it was played with. A ride cannot join the gestures' line as
+ * it is, though, because it is not a list of onsets to perform. It is one
+ * value per key, read by parties who must not all wait: soft takeover has to
+ * read the newest value at once (the first fault above), React is told as
+ * before, and so is the audience's screen. Only the plate is held back. So a
+ * write made with the delay above 0 is kept twice: the shadow takes it at
+ * once, and the plate's view of that key stays on the value it was drawing
+ * until the write's own time comes (`lay`).
  */
+
+import { clockIsFixed } from './showClock';
+import { trustStamp, INPUT_DELAY_MAX_MS, makeInputDelay, holdInput, releaseInputs } from './inputStamp';
 
 /** What the app's settings look like from here: names to numbers. */
 type Live = Record<string, unknown>;
+
+/**
+ * One key as the plate sees it while writes to it are held: the value the
+ * plate still draws, and how many of the key's writes are waiting on the line.
+ *
+ * There is one record per key and every held write of that key carries it, so
+ * the record itself says whether a write still belongs. When somebody else
+ * takes the key back (`observe`) or everything is forgotten (`reset`) the
+ * record is dropped, and a write that comes due carrying a dropped record
+ * lands on nothing. A count alone would not do: the writes of the ride that
+ * was dropped would count down the ride that followed it on the same key, and
+ * land that one early.
+ */
+interface Hold { late: number; left: number }
+interface HeldWrite { key: string; value: number; hold: Hold }
 
 /**
  * One reader's last answer from `lay`, so a frame whose base and ride have not
@@ -45,20 +79,128 @@ type Live = Record<string, unknown>;
 export interface RideSlot { base: Live | null; version: number; out: Live | null }
 export const rideSlot = (): RideSlot => ({ base: null, version: -1, out: null });
 
+/**
+ * The Input Delay a ride is held by, in ms, from whatever a settings object holds for it:
+ * 0 when it is unset or not a positive number, and 0 on a fixed clock, where a film or a
+ * check steps time itself and a write must land in the frame it was made (the plate's own
+ * line holds nothing there either, engine/heldGestures.ts). One rule, read by the class
+ * for what it holds and by `rideOfPatch` for which door a phone's patch takes, so the two
+ * cannot disagree about whether a delay is in force.
+ */
+function rideDelay(d: unknown): number {
+  if (clockIsFixed()) return 0;
+  return typeof d === 'number' && d > 0 ? Math.min(d, INPUT_DELAY_MAX_MS) : 0;
+}
+
+/**
+ * Is this settings patch a ride, and if so which keys does it ride to which values?
+ * (PLAN.md 54i-2d.) A phone's fader and xy pad reach the display as a `patch` message,
+ * the same message its toggles, pickers and tiles send, and the display used to put all
+ * of them through one 50 ms batch (app/useRemote.ts `queuePatch`): right for an edit,
+ * but it means a fader ride lands when its packet arrived plus whatever was left of the
+ * batch, the uneven lag the Input Delay exists to iron out. So when a delay is in force
+ * a patch that is nothing but finite numbers is handed, key by key, to the ride's line
+ * with the phone's stamp, and lands at its stamp plus the delay like a controller's
+ * fader. This function is only the question; the caller owns the two doors.
+ *
+ * Null (not a ride) when no delay is in force, so the default (Input Delay 0) keeps the
+ * batch exactly as it was; when the clock is fixed; and when the patch is empty, is not
+ * a plain object, or carries any value that is not a finite number. A mixed patch is
+ * refused whole rather than split: one press that sets a number and a mode is one
+ * intention, and landing its halves at two different times would show a state nobody
+ * asked for. The values are returned as sent; the ride's door (App's `rideSetting`)
+ * clamps each one as it clamps a controller's.
+ */
+export function rideOfPatch(patch: unknown, delay: unknown): [string, number][] | null {
+  if (rideDelay(delay) === 0 || typeof patch !== 'object' || patch === null || Array.isArray(patch)) return null;
+  const rides = Object.entries(patch);
+  if (rides.length === 0) return null;
+  for (const [, v] of rides) if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  return rides as [string, number][];
+}
+
 export class SettingRide {
   /** What the fader last asked for. The truth, until React catches up. */
   private shadow = new Map<string, number>();
   /** What has actually been handed to React, for spotting other people's edits. */
   private flushed = new Map<string, number>();
-  /** Bumped whenever the shadow changes, for `lay`'s reuse. */
+  /** Bumped whenever the shadow or what is held changes, for `lay`'s reuse. */
   private version = 0;
+  /** The keys the plate is still drawing an earlier value of (54i-2d). */
+  private held = new Map<string, Hold>();
+  /** Their writes, in the order they were made: the gestures' own ring. */
+  private line = makeInputDelay<HeldWrite>();
+  /** The settings React last rendered (`observe`): the delay, and what a key held before its first write. */
+  private live: Live | null = null;
 
-  /** The fader moved. */
-  write(key: string, value: number): void {
+  /**
+   * Input Delay as the ride knows it, in milliseconds. Read from the settings
+   * this class is already shown on every render, and from its own shadow first
+   * since the delay is a setting a fader may be riding. Under a fixed clock (an
+   * export, a check) nothing is held, as with the gestures: those frames are
+   * not played in real time, so there is no hand to keep time with.
+   */
+  private delay(): number {
+    return rideDelay(this.shadow.get('inputDelay') ?? this.live?.inputDelay);
+  }
+
+  /**
+   * The fader moved, at `at` when the message said when: a `performance.now()`
+   * time, which is what MIDI's timeStamp is and what a phone's stamp is mapped
+   * onto.
+   *
+   * Takeover, React and the cast have the value at once, as ever. With Input
+   * Delay above 0 the plate has it at `at` plus the delay. A write with no
+   * stamp is held from its arrival, the most that is known about it. One whose
+   * time has already passed (a stalled tab, a delay shorter than the hop) is
+   * not held at all: it is late already, and holding it longer helps nobody.
+   */
+  write(key: string, value: number, at?: number): void {
     if (this.shadow.get(key) === value) return;
+    const delay = this.delay();
+    if (delay > 0) {
+      const now = performance.now();
+      const started = trustStamp(at, now);
+      // Before the shadow takes the new value: the hold opens on the old one.
+      if (started + delay > now) this.hold(key, value, started);
+    }
     this.shadow.set(key, value);
     this.version++;
   }
+
+  /** Keep `value` from the plate until its time, drawing what was there before. */
+  private hold(key: string, value: number, started: number): void {
+    let h = this.held.get(key);
+    if (!h) {
+      // What the plate draws for this key now: the last ridden value, or the
+      // rendered one for a key no fader has touched yet. A key with neither has
+      // nothing to go on being, so its write lands at once.
+      const drawn = this.shadow.get(key) ?? this.live?.[key];
+      if (typeof drawn !== 'number' || !Number.isFinite(drawn)) return;
+      h = { late: drawn, left: 0 };
+    }
+    if (!holdInput(this.line, started, { key, value, hold: h })) {
+      // The line is full (256 writes inside 80 ms is a flood, not a hand).
+      // Nothing may be lost or land out of order, so everything held goes now,
+      // oldest first, and this write with it.
+      releaseInputs(this.line, performance.now(), 0, this.land);
+      return;
+    }
+    h.left++;
+    this.held.set(key, h);
+  }
+
+  /** A held write's time has come. */
+  private land = (w: HeldWrite): void => {
+    const h = w.hold;
+    if (this.held.get(w.key) !== h) return;
+    // The key's last held write lets the shadow show, which is the value
+    // written last whatever order the stamps came in; an earlier one moves the
+    // plate one position along the ride.
+    if (--h.left <= 0) this.held.delete(w.key);
+    else h.late = w.value;
+    this.version++;
+  };
 
   /** Is this setting under a fader the app has not finished hearing from? */
   holds(key: string): boolean {
@@ -92,16 +234,47 @@ export class SettingRide {
    * `base` (kept in `slot`), not once per frame: a new object only when a
    * value in it is new, which is also what anything comparing settings by
    * identity expects.
+   *
+   * **What is held (54i-2d).** With Input Delay above 0 a write is drawn when
+   * its own time comes, not when it arrived, so this first lets go of every
+   * held write that is due, and then lays, for a key with writes still
+   * waiting, the value the plate had before them. That value is a number kept
+   * here and not "whatever `base` says": React is told of a ride within a few
+   * milliseconds of its first message, so by the next frame `base` already
+   * carries the new value, and a plate that fell back on it would draw the
+   * write early by the whole delay. At rest nothing is added to the frame: no
+   * clock is read, and `base` itself comes back.
    */
   lay(base: Live, keep: (key: string) => boolean, slot: RideSlot): Live {
+    if (this.line.count > 0) releaseInputs(this.line, performance.now(), this.delay(), this.land);
+    return this.over(base, keep, slot, this.held.size > 0 ? this.held : null);
+  }
+
+  /**
+   * The same overlay without the wait: every ridden value as the fader last
+   * asked for it. For a reader that is not the plate and is told once per
+   * write rather than once per frame (the audience's screen): one that read
+   * the held view would be sent the old value with the write, and nothing
+   * afterwards to correct it. Its slot is its own, never one `lay` is given.
+   */
+  ahead(base: Live, keep: (key: string) => boolean, slot: RideSlot): Live {
+    return this.over(base, keep, slot, null);
+  }
+
+  private over(base: Live, keep: (key: string) => boolean, slot: RideSlot, held: Map<string, Hold> | null): Live {
     let behind = false;
     for (const [k, v] of this.shadow) {
-      if (base[k] !== v && keep(k)) { behind = true; break; }
+      const h = held?.get(k);
+      if (base[k] !== (h ? h.late : v) && keep(k)) { behind = true; break; }
     }
     if (!behind) return base;
     if (slot.out && slot.base === base && slot.version === this.version) return slot.out;
     const out: Live = { ...base };
-    for (const [k, v] of this.shadow) if (keep(k)) out[k] = v;
+    for (const [k, v] of this.shadow) {
+      if (!keep(k)) continue;
+      const h = held?.get(k);
+      out[k] = h ? h.late : v;
+    }
     slot.base = base;
     slot.version = this.version;
     slot.out = out;
@@ -148,6 +321,7 @@ export class SettingRide {
    * than against what is pending.
    */
   observe(live: Live): void {
+    this.live = live;
     if (this.flushed.size === 0) return;
     for (const [k, sent] of this.flushed) {
       if (live[k] === sent) continue;
@@ -157,6 +331,10 @@ export class SettingRide {
       if (live[k] === undefined) continue;
       this.flushed.delete(k);
       this.shadow.delete(k);
+      // And whatever of the fader's was still on its way to the plate: the
+      // key is theirs now, at once (the writes left on the line land on
+      // nothing, see `Hold`).
+      this.held.delete(k);
       this.version++;
     }
   }
@@ -165,6 +343,7 @@ export class SettingRide {
   reset(): void {
     this.shadow.clear();
     this.flushed.clear();
+    this.held.clear();
     this.version++;
   }
 }
