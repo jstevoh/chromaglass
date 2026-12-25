@@ -34,8 +34,9 @@ import { Disposer, PipelineCache, bindGroup, type Prep } from './kit';
 import type { Opening } from './opening';
 import { createSoapFilmGpu, type SoapFilmGpu } from './soapFilm';
 import { SoapAir } from './soapAir';
-import { soapThin } from '../lib/soapLamp';
+import { soapElasticity, soapThin } from '../lib/soapLamp';
 import { SOAP_KERNELS } from './wgsl/soapFilm';
+import { SOAP_ELASTIC_KERNELS } from './wgsl/soapFilmElastic';
 import { NOISE_CELLS, SOAP_PLATE_KERNELS, type SoapPlateKernel } from './wgsl/soapFilmPlate';
 
 /** The film's grid, square, filling the plate. 128 keeps the solver's single-workgroup passes under a couple of milliseconds on Metal. */
@@ -71,13 +72,13 @@ const PULL_SECONDS = 2;
 const MAX_STEP = 0.25;
 
 /**
- * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt, soapFilmThin): the
- * front plate's alone. The frame hangs in front of the plates, and the plate
+ * What the step asks of the film (GpuStepParams.soapFilm, soapFilmRate, soapFilmTilt, soapFilmElastic,
+ * soapFilmThin): the front plate's alone. The frame hangs in front of the plates, and the plate
  * draws the front layer's film, so a back plate never runs one (and Soap Film
  * is not a setting a patch can aim at one plate, npm run panel).
  */
-export function soapFilmStep(s: { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number }, layer: number): { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmThin?: number } {
-  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90, soapFilmThin: s.soapFilmThin ?? 0 };
+export function soapFilmStep(s: { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number }, layer: number): { soapFilm?: number; soapFilmRate?: number; soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number } {
+  return layer > 0 ? {} : { soapFilm: s.soapFilm ?? 0, soapFilmRate: s.soapFilmRate ?? 1, soapFilmTilt: s.soapFilmTilt ?? 90, soapFilmElastic: s.soapFilmElastic ?? 0, soapFilmThin: s.soapFilmThin ?? 0 };
 }
 
 /** A fresh film's mean thickness, nm: the mean of Mysels' √z from top to bottom. */
@@ -161,6 +162,10 @@ export class SoapFilmPlate {
   lean = 1;
   /** Nanometres thinner the next film is drawn (soapThin): 0 the full film. */
   thin = 0;
+  /** The film's elasticity, N/m: Film Stretch (53-20e). 0 is a film that cannot stretch, today's. */
+  elasticity = 0;
+  /** Whether the last step was elastic, so a film whose stretch comes back up can start from rest. */
+  private stretched = false;
 
   /**
    * The film's pipelines, for the show to build before it opens (gpu/prepare.ts):
@@ -173,6 +178,8 @@ export class SoapFilmPlate {
     const air = PipelineCache.for(device, 'soapAir');
     return [
       ...Object.entries(SOAP_KERNELS).map(([k, code]) => film.computePrep(k, code, !open.soap)),
+      // Behind the show whatever it opens on: no preset stretches its film.
+      ...Object.entries(SOAP_ELASTIC_KERNELS).map(([k, code]) => film.computePrep(k, code, true)),
       ...Object.entries(SOAP_PLATE_KERNELS).map(([k, code]) => plate.computePrep(k, code, !open.soap)),
       ...SoapAir.kernels().map(([k, code]) => air.computePrep(k, code, !open.soap)),
     ];
@@ -180,16 +187,18 @@ export class SoapFilmPlate {
 
   /**
    * The step's film: the one hanging, or a fresh one the first time Soap Film
-   * is up, held as the step asks (Frame Tilt, Thinner Film). The tilt is the
-   * frame's and acts on the film that hangs; Thinner Film is the hand's pull,
+   * is up, held as the step asks (Frame Tilt, Film Stretch, Thinner Film). The
+   * tilt is the frame's and the stretch is the soap's, so both act on the film
+   * that hangs; Thinner Film is the hand's pull,
    * so it is in the film that opens and in every film drawn after it, never a
    * change to the one hanging.
    */
-  static held(device: GPUDevice, plate: SoapFilmPlate | null, p: { soapFilmTilt?: number; soapFilmThin?: number }): SoapFilmPlate {
+  static held(device: GPUDevice, plate: SoapFilmPlate | null, p: { soapFilmTilt?: number; soapFilmElastic?: number; soapFilmThin?: number }): SoapFilmPlate {
     const lean = soapLean(p.soapFilmTilt), thin = soapThin(p.soapFilmThin);
     const film = plate ?? new SoapFilmPlate(device, undefined, lean, thin);
     film.lean = lean;
     film.thin = thin;
+    film.elasticity = soapElasticity(p.soapFilmElastic);
     return film;
   }
 
@@ -213,7 +222,7 @@ export class SoapFilmPlate {
     this.air = new SoapAir(device, n, SOAP_PLATE_DX, b);
     this.disposer.track({ destroy: () => this.air.dispose() });
     this.stateBg = bindGroup(device, this.statePipe, [this.uni, b.stats, this.pullBuf]);
-    this.pullBg = bindGroup(device, this.pullPipe, [this.uni, this.pullBuf, b.h, b.ruptured, b.age]);
+    this.pullBg = bindGroup(device, this.pullPipe, [this.uni, this.pullBuf, b.h, b.ruptured, b.age, b.gam]);
     this.lay();
   }
 
@@ -273,7 +282,12 @@ export class SoapFilmPlate {
     // The air takes its step first, on the film's last velocities, and
     // writes the push the film takes on this one (gpu/soapAir.ts).
     this.air.step(enc, dt, vel, airScale, this.lean);
-    this.film.encode(enc, dt, { evap: SOAP_EVAP, border: SOAP_BORDER, g: 9.81 * this.lean });
+    // The stretch the film last had is kept in its surfactant, and a film run
+    // inelastic for a while has moved on without it: turned up again it would
+    // spring by a stretch it no longer has. So it starts from rest.
+    if (this.elasticity > 0 && !this.stretched) enc.clearBuffer(this.film.buffers.gam);
+    this.stretched = this.elasticity > 0;
+    this.film.encode(enc, dt, { evap: SOAP_EVAP, border: SOAP_BORDER, g: 9.81 * this.lean, elasticity: this.elasticity });
     const pass = enc.beginComputePass({ label: 'soap pull' });
     pass.setPipeline(this.statePipe);
     pass.setBindGroup(0, this.stateBg);

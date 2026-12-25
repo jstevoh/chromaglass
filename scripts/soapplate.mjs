@@ -98,6 +98,11 @@
  *
  *   9. The film stirs its own air (32d-1): on a plate with no flow at all,
  *      the air over the frame moves, because the film's plumes drag it.
+ *
+ *  10. Film Stretch (53-20e). At 0 the film is today's to the bit; turned up
+ *      it hangs by its surfactant, the pull from top to bottom equal to its
+ *      weight and the top stretched thin by as much; and the film the dial
+ *      or the frame hands over starts with its surfactant at rest.
  */
 import { build } from 'esbuild';
 import { openLab } from './lab.mjs';
@@ -135,10 +140,10 @@ const line = (id, name, ok, detail, mainState) => {
 
 const out = 'node_modules/.cache/soapplate-ref.mjs';
 await build({
-  stdin: { contents: "export { createSoapFilm, soapFilmRgb } from './src/lib/soapFilm.ts'; export { SOAP } from './src/lib/filmTable.ts';", resolveDir: '.', loader: 'ts' },
+  stdin: { contents: "export { createSoapFilm, soapFilmRgb } from './src/lib/soapFilm.ts'; export { soapElasticity } from './src/lib/soapLamp.ts'; export { SOAP } from './src/lib/filmTable.ts';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { createSoapFilm, soapFilmRgb, SOAP } = await import(`../${out}`);
+const { createSoapFilm, soapFilmRgb, SOAP, soapElasticity } = await import(`../${out}`);
 
 const N = 128;         // the film's grid (SOAP_PLATE_GRID)
 const R = 256;         // the plate's picture: two pixels a film cell, the frame filling it (gpu/soapFrame.ts)
@@ -441,6 +446,47 @@ try {
     await lab.step(30, { soapFilm: 1, soapFilmRate: 4 });
     o.airStill = film().air ? Array.from(await film().air.read()) : null;
     { const r = await film().film.read(); let q = 0; for (const v of r.uf) q += v * v; for (const v of r.vf) q += v * v; o.filmStill = Math.sqrt(q / (r.uf.length + r.vf.length)); }
+    console.log('at 10');
+    // 10: Film Stretch (53-20e). A quiet film of one thickness, so all that
+    // can hold it up is the surfactant it is hung by; the plate's own step
+    // (its air, evaporation, border and pull) runs over it as in a show.
+    const gamma = async () => {
+      const d = lab.solver().device, src = film().film.buffers.gam;
+      const buf = d.createBuffer({ size: N * N * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+      const enc = d.createCommandEncoder();
+      enc.copyBufferToBuffer(src, 0, buf, 0, N * N * 4);
+      d.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const out = Array.from(new Float32Array(buf.getMappedRange()));
+      buf.destroy();
+      return out;
+    };
+    const quiet = async (dials) => {
+      await lay();
+      await lab.step(1, { soapFilm: 1 });
+      film().film.write(new Float32Array(N * N).fill(800));
+      for (const [steps, dial] of dials) await lab.step(steps, dial === undefined ? { soapFilm: 1 } : { soapFilm: 1, soapFilmElastic: dial });
+      return { h: Array.from((await film().film.read()).h), gam: await gamma() };
+    };
+    const fresh = async (dial) => {
+      await lay();
+      await lab.step(30, dial === undefined ? { soapFilm: 1 } : { soapFilm: 1, soapFilmElastic: dial });
+      return Array.from((await film().film.read()).h);
+    };
+    o.dial = { absent: await fresh(undefined), zero: await fresh(0), up: await fresh(40) };
+    o.hung = { real: await quiet([[60, 40]]), soft: await quiet([[90, 70]]) };
+    // Turned up, down to 0 and up again: the film that comes back up has been
+    // one that cannot stretch, so its surfactant starts from rest.
+    o.again = await quiet([[90, 70], [10, 0], [1, 70]]);
+    // A broken film whose surfactant is crowded on the left, redipped: the
+    // film the frame draws out of the bath carries its resting surfactant,
+    // whatever the broken one had.
+    await lay();
+    await lab.step(1, { soapFilm: 1 });
+    film().film.write(new Float32Array(N * N).fill(8));
+    lab.solver().device.queue.writeBuffer(film().film.buffers.gam, 0, Float32Array.from({ length: N * N }, (_, c) => (c % N < N / 2 ? 0.3 : -0.3)));
+    await lab.step(150, { soapFilm: 1, soapFilmElastic: 100 });
+    o.redip = { h: Array.from((await film().film.read()).h), gam: await gamma() };
     return o;
   }, { N, R });
 } finally {
@@ -806,6 +852,52 @@ const reported = (px) => {
   const share = rms / res.filmStill;
   check('the film\'s own plumes set the air over it moving (no plate flow): air at 0.3 to 2 times the film\'s speed', Number.isFinite(share) && share > 0.3 && share < 2,
     `air ${(rms * 1e3).toFixed(3)} mm/s, film ${(res.filmStill * 1e3).toFixed(3)} mm/s, ${share.toFixed(2)}`);
+}
+
+// ── 10. Film Stretch ─────────────────────────────────────────────────
+/*
+  The dial (53-20e) gives the film an elasticity, and an elastic film holds
+  itself up: its surfactant crowds toward the bottom until the pull of the
+  sparse top on the crowded foot is the film's weight. The step itself is
+  pinned to the model by `npm run soapgpu`; this reads the plate's end of it,
+  that the dial reaches the film, at the numbers it says, and that the
+  plate's own two ways of handing over a film (the dial coming back up, and
+  the frame drawing a new one) hand over surfactant at rest.
+*/
+{
+  const far = (a, b) => a.reduce((m, v, k) => Math.max(m, Math.abs(v - b[k])), 0);
+  const same = far(res.dial.absent, res.dial.zero), moved = far(res.dial.absent, res.dial.up);
+  check('Film Stretch at 0 is the film with no dial, to the bit, and at 40 it is not (over 1 nm somewhere after 30 steps)', same === 0 && moved > 1,
+    `0 against absent ${same} nm, 40 against absent ${moved.toFixed(2)} nm`);
+
+  const row = (a, j) => { let q = 0; for (let i = 0; i < N; i++) q += a[j * N + i]; return q / N; };
+  // rho g h summed down the rows between two row centres, against the pull
+  // between them. Rows 8 in from each edge: the border drains the outermost
+  // cells (SOAP_BORDER), and that is another law's business.
+  const TOP = 8, FOOT = N - 9, DX = 1e-3; // m a cell, the plate's SOAP_PLATE_DX
+  const hang = (r, E) => {
+    let weight = 0;
+    for (let j = TOP; j < FOOT; j++) weight += 1000 * 9.81 * 1e-9 * 0.5 * (row(r.h, j) + row(r.h, j + 1)) * DX;
+    return { pull: E * (row(r.gam, FOOT) - row(r.gam, TOP)), weight, ratio: row(r.h, TOP) / row(r.h, FOOT), want: (1 + row(r.gam, TOP)) / (1 + row(r.gam, FOOT)) };
+  };
+  for (const [name, r, dial, E] of [['a real film (40)', res.hung.real, 40, 0.04], ['a soft one (70)', res.hung.soft, 70, 0.4 * 10 ** -1.75]]) {
+    const q = hang(r, E), off = Math.abs(q.pull - q.weight) / q.weight;
+    check(`${name} hangs by its surfactant: the pull from top to bottom is the film's weight (within 5%)`, off < 0.05,
+      `pull ${q.pull.toExponential(3)} N/m, weight ${q.weight.toExponential(3)} N/m, ${(off * 100).toFixed(2)}% off; dial ${dial} = ${E.toFixed(4)} N/m, soapElasticity ${soapElasticity(dial).toFixed(4)}`);
+    check(`and it is stretched thinner at the top by as much (within 1%)`, q.want < 0.99 && Math.abs(q.ratio - q.want) < 0.01,
+      `top over bottom ${q.ratio.toFixed(4)} in thickness, ${q.want.toFixed(4)} in surfactant`);
+  }
+
+  const swing = (g) => row(g, FOOT) - row(g, TOP);
+  const back = swing(res.again.gam) / swing(res.hung.soft.gam);
+  check('turned to 0 and back up, the film starts from surfactant at rest (one step brings back under a fifth of the stretch)', back >= 0 && back < 0.2,
+    `${(back * 100).toFixed(1)}% of the hanging film's after one step`);
+
+  let left = 0, right = 0, whole = 0;
+  for (let c = 0; c < N * N; c++) { if (c % N < N / 2) left += res.redip.gam[c]; else right += res.redip.gam[c]; if (res.redip.h[c] > 30) whole++; }
+  const tilt = (left - right) / (N * N / 2);
+  check('a redipped frame draws film at rest: a broken film crowded 30% each way leaves under 5%', whole > 0.8 * N * N && Math.abs(tilt) < 0.05,
+    `left over right ${(tilt * 100).toFixed(2)}% (0.6 laid), ${(100 * whole / (N * N)).toFixed(0)}% of the frame whole`);
 }
 
 console.log(`\n${passed}/${passed + failed} checks passed`);

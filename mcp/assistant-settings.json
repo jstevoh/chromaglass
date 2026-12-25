@@ -2621,6 +2621,14 @@
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
  },
+ "soapFilmElastic": {
+  "label": "Film Stretch",
+  "min": 0,
+  "max": 100,
+  "section": "special",
+  "learnable": true,
+  "help": "How much the soap film stretches. 0 cannot stretch; a real film is 40, hanging by a top stretched thin; past it the film sags and springs like rubber."
+ },
  "soapFilmLamp": {
   "label": "Film Lamp",
   "min": 1,
