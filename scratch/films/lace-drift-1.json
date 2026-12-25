@@ -1,0 +1,161 @@
+[
+ {
+  "id": "lace-asis",
+  "look": "lace-mandala",
+  "song": "steady-a.wav",
+  "seed": 2
+ },
+ {
+  "id": "dl-asis",
+  "look": "drifting-light",
+  "song": "quiet-b.wav",
+  "seed": 2
+ },
+ {
+  "id": "x-lace-a",
+  "look": "x-lace-a",
+  "song": "steady-a.wav",
+  "seed": 2
+ },
+ {
+  "id": "dl-pace3",
+  "look": "drifting-light",
+  "song": "quiet-b.wav",
+  "seed": 2,
+  "set": {
+   "lumiaSpeed": 3
+  }
+ },
+ {
+  "id": "x-lace-a-bloom",
+  "look": "x-lace-a",
+  "song": "steady-a.wav",
+  "seed": 2,
+  "set": {
+   "kickBloom": 0.3
+  }
+ },
+ {
+  "id": "lace-midpalm",
+  "look": "lace-mandala",
+  "song": "steady-a.wav",
+  "seed": 2,
+  "pull": [
+   "kickHit>areaPress"
+  ],
+  "cords": [
+   {
+    "source": "hits",
+    "feature": "kickHit",
+    "setting": "areaPress",
+    "depth": 0.5,
+    "mode": "gate",
+    "threshold": 0.3,
+    "attack": 0.02,
+    "release": 0.25,
+    "size": 0.42,
+    "masters": [
+     "audioImpact"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "dl-pace2",
+  "look": "drifting-light",
+  "song": "quiet-b.wav",
+  "seed": 2,
+  "set": {
+   "lumiaSpeed": 2
+  }
+ },
+ {
+  "id": "dl-pace5",
+  "look": "drifting-light",
+  "song": "quiet-b.wav",
+  "seed": 2,
+  "set": {
+   "lumiaSpeed": 5
+  }
+ },
+ {
+  "id": "x-lace-c",
+  "look": "x-lace-c",
+  "song": "steady-a.wav",
+  "seed": 2
+ },
+ {
+  "id": "x-lace-c-bloom",
+  "look": "x-lace-c",
+  "song": "steady-a.wav",
+  "seed": 2,
+  "set": {
+   "kickBloom": 0.3
+  }
+ },
+ {
+  "id": "lace-midpalm-soap",
+  "look": "lace-mandala",
+  "song": "steady-a.wav",
+  "seed": 2,
+  "pull": [
+   "kickHit>areaPress"
+  ],
+  "cords": [
+   {
+    "source": "hits",
+    "feature": "kickHit",
+    "setting": "areaPress",
+    "depth": 0.5,
+    "mode": "gate",
+    "threshold": 0.3,
+    "attack": 0.02,
+    "release": 0.25,
+    "size": 0.42,
+    "masters": [
+     "audioImpact"
+    ]
+   },
+   {
+    "source": "hits",
+    "feature": "kickHit",
+    "setting": "areaPour",
+    "depth": 0.5,
+    "mode": "gate",
+    "threshold": 0.3,
+    "attack": 0,
+    "release": 0.1,
+    "volume": 0.8,
+    "drops": 2,
+    "size": 0.25,
+    "liquid": "soap",
+    "masters": [
+     "audioImpact"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "x-lace-b",
+  "look": "x-lace-b",
+  "song": "steady-a.wav",
+  "seed": 2
+ },
+ {
+  "id": "dl-pace3-music",
+  "look": "drifting-light",
+  "song": "quiet-b.wav",
+  "seed": 2,
+  "set": {
+   "lumiaSpeed": 3
+  },
+  "cords": [
+   {
+    "source": "bands",
+    "feature": "level",
+    "setting": "lumiaSpeed",
+    "depth": 0.3
+   }
+  ]
+ }
+]

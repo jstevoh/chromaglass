@@ -83,6 +83,10 @@ export const KIND_LOOKS: readonly {
     */
     without: ['areaPress'],
   },
+  // TRIAL ONLY (59-47), never merged: Lace Mandala with the soap pool under the mirror's middle.
+  { id: 'x-lace-a', name: 'X Lace A', description: 'trial', from: 'saffron-lace', settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 }, still: true, without: ['areaPress'] },
+  { id: 'x-lace-b', name: 'X Lace B', description: 'trial', from: 'saffron-lace', settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 } },
+  { id: 'x-lace-c', name: 'X Lace C', description: 'trial', from: 'saffron-lace', settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 }, still: true, without: ['areaPress'] },
   {
     /*
       Loose bubbles (59-18): 7 of the collected films are bubbles, and ours
