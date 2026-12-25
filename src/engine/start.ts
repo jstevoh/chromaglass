@@ -544,6 +544,8 @@ export function startDevice(canvas: HTMLCanvasElement, gpu: GpuState, refs: Star
         webgpu: gpu.stage && {
           label: gpu.stage.gpu.label, gpuClass: gpu.stage.gpu.gpuClass, fallback: gpu.stage.gpu.fallback,
           timestamps: gpu.stage.gpu.timestamps, format: gpu.stage.format, frames: gpu.stage.frames,
+          // Of those, the frames that drew the plate (55-20d): the one to read for "the plate draws".
+          paintedFrames: gpu.stage.paintedFrames,
           // Frames this stage skipped for want of a canvas texture (13-native-6b-17), for `npm run enginehelper`'s lost-device control (6b-17b).
           skipped: gpu.stage.skipped,
           // What the screen can show (52-3) and whether this frame was shown in it: on the owner's M5 Max this should read hdr true.

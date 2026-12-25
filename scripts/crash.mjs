@@ -129,8 +129,13 @@ try {
   // `?.()?.`: on the worker path the page's first report is null, until the worker's first answer is in.
   await page.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
   await eng.ready(60_000);
-  const frames = () => eng.evaluate(() => window.chromaglassDebug().webgpu?.frames ?? 0);
-  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.frames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
+  /*
+    Every "the plate draws" here reads `paintedFrames` (55-20d): `frames`
+    counts submits, and a painter that declines still submits, so a black
+    plate advances it at full rate.
+  */
+  const paintedFrames = () => eng.evaluate(() => window.chromaglassDebug().webgpu?.paintedFrames ?? 0);
+  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.paintedFrames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
   /*
     On a Mac (where both this and its `-- --worker` entry in checks.json run),
     a plate that does not draw is a failure, not a reason to skip: else the
@@ -138,9 +143,17 @@ try {
     Elsewhere a headless browser has no WebGPU that presents, whichever thread
     the engine is in (measured in a cloud session: the worker's solver steps,
     but its stage counts no frames), so there they skip with a note.
+    A stage that submits and mostly paints nothing is the other case: WebGPU
+    presents there and the plate is black, so that fails on every platform
+    rather than skipping as if there were no GPU.
   */
-  if (!drawing && process.platform === 'darwin') check('the plate draws', false, 'no frames in 20 s');
-  else if (!drawing) console.log('note  no WebGPU that presents here: the device checks skip');
+  if (!drawing) {
+    const submitted = await eng.evaluate(() => window.chromaglassDebug().webgpu?.frames ?? 0);
+    const shown = await paintedFrames();
+    const black = submitted > 30 && shown * 2 < submitted;
+    if (black || process.platform === 'darwin') check('the plate draws', false, `in 20 s: ${submitted} frames submitted, ${shown} of them painted`);
+    else console.log(`note  no WebGPU that presents here (${submitted} frames submitted, ${shown} painted): the device checks skip`);
+  }
 
   // ── 1. Lines land ─────────────────────────────────────────────────
   const lines = await page.evaluate(async () => {
@@ -193,18 +206,18 @@ try {
     panels: window.chromaglassPanels?.() ?? [],
     fatals: window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length,
   }));
-  before1b.frames = await frames();
+  before1b.frames = await paintedFrames();
   check('the panel to fault is mounted inside a guard', before1b.panels.includes(PANEL), before1b.panels.join(', ') || 'no guards mounted');
   await page.evaluate((n) => window.chromaglassPanelFault(n), PANEL);
   const card = await page.locator(`[data-testid="panel-failed"][data-panel="${PANEL}"]`).waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
-  if (drawing) await eng.waitFor((f) => (window.chromaglassDebug().webgpu?.frames ?? 0) >= f + 20, before1b.frames, { timeout: 10_000 }).catch(() => {});
+  if (drawing) await eng.waitFor((f) => (window.chromaglassDebug().webgpu?.paintedFrames ?? 0) >= f + 20, before1b.frames, { timeout: 10_000 }).catch(() => {});
   const after1b = await page.evaluate((n) => ({
     line: window.chromaglassDebug?.().crash.thisLoad().find((e) => e.source === 'panel' && e.msg.startsWith(`${n} stopped`))?.msg ?? '',
     fatals: window.chromaglassDebug?.().crash.thisLoad().filter((e) => e.level === 'fatal').length ?? -1,
     canvas: document.querySelectorAll('canvas').length,
     button: document.querySelectorAll('[data-testid="crash-report-button"]').length,
   }), PANEL);
-  after1b.frames = await frames();
+  after1b.frames = await paintedFrames();
   check('a panel that throws draws its card, with the button gone', card && after1b.button === 0, `card ${card ? 'up' : 'not up'}, ${after1b.button} buttons`);
   check('and writes its line to the box', !!after1b.line, after1b.line.split('\n')[0] || 'no panel line');
   check('and is not a fatal: the plate is still mounted', after1b.fatals === before1b.fatals && after1b.canvas > 0,
@@ -406,11 +419,11 @@ try {
     await settleFrames();
 
     // S17: a pipeline that fails to build is skipped, not fatal.
-    const pipeFramesBefore = await frames();
+    const pipeFramesBefore = await paintedFrames();
     const fatalsBefore = await page.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length);
     await eng.evaluate(() => window.chromaglassFailPipeline('forcesB'));
     const pipeAdvanced = await eng.waitFor(
-      (fb) => (window.chromaglassDebug().webgpu?.frames ?? 0) >= fb + 15,
+      (fb) => (window.chromaglassDebug().webgpu?.paintedFrames ?? 0) >= fb + 15,
       pipeFramesBefore,
       { timeout: 10_000 },
     ).then(() => true).catch(() => false);
@@ -418,7 +431,7 @@ try {
     const fatalsAfter = await page.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length);
     const newFatal = fatalsAfter > fatalsBefore;
     check('a pipeline that fails to build is skipped and logged, not fatal', pipeAdvanced && !newFatal && !!pipeLine,
-      `${pipeAdvanced ? 'frames advanced' : 'frames stalled'}; ${pipeLine?.msg?.slice(0, 100) ?? 'no pipeline error'}${newFatal ? '; new fatal recorded' : ''}`);
+      `${pipeAdvanced ? 'painted frames advanced' : 'painted frames stalled'}; ${pipeLine?.msg?.slice(0, 100) ?? 'no pipeline error'}${newFatal ? '; new fatal recorded' : ''}`);
     await eng.evaluate(() => window.chromaglassResetFailures());
     await settleFrames();
 
