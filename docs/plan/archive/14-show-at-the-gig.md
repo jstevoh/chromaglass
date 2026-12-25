@@ -45,3 +45,5 @@ Story in `docs/plan-shipped.md`. Left open from it:
   has ended, so a set played from files is heard past its first song in WebKit (the native
   app, Safari, an iPhone). `npm run secondsong`. Gate A row 14; the native app's own reading
   is `docs/plan/needs/14s-2-mac.md`.
+- **14g-1** — **Shipped** 2026-12-24, #2130 (`docs/plan/log/2026-12/24-14g-1-interface-restart-stereo.md`). (S, Claude, open) the Mac app comes back listening to its audio interface after a restart,
+  says so and waits when it is missing, and hears both its inputs. Shipped by this entry.
