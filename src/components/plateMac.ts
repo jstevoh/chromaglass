@@ -103,7 +103,7 @@ function hearTakeBack(e: Event): void {
   // clearing style and does not reload. A page from before this item has no
   // listener, the event goes uncancelled, and the app reloads as it did.
   e.preventDefault();
-  publishHelperLost(had.wall ? 'wall' : 'draft');
+  publishHelperLost(had.wall ? 'wall' : 'draft', (e as CustomEvent<{ words?: unknown } | null>).detail?.words);
   for (const s of [...takenBack]) if (s.draft ? had.draft : had.wall) s.fn();
 }
 
@@ -152,7 +152,11 @@ function hearTakeBack(e: Event): void {
  * Preview's was (a page under an app whose wall plate was never on Metal).
  * `item` is the few words a strip's Lost slot shows beside "Ear quiet" and
  * "Film camera"; `words` the sentence the phone shows, in the app note's
- * terms, so the owner reads one account of it wherever they look.
+ * terms, so the owner reads one account of it wherever they look. The app sends
+ * its own sentence with the event (`detail.words`, 13-native-6b-29b), because it
+ * alone knows whether the plate could not open, could not follow the window's
+ * size, stopped answering or stopped; the sentence here is for an app from
+ * before that. The app only ever sends the wall's, so the Preview keeps its own.
  */
 export interface HelperLost {
   plate: 'wall' | 'draft';
@@ -165,10 +169,10 @@ export interface HelperLost {
 let helperLost: HelperLost | null = null;
 const lostListeners = new Set<() => void>();
 
-function publishHelperLost(plate: 'wall' | 'draft'): void {
+function publishHelperLost(plate: 'wall' | 'draft', said?: unknown): void {
   if (helperLost) return;
   helperLost = plate === 'wall'
-    ? { plate, item: 'Metal plate', words: 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.', at: Date.now() }
+    ? { plate, item: 'Metal plate', words: typeof said === 'string' && said ? said : 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.', at: Date.now() }
     : { plate, item: 'Metal Preview', words: 'The Preview\'s Metal plate stopped, so the page is drawing the Preview itself for the rest of this launch.', at: Date.now() };
   window.__cgPageKnowsHelperLost = true;
   for (const fn of [...lostListeners]) fn();

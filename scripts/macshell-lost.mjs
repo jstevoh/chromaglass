@@ -22,8 +22,8 @@ export async function lostCore({ check, probeSays, scratch, root }) {
     if (r.status !== 0) throw new Error(`cgshell-probe platefallback ${args.join(' ')}: status ${r.status} ${r.stderr || r.stdout}`);
     return JSON.parse(r.stdout.trim().split('\n').pop());
   };
-  const back = says('takeback');
   const words = 'The Metal plate stopped. "Quoted" </script>';
+  const back = says('takeback', words);
   const known = says('known', words);
 
   /** A window with a document of its own: it dispatches to its listeners, and keeps what is laid on it. */
@@ -32,7 +32,7 @@ export async function lostCore({ check, probeSays, scratch, root }) {
     const laid = [];
     let clear = { remove() { clear = null; } };
     const node = () => ({ style: {}, textContent: '', setAttribute() {}, remove() {} });
-    class Event { constructor(type, init) { this.type = type; this.cancelable = !!init?.cancelable; this.defaultPrevented = false; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } }
+    class CustomEvent { constructor(type, init) { this.type = type; this.detail = init?.detail ?? null; this.cancelable = !!init?.cancelable; this.defaultPrevented = false; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } }
     const window = {
       addEventListener(type, fn) { listeners.push([type, fn]); },
       removeEventListener() {},
@@ -41,7 +41,7 @@ export async function lostCore({ check, probeSays, scratch, root }) {
     };
     const lay = { appendChild: (n) => { laid.push(n.textContent); } };
     const document = { createElement: node, body: lay, documentElement: lay, getElementById: (id) => (id === back.styleId ? clear : null) };
-    return { window, laid, run: (script) => runInNewContext(script, { window, document, Event, setTimeout: () => 0, requestAnimationFrame: (f) => f() }) };
+    return { window, laid, run: (script) => runInNewContext(script, { window, document, CustomEvent, setTimeout: () => 0, requestAnimationFrame: (f) => f() }) };
   };
 
   // ── the note's script alone, for each thing the mark could be ──
@@ -56,7 +56,7 @@ export async function lostCore({ check, probeSays, scratch, root }) {
   await build({ entryPoints: [join(root, 'src/components/plateMac.ts')], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
   let copies = 0;
   /** A page with these doors, whose plate is mounted (or not), after the app has taken the plate back. */
-  const page = async (doors, mounted = true) => {
+  const page = async (doors, mounted = true, script = back.script) => {
     const w = aWindow(doors);
     const had = Object.getOwnPropertyDescriptor(globalThis, 'window');
     Object.defineProperty(globalThis, 'window', { value: w.window, configurable: true, writable: true });
@@ -66,10 +66,11 @@ export async function lostCore({ check, probeSays, scratch, root }) {
       let swapped = 0;
       if (mounted) for (const draft of [false, true]) mod.onPlateTakenBack(draft, () => { swapped++; });
       const before = known.mark in w.window;
-      const taken = w.run(back.script);
+      const taken = w.run(script);
       const word = mod.readHelperLost()?.plate ?? null;
+      const says = mod.readHelperLost()?.words ?? null;
       const laid = w.run(known.script);
-      return { before, taken, swapped, word, mark: w.window[known.mark], laid, notes: w.laid.length };
+      return { before, taken, swapped, word, says, mark: w.window[known.mark], laid, notes: w.laid.length };
     } finally {
       if (had) Object.defineProperty(globalThis, 'window', had); else delete globalThis.window;
     }
@@ -86,4 +87,24 @@ export async function lostCore({ check, probeSays, scratch, root }) {
   const silent = (p) => p.taken === false && p.word === null && p.mark === undefined && p.laid === true && p.notes === 1;
   check('a page with no plate of the app\'s to take back has said nothing: no mark, and the note is laid',
     silent(noDoor) && silent(noPlate), `no door ${JSON.stringify(noDoor)}, no plate mounted ${JSON.stringify(noPlate)}`);
+
+  // ── what went wrong reaches the page's own word (13-native-6b-29b) ──
+  // The note is off for such a page, so the sentence it would have shown is the only one that
+  // says which of the four things happened. Read off the page's module after the app's own
+  // script for each status; an app from before this sends an event with no detail, and a
+  // Preview's page is told nothing of its own by the wall's sentence.
+  const statuses = says('statuses');
+  const told = [];
+  for (const status of [statuses.open, statuses.resize, statuses.silent, 9]) {
+    const { text } = says('note', 'wall', String(status));
+    const p = await page({ __cgMacEngine: door }, true, says('takeback', text).script);
+    told.push({ status, text, ok: p.says === text });
+  }
+  const older = await page({ __cgMacEngine: door }, true, back.script.replace('cancelable: true, detail', 'cancelable: true'));
+  const empty = await page({ __cgMacEngine: door }, true, says('takeback', '').script);
+  const plain = says('note', 'wall', '9').text;
+  check('the page that takes the plate back says which thing went wrong, in the app\'s own sentence, whole; an app that sends none is "stopped", and the Preview keeps its own',
+    told.every((t) => t.ok) && new Set(told.map((t) => t.text)).size === 4 && wall.says === words
+      && older.taken === true && older.says === plain && empty.says === plain && /^The Preview's/.test(draft.says ?? ''),
+    `${told.map((t) => `${t.status}: ${t.ok}`).join(', ')}; hard text ${wall.says === words}; no detail "${older.says}"; Preview "${draft.says}"`);
 }
