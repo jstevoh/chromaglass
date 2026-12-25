@@ -146,6 +146,8 @@
 import { isGlobalAmbientMode } from './ambient.ts';
 import { stepsAsked } from './pinnedSteps.ts';
 import { aheadAsked, type FramesAhead } from './framesAhead.ts';
+import { everyRefreshHeld } from './copies/everyRefresh.ts';
+export { holdEveryRefresh } from './copies/everyRefresh.ts';
 
 export type DrawSource = 'frame' | 'ask';
 export type DrawPace = 'faster' | 'wall';
@@ -382,7 +384,7 @@ export class DrawGate {
    */
   onceAnImage(): boolean {
     const rate = this.stepRate?.();
-    return rate !== undefined && rate <= 60 && everyRefresh.size === 0 && this.imageScreen();
+    return rate !== undefined && rate <= 60 && !everyRefreshHeld() && this.imageScreen();
   }
 
   imageScreen(): boolean {
@@ -448,31 +450,6 @@ export class DrawGate {
     return true;
   }
 }
-
-/**
- * Who needs every refresh drawn whatever the step rate (`holdEveryRefresh`).
- *
- * The Record button's take where its track cannot be asked for frames (WebKit:
- * lib/takeFrame.ts `canAskFrames`; in Chromium a take asks for one frame per
- * image instead, PLAN 47p-7c-2w-e-5, and the gate draws once an image through
- * it). Chromium's `captureStream(60)` keeps a
- * paint only once a sixtieth of a second has passed since the last it kept
- * (PLAN 47p-7c-2v), and two 120.5 Hz refreshes are 16.6 ms, a hair under:
- * painted every refresh the take keeps every second paint or every third,
- * painted every second refresh it would keep every other paint, thirty
- * frames a second. So while a take runs the canvas is painted every refresh
- * as it was, and the governor prices the plate as it did; drawing once an
- * image in a take waits on 2v (the take asks for each frame it keeps).
- */
-const everyRefresh = new Set<string>();
-
-/** Hold the show's gate to every refresh while `on` (`who` names the holder: `'recording'`). */
-export function holdEveryRefresh(who: string, on: boolean): void {
-  if (on) everyRefresh.add(who); else everyRefresh.delete(who);
-}
-
-/** Whether anyone holds it: the page tells an engine in a worker, whose gate is that thread's own (lib/frameTaps.ts, PLAN 50d-5e-8). */
-export function everyRefreshHeld(): boolean { return everyRefresh.size > 0; }
 
 /**
  * The show's gate (`LiquidVisualizer`): paced to the wall (14b-120), each

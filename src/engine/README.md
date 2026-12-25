@@ -256,7 +256,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   capture track for, 50c-2m, `lib/takeFrame.ts`), the frame copies the pad, a TV, NDI Out and the
   Live Show are fed from (`copies`, which of them the page wants, said when that changes; `copied`
   back after each frame drawn while any does, and `copyFrame`, the wall or plate canvas's picture as a
-  bitmap at that frame, 50d-5e-8, `lib/frameTaps.ts`'s `carryFrameCopies` and `keepFrameCopies`), the
+  bitmap at that frame, 50d-5e-8, `lib/copies`'s `carryFrameCopies` and `keepFrameCopies`), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the

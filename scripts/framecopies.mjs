@@ -28,7 +28,8 @@
  * (docs/plan/log/2026-12/25-frame-copies-from-the-worker.md).
  *
  * Seen to fail, 2026-12-25, one change at a time and each put back after; all
- * 36 turned a line red. In src/lib/frameTaps.ts: each of the six wants not
+ * 36 turned a line red. In src/lib/copies/frameCopies.ts
+ * and src/lib/frameTaps.ts: each of the six wants not
  * read, the stream's size left out, a want told every look or never at once or
  * as a word for nothing, the looking slowed to a second or never undone, the
  * stack not closed or not handed on, NDI's tap left out, a stack taken for
@@ -67,11 +68,12 @@ const pass = (ms) => {
 const { outputFiles } = await build({
   stdin: {
     contents: `export * from './src/lib/frameTaps';
+      export * from './src/lib/copies/frameCopies';
+      export { holdEveryRefresh, everyRefreshHeld } from './src/lib/copies/everyRefresh';
       export { listenLiveFrames, liveFrameWanted, liveFrameSize } from './src/lib/liveFrame';
       export { setPadPictureSender, padPictureWanted } from './src/lib/padPicture';
       export { setTvFeedSender, tvFeedWanted } from './src/lib/tvFeed';
       export { ndiWanted } from './src/lib/ndiOut';
-      export { holdEveryRefresh, everyRefreshHeld } from './src/lib/drawGate';
       export { holdSdr, sdrHeld } from './src/lib/screenRange';`,
     resolveDir: process.cwd(), loader: 'ts',
   },

@@ -1970,7 +1970,7 @@
       "shard": "logic",
       "run": "npm run framecopies",
       "why": [
-        "PLAN 50d-5e-8 (scripts/framecopies.mjs, lib/frameTaps.ts, lib/liveFrame.ts, lib/drawGate.ts):",
+        "PLAN 50d-5e-8 (scripts/framecopies.mjs, lib/copies, lib/frameTaps.ts, lib/liveFrame.ts):",
         "all four copy the plate in the frame that drew it, on word from a page module the worker's",
         "own copy of never hears, so with the engine in a worker none of them got a picture. The real",
         "modules on both sides of a structured clone: a want reaches the engine when it changes and",

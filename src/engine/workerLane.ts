@@ -54,7 +54,7 @@
  *     asked and its film was one frame. A recording is a browser page's
  *     business, not the engine's: the Mac helper films its Metal plate
  *     itself, so neither word crosses to it (`macWire.ts`).
- *   - `copies`, `copyFrame` and `copied` (PLAN 50d-5e-8, `lib/frameTaps.ts`):
+ *   - `copies`, `copyFrame` and `copied` (PLAN 50d-5e-8, `lib/copies/frameCopies.ts`):
  *     the pad's picture, the Live Show, a TV and NDI Out are fed from the
  *     frame task too, by modules whose sender, encoder and port are the
  *     page's, and so are the two holds a copy puts on the frame (every
@@ -72,7 +72,7 @@ import type { GpuFailure } from '../gpu/device';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
-import type { FrameCopyWants } from '../lib/frameTaps';
+import type { FrameCopyWants } from '../lib/copies/frameCopies';
 
 /**
  * Which film the page's `<video>` plays, as the Mac app can open it again
@@ -122,7 +122,7 @@ export type ToWorker =
   | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number }
   /** The Record button's take, for the thread that draws its frames (PLAN 50c-2m, `lib/takeFrame.ts`): its frame rate while one runs, null when it ends. */
   | { type: 'take'; fps: number | null }
-  /** What the page copies off the wall's canvas (PLAN 50d-5e-8, `lib/frameTaps.ts`), null for nothing; and its answer to one `copyFrame`. */
+  /** What the page copies off the wall's canvas (PLAN 50d-5e-8, `lib/copies/frameCopies.ts`), null for nothing; and its answer to one `copyFrame`. */
   | { type: 'copies'; wants: FrameCopyWants | null }
   | { type: 'copied' };
 

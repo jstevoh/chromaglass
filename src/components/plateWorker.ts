@@ -73,7 +73,7 @@ import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
-import { carryFrameCopies, keepFrameCopies } from '../lib/frameTaps';
+import { carryFrameCopies, keepFrameCopies } from '../lib/copies/frameCopies';
 import type { GpuFailure } from '../gpu/device';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';

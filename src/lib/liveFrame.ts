@@ -26,7 +26,7 @@
  * props do not change when a stream starts.
  */
 export type LiveFrameKind = 'plate' | 'stack';
-/** A canvas just drawn, or the stack's picture as a bitmap where a worker drew it (lib/frameTaps.ts, PLAN 50d-5e-8). */
+/** A canvas just drawn, or the stack's picture as a bitmap where a worker drew it (lib/copies/frameCopies.ts, PLAN 50d-5e-8). */
 export type LiveFrameSource = HTMLCanvasElement | OffscreenCanvas | ImageBitmap;
 export type LiveFrameListener = (canvas: LiveFrameSource) => void;
 export interface LiveFrameSize { width: number; height: number }

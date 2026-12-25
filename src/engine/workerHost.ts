@@ -78,7 +78,7 @@ import { PatchBay } from '../lib/sceneMap';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
-import { frameCopied, holdFrameCopies } from '../lib/frameTaps';
+import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -391,7 +391,7 @@ export function runEngine(
       // take's half that judges is held here, at the page's frame rate, on the clock of the images as they are
       // drawn, and each image it keeps is a `takeFrame` the page asks its track with.
       case 'take': holdTakeFrames(m.fps ? new TakeFrames(m.fps, () => post({ type: 'takeFrame' })) : null); return;
-      // The page's other copies of the wall (lib/frameTaps.ts, PLAN 50d-5e-8), broken here for the take's own reason.
+      // The page's other copies of the wall (lib/copies, PLAN 50d-5e-8), broken here for the take's own reason.
       case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
       case 'copied': frameCopied(); return;
       case 'retry':
