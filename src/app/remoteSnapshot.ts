@@ -24,6 +24,7 @@ import { readTempo, subscribeTempo } from './tempoNow';
 import { readSetNow, subscribeSet } from './setNow';
 import { readScore, readScorePosition, readSongs, subscribeSongs } from './songShowNow';
 import { readHelperLost, subscribeHelperLost } from '../components/plateMac';
+import { readReadyReport, subscribeReadyReport } from './readyReport';
 
 type LiveState = ReturnType<typeof useLiveShow>;
 
@@ -75,6 +76,7 @@ export function subscribeRemoteStores(listener: () => void): () => void {
     subscribeSet(listener),
     subscribeSongs(listener),
     subscribeHelperLost(listener),
+    subscribeReadyReport(listener),
   ];
   return () => { for (const unsub of unsubs) unsub(); };
 }
@@ -439,6 +441,7 @@ export function createRemoteSnapshotBuilder() {
       // The page's own word that the Mac app lost its Metal helper
       // (13-native-6b-14j): null, or the one object it was set to.
       plateLost: readHelperLost(),
+      ready: readReadyReport(),
     };
   }
 
