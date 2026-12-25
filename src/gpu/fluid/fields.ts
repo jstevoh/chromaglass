@@ -635,11 +635,11 @@ export class FluidFields extends FluidCore {
    * surface tension gives it (wgsl/air.ts), so nothing reads the number and it
    * stays only because every caller passes it (38h-16af).
    */
-  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array): void {
+  setBubbles(packed: Float32Array, count: number, _soft = 0.25, finger?: Float32Array, shape?: Float32Array): void {
     if (count <= 0 && !this.air) return;
     const air = this.ensureAir();
     if (count > 0) this.airQuietSeconds = 0;
-    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger);
+    air.setBubbles(packed, count, 0.5 * this.coverGap * GAP_METRES / this.dishMetres, finger, shape);
   }
 
   /**
