@@ -8,7 +8,7 @@
 import type { GpuStepParams } from '../solverTypes';
 import { bindGroup, type PingPong } from '../kit';
 import { carrierViscosity, WATER_NU } from '../../lib/turntable';
-import { FILM_MU, FILM_PUSH, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
+import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { FluidFilmCarry } from './filmCarry';
 
@@ -21,15 +21,6 @@ export const FILM_DRAIN_FACTOR = 7200;
 
 /** Seconds over which separated open water heals its drainage clock back to 0. */
 export const FILM_HEAL_SECONDS = 1.5;
-
-/**
- * Post-rupture van der Waals / capillary bridge pull in units of `pull` (`mixFilm`
- * `A.a.z`). While intact (`drainF > 0`), `mixFilm` pushes the drops out to 4-6 cells
- * apart so `mixSmooth` cannot bridge them; once the drained film ruptures, this pull
- * brings the facing interfaces across that grid gap in ~0.3-0.5 s without depending
- * on `filmHold`.
- */
-export const FILM_RUPTURE_PULL = 2.0;
 
 export class FluidFilmDrain extends FluidFilmCarry {
   private readonly relaxNums = new Float64Array(3);

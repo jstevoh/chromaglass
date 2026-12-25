@@ -764,6 +764,14 @@ export const FILM_MU = 0.6;
   waist the blur reads, up to about one over a cell.
 */
 export const FILM_PUSH = 1.5;
+/**
+ * Post-rupture van der Waals / capillary bridge pull in units of the oil's own pull σ. While a film is intact
+ * (`drainF > 0`) Film Hold's push keeps the drops 4-6 cells apart so `mixSmooth` cannot bridge them; once the
+ * drained film ruptures, this pull brings the facing interfaces across that grid gap in ~0.3-0.5 s without
+ * depending on `filmHold`. Both are laid at the faces on the open thin gap (filmPush, wgsl/fluid/capFace.ts) and
+ * at the cells on the sealed bottle's and the old plate's (`mixFilm`).
+ */
+export const FILM_RUPTURE_PULL = 2.0;
 /*
   The clear film (PLAN §20b, wgsl/film.ts), on a grid of its own.
 

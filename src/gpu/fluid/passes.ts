@@ -1400,7 +1400,7 @@ export class FluidPasses extends FluidFields {
     if (!this.capS.length) {
       this.capKs = [this.capField('capillary curvature, then at the faces, a'), this.capField('capillary curvature, then at the faces, b')];
       this.capHs = [this.capField('capillary σκ, a', 'r32float'), this.capField('capillary σκ, b', 'r32float')];
-      this.capS = ['wide', 'slow', 'film'].map((k) => this.capField(`capillary spread, ${k}`));
+      this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
     /*
@@ -1409,14 +1409,14 @@ export class FluidPasses extends FluidFields {
       waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
       reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
       a third on the lab's plate, nearer one for a thin wax in a thick liquid.
-      A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
+      A body's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
     */
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
-    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
+    // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow)]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
