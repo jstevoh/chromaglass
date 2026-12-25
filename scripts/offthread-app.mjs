@@ -47,7 +47,18 @@
  * (docs/plan/needs/19ak-64h) and this reading is what the call is made from, so
  * the numbers are printed and the lines hold only the reading honest: the engine
  * was in the thread the arm names, each load really ran, and enough frames were
- * drawn to have a 95th percentile. On a software GPU the plate draws a frame in
+ * drawn to have a 95th percentile.
+ *
+ * Those frames are a load's over all its tries, and the 95th and the missed
+ * share are taken over them together. The first real reading took a 95th in each
+ * try and then the middle of the three, and asked every try for a hundred
+ * frames: at 512² the owner's smaller Mac is held by its GPU to 9 to 24 plate
+ * frames a second, so eight seconds gave as few as 73, and the 95th of 73 is
+ * the third-worst frame and moves with one hiccup. A longer window is not open to
+ * the Go load (a fade is eight seconds and then it is over), so the count is
+ * made up by tries: three of them gave 265 at the fewest. The longest gap, the
+ * frame rate and the step rate stay the middle try's, because a worst of three
+ * windows is the machine's one bad moment and not the load's. On a software GPU the plate draws a frame in
  * seconds; there the lines still say whether the reading works, and the numbers
  * are owed to a Mac.
  *
@@ -162,6 +173,19 @@ function stats(frames, refresh, seconds) {
     work50: at(work, 0.5), work95: at(work, 0.95),
     gap95: at(gap, 0.95), gapWorst: gap.at(-1) ?? NaN,
     missed: frames.length ? missed / frames.length : NaN, empty,
+    lates: late, over: missed, passed,
+  };
+}
+
+/** One load in one arm over all its tries: its frames read together, so the 95th is of all of them. */
+function pooled(cells) {
+  const sum = (key) => cells.reduce((n, s) => n + s[key], 0);
+  const late = cells.flatMap((s) => s.lates).sort((a, b) => a - b);
+  const passed = sum('passed'), frames = sum('frames');
+  return {
+    frames, late50: at(late, 0.5), late95: at(late, 0.95), lateWorst: late.at(-1) ?? NaN,
+    missed: frames ? sum('over') / frames : NaN,
+    empty: passed ? cells.reduce((n, s) => n + (s.passed ? s.empty * s.passed : 0), 0) / passed : NaN,
   };
 }
 
@@ -280,11 +304,14 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
         console.log(`  try ${k + 1}, ${name.padEnd(15)}${a.padEnd(7)} late ${ms(s.late50)} / ${ms(s.late95)} / ${ms(s.lateWorst)} ms (middle, 95th, worst); script ${ms(s.work50)} / ${ms(s.work95)}; ${s.fps.toFixed(1)} plate frames/s, longest gap ${ms(s.gapWorst)}, ${(s.missed * 100).toFixed(0)}% missed, ${(s.empty * 100).toFixed(0)}% of refreshes empty; other callbacks ${s.others}; App ${s.renders.toFixed(1)}/s; ${s.grid}² at ${s.dpr}×, ${s.stepsPerSec.toFixed(0)} of ${s.stepRate} steps/s`);
       }
     });
-    console.log(`\n  the middle of ${tries}, page → worker${software ? ' (a software GPU: these numbers are owed to a Mac)' : ''}`);
+    console.log(`\n  the ${tries} tr${tries === 1 ? 'y' : 'ies'} together, page → worker${software ? ' (a software GPU: these numbers are owed to a Mac)' : ''}`);
     for (const [id, name] of LOADS) {
       const mid = (a, key) => median(runs.map((r) => r[a][id][key]));
+      const whole = Object.fromEntries(['page', 'worker'].map((a) => [a, pooled(runs.map((r) => r[a][id]))]));
       const pair = (key, f = ms) => `${f(mid('page', key))} → ${f(mid('worker', key))}`;
-      console.log(`  ${name.padEnd(15)} late at the 95th ${pair('late95')} ms, at worst ${pair('lateWorst')}; ${pair('fps')} frames/s; longest gap ${pair('gapWorst')} ms; missed ${pair('missed', (x) => `${(x * 100).toFixed(0)}%`)}; refreshes empty ${pair('empty', (x) => `${(x * 100).toFixed(0)}%`)}; ${pair('stepsPerSec', (x) => x.toFixed(0))} steps/s`);
+      const both = (key, f = ms) => `${f(whole.page[key])} → ${f(whole.worker[key])}`;
+      const share = (x) => `${(x * 100).toFixed(0)}%`;
+      console.log(`  ${name.padEnd(15)} late in the middle ${both('late50')}, at the 95th ${both('late95')}, at worst ${both('lateWorst')} ms, of ${both('frames', String)} frames; missed ${both('missed', share)}; refreshes empty ${both('empty', share)}; the middle try: ${pair('fps')} frames/s, longest gap ${pair('gapWorst')} ms, ${pair('stepsPerSec', (x) => x.toFixed(0))} steps/s`);
     }
     console.log('');
 
@@ -306,8 +333,11 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
     line(all((r) => cells(r).every((s) => s.earliest > -1 && s.earliest < refresh)), "every frame's lateness is on the clock its stamp is on",
       each((r) => `the earliest frame of a load ${ms(Math.min(...cells(r).map((s) => s.earliest)))} to ${ms(Math.max(...cells(r).map((s) => s.earliest)))} ms after its stamp`));
     if (software) console.log(' owed enough frames for a 95th percentile — a software GPU; read it on a Mac');
-    else line(all((r) => cells(r).every((s) => s.frames >= 100)), 'every load drew at least 100 plate frames', each((r) => `fewest ${Math.min(...cells(r).map((s) => s.frames))}`));
-    if (json) console.log(JSON.stringify({ refresh, engine, software, runs }));
+    else {
+      const drawn = ['page', 'worker'].flatMap((a) => LOADS.map(([id]) => pooled(runs.map((r) => r[a][id])).frames));
+      line(drawn.every((n) => n >= 100), 'every load drew at least 100 plate frames in each arm, its tries together', `fewest ${Math.min(...drawn)}`);
+    }
+    if (json) console.log(JSON.stringify({ refresh, engine, software, runs }, (k, v) => (k === 'lates' ? undefined : v)));
   } catch (e) {
     line(false, 'the reading ran to its end', e?.message ?? String(e));
   } finally {
