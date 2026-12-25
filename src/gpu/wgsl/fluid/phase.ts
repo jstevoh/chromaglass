@@ -429,10 +429,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     that share lands a hop away: along the stroke for the Finger and a
     directed blow, straight out from the middle for a puff (A.b.w), which
     opens a hole in a pool as air blown down on a thin layer does. The
-    landing cell is found by gathering: every cell asks which of its
-    neighbours within a hop send to it, each sender to exactly one whole
-    cell, so what leaves one cell arrives in one other and nothing is made
-    or lost. A cell that would send off the plate keeps its share.
+    landing cell is found by gathering for a puff (A.b.w > 0.5): every cell
+    asks which of its neighbours within a hop send to it, each sender to
+    exactly one whole cell, so what leaves one cell arrives in one other and
+    nothing is made or lost. A cell that would send off the plate keeps its
+    share. Along a stroke (the Finger and a directed blow, A.b.w <= 0.5) the
+    shift is the same for every cell, so searching the whole (2R + 1)^2 box
+    is needless work: as `mixCarry` reads directly, only `p` itself (when
+    `p + shift` would leave the plate, or `shift` is zero) and `p - shift`
+    (when it is on the plate and `shift` is non-zero) can land on `p`. The
+    two are added in the same (j, i) order the radial gather visits them so
+    edge cells where both land on `p` stay bit-for-bit identical.
 
     A.a = (x, y, radius, take), A.b = (the direction, the hop, radial), all
     in plate units.
@@ -462,6 +469,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     return;
   }
   var v = c * (1.0 - took(p));
+  if (A.b.w <= 0.5) {
+    let shift = vec2i(round(A.b.xy * A.b.z * S.n));
+    let moved = any(shift != vec2i(0));
+    let q = p - shift;
+    let fromSelf = !inPlate(p + shift) || !moved;
+    let fromSrc = moved && inPlate(q);
+    let srcFirst = shift.y > 0 || (shift.y == 0 && shift.x > 0);
+    if (srcFirst && fromSrc) { v += textureLoad(src, q, 0).r * took(q); }
+    if (fromSelf) { v += c * took(p); }
+    if (!srcFirst && fromSrc) { v += textureLoad(src, q, 0).r * took(q); }
+    textureStore(dst, p, vec4f(v, 0.0, 0.0, 0.0));
+    return;
+  }
   let R = i32(ceil(A.b.z * S.n)) + 1;
   for (var j = -R; j <= R; j++) { for (var i = -R; i <= R; i++) {
     let q = p + vec2i(i, j);
