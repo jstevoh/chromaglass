@@ -85,6 +85,20 @@
  *                weight's own line (0.9457 against 0.9510 by weight alone):
  *                it holds the gravity term while the eight-cell ones hold
  *                the curvature's.
+ *  7.  moves     The layer goes with the plate across a regrid (PLAN
+ *                47g-3). Two crossed ripples at 1 mm, sixteen cells one way
+ *                and sixty-four the other, are moved from 128 to 192 and
+ *                back. The known answers: the new grid's H is the old one's
+ *                area mean, cell by cell (worked here on the CPU with the
+ *                overlap weights written out), so the water's volume does
+ *                not move; and the carried layer goes on levelling at the
+ *                new grid's own rate, the same formula as line 6 with 192's
+ *                kG and ℓ² (0.7692 a step for the sixteen-cell ripple).
+ *                Bars: 1e-5 on the area mean and on the mean H both ways,
+ *                2% on the rate, the carried ripple at least a quarter of
+ *                what was laid, and a regrid with nothing handed over
+ *                leaves no layer. Before 47g-3 a move started the new grid
+ *                at rest: this line read "the new grid has no layer".
  *
  *   npm run marangonidrop
  *

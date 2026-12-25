@@ -17,6 +17,18 @@
  * stepping for a while (`layerSettleSeconds`) so gravity levels it back and the
  * dye comes back in with the water, then it stops costing anything.
  *
+ * What levels it (PLAN 47g-2). The pressure under the surface is the water's
+ * weight and the surface's curvature together, P = H − ℓ² ∇²H with
+ * ℓ² = σ / (ρ g Δx²) (water's σ, three cells² at 128 across, nearly seven at 192),
+ * so a ripple a few cells long is flattened mostly by surface tension. That term
+ * is fourth order and no sub-step count the frame can pay holds it explicitly, so
+ * each step first solves the levelling implicitly (`solveLayer`: a coupled pair
+ * H and P on a multigrid of the layer's own, `LAYER_MG_CYCLES` V-cycles of
+ * `LAYER_MG_SWEEPS` red-black sweeps each way, warm-started from the last
+ * step's P) and the sub-steps then move water down that solved pressure. The
+ * known answer it is held to is a ripple's decay per step, `npm run marangonidrop`
+ * line 6.
+ *
  * Why the viscosity floor and the 1 cm scale. μ is the carrier's (thinGapViscosity),
  * floored at 0.05 Pa·s as RM-D's spreading is, so the two read the same on the
  * plate's clock; the settle time is the gravity levelling time of a 1 cm bump,
@@ -24,7 +36,12 @@
  * between 2 s and 2 min so a deep layer still levels on screen and a shallow
  * one does not run for ever.
  *
- * Not carried across a regrid: a new grid starts with the layer at rest (PLAN 47g-3).
+ * Carried across a regrid (PLAN 47g-3): `handOver` copies H, the rest depth and
+ * the settle clock's remainder, `takeOver` resamples H by area onto the new grid,
+ * so a move keeps the hole, the rim and the water's volume (line 7 of the same
+ * check). The film that drives the layer is `wet.ts`'s state and is not carried
+ * yet (PLAN 47g-13): after a move the layer goes on levelling but is no longer
+ * pulled.
  */
 
 import { FIELD_USAGE, PingPong } from '../kit';
