@@ -56,7 +56,6 @@ import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
-import { DropDye } from './fluid/dropDye';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, magnetStepPlan, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
@@ -1399,12 +1398,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const displace = Math.max(0, Math.min(1.2, p.phaseDisplace ?? 0));
     if (this.phaseLive && displace > 0.001) {
       const pass = this.stage('phase displace');
-      this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
-        run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
-        arg: (name, v) => this.arg(name, v),
-        fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
-      });
-      const hTex = this.dropDye.solve(pass, this.phase.read, this.squeeze.read);
+      const hTex = this.ensureDropDye().solve(pass, this.phase.read, this.squeeze.read);
       const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
       const slipArgs = this.arg8('drop dye slip', disp, Math.min(1, displace), nuRatio, 0);
       this.run(pass, 'dropDyeSlip', this.dye.write, list5(this.dye.read, this.ride(), this.phase.read, hTex, this.squeeze.read), slipArgs);
