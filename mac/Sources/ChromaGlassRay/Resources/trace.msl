@@ -120,9 +120,24 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
         if (hit.type == intersection_type::triangle) {
           if (inside >= 0) { o = p; continue; }   // inside a bubble there is no liquid surface: the bubble's own wall is it
           uint layer = hit.geometry_id, q = hit.primitive_id * 3; float2 bc = hit.triangle_barycentric_coord;
+          // Where there is no oil its underside lies in the top (52-13n-3): two meshes in one place, and which of
+          // them a ray meets first is a coin's toss of the last bit. Taken for two faces, a ray met one, stepped
+          // past the other (nearer than its shortest step) and went on down through the water as though it were
+          // oil: undyed, at the wrong index. So under half a micron of oil the two are the one face they are, air
+          // over water: whichever is met first crosses the whole of it, on the top's own normal, and if the other
+          // is met after it, the ray is already in the liquid it is going into and passes on. Each face is asked
+          // by the medium the ray is in and not by a count, so a ray that enters where there is oil and leaves
+          // where there is none, or the other way round, is still in the right liquid. Half a micron because the
+          // heights are floats of a few millimetres, good to a nanometre, and a film that thin shows by its
+          // interference colours and not by bending light, which is not drawn here (52-13n's log).
+          bool bare = false;
+          if (layers > 1) { float2 uv = p.xy / plate + 0.5; bare = h0.sample(lin, uv, level(0)).r - h1.sample(lin, uv, level(0)).r < 5e-7; }
+          if (bare) layer = 0;
           n = normalize((1.0 - bc.x - bc.y) * float3(nrm[layer * G * G + idx[q]]) + bc.x * float3(nrm[layer * G * G + idx[q + 1]]) + bc.y * float3(nrm[layer * G * G + idx[q + 2]]));
           uint lm = layer == 0 ? S.layerMedia.x : S.layerMedia.y, above = lm & 255u, below = lm >> 8;
+          if (bare) { above = S.layerMedia.x & 255u; below = S.layerMedia.y >> 8; }
           next = dot(n, d) < 0 ? below : above;
+          if (bare && next == medium) { o = p; continue; }
         } else {
           RaySphere b = sph[hit.primitive_id];
           n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * n;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
