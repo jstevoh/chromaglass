@@ -1448,6 +1448,21 @@
       ]
     },
     {
+      "name": "Bubbles drift by themselves and gather into rafts",
+      "shard": "logic",
+      "run": "npm run bubbledrift",
+      "why": [
+        "PLAN 38h-20 (scripts/bubbledrift.mjs): with both dials at 0 nothing moves and",
+        "a field that had them up and down again matches one that never did; a small",
+        "ball in a warm gradient goes at Young, Goldstein and Block's speed, a flat one",
+        "falls to the wide middle of a curved dish by the slope of its own surface",
+        "energy (worked out by a second route), and the raft pull falls off as K1.",
+        "Seven bubbles end as one raft that lies still with none inside another, a",
+        "bubble on the straw stays put, and 30 and 120 frames a second agree.",
+        "Node only, about a second."
+      ]
+    },
+    {
       "name": "Blow's range",
       "shard": "logic",
       "run": "npm run blowrange",
@@ -6002,6 +6017,8 @@
         "back, and stay put if the operator picked another source meanwhile.",
         "In the Mac app (14g-1) an input missing at launch is named and waited",
         "for, and one back under a new id is known by its name.",
+        "Runs in full Chromium: the headless shell renames the inputs on every",
+        "page load, so a relaunch there never finds the one it was closed on.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
@@ -8451,7 +8468,8 @@
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
         "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
-        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k),",
+        "and a keep that throws is followed by one that lands (54r-1n-t).",
         "Beside regrid."
       ]
     },
@@ -9230,6 +9248,19 @@
         "never comes (not ok, named, no throw), one that comes late or almost too late (waited for), the page path (steady through the page), the",
         "routing, and the control that the coarse page copy is never steady. Node,",
         "about fifteen seconds; the film's real start time is the Mac's."
+      ]
+    },
+    {
+      "name": "The dye probe reads a plate in real time, or says it did not",
+      "shard": "logic",
+      "run": "npm run probepace",
+      "why": [
+        "PLAN 50c-2q, scripts/probepacecheck.mjs: runs the real probe with --dry",
+        "and the real pace verdict in node. A live read asks for a grid of 384 and",
+        "a render for 768, on the page and in the worker; --sim= wins over both.",
+        "The live readings of 2026-12-25 on the Air at 768 (1.2 to 2.2 steps a",
+        "second) come out slow, those at 384 do not, and a run whose speed was",
+        "never read is not called fine. That 384 is real time there is a Mac's."
       ]
     },
     {

@@ -97,6 +97,15 @@ public struct RaySphere {
     }
 }
 
+/// A flat wall of one bubble, where it presses on a neighbour (52-13g-2): the bubble is the part of its sphere
+/// with `dot(normal, p − centre) ≤ off`. The neighbour carries the same wall from its own side.
+public struct RayPlane {
+    public var sphere: Int, normal: SIMD3<Float>, off: Float, film: Float
+    public init(sphere: Int, normal: SIMD3<Float>, off: Float, film: Float) {
+        self.sphere = sphere; self.normal = normal; self.off = off; self.film = film
+    }
+}
+
 public struct RayScene {
     /// The dish's extent in metres, centred on the origin, its floor at z = 0.
     public var plate = SIMD2<Float>(0.2, 0.2)
@@ -107,6 +116,7 @@ public struct RayScene {
     /// The dye as absorbance a metre, RGBA on a square grid (alpha unused); nil is clear liquid.
     public var dye: (sigma: [Float], side: Int)? = nil
     public var spheres: [RaySphere] = []
+    public var planes: [RayPlane] = []
     public var lights: [RayLight] = []
     public var eye = SIMD3<Float>(0, 0, 0.5), target = SIMD3<Float>(0, 0, 0), up = SIMD3<Float>(0, 1, 0)
     /// The picture's vertical angle in radians, the pupil's radius and the focus distance in metres.
@@ -130,6 +140,8 @@ public enum RayError: Error { case unsupported(String), shader(String) }
 
 public final class RayRenderer {
     public static let maxSpheres = 16384
+    /// Room for eight walls a sphere on average; a bubble in a flat foam has six neighbours.
+    public static let maxPlanes = maxSpheres * 8
     public let device: MTLDevice, tier: RayTier
     public let width: Int, height: Int, tracedWidth: Int, tracedHeight: Int
     /// GPU milliseconds of the last frame's parts: "mesh" (heights to mesh and the refit), "trace", "finish" (the denoiser or the average).
@@ -143,7 +155,7 @@ public final class RayRenderer {
     /// The motion as the CPU writes it, in whole floats, copied into the denoiser's half-float guide (`setMotion`).
     var motionIn: MTLTexture?
     let table: MTLIntersectionFunctionTable
-    let pos: [MTLBuffer], nrm: MTLBuffer, idx: MTLBuffer, sph: MTLBuffer, boxes: MTLBuffer
+    let pos: [MTLBuffer], nrm: MTLBuffer, idx: MTLBuffer, sph: MTLBuffer, boxes: MTLBuffer, cel: MTLBuffer
     // Metal keeps triangles and boxes in separate structures (one holding both is an exception in the driver,
     // found the first time this ran), so the meshes are one, the spheres another, and an instance structure
     // of the two is what a ray is sent into. The two are refitted each frame; the pair is rebuilt, which for
@@ -195,12 +207,14 @@ public final class RayRenderer {
         idx = device.makeBuffer(bytes: ix, length: ix.count * 4)!
         sph = device.makeBuffer(length: Self.maxSpheres * 32)!
         boxes = device.makeBuffer(length: Self.maxSpheres * 24)!
+        cel = device.makeBuffer(length: Self.maxSpheres * 16 + Self.maxPlanes * 32)!
 
         let td = MTLIntersectionFunctionTableDescriptor(); td.functionCount = 3
         table = tracePSO.makeIntersectionFunctionTable(descriptor: td)!
         table.setOpaqueTriangleIntersectionFunction(signature: [.triangleData, .instancing], range: NSRange(location: 0, length: 2))
         table.setFunction(tracePSO.functionHandle(function: hitFn), index: 2)
         table.setBuffer(sph, offset: 0, index: 0)
+        table.setBuffer(cel, offset: 0, index: 1)
 
         var geo: [MTLAccelerationStructureGeometryDescriptor] = []
         meshDesc = MTLPrimitiveAccelerationStructureDescriptor(); ballDesc = MTLPrimitiveAccelerationStructureDescriptor()
@@ -268,6 +282,29 @@ public final class RayRenderer {
         data.withUnsafeBytes { t.replace(region: MTLRegionMake2D(0, 0, side, side), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: side * channels * 4) }
         return t
     }
+    /// The walls as the shader reads them: (first, count) for every sphere, then each sphere's walls together,
+    /// two float4s a wall. The page sends them pair by pair, so they are sorted by sphere here. Walls past the
+    /// room there is are left off, and those bubbles are drawn whole on that side.
+    private func loadWalls(_ planes: [RayPlane], spheres n: Int) {
+        let out = cel.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 4 + Self.maxPlanes * 8)
+        var count = [Int](repeating: 0, count: n), room = Self.maxPlanes
+        for w in planes where w.sphere >= 0 && w.sphere < n && room > 0 { count[w.sphere] += 1; room -= 1 }
+        var next = [Int](repeating: 0, count: n), at = Self.maxSpheres
+        for i in 0..<Self.maxSpheres {
+            let c = i < n ? count[i] : 0
+            out[i * 4] = Float(at); out[i * 4 + 1] = Float(c); out[i * 4 + 2] = 0; out[i * 4 + 3] = 0
+            if i < n { next[i] = at }
+            at += 2 * c
+        }
+        room = Self.maxPlanes
+        for w in planes where w.sphere >= 0 && w.sphere < n && room > 0 {
+            let k = next[w.sphere] * 4
+            out[k] = w.normal.x; out[k + 1] = w.normal.y; out[k + 2] = w.normal.z; out[k + 3] = w.off
+            out[k + 4] = w.film; out[k + 5] = 0; out[k + 6] = 0; out[k + 7] = 0
+            next[w.sphere] += 2; room -= 1
+        }
+    }
+
     private func gpuMs(_ cb: MTLCommandBuffer) -> Double { cb.waitUntilCompleted(); return (cb.gpuEndTime - cb.gpuStartTime) * 1000 }
 
     /// The scene as this frame has it: surfaces, spheres, lights and camera. Call before each `draw`.
@@ -292,6 +329,7 @@ public final class RayRenderer {
                 sp[i * 8 + 3] = 0; for a in 0..<3 { bx[i * 6 + a] = a == 2 ? -10 : 0; bx[i * 6 + 3 + a] = a == 2 ? -10 : 0 }
             }
         }
+        loadWalls(s.planes, spheres: n)
         let f = simd_normalize(s.target - s.eye), r = simd_normalize(simd_cross(f, s.up)), u = simd_cross(r, f)
         let th = tan(s.fovY / 2), aspect = Float(width) / Float(height)
         gpu.eye = SIMD4(s.eye, s.aperture); gpu.right = SIMD4(r * th * aspect, s.focus); gpu.up = SIMD4(u * th, s.plate.x); gpu.fwd = SIMD4(f, s.plate.y)
@@ -353,7 +391,7 @@ public final class RayRenderer {
         e.setComputePipelineState(tracePSO)
         e.setAccelerationStructure(accel, bufferIndex: 0); e.setIntersectionFunctionTable(table, bufferIndex: 1)
         e.setBytes(&gpu, length: MemoryLayout<GPUScene>.stride, index: 2)
-        e.setBuffer(nrm, offset: 0, index: 3); e.setBuffer(idx, offset: 0, index: 4); e.setBuffer(sph, offset: 0, index: 5)
+        e.setBuffer(nrm, offset: 0, index: 3); e.setBuffer(idx, offset: 0, index: 4); e.setBuffer(sph, offset: 0, index: 5); e.setBuffer(cel, offset: 0, index: 6)
         e.setTexture(heights[0], index: 0); e.setTexture(heights[1], index: 1); e.setTexture(dye, index: 2)
         e.setTexture(color, index: 3); e.setTexture(depth, index: 4); e.setTexture(normal, index: 5); e.setTexture(albedo, index: 6); e.setTexture(spec, index: 7)
         e.useResource(meshAS!, usage: .read); e.useResource(ballAS!, usage: .read)
