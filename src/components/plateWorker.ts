@@ -353,8 +353,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     dyeRoom: () => asked({ what: 'dyeRoom' }, 'dyeRoom', (v) => (v as Extract<AnswerValue, { what: 'dyeRoom' }>).room, 1),
     describePlate: () => asked({ what: 'describePlate' }, 'describePlate', (v) => {
       const d = v as Extract<AnswerValue, { what: 'describePlate' }>;
-      return { contract: d.contract, injectStyles: d.injectStyles, liquids: d.liquids };
-    }, { contract: null, injectStyles: [], liquids: [] }),
+      return { contract: d.contract, injectStyles: d.injectStyles, liquids: d.liquids, fromPreset: d.fromPreset };
+    }, { contract: null, injectStyles: [], liquids: [], fromPreset: null }),
     adoptPreset: (presetId, extras) => command({ op: 'adoptPreset', presetId, extras }),
     handoff: (seconds, phase) => command({ op: 'handoff', seconds, phase }),
     rack: (seconds, back, two) => {

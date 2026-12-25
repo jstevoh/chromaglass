@@ -23,6 +23,7 @@ import { endLogoReveal } from '../lib/logoReveal';
 import { melodyLine } from '../lib/melodyWalk';
 import { phasePour } from '../lib/phasePour';
 import { plateAreas, layAngle } from '../lib/plateAreas';
+import { lookOrigin } from '../lib/lookOrigin';
 import { restartStreams } from '../lib/rng';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LAYS_BACK } from '../presetPlate';
 import { GRID_SIZE } from '../sim/constants';
@@ -58,7 +59,9 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       rather than continuing". Only `plate.` streams: Lucky and
       the wander are a person's and the set's, not the look's.
     */
-    restartStreams(`look:${presetId}`, 'plate.');
+    // The origin's dice, so a saved copy lays the look's own places and angle (PLAN 59-53).
+    const origin = lookOrigin(presetId);
+    restartStreams(`look:${origin}`, 'plate.');
     laidPresetRef.current = presetId;
     /*
       A back plate with a look of its own (§16a) is not the front's to lay: a
@@ -135,7 +138,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
         const ownAreas = plateAreas(own.id);
         if (ownAreas) layAreaLiquids(later, 1, ownAreas, 6);
         else for (let i = 0; i < 15; i++) doseLiquid(later, own.liquids, 10 + DICE.lay.float() * (GRID_SIZE - 20), 10 + DICE.lay.float() * (GRID_SIZE - 20), 1.2);
-      } else if (LAYS_BACK.has(presetId)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
+      } else if (LAYS_BACK.has(origin)) later.seedPreset(presetId, noise2D, harmonyLockRef.current);
     }
     injectStyleRef.current = PRESET_INJECT_STYLES[presetId] || ['drop'];
     plateLiquidsRef.current = PRESET_LIQUIDS[presetId] ?? [];
@@ -173,7 +176,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       phaseLaysRef.current++;
       phaseByHandRef.current = false;
       lead.clearPhase?.();
-      for (const d of phasePour(phasePourShape(presetId), scale)) lead.addPhase(d.x, d.y, d.r, d.amount);
+      for (const d of phasePour(phasePourShape(lookOrigin(presetId)), scale)) lead.addPhase(d.x, d.y, d.r, d.amount);
     }
   };
   const layPhaseRef = box(layPhase);

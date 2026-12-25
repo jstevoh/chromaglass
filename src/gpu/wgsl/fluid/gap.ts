@@ -8,6 +8,7 @@
  */
 
 import { HEAD, W } from './shared';
+import { AIR_LIQUID } from './macCormackAir';
 import { HEAT_ROUND_WGSL } from '../halfStore';
 import { AIR_LIFT_GROUPS, STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
@@ -36,8 +37,7 @@ const GAP_TOP = DISH_GAP_RANGE[1];
   and the cost stays that of a bubble's footprint on the one step it pops.
   It reads `dye` and `airPrev`, which both kernels bind under those names.
 */
-const AIR_SHARE = /* wgsl */ `
-fn airLiquid(a: f32, clear: f32) -> f32 { return 1.0 - clear * clamp(a, 0.0, 1.0); }
+const AIR_SHARE = /* wgsl */ `${AIR_LIQUID}
 fn airKeep(lNow: f32, lWas: f32) -> f32 {
   return select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
 }
@@ -493,11 +493,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     colour. `level` is held to 2 (a step cannot more than double the layer),
     a channel with no dye left outside the bubbles has nowhere to put its
     displaced dye, which is then lost, and a hole none of whose eight rays
-    finds liquid (a plate that is all air) fills with nothing. And the
-    carries still move the dye's column, not its concentration, through the
-    flow the arriving air pushes, so a drifting bubble makes a little dye
-    each step (0.130% over `npm run bubbleair`'s drift against its 0.1%
-    bar, 38h-16w): that is the solver's to mend, not this multiply's.
+    finds liquid (a plate that is all air) fills with nothing. The dye a
+    drifting bubble used to make each step (0.120% over `npm run bubbleair`'s
+    drift against its 0.1% bar, 38h-16w) was never this multiply's: the carry
+    before it moved the dye's column, not its concentration, through the flow
+    the arriving air pushes, and `macCormackAirKernel` (macCormackAir.ts) now carries it
+    per unit of liquid. The other liquids and the chemistry are still carried
+    by the plain kernel through that flow (38h-16z).
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the
@@ -682,23 +684,3 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dst, p, out);
 }`,
 };
-
-/**
- * Derive `macCormackAir` from `macCormack`: subtracts the air-arrival source
- * divergence already put into `vel` by `project()` so the semi-Lagrangian
- * Jacobian does not double-count displacement that `airExclude` applies at the
- * exact `(1 - clear*now) / (1 - clear*was)` share (PLAN 38h-16f, 38h-16k).
- */
-export function macCormackAirKernel(src: string): string {
-  const bind = '@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;\n@group(0) @binding(7) var lin: sampler;';
-  const divLine = 'let div = ((vR - vL) + (vU - vD)) * 0.5 * S.n;';
-  if (src.split(bind).length !== 2 || src.split(divLine).length !== 2) {
-    throw new Error('macCormackAirKernel: expected macCormack anchor lines moved');
-  }
-  return src
-    .replace(bind, `@group(0) @binding(6) var airCur: texture_2d<f32>;\n@group(0) @binding(7) var airPrev: texture_2d<f32>;\n@group(0) @binding(8) var dst: texture_storage_2d<DYE_FORMAT, write>;\n@group(0) @binding(9) var lin: sampler;`)
-    .replace(divLine, `let aNow = clamp(textureLoad(airCur, q, 0).r, 0.0, 1.0);
-    let aWas = clamp(textureLoad(airPrev, q, 0).r, 0.0, 1.0);
-    let airDiv = A.b.x * clamp((aNow - aWas) * A.b.y - A.b.z, -40.0, 40.0);
-    let div = ((vR - vL) + (vU - vD)) * 0.5 * S.n - airDiv;`);
-}

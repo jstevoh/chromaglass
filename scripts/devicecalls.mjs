@@ -203,7 +203,7 @@ const probe = new WebGPUFrameProbe(device);
 let canvas = null;
 const stage = Object.assign(Object.create(WebGPUStage.prototype), {
   gpu: { device }, context: { getCurrentTexture: () => canvas },
-  riders: [], frames: 0, skipped: 0, painted: false,
+  riders: [], frames: 0, paintedFrames: 0, skipped: 0, painted: false,
   profiler: { pass: () => undefined, resolveInto() {}, afterSubmit() {} },
 });
 /*
@@ -522,6 +522,26 @@ check('control: a moved dimmer, top, gamut, size and height alone each cost a wr
     back === canvas && painterRan && rode && stage.painted === true && stage.skipped === skipped0 + 1,
     `drew ${back === canvas}, painter ran ${painterRan}, riders ran ${rode}, painted ${stage.painted}, skipped ${stage.skipped - skipped0}`);
   canvas = was;
+}
+
+/*
+  55-20d: `frames` counts submits, so a painter that declines and a stage with no painter (which clears
+  to black) both raise it. A check that asks whether the plate draws reads `paintedFrames`, which must
+  move only when the painter says it drew.
+*/
+{
+  stage.riders.length = 0;
+  const kept = stage.paint;
+  stage.paint = null;
+  const rise = (paint) => {
+    const f = stage.frames, p = stage.paintedFrames;
+    stage.frame(paint);
+    return `${stage.frames - f}/${stage.paintedFrames - p}`;
+  };
+  const drewIt = rise(() => true), declined = rise(() => false), none = rise(null);
+  check('55-20d: a painted frame counts as painted, and a submit whose painter declined or was missing (a black plate) does not',
+    drewIt === '1/1' && declined === '1/0' && none === '1/0', `frames/painted: drew ${drewIt}, declined ${declined}, no painter ${none}`);
+  stage.paint = kept;
 }
 
 const failed = checks.filter((c) => !c.ok);
