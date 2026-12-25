@@ -7043,9 +7043,9 @@
       ]
     },
     {
-      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "name": "Ferro Paint and Magnet Garden lit from the front",
       "shard": "lab48",
-      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "run": "npm run ferrofront",
       "minutes": 3,
       "timeout": 12,
       "why": [
