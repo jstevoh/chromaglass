@@ -670,6 +670,18 @@
       ]
     },
     {
+      "name": "Freeing the site's storage never deletes the copy being served",
+      "shard": "logic",
+      "run": "npm run hostingspace -- --selftest",
+      "why": [
+        "On 2026-12-25 every deploy failed on Firebase Hosting's storage quota: it keeps every",
+        "release ever published. scripts/hostingspace.mjs deletes old ones by hand run only, and",
+        "a deleted copy is gone for good, so its rules are held here against a small stand-in for",
+        "the API: nothing goes without --delete, each channel's current copy stays whatever its",
+        "age, and a live channel it cannot read stops the run before the first delete."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
