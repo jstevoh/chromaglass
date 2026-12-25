@@ -38,15 +38,30 @@ on:
     # 11:17 UTC is 3:17 AM Pacific (4:17 AM in summer): after the evening's
     # merges, before the 5:17 AM plan run reads main's reds.
     - cron: '17 11 * * *'
+  # Also what a merge starts, with `if_due` set: GitHub's cron came six to
+  # seven hours late (scripts/sweepdue.mjs has the runs), so the first merge
+  # after 07:00 UTC dispatches tonight's sweep from deploy.yml and the cron
+  # above is what is left for a night with no merge. A hand run leaves
+  # `if_due` off and always sweeps.
   workflow_dispatch:
+    inputs:
+      if_due:
+        description: "Stand down if tonight's sweep has already started (set by the merge that asks for it)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   actions: read
   pull-requests: read
 
+# Two queues, not one. GitHub keeps one waiting run per group and a newer one
+# replaces it, so with one queue the late cron could cancel a release
+# candidate's hand run while it waited and then stand itself down, leaving
+# nothing to sweep that commit. The cron and the merge share `due`; a hand
+# run has `hand`, which nothing automatic can cancel.
 concurrency:
-  group: sweep-${{ github.ref }}
+  group: sweep-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.if_due) && 'due' || 'hand' }}
   cancel-in-progress: false
 
 jobs:
@@ -60,16 +75,14 @@ jobs:
     outputs:
       sweep: ${{ steps.last.outputs.sweep }}
     steps:
+      - uses: actions/checkout@v5
+      # Stands down, for the cron and a merge's dispatch only, when tonight's
+      # sweep has started or this head was already swept green.
       - id: last
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          sweep=true
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/sweep.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""' || true)
-            if [ "$last" = "$GITHUB_SHA" ]; then sweep=false; echo "::notice title=sweep::$GITHUB_SHA swept green already"; fi
-          fi
-          echo "sweep=$sweep" >> "$GITHUB_OUTPUT"
+          IF_DUE: ${{ inputs.if_due }}
+        run: node scripts/sweepdue.mjs --fresh
 
   checks:
     name: Checks

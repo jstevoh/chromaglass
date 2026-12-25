@@ -277,6 +277,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
+      ['airExcludeDeposit', [dye], false],
+      ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
       ['addReagent', [dye], false],
@@ -1088,7 +1090,8 @@ export class WebGPUFluid extends FluidAlcohol {
         return;
       }
       if (!bodiesOn) { 
-        this.macCormack(pass, this.dye, this.velForced, disp, 'dye'); 
+        const skipAirDiv = !thin && !!this.air?.any && this.airPush > 0 && (p.bubbleClear ?? 1) > 0.001;
+        this.macCormack(pass, this.dye, this.velForced, disp, 'dye', skipAirDiv); 
         this.carryLiquids(pass, 'mac', null, disp);
         if (this.chemLive) this.macCormack(pass, this.ensureChem(), this.velForced, disp, 'dye'); 
         return; 
@@ -1174,8 +1177,7 @@ export class WebGPUFluid extends FluidAlcohol {
       painted back by the CPU (depositBubbleRims stands down there).
     */
     stage('air exclude', (pass) => {
-      this.run(pass, 'airExclude', this.dye.write, [this.dye.read, this.air!.field], this.arg('air clear', [p.bubbleClear ?? 1, 0, 0, 0]));
-      this.dye.swap();
+      this.runAirExclude(pass, p.bubbleClear ?? 1);
     }, !thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001);
 
     /*

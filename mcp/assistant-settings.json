@@ -4,6 +4,7 @@
   "min": 0,
   "max": 2,
   "section": "physics",
+  "learnable": true,
   "help": "How strongly the flow carries the dye along. Low and the dye lags behind the liquid."
  },
  "airVelocity": {
@@ -11,6 +12,7 @@
   "min": 0,
   "max": 1,
   "section": "interaction",
+  "learnable": true,
   "help": "A draught across the whole plate: its gusts turn the liquid in eddies that stay in the dish. Separate from the Blow tool."
  },
  "alcoholBurst": {
@@ -203,6 +205,7 @@
   "min": 0,
   "max": 1,
   "section": "texture",
+  "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
  "bubbleMelt": {
@@ -226,6 +229,7 @@
   "min": 0,
   "max": 2,
   "section": "physics",
+  "learnable": true,
   "help": "How strongly heat lifts the liquid."
  },
  "bzReaction": {
@@ -233,6 +237,7 @@
   "min": 0,
   "max": 1,
   "section": "reactions",
+  "learnable": true,
   "help": "The Belousov-Zhabotinsky reaction in a gel: waves that curl into spirals, in red and blue."
  },
  "camera": {
@@ -273,6 +278,7 @@
   "min": 0,
   "max": 1,
   "section": "layers",
+  "learnable": true,
   "help": "Pulls the liquid toward the middle of a concave dish."
  },
  "chemistry": {
@@ -304,6 +310,7 @@
   "min": 0,
   "max": 1,
   "section": "camera",
+  "learnable": true,
   "help": "Colour fringing at refracting edges and the corners of the frame."
  },
  "clearFilm": {
@@ -352,6 +359,7 @@
   "min": 0,
   "max": 1,
   "section": "look",
+  "learnable": true,
   "help": "How solid the colour reads. Zero is the dye's own thin tint, one is an opaque body of colour."
  },
  "cometAngle": {
@@ -359,6 +367,7 @@
   "min": 0,
   "max": 360,
   "section": "layers",
+  "learnable": true,
   "help": "The direction of that pull, in degrees."
  },
  "cometSpeed": {
@@ -366,6 +375,7 @@
   "min": 0,
   "max": 2,
   "section": "layers",
+  "learnable": true,
   "help": "A steady pull on the heavy dye, as a tilt or a wind would give, so it trails into comets."
  },
  "coverWeight": {
@@ -478,6 +488,7 @@
   "min": 0.8,
   "max": 1,
   "section": "physics",
+  "learnable": true,
   "help": "How much of the motion survives each step. Up is more momentum and less friction."
  },
  "darkField": {
@@ -493,6 +504,7 @@
   "min": 0,
   "max": 3,
   "section": "squish",
+  "learnable": true,
   "help": "How much the gap's depth slows the liquid, so it creeps where the glasses are close."
  },
  "deskBrightness": {
@@ -508,6 +520,7 @@
   "min": 0,
   "max": 0.0002,
   "section": "physics",
+  "learnable": true,
   "help": "How fast dye spreads into its surroundings. It costs speed, so it stays small."
  },
  "dimmer": {
@@ -547,6 +560,7 @@
   "min": 0,
   "max": 2,
   "section": "physics",
+  "learnable": true,
   "help": "Heat spreads faster than dye, as in real water. With Dye Weight it makes salt fingers."
  },
  "dropHeight": {
@@ -554,6 +568,7 @@
   "min": 0,
   "max": 2,
   "section": "interaction",
+  "learnable": true,
   "help": "How far a dropped liquid falls. Zero lays it on the plate, one splashes."
  },
  "dryTime": {
@@ -646,6 +661,7 @@
   "max": 0.5,
   "curve": 3,
   "section": "physics",
+  "learnable": true,
   "help": "How fast the liquid dries off the plate."
  },
  "exposure": {
@@ -653,6 +669,7 @@
   "min": 0,
   "max": 1,
   "section": "lamp",
+  "learnable": true,
   "help": "On the lamp, the camera's iris: more light, every colour keeping its contrast. On black, thin dye reads as bare glass."
  },
  "faraday": {
@@ -726,6 +743,14 @@
   "section": "videoloop",
   "learnable": true,
   "help": "How long one trip round the loop takes: short smears, long leaves separate copies marching in step. Needs Video Feedback above 0."
+ },
+ "feedbackEdge": {
+  "label": "Loop Edge",
+  "min": 0,
+  "max": 1,
+  "section": "videoloop",
+  "learnable": true,
+  "help": "The screen falls away round and soft at its edge, so a zoomed-out loop shows no straight frame. Needs Video Feedback above 0."
  },
  "feedbackFocus": {
   "label": "Loop Blur",
@@ -820,6 +845,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "The field coil under the dish: past 0.47 the ferrofluid fingers into a maze, wide stripes near onset, narrower as the field rises."
  },
  "filmBright": {
@@ -884,6 +910,7 @@
   "min": 0,
   "max": 0.9,
   "section": "film",
+  "learnable": true,
   "help": "Brightness below which the film turns transparent, a black key."
  },
  "filmMix": {
@@ -891,6 +918,7 @@
   "min": 0,
   "max": 1,
   "section": "film",
+  "learnable": true,
   "help": "How strongly a loaded film loop or the camera shows through the dye."
  },
  "filmPhysics": {
@@ -1086,6 +1114,7 @@
   "max": 30,
   "curve": 2,
   "section": "lamp",
+  "learnable": true,
   "help": "How many turns a minute the gel wheel makes."
  },
  "gelWheel": {
@@ -1101,6 +1130,7 @@
   "min": 0,
   "max": 1,
   "section": "squish",
+  "learnable": true,
   "help": "How deep the winding channels in the glass are. Liquid runs along them and creeps over the ridges between. 0 is plain glass."
  },
  "glassSmear": {
@@ -1149,6 +1179,7 @@
   "min": 0,
   "max": 1,
   "section": "look",
+  "learnable": true,
   "help": "Steepens the surface the lens sees. Zero is real. On dye alone it shows only with Dye Index Boost up; oil and pours show it at once."
  },
  "glow": {
@@ -1180,6 +1211,7 @@
   "min": 0,
   "max": 1,
   "section": "layers",
+  "learnable": true,
   "help": "Blends blobs together like metaballs, so two that touch fuse."
  },
  "grainScale": {
@@ -1188,6 +1220,7 @@
   "max": 1200,
   "curve": 2,
   "section": "texture",
+  "learnable": true,
   "help": "How fine that speckle is. Higher is a finer grain. Needs Granulation above 0."
  },
  "granulation": {
@@ -1211,6 +1244,7 @@
   "min": 0.8,
   "max": 1,
   "section": "physics",
+  "learnable": true,
   "help": "How quickly heat on the plate dies away. Near one it lingers."
  },
  "holdApart": {
@@ -1218,6 +1252,7 @@
   "min": 0,
   "max": 1,
   "section": "oil",
+  "learnable": true,
   "help": "How hard two colours hold apart. 0 is real: dyes in one water mix. Up, their edge pulls tight and pools round."
  },
  "hueJourney": {
@@ -1316,6 +1351,7 @@
   "min": 0,
   "max": 3.75,
   "section": "lamp",
+  "learnable": true,
   "help": "The lamp's colour: neutral 6500 K down to a 3200 K halogen, with a soft vignette. Warmer is dimmer; lift Exposure."
  },
  "layerCount": {
@@ -1339,6 +1375,7 @@
   "min": 0,
   "max": 2,
   "section": "texture",
+  "learnable": true,
   "help": "Shows the second layer magnified and drifting, so one frame carries two scales of pattern. Needs 2 Layers."
  },
  "ledBright": {
@@ -1395,6 +1432,7 @@
   "min": 0,
   "max": 2,
   "section": "layers",
+  "learnable": true,
   "help": "How fast the LED ring turns."
  },
  "lensDispersion": {
@@ -1553,6 +1591,7 @@
   "min": 0,
   "max": 1,
   "section": "reactions",
+  "learnable": true,
   "help": "A reagent diffusing into a gel precipitates in rings spaced ever wider apart."
  },
  "lightModel": {
@@ -1642,6 +1681,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "Where the close-up camera points across the plate."
  },
  "macroAimY": {
@@ -1649,6 +1689,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "Where the close-up camera points up the plate."
  },
  "macroCellScale": {
@@ -1656,6 +1697,7 @@
   "min": 0.15,
   "max": 3,
   "section": "macro",
+  "learnable": true,
   "help": "How big those cells are. Small is many tiny cells."
  },
  "macroCells": {
@@ -1663,6 +1705,7 @@
   "min": 0,
   "max": 2,
   "section": "macro",
+  "learnable": true,
   "help": "How much paint-cell and bubble structure shows up close."
  },
  "macroChase": {
@@ -1678,6 +1721,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "The close-up camera's depth of field: how fast the liquid goes soft away from the point it is focused on."
  },
  "macroFine": {
@@ -1685,6 +1729,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "Dye finer than the grid up close, carried without blur: stirring folds it into fine threads. 0 is the grid magnified."
  },
  "macroHold": {
@@ -1693,6 +1738,7 @@
   "max": 60,
   "curve": 2,
   "section": "macro",
+  "learnable": true,
   "help": "Seconds spent on one bead before the camera cuts to the next. Auto camera only."
  },
  "macroLacing": {
@@ -1700,6 +1746,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "Dark filaments along the edges of the dye, seen up close."
  },
  "macroRelief": {
@@ -1707,6 +1754,7 @@
   "min": 0,
   "max": 1,
   "section": "macro",
+  "learnable": true,
   "help": "Depth up close: focused just past the liquid, swells gather the light from beneath and hollows spread it; steep walls go dark."
  },
  "macroSync": {
@@ -1730,6 +1778,7 @@
   "min": 0.02,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "How far below the glass the magnet sits. Close is a tight, hard point, far is a broad soft pull."
  },
  "magnetSize": {
@@ -1745,6 +1794,7 @@
   "min": 0,
   "max": 3,
   "section": "ferro",
+  "learnable": true,
   "help": "How strong the magnet under the plate is."
  },
  "magnetWalk": {
@@ -1752,6 +1802,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "How far the magnet wanders on its own around where you put it. Zero holds it still."
  },
  "magnetX": {
@@ -1759,6 +1810,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "Where the magnet sits across the plate."
  },
  "magnetY": {
@@ -1766,6 +1818,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "Where the magnet sits up the plate."
  },
  "markBright": {
@@ -1806,6 +1859,7 @@
   "min": 0,
   "max": 1,
   "section": "mark",
+  "learnable": true,
   "help": "How opaque the logo or title is over the finished frame. Zero takes it off."
  },
  "markSat": {
@@ -1866,6 +1920,7 @@
   "min": 0,
   "max": 1,
   "section": "camera",
+  "learnable": true,
   "help": "Satellite droplets on the glass, hundreds of tiny lenses."
  },
  "moireAmount": {
@@ -1889,6 +1944,7 @@
   "min": 0,
   "max": 1,
   "section": "moire",
+  "learnable": true,
   "help": "The designs' shape dial: the spokes' sweep, the spiral's starts, the waves' height, the groove's wiggle."
  },
  "moireDensity": {
@@ -1896,6 +1952,7 @@
   "min": 4,
   "max": 400,
   "section": "moire",
+  "learnable": true,
   "help": "How many lines each sheet prints across the frame's height."
  },
  "moireGap": {
@@ -1903,6 +1960,7 @@
   "min": 0,
   "max": 20,
   "section": "moire",
+  "learnable": true,
   "help": "How far each sheet sits from the liquid: blurs the fine lines and lets the liquid bend the lower sheet."
  },
  "moireRatio": {
@@ -1910,6 +1968,7 @@
   "min": 0.5,
   "max": 2,
   "section": "moire",
+  "learnable": true,
   "help": "The upper sheet's line spacing against the lower's: a little off 1 beats into rings."
  },
  "moireSlide": {
@@ -1917,6 +1976,7 @@
   "min": -0.5,
   "max": 0.5,
   "section": "moire",
+  "learnable": true,
   "help": "Slides the upper sheet sideways across the lower one."
  },
  "moireSpin": {
@@ -1940,6 +2000,7 @@
   "min": 0,
   "max": 1,
   "section": "oil",
+  "learnable": true,
   "help": "Surface tension between oil and water, at 1 the poured oil's own: oil rounds into drops, threads break into beads, drops merge."
  },
  "oilThickness": {
@@ -1987,6 +2048,7 @@
   "min": 0,
   "max": 1,
   "section": "reactions",
+  "learnable": true,
   "help": "The dye changes colour with acidity, like red cabbage: pink in acid, green in base."
  },
  "phaseAmount": {
@@ -1994,6 +2056,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "How much ferrofluid a pour lays down. Zero keeps it off the plate."
  },
  "phaseDisplace": {
@@ -2009,6 +2072,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "How big the ferrofluid's domains are, from small beads at zero to big hands at one."
  },
  "phaseSharp": {
@@ -2016,6 +2080,7 @@
   "min": 0,
   "max": 1,
   "section": "ferro",
+  "learnable": true,
   "help": "How hard the ferrofluid refuses to blur into a grey wash."
  },
  "plateCurve": {
@@ -2023,6 +2088,7 @@
   "min": -1,
   "max": 1,
   "section": "squish",
+  "learnable": true,
   "help": "How much deeper the liquid lies between the two clock glasses in the middle than at the rim. Below zero they touch in the middle."
  },
  "platePressure": {
@@ -2030,6 +2096,7 @@
   "min": 0,
   "max": 1,
   "section": "squish",
+  "learnable": true,
   "help": "How hard the top glass presses the liquid when it is squeezed."
  },
  "plateRock": {
@@ -2046,6 +2113,7 @@
   "min": 0,
   "max": 1,
   "section": "squish",
+  "learnable": true,
   "help": "How quickly the glasses spring apart again after a press."
  },
  "plateTiltX": {
@@ -2069,6 +2137,7 @@
   "min": 0,
   "max": 1,
   "section": "tilt",
+  "learnable": true,
   "help": "How far the plate stands up, from flat on the projector to upright on the wall, which sets what gravity can do."
  },
  "polariser": {
@@ -2084,6 +2153,7 @@
   "min": 0,
   "max": 1.5,
   "section": "look",
+  "learnable": true,
   "help": "A final soft blur that runs the shapes together. Needs Gooey Blending above 0."
  },
  "prismAngle": {
@@ -2188,6 +2258,7 @@
   "min": 0,
   "max": 2,
   "section": "squish",
+  "learnable": true,
   "help": "Heavy drops run down the glass in streaks, as rain does on a window. Needs the plate tipped (Gravity): flat, nothing runs."
  },
  "raster": {
@@ -2215,6 +2286,14 @@
   "learnable": true,
   "help": "How many lines the relief is drawn with. Needs Scan Relief above 0."
  },
+ "rasterSmooth": {
+  "label": "Relief Smooth",
+  "min": 0,
+  "max": 1,
+  "section": "signal",
+  "learnable": true,
+  "help": "Averages a line's lift along it: fine-grained liquid draws smooth ridges, not a sawtooth. Needs Scan Relief above 0."
+ },
  "rays": {
   "label": "Rays",
   "min": 0,
@@ -2236,6 +2315,7 @@
   "min": 0,
   "max": 1,
   "section": "camera",
+  "learnable": true,
   "help": "How much the dye and the bubbles bend what is under them."
  },
  "rheinberg": {
@@ -2267,6 +2347,7 @@
   "min": 0,
   "max": 1.3,
   "section": "spin",
+  "learnable": true,
   "help": "How fast the dish turns."
  },
  "satellites": {
@@ -2487,6 +2568,7 @@
   "min": 0,
   "max": 2,
   "section": "physics",
+  "learnable": true,
   "help": "Dye makes the liquid heavier. Upright, it sinks in fingers; flat, it slumps out along the glass."
  },
  "songFollow": {
@@ -2510,6 +2592,7 @@
   "min": 0,
   "max": 1,
   "section": "lamp",
+  "learnable": true,
   "help": "Mixes dyes across six bands of the spectrum rather than three, for cleaner mixtures."
  },
  "spinAudioDepth": {
@@ -2517,6 +2600,7 @@
   "min": 0,
   "max": 1,
   "section": "spin",
+  "learnable": true,
   "help": "How hard a band of the music pushes the dish round."
  },
  "spinAuto": {
@@ -2543,6 +2627,7 @@
   "max": 1,
   "step": 1,
   "section": "spin",
+  "learnable": true,
   "help": "Which way the dish turns."
  },
  "spinDrag": {
@@ -2550,6 +2635,7 @@
   "min": 0,
   "max": 1,
   "section": "spin",
+  "learnable": true,
   "help": "What the dish rests on. Low coasts for seconds after a flick, high stops it almost at once."
  },
  "spinImpulse": {
@@ -2558,6 +2644,7 @@
   "max": 2,
   "curve": 1.5,
   "section": "spin",
+  "learnable": true,
   "help": "How hard one flick of the dish hits."
  },
  "spinRpm": {
@@ -2573,6 +2660,7 @@
   "min": 0,
   "max": 1,
   "section": "spin",
+  "learnable": true,
   "help": "How much the motor drifts off its set speed, now and then turning back on itself."
  },
  "stageMode": {
@@ -2589,6 +2677,7 @@
   "min": 0,
   "max": 1,
   "section": "stock",
+  "learnable": true,
   "help": "What the whole show is photographed on, from clean digital to a film stock."
  },
  "stockGate": {
@@ -2596,6 +2685,7 @@
   "min": 0,
   "max": 1,
   "section": "stock",
+  "learnable": true,
   "help": "The dark soft edge of the film gate around the frame. Needs Film Stock above 0."
  },
  "stockGrain": {
@@ -2604,6 +2694,7 @@
   "max": 3,
   "curve": 2,
   "section": "stock",
+  "learnable": true,
   "help": "How much film grain is laid over the whole picture. Needs Film Stock above 0."
  },
  "stockGrainSize": {
@@ -2612,6 +2703,7 @@
   "max": 16,
   "curve": 2,
   "section": "stock",
+  "learnable": true,
   "help": "How coarse each grain is. Needs Film Stock and Grain above 0."
  },
  "stockWeave": {
@@ -2620,6 +2712,7 @@
   "max": 12,
   "curve": 2,
   "section": "stock",
+  "learnable": true,
   "help": "The picture wandering a little in the projector's gate, as old film does. Needs Film Stock above 0."
  },
  "surfactantFlow": {
@@ -2627,6 +2720,7 @@
   "min": 0,
   "max": 1,
   "section": "oil",
+  "learnable": true,
   "help": "Soap drops the tension and the surface streams away, carrying dye. It stays: on a plate soaped all over, more does nothing."
  },
  "surge": {
@@ -2634,6 +2728,7 @@
   "min": 0,
   "max": 1,
   "section": "automation",
+  "learnable": true,
   "help": "How much the plate breathes: surges of activity with rests between them. Zero is one steady rate."
  },
  "tank": {
@@ -2737,6 +2832,7 @@
   "min": 0,
   "max": 1.6,
   "section": "master",
+  "learnable": true,
   "help": "Lets the song set the plate's pace instead of the look. At the top, the music alone decides."
  },
  "thicknessOptics": {
@@ -2744,6 +2840,7 @@
   "min": 1,
   "max": 3,
   "section": "lamp",
+  "learnable": true,
   "help": "Colour depth follows the gap between the glasses: a press pales the dye, a deep pool saturates (Beer-Lambert; ×1 is real)."
  },
  "thinFilm": {
@@ -2751,6 +2848,7 @@
   "min": 0,
   "max": 1,
   "section": "camera",
+  "learnable": true,
   "help": "Interference colour where the dye runs thin between bright dye and bare glass."
  },
  "thinGap": {
@@ -2767,6 +2865,7 @@
   "min": 0,
   "max": 360,
   "section": "tilt",
+  "learnable": true,
   "help": "Which way the tilted plate runs downhill, as a compass on the screen. Zero is toward the top."
  },
  "transmission": {
@@ -2774,6 +2873,7 @@
   "min": 0,
   "max": 1,
   "section": "lamp",
+  "learnable": true,
   "help": "How light passes through the dye: thin pale, thick deep. Zero is a flat glow."
  },
  "turbulenceDetail": {
@@ -2782,6 +2882,7 @@
   "max": 4,
   "step": 1,
   "section": "texture",
+  "learnable": true,
   "help": "How many sizes of swirl are stirred in, from broad eddies only to fine curls on top."
  },
  "turbulenceScale": {
@@ -2830,6 +2931,7 @@
   "min": 0,
   "max": 1,
   "section": "interaction",
+  "learnable": true,
   "help": "A steady shaking of the dish that keeps the surface restless."
  },
  "vortexAngle": {
@@ -2903,6 +3005,7 @@
   "min": 0,
   "max": 2,
   "section": "physics",
+  "learnable": true,
   "help": "Spins small eddies back up that a grid solver smooths away. Flair rather than physics."
  },
  "waterGlass": {

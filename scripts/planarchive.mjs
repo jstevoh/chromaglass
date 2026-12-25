@@ -152,7 +152,8 @@ function sweep(lines, archiveLines) {
 const tally = (all) => all.reduce((m, l) => (l.trim() ? m.set(l.trim(), (m.get(l.trim()) ?? 0) + 1) : m), new Map());
 const ids = (all) => new Set(all.flatMap((l) => [...l.matchAll(IDS)].map((m) => m[1].replace(/[.-]+$/, ''))));
 
-const files = fs.readdirSync(LIVE).filter((f) => f.endsWith('.md') && f !== 'README.md').sort();
+// The ledger (ledger*.md) is a record moved whole out of PLAN.md, which this never swept, so it is not swept now.
+const files = fs.readdirSync(LIVE).filter((f) => f.endsWith('.md') && f !== 'README.md' && !f.startsWith('ledger')).sort();
 const before = [], after = [], writes = [];
 let movedItems = 0, movedBytes = 0;
 for (const f of files) {

@@ -2,7 +2,7 @@
 
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
-import { GAP_KERNELS } from './fluid/gap';
+import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
 import { PHASE_KERNELS } from './fluid/phase';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
@@ -52,6 +52,7 @@ export const KERNELS: Record<string, string> = {
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
+  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...OIL_PHASE_KERNELS,
