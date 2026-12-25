@@ -54,6 +54,11 @@ test went with them, and its other half (a pour's volume is its own liquid's, `m
 `npm run oilspeckle` on the two together: 6 of 6, at sixty steps a second 1 speck of water, 1 of oil and 4
 ragged cells, at thirty 0, 1 and 1 (its bars are 5 and 15; before 53-16a, 144 specks and 204 ragged cells).
 
+**With 59-37b, Lava Lamp's bottle.** That one landed while this waited: a sealed plate on edge now lays its oil's
+pull at the faces as the open plate does, at its own step's width where the open plate takes sixty's. The two
+join: a bottle's edges take one law each by the same vote, read at the bottle's own step, and Film Hold's push goes
+at the faces there too. The joined readings are in the pull request.
+
 ## Found
 - **13-native-1h-2i-1** (S, open): under S 8 (256² at sixty steps a second) each cell still reads its own
   law, so a 256² grid keeps some of its stair. With the vote on there the plate was livelier: `npm run

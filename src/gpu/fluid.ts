@@ -754,7 +754,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (and post-rupture bridge pull once drained), at the cells only where the
-      // oil's pull is too: on the open thin gap (cells < 0) capFaces lays both on the edge itself (filmPush, capFace.ts).
+      // oil's pull is too: on the open thin gap and in a bottle (cells < 0) capFaces lays both on the edge itself (filmPush, capFace.ts).
       if (film && !(cells < 0 && pull > 0)) this.stepMixFilm(pass, mix!.read, smooth, pull, cells, hold);
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
     /*
