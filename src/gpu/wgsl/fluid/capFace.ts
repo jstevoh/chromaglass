@@ -67,7 +67,7 @@
 
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL, FILM_REACH } from './capillary';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
@@ -208,8 +208,10 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   Nor in a film (PLAN 19ak-31), for the same reason, and a film's pull is
   laid as a thread's is. A film is water held thin between two bodies of
   oil: Film Hold's cells (filmSqueeze, oil past 0.55 on both sides along a
-  line within FILM_REACH), which Classic's dish is full of, cells laid
-  touching and drops of water laid between and inside them. Its two edges
+  line within FILM_REACH; since PLAN 53-16a only those of them with other
+  oil straight across, filmFaces below), which Classic's dish is full of,
+  cells laid touching and drops of water laid between and inside them. Its
+  two edges
   are two or three cells apart, so the middle of one is read inside the
   other's band, at the waist the blur draws between them; and Film Hold
   takes back the concave part of the curvature at the cell itself (kappa),
@@ -272,8 +274,8 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   But slowed so, the films let go of the water (47p-7c-2w-d-3f-c). On
   Classic's dish at 384² (classicdish seed 1) the slow share is 0.106, a
   tenth of the pull, and a drop of water held inside a cell is a film to
-  filmSqueeze (oil on both sides within FILM_REACH), so its own rounding
-  pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
+  filmSqueeze (oil on both sides within FILM_REACH; a small one is none to
+  filmFaces since PLAN 53-16a), so its own rounding pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
   the cells a mottled web (spread 5.0 → 25.7 levels, bar 10), a dark ring
   round the cells (97.5 → 89.4%, bar 92). Main before 19ak-54 read 16, 5.0
   and 97.5 on the same run, so all three were that one slowing. Taking
@@ -454,6 +456,84 @@ export function capSpreadFor(S0: number): number {
   return hi;
 }
 
+/*
+  Which waist Film Hold takes back (PLAN 53-16a; `npm run oilspeckle`).
+
+  Two drops a few cells apart are blurred into each other, and the blur reads
+  a waist between them: a concave edge, up to one over a cell, that no liquid
+  has and that pulls the drops shut. Film Hold takes that pull back. It did so
+  on every cell filmSqueeze calls a film, whose four lines (two axes, two
+  diagonals) ask only for oil on both sides within FILM_REACH, and the wall
+  of any round pocket of water passes that: a line along the wall meets the
+  same wall again both ways, for every pocket under some 36 cells across the
+  radius at 512². There the concave curvature is the liquid's own, and it is
+  what draws a finger of water back out of the oil. With the whole of it
+  taken away and the pull between the fingers left, the wall frayed: every
+  ring in Splodascope at 512², from the first second, clean in 256²'s fewer
+  cells. The push (mixFilm) looks down the edge's own normal and never took
+  part: at 25 steps the rings are smooth with it alone and ragged with the
+  take-back alone.
+
+  So the take-back asks what the blur asks: is there other oil straight
+  across the water, within the cells the blur and the curvature's stencil
+  read (two of the blur, one of the gradient, one of its divergence)? Whole
+  to three cells, nothing at five.
+
+  And only of a water that goes on along the edge: a drop of water a few
+  cells across, shut in oil, has oil straight across it too, its own far
+  wall, and its concave pull is all that keeps it round. Oil within
+  FILM_REACH both ways along the tangent as well as across is such a drop
+  (filmFaces' last line), and no film.
+
+  The film's law asks the same (capCurve's film). It was read off
+  filmSqueeze too, so patches of a pocket's wall a few cells long took the
+  films' spread, which walks only along film cells: a patch shorter than the
+  spread is averaged over itself alone, the pull that step can hold is a
+  tenth of what 512² lays, and its wave grew into specks of water in the oil
+  beside it. The crowd's specks of water and of oil after 25 steps, at
+  sixty steps a second and at thirty (`npm run oilspeckle`'s lines 3 and
+  5), with the pour's fault (mixPour) and the take-back's already mended:
+  8 and 21 with the law read off filmSqueeze, 6 and 12 with the oil across
+  alone, 1 and 1 with the drop let out as well, and 1 and 0 with no film's
+  law at all (which Classic's held drops need, the films' account above).
+
+  What was tried after that, and is not kept. The oil across lets go of more
+  than pockets and shut drops. On Classic's plate at 512², fifteen steps
+  into `npm run filmrate`, filmSqueeze marks 7152 cells, 5606 of them in a
+  film in open water and 1546 in a shut pocket; 1415 are still films, with
+  a twentieth of the take-back's weight. Down the middle of a film the
+  blurred oil's gradient points along the film, toward its neck, so the
+  walk down it meets only water and the middle row is no film; and water
+  wider than five cells between two drops is none at all. So a second test
+  asked for the film itself, in filmSqueeze's place for the law, the spread
+  and the take-back alike: water whose two walls face each other (the
+  gradients at the first oil each way along a line, their dot under −0.25)
+  and that goes on between them for twelve cells. It kept four in five of
+  the cells of a film in open water (4571 of 5606) and one in seventeen of
+  a shut pocket's (93 of 1546), and cleared Splodascope as this does. But
+  `npm run filmwait`'s large pair joined at 22.9 s, where the check allows
+  22 (main 18.4, this 16.8). The walls at a film's two mouths turn away
+  from each other, so 4 of that film's 48 cells were no film in the first
+  second, and the drain's clock, which rides the slow flow along the film,
+  lagged from there. Letting two walls that both bend as a drop's does
+  stand 60° apart brought those cells back (80 of 80 over both pairs), and
+  the pair was still apart at 23.2 s, with `npm run filmhold` at 27 of 35
+  drops, under its 28 (main 33, this and the walls' test 29 on Metal).
+
+  How far those checks swing, read on the way, so the next change is not
+  weighed on one reading. `npm run filmrate` kicks once, and a kick moved
+  by a part in a hundred thousand moves its ratio by 0.4: over five such
+  kicks on Metal main read 2.32 to 2.70 (mean 2.56, four of the five over
+  its 2.4) and the walls' test 2.45 to 2.96, and this read 2.28, 2.90 and
+  3.18 over three. Its 3.18 was taken for this fix's fault, and is what
+  started the second test. `npm run filmwait`'s large pair joins on main at
+  18.4 s as laid, at 19.7 s with the drops 1% larger, at 21.3 s laid half a
+  cell down and near 22.1 s half a cell across (this at 16.8, 17.6, 16.8
+  and 17.6 s). `npm run filmhold` moves less with where its crowd is laid:
+  at three half-cell places main holds 33, 33 and 33 of 35, and this 29,
+  31 and 29.
+*/
+export const FILM_FACES = [3, 5];
 /** The least |∇c̃| capCurve reads an edge at (a cell's blur changing by under 0.4% a cell has no edge to pull). */
 const EDGE_LEAST = '0.004';
 // capCurve's σκ where there was no edge, kept for the next step to see (anything past NO_EDGE_BELOW).
@@ -580,11 +660,13 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     blur's artefact, not a force a real film feels: a held film's faces are
     each its own drop's surface, flat or bowed into the bigger drop by the
     smaller's 1/R, never a neck as tight as the blur's. So in a film
-    (FILM_WGSL's filmSqueeze: oil past 0.55 on both sides of the cell along
-    one of four lines within FILM_REACH, the very cells whose water the hold
-    charges for in mixMu) the concave part of κ is taken back by Film
-    Hold's share, and the push answers the drops' own Laplace pressure, as
-    a real disjoining pressure does. A lone round drop is convex everywhere
+    (filmFaces' cells since PLAN 53-16a: water with other oil straight
+    across it within FILM_FACES and open along its edge. Until then every
+    cell of FILM_WGSL's filmSqueeze, oil past 0.55 on both sides along one
+    of four lines within FILM_REACH, which are still the cells whose water
+    the hold charges for in mixMu) the concave part of κ is taken back by
+    Film Hold's share, and the push answers the drops' own Laplace pressure,
+    as a real disjoining pressure does. A lone round drop is convex everywhere
     and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
 
     A film's cells are its water's only (c < ½), as mixMu's charge for
@@ -626,6 +708,24 @@ fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   }
   return f;
 }
+// How much of a film's waist is the blur's here (0 to 1): the oil facing this cell's own across the water, straight
+// down the edge's normal, near enough for the blur to have mixed the two edges (FILM_FACES, above).
+fn filmFaces(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
+  var m = 0.0;
+  for (var k = 1; k <= ${FILM_REACH}; k++) {
+    let q = vec2i(round(vec2f(p) - g / gl * f32(k)));
+    m = max(m, smoothstep(0.55, 0.9, cc(q, n)) * smoothstep(${FILM_FACES[1].toFixed(1)}, ${FILM_FACES[0].toFixed(1)}, f32(k)));
+  }
+  // Shut in along the edge both ways too: a small drop of water's own far wall, not another's.
+  let t = vec2f(-g.y, g.x) / gl;
+  var up = false;
+  var down = false;
+  for (var k = 1; k <= ${FILM_REACH} && m > 0.0; k++) {
+    up = up || cc(vec2i(round(vec2f(p) + t * f32(k))), n) > 0.55;
+    down = down || cc(vec2i(round(vec2f(p) - t * f32(k))), n) > 0.55;
+  }
+  return select(m, 0.0, up && down);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -645,7 +745,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let d = clamp((0.5 - cs(p, n)) / gl, -3.0, 3.0);
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   // A film is water (c < ½): the oil's own side of an edge is its body's (above, PLAN 58-3a).
-  let film = A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5 && filmSqueeze(p, n) > 0.01;
+  // And water with other oil straight across it and open along its edge: not a round pocket's own wall, nor a
+  // small shut drop's (filmFaces, FILM_FACES, PLAN 53-16a).
+  let faces = select(0.0, filmFaces(p, g, gl, n), A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5);
+  let film = faces > 0.01;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
   // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
@@ -657,7 +760,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
   var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
-  if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
+  if (film) { k -= A.a.z * drainF * faces * min(kappa, 0.0); }
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge
