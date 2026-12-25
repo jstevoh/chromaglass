@@ -144,6 +144,10 @@
  *   back at once, and what is uneven is the colour it brought, the carry's
  *   error frozen in a pool with no diffusion, not a refill still under way.
  *
+ * Since the air field holds each pocket's own volume (38h-16ae) the small one
+ * leaves 0.0198, under the bar, so its line is held and no longer owed; the
+ * wide one leaves 0.033.
+ *
  * Asked: under LEFT_MOST left in the middle of each, and after each pop every
  * cell within three radii between EVEN_LOW and EVEN_HIGH of the pool: the
  * pool is one concentration, so a carry that moves colour per unit of liquid
@@ -445,7 +449,11 @@ try {
     for (const r0 of [0.05, 0.08]) {
       const r = await runIn(bare.page, { kind: 'whole', r: r0, pop: true });
       console.log(`donor, radius ${r0}${shedKernel ? ' (airShed off)' : ''}: left under it ${f3(r.held.inside)}; thirty steps after the pop, within three radii ${f3(r.popped.lo)} to ${f3(r.popped.hi)}; total ${keptOf(r, r.popped).toFixed(3)}%`);
-      line('donor', `15g-8f: without airShed, a bubble of radius ${r0} put down whole leaves under ${LEFT_MOST} of the pool in its middle`, r.held.inside < LEFT_MOST, f3(r.held.inside), shedKernel);
+      // The small one is held, not owed, since the air field took each pocket's own volume (38h-16ae): 0.0198,
+      // where the old soft disc left 0.026. The wide one still leaves 0.033 and waits for the donor.
+      const emptied = `15g-8f: without airShed, a bubble of radius ${r0} put down whole leaves under ${LEFT_MOST} of the pool in its middle`;
+      if (r0 === 0.05) check(emptied, r.held.inside < LEFT_MOST, r.held.inside.toFixed(4));
+      else line('donor', emptied, r.held.inside < LEFT_MOST, f3(r.held.inside), shedKernel);
       line('donor', `15g-8f: thirty steps after it pops, every cell within three radii is ${EVEN_LOW} to ${EVEN_HIGH} of the pool`, r.popped.lo >= EVEN_LOW && r.popped.hi <= EVEN_HIGH, `${f3(r.popped.lo)} to ${f3(r.popped.hi)}`, shedKernel);
       check(`donor, radius ${r0}: the plate's colour kept to ${TOTAL_KEPT}% through the pop`, Math.abs(keptOf(r, r.popped)) < TOTAL_KEPT, `${keptOf(r, r.popped).toFixed(3)}%`);
     }
