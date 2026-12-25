@@ -1,0 +1,186 @@
+/**
+ * The projector's wall through a display sleep, in the native Mac app
+ * (PLAN 54r-0e, the sleep half).
+ *
+ *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--no-build]
+ *
+ * What was reported (2026-12-24, a 4K projector at 60 Hz): after the displays
+ * had slept 20 s, the wall drawn by Metal came back by itself but at 1440x810
+ * where it had been 1920x1080, with 34 to 43 new frames a second where it had
+ * had 59, and was still so half a minute later. That reading watched the wall
+ * from outside and could not say what had made it smaller. This one asks the
+ * page once a second, through the whole sleep, what it hears and what it
+ * decides: every frame interval the quality governor was fed, every move it
+ * made and why, the grid and the step rate, beside the wall's own numbers.
+ *
+ * `--arm page` is the page's plate read back onto the wall (the reported
+ * case); `--arm helper` the Metal plate's own surfaces, the app's default,
+ * which needs CG_DAWN_NODE as `npm run macshell`'s wall does. The Mac runs its
+ * own sleep and wake (`pmset displaysleepnow`, `caffeinate -u`), so nobody
+ * touches it, and nobody may: a touch ends the sleep early, which the reading
+ * would see as a wall that never slept. A real system sleep and a closed lid
+ * are not here: they stop this script too, and belong to the owner's hands
+ * (docs/plan/needs/54r-0e-sleep-lid-mbp.md).
+ *
+ * Mac only, a projector plugged in, under the Mac's lock. Exit 1 when the wall
+ * did not come back as it was.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/** Seconds of the wall read before the sleep, once it has settled. */
+const BEFORE_S = 15;
+/** Seconds the wall has to come back in, after the wake: the projector finds its signal again in 3 to 6. */
+export const BACK_S = 15;
+
+/**
+ * The verdict, pure, so its known answers run in node (scripts/rungs-sleep.mjs).
+ * `samples` are one a second, `at` in seconds on the script's clock; `sleep`
+ * and `wake` the moments the displays were told. Rates are over the samples'
+ * own spans, since a page asked once a second while the displays sleep may
+ * answer less often.
+ */
+export function judgeSleep({ samples, sleep, wake, moves }) {
+  const span = (from, to) => samples.filter((s) => s.at >= from && s.at < to);
+  const rate = (list) => {
+    const secs = list.reduce((n, s) => n + s.seconds, 0);
+    return secs > 0 ? list.reduce((n, s) => n + s.presented, 0) / secs : 0;
+  };
+  const before = span(sleep - BEFORE_S, sleep), after = span(wake + BACK_S, Infinity);
+  if (before.length < 5 || after.length < 5) return [['the reading covers the wall before the sleep and after the wake', false, `${before.length} samples before, ${after.length} after`]];
+  const was = before.at(-1), is = after.at(-1);
+  const asleep = span(sleep + 3, wake);
+  const hz = [rate(before), rate(asleep), rate(after)];
+  const late = moves.filter((m) => m.at >= sleep && m.at < wake + BACK_S);
+  return [
+    ['the reading covers the wall before the sleep and after the wake', true, `${before.length} samples before, ${after.length} after`],
+    ['the displays really slept (the wall presented under half its rate)', hz[1] < hz[0] / 2, `${hz[1].toFixed(1)}/s asleep, ${hz[0].toFixed(1)}/s before`],
+    ['the wall comes back at the size it had', is.size === was.size && !!was.size, `${was.size} before, ${is.size} after`],
+    ['and at the rate it had', hz[2] >= hz[0] * 0.9, `${hz[0].toFixed(1)}/s before, ${hz[2].toFixed(1)}/s after`],
+    ['the sleep cost no quality step', late.length === 0, late.length ? late.map((m) => `${(m.at - sleep).toFixed(1)} s ${m.why} → rung ${m.rung}, ${m.stepRate} steps`).join('; ') : 'none'],
+  ];
+}
+
+/** Asked of the page: open the wall, then once a second what the page and the wall say. */
+const question = (arm, seconds) => `
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dbg = () => (window.chromaglassDebug ? window.chromaglassDebug() : null);
+  const gov = () => (window.chromaglassGovernor ? window.chromaglassGovernor() : null);
+  const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
+  if (!m) return JSON.stringify({ error: 'no metalProjector on the bridge' });
+  const helper = ${JSON.stringify(arm === 'helper')};
+  let ready = false;
+  for (let end = performance.now() + 60000; !ready && performance.now() < end; await sleep(250)) {
+    ready = helper ? !!(await m.state()).byPlate : ((dbg() && dbg().webgpu && dbg().webgpu.frames) || 0) > 120;
+  }
+  if (!ready) return JSON.stringify({ error: helper ? 'the helper never said its plate can feed a wall' : 'the page never drew' });
+  await sleep(4000);
+  let s = await m.state();
+  if (!s.open) {
+    const key = (o) => window.dispatchEvent(new KeyboardEvent('keydown', Object.assign({ key: 'k', bubbles: true }, o)));
+    key({ ctrlKey: true }); await sleep(400);
+    if (!document.querySelector('[data-testid="palette-input"]')) { key({ metaKey: true }); await sleep(400); }
+    const input = document.querySelector('[data-testid="palette-input"]');
+    if (!input) return JSON.stringify({ error: 'the palette did not open' });
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'send the show');
+    input.dispatchEvent(new Event('input', { bubbles: true })); await sleep(400);
+    const row = document.querySelector('[data-testid="palette-row-open-wall"]');
+    if (!row) return JSON.stringify({ error: 'the palette has no Send the show row' });
+    row.click();
+    for (let end = performance.now() + 10000; performance.now() < end && !s.open; await sleep(200)) s = await m.state();
+  }
+  if (!s.open) return JSON.stringify({ error: 'the wall did not open', state: s });
+  const samples = [], fed = [];
+  let heard = gov() ? gov().fedCount : 0, last = performance.now();
+  await m.stats(true);
+  const end = Date.now() + ${seconds * 1000};
+  while (Date.now() < end) {
+    await sleep(1000);
+    const app = await m.stats(true), now = performance.now(), g = gov(), d = dbg(), p = (app && app.projector) || {};
+    if (g) {
+      const n = Math.min(g.fedCount - heard, g.fedLog.length);
+      for (const ms of n > 0 ? g.fedLog.slice(-n) : []) fed.push([Date.now(), Math.round(ms * 10) / 10]);
+      heard = g.fedCount;
+    }
+    samples.push({
+      wall: Date.now(), seconds: (now - last) / 1000, presented: (p.wall && p.wall.presented) || 0, vsyncs: (p.wall && p.wall.vsyncs) || 0,
+      surfaces: (p.receiver && p.receiver.surfaces) || 0, received: (p.receiver && p.receiver.received) || 0, size: p.wall && p.wall.inWidth ? p.wall.inWidth + 'x' + p.wall.inHeight : (p.receiver && p.receiver.size) || '',
+      screen: p.wall ? p.wall.drawableWidth + 'x' + p.wall.drawableHeight + ' at ' + Math.round(p.wall.hz) + ' Hz' : '',
+      gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden,
+      rung: g ? g.rungIndex : null, stepRate: g ? g.stepRate : null, frameMs: g ? g.frameMs : null, lagMs: g ? g.lagMs : null, grid: d && d.status ? d.status.grid : null,
+    });
+    last = now;
+  }
+  const g = gov();
+  return JSON.stringify({ state: await m.state(), samples, fed, base: Date.now() - performance.now(), trail: g ? g.trail : [], moves: g ? g.moveLog : [] });
+`;
+
+async function main() {
+  if (process.platform !== 'darwin') { console.log('sleepwake: a Mac\'s to run (the native app, a projector and its displays\' sleep)'); process.exit(2); }
+  const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : or; };
+  const arm = arg('arm', 'page'), asleepS = Number(arg('asleep', 20)), afterS = Number(arg('after', 60));
+  const out = resolve(arg('out', join(root, 'scratch', 'sleepwake')));
+  mkdirSync(out, { recursive: true });
+  if (!process.argv.includes('--no-build')) {
+    for (const [cmd, args] of [['npm', ['run', 'build']], ['swift', ['build', '--package-path', 'mac', '--product', 'ChromaGlassNative']]]) {
+      const r = spawnSync(cmd, args, { cwd: root, encoding: 'utf8', timeout: 900_000 });
+      if (r.status !== 0) { console.log(`FAIL ${cmd} ${args.join(' ')}\n${`${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /error/i.test(l)).slice(0, 8).join('\n')}`); process.exit(1); }
+    }
+  }
+  const binDir = spawnSync('swift', ['build', '--package-path', join(root, 'mac'), '--show-bin-path'], { encoding: 'utf8' }).stdout.trim();
+  const extra = { CG_METAL_PLATE: '0', CG_METAL_PROJECTOR: '1' };
+  if (arm === 'helper') {
+    const node = process.env.CG_DAWN_NODE ? resolve(root, process.env.CG_DAWN_NODE) : '';
+    if (!existsSync(node)) { console.log('sleepwake: --arm helper needs CG_DAWN_NODE (mac/dawn/build.sh)'); process.exit(2); }
+    const bundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
+    await (await import('./dawnplate-pack.mjs')).buildPlateBundle(bundle);
+    Object.assign(extra, { CG_METAL_PLATE: '1', CG_DAWN_NODE: node, CG_DAWNPLATE_BUNDLE: bundle });
+    delete extra.CG_METAL_PROJECTOR;
+  }
+  // The wall settles its quality over the first half minute, so the sleep waits for 45 s of it.
+  const settleS = 45, total = settleS + asleepS + afterS;
+  const data = mkdtempSync(join(tmpdir(), 'cg-sleepwake-')), file = join(data, 'question.js');
+  writeFileSync(file, question(arm, total));
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CHROMAGLASS_WALL: '1',
+    CHROMAGLASS_QUERY: '?debug&gpu=strong&tier=local&seed=1', ...extra };
+  for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
+  if (arm === 'helper') delete env.CG_METAL_PROJECTOR;
+  const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let said = '';
+  child.stdout.on('data', (d) => { said += d; }); child.stderr.on('data', (d) => { said += d; });
+  const gone = new Promise((r) => child.once('exit', r));
+  const cap = setTimeout(() => child.kill('SIGKILL'), (total + 150) * 1000);
+  const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
+  // The page opens the wall some 8 to 12 s in; a slower opening only lengthens the before.
+  await wait(12 + settleS);
+  const sleep = Date.now(); spawnSync('pmset', ['displaysleepnow']); console.log('displays told to sleep');
+  await wait(asleepS);
+  const wake = Date.now(); spawnSync('caffeinate', ['-u', '-t', '2']); console.log('displays told to wake');
+  await gone; clearTimeout(cap);
+  rmSync(data, { recursive: true, force: true });
+  const line = said.split('\n').find((l) => l.startsWith('RESULT '));
+  let a = null;
+  try { a = line ? JSON.parse(line.slice(7)) : null; } catch { a = null; }
+  writeFileSync(join(out, `${arm}.json`), JSON.stringify({ arm, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
+  if (!a || a.error) { console.log(`FAIL sleepwake ${arm}: ${a?.error ?? `no answer; the app said ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`}`); process.exit(1); }
+
+  // Everything on one clock, in seconds from the sleep.
+  const at = (ms) => (ms - sleep) / 1000;
+  const samples = a.samples.map((s) => ({ ...s, at: at(s.wall) }));
+  const moves = a.moves.map((m) => ({ ...m, at: at(a.base + m.at * 1000) }));
+  console.log('   s   shown/s refresh/s   size       grid rung steps frameMs lagMs   longest fed ms');
+  for (const s of samples.filter((x) => x.at > -16)) {
+    const f = a.fed.filter(([t]) => t <= s.wall && t > s.wall - s.seconds * 1000).map(([, ms]) => ms);
+    console.log(`${s.at.toFixed(1).padStart(6)} ${(s.presented / s.seconds).toFixed(1).padStart(7)} ${(s.vsyncs / s.seconds).toFixed(1).padStart(8)}   ${s.size.padEnd(10)} ${String(s.grid).padStart(5)} ${String(s.rung).padStart(4)} ${String(s.stepRate).padStart(5)} ${(s.frameMs ?? 0).toFixed(1).padStart(7)} ${(s.lagMs ?? 0).toFixed(1).padStart(5)}   ${f.length ? `${Math.max(...f).toFixed(0)} of ${f.length}` : '-'}`);
+  }
+  console.log(`the wall's screen: ${samples.at(-1)?.screen}; the page's moves:\n  ${a.trail.join('\n  ')}`);
+  let failed = 0;
+  for (const [name, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${arm}: ${name} — ${detail}`); }
+  process.exit(failed ? 1 : 0);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
