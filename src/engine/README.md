@@ -204,7 +204,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   layers' report, Undo's snapshot and restore, themes, the back plate, the stage), made once by
   the host and given as its handle. `ActsPage`: the page's two parts (`emit`, `film`; the
   stage's flag goes out as a `staged` event and the sound is the inbox's, 50d-5d-2); the film's six acts make a `<video>` and open captures, so they are
-  the page's (`components/plateFilm.ts` `pageFilm(state)`) and pass through. `npm run enginestate`
+  the page's (`components/plateFilm.ts` `pageFilm(boxes)`, over the film's two boxes, `FilmBoxes`;
+  `keptFilm(state, keep)` hands a plate mounted in another's place the boxes the one before it
+  held, kept in the wrapper's `FilmKeep`, so a film plays on through the Mac's take-back,
+  13-native-6b-14i-2, `npm run metalpage` line 17b) and pass through. `npm run enginestate`
   makes them in plain Node and holds that each writes the state it was made from.
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
   app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
