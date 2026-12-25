@@ -40,6 +40,11 @@ list, the wall line turning with the test pattern, and a pad's Stand By.
 
 - **54r-0c-2c** (open, S): cause above, by the arithmetic; the reading that confirms it is
   `docs/plan/needs/54r-0c-2c-ambient-on-the-air.md`, and then the bar is the owner's question.
+- **54r-0c-2d** (new, S): at 1280×800 the plate drops 36 px on Setup and is 36 px shorter than on
+  Perform (356,222 550×234 against 356,186 550×270), so it jumps when the tab is changed. By
+  reading, not by bisecting: the Stand by button (54r-0c-2) made Setup's plate bar one button too
+  wide for one row there, and it wraps. `npm run layout` is red on it, 107/108, on main as well as here, with the same numbers;
+  layout runs only in the nightly sweep, so that change's own checks could not say so.
 
 ## Notes
 
