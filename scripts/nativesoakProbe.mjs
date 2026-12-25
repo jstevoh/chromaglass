@@ -50,7 +50,7 @@
  */
 import { execFile } from 'node:child_process';
 import { basename } from 'node:path';
-import { webKitOwner } from './nativesoakOwn.mjs';
+import { domainAnswer, webKitOwner } from './nativesoakOwn.mjs';
 
 /*
   The tools counted as probes. `heap` and `vmmap` are the two measured on
@@ -422,7 +422,7 @@ export const listProcesses = () => new Promise((resolvePs, rejectPs) => {
 });
 
 const listDomain = (pid) => new Promise((resolveList) => {
-  execFile('launchctl', ['print', `pid/${pid}`], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => resolveList(err ? null : String(out)));
+  execFile('launchctl', ['print', `pid/${pid}`], { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (err, out) => resolveList(domainAnswer(err, String(out))));
 });
 
 export function probeWatcher({ appPid, appBin = '', ps = listProcesses, domainText = listDomain, clock = Date.now }) {
@@ -440,7 +440,14 @@ export function probeWatcher({ appPid, appBin = '', ps = listProcesses, domainTe
         if (!rows.length) return probeBlind(state);
         // The list is from before launchd is asked whose the pages are, so the look ends here.
         const ended = clock();
-        return owner(rows).then((webkit) => probePoll(state, started, ended, probesSeen(rows, ourProcesses(rows, appPid, webkit, appName))));
+        return owner(rows).then((webkit) => {
+          const seenWith = (set) => probesSeen(rows, ourProcesses(rows, appPid, set, appName));
+          const seen = seenWith(webkit);
+          // A probe on a page launchd could not be asked about is a look that
+          // could not see, never a clean one.
+          if (!seen.length && webkit.unsure.size && seenWith(new Set([...webkit, ...webkit.unsure])).length) return probeBlind(state);
+          return probePoll(state, started, ended, seen);
+        });
       })
       .catch(() => probeBlind(state))
       .finally(() => { flying = null; });

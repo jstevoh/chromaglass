@@ -90,7 +90,7 @@ export function webKitOwner(appPid, domainText) {
     const listedNow = new Set(webkit.map((r) => r.pid));
     for (const pid of [...own, ...misses.keys()]) if (!listedNow.has(pid)) { own.delete(pid); misses.delete(pid); }
     const unknown = webkit.filter((r) => !own.has(r.pid) && (misses.get(r.pid) ?? 0) < 3);
-    if (!unknown.length) return new Set(own);
+    if (!unknown.length) return Object.assign(new Set(own), { unsure: new Set() });
     const tree = new Set([appPid]);
     for (let grew = true; grew;) { grew = false; for (const r of rows) if (!tree.has(r.pid) && tree.has(r.ppid)) { tree.add(r.pid); grew = true; } }
     const texts = await Promise.all(rows.filter((r) => tree.has(r.pid) && !listedNow.has(r.pid)).map((r) => domainText(r.pid)));
@@ -100,9 +100,21 @@ export function webKitOwner(appPid, domainText) {
       if (tree.has(r.pid) || listed.has(r.pid)) own.add(r.pid);
       else if (answered) misses.set(r.pid, (misses.get(r.pid) ?? 0) + 1);
     }
-    return new Set(own);
+    // unsure: pages nobody could be asked about this time. They are not ours yet,
+    // and not anybody else's either, so a probe on one cannot be called clean.
+    const unsure = new Set(answered ? [] : unknown.map((r) => r.pid).filter((pid) => !own.has(pid)));
+    return Object.assign(new Set(own), { unsure });
   };
 }
+
+/*
+  What a `launchctl print pid/<pid>` run amounts to. Exit 125, "Domain does not
+  support specified action", is launchd answering that this process has no
+  services of its own to list; counted as a failure it would leave every page on
+  the Mac unsettled, and launchd asked about them once a second for the run.
+  A timeout or any other error says nothing either way.
+*/
+export const domainAnswer = (err, out) => (!err ? out : err.code === 125 ? '' : null);
 
 /*
   A WebKit process that leaves takes its memory out of the sum, and the one

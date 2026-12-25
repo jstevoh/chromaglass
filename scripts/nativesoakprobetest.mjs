@@ -28,6 +28,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { stallMark, STALL_SECONDS } from './nativesoakPage.mjs';
+import { domainAnswer } from './nativesoakOwn.mjs';
 import {
   framesShort, gapsRead, listProcesses, ourProcesses, plateSlow, PROBE_MAX_HOLD, PROBE_MAX_SHARE, PROBE_TOOLS, probeBlind, probeHold, probeMark,
   probePoll, probeReport, probesSeen, probeSpans, probeState, probeWatcher, psRows, stampMinutes, stampPageRows,
@@ -136,6 +137,11 @@ const seenIn = (extra) => {
   const other = await look('  300   250 heap 400'), mine = await look('  300   250 heap 150');
   check('watcher: a heap on another app\'s page process is not seen', !other, JSON.stringify(other));
   check('watcher: a heap on the app\'s own page process is', !!mine && same(mine.tools, ['heap']), JSON.stringify(mine));
+  // launchd could not be asked: a probe on a page nobody can place is a look that could not see.
+  const w = probeWatcher({ appPid: 100, appBin: '/opt/cg/mac/.build/release/ChromaGlassNative', ps: async () => [...base, '  300   250 heap 150'].join('\n'), domainText: async () => null, clock: () => 1000 });
+  await w.look();
+  check('watcher: a heap on a page launchd could not be asked about is a blind look, not a clean one', w.state.blind === 1 && w.state.polls === 0, `${w.state.blind} blind, ${w.state.polls} clean or seen`);
+  check('launchctl: a process with no domain of its own (exit 125) has answered; any other failure has not', domainAnswer({ code: 125 }, '') === '' && domainAnswer({ code: 1 }, '') === null && domainAnswer({ killed: true }, '') === null && domainAnswer(null, 'x') === 'x');
 }
 
 // ── 2. Looks into spans ──────────────────────────────────────────────────────────────────────────

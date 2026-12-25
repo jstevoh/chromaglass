@@ -57,7 +57,7 @@ const check = (what, ok, why) => { console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}
   'none' (a page with no `heard` in its debug state). `blind: [from, to]` is a
   page whose debug state cannot be read between those times, though it draws.
 */
-function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false, sound = null } = {}) {
+function standIn({ stall = null, heard = 'music', live = true, blind = null, still = false, sound = null, deadGo = false } = {}) {
   let now = 0, seq = 0;
   const timers = [];
   const calls = { keysSet: 0, keysRemove: 0, start: [], state: 0, stop: 0 };
@@ -76,7 +76,7 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   };
   const window = {
     chromaglassMusic: (src) => { songAt = now; audio.currentSrc = `https://x${src}`; return { src }; },
-    chromaglassGo: (id) => { plate = id; },
+    chromaglassGo: (id) => { if (!deadGo) plate = id; },
     chromaglassDebug: () => { if (blind && now >= blind[0] && now < blind[1]) throw new Error('no debug state'); return ({ webgpu: { frames: still ? 0 : Math.floor(drawn() / 1000 * 30) + 61 }, plate, ...(heard === 'none' ? {} : { heard: { volume: level(), energy: 0 } }) }); },
   };
   // The door on the song's road (src/app/soundDoor.ts): a level on the element's node that is there one second in thirty, and the states a test names.
@@ -220,9 +220,14 @@ async function ask({ page: fault, ...o }) {
   check('looks every minute: the rows alone see none of them', out.looks.length >= 4 && rowsOnly === 0, `${rowsOnly} of ${out.looks.length}`);
   check('looks every minute: read at the end of its time, every look is seen and the mark passes', mark[1] === true && new RegExp(`^${out.looks.length} of ${out.looks.length} seen$`).test(mark[2]), mark[2]);
   check('looks every minute: no Go is made with under 15 s of the set left', out.looks.every((l) => l.t < 4 * 60 + 75 && l.heldAt - l.t > 10), out.looks.map((l) => `${l.t}-${l.heldAt}`).join(' '));
-  // A Go that did nothing leaves the glass as it was, at the end of its time and on every row.
-  const stuck = looksMark(out.looks.map((l) => ({ ...l, held: 'classic' })), out.rows.map((r) => ({ ...r, plate: 'classic' })), 4, 1);
-  check('looks every minute: a Go that did nothing still fails', stuck[1] === false && /not soap-film/.test(stuck[2]), stuck[2]);
+  // A Go that did nothing, run through the page itself: the reading at the end
+  // of each look has to come off the glass, not off the look that was asked.
+  const dead = (await ask({ stream: false, lookMinutes: 1, page: { deadGo: true } })).out;
+  const stuck = looksMark(dead.looks, dead.rows, 4, 1);
+  check('looks every minute: a Go that did nothing still fails', dead.looks.length >= 4 && stuck[1] === false && /not soap-film/.test(stuck[2]), stuck[2]);
+  // A look that took until after every row of its time is not saved by the last reading.
+  const late = looksMark([{ t: 60, id: 'soap-film', held: 'soap-film', heldAt: 200 }], [{ t: 120, plate: 'classic' }, { t: 180, plate: 'classic' }], 4, 1);
+  check('looks: rows that read another look are not overruled by the reading at the end', late[1] === false, late[2]);
   // The glass read too soon after the Go says nothing about whether the look stayed.
   const soon = looksMark([{ t: 60, id: 'soap-film', held: 'soap-film', heldAt: 65 }], [], 4, 1);
   check('looks every minute: a reading within 10 s of the Go does not count', soon[1] === false, soon[2]);

@@ -283,7 +283,11 @@ export function looksSeen(looks, rows) {
     const until = all[i + 1]?.t ?? Infinity;
     // held is the glass read at the end of the look's time, as the next Go is about to be made (54r-1n-p).
     const atEnd = l.heldAt > l.t + 10 && l.held === l.id;
-    return { ...l, seen: !l.error && (atEnd || rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id)) };
+    const row = rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id);
+    // The end reading stands in only where no row fell inside the look's time: a
+    // row that read some other look there is not overruled by a later reading.
+    const unread = !rows.some((r) => r.t > l.t + 10 && r.t < until);
+    return { ...l, seen: !l.error && (row || (unread && atEnd)) };
   });
 }
 
