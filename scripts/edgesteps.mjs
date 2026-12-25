@@ -267,7 +267,9 @@ async function run(n, plugins, tag) {
 }
 
 const t0 = Date.now();
-const [wall, less, ctlWall, ctlLess] = await Promise.all([run(512, [], 'edgesteps-512'), run(384, [], 'edgesteps-384'), run(512, [cellsPick], 'edgesteps-control-512'), run(384, [cellsPick], 'edgesteps-control-384')]);
+// Two labs at a time: four opened at once on four busy cores ran past the lab's own wait for its first page.
+const [wall, less] = await Promise.all([run(512, [], 'edgesteps-512'), run(384, [], 'edgesteps-384')]);
+const [ctlWall, ctlLess] = await Promise.all([run(512, [cellsPick], 'edgesteps-control-512'), run(384, [cellsPick], 'edgesteps-control-384')]);
 const smooth = (r, n) => r.rms <= RIM_MOST && r.p95 <= TOOTH_MOST && r.rms <= SMOOTHED * r.laid && r.length >= RIM_LEAST[n];
 const bars = (r, n) => `at most ${RIM_MOST} and ${TOOTH_MOST}, under ${SMOOTHED} of the lay's own ${r.laid.toFixed(4)}, over at least ${RIM_LEAST[n]} cells`;
 line(smooth(wall, 512), `2. Classic at 512² after ${STEPS} steps: the oil's rims stray ${say(wall)} (${bars(wall, 512)})`);
