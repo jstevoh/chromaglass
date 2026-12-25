@@ -18,7 +18,9 @@
  *
  * What the solver does (src/gpu/wgsl/fluid/layer.ts, src/gpu/fluid/layer.ts):
  * the layer's thickness H = h / h₀ is moved face by face by the lubrication
- * flux T = (h₀ dt / 2μ dx²) H² ΔΠ + (ρ g h₀³ dt / 3μ dx²) H³ ΔH, the dye (a
+ * flux T = (h₀ dt / 2μ dx²) H² ΔΠ + (ρ g h₀³ dt / 3μ dx²) H³ ΔP, where
+ * P = H − (σ / ρ g dx²) ∇²H is the layer's pressure head (its weight and its
+ * surface's curvature, PLAN 47g-2) solved for the end of the step; the dye (a
  * column amount) goes with the water that carries it, and the film with the
  * surface, which moves at 3/2 the layer's mean speed.
  *
@@ -63,6 +65,22 @@
  *                Depth 0 no film is laid and no layer is made. Before
  *                47g-9 the open dish laid no film and readLayer stayed
  *                null.
+ *  6.  levels    The layer levels at the rate its weight and its surface
+ *                tension set together (PLAN 47g-2). A ripple one part in
+ *                fifty high, laid with no film on the plate, has a known
+ *                answer: the step is implicit, so a ripple of grid
+ *                eigenvalue λ = 4 sin²(π / wavelength) keeps
+ *                1 / (1 + kG λ (1 + ℓ² λ)) of its height each step, with
+ *                kG = ρ g h₀³ dt / 3μ dx² and ℓ² = σ / ρ g dx² (3.0 cells²
+ *                at 128: the capillary length, 2.7 mm, is 1.7 cells). At
+ *                eight cells' wavelength the curvature term is 1.76 times
+ *                the weight's, at thirty-two it is a ninth of it, so the two
+ *                wavelengths weigh the two terms apart. Bar: every step's
+ *                kept share within 2% of that answer at 1 mm and at 0.3 mm.
+ *                Before 47g-2 the layer had no curvature term and its
+ *                gravity was capped at 0.2 a sub-step, so at 1 mm an
+ *                eight-cell ripple kept 0.63 of its height a step where the
+ *                answer is 0.32.
  *
  *   npm run marangonidrop
  *
@@ -264,6 +282,61 @@ try {
       ? `milk at 8 s: min H ${tM.h.toFixed(3)}, rim H ${rM.peak.toFixed(3)} at r ${rM.r.toFixed(3)}; glycerine rim at r ${rG.r.toFixed(3)} (H ${rG.peak.toFixed(3)})`
       : `readLayer after milk ${made(milk) ? 'made' : 'null'}, after glycerine ${made(gly) ? 'made' : 'null'}: the app's pour laid no film on the open dish`)
       + `; ${dryText} (bars min < 0.9, rim > 1.03 at r ≥ ${edge.toFixed(3)}, glycerine's rim inside milk's; at 0 no film, no layer, centre ≥ 0.95)`);
+
+  /* Levelling against its known answer (PLAN 47g-2). No film, no dye: only
+     the layer's own weight and surface tension act on a ripple H = 1 + a
+     cos(2π x / wavelength), which the grid's closed walls carry exactly (a
+     whole number of waves across, cell centres at half steps, so the slope
+     at each wall is zero). The numbers the answer is made from are written
+     here and not read from the solver, so a wrong constant there fails:
+     water's density and tension, g, the lab plate's 200 mm across N cells,
+     and the layer's viscosity floor of 0.05 Pa·s (src/gpu/fluid/layer.ts:
+     the pool's own thinGapViscosity is under it at the lab's gap). The
+     ripple is read back by its own Fourier sum, so harmonics the H³
+     conductance makes (second order in a) are not counted as height; what
+     is left of H − 1 after the ripple is taken out is printed, and must
+     stay under a tenth of the ripple laid. */
+  const AMP = 0.02, LEVEL_STEPS = 4;
+  const level = (depth, cells) => page.evaluate(async ([N, STEP, depth, cells, AMP, steps]) => {
+    await lab.create(N, N);
+    const wave = (i) => Math.cos((2 * Math.PI * (i + 0.5)) / cells);
+    const laid = new Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) laid[j * N + i] = 1 + AMP * wave(i);
+    lab.setLayer(laid, depth);
+    const amps = [AMP];
+    let drift = 0, rest = 0;
+    for (let s = 0; s < steps; s++) {
+      await lab.step(1, { magnetSeconds: STEP, layerDepth: depth });
+      const layer = await lab.solver().readLayer();
+      if (!layer) return null;
+      let a = 0, sum = 0;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = layer.data[j * N + i]; a += (h - 1) * wave(i); sum += h; }
+      a *= 2 / (N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) rest = Math.max(rest, Math.abs(layer.data[j * N + i] - 1 - a * wave(i)));
+      drift = Math.max(drift, Math.abs(sum / (N * N) - 1));
+      amps.push(a);
+    }
+    return { amps, drift, rest };
+  }, [N, STEP, depth, cells, AMP, LEVEL_STEPS]);
+  const DX = 0.2 / N;
+  const kept = (depthMm, cells) => {
+    const kG = (1000 * 9.81 * (depthMm / 1000) ** 3 * STEP) / (3 * 0.05 * DX * DX);
+    const l2 = 0.072 / (1000 * 9.81 * DX * DX);
+    const lam = 4 * Math.sin(Math.PI / cells) ** 2;
+    return { all: 1 / (1 + kG * lam * (1 + l2 * lam)), weight: 1 / (1 + kG * lam) };
+  };
+  const levels = [];
+  for (const [depth, cells] of [[1, 8], [1, 32], [0.3, 8]]) {
+    const got = await level(depth, cells);
+    const want = kept(depth, cells);
+    const shares = got ? got.amps.slice(1).map((a, i) => a / got.amps[i]) : [];
+    const off = shares.length ? Math.max(...shares.map((s) => Math.abs(s / want.all - 1))) : Infinity;
+    levels.push({ depth, cells, want, shares, off, drift: got ? got.drift : Infinity, rest: got ? got.rest : Infinity });
+  }
+  check('6. a ripple levels at the rate its weight and its surface tension set together',
+    levels.every((l) => l.off <= 0.02 && l.drift <= 1e-5 && l.rest <= 0.1 * AMP),
+    levels.map((l) => `${l.depth} mm, ${l.cells} cells: kept a step ${l.shares.map((s) => s.toFixed(4)).join(', ')} (answer ${l.want.all.toFixed(4)}; by weight alone ${l.want.weight.toFixed(4)}), off ≤ ${(l.off * 100).toFixed(2)}%, mean H off 1 by ≤ ${l.drift.toExponential(1)}, off the ripple ≤ ${l.rest.toExponential(1)}`).join('; ')
+      + ` (bars 2%, 1e-5, ${(0.1 * AMP).toExponential(0)})`);
 } finally {
   await close();
 }
