@@ -11,7 +11,9 @@
  * with its own account beside the line that mends it: a pour's volume thinned
  * the oil it fell in (src/gpu/fluid/mixPour.ts), and Film Hold took a round
  * pocket's own wall, and a small water drop's far one, for the two faces of a
- * film (FILM_FACES, src/gpu/wgsl/fluid/capFace.ts).
+ * film. The last two are gone with the take-back itself: Film Hold's push is
+ * now laid at the faces with the pull (filmPush, src/gpu/wgsl/fluid/capFace.ts;
+ * PLAN 13-native-1h-2i), so no cell's wall is taken for a film's.
  *
  * The plate is Splodascope's own crowd of discs and rings with its own liquid
  * settings, and on it the look's own first drops: oil in a disc, oil on open
