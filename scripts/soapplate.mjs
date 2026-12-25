@@ -51,6 +51,22 @@
  *      it the whole frame holds a fresh film's thickness again (within 20%),
  *      one that moves and drains (painted-fresh cells left ruptured would
  *      not); and a film over the floor (200 nm) is left alone.
+ *      The thick film's own push keeps to the frame's pace while it does: the
+ *      sub-steps THICK_PROJECT asks for are read on every step of the redraw,
+ *      and stay under ten times what the frame's flow asks for. Until
+ *      2026-12-25 its pressure was warm-started from the step before, and a
+ *      pocket of thick film shut in by black has no one pressure level, so as
+ *      pockets joined the differences between their levels were pushed as if
+ *      they were real: one step of this redraw asked for 5,922 sub-steps, 36
+ *      seconds of them on the runner, and this check never ended inside its
+ *      part (no nightly sweep finished it). The control is the film's own
+ *      state: black film was there, in enough of those steps, for the fault to
+ *      have shown.
+ *
+ *   5b. A push far past any the plate can make (hundreds of metres a second)
+ *      costs a frame's work, not the machine: no step asks for more than the
+ *      solver's cap of sub-steps (MAX_SUBSTEPS), the film goes only as far as
+ *      those carry it, and none of it is made, lost or driven below nothing.
  *
  *   6. The angle is Snell's: drawn at Film Angle 45 the plate follows the CPU
  *      reference at cosI = cos 45° more closely than it follows the reference
@@ -129,6 +145,11 @@ const R = 256;         // the plate's picture: two pixels a film cell, the frame
 const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
 const { page, close } = await openLab();
+// Where it is, as it goes: everything is measured in one call into the page, so
+// a run that stuck in there used to end with no word at all (the nightly's part
+// was cancelled ten nights with nothing printed to say which section).
+const t0 = Date.now();
+page.on('console', (m) => { if (m.text().startsWith('at ')) console.log(`  ${((Date.now() - t0) / 1000).toFixed(0).padStart(4)} s  ${m.text()}`); });
 let res;
 try {
   res = await page.evaluate(async ({ N, R }) => {
@@ -145,6 +166,7 @@ try {
     const sum = (a) => a.reduce((x, y) => x + y, 0);
     const o = {};
 
+    console.log('at 1');
     // 1 and 2: a film ten seconds old (150 steps at four times its pace).
     await lay();
     await lab.step(150, { soapFilm: 1, soapFilmRate: 4 });
@@ -176,6 +198,7 @@ try {
     o.madeOff = lab.solver().fields.soapFilm !== null;
     o.offB = Array.from(await lab.render(R, { ...look, soapFilm: 0 }, cam));
 
+    console.log('at 4');
     // 4: the same film stirred and not. The stir is off the frame's middle,
     // in the plate's upper left (plate uv 0.35, 0.7, which is the film's cell
     // 0.275 across and 0.2 down: the film's rows run down the picture), so a
@@ -196,9 +219,20 @@ try {
     o.hStir = await stirred(true);
     o.hStill = await stirred(false);
 
-    // 5: a drained film, drawn again.
+    // 5: a drained film, drawn again. Each step's own numbers are kept as it
+    // goes (the solver's stats buffer: the sub-steps its top speed asked for),
+    // copied on the GPU beside the step, so nothing waits and nothing is changed.
+    console.log('at 5, a drained film drawn again');
     await lay();
     await lab.step(1, { soapFilm: 1 });
+    const plate5 = film(), step5 = plate5.step, stats5 = plate5.film.buffers.stats, KEEP = 400;
+    const dev5 = lab.solver().device;
+    const log5 = dev5.createBuffer({ size: KEEP * 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    let n5 = 0;
+    plate5.step = function (enc, ...a) {
+      step5.call(this, enc, ...a);
+      if (n5 < KEEP) enc.copyBufferToBuffer(stats5, 0, log5, 64 * n5++, 64);
+    };
     film().film.write(new Float32Array(N * N).fill(20));
     await lab.step(60, { soapFilm: 1 });
     o.hHalf = Array.from((await film().read()).h);
@@ -212,6 +246,43 @@ try {
     await lab.step(60, { soapFilm: 1 });
     o.hKept = Array.from((await film().read()).h);
     o.sums = [sum(o.hStir), sum(o.hStill)];
+    o.samePlate5 = film() === plate5;
+    delete plate5.step;
+    await log5.mapAsync(GPUMapMode.READ);
+    {
+      const st = new Float32Array(log5.getMappedRange());
+      o.subs5 = [];
+      for (let k = 0; k < n5; k++) o.subs5.push({ whole: st[16 * k + 3], black: st[16 * k + 8] > 0, thick: st[16 * k + 9] });
+    }
+    log5.destroy();
+
+    // 5b: a push no film ever gets (a vortex over the frame at some 300 m/s,
+    // which wants over ten thousand sub-steps): the step must come back.
+    console.log('at 5b, a push no film ever gets');
+    {
+      const f = plate5.film, ext = new Float32Array((N + 1) * N * 2);
+      const h0 = new Float32Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h0[j * N + i] = 500 + 200 * Math.sin(i * 0.2) * Math.cos(j * 0.13);
+      // From a stream function that is zero on the walls, so it is divergence-free face by face.
+      const psi = (i, j) => 1e4 * Math.sin((Math.PI * i) / N) * Math.sin((Math.PI * j) / N);
+      for (let j = 0; j < N; j++) for (let i = 0; i <= N; i++) ext[j * (N + 1) + i] = psi(i, j + 1) - psi(i, j);
+      for (let j = 0; j <= N; j++) for (let i = 0; i < N; i++) ext[(N + 1) * N + j * N + i] = psi(i, j) - psi(i + 1, j);
+      f.write(h0);
+      dev5.queue.writeBuffer(f.buffers.ext, 0, ext);
+      const t = performance.now();
+      f.step(1 / 60, {});
+      const h = (await f.read()).h;
+      const buf = dev5.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+      const enc = dev5.createCommandEncoder();
+      enc.copyBufferToBuffer(f.buffers.stats, 0, buf, 0, 64);
+      dev5.queue.submit([enc.finish()]);
+      await buf.mapAsync(GPUMapMode.READ);
+      const st = Array.from(new Float32Array(buf.getMappedRange()));
+      buf.destroy();
+      let moved = 0;
+      for (let i = 0; i < h.length; i++) moved = Math.max(moved, Math.abs(h[i] - h0[i]));
+      o.push = { subs: st[3], speed: st[2], before: sum(Array.from(h0)), after: sum(Array.from(h)), low: Math.min(...h), high: Math.max(...h), moved, ms: performance.now() - t };
+    }
 
     /*
       Section 7 starts on a clean plate. The ratio below divides out what
@@ -331,6 +402,7 @@ try {
     o.black = await through();
     o.flat = flat;
 
+    console.log('at 8');
     // 8: big motions run, small ones crawl. The same 20 nm of unevenness,
     // laid once as one frame-wide tilt (thick on the left, thin on the right)
     // and once as patches 6 mm across, at a slow drain rate so the film has
@@ -355,6 +427,7 @@ try {
     o.mobPatch = await mobility((x, y) => Math.cos(2 * Math.PI * x / 6) * Math.cos(2 * Math.PI * y / 6));
     o.mobTilt = await mobility((x) => Math.cos(Math.PI * x / N), 12);
 
+    console.log('at 9');
     // 9: the film's own plumes stir the air. No dye and nothing stirred, so
     // the plate has no flow at all: whatever turns the air is the film.
     await lab.create(N);
@@ -533,6 +606,23 @@ const reported = (px) => {
   check('and the redrawn film is alive: it changes (over 1% of its spread) and drains', moved > 0.01 && later < after, `${(100 * moved).toFixed(1)}%, ${after.toFixed(0)} → ${later.toFixed(0)} nm`);
   const keptBottom = rows(res.hKept, N / 2 + 8, N - 4);
   check('and a film that has not drained (200 nm, over the floor) is not drawn again', keptBottom < 250, `bottom half ${keptBottom.toFixed(0)} nm after a second`);
+
+  /*
+    The film's speed stays a film's. Turning the flow aside round the black
+    cells used to start from the last step's pressure, and the pockets of fresh
+    film between them fed that back: this very redraw reached 160 m/s and asked
+    5,922 sub-steps of one frame, over half a minute in one shader here and a
+    stopped plate on a screen. The whole frame's flow asks 4 to 6 and turning it
+    aside at an edge at most triples that (15 measured), so ten times is not flow.
+  */
+  const partly = res.subs5.filter((k) => k.black && k.thick > 0);
+  const gain = Math.max(...partly.map((k) => k.thick / Math.max(1, k.whole)));
+  const most = Math.max(...res.subs5.map((k) => k.thick));
+  check('control: the redraw was watched, and black film stood in it for 60 steps or more', res.samePlate5 && partly.length >= 60, `${partly.length} of ${res.subs5.length} steps`);
+  check('turning the flow round black film does not speed it up tenfold (it reached a thousandfold)', gain < 10, `at most ${gain.toFixed(1)} times the frame's own sub-steps, ${most} in one step`);
+  const p = res.push;
+  check('and no push, however wild, asks a step for more than 256 sub-steps: the step comes back', p.speed > 100 && p.subs === 256, `${p.speed.toFixed(0)} m/s, ${p.subs} sub-steps, ${(p.ms / 1000).toFixed(1)} s`);
+  check('and the film it pushed is moved and all there (total within 1e-4, nothing under 0)', p.moved > 20 && Math.abs(p.after / p.before - 1) < 1e-4 && p.low >= 0 && Number.isFinite(p.high), `moved ${p.moved.toFixed(0)} nm, total ${((p.after / p.before - 1) * 1e6).toFixed(1)} ppm, ${p.low.toFixed(0)} to ${p.high.toFixed(0)} nm`);
 }
 
 // ── 6. The angle ─────────────────────────────────────────────────────

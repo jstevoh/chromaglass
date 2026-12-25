@@ -32,11 +32,12 @@
  *      vf[i, j] = vf*[i, j] - (p[i, j] - p[i, j-1])
  *    with all four walls strictly zero, reduces the maximum face speed `uMax`,
  *    and computes the CFL sub-step count `steps = max(1, ceil(uMax * dt / (0.45 * dx)))`
- *    and sub-step size `subDt = dt / steps`.
+ *    and sub-step size `subDt = dt / steps`, never more than `MAX_SUBSTEPS`.
  *
  * 4. `soapThickProject`: when any black cell is present (`stats[8] > 0`),
  *    re-projects the masked velocity onto `div u = 0` inside the non-ruptured
- *    film (`u_n = 0` on every wall and face touching a black cell), preventing
+ *    film (`u_n = 0` on every wall and face touching a black cell), started from
+ *    zero pressure each step (why is said where it is zeroed), preventing
  *    the fake divergence that drained cells above a black spot to 0 nm. When no
  *    black cell is present it copies `(uf, vf)` straight into `velT`.
  *
@@ -89,6 +90,14 @@ const BLACK_COHESION_SWEEPS: u32 = 2u;
 const PLATEAU_AREA_FACTOR: f32 = 0.42920367;
 const MENISCUS_SUCTION_COEF: f32 = 3.0e-6;
 const PINCH_PLUME_RATE: f32 = 0.14;
+// The most transport sub-steps one step may take. The count comes from the
+// film's top speed, so without a ceiling one bad speed is a shader that never
+// returns, and on a screen a plate that stops. A real film asks up to
+// 15 at 60 frames a second (a drained film drawn again, 128 square), so some 225
+// at the plate's longest step of a quarter second, which this leaves alone. Past
+// the ceiling the sub-step keeps its own safe length and the film moves only as
+// far as 256 of them carry it: the same flow, slower, so no film is made or lost.
+const MAX_SUBSTEPS: f32 = 256.0;
 
 fn minmod(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
@@ -353,8 +362,8 @@ var<workgroup> wgMaxStar: f32;
     let dx = U.step.y;
     stats[2] = uMax;
     if (dt > 0.0) {
-      let steps = max(1.0, ceil((uMax * dt) / (0.45 * dx)));
-      let subDt = dt / steps;
+      let steps = clamp(ceil((uMax * dt) / (0.45 * dx)), 1.0, MAX_SUBSTEPS);
+      let subDt = min(dt / steps, (0.45 * dx) / max(uMax, 1e-30));
       stats[3] = steps;
       stats[4] = subDt;
       stats[5] = subDt / dx;
@@ -385,7 +394,6 @@ var<workgroup> wgStop: u32;
   let nx = U.grid.x;
   let ny = U.grid.y;
   let n = U.grid.z;
-  let resetP = U.grid.w;
   if (nx == 0u || ny == 0u) { return; }
   let nUf = (nx + 1u) * ny;
   let nVf = nx * (ny + 1u);
@@ -484,7 +492,19 @@ var<workgroup> wgStop: u32;
     let uEast = select(0.0, velT[uRow + i + 1u], i + 1u < nx);
     let uWest = select(0.0, velT[uRow + i], i > 0u);
     rhsT[c] = vSouth - vNorth + uEast - uWest;
-    if (resetP != 0u) { pT[c] = 0.0; }
+    // Every step starts from zero, not from the last step's pressure. (uf, vf)
+    // is already divergence-free over the whole frame, so this solve only has to
+    // turn the flow aside at the black film's edge: zero is close, and the last
+    // step's answer can be very far off. Each pocket of thick film shut in by
+    // black has its own pressure level, which nothing outside sets; when two
+    // pockets join, or a black cell heals (at zero) beside one, the step between
+    // their levels is read as a push. 160 sweeps do not take it out, it stays in
+    // pT for the next step, and it grows. A 20 nm film drawn again went from
+    // 0.13 to 160 m/s by the 77th step that way (5,922 transport sub-steps in one
+    // frame, the shader running for 36 s on the CPU's WebGPU, the nightly's lab23
+    // never finishing); from zero the same film never asks more than 15, and its
+    // speeds are those of a solve four times as long.
+    pT[c] = 0.0;
   }
   storageBarrier();
   workgroupBarrier();
@@ -569,8 +589,8 @@ var<workgroup> wgStop: u32;
     let dt = U.step.x;
     let dx = U.step.y;
     if (dt > 0.0) {
-      let steps = max(1.0, ceil((uMax * dt) / (0.45 * dx)));
-      let subDt = dt / steps;
+      let steps = clamp(ceil((uMax * dt) / (0.45 * dx)), 1.0, MAX_SUBSTEPS);
+      let subDt = min(dt / steps, (0.45 * dx) / max(uMax, 1e-30));
       stats[9] = steps;
       stats[10] = subDt;
       stats[11] = subDt / dx;
