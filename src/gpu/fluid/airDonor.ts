@@ -14,8 +14,21 @@ import { kernel } from '../wgsl/fluid';
 import { RGBA32 } from './constants';
 import { FluidFields } from './fields';
 
-/** Cells of air the solve follows incoming colour through, one a pass. */
-const DONOR_STEPS = 2;
+/** Cells across the tile one pass of the solve follows incoming colour through. */
+const TILE = 8;
+/** Passes for air that comes as a texture with no radii to go by (the boil's vapour): bubbles up to sixteen cells deep. */
+const PASSES_NO_LIST = 2;
+
+/**
+ * Passes that take colour from a bubble's rim to its middle: the tiles its
+ * radius crosses, and one for where the tiles' edges happen to fall. Always
+ * even, so the answer ends in the first texture of the pair whatever the
+ * count is, and the carries' bind groups need not know it.
+ */
+export function donorPasses(widest: number, grid: number): number {
+  const passes = widest > 0 ? Math.ceil((widest * grid) / TILE) + 1 : PASSES_NO_LIST;
+  return 2 * Math.ceil(passes / 2);
+}
 
 export class FluidAirDonor extends FluidFields {
   /** Two carried fields' answers, a ping-pong each: [0, 1] the first field's, [2, 3] its pair's. */
@@ -55,7 +68,7 @@ export class FluidAirDonor extends FluidFields {
       const usage = GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING;
       for (let i = 0; i < 4; i++) this.donorTex.push(this.disposer.track(this.device.createTexture({ label: `air donor ${i}`, size: [this.N, this.N], format: RGBA32, usage })));
     }
-    return this.donorTex[2 * which + DONOR_STEPS % 2];
+    return this.donorTex[2 * which];
   }
 
   /**
@@ -81,14 +94,15 @@ export class FluidAirDonor extends FluidFields {
       pass.setPipeline(pipe);
       pass.setBindGroup(0, node.group ??= bindGroup(this.device, pipe, bind()));
       if (indirect === undefined) {
-        const w = Math.ceil(this.N / 8);
+        const w = Math.ceil(this.N / TILE);
         pass.dispatchWorkgroups(w, w);
       } else {
         pass.dispatchWorkgroupsIndirect(this.carryInd!, indirect);
       }
     };
-    go(start, 0, () => [this.sim, args, src, air[2], tex[own], ...last]);
-    for (let s = 0; s < DONOR_STEPS; s++) {
+    go(start, 0, () => [this.sim, args, src, air[2], tex[own], tex[own + 1], ...last]);
+    const passes = donorPasses(this.air.widest, this.N);
+    for (let s = 0; s < passes; s++) {
       const from = tex[own + s % 2], to = tex[own + 1 - s % 2];
       // Every other pass reads and writes the same pair, so two groups serve any depth.
       go(step, 1 + s % 2, () => [this.sim, args, src, air[0], air[1], air[2], air[3], from, to, ...(planned ? [this.carrySub!] : []), ...last]);
