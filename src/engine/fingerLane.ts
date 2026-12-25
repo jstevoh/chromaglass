@@ -2,7 +2,7 @@
  * The Mac app's fingers, straight to the helper (PLAN 13-native-6b-4).
  *
  * What was slow. On the MacBook Pro's touch screen a finger is seen first by
- * Swift (mac/ChromaGlass/Fingers.swift), which hands it to the page as a
+ * Swift (mac/Sources/ChromaGlassNative/Fingers.swift), which hands it to the page as a
  * script call; the page makes a touch event of it (nativeFingers.ts), the
  * pointer (pointer.ts) maps it onto the plate, the page posts a `hands`
  * message, the web view hands that to Swift again, and Swift writes it to the
@@ -27,9 +27,21 @@
  * when the page's down comes the held point follows it at once, so a finger
  * that moved while the page was deciding is where Swift last saw it. A finger
  * the page never claims (it lifted first, or was a pinch) is left to the page,
- * and an id the lane has never heard of (the mouse, the grab, a check's
- * synthetic hand) passes untouched. The ups are the page's too, unless the
- * lane already sent one from Swift's end, so a hand is let go exactly once.
+ * and an id the lane has never heard of (the grab, a check's synthetic hand,
+ * the mouse in a browser) passes untouched. The ups are the page's too, unless
+ * the lane already sent one from Swift's end, so a hand is let go exactly once.
+ *
+ * The pointer's press comes this way too (PLAN 13-native-6b-4b): AppKit has one
+ * pointer, whatever moves it (the trackpad's finger, a mouse, a pen), and Swift
+ * sends its press under the page's id for it, `MOUSE_HAND`. That id is the one
+ * that is not new at every landing, so a second press can begin while the page
+ * has still to tell of the first (two quick clicks at a page busy for a tenth
+ * of a second). Held as a touch is, the second press's place was claimed by the
+ * page's down for the first, and a line was drawn from one click to the other;
+ * or the first's late moves were let through as the second's. So a press that
+ * begins with the last one unsettled is the page's from end to end, slower and
+ * right, and the page's up for the last one clears the id: the next press is
+ * the lane's again.
  *
  * Without a map (the page has not sent one) the lane owns nothing and every
  * page sample passes: the old path, unchanged.
@@ -122,6 +134,13 @@ export function makeFingerLane(): FingerLane {
         if (m.phase === 'start') {
           // Without a map or a camera there is nothing to place a move with: the page keeps the finger.
           if (!fingerMap || !shot) { own.set(f.id, 'page'); continue; }
+          /*
+            The last press under this id is not settled with the page yet (only the
+            pointer's can be: see the header). One already let go from here stays
+            gone, so the page's late moves of it still go nowhere; any other is the
+            page's now, this press with it.
+          */
+          if (state !== undefined) { if (state !== 'gone') { own.set(f.id, 'page'); held.delete(f.id); } continue; }
           own.set(f.id, 'held');
           held.set(f.id, place(f, 'move', shot, fingerMap, at));
         } else if (m.phase === 'move') {
@@ -151,7 +170,7 @@ export function makeFingerLane(): FingerLane {
           continue;
         }
         const state = own.get(s.id);
-        if (state === undefined) { out.push(s); continue; } // the mouse, the grab, a check's hand: never Swift's
+        if (state === undefined) { out.push(s); continue; } // the grab, a hover, a check's hand: never Swift's
         if (s.phase === 'down') {
           out.push(s);
           if (state === 'held') {

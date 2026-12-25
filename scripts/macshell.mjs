@@ -412,6 +412,26 @@ if (electronApi && nativeApi) {
     check('fingers: anything but a region is refused', probeSays('fingers', '{"op":"other","rects":[]}').stdout.trim() === 'nil'
       && probeSays('fingers', '[1,2]').stdout.trim() === 'nil');
     check('fingers: the batch the app sends is rounded to a hundredth', JSON.stringify(parsed?.batch) === JSON.stringify({ fingers: [{ id: 3, x: 10.12, y: 20.46 }], phase: 'move' }), JSON.stringify(parsed?.batch));
+    /*
+      The pointer's press on its way to the helper (PLAN 13-native-6b-4b, MousePress.swift).
+      What the helper and the page make of the phases is `npm run nativefingers`; this is
+      which phases are sent.
+    */
+    const press = (...events) => { const r = probeSays('mousepress', ...events); try { return JSON.parse(r.stdout); } catch { return { phases: [r.stdout + r.stderr] }; } };
+    for (const [what, events, want, down] of [
+      ['a press on the plate goes as start, moves and end', ['down+plate', 'drag+plate', 'drag+plate', 'up+plate'], 'start move move end', false],
+      ['one that began elsewhere is not the plate\'s when it is dragged onto it', ['down', 'drag+plate', 'up+plate'], '- - -', false],
+      ['dragged off the plate it is silent, comes back, and is let go wherever it ends', ['down+plate', 'drag', 'drag+plate', 'drag', 'up'], 'start - move - end', false],
+      ['with Option it is the closeup\'s camera', ['down+plate+option', 'drag+plate+option', 'up+plate+option'], '- - -', false],
+      ['Option pressed during it changes nothing', ['down+plate', 'drag+plate+option', 'up+plate+option'], 'start move end', false],
+      ['with a finger on the glass it is that finger\'s echo', ['down+plate+fingers', 'drag+plate', 'up+plate'], '- - -', false],
+      ['a finger landing during it cancels it, once', ['down+plate', 'drag+plate+fingers', 'drag+plate', 'up+plate'], 'start cancel - -', false],
+      ['a finger on the glass as it lifts cancels it too', ['down+plate', 'up+plate+fingers'], 'start cancel', false],
+      ['a second press starts afresh after a let-go that never came', ['down+plate', 'down+plate'], 'start start', true],
+    ]) {
+      const got = press(...events);
+      check(`the pointer's press: ${what}`, got.id === -1 && got.phases.join(' ') === want && got.down === down, `${got.phases.join(' ')}, id ${got.id}`);
+    }
     // Compared with keys in order: the app's emit writes them in whatever order its dictionary keeps.
     const plain = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
     const heard = [];
