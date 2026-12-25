@@ -131,7 +131,13 @@ function instruments() {
           const pipes = (window.__otPipes ??= []);
           for (const m of ['createComputePipeline', 'createComputePipelineAsync', 'createRenderPipeline', 'createRenderPipelineAsync']) {
             const f = d[m]?.bind(d);
-            if (f) d[m] = (...c) => { pipes.push([performance.now(), window.chromaglassDebug?.()?.fluids?.[0]?.stepIndex ?? -1]); return f(...c); };
+            if (f) d[m] = (...c) => {
+              // Read in a try: a report that throws must not lose the ask, nor fail the app's kernel.
+              let step = -1;
+              try { step = window.chromaglassDebug?.()?.fluids?.[0]?.stepIndex ?? -1; } catch { /* before the first step */ }
+              pipes.push([performance.now(), step, !m.endsWith('Async')]);
+              return f(...c);
+            };
           }
           return d;
         };
@@ -168,24 +174,20 @@ async function openOnce(variant) {
       let gap = 0, gapAt = 0;
       for (let i = 1; i < f.length; i++) if (f[i] - f[i - 1] > gap) { gap = f[i] - f[i - 1]; gapAt = f[i - 1]; }
       /*
-        Where the count stops. `first` is when this loop next looked, up to
-        50 ms after the step, and by then the list built behind the show has
-        begun: four or five of the 76 counted on 25 December were that
-        list's, asked for after the step the bar is about (PLAN.md 53-12d-4).
-        The app starts that list in the last line of the solver's first step,
-        so its own start is the step's end to the millisecond, and everything
-        the step itself built on the frame still falls before it.
-
-        Believed only when the step had begun by then: each ask carries the
-        step the plate was on, and a list started before any step would be
-        the opening split in two, which counts in full, up to `first`. The
-        app rounds its time to a millisecond, so half of one is allowed on
-        top: at worst a build or two of the list is counted, never one of the
-        step's left out.
+        Which asks count. `first` is when this loop next looked, up to 50 ms
+        after the step, and by then the list built behind the show has begun:
+        five of the 76 counted on 25 December were that list's, asked for
+        after the step the bar is about (PLAN.md 53-12d-4). What tells the two
+        apart is not the clock but how they were asked. A build that holds a
+        frame is asked for synchronously, so every one of those up to `first`
+        counts, whenever the list behind began. One asked for with `Async`
+        holds nothing once the plate is stepping, and counts only when it was
+        asked for before any step had begun, which is the opening's own list,
+        whole or split in two. (A cut at the list's own start was tried
+        first: it trusted where in the step the app starts that list, and a
+        list started at the top of the step would have hidden every build on
+        the frame after it.)
       */
-      const behind = window.chromaglassDebug?.()?.pipelines?.()?.progress?.find((x) => x.stage === 'later')?.at ?? null;
-      const begun = behind === null ? null : (window.__otPipes ?? []).find(([t]) => t >= behind - 0.5);
-      const cut = begun && begun[1] > 0 ? Math.min(first ?? Infinity, behind + 0.5) : first;
       const still = window.__cgIntro?.still ?? [];
       return {
         cache: cacheSaid,
@@ -199,8 +201,8 @@ async function openOnce(variant) {
         // Every 'opening' entry the ledger holds, not only the first, and
         // WebGPU's own count of pipelines asked for before the first step.
         ledger: openings.reduce((n, x) => n + (x.asked ?? 0), 0),
-        created: first == null ? null : (window.__otPipes ?? []).filter(([t]) => t <= cut).length,
-        cut,
+        created: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && (sync || st <= 0)).length,
+        onStep: first == null ? null : (window.__otPipes ?? []).filter(([t, st, sync]) => t <= first && sync).length,
         capped: openings.some((x) => x.timedOut), useWait: p?.useWait ?? null,
         raw: (p?.raw ?? []).map(([k, at, c]) => [k, at, c]),
       };
@@ -252,6 +254,16 @@ if (BAR) {
   line(null, 'control: every opening was seen building ahead and stepping', seen.length === rs.length && rs.length > 0,
     `${seen.length} of ${rs.length} openings with a build list and a first step`);
   /*
+    The count judged below is the greater of two, so it needs both alive. A
+    counter that never got onto the device reads nought and would leave the
+    ledger to pass alone, blind to every build on the frame; WebGPU has to
+    have seen at least each compile the ledger timed. And an opening its cap
+    cut in the middle of its compiles is short in both, so it cannot be judged.
+  */
+  const timed = (r) => r.raw.filter((x) => x[2] != null).length;
+  line(null, 'control: WebGPU was watched, and every build in the list compiled', rs.length > 0 && rs.every((r) => timed(r) > 0 && r.created >= timed(r) && (!r.capped || timed(r) >= r.ledger)),
+    rs.map((r) => `${r.created} asks seen for ${timed(r)} compiles of ${r.ledger} listed${r.capped ? ', the cap reached' : ''}`).join('; '));
+  /*
     The count judged is WebGPU's own: every pipeline the page asked for before
     the first step, wherever it was asked (the ledger's opening entries, the
     boot, anything else). A build moved out of the ledger's list, or the
@@ -259,16 +271,14 @@ if (BAR) {
     is printed beside it.
 
     The opening gives up at thirty seconds (`PREPARE_TIMEOUT_MS`) whether or
-    not its list is done, and a slow software GPU reaches that: then what was
-    asked for by the first step is only what there was time for, and a long
-    list would pass by being cut. The ledger's entry keeps the whole list's
-    length whatever was asked, so the greater of the two is judged. Measured
-    on 25 December: the cap fell on the first uses, with all 51 of 51
-    compiled, and on `main` the same day with 71 of 71.
+    not its list is done, and a slow software GPU reaches that. The ledger
+    keeps the whole list's length whatever was asked, so the greater of the
+    two is judged. Measured on 25 December: the cap fell on the first uses,
+    with all 51 of 51 compiled, and on `main` the same day with 71 of 71.
   */
   const created = Math.max(...rs.map((r) => Math.max(r.created ?? Infinity, r.ledger)));
   line('count', `Classic's opening asks WebGPU for at most ${OPENING_MOST} pipelines before its first step`, seen.length > 0 && created <= OPENING_MOST,
-    `${created} (WebGPU was asked for ${Math.max(...rs.map((r) => r.created ?? Infinity))}, the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
+    `${created} (WebGPU was asked for ${Math.max(...rs.map((r) => r.created ?? Infinity))}, ${Math.max(...rs.map((r) => r.onStep ?? Infinity))} of them holding a frame; the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
   process.exit(failed ? 1 : 0);
 }
 process.exit(0);
