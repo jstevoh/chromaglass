@@ -43,6 +43,8 @@ lab18 on five runs of seven.
   (90 measured) and over it at 12× (2786), the same to the digit on both nights.
   `ferrofront` (9ag), which landed in lab48 while this was open, runs in lab49 too: with `soapplate` there
   lab48 read 19.7 minutes against the 18 a shared part may hold, and is 16.7 without it.
+  More checks landed there the same day (lab47 19.5, lab48 21.9), so `guestpad -- --glass` and `viewers`
+  have a part of their own, lab50 (14): lab47 is back at 13.5 and lab48 at 13.9.
 
 **The deploy job has a limit.** One of main's deploys hung for 46 minutes on its checkout (2026-12-25)
 and held every merge behind it. `Build and deploy` and `Promote to Stable` now stop at 15 minutes;

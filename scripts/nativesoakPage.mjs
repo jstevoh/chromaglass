@@ -140,20 +140,27 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   // wakes first afterwards; it reads up to half a second long, never short. Its heard counts the looks,
   // how many found the level changed from the look before (music moves it at every look; a paused
   // track, a dead ear or a stuck analyser hold it), the peak, and the looks that found no level at all.
-  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, level: null, frames: lastFrames, at: performance.now() };
+  // road is the loudest sample those looks found on the song's own node, before the stream that carries
+  // it to the ear (src/app/soundDoor.ts), and null while no look finds such a node with its context running: with the ear silent it
+  // says on which side of that stream the sound was lost (54r-1n-s6).
+  const soundState = () => { try { return window.chromaglassSound ? window.chromaglassSound() : null; } catch (e) { return { error: String(e) }; } };
+  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
   (async () => {
     while (watch.on) {
       await sleep(500);
       const d = dbg(), t = performance.now();
       // A look that cannot read the count saw no new frame: a debug state that went away for three seconds is three seconds nobody can vouch for.
       const f = d && d.webgpu && typeof d.webgpu.frames === 'number' ? d.webgpu.frames : null;
-      if (t - watch.at > watch.stall) watch.stall = t - watch.at;
+      // The wall clock at the look that set the minute's longest stall, so the host can say whether that stall lay inside a memory probe it saw (PLAN 54r-1n-e): the stall ended at this look or is still running at it.
+      if (t - watch.at > watch.stall) { watch.stall = t - watch.at; watch.stallAt = Date.now(); }
       if (f !== null && f !== watch.frames) { watch.frames = f; watch.at = t; }
       const v = d && d.heard && typeof d.heard.volume === 'number' ? d.heard.volume : null;
       watch.reads++;
       if (v === null) watch.deaf++;
       else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
       watch.level = v;
+      const s = soundState();
+      if (s && s.road && s.road.peak !== null && s.road.peak >= (watch.road || 0)) watch.road = s.road.peak;
     }
   })();
   // Ninety seconds past the soak: the host counts its minutes from the first publish (or, with no stream, from the launch), and its last minute must land while the set still plays.
@@ -176,6 +183,8 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     const frames = (d && d.webgpu && d.webgpu.frames) || 0;
     const shown = {
       t: Math.round(since()), plateFps: Math.round((frames - lastFrames) / 6) / 10,
+      // The wall clock as this row is written. The host cannot see the page's own clock, and it needs to know which seconds of its own this minute was, to say whether a memory probe it saw held the page in it (PLAN 54r-1n-e).
+      at: Date.now(), stallAt: watch.stallAt,
       song: el ? { t: Math.round(el.currentTime), paused: el.paused, src: el.currentSrc.split('/').pop() } : null,
       heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null, plate: d && d.plate,
       // The solver's grid, and how many times it has moved: a grid move builds a whole new solver, which is
@@ -183,6 +192,10 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       gpuN: d && d.gpuN, gridMoves: d && d.gridMoves, rung: d && d.rung,
       stall: Math.round(watch.stall) / 1000,
       heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
+      // Each stage of the song's road as it stands at the minute, so a silent minute names the stage that
+      // stopped: the three-hour soak of 12-24 had only a moving clock and a level of 0, and its clock ran
+      // to 10,864 s on a song of 386 s, which the length beside it would have shown on the seventh row.
+      sound: soundState(), road: watch.road === null ? null : Math.round(watch.road * 1e4) / 1e4,
     };
     lastFrames = frames;
     if (METAL) {
@@ -218,7 +231,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       }
     }
     // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
-    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0;
+    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.road = null;
     if (!STREAM) { out.rows.push(shown); continue; }
     const st = await live.state().catch((e) => ({ error: e.message }));
     if (!st) { out.rows.push({ ...shown, error: 'state() said nothing is live' }); continue; }
@@ -304,10 +317,13 @@ export function stallMark(rows, warmup) {
   // a run in which the plate was never read at all (the check's review found
   // both, 54r-1n-s). The looks are counted beside the sound's level, in heard.reads.
   const read = (r) => typeof r.stall === 'number' && Number.isFinite(r.stall) && r.heard?.reads > 0;
-  const bad = judged.filter((r) => !(read(r) && r.stall <= STALL_SECONDS));
+  // A stall that lay inside a memory probe the host saw on the app (heap or vmmap suspend the page for seconds: PLAN 54r-1n-e) is judged on what is left of it once the probe's seconds are taken out. `probe.stall` is the host's stamp (stampPageRows in nativesoakProbe.mjs, which first throws away any the page wrote): the seconds of this row's longest stall, by the wall clock the page gave for it, in which a probe was alive. A row without one is held to the bar alone, as before, and so is a stall in a probed minute that the probe did not cover.
+  const held = (r) => (Number.isFinite(r.probe?.stall) && r.probe.stall > 0 ? r.probe.stall : 0);
+  const bad = judged.filter((r) => !(read(r) && r.stall - held(r) <= STALL_SECONDS));
+  const allowed = judged.filter((r) => read(r) && r.stall > STALL_SECONDS && r.stall - held(r) <= STALL_SECONDS);
   const worst = judged.reduce((m, r) => (r.stall > (m?.stall ?? -1) ? r : m), null);
   const ok = judged.length > 0 && bad.length === 0;
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => `${read(r) ? r.stall + ' s' : 'no reading'} at ${r.t} s`).join(', ')}` : `longest ${worst?.stall} s, at ${worst?.t} s` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${bad.slice(0, 5).map((r) => `${read(r) ? r.stall + ' s' : 'no reading'} at ${r.t} s`).join(', ')}` : `longest ${worst?.stall} s, at ${worst?.t} s${allowed.length ? `; ${allowed.length} minute${allowed.length === 1 ? '' : 's'} over ${STALL_SECONDS} s lay inside a memory probe's hold` : ''}` };
 }
 export function soundMark(rows, warmup) {
   const judged = rows.filter((r) => r.t > warmup * 60);

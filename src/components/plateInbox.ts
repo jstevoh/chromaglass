@@ -45,6 +45,7 @@ import type { HandTool } from '../sim/tools';
 import type { SoundBinding } from '../lib/midi';
 import type { OutputConfig } from '../lib/outputConfig';
 import type { EngineStatus } from '../lib/platform';
+import { introPlateFrame } from '../lib/intro';
 
 type Gesture = { tool: string; x: number; y: number; dx?: number; dy?: number; color?: string; clear?: boolean };
 
@@ -199,6 +200,8 @@ export function usePlateInbox(state: HostState, p: PlateProps, send?: (m: Settin
         case 'ferrofluidPoured': c.onFerrofluidPoured?.(); return;
         case 'manualGesture': c.onManualGesture?.(e.gesture); return;
         case 'staged': setStaged(e.staged); return;
+        // An engine away from the page drew its first frame: the opening picture leaves (`introCarry`).
+        case 'plateFrame': introPlateFrame(true); return;
         case 'soundTrigger': {
           const binding = sentRef.current?.soundBindings?.find((b) => b.id === e.bindingId);
           if (binding) c.onSoundTrigger?.(binding);

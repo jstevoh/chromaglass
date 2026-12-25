@@ -65,8 +65,10 @@ import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { plateSeenCore } from './macshell-plateseen.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
@@ -77,6 +79,13 @@ const CORE_ONLY = process.argv.includes('--core');
 // The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
 const PROJECTOR = process.argv.includes('--projector');
 const NO_BUILD = process.argv.includes('--no-build');
+/*
+  `--covered` runs, of part 3, only the covered show (scripts/macshell-covered.mjs,
+  PLAN 13-native-1u): the reading that found the cause is one a session wants by
+  itself, twice in a row, without the six minutes of the guard, the stream and the
+  rig before it. Parts 1 and 2 still run, so the judge's own lines are in the count.
+*/
+const COVERED_ONLY = process.argv.includes('--covered');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
 const isMac = process.platform === 'darwin';
@@ -702,6 +711,15 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints
+// over it, and the one word a release check goes by, each on made inputs with known answers
+// (scripts/macshell-plateseen.mjs, PLAN 13-native-1h-13) ──
+try {
+  plateSeenCore({ check, probeSays, root });
+} catch (err) {
+  check('the plate reading part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
 try {
   wallsCore({ check, probeSays });
@@ -711,6 +729,13 @@ try {
   await pageCore({ check, root, scratch });
 } catch (err) {
   check('the plate walls part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2j. the judge of the covered show, against made readings (scripts/macshell-covered.mjs, PLAN 13-native-1u) ──
+try {
+  coveredCore({ check });
+} catch (err) {
+  check('the covered show\'s judge ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
@@ -959,6 +984,15 @@ async function litInTheApp() {
 
   const { acquireFilmLock } = await import('./maclock.mjs');
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  if (COVERED_ONLY) {
+    try {
+      await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+    } finally {
+      release();
+      outside.close();
+    }
+    return;
+  }
   if (PROJECTOR) {
     try { await projectorInTheApp({ ask, check, note }); } finally { release(); outside.close(); }
     return;
@@ -984,6 +1018,8 @@ async function litInTheApp() {
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
     // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
     await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // The wall while another app's window covers the show window (13-native-1u): two launches of its own, and a cover app.
+    await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
