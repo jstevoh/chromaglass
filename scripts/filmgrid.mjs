@@ -33,7 +33,8 @@
  *              film's reach (the radius holding 90% of it) on 512 is within a
  *              tenth of what 256, where no face is held, says it is.
  *   4. pool    the same pour with Pool Depth up (layer.ts, its own kernels and
- *              the same law on the face): lines 1 and 2 again.
+ *              the same law on the face): lines 1 and 2 again, the milk held
+ *              a quarter of a second, not a sixth (HOLD_POOL says why).
  *
  * The lab alone (scripts/lab.mjs), so it runs on software WebGPU as on Metal.
  */
@@ -53,6 +54,23 @@ if (!MILK || !(MILK.tension > 0)) throw new Error('filmgrid: no milk bottle with
 
 const TILE = 6;
 const HOLD = 10, AFTER = 10; // steps of a sixtieth, as the show takes them
+/**
+ * Line 4 holds the milk fifteen steps, not ten. Since 47g-2 the layer under the
+ * pour levels by its surface tension as well as its weight, and a layer with a
+ * surface tension gives way to the pour's film more slowly: after ten steps the
+ * colour sits in 29 tiles, one short of the thirty this file asks before it
+ * will call a field read at all (main, whose layer had no surface tension, read
+ * 37). Nothing was wrong in what the line reads: no tile carried a checkerboard
+ * (0.0%), and the same pour with the surface tension taken out of the layer
+ * reads main's 37. The guard is there so a line never passes on a patch too
+ * small to show a fault, so it stays at thirty and the pour runs until the patch
+ * is that big again. Measured on a 512 plate at 1 mm: 29 tiles at ten and at
+ * twelve steps, 37 from thirteen on; fifteen is two steps past the crossing and
+ * reads 37 at the end of the pour and 45 a sixth of a second on, the very
+ * figures main read at ten. The owner chose this over a lower guard (PLAN
+ * 47g-16, 2026-12-25).
+ */
+const HOLD_POOL = 15;
 const RADIUS = 0.02, TAKE = 0.05;
 const BAR = 0.1;
 
@@ -91,7 +109,7 @@ function reach(field, n) {
 const { page, close } = await openLab();
 try {
   /** Milk held at the middle of an n × n plate; the milk's own blue and its film, after the hold and at the end. */
-  const pour = (n, layerDepth) => page.evaluate(async ([n, layerDepth, what, sp, R, TAKE, HOLD, AFTER]) => {
+  const pour = (n, layerDepth, hold = HOLD) => page.evaluate(async ([n, layerDepth, what, sp, R, TAKE, HOLD, AFTER]) => {
     const p = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45, layerDepth };
     await lab.create(n, 256);
     await lab.step(1, { ...p, magnetSeconds: 1e-4 });
@@ -111,7 +129,7 @@ try {
     const held = await read();
     await lab.step(AFTER, { ...p, magnetSeconds: 1 / 60 });
     return [held, await read()];
-  }, [n, layerDepth, MILK, speciesOf(MILK), RADIUS, TAKE, HOLD, AFTER]);
+  }, [n, layerDepth, MILK, speciesOf(MILK), RADIUS, TAKE, hold, AFTER]);
 
   const pct = (v) => `${(100 * v).toFixed(1)}%`;
   const lines = (ids, name, reads, n) => {
@@ -137,7 +155,7 @@ try {
   const [r512, r256] = [reach(fine[1].film, 512), reach(half[1].film, 256)];
   check('3. the film still spreads: as far on 512 as on 256', Math.abs(r512 / r256 - 1) <= 0.1 && r256 > 1.5 * RADIUS,
     `90% of it within ${r512.toFixed(4)} of the plate on 512, ${r256.toFixed(4)} on 256: ×${(r512 / r256).toFixed(3)} (bar 1 ± 0.1, and past one and a half pour radii)`);
-  lines(['4', '4'], 'with Pool Depth at 1 mm', await pour(512, 1), 512);
+  lines(['4', '4'], 'with Pool Depth at 1 mm, held a quarter of a second', await pour(512, 1, HOLD_POOL), 512);
 } finally {
   await close();
 }
