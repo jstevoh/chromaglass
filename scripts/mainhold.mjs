@@ -49,7 +49,7 @@
 // first attempt still running is not counted yet: it may be cancelled.
 //
 // The mark on pull requests, and why it came off (19ak-77). From 2026-11-09
-// `hold.yml` posted the hold as a commit status, `Main not held red`, on every
+// `hold.yml` (now the hold job in `status.yml`) posted the hold as a commit status, `Main not held red`, on every
 // open PR: red on all of them while main was held, but for the one labelled
 // `fixes-main`. It was posted from its own workflow and not from a step in
 // `checks.yml` because main turns red after a PR's `Checks` run has passed,
@@ -62,22 +62,22 @@
 // was the one cause on all of them, and the owner chose to take the mark off
 // pull requests.
 //
-// So nothing posts a red status now, and `hold.yml` no longer runs on a pull
+// So nothing posts a red status now, and the job no longer runs on a pull
 // request. A status cannot be deleted, only answered by a newer one of the
 // same name, so `--post` reads every open PR (one GraphQL query: each head and
 // the mark it carries) and posts a green `Main not held red` on each head that
 // still carries the red one, saying where the hold is read now. Once those are
-// answered a run posts nothing. `hold.yml` still runs it after each deploy on
-// main, which is also what answers a PR whose branch has the old `hold.yml`:
-// that copy runs on the PR's pushes but checks out main's copy of this
-// script, which clears and never marks.
+// answered a run posts nothing. It ran after each deploy on main until
+// 2026-12-25; by then no open PR carried a red mark, so it runs by hand now
+// (`status.yml`, the hold job). A PR whose branch still has the old `hold.yml`
+// checks out main's copy of this script, which clears and never marks.
 //
 // Usage:
 //   node scripts/mainhold.mjs               the hold now (needs GITHUB_TOKEN)
 //   node scripts/mainhold.mjs --history 40  the hold after each of the last 40 deploys
 //   node scripts/mainhold.mjs --runs f.json the same, from a saved list of runs
 //   node scripts/mainhold.mjs --post        answer the red mark left on open PRs, then
-//                                           print the hold (hold.yml)
+//                                           print the hold (status.yml)
 //   node scripts/mainhold.mjs --self-test   the rule against fixed histories,
 //                                           11-08's among them (Measure, logic)
 
@@ -396,10 +396,13 @@ async function selfTest() {
 
   // The mark on pull requests (19ak-77): nothing posts a red one, and the red
   // ones left on open PRs are answered green. First the workflow: a
-  // `pull_request` run of hold.yml was what marked a PR as it was pushed.
-  const holdYml = fs.readFileSync(new URL('../.github/workflows/hold.yml', import.meta.url), 'utf8');
-  const events = holdYml.split(/^on:\n/m)[1]?.split(/^\S/m)[0].match(/^  \w+:/gm)?.map((e) => e.trim().slice(0, -1)) ?? [];
-  check(events.join() === 'workflow_run,workflow_dispatch', 'hold.yml runs after a deploy on main and by hand, never on a pull request', events.join());
+  // `pull_request` run of the job was what marked a PR as it was pushed, and
+  // the job now shares status.yml with jobs that do run on one, so its own
+  // `if:` is what keeps it off them.
+  const statusYml = fs.readFileSync(new URL('../.github/workflows/status.yml', import.meta.url), 'utf8');
+  const holdJob = statusYml.split(/^  hold:\n/m)[1]?.split(/^  \S/m)[0] ?? '';
+  const when = holdJob.match(/^ {4}if: (.*)$/m)?.[1] ?? 'none';
+  check(when === "github.event_name == 'workflow_dispatch'", "status.yml's hold job runs by hand only, never on a pull request", when);
 
   // Then the read. A cloud session cannot send GraphQL to GitHub (its proxy
   // refuses it), so the query is proved here against a stand-in that answers
