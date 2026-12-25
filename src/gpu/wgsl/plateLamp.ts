@@ -61,7 +61,12 @@ fn lampDepthAt(fuv: vec2f) -> f32 {
   return select(1.0, clamp(v.gap / 0.03, 0.3, 3.0), v.gap > 0.001);
 }
 // (n - 1)h: the delay of a ray through the column against air, in rest gaps.
-fn lampDelayAt(fuv: vec2f) -> f32 { return tex2(derived0, fuv).w - lampDepthAt(fuv); }
+// When a Marangoni pool layer is active (PLAN 47g-4), derived0.w already holds (n - 1)h directly.
+fn lampDelayAt(fuv: vec2f) -> f32 {
+  let w = tex2(derived0, fuv).w;
+  if (U.layerDepthM > 0.0) { return w; }
+  return w - lampDepthAt(fuv);
+}
 
 // Mean of lampDelayAt over one logical cell (matching cellDye in derive.ts) so
 // a grid finer than logicalGrid (e.g. 768 at 4 texels/cell) cannot comb a rim.

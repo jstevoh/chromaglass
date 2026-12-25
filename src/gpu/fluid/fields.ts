@@ -887,6 +887,10 @@ export class FluidFields extends FluidCore {
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
       wet: this.carrierWetLive && this.carrierWet ? this.carrierWet.read : null,
+      /** Marangoni pool layer thickness H = h / h₀ (`r32float`, PLAN 47g, 47g-4), or null while inactive. */
+      layer: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.dropLayer.read : null,
+      /** Resting pool depth h₀ in metres (PLAN 47g-4), 0 while inactive. */
+      layerMetres: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.layerDepthM : 0,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };
