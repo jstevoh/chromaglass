@@ -71,3 +71,6 @@ second). The seventh, ambient TV's display cap, is not in them (54r-0c-2c).
 ## Notes
 
 - **54r-0c-3**: the rehearsal's try of Stand by should be made in the room as well as on the stream.
+- **19ak-40**: `main` had filled the lab49 part past its 18 minutes (20.9), which turned "The manifest
+  of checks" red on every pull request. The bubble level check moves to lab20, the same one-line move
+  three other open pull requests carry, so whichever lands first the others merge clean.
