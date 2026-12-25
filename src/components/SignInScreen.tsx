@@ -18,7 +18,8 @@ import {
 import { hasEmailSignInLink } from '../lib/authFlag';
 import { getMarketingOptIn, setMarketingOptIn } from '../lib/tierGates';
 import { isDesktopApp } from '../lib/platform';
-import { openSignInInBrowser, newHandoffCode, handoffFromUrl, type HandoffProvider } from '../lib/macApp';
+import { openSignInInBrowser, newHandoffCode, type HandoffProvider } from '../lib/macApp';
+import { tabHandoff } from '../lib/oneTabSignIn';
 import { sendHandoff, startHandoffWatch, stopHandoffWatch, onHandoff, currentHandoffCode } from '../lib/macSignInHandoff';
 
 interface SignInScreenProps {
@@ -86,7 +87,7 @@ export const SignInForm: React.FC<SignInScreenProps> = ({ onSignedIn, compact = 
   const [inBrowser, setInBrowser] = useState<HandoffProvider | null>(null);
   const [handoffFailed, setHandoffFailed] = useState(false);
   // In the browser tab the app sent a sign-in to: the window's code, and the provider pressed there.
-  const [handoff] = useState(() => (inApp ? null : handoffFromUrl()));
+  const [handoff] = useState(() => (inApp ? null : tabHandoff()));
   const [showAll, setShowAll] = useState(false);
   const [method, setMethod] = useState<'link' | 'password'>(inApp ? 'password' : 'link');
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
@@ -122,11 +123,21 @@ export const SignInForm: React.FC<SignInScreenProps> = ({ onSignedIn, compact = 
   // The Mac app's window: the browser's sign-in has come back (or could not be used).
   useEffect(() => {
     if (!inApp) return;
-    return onHandoff((state) => {
+    return onHandoff((state, detail) => {
       if (state === 'signed-in') {
         setInBrowser(null);
         onSignedIn();
       } else if (state === 'failed') {
+        // An email that already has an account made another way is not a fault
+        // of the browser's sign-in, and the way in it needs is this form: say so
+        // here, where the browser tab used to (PLAN.md 23.17f-4). The credential
+        // is kept, and joins the account when the person gets in.
+        if (detail === 'auth/account-exists-with-different-credential') {
+          setInBrowser(null);
+          setEmailOpen(true);
+          setError(authErrorMessage({ code: detail }));
+          return;
+        }
         setHandoffFailed(true);
         setEmailOpen(true);
       } else if (state === 'expired') {
