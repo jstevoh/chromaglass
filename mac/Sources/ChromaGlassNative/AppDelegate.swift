@@ -78,7 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard asked.chosen else { fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac."); return }
                 PlateByMetalChoice.refuse("no Metal wall or no IOSurface on this Mac")
             }
-            if !asked.page { return }
+            // A measuring run with no page makes no Projector menu, which is where a check says
+            // that macOS copies it onto the projector, so it says it here (PLAN 13-native-1k).
+            if !asked.page {
+                if let copy = WallPermit.copied(ProjectorMenu.attached(), allowed: Projectors.permitted) { NSLog("ChromaGlass projector: %@", copy) }
+                return
+            }
         }
         // The Show menu, and the controller and system sound the page asks for
         // (ShowHost). In the bar before the server is up: its items are there, grey
@@ -147,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // A Preview helper that ends on its own (status not 0) mid-set: the box has nothing
         // under it, so the page is told in a note that it comes back at the next open.
         plate.onEnded = { [weak show] status in
-            if PlateFallback.step(plate: .draft, status: status, chosen: true) == .previewDown { show?.note(PlateFallback.note(.draft)) }
+            if PlateFallback.step(plate: .draft, status: status, chosen: true) == .previewDown { show?.note(PlateFallback.note(.draft, status: status)) }
         }
         plate.attachUnder(over: wall)
         do {
@@ -209,7 +214,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     wall.streamTo(nil)
                     wall.retire()
                     self.dawnPlate = nil
-                    show.takePlateBack(note: PlateFallback.note(.wall))
+                    show.takePlateBack(note: PlateFallback.note(.wall, status: status))
                     // After the page is asked to mount its plate, so the wall it then opens
                     // (the kind the menu chose) finds an engine to paint it.
                     show.plateLeftWall()

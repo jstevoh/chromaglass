@@ -46,7 +46,7 @@ import { hypot } from '../../lib/hypot';
 import { lampRock, roomSway } from '../../lib/plateRock';
 import { streamDraws } from '../../lib/rng';
 import { showNow } from '../../lib/showClock';
-import { turnClocks } from '../../lib/stageClocks';
+import { turnClocks, turnLumia } from '../../lib/stageClocks';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
 import type { FrameDigest } from '../../sim/frameTypes';
@@ -58,6 +58,7 @@ import type { PointerRefs } from '../pointer';
 import type { StartRefs } from '../start';
 import type { Folded } from './fold';
 import type { StepRefs } from './stepRefs';
+import { drawnLogo } from '../../lib/logoMelt';
 
 /**
  * What the frame's last stage reads and writes of the component, each under
@@ -152,6 +153,7 @@ export function makePresent(refs: PresentRefs) {
     }
 
     turnClocks(clocks, realDt, currentSettings);
+    if (isActiveRef.current) turnLumia(clocks, realDt, currentSettings.lumiaSpeed);
 
     // Second-layer throw: zoom grows with the setting, drift is a slow
     // Lissajous so the two scales slide past each other.
@@ -282,7 +284,7 @@ export function makePresent(refs: PresentRefs) {
       };
     }
     const seen = gpu.renderer?.drawFrame({
-      settings: currentSettings, time, seconds: wanderClockRef.current, shot,
+      settings: currentSettings, time, seconds: wanderClockRef.current, lumiaSeconds: wanderClockRef.current + clocks.lumia, shot,
       macroOn, macroAmount, isDarkBlend,
       flowRate, cellClock,
       rotations: rotationAnglesRef.current,
@@ -298,7 +300,8 @@ export function makePresent(refs: PresentRefs) {
       dimmerGain: flashGainRef.current * paceNowRef.current.dim * ringFade(liquidRingRef.current, performance.now()),
       filmLevel: filmLevelRef.current,
       filmGain: filmGainRef.current,
-      mark: markRef.current,
+      // A mark that came as pixels (the Mac app's helper, PLAN 37x-12e) pours and is not drawn: `drawnLogo` says why.
+      mark: drawnLogo(markRef.current),
       film: filmRef.current,
       audio: {
         pitchClass: audioDataRef.current?.features?.pitchClass ?? 0,

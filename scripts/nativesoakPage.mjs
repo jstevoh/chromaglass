@@ -164,6 +164,11 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     }
   })();
   // Ninety seconds past the soak: the host counts its minutes from the first publish (or, with no stream, from the launch), and its last minute must land while the set still plays.
+  // What is on the glass now is what the look gone to last had at the end of its time (looksMark).
+  const readLook = () => {
+    const last = out.looks[out.looks.length - 1];
+    if (last && !last.heldAt) { const d = dbg(); last.held = d && d.plate; last.heldAt = Math.round(since()); }
+  };
   while (since() < ${Number(minutes) * 60 + 90}) {
     await sleep(5000);
     // The song: when one ends (or stops after it began), the next, as a set plays on.
@@ -172,7 +177,9 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       song = (song + 1) % SONGS.length;
       try { window.chromaglassMusic(SONGS[song]); out.songs.push({ t: Math.round(since()), song: SONGS[song] }); } catch (e) { out.songs.push({ t: Math.round(since()), error: String(e) }); }
     }
-    if (${Number(lookMinutes)} > 0 && since() - lookAt >= ${Number(lookMinutes) * 60}) {
+    // No Go in the last 15 s: the look would have no time to be read back.
+    if (${Number(lookMinutes)} > 0 && since() - lookAt >= ${Number(lookMinutes) * 60} && since() < ${Number(minutes) * 60 + 75}) {
+      readLook();
       lookAt = since();
       const id = LOOKS[(out.looks.length + 1) % LOOKS.length];
       try { window.chromaglassGo(id, 4); out.looks.push({ t: Math.round(since()), id }); } catch (e) { out.looks.push({ t: Math.round(since()), id, error: String(e) }); }
@@ -243,6 +250,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
     });
     lastSent = st.frames || 0;
   }
+  readLook();
   watch.on = false;
   // The wall is left as the soak found it: closed, so the next launch does not open onto the projector.
   if (WALL) out.wallClosed = await projector.close().then(() => true, (e) => String((e && e.message) || e));
@@ -273,8 +281,29 @@ export function verdict(marks, stream) {
 export function looksSeen(looks, rows) {
   return looks.map((l, i, all) => {
     const until = all[i + 1]?.t ?? Infinity;
-    return { ...l, seen: !l.error && rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id) };
+    // held is the glass read at the end of the look's time, as the next Go is about to be made (54r-1n-p).
+    const atEnd = l.heldAt > l.t + 10 && l.held === l.id;
+    const row = rows.some((r) => r.t > l.t + 10 && r.t <= until && r.plate === l.id);
+    // The end reading stands in only where no row fell inside the look's time: a
+    // row that read some other look there is not overruled by a later reading.
+    const unread = !rows.some((r) => r.t > l.t + 10 && r.t < until);
+    return { ...l, seen: !l.error && (row || (unread && atEnd)) };
   });
+}
+
+/*
+  The minute rows alone miss a look when looks change about as often as rows
+  are written: at one minute each, the only row inside a look's time is written
+  in the same pass as the next Go and already shows the next look, so a run
+  that changed every look read "0 of 21 seen" (54r-1n-p). The page now reads
+  the glass just before each Go, and once when the set ends. A run that asked
+  for no look changes has none to see.
+*/
+export function looksMark(looks, rows, minutes, lookMinutes) {
+  const name = 'every look the soak went to was on the glass';
+  if (lookMinutes === 0) return [name, true, 'no look changes asked (--look-minutes 0)'];
+  const seen = looksSeen(looks, rows), unseen = seen.filter((l) => !l.seen);
+  return [name, minutes < 2 * lookMinutes || (seen.length > 0 && unseen.length === 0), `${seen.length - unseen.length} of ${seen.length} seen${unseen.length ? `; not ${unseen[0].id} at ${unseen[0].t} s` : ''}`];
 }
 
 /*

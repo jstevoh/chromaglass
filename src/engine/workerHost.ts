@@ -36,9 +36,9 @@
  * again: here it is the same unmount and mount, a task later, as React's
  * effect ran after the render that asked for it.
  *
- *   - the pictures (`picture`, and the lane's `film` and `pour`): the film's
- *     and the poured video's frames, a poured still and the mark, each as a
- *     transferred bitmap, where the frame reads its pictures
+ *   - the pictures (`picture`, and the `film` command that says which film is
+ *     on): the film's and the poured video's frames, a poured still and the
+ *     mark, each as a transferred bitmap, where the frame reads its pictures
  *     (`workerPictures.ts`, PLAN 50d-5e-2).
  *   - the projector's and the checks' frame ask (the lane's `draw`) to the
  *     run's `askFrame`, the one the page's plate puts on
@@ -53,10 +53,20 @@
  *     what rate; the images its rate keeps go back as `takeFrame`, and the
  *     page asks its track for each (`lib/takeFrame.ts`).
  *
- * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: a
- * song render (`render` messages, 50d-5c-2 and 5e-3b) and the governor the
- * handle hands out as an object (5e-3b). The pad's wall point
- * (`wallToPlate`) is the page's pointer's, from the `shot` (50d-5e-4).
+ *   - a song render (PLAN 50d-5c-2, 5e-3b): the renderer's hold on the
+ *     plate is `render` messages, each answered by its id (`renderBegun`,
+ *     a `renderFrame` whose picture is transferred, `done`), taken one at a
+ *     time in the order they were sent (`renderLane.ts`, which also keeps
+ *     this thread's fixed clock and seed for the render). A frame's sound
+ *     comes with its `step`; the ear's port is not read while one runs
+ *     (`frame/fold.ts`). The run's digest is an ask like the rest.
+ *   - the governor (PLAN 50d-5e-3b): the handle hands out the object on one
+ *     thread; here its readings are copied out with the other answers pushed
+ *     ten times a second (`governorReading.ts`).
+ *
+ * The pad's wall point (`wallToPlate`) is the page's pointer's, from the
+ * `shot` (50d-5e-4). The Mac's door takes none of the render yet: its
+ * helper's pictures are surfaces, not bitmaps, and its page answers null.
  */
 import { makeEngineState } from './state';
 import { makeInbox, type Emit } from './inbox';
@@ -66,6 +76,8 @@ import { mountEngine, type MountLends, type EngineHost } from './mount';
 import { makeHands, type Hands } from './hands';
 import { makeWorkerPictures, type SurfaceOpener } from './workerPictures';
 import { makeWorkerEar } from './workerEar';
+import { makeRenderLane } from './renderLane';
+import { governorReading } from './governorReading';
 import { attachDebug } from './debug';
 import { isReportCall } from './reportParts';
 import { fitLayers, layersWanted } from './layers';
@@ -75,9 +87,11 @@ import type { PlateGesture } from './gesture';
 import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
+import { askLogoReveal } from '../lib/logoReveal';
 import * as crashLog from '../lib/crashLog';
 import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
+import { frameCopied, holdFrameCopies } from '../lib/copies/frameCopies';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -115,9 +129,21 @@ export function runEngine(
   const pictures = makeWorkerPictures(state, acts, surface);
   // The ear's own port (PLAN 50d-5e-6): the worklet's readings laid over the page's last `ear` (`workerEar.ts`).
   const ear = makeWorkerEar(inbox.heard);
+  // A song render's acts, one at a time and answered by id (PLAN 50d-5c-2, `renderLane.ts`). The hold is asked for on
+  // each act, not kept: a remount makes a new one, and a render that outlives its plate is told so by an error.
+  const renderLane = makeRenderLane(() => acts.render());
   // The checks' read of the pour and the film (`npm run engineworker`, `lib/checkHooks.ts`), in this global as on the page's; and of the ear's port.
   if (new URLSearchParams((globalThis as unknown as { window: { location: URL } }).window.location.search).has('debug')) {
-    (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => pictures.report();
+    /*
+      With the Logo Reveal's run beside the pictures (PLAN 37x-12e): whether a
+      reveal is waiting to pour or lying on the plate. A press made on the page
+      has to arrive here to change it, which is what `npm run engineworker`
+      reads after pressing.
+    */
+    (globalThis as unknown as { __cgVideo?: () => unknown }).__cgVideo = () => {
+      const run = state.inkTitleRef.current.reveal;
+      return { ...pictures.report(), reveal: run ? { pending: !!run.pending, phase: run.phase } : null };
+    };
     (globalThis as unknown as { __cgEarPort?: () => unknown }).__cgEarPort = () => ear.state();
   }
 
@@ -221,8 +247,11 @@ export function runEngine(
       }
       case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
       case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
+      case 'film': pictures.film(c.kind); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
+      // The Logo Reveal's press, asked again here where the frame that takes it runs (lib/logoReveal.ts, "when the plate is not in this realm").
+      case 'logoReveal': askLogoReveal(c.beats); break;
       case 'stage': acts.setStage(c.size); break;
       case 'snapshot':
         if (c.act === 'take') snapshots.set(c.snapshotId, acts.takeSnapshot?.() ?? null);
@@ -248,7 +277,8 @@ export function runEngine(
       case 'dyeRoom': return { what: 'dyeRoom', room: acts.dyeRoom() };
       case 'describePlate': return { what: 'describePlate', ...acts.describePlate() };
       case 'plateReading': return { what: 'plateReading', reading: acts.plateReading(a.voices) };
-      case 'digest': return { what: 'digest', digest: null };
+      // The render's own record of its run (`mount.ts`), null when none ran or `begin` did not ask for one.
+      case 'digest': return Promise.resolve(acts.render()?.digest() ?? null).then((digest) => ({ what: 'digest', digest }));
       // The whole report for an empty key: the page's `chromaglassDebug()` asks for it each time it is called.
       case 'debug': { const d = debugOf(); return { what: 'debug', value: cloneable(a.key ? d?.[a.key] ?? null : d) }; }
       /*
@@ -278,7 +308,8 @@ export function runEngine(
 
   // What the page asks on every move, pushed ten times a second (`workerLane.ts`).
   const reads = setInterval(() => {
-    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre(), backFree: acts.backFree() } });
+    const g = state.governorRef.current;
+    post({ type: 'reads', reads: { kicks: acts.kicks(), macroCentre: acts.macroCentre(), backFree: acts.backFree(), governor: g ? governorReading(g) : null } });
   }, 100);
 
   /*
@@ -378,8 +409,6 @@ export function runEngine(
         return;
       }
       case 'picture': pictures.picture(m); return;
-      case 'film': pictures.film(m.kind); return;
-      case 'pour': pictures.pour(m.frame); return;
       case 'draw': frameAsk?.(m.ts); return;
       case 'earPort': ear.port(m.port); return;
       case 'handMark': ear.hand(m.at); return;
@@ -393,6 +422,9 @@ export function runEngine(
       // take's half that judges is held here, at the page's frame rate, on the clock of the images as they are
       // drawn, and each image it keeps is a `takeFrame` the page asks its track with.
       case 'take': holdTakeFrames(m.fps ? new TakeFrames(m.fps, () => post({ type: 'takeFrame' })) : null); return;
+      // The page's other copies of the wall (lib/copies, PLAN 50d-5e-8), broken here for the take's own reason.
+      case 'copies': holdFrameCopies(m.wants, (stack) => post({ type: 'copyFrame', stack }, stack ? [stack] : [])); return;
+      case 'copied': frameCopied(); return;
       case 'retry':
         state.recoveryTriesRef.current = 0;
         state.gpuSupportedRef.current = null;
@@ -404,14 +436,29 @@ export function runEngine(
       case 'close':
         clearInterval(reads);
         cancelAnimationFrame(shotFrame);
-        holdTakeFrames(null);
+        holdTakeFrames(null); holdFrameCopies(null);
         unmount();
         pictures.close();
         ear.close();
+        renderLane.close();
         close();
         return;
-      // Not taken by a worker yet (the module's header): renders, the clock's pings.
-      case 'hello': case 'render': case 'clock': case 'open': return;
+      /*
+        A song render's act (PLAN 50d-5c-2). The lane takes them in the order
+        they came and answers each when it is done, so the answer is posted
+        from its promise and not from here; a frame's picture goes with its
+        answer by transfer, never as a copy. An act that fails answers its id
+        with the error, which the page's hold throws to the renderer, the
+        same as the throw it gets from the plate on one thread.
+      */
+      case 'render':
+        renderLane.take(m.render).then(
+          (a) => post({ type: 'answer', id: m.id, value: a.value }, a.transfer),
+          (err) => post({ type: 'answer', id: m.id, error: String(err) }),
+        );
+        return;
+      // Not taken by a worker (the module's header): the first word and the clock's pings are the Mac door's.
+      case 'hello': case 'clock': case 'open': return;
       // The Mac helper's (fingerLane.ts): here the pointer is the page's own and maps its fingers itself.
       case 'fingerMap': return;
       // The Mac app's (macFilm.ts): it plays the film in its own decoder; here the page sends the frames.

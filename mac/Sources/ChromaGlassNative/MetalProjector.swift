@@ -99,8 +99,12 @@ final class MetalProjector: NSObject {
     /// Told on the main thread when the window goes, whoever closed it.
     var closed: (() -> Void)?
 
+    /// The stand-by card over whatever this wall shows (PLAN 54r-0c-2). Main thread.
+    let card: WallCard
     private let layer: CAMetalLayer
     private let wall: CGMetalWall
+    /// Tells the wall its screen's rate again when the window or the screen's mode changes.
+    private var rate: WallRate?
     private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
@@ -146,11 +150,13 @@ final class MetalProjector: NSObject {
     /// plugged in takes it back up, and the show's window closing takes it down. This
     /// side only keeps the layer's drawable the size of what the window shows now
     /// (`WallView`); the wall letterboxes the frame into it.
-    init?(projectors: Projectors) {
+    /// `site` is the page's own folder, for the stand-by card over the wall (WallCard.swift).
+    init?(projectors: Projectors, site: URL) {
         self.projectors = projectors
+        card = WallCard(site: site)
         let surface = CAMetalLayer()
         layer = surface
-        let view = WallView(layer: surface, size: MetalProjector.rehearsal)
+        let view = WallView(layer: surface, card: card, size: MetalProjector.rehearsal)
         let made = projectors.makeOnWall(content: view, size: MetalProjector.rehearsal)
         window = made
         let screen = made.screen ?? NSScreen.main
@@ -161,6 +167,7 @@ final class MetalProjector: NSObject {
         }
         self.wall = wall
         super.init()
+        rate = WallRate(window: window, wall: wall)
         window.isOpaque = true
         window.hidesOnDeactivate = false
         let first = stage
@@ -195,6 +202,7 @@ final class MetalProjector: NSObject {
         // surfaces go: `pushPixels:` and `close` must not meet (one thread at a time).
         queue.sync {}
         wall.close()
+        card.close()
         // The list's own close: a window in macOS's full screen must leave it before it
         // will close (measured with 13-native-2b). The show window hears it close and
         // calls `wentAway`.
@@ -204,7 +212,7 @@ final class MetalProjector: NSObject {
     /// The window has closed, by the page, the app or a hand on its close button
     /// (ShowWindow's `windowWillClose`, which also takes it off the projector list).
     func wentAway() {
-        if !shut { shut = true; queue.sync {}; wall.close() }
+        if !shut { shut = true; queue.sync {}; wall.close(); card.close() }
         closed?()
     }
 
@@ -212,7 +220,7 @@ final class MetalProjector: NSObject {
 
     func info() -> [String: Any] {
         let at = stage
-        return ["open": !shut, "width": at.width, "height": at.height, "fills": fills, "byPlate": byPlate,
+        return ["open": !shut, "width": at.width, "height": at.height, "fills": fills, "byPlate": byPlate, "standby": card.state(),
          "screenHz": window.screen?.maximumFramesPerSecond ?? 0,
          "output": [Int(layer.drawableSize.width), Int(layer.drawableSize.height)]]
     }
@@ -321,7 +329,8 @@ final class MetalProjector: NSObject {
             clock: { [weak self] refresh in
                 guard let self else { return }
                 if let refresh { self.wall.onRefresh = { target, _ in refresh(target) } } else { self.wall.onRefresh = nil }
-            })
+            },
+            rate: { [weak self] in self?.wall.refreshRate ?? 0 })
     }
 
     /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
@@ -409,12 +418,14 @@ final class MetalProjector: NSObject {
 /// frames queue. `clock` hands the wall something to call once on each of its own
 /// refreshes with the refresh's target time, on the wall's link thread, or nil to stop
 /// (13-native-1h-2h: while it feeds a wall the plate asks its frames on that wall's
-/// refresh, not the laptop's; `PlateClock` in the core says why and holds the rule).
+/// refresh, not the laptop's; `PlateClock` in the core says why and holds the rule). `rate` is
+/// how many of those refreshes a second the wall's screen makes, from any thread.
 struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
     let drew: (Int, Int) -> Void
     let clock: (((CFTimeInterval) -> Void)?) -> Void
+    let rate: () -> Double
 }
 
 /// The projector window's view: the wall's CAMetalLayer, its drawable kept the size of
@@ -423,12 +434,18 @@ struct PlateFeed {
 /// view's points and leaves the drawable alone, so the view says it again on every layout.
 private final class WallView: NSView {
     private let metal: CAMetalLayer
+    private let card: WallCard
 
-    init(layer: CAMetalLayer, size: NSSize) {
+    /// The card goes in as a layer of the wall's and not as a view on this one: a view that is
+    /// given its layer, as this is, has its tree kept by its owner, and AppKit asks that no
+    /// view be added to it.
+    init(layer: CAMetalLayer, card: WallCard, size: NSSize) {
         metal = layer
+        self.card = card
         super.init(frame: NSRect(origin: .zero, size: size))
         wantsLayer = true
         self.layer = layer
+        layer.addSublayer(card.layer)
     }
 
     @available(*, unavailable)
@@ -444,6 +461,7 @@ private final class WallView: NSView {
         let scale = window?.backingScaleFactor ?? NSScreen.main?.backingScaleFactor ?? 2
         metal.contentsScale = scale
         metal.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+        card.fit(CGRect(origin: .zero, size: bounds.size))
         fitted?()
     }
 }

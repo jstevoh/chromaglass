@@ -242,7 +242,7 @@ function stub(licence) {
 {
   const { statSync } = await import('node:fs');
   const built = (() => { try { return statSync('dist/index.html').mtimeMs; } catch { return 0; } })();
-  const newer = ['src/lib/liveShow.ts', 'src/lib/liveStream.ts', 'src/components/LiveShowPanel.tsx', 'src/components/LiveRemoteChip.tsx', 'src/app/useRemote.ts', 'src/components/RemoteControl.tsx', 'src/components/DrawScreen.tsx', 'src/components/desk/StageStatusStrip.tsx', 'src/components/phone/PhoneStatusStrip.tsx']
+  const newer = ['src/lib/liveShow.ts', 'src/lib/liveStream.ts', 'src/components/LiveShowPanel.tsx', 'src/components/LiveRemoteChip.tsx', 'src/components/StandbyPill.tsx', 'src/app/useRemote.ts', 'src/components/RemoteControl.tsx', 'src/components/DrawScreen.tsx', 'src/components/desk/StageStatusStrip.tsx', 'src/components/phone/PhoneStatusStrip.tsx']
     .filter(f => statSync(f).mtimeMs > built);
   check('dist/ is built from this code', newer.length === 0, newer.length ? `older than ${newer.join(', ')}: npm run build` : 'built after every file it tests');
   if (newer.length) finish();

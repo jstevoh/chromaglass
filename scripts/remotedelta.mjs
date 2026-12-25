@@ -42,6 +42,9 @@
  *   lost      the page's own "helper lost" word (13-native-6b-14j): null
  *             before, a one-key delta after the real take-back event on a
  *             page with the Mac door, nothing on a page without one
+ *   ready     the Ready list (54r-6a): null until a phone listens, a one-key
+ *             delta when a sentence changes, nothing when the same list is
+ *             worked out again, null when the last phone has gone
  *   relay     on the real show server, with a display and phones as
  *             sockets: a delta reaches a delta phone as it was sent and a
  *             phone that never said it reads deltas as the merged whole; a
@@ -64,6 +67,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { applyRemoteState, diffRemoteState, foldRemoteState } from '../src/lib/remoteProtocol.ts';
 import { createRemoteSnapshotBuilder, subscribeRemoteStores } from '../src/app/remoteSnapshot.ts';
+import { publishReadyReport, readReadyReport, readReadyWanted, subscribeReadyWanted, wantReady } from '../src/app/readyReport.ts';
 import { PLATE_TAKEN_BACK, onPlateTakenBack, readHelperLost } from '../src/components/plateMac.ts';
 import { port } from './ports.mjs';
 
@@ -261,6 +265,60 @@ const deps = (settings) => ({
   unsub();
   off();
   globalThis.window = savedWindow;
+}
+
+// ── ready: the Ready list reaches a phone ─────────────────────────────
+/*
+  The Ready list (PLAN 54r-6) was on the desk and on the show's own page, and
+  the remote controller page, the one in the owner's hand at the back of the
+  room, had none (54r-6a). The laptop works it out and sends it as `ready`.
+  Asked through the store the snapshot reads (`readyReport.ts`):
+
+    - with no report the key is there and null, for the reason `plateLost` is
+    - a report nobody asked for is not kept: working the list out samples the
+      sound and counts the kept files, so it runs only while a phone listens,
+      and a late publish from the last phone's list must not go to the next
+    - the remote's stores hear a new report at once, and the message after it
+      is that key alone
+    - the same report worked out again (a new object, equal in every word)
+      moves nothing and sends nothing: the list is worked out again on every
+      store it reads, most of which change none of its sentences
+    - the last phone leaving puts it back to null
+*/
+{
+  const report = (says) => ({ verdict: 'look', headline: 'One thing to look at', fails: 0, warns: 1, unknowns: 0,
+    lines: [{ id: 'wall', label: 'Wall', state: 'warn', says, fix: 'Press Live.' }] });
+  const b = createRemoteSnapshotBuilder();
+  const m1 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('ready: before a report the key is there and null', m1 && 'ready' in m1.state && m1.state.ready === null, JSON.stringify(m1?.state?.ready));
+  let heard = 0;
+  const unsub = subscribeRemoteStores(() => { heard++; });
+  // What mounts the list, and its timers, in the app (ReadyForRemote.tsx): one word when a phone comes and one when the last goes.
+  const asked = [];
+  const unask = subscribeReadyWanted(() => { asked.push(readReadyWanted()); });
+  const idle = readReadyWanted();
+  publishReadyReport(report('early'));
+  check('ready: a report nobody asked for is not kept', readReadyReport() === null && heard === 0, `heard ${heard}`);
+  wantReady(true);
+  wantReady(true);
+  publishReadyReport(report('The test card is up.'));
+  check('ready: the remote\'s stores hear a report once', heard === 1, `${heard} calls`);
+  const m2 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('ready: the next message is that key alone, with its lines',
+    m2 && m2.base === 1 && Object.keys(m2.state).join() === 'ready' && m2.state.ready?.lines?.[0]?.says === 'The test card is up.', JSON.stringify(m2?.state));
+  publishReadyReport(report('The test card is up.'));
+  const m3 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('ready: the same report worked out again sends nothing', heard === 1 && m3 === null, `${heard} calls`);
+  publishReadyReport(report('On Live.'));
+  const m4 = b.buildMessage(deps({ speed: 0.5 }), false);
+  check('ready: one sentence changed is sent', heard === 2 && m4?.state?.ready?.lines?.[0]?.says === 'On Live.', `${heard} calls`);
+  wantReady(false);
+  check('ready: nobody listening any more, the report is gone', readReadyReport() === null && heard === 3, `${heard} calls`);
+  wantReady(false);
+  check('ready: the list is worked out only while a phone is there, asked for once and let go once',
+    idle === false && asked.join() === 'true,false', `idle ${idle}, then ${asked.join()}`);
+  unask();
+  unsub();
 }
 
 // ── relay: the real show server ───────────────────────────────────────

@@ -17,12 +17,14 @@ import { plateScaleOf, scaleZoomOf, withPlateScale, withScaleZoom } from '../lib
 import { useWakeLock } from '../hooks/useWakeLock';
 import { MixerPanel } from './MixerPanel';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { standbyOffer } from './StandbyPill';
 import { NdiRemoteRow } from './NdiRemoteRow';
 import { GuestsKill, GuestsRemoteCard } from './GuestsControls';
 import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
 import { PhoneVideoSignal } from './phone/PhoneVideoSignal';
@@ -34,6 +36,7 @@ import { AppModeBar, LaptopLinkForm } from './LaptopLink';
 import { DrawScreen, DRAW_AMOUNT_MAX, DRAW_AMOUNT_MIN } from './DrawScreen';
 import { REMOTE_TOOLS, padToolPrompt, toolGlyphId, type PadTool } from './remoteTools';
 import { RemoteSongs } from './RemoteSongs';
+import { RemoteReady } from './RemoteReady';
 import { AppToast } from './ui/AppToast';
 import { REMOTE_SECTIONS, RemoteLinkBanner, RemoteNav, RemotePlateLost, RemoteSectionJumper, type RemoteSectionId, type RemoteView } from './RemoteChrome';
 import { VORTEX_ON_HOLD } from '../lib/vortexHold';
@@ -145,10 +148,19 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
   const heldRef = useRef<HeldRemoteState>({ state: null, v: null, awaitingFull: false });
   /** Draw's painter for the wall's picture, when Draw is up: handed each one without a render here. */
   const pictureSink = useRef<((m: PadPictureMessage) => void) | null>(null);
+  /**
+   * Whether the show itself is still talking: true from each state it sends,
+   * false once its page has gone or this phone's own link has dropped. The rest
+   * of the page keeps the last values through a drop on purpose, so a slider
+   * does not jump; the Ready list is a claim about right now, and a green one
+   * left standing over a closed laptop is the one thing it must not say.
+   */
+  const [showTalking, setShowTalking] = useState(false);
   const { status, send, retry } = useRemoteLink({
     role: 'controller',
     onMessage: (message) => {
       if (message.type === 'picture') { pictureSink.current?.(message); return; }
+      if (message.type === 'displays') { if (message.count === 0) setShowTalking(false); return; }
       if (message.type !== 'state') return;
       // A delta from a version this phone is not at cannot be laid on what
       // is held: the fold asks once for a whole one, and the next full
@@ -159,6 +171,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       if (!folded.applied) return;
       const isFull = message.base === undefined;
       setState(folded.held.state);
+      setShowTalking(true);
       // Only clear non-dragged overrides for keys this state update actually covers:
       // an unrelated delta (e.g. tempo or blackout) must not snap back a recently
       // released slider before the laptop's echo arrives. A key the laptop never
@@ -176,7 +189,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
     },
   });
   useEffect(() => {
-    if (status !== 'connected') heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+    if (status === 'connected') return;
+    heldRef.current = { state: heldRef.current.state, v: null, awaitingFull: false };
+    setShowTalking(false);
   }, [status]);
 
   const settings = state?.settings;
@@ -843,7 +858,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
       className="min-h-screen bg-[#0a0a0a] text-white"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
-        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
+        paddingBottom: `calc(env(safe-area-inset-bottom) + ${6.5 + (state?.live || standbyOffer(state) ? 3.5 : 0) + (guestsOpen ? 3.75 : 0)}rem)`,   // clear of the fixed transport bar, and the live chip and the guests' kill on it
         paddingLeft: 'env(safe-area-inset-left)',
         paddingRight: 'env(safe-area-inset-right)',
         touchAction: 'manipulation',
@@ -1010,6 +1025,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 <Slider label="Print Drift" field="turingDrift" step={0.05} value={value('turingDrift') as number | undefined} {...sliderProps} connected={connected} />
               </>
             )}
+            {settings && <PhoneLookBuild settings={settings as VisualizerSettings} onSetting={patchThrottled} lookId={state?.plateLookId ?? state?.activePresetId} />}
             {settings && <PhoneCutGels settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
@@ -1256,6 +1272,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
                 Test pattern
               </button>
             </div>
+            <RemoteReady report={showTalking ? state?.ready : null} />
             {state?.sequencer && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/5 p-4" data-testid="remote-sequencer">
                 <div className="mb-3 flex items-center justify-between">
@@ -1396,9 +1413,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.75rem)' }}
         data-testid="remote-transport"
       >
-        {state?.live && (
+        {(state?.live || standbyOffer(state)) && (
           <div className="mx-auto mb-3 flex max-w-6xl">
-            <LiveRemoteChip live={state.live} action={action} className="flex-1" />
+            <LiveRemoteChip state={state} action={action} className="flex-1" />
           </div>
         )}
         {state?.outputs?.ndi && (

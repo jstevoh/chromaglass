@@ -15,6 +15,7 @@ import { SettingsPanel } from './components/SettingsPanel';
 import { resolveSection } from './lib/settingsMap';
 import { CommandAndShortcuts } from './components/ShortcutSheet';
 import { TvAsks } from './components/CastNetworkItems';
+import { ReadyForRemote } from './components/ReadyForRemote';
 import { usePreviewFrame } from './hooks/usePreviewFrame';
 import { Desk } from './components/desk/Desk';
 import type { Cue } from './components/desk/deskProps';
@@ -33,6 +34,7 @@ import { sanitizePatch } from './lib/sanitizeSettings';
 import { loadCustomLiquids, saveCustomLiquids, isCustomLiquid } from './lib/liquidFile';
 import { clampAmount } from './lib/toolAmount';
 import { PRESETS, findPreset, NEW_LOOK } from './presets';
+import { lookPhase } from './lib/lookBuild';
 import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
@@ -544,7 +546,7 @@ export default function App() {
   const earOwn = ear.view;
   const earView = useMemo<EarView>(() => ({ get: () => renderAudioRef.current ?? earOwn.get(), subscribe: earOwn.subscribe }), [earOwn]);
 
-  // ── Music intelligence ──────────────────────────────────────────
+  // ── Music intelligence ──
   const [showTrackPanel, setShowTrackPanel] = useState(false);
   const [showSequencer, setShowSequencer] = useState(false);
   const [showMidi, setShowMidi] = useState(false);
@@ -783,7 +785,7 @@ export default function App() {
 
   const updateSettingsRef = useRef<(patch: Partial<VisualizerSettings>) => void>(() => {});
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
-  updateSettingsRef.current = (patch: Partial<VisualizerSettings>) => {
+  updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -925,6 +927,7 @@ export default function App() {
     setSettings({ ...NEW_LOOK });
     setClearTrigger(v => v + 1);
     visualizerRef.current?.setHarmonyLock(null);
+    visualizerRef.current?.adoptPreset('default');
     setPinnedPresetId(null);
     setDocId(null);
     setDocDirty(false);
@@ -1081,8 +1084,6 @@ export default function App() {
     the solver, so what turns the amount up is ferrofluid that is there, and
     the "turned up on a bare plate" pour never sees a bare plate.
   */
-  /** What a look asks of the ferrofluid, for the plate to lay it by before the look's settings arrive. */
-  const lookPhase = (s: Partial<VisualizerSettings>) => ({ phaseAmount: s.phaseAmount ?? 0, phaseScale: s.phaseScale ?? DEFAULT_SETTINGS.phaseScale });
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
     // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
@@ -1391,7 +1392,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({
@@ -1673,7 +1674,7 @@ export default function App() {
   const {
     remoteLink, tv, dawStatus, sendDawNames,
   } = useRemote({
-    settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+    settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
     cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -1910,7 +1911,7 @@ export default function App() {
       phone={phone}
       mixTakes={mixTakes}
       backLook={backLookName}
-      lookId={activePresetId}
+      lookId={pinnedPresetId ?? activePresetId}
       songDetection={musicSettings.enabled}
       onSongDetection={(on) => updateMusicSettings({ enabled: on })}
       settings={settings}
@@ -1918,6 +1919,7 @@ export default function App() {
       earView={earView}
       onRecalibrate={() => setCalibrateNonce(n => n + 1)}
       onFlickPlate={flickPlate}
+      onLayLook={() => visualizerRef.current?.applyPreset(pinnedPresetId ?? 'default')}
       engineStatus={engineStatus}
       getLiveEngineStatus={getLiveEngineStatus}
       audioSource={audioSource}
@@ -1967,7 +1969,7 @@ export default function App() {
   const sectionPanel = (id: string) => settingsPanel({ embed: id, focusSection: null, onGoTo: openSettingsAt, onClose: () => {} });
 
   const dh = useDeskHandlers({
-    deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
+    pinnedPresetId, deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
     setShowSongs, setShowSequencer, setShowTrackPanel, setShowStage, setShowSettings, setShowHelp, setHelpFocus,
     setShowPalette, setShowShortcuts, setShowRecordPanel, setAddingToSet, setSettingsSection, setBench,
     openSettingsAt, openAllSettings, openAccount, sendToWallRef, saveLook, replaceLook,
@@ -2222,6 +2224,7 @@ export default function App() {
       )}
 
       <TvAsks tv={tv} />
+      <ReadyForRemote />
       {/* ── Clean-screen hint: the one thing shown after everything is hidden ── */}
       <AnimatePresence>
 

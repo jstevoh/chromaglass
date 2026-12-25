@@ -8,10 +8,10 @@
  * is `workerLane.ts`) and the Mac helper's engine lane (13-native-6b-1,
  * `scripts/dawnplate-engine.ts`, which serves hello, settings, desk and
  * clock so far and counts the rest). A word this set does not have yet
- * (a film's kind, the pour's frames: 50d-5e-2b) waits in the worker's own
- * lane until the owner adds it here; the cover glass's press was one such
- * word, and joined the set as `cover` (50d-5e-1b, proposed in the plan as
- * the owner's word, in the set the owner OK'd).
+ * waits in the worker's own lane until the owner adds it here. Three have:
+ * the cover glass's press joined as `cover` (50d-5e-1b), and a film's kind
+ * and the poured video's frames as the `film` command and a `picture` for
+ * the `pour` (50d-5e-2b, the owner's yes of 2026-12-25).
  * `npm run enginewire` reads both hosts for drift: each must name these
  * unions, neither lane may name a message of its own like one of these, and
  * the worker's switch has a case for every type.
@@ -103,12 +103,18 @@ export type InputSource = 'desk' | 'ride' | 'remote' | 'midi' | 'preset' | 'evol
  * worker host; it is typed `unknown` here because it is the one field that
  * does not survive JSON, and the Mac host never sends it. `surface` names an
  * IOSurface the app made global (6a's hand-off, read with IOSurfaceLookup).
- * `pixels` is RGBA rows as base64, for a picture sent once.
+ * `pixels` is RGBA rows as base64 (top row first, colour not multiplied by
+ * its alpha, as a canvas's `getImageData` gives them), for a picture sent
+ * once: the mark to a thread that takes no bitmap (PLAN 37x-12e,
+ * `components/plateWorkerPictures.ts`).
  */
 export type PictureRef =
   | { kind: 'bitmap'; bitmap: unknown; width: number; height: number }
   | { kind: 'surface'; id: number; width: number; height: number }
   | { kind: 'pixels'; width: number; height: number; rgba: string };
+
+/** The film's kind, as the engine's `filmRef` holds it. */
+export type FilmKind = 'none' | 'file' | 'camera' | 'window';
 
 // ─── Host → engine ───────────────────────────────────────────
 
@@ -305,8 +311,19 @@ export type Command =
   | { op: 'pourText'; rows: { text: string; weight?: number }[]; colour?: string; logo?: { picture: PictureRef; aspect: number } }
   | { op: 'envelopes'; velocity?: number; from?: 'note' | 'pad' }
   | { op: 'noteVoice'; event: MidiEvent; target: Extract<MidiTarget, { kind: 'voices' }> }
+  /** The film on or off, and which kind; its frames follow as `picture`s (50d-5e-2b). */
+  | { op: 'film'; kind: FilmKind }
   | { op: 'stopFilm' }
   | { op: 'clearMark' }
+  /*
+    The Logo Reveal's press (PLAN 37x-12e, lib/logoReveal.ts): the loaded mark
+    poured as thick ink and held. A press is a moment the page's module state
+    held, which no engine in another realm could read; as a command it is
+    asked again in the engine's own realm. `beats` is a song show's hold and
+    is left out of a plain press, which holds for the Logo hold setting (left
+    out, not undefined: a line of JSON has no undefined to carry).
+  */
+  | { op: 'logoReveal'; beats?: number }
   | { op: 'stage'; size: { width: number; height: number } | null }
   | { op: 'snapshot'; act: 'take' | 'restore' | 'drop'; snapshotId: number };
 export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource; id?: number; command: Command }
@@ -360,19 +377,35 @@ export interface SceneMsg { type: 'scene'; at: SenderMs; which: 'room' | 'film';
  * or the mark (`mark`, a logo or title card, once). A film's frame never
  * goes as `pixels`: a small one is 300 KB of base64, seven megabytes a second
  * at the film's rate, which is the lane the pictures were taken off.
+ *
+ * A poured video's frame (`pour`, 50d-5e-2b) is a film's frame in all of
+ * that but where it goes: onto the plate as liquid, every frame until the
+ * next arrives, not over it as light. `picture` null takes it back (the
+ * video paused or stopped), because a frame left standing would go on being
+ * poured; a film left standing is only a still. `source` names the hand-over
+ * it came from: another one is another video, whose first frame is a cut and
+ * not motion, so the pour starts afresh (`frame/room.ts`).
  */
 export type PictureMsg =
   | { type: 'picture'; at: SenderMs; use: 'image' | 'mark'; picture: PictureRef }
-  | { type: 'picture'; at: SenderMs; use: 'film'; picture: Exclude<PictureRef, { kind: 'pixels' }> };
+  | { type: 'picture'; at: SenderMs; use: 'film'; picture: Exclude<PictureRef, { kind: 'pixels' }> }
+  | { type: 'picture'; at: SenderMs; use: 'pour'; source: string; picture: Exclude<PictureRef, { kind: 'pixels' }> | null };
 
 /**
  * A song render (the handle's `render()`): the plate stepped offline, a frame
  * per call, at the render's own times, and its frames handed back as
  * pictures. `step` carries the reading for that frame, since an offline
  * render has no ear.
+ *
+ * `begin` carries the seed the look is laid from (PLAN 50d-5c-2). On one
+ * thread the renderer sets it (`setShowSeed`) before it calls `begin`, and
+ * the engine reads it from the same module; an engine on another thread has
+ * its own copy of that module, so the seed has to come with the message or
+ * the same song and seed give a different film. Left out, the engine lays
+ * from the seed it has (a host that shares the renderer's thread).
  */
 export type RenderAct =
-  | { act: 'begin'; fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean }
+  | { act: 'begin'; fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean; seed?: number }
   | { act: 'step'; timestampUs: number; durationUs: number; bands: EarBands | null; reading: WireReading | null }
   | { act: 'settle' }
   | { act: 'end' };
@@ -595,17 +628,25 @@ export function wireEar(m: EarMsg): EarMsg {
 }
 
 /** Float32 lattice to base64 and back: bytes, so the floats return to the bit (btoa/atob: page, worker and Node alike). */
-const toB64 = (a: Float32Array): string => {
-  const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const toB64 = (a: Float32Array): string => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+const fromB64 = (s: string): Float32Array => new Float32Array(bytesFromB64(s).buffer);
+
+/**
+ * Bytes to base64 and back, as a `pixels` picture carries its RGBA rows (the
+ * mark sent to a thread that takes no bitmap, PLAN 37x-12e). In pieces of
+ * 8 KB, since a spread of a whole picture's bytes is more arguments than a
+ * call may take.
+ */
+export function bytesToB64(u: Uint8Array | Uint8ClampedArray): string {
   let bin = '';
   for (let i = 0; i < u.length; i += 0x2000) bin += String.fromCharCode(...u.subarray(i, i + 0x2000));
   return btoa(bin);
-};
-const fromB64 = (s: string): Float32Array => {
+}
+export function bytesFromB64(s: string): Uint8Array {
   const bin = atob(s), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return new Float32Array(u.buffer);
-};
+  return u;
+}
 
 /** The camera's reading as the wire carries it: its flow lattices as bytes, its motion lattice left behind. */
 export function wireScene(s: SceneReading): WireScene {

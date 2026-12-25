@@ -17,6 +17,7 @@ import type { VisualizerSettings } from '../types';
 import type { CastMessage } from './castProtocol';
 import type { LiveSetup } from './liveShow';
 import type { NdiNow } from './ndiOut';
+import type { ReadyReport } from './show/showReady';
 import type { SongSection } from './musicTypes';
 import type { AutomationLane } from './automationLanes';
 import type { NudgeKind } from './songScore';
@@ -87,9 +88,10 @@ export type RemoteAction =
    */
   | 'live-stop'
   /**
-   * The stand-by card on the Mac app's stream, or the show back (PLAN
-   * 54r-0c, lib/liveStandby.ts). Both ways from the phone, unlike Go: the
-   * card tells viewers the show is coming, and the next press undoes it.
+   * The stand-by card in place of the show, or the show back: on the Mac
+   * app's stream (PLAN 54r-0c, lib/liveStandby.ts) and on the wall
+   * (54r-0c-2), whichever of them there is. Both ways from the phone, unlike
+   * Go: the card says the show is coming, and the next press undoes it.
    */
   | 'standby-on' | 'standby-off'
   /**
@@ -157,6 +159,8 @@ export interface RemoteSequencer {
 export interface RemoteState {
   settings: VisualizerSettings;
   activePresetId: string | null;
+  /** The look on the plate: it stays that look when a dial is turned, where `activePresetId` goes null (Build a look's "its own", PLAN 59-54). */
+  plateLookId?: string | null;
   isActive: boolean;
   isAutomated: boolean;
   /** False while the display is showing nothing but the liquid. */
@@ -204,11 +208,18 @@ export interface RemoteState {
      */
     destinations?: { name: string; phase: string; kbps: number; secondsBehind: number; dropping: boolean; reconnects: number; error: string | null }[];
     skipped?: number;
-    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. */
+    /** The stand-by card is on the stream (PLAN 54r-0c). Optional: a display one build older has none. `standby` below is the newer word; this one stays for a phone page a build older than its display. */
     standby?: boolean;
     /** Why the stream's sound is silent, or null when it is heard (PLAN 13-native-9c-sound). Optional: an older display sends none. */
     silent?: string | null;
   } | null;
+  /**
+   * The stand-by card is up in place of the show, on the stream, the wall or
+   * both (PLAN 54r-0c-2). Sent whether or not anything is streaming: a show
+   * in a room has only the wall. Optional: an older display sends none, and
+   * puts the card on its stream alone.
+   */
+  standby?: boolean;
   /**
    * What can be streamed to before going live (PLAN 44j): the Live Show
    * panel's saved destinations by name, service and whether a key is kept,
@@ -310,6 +321,15 @@ export interface RemoteState {
    * present, so its arrival is a change of one key and never a full state.
    */
   plateLost?: { plate: 'wall' | 'draft'; item: string; words: string; at: number } | null;
+  /**
+   * The Ready list (PLAN 54r-6a): the display's finished report, sentences and
+   * all, because every reading behind it is the display's and this page could
+   * work out none of them. Null until the list is first worked out for a
+   * listening remote (`app/readyReport.ts`), and always present, so its arrival
+   * is a change of one key and never a full state. It has a key of its own so a
+   * line that moves sends the seven lines and nothing else.
+   */
+  ready?: ReadyReport | null;
 }
 
 /**
@@ -471,6 +491,16 @@ export interface MidiNow {
   inputs: string[]; outputs: string[];
   /** `all`, or an input's name; `auto`, `off`, or an output's name. A port chosen and since unplugged reads as its word. */
   input: string; output: string;
+  /**
+   * The controller chosen in Settings is not one of those plugged in (PLAN 54r-6d).
+   * `input` cannot say it: a choice that is not in the list is published as `all`,
+   * so the remote's menu never shows an id. But the hook wires only the chosen port
+   * (hooks/useMidi.ts `wireInputs`), so with the chosen one unplugged and another
+   * plugged in the app hears no controller at all while the rest of this reads "all,
+   * one input". Absent from a display built before it was sent, which is not the
+   * same as "still plugged in": such a display does not know.
+   */
+  inputGone?: boolean;
   /** MIDI clock arriving, and the map in use, by its name and its bindings' count. */
   clocked: boolean; map: { name: string; bindings: number };
 }
@@ -549,6 +579,8 @@ export type RemoteMessage =
   | { type: 'mirrors'; count: number }
   /** Relay → display: how many phones (controllers) are connected. */
   | { type: 'controllers'; count: number }
+  /** Relay → controllers, when a show page goes: how many are left. None left, and what a phone holds is the past. */
+  | { type: 'displays'; count: number }
   /** Relay → display: how many assistants are connected. */
   | { type: 'assistants'; count: number }
   /**

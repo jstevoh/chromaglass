@@ -219,6 +219,8 @@ function editPageLines(page, say, guard, undoDepth) {
   const looks = [{ id: 'calm', name: 'Calm', user: false }, { id: 'acid', name: 'Acid trip', user: false }, { id: 'user-1', name: 'Mine', user: true }];
   const presets = [{ id: 'user-1', name: 'Mine', settings: {} }];
   const upserted = [];
+  // What an import handed the room (PLAN 37x-12e): a set list file's show block, and nothing when the file has none.
+  const roomed = [];
   page.setEditDoor({
     set: () => view.set, changeSet: (n) => { queued = { ...queued, set: n }; },
     saved: () => view.saved, changeSaved: (n) => { queued = { ...queued, saved: n }; },
@@ -227,6 +229,7 @@ function editPageLines(page, say, guard, undoDepth) {
     select: (id) => { queued = { ...queued, selected: id }; }, selected: () => view.selected,
     looks: () => looks, presets: () => presets, upsertPreset: (p) => upserted.push(p.id), song: () => null, setLive: () => {},
     capture: () => ({ controls: { stockGrain: 0.4 }, rides: ['stockGrain'] }),
+    room: (show) => { roomed.push(show); },
   });
   const done = new Set();
   const bad = [];
@@ -361,6 +364,13 @@ function editPageLines(page, say, guard, undoDepth) {
   const reread = out.ok ? page.readSetListFile(out.data.text, () => true) : null;
   want(r.imp.ok && view.set.name === 'Gig' && view.seqs.filter((q) => q.id === 'seq-x' || q.id === 'seq-y').length === 2 && upserted.includes('user-9') && reread?.list.items.length === 2 && reread.sequences.length === 2,
     `a set list file with two sequences and a saved look, both kept and the look saved, written out again (${view.set.name}, ${upserted})`);
+  // The show block (PLAN 37x-12e). Logo keep is the room's switch, which no item and no look may carry, so a set list
+  // file names it in a block of its own. The import above had no such block and must leave the room alone; this one has
+  // it, and the room is told once, by the same import that takes the set, with the answer naming what was switched so
+  // the assistant can say so. Read here as the count of calls the door's `room` got and what the answer carries.
+  r.impShow = S('import', { text: JSON.stringify({ ...JSON.parse(file), show: { logoRevealKeep: true } }) }); render();
+  want(r.impShow.ok && roomed.length === 1 && roomed[0]?.logoRevealKeep === true && r.impShow.data?.show?.logoRevealKeep === true,
+    `a set list file's show block reaches the room once, the file without one not at all, and the answer names it (${JSON.stringify(roomed)}, ${JSON.stringify(r.impShow.data?.show)}, ${r.impShow.reason ?? ''})`);
   // Ten deep, as the guard's Undo.
   for (let i = 0; i < 11; i++) { S('rename', { name: `N${i}` }); render(); }
   let backs = 0;
@@ -416,6 +426,7 @@ const PAGE_MUTANTS = [
   ['fade off-choice kept', "if (m.seconds !== null && (typeof m.seconds !== 'number' || !(FADE_CHOICES as readonly number[]).includes(m.seconds))) {", 'if (false) {'],
   ['capture keeps nothing', 'next = { ...it, controls, rides };', 'next = it;'],
   ['seq import not chosen', "put([...userBefore.filter(x => x.id !== q.id), q]); p.choose(q.id);", "put([...userBefore.filter(x => x.id !== q.id), q]); if (m.op !== 'import') p.choose(q.id);"],
+  ['show block never reaches the room', 'if (read.show) d.room?.(read.show);', ''],
 ];
 
 async function editPageMutants(root, say, guard, undoDepth) {

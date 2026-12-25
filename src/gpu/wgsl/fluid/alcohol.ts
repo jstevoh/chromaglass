@@ -24,9 +24,12 @@ import {
   WATER_OIL_SIGMA,
   WATER_SIGMA,
 } from '../../../lib/alcohol';
+import { WATER_THERMAL_DSIGMA } from '../../../lib/liquidProps';
 import { SOAP_DROP } from '../../fluid/soap';
 
 const f = (v: number): string => v.toPrecision(7);
+/** Thermal pull in soap units per kelvin (γ / SOAP_DROP, PLAN 18f-2). */
+const HEAT_TO_SOAP = (WATER_THERMAL_DSIGMA / SOAP_DROP).toPrecision(7);
 
 /** The cell's column in rest columns, its solvent (the column less the anise oil), and the ethanol's share of that solvent: as `ouzoCloud` reads them. */
 const COLUMN = `
@@ -179,7 +182,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     Marangoni surface velocity with alcohol on the plate (PLAN 42n-1, 47g-6):
     same staggered shallow-layer momentum equation as `marangoniVel`
-    (wgsl/fluid/oil.ts), but evaluating each face by whether oil is present
+    (wgsl/fluid/marangoni.ts), but evaluating each face by whether oil is present
     on either side of it.
 
     - Over bare water (both cells at mix.r <= ALCOHOL_OIL_EDGE), the alcohol
@@ -192,14 +195,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       same law so a weak drop sitting in a hole never zips across a single
       cell's oil boundary.
 
+    Heat (binding 5, velocity .z in kelvin above room) adds
+    (γ/SOAP_DROP)·A.b.z·T outside the deepest-floor clamp so thermal
+    Marangoni flow (PLAN 18f-2) shares the same gradient and pass.
+
     A.a = (effDial * SOAP_ACCEL * h/dx, drag factor, CFL limit m/s, rim);
-    A.b = (alcDial, deepest, 0, 0).
+    A.b = (alcDial, deepest, heatShare, 0).
   */
   alcoholVel: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var drive: texture_2d<f32>;
 @group(0) @binding(4) var film: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(5) var heat: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba32float, write>;
 ${SIGMA_WGSL}
 fn rimmed(q: vec2i) -> bool { let m = i32(S.n); return A.a.w > 0.0 && (length((vec2f(q) + 0.5) / S.n - vec2f(0.5)) >= A.a.w || q.x <= 0 || q.y <= 0 || q.x >= m - 1 || q.y >= m - 1); }
 fn faceDelta(p: vec2i, q: vec2i) -> f32 {
@@ -217,7 +225,9 @@ fn faceDelta(p: vec2i, q: vec2i) -> f32 {
     ap = (${f(WATER_SIGMA)} - sigmaOf(dp.a)) / ${f(SOAP_DROP)} * A.b.x;
     aq = (${f(WATER_SIGMA)} - sigmaOf(dq.a)) / ${f(SOAP_DROP)} * A.b.x;
   }
-  return min(dq.r + aq, A.b.y) - min(dp.r + ap, A.b.y);
+  let hp = ${HEAT_TO_SOAP} * A.b.z * textureLoad(heat, p, 0).z;
+  let hq = ${HEAT_TO_SOAP} * A.b.z * textureLoad(heat, q, 0).z;
+  return (min(dq.r + aq, A.b.y) + hq) - (min(dp.r + ap, A.b.y) + hp);
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }

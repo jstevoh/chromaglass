@@ -28,12 +28,15 @@
  * against a position it chose, and `npm run bubbles` asks that.
  */
 
+import { CHORD_A, CHORD_B } from '../../lib/airChord';
+
 /*
   What a texel of the field's fourth channel says (PLAN 38h-15): which bubble
   of the list it belongs to, so the plate draws each one from its own disc
   (wgsl/bubbleShape.ts) and not from these texels. A texel inside a rim holds
   AIR_LOOK_IN plus the bubble's index; one up to AIR_SKIRT texels past it,
-  where the coverage is 0, AIR_LOOK_SKIRT plus the index, so a pixel just
+  where the texel is liquid but for the sliver of rim that may cross it,
+  AIR_LOOK_SKIRT plus the index, so a pixel just
   outside a bubble still finds the bubble it is outside of; the boiling's
   steam pockets, which no list lays, AIR_LOOK_BOIL plus a number of their
   own. The blend is max, so inside always outranks a neighbour's skirt and
@@ -88,14 +91,15 @@ fn rimAt(theta: f32, rim: vec4f) -> f32 {
 export const AIR_SPLAT_WGSL = /* wgsl */ `
 struct AirU {
   count: u32,
-  soft: f32,
+  /** Half the gap under the layer's cover, as a fraction of the plate: what a pocket's wall is as wide as. */
+  rho: f32,
   /** The field's size in texels, for the skirt. */
   grid: f32,
   pad1: f32,
 };
 @group(0) @binding(0) var<uniform> A: AirU;
 ${AIR_RIM_WGSL}
-/** x, y, radius — all as a fraction of the grid — and how opaque the bubble is. */
+/** x, y, radius, all as a fraction of the grid, and the share of its column the pocket fills (1: read it from the radius and the gap). */
 @group(0) @binding(1) var<storage, read> discs: array<vec4f>;
 /** Each disc's rim: how far it has broken into fingers (0 round), how many, and their phase. */
 @group(0) @binding(2) var<storage, read> fingers: array<vec4f>;
@@ -103,15 +107,52 @@ ${AIR_RIM_WGSL}
 struct VOut {
   @builtin(position) pos: vec4f,
   @location(0) local: vec2f,
-  @location(1) amt: f32,
+  /**
+    The share of its column the pocket fills. One value for the whole disc,
+    so flat: airChord branches on it (2/3 or less a ball, over it a pancake),
+    and a value interpolated between four equal corners is allowed to come
+    back a last bit off.
+  */
+  @location(1) @interpolate(flat) amt: f32,
   @location(2) @interpolate(flat) rim: vec4f,
   /** Which bubble of the list this is (AIR_LOOK, in AIR_RIM_WGSL above). */
   @location(3) @interpolate(flat) index: f32,
+  /** How much of a pancake's radius its meniscus takes (chordRim, lib/airChord.ts); 1 for a ball. */
+  @location(4) @interpolate(flat) wall: f32,
 };
+
+/** The share of the column a pocket packed at share fills at t of its radius (airChord, lib/airChord.ts), its wall x of that radius. */
+fn airChord(t: f32, share: f32, x: f32) -> f32 {
+  if (t >= 1.0) { return 0.0; }
+  if (share <= ${2 / 3}) { return 1.5 * share * sqrt(1.0 - t * t); }
+  let m = clamp((t - (1.0 - x)) / x, 0.0, 1.0);
+  return sqrt(1.0 - m * m);
+}
+
+/** The share of its column a pocket of plan radius r fills in a gap of half-height rho: voidShare, lib/bubbles.ts. */
+fn pocketShare(r: f32, rho: f32) -> f32 {
+  if (r <= rho) { return ${2 / 3} * r / rho; }
+  let x = rho / r;
+  return 1.0 - ${CHORD_B} * x + ${CHORD_A} * x * x;
+}
 
 @vertex
 fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   let d = discs[i];
+  /*
+    A pocket packed as the whole column says nothing of its shape, and no
+    pocket is one: voidShare reaches 1 only as r/rho goes to infinity. Its
+    shape is read from what it does say, its radius, and the layer's own gap,
+    so a list that gives a place and a size and no more (the labs' rigs do)
+    lays the pocket surface tension would make of it there.
+
+    Until 38h-16ae such a pocket was laid as a flat hole with a soft rim, a
+    quarter of its radius wide: 0.77 of its disc, against the 0.90 a real
+    one of 4 half-gaps fills and the 0.97 of one of 13. The dyed liquid left
+    standing under that rim darkened the plate just inside the dark band,
+    which is what made npm run bubblelook's band look pale beside it.
+  */
+  let share = select(d.w, pocketShare(d.z, max(A.rho, 1e-6)), d.w >= 1.0);
   // A quad as a triangle strip: (-1,-1) (1,-1) (-1,1) (1,1).
   let corner = vec2f(f32(v & 1u) * 2.0 - 1.0, f32((v >> 1u) & 1u) * 2.0 - 1.0);
   // The field is read y-down and written here in clip space, which is y-up.
@@ -123,7 +164,7 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
   var o: VOut;
   o.pos = vec4f(centre + corner * (d.z * 2.0 * reach), 0.0, 1.0);
   o.local = corner * reach;
-  o.amt = d.w;
+  o.amt = share;
   o.rim = f;
   /*
     Its number in the list, and nothing else: its size, film and the number
@@ -131,6 +172,8 @@ fn vs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> VOut {
     steps, and the plate now reads them from the list itself (38h-15).
   */
   o.index = f32(i);
+  let root = sqrt(max(0.0, ${CHORD_B * CHORD_B} - ${4 * CHORD_A} * (1.0 - clamp(share, ${2 / 3}, 1.0))));
+  o.wall = clamp((${CHORD_B} - root) / ${2 * CHORD_A}, 1e-3, 1.0);
   return o;
 }
 
@@ -140,28 +183,53 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let px = fwidth(in.local.x);
   let r = length(in.local);
   let edge = rimAt(atan2(in.local.y, in.local.x), in.rim);
-  // Past the rim, the skirt: no air, only which bubble is next door.
+  // Past the skirt, nothing.
   if (r > edge + AIR_SKIRT * px) { discard; }
-  if (r > edge) { return vec4f(0.0, 0.0, 0.0, f32(AIR_LOOK_SKIRT) + in.index); }
   /*
-    Soft only at the very rim: a bubble has a sharp edge, and the softness is
-    there to keep the disc from aliasing rather than to blur it.
+    How much of the column is air here: the pocket's own chord (38h-16g).
 
-    Written smoothstep(1.0, 1.0 - soft, r) first, which reads as "fall off
-    from the edge inward" and is **undefined in WGSL** — it requires the low
-    edge first, and hands back something near zero when given them the other
-    way round. The field it produced had discs in it, in the right places, at
-    a peak of 0.01: present, plausible, and useless. A check that only asked
-    whether there was air would have passed.
+    The share a bubble is packed with is the mean over its disc (voidShare,
+    lib/bubbles.ts), and it was laid as that same number everywhere on the
+    disc with the soft rim taken off it: a short cylinder standing in the
+    liquid. No pocket is that. A ball under the half-gap is deepest in the
+    middle, 2R of a gap 2ρ, and nothing at its edge; a pancake touches both
+    glasses out to r - ρ and its meniscus closes the last ρ as a quarter
+    circle. So liquid and dye were taken evenly from under a ball whose rim
+    has almost none of either to give, and the soft rim took air away
+    besides: the disc with a quarter of its radius soft sums to 0.77 of the
+    πr²·share that the pour's coverage and the ring deposit count, and one
+    two texels in radius, whose rim was never drawn sharper than a texel and
+    a half and so faded over three quarters of it, to 0.42 (the integral of
+    that law over the disc).
+
+    Both shapes follow from the share alone (lib/airChord.ts, the same law
+    and the same two constants): 2/3 or less is a ball, whose R/ρ is
+    3·share/2; more is a pancake whose ρ/r is the root of voidShare's own
+    quadratic. The mean of this over the disc is the share again, which
+    bubblephysics holds.
+
+    Averaged over the texel, sixteen points of it (38h-16v), because the
+    meniscus is as wide as the half-gap and that is about a texel: 0.96
+    cells at rest and 0.58 at the curved dish's rim, against a texel of 0.75
+    at the app's lowest rung. Read at the texel's middle a pocket gains and
+    loses whole texels as it drifts and a small one is a staircase; and the
+    first cure, a meniscus never drawn under a texel and a half, widened it
+    inward and cost a pancake up to 15% of its air (R 0.96 cells at the
+    lowest rung and the rim's gap). The mean over the texel is the volume
+    that is in the texel, so the sum is the pocket's at any resolution (npm
+    run airchord, 1b; npm run bubblelevel, held), and a texel the rim only
+    crosses holds its sliver.
+    The rim's angle is the texel middle's for all sixteen, the fingers
+    turning little across one.
   */
-  /*
-    And never softer than a texel and a half: a bubble three texels across
-    with a rim one texel soft is a staircase, and the dye taken out round it
-    and the plate's relief on that hole drew each small bubble with a square,
-    stepped halo.
-  */
-  let soft = clamp(max(A.soft, 1.5 * px / max(edge, 1e-3)), 0.01, 0.9);
-  let a = in.amt * (1.0 - smoothstep(edge * (1.0 - soft), edge, r));
+  var a = 0.0;
+  if (in.amt > 0.0) {
+    for (var k = 0; k < 16; k++) {
+      let at = in.local + px * (vec2f(f32(k & 3), f32(k >> 2)) - 1.5) * 0.25;
+      a += airChord(length(at) / max(edge, 1e-3), in.amt, in.wall);
+    }
+    a /= 16.0;
+  }
   /*
     Where in the bubble this is, across and down in units of its radius, in
     0-1 and weighted by the coverage: the plate divides the coverage back
@@ -172,7 +240,9 @@ fn fs(in: VOut) -> @location(0) vec4f {
     The field is read y-down, and the quad's local position is clip space's y-up.
   */
   let q = clamp(in.local / max(edge, 1e-3), vec2f(-1.0), vec2f(1.0));
-  return vec4f(a, a * (0.5 + 0.5 * q.x), a * (0.5 - 0.5 * q.y), f32(AIR_LOOK_IN) + in.index);
+  // Past the rim, the skirt: which bubble is next door, and the sliver of it in this texel.
+  let look = select(AIR_LOOK_IN, AIR_LOOK_SKIRT, r > edge);
+  return vec4f(a, a * (0.5 + 0.5 * q.x), a * (0.5 - 0.5 * q.y), f32(look) + in.index);
 }
 `;
 
