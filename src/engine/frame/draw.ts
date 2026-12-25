@@ -63,7 +63,7 @@ import { screenDirect, sdrHeld } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
 import { outputIsIdentity, sourcesAskedFor, type SurfaceSource } from '../../lib/outputConfig';
 import { sourceSettings } from '../../lib/plateSources';
-import { type BubbleField, MAX_BUBBLES } from '../../lib/bubbles';
+import { type BubbleField } from '../../lib/bubbles';
 import { syncBubblesGpu } from '../../sim/speciesPoll';
 import { cameraLensIdAt, lensChromaticArg, lensFNumberArg, projectorDialsInto, projectorLensIdAt } from '../../lib/lensUi';
 import type { ProjectorLensDials } from '../../lib/lens';
@@ -489,18 +489,8 @@ export function makeDraw(
       // The lead plate only: bubbles sit on the front of the dish, so background layers stay empty.
       const lead = fluidsRef.current[0];
       if (lead?.gpu instanceof WebGPUFluid) {
-        const live = Math.min(bubblesRef.current.bubbles.length, MAX_BUBBLES);
+        // The dye those bubbles displace stays on the plate in the solver (airExclude), so nothing more is laid here.
         if (!isActiveRef.current || drainFrameRef.current !== 0) syncBubblesGpu(lead, bubblesRef.current);
-        /*
-          And the dye those bubbles displace, put back as a ring
-          (H6 · A). Before the hand-off in reading order but after it in
-          effect: the deposit goes into the CPU's delta buffers and is
-          folded in on the next flush, by which time the solver has
-          taken the disc. Measured without it, the plate drained to 83%
-          of its dye in twenty seconds and a popped bubble never got
-          its colour back.
-        */
-        lead.depositBubbleRims(bubblesRef.current.packed, live);
       }
     }
     /*

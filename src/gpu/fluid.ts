@@ -61,7 +61,7 @@ import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, pha
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
-import { slumpPlan } from './fluid/slump';
+import { slumpBuilds, slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -281,7 +281,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
-      ['airExcludeDeposit', [dye], false],
+      ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
@@ -309,6 +309,8 @@ export class WebGPUFluid extends FluidAlcohol {
     if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
       for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
+      // The dye's slump starts when built, first behind the show (53-12d-4, `slumpBuilds`).
+      for (const [key, code] of slumpBuilds(dye)) add(key, code, false);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
       if (open.phase) add('phaseFaces:thin', kernel('phaseFaces', 'rgba16float'), true);
       add('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'), open.mix || open.oil);
@@ -389,10 +391,6 @@ export class WebGPUFluid extends FluidAlcohol {
       [`bodyAdvectSub:${dye}`, kernel('bodyAdvectSub', dye)],
       [`bodyAdvectSub:${VEL}`, kernel('bodyAdvectSub', VEL)],
       [`dyeDisperse:${dye}`, kernel('dyeDisperse', dye)],
-      // The dye's slump (PLAN 18m), which runs on every thin step of a liquid thin enough to let it.
-      [`slumpFaces:${R32}`, kernel('slumpFaces', R32)],
-      [`slumpSmooth:${R32}`, kernel('slumpSmooth', R32)],
-      [`slumpApply:${dye}`, kernel('slumpApply', dye)],
     ];
   }
 
@@ -1167,16 +1165,22 @@ export class WebGPUFluid extends FluidAlcohol {
       After the advection, so the dye that moved this step is the dye the
       hole is cut from; before anything reads the plate, so nothing sees
       liquid where the bubble is. Skipped entirely when no bubble is on the
-      plate, which is most looks — `stage` does not open a pass it is told
-      not to, so the profiler reads zero rather than the cost of nothing.
+      plate, which is most looks, so the profiler reads zero there rather
+      than the cost of nothing.
+      It runs once more on the step the last air leaves (`air.leaving`):
+      that is the step the popped bubble's hole fills from the liquid round
+      it, and with no air on the plate `any` alone would skip it and leave
+      the hole empty (measured: 0.00 against the pool's 2.99).
 
       Only off a thin gap now (PLAN 15g-8b). On a thin gap the bubble's
       liquid leaves across its cells' faces as the air arrives (the air's
       source in hsDivergence, carried per unit of liquid by airLiquid), so
-      the colour goes where the liquid goes and none is deleted here, nor
-      painted back by the CPU (depositBubbleRims stands down there).
+      the colour goes where the liquid goes and none is deleted here. Off
+      it, this stage keeps the displaced dye on the plate itself (the comment
+      on `airExclude`, wgsl/fluid/gap.ts); the ring the CPU once painted back
+      from a readback mirror is gone.
     */
-    if (!thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001) {
+    if (!thin && !!(this.air?.any || this.air?.leaving) && (p.bubbleClear ?? 1) > 0.001) {
       const pass = this.stage('air exclude');
       this.runAirExclude(pass, p.bubbleClear ?? 1);
     }
@@ -1572,7 +1576,7 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap, this.dishMetres) : null;
-    if (slump) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
+    if (slump && this.pipelines.startsBuilt(slumpBuilds(this.dyeFormat))) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     // Oil Bodies: water's share only (decayKernel).
@@ -1680,7 +1684,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.hsBuilding = (async () => {
         // The kernels; the snapshot before the forces and the copy the dye
         // rides, both into the velocity's format; the dye's carry in substeps.
-        for (const [key, code] of WebGPUFluid.thinBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
+        for (const [key, code] of [...WebGPUFluid.thinBuilds(this.dyeFormat), ...slumpBuilds(this.dyeFormat)]) await this.pipelines.prepareCompute(key, code);
         for (const name of THIN_GAP_LATER_KERNELS) await this.pipelines.prepareCompute(`${name}:thin`, kernel(name, 'rgba16float'));
         // And the oil's (carryPlan), which only a look with the mix asks for.
         await this.pipelines.prepareCompute('mixAdvectSub:rgba32float', kernel('mixAdvectSub', 'rgba32float'));

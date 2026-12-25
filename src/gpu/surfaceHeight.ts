@@ -28,6 +28,15 @@ const COARSE_SWEEPS = 16;
 /** Oil seed thickness in metres: fits the 2 mm dish while forming the ~1.9 mm capillary meniscus. */
 export const SURFACE_OIL_SEED_METRES = 0.0015;
 
+/**
+ * The kernels `step` runs, which it waits for behind the show rather than
+ * have the opening build them (`SurfaceHeight.prepare` says why): every
+ * kernel but the seed, the clear and the host's set.
+ */
+const STEP_BUILDS = (Object.keys(SURFACE_KERNELS) as SurfaceKernel[])
+  .filter((k) => k !== 'surfaceSeedMix' && k !== 'surfaceClear' && k !== 'surfaceSetBuf')
+  .map((k) => [k, SURFACE_KERNELS[k]] as const);
+
 const OIL_BOTTLE = DEFAULT_LIQUID_TYPES.find((b) => b.id === 'oil');
 export const DEFAULT_OIL_MU = (OIL_BOTTLE?.behaviour?.viscosity ?? 49) * 1e-3;
 export const DEFAULT_OIL_SIGMA = (OIL_BOTTLE?.behaviour?.tension ?? 33) * 1e-3;
@@ -87,10 +96,13 @@ export class SurfaceHeight {
   live = false;
   /** Check-skeptic control: false turns lubrication levelling off after advection. */
   levellingEnabled = true;
+  /** True while the surface is the mix's oil at the seed height (laid whole, or poured onto an empty surface) and nothing has shaped it since: `lay`. */
+  private laid = false;
 
   /**
-   * The height field's kernels, built in the opening when the look opens on
-   * its own oil and behind the show otherwise.
+   * The height field's kernels: of a look that opens on its own oil, the seed
+   * alone is built in the opening, and the nine the step runs first among the
+   * kernels behind the show.
    *
    * They were all `later` while the height field lived only on a pour. Since
    * 27f-9m a look's own oil (Classic, which is Lava Pop since 38w-1, Lava
@@ -105,16 +117,26 @@ export class SurfaceHeight {
    * first step, after the opening list (76) was done. On a cold Mac each is
    * about a third of a second of compile (14v-10's median 0.36 s) with the
    * frame waiting on it, so about three seconds of a frozen first frame:
-   * the stop `opening.ts` exists to prevent. Built ahead, they compile on the
-   * opening's lanes beside the rest. `surfaceClear` (oil taken away) and
-   * `surfaceSetBuf` (a host's own field, the checks') are never asked in an
-   * opening, so they stay behind the show.
+   * the stop `opening.ts` exists to prevent. So all ten went in the opening
+   * (2026-12-05), and the opening grew by ten.
+   *
+   * That was the wrong half of the cure (53-12d-4). What froze the frame was
+   * the step compiling them, not their being late: the first step needs the
+   * surface laid (the seed), and it levels that surface only because it can.
+   * `npm run openingtime -- --bar` on main 5bb1df5 (software WebGPU,
+   * 2026-12-25) had Classic ask for 88 pipelines before its first step
+   * against the owner's bar of 52, these ten among them. Now the seed is
+   * built ahead and `step` waits for the other nine (`STEP_BUILDS`,
+   * `PipelineCache.startsBuilt`), which `prepareShow` builds first behind the
+   * show; until they are in, the surface is the one the oil lays (`lay`).
+   * `surfaceClear` (oil taken away) and `surfaceSetBuf` (a host's own field,
+   * the checks') are never asked in an opening, so they stay behind the show
+   * in their turn.
    */
   static prepare(device: GPUDevice, open?: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'surfaceHeight');
-    const neverInOpening: ReadonlySet<SurfaceKernel> = new Set(['surfaceClear', 'surfaceSetBuf']);
     return (Object.keys(SURFACE_KERNELS) as SurfaceKernel[])
-      .map((k) => cache.computePrep(k, SURFACE_KERNELS[k], !open?.oil || neverInOpening.has(k)));
+      .map((k) => cache.computePrep(k, SURFACE_KERNELS[k], !open?.oil || k !== 'surfaceSeedMix'));
   }
 
   /*
@@ -260,6 +282,7 @@ export class SurfaceHeight {
     const u = this.uni(this.n, 0, 0, 0, 0);
     this.dispatch2D(pass, 'surfaceClear', this.n, [u, this.hState, this.levels[0].state, this.field]);
     this.live = false;
+    this.laid = false;
   }
 
   /**
@@ -278,7 +301,41 @@ export class SurfaceHeight {
     const corner = patch ? (patch[0] | (patch[1] << 16)) >>> 0 : 0;
     const u = this.uni(this.n, corner, mode === 'add' ? 0 : 1, 0, 0, undefined, seedH);
     this.dispatch2D(pass, 'surfaceSeedMix', patch ? patch[2] : this.n, [u, prevMix, nextMix, this.hState, this.field]);
+    // A pour at the oil's own seed height onto an empty surface, or onto one that is still
+    // only its oil, leaves it only its oil: the seed adds the height of the oil the pour
+    // put down (`lay` says what that is kept for). A carried field's `replace` does not.
+    this.laid = mode === 'add' && seedH === SURFACE_OIL_SEED_METRES && (this.laid || !this.live);
     this.live = true;
+  }
+
+  /**
+   * The plate's whole oil laid as the surface: what `layOil` does on a look's
+   * first step, and what `step` does again each step while levelling's
+   * kernels are still being built behind the show.
+   *
+   * A surface is `laid` while it is the mix's oil times the seed height and
+   * nothing else: after this, and after pours onto an empty surface (Classic
+   * and most looks pour their oil, `addMix`, and each pour's `add` seed puts
+   * down the height of the oil it added, which sums to the same thing). Until
+   * something else has shaped it (a carried field, a host's own, a pour at
+   * another height, levelling itself) laying it again from the mix as it is
+   * now gives the surface the oil would have been laid with at this moment.
+   * That is what keeps the surface on its oil through the wait: the mix is
+   * carried by the flow from the first step, and a surface left as first laid
+   * sits where the oil was when levelling takes it up. Measured in the lab
+   * (`npm run surfaceheight`, part (e), 2026-12-25): after 60 steps of flow
+   * with the step waiting, a poured surface left alone was 13.8% of the
+   * oil's total away from its oil; laid again each step it is on it. On a Mac
+   * the wait is about a second; on a slow GPU, where nine kernels are many
+   * seconds, the oil has gone somewhere by then. One difference from a
+   * surface that never waited: a pour's seed only ever adds, so where a later
+   * pour took oil away the first keeps its height and this lowers it with
+   * the oil. In `replace` the seed reads only the second mix, so the one
+   * texture is bound for both.
+   */
+  lay(pass: GPUComputePassEncoder, mix: GPUTexture): void {
+    this.seedFromMix(pass, mix, mix, 'replace');
+    this.laid = !this.disposed;
   }
 
   setFromHost(data: Float32Array, props?: SurfaceProps): void {
@@ -300,6 +357,7 @@ export class SurfaceHeight {
     pass.end();
     this.device.queue.submit([enc.finish()]);
     this.live = true;
+    this.laid = false;
   }
 
   step(
@@ -316,9 +374,16 @@ export class SurfaceHeight {
     timing?: GPUComputePassTimestampWrites,
   ): void {
     if (this.disposed || !this.live) return;
+    const pass = enc.beginComputePass({ label: 'surface height', timestampWrites: timing });
+    // Levelling starts when its kernels are built (`prepare` says why): until then the oil lays its surface.
+    if (!this.pipelines.startsBuilt(STEP_BUILDS)) {
+      if (this.laid) this.lay(pass, opts.mix);
+      pass.end();
+      return;
+    }
+    this.laid = false;
     this.uniIdx = 0;
     const fine = this.levels[0];
-    const pass = enc.beginComputePass({ label: 'surface height', timestampWrites: timing });
 
     // 1. Conservative flux-form advection on scalar f32 height buffers, ending in `this.scratchH`.
     const thin = opts.thin;
