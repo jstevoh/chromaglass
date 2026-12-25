@@ -1741,6 +1741,14 @@
   "learnable": true,
   "help": "The close-up camera's depth of field: how fast the liquid goes soft away from the point it is focused on."
  },
+ "macroEdge": {
+  "label": "Fine Edges",
+  "min": 0,
+  "max": 1,
+  "section": "macro",
+  "learnable": true,
+  "help": "Thin dye edges up close. To half: crisp threads and bands. Past half: soft rims become clear outlines. Needs Fine Detail."
+ },
  "macroFine": {
   "label": "Fine Detail",
   "min": 0,

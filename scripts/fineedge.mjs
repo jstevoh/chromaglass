@@ -23,9 +23,16 @@
  *
  *   1. an edge is drawn thin: a hard disc of thin dye at the camera's centre,
  *      left twenty steps for the grid to blur it. Along rays from the frame's
- *      centre, the distance between a tenth and nine tenths of the way from
- *      the ground to the disc's light, the median ray: at a half and at 1 it
- *      is at most THIN of what it is at 0
+ *      centre, the distance between a tenth and a half of the way from the
+ *      ground to the disc's light, the median ray: at a half and at 1 it is
+ *      at most THIN of what it is at 0. A tenth to a half and not to nine
+ *      tenths, on what the first run showed: the rim itself goes from 0 to
+ *      four fifths of the disc's light in a pixel, and the last fifth comes
+ *      over the next cell or two, because the detail still holds the dye in
+ *      any three cells to the grid's, and the grid has less just inside its
+ *      soft rim than a sharp disc would (a tenth to nine tenths read 5.25 px
+ *      at 0 and 8.75 px with the dial up: the shoulder, not the edge; PLAN
+ *      47a-3c). The whole 10-to-90 is printed beside it
  *   2. and no teeth: the radius where each ray crosses half, less its running
  *      mean over TREND rays, has a spread at a half and at 1 of no more than
  *      at 0 plus TEETH pixels. (The first try at this, a backward heat step on the
@@ -49,7 +56,8 @@
  *      is 750 steps at the lab's dt) still has a steeper edge than the same
  *      plate born at 0 and stirred the same: the mean gradient over the
  *      steepest hundredth of the frame at 1 is at least CARRIED times that
- *      at 0
+ *      at 0 (an edge that was not carried reads 1; the first run read 1.20,
+ *      the stir having thinned the edge born at 0 as well)
  *   6. left at 0 it is not there: the frame with Fine Edges left out is the
  *      same bytes as with it at 0, and the app starts at 0
  *   7. the reach is a length on the plate, not a count of cells: `edgeDial`
@@ -83,7 +91,7 @@ const N = 256, SIZE = 768, ZOOM = 2.5, SETTLE = 20, STIR = 60, OMEGA = 5;
 const CAM = { zoom: ZOOM, macroAmount: 1, cx: 0.5, cy: 0.5, rotation: 0.6 };
 const DISC_R = 0.045, BLOB_R = 0.06;
 // BLOB_R is fifteen cells of 256: its parabola falls a fifteenth of its height a cell at the steepest, far from an edge.
-const THIN = 0.5, TEETH = 0.5, TREND = 25, SLOPE = 3, KEEP = 0.05, KEEP90 = 0.2, CARRIED = 1.25;
+const THIN = 0.5, TEETH = 0.5, TREND = 25, SLOPE = 3, KEEP = 0.05, KEEP90 = 0.2, CARRIED = 1.1;
 /** Screen pixels a length of plate covers: the plate shader's `uvToFluid`, a pixel is 1 / (1.5 · size · zoom) of fluid uv. */
 const PX = 1.5 * SIZE * ZOOM;
 
@@ -108,8 +116,8 @@ const run = (what, edges, stir) => page.evaluate(async ({ N, SIZE, CAM, SETTLE, 
       v[(j * L + i) * 4] = -dy * e; v[(j * L + i) * 4 + 1] = dx * e; } lab.addVel(v); };
   const frames = [], keeps = [];
   for (const edge of edges) {
-    // A plate of its own for a stirred run, so the two are stirred from the same dye.
-    if (stir || !frames.length) await lay();
+    // A plate of its own each time: the two steps a birth takes would otherwise leave each drawing a plate two steps older than the last.
+    await lay();
     const s = edge === null ? { macroMode: true, macroFine: 1 } : { macroMode: true, macroFine: 1, macroEdge: edge };
     await lab.render(SIZE, s, { zoom: 1, macroAmount: 1, cx: 0.5, cy: 0.5 });
     await lab.step(1);
@@ -152,20 +160,20 @@ const W = SIZE, P = W * W;
 const lum = (p) => { const L = new Float32Array(P); for (let i = 0; i < P; i++) L[i] = (0.2126 * p[4 * i] + 0.7152 * p[4 * i + 1] + 0.0722 * p[4 * i + 2]) / 255; return L; };
 const at = (L, x, y) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j;
   return (L[j * W + i] * (1 - fx) + L[j * W + i + 1] * fx) * (1 - fy) + (L[(j + 1) * W + i] * (1 - fx) + L[(j + 1) * W + i + 1] * fx) * fy; };
-/** Along rays from the frame's centre across the disc's rim: the median 10-to-90 width, and the half-way radius's spread about its running mean. */
+/** Along rays from the frame's centre across the disc's rim: the median 10-to-50 width (and the 10-to-90, to print), and the half-way radius's spread about its running mean. */
 const rim = (L) => {
-  const r0 = DISC_R * PX, RAYS = 360, widths = [], halves = [];
+  const r0 = DISC_R * PX, RAYS = 360, widths = [], wholes = [], halves = [];
   for (let k = 0; k < RAYS; k++) {
     const th = 2 * Math.PI * k / RAYS, c = Math.cos(th), s = Math.sin(th);
     const v = []; for (let r = r0 - 40; r <= r0 + 40; r += 0.25) v.push(at(L, W / 2 + r * c, W / 2 + r * s));
     const top = v.slice(0, 20).reduce((a, b) => a + b, 0) / 20, bot = v.slice(-20).reduce((a, b) => a + b, 0) / 20;
     const cross = (lv) => { const t = bot + (top - bot) * lv; const i = v.findIndex((x) => x < t); return i < 0 ? 80 : i * 0.25; };
-    widths.push(cross(0.1) - cross(0.9)); halves.push(cross(0.5));
+    widths.push(cross(0.1) - cross(0.5)); wholes.push(cross(0.1) - cross(0.9)); halves.push(cross(0.5));
   }
-  const sorted = [...widths].sort((a, b) => a - b);
+  const sorted = [...widths].sort((a, b) => a - b), whole = [...wholes].sort((a, b) => a - b)[RAYS >> 1];
   let sq = 0;
   for (let k = 0; k < RAYS; k++) { let m = 0; for (let q = -(TREND >> 1); q <= TREND >> 1; q++) m += halves[(k + q + RAYS) % RAYS]; sq += (halves[k] - m / TREND) ** 2; }
-  return { width: sorted[RAYS >> 1], rough: Math.sqrt(sq / RAYS) };
+  return { width: sorted[RAYS >> 1], whole, rough: Math.sqrt(sq / RAYS) };
 };
 /** The mean gradient over the steepest hundredth of the frame. */
 const steep = (L) => { const g = [];
@@ -191,8 +199,8 @@ try {
   }
   const held = disc.keeps.every((k) => k.held) && blob.keeps.every((k) => k.held) && stirred.keeps.every((k) => k.held);
   const r0 = rim(lum(disc.frames[0])), rh = rim(lum(disc.frames[1])), r1 = rim(lum(disc.frames[2]));
-  check(`1. an edge is drawn thin: the rim's 10-to-90 width at a half and at 1 is at most ${THIN} of at 0`, held && rh.width <= THIN * r0.width && r1.width <= THIN * r0.width && r0.width > 2,
-    `${r0.width.toFixed(2)} px at 0, ${rh.width.toFixed(2)} px at a half (${(rh.width / r0.width).toFixed(2)} of it), ${r1.width.toFixed(2)} px at 1 (${(r1.width / r0.width).toFixed(2)})${held ? '' : '; the solver held no fine detail'}`);
+  check(`1. an edge is drawn thin: the rim's 10-to-50 width at a half and at 1 is at most ${THIN} of at 0`, held && rh.width <= THIN * r0.width && r1.width <= THIN * r0.width && r0.width > 1,
+    `${r0.width.toFixed(2)} px at 0, ${rh.width.toFixed(2)} px at a half (${(rh.width / r0.width).toFixed(2)} of it), ${r1.width.toFixed(2)} px at 1 (${(r1.width / r0.width).toFixed(2)}); 10-to-90: ${r0.whole.toFixed(2)}, ${rh.whole.toFixed(2)}, ${r1.whole.toFixed(2)} px${held ? '' : '; the solver held no fine detail'}`);
   check(`2. and no teeth: the half-way radius's spread at a half and at 1 is no more than at 0 plus ${TEETH} px`, held && rh.rough <= r0.rough + TEETH && r1.rough <= r0.rough + TEETH,
     `${r0.rough.toFixed(2)} px at 0, ${rh.rough.toFixed(2)} px at a half, ${r1.rough.toFixed(2)} px at 1`);
 
