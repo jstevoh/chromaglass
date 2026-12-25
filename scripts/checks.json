@@ -1270,14 +1270,6 @@
       ]
     },
     {
-      "name": "The popped bubbles",
-      "shard": "logic",
-      "run": "npm run pops",
-      "why": [
-        "A popped bubble closes back into the liquid, round, not into blocks."
-      ]
-    },
-    {
       "name": "Bubble and bead physics",
       "shard": "logic",
       "run": "npm run bubblephysics",

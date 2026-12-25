@@ -36,7 +36,8 @@
  * control, which holds on main and after: one bubble set on the same plate is
  * stamped (an air pass on every step and the pair alive), so the counting can
  * see what it is counting, and the build cannot pass by never stamping air.
- * `npm run bubblephysics` and `npm run pops` unchanged are the build's own.
+ * `npm run bubblephysics` unchanged is the build's own (`npm run pops` stood
+ * beside it until the CPU's rim painter it measured was removed).
  */
 
 /*

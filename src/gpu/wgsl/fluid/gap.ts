@@ -443,33 +443,61 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     0.3% and cannot be seen, which is the point: a real bubble does not
     announce itself by darkening the liquid round it.
 
+    A bubble that pops gives volume back, and the liquid round the hole
+    flows in to take it: the hole fills with the colour beside it, and the
+    level of the whole layer falls by the volume the hole took, which is
+    the rise above run backwards. The colour beside it is `airRing` (the
+    comment on AIR_SHARE): a full column of the nearest liquid on each side,
+    so a hole between two colours closes as a blend and a round hole closes
+    round. Before this the solver gave a popped hole nothing and the CPU
+    filled it from a readback mirror frames old (fillPoppedHoles, removed
+    with this); measured in the lab on a 12 cell bubble held and popped, the
+    hole stood at 0.00 on the solver alone and now fills to 2.84–2.91 of the
+    pool's 2.99 on the step it pops, the pool falling from 3.00 back to
+    2.99 and the plate's total moving by 0.2 in 70074.
+
     So over the plate, each step, `airLiftTiles` and `airLiftFold` sum the
     dye displaced where the liquid's share fell (`moved`), the liquid share
-    lost there and gained elsewhere, the dye that stays, and the dye found
-    in cells that are all air and were already (`leak`, what the carries'
-    interpolation lets back into a pocket). With `back` the share of the
-    lost volume that was given back somewhere (1 for a drift or a pop, 0 for
-    pure growth):
+    lost there and gained elsewhere, the dye that stays (`stayed`), the dye
+    found in cells that are all air and were already (`leak`, what the
+    carries' interpolation lets back into a pocket), and `pop`, the dye the
+    ring would lay if every share gained were filled from it. With `back`
+    the share of the lost volume that was given back somewhere (1 for a
+    drift, 0 for pure growth) and `short` the share of the gained volume
+    that nothing was displaced to fill (0 for a drift or growth, 1 for a
+    pop alone):
 
-      fill = moved / max(lost, gained)             per unit of share gained
-      rise = (moved * (1 - back) + leak) / stayed  on every cell's own dye
+      fill  = moved / max(lost, gained)            per unit of share gained
+      owed  = moved * (1 - back) + leak            what has no hole to go to
+      drawn = pop * short                          what the holes take in
+      level = (stayed + owed) / (stayed + drawn)   on every cell's own dye
+      hole  = level * short                        of the ring, per share gained
 
-    and sum(out) = stayed * (1 + rise) + fill * gained = stayed + moved +
-    leak: the plate's total is kept to the float. Two sums on the GPU and no
-    readback, as the projection's mean is found (`divTiles`), in place of the
-    buffer a plate's cells wide the band needed, its atomics, and a second
-    pass over the dye to fold it back.
+    and sum(out) = stayed * level + fill * gained + drawn * level
+                 = stayed + moved + leak: the plate's total is kept to the
+    float in growth, drift and pop alike, and a bubble that appears and pops
+    over still liquid leaves the plate as it found it (the level rises by
+    what it displaced and falls by the same). `level - 1` is what the buffer
+    carries as `rise`, negative on a pop. Sums on the GPU and no readback,
+    as the projection's mean is found (`divTiles`), in place of the buffer a
+    plate's cells wide the band needed, its atomics, and a second pass over
+    the dye to fold it back.
 
-    What this does not draw, said plainly (PLAN 38h-16v, 38h-16w): it is the
-    quasi-static limit. The level is taken to have evened out within the
-    step, so the wave that carries it is not seen, and `fill` is the plate's
-    mean displaced dye, not the dye that was a cell ahead of this bubble, so
-    two bubbles drifting through different colours at once share their wakes'
-    colour. A bubble that only pops gets no dye back (nothing was displaced
-    that step); its footprint stays clear until the flow and diffusion close
-    it, as before. `rise` is held to 1 (a step cannot more than double the
-    layer), and a channel with no dye left outside the bubbles has nowhere to
-    put its displaced dye, which is then lost.
+    What this does not draw, said plainly (PLAN 38h-16v, 38h-16w, 38h-16x):
+    it is the quasi-static limit. The level is taken to have evened out
+    within the step, so the wave that carries it is not seen, and neither is
+    the inrush that closes a popped hole over a few hundredths of a second:
+    the hole is full on the step the air leaves. `fill` is the plate's mean
+    displaced dye, not the dye that was a cell ahead of this bubble, so two
+    bubbles drifting through different colours at once share their wakes'
+    colour. `level` is held to 2 (a step cannot more than double the layer),
+    a channel with no dye left outside the bubbles has nowhere to put its
+    displaced dye, which is then lost, and a hole none of whose eight rays
+    finds liquid (a plate that is all air) fills with nothing. And the
+    carries still move the dye's column, not its concentration, through the
+    flow the arriving air pushes, so a drifting bubble makes a little dye
+    each step (0.130% over `npm run bubbleair`'s drift against its 0.1%
+    bar, 38h-16w): that is the solver's to mend, not this multiply's.
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the
@@ -551,8 +579,9 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
 }`,
 
   /*
-    The tiles' partials into the step's two numbers, `rise` and `fill`
-    (above), written after the partials where `airExclude` reads them.
+    The tiles' partials into the step's three numbers, `rise` (the level
+    less one), `fill` and `hole` (above), written after the partials where
+    `airExclude` reads them.
     A.a.x = how many groups of partials. A volume under a billionth of a cell
     for each cell of the plate is no bubble moving, only the divisor to keep
     off zero.

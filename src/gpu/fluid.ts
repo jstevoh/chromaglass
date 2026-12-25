@@ -1173,12 +1173,18 @@ export class WebGPUFluid extends FluidAlcohol {
       liquid where the bubble is. Skipped entirely when no bubble is on the
       plate, which is most looks — `stage` does not open a pass it is told
       not to, so the profiler reads zero rather than the cost of nothing.
+      It runs once more on the step the last air leaves (`air.leaving`):
+      that is the step the popped bubble's hole fills from the liquid round
+      it, and with no air on the plate `any` alone would skip it and leave
+      the hole empty (measured: 0.00 against the pool's 2.99).
 
       Only off a thin gap now (PLAN 15g-8b). On a thin gap the bubble's
       liquid leaves across its cells' faces as the air arrives (the air's
       source in hsDivergence, carried per unit of liquid by airLiquid), so
-      the colour goes where the liquid goes and none is deleted here, nor
-      painted back by the CPU (depositBubbleRims stands down there).
+      the colour goes where the liquid goes and none is deleted here. Off
+      it, this stage keeps the displaced dye on the plate itself (the comment
+      on `airExclude`, wgsl/fluid/gap.ts); the ring the CPU once painted back
+      from a readback mirror is gone.
     */
     stage('air exclude', (pass) => {
       this.runAirExclude(pass, p.bubbleClear ?? 1);
