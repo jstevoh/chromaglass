@@ -40,7 +40,9 @@ reader with no marks and one that judged only on arrival both let it through; 60
 readings a second reach a plate that asks for each, 10 one that does not. A review broke the
 code in 33 ways and the check as first written stayed green on 28 of them: it looked at the kick
 and never at the beat, which the plate counts by first, and at each part but not the lines that
-join them. All 33 turn it red now. `npm run ridewire`
+join them. All 33 turn it red now. `npm run enginehop -- --lane-only` held the
+old rule in one line (a room's stream is left to the page) and now holds the new one: it goes
+to the helper as a track's does, and a port gone quiet hands the page its messages back. `npm run ridewire`
 44 → 47 lines: with `dishSpread` and `macroZoom` ridden, the page places the hand by the
 engine's number at each of seven steps, and by the desk's settings alone it would not. Letting
 go of a listener, or placing the hand by the desk's settings, turned lines red each time.
