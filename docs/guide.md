@@ -87,9 +87,9 @@ When macOS asks *What do you want to show on the projector?*, choose **Extended 
 
 **A projector you have not met** (the native Mac app). Plug it in, before or after opening the app, and the show takes the shape and pixels of whatever screen it finds, up to 4K. What macOS gets wrong is in the menu bar under **Projector**:
 
-- The first line says what the cable agreed on, such as *1920 × 1080 at 60 Hz*.
+- The first line says what the cable agreed on, such as *1920 × 1080 at 60 Hz*, or what is wrong: *The controls are on the projector*, or *The projector is showing a copy of this screen*. The line under it puts that right.
 - **Put the Show on the Projector** opens the show there, or lays it over the screen again if the picture looks wrong.
-- **Stop Mirroring** when the room can see your desks.
+- **Stop Mirroring** when the projector is a copy of the laptop. Until then the room sees everything on the laptop's screen, other apps too.
 - **Swap the Desks and the Show** when they came up the wrong way round.
 - With two outside screens, both are listed by name: choose the one that is the wall, and it is remembered. **Choose the Projector Automatically** forgets it.
 - **Use … (smoother)**, for a projector linked slowly (4K at 30 Hz is common on an older cable or adapter; 1080p at 60 Hz moves more smoothly). The app asks whether the projector is showing a picture and goes back by itself in 15 seconds if nobody answers.

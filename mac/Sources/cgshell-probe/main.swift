@@ -378,6 +378,14 @@ case "wallpermit":
     guard displays.count == list.count else { out("a display could not be read"); exit(64) }
     let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
     out(json(["allowed": allowed, "off": WallPermit.mark(displays, allowed: allowed).filter(\.off).map { Int($0.id) }]))
+case "wallcopy":
+    // What a launch says when macOS copies its screen onto the projector (WallPermit.copied): the
+    // displays as `wall` takes them, then CHROMAGLASS_WALL's value or "unset" and the arguments.
+    guard args.count >= 2, let list = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [Any] else { exit(64) }
+    let attached = list.compactMap { WallScreens.Attached(json: $0) }
+    guard attached.count == list.count else { out("a display could not be read"); exit(64) }
+    let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
+    out(json(["warning": WallPermit.copied(attached, allowed: allowed) ?? NSNull()]))
 case "wall":
     // The Projector menu and its notices on made-up displays (WallScreens.swift): args[0] is
     // {attached, show, pick, before: [{id, mode}], said}.
