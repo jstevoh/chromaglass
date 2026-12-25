@@ -71,9 +71,52 @@ half rung is red, which is the reading this item wants to know about). Five muta
 in the two AppKit files stayed green: the eight pins. The helper's stage bar held the canvas to the
 stage's shape only: it holds the size.
 
-Not measured: sharpness to the eye, the size the engine holds on the 4K wall (it opens at 2880 x 1620), frames a second at 3840 x 2160 on the 60 Hz projector (the bar is a
-new frame on every refresh; 13-native-1h read 54 a second at the box's size), the laptop's plate while the
-wall is up, and a mode change in the app. Those are `docs/plan/needs/13-native-1h-2-mbp.md`.
+Read on the show Mac with the owner's projector at 3840 x 2160 and 60 Hz, 2026-12-24, on this entry's first
+push (the app's half compiled clean there, core 319 of 319):
+
+- **The wall is fed its own pixels.** Surfaces 3840 x 2160, one to one, no bars, half float, 0 GPU errors,
+  100% lit, where the base fed 1326 x 684 through MetalFX to 3840 x 1981 with bars. The 42 `plate walls`
+  and 28 `plate stage` lines of the whole `npm run macshell` are green there (393 of 406; twelve of the
+  thirteen red lines are the base's, 13-native-1h-14, and one is new, 13-native-1h-2k below).
+- **The engine does not hold them.** The canvas read 3840 x 2160 from the reading's first sample to 20
+  seconds, 2880 x 1620 at 25 and 1920 x 1080 from 30 seconds to the end of a 90 second run, and the
+  status bar went from "95% speed to hold 60 fps" to "Auto, scaled to 384² to hold 30 fps, 50% pixels".
+  Over the first ten seconds: 119.2 surfaces a second in, 57.4 presented, 618 of 1192 dropped (a 60 Hz
+  wall shows every other one). Over the 90 seconds: 107.3 in, 48.8 presented, 969 repeats; the base's 30
+  seconds at the box's size read 119.5 in, 59.0 presented, 15 repeats. The helper's GPU time for a 3840 x
+  2160 frame is 7.70 ms, and its busy waits 0. So the picture promised is on the wall for twenty seconds,
+  and then the wall is softer than promised and slower than the base. The opening share (2880 x 1620) of
+  the paragraph above was not seen: whether the helper skipped it or climbed past it before the first
+  sample is not known.
+- **Why, as far as it is read (13-native-1h-2h).** The plate's frames were asked on the laptop's refresh,
+  120 a second, and the wall shows 60. A 7.70 ms frame is 92% of a 120 Hz refresh before two layers
+  present it, so the engine's governor, which judges the screen's rate from its own frame intervals, saw a
+  120 Hz screen it could not keep and gave up pixels, then the step rate, then the grid, for a rate half
+  of whose frames the wall dropped anyway. This is the reading's numbers and the governor's rule read
+  together; it is not yet proven by a second reading.
+- **What this entry's second push changes.** While a wall is fed by the plate, the wall's own refresh asks
+  for the frames and the plate's own is silent (core `PlateClock`, `PlateFeed.clock`, `DawnPlate.feedWall`
+  and `tick`): on this projector 60 asks a second, each with 16.7 ms for a 7.70 ms frame, and every frame
+  drawn is one the wall shows. The laptop's plate then shows 60 new frames a second on its 120 Hz panel
+  while a wall is up, which is the price: the audience's screen sets the pace. A fed wall whose link has
+  said nothing for a quarter second (asleep, unplugged, its window not yet on a screen) hands the asking
+  back to the plate's own refresh until it is heard again, so a dead wall never stops the laptop's plate.
+  `npm run macshell -- --core` is 333 of 333 with it in a cloud session: eight `plate clock:` known
+  answers over a made second of both links (no wall 120 asks from the plate's own and 0 from the wall's; a
+  fed 60 Hz wall 0 and 60; a wall whose link stops at half a second 31 and 30; heard again 12 and 40;
+  never heard 89 and 0; the wall gone at half a second 59 and 30; a 30 Hz wall 0 and 30) and six pins on
+  the two AppKit files, which no cloud session compiles.
+- **The grain is not all size.** In the stills at true 3840 x 2160 the edges of the liquid's blobs stand in
+  square steps of about eight wall pixels: one cell of the 512 grid is 7.5 wall pixels wide. Drawing the
+  plate at the wall's size sharpens the plate's optics and shows the grid's cells more plainly than the
+  soft enlargement did (13-native-1h-2i).
+- **The laptop's plate** captured black in every still while the wall was up, as on the base
+  (13-native-1h-13); a capture cannot say whether the eye sees it.
+- **A mode change** was not read: the show Mac has no tool to change the projector's mode from a script.
+
+Still not measured: the second push on the show Mac (that it compiles, that the canvas then stays 3840 x
+2160 with a new frame on every refresh), a mode change in the app, and the laptop's plate by eye. Those
+are `docs/plan/needs/13-native-1h-2-mbp.md`.
 
 ## Found
 
@@ -92,20 +135,40 @@ wall is up, and a mode change in the app. Those are `docs/plan/needs/13-native-1
   (a cell of a 512 grid is seven wall pixels wide). What grid the show Mac holds at 60 new frames a second
   with the plate drawn at 3840 x 2160 is a reading, and the governor's choice between a larger grid and a
   higher rung under a wall is not yet anyone's decision.
-- **13-native-1h-2g** (S, before the show): the stage's opening share under the native plate. A 3840 x
-  2160 stage opens at 2880 x 1620 by a rule written for the page's canvas in a browser (14c-4k), and
-  climbs only if the governor finds room. Read on the show Mac whether the helper reaches and holds 3840
-  x 2160 at 60 new frames a second (`drawn` and `drawnLeast` in the wall's stats say it); if it does from
-  the first frame, let a stage fed to the helper open whole; if it cannot, the honest wall is the three
+- **13-native-1h-2g** (S, before the show): the stage's opening share under the native plate. Answered in
+  part by the reading: the helper drew 3840 x 2160 from the first sample, at 7.70 ms of GPU a frame, so a
+  stage fed to the helper can open whole; it did not hold it while frames were asked 120 times a second
+  (13-native-1h-2h). If the second reading still falls with the wall's clock, the honest wall is the three
   quarter rung with 13-native-1h-2d's MetalFX in place of the bilinear enlargement.
+- **13-native-1h-2h** (S, before the show): a plate-fed wall fell from 3840 x 2160 to 1920 x 1080 and a 384
+  grid inside 30 seconds and never climbed back, with frames asked on the laptop's 120 Hz refresh for a
+  wall that shows 60. This entry's second push asks on the wall's refresh; the show Mac's reading of it
+  is owed. If the wall still falls, the next suspects in order: the cost of the laptop's layer drawing a
+  3840 x 2160 surface down on every refresh, and the governor not climbing back once it has stepped down.
+- **13-native-1h-2i** (M, before the show): square steps of about eight wall pixels along the edges of the
+  liquid at true 3840 x 2160, one solver cell (512 across 3840). The plate's display pass samples the
+  liquid's fields per wall pixel, so the steps are in how a field is read between cells (nearest, or a
+  threshold taken before the interpolation), not in the size drawn. Find which field and read it smoothly
+  between cells; this is the "upscale honestly" half of the item and the larger part of "grainy" once the
+  size is right. With 13-native-1h-2e (the grid under a 4K wall).
+- **13-native-1h-2j** (S): takes recorded while a wall clocks the plate. The helper's take reads the
+  laptop screen's frames a second; under a 60 Hz wall the plate now draws 60, so a take started with a
+  wall up may be stamped at the wrong rate. Unread.
+- **13-native-1h-2k** (S): one new red line in the whole `npm run macshell` on the show Mac with the
+  projector plugged in: "every projector closed by the app is gone, the one in macOS's full screen after
+  it has left it". Green on the base in the same hour. Not looked into: whether the larger surfaces slow
+  the close, or the line races a wall that now takes longer to leave full screen.
+- **13-native-1h-2l** (S): a mode change with a plate-fed wall up is covered only by its known-answer
+  lines; the show Mac has no script tool for changing a display's mode, so the in-app reading waits for
+  one (or for the owner's hand on the Displays pane).
 - **13-native-1h-2f** (S): about 330 MB of surfaces are held while a 4K half-float wall is up. An SDR
   projector does not need half float; the wall's format could follow the wall's screen and not the
   laptop's (with 13-native-1h-5).
 
 ## Notes
 
-- **13-native-1h-2**: built and checked where a cloud session can; open until the show Mac's reading
-  (`docs/plan/needs/13-native-1h-2-mbp.md`). The second target its note offered was not built: one pass at
+- **13-native-1h-2**: the wall is fed its own 3840 x 2160 pixels on the show Mac, and did not hold them
+  past 20 seconds on the first reading; open until the second (`docs/plan/needs/13-native-1h-2-mbp.md`). The second target its note offered was not built: one pass at
   the wall's size, shown smaller on the laptop.
 - **13-native-1h**: its in-app size line asked for surfaces within two pixels of the plate's box, and was
   read green on the show Mac at that bar; the bar is now the wall's own drawable size, with a second line

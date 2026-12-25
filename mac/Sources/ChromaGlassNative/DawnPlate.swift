@@ -278,6 +278,8 @@ final class DawnPlate: NSObject {
     /// own number for the frame each surface last carried. Both on `frames`.
     private var feed: PlateFeed?
     private var fedCarried: [UInt32] = []
+    /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
+    private var clock = PlateClock()
     private let child = Process()
     private let toChild = Pipe()
     private let fromChild = Pipe()
@@ -1232,11 +1234,22 @@ final class DawnPlate: NSObject {
     /// is: the same IOSurface, no copy, at the plate's own pixels. Nil stops it. Set from
     /// the main thread and waited for, so a wall that is closing is never handed a frame
     /// after this returns; `frames` waits on nothing of the main thread's, so the wait is short.
+    ///
+    /// The fed wall is the plate's clock too while it is fed (13-native-1h-2h): its refresh
+    /// asks for the frames, the laptop's does not, so a 60 Hz projector is drawn 60 frames a
+    /// second and not the laptop's 120, half of which it dropped while the engine gave up
+    /// pixels to keep up (`PlateClock`). Not under `--clock view`, which is the control.
     func feedWall(_ to: PlateFeed?) {
+        let timed = options.wallClock ? to : nil
         frames.sync {
+            feed?.clock(nil)
             feed = to
             fedCarried = Array(repeating: 0, count: carried.count)
+            clock.feed(timed != nil, at: CACurrentMediaTime())
         }
+        timed?.clock({ [weak self] target in
+            self?.frames.async { self?.tick(target: target, stamped: true, from: .fed) }
+        })
         // A wall that is gone takes its stage with it (13-native-1h-2). The page says so
         // itself when its wall closes, but a page that began again never does (its wall is
         // closed for it, ShowWindow), and a stage kept past its wall would hold the laptop's
@@ -1264,7 +1277,9 @@ final class DawnPlate: NSObject {
     /// their way, into a surface the wall is done with and no asked frame is headed for. One a
     /// refresh, so the helper is never asked ahead of the screen. A stamped ask carries the
     /// refresh's target time and when it was sent, in milliseconds on CACurrentMediaTime's clock.
-    private func tick(target: CFTimeInterval, stamped: Bool) {
+    private func tick(target: CFTimeInterval, stamped: Bool, from link: PlateClock.Link = .own) {
+        // A fed wall's refresh asks while it is fed, and this plate's own only when none is or the fed one has gone quiet.
+        guard clock.asks(link, at: CACurrentMediaTime()) else { return }
         // Page mode between an engine's close and the next one's `ready`: nothing to draw with.
         // A resize asked under the page and not yet answered: no frame into a surface of the wrong size.
         guard asking, !resizing else { return }

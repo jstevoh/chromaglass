@@ -178,6 +178,91 @@ export function stageCore({ check, probeSays, root }) {
     && projector.includes('"drawn":s.drawn,"drawnLeast":s.drawnLeast'));
 }
 
+// ── which refresh asks for the frames ───────────────────────────────────────
+//
+// `PlateClock` in the core (PLAN 13-native-1h-2h). The plate at the wall's whole size was
+// read on the show Mac on 2026-12-24 and fell from 3840 x 2160 to 1920 x 1080 within thirty
+// seconds, because its frames were asked on the laptop's 120 Hz refresh and a 60 Hz
+// projector was shown half of them while the engine gave up pixels to keep the pace. The
+// rule is that the fed wall's refresh asks while a wall is fed, and the laptop's takes the
+// asking back only when that wall has said nothing for a quarter of a second.
+//
+// The answers are counts over a made second, worked by hand below. The times are whole
+// microseconds, and the fed link is put a millisecond off the laptop's, so that no
+// refresh lands on the quarter second's edge itself: 29/60 s + 0.25 s is 88/120 s
+// exactly, and which side of the edge a tie falls would be the floating point's to say.
+//
+//   the laptop's link   120 Hz: refresh j at j x 8,333 us, j = 0..119
+//   the wall's link      60 Hz: refresh k at k x 16,667 us + 1,000 us, k = 0..59
+export function clockCore({ check, probeSays, root }) {
+  const run = (events) => {
+    const r = probeSays('plateclock', JSON.stringify(events));
+    if (r.status !== 0) throw new Error(`cgshell-probe plateclock: status ${r.status} ${r.stderr || r.stdout}`);
+    const asks = JSON.parse(r.stdout.trim().split('\n').pop()).asks;
+    const ticks = events.filter(([what]) => what === 'own' || what === 'fed');
+    if (!Array.isArray(asks) || asks.length !== ticks.length) throw new Error(`cgshell-probe plateclock answered ${asks?.length} refreshes of ${ticks.length}`);
+    const count = (what) => ticks.reduce((n, [w], i) => n + (w === what && asks[i] === 1 ? 1 : 0), 0);
+    return { own: count('own'), fed: count('fed') };
+  };
+  const own = (from = 0, to = 120) => Array.from({ length: to - from }, (_, i) => ['own', (from + i) * 8333]);
+  const fed = (from = 0, to = 60) => Array.from({ length: to - from }, (_, i) => ['fed', (from + i) * 16667 + 1000]);
+  // In the order the refreshes happen; a change ("on", "off") goes before a refresh of the same microsecond.
+  const change = ([what]) => (what === 'on' || what === 'off' ? 0 : 1);
+  const second = (...lists) => lists.flat().map((e, i) => [e, i]).sort(([a, i], [b, j]) => a[1] - b[1] || change(a) - change(b) || i - j).map(([e]) => e);
+  const is = (name, got, want) => check(`plate clock: ${name}`, got.own === want.own && got.fed === want.fed,
+    `frames asked by the laptop's refresh ${got.own} and by the wall's ${got.fed}, want ${want.own} and ${want.fed}`);
+
+  // The control: no wall, and the plate is asked on every one of the laptop's refreshes as it always was.
+  is('with no wall fed, every refresh of the laptop\'s screen asks (120 in the second)', run(second(own())), { own: 120, fed: 0 });
+  // A wall's refresh that arrives with no wall fed (a callback on its way as the wall closed) asks nothing.
+  is('a wall\'s refresh asks nothing when no wall is fed', run(second(own(), fed())), { own: 120, fed: 0 });
+  // The reading's case: a 60 Hz wall fed beside a 120 Hz laptop is asked 60 frames, not 120 and not 180.
+  is('a 60 Hz wall fed beside a 120 Hz laptop: the wall\'s 60 refreshes ask and the laptop\'s 120 do not',
+    run(second([['on', 0]], own(), fed())), { own: 0, fed: 60 });
+  // The wall's link stops after its 30th refresh (k = 29, at 484,343 us). The laptop asks
+  // again from its first refresh more than 250,000 us later: j x 8,333 > 734,343, so j = 89..119, 31 refreshes.
+  is('a fed wall whose link stops: the laptop\'s refresh asks again a quarter of a second after the wall\'s last',
+    run(second([['on', 0]], own(), fed(0, 30))), { own: 31, fed: 30 });
+  // And gives it up when the wall is heard again: the wall's link silent for k = 30..49,
+  // back at k = 50 (834,350 us). The laptop asks for j = 89..100 (j x 8,333 < 834,350
+  // up to j = 100, at 833,300), 12 refreshes, and none after; the wall asks 30 + 10.
+  is('the wall\'s link heard again takes the asking back from the laptop',
+    run(second([['on', 0]], own(), fed(0, 30), fed(50, 60))), { own: 12, fed: 40 });
+  // A wall fed whose link never starts is silent from the moment it was fed: the laptop
+  // asks from j x 8,333 > 250,000, so j = 31..119 (30 x 8,333 is 249,990), 89 refreshes.
+  is('a fed wall whose link never starts: the laptop asks after the first quarter second',
+    run(second([['on', 0]], own())), { own: 89, fed: 0 });
+  // The wall goes at 500,000 us. Before it the wall's refreshes k = 0..29 ask; after it
+  // the laptop's ask at once (j = 61..119: 60 x 8,333 is 499,980, before the wall went), 59,
+  // and the wall's own late refreshes k = 30..59 ask nothing.
+  is('a wall that goes hands the asking back to the laptop at its next refresh, with no quarter second\'s wait',
+    run(second([['on', 0]], own(), fed(), [['off', 500000]])), { own: 59, fed: 30 });
+  // A 30 Hz wall (the old cord's link): its 30 refreshes ask, 33,333 us apart, well inside the quarter second.
+  is('a 30 Hz wall is asked 30 frames and the laptop stays quiet',
+    run(second([['on', 0]], own(), Array.from({ length: 30 }, (_, k) => ['fed', k * 33333 + 1000]))), { own: 0, fed: 30 });
+
+  // As with the stage: the rule above runs in the probe, and the app's two files that
+  // call it are AppKit code no probe can run, so each place is held to its text (white
+  // space out, comments in: a comment inside one of these spans breaks its pin). What
+  // the rule does to the wall is the show Mac's reading (the plan log has it).
+  const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
+  const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+  const projector = tight('mac/Sources/ChromaGlassNative/MetalProjector.swift');
+  const pin = (name, ok) => check(`plate clock, the app: ${name}`, ok, ok ? '' : 'the text this line holds is gone from the Swift source');
+  pin('every refresh of either link is put to the rule before anything is asked or counted',
+    plate.includes('privatefunctick(target:CFTimeInterval,stamped:Bool,fromlink:PlateClock.Link=.own){')
+    && plate.includes('guardclock.asks(link,at:CACurrentMediaTime())else{return}')
+    && plate.indexOf('guardclock.asks(link,at:CACurrentMediaTime())else{return}') < plate.indexOf('refreshes+=1'));
+  pin('a wall fed is the clock from that moment, and the wall before it is let go of',
+    plate.includes('frames.sync{feed?.clock(nil)feed=tofedCarried=Array(repeating:0,count:carried.count)clock.feed(timed!=nil,at:CACurrentMediaTime())}'));
+  pin('the fed wall\'s refresh reaches the plate\'s tick as the fed link, on the frames queue',
+    plate.includes('timed?.clock({[weakself]targetinself?.frames.async{self?.tick(target:target,stamped:true,from:.fed)}})'));
+  pin('the plate\'s own refresh still asks as its own link', plate.includes('self?.frames.async{self?.tick(target:target,stamped:true)}'));
+  pin('the control clock (--clock view) is never handed a wall\'s', plate.includes('lettimed=options.wallClock?to:nil'));
+  pin('the projector hands its wall\'s refresh to the plate, and takes it back',
+    projector.includes('ifletrefresh{self.wall.onRefresh={target,_inrefresh(target)}}else{self.wall.onRefresh=nil}'));
+}
+
 // ── the page's rules ────────────────────────────────────────────────────────
 
 export async function pageCore({ check, root, scratch }) {

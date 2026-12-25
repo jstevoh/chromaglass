@@ -317,7 +317,11 @@ final class MetalProjector: NSObject {
         return PlateFeed(
             push: { [weak self] surface in self?.pushSurface(surface) ?? 0 },
             busy: { [weak self] in Set(self?.wall.busy().map { $0.uint32Value } ?? []) },
-            drew: { [weak self] width, height in self?.plateDrew(width, height) })
+            drew: { [weak self] width, height in self?.plateDrew(width, height) },
+            clock: { [weak self] refresh in
+                guard let self else { return }
+                if let refresh { self.wall.onRefresh = { target, _ in refresh(target) } } else { self.wall.onRefresh = nil }
+            })
     }
 
     /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
@@ -401,11 +405,16 @@ final class MetalProjector: NSObject {
 /// finished surface on that wall and answers the wall's number for it (0 when the wall
 /// let it go), `busy` the numbers the wall still has on their way to the glass, `drew` the
 /// size of the engine's canvas on the frame about to be pushed, which is not the surface's
-/// (13-native-1h-2: the wall's reading says both). All are called on the plate's frames queue.
+/// (13-native-1h-2: the wall's reading says both). Those three are called on the plate's
+/// frames queue. `clock` hands the wall something to call once on each of its own
+/// refreshes with the refresh's target time, on the wall's link thread, or nil to stop
+/// (13-native-1h-2h: while it feeds a wall the plate asks its frames on that wall's
+/// refresh, not the laptop's; `PlateClock` in the core says why and holds the rule).
 struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
     let drew: (Int, Int) -> Void
+    let clock: (((CFTimeInterval) -> Void)?) -> Void
 }
 
 /// The projector window's view: the wall's CAMetalLayer, its drawable kept the size of

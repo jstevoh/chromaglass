@@ -484,6 +484,27 @@ case "platestage":
         exit(64)
     }
 
+case "plateclock":
+    // Which display's refresh asks the helper for a frame while a wall is fed (PLAN
+    // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
+    // in order, as [what, microseconds]: "own" and "fed" are refreshes of the two links,
+    // "on" and "off" a wall fed and no longer. The answer is one 0 or 1 for each refresh.
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var clock = PlateClock()
+    var asks: [Int] = []
+    for event in events {
+        guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
+        let now = Double(micros) / 1_000_000
+        switch what {
+        case "on": clock.feed(true, at: now)
+        case "off": clock.feed(false, at: now)
+        default:
+            guard let link = PlateClock.Link(rawValue: what) else { exit(64) }
+            asks.append(clock.asks(link, at: now) ? 1 : 0)
+        }
+    }
+    out(json(["asks": asks]))
+
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives
