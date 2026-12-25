@@ -42,15 +42,10 @@ notes heard anyway, none where nothing was struck). Slower moves, up to 6 s, wer
 `src/lib/README.md` was at its size
 limit, so its Sound paragraph lost some words.
 
-## Found
-
-- `src/lib/README.md` sits at the 100 KB limit, so every new module there has to cut words first: split it by
-  the paragraphs it already has (fluid, rendering, sound, show), a pure move.
-- `npm run ears` is red in a cloud session, on main as here: "it hears on the wall's asks" reads 0 frames
-  asked for. The other 25 lines pass. Not looked into.
-
 ## Notes
 
-- 14g-1: reading 1 in `docs/plan/needs/14g-1-interface-mac.md` now also asks that each input alone read as
+- **14g-1**: reading 1 in `docs/plan/needs/14g-1-interface-mac.md` now also asks that each input alone read as
   strongly as both together. Not read on a real interface yet.
-- 54i-15: more than two channels still means the first two; the native multichannel path is that item.
+- **54i-15**: more than two channels still means the first two; the native multichannel path is that item.
+- **46j-5**: `npm run ears` still reads 25/26 in a cloud session, on main as here, on the line its entry of
+  12-19 names. Not looked into.
