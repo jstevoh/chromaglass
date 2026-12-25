@@ -112,6 +112,9 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'stageMode',
   // Desk brightness dims the UI chrome, never modulated on the beat.
   'deskBrightness',
+  // Closest Viewers says where the room's front row sits (lib/viewers.ts): a fact
+  // about the room, and a cord riding it would widen and narrow every press on the beat.
+  'closestViewers',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>

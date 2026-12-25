@@ -35,7 +35,9 @@ echo "this runner's block: HARNESS_PORT_SHIFT=${HARNESS_PORT_SHIFT:-0}"
 # (scripts/harnessreap.mjs). Anything else, a session's run by hand from
 # another folder, is still only waited for and named below, never killed.
 node scripts/harnessreap.mjs --reap || echo "::warning title=Harness ports::could not stop a server CI left in this checkout; waiting as before"
-held() { lsof -nP -iTCP:"$ports" -sTCP:LISTEN 2>/dev/null | tail -n +2 || true; }
+# Every listener, then this block's lines: lsof takes 100 ports on one -i and no
+# more, and past it said nothing on stdout, which read here as "free".
+held() { lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -E ":(${ports//,/|}) \(LISTEN\)" || true; }
 waited=0
 while :; do
   now=$(held)

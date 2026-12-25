@@ -263,6 +263,7 @@ export function rockSwing(rock: { x: number; y: number }, R: number, swayX: numb
 export type CoverGlass = { x: number; y: number; vx: number; vy: number };
 import { DISH_METRES, DISH_GAP_METRES, thicknessViscosity } from './turntable';
 import { hypot } from './hypot';
+import { viewerScaled } from './viewers';
 /** The cover's mass per area, kg/m²: 2 mm of glass at 2,500 kg/m³. */
 export const COVER_KG_M2 = 5;
 /*
@@ -400,6 +401,19 @@ export const FRAME_SWAY_DEFAULT = 0;
 /** The dial, clamped, with a NaN read as off. */
 export function frameSway(v: number | undefined): number {
   return Number.isFinite(v) ? Math.max(0, Math.min(1, v as number)) : FRAME_SWAY_DEFAULT;
+}
+/**
+ * The dial as the room allows it: clamped as above, times the share the
+ * room's Closest Viewers gives a whole-picture movement (lib/viewers.ts: 1
+ * from two picture-widths back, a half from one, a quarter from half). What
+ * every reader of the dial that moves the picture takes, so the frame's
+ * slide, the lamp's follow, the camera's push and the dish's slosh all come
+ * down together. It takes the settings and not the two numbers because one
+ * of its callers is the simulation's file, which is held at its size
+ * (`npm run sizes`): the call there is shorter than the one it replaced.
+ */
+export function roomSway(s: { frameSway?: number; closestViewers?: number }): number {
+  return viewerScaled(frameSway(s.frameSway), s.closestViewers);
 }
 /*
   The looks that may move the frame with the music (the owner, 2026-10-11,
