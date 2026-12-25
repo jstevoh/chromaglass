@@ -95,6 +95,8 @@ export interface DeskHandlersDeps {
   docName: string;
   pinnedLookName: string | null;
   activePresetId: string | null;
+  /** The look on the plate, which stays that look when a dial is turned (`activePresetId` does not); Build a look's "its own". */
+  pinnedPresetId: string | null;
   allPresets: Preset[];
 
   // Recording & layers
@@ -647,8 +649,8 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
 
   const hasFilm = d.filmSource !== 'none';
   const phoneMixer = useMemo(
-    () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName }),
-    [d.settings, handlers.onSetting, hasFilm, d.markLoaded, mixTakes, backLookName],
+    () => ({ settings: d.settings, onSetting: handlers.onSetting, hasFilm, hasMark: d.markLoaded, takes: mixTakes, backLook: backLookName, lookId: d.pinnedPresetId ?? d.activePresetId }),
+    [d.settings, handlers.onSetting, hasFilm, d.markLoaded, mixTakes, backLookName, d.pinnedPresetId, d.activePresetId],
   );
 
   const setItems = useMemo(() => d.cues.map((c, index) => ({ index, name: c.name })), [d.cues]);

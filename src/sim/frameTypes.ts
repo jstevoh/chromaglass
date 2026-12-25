@@ -21,6 +21,7 @@ import { type BarNow } from '../lib/barGrid';
 import { type CarryReading } from '../lib/carryWatch';
 import { type FluidSimulation } from './fluidSimulation';
 import type { BeadField } from '../lib/beads';
+import type { LookBuildSettings } from '../lib/lookBuild';
 
 /*
   How wide a tool lays the bottle: its own reach, but never wider than the
@@ -31,7 +32,8 @@ import type { BeadField } from '../lib/beads';
   Dropper's worth of the liquid (with its own, wider colour).
 */
 /** What a look asks of the ferrofluid: how much is drawn (Ferrofluid) and the size it is poured at (Scale). */
-export type LookPhase = { phaseAmount?: number; phaseScale?: number };
+// And the parts of the look picked by hand (lib/lookBuild.ts), which the lay needs as early as the ferrofluid.
+export type LookPhase = { phaseAmount?: number; phaseScale?: number } & Partial<LookBuildSettings>;
 
 /**
  * What a rendered frame was drawn from, apart from its pixels: for
