@@ -26,7 +26,7 @@ stood and how long it took to hear.
 | control: the phone's changes never leave it | | red, slider at 0.5 |
 
 ## Found
-- *The remote's Fade out line is red on a loaded machine* (S, open). "The phone's take button says Fade
+- **16e-1** *The remote's Fade out line is red on a loaded machine* (S, open). "The phone's take button says Fade
   out, and walks the display's front plate to 0" asks for a largest step of at most 0.2; with eight copies
   side by side it read 0.205 to 0.259 and was red in 7 of 24, and once in 8 before this change too. Alone
   it passes. Its sweep history was not looked at. If it goes red there, look first at how often the check
