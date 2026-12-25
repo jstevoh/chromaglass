@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
-import { writeGearField } from './fluid/gear';
+import { gearAsked, writeGearField } from './fluid/gear';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
@@ -532,7 +532,7 @@ export class WebGPUFluid extends FluidAlcohol {
     // Coil field RMS over MAZE_SETTLE; mazePeriod computes per-cell m² and α (PLAN 38d-2).
     this.mazeMean = maze > 0.001 ? mazeFelt(this.mazeMean, maze, p.magnetSeconds ?? 1 / 60) : 0;
     const mazeDetailScale = Math.pow(MAZE_FINEST, Math.max(0, Math.min(1, p.mazeDetail ?? 0)));
-    if (maze <= 0.001 && !spikes && !this.gearOn) this.mazeReady = false;
+    if (maze <= 0.001 && !spikes) this.mazeReady = false;
     const thin = this.thinGapOn(p);
     if (!thin) this.hsPrimed = false;
     /*
@@ -1351,7 +1351,7 @@ export class WebGPUFluid extends FluidAlcohol {
           this.phase.swap();
         });
       }
-      if (maze > 0.001 || spikes || this.gearOn) {
+      if (maze > 0.001 || spikes) {
         // Once more on where the phase ended, for the next step's force.
         this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         this.mazeReady = true;
@@ -1603,7 +1603,7 @@ export class WebGPUFluid extends FluidAlcohol {
    * needs the multigrid's levels, which every grid the ladder builds has.
    */
   private thinGapOn(p: GpuStepParams): boolean {
-    const want = (p.thinGap ?? 0) > 0.5 && this.mg.length > 0;
+    const want = ((p.thinGap ?? 0) > 0.5 || (this.phaseLive && gearAsked(p))) && this.mg.length > 0;
     if (want && !this.hsReady) {
       /*
         Built ahead at the opening (prepare), which is every look's now: the

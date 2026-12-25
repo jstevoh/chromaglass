@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, GEAR_WGSL, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -586,7 +586,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     any isolated drop vanishes identically regardless of sub-cell placement.
     Zeroed inside a standing film's domes (stand).
   */
-  phaseCapillary: `${HEAD}
+  phaseCapillary: `${HEAD}${GEAR_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var soft: texture_2d<f32>;
 @group(0) @binding(4) var stand: texture_2d<f32>;
@@ -613,6 +613,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, p, 0);
   var f = A.a.x * (cssFace(p, vec2i(1, 0), n) - cssFace(p - vec2i(1, 0), vec2i(1, 0), n)
                  + cssFace(p, vec2i(0, 1), n) - cssFace(p - vec2i(0, 1), vec2i(0, 1), n));
+  if (S.gear.w > 0.0) {
+    let g = vec2f(
+      4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
+      4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
+    f -= A.a.x * gearPull(vec2f(p) + 0.5, n, g) * g;
+  }
   let l = length(f);
   if (l > A.a.y) { f *= A.a.y / l; }
   f *= select(1.0, 0.0, phaseOut(p)) * (1.0 - textureLoad(stand, p, 0).r);

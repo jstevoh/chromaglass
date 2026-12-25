@@ -7,7 +7,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { GEAR_WGSL, HEAD, MAGNET_WGSL, NOISE_WGSL, STAND_ASIDE, W } from './shared';
+import { HEAD, MAGNET_WGSL, NOISE_WGSL, STAND_ASIDE, W } from './shared';
 import { MAZE_SIGMA, MAZE_WIDEST } from '../../fluid/mazeBond';
 import { DISH_GAP_FIELD_METRES } from '../../../lib/turntable';
 import { FERRO_CHI, FERRO_MS_TESLA, MAGNET_BR, SPIKE_B_REF } from '../spikes';
@@ -134,7 +134,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     by A.b.y (the step's field factor, 0 when off; PLAN 38d-2).
     A.a = the magnet, A.b = (M dt, α scale, uniform share, time).
   */
-  phaseMu: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}${GEAR_WGSL}
+  phaseMu: `${HEAD}${MAGNET_WGSL}${NOISE_WGSL}
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var psi: texture_2d<f32>;
 @group(0) @binding(4) var mazeK: texture_2d<f32>;
@@ -230,27 +230,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
   let repel = alpha * chi * w;
-  /*
-    The gear drop's coil field (PLAN 53-22b, gearMu in shared.ts and why in
-    fluid/gear.ts): the Kelvin potential and the edge's (M·n)² pull, into
-    the flow's μ only. At the Bond numbers that grow teeth they are half the
-    double well's height at the drop's edge, and as a diffusion potential
-    that would raise a grey vapour round the drop where a real ferrofluid is
-    carried whole, the same reason the hand's push above goes to the flow.
-    The edge's normal is from the phase's gradient over all eight
-    neighbours, weighted 4 to 1: the plain central difference reads a
-    diagonal edge's slope differently from an upright one's, and the pull
-    goes as the normal squared, so that would be four-fold teeth the field
-    never asked for.
-  */
-  var gear = 0.0;
-  if (S.gear.w > 0.0) {
-    let g = vec2f(
-      4.0 * (tcMu[ic + 1] - tcMu[ic - 1]) + tcMu[ic + 11] - tcMu[ic + 9] + tcMu[ic - 9] - tcMu[ic - 11],
-      4.0 * (tcMu[ic + 10] - tcMu[ic - 10]) + tcMu[ic + 11] - tcMu[ic - 9] + tcMu[ic + 9] - tcMu[ic - 11]) / 12.0;
-    gear = gearMu(vec2f(p) + 0.5, n, g, well);
-  }
-  let outVal = vec4f(local + repel + gear, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
+  let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
 }`,
 

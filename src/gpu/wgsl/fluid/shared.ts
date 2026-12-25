@@ -589,15 +589,15 @@ fn phaseTop(p: vec2i) -> f32 {
 */
 export const GEAR_WGSL = /* wgsl */ `
 const GEAR_WIRE = 0.25;
-const GEAR_EDGE = 1e-5;
+const GEAR_EDGE = 1e-12;
 fn gearH(cell: vec2f, n: f32) -> vec2f {
   let r = (cell - 0.5 * n) / (S.gear.w * n);
   return S.gear.x * r + S.gear.y * vec2f(-r.y, r.x) / max(dot(r, r), GEAR_WIRE * GEAR_WIRE);
 }
-fn gearMu(cell: vec2f, n: f32, g: vec2f, well: f32) -> f32 {
+fn gearPull(cell: vec2f, n: f32, g: vec2f) -> f32 {
   let h = gearH(cell, n);
   let hn = dot(h, g);
-  return -sqrt(2.0 * well) / (6.0 * S.gear.w * n) * (dot(h, h) + S.gear.z * hn * hn / (dot(g, g) + GEAR_EDGE));
+  return (dot(h, h) + S.gear.z * hn * hn / max(dot(g, g), GEAR_EDGE)) / (S.gear.w * n);
 }
 `;
 

@@ -92,10 +92,15 @@ const fin = (x: number | undefined, most: number, least = 0) => {
  * kernel reads L > 0 as "on", so a plate without the field pays one compare.
  * On needs a plate with ferrofluid and a field: the coils' or the wire's.
  */
+/** Whether a step's settings ask for the coil field at all (the coils' or the wire's). */
+export function gearAsked(p: Partial<GpuStepParams>): boolean {
+  return fin(p.gearBr, GEAR_BR_MOST) > 1e-6 || Math.abs(fin(p.gearBa, GEAR_BA_MOST, -GEAR_BA_MOST)) > 1e-6;
+}
+
 export function writeGearField(f: Float32Array, at: number, phaseLive: boolean, p: GpuStepParams): boolean {
   const br = fin(p.gearBr, GEAR_BR_MOST);
   const ba = fin(p.gearBa, GEAR_BA_MOST, -GEAR_BA_MOST);
-  const on = phaseLive && (br > 1e-6 || Math.abs(ba) > 1e-6);
+  const on = phaseLive && gearAsked(p);
   f[at] = on ? Math.sqrt(br) : 0;
   f[at + 1] = on ? Math.sign(ba) * Math.sqrt(Math.abs(ba)) : 0;
   f[at + 2] = on ? fin(p.gearChi ?? 1, GEAR_CHI_MOST) : 0;
