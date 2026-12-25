@@ -17,13 +17,17 @@ lengths rim to rim, and it lengthens the life of the film between two touching b
 raft holds instead of merging away. A dial multiplies the force, not the speed: 0 is off, 0.5
 is nature, 1 is about 32 times nature.
 
-What `npm run bubbledrift` measures (node, 17 lines):
+What `npm run bubbledrift` measures (node, 22 lines, each new force line proven red on its own fault):
 
 | what | measured | law |
 | --- | --- | --- |
 | a ball in a thermal gradient, 0.3, 0.5, 0.8 mm | 0.0745, 0.1154, 0.1573 mm/s | within 0.1% |
 | a flat bubble on the dish's slope, 4, 6, 8 mm | 1.05, 1.67, 2.14 mm/s inward | within 1.6% of the energy's slope |
+| a flat bubble in a thermal gradient, 3, 4, 6 mm | 2πR·h·∇σ | within 0.01% |
+| alcohol on one side, along x and along y | 17.4 mm/s on both | held at 14 to 21, today's reading |
+| the drift dial at 0.25, 0.75, 1, against 0.5 | 0.178, 5.62, 31.5 times | 0.178, 5.62, 31.6 |
 | the raft pull against distance | K₁ | within 1.1% |
+| the raft pull's size, two 0.5 mm balls 2 mm apart | 235 µm/s | 219 by the law |
 | an unequal pair's two forces | 2.444 and 2.444 | equal and opposite |
 | seven scattered bubbles, raft dial at 0.9 | one raft, no overlap, then still (0.000 cells net in 10 s) | dial 0 stays scattered |
 | a touching pair's film | 4.6 s at 0, 82.2 s at 0.5 | |

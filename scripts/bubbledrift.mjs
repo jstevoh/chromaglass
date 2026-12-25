@@ -13,18 +13,24 @@
 
     1. Off is off: with both dials at 0 on a tilted gap, a hot side and a
        neighbour in reach, nothing moves, and a field that had the dials up
-       and then down again is as still.
+       and then down again is as still. And each dial moves only its own
+       force: crossed, every other line here still passed.
     2. A small ball in a warm gradient goes at Young, Goldstein and Block's
        speed for a bubble, R·|∇σ|/(2μ) (1959), less the glasses' own drag,
-       toward the warm side and back again when the warm side changes.
-    3. Alcohol poured on one side draws a bubble to it.
+       toward the warm side and back again when the warm side changes. The
+       dial scales it by three decades from 0 to 1, nature in the middle. A
+       flat bubble swims by the band of wall it has and not as a ball would.
+    3. Alcohol poured on one side draws a bubble to it, along either axis, at
+       the speed its slope gives.
     4. A flat bubble goes to the wide middle of the curved dish. Its force is
        worked out here by a second route, the surface energy of a rounded disc
        of the same volume at two gaps, and compared with the one the speed
-       implies. A ball, which touches neither glass, does not move.
+       implies, and it comes in alike from the right, above and below. A
+       ball, which touches neither glass, does not move.
     5. The pull between two small bubbles falls off with distance as K₁(d/L)
        (Nicolson 1949; Kralchevsky and Nagayama 2000), K₁ from its integral
-       here, and it is the same on both.
+       here, its size is the one two dimples of that weight should have, and
+       it is the same on both.
     6. Seven scattered bubbles end as one raft: every one touching another, all
        seven still there, none pushed into another, and the raft then lies
        still: pulls between bubbles cannot carry the whole of them anywhere.
@@ -94,6 +100,10 @@ const speed = (f, b) => {
   f.step(DT, still, 0, 0, 0);
   return [((b.x - x) * M) / DT, ((b.y - y) * M) / DT];
 };
+/** The force the drag says a flat bubble of radius R moving at U feels: the liquid's own, the films on the glass (Bretherton 1961), and the push aside. */
+const dragForce = (f, R, h, U) => (6 * Math.PI * f.liquidMu * R * R * U) / h
+  + 4.7 * 2 * 1.683 * f.liquidSigma * (R - h) * ((f.liquidMu * U) / f.liquidSigma) ** (2 / 3)
+  + 0.5 * 860 * (Math.PI * h * h + 4 * h * (R - h)) * U * U;
 const pct = (v) => `${(100 * v).toFixed(1)}%`;
 
 console.log('Bubble Drift and Bubble Raft (PLAN 38h-20)\n');
@@ -114,6 +124,19 @@ console.log('Bubble Drift and Bubble Raft (PLAN 38h-20)\n');
   check('both dials at 0, nothing moves by itself, and turning them back down stops it',
     never === 0 && off === 0 && after === 0 && on > 1,
     `farthest in 3 s: never set ${never}, at 0 ${off}, up then down ${after}, at 0.5 (the control) ${on.toFixed(2)} cells`);
+
+  /*
+    Every other line turns up the one dial it is about, or both. A model that
+    fed either dial to all three forces passed all of them, so here each dial
+    stands alone where only the other's force exists.
+  */
+  const alone = field({ bubbleRaft: 0.5 }, 0.5);
+  alone.warmth = (x) => x * 0.2;
+  const [ru, rv] = speed(alone, put(alone, 140, 80, 4));
+  const two = field({ bubbleDrift: 0.5 });
+  const [du, dv] = (put(two, 99, 96, 0.5), speed(two, put(two, 96, 96, 0.5)));
+  check('each dial moves only its own force', ru === 0 && rv === 0 && du === 0 && dv === 0,
+    `Rafts alone, one bubble in a warm curved dish ${ru}, ${rv}; Drift alone, two bubbles 3 cells apart on an even one ${du}, ${dv} m/s`);
 }
 
 // ── 2. The warm side: Young, Goldstein and Block ───────────────────────────
@@ -142,28 +165,57 @@ console.log('Bubble Drift and Bubble Raft (PLAN 38h-20)\n');
   check('warm on the other side, or above, turns it; an even plate leaves it',
     back[0] < 0 && Math.abs(back[0] + one[0]) < 1e-9 && Math.abs(up[1] - one[0]) < 1e-9 && Math.abs(up[0]) < 1e-9 && even[0] === 0 && even[1] === 0,
     `x ${(one[0] * 1e3).toFixed(3)}, −x ${(back[0] * 1e3).toFixed(3)}, y ${(up[1] * 1e3).toFixed(3)}, even ${even[0]} mm/s`);
+
+  // The dial's own ramp: a decade and a half either side of nature. A small ball in thick oil goes as the force on it.
+  const at = (v) => { const f = field({ bubbleDrift: v }); f.warmth = (x) => x * M * perMetre; return speed(f, put(f, 96, 96, 0.3))[0]; };
+  const ramp = [0.25, 0.75, 1].map((v) => [at(v) / at(0.5), 10 ** ((v - 0.5) * 3)]);
+  check('the dial runs from a thirtieth of nature to 32 times it (within 3%)', ramp.every(([got, law]) => Math.abs(got / law - 1) < 0.03),
+    ramp.map(([got, law], i) => `at ${[0.25, 0.75, 1][i]} ${got.toFixed(3)} times nature (${law.toFixed(3)})`).join(', '));
+
+  /*
+    Past the glass the wall that swims is a band one gap tall and not a
+    sphere: 2πR·h·|∇σ|, so four times less than a ball's form gives at 4 mm.
+    The speed is turned back into a force with the drag's own terms, so this
+    line holds the force and says nothing of the drag.
+  */
+  const flats = [3, 4, 6].map((mm) => {
+    const f = field({ bubbleDrift: 0.5 });
+    f.warmth = (x) => x * M * perMetre;
+    const [u] = speed(f, put(f, 96, 96, mm));
+    return dragForce(f, mm * 1e-3, H, Math.abs(u)) * Math.sign(u) / (2 * Math.PI * mm * 1e-3 * H * slopeOfSigma);
+  });
+  check('a flat bubble swims by the band of wall it has, one gap tall (within 2%)', flats.every((q) => Math.abs(q - 1) < 0.02),
+    `force over 2πR·h·|∇σ| at 3, 4 and 6 mm: ${flats.map((q) => q.toFixed(4)).join(', ')}`);
 }
 
 // ── 3. Alcohol on one side ─────────────────────────────────────────────────
 {
   const L = 64;
-  const toward = (amount) => {
+  const toward = (amount, along = 'x') => {
     const f = field({ bubbleDrift: 0.5 });
     const behaviour = DEFAULT_LIQUID_TYPES.find((t) => t.id === 'alcohol').behaviour;
     const poured = pouredOf(behaviour, f.liquidSigma);
     const lnNu = Math.log(2.4); // isopropyl alcohol, 2.4 times water's kinematic viscosity
     const data = new Float32Array(L * L * 4);
-    // Alcohol to the right, over a front about a centimetre wide.
+    // Alcohol to the right (or toward +y), over a front about a centimetre wide.
     for (let iy = 0; iy < L; iy++) for (let ix = 0; ix < L; ix++) {
-      const s = amount * Math.min(1, Math.max(0, (ix - L / 2 + 2) / 4)), at = (ix + iy * L) * 4;
+      const s = amount * Math.min(1, Math.max(0, ((along === 'x' ? ix : iy) - L / 2 + 2) / 4)), at = (ix + iy * L) * 4;
       data[at] = s; data[at + 1] = s * lnNu; data[at + 3] = s * 1.4;
     }
     f.species({ L, data }, poured);
     return { u: speed(f, put(f, 96, 96, 0.8)), drop: f.liquidSigma - poured.sigma };
   };
-  const wet = toward(1), dry = toward(0);
-  check('alcohol poured on the right draws a bubble to it', wet.drop > 0.002 && wet.u[0] > 2e-4 && dry.u[0] === 0,
-    `${(wet.u[0] * 1e3).toFixed(2)} mm/s toward ${(wet.drop * 1e3).toFixed(1)} mN/m less tension; with none poured ${dry.u[0]}`);
+  /*
+    The band is today's reading (17.4 mm/s) and a fifth either side, not a
+    law: the front is read through the liquid's own coarse grid. A ball in
+    clean oil on that slope gives 11, and alcohol is the thinner liquid. What
+    it holds is the size, since "more than nothing" passed a slope 20 times
+    too shallow, and the second axis, which nothing read at all.
+  */
+  const wet = toward(1), side = toward(1, 'y'), dry = toward(0);
+  check('alcohol draws a bubble to it, on either axis, at the speed its slope gives (14 to 21 mm/s)',
+    wet.drop > 0.002 && wet.u[0] > 14e-3 && wet.u[0] < 21e-3 && Math.abs(side.u[1] / wet.u[0] - 1) < 0.01 && dry.u[0] === 0,
+    `${(wet.u[0] * 1e3).toFixed(2)} mm/s along x, ${(side.u[1] * 1e3).toFixed(2)} along y, toward ${(wet.drop * 1e3).toFixed(1)} mN/m less tension; with none poured ${dry.u[0]}`);
 }
 
 // ── 4. The wide middle of a curved dish ────────────────────────────────────
@@ -189,21 +241,23 @@ console.log('Bubble Drift and Bubble Raft (PLAN 38h-20)\n');
   for (const mm of [4, 6, 8]) {
     const f = field({ bubbleDrift: 0.5 }, 0.5);
     const x = 96 + 48, b = put(f, x, 96, mm);
-    const mu = f.liquidMu, sigma = f.liquidSigma, rho = 860;
+    const sigma = f.liquidSigma;
     const [u] = speed(f, b);
     const R = mm * 1e-3, h = gapAt(x) / 2, a = R - h, V = volume(a, h);
     const hOut = gapAt(x + 0.5) / 2, hIn = gapAt(x - 0.5) / 2;
     const byEnergy = (sigma * (area(flatFor(V, hOut), hOut) - area(flatFor(V, hIn), hIn))) / M;
-    // What the drag says the force was: the liquid's own, the films on the glass (Bretherton 1961), and the push aside.
-    const U = Math.abs(u);
-    const bySpeed = (6 * Math.PI * mu * R * R * U) / h
-      + 4.7 * 2 * 1.683 * sigma * a * ((mu * U) / sigma) ** (2 / 3)
-      + 0.5 * rho * (Math.PI * h * h + 4 * h * a) * U * U;
+    const U = Math.abs(u), bySpeed = dragForce(f, R, h, U);
     errs.push(Math.abs(bySpeed / byEnergy - 1));
     shown.push(`${mm} mm ${(bySpeed * 1e6).toFixed(1)} against ${(byEnergy * 1e6).toFixed(1)} µN, ${(U * 1e3).toFixed(2)} mm/s inward`);
     if (!(u < 0)) errs.push(Infinity);
   }
   check('a flat bubble is pushed to the wide middle by the surface it would save (within 15%)', Math.max(...errs) < 0.15, `${shown.join('; ')}; worst ${pct(Math.max(...errs))}`);
+
+  const down = (x, y) => { const f = field({ bubbleDrift: 0.5 }, 0.5); return speed(f, put(f, x, y, 6)); };
+  const right = down(144, 96), above = down(96, 144), below = down(96, 48);
+  check('the push is to the middle whichever side it starts on',
+    right[0] < 0 && right[1] === 0 && above[0] === 0 && below[0] === 0 && Math.abs(above[1] - right[0]) < 1e-9 && Math.abs(below[1] + right[0]) < 1e-9,
+    `from the right ${(right[0] * 1e3).toFixed(3)}, from +y ${(above[1] * 1e3).toFixed(3)}, from −y ${(below[1] * 1e3).toFixed(3)} mm/s`);
 
   /*
     Four minutes, not one. The bowl is flat at its lowest point, so the push
@@ -239,6 +293,19 @@ const lengthOf = (f) => Math.sqrt(f.liquidSigma / (860 * 9.81));
   }
   check('two small bubbles pull as K₁(d/L), so it fades with distance (within 4%)', near.p > 0 && Math.max(...errs) < 0.04,
     `capillary length ${(near.L * 1e3).toFixed(2)} mm; against 2 mm apart: ${shown.join(', ')}; worst ${pct(Math.max(...errs))}`);
+  /*
+    Its size, not only its shape: each weighs W = ρg·4πR³/3 upward and digs a
+    dimple, and the other slides down it at W²·K₁(d/L)/(2πσL). Over the drag
+    on a ball between two glasses, 4πμR·(1 + ½(R/h)²). 15%, since the two are
+    near enough that their walls' own growth in the step shows.
+  */
+  {
+    const f = field({}), R = 0.5e-3, W = (860 * 9.81 * 4 * Math.PI * R ** 3) / 3;
+    const law = (W * W * K1(2e-3 / near.L)) / (2 * Math.PI * f.liquidSigma * near.L) / (4 * Math.PI * f.liquidMu * R * (1 + 0.5 * (R / H) ** 2));
+    const got = (near.p * M) / DT;
+    check('and as hard as two dimples that size should (within 15%)', Math.abs(got / law - 1) < 0.15,
+      `two 0.5 mm balls 2 mm apart: ${(got * 1e6).toFixed(3)} µm/s against ${(law * 1e6).toFixed(3)}, ${(got / law).toFixed(3)} of it`);
+  }
   // Unequal: one force on two sizes, so in this thick a liquid speed goes as one over the drag, R·(1 + ½(R/h)²).
   const odd = pair(3e-3, 0.4, 0.8), want = (0.8 * (1 + 0.5 * 0.64)) / (0.4 * (1 + 0.5 * 0.16));
   check('the pull is the same on both, so the small one does the travelling (within 3%)',
