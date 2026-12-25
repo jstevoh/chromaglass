@@ -31,10 +31,13 @@
  *
  * Then a resize that fails (13-native-6b-27b): the same box with a surface
  * number nothing answers to, so the import throws after the engine has taken
- * the box; a draw; the box again with no numbers, which the helper answers
- * with textures of its own; a draw. `bad` holds the four answers as they came
- * (`failed`, `failedDraw`, `good`, `goodDraw`) and `lateFaults` every fault or
- * error after the grab other than the failed resize's own answer.
+ * the box; a draw into each of two surfaces (the helper has none of this size
+ * until a resize works, however many frames are asked); the box again with no
+ * numbers, which the helper answers with textures of its own; a draw. `bad`
+ * holds the answers as they came (`failed`, `failedDraw`, `failedDraw2`,
+ * `good`, `goodDraw`), `asked` the surface each draw named (the app frees its
+ * frame in flight by that number), and `lateFaults` every fault or error after
+ * the grab other than the failed resize's own answer.
  */
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
@@ -52,16 +55,16 @@ export function sizeRun({ root, cache, index, query, wire, open, again = 8, capS
     let buf = '', frame = 0, phase = 'first', drewAfter = 0, resized = null, grab = null, mark = null, ended = false;
     // The failed resize and what follows it, one answer at a time: each step takes the helper's answer
     // or its bare `error` line, so a helper that answers wrongly is read to the end rather than waited for.
-    const bad = {}, steps = ['failed', 'failedDraw', 'good', 'goodDraw'];
+    const bad = {}, asked = {}, steps = ['failed', 'failedDraw', 'failedDraw2', 'good', 'goodDraw'];
     let step = -1;
     const badStep = (m) => {
       if (m.type === 'fault' && m.kind === 'crash') return end();
-      const answers = steps[step].endsWith('Draw') ? m.drawn !== undefined : m.resized !== undefined;
+      const answers = steps[step].includes('Draw') ? m.drawn !== undefined : m.resized !== undefined;
       if (!answers && !m.error) return;
       bad[steps[step]] = m;
       step++;
       if (steps[step] === 'good') send({ resize: { ...TURN, surfaces: [] } });
-      else if (step < steps.length) send({ draw: frame++ % 2 });
+      else if (step < steps.length) send({ draw: (asked[steps[step]] = frame++ % 2) });
       else end();
     };
     const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
@@ -100,7 +103,7 @@ export function sizeRun({ root, cache, index, query, wire, open, again = 8, capS
       clearTimeout(guard);
       const wrong = (m) => m.type === 'fault' || m.error || m.gpuError;
       const early = got.slice(0, mark ?? got.length), late = mark === null ? [] : got.slice(mark);
-      done({ code, got, reads, resized, drewAfter, grab, bad, frames: frame, faults: early.filter(wrong), lateFaults: late.filter((m) => wrong(m) && m !== bad.failed) });
+      done({ code, got, reads, resized, drewAfter, grab, bad, asked, frames: frame, faults: early.filter(wrong), lateFaults: late.filter((m) => wrong(m) && m !== bad.failed) });
     });
     send({ type: 'hello', port: 'page', version: wire, origin: performance.timeOrigin });
     send({ type: 'open', width: OPEN.width, height: OPEN.height, dpr: OPEN.dpr, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: open.settings, desk: open.desk });

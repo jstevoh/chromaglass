@@ -612,8 +612,13 @@ export function surfacesCore({ check, probeSays, root }) {
   // and the one sent in its own window as it comes, or a close there would count nothing.
   const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)') && plate.includes('m["dpr"]=1named.name(surfaces)send(m)');
   const passBy = 'iftype=="ready"{letwanted=named.answered()guardwanted,named.noneOwed(kept:heldOpen!=nil)else{return}}';
-  const atReady = plate.includes(passBy);
-  const atClose = plate.includes('closes+=1engineReady=falsenamed.closed()');
+  // Read from the head of `took`, so nothing tells the page or stamps a reading before the return.
+  const tookBy = 'functook(_m:[String:Any],line:Data){iflettype=m["type"]as?String{' + passBy;
+  const atReady = plate.includes(tookBy);
+  // The whole head of the close: counted before anything that could leave early (its own
+  // window never sets `engineOpen`), and the kept-back open let go, which the probe's `close`
+  // takes as given.
+  const atClose = plate.includes('case"close":closes+=1engineReady=falsenamed.closed()frames.async{[weakself]inself?.asking=false}engineOpen=falseheldOpen=nil');
   const atEnd = count(plate, 'named.ended()');
   // Where the two ends stand, not only how many: after the helper is marked ended, and
   // after the plate's own quit. And nothing else touches the hold: one declaration, never
@@ -643,8 +648,11 @@ export function surfacesCore({ check, probeSays, root }) {
   // one as the plate being ready. The one telling of the page's lines stands after it.
   const telling = plate.indexOf('tell(text,type:type)');
   check('a `ready` for a closed or an older open is not passed to the page: the return stands ahead of the one telling',
-    plate.indexOf(passBy) >= 0 && telling > plate.indexOf(passBy) && count(plate, 'tell(text,type:type)') === 1,
-    `the return at ${plate.indexOf(passBy)}, the telling at ${telling}, ${count(plate, 'tell(text,type:type)')} telling (1)`);
+    plate.includes(tookBy) && telling > plate.indexOf(tookBy) && count(plate, 'tell(text,type:type)') === 1,
+    `the return at the head of took ${plate.includes(tookBy)}, the telling at ${telling}, ${count(plate, 'tell(text,type:type)')} telling (1)`);
+  // A failed resize is answered `resized: null` (13-native-6b-27b), so the mark comes down on the key, whatever it holds.
+  const liftsOnAny = plate.includes('elseifm.keys.contains("resized"){frames.async{[weakself]inself?.resizing=false}');
+  check('the app lifts its "a resize is on its way" mark at any `resized` answer, a failed one\'s `null` too', liftsOnAny, `asked by the key ${liftsOnAny}`);
   check('the app ends its wait only at a `ready` that leaves no open owed, sent or kept back, and nowhere else',
     waitEnds && setsReady === 1 && plateFiles.includes('DawnPlate.swift') && same(keeps, [1, 2, 3]),
     `the guard reads the core's answer after the count ${waitEnds}; the wait is ended in ${setsReady} place (1) across ${plateFiles.join(', ')}; an open is kept back, let go, either ${keeps.join(', ')} times (1, 2, 3)`);
