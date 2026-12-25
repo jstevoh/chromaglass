@@ -557,6 +557,7 @@
     "openingtime": "npm run build && node scripts/openingtime.mjs",
     "leandisplay": "node scripts/leandisplay.mjs",
     "samelook": "node scripts/samelook.mjs",
+    "samelookapp": "node scripts/samelook-app.mjs",
     "samelookprograms": "node scripts/samelookprograms.mjs",
     "loadtime": "npm run build && node scripts/loadtime.mjs",
     "csp": "npm run build && node scripts/csp.mjs",
