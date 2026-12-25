@@ -510,6 +510,28 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     film > guard && reader > film && /app\.send\(plate\.filmCommand\(raw, /.test(body.slice(film, reader)) && /export \{ MAC_FILM_LINE, filmCommand \}/.test(entry),
     `the film's branch at ${film}, reader at ${reader} in engineIn`);
   /*
+   * 13-native-6b-27i: the app tells the helper its box alone when a wall holds the
+   * surfaces' size and the laptop's window changes. The branch is run here and not only
+   * found: a stand-in engine takes what it sends. The control is the handler with the
+   * branch cut out, as it was, where the line comes to the reader, which has no such type.
+   */
+  const boxAt = body.indexOf("  if (raw?.type === 'rect') {");
+  const boxBranch = boxAt < 0 ? '' : body.slice(boxAt, body.indexOf('\n  }\n', boxAt) + 4);
+  const boxes = (text, raw) => {
+    const sent = [];
+    const reached = new Function('raw', 'app', 'forwarded', `${text}\nreturn 'reader';`)(raw, { send: (m) => sent.push(m) }, {});
+    return { sent, reader: reached === 'reader' };
+  };
+  const swiftBox = { type: 'rect', rect: { left: 0, top: 0, width: 548, height: 208 } };
+  const told = boxes(boxBranch, swiftBox);
+  const none = [{ type: 'rect' }, { type: 'rect', rect: { left: 0, top: 0, width: 0, height: 208 } }, { type: 'rect', rect: { left: 0, top: 0, width: '548', height: 208 } }].map((m) => boxes(boxBranch, m));
+  const other = boxes(boxBranch, { type: 'tilt' });
+  const was = boxes('', swiftBox);
+  check('13-native-6b-27i: the app\'s box line reaches the engine as it is and never the reader (which has no `rect`); a box with no size goes to neither',
+    boxAt > guard && reader > boxAt && readEngineIn(swiftBox) === null && told.sent.length === 1 && JSON.stringify(told.sent[0]) === JSON.stringify(swiftBox) && !told.reader
+      && none.every((r) => r.sent.length === 0 && !r.reader) && other.reader && was.reader && was.sent.length === 0,
+    `${told.sent.length} sent, to the reader ${told.reader}; with no size ${none.map((r) => r.sent.length).join(', ')} sent; with no branch ${was.sent.length} sent, to the reader ${was.reader}`);
+  /*
    * 6b-4: Swift's own lines, `fingers` (from the app, never the page) and the
    * page's `fingerMap` (MAC_HELPER_WORDS), are taken before the engine's
    * reader too, and neither reaches the app as itself: the fingers become

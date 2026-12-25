@@ -31,9 +31,9 @@ import { PingPong, FIELD_USAGE } from '../kit';
 import { RGBA32 } from './constants';
 import { FluidFoamGas } from './foamGas';
 import { ALCOHOL_BURST_MAX } from './layer';
-import { SOAP_ACCEL } from './soap';
+import { SOAP_ACCEL, SOAP_DROP } from './soap';
 import { AIR_DENSITY, WALL_JET_FRICTION } from '../../lib/breath';
-import { airTransfer, BREATH_LENGTH, ROOM_AIR, ROOM_LENGTH } from '../../lib/alcohol';
+import { airTransfer, BREATH_LENGTH, ETHANOL_SIGMA, ROOM_AIR, ROOM_LENGTH, WATER_SIGMA } from '../../lib/alcohol';
 
 export { ALCOHOL_BURST_MAX };
 /** The room's coefficient, and the jet's at 1 m/s (k goes as √U), m/s: src/lib/alcohol.ts. */
@@ -48,6 +48,9 @@ export class FluidAlcohol extends FluidFoamGas {
       ['alcoholEvaporate', [RGBA32], false],
       ['tensionDrive', [RGBA32], false],
       ['marangoniVel', [RGBA32], false],
+      ['alcoholFilmSync', [RGBA32], false],
+      ['alcoholVel', [RGBA32], false],
+      ['alcoholFilm', [RGBA32], false],
       // The foam's gas pass, one layer down, listed here so `gpu/fluid.ts` (at its ceiling) need not name it.
       ...FluidFoamGas.foamGasBuilds(),
     ];
@@ -57,7 +60,10 @@ export class FluidAlcohol extends FluidFoamGas {
   private drive: GPUTexture | null = null;
   /** Staggered Marangoni surface velocity (m/s, east face .x, north face .y), made on first use and zeroed on clear(). */
   private surfVel: PingPong | null = null;
+  /** Carried surface alcohol composition (.r = φ_film, .g = last solvent.g seen), made on first use with alcohol. */
+  private filmPhi: PingPong | null = null;
   private marangoniCleared = -1;
+  private filmCleared = -1;
 
   /**
    * The step's Alcohol Bursts, 0 when it is off or there is no alcohol to
@@ -129,12 +135,28 @@ export class FluidAlcohol extends FluidFoamGas {
       this.drive?.destroy();
       this.drive = this.disposer.track(this.device.createTexture({ label: 'tension drive', size: [this.N, this.N], format: RGBA32, usage: FIELD_USAGE }));
     }
+    if (!this.filmPhi || this.filmPhi.read.width !== this.N) {
+      this.filmPhi?.read.destroy();
+      this.filmPhi?.write.destroy();
+      this.filmPhi = new PingPong(this.device, this.disposer, [this.N, this.N], RGBA32, 'alcohol film');
+      this.filmCleared = -1;
+    }
+    if (this.filmCleared !== this.speciesClears) {
+      this.run(pass, 'fill', this.filmPhi.read, [], this.arg('alcohol film zero', [0, 0, 0, 0, this.N, this.N, 0, 0]));
+      this.filmCleared = this.speciesClears;
+    }
     const drive = this.drive;
+    const fp = this.filmPhi;
+    const deepest = Math.max(soap, alc * (WATER_SIGMA - ETHANOL_SIGMA) / SOAP_DROP);
     const kDrive = this.arg('tension drive', [soap, alc, 0, 0]);
+    const kAlcVel = this.arg('alcohol vel', [effDial * SOAP_ACCEL * sp[1], sp[3], sp[2] / sp[1], rim, alc, deepest, heatShare, 0]);
     const kAlc = this.arg('marangoni alcohol', [sp[1] / sp[6], 2, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
+    const kFilm = this.arg('alcohol film', [sp[1], sp[2], rim, 0]);
+    this.run(pass, 'alcoholFilmSync', fp.write, [fp.read, v.read, this.squeeze.read], this.arg('alcohol film sync', [0, 0, 0, 0]));
+    fp.swap();
     for (let s = 0; s < sp[0]; s++) {
       this.run(pass, 'tensionDrive', drive, [mix ? mix.read : this.blank('rgba'), v.read, this.squeeze.read], kDrive);
-      this.run(pass, 'marangoniVel', sv.write, [sv.read, drive, this.vel.read], kVel);
+      this.run(pass, 'alcoholVel', sv.write, [sv.read, drive, fp.read, this.vel.read], kAlcVel);
       sv.swap();
       for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
       if (mix) {
@@ -143,6 +165,8 @@ export class FluidAlcohol extends FluidFoamGas {
         for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kAcid); mix.swap(); }
       }
       for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', v.write, [v.read, sv.read], kAlc); v.swap(); }
+      this.run(pass, 'alcoholFilm', fp.write, [fp.read, sv.read, v.read], kFilm);
+      fp.swap();
     }
   }
 }
