@@ -297,6 +297,8 @@ const alone = [motorOf(still, loud, 0, { to: 'none' }), motorOf(still, loud, 1, 
   const e = same(mid, loud, how);
   check('halfway through a Go it turns by both looks\' bands', e[0], e[1]);
 }
+/** What picking a band in the motor's Driven by does: the select writes the setting, then the route's cords. */
+const rewired = (feature) => ({ ...spun, audioMappings: { ...spun.audioMappings, rotation: feature }, sceneMappings: withMusicRoute(spun, 'rotation', feature, null) });
 owedCheck('spin', [
   line('with its cord pulled, a loud band leaves the motor its own speed', () => {
     const got = turning({ ...spun, sceneMappings: roleless(spun.sceneMappings, 'spin') }, loud);
@@ -309,13 +311,13 @@ owedCheck('spin', [
     return [share.every((x) => x > 0.2 && x < 0.8), `${share.map((x) => x.toFixed(2)).join(' / ')} of the band's share`];
   }),
   line('Driven by rewires the cord', () => {
-    const got = withMusicRoute(spun, 'rotation', 'treble', null);
+    const got = rewired('treble');
     const n = got.sceneMappings.filter((m) => m.role === 'spin').length;
     const r = same(got, loud, { to: 'treble' });
     return [n > 0 && r[0], `${n} spin cords, ${r[1]}`];
   }),
   line('Driven by None unplugs it', () => {
-    const got = withMusicRoute(spun, 'rotation', 'none', null);
+    const got = rewired('none');
     const v = turning(got, loud);
     return [off(v, alone) < TOL && !got.sceneMappings.some((m) => m.role === 'spin' && m.depth > 0), `${say(v)} rad/s, the motor alone ${say(alone)}`];
   }),
