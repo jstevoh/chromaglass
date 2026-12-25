@@ -700,7 +700,15 @@
         "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
         "left without it (control); a leftover listening from this checkout is stopped",
         "while one from another folder is left, live, with lsof as the Air reads it; and",
-        "a look that cannot see is an error, never \"nothing left\"."
+        "a look that cannot see is an error, never \"nothing left\".",
+        "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
+        "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
+        "and not held by the calendar; the shared label, a label two runners carry, an",
+        "offline or held Mac, a part that draws, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "{} or not an object of lists is off. And the workflows' own text: a part goes",
+        "home only off a pull request, only in the Mac's lock at a film's priority, and",
+        "sweep.yml asks only on main with the switch on."
       ]
     },
     {
