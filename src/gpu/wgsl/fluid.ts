@@ -782,6 +782,7 @@ KERNELS.pressedFaces = pressedFaces(KERNELS.bodyAdvect);
 // The planned substeps' kept outflow on a step past the clamp (PLAN 19ak-38d-2g).
 KERNELS.carryClamped = CARRY_CLAMPED;
 for (const name of ['bodyAdvect', 'bodyAdvectSharp']) KERNELS[name] = heldOutflow(keptFaces(KERNELS[name], name), name, HELD_KEPT);
+KERNELS.bodyAdvectAir = airLiquid(KERNELS.bodyAdvect, 'bodyAdvectAir', 'A.a.x');
 
 /*
   The ferrofluid's carry on a thin gap in as many substeps as the step's flow
