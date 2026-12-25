@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react';
 import { at } from './basePath';
 
 /**
@@ -47,6 +46,16 @@ import { at } from './basePath';
  * AAC at 96 kb/s, 3.8 MB for the 30 seconds, re-encoded from the 19 MB
  * master. The stream draws it up to 1080 lines; on a card made to look like
  * a third-generation VHS dub that costs nothing a viewer could see.
+ *
+ * On the wall too, since 54r-0c-2: a show in a room has no stream, and the
+ * card is wanted there for the same minutes. Each wall plays the clip itself,
+ * silent, from this module's word that stand-by is on: a web window or a
+ * network display lays a `<video>` over its picture
+ * (components/StandbyLayer.tsx, told by app/useCastFeed.ts), and the Mac's
+ * Metal window lays a player over its layer (lib/metalProjector.ts,
+ * WallCard.swift). Nothing of this file's own changes for them: the element
+ * here plays whether or not anything is streaming, and is what an error is
+ * read from.
  *
  * Stand-by can be turned on before Go, so a stream opens on the card; a
  * stream started then reads the card's sound from its first chunk.
@@ -151,7 +160,10 @@ export function subscribeStandby(fn: () => void): () => void {
   listeners.add(fn);
   return () => { listeners.delete(fn); };
 }
-const read = () => (snap.on === on && snap.error === error ? snap : (snap = { on, error }));
-export const readStandby = (): StandbyNow => read();
-/** Stand-by as the desk and the remote read it. */
-export const useStandby = () => useSyncExternalStore(subscribeStandby, read, read);
+/**
+ * Stand-by as the desk and the remote read it: the same object until something
+ * changes. The desk's hook over it is `hooks/useStandby.ts`, kept out of here
+ * because the engine reaches this file (through `metalProjector.ts`) and
+ * bundles with nothing from React.
+ */
+export const readStandby = (): StandbyNow => (snap.on === on && snap.error === error ? snap : (snap = { on, error }));

@@ -783,7 +783,7 @@ export default function App() {
 
   const updateSettingsRef = useRef<(patch: Partial<VisualizerSettings>) => void>(() => {});
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
-  updateSettingsRef.current = (patch: Partial<VisualizerSettings>) => {
+  updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -1391,7 +1391,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({
@@ -2009,7 +2009,7 @@ export default function App() {
       <LiquidVisualizer
         ref={wallEngineRef}
         onBackLookCleared={backLookCleared}
-        audioData={null} hear={hear} heardNews={earOwn.subscribe} earPorts={ear.earPorts}
+        audioData={null} hear={hear} heardNews={ear.news} earPorts={ear.earPorts}
         settings={walled ? wallSettings : effectiveSettings} ride={ridePlate.wall}
         seedCount={wallLook ? wallLook.seedCount : seedCount} spinFlick={wallLook ? wallLook.spinFlick : spinFlick}
         selectedLiquid={selectedLiquid} activeLayer={activeLayer}
@@ -2054,7 +2054,7 @@ export default function App() {
           key="draft"
           ref={visualizerRef}
           draft
-          audioData={null} hear={hear} heardNews={earOwn.subscribe} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
+          audioData={null} hear={hear} heardNews={ear.news} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
           selectedLiquid={selectedLiquid} activeLayer={activeLayer} clearTrigger={clearTrigger}
           onAim={aimMacro}
           toolAmount={toolAmount}

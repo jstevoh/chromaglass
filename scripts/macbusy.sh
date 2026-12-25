@@ -296,8 +296,25 @@ selftest() {
     local lock="$tmp/film.lock" holder="selftest-film (50h-9e), started just now"
     film() { printf '%s\npid: %s\nstarted: %s\ntimeout: 5400\n' "$holder" "$$" "$(date +%s)" > "$lock"; }
     shard() {
-      env -u GITHUB_ACTIONS -u RUNNER_NAME CG_FILM_LOCK="$lock" MAC_DEPLOY_MARKS="$tmp/marks" RUNNER_TEMP="$tmp" \
+      env -u GITHUB_ACTIONS -u RUNNER_NAME -u CG_FILM_LOCK_HELD CG_FILM_LOCK="$lock" MAC_DEPLOY_MARKS="$tmp/marks" RUNNER_TEMP="$tmp" \
         CG_MACBUSY_POLL=1 CG_MACBUSY_FILM_WAIT="$1" bash "$HERE/macbusy.sh" "${@:2}" 2>&1
+    }
+    # 50h-4g: the same shard, started by maclock itself inside a turn of the
+    # made-up lock, as a Measure part on the owner's Mac starts it. It is the
+    # real `maclock run` and not a variable set by hand, so the case fails if
+    # maclock ever stops telling what it starts whose turn it is. Two things a
+    # review of these cases found: a real `maclock run` prunes the owner's real
+    # scratch folder before and after its turn unless told not to (CG_DISK_PRUNE,
+    # as maclock's own selftest does), and exit 0 alone would also be the answer
+    # if maclock had written no lock where the gate reads one. So the shard
+    # first looks for its own turn in the made-up lock, and says 97 if the lock
+    # there is not held by the pid it was told.
+    turn() {
+      env -u GITHUB_ACTIONS -u RUNNER_NAME -u CG_FILM_LOCK_HELD CG_FILM_LOCK="$lock" MAC_DEPLOY_MARKS="$tmp/marks" RUNNER_TEMP="$tmp" \
+        CG_MACBUSY_POLL=1 CG_MACBUSY_FILM_WAIT="$1" CG_DISK_PRUNE=0 \
+        node "$HERE/maclock.mjs" run --label "selftest-own-turn (50h-4g)" --timeout 60 -- \
+        bash -c 'grep -q "^pid: ${CG_FILM_LOCK_HELD:-none}\$" "$CG_FILM_LOCK" || { echo "no lock held by this turn in $CG_FILM_LOCK"; exit 97; }; exec bash "$0" "$@"' \
+        "$HERE/macbusy.sh" "${@:2}" 2>&1
     }
     filmcase() {
       local what="$1" want="$2" out="$3" code="$4" has="$5"
@@ -322,6 +339,19 @@ selftest() {
     # Before each check (--again) there is no film wait: maclock lets none begin mid-shard.
     out=$(shard 30 --again 0); code=$?
     filmcase "before a check (--again) a film is busy at once" 1 "$out" "$code" "$holder"
+    # 50h-4g: a shard inside its own turn of the lock does not wait on itself,
+    # at the first look or before a check; and the control, the same lock with
+    # the shard told its turn belongs to another live pid, is busy as before.
+    rm -f "$lock"
+    out=$(turn 0 1); code=$?
+    filmcase "a shard inside its own turn of the lock does not wait on itself" 0 "$out" "$code" "free of other work after"
+    rm -f "$lock"
+    out=$(turn 0 --again 0); code=$?
+    filmcase "nor before a check (--again) inside its own turn" 0 "$out" "$code" ""
+    film; out=$(CG_FILM_LOCK_HELD=$PPID; export CG_FILM_LOCK_HELD
+      env -u GITHUB_ACTIONS -u RUNNER_NAME CG_FILM_LOCK="$lock" MAC_DEPLOY_MARKS="$tmp/marks" RUNNER_TEMP="$tmp" \
+        CG_MACBUSY_POLL=1 CG_MACBUSY_FILM_WAIT=0 bash "$HERE/macbusy.sh" 1 2>&1); code=$?
+    filmcase "control: a lock held by a pid other than the turn's own is still busy" 1 "$out" "$code" "$holder"
     rm -rf "$tmp"
   else
     fail=$((fail + 1)); echo " FAIL no node here to read film.lock with"
@@ -345,13 +375,28 @@ fi
 
 # Check whether a live (non-stale) film.lock holds the Mac (PLAN.md 19ak-23),
 # using maclock.mjs so the stale rules live in one place.
+#
+# The lock this shard itself runs under is not other work (PLAN.md 50h-4g). A
+# Measure part that runs on the owner's Mac (50h-4b) takes its own turn of the
+# lock and runs its checks inside it, so that no film starts beside them. The
+# first such run on the Air (the sweep of 2026-12-25) waited 38 minutes for
+# its turn, took the lock as "measure-sound2", and then this function read that
+# very lock as a film: "film.lock held (0s): measure-sound2", two minutes of
+# waiting on itself, and the part went red with 0 of 0 checks run. maclock
+# already has the rule for this: taking the lock sets CG_FILM_LOCK_HELD to the
+# holder's pid for everything it starts, and an acquire under it is a no-op
+# (its "Nesting" note). The same test is made here, on the pid and not on the
+# label, so a film that only shares the name is still waited on, and so is a
+# lock held by any pid but the one this shard was started under.
 filmlock() {
   command -v node >/dev/null 2>&1 || return 0
   local json
   json=$(node "$HERE/maclock.mjs" status --json 2>/dev/null) || return 0
   node -e '
     const s = JSON.parse(process.argv[1]);
-    if (s.lock && !s.lock.stale) {
+    const own = Number(process.env.CG_FILM_LOCK_HELD);
+    const mine = Number.isInteger(own) && own > 0 && s.lock && s.lock.pid === own;
+    if (s.lock && !s.lock.stale && !mine) {
       const who = s.lock.line1 || s.lock.label || "unknown";
       console.log(`film.lock held (${Math.round(s.lock.ageSec)}s): ${who}`);
     }

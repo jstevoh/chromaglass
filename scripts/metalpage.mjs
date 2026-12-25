@@ -565,6 +565,8 @@ async function phase(browser, door) {
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
     window.dispatchEvent(new Event('chromaglass:license-changed'));
+    // A key no desk listens for: every key is a sound in the room, so its mark is posted to a worker's ear (50d-5e-6c).
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F13' }));
   });
   await page.waitForTimeout(500);
   out.small = await mp();
@@ -857,9 +859,9 @@ try {
     const n = (k) => w[k] ?? 0;
     const sw = c.small?.worker ?? {};
     // `frame` and `calls` come with the plate's mount (its box in the frame, the checks' hooks), the
-    // other three from the events above: seen sent here, so the door's zero below is the door's.
-    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls'];
-    line('control: a resize, the tab\'s visibility, the licence changing, the plate\'s frame and its calls each reach the worker\'s thread',
+    // others from the events above: seen sent here, so the door's zero below is the door's.
+    const SMALL = ['resize', 'visibility', 'license', 'frame', 'calls', 'handMark'];
+    line('control: a resize, the tab\'s visibility, the licence changing, a key pressed, the plate\'s frame and its calls each reach the worker\'s thread',
       SMALL.every((k) => (sw[k] ?? 0) >= 1), SMALL.map((k) => `${k} ${sw[k] ?? 0}`).join(', '));
     line('control: the film and the pour play and the page posts their frames, the still and the mark to a thread that takes them',
       !!c.playing?.moved && n('picture:film') >= FRAMES_MIN && n('pour:frame') >= FRAMES_MIN && n('picture:image') >= 1 && n('picture:mark') >= 1
@@ -881,9 +883,10 @@ try {
     line('door: no picture, pour frame or draw was posted, to the door or short of it',
       d.wall && stray.length === 0, stray.length ? `posted: ${stray.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept on the page'})`).join(', ')}` : 'none');
     const st = d.small?.types ?? {};
-    const leaked = SMALL.filter((k) => t[k] || kept(d, k));
+    // `media` has no control beside it: a headless browser's screen never changes its range.
+    const leaked = [...SMALL, 'media'].filter((k) => t[k] || kept(d, k));
     const rb = d.rectBox;
-    line('door: the small words (resize, visibility, licence, frame, calls) stay on the page, unposted, and the new box crosses',
+    line('door: the small words (resize, visibility, licence, frame, calls, hand marks, media) stay on the page, unposted, and the new box crosses',
       d.wall && leaked.length === 0 && d.rectMoved >= 1 && !!rb?.before && !!rb?.after && rb.after.width < rb.before.width,
       `${leaked.length ? `posted: ${leaked.map((k) => `${k} (${t[k] ? `${t[k]} crossed` : 'kept at the door'})`).join(', ')}` : 'none posted'}; rect ${d.rectMoved ?? 0} after the resize (${st.rect ?? 0} in all by then), width ${rb?.before?.width?.toFixed?.(0) ?? '?'} to ${rb?.after?.width?.toFixed?.(0) ?? '?'}`);
     line('door: the projector\'s frame ask is not set',

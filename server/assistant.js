@@ -114,7 +114,7 @@ const SONG_WHEN = new Set(['start', 'time', 'section', 'kick', 'before-end']);
 export const FULL_ACTIONS = new Set([
   'play', 'pause', 'seed', 'clear', 'drain', 'lucky', 'automate-on', 'automate-off',
   'overlays-off', 'overlays-on', 'preset-next', 'preset-prev', 'blackout-toggle',
-  'record-toggle', 'live-start', 'live-test', 'live-stop', 'performance-toggle', 'back',
+  'record-toggle', 'live-start', 'live-test', 'live-stop', 'standby-on', 'standby-off', 'performance-toggle', 'back',
   'mix-fade-led', 'mix-fade-gel', 'mix-fade-lumia', 'mix-fade-front', 'mix-fade-back',
   'mix-fade-film', 'mix-fade-mark',
 ]);
