@@ -62,6 +62,11 @@ the inner drop's worth of colour stood in cells under a tenth oil at 10 s and 6.
   `mixUpdateBooked`) is reached by no check: with it left out, `oildyecarry` still passes. It needs a plate that
   holds oil over 1, which `addMix` clamps away. **Pass mark:** a line in `oildyecarry` that is red with that
   entry left out.
+- **38w-33-pace** (S, open, Claude): `npm run splitcarry`'s "thin: and cheaper" line is red in the cloud, on main
+  and here alike (1.10 on main, 1.11 here, bar 0.95, each run alone on the machine): the one-pass carry of the two
+  shares is no cheaper than four passes on the software adapter today, where it was 0.78 to 0.89 when written.
+  The other 21 lines pass. **Pass mark:** the line green with its bar as it is, or a reading on a real GPU that says
+  which way is cheaper there.
 
 ## Notes
 - **47z-1d**: its repair is replaced by the law; `npm run compounddrop` asks the same lines at the same bars.
