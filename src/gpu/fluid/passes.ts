@@ -13,7 +13,7 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, AIR_LIFT_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
 import { bottleAt } from './bottle';
@@ -126,7 +126,7 @@ export class FluidPasses extends FluidFields {
     this.air = null;
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
-    if (this.airDispBuf) { this.disposer.release(this.airDispBuf); this.airDispBuf = null; }
+    if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
@@ -1769,46 +1769,35 @@ export class FluidPasses extends FluidFields {
     f.swap();
   }
 
-  /**
-   * Off the thin gap, move newly displaced dye out of growing/arriving air
-   * pockets into the liquid beside them (PLAN 38h-16f, 38h-16k), conserving
-   * total dye and leaving still balls at `1 - share`.
-   */
+  /** Off the thin gap, the dye air displaces: summed over the plate, then put back (gap.ts `airLiftTiles`). */
   protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
     const air = this.air;
     if (!air) return;
-    if (!this.airDispBuf) {
-      this.airDispBuf = this.disposer.track(this.device.createBuffer({
-        label: 'air displaced dye',
-        size: this.N * this.N * 16,
-        usage: GPUBufferUsage.STORAGE,
-      }));
-    }
-    const exc = this.pipeline('airExclude', this.dye.write.format);
-    const dep = this.pipeline('airExcludeDeposit', this.dye.write.format);
-    if (!exc || !dep) return;
-    const args = this.arg('air clear', [bubbleClear, 0, 0, 0]);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude'), exc), args), this.dye.read), air.field);
-    let eGroup = eAt.group;
-    if (!eGroup) {
-      eGroup = bindGroup(this.device, exc, [this.sim, args, this.dye.read, air.field, air.prev, this.dye.write, this.airDispBuf]);
-      eAt.group = eGroup;
-    }
+    const dye = this.dye.read;
+    const sum = this.pipeline('airLiftTiles', dye.format);
+    const fold = this.pipeline('airLiftFold', dye.format);
+    const exc = this.pipeline('airExclude', dye.format);
+    if (!sum || !fold || !exc) return;
+    const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
+      label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
+    }));
+    const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
+    const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf]);
+    pass.setPipeline(sum);
+    pass.setBindGroup(0, sAt.group);
+    pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
+    const fAt = this.groupAt(this.groupAt(this.groupRoot, fold), count);
+    fAt.group ??= bindGroup(this.device, fold, [this.sim, count, buf]);
+    pass.setPipeline(fold);
+    pass.setBindGroup(0, fAt.group);
+    pass.dispatchWorkgroups(1);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(exc);
-    pass.setBindGroup(0, eGroup);
-    pass.dispatchWorkgroups(w, w);
-    this.dye.swap();
-
-    const dAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude deposit'), dep), args);
-    const dKey = this.groupAt(dAt, this.dye.read);
-    let dGroup = dKey.group;
-    if (!dGroup) {
-      dGroup = bindGroup(this.device, dep, [this.sim, args, this.dye.read, this.dye.write, this.airDispBuf]);
-      dKey.group = dGroup;
-    }
-    pass.setPipeline(dep);
-    pass.setBindGroup(0, dGroup);
+    pass.setBindGroup(0, eAt.group);
     pass.dispatchWorkgroups(w, w);
     this.dye.swap();
   }

@@ -94,6 +94,20 @@ const media: Record<string, boolean> = {};
  * worker's globals move only at a `resize`, so the size is set here at every
  * open rather than only at the first.
  */
+/**
+ * The draw gate's counts out of the engine's debug report, for `report().gate`.
+ * The gate counts by who offered (the frame's own clock, or an ask from another
+ * window); a helper has one window, so the two are summed and nothing a second
+ * source held can hide. The cap's own holds are counted apart by the gate, and
+ * stay apart here.
+ */
+function gateOf(g: unknown): { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null {
+  const d = g as { drawn?: Record<string, number>; skipped?: Record<string, number>; ahead?: { held?: number } | null; refreshMs?: number; twoClocks?: boolean } | undefined;
+  if (!d?.drawn || !d.skipped) return null;
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, v) => a + v, 0);
+  return { drawn: sum(d.drawn), held: sum(d.skipped), ahead: d.ahead?.held ?? null, refreshMs: d.refreshMs ?? NaN, twoClocks: !!d.twoClocks };
+}
+
 function installFrames(width: number, height: number, dpr: number) {
   if (installed) { installed.resized(width, height, dpr); return installed; }
   const g = globalThis as unknown as Mutable;
@@ -153,6 +167,16 @@ export interface AppReport {
    */
   stamp: number | null;
   stampFallbacks: number | null;
+  /**
+   * The draw gate's own counts for this window's frames (19ak-77c): offers it
+   * drew and offers it turned down (the once-an-image floor and the two-clock
+   * rule count here), what the frames-ahead cap held (counted apart; null with
+   * no cap), the refresh it is working to and whether it sees two clocks. A
+   * check's draws carry no refresh, and a red "drawn 1 of 4" did not say whether
+   * the gate held the rest or the engine never got them: `scripts/helperdraws.mjs`
+   * prints these beside the asks' spacing.
+   */
+  gate: { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null;
   rotation: unknown;
   turntable: unknown;
   /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
@@ -422,8 +446,24 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let shots = 0;
   const dropped: Record<string, number> = {};
   let failure: string | null = null;
+  /*
+   * 13-native-1h-13: the engine's word that its first frame is drawn
+   * (`plateFrame`, src/engine/messages.ts) takes the page's opening picture
+   * off the plate. Here the engine's first frames are the warm ones below,
+   * drawn on a texture nobody sees while the pipelines build, before `ready`
+   * and before any of the app's surfaces is imported: the first run of the
+   * check (`npm run enginehelper`, 2026-12-25) read the word two lines ahead
+   * of `ready`, eighteen seconds ahead of a picture on software Vulkan. A
+   * page that believed it would lift its sheet off an empty layer. So the
+   * word is held until a frame has drawn into a surface the app shows
+   * (`frame`, below), and goes out inside that frame, ahead of its answer;
+   * an engine that says it later than that (it steps nothing in the warm
+   * frames) is passed straight on.
+   */
+  let firstWord: FromWorker | null = null, surfaced = false;
   const post = (o: FromWorker) => {
     if (closed) { lateOne(o.type); return; }
+    if (o.type === 'event' && o.event.event === 'plateFrame' && !surfaced) { firstWord = o; return; }
     switch (o.type) {
       case 'shot': lastShot = o; shots++; return;
       case 'failure':
@@ -551,6 +591,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
+      if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
       return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,
@@ -571,6 +612,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         stepsPerSec: solver?.stepsPerSec ?? null,
         stamp: ((dbg?.drawGate as { lastDraw?: number } | undefined)?.lastDraw) ?? null,
         stampFallbacks: ((dbg?.drawGate as { stampFallbacks?: number } | undefined)?.stampFallbacks) ?? null,
+        gate: gateOf(dbg?.drawGate),
         steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
         rotation: dbg?.rotation ?? null,
         turntable: dbg?.turntable ?? null,

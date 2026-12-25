@@ -7,7 +7,8 @@
 # scripts/dawnplate.mjs pins), so the Dawn is the one the cloud's offscreen run
 # uses, with three edits made by mac/dawn/apply.mjs: DawnIOSurface.cpp copied
 # into Dawn's node binding and listed in its CMake target, `importIOSurface`
-# exported beside `create`, and every device asking for Dawn's IOSurface and
+# (and, PLAN 13-native-6a-1, `importIOSurfaceByPort`, the same import for a
+# surface the app hands as a mach port) exported beside `create`, and every device asking for Dawn's IOSurface and
 # MTLSharedEvent features where the adapter has them. Arm64 only (the package
 # builds both Mac architectures; the app runs on Apple silicon).
 #
@@ -51,5 +52,5 @@ else
   echo "$MACOSX_DEPLOYMENT_TARGET" > "$STAMP"
 fi
 OUT="$SRC/dist/darwin-universal/dawn.node"
-node -e "const d = require('$OUT'); if (typeof d.importIOSurface !== 'function') { console.error('built, but no importIOSurface'); process.exit(1); }"
+node -e "const d = require('$OUT'); for (const f of ['importIOSurface', 'importIOSurfaceByPort']) if (typeof d[f] !== 'function') { console.error('built, but no ' + f); process.exit(1); }"
 echo "$OUT"
