@@ -1,4 +1,4 @@
-# 59-20f: Pour Sweep keeps Galaxy's and Macro Bead's middles
+# 59-20f: Pour Sweep, so Macro Bead opens full again
 
 Ships: none
 
@@ -10,8 +10,9 @@ steady film does what it says, and drags all the colour under it out to its rim.
 Pour Sweep is the share of the colour a pour's film carries with it. A film drags only the liquid's
 surface, and the pressure it builds drives a return flow under it, so a colour mixed through the depth of a
 pour moves less than the film does; 1 is the colour all on top, as before. The film itself crosses whole,
-the flux is still conservative, and RM-D's oil (not a pour) always carries everything. Default 1; Galaxy and
-Macro Bead at 0.3.
+the flux is still conservative, and RM-D's oil (not a pour) always carries everything. Default 1; Macro Bead at
+0.3. Galaxy is left as it is: its look is being remade on its own, and Howlround and Scan Relief are laid
+over today's.
 
 Measured by `npm run poursweep` (256, a milk pour over a disc of blue): the middle holds 15.5% of the blue
 when the film carries none, 0.58% when it carries all, 3.3% at 0.3; the film's reach and the blue summed
@@ -21,6 +22,10 @@ Filmed on the MacBook Pro as a trial (the same factor on every film flux, one ta
 picture in colour over the first 8 seconds, Macro Bead 30.0% before the milk fix, 13.4% after it, 33.9%
 with this; Galaxy 41.8%, 28.5%, 37.0%. Galaxy's black middle is gone and neither shows a dot screen.
 
+Two more takes a side against this branch (seeds 2 and 3): Macro Bead 29.0 to 53.7% and 25.7 to 54.4%,
+Galaxy 28.8 to 34.0% and 29.4 to 37.9%. Macro Bead's later shots are packed, with less dark round the
+shapes.
+
 Macro Bead still reads soft (edge detail 1.16 against 2.2 to 3.1 in real macro films, 47a-4), and no look
 setting moves it past 1.22: that is the grid at the closeup's scale, 47a-3's work.
 
@@ -29,4 +34,4 @@ setting moves it past 1.22: that is the grid at the closeup's scale, 47a-3's wor
 
 ## Notes
 - **47a-3**: the owner's round-five note on Macro Bead ("needs more defined details, it's blurry") is this item's; five takes with depth of field off, crisp edges, grain, glitter and side light read 1.17 to 1.22.
-- **59-20f**: two more takes of Galaxy and Macro Bead before and after this are owed before Macro Bead's change goes live, and the owner's yes.
+- **59-20f**: Macro Bead's change waits for the owner's yes (`docs/plan/needs/59-20f-macro-bead-yes.md`).
