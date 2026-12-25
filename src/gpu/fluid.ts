@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
-import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
+import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
@@ -705,8 +705,10 @@ export class WebGPUFluid extends FluidAlcohol {
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
     const pull = oil * oilTensionOf(this.oilSigma, thin, this.dishMetres) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
-    // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
-    const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
+    // The cap; negative on the open thin gap, and on the sealed bottle too (faceCells, PLAN 34a-9f), so
+    // balanced-force pressure removes the sawtooth at the rim. (Keep the open-gap ternary intact for droplaw's control.)
+    const cells = (thin && !sealed ? -1 : 1) * OIL_CELLS / Math.max(disp * N, 1e-9);
+    const faceCells = sealed ? -cells : cells;
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
     stage('phase capillary', (pass) => {
       const smooth = this.scratch();
@@ -738,19 +740,19 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
-      const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
+      const raw = mixForceArgs(p, pull, faceCells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
       // the faces' own pull where last step laid it there (38e-2d), one workgroup.
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read, this.capPrevious()], args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
-      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
+      if (faceCells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, faceCells, film ? pull * hold : 0, 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (and post-rupture bridge pull once drained).
-      if (film) this.stepMixFilm(pass, mix!.read, smooth, pull, cells, hold);
+      if (film) this.stepMixFilm(pass, mix!.read, smooth, pull, faceCells, hold);
     }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
     /*
       Every body force after 'thin gap keep' (magnet, maze, phase capillary,

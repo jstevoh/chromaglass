@@ -1026,7 +1026,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     drop toward the hot side. Zero wherever ∇T = 0.
   */
   var thermo = vec2f(0.0);
-  let thermoPull = select(A.a.w, A.a.x * ${(OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA).toFixed(6)} / select(1.0, ${SEALED_TENSION.toFixed(6)}, S.thinGap > 0.5 && A.a.y > 0.0), A.a.z > 0.0);
+  // Sealed standing plates lay capillary forces at the faces (A.a.y < 0, PLAN 34a-9f), so identify them by
+  // mixForceArgs zeroing the open-plate weight slots A.b.zw while gravity A.b.xy is nonzero.
+  let isSealed = S.thinGap > 0.5 && A.b.z == 0.0 && A.b.w == 0.0 && dot(A.b.xy, A.b.xy) > 0.0;
+  let thermoPull = select(A.a.w, A.a.x * ${(OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA).toFixed(6)} / select(1.0, ${SEALED_TENSION.toFixed(6)}, isSealed), A.a.z > 0.0);
   if (A.a.x > 0.0 && thermoPull > 0.0 && !(S.thinGap > 0.5 && rimSide(p, n))) {
     let g = grad(p, n);
     let gl = length(g);

@@ -407,8 +407,21 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   step's, and P' as what the spread laid there from the edges near it, so a
   drop moving into new cells meets its own pull there.
 */
-/** The furthest the spread reads, in cells, either way (a lifted cover's tension on 1024² still within 2.5 widths). */
-export const CAP_REACH = 16;
+/** The furthest the spread reads, in cells, either way (covers sealed bottles up to 1024² at 60 Hz, S ≈ 2342 → w ≈ 14.8, 2√3·w − 1 ≈ 50.3; smaller S keeps its exact width). */
+export const CAP_REACH = 64;
+/**
+ * Support factor of the variance-matched cubic B-spline kernel B_3(|i| / (s√3))
+ * (PLAN 34a-9f). A Gaussian truncated at 2.5σ stepped down by 4.4% at its edge,
+ * producing negative Fourier sidelobes (g(k) < 0 around 4.5–7.5 cells) — negative
+ * effective surface tension that grew sawtooth teeth on high-S edges even with
+ * P = G[K] and pushed Hysing's spectral radius past 1 (even at 4.0σ: max|z| =
+ * 1.032 at 512², 1.074 at 768²). The cubic B-spline is compactly supported on
+ * [−2s√3, 2s√3] (exact zero at its boundary), O(k⁻⁴) in Fourier space, and
+ * strictly non-negative for every s > 0 and every wavenumber k ∈ [0, π] by
+ * Bochner's theorem (min g(k) = 0, max Jury = 2.80–2.91 <= 3.0, max|z| = 1).
+ */
+export const CAP_BSPLINE_H = Math.sqrt(3);
+const CAP_CUT = 2 * CAP_BSPLINE_H;
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
 /** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
@@ -447,7 +460,7 @@ export function capSpreadFor(S0: number): number {
   const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
   if (S === spreadAsked[0]) return spreadIs[0];
   if (S === spreadAsked[1]) return spreadIs[1];
-  let lo = 0, hi = CAP_REACH / 2.5;
+  let lo = 0, hi = CAP_REACH / CAP_CUT;
   if (!(S > 0) || mostWave(S, 0) <= CAP_LIMIT) hi = 0;
   else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w) > CAP_LIMIT) lo = w; else hi = w; }
   spreadAsked[spreadNext] = S;
@@ -576,12 +589,21 @@ fn isFilm(kind: f32) -> bool { return kind >= ${KIND_FILM} - 0.5; }
 fn onBody(kind: f32) -> bool { return isFilm(kind) || ofLaw(kind, ${KIND_WIDE}); }
 // The film's edge's tangent at a film cell, from the angle its kind carries.
 fn filmTangent(kind: f32) -> vec2f { let a = kind - ${KIND_FILM}; return vec2f(-sin(a), cos(a)); }
+// Variance-matched cubic B-spline B_3(x / sqrt(3)): compact support [-2sqrt(3), 2sqrt(3)],
+// exact zero at the boundary, and strictly non-negative Fourier response (PLAN 34a-9f).
+fn capWeight(i: f32, s: f32) -> f32 {
+  let t = abs(i) / (s * ${CAP_BSPLINE_H.toFixed(7)});
+  if (t >= 2.0) { return 0.0; }
+  if (t >= 1.0) { let u = 2.0 - t; return u * u * u / 6.0; }
+  return 2.0 / 3.0 - t * t + 0.5 * t * t * t;
+}
+fn capSpan(s: f32) -> i32 { return min(max(0, i32(ceil(${CAP_CUT.toFixed(7)} * s)) - 1), ${CAP_REACH}); }
 `;
 
 /*
   A film's spread, along its edge only (filmWalk; the films' account above CAP_REACH, 47p-7c-2w-d-3f-d): from p
   a cell at a time each way along the tangent, turned at every cell to that cell's own tangent (so the walk
-  bends with a drop's edge), as far as the edge stays a body's, out to 2.5 widths. Each place is read between
+  bends with a drop's edge), as far as the edge stays a body's, out to 2√3 widths. Each place is read between
   its four cells, a body's edge's only (onBody), by the Gaussian of the distance walked: the edge's waves are
   what the spread is for (capSpreadFor's k is along the edge), and the film's other edge, two or three cells
   across, is never read.
@@ -611,8 +633,8 @@ fn filmRead(q: vec2f, n: f32) -> vec3f {
   return t;
 }
 fn filmWalk(p: vec2i, here: vec4f, s: f32, n: f32) -> vec3f {
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
-  var t = here.xyz;
+  let reach = capSpan(s);
+  var t = here.xyz * capWeight(0.0, s);
   for (var side = -1.0; side <= 1.0; side += 2.0) {
     var q = vec2f(p);
     var dir = side * filmTangent(here.w);
@@ -620,7 +642,7 @@ fn filmWalk(p: vec2i, here: vec4f, s: f32, n: f32) -> vec3f {
       q += dir;
       let c = textureLoad(curve, clampP(vec2i(round(q)), n), 0);
       if (!onBody(c.w)) { break; }
-      t += exp(-0.5 * f32(i * i) / (s * s)) * filmRead(q, n);
+      t += capWeight(f32(i), s) * filmRead(q, n);
       if (isFilm(c.w)) { let tn = filmTangent(c.w); dir = select(-tn, tn, dot(tn, dir) >= 0.0); }
     }
   }
@@ -841,17 +863,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let here = textureLoad(curve, p, 0);
   let sw = max(A.a.w, 0.05);
   let ss = max(A.b.y, 0.05);
-  let rw = min(i32(ceil(2.5 * sw)), ${CAP_REACH});
-  let rs = min(i32(ceil(2.5 * ss)), ${CAP_REACH});
+  let rw = capSpan(sw);
+  let rs = capSpan(ss);
   let reach = max(rw, rs);
   var tw = vec3f(0.0);
   var ts = vec3f(0.0);
   var tf = vec3f(0.0);
   for (var i = -reach; i <= reach; i++) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
-    let ii = f32(i * i);
-    if (abs(i) <= rw && onBody(c.w)) { tw += exp(-0.5 * ii / (sw * sw)) * c.xyz; }
-    if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += exp(-0.5 * ii / (ss * ss)) * c.xyz; }
+    let fi = f32(i);
+    if (abs(i) <= rw && onBody(c.w)) { tw += capWeight(fi, sw) * c.xyz; }
+    if (abs(i) <= rs && ofLaw(c.w, ${KIND_SLOW})) { ts += capWeight(fi, ss) * c.xyz; }
   }
   if (isFilm(here.w)) { tf = filmWalk(p, here, sw, S.n); }
   textureStore(dstWide, p, vec4f(tw, here.w));
@@ -870,11 +892,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
 fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  let reach = capSpan(s);
   var sum = vec3f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let c = textureLoad(t, clampP(p + vec2i(0, j), n), 0);
-    sum += exp(-0.5 * f32(j * j) / (s * s)) * c.xyz;
+    sum += capWeight(f32(j), s) * c.xyz;
   }
   return sum;
 }

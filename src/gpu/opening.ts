@@ -321,7 +321,7 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,
-    capFaces: oilPull && thin && !on(s.plateUpright),
+    capFaces: oilPull && thin,
     oilBodies: oilPull && on(s.oilBodies),
     filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),

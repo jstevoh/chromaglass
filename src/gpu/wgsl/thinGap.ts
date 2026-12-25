@@ -924,7 +924,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     so they and not the film's drift set the carries' substeps (fluid.ts,
     driftCells; PLAN 27a-1).
   */
-  if (pastOpenRim(q)) { mo = -mo; }
+  let sealed = R.b.x > 0.5;
+  // On a sealed bottle with oil, its unclipped face capillary pressure must not drain wax through the glass
+  // wall (PLAN 34a-9f): keep a 1/1000 Dirichlet anchor past the rim so the matrix stays positive definite while
+  // blocking wall flux. Oil-free sealed plates keep the open anchor so presses still vent (scripts/sealed.mjs).
+  if (pastOpenRim(q)) { mo = select(-mo, -mo * 0.001, sealed && mixDims.x > 1); }
   mob[q.x + q.y * n] = mo;
   /*
     The oil's sub-face of the cell's rim face (thinFace.ts; PLAN 18g-8e): its edge pressure
@@ -948,7 +952,6 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let kq = q.x + q.y * n;
   let eo = (R.a.z / max(max(g, 0.004) * R.a.w, 1e-9) - R.a.y) * R.a.x;
   let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
-  let sealed = R.b.x > 0.5;
   let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
   var shut = select(rimC, 0.0, oilOpen || (sealed && rimC >= 0.5));
   var drive = select(0.0, rimC * eo, oilOpen);
