@@ -18,7 +18,7 @@ the order it holds (the wall is given its page before the first frame can come).
 
 ## Notes
 
-- 13-native-1h-12, not moved on: CI has nowhere to run the in-app wall line yet. It needs the full
+- **13-native-1h-12** not moved on: CI has nowhere to run the in-app wall line yet. It needs the full
   `npm run macshell` on a Mac runner that has a dawn.node; no workflow runs the full check, and
   `desktop.yml` builds dawn.node only on the hand-run signed build (the hosted runner lacks cmake and
   go). It still waits on 13-native-6b-14h, and `docs/plan/needs/13-native-1h-12-mac.md` stands.
