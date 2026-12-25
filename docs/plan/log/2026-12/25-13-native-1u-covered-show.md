@@ -36,6 +36,7 @@ first version, which held the cover for 8 s and judged only the new frames the w
 | 1 and 1b | a titled window | a window on the show's screen | not judged: macOS still counted the show window as seen | the same | 359 of 360, 359 of 365 |
 | 2 | borderless, larger | a window on the show's screen | 266, 275, 275 | 261, 259, 259 | 380 of 380 |
 | 3 and 3b | borderless, larger | full screen on a 3840 x 2160 screen of its own (mirroring taken off for the run) | 281, 244, 246 and 243, 248, 247 | never steady at 3840 x 2160, not judged | 374 of 375 twice |
+| 4, the 30 s cover read by the second | borderless, larger | a window on the show's screen (the outside screen mirrored again) | 267 in 8 s, 1,117 in 30 s (37.2 a second, no second under 33, the last three seconds 37.3), 282 in 8 s; taken in 60.0 a second under the cover | 248 in 8 s, 995 in 30 s (33.1 a second, no second under 28, the last three seconds 34.0), 259 in 8 s; taken in 58.7 a second | 395 of 396: every covered line green in both arms, the one red is the gate part's port (13-native-1u-i) |
 
 Under a cover macOS counts as covering, the page stayed `visible`, kept 60 animation frames a second
 and sent every one to the wall, in both layouts. So on this Mac `KeepDrawing.swift` does what it
@@ -96,6 +97,14 @@ Swift compiles only on a Mac (it did, first time, on the Air) and in the Native 
   screen showed it. A wall whose frames finish and never reach the glass would read as live in this
   check and every other that reads the count. The reading to add: the drawable's presented handler
   with a time above zero. Not the freeze reported (that one sent nothing), so not done here.
+- **13-native-1u-i** (S, Antigravity, open) the gate part of the app run asks the system for a free
+  port (`freePort` in `scripts/macshell-gate.mjs`) and starts the show server on it, and the server
+  opens its HTTPS door at that port plus 443 (`server/remote-server.js`). A free port in the top 443
+  of the range puts the door past 65535 and the server dies at `listen`: reading 4 drew 65304, the
+  door came to 65747, and "the gate part ran to its end" was the run's one red line. About one run
+  in forty on a Mac, whose free ports run from 49152 to 65535. The repair is the check's: ask again
+  while the port is above 65092, or hand the server `HTTPS_PORT=0`. Not the cover and not the app,
+  so not done here.
 
 ## Notes
 
