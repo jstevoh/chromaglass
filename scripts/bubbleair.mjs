@@ -74,8 +74,9 @@
  * which steps down at a bubble's edge where air takes part of the column, and
  * the carry mixed that step along the flow the air pushes as though it were
  * the liquid's own unevenness. `macCormackAirKernel`
- * (src/gpu/wgsl/fluid/macCormackAir.ts) now carries the colour per unit of
- * liquid there and does not count the flow's spreading within two cells of
+ * (gone since PLAN 38h-16ag, whose carry crosses cell faces:
+ * src/gpu/fluid/airCarry.ts) then carried the colour per unit of
+ * liquid there and did not count the flow's spreading within two cells of
  * where the air moved, where the projection only delivers it smeared. Read
  * on this plate: the drift +0.010% (was +0.120%), whole and popped
  * 0.043% (were 0.030% and 0.029%: the old carry thinned the ring beside a

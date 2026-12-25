@@ -1,87 +1,60 @@
 /**
  * The old plate's carry on a step with air on it (Thin Gap off, bubbles on),
- * and the stage after it that takes the dye to the air as it now stands
- * (PLAN 38h-16w; what is still wrong with both is 38h-16z, 38h-16ab and
- * 38h-16ag, below).
+ * and the stage after it that levels what the carry could not finish
+ * (PLAN 38h-16ag, 38h-16z, 38h-16ab; before them 38h-16w).
  *
  * A layer of its own between `FluidAlcohol` and `WebGPUFluid`, as
  * `FluidFilmCarry` is, because `gpu/fluid.ts` and `fluid/passes.ts` are both
  * held at their ceilings (`npm run sizes`) and neither can take the next
- * change to this carry. This is a move and nothing more: the carry's lines
- * left the step, and `runAirExclude` and `macCormack`'s air branch left
- * passes.ts, to come here as they were, so both files shrank and the plate
- * steps exactly as before (`npm run bubblecarry` prints the same lines, to
- * the thousandth of a per cent, on main's two files and on these).
+ * change to this carry.
  *
- * What the code here does. The dye is stored as an amount in a cell: the
- * dye per unit of liquid times the liquid's share of the cell, which air
- * lowers. `macCormackAir` carries the first and multiplies by the second,
- * and applies the flow's divergence nowhere within two cells of where the
- * air's share changed this step; `airExclude` then lifts what the air now
- * stands on and levels it over the wet plate. The poured liquids and the
- * chemistry stay on the plain kernel and never meet the exclusion.
+ * What was wrong. A bubble pushes liquid out of the column it stands in, and
+ * that one displacement was made twice. The projection gives the flow a
+ * source where air arrives and a sink over the whole plate, which is the
+ * liquid's level rising to make room; the exclusion then lifted all of the
+ * same liquid's dye again and levelled it. The carry between the two moved
+ * the dye along the spreading flow at cell centres, where nothing holds a
+ * total, so a growing bubble added 0.57% to the plate's dye. The poured
+ * liquids and the chemistry had no carry of their own under air at all: a
+ * drifting bubble took 0.60% of a poured liquid and 4.5% of a reagent.
  *
- * What was measured, and why none of it was changed here (`npm run
- * bubblecarry`, the lab, 128 cells, a pool of dye, of one poured liquid and
- * of reagent; each number is the change in the field's plate total, against
- * the 0.1% the dye's drift is held to in `npm run bubbleair`).
+ * What it does now. On a step where air pushes the flow, the dye, the poured
+ * liquids and the chemistry all cross the cells' faces at the velocities the
+ * projection made on those faces, in substeps: whatever leaves one cell
+ * enters its neighbour, so a total is kept by construction and not by a
+ * balance worked out cell by cell. A cell shared with air hands its amount
+ * out per unit of the liquid really standing in it (`airGiveKept`), so what
+ * crosses a bubble's edge has the liquid's own concentration. Then the
+ * exclusion only tops up: `airLevels` works out from the same faces how much
+ * liquid the flow left where, and how much should stand there, and the dye
+ * in the difference is what is lifted and levelled (gap.ts).
  *
- *   A bubble 0.04 of the plate across drifting 0.2 of it in sixty steps,
- *   from after its put-down: the dye -0.019%; the poured liquid -0.60%; the
- *   chemistry -0.38%, -4.28% and -0.43%. With no bubble every one of them
- *   keeps its total to 0.003%.
+ * What `npm run bubblecarry` reads of it (the lab, 128 cells, each number
+ * the change in a field's plate total against its 0.1% bar): a growing
+ * bubble's dye +0.573% before and 0.000% now, a drifting one's poured liquid
+ * -0.785% and 0.007%, its chemistry -4.534% and 0.000%.
  *
- *   A bubble growing from 0.005 to 0.05 across in sixty steps where it
- *   stands: the dye +0.57%; the poured liquid -0.40%; the chemistry -0.34%,
- *   -0.13% and -0.18%.
+ * The topping up is a shortcut, said plainly (PLAN 38h-16ap). A flow whose
+ * source was exact would leave nothing to level. This one's is clamped
+ * (`AIR_RATE_MOST`, forty a second, so a bubble put down whole in one step
+ * is pushed out only in part), its sink is spread over every cell and not
+ * over the liquid, and on the step the last bubble pops there is no push at
+ * all. The levelling does the remainder in the quasi-static limit, for the
+ * dye alone: what the flow leaves of a poured liquid or of the chemistry
+ * under the air stays there, counted in the total and not seen to move.
  *
- *   A bubble 0.05 across put down, standing and popped: the dye +0.055% on
- *   the step it is put down (38h-16aa) and nothing after; the poured liquid
- *   +0.006%; the chemistry within 0.04%.
- *
- * 38h-16z asked for the poured liquids and the chemistry to take the dye's
- * carry and exclusion, and that was built and measured. It mends the drift
- * (the poured liquid to -0.018% after its put-down, the chemistry to within
- * 0.04%) and makes the rest worse: the put-down adds 0.13% to 0.23% to the
- * poured liquid and 2.0% to the chemistry's second channel, and the growing
- * bubble adds 1.43% and 20.6%. Their edges are steeper than the dye's, and
- * the fault below grows with the step across a bubble's edge. So it did not
- * ship, and they stay as they were until the carry underneath is right.
- * (These and the four trials below were read one merge earlier, before the
- * air field took each pocket's own volume, when main's own lines read
- * +0.50% for the growing dye and -0.53% for the drifting liquid.)
- *
- * The fault under all of it (38h-16ag). The projection gives the flow a
- * source where air arrives and a sink, spread over the whole plate, that is
- * the liquid's level rising to make room. Both are the air's displacement.
- * The exclusion is that same displacement done exactly: it lifts the dye
- * off the cells the air took and levels it. The carry must then add
- * nothing of its own for the air's divergence. Holding the divergence term
- * near the bubble does that for the term, but carrying the dye per unit of
- * liquid along a flow that spreads still copies what the source cells held
- * outwards, a cell's worth for every cell's worth of liquid the air pushed.
- * A drifting bubble has a source ahead and a sink behind and the two nearly
- * cancel, which is why the drift reads well; a growing one has only the
- * source, so the dye is counted once by the carry and again by the lift.
- *
- * Four ways to take the double count out inside this kernel were tried and
- * each fails one case by more than it mends another: the whole divergence
- * with the source as a flux term (drift -0.155%), the same with the liquid
- * share's own divergence taken off (-0.067%, put-down -0.075%), the hold
- * with the air's own clamped source taken at the cell (drift +0.186%), and
- * the hold with the plate-wide sink given back (growth +0.41%, put-down
- * -0.255%). The amount steps by its whole size across one cell exactly
- * where the divergence sits, and the projection's clamps (the source at
- * forty a second, the kernel's own half an e-fold) break any balance worked
- * out cell by cell. What keeps a total by construction is a carry that
- * moves amounts across faces with the flow the projection made on those
- * faces, as the thin gap's does; the old plate's projection is at cell
- * centres. That is 38h-16ab's second reading and it is the size of its own
- * piece of work.
+ * What failed, so nobody builds it again. The dye's old carry and exclusion
+ * given to the liquids and the chemistry (the growing bubble then added
+ * 20.6% to a reagent). Four ways of cancelling the double count inside the
+ * cell-centred kernel, each of which mended one case and broke another. A
+ * donor that divides by the liquid scheduled to stand at that substep and
+ * not the liquid really there (the rim of a fresh bubble piled to 1.33 of
+ * the pool, bar 1.25).
  *
  * Not here: the old plate with Oil Bodies on. There the dye, the oil's
- * share of it, the liquids and the chemistry cross faces (`bodyAdvect`,
- * `carryShares`), and only the dye meets `airExclude` afterwards.
+ * share of it, the liquids and the chemistry cross faces already
+ * (`bodyAdvect`, `carryShares`), and only the dye meets `airExclude`
+ * afterwards.
  */
 import { PingPong, bindGroup } from '../kit';
 import { AIR_LIFT_GROUPS, CARRY_COURANT, CARRY_SUBSTEPS, R32, VEL } from './constants';
@@ -155,10 +128,11 @@ export class FluidAirCarry extends FluidAlcohol {
    * The args are the thin gap's (wgsl/fluid.ts `airLiquid`): the fraction
    * of the step done before this substep, the room the air takes, the
    * displacement of one substep, how many substeps there are (the give's
-   * alone: with the fraction, how many have already crossed), and a one that `pressedFaces` multiplies
-   * its pressure term by. The kept faces are made by the first substep's
-   * `pressSlot` and reused by the rest: the flow is the step's, only the
-   * liquid's share under the air moves on between substeps.
+   * alone: with the fraction, how many have already crossed), and a one that
+   * `pressedFaces` multiplies its pressure term by. The kept faces are made
+   * by the first substep's `pressSlot` and reused by the rest: the flow is
+   * the step's, only the liquid's share under the air moves on between
+   * substeps.
    */
   private carryFlux(pass: GPUComputePassEncoder, disp: number, bubbleClear: number, handSubs: number): boolean {
     const give = this.pipeline('airGiveKept', R32);

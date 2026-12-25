@@ -5,9 +5,9 @@
  *
  * Three kernels must agree on these to the bit. `airGiveKept` sizes the
  * room a cell divides its amount among, `bodyAdvectAir` moves the amount,
- * and the levelling after them (`airLiftTiles` and `airExclude`, gap.ts)
- * works out from the same faces how much liquid the carry left standing
- * where the air now is. A second spelling of the Courant number in any one
+ * and `airLevels`, which the levelling after them reads (`airLiftTiles` and
+ * `airExclude`, gap.ts), works out from the same faces how much liquid the
+ * carry left standing where the air now is. A second spelling of the Courant number in any one
  * of them would be a second flow.
  */
 import { KEPT_FACE } from './held';

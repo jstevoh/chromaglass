@@ -494,13 +494,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     colour. `level` is held to 2 (a step cannot more than double the layer),
     a channel with no dye left outside the bubbles has nowhere to put its
     displaced dye, which is then lost, and a hole none of whose eight rays
-    finds liquid (a plate that is all air) fills with nothing. The dye a
-    drifting bubble used to make each step (0.120% over `npm run bubbleair`'s
-    drift against its 0.1% bar, 38h-16w) was never this multiply's: the carry
-    before it moved the dye's column, not its concentration, through the flow
-    the arriving air pushes, and `macCormackAirKernel` (macCormackAir.ts) now carries it
-    per unit of liquid. The other liquids and the chemistry are still carried
-    by the plain kernel through that flow (38h-16z).
+    finds liquid (a plate that is all air) fills with nothing.
+
+    What "lost" and "gained" count (PLAN 38h-16ag). They were the air's whole
+    change of share this step, and that was once too many: the projection
+    had already given the arriving air a source, so the flow had carried
+    most of that liquid, and its dye, out from under the air before this
+    stage lifted it again. A growing bubble added 0.57% to the plate's dye
+    by it. Both are now read from `airLevels` (airLevels.ts): the liquid left
+    standing in the cell once the flow's faces are summed, and the liquid
+    that should stand there, so this stage tops up only what the flow left
+    undone. On a step the flow did not push (the last bubble's pop, or a
+    frame before the face kernels are built) the first is the liquid of the
+    step before and the arithmetic above is what it always was. The dye's
+    crossing itself keeps its total by moving amounts through faces
+    (`airGiveKept`, `bodyAdvectAir`), as do the poured liquids and the
+    chemistry; those two never meet this stage, so what the flow leaves of
+    them under the air stays under it.
 
     The dye is a half float on an adapter without float32-filterable
     (`dyeFormat`, fluid/core.ts), whose steps are a 1024th to a 2048th of the

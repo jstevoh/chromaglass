@@ -3,7 +3,6 @@
 import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
 import { GAP_KERNELS } from './fluid/gap';
-import { macCormackAirKernel } from './fluid/macCormackAir';
 import { PHASE_KERNELS } from './fluid/phase';
 import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
@@ -59,7 +58,6 @@ export const KERNELS: Record<string, string> = {
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
-  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   // Before OIL_KERNELS so soapheap.mjs's frozen old oil.ts fixture still
   // overrides marangoniFlux during its line-4 control run.
