@@ -10,7 +10,7 @@ import { SOAP_DROP } from '../../fluid/soap';
 import { HEAD, W } from './shared';
 
 /** Thermal pull in soap units per kelvin (γ / SOAP_DROP, PLAN 18f-2). */
-export const HEAT_TO_SOAP = (WATER_THERMAL_DSIGMA / SOAP_DROP).toPrecision(7);
+const HEAT_TO_SOAP = (WATER_THERMAL_DSIGMA / SOAP_DROP).toPrecision(7);
 
 export const MARANGONI_KERNELS: Record<string, string> = {
   /*

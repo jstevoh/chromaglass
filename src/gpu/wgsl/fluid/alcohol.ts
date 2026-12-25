@@ -10,7 +10,6 @@
  */
 
 import { HEAD, W } from './shared';
-import { HEAT_TO_SOAP } from './marangoni';
 import { DISH_GAP_RANGE, DISH_REST_GAP, DISH_GAP_METRES } from '../../../lib/turntable';
 import {
   ALCOHOL_OIL_EDGE,
@@ -25,9 +24,12 @@ import {
   WATER_OIL_SIGMA,
   WATER_SIGMA,
 } from '../../../lib/alcohol';
+import { WATER_THERMAL_DSIGMA } from '../../../lib/liquidProps';
 import { SOAP_DROP } from '../../fluid/soap';
 
 const f = (v: number): string => v.toPrecision(7);
+/** Thermal pull in soap units per kelvin (γ / SOAP_DROP, PLAN 18f-2). */
+const HEAT_TO_SOAP = (WATER_THERMAL_DSIGMA / SOAP_DROP).toPrecision(7);
 
 /** The cell's column in rest columns, its solvent (the column less the anise oil), and the ethanol's share of that solvent: as `ouzoCloud` reads them. */
 const COLUMN = `
@@ -180,7 +182,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   /*
     Marangoni surface velocity with alcohol on the plate (PLAN 42n-1, 47g-6):
     same staggered shallow-layer momentum equation as `marangoniVel`
-    (wgsl/fluid/oil.ts), but evaluating each face by whether oil is present
+    (wgsl/fluid/marangoni.ts), but evaluating each face by whether oil is present
     on either side of it.
 
     - Over bare water (both cells at mix.r <= ALCOHOL_OIL_EDGE), the alcohol
@@ -193,15 +195,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       same law so a weak drop sitting in a hole never zips across a single
       cell's oil boundary.
 
-    A.a = (effDial * SOAP_ACCEL * h/dx, drag factor, CFL limit m/s, rim);
-    Heat pulls here as it does in `marangoniVel`: a warm spot has less
-    tension than the cold film round it, so each cell adds γ/SOAP_DROP per
-    kelvin of the temperature the liquid holds (`heat`.z), scaled by the Soap
-    Bursts dial and left outside the `deepest` clamp, which bounds what soap
-    and alcohol can do to a surface and not what heat can. Without it a plate
-    with alcohol on it lost the heat holes (PLAN 18f-2) altogether.
+    Heat (binding 5, velocity .z in kelvin above room) adds
+    (γ/SOAP_DROP)·A.b.z·T outside the deepest-floor clamp so thermal
+    Marangoni flow (PLAN 18f-2) shares the same gradient and pass.
 
-    A.b = (alcDial, deepest, heat share, 0).
+    A.a = (effDial * SOAP_ACCEL * h/dx, drag factor, CFL limit m/s, rim);
+    A.b = (alcDial, deepest, heatShare, 0).
   */
   alcoholVel: `${HEAD}
 @group(0) @binding(2) var vel: texture_2d<f32>;
