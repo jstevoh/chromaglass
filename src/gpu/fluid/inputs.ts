@@ -1252,7 +1252,7 @@ export class FluidInputs extends FluidPasses {
         for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
         this.filmDrainLive = false;
       }
-      if (sum > 0) this.ensureSurfaceHeight().seedFromMix(pass, this.blank('rgba'), m.read, 'replace');
+      if (sum > 0) this.ensureSurfaceHeight().lay(pass, m.read);
       else this.surfaceHeight?.clear(pass);
       pass.end();
       this.submit(enc);

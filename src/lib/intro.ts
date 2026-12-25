@@ -90,6 +90,30 @@ const record: IntroRecord = {};
 let out = false;
 /** Takes down what `installIntro` put up: the cap's timer and the skip's listeners. */
 let leaving: () => void = () => {};
+/**
+ * Where the plate's first frame is told to a page that is somewhere else
+ * (`introCarry`). Reported 2026-12-24 on the Mac app with the plate on Metal:
+ * the plate was lit and "Starting the graphics" stood over it for a minute,
+ * so a capture at 42 s read the box at a mean of 33.7 of 255 where the plate
+ * in its own window read 52.4, and the release check of the native app saw a
+ * dark box the owner's eyes did not. The one caller of `introPlateFrame` is
+ * the frame loop, and with the engine in a worker or in the Mac app's helper
+ * that loop runs where there is no document: it set `out` in that process,
+ * found no node and returned, and nothing ever told the page, whose own copy
+ * of this module waited for the sixty second cap. Not a shorter cap under the
+ * helper: the cap is for a plate that never draws, and a plate that drew at
+ * two seconds would still be covered until it. The engine says what happened
+ * and the page hears it, like every other thing the engine tells the page.
+ *
+ * `carried` is its own latch, not `out`. One helper process outlives the
+ * engines it runs (the show's plate, the Preview's, and the show's again when
+ * the page reloads and opens it anew), and `out` is once for the life of the
+ * process: on it, a page that reloaded would get no word from an engine whose
+ * process had already said it to the page before. Each engine that starts
+ * sets the carry again and so is owed one saying.
+ */
+let carry: (() => void) | null = null;
+let carried = false;
 
 function node(): HTMLElement | null {
   return typeof document === 'undefined' ? null : document.getElementById('cg-intro');
@@ -181,7 +205,21 @@ export function introOut(reason: IntroOut): void {
  * is what the intro was covering for. A plain read until then, nothing after.
  */
 export function introPlateFrame(stepped: boolean): void {
+  if (stepped && carry && !carried) { carried = true; carry(); }
   if (!out && stepped) introOut('plate');
+}
+
+/**
+ * An engine that runs away from the page (a worker, the Mac app's helper)
+ * gives the way to say "the plate's first frame is drawn" to the page, which
+ * answers it with `introPlateFrame(true)` on its own copy (`plateInbox.ts`).
+ * Said once for each engine that sets it (see `carried` above); a second
+ * saying to a page whose intro has left is nothing there. The page's own
+ * engine never sets it: there the frame loop and the intro share a document.
+ */
+export function introCarry(to: () => void): void {
+  carry = to;
+  carried = false;
 }
 
 /**

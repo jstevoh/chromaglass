@@ -121,3 +121,7 @@ the controls hold.
   half lands as a tail the Mac's reader can skip, as 52-13n's oil does.
 - **50r**: lab45 holds 15.8 of the 18 minutes a part may add to, and lab48 is taken by an open
   PR, so `marangoniburst` opens lab49.
+- **50r**: main's own manifest check went red while this PR waited (`npm run checks`: lab48 at 18.4 of
+  its 18 minutes, once the bubble's level check of 3 minutes and the raft and heat-hole checks had
+  each merged green beside the other). The level check moves to lab49 here (lab48 15.4, lab49 11.9);
+  its command, bar and input are untouched.

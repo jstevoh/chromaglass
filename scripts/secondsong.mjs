@@ -149,6 +149,7 @@ async function road(label, withCapture, suspended = false) {
     AudioContext.prototype.createMediaElementSource = function (...a) {
       window.__made.sources++;
       music.add(this);
+      window.__musicCtx = this;
       if (suspended) { window.__made.suspends = (window.__made.suspends ?? 0) + 1; void this.suspend(); }
       return src.apply(this, a);
     };
@@ -192,7 +193,23 @@ async function road(label, withCapture, suspended = false) {
     return el ? { paused: el.paused, t: el.currentTime } : null;
   });
 
+  // The door the native soak reads (src/app/soundDoor.ts, PLAN 54r-1n-s6), held
+  // here to a page whose sound is known: it has to read a song that is heard as
+  // running, live and above zero, or its word on a silent soak means nothing.
+  // The loudest of ten looks over half a second, as the soak takes the loudest of
+  // a minute's: the first look only hangs the meter and answers null.
+  const door = () => page.evaluate(async () => {
+    let said = window.chromaglassSound(), peak = null;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => { setTimeout(r, 50); });
+      said = window.chromaglassSound();
+      if (said.road?.peak != null) peak = Math.max(peak ?? 0, said.road.peak);
+    }
+    if (said.road) said.road.peak = peak;
+    return said;
+  });
   const heard = [];
+  let atThird = null;
   for (const [i, song] of SONGS.entries()) {
     await page.setInputFiles('[data-testid="music-file-input"]', song);
     // The player's own word that this file is the one on, before listening.
@@ -203,6 +220,7 @@ async function road(label, withCapture, suspended = false) {
     await page.waitForTimeout(1500);
     const r = await listen(3000);
     const el = await playing();
+    atThird = await door();
     heard.push(r);
     const which = ['the first file is heard (the control)', 'the second file is heard once it starts', 'and the third'][i];
     check(`${label}: ${which}`, r.reads > 0 && r.loudest > HEARD && !!el && !el.paused && el.t > 0,
@@ -216,6 +234,28 @@ async function road(label, withCapture, suspended = false) {
   check(`${label}: paused, the show hears nothing, so the level read was the file's`,
     quiet.reads > 0 && quiet.loudest < HEARD / 4,
     `loudest energy ${quiet.loudest.toFixed(4)} over ${quiet.reads} reads`);
+
+  const still = await door();
+  const r = atThird.road;
+  check(`${label}: the sound door says the same, playing and paused`,
+    atThird.element?.d > 0 && !atThird.element.paused && !atThird.element.muted && atThird.element.error === null
+      && atThird.ear.stream === 'live' && atThird.ear.context?.state === 'running' && still.element?.paused === true
+      && (withCapture ? r === null : r?.state === 'running' && r.track === 'live' && r.peak > 0.01 && atThird.ear.same === true && still.road.peak !== null && still.road.peak < 0.001),
+    JSON.stringify({ playing: atThird, pausedPeak: still.road?.peak ?? null }));
+
+  // A context that stops under a playing song keeps its last samples, and the
+  // meter on it hands them back for as long as anybody asks: a dead road that
+  // reads loud. The door has to say null there, and the state beside it why.
+  if (!withCapture) {
+    await page.click('[data-testid="music-play"]');
+    await page.waitForTimeout(1000);
+    const before = await door();
+    await page.evaluate(() => window.__musicCtx.suspend());
+    const cut = await door();
+    check(`${label}: its context stopped mid-song, the door gives no level and says it is suspended`,
+      before.road?.peak > 0.01 && cut.road?.state === 'suspended' && cut.road.peak === null,
+      `${before.road?.peak ?? null} before, ${cut.road?.peak ?? null} and ${cut.road?.state} after`);
+  }
 
   const made = await page.evaluate(() => window.__made);
   if (withCapture) {

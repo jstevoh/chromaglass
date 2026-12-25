@@ -127,6 +127,15 @@ const OWN: PanelSpec[] = [
   */
   { id: 'live',    name: 'Live Show', category: 'play', kind: 'own', deckWidth: 340, columnWidth: 340, terms: 'stream youtube twitch rtmps broadcast live' },
   /*
+    "Ready for the show" (PLAN 54r-6): 14k's pre-show panel with R4-card, the
+    load-in card, folded in. One list of what a show needs before the doors
+    (sound, projector, wall, awake, offline copy, MIDI, plate), each with what
+    to do when it is wrong, and under it the wall's Live | Test pattern switch
+    and Identify. In Stage because it is read at load-in with the room's own
+    panels (Wall, Sound, Phone), not during the set.
+  */
+  { id: 'ready',   name: 'Ready', category: 'stage', kind: 'own', deckWidth: 340, columnWidth: 340, terms: 'ready show check pre-show preshow load-in loadin doors checklist test pattern identify' },
+  /*
     The three that were screens of their own, behind the Sequence and Sound
     chips, before every tab was a set of panels (2026-10-27): a tab can only
     be built from panels, so a screen that was not one could not be put on a
