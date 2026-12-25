@@ -32,7 +32,8 @@
  *      at sixty, while a take records (`holdEveryRefresh`), and with
  *      `?draws=every`; and sixty again once the take ends. A gate built
  *      without a step rate (main's, and the wall's checks') draws every
- *      refresh everywhere.
+ *      refresh everywhere. (1b, 19ak-77c: the Dawn plate checks' asks have
+ *      no screen, and with the flags they send every one is drawn.)
  *   2. The owner's Retina ladder on the 120.5 Hz screen, replayed with the
  *      Mac's own costs for Lava Lamp and Chemical Clock (47p-7c-2n, 12-07:
  *      a 768² step 5.7 and 3.5 ms, a one-pixel drawing 1.3 and 1.2, the
@@ -58,6 +59,7 @@
  */
 import { replayAt } from './rungs-120.mjs';
 import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
+import { helperQuery, helperQueryBefore } from './helperdraws.mjs';
 
 /** Stamps of `seconds` of a `hz` screen, rounded to 0.1 ms as Chrome's are. */
 const stampsOf = (hz, seconds) => Array.from({ length: Math.floor(seconds * hz) }, (_, i) => Math.round((i * 1000) / hz * 10) / 10);
@@ -103,6 +105,24 @@ export function linesImages({ check, ladderAt, QualityGovernor, DrawGate }) {
       && near(take.held, 120.5) && near(take.after, 60.25) && near(take.perS, 60.25)
       && screens.every((hz) => near(main[hz].perS, hz)),
     `sixty steps: ${screens.map((hz) => `${hz} Hz ${at60[hz].screen ? 'image screen' : 'not'} ${at60[hz].perS.toFixed(1)}/s (gaps ${at60[hz].gaps.join('/')} ms)`).join(', ')}; on 120.5 Hz: 120 steps ${at120.perS.toFixed(1)}/s, ?steps=120 ${pinned.perS.toFixed(1)}/s, ?steps=60 ${pinned60.perS.toFixed(1)}/s, ?draws=every ${every.perS.toFixed(1)}/s, a take ${take.perS.toFixed(1)} → ${take.held} → ${take.after}/s; main's gate: ${screens.map((hz) => `${hz} Hz ${main[hz].perS.toFixed(1)}/s`).join(', ')}`);
+
+  // ── 1b. The Dawn plate's checks have no screen (19ak-77c) ──
+  // enginehelper, enginehop and helperfilm ask the helper for the next frame
+  // as soon as the last answers and count the draws. On the MacBook Pro an
+  // answer takes about a refresh of a fast screen, so with the page flags they
+  // had the gate above kept one ask in two (or three in four) and the counts
+  // came up short on that Mac alone: 1 wall frame of 4, 28 film frames of 30.
+  // This line is the gate's side of that, on the checks' own flags: asks a
+  // 120 or 240 Hz refresh apart with the flags as they were are drawn sixty a
+  // second, and with the flags the checks send now (scripts/helperdraws.mjs,
+  // `NO_DISPLAY`) every one is drawn. The first half is the control: were it
+  // to read 120 and 240 the flag would be doing nothing and the reds were
+  // something else. What the MacBook Pro's asks really are is its shard's to
+  // print (each check's "draws asked ... apart" line), not this line's.
+  const asks = [120, 240].flatMap((hz) => ['', '&steps=60'].map((more) => ({ hz, more, before: drawsAt(hz, 60, { search: helperQueryBefore(more) }), now: drawsAt(hz, 60, { search: helperQuery(more) }) })));
+  check('19ak-77c: the Dawn plate checks\' asks, a 120 or 240 Hz refresh apart with no screen behind them, are each drawn with the flags the checks send (120 and 240 a second); with the flags they had the gate kept all but sixty a second',
+    asks.every((a) => near(a.before.perS, 60) && a.before.screen && near(a.now.perS, a.hz) && near(a.now.held, a.hz) && near(a.now.after, a.hz)),
+    asks.map((a) => `${a.hz} Hz asks, ${helperQuery(a.more)}: ${a.now.perS.toFixed(1)}/s (before, ${helperQueryBefore(a.more)}: ${a.before.perS.toFixed(1)}/s, gaps ${a.before.gaps.join('/')} ms)`).join('; '));
 
   // ── 2. The owner's Retina screen ──
   const { rungs: retina, start } = ladderAt('local', 'strong', 2);

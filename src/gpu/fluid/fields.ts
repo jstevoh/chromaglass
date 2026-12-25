@@ -748,6 +748,10 @@ export class FluidFields extends FluidCore {
       // Each cell's mobility, the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5),
       // the oil's own drive across that face and the share of the face's outflow that drive is (hsOilEdge; PLAN 18g-8e).
       this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 4 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+      // The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): a clear liquid that
+      // thins as it is sheared is read a step late and eased toward Carreau's value, so the state the easing needs
+      // lives here, one float a cell, 0 (a Newtonian liquid) at rest. Never read with Shear Thinning at 0.
+      this.hsShear = buf('thin gap shear thinning', this.N);
       // The tipped dish's closed circulation (PLAN 27f-5, hsBody): its Ψ, its right-hand side and the oil's drag.
       this.liftN = liftGrid(this.N);
       this.hsLiftSrc = this.disposer.track(this.device.createBuffer({ label: 'oil lift source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));

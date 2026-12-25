@@ -465,6 +465,7 @@ export function panelBodyEqual(id: string, a: DeskProps, b: DeskProps, sameNarro
     case 'tools': return toolsEqual(a, b);
     case 'phone': return a.status.phone === b.status.phone;
     case 'live': return true;
+    case 'ready': return true;
     case 'score': return a.score === b.score && a.onSound === b.onSound;
     case 'songs': return a.screens.songs === b.screens.songs;
     case 'sequences': return a.screens.sequences === b.screens.sequences;

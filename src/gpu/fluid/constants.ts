@@ -114,6 +114,14 @@ export const MG_SWEEPS = 2;
 export const MG_COARSE_SWEEPS = 16;
 /** Workgroups summing the projection's right-hand side for its plate mean (divTiles). */
 export const DIV_GROUPS = 64;
+/**
+ * Workgroups summing the dye the air displaced this step over the plate
+ * (`airLiftTiles`, wgsl/fluid/gap.ts). Each writes five partial sums; the
+ * fold's three answers sit after them, so the buffer holds `AIR_LIFT_GROUPS * 5 + 3`
+ * vec4f. 64 groups of 64 threads is 4096 strides over the plate, nine cells
+ * a thread at 192 and 256 at 1024, as the projection's mean is taken.
+ */
+export const AIR_LIFT_GROUPS = 64;
 /** The Thickness a thin gap runs at when a look does not set one: a light oil (PLAN §18a). */
 export const THIN_GAP_THICKNESS = 0.45;
 /**
