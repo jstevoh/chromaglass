@@ -183,4 +183,31 @@ public enum PlateFallback {
         })();
         """
     }
+
+    /// The page's mark that it has said the loss itself (PLAN 13-native-6b-14n): `true` on the
+    /// window from the moment the page takes the plate back in place and puts the word on the
+    /// desk's status strip, the phone's and the remote's (6b-14j, `publishHelperLost` in
+    /// `src/components/plateMac.ts`). `scripts/macshell-lost.mjs` drives that module and
+    /// this script on one window, so the two spellings cannot part.
+    public static let pageKnowsMark = "__cgPageKnowsHelperLost"
+
+    /// The note, for a page that took the plate back in place: laid only when the page has not
+    /// said it itself. Its value is `true` when the note went up and `false` when the page's
+    /// own word stands.
+    ///
+    /// The note sits over the picture for eight seconds, in the window the room sees, and it
+    /// is about the machine, not the show; the desk and the phone are where the performer
+    /// looks and where the word stays. It was kept until now because the app could not tell a
+    /// page with a word of its own from an older one (the app updates by itself, and a show
+    /// may be played from an older page). Exactly `true` counts and nothing else, so an older
+    /// page, which has no such mark, gets the note as before.
+    public static func noteUnlessKnownScript(_ text: String) -> String {
+        """
+        (() => {
+          if (window.\(pageKnowsMark) === true) return false;
+          \(noteScript(text))
+          return true;
+        })();
+        """
+    }
 }

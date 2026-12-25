@@ -64,6 +64,8 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { cameraRateCore } from './macshell-camerarate.mjs';
+import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
@@ -718,6 +720,20 @@ try {
   plateCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-1. who says a lost helper, the page or the app over the picture (scripts/macshell-lost.mjs, PLAN 13-native-6b-14n) ──
+try {
+  await lostCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the lost helper part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-1b. how often a camera on the plate is asked for a frame (scripts/macshell-camerarate.mjs, PLAN 13-native-6b-3k) ──
+try {
+  cameraRateCore({ check, probeSays, root });
+} catch (err) {
+  check('the camera rate part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2h-2. how often the app has started, for the page's how-to-press hints (scripts/macshell-starts.mjs) ──

@@ -204,6 +204,11 @@ final class FilmCapture: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
     private var camera: AVCaptureSession?
     private var cameraFilm: LiveFilm?
     private var cameraName: String?
+    /// The camera asked to keep to the plate's rate, so that it is let go again at close, and
+    /// what it answered: the rate asked, and the one the device says it is held to once its
+    /// session runs (6b-3k). Both on `queue`, as the film is.
+    private var cameraHeld: AVCaptureDevice?
+    private var cameraRate: [String: Any]?
 
     // MARK: The window
 
@@ -234,9 +239,9 @@ final class FilmCapture: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
     func state() -> [String: Any] {
         // The camera's film is set and let go on `queue` (openCamera, shutCamera), so it is read
         // there too, not raced from the main thread that asks for the state.
-        let camera = queue.sync { cameraFilm }
+        let (camera, rate) = queue.sync { (cameraFilm, cameraRate) }
         return ["live": stream != nil, "picking": pending != nil, "picks": picks, "cancels": cancels, "ends": ends,
-                "faults": faults, "window": window.counts, "camera": camera?.counts ?? NSNull()]
+                "faults": faults, "window": window.counts, "camera": camera?.counts ?? NSNull(), "cameraRate": rate ?? NSNull()]
     }
 
     func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter, for stream: SCStream?) {
@@ -363,10 +368,53 @@ final class FilmCapture: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
             if session.canAddInput(input) { session.addInput(input) }
             if session.canAddOutput(output) { session.addOutput(output) }
             session.commitConfiguration()
+            self.keepToThePlate(device)
             session.startRunning()
             self.camera = session
+            // Read back once it runs: a session is allowed to choose the format again, and
+            // with it the default rate, so what was asked is not proof of what is held.
+            self.cameraRate?["held"] = Self.rate(device.activeVideoMinFrameDuration) ?? NSNull()
         }
         return film
+    }
+
+    /// Ask the camera for no more frames than the plate shows (CameraRate, 6b-3k). After the
+    /// session is made and before it runs: adding the input to a session chooses the device's
+    /// format, and choosing one puts its rate back to the default. The lock is AVFoundation's
+    /// rule; a duration set without it raises, so a device that will not give it (another
+    /// program is holding its settings) keeps its own rate and says so in `faults`.
+    ///
+    /// The longest frame is raised first where it is shorter than the one asked: a format of
+    /// single rates may come up with both at a 120th, and for the moment between the two lines
+    /// the shortest would then be longer than the longest.
+    private func keepToThePlate(_ device: AVCaptureDevice) {
+        let ranges = device.activeFormat.videoSupportedFrameRateRanges
+        let now = Self.rate(device.activeVideoMinFrameDuration)
+        var said: [String: Any] = ["was": now ?? NSNull(), "asked": NSNull()]
+        defer { cameraRate = said }
+        guard let ask = CameraRate.ask(plate: Double(Self.FPS), ranges: ranges.map { .init(slowest: $0.minFrameRate, fastest: $0.maxFrameRate) }, now: now) else { return }
+        let duration: CMTime
+        switch ask.duration {
+        case .fastest: duration = ranges[ask.range].minFrameDuration
+        case .slowest: duration = ranges[ask.range].maxFrameDuration
+        case .plate: duration = CMTime(value: 1, timescale: Self.FPS)
+        }
+        do {
+            try device.lockForConfiguration()
+            if device.activeVideoMaxFrameDuration.isNumeric, device.activeVideoMaxFrameDuration < duration { device.activeVideoMaxFrameDuration = duration }
+            device.activeVideoMinFrameDuration = duration
+            device.unlockForConfiguration()
+            cameraHeld = device
+            said["asked"] = ask.rate
+        } catch {
+            let why = error.localizedDescription
+            DispatchQueue.main.async { self.fault("camera: its rate could not be set: \(why)") }
+        }
+    }
+
+    /// Frames a second of a device's shortest frame; nil when it does not say one.
+    private static func rate(_ shortest: CMTime) -> Double? {
+        shortest.isNumeric && shortest.seconds > 0 ? 1 / shortest.seconds : nil
     }
 
     /// The page's film left the camera. Given the film it was handed, only that camera closes:
@@ -381,6 +429,16 @@ final class FilmCapture: NSObject, SCContentSharingPickerObserver, SCStreamDeleg
     private func shutCamera() {
         camera?.stopRunning()
         camera = nil
+        // The rate is the device's, not the session's: left set, the page's own capture of the
+        // same camera, or the next film's, would find it held. `.invalid` is AVFoundation's
+        // word for the format's own default.
+        if let held = cameraHeld, (try? held.lockForConfiguration()) != nil {
+            held.activeVideoMinFrameDuration = .invalid
+            held.activeVideoMaxFrameDuration = .invalid
+            held.unlockForConfiguration()
+        }
+        cameraHeld = nil
+        cameraRate = nil
         cameraFilm?.clear()
         cameraFilm = nil
         cameraName = nil

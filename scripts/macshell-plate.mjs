@@ -400,10 +400,11 @@ export function fallbackCore({ check, probeSays, root }) {
     && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
     && app.includes('show.takePlateBack(note:PlateFallback.note(.wall))');
   // The page is asked first and reloaded only when it did not take the plate in place
-  // (13-native-6b-14i): the note straight away on true, the reload and the note after it
-  // otherwise, and the clear style carries the id the script removes.
+  // (13-native-6b-14i): on true the note straight away, and only through the script
+  // that asks the page's mark (6b-14n, whose own lines are macshell-lost.mjs's); the reload
+  // and the plain note after it otherwise, and the clear style carries the id the script removes.
   const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()')
-    && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{[^}]*?self\.note\(note\)return\}[^}]*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.test(under)
+    && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{((?:(?!self\.note\()[^])*?)return\}(?:(?!self\.note\()[^])*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.exec(under)?.[1].includes('self.web.evaluateJavaScript(PlateFallback.noteUnlessKnownScript(note))') === true
     && under.includes("s.id='\\(PlateFallback.clearStyleId)'") && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
     && app.includes('show?.note(PlateFallback.note(.draft))');
