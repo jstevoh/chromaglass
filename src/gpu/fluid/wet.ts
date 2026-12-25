@@ -498,7 +498,6 @@ export class FluidWet extends FluidCover {
       }
       pass.end();
       enc.clearBuffer(this.press);
-      enc.clearBuffer(this.spress);
       if (this.hsPour) enc.clearBuffer(this.hsPour);
       if (this.hsLiftPsi) enc.clearBuffer(this.hsLiftPsi);
       if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);
@@ -687,7 +686,11 @@ export class FluidWet extends FluidCover {
       // The pour film leaves the surface at its desorption rate, applied per sub-step to the
       // coverage only (`.a.z`, 0 keeps all): the dye it carried stays where the film left it.
       const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
-      const args = this.arg('oil spread', [kStep / subs, 0, keep, 0, rim, 0, 0, 0]);
+      // How much of the colour a pour's film carries out to its rim (Pour Sweep, PLAN 59-20f): 1 is all of
+      // it, as before. RM-D's own oil is not a pour and always carries it all. Still a face flux either way,
+      // so whatever leaves one cell arrives in the next and no colour is made or lost.
+      const sweep = this.pourFilm && Number.isFinite(p.pourSweep) ? Math.min(1, Math.max(0, p.pourSweep as number)) : 1;
+      const args = this.arg('oil spread', [kStep / subs, sweep, keep, 0, rim, 0, 0, 0]);
       const wetTex = spreadWet();
       const sp = this.oilSpread;
       for (let s = 0; s < subs; s++) {

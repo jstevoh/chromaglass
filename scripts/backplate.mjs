@@ -65,13 +65,14 @@ await build({
       export { targetLook, ease } from './src/lib/lookFade.ts';
       export { PRESETS } from './src/presets.ts';
       export { STACKED_LOOKS } from './src/presetsStacked.ts';
+      export { HELD_PRESETS } from './src/lib/lavaHold.ts';
       export { DEFAULT_SETTINGS } from './src/types.ts';
     `,
     resolveDir: root, loader: 'ts',
   },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, STACKED_LOOKS, DEFAULT_SETTINGS } = await import(out);
+const { BackLook, PatchBay, PER_LAYER, targetLook, PRESETS, STACKED_LOOKS, HELD_PRESETS, DEFAULT_SETTINGS } = await import(out);
 rmSync(out, { force: true });
 
 let failed = 0;
@@ -395,10 +396,18 @@ check('a controller reaches both (Go to Back Plate, Back Plate Follows Front)',
   checks were all green, because none of them looked at that road.
 */
 {
+  // A look on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n: Lava Lamp and the
+  // looks made from it, the owner 12-24) is laid as before and then kept aside,
+  // out of the list a show reaches. Lava Lamp over Moire Star is one of them,
+  // with Lava Lamp its front. So a stacked look and its parts must each be a
+  // real look, in the list or kept aside; and one that is kept aside must not
+  // also be in the list, or the hold would not hold it.
   const ids = new Set(PRESETS.map(p => p.id));
-  const lost = STACKED_LOOKS.filter(s => !ids.has(s.id) || !ids.has(s.front) || !ids.has(s.back) || s.front === s.back);
-  check('every stacked look is in the look list, and its front and back are two looks that are',
-    STACKED_LOOKS.length >= 2 && lost.length === 0, `${STACKED_LOOKS.length} stacked, ${lost.map(s => s.id).join(', ') || 'none'} broken`);
+  const held = new Set(HELD_PRESETS.map(p => p.id));
+  const real = (id) => ids.has(id) || held.has(id);
+  const lost = STACKED_LOOKS.filter(s => !real(s.id) || !real(s.front) || !real(s.back) || s.front === s.back || (ids.has(s.id) && held.has(s.id)));
+  check('every stacked look is in the look list or on hold, and its front and back are two looks that are',
+    STACKED_LOOKS.length >= 2 && lost.length === 0, `${STACKED_LOOKS.length} stacked (${STACKED_LOOKS.filter(s => held.has(s.id)).length} on hold), ${lost.map(s => s.id).join(', ') || 'none'} broken`);
 }
 check('a Go of a stacked look sends its back over the front\'s look, in the same dissolve',
   /const backId = stackBackFor\(next\.id, next\.settings\);/.test(app)

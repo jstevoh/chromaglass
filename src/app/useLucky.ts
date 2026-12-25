@@ -18,15 +18,17 @@ interface LuckyDeps {
   pinnedPresetId: string | null;
   settingsRef: RefObject<VisualizerSettings>;
   lookTakesLevels: () => void;
-  setSettings: Dispatch<SetStateAction<VisualizerSettings>>;
   setPinnedPresetId: Dispatch<SetStateAction<string | null>>;
   visualizerRef: RefObject<LiquidVisualizerHandle | null>;
   setSeedCount: Dispatch<SetStateAction<number>>;
+  fadeSettingsTo: (to: VisualizerSettings, seconds: number, back?: boolean, hold?: readonly string[], swapsRing?: boolean) => void;
+  fadeSeconds: number;
+  backFollowsFront: () => void;
 }
 
 export function useLucky({
-  settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels, setSettings,
-  setPinnedPresetId, visualizerRef, setSeedCount,
+  settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
+  setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
 }: LuckyDeps) {
   const triggerLucky = () => {
     // The room's light from the bottles' colours, but not a clear bottle's white (lib/liquidColour.ts): seven of them would make most rolls white.
@@ -34,7 +36,12 @@ export function useLucky({
     previousLook.current = { id: pinnedPresetId, settings: settingsRef.current };
     // A look coming in, like a Go's: a take on the gel or the lumia stops.
     lookTakesLevels();
-    setSettings(next);
+    // Fade through useLookFades and release any back plate look before seeding
+    // so plate 1 fades into the rolled look and pours its new dyes, never the
+    // old back look's (PLAN 16a-stacks-d). No handoff/ringDip: Lucky keeps the
+    // straight line of unattended changes (scripts/rowfade.mjs).
+    backFollowsFront();
+    fadeSettingsTo(next, fadeSeconds);
     setPinnedPresetId(null);
     // Randomize inject style for the evolve: Lucky's own stream, like its roll.
     const allStyles = ['drop', 'spray', 'splatter', 'pour', 'streak'];

@@ -1,4 +1,4 @@
-import { findPreset } from '../presets';
+import { ownPreset } from '../presets';
 import { lookOrigin } from '../lib/lookOrigin';
 
 /**
@@ -7,6 +7,7 @@ import { lookOrigin } from '../lib/lookOrigin';
  * mean, scaled by where the dial stands against this). A built-in's own
  * budget, and for a saved look its origin's (PLAN 59-53): the copy is laid
  * with the origin's picture, and the owner who moved the dial before saving
- * saw it scaled against that look's.
+ * saw it scaled against that look's. Through `ownPreset`, not `findPreset`: a
+ * look on hold is still seeded as itself (presets.ts), and so is its copy.
  */
-export const seedBudgetOf = (look: string): number => findPreset(lookOrigin(look))?.settings.dyeBudget ?? 0.85;
+export const seedBudgetOf = (look: string): number => ownPreset(lookOrigin(look))?.settings.dyeBudget ?? 0.85;

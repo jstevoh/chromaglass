@@ -415,6 +415,46 @@ export const lastFatal = (): CrashEntry | null =>
   ?? [...previousTail].reverse().find((e) => e.level === 'fatal')
   ?? null;
 export const loadId = LOAD;
+/**
+ * Frames the render loop has got through this load: the heartbeat's own count
+ * (the worker's frames are added to it in `carried`, so it reads the same on
+ * either engine). The "GPU stopped" page asks it one thing: has this load
+ * drawn the show at all? A device that never came is a first-run problem, a
+ * browser to change; one that came, drew and went is a show to get back.
+ */
+export const beats = (): number => frames;
+/**
+ * A line that says the plate came back: the recovery's own ("a new device,
+ * the look laid again") or the heartbeat's "frames resumed". Kept here, beside
+ * the two places that write those lines, so the chip that reads them cannot
+ * drift from their wording: it is told by source and level, never by text.
+ */
+export const isComeback = (e: CrashEntry): boolean =>
+  e.source === 'recovery' || (e.source === 'heartbeat' && e.level === 'info');
+/**
+ * Did the plate come back after this fatal? Only this load's can have: a
+ * fatal the previous load ended on was answered by a reload, not a recovery,
+ * and the frames this load draws say nothing about that one (55-20: the chip
+ * said "The plate stopped" over a plate that had been drawing again for a
+ * minute, which reads as a show still down).
+ */
+export function cameBackAfter(fatal: CrashEntry): boolean {
+  if (fatal.load !== LOAD) return false;
+  // By place in the ring, not by clock: a line a millisecond later can carry the same `t`. The
+  // entry may be a copy (the ring is rewritten when it is stored), so fall back to its time.
+  let at = ring.lastIndexOf(fatal);
+  if (at < 0) at = ring.findIndex((e) => e.load === LOAD && e.level === 'fatal' && e.t === fatal.t && e.msg === fatal.msg);
+  if (at < 0) return false;
+  // Newest first: what matters is how things stand now. A second stop after the comeback is a
+  // plate that is down again, and a comeback after a second stop is one that is up.
+  for (let i = ring.length - 1; i > at; i--) {
+    const e = ring[i];
+    if (e.load !== LOAD) continue;
+    if (e.level === 'fatal') return false;
+    if (isComeback(e)) return true;
+  }
+  return false;
+}
 export function clear(): void { ring = []; previousTail = []; persist(true, true); }
 
 /**
@@ -546,6 +586,5 @@ export const crashApi = {
   last, latest, entries, previous, thisLoad, lastFatal, clear, record,
   report: (note?: string) => buildReport({ note }),
   load: LOAD,
-  /** Frames the render loop has got through this load: the heartbeat's own count. */
-  beats: () => frames,
+  beats,
 };

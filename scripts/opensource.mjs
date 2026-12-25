@@ -25,6 +25,10 @@
  *   - except the Mac app's System audio (PLAN 14y-2, 2026-11-10), which a
  *     relaunch keeps; a Band picked after it is not, and a browser never
  *     brings it back
+ *   - and its Microphone (PLAN 14g-1, 2026-12-24), kept with the input it was
+ *     on: a show's audio interface has to be listening again after a quit and
+ *     reopen. Opened by that input's id, though the page's own permission
+ *     query says "prompt" (the app's window answers the ask itself)
  *
  * Before 14y the first of the click checks read a level a few seconds after the
  * click and the stored-pick check found the Band already playing.
@@ -203,6 +207,77 @@ try {
       const inBrowser = await shown(screen, web);
       check('laptop, in a browser: the Mac app\'s kept System audio never comes back (it would be a tab picker)', inBrowser === 'off', `reads ${inBrowser}`);
       await web.close();
+
+      /*
+        The Mac app's Microphone (PLAN 14g-1), on an input picked by name. In a
+        context of its own, because the lines above count on a browser that has
+        granted nothing. The permission query is made to say "prompt", the
+        harder answer: what WebKit says in the app after a relaunch has not
+        been read, and the app must not depend on it. In a browser it says
+        "granted", the harder answer there: nothing but the app's own rule
+        then stands between the kept microphone and a page that opens it.
+      */
+      const mics = await browser.newContext({ viewport: screen.viewport, permissions: ['microphone'] });
+      await mics.addInitScript(() => {
+        window.__asked = [];
+        const md = navigator.mediaDevices;
+        const gum = md.getUserMedia.bind(md);
+        md.getUserMedia = (c) => { window.__asked.push(c?.audio?.deviceId?.exact ?? null); return gum(c); };
+        navigator.permissions.query = async () => ({ state: window.__CHROMAGLASS_NATIVE__ ? 'prompt' : 'granted' });
+      });
+      const launch = async (init) => {
+        const page = await mics.newPage();
+        page.setDefaultTimeout(30_000);
+        page.on('pageerror', (e) => console.log('  [pageerror]', e.message.slice(0, 200)));
+        if (init) await page.addInitScript(init);
+        await page.goto(URL('classic'), { waitUntil: 'load' });
+        await page.waitForFunction(() => typeof window.chromaglassCastState === 'function', null, { timeout: 60_000 });
+        await page.waitForTimeout(1000);
+        return page;
+      };
+      const asked = (page) => page.evaluate(() => window.__asked.slice());
+      const a1 = await launch(mac);
+      const cold = await asked(a1);
+      await a1.getByTestId('dot-sound').click();
+      await a1.getByTestId('sound-source-microphone').first().click();
+      const picker = a1.getByTestId('audio-input').first();
+      await picker.waitFor({ state: 'visible' });
+      await a1.waitForFunction(() => document.querySelectorAll('[data-testid="audio-input"] option').length > 2, null, { timeout: 10_000 });
+      const choice = await picker.evaluate((s) => { const o = [...s.options].filter((x) => x.value && x.value !== 'default').at(-1); return { id: o.value, label: o.text }; });
+      await picker.selectOption(choice.id);
+      await a1.waitForTimeout(1000);
+      await a1.close();
+      const a2 = await launch(mac);
+      const reopened = await asked(a2);
+      const micBack = await shown(screen, a2);
+      check('laptop, in the Mac app: a first launch opens no microphone', cold.length === 0, `${cold.length} asks`);
+      check('laptop, in the Mac app: the Microphone comes back in a relaunched app, on the input it was on', micBack === 'mic' && reopened.length === 1 && reopened[0] === choice.id,
+        `reads ${micBack}; asked for ${reopened.map((id) => (id === choice.id ? choice.label : id ?? 'no input by id')).join(', ') || 'nothing'}`);
+      await away(screen, a2);
+      const inWeb = await launch(null);
+      const webAsks = await asked(inWeb);
+      const webReads = await shown(screen, inWeb);
+      check('laptop, in a browser: the kept Microphone does not open by itself', webReads === 'off' && webAsks.length === 0, `reads ${webReads}, ${webAsks.length} asks`);
+      await inWeb.close();
+      await pickBand(screen, a2);
+      await a2.close();
+      const a3 = await launch(mac);
+      const afterBand = await shown(screen, a3);
+      check('laptop, in the Mac app: a Band picked after it lets the Microphone go, so the relaunch opens on Off', afterBand === 'off' && (await asked(a3)).length === 0, `reads ${afterBand}`);
+      // Music does not go through the source handler, so it has a line of its own.
+      await away(screen, a3);
+      await a3.getByTestId('dot-sound').click();
+      await a3.getByTestId('sound-source-microphone').first().click();
+      await a3.waitForTimeout(1000);
+      const keptMic = await a3.evaluate(() => localStorage.getItem('chromaglass-mac-microphone') !== null);
+      await a3.locator('[data-testid^="sound-track-"]').first().click();
+      await a3.waitForTimeout(1500);
+      await a3.close();
+      const a4 = await launch(mac);
+      const afterTrack = await shown(screen, a4);
+      check('laptop, in the Mac app: a track played after it lets the Microphone go too', keptMic && afterTrack === 'off' && (await asked(a4)).length === 0,
+        `kept before the track: ${keptMic}; the relaunch reads ${afterTrack}, ${(await asked(a4)).length} asks`);
+      await mics.close();
     }
     await context.close();
   }

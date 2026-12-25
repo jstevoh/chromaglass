@@ -94,6 +94,20 @@ const media: Record<string, boolean> = {};
  * worker's globals move only at a `resize`, so the size is set here at every
  * open rather than only at the first.
  */
+/**
+ * The draw gate's counts out of the engine's debug report, for `report().gate`.
+ * The gate counts by who offered (the frame's own clock, or an ask from another
+ * window); a helper has one window, so the two are summed and nothing a second
+ * source held can hide. The cap's own holds are counted apart by the gate, and
+ * stay apart here.
+ */
+function gateOf(g: unknown): { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null {
+  const d = g as { drawn?: Record<string, number>; skipped?: Record<string, number>; ahead?: { held?: number } | null; refreshMs?: number; twoClocks?: boolean } | undefined;
+  if (!d?.drawn || !d.skipped) return null;
+  const sum = (o: Record<string, number>) => Object.values(o).reduce((a, v) => a + v, 0);
+  return { drawn: sum(d.drawn), held: sum(d.skipped), ahead: d.ahead?.held ?? null, refreshMs: d.refreshMs ?? NaN, twoClocks: !!d.twoClocks };
+}
+
 function installFrames(width: number, height: number, dpr: number) {
   if (installed) { installed.resized(width, height, dpr); return installed; }
   const g = globalThis as unknown as Mutable;
@@ -153,6 +167,16 @@ export interface AppReport {
    */
   stamp: number | null;
   stampFallbacks: number | null;
+  /**
+   * The draw gate's own counts for this window's frames (19ak-77c): offers it
+   * drew and offers it turned down (the once-an-image floor and the two-clock
+   * rule count here), what the frames-ahead cap held (counted apart; null with
+   * no cap), the refresh it is working to and whether it sees two clocks. A
+   * check's draws carry no refresh, and a red "drawn 1 of 4" did not say whether
+   * the gate held the rest or the engine never got them: `scripts/helperdraws.mjs`
+   * prints these beside the asks' spacing.
+   */
+  gate: { drawn: number; held: number; ahead: number | null; refreshMs: number; twoClocks: boolean } | null;
   rotation: unknown;
   turntable: unknown;
   /** The dyes the look's dish was laid in (the lay's harmony: seedPreset's own list, or the pinned palette's). */
@@ -212,7 +236,16 @@ export interface AppHost {
    * this name loses its ` lean ` (about a minute on software Vulkan, a few
    * seconds on Metal). A check that moves such a setting waits for that.
    */
-  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string };
+  /**
+   * `canvas` is the engine's canvas as this frame was drawn, in pixels. It is
+   * not the surface's size: under a stage the engine's own governor draws a
+   * share of the stage (it opens a 3840 × 2160 stage at three quarters,
+   * 2880 × 1620, and climbs or falls with the frame times; `stageLadder`,
+   * src/lib/platform.ts) and the last pass draws that up over the surface. A
+   * reading that only knew the surface's size called such a wall sharp
+   * (13-native-1h-2), so every frame says what it was drawn at.
+   */
+  frame(texture: GPUTexture, ts: number): { drew: boolean; threw: string | null; encodeMs: number; display: string; canvas: [number, number] };
   /**
    * The picture as the engine's `grabFrame` reads it (the crash report's
    * frame, the snapshot), drawn into the helper's own readable texture since
@@ -232,9 +265,12 @@ export interface AppHost {
    * a window's `resize` and the box's `rect`, so it sizes its canvas again on
    * its next frame with no new device, no new solver and no new look: what a
    * window drag or a desk toggle does to the page's own plate. Returns the
-   * canvas's backing size once the engine has heard it.
+   * canvas's backing size once the engine has heard it. `pixels` is the
+   * surfaces' size when it is not the box's (13-native-1h-2: the engine holds
+   * a stage, a projector's wall, and its canvas is that size whatever the box
+   * is); the canvas is checked against it then.
    */
-  resize(width: number, height: number, dpr: number): { width: number; height: number };
+  resize(width: number, height: number, dpr: number, pixels?: { width: number; height: number }): { width: number; height: number };
   /**
    * End the engine as the worker's `close` does (13-native-6b-13): its loops,
    * its stage and device, its ear. Its rAF asks are dropped from the queue,
@@ -410,8 +446,24 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let shots = 0;
   const dropped: Record<string, number> = {};
   let failure: string | null = null;
+  /*
+   * 13-native-1h-13: the engine's word that its first frame is drawn
+   * (`plateFrame`, src/engine/messages.ts) takes the page's opening picture
+   * off the plate. Here the engine's first frames are the warm ones below,
+   * drawn on a texture nobody sees while the pipelines build, before `ready`
+   * and before any of the app's surfaces is imported: the first run of the
+   * check (`npm run enginehelper`, 2026-12-25) read the word two lines ahead
+   * of `ready`, eighteen seconds ahead of a picture on software Vulkan. A
+   * page that believed it would lift its sheet off an empty layer. So the
+   * word is held until a frame has drawn into a surface the app shows
+   * (`frame`, below), and goes out inside that frame, ahead of its answer;
+   * an engine that says it later than that (it steps nothing in the warm
+   * frames) is passed straight on.
+   */
+  let firstWord: FromWorker | null = null, surfaced = false;
   const post = (o: FromWorker) => {
     if (closed) { lateOne(o.type); return; }
+    if (o.type === 'event' && o.event.event === 'plateFrame' && !surfaced) { firstWord = o; return; }
     switch (o.type) {
       case 'shot': lastShot = o; shots++; return;
       case 'failure':
@@ -504,12 +556,12 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       return (await grabPlateFrame()) ?? null;
     },
     send(msg) { if (closed) lateOne(`ask ${msg.type}`); else { asks++; engine(msg); } },
-    resize(width, height, scale) {
+    resize(width, height, scale, named) {
       if (closed) { lateOne('ask resize'); return { width: Number(canvas.width), height: Number(canvas.height) }; }
       const s = Number(scale) > 0 ? Number(scale) : 1;
       engine({ type: 'resize', width, height, dpr: s });
       engine({ type: 'rect', rect: { left: 0, top: 0, width, height } });
-      sized = { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
+      sized = named ?? { width: Math.max(1, Math.round(width * s)), height: Math.max(1, Math.round(height * s)) };
       // workerHost runs the engine's resizers as it takes the line, so the canvas has its new size now.
       const e = misfit(Number(canvas.width), Number(canvas.height));
       if (e) say({ type: 'fault', kind: 'gpuError', message: e });
@@ -539,7 +591,8 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
-      return { drew: draws > before, threw, encodeMs, display: lastDisplayName() };
+      if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
+      return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,
     report() {
@@ -559,6 +612,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
         stepsPerSec: solver?.stepsPerSec ?? null,
         stamp: ((dbg?.drawGate as { lastDraw?: number } | undefined)?.lastDraw) ?? null,
         stampFallbacks: ((dbg?.drawGate as { stampFallbacks?: number } | undefined)?.stampFallbacks) ?? null,
+        gate: gateOf(dbg?.drawGate),
         steps: ((dbg?.webgpu as { swirl?: () => Array<{ steps: number } | null> } | undefined)?.swirl?.()?.[0]?.steps) ?? null,
         rotation: dbg?.rotation ?? null,
         turntable: dbg?.turntable ?? null,

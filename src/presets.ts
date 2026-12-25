@@ -1,5 +1,6 @@
 import { VisualizerSettings } from './types';
 import { layLooks } from './presetsLay';
+import { heldStandIn, HELD_PRESETS } from './lib/lavaHold';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 import { SOAP_FILM } from './presetsSoap';
 export { NEW_LOOK } from './lib/musicCords';
@@ -372,13 +373,18 @@ export const PRESETS: Preset[] = [
   {
     id: 'bass-drop',
     name: 'Bass Drop',
-    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick.',
+    description: 'Every bass hit drops a heavy splash from height: crimson and ultramarine thrown across ice, the plate squeezed on the kick, with a second plate answering underneath.',
     settings: {
       globalSpeed: 0.02248,
       beads: 0.25,
       surge: 1.0,
       layerCount: 2,
       blendMode: 'lighter',
+      // Second plate (59-40, as Soap Film 59-22): calmer backdrop at a larger scale, swept by LFO 1 (presetsBass.ts).
+      backgroundLoop: 0.3,
+      layerScaleVariety: 1,
+      cometAngle: 20,
+      lfo1Bars: 4,
       gooeyEffect: 0.6,
       rotationSpeed: 0.008,      // low steady turn so the plate rests between gusts and leaps on the drop (PLAN 28i-2: peak >= 2.5x median)
       centerGravity: 0.15,       // was 0.4, which slid every well's dye into the middle (PLAN 25b-3)
@@ -1069,6 +1075,10 @@ export const PRESETS: Preset[] = [
     name: 'Macro Bead',
     description: 'The camera chases one travelling bead — teal, amber and coral on a deep sea-green ground — the beads domed and wet, with razor edges, filling the frame.',
     settings: {
+      // The milk pours' films carry three tenths of the colour out with them (Pour Sweep): with the whole of
+      // it the frame opened as thin threads on dark once the film stopped ringing on the app's grid (PLAN
+      // 59-20f; `npm run poursweep`).
+      pourSweep: 0.3,
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
       macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
@@ -1641,9 +1651,12 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.4,
       secondLamp: 0.3,
-      // Ferro cords (9af, 9j): kick spikes magnet, bass drives labyrinth, snare sharpens seams.
+      // Ferro cords (9af, 9j, 57-10): kick spikes magnet (threshold 0.45 and
+      // release 0.08 let the gate close cleanly on the off-beat at 120 bpm,
+      // matching 57-17; at 0.3 / 0.45 it stayed open at 0.67..1.00 between kicks),
+      // bass drives labyrinth, snare sharpens seams.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.35, mode: 'gate', threshold: 0.45, attack: 0, release: 0.08, masters: ['audioImpact'] },
         { source: 'bands', feature: 'bass', setting: 'ferroLabyrinth', depth: -0.2 },
         { source: 'hits', feature: 'snareHit', setting: 'phaseSharp', depth: 0.2 },
       ],
@@ -1914,9 +1927,10 @@ export const PRESETS: Preset[] = [
       beatSqueeze: 0.0,
       lampHotspot: 0.3,
       secondLamp: 0.2,
-      // Ferro cords (9af): kick spikes magnet, level speeds walk, highs sharpen black walls.
+      // Ferro cords (9af, 57-10): kick spikes magnet (off-beat gate release,
+      // as on Magnet Garden), level speeds walk, highs sharpen black walls.
       sceneMappings: [
-        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.3, mode: 'gate', threshold: 0.3, attack: 0, release: 0.45, masters: ['audioImpact'] },
+        { source: 'hits', feature: 'kickHit', setting: 'magnetStrength', depth: 0.3, mode: 'gate', threshold: 0.45, attack: 0, release: 0.08, masters: ['audioImpact'] },
         { source: 'bands', feature: 'level', setting: 'magnetWalk', depth: 0.35 },
         { source: 'bands', feature: 'tonalHigh', setting: 'phaseSharp', depth: 0.2 },
       ],
@@ -2328,12 +2342,13 @@ export const RETIRED_PRESETS: Readonly<Record<string, string>> = {
   'lumia': 'velvet-underground',
 };
 
-/** A retired id's replacement, followed to the end; any other id unchanged. */
+/** A retired id's replacement, followed to the end, or a held look's stand-in; any other id unchanged. */
 export function livePresetId(id: string): string {
   let at = id;
   // Bounded, so a mistake that maps two ids onto each other cannot hang a cue.
   for (let i = 0; i < 8 && RETIRED_PRESETS[at] !== undefined; i++) at = RETIRED_PRESETS[at];
-  return at;
+  // A look on hold (lib/lavaHold.ts) plays its stand-in the same way, while it is held.
+  return heldStandIn(at);
 }
 
 /** The built-in look an id names, through a retirement if it was retired. */
@@ -2341,4 +2356,16 @@ export function findPreset(id: string | null | undefined): Preset | undefined {
   if (!id) return undefined;
   const live = livePresetId(id);
   return PRESETS.find(p => p.id === live);
+}
+
+/**
+ * A look by its own id even while it is on hold (lib/lavaHold.ts), for the solver's own
+ * per-look numbers only (how much dye a look seeds with), never for what a show plays: a
+ * show reaches looks through findPreset, which gives a held look's stand-in. The lab opens
+ * a held look by name to measure it, and the solver must seed it as that look and not as
+ * its stand-in, or every Lava Lamp check would measure Oil and Water's dye budget.
+ */
+export function ownPreset(id: string | null | undefined): Preset | undefined {
+  if (!id) return undefined;
+  return HELD_PRESETS.find(p => p.id === id) ?? findPreset(id);
 }

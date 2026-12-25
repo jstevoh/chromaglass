@@ -12,6 +12,7 @@ import { SPLAT_FLOATS, SplatList } from '../splats';
 import type { GpuStepParams, SolverCarry } from '../solverTypes';
 import { SLOSH_N } from '../../lib/slosh';
 import { pressShare } from '../../lib/pressRing';
+import { hypot } from '../../lib/hypot';
 import { dyeAbsorbances } from '../../lib/dye';
 import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
@@ -22,9 +23,22 @@ import { OIL_TENSION_SIGMA, LIES_B0, BZ_GRID, CHEM_REF, CHEM_STABLE, CHEM_MOST, 
 import { SurfaceHeight } from '../surfaceHeight';
 import { FluidPasses } from './passes';
 import type { CoverState } from '../../lib/cover';
-import { keepSmall } from './keep';
+import { KeepPool, keepSmall } from './keep';
 import { mixBox } from './mixBox';
 import { captureFluidSnapshot, restoreFluidSnapshot, type FieldSnapshot, type SnapshotScalars, type SnapshotTargets } from './snapshot';
+
+/** Configuration for pulsed source-sink Hele-Shaw stirring (Jones & Aref 1988; PLAN 47f-4). */
+export interface PulsedPourParams {
+  sourceX: number;
+  sourceY: number;
+  sinkX: number;
+  sinkY: number;
+  radius: number;
+  /** Column-share amplitude at the disc centre per step (signed + for source, - for sink). */
+  take: number;
+  /** Full period in solver steps; first half injects at source, second half withdraws at sink. */
+  periodSteps: number;
+}
 
 export class FluidInputs extends FluidPasses {
   /*
@@ -81,6 +95,8 @@ export class FluidInputs extends FluidPasses {
    * two at the grid's, and the deltas of the frames poured since the last
    * flush, which takes them with the CPU's. Made on the first frame poured.
    */
+  /** The keeps' scratch (handOver(at), keep.ts), made on the first and let go with the solver. */
+  private keepPool?: KeepPool;
   private videoSrc: GPUTexture | null = null;
   private videoFrames: PingPong | null = null;
   private videoDye: PingPong | null = null;
@@ -142,7 +158,7 @@ export class FluidInputs extends FluidPasses {
       }
       let fastest = 0;
       for (const [h0, h1] of this.uploads.write(q, this.cpuHandTex!, hands, 16, rows, this.L))
-        for (let k = h0 * this.L * 4; k < (h1 + 1) * this.L * 4; k += 4) if (hands[k + 2] > 0.5) fastest = Math.max(fastest, Math.hypot(hands[k], hands[k + 1]) / hands[k + 2]);
+        for (let k = h0 * this.L * 4; k < (h1 + 1) * this.L * 4; k += 4) if (hands[k + 2] > 0.5) fastest = Math.max(fastest, hypot(hands[k], hands[k + 1]) / hands[k + 2]);
       this.handFastest = fastest;
     }
     if (breath) {
@@ -552,6 +568,7 @@ export class FluidInputs extends FluidPasses {
   override clear(): void {
     super.clear();
     this.videoPending = false;
+    this.pulseStep = 0;
   }
 
   /**
@@ -923,6 +940,77 @@ export class FluidInputs extends FluidPasses {
     this.submit(enc);
   }
 
+  /** Scratch buffer and phase counter for pulsed source-sink stirring (PLAN 47f-4). */
+  private pulseBuf: Float32Array | null = null;
+  private pulseStep = 0;
+
+  /**
+   * Write a signed parabolic mass source (`take > 0`) or sink (`take < 0`)
+   * into the thin solve's `hsPour` buffer (PLAN 47f-4, Jones & Aref 1988).
+   * Normalizes the discrete dome to `(π r² N² / 2) * take` so a source and
+   * sink at different sub-cell positions exchange equal volume.
+   * Writes only the rows covering the disc and returns the signed share sum.
+   */
+  pulseVolume(x: number, y: number, radius: number, take: number): number {
+    if (!this.hsPour || !(radius > 0) || !take || !Number.isFinite(take)) return 0;
+    const n = this.N;
+    if (!this.pulseBuf || this.pulseBuf.length !== n * n) this.pulseBuf = new Float32Array(n * n);
+    const rCells = radius * n;
+    const y0 = Math.max(0, Math.floor(y * n - rCells));
+    const y1 = Math.min(n - 1, Math.ceil(y * n + rCells));
+    const x0 = Math.max(0, Math.floor(x * n - rCells));
+    const x1 = Math.min(n - 1, Math.ceil(x * n + rCells));
+    if (y0 > y1 || x0 > x1) return 0;
+    const buf = this.pulseBuf;
+    buf.fill(0, y0 * n, (y1 + 1) * n);
+    let raw = 0;
+    for (let j = y0; j <= y1; j++) {
+      const uy = (j + 0.5) / n - y;
+      for (let i = x0; i <= x1; i++) {
+        const ux = (i + 0.5) / n - x;
+        const d2 = (ux * ux + uy * uy) / (radius * radius);
+        if (d2 >= 1) continue;
+        const w = 1 - d2;
+        buf[i + j * n] = w;
+        raw += w;
+      }
+    }
+    if (raw <= 0) return 0;
+    const scale = (take * (0.5 * Math.PI * rCells * rCells)) / raw;
+    let sum = 0;
+    for (let j = y0; j <= y1; j++) {
+      const row = j * n;
+      for (let i = x0; i <= x1; i++) {
+        const k = i + row;
+        if (buf[k] !== 0) {
+          buf[k] *= scale;
+          sum += buf[k];
+        }
+      }
+    }
+    this.device.queue.writeBuffer(this.hsPour, y0 * n * 4, buf, y0 * n, (y1 - y0 + 1) * n);
+    return sum;
+  }
+
+  /**
+   * Advance the pulsed source-sink stirrer one step (PLAN 47f-4). First half
+   * of `periodSteps` injects `+take` at `(sourceX, sourceY)`; second half
+   * withdraws `-take` at `(sinkX, sinkY)`. Equal points give reversible
+   * Stokes flow; separated points fold dye into striations (Jones & Aref 1988).
+   */
+  stepPulsedPour(p: PulsedPourParams): number {
+    const period = Math.max(2, Math.round(p.periodSteps) & ~1);
+    const half = period >> 1;
+    const isSource = (this.pulseStep % period) < half;
+    this.pulseStep = (this.pulseStep + 1) % period;
+    return this.pulseVolume(
+      isSource ? p.sourceX : p.sinkX,
+      isSource ? p.sourceY : p.sinkY,
+      p.radius,
+      isSource ? p.take : -p.take,
+    );
+  }
+
   /** The garden's share of a pour (PLAN 48t; `pour` says when): its field made, and filled with the dish's own silicate, on the first. */
   private layGarden(pass: GPUComputePassEncoder, x: number, y: number, radius: number, take: number, metal: number, silicate: number): void {
     const g = (this.garden ??= new PingPong(this.device, this.disposer, [this.N, this.N], 'rgba32float', 'garden'));
@@ -1164,7 +1252,7 @@ export class FluidInputs extends FluidPasses {
         for (const t of [this.filmDrain.a, this.filmDrain.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
         this.filmDrainLive = false;
       }
-      if (sum > 0) this.ensureSurfaceHeight().seedFromMix(pass, this.blank('rgba'), m.read, 'replace');
+      if (sum > 0) this.ensureSurfaceHeight().lay(pass, m.read);
       else this.surfaceHeight?.clear(pass);
       pass.end();
       this.submit(enc);
@@ -1244,7 +1332,7 @@ export class FluidInputs extends FluidPasses {
    */
   carryPhase(x: number, y: number, radius: number, ux: number, uy: number, take: number, hop: number, outward = false): void {
     if (!this.phaseLive || !(radius > 0) || !(take > 0) || !(hop > 0)) return;
-    const len = Math.hypot(ux, uy);
+    const len = hypot(ux, uy);
     if (!outward && !(len > 1e-6)) return;
     const enc = this.device.createCommandEncoder({ label: 'carry phase' });
     const pass = enc.beginComputePass({ label: 'carry phase' });
@@ -1363,32 +1451,33 @@ export class FluidInputs extends FluidPasses {
     let missing = false;
     const enc = this.device.createCommandEncoder({ label: 'hand over' });
     const made: GPUTexture[] = [];
+    // A keep (any `at`) copies through the solver's own scratch, made on the first keep and reused by every one after (keep.ts KeepPool, 54r-1n-i); a move's carry makes its own and lets them go.
+    const pool = at > 0 ? (this.keepPool ??= new KeepPool(this.device, this.disposer)) : undefined;
+    pool?.begin();
+    const texture = (label: string, w: number, h: number, format: GPUTextureFormat, usage: number): GPUTexture => {
+      if (pool) return pool.texture(w, h, format, usage);
+      const t = this.device.createTexture({ label, size: [w, h], format, usage });
+      made.push(t);
+      return t;
+    };
     const shrunk = (src: GPUTexture): GPUTexture | null => {
       const p = pipe('carryArea', src.format);
       if (!p) { missing = true; return null; }
-      return keepSmall(this.device, enc, p, this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made);
+      return keepSmall(this.device, enc, p, this.sim, this.arg('keep small', [this.N, small, 0, 0]), src, small, made, pool);
     };
     const copy = (pp: PingPong | null, live: boolean, whole = false): GPUTexture | null => {
       if (!pp || !live) return null;
       if (small && !whole) return pp.size[0] === this.N ? shrunk(pp.read) : null;
       const [w, h] = pp.size;
-      const t = this.device.createTexture({
-        label: `carried ${pp.read.label}`, size: [w, h], format: pp.format,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
+      const t = texture(`carried ${pp.read.label}`, w, h, pp.format, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       enc.copyTextureToTexture({ texture: pp.read }, { texture: t }, [w, h]);
-      made.push(t);
       return t;
     };
     const copyTex = (src: GPUTexture | null): GPUTexture | null => {
       if (!src) return null;
       if (small) return src.width === this.N ? shrunk(src) : null;
-      const t = this.device.createTexture({
-        label: `carried ${src.label}`, size: [src.width, src.height], format: src.format,
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
+      const t = texture(`carried ${src.label}`, src.width, src.height, src.format, GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       enc.copyTextureToTexture({ texture: src }, { texture: t }, [src.width, src.height]);
-      made.push(t);
       return t;
     };
     /*
@@ -1398,11 +1487,7 @@ export class FluidInputs extends FluidPasses {
     */
     const mixCarried = ((): GPUTexture | null => {
       if (!beadPipe || !this.mix || !this.mixGap) return copy(this.mix, this.mixLive);
-      const t = this.device.createTexture({
-        label: `carried ${this.mix.read.label}`, size: [this.N, this.N], format: 'rgba32float',
-        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
-      });
-      made.push(t);
+      const t = texture(`carried ${this.mix.read.label}`, this.N, this.N, 'rgba32float', GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST);
       this.simF[0] = this.N; this.simF[1] = this.L;
       this.simWrite();
       const pass = enc.beginComputePass({ label: 'fold beads' });
@@ -1440,6 +1525,7 @@ export class FluidInputs extends FluidPasses {
       chem: copy(this.chem, this.chemLive),
       reagentLive: this.reagentLive,
       carrierWet: copy(this.carrierWet, this.carrierWetLive),
+      pool,
       destroy: () => { for (const t of made.splice(0)) t.destroy(); },
     };
     if (missing) { carry.destroy(); return null; }

@@ -32,7 +32,7 @@
  * messages are held back while the port is live; a room's stream and a port
  * gone quiet give the page its messages back.
  *
- * The helper on Dawn. Six runs of one seeded plate (Classic with the
+ * The helper on Dawn. Seven runs of one seeded plate (Classic with the
  * camera in to 1.8 and aimed off the middle, so a lane that skipped the
  * camera would land elsewhere; a finger tool), the same frames, differing in
  * what is sent between them:
@@ -56,6 +56,19 @@
  *  - earBands: the same lines with no reading. `heard` reads the bands
  *    alone, so it is this run that says the reading crossed: it counts no
  *    kicks.
+ *  - asApp: the ear's lines once more, on a helper whose two surfaces are
+ *    made as an import is (CG_HELPER_SURFACES=import), the cloud's stand-in
+ *    for the Mac app's IOSurfaces, which no `read` can read back.
+ * The lane's own word (54i-13f): `{"lane":true}` answers what a `read` reply
+ * says under `lane` with no pixel read, which is how the Mac app, whose
+ * surfaces `read` refuses, gets the ear's hops and the tap's age into its
+ * results file. Each of the first six runs asks it once beside its `read`
+ * and the two must hold the same fingers and the same keys. The asApp run's
+ * `read` must be refused and its `lane` must still count a tap age for every
+ * line. Then that run sends two thousand more `ear` lines, which fill the
+ * ear's two lists to their cap, and times twenty asks: each list must hold
+ * exactly two thousand and the median ask must take under 2 ms, because an
+ * ask holds the helper's one line of work and a frame behind it waits.
  * And the hops (6b-2), printed: milliseconds from a Swift batch's wall-clock
  * stamp, a page hand's stamp and an `ear` line's stamp to the helper reading
  * it, median and 95th percentile. In this harness all three cross the same
@@ -83,6 +96,7 @@ import { attachPagePointer } from '../src/engine/pointer.ts';
 import { GRID_SIZE } from '../src/sim/constants.ts';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { renderBand } from './band.mjs';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -334,7 +348,7 @@ if (!existsSync(index)) {
   if (r.status !== 0) throw new Error('npm could not install webgpu');
 }
 const N = 256, size = 256, before = 4, after = 12;
-const QUERY = '?lockstep=1&debug&seed=5';
+const QUERY = helperQuery();
 /*
  * Classic, with the camera in and off the middle (the closeup's zoom, held
  * where it is aimed): Classic's own camera is the whole plate, square on,
@@ -344,13 +358,22 @@ const QUERY = '?lockstep=1&debug&seed=5';
 const classic = { ...DEFAULT_SETTINGS, ...PRESETS.find((p) => p.id === 'classic').settings, macroZoom: 1.8, macroCamera: 'hold', macroAimX: 0.64, macroAimY: 0.38 };
 const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', toolAmount: 0.5, isActive: true, isAutomated: false, output: null, soundBindings: [] };
 
-/** One helper, opened on Classic: `before` frames, then `each(frame)`'s lines before each of `after` frames, the last read back. */
-function session(each) {
+/**
+ * One helper, opened on Classic: `before` frames, then `each(frame)`'s lines before each of `after` frames, then the lane asked
+ * for by its own word (`lane`, 54i-13f) and the last frame read back. The helper answers its lines in order, so the `lane` answer
+ * is in hand before the read's, or before the read's refusal where `env` gives the helper surfaces it cannot read.
+ *
+ * With `cost`, the word is timed before the read is asked: `cost.lines` more of the ear's lines (`cost.fill(i)`) fill the
+ * helper's readings, one ask says they are all read (the helper works through its lines in order), and then `cost.asks` asks go
+ * one at a time, each sent when the last was answered. `timed.trips` are those asks' milliseconds from the send to the answer,
+ * which is the helper's own work on the ask and the pipe both ways: more than a frame behind the ask would wait, never less.
+ */
+function session(each, env = {}, cost = null) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: QUERY, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
-    const got = [];
-    let buf = '', frame = 0, lines = 0, sentAt = null, wait = 0;
+    const got = [], trips = [];
+    let buf = '', frame = 0, lines = 0, sentAt = null, wait = 0, words = 0, asked = 0;
     child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
     child.stdout.on('data', (d) => {
       buf += d;
@@ -370,14 +393,26 @@ function session(each) {
             for (const msg of batch) { send(msg); lines++; }
           }
           if (frame < before + after) send({ draw: frame++ % 2 });
-          else send({ read: (frame - 1) % 2 });
+          else { send({ lane: true }); if (!cost) send({ read: (frame - 1) % 2 }); }
+        } else if (cost && m.lane !== undefined && m.read === undefined) {
+          // The word's first answer is the run's own (what the bars on the word read); the second says the fill was all read.
+          const now = performance.now();
+          if (++words === 1) { for (let i = 0; i < cost.lines; i++) send(cost.fill(i)); send({ lane: true }); } else {
+            if (words > 2) trips.push(now - asked);
+            if (trips.length < cost.asks) { asked = performance.now(); send({ lane: true }); } else send({ read: (frame - 1) % 2 });
+          }
         } else if (m.read !== undefined || m.error || m.type === 'fault') {
           send({ type: 'close' });
           child.stdin.end();
         }
       }
     });
-    child.on('exit', (code) => done({ code, lines, wait, read: got.find((m) => m.read !== undefined), faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) }));
+    // The read's reply holds a `lane` of its own, so the word's answers are the lines with a `lane` and no `read`. A timed run's
+    // `said` is its first alone, the run's own; the fill's and the timed asks' answers are counted, and the last kept, in `timed`.
+    child.on('exit', (code) => {
+      const said = got.filter((m) => m.lane !== undefined && m.read === undefined).map((m) => m.lane);
+      done({ code, draws: drawsLine(got, said[said.length - 1]), lines, wait, read: got.find((m) => m.read !== undefined), said: cost ? said.slice(0, 1) : said, timed: cost ? { trips, answers: said.length, last: said[said.length - 1] } : null, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+    });
     send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
     send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
   });
@@ -448,10 +483,23 @@ runs.fingers = await session(fingerLines(true));
 runs.control = await session(fingerLines(false));
 runs.ear = await session(earLines(true));
 runs.earBands = await session(earLines(false));
+// The app's case (54i-13f): the ear's lines again, into surfaces the helper cannot read back, as the app's IOSurfaces are not
+// its own to read. Kept out of `runs`, whose every helper must answer its `read`: this one's `read` must be refused. And the
+// word's cost, read on the same helper: the app asks every few seconds for as long as a show runs, with the helper's readings
+// full (it keeps the last HELD of each), so the asks are timed with that many held.
+const HELD = 2000, LANE_ASKS = 20;
+const asApp = await session(earLines(true), { CG_HELPER_SURFACES: 'import' }, {
+  lines: HELD,
+  asks: LANE_ASKS,
+  fill: (i) => { const at = performance.now(); return { type: 'ear', at, bands: made[i % made.length].bands, reading: null, heard: at - TAP_AGO }; },
+});
 
 const clean = Object.values(runs).every((r) => r.code === 0 && r.read && !r.faults.length);
 line(clean, `${Object.keys(runs).length} helpers opened, drew and read back with no fault${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((r) => r.faults).slice(0, 2))}`}`);
 const lane = (k) => runs[k].read?.lane;
+// What the draw gate made of each run's draws (19ak-77c, scripts/helperdraws.mjs): the two bare runs must end on one picture,
+// and they do not when one of them had a draw turned down and so, under lockstep, a step not taken. Numbers beside the bars, not a bar.
+for (const k of Object.keys(runs)) console.log(`     ${k}: ${runs[k].draws}`);
 const diff = (a, b) => (a && b ? a.thumb.reduce((s, v, i) => s + Math.abs(v - b.thumb[i]), 0) / a.thumb.length : NaN);
 
 // Fingers.
@@ -498,6 +546,40 @@ const diff = (a, b) => (a && b ? a.thumb.reduce((s, v, i) => s + Math.abs(v - b.
   line(t?.n === e?.n && near(t.min - e.min, TAP_AGO, 0.02) && near(t.median - e.median, TAP_AGO, 0.02) && tBands === null,
     `tap age read for every stamped line (${t?.n} of ${e?.n}), the ear's hop plus the ${TAP_AGO} ms the lines say the tap heard them before: min ${t?.min} (hop ${e?.min}), ${fmt(t)}; lines with no stamp read ${JSON.stringify(tBands)}`);
   console.log(`     the ear's lines moved the plate ${diff(runs.ear.read, runs.bare.read).toFixed(2)} levels from the bare run (not a bar: Classic's sound bindings decide that)`);
+}
+
+// The lane's own word (54i-13f).
+{
+  // What was wrong: `tapAge` and `earHop` left the helper only inside a `read` reply, and the Mac app never sends `read` (its
+  // surfaces are IOSurfaces, which `read` refuses), so the MacBook Pro's readings of 54i-13a and 54i-13e each needed a print
+  // added to the helper by hand. `{"lane":true}` answers the same lane with no pixels read. Two bars. The word says what the
+  // read says: on every run the two `fingers` are the same text and the two lanes hold the same keys (no line is handled
+  // between the two asks, so a difference is the word's own; the lanes' other values are not compared, the engine's steps a
+  // second among them is a clock's). And the word needs no surface of the helper's own: on the app's kind the read is refused,
+  // which is what says the run is the app's case, and the word still counts every line's tap age.
+  const text = (o) => (o === undefined ? 'nothing' : JSON.stringify(o));
+  const keys = (o) => Object.keys(o ?? {}).sort().join(' ');
+  const same = Object.keys(runs).filter((k) => {
+    const said = runs[k].said, read = lane(k);
+    return said.length === 1 && !!said[0]?.fingers && !!read?.fingers && text(said[0].fingers) === text(read.fingers) && keys(said[0]) === keys(read);
+  });
+  const t = runs.ear.said[0]?.fingers?.tapAge;
+  line(same.length === Object.keys(runs).length && t?.n === runs.ear.lines,
+    `\`lane\` answers once on each of the ${Object.keys(runs).length} helpers with the fingers and the keys its \`read\` holds (${same.length} of ${Object.keys(runs).length}: ${same.join(', ') || 'none'}); on the ear's run it says tap age ${t ? `min ${t.min}, ${fmt(t)}` : text(t)}`);
+  const a = asApp.said[0]?.fingers, at = a?.tapAge, ae = a?.earHop;
+  const refused = asApp.faults.length === 1 && /not the helper's own to read/.test(asApp.faults[0].error ?? '');
+  line(asApp.code === 0 && !asApp.read && refused && asApp.said.length === 1 && at?.n === asApp.lines && asApp.lines === after && !!ae && near(at.min - ae.min, TAP_AGO, 0.02),
+    `on surfaces the helper cannot read back (as the app's IOSurfaces) \`read\` is refused (${text(asApp.faults[0]?.error ?? asApp.faults[0])}) and \`lane\` still answers (${asApp.said.length} of 1): tap age for ${at?.n} of ${asApp.lines} lines, ${at ? `min ${at.min} (hop ${ae?.min}), ${fmt(at)}` : text(at)}`);
+  // What an ask costs. The helper does one thing at a time, so a frame asked for behind a `lane` waits for it: the word sorts
+  // each of the lane's readings for its median (four lists, the ear's two full here) and writes one line. The bar is 2 ms an
+  // ask at the median of LANE_ASKS, a quarter of a frame at 120 a second, on this machine's processor and through the pipe both
+  // ways; the app asks once in five seconds (DawnPlate.swift, `laneEvery`). The count of readings is a bar of its own: a list
+  // that grew past HELD would make the ask dearer the longer a show ran, which no five-minute check would see.
+  const LANE_BAR = 2;
+  const c = asApp.timed, full = c?.last?.fingers;
+  const trips = [...(c?.trips ?? [])].sort((x, y) => x - y), mid = trips.length ? trips[trips.length >> 1] : NaN;
+  line(c?.answers === 2 + LANE_ASKS && trips.length === LANE_ASKS && full?.tapAge?.n === HELD && full?.earHop?.n === HELD && mid < LANE_BAR,
+    `asked ${LANE_ASKS} times more with the ear's readings full (${HELD + asApp.lines} lines sent, tap age n ${full?.tapAge?.n}, ear hop n ${full?.earHop?.n}, each ${HELD} kept), \`lane\` answers each (${trips.length} of ${LANE_ASKS}) in ${Number.isNaN(mid) ? 'no time read' : `${mid.toFixed(2)} ms at the median, ${trips[trips.length - 1].toFixed(2)} ms at the most`} (bar ${LANE_BAR} ms)`);
 }
 
 console.log(failed ? `\n${failed} failed` : '\nall ok');

@@ -124,7 +124,14 @@ console.log('2. The physics');
 console.log('3. The layouts');
 {
   const base = apc40Mk2Map(['a', 'b', 'c']);
-  for (const layout of PAD_LAYOUTS.filter(l => l !== 'looks')) {
+  // The layouts that lay liquid: found by what their pads do, so one laid for something else (the
+  // Projectors layout, 51h) is not asked for forty hits, and the owner's three are named, so none of
+  // them can drop out of this loop by losing its pads. A layout that lays even one liquid pad is held to
+  // all forty, on purpose: half a row of liquids is a slip, not a layout.
+  const PLAYED = ['tools-colours', 'liquids-colours', 'liquids-tools'];
+  const plays = PAD_LAYOUTS.filter(l => padLayoutBindings(l, []).some(x => x.target.kind === 'pad'));
+  check('The three layouts that play the liquid are there, and any other that lays liquid is read as they are', PLAYED.every(l => plays.includes(l)), plays.join(', '));
+  for (const layout of plays) {
     const b = padLayoutBindings(layout, []);
     const pads = b.filter(x => x.target.kind === 'pad');
     const pick = b.filter(x => x.source.number === 0x33);
@@ -146,8 +153,10 @@ console.log('3. The layouts');
   }
   check('Colours across are a spectrum of eight', PAD_DYES.length === 8 && new Set(PAD_DYES).size === 8);
   let l = padLayoutOf(base), seen = [l];
-  for (let i = 0; i < 4; i++) { l = steppedLayout(l, 1); seen.push(l); }
-  check('Bank ▶ steps all four and comes round', new Set(seen).size === 4 && seen[4] === seen[0], seen.join(' → '));
+  const n = PAD_LAYOUTS.length;
+  for (let i = 0; i < n; i++) { l = steppedLayout(l, 1); seen.push(l); }
+  check('Bank ▶ steps them all, the four of the first day among them, and comes round',
+    new Set(seen).size === n && seen[n] === seen[0] && ['looks', ...PLAYED].every(x => seen.includes(x)), seen.join(' → '));
   check('Bank ◀ steps back', steppedLayout('tools-colours', -1) === 'looks');
   check('Looks: the grid as it was', padLayoutOf(withPadLayout(withPadLayout(base, 'liquids-tools', ['a', 'b', 'c']), 'looks', ['a', 'b', 'c'])) === 'looks');
 }

@@ -23,6 +23,22 @@
  *      The replay prices no recording cost, so the governor half says the
  *      take leaves the gate (and so the governor) as it was, and the cost
  *      half is the gate's draws a second, measured, times the Mac's costs.
+ *  1c. A take whose frames are drawn in a worker (PLAN 50c-2m). The frame
+ *      task that taps the take then runs in the worker's realm, where the
+ *      take module is that realm's own copy and held no take, so the page's
+ *      take, the one with the track, was never offered a frame: a
+ *      `film --worker` take saved one picture of its two minutes. The seam
+ *      that carries it, run here in one realm: the page's take tells its
+ *      carrier the rate once when it starts and null once when it stops (and
+ *      at once when a plate opens mid-take), a take at that rate where the
+ *      frames are drawn runs the rate rule, and each image that one keeps is
+ *      asked for on the page with no second rate test: sixty asks a second
+ *      from 60 Hz and from 120 Hz, thirty for a thirty-frame take, none once
+ *      the take is let go. The wiring in the worker's host and the page's
+ *      plate is read from the source, as 1b reads the recorder's. Then the
+ *      bars `npm run workertake` holds a real take to (workertake-bars.mjs),
+ *      against takes with known answers: six cadences through the real rate
+ *      rule, the take the bug saved, and a take each side of every bar.
  *   2. Galaxy with the Mac's measured costs (rungs-pixels.mjs), opened at 512²
  *      and two pixels (it climbs to 768² at two before the take), records a
  *      minute: asked, the governor draws sixty images
@@ -40,7 +56,8 @@
 import { readFileSync } from 'node:fs';
 import { replayAt } from './rungs-120.mjs';
 import { imageGate, holdEveryRefresh } from '../src/lib/drawGate';
-import { TakeFrames, holdTakeFrames, tapTakeFrame, takeFramesWanted, takeAskers } from '../src/lib/takeFrame';
+import { TakeFrames, holdTakeFrames, tapTakeFrame, takeFramesWanted, takeAskers, carryTakeFrames, keepTakeFrame, TAKE_KEEP_SHARE } from '../src/lib/takeFrame';
+import { held, pictureMeasures, TAKE_FPS, TAKE_MOST } from './workertake-bars.mjs';
 
 /** Galaxy on the owner's Mac by rung (ms), as rungs-pixels.mjs has it: the drawing measured at 512², the two layers' step. */
 const galaxy = (rung) => ({ draw: rung.dpr === 2 ? 4.98 : 2.75, step: 3.38 * (rung.grid / 512) ** 2 });
@@ -123,6 +140,207 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     [['plate\'s own', plateOwn], ['copy', copied], ['not asked', webkit]]
       .map(([k, r]) => `${k}: ${r.frames} asked, ${r.paints} painted in the frame task; off it ${r.offFrames} asked, ${r.offPaints} painted`).join('; ')
       + `; useRecorder ${wired ? `takeAskers as ${wired[1]}/${wired[2]}, ${offCalls} off-frame asks` : 'not using takeAskers'}`);
+
+  // ── 1c. A take whose frames are drawn in a worker (50c-2m) ──
+  // Reported 2026-12-24: every `film --worker` take on the MacBook Pro came out 0.3 s of the 120
+  // asked, one picture and no more, for all six looks; on the Air a 30 s take from the worker had
+  // its 30.9 s of sound and one picture, where the same take with the engine on the page had 1453.
+  // The asked-per-image take of section 1 lives in a module (takeFrame.ts), and a worker is its own
+  // realm with its own copy of that module: the Record button held the page's take, the frame task
+  // tapped the worker's, which held nothing, so the track was never asked after the one picture a
+  // capture takes by itself.
+  //
+  // The seam: the page's module tells one carrier the take's rate (once when a take starts, null
+  // once when it stops, and at once when the carrier arrives mid-take, which is a plate opening
+  // while a take runs), the worker holds a take of its own at that rate whose `keep` posts a word
+  // to the page, and the page answers each word by asking its track, with no second rate test: the
+  // word crosses a thread and its stamp would be the page's clock, not the frame's, so a second
+  // test would drop images the rule had already passed.
+  //
+  // Two lines. The first is the seam, all in this one realm (the post becomes a call, which is the
+  // same order of events the two threads have), plus the wiring read from the source as 1b reads
+  // the recorder's: the worker's `take` and `close` cases, the page's `takeFrame` case, and the
+  // carrier the wall's plate registers on a real worker and undoes on close. The carrier is one
+  // slot, so a draft plate's or the Mac door's would take the wall's away: the guard is part of
+  // what is read. The Record button's default rate is read too, because the bars below count on it.
+  //
+  // The second holds the bars of `npm run workertake` (workertake-bars.mjs), which only the Mac's
+  // show shard runs on a real GPU and only after a merge, against takes whose answers are known:
+  // six cadences through the real rate rule (60 Hz, 120 Hz, 72 Hz, and a 120 Hz screen missing
+  // every third refresh, missing two of four, and under an uneven load) must each pass, and the
+  // take the bug saved, a worker that asks at every refresh of a 120 Hz screen, one that asks once
+  // a second and a take one step each side of every bar must each land on its side. A bar that
+  // would have gone red on a healthy Mac fails here, on the pull request, not on main.
+  //
+  // Seen to fail, 2026-12-24, one change at a time and each put back after; all 48 turned red the
+  // line named. The first line: in takeFrame.ts, the carrier not called, told without the
+  // dedupe, a carrier not told on arrival, the undo without its guard, a word sent through the
+  // rate test, a take held without telling; in workerHost.ts, no `take` case, a `take` that never
+  // lets go, a `close` that keeps the take; in plateWorker.ts, no `takeFrame` case, a carrier for
+  // every plate, a carrier never undone; in useRecorder.ts, a default rate of 30. The second
+  // line: the rule's keep share at 0.9 in takeFrame.ts, and in the bars each number moved (the
+  // rate, the floor's share both ways, the ceiling and no ceiling, the kept share, the pictures'
+  // floor of 2 on a GPU and on software, the file test, the spread and change a picture must
+  // show, both ways and left out, the length's slack, its span and its gap clauses, the sound's
+  // length, loudness and no-sound clauses, software's ask share, the frames and the time a take
+  // is judged from, the edge), and the pictures' own measure taken against the frame before or
+  // from the last picture alone.
+  const noAsk = () => {};
+  holdTakeFrames(null);
+  // The carrier hears nothing while no take is held, the rate once when one starts, null once when
+  // it stops (a stop and then an unmount both let go: one word), and nothing once it is undone.
+  const heard = [];
+  const undoHeard = carryTakeFrames((fps) => { heard.push(fps); });
+  holdTakeFrames(new TakeFrames(60, noAsk));
+  holdTakeFrames(null);
+  holdTakeFrames(null);
+  holdTakeFrames(new TakeFrames(30, noAsk));
+  undoHeard();
+  holdTakeFrames(null);
+  // A plate that opens while a take runs is told at once; one that closes after the next one opened
+  // (a remount) must leave the next one's carrier where it is.
+  holdTakeFrames(new TakeFrames(60, noAsk));
+  const first = [], second = [];
+  const undoFirst = carryTakeFrames((fps) => { first.push(fps); });
+  const undoSecond = carryTakeFrames((fps) => { second.push(fps); });
+  undoFirst();
+  holdTakeFrames(null);
+  undoSecond();
+  // Each word from the worker is one ask: none without a take, two for two in one task (a rate test
+  // on the page's clock would drop the second), none for a word that crossed the stop.
+  let words = 0;
+  const pages = new TakeFrames(60, () => { words++; });
+  keepTakeFrame();
+  holdTakeFrames(pages);
+  keepTakeFrame();
+  keepTakeFrame();
+  holdTakeFrames(null);
+  keepTakeFrame();
+  // The lane in one realm: a second of frames at `hz` offered where they are drawn, to the take the
+  // carrier's word made there, then a second more after the stop.
+  const across = (hz, fps = 60) => {
+    let asks = 0, workers = null;
+    const page = new TakeFrames(fps, () => { asks++; });
+    const undo = carryTakeFrames((rate) => { workers = rate ? new TakeFrames(rate, () => keepTakeFrame()) : null; });
+    holdTakeFrames(page);
+    for (const t of stampsOf(hz, 1)) workers?.offer(1000 + t);
+    const during = asks;
+    holdTakeFrames(null);
+    for (const t of stampsOf(hz, 1)) workers?.offer(2000 + t);
+    undo();
+    return { asks: during, after: asks - during, offered: page.offered, kept: page.kept, workerLet: workers === null };
+  };
+  const lane = [['60 Hz', across(60), 60], ['120 Hz', across(120), 60], ['a thirty-frame take at 60 Hz', across(60, 30), 30]];
+  const bare = (file) => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+  const host = bare('src/engine/workerHost.ts');
+  const plate = bare('src/components/plateWorker.ts');
+  const carried = plate.match(/(\w+) = draft \|\| mac \? null : carryTakeFrames\(\s*\(fps\) => post\(\{ type: 'take', fps \}\)\s*\)/);
+  const rate = rec.match(/const fps = activeOpts\.fps \|\| (\d+);/);
+  const seam = [
+    ['the carrier hears the rate at a start and null at a stop, once each', JSON.stringify(heard) === '[60,null,30]'],
+    ['a plate that opens mid-take is told at once', first[0] === 60 && second[0] === 60],
+    ['a plate that closed late leaves the next one\'s carrier', JSON.stringify([first, second]) === '[[60],[60,null]]'],
+    ['each word is one ask with no rate test', words === 2 && pages.kept === 2 && pages.offered === 0],
+    ['the lane asks for what the worker keeps', lane.every(([, r, want]) => r.asks === want && r.kept === want && r.offered === 0)],
+    ['the lane is quiet and the worker\'s take let go after the stop', lane.every(([, r]) => r.after === 0 && r.workerLet)],
+    ['workerHost.ts holds a take for `take`', /case 'take':[^;]*holdTakeFrames\([^;]*new TakeFrames\(m\.fps,[^;]*type: 'takeFrame'[^;]*: null\)/.test(host)],
+    ['workerHost.ts lets it go on `close`', /case 'close':[\s\S]{0,200}?holdTakeFrames\(null\)/.test(host)],
+    ['plateWorker.ts answers `takeFrame`', /case 'takeFrame':\s*keepTakeFrame\(\)/.test(plate)],
+    ['plateWorker.ts carries the take for the wall\'s plate on a real worker only', !!carried],
+    ['plateWorker.ts undoes its carrier', !!carried && new RegExp(`\\b${carried[1]}\\?\\.\\(\\)`).test(plate)],
+    ['the bars\' rate is the Record button\'s', !!rate && Number(rate[1]) === TAKE_FPS],
+  ];
+  const seamOff = seam.filter(([, ok]) => !ok).map(([name]) => name);
+  check('50c-2m: a take whose frames are drawn in a worker is asked for each image the worker keeps: the page\'s take tells its carrier the rate once at the start and null once at the stop, and at once when a plate opens mid-take; a plate that closed after the next opened leaves the next one\'s carrier alone; each word from the worker is one ask with no second rate test (two in one task are two asks, none without a take); through the lane 60 asks a second from 60 Hz and from 120 Hz, 30 for a thirty-frame take, none after the stop; and the worker\'s host and the page\'s plate are wired so (take, close, takeFrame, the wall plate\'s carrier and its undo), with the bars\' rate the Record button\'s default',
+    seamOff.length === 0,
+    `the carrier heard ${JSON.stringify(heard)}; a plate opening mid-take ${JSON.stringify(first)}, the next ${JSON.stringify(second)}; ${words} asks for 2 words; `
+      + lane.map(([n, r]) => `${n}: ${r.asks} asks a second, ${r.after} after the stop`).join('; ')
+      + (seamOff.length ? `; OFF: ${seamOff.join('; ')}` : `; wiring read in workerHost.ts and plateWorker.ts, rate ${rate[1]} in useRecorder.ts`));
+
+  // The bars, against takes of twelve seconds (workertake's length on a GPU) whose answers are known.
+  // `grid` is the stamps of a take on a screen of `hz` that draws at the refreshes `steps` walks to:
+  // [1] is every refresh, [1, 2] misses every third, [1, 3] two of four. `keptOf` runs them through
+  // the take's own rate rule, so the asks each cadence is held to are the ones the app would make.
+  const TAKE_S = 12;
+  const keptOf = (stamps) => { let n = 0; const t = new TakeFrames(TAKE_FPS, () => { n++; }); for (const s of stamps) t.offer(s); return n; };
+  const grid = (hz, steps) => { const out = []; for (let r = 0, i = 0; r < TAKE_S * hz; r += steps[i++ % steps.length]) out.push((r * 1000) / hz); return out; };
+  // A healthy take in every field but the ones a case names: the engine seen drawing all the way
+  // through with no stall past a tenth of a second, and a file whose pictures hold something
+  // (spread 30) and change (10 levels from the first).
+  const takeOf = (drawn, asks, frames, span = TAKE_S, loud = TAKE_S) => ({
+    asked: TAKE_S, seconds: TAKE_S, drawn, drew: TAKE_S, still: 0.1, asks, file: true, frames, span,
+    gap: 0.1, detail: 30, moved: 10, sound: { seconds: TAKE_S, whole: TAKE_S, loud },
+  });
+  const gpu = (t) => held(t, false);
+  const soft = (t) => held(t, true);
+  const cadences = [
+    ['60 Hz', 60, [1], 720, 720],
+    ['120 Hz', 120, [1], 1440, 720],
+    ['72 Hz', 72, [1], 864, 864],
+    ['120 Hz missing every third refresh', 120, [1, 2], 960, 480],
+    ['120 Hz missing two of four', 120, [1, 3], 720, 360],
+    ['120 Hz under an uneven load', 120, [1, 1, 2, 3, 1, 4], 720, 480],
+  ].map(([name, hz, steps, drawn, kept]) => {
+    const stamps = grid(hz, steps);
+    const got = keptOf(stamps);
+    const h = gpu(takeOf(stamps.length, got, got));
+    return { name, drawn: stamps.length, kept: got, known: stamps.length === drawn && got === kept, passes: h.asks && h.pictures && h.length && h.sound };
+  });
+  // The two takes this change measured in cloud, on software WebGPU: the fixed build's and the unfixed one's.
+  const fixed = { asked: 40, seconds: 55.9, drawn: 6, drew: 45, still: 12, asks: 6, file: true, frames: 4, span: 33.2, gap: 14, detail: 27.3, moved: 5.78, sound: { seconds: 55.9, whole: 55, loud: 55 } };
+  const unfixed = { asked: 40, seconds: 78.0, drawn: 6, drew: 60, still: 15, asks: 0, file: true, frames: 1, span: 0, gap: 0, detail: 27.3, moved: 0, sound: { seconds: 77.9, whole: 77, loud: 73 } };
+  const bug = gpu(takeOf(720, 0, 1, 0));
+  const none = gpu({ ...takeOf(720, 720, 720), file: false });
+  // A healthy GPU take, and that take with one thing wrong with it.
+  const whole = takeOf(720, 720, 720);
+  const with_ = (changes) => gpu({ ...whole, ...changes });
+  // Four cells to a picture: a flat black one, a checked one, and the checked one's other half.
+  const dark = [0, 0, 0, 0];
+  const checked = [0, 20, 0, 20];
+  const other = [20, 0, 20, 0];
+  const measured = (...pictures) => pictureMeasures(Uint8Array.from(pictures.flat()), 4);
+  const reads = (m, pictures, detail, moved) => m.pictures === pictures && m.detail === detail && m.moved === moved;
+  const bars = [
+    ['a healthy take passes every bar', with_({}).judged && with_({}).asks && with_({}).pictures && with_({}).length && with_({}).sound],
+    ['a black film fails on its pictures alone', !with_({ detail: 2.1 }).pictures && with_({ detail: 2.1 }).length],
+    ['detail: 8 passes, 7.9 fails', with_({ detail: 8 }).pictures && !with_({ detail: 7.9 }).pictures],
+    ['a film of one picture repeated fails on its pictures alone', !with_({ moved: 0.021 }).pictures && with_({ moved: 0.021 }).length],
+    ['moved: 0.25 passes, 0.24 fails', with_({ moved: 0.25 }).pictures && !with_({ moved: 0.24 }).pictures],
+    ['pictures measure as known: black has no detail, one picture twice has not moved, its other half has', reads(measured(dark, dark), 2, 0, 0) && reads(measured(checked, checked), 2, 10, 0) && reads(measured(checked, other, checked), 3, 10, 20)],
+    ['pictures are held against the first, not the one before, and the fullest one counts', reads(measured(dark, [1, 1, 1, 1], [2, 2, 2, 2]), 3, 0, 2) && reads(measured(checked, dark), 2, 10, 10)],
+    ['a film with a 6 s hole its engine did not have fails on length', !with_({ gap: 6 }).length && with_({ gap: 6 }).pictures],
+    ['a hole the engine had itself passes', with_({ gap: 6, still: 6 }).length],
+    ['hole: the stall and 2.5 s passes, a tenth more fails', with_({ gap: 2.6 }).length && !with_({ gap: 2.7 }).length],
+    ['a film 3 s long of a 12 s take fails on length', !with_({ span: 3 }).length],
+    ['a short film of an engine that drew for as short a time passes on length', with_({ span: 4, drew: 6 }).length],
+    ['judged: 60 frames over 6 s of 12, not 59 frames, not 5.9 s', with_({ drawn: 60, drew: 6 }).judged && !with_({ drawn: 59 }).judged && !with_({ drew: 5.9 }).judged],
+    ['a take with no sound track fails on sound alone', !with_({ sound: { seconds: 0, whole: 0, loud: 0 } }).sound && with_({ sound: { seconds: 0, whole: 0, loud: 0 } }).pictures],
+    ['sound that stops at 9 s of 12 fails', !with_({ sound: { seconds: 9, whole: 9, loud: 9 } }).sound],
+    ['a silent sound track fails', !with_({ sound: { seconds: 12, whole: 12, loud: 0 } }).sound],
+    ['a sound track with no sound to hold it against fails', !with_({ sound: { seconds: 12, whole: 0, loud: 0 } }).sound],
+    ...cadences.map((c) => [`${c.name} keeps what the rule is known to and passes`, c.known && c.passes]),
+    ['the most the rule can ask is the rate over its share', TAKE_MOST === TAKE_FPS / TAKE_KEEP_SHARE],
+    ['the take the bug saved fails on asks, pictures and length, with its sound whole', !bug.asks && !bug.pictures && !bug.length && bug.sound],
+    ['a worker asking at every refresh of 120 Hz fails', !gpu(takeOf(1440, 1440, 1440)).asks],
+    ['a worker asking once a second fails', !gpu(takeOf(720, 12, 12)).asks],
+    ['the floor: 358 asks of 720 pass, 357 fail', gpu(takeOf(720, 358, 358)).asks && !gpu(takeOf(720, 357, 357)).asks],
+    ['the ceiling: 902 asks in 12 s pass, 903 fail', gpu(takeOf(1440, 902, 902)).asks && !gpu(takeOf(1440, 903, 903)).asks],
+    ['pictures: 360 of 720 asked pass, 359 fail', gpu(takeOf(720, 720, 360)).pictures && !gpu(takeOf(720, 720, 359)).pictures],
+    ['length: 9.5 s of 12 passes, 9.4 fails', gpu(takeOf(720, 720, 720, 9.5)).length && !gpu(takeOf(720, 720, 720, 9.4)).length],
+    ['sound: 10 loud seconds of 12 pass, 9 fail', gpu(takeOf(720, 720, 720, TAKE_S, 10)).sound && !gpu(takeOf(720, 720, 720, TAKE_S, 9)).sound],
+    ['no file is no picture, no length and no sound', !none.pictures && !none.length && !none.sound],
+    ['software: the fixed build\'s cloud take passes', soft(fixed).judged && soft(fixed).asks && soft(fixed).pictures && soft(fixed).sound],
+    ['software: the unfixed build\'s cloud take fails on asks and pictures, with its sound whole', !soft(unfixed).asks && !soft(unfixed).pictures && soft(unfixed).sound],
+    ['software: a film of one picture fails on its pictures, however much that picture moved', !soft({ ...fixed, frames: 1 }).pictures],
+    ['software: 3 asks of 6 pass, 2 fail', soft({ ...fixed, asks: 3 }).asks && !soft({ ...fixed, asks: 2 }).asks],
+    ['a take of 5 frames drawn is not judged', !soft({ ...fixed, drawn: 5 }).judged && !gpu(takeOf(5, 5, 5)).judged],
+  ];
+  const barsOff = bars.filter(([, ok]) => !ok).map(([name]) => name);
+  check('50c-2m: the bars workertake holds a worker\'s take to on a GPU pass every cadence the rate rule can be given and fail the takes they are for: 60 Hz, 120 Hz, 72 Hz and a 120 Hz screen missing every third refresh, two of four, and under an uneven load all pass; the take the bug saved, a worker asking at every refresh of 120 Hz, one asking once a second and a take a step under each bar all fail; the software bars pass the fixed build\'s cloud take and fail the unfixed one\'s',
+    barsOff.length === 0,
+    cadences.map((c) => `${c.name}: ${c.kept} asked of ${c.drawn} drawn`).join('; ')
+      + `; in ${TAKE_S} s the bars pass ${gpu(takeOf(720, 0, 0)).least} to ${gpu(takeOf(720, 0, 0)).most} asks of the 720 a take could hold`
+      + (barsOff.length ? `; OFF: ${barsOff.join('; ')}` : `; ${bars.length} known answers held`));
 
   // ── 2. Galaxy records a minute at two pixels ──
   const { rungs: retina } = ladderAt('local', 'strong', 2);

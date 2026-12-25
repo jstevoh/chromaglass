@@ -70,6 +70,7 @@ import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
+import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
 import type { GpuFailure } from '../gpu/device';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
@@ -281,7 +282,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     awaiting.set(id, done);
     post({ type: 'ask', id, ask: a });
   });
-  const command = (c: Command) => post({ type: 'command', at: now(), source: 'desk', command: c });
+  const command = (c: Command, at?: number) => post({ type: 'command', at: at ?? now(), source: 'desk', command: c });
   /*
     Whether the open thread takes a bitmap (PLAN 13-native-6c, the wall). A
     worker does. The Mac app's Dawn helper does not: it is another process,
@@ -373,8 +374,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     plateReading: (voices) => asked({ what: 'plateReading', voices }, `plateReading:${voices}`, (v) => (v as Extract<AnswerValue, { what: 'plateReading' }>).reading, null),
     // The film's six acts are the page's own, as for the page's plate; `pump` sends its frames.
     ...film.acts,
-    fireEnvelopes: (velocity, from) => command({ op: 'envelopes', velocity, from }),
-    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }),
+    fireEnvelopes: (velocity, from, at) => command({ op: 'envelopes', velocity, from }, at),
+    noteVoice: (event, target) => command({ op: 'noteVoice', event, target }, event.at),
     setStage: (size) => command({ op: 'stage', size }),
     takeSnapshot: () => {
       const id = snapshotId++;
@@ -413,6 +414,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         } catch { /* private browsing: the worker keeps its own copy */ }
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
+      case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -487,6 +489,19 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     held = null;
     for (const [m, transfer] of early) post(m, transfer);
     pictures.opened();
+    /*
+      The Record button's take (PLAN 50c-2m, lib/takeFrame.ts). The take and
+      its capture track are this page's; the frame task that offers it each
+      drawn image is the worker's, in the worker's own copy of that module,
+      which held no take. So nothing asked the track, and a worker's film was
+      one picture under its sound (`npm run workertake`: 0 asks for 6 images
+      drawn). The take's rate goes to the worker, at once if one is already
+      running, and each image the worker keeps comes back as `takeFrame`.
+      The wall's plate on a real worker only: the Preview copy's frames
+      never tap the take, and only a Chromium page asks a take's frames
+      (`canAskFrames`), which the Mac app's page is not.
+    */
+    const uncarry = draft || mac ? null : carryTakeFrames((fps) => post({ type: 'take', fps }));
     /*
       The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
       each reading to this page and, from here on, to the worker as well, on
@@ -666,6 +681,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
       for (const done of [...awaiting.values()]) done(null);

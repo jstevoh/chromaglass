@@ -67,7 +67,7 @@ function preloadApp(signIn: boolean): Plugin {
         const atLanding = signIn
           ? `const p=location.pathname;let w=(p==='/'||p===''||p===${JSON.stringify(base)}||p===${JSON.stringify(base.replace(/\/$/, ''))})&&!${JSON.stringify(APP_WORDS)}.some(k=>q.has(k))&&!(q.get('mode')==='signIn'&&q.get('oobCode'));try{if(sessionStorage.getItem('chromaglass-redirect-pending')==='1')w=false}catch{}`
           : 'const w=false;';
-        const script = `<script>(()=>{const q=new URLSearchParams(location.search);if(q.has('remote')||q.has('cast'))return;const add=h=>{const l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)};let done=false;const app=()=>{if(done)return;done=true;for(const h of ${list})add(h)};${atLanding}if(!w)return app();for(const h of ${JSON.stringify([...own].map((f) => `${base}${f}`))})add(h);window.__cgPreloadApp=app})()</script>`;
+        const script = `<script>(()=>{const q=new URLSearchParams(location.search);if(q.has('remote')||q.has('cast')||q.has('guest'))return;const add=h=>{const l=document.createElement('link');l.rel='modulepreload';l.crossOrigin='';l.href=h;document.head.appendChild(l)};let done=false;const app=()=>{if(done)return;done=true;for(const h of ${list})add(h)};${atLanding}if(!w)return app();for(const h of ${JSON.stringify([...own].map((f) => `${base}${f}`))})add(h);window.__cgPreloadApp=app})()</script>`;
         // Before the stylesheet: a script after one waits for it to arrive,
         // and the first try, at the end of the head, asked for the chunks
         // only once the CSS was in (0.62 s, after the entry's 0.54 s).

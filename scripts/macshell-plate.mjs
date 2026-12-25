@@ -236,6 +236,11 @@ export function plateCore({ check, probeSays, scratch, root }) {
   } catch (err) {
     check('the plate fallback part ran to its end', false, String(err?.stack ?? err));
   }
+  try {
+    surfacesCore({ check, probeSays, root });
+  } catch (err) {
+    check('the plate surfaces part ran to its end', false, String(err?.stack ?? err));
+  }
 }
 
 // What the app does when a Metal helper ends in the middle of a set (PLAN 13-native-6b-14e,
@@ -251,7 +256,10 @@ export function plateCore({ check, probeSays, scratch, root }) {
 //   - an ended Preview helper is made again at the page's next `open` and at nothing else;
 //   - a move to a screen of another backing scale scales the page's ratio (its zoom kept)
 //     and asks the helper for surfaces of the new size, and none when they already fit;
-//   - the note reaches the page as text: no character in it can end the script or make markup.
+//   - the note reaches the page as text: no character in it can end the script or make markup;
+//   - an open the helper gave up on (its own word `{ opened: null, error }`, 13-native-6b-29)
+//     is read as one, with its reason, and no other line of the helper's is: not the fault
+//     beside it, not a lost device's fault, not a failed resize or grab.
 export function fallbackCore({ check, probeSays, root }) {
   const says = (...args) => {
     const r = probeSays('platefallback', ...args);
@@ -271,6 +279,42 @@ export function fallbackCore({ check, probeSays, root }) {
     wrongStep.length === 0, wrongStep.length ? `wrong: ${wrongStep.map((c) => c.join(' ')).join('; ')}` : `${cases.length} cases`);
   const badArgs = probeSays('platefallback', 'step', 'projector', '1', '1').status;
   check('an ending of a plate that is neither wall nor Preview is refused, not guessed', badArgs === 64, `status ${badArgs}`);
+
+  // ── an open the helper gave up on (13-native-6b-29) ──
+  // Seen on the laptop: the helper threw in its open (a surface the app named was gone by
+  // the time it was imported), said a `crash` fault and lived on, so nothing ended, nothing
+  // told the app, and the stage waited on "Starting the graphics" for a `ready` that could
+  // not come. A fault alone cannot be the rule: a lost device says one too and comes back
+  // on a new device, and a line the helper cannot read says one and harms nothing. So the
+  // helper says its own word after the fault, only when an `open` will not be answered, and
+  // these are that word's known answers: the reason is the error's first line (the rest is
+  // a stack, no use in a note or a report), cut at 200 characters, and "no reason given"
+  // when there is none. The lines that must NOT read as a failed open are the ones that
+  // travel beside it on the same pipe: the engine's typed messages (whatever else they
+  // carry), the helper's other words, and an answer that did open.
+  const stack = 'Error: importIOSurface: no IOSurface 280\n    at openSurfaces (scripts/dawnplate-host.mjs:476:13)\n    at engineIn';
+  const long = 'x'.repeat(300);
+  const gaveUp = [
+    [{ opened: null, error: stack }, 'Error: importIOSurface: no IOSurface 280'],
+    [{ opened: null, error: '  spaces kept out  \r\nsecond line' }, 'spaces kept out'],
+    [{ opened: null }, 'no reason given'], [{ opened: null, error: '' }, 'no reason given'], [{ opened: null, error: '\n\n' }, 'no reason given'],
+    [{ opened: null, error: 7 }, 'no reason given'], [{ opened: false, error: 'x' }, 'x'], [{ opened: null, error: long }, long.slice(0, 200)],
+    [{ type: 'fault', kind: 'crash', message: stack }, null], [{ type: 'fault', kind: 'deviceLost', message: 'device lost' }, null],
+    [{ type: 'fault', kind: 'crash', message: stack, opened: null, error: stack }, null], [{ type: 'ready', opened: null }, null],
+    [{ opened: { width: 640, height: 360 } }, null], [{ resized: null, error: 'no such size' }, null], [{ grab: null, error: 'no frame yet' }, null],
+    [{ error: 'opened' }, null], [{ drawn: 3 }, null], [{}, null],
+  ].map(([line, want]) => [JSON.stringify(line), want]).concat([['["opened"]', null], ['"opened"', null], ['opened', null], ['', null]]);
+  const heard = gaveUp.map(([line, want]) => [line, want, says('openfailed', line)]);
+  const misheard = heard.filter(([, want, got]) => got.failed !== want);
+  const status = heard[0][2].status;
+  check('an open the helper gave up on is read as one, with the first line of its reason (cut at 200), and no other line of the helper\'s is: not a fault, a lost device, a failed resize or grab, or an open that opened',
+    misheard.length === 0, misheard.length ? `misread: ${misheard.map(([l, want, got]) => `${l.slice(0, 80)} → ${JSON.stringify(got.failed)} (want ${JSON.stringify(want)})`).join('; ')}` : `${gaveUp.length} lines`);
+  // The status the plate ends with on that word is a number no process ends with (an exit is
+  // 0…255, a signal's is positive), so a report tells a failed open from a helper that died;
+  // and it must ask for what a helper's own ending asks for, or the word changes nothing.
+  const asks = [says('step', 'wall', String(status), '1').step, says('step', 'draft', String(status), '1').step, says('step', 'wall', String(status), '0').step];
+  check('a failed open ends the plate with a status no process ends with, and it asks what a helper\'s ending asks: the wall\'s plate back, a Preview\'s told, a measuring run\'s left',
+    Number.isInteger(status) && status < 0 && same(asks, ['takeBack', 'previewDown', 'nothing']), `status ${status}: wall ${asks[0]}, Preview ${asks[1]}, not chosen ${asks[2]}`);
 
   // ── the scripts that come out ──
   const kept = says('keep', JSON.stringify(['door', 'engine', 'clear']), JSON.stringify(['bridge', 'midi', 'door', 'screens', 'engine', 'clear', 'check', 'engine'])).kept;
@@ -371,4 +415,201 @@ export function fallbackCore({ check, probeSays, root }) {
     && /privatefuncfit\(\)->\(width:Int,height:Int\)\{[^}]*?rescale\(\)guardletp=place/.test(under);
   check('the app acts on each: a wall\'s end takes the plate back in place (reloading only a page that cannot) with the note, a Preview\'s is told and remade at its next open, a scale change resizes the helper',
     wired && told && remade && rescaled, `take back wired ${wired}, taken in place or reloaded ${told}, Preview remade ${remade}, rescaled ${rescaled}`);
+
+  // ── the failed open, said by the helper and acted on by the plate (13-native-6b-29) ──
+  // Read from the sources, as the lines above: the helper says the word in the one place an
+  // open can fail (the catch around it; the wire's reader looks at the `type` alone, so a
+  // line it drops is never an open and that branch says the fault and nothing more), after
+  // the fault and never for another message; the plate hears it before its catch-all `error`
+  // branch (which only records), counts as ended from then on (so the app makes a Preview's
+  // helper again at its next open), refuses the build as a helper's ending does, and tells
+  // `onEnded` once with the core's status, the same closure a helper's own ending runs.
+  // Whether the stage really leaves "Starting the graphics" is the Mac's reading
+  // (docs/plan/needs/13-native-6b-29-mbp.md); the helper's half runs for real in
+  // `npm run enginehelper -- --open-only`.
+  const host = tight('scripts/dawnplate-host.mjs');
+  const said = host.includes("functionopenFailed(message){say({opened:null,error:message});}")
+    && /say\(\{type:'fault',kind:'crash',message\}\);if\(m\.type==='open'\)openFailed\(message\);\}/.test(host)
+    && /if\(!m\)\{say\(\{type:'fault',kind:'crash',message:`[^`]*`\}\);return;\}/.test(host)
+    && host.split('openFailed(').length - 1 === 2;
+  const acted = /\}elseifletwhy=PlateFallback\.openFailed\(m\)\{openGaveUp\(why\)\}elseiflete=m\["error"\]as\?String\{/.test(plate)
+    && plate.includes('varended:Bool{helperEnded||gaveUp}')
+    // The app's two closures take the status straight to the core's rule, nothing between
+    // (a guard on the status's sign there would drop this one, which is below zero).
+    && app.includes('plate.onEnded={[weakself,weakshow]statusinguardletself,letshow,letwall=self.dawnPlateas?DawnPlateelse{return}guardPlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}show.engine=nil')
+    && app.includes('plate.onEnded={[weakshow]statusinifPlateFallback.step(plate:.draft,status:status,chosen:true)==.previewDown{show?.note(PlateFallback.note(.draft))}}')
+    && /privatefuncopenGaveUp\(_why:String\)\{errors\.append\([^)]*\\\(why\)"\)guardoptions\.page,!helperEnded,!gaveUpelse\{return\}gaveUp=truestopAsking\(\)report\(\)ifoptions\.draft\{under\?\.show\(false\)\}ifoptions\.chosen\{PlateByMetalChoice\.refuse\([^)]*\\\(why\)"\)\}lettell=onEndedonEnded=niltell\?\(PlateFallback\.openFailedStatus\)\}/.test(plate);
+  check('the helper says the word after the fault wherever an open fails and for no other message; the plate hears it before its catch-all, counts as ended, refuses the build and tells the app once',
+    said && acted, `helper says it ${said}, plate acts on it ${acted}`);
+}
+
+// Swift with every comment taken out and then every space: `//` to the end of its line and
+// `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
+// URL). A string is followed from quote to quote with `\` taking the next character with
+// it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
+// rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
+// are read as shorter strings, which is safe here because nothing these checks look for
+// stands inside one. Shared with `macshell-plateseen.mjs` (13-native-1h-13).
+export const bare = (text) => {
+  let out = '';
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length;) {
+    const two = text.slice(i, i + 2);
+    if (depth > 0) {
+      if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
+    } else if (inString) {
+      if (text[i] === '\\') { out += two; i += 2; continue; }
+      if (text[i] === '"' || text[i] === '\n') inString = false;
+      out += text[i++];
+    } else if (two === '//') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (two === '/*') {
+      depth = 1;
+      i += 2;
+    } else {
+      if (text[i] === '"') inString = true;
+      out += text[i++];
+    }
+  }
+  return out.replace(/\s+/g, '');
+};
+
+// What keeps a set of surfaces there for the helper that was told its numbers, and what row
+// each surface is given (PLAN 13-native-6b-27 and 13-native-6b-25). Two faults, both read on
+// the owner's Macs with the plate under the page.
+//
+// The plate never opened: a default launch drew 0 frames and the helper's fault said it found
+// no surface of the number it was given, "made without kIOSurfaceIsGlobal?". The surfaces
+// were made global; what was wrong is that they were gone. The app names a set in its open,
+// and the helper looks the numbers up only once its engine has started, seconds later.
+// Meanwhile the page's canvas box arrived a second time at another size, the plate made a new
+// set in the old one's place, and the old set, which nothing but the plate held, was freed
+// with the open still unanswered. Two things end it: the plate makes no new set and sends no
+// resize until the open's `ready` (then one resize, to the latest box), and the set an open
+// names is held by the core's `NamedSets` until that open is answered, whatever the plate
+// keeps meanwhile. The second is the one this probe can run: `loose` is the plate as it was
+// and `held` is the plate as it is, and the sets alive after each step are asked of the
+// runtime (weak references), so a hold that held nothing would read exactly like `loose`.
+//
+// The helper ended at some widths: the app set a surface's row to width times the pixel's
+// bytes by hand, and Dawn refuses a row that is not a multiple of 16 (5304 bytes at 1326 px
+// of 4 bytes). The row is now asked of the system. Nothing here can make a surface, so that
+// half, like the first fault's wait, is read from the app's source; the reading that counts
+// is the Mac's (docs/plan/log/2026-12/24-plate-surfaces-held.md, "What the Mac showed").
+//
+// A reading of source is only as good as what it cannot be fooled by, and a review of this
+// check (2026-12-24) found the first version fooled four ways, each printing every line ok:
+// the right text in a trailing or a block comment beside the wrong code; the hold let go
+// somewhere else as well (at a fault, at a close); a second, unguarded resize added beside
+// the guarded one; and both `ended()` calls moved into one function. So every comment is
+// dropped before reading, not only whole comment lines; the sites are counted as well as
+// found, so one more hold, release, set or resize anywhere in the file is a red line here
+// until this check is taught why it is safe; and the two ends are read where they stand.
+export function surfacesCore({ check, probeSays, root }) {
+  const says = (...args) => {
+    const r = probeSays('platesurfaces', ...args);
+    if (r.status !== 0) throw new Error(`cgshell-probe platesurfaces ${args.join(' ')}: status ${r.status} ${r.stderr || r.stdout}`);
+    return JSON.parse(r.stdout.trim().split('\n').pop());
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const read = (r) => `alive after each step ${JSON.stringify(r.alive)}, held ${JSON.stringify(r.held)}, the plate's own ${r.current}`;
+
+  const loose = says('loose', 'name', 'name', 'answered', 'answered');
+  check('with only the plate holding them, the set an open named is gone the moment a second set is made, before any answer: the fault, and the proof this probe sees a set go',
+    same(loose.alive, [[0], [1], [1], [1]]) && same(loose.held, [0, 0, 0, 0]) && loose.current === 1, read(loose));
+
+  const held = says('held', 'name', 'name', 'answered', 'answered');
+  check('held by the core, an open\'s set is there until that open is answered, the oldest let go first, and the plate\'s own newest set is never the one let go',
+    same(held.alive, [[0], [0, 1], [1], [1]]) && same(held.held, [1, 2, 1, 0]) && held.current === 1, read(held));
+
+  const turn = says('held', 'name', 'answered', 'name', 'answered');
+  check('an answer lets go only a set named before it: a set named after one answer is held for the next',
+    same(turn.alive, [[0], [0], [1], [1]]) && same(turn.held, [1, 0, 1, 0]) && turn.current === 1, read(turn));
+
+  const ended = says('held', 'name', 'name', 'ended');
+  check('when the helper ends, every set it was told is let go at once, and only the plate\'s own is left',
+    same(ended.alive, [[0], [0, 1], [1]]) && same(ended.held, [1, 2, 0]) && ended.current === 1, read(ended));
+
+  const late = says('held', 'name', 'ended', 'answered', 'name');
+  check('an answer that arrives with nothing held (a late `ready` after the end) lets nothing go and breaks nothing: the next open is held as any other',
+    same(late.alive, [[0], [0], [0], [1]]) && same(late.held, [1, 0, 0, 1]) && late.current === 1, read(late));
+
+  // The order the Mac reported: one open named, then a second box (a set the plate makes
+  // for a resize, which no open names) before the helper has answered.
+  const boxedLoose = says('loose', 'name', 'box', 'answered');
+  check('in the order the fault was reported, with only the plate holding: the open\'s set is gone at the second box, before the helper could take it',
+    same(boxedLoose.alive, [[0], [1], [1]]) && same(boxedLoose.held, [0, 0, 0]) && boxedLoose.current === 1, read(boxedLoose));
+  const boxed = says('held', 'name', 'box', 'answered');
+  check('in that same order held by the core: the open\'s set outlives the second box until the open is answered, and the box\'s set, which no open named, is never held and never let go',
+    same(boxed.alive, [[0], [0, 1], [1]]) && same(boxed.held, [1, 1, 0]) && boxed.current === 1, read(boxed));
+
+  const badHow = probeSays('platesurfaces', 'kept', 'name').status;
+  const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
+  check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
+
+  const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
+  const count = (text, part) => text.split(part).length - 1;
+  const kept = bare('let a = "cg://x" // named.answered()\n/* b /* c */ named.ended() */ let d = 1 // e');
+  check('this check reads the app\'s code with every comment left out and its strings kept, so a sentence about a line cannot stand in for the line',
+    kept === 'leta="cg://x"letd=1', `a line with a string, a trailing comment and a nested block comment read as ${kept}`);
+  const plate = code('mac/Sources/ChromaGlassNative/DawnPlate.swift');
+
+  const atOpen = plate.includes('frames.sync{resizing=false}named.name(surfaces)send(m)');
+  const atReady = plate.includes('iftype=="ready"{named.answered()}');
+  const atEnd = count(plate, 'named.ended()');
+  // Where the two ends stand, not only how many: after the helper is marked ended, and
+  // after the plate's own quit. And nothing else touches the hold: one declaration, never
+  // assigned again (a fresh `NamedSets()` at a close would drop a set the helper is still
+  // to take), one answer (a second, at a fault say, would let go a set no `ready` took),
+  // and four uses in all, the naming, the answer and the two ends.
+  const endsStand = plate.includes('helperEnded=truenamed.ended()') && plate.includes('if!helperEnded{send(["quit":true])}named.ended()');
+  const touched = [count(plate, 'named='), count(plate, 'named.answered()'), count(plate, 'named.name('), count(plate, 'named.')];
+  check('the app holds an open\'s set from before the open is sent until a `ready` answers it, lets every set go when the helper ends and when the plate is let go, and touches the hold nowhere else',
+    atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 4]),
+    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 4)`);
+
+  // Since PLAN 13-native-1h-2 the plate has a second size to be, the stage (a projector's
+  // wall, 3840 by 2160 say), and one function fits it to either: a new box asks
+  // `fitToPlace`, a new scale under a stage asks it too, and so does a stage that comes or
+  // goes (`staged`). So the guard that waits for the first `ready` is read where it now
+  // stands, at the head of `fitToPlace`, and each of those ways in is read to be that call
+  // and nothing more. A new scale with no stage keeps its own guard, as before, and that
+  // guard's last condition is what hands a new scale under a stage to `fitToPlace`.
+  const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
+  const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
+  const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
+  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
+    && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
+      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
+      + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
+      + 'frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+      + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
+      + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
+  // The three guards above are only the claim if they are the only ways in: the word is
+  // set in one place (set at the open as well, every guard would pass at once), and the
+  // file makes a set in four places and sends a resize in two, each read above or at the
+  // open. One more of either is a new way to name a set the helper may not have taken.
+  // (Five and three before 13-native-1h-2: a new box made its own set and sent its own
+  // resize, the same lines as `fitToPlace`'s; it calls `fitToPlace` now, so the count fell
+  // by one of each and no way in was taken away.)
+  const ways = [count(plate, 'engineReady=true'), count(plate, 'makeSurfaces('), count(plate, 'send(["resize"')];
+  // What this line does not claim (PLAN 13-native-6b-27d): `engineReady` says a `ready`
+  // has arrived, not that every open is answered, so on a second open sent before the
+  // first one's `ready` a new box can still resize ahead of the second answer.
+  check('until the helper\'s first `ready` the app makes no new set and sends no resize, for a new box, a new scale or a new stage; at that `ready` it fits the latest box or stage once, marked as resizing, and the file has no other way to make a set or send a resize',
+    noResize && noRescale && noStage && oneFit && same(ways, [1, 5, 2]),
+    `a new box waits ${noResize}, a new scale waits ${noRescale}, a new stage waits ${noStage}, fitted whole at ready ${oneFit}; the word set, sets made (with the function itself), resizes sent in ${ways.join(', ')} places (1, 5, 2)`);
+
+  const asked = plate.includes('letrow=IOSurfaceAlignProperty(kIOSurfaceBytesPerRow,width*(half?8:4))') && plate.includes('kIOSurfaceBytesPerRow:row,');
+  const byHand = count(plate, 'kIOSurfaceBytesPerRow:width');
+  const told = plate.includes('"surfaceRow":surfaces.first.map{IOSurfaceGetBytesPerRow($0)}??0');
+  const rows = [1325, 1326, 1327, 1328].map((w) => `${w * 4} at ${w} px (${(w * 4) % 16} past a multiple of 16)`).join(', ');
+  // One row, and the key named twice in the whole file: once asking the system, once
+  // handing its answer to the surface. A third would be a second row (a later dictionary
+  // merged over the first, say) that the two lines above would still read past.
+  const rowSites = [count(plate, 'letrow='), count(plate, 'kIOSurfaceBytesPerRow')];
+  check('a surface\'s row is the one the system gives its width, nowhere width times the pixel\'s bytes set by hand or set a second time, and the plate\'s report says the row it got',
+    asked && byHand === 0 && told && same(rowSites, [1, 2]),
+    `asked of the system ${asked}, set by hand in ${byHand} places (0), the row made and its key named ${rowSites.join(', ')} times (1, 2), in the report ${told}; by hand a 4-byte row was ${rows}`);
 }
