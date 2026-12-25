@@ -59,13 +59,18 @@
  * took the small one's colour across; hence the guess by colour that this
  * replaces.) It acts only in cells that are water by DISSOLVED: in the body
  * the dye is moved by the oil and by its own diffusion, and nothing else.
- * And it stops where Jain and Mani's does, at the dye standing in proportion
- * to the oil: the trace of oil in a water cell keeps the dye that much oil
- * holds at the strength next door, and only what is over that is astray
- * (`astray`). Sending all of it home took the colour out of every body's
- * thin edge and piled it on the cells inside, 2.5% too strong at the root
- * mean square and 8.7% at the worst, where the oil's flux alone keeps the
- * strength to 0.3%.
+ * Jain and Mani's stops at the dye standing in proportion to the oil, and in
+ * a cell that is an edge and no longer water this one does too: the cell
+ * keeps what its oil holds at the strength next door, and only what is over
+ * that is astray (`astray`). In a cell that is water it stops at none. Kept
+ * in proportion all the way down the tail, the dye of the compound drop's two
+ * thin edges came to 5.6% of the inner drop's, in cells under a tenth oil,
+ * where the plate draws water: 1.3% this way. The price is that a tail's dye
+ * sits in the edge beside it, which is by that much too strong: 2.4% at the
+ * root mean square and 6.8% at the worst in a haze whose tail is most of it
+ * (`npm run oildyecarry`'s plate), about 1% round the compound drop. That is
+ * the partition's sharpness, not the flow's; a tail as thin as the real
+ * edge's, a few molecules, would hold neither.
  *
  * The kernels with a book are the plain ones with the summing written in
  * (`booked`, which refuses to build if the text it hangs on has moved), so a
@@ -193,12 +198,12 @@ fn homeward(p: vec2i, n: i32) -> vec4f {
   let open = vec4f(f32(p.x + 1 < n), f32(p.y + 1 < n), f32(p.x > 0), f32(p.y > 0)); // nothing leaves the plate's edge
   return A.a.y * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
 }
-// What of the oil dye in p is astray, seen from its neighbour q up the slope: all but what p's own trace of oil holds at q's strength,
-// q holding oil enough to have one: from DISSOLVED up. Under a fifth of it q is water, its own dye may be astray, and all of p's goes on.
+// What of the oil dye in p is astray, seen from its neighbour q up the slope. A cell that is water by DISSOLVED holds no oil to have a
+// dye, so all of it; as the cell comes to be an oil's edge it keeps what its own oil holds at q's strength, and only the rest is astray.
 fn astray(p: vec2i, q: vec2i) -> vec4f {
   let cp = max(textureLoad(mixT, p, 0).r, 0.0);
   let cq = textureLoad(mixT, q, 0).r;
-  let own = smoothstep(0.2 * DISSOLVED, DISSOLVED, cq) * share(q) * (gapAt(p) * cp) / (gapAt(q) * max(cq, NO_OIL));
+  let own = smoothstep(DISSOLVED, 2.0 * DISSOLVED, cp) * share(q) * (gapAt(p) * cp) / (gapAt(q) * max(cq, NO_OIL));
   return max(share(p) - own, vec4f(0.0));
 }
 // What goes from p up into its neighbour q, part the share of p's stray that this face takes.
