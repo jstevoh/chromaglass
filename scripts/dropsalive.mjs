@@ -105,17 +105,20 @@ const most = (r) => Math.max(...r.rows.map((x) => x.specks + x.holes));
 // Each look's plate as laid (bodies, so a count that found nothing cannot pass), its specks at any reading and the share of
 // its drops still drops at the end. Drops only join, so more of them than were laid is a break into pieces too big to be
 // specks, asked at every reading; and the plate has to have moved and kept its oil, or whole drops say nothing.
-const BARS = { splodascope: { laid: 30, specks: 10, left: 0.8 }, classic: { laid: 150, specks: 10, left: 0.5 } };
+// Set from Metal at c0713dba9, with the share and with the control's whole step: specks at most 0 and 11 (Splodascope), 1 and
+// 253 (Classic); drops at least 91% and 97%, 74% and 54%; fastest face 3.5 and 19.5, 8.0 and 36.0 cells a step. Splodascope has
+// only begun to break at ten seconds, so the face, which runs away first, is asked beside the specks it goes on to make.
+const BARS = { splodascope: { laid: 30, specks: 5, left: 0.8, face: 12 }, classic: { laid: 150, specks: 5, left: 0.64, face: 12 } };
 const read = (r, bar) => {
   const [a] = r.rows, drops = r.rows.map((x) => x.bodies / a.bodies), oil = r.rows.map((x) => x.oil / a.oil), peak = r.carry?.peak;
   const measured = r.rows.length === 3 && a.bodies >= bar.laid && Number.isFinite(peak) && peak > 0.1 && oil.every((v) => v > 0.8 && v < 1.05);
-  return { measured, kept: most(r) <= bar.specks && Math.min(...drops) >= bar.left && Math.max(...drops) <= 1.1,
-    said: `at most ${most(r)} specks at a reading (bar ${bar.specks}), drops ${drops.map((v) => (100 * v).toFixed(0)).join(' ')}% of those laid (bars ${100 * bar.left} and 110), oil ${oil.map((v) => (100 * v).toFixed(0)).join(' ')}%, fastest face ${peak?.toFixed(2)}` };
+  return { measured, kept: most(r) <= bar.specks && peak <= bar.face && Math.min(...drops) >= bar.left && Math.max(...drops) <= 1.1,
+    said: `at most ${most(r)} specks at a reading (bar ${bar.specks}), drops ${drops.map((v) => (100 * v).toFixed(0)).join(' ')}% of those laid (bars ${100 * bar.left} and 110), oil ${oil.map((v) => (100 * v).toFixed(0)).join(' ')}%, fastest face ${peak?.toFixed(2)} (bar ${bar.face})` };
 };
 for (const [look, bar] of Object.entries(BARS)) {
   const now = read(await run(look), bar), was = read(await run(look, { plugins: [whole], tag: 'dropsalive-whole' }), bar);
   check(`${look} at thirty steps a second keeps its drops whole for ten seconds`, now.measured && now.kept, now.said);
-  check(`the control: with every edge answering a whole step, as it did, ${look} does not`, !was.kept, was.said);
+  check(`the control: with every edge answering a whole step, as it did, ${look} does not`, was.measured && !was.kept, was.said);
 }
 console.log(`${passed}/${passed + failed}`);
 process.exit(failed ? 1 : 0);

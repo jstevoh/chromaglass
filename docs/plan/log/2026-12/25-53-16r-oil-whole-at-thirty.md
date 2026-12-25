@@ -23,11 +23,11 @@ plate (53-16u).
 | look, steps a second | drops, start to end | specks at the end | fastest face, cells a step |
 |---|---|---|---|
 | Classic, 30, before | 168 → 20 | 267 | 40.0 |
-| Classic, 30, after | 168 → 93 | at most 2 | 7.7 |
+| Classic, 30, after | 168 → 95 | 0 | 8.0 |
 | Splodascope, 30, before | 35 → 2 | 308 | 25.9 |
-| Splodascope, 30, after | 35 → 29 | 4 (most, on the way, 18) | 8.4 |
-| Classic, 60, before and after | 168 → 103 | at most 2 | 4.8, 4.5 |
-| Splodascope, 60, before and after | 35 → 29, 35 → 31 | 13, 12 | 7.4, 3.8 |
+| Splodascope, 30, after | 35 → 30 | 8 | 9.7 |
+| Classic, 60, before and after | 168 → 103 both | 1 at most after | 4.8, 4.8 |
+| Splodascope, 60, before and after | 35 → 29, 35 → 31 | 13, 3 | 7.4, 3.7 |
 
 **Tried and left out.** Putting back alone at thirty: the film push (still 35 → 3), the edges' vote (35 → 1), Film Hold
 off (35 → 2); none is the cause. Spreading a thirty at its own width calms part of it and merges the drops
@@ -38,7 +38,7 @@ and laid its pull on the oil's side: that one left the fastest face at 19.5 cell
 **The checks.** `npm run capbound` 8 to 8e: with the share no wave is over the limit at 5 to 120 steps a
 second, S 0.5 to the stiffest dial and any film (432 steps, most 3.02), with the old whole step (5.1 to 5.5) and
 tension's share alone (8.2 to 804) as controls. `npm run dropsalive -- --thirty` runs both looks for ten seconds in the
-nightly Mac shard. `droplaw`'s `unspread` control puts the share out along with the spread, since the share alone now
+nightly Mac shard, 4 of 4 on Metal in 41 seconds, its control breaking in both. `droplaw`'s `unspread` control puts the share out along with the spread, since the share alone now
 keeps an unspread edge calm: the control is the same fault as before, and no bar moved.
 
 ## Found

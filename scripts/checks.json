@@ -7927,7 +7927,7 @@
       "name": "Classic and Splodascope keep their drops whole at thirty steps a second",
       "shard": "fifth",
       "run": "npm run dropsalive -- --thirty",
-      "minutes": 3,
+      "minutes": 1,
       "timeout": 10,
       "why": [
         "PLAN 53-16r (scripts/dropsalive.mjs): at thirty steps a second a step is twice as long, and an",
