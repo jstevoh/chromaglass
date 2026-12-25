@@ -2,7 +2,7 @@
  * The projector's wall through a display sleep, in the native Mac app
  * (PLAN 54r-0e, the sleep half).
  *
- *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--no-build]
+ *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--settle 45] [--query <app query>] [--not-on-top] [--name <file name>] [--no-build]
  *
  * What was reported (2026-12-24, a 4K projector at 60 Hz): after the displays
  * had slept 20 s, the wall drawn by Metal came back by itself but at 1440x810
@@ -21,6 +21,13 @@
  * would see as a wall that never slept. A real system sleep and a closed lid
  * are not here: they stop this script too, and belong to the owner's hands
  * (docs/plan/needs/54r-0e-sleep-lid-mbp.md).
+ *
+ * Its first run (2026-12-24, an untouched laptop) came back whole on both arms,
+ * with the page's frames arriving 120 a second right through the sleep, so the
+ * sleep alone does not make the fault. What that launch had and the reported one
+ * may not have had is therefore a choice here: `--query` the address the app
+ * opens (the look, the tier), `--not-on-top` the show's window left at its
+ * ordinary level, `--settle` how long the wall plays before the sleep.
  *
  * Mac only, a projector plugged in, under the Mac's lock. Exit 1 when the wall
  * did not come back as it was.
@@ -77,7 +84,7 @@ const question = (arm, seconds) => `
       wall: Date.now(), seconds: (now - last) / 1000, presented: (p.wall && p.wall.presented) || 0, vsyncs: (p.wall && p.wall.vsyncs) || 0,
       surfaces: (p.receiver && p.receiver.surfaces) || 0, received: (p.receiver && p.receiver.received) || 0, size: p.wall && p.wall.inWidth ? p.wall.inWidth + 'x' + p.wall.inHeight : (p.receiver && p.receiver.size) || '',
       screen: p.wall ? p.wall.drawableWidth + 'x' + p.wall.drawableHeight + ' at ' + Math.round(p.wall.hz) + ' Hz' : '',
-      gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden,
+      gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden, focus: document.hasFocus(), look: d && (d.look || d.preset) || null,
       rung: g ? g.rungIndex : null, stepRate: g ? g.stepRate : null, frameMs: g ? g.frameMs : null, lagMs: g ? g.lagMs : null, grid: d && d.status ? d.status.grid : null,
     });
     last = now;
@@ -90,7 +97,7 @@ async function main() {
   if (process.platform !== 'darwin') { console.log('sleepwake: a Mac\'s to run (the native app, a projector and its displays\' sleep)'); process.exit(2); }
   const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
   const arg = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : or; };
-  const arm = arg('arm', 'page'), asleepS = Number(arg('asleep', 20)), afterS = Number(arg('after', 60));
+  const arm = arg('arm', 'page'), asleepS = Number(arg('asleep', 20)), afterS = Number(arg('after', 60)), name = arg('name', arm);
   const out = resolve(arg('out', join(root, 'scratch', 'sleepwake')));
   mkdirSync(out, { recursive: true });
   if (!process.argv.includes('--no-build')) {
@@ -110,11 +117,12 @@ async function main() {
     delete extra.CG_METAL_PROJECTOR;
   }
   // The wall settles its quality over the first half minute, so the sleep waits for 45 s of it.
-  const settleS = 45, total = settleS + asleepS + afterS;
+  const settleS = Number(arg('settle', 45)), total = settleS + asleepS + afterS;
   const data = mkdtempSync(join(tmpdir(), 'cg-sleepwake-')), file = join(data, 'question.js');
   writeFileSync(file, question(arm, total));
-  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1', CHROMAGLASS_WALL: '1',
-    CHROMAGLASS_QUERY: '?debug&gpu=strong&tier=local&seed=1', ...extra };
+  const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_WALL: '1',
+    CHROMAGLASS_QUERY: arg('query', '?debug&gpu=strong&tier=local&seed=1'), ...extra };
+  if (process.argv.includes('--not-on-top')) delete env.CHROMAGLASS_CHECK_ON_TOP; else env.CHROMAGLASS_CHECK_ON_TOP = '1';
   for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
   if (arm === 'helper') delete env.CG_METAL_PROJECTOR;
   const child = spawn(join(binDir, 'ChromaGlassNative'), ['--check-eval', file], { env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -133,8 +141,8 @@ async function main() {
   const line = said.split('\n').find((l) => l.startsWith('RESULT '));
   let a = null;
   try { a = line ? JSON.parse(line.slice(7)) : null; } catch { a = null; }
-  writeFileSync(join(out, `${arm}.json`), JSON.stringify({ arm, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
-  if (!a || a.error) { console.log(`FAIL sleepwake ${arm}: ${a?.error ?? `no answer; the app said ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`}`); process.exit(1); }
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ arm, query: env.CHROMAGLASS_QUERY, onTop: env.CHROMAGLASS_CHECK_ON_TOP === '1', settleS, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
+  if (!a || a.error) { console.log(`FAIL sleepwake ${name}: ${a?.error ?? `no answer; the app said ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`}`); process.exit(1); }
 
   // Everything on one clock, in seconds from the sleep.
   const at = (ms) => (ms - sleep) / 1000;
@@ -147,7 +155,7 @@ async function main() {
   }
   console.log(`the wall's screen: ${samples.at(-1)?.screen}; the page's moves:\n  ${a.trail.join('\n  ')}`);
   let failed = 0;
-  for (const [name, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${arm}: ${name} — ${detail}`); }
+  for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${line} — ${detail}`); }
   process.exit(failed ? 1 : 0);
 }
 
