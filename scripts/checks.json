@@ -74,13 +74,14 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=oil,wall",
+      "run": "npm run raycontract -- --owed=wall",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",
         "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
-        "layer as the liquid's top; the dish's round glass wall in every body. The bubble",
-        "list's spheres held always. Each id owed until its item is built. Seconds."
+        "layer as the liquid's top (held since 52-13n's page half); the dish's round",
+        "glass wall in every body, owed until 52-13l-2 is built. The bubble list's",
+        "spheres held always. Seconds."
       ]
     },
     {
@@ -1191,7 +1192,10 @@
         "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4).",
         "And a held rung below the ladder's start (47p-7c-2x, scripts/rungs-held.mjs): a look",
         "the memo holds at 384@0.5 or 256@0.5 opens there, fresh or after a late syncLook, and",
-        "makes no move for ten minutes, while a look never held goes back to the start."
+        "makes no move for ten minutes, while a look never held goes back to the start.",
+        "And the judge of the native wall's sleep reading (54r-0e, scripts/rungs-sleep.mjs): made",
+        "readings of a wall that came back smaller, slower, blank or deaf each fail it, a whole one",
+        "passes, and a sleep by hand is told from a lid closed on a Mac that stays awake."
       ]
     },
     {
@@ -6505,6 +6509,46 @@
         "the plate at 1x the same to the byte; and the Magnet's domes in the closeup",
         "a dark gloss with their shape across them, not one black (29a-13).",
         "In the open shard, beside the Press."
+      ]
+    },
+    {
+      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "shard": "lab48",
+      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "Written before its build (scripts/ferrofront.mjs, PLAN 9ag): the two looks as they",
+        "ship, through the real solver and plate shader. Ferro Paint's middle luminance (0.177",
+        "today, bar 0.45), its lit colours not all warm (99% today, bar 85%, both sides a fifth",
+        "of the way round), Magnet Garden's ground bright round black hands (0.23, bar 0.6).",
+        "Held now: colourfulness, the black kept, and made pictures that pass and that fail.",
+        "The build takes its ids out of --owed and leaves the bars alone. Under two minutes."
+      ]
+    },
+    {
+      "name": "The Ferro Drop look, owed",
+      "shard": "logic",
+      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "why": [
+        "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
+        "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
+        "round drop and not a ring or a scatter; and the closeup's camera riding that drop when",
+        "it moves, handed it by the frame's loop. Controls: ring and scatter read as not one",
+        "drop, a made drop reads as one, and today's camera does not follow. Node only, seconds."
+      ]
+    },
+    {
+      "name": "The ferrofluid drop's dials on the desk and the phone, owed",
+      "shard": "browser4",
+      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "why": [
+        "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
+        "how big it is and where the light is, each in reach on the phone at 44 px and moving its",
+        "setting end to end; and the light's dial turning the highlight the plate shader draws",
+        "(0 today's picture exactly, 90 a quarter turn, 180 the other side). Held now: the desk's",
+        "Relief / 3D and Domain Size, the phone's Heat by the same probe, and a slider nobody",
+        "made not found. About a minute and the build."
       ]
     },
     {
