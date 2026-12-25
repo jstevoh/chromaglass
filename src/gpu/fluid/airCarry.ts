@@ -102,7 +102,7 @@ export class FluidAirCarry extends FluidAlcohol {
    */
   static airBuilds(dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
-      ['airExclude', [dye], false],
+      ['airExclude', [dye], false], ['airLevels', [R32], false],
       ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['bodyAdvectAir', dye === VEL ? [] : [dye], false], ['bodyAdvectAirHalf', [VEL], false],
       ['airGiveKept', [R32], false], ['pressedFaces', [R32], false],
@@ -225,9 +225,13 @@ export class FluidAirCarry extends FluidAlcohol {
     const sum = this.pipeline('airLiftTiles', dye.format);
     const fold = this.pipeline('airLiftFold', dye.format);
     const exc = this.pipeline('airExclude', dye.format);
-    if (!sum || !fold || !exc) return;
+    const levels = this.pipeline('airLevels', R32);
+    if (!sum || !fold || !exc || !levels) return;
     const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
       label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
+    }));
+    const wet = this.airWet ??= this.disposer.track(this.device.createBuffer({
+      label: 'air levels', size: this.N * this.N * 8, usage: GPUBufferUsage.STORAGE,
     }));
     const flowed = this.airFlowed;
     this.airFlowed = null;
@@ -238,8 +242,14 @@ export class FluidAirCarry extends FluidAlcohol {
     const level = flowed ? (1 - bubbleClear * this.airCoverPrev) / Math.max(1 - bubbleClear * this.airCover, 1e-3) : 1;
     const args = this.arg8('air clear', bubbleClear, dye.format === VEL ? 1 : 0, 0, 0, flowed?.subs ?? 0, flowed?.disp ?? 0, level, 0);
     const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
-    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field), kept);
-    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf, kept]);
+    const w = Math.ceil(this.N / 8);
+    const lAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, levels), args), air.field), kept);
+    lAt.group ??= bindGroup(this.device, levels, [this.sim, args, kept, air.field, air.prev, wet]);
+    pass.setPipeline(levels);
+    pass.setBindGroup(0, lAt.group);
+    pass.dispatchWorkgroups(w, w);
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, wet, buf]);
     pass.setPipeline(sum);
     pass.setBindGroup(0, sAt.group);
     pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
@@ -248,9 +258,8 @@ export class FluidAirCarry extends FluidAlcohol {
     pass.setPipeline(fold);
     pass.setBindGroup(0, fAt.group);
     pass.dispatchWorkgroups(1);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field), kept);
-    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf, kept]);
-    const w = Math.ceil(this.N / 8);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, wet, this.dye.write, buf]);
     pass.setPipeline(exc);
     pass.setBindGroup(0, eAt.group);
     pass.dispatchWorkgroups(w, w);

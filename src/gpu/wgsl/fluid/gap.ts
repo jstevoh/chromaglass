@@ -8,7 +8,6 @@
  */
 
 import { HEAD, W } from './shared';
-import { AIR_FACES, AIR_LIQUID } from './airFaces';
 import { HEAT_ROUND_WGSL } from '../halfStore';
 import { AIR_LIFT_GROUPS, STEFAN_FILM } from '../../fluid/constants';
 import { DISH_GAP_RANGE, DISH_REST_GAP } from '../../../lib/turntable';
@@ -35,30 +34,16 @@ const GAP_TOP = DISH_GAP_RANGE[1];
   step a cell at a time near the cell and an eighth of the way gone further
   out (about fifty loads to cross a 1024 plate), so the reach is the plate
   and the cost stays that of a bubble's footprint on the one step it pops.
-  It reads `dye`, `air`, `airPrev` and `kept`, which both kernels bind under
-  those names.
-
-  `airWas` is the liquid that stands in a cell before the levelling, and
-  `airNow` the liquid that should (PLAN 38h-16ag; the comment on airExclude,
-  "What the flow has already moved").
+  It reads `dye` and `wet`, which both kernels bind under those names.
+  `wet` is `airLevels`' (airLevels.ts): for each cell the liquid that stands
+  in it before the levelling, and the liquid that should.
 */
-const AIR_SHARE = /* wgsl */ `${AIR_LIQUID}${AIR_FACES}
-fn airWas(p: vec2i, n: i32, clear: f32) -> f32 {
-  let was = textureLoad(airPrev, p, 0).r;
-  let l = airLiquid(was, clear);
-  if (A.b.x < 0.5 || max(was, textureLoad(air, p, 0).r) <= 0.0) { return l; }
-  return max(l - A.b.x * dot(airFaces(p, n), vec4f(1.0)), 0.0);
-}
-fn airNow(p: vec2i, clear: f32) -> f32 {
-  let now = textureLoad(air, p, 0).r;
-  let l = airLiquid(now, clear);
-  return select(l, l * A.b.z, max(now, textureLoad(airPrev, p, 0).r) > 0.0);
-}
+const AIR_SHARE = /* wgsl */ `
 fn airKeep(lNow: f32, lWas: f32) -> f32 {
   return select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
 }
 fn airDye(raw: vec4f) -> vec4f { return select(vec4f(0.0), max(raw, vec4f(0.0)), finite4(raw)); }
-fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
+fn airRing(p: vec2i, n: i32, here: vec4f, lWas: f32) -> vec4f {
   if (lWas > 0.5) { return here / lWas; }
   var rays = array<vec2i, 8>(vec2i(1, 0), vec2i(1, 1), vec2i(0, 1), vec2i(-1, 1),
                              vec2i(-1, 0), vec2i(-1, -1), vec2i(0, -1), vec2i(1, -1));
@@ -71,7 +56,7 @@ fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
     loop {
       let q = p + ray * k;
       if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
-      let l = airWas(q, n, clear);
+      let l = wet[q.x + q.y * n].x;
       if (l > 0.5) {
         let w = 1.0 / (f32(k) * len);
         sum += w * airDye(textureLoad(dye, q, 0)) / l;
@@ -532,10 +517,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   airLiftTiles: `${HEAD}
 ${AIR_SHARE}
 @group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var air: texture_2d<f32>;
-@group(0) @binding(4) var airPrev: texture_2d<f32>;
-@group(0) @binding(5) var<storage, read_write> lift: array<vec4f>;
-@group(0) @binding(6) var<storage, read> kept: array<vec4f>;
+@group(0) @binding(3) var<storage, read> wet: array<vec2f>;
+@group(0) @binding(4) var<storage, read_write> lift: array<vec4f>;
 const TILE = 64u;
 var<workgroup> tMoved: array<vec4f, 64>;
 var<workgroup> tLeak: array<vec4f, 64>;
@@ -548,7 +531,6 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   let n = u32(S.n);
   let total = n * n;
   let stride = TILE * groups.x;
-  let clear = clamp(A.a.x, 0.0, 1.0);
   var moved = vec4f(0.0);
   var leak = vec4f(0.0);
   var stayed = vec4f(0.0);
@@ -558,14 +540,14 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   loop {
     if (i >= total) { break; }
     let p = vec2i(i32(i % n), i32(i / n));
-    let lNow = airNow(p, clear);
-    let lWas = airWas(p, i32(n), clear);
+    let lWas = wet[i].x;
+    let lNow = wet[i].y;
     let here = airDye(textureLoad(dye, p, 0));
     let stay = here * airKeep(lNow, lWas);
     stayed += stay;
     if (lNow < lWas) { moved += here - stay; } else { leak += here - stay; }
     share += vec4f(max(lWas - lNow, 0.0), max(lNow - lWas, 0.0), 0.0, 0.0);
-    if (lNow > lWas) { pop += airRing(p, i32(n), clear, here, lWas) * (lNow - lWas); }
+    if (lNow > lWas) { pop += airRing(p, i32(n), here, lWas) * (lNow - lWas); }
     i += stride;
   }
   tMoved[lid.x] = moved;
@@ -671,18 +653,15 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
 ${AIR_SHARE}
 ${HEAT_ROUND_WGSL}
 @group(0) @binding(2) var dye: texture_2d<f32>;
-@group(0) @binding(3) var air: texture_2d<f32>;
-@group(0) @binding(4) var airPrev: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<DYE_FORMAT, write>;
-@group(0) @binding(6) var<storage, read> lift: array<vec4f>;
-@group(0) @binding(7) var<storage, read> kept: array<vec4f>;
+@group(0) @binding(3) var<storage, read> wet: array<vec2f>;
+@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
+@group(0) @binding(5) var<storage, read> lift: array<vec4f>;
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
-  let clear = clamp(A.a.x, 0.0, 1.0);
-  let lNow = airNow(p, clear);
-  let lWas = airWas(p, i32(S.n), clear);
+  let lWas = wet[p.x + p.y * i32(S.n)].x;
+  let lNow = wet[p.x + p.y * i32(S.n)].y;
   let here = airDye(textureLoad(dye, p, 0));
   let stay = here * airKeep(lNow, lWas);
   let rise = lift[${AIR_LIFT_GROUPS * 5}];
@@ -691,7 +670,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let gain = max(lNow - lWas, 0.0);
   var out = stay + stay * rise + fill * gain;
   if (gain > 0.0 && max(max(hole.x, hole.y), max(hole.z, hole.w)) > 0.0) {
-    out += airRing(p, i32(S.n), clear, here, lWas) * gain * hole;
+    out += airRing(p, i32(S.n), here, lWas) * gain * hole;
   }
   if (A.a.y > 0.5) {
     let seed = bitcast<u32>(S.time);

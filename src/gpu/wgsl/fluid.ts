@@ -37,6 +37,7 @@ import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL,
 import { HEAD, NOISE_WGSL, PACKED, PREBUILT_FACE, THIN_FACE, W, prebuiltFaces } from './fluid/shared';
 import { thinGapKernels } from './thinGap';
 import { LIQUID_LEAST, airDonorFns, airHalfStored, airLiquidAt, airMixed } from './fluid/airCarry';
+import { AIR_LEVELS } from './fluid/airLevels';
 import { AIR_GIVE_KEPT } from './fluid/airGiveKept';
 import { filmKernels } from './film';
 import { slumpKernels } from './slump';
@@ -786,6 +787,7 @@ for (const name of ['bodyAdvect', 'bodyAdvectSharp']) KERNELS[name] = heldOutflo
 KERNELS.bodyAdvectAir = airLiquid(KERNELS.bodyAdvect, 'bodyAdvectAir', 'A.a.x');
 KERNELS.bodyAdvectAirHalf = airHalfStored(KERNELS.bodyAdvectAir, 'bodyAdvectAirHalf');
 KERNELS.airGiveKept = AIR_GIVE_KEPT;
+KERNELS.airLevels = AIR_LEVELS;
 
 /*
   The ferrofluid's carry on a thin gap in as many substeps as the step's flow
