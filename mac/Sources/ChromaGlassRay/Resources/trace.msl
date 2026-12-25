@@ -17,15 +17,81 @@ struct RayScene {
   float4x4 viewProj;
   OpticsLight lights[4];
 };
-struct RaySphere { float4 cr; float4 film; };  // centre and radius (m); film nm at the top, at the waterline, its index, medium inside (0 a bubble)
+struct RaySphere { float4 cr; float4 film; uint4 cell; };  // centre and radius (m); film nm at the top, at the waterline, its index, medium inside (0 a bubble); its first wall, how many, its first corner, how many
+struct RayWall { float4 plane; float4 film; };   // the wall's normal, out of the bubble, and how far it stands from the centre (m); its film (nm), the bubble behind it
+struct RayCorner { float4 at; uint4 walls; };    // a point on the line two walls meet on, from the bubble's centre (m), and how far from it their liquid reaches along each; the two walls
 struct BoxHit { bool accept [[accept_intersection]]; float distance [[distance]]; };
+
+// A bubble pressed against others (52-13g-2). Two bubbles that touch do not run through each other: they
+// share one flat film where they meet, and the plate's own foam says where it stands (src/lib/rayCells.ts,
+// the plane on which the two spheres' surfaces cross). So a pressed bubble is its sphere cut off at its
+// walls, and what the ray crosses is the stretch of itself inside the sphere and behind every wall: a
+// convex shape, one way in and one way out, and which face each of them is.
+//
+// Three films cannot meet on a line. The liquid between them is drawn to the corner, because the surface
+// there is hollow and the pressure behind a hollow surface is low, and it stands in a channel with three
+// inward-curving sides: a Plateau border. Each side is an arc of a circle that lies inside the bubble it
+// faces and meets both of that bubble's walls without a kink, so from the bubble's side it is a corner
+// rounded off: past the chord between the two places the arc leaves the walls, the bubble ends at a
+// cylinder and not at the walls. How far the arc reaches along each wall is the same for all three bubbles
+// (`at.w`), or the three sides would not close on each other.
+//
+// The sum of two unit normals is twice the sine of half the angle between their walls.
+struct RayRound { float3 axis, c, m; float r, chord; };
+static RayRound rayRound(float3 na, float3 nb, float4 at) {
+  float3 sum = na + nb; float sinHalf = min(0.5 * length(sum), 0.9999), cosHalf = sqrt(1.0 - sinHalf * sinHalf);
+  RayRound a; a.m = normalize(sum); a.axis = normalize(cross(na, nb));
+  a.r = at.w * sinHalf / cosHalf; a.c = at.xyz - a.m * (at.w / cosHalf); a.chord = a.r * sinHalf;
+  return a;
+}
+// Whether a point (from the bubble's centre) that the walls let through is out in the corner's liquid.
+static bool rayWet(RayRound a, float3 p) {
+  float3 v = p - a.c; float along = dot(v, a.axis);
+  return dot(v, a.m) > a.chord && dot(v, v) - along * along > a.r * a.r;
+}
+
+// Where a ray goes into a pressed bubble and where it comes out, and through what: -1 the dome, 0 and up
+// the wall of that number, -2 and down the rounded corner (-2 the first). in >= out where it misses.
+struct RayCell { float in, out; int inFace, outFace; };
+static RayCell rayCell(float3 o, float3 d, RaySphere s, device const RayWall* walls, device const RayCorner* corners) {
+  // From the point of closest approach, for the reason raySphereHit gives.
+  float3 oc = o - s.cr.xyz; float tc = -dot(oc, d); float3 l = oc + tc * d;
+  RayCell r; r.in = 0; r.out = 0; r.inFace = -1; r.outFace = -1;
+  float disc = s.cr.w * s.cr.w - dot(l, l);
+  if (disc < 0 || s.cr.w <= 0) return r;
+  float a = -sqrt(disc), b = -a;
+  for (uint k = 0; k < s.cell.y; k++) {
+    float4 w = walls[s.cell.x + k].plane; float away = dot(w.xyz, d), room = w.w - dot(w.xyz, l);
+    if (away > 0) { float t = room / away; if (t < b) { b = t; r.outFace = int(k); } }
+    else if (away < 0) { float t = room / away; if (t > a) { a = t; r.inFace = int(k); } }
+    else if (room < 0) return r;
+  }
+  if (a >= b) return r;
+  for (uint k = 0; k < s.cell.w; k++) {
+    RayCorner c = corners[s.cell.z + k];
+    RayRound g = rayRound(walls[c.walls.x].plane.xyz, walls[c.walls.y].plane.xyz, c.at);
+    bool wetIn = rayWet(g, l + a * d), wetOut = rayWet(g, l + b * d);
+    if (!wetIn && !wetOut) continue;
+    // The ray against the corner's cylinder, across the axis only.
+    float3 v = l - g.c; v -= dot(v, g.axis) * g.axis; float3 e = d - dot(d, g.axis) * g.axis;
+    float A = dot(e, e), near = A > 1e-12 ? -dot(v, e) / A : 0; float3 m = v + near * e; float D = g.r * g.r - dot(m, m);
+    if (A <= 1e-12 || D <= 0) return r;                       // along the channel, or through it: the bubble is never met
+    float h = sqrt(D / A);
+    if (wetIn) { if (near - h <= a) return r; a = near - h; r.inFace = -2 - int(k); }
+    if (wetOut) { if (near + h >= b) return r; b = near + h; r.outFace = -2 - int(k); }
+    if (a >= b) return r;
+  }
+  r.in = tc + a; r.out = tc + b;
+  return r;
+}
 
 // A sphere is a sphere: the box the accelerator sorts is only where to look, and the
 // surface the ray meets is the quadratic's root, so a bubble's outline and its
 // refraction are exact at any zoom with no triangles to see.
 [[intersection(bounding_box, triangle_data, instancing)]]
 BoxHit raySphereHit(float3 o [[origin]], float3 d [[direction]], float tmin [[min_distance]], float tmax [[max_distance]],
-                    uint pid [[primitive_id]], device const RaySphere* sph [[buffer(0)]]) {
+                    uint pid [[primitive_id]], device const RaySphere* sph [[buffer(0)]],
+                    device const RayWall* walls [[buffer(1)]], device const RayCorner* corners [[buffer(2)]]) {
   // The quadratic as b² − c loses the sphere when the ray starts far off: from a camera a quarter metre
   // above a millimetre bubble the two terms agree to five figures and a float keeps seven. So the miss
   // distance is taken from the point of closest approach, where the numbers are the sphere's own size.
@@ -34,7 +100,11 @@ BoxHit raySphereHit(float3 o [[origin]], float3 d [[direction]], float tmin [[mi
   BoxHit r; r.accept = false; r.distance = 0;
   if (disc < 0 || s.w <= 0) return r;
   float q = sqrt(disc), t = tc - q;
-  if (t <= tmin) t = tc + q;
+  if (sph[pid].cell.y > 0) {
+    RayCell c = rayCell(o, d, sph[pid], walls, corners);
+    if (c.in >= c.out) return r;
+    t = c.in > tmin ? c.in : c.out;
+  } else if (t <= tmin) t = tc + q;
   r.accept = t > tmin && t < tmax; r.distance = t;
   return r;
 }
@@ -98,12 +168,16 @@ struct RayMet { float3 o, d; float t; bool hit; int layer; uint prim; float2 bc;
 // is in front of the camera is what the light is bent by.
 struct RayFace { float3 p, n; float film; uint next; int inside; bool none; };
 static RayFace rayFace(constant RayScene& S, device const packed_float3* nrm, device const uint* idx, device const RaySphere* sph,
-                       texture2d<float> h0, texture2d<float> h1, RayMet met, float3 p, float3 d, uint medium, int inside) {
+                       device const RayWall* walls, device const RayCorner* corners, texture2d<float> h0, texture2d<float> h1, RayMet met, float3 p, float3 d, uint medium, int inside) {
   constexpr sampler lin(filter::linear, address::clamp_to_edge, coord::normalized);
   float2 plate = float2(S.up.w, S.fwd.w); uint G = S.counts.z, layers = S.counts.y;
   RayFace f; f.p = p; f.n = float3(0, 0, 1); f.film = 0; f.next = medium; f.inside = inside; f.none = false;
   if (met.layer >= 0) {
     if (inside >= 0) { f.none = true; return f; }   // inside a bubble there is no liquid surface: the bubble's own wall is it
+    if (inside <= -2) {                             // in the liquid between three bubbles: the plate's surface starts where the bubble it left ends
+      float4 left = sph[-2 - inside].cr;
+      if (length(p - left.xyz) < left.w) { f.none = true; return f; }
+    }
     uint layer = uint(met.layer), q = met.prim * 3; float2 bc = met.bc;
     // Where there is no oil its underside lies in the top (52-13n-3): two meshes in one place, and which of
     // them a ray meets first is a coin's toss of the last bit. Taken for two faces, a ray met one, stepped
@@ -125,6 +199,35 @@ static RayFace rayFace(constant RayScene& S, device const packed_float3* nrm, de
     if (bare && f.next == medium) { f.none = true; return f; }
   } else {
     RaySphere b = sph[met.prim];
+    int side = -1; bool goingIn = false;
+    if (b.cell.y > 0) {
+      RayCell c = rayCell(met.o, met.d, b, walls, corners);
+      goingIn = abs(c.in - met.t) <= abs(c.out - met.t); side = goingIn ? c.inFace : c.outFace;
+    }
+    if (side >= 0) {
+      // A wall two bubbles share: one soap film, air on both sides. Both bubbles have it, in the same place,
+      // and it is one film: whichever is met first crosses it, and the other, if the ray's shortest step
+      // did not already pass it over (at a glancing angle it does not), finds the ray where the film leads.
+      RayWall w = walls[b.cell.x + uint(side)]; int self = int(met.prim);
+      if (goingIn ? inside == self : (inside >= 0 && inside != self)) { f.none = true; return f; }
+      f.n = w.plane.xyz; f.p = p - (dot(p - b.cr.xyz, f.n) - w.plane.w) * f.n;
+      f.film = w.film.x; f.next = 0; f.inside = goingIn ? self : int(w.film.y);
+      if (dot(f.n, d) > 0) f.n = -f.n;
+      return f;
+    }
+    if (side <= -2) {
+      // The rounded corner: air on the bubble's side and the plate's liquid on the other, which stands in
+      // the channel however far above the plate it is, held there by the hollow of its own surface.
+      RayCorner c = corners[b.cell.z + uint(-2 - side)];
+      RayRound g = rayRound(walls[c.walls.x].plane.xyz, walls[c.walls.y].plane.xyz, c.at);
+      float3 v = p - b.cr.xyz - g.c, on = dot(v, g.axis) * g.axis; f.n = normalize(v - on);
+      f.p = b.cr.xyz + g.c + on + g.r * f.n;
+      float under = layers > 1 ? h1.sample(lin, p.xy / plate + 0.5, level(0)).r : -1.0;
+      uint wet = p.z >= under ? (S.layerMedia.x >> 8) : (S.layerMedia.y >> 8);
+      f.next = goingIn ? 0u : wet; f.inside = goingIn ? int(met.prim) : -2 - int(met.prim);
+      if (dot(f.n, d) > 0) f.n = -f.n;
+      return f;
+    }
     f.n = normalize(p - b.cr.xyz); p = b.cr.xyz + b.cr.w * f.n; f.p = p;   // the hit put back on the sphere: what is left of the ray's rounding would else leave it a hair inside or out
     bool entering = dot(f.n, d) < 0;
     float2 uv = p.xy / plate + 0.5;
@@ -149,7 +252,7 @@ static RayFace rayFace(constant RayScene& S, device const packed_float3* nrm, de
 
 kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersection_function_table<triangle_data, instancing> ift [[buffer(1)]],
                      constant RayScene& S [[buffer(2)]], device const packed_float3* nrm [[buffer(3)]], device const uint* idx [[buffer(4)]],
-                     device const RaySphere* sph [[buffer(5)]],
+                     device const RaySphere* sph [[buffer(5)]], device const RayWall* walls [[buffer(6)]], device const RayCorner* corners [[buffer(7)]],
                      texture2d<float> h0 [[texture(0)]], texture2d<float> h1 [[texture(1)]], texture2d<float> dye [[texture(2)]],
                      texture2d<float, access::write> oColor [[texture(3)]], texture2d<float, access::write> oDepth [[texture(4)]],
                      texture2d<float, access::write> oNormal [[texture(5)]], texture2d<float, access::write> oAlbedo [[texture(6)]],
@@ -214,7 +317,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
           if (u < out.w) { L += T * rayLights(S, p, out.xyz, true); break; }
           o = p; d.z = -d.z; continue;
         }
-        RayFace face = rayFace(S, nrm, idx, sph, h0, h1, met, p, d, medium, inside);
+        RayFace face = rayFace(S, nrm, idx, sph, walls, corners, h0, h1, met, p, d, medium, inside);
         p = face.p;
         if (face.none) { o = p; continue; }
         float3 n = face.n; float film = face.film;
@@ -287,7 +390,7 @@ kernel void rayTrace(instance_acceleration_structure as [[buffer(0)]], intersect
       pass *= rayFloor(S, d, medium, nm).w;
       break;
     }
-    RayFace face = rayFace(S, nrm, idx, sph, h0, h1, met, p, d, medium, inside);
+    RayFace face = rayFace(S, nrm, idx, sph, walls, corners, h0, h1, met, p, d, medium, inside);
     o = face.p;
     if (face.none) continue;
     float cosI = -dot(face.n, d), n1 = rayIor(S, medium, nm), n2 = rayIor(S, face.next, nm);
