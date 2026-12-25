@@ -29,6 +29,7 @@ import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_SHAPES, LFO_TRIGGERS } from './mo
 import type { EngineStatus } from './platform';
 import { DISH_GAP_METRES, SPIN_AUTO_NAMES } from './turntable';
 import { lensTypeLabelAt } from './lensUi';
+import { viewerReadout } from './viewers';
 
 const signedZero = (v: number, digits = 1): number => (Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v);
 const lfoShapeUnit = (v: number): string => LFO_SHAPES[Math.max(0, Math.min(LFO_SHAPES.length - 1, Math.round(v)))] ?? 'sine';
@@ -50,6 +51,8 @@ const UNITS: Record<string, (v: number) => string> = {
   stageMode:  v => (v > 0.5 ? 'On' : 'Off'),
   // Stored as 0.25..1 so the readout shows 25%..100% of screen brightness rather than travel from 25%.
   deskBrightness: v => `${Math.round(v * 100)}%`,
+  // The seat and the angle the picture fills from it, "Close · 90°" (lib/viewers.ts).
+  closestViewers: v => viewerReadout(v),
   macroZoom:  v => `${v.toFixed(2)}×`,
   // How many times real: ×1 is the dye's measured index (38u-10).
   dyeIndexBoost: v => v < 1.5 ? '×1 real' : `×${Math.round(v)}`,
@@ -142,6 +145,8 @@ const UNITS: Record<string, (v: number) => string> = {
   soapFilmRate: v => `${v.toFixed(2)}×`,
   soapFilmAngle: v => `${Math.round(v)}°`,
   soapFilmTilt: v => `${Math.round(v)}°`,
+  soapFilmLamp: v => `×${Math.round(v)}`,
+  soapFilmThin: v => `${Math.round(v)} nm`,
   glowShear:  v => `${Math.round(v)} mPa`,
   glowRecharge: v => `${v.toFixed(1)} s`,
   lensStop:   v => `f/${v.toFixed(1)}`,

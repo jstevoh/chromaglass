@@ -77,6 +77,8 @@ export function settingDisabledReason(
     case 'soapFilmRate':
     case 'soapFilmAngle':
     case 'soapFilmTilt':
+    case 'soapFilmLamp':
+    case 'soapFilmThin':
       return !live(settings, 'soapFilm', 0.001) && 'needs Soap Film above 0';
     case 'glowShear':
     case 'glowRecharge':
@@ -163,6 +165,7 @@ export function settingDisabledReason(
       return !live(settings, 'colorizer', 0.001) && 'needs Colouriser above 0';
     case 'rasterLines':
     case 'rasterHeight':
+    case 'rasterSmooth':
       return !live(settings, 'raster', 0.001) && 'needs Scan Relief above 0';
     // Without the loop none of its passes run (gpu/post.ts `videoLoop`, `loopOn` ≤ 0.001); the mirrored view is filmed only under feedbackGlass > 0.001 (wgsl/videoLoop.ts).
     case 'feedbackZoom':
@@ -177,6 +180,7 @@ export function settingDisabledReason(
     case 'feedbackHue':
     case 'feedbackKey':
     case 'feedbackGlass':
+    case 'feedbackEdge':
       return !live(settings, 'feedback', 0.001) && 'needs Video Feedback above 0';
     case 'feedbackGlassTurn':
       if (!live(settings, 'feedback', 0.001)) return 'needs Video Feedback above 0';

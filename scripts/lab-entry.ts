@@ -2,6 +2,7 @@
 // canvas, driven step by step so a physics change can be measured on any
 // adapter that computes (a Linux box's software one included).
 import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapViscosity, thinGapDragSeconds, FERRO_NU, FILM_MAX, DYE_LAYER, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, NU_REF, LIQUID_DENSITY, REST_GAP, REST_GAP_METRES, GAP_METRES, PLATE_METRES, STEFAN_FILM } from '../src/gpu/fluid';
+import { DropDye } from '../src/gpu/fluid/dropDye';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { capillaryCells } from '../src/gpu/fluid/constants';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
@@ -25,9 +26,11 @@ import { normalizeOutput, type OutputConfig } from '../src/lib/outputConfig';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
+import { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S } from '../src/lib/rheology';
 import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
+import { HELD_PRESETS } from '../src/lib/lavaHold';
 import { phasePourShape, PRESET_CONTRACTS, dyesOnPlate } from '../src/presetPlate';
 import { dyeAbsorbances } from '../src/lib/dye';
 import { PALETTE_RGB } from '../src/constants';
@@ -608,7 +611,9 @@ const api = {
   dyeLayer: DYE_LAYER,
   /** A shipped look's settings and the shape it pours its ferrofluid in, as the app reads them. */
   look(id: string) {
-    const p = PRESETS.find(q => q.id === id);
+    // A look on hold (src/lib/lavaHold.ts) is out of the app's list but its checks still
+    // draw it, so the lab looks for it among the held ones too.
+    const p = PRESETS.find(q => q.id === id) ?? HELD_PRESETS.find(q => q.id === id);
     if (!p) throw new Error(`no look ${id}`);
     // Over the defaults, as the app lays a look: a key the look leaves out
     // is the default there, not off.
@@ -689,13 +694,19 @@ const api = {
    */
   async displacePasses(n: number, push: number, inside: number) {
     const s = lab!.solver as unknown as {
-      device: GPUDevice; dye: { read: GPUTexture; write: GPUTexture; swap(): void }; phase: { read: GPUTexture };
-      arg(name: string, v: number[]): GPUBuffer; run(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void;
+      device: GPUDevice; disposer: Disposer; N: number;
+      dye: { read: GPUTexture; write: GPUTexture; swap(): void };
+      phase: { read: GPUTexture }; squeeze: { read: GPUTexture };
+      arg(name: string, v: number[]): GPUBuffer;
+      fill(pass: GPUComputePassEncoder, dst: GPUTexture, value: [number, number, number, number], size: number): void;
+      run(pass: GPUComputePassEncoder, name: string, dst: GPUTexture, reads: GPUTexture[], args: GPUBuffer): void;
     };
     const enc = s.device.createCommandEncoder({ label: 'displace passes' });
     const pass = enc.beginComputePass();
+    const dd = new DropDye(s.device, s.disposer, s.N, s);
+    const hTex = dd.solve(pass, s.phase.read, s.squeeze.read);
     const args = s.arg('lab displace', [push, inside, 0, 0]);
-    for (let k = 0; k < n; k++) { s.run(pass, 'phaseDisplace', s.dye.write, [s.dye.read, s.phase.read], args); s.dye.swap(); }
+    for (let k = 0; k < n; k++) { s.run(pass, 'phaseDisplace', s.dye.write, [s.dye.read, s.phase.read, hTex, s.squeeze.read], args); s.dye.swap(); }
     pass.end();
     s.device.queue.submit([enc.finish()]);
     await s.device.queue.onSubmittedWorkDone();
@@ -879,6 +890,12 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** The show's state while its later pipelines build behind it (`PipelineCache.setBehind`), which a lab never enters by itself: with it on, a part that starts when built (`startsBuilt`, PLAN 53-12d-4) waits here as it does there. */
+  behind(on: boolean) { PipelineCache.setBehind(lab!.solver['device'] as GPUDevice, on); },
+  /** Marangoni pool layer thickness H = h / h₀ and resting depth in mm (PLAN 47g-4). */
+  setLayer(data: number[] | number, depthMm: number) {
+    lab!.solver.setLayer(Array.isArray(data) ? new Float32Array(data) : data, depthMm);
+  },
   /** Hold the plate's surface pass off under Physical (PLAN 52-4), on the kept plate and every fresh one: a check of Light's tone path then sees Classic's geometry on both sides. */
   holdSurface(on: boolean) { surfaceHeld = on; if (lab!.kept) (lab!.kept as unknown as { surfaceHeld: boolean }).surfaceHeld = on; },
   /** The oil's share of the dye, pour by pour (Oil Bodies' budget). */
@@ -964,6 +981,14 @@ const api = {
   DISH_METRES,
   DISH_REST_GAP,
   DISH_GAP_METRES,
+  /**
+   * The shear-thinning liquid's law as the TypeScript states it (lib/rheology.ts,
+   * PLAN 53-17), and the gap one solver unit of gap stands for, in metres:
+   * `npm run shearthin` works each cell's shear rate in /s from the velocity
+   * and the gap it reads back, asks this for the viscosity Carreau's law gives
+   * there, and holds the kernel's own cell to it. The kernel never calls this.
+   */
+  shear: { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S, GAP_FIELD_METRES: GAP_METRES },
   /**
    * The magnet's field as the solver and the plate both include it
    * (wgsl/spikes.ts with wgsl/magnetDisc.ts), and the TypeScript the solver
@@ -1268,8 +1293,8 @@ const api = {
     // and hold nothing, which a check of the flat dye beside a hole would take for the
     // mask not being there. Say so instead.
     if (cam.airField && !(l.solver as unknown as { air?: { field: GPUTexture } }).air?.field) throw new Error('lab.render: the air field asked for, but the solver has no air');
-    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, surfaceHeight: l.solver.fields.surfaceHeight, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
-    const layers = cam.backPlate ? [layer, { ...layer, air: null }] : [layer];
+    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, surfaceHeight: l.solver.fields.surfaceHeight, wet: l.solver.fields.wet, layer: l.solver.fields.layer, layerMetres: l.solver.fields.layerMetres, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
+    const layers = cam.backPlate ? [layer, { ...layer, air: null, layer: null, layerMetres: 0 }] : [layer];
     /*
       With sources, the wall goes to a texture as the app's does when a
       projector is on (the output pass reads it), and a texture's rows run the

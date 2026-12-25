@@ -45,6 +45,11 @@
  *     AudioWorklet posts its readings here as well as to the page, and the
  *     frame takes them as the host's `hear` (`workerEar.ts`), over the bands
  *     of the page's last `ear`.
+ *   - the Record button's take (the lane's `take`, PLAN 50c-2m): the frame
+ *     task that offers each drawn image to the take runs here, and the take
+ *     and its capture track are the page's. The page says a take runs and at
+ *     what rate; the images its rate keeps go back as `takeFrame`, and the
+ *     page asks its track for each (`lib/takeFrame.ts`).
  *
  * What a worker cannot do yet is left out, each an item of PLAN 50d-5e: a
  * song render (`render` messages, 50d-5c-2 and 5e-3b) and the governor the
@@ -69,6 +74,8 @@ import type { installPageGlobals } from './workerGlobals';
 import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
 import * as crashLog from '../lib/crashLog';
+import { introCarry } from '../lib/intro';
+import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
 
@@ -95,6 +102,8 @@ export function runEngine(
   const emit: Emit = (out) => post(out);
   // One crash log, the page's (PLAN 50c-2c): the engine's lines and frames go there, not to a ring of this copy's own.
   crashLog.carryTo((carry) => post({ type: 'crashLog', carry }));
+  // The opening picture is the page's and this frame loop has no document: say the first frame (`lib/intro.ts`).
+  introCarry(() => emit({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
   // The film's acts are the page's (`components/plateFilm.ts`): a worker has no `<video>` (50d-5e-2).
   const noFilm = {
     loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {},
@@ -182,7 +191,7 @@ export function runEngine(
   const ride = (base: VisualizerSettings) => ({ ...base, ...ridden });
 
   const snapshots = new Map<number, PlateSnapshot | null>();
-  const runCommand = (c: Command): AnswerValue | null => {
+  const runCommand = (c: Command, at?: number): AnswerValue | null => {
     switch (c.op) {
       case 'pour': acts.pour(c.gust); break;
       case 'applyPreset': acts.applyPreset(c.presetId, c.extras, c.phase); break;
@@ -208,8 +217,8 @@ export function runEngine(
         acts.pourText(c.rows, { colour: c.colour, logo });
         break;
       }
-      case 'envelopes': acts.fireEnvelopes(c.velocity, c.from); break;
-      case 'noteVoice': acts.noteVoice?.(c.event, c.target); break;
+      case 'envelopes': acts.fireEnvelopes(c.velocity, c.from, at); break;
+      case 'noteVoice': acts.noteVoice?.(c.event, c.target, at); break;
       case 'stopFilm': acts.stopPourVideo(); pictures.pour(null); break;
       case 'clearMark': acts.clearMark(); pictures.clearMark(); break;
       case 'stage': acts.setStage(c.size); break;
@@ -323,7 +332,7 @@ export function runEngine(
       case 'command': {
         if (inbox.take(m)) return;
         try {
-          const value = runCommand(m.command);
+          const value = runCommand(m.command, m.at);
           if (m.id !== undefined) post({ type: 'answer', id: m.id, value: value ?? { what: 'done' } });
         } catch (err) {
           if (m.id !== undefined) post({ type: 'answer', id: m.id, error: String(err) });
@@ -373,6 +382,13 @@ export function runEngine(
       case 'earPort': ear.port(m.port); return;
       case 'visibility': globals.visibility(m.visibility); return;
       case 'license': state.reladderRef.current(); state.resizeRef.current(); return;
+      // The page's take (lib/takeFrame.ts, PLAN 50c-2m). A take is asked for a frame from the frame task, and the
+      // frame task is here while the take and its capture track are the page's: until this word a worker's copy of
+      // that module held no take, so the tap after each draw offered the image to nothing and a worker's film was
+      // one frame (`npm run workertake`: 0 asks for 6 images drawn, 6 of 6 with the engine on the page). So the
+      // take's half that judges is held here, at the page's frame rate, on the clock of the images as they are
+      // drawn, and each image it keeps is a `takeFrame` the page asks its track with.
+      case 'take': holdTakeFrames(m.fps ? new TakeFrames(m.fps, () => post({ type: 'takeFrame' })) : null); return;
       case 'retry':
         state.recoveryTriesRef.current = 0;
         state.gpuSupportedRef.current = null;
@@ -384,6 +400,7 @@ export function runEngine(
       case 'close':
         clearInterval(reads);
         cancelAnimationFrame(shotFrame);
+        holdTakeFrames(null);
         unmount();
         pictures.close();
         ear.close();

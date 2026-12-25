@@ -4,7 +4,7 @@
 //
 // Every push to a PR used to queue the four Mac shards, about forty-five
 // runner-minutes behind a queue that averaged twenty to thirty minutes on
-// 2026-10-03, whatever the push changed. #237 changed closed.yml, the
+// 2026-10-03, whatever the push changed. #237 changed closed.yml (now in status.yml), the
 // Measure script that checks it (closedruns.mjs) and PLAN.md; it waited for
 // the Mac like a solver change, and went red there on "a drop lands only where
 // it is dropped", a line it could not have moved. A change that only touches
@@ -16,11 +16,11 @@
 // can: a new directory, a new kind of file, a file that is read at run time
 // by a harness, all run the Mac. Markdown is read by people (the harnesses
 // that mention a `.md` write one or name one in a comment); `.claude/` is the
-// sessions' own; the eight workflows named never run a Mac shard's steps (the
+// sessions' own; the seven workflows named never run a Mac shard's steps (the
 // gallery, controls and film workflows run on a label or by hand, the iPhone
-// and Mac apps have their own, `ready.yml` only labels a PR after
-// `Checks` has run, PLAN.md 19al, and `hold.yml` only posts a status after a
-// deploy, PLAN.md 19am); `ios/` and `desktop/` are the native
+// and Mac apps have their own, `status.yml` only labels a PR, stops a
+// closed one's runs and answers an old status, PLAN.md 19al, 19am, 19ak-77;
+// `labels.yml` only calls the labelled ones); `ios/` and `desktop/` are the native
 // apps, which `npm run build` does not read and which `ios.yml` and
 // `desktop.yml` build. Four scripts about the workflows themselves
 // (`closedruns.mjs`, `macqueue.mjs`, `deploygate.sh`, `mainhold.mjs`) are run by Measure, the
@@ -51,8 +51,9 @@
 // pull_request run that commit is GitHub's merge of the head into the base, so
 // the first parent is the base and the diff is exactly what merging would
 // change, however many commits the PR has. Any other event (a deploy calling
-// the workflow, a push) reaches the Mac unless the deploy's gate passed
-// `mac: false` (its rule 5, CALL_MAC here).
+// the workflow, a push) reaches the Mac unless its caller passed
+// `mac: false` (CALL_MAC here): every deploy does since the Mac shards moved
+// to the nightly sweep, and the sweep does on a night the MacBook Pro is held.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -68,7 +69,7 @@ const NOT_MAC = [
   /^[^/]+\.md$/,
   /^docs\/.*\.md$/,
   /^\.claude\//,
-  /^\.github\/workflows\/(closed|gallery|controls|film|ios|desktop|ready|hold)\.yml$/,
+  /^\.github\/workflows\/(status|labels|gallery|controls|film|ios|desktop)\.yml$/,
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
@@ -156,11 +157,10 @@ async function selftest() {
     ['docs/judging.md', false],
     ['.claude/skills/steward/SKILL.md', false],
     ['.claude/agents/check-skeptic.md', false],
-    ['.github/workflows/closed.yml', false],
+    ['.github/workflows/status.yml', false],
     ['.github/workflows/gallery.yml', false],
-    ['.github/workflows/ready.yml', false],
-    ['.github/workflows/ready.yml.orig', true],
-    ['.github/workflows/hold.yml', false],
+    ['.github/workflows/labels.yml', false],
+    ['.github/workflows/status.yml.orig', true],
     ['ios/App/App/AppDelegate.swift', false],
     ['desktop/main.js', false],
     ['LICENSE', false],
@@ -224,10 +224,10 @@ async function selftest() {
   // A PR of only files that reach nothing has to be told so, and one file
   // that does reach has to bring the whole Mac back.
   // #237's own files, 2026-10-03.
-  const docsOnly = ['PLAN.md', '.github/workflows/closed.yml', 'scripts/closedruns.mjs'];
+  const docsOnly = ['PLAN.md', '.github/workflows/status.yml', 'scripts/closedruns.mjs'];
   const one = [...docsOnly, 'src/App.tsx'];
   const verdicts = [
-    [docsOnly.some(reachesMac), false, '#237 (PLAN.md, closed.yml and closedruns.mjs) skips the Mac'],
+    [docsOnly.some(reachesMac), false, '#237 (PLAN.md, the closed-PR workflow and closedruns.mjs) skips the Mac'],
     [one.some(reachesMac), true, 'the same PR with one source file runs it'],
     [[].some(reachesMac), false, 'an empty diff skips it (nothing changed to prove)'],
   ];
@@ -462,10 +462,11 @@ async function selftest() {
     return r;
   };
   diffs.push(
-    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy whose gate said disjoint skips the Mac'],
-    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a deploy that did not runs every shard'],
+    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'a deploy, which always leaves the Mac out now, runs no Mac shard'],
+    [call({ GITHUB_EVENT_NAME: 'push', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'a caller that asked for the Mac on a push would still get every shard'],
     [call({ GITHUB_EVENT_NAME: 'workflow_dispatch', CALL_MAC: '' }), `mac=true ${ALL}`, 'a run by hand runs every shard'],
-    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard'],
+    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'false' }), `mac=false ${ALL}`, 'the nightly sweep runs no Mac shard on a night its probe named none'],
+    [call({ GITHUB_EVENT_NAME: 'schedule', CALL_MAC: 'true' }), `mac=true ${ALL}`, 'and every Mac shard on a night the MacBook Pro is free'],
     [(() => { try { return call({ GITHUB_EVENT_NAME: 'pull_request', CALL_MAC: 'false', PR_HEAD: '' }); } catch { return 'refused'; } })(), 'refused', 'a PR run ignores the deploy\'s switch (and, outside a merge commit, is refused)'],
   );
   for (const [raw, want, what] of diffs) {
@@ -496,10 +497,12 @@ if (!isMain) {
   let parts = loadManifest().shards.measure;
   let only = '';
   if (event !== 'pull_request' && process.env.CALL_MAC === 'false') {
-    // The deploy, when its gate's rule 5 held: the PR's run passed the Mac
-    // and the site files it changed are apart from main's newer ones.
+    // The caller left the Mac out. Every deploy does since the Mac shards
+    // moved to the nightly sweep (the dev audit of 2026-12-24, fix 2;
+    // deploy.yml has what was measured), and the sweep does on a night its
+    // probe did not find the MacBook Pro free (scripts/macrunner.mjs).
     mac = false;
-    why = 'the deploy gate found the PR\'s site files apart from main\'s newer changes; Measure runs, the Mac does not';
+    why = 'the caller left the Mac out (every deploy does; the sweep does on a night the MacBook Pro is not free); Measure runs, the Mac does not';
   }
   if (event === 'push') {
     // Main's deploy (PLAN.md 19ak-70a): every Measure part that is not lab or

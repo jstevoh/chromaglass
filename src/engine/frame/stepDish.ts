@@ -30,7 +30,8 @@ import { PALETTE_RGB } from '../../constants';
 import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
 import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
-import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom } from '../../lib/plateRock';
+import { softenPress } from '../../lib/viewers';
+import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
 import { stepPlateBeads } from '../../sim/beadStep';
@@ -97,7 +98,10 @@ export function makeStepDish(refs: StepRefs) {
             about the middle.
           */
           const nu = thinGapViscosity(currentSettings.gapThickness ?? THIN_GAP_THICKNESS);
-          const press = kickPress(nu, currentSettings.frameSway ?? 0, leadPlate.gpu?.coverMetres, currentSettings.kickGlass);
+          // As the room allows it (Closest Viewers, lib/viewers.ts): at Far, the
+          // default, the same press; nearer, the whole glass takes a smaller
+          // footprint and a dent wider than that presses shallower.
+          const press = softenPress(kickPress(nu, currentSettings.frameSway ?? 0, leadPlate.gpu?.coverMetres, currentSettings.kickGlass), currentSettings.closestViewers);
           const sheet = press.radii.length === 1;
           const { x: cx, y: cy } = kickCenter(sqArea, sheet, DICE.music);
           // Twice what it was: at full it showed on 6 looks of 24 with the band playing.
@@ -147,12 +151,13 @@ export function makeStepDish(refs: StepRefs) {
         Only as far as Frame Sway lets it: the glass drags the whole
         picture, which is the frame moving rather than the liquid, and
         by default it sits seated in the rim and drags nothing
-        (coverRoom, lib/plateRock.ts; `npm run framesway`).
+        (coverRoom, lib/plateRock.ts; `npm run framesway`), and the
+        room's share of that when people sit close (lib/viewers.ts).
       */
       const cover = coverRef.current;
       stepCover(cover, plateSin(tiltX, rockX), plateSin(tiltY, rockY),
         coverDrag(currentSettings.gapThickness ?? THIN_GAP_THICKNESS, 1000, currentSettings.coverWeight, fluidsRef.current[0]?.gpu?.coverMetres), simStepS,
-        coverRoom(currentSettings.frameSway));
+        coverRoom(roomSway(currentSettings)));
       for (const fluid of fluidsRef.current) { fluid.coverX = cover.vx; fluid.coverY = cover.vy; }
 
       // ── Oil beads ───────────────────────────────────────

@@ -43,6 +43,7 @@ import { QualityGovernor, STEP_RATES } from '../src/lib/governor';
 import { DrawGate } from '../src/lib/drawGate';
 import { owedLines } from './rungs-owed.mjs';
 import { linesPace } from './rungs-pace.mjs';
+import { linesSleep } from './rungs-sleep.mjs';
 
 const checks = [];
 const check = (what, ok, detail = '') => checks.push([what, ok, detail]);
@@ -1086,6 +1087,9 @@ await owedLines({ check, ladderAt, canvasPixelsFor, CAP, WINDOW, QualityGovernor
 
 // The steps owed after a governor move, a first frame and a lay (scripts/rungs-pace.mjs, 19ak-66i).
 linesPace({ check, ladderAt, QualityGovernor });
+
+// The quality through a display sleep, and the Mac reading's judge (scripts/rungs-sleep.mjs, 54r-0e).
+linesSleep({ check, ladderAt, QualityGovernor });
 
 let failed = 0;
 for (const [what, ok, detail] of checks) {

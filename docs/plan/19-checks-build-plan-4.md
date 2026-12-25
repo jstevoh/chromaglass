@@ -53,6 +53,7 @@ landed on a red main.
   green on its own checks merges, the report names the check that holds main, and
   `fixes-main` still marks the fix. docs/ci.md and the header of `scripts/mainhold.mjs`
   say the same.
+  - 2026-12-24, #2105: stands (the hold is news, not a gate). The hold is still read and printed (`npm run mainhold`, `hold.yml`'s log after each deploy) but is no longer a status on pull requests.
 - **19am-3. Open: the same check line, not the same shard.** A shard holds dozens of
   lines, so two different flakes in `fifth` on two deploys hold main as if one check
   were red. The failing lines are in each red job's log (`FAIL` lines from checks.mjs);
@@ -120,10 +121,11 @@ What keeps it there is 19ap-1.
   is not allowed to reach network volumes. Either give the job's binary access to network
   volumes in the owner's privacy settings, or archive to a local folder and move it from a
   session.
-- **19ap-3. Open: the upkeep job's "stale" test always says stale.** It uses
+- **19ap-3. Open: the upkeep job's "stale" test always says stale.** — **Shipped** 2026-12-24, #2107 (`docs/plan/log/2026-12/24-diskfloor-finished-jobs.md`). It uses
   `find -newermt "-N days"`, which the Mac's `find` (bfs) refuses, so the empty output reads
   as "nothing changed". Use `-mtime -N`. (The job lives in `~/cg-scratch/upkeep`, not in
   this repo; fixed there with this item.)
+  - 2026-12-24, #2107: The job in `~/cg-scratch/upkeep` already uses `-mtime -N`.
 - **19ap-4. Open: deleted files can stay on the disk in Time Machine's local snapshots.**
   After the cleanup the free space fell back by tens of GB until a local snapshot taken
   that night was deleted (`tmutil listlocalsnapshots /`, `tmutil deletelocalsnapshots
@@ -133,6 +135,7 @@ What keeps it there is 19ap-1.
   returned no lines, so every prune skipped (the safe way). If that becomes common, a
   second test (a recently written file under the folder, or the process list's working
   folders) could stand in for it.
+  - 2026-12-24, #2107: Still open: an empty `lsof` still means the prune removes nothing.
 - **19ap-6. Open: the lock does not check that the screen is awake and unlocked.** Found
   2026-12-12 on the MacBook Pro (13-native-6a-2a): its display slept and locked mid-afternoon,
   and nine timed `dawnplate --app` rows ran behind the lock screen with 0 frames each, which

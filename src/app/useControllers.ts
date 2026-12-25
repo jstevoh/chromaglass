@@ -33,7 +33,9 @@ import { macroZoomForScale, plateScaleOf, scaleZoomOf } from '../lib/plateScale.
 interface ControllersDeps {
   ride: SettingRide;
   settingsRef: RefObject<VisualizerSettings>;
-  rideSetting: (key: keyof VisualizerSettings, value: number) => void;
+  // `at` is when the fader moved, on the page's clock, when the controller says (a MIDI message's stamp): the ride
+  // holds the write to it plus the Input Delay instead of drawing it on arrival (lib/ride.ts, PLAN.md 54i-2d).
+  rideSetting: (key: keyof VisualizerSettings, value: number, at?: number) => void;
   runAction: (a: MidiAction) => void;
   cuePreset: (presetId: string) => void;
   playSetItem?: (index: number) => void;
@@ -86,19 +88,19 @@ export function useControllers({
         if (key === 'macroZoom') return scaleZoomOf({ plateScale: settingsRef.current.plateScale, macroZoom: raw });
         return raw;
       },
-      setSetting: (key, value) => {
+      setSetting: (key, value, at) => {
         if (key === 'macroZoom') {
-          rideSetting(key, macroZoomForScale(plateScaleOf(settingsRef.current), value));
+          rideSetting(key, macroZoomForScale(plateScaleOf(settingsRef.current), value), at);
           return;
         }
-        rideSetting(key, value);
+        rideSetting(key, value, at);
       },
       action: runAction,
       applyPreset: cuePreset,
       playSetItem,
       selectDye,
       // Every note plays the envelopes, whatever else that pad is for.
-      noteStruck: (velocity, source) => wallRef.current?.fireEnvelopes?.(velocity, source),
+      noteStruck: (velocity, source, at) => wallRef.current?.fireEnvelopes?.(velocity, source, at),
       noteVoice: (e, target) => (visualizerRef.current ?? wallRef.current)?.noteVoice?.(e, target),
       pad: pads.pad, padPressure: pads.padPressure, padLift: pads.padLift, releasePads: pads.releasePads, pickHand: pads.pickHand,
       toolAmount: pads.toolAmount, setToolAmount: pads.setToolAmount,

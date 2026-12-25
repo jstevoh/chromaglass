@@ -5,6 +5,8 @@
  * `DISPLAY_MAIN` in `../plate.ts`).
  */
 
+import { DISH_GAP_METRES } from '../../../lib/turntable';
+
 export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
 @fragment fn fs(in: VsOut) -> FsOut {
   var uv = in.uv;
@@ -143,7 +145,17 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     this). Read as the rest gap, as the surface's own gapOf does (plateSurface.ts).
   */
   let gapRatio = select(max(view.gap / 0.03, 1e-4), 1.0, view.gap <= 0.001);
-  gapScale = select(pow(gapRatio, clamp(U.thickOptics, 1.0, 3.0)), gapRatio, U.thickOptics <= 1.001);
+  var depthRatio = gapRatio;
+  if (U.layerDepthM > 0.0) {
+    if (surfOn()) {
+      depthRatio = max(surfaceHere(0, fuvSurf).top.liquid / U.layerDepthM, 1e-4);
+    } else if (U.derivedOn > 0.5) {
+      let nLayer = 1.333 + view.oil * 0.137 + view.film * 0.087;
+      let h0Rest = U.layerDepthM / ${DISH_GAP_METRES};
+      depthRatio = max(tex2(derived0, fuvBase).w / max(h0Rest * (nLayer - 1.0), 1e-6), 1e-4);
+    }
+  }
+  gapScale = select(pow(depthRatio, clamp(U.thickOptics, 1.0, 3.0)), depthRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
     and the film's own dye (20b-13) the film's path. 1 with no film.
@@ -261,6 +273,21 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     // reads the air as missing dye (plateSlope.ts, 31s-8).
     if (U.derivedOn > 0.5) { normal0 = gradNormal(near0.xy); } else { normal0 = mix(vec3f(0.0, 0.0, 1.0), sobelNormal(layer0, air0, relief0.xy), relief0.z); }
   }
+  /*
+    The dye's own normal, kept for the pupil loss and Dark Field (oplTheta,
+    plateTransmit.ts). They take the bend from the derive pass's gradient of
+    the whole path, the liquid's depth included, and from this normal only
+    the share of the dye's slope a bubble's hole leaves: the normal's slope
+    over the dye's (PLAN 18e-13c), 1 wherever there is no hole. Under
+    Physical normal0 below becomes the water surface's (surfaceNormal), and
+    that slope over the dye's is not a share of anything. Beside a disc of
+    dye on a sloping surface it was a few hundredths, so within the derive
+    stencil's three cells of any dye the lamp's light came back whole: green
+    222 of 255 in a ring round the disc where the slope had dimmed the plate
+    to 156, Classic 156 right up to the dye (PLAN 52-8e). And where the dye
+    slopes less than the water the same ratio passes 1 and darkens instead.
+  */
+  let dyeNormal0 = reliefGain(normal0);
   normal0 = reliefGain(surfaceNormal(0, fuvSurf, normal0));
   if (darkBlend) { fluid0.a *= 0.6; film0 *= 0.6; }
 

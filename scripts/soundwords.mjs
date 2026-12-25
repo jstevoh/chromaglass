@@ -60,7 +60,7 @@ const SOURCES = ['none', 'microphone', 'system', 'file', 'simulated', 'drone', '
   const short = (s, d) => soundSourceShort(s, d);
   const words = (s, d, extra = {}) => soundSourceWords({ source: s, file: null, input: null, ...extra }, d);
   const want = {
-    none: [null, 'silent'], microphone: ['Mic', 'Mic'], file: ['File', 'Your file'], simulated: ['Band', 'A band in a box'],
+    none: [null, 'silent'], microphone: ['Input', 'Default input'], file: ['File', 'Your file'], simulated: ['Band', 'A band in a box'],
     drone: ['Plate', 'The plate'], daw: ['DAW', 'DAW'],
   };
   for (const s of Object.keys(want)) {
@@ -72,7 +72,7 @@ const SOURCES = ['none', 'microphone', 'system', 'file', 'simulated', 'drone', '
     short('system', false) === 'Tab' && words('system', false) === 'Another tab' && short('system', true) === 'System' && words('system', true) === 'System audio',
     `web ${short('system', false)} / ${words('system', false)}; app ${short('system', true)} / ${words('system', true)}`);
   check('the microphone names its input, and the file its name, and only those two do',
-    words('microphone', false, { input: 'Scarlett 2i2' }) === 'Mic (Scarlett 2i2)'
+    words('microphone', false, { input: 'Scarlett 2i2' }) === 'Input (Scarlett 2i2)'
     && words('file', false, { file: 'beat.wav' }) === 'File (beat.wav)'
     && words('simulated', false, { input: 'Scarlett 2i2', file: 'beat.wav' }) === 'A band in a box'
     && words('drone', true, { input: 'Scarlett 2i2', file: 'beat.wav' }) === 'The plate',
@@ -217,10 +217,10 @@ try {
     const m = await dot();
     await openRecord();
     const ms = await sw();
-    check(`desk, Mic with ${inputs[0].label} picked: the dot reads "Sound: Mic" and its title names the input`,
-      !!m && m.text.includes('Sound: Mic') && m.title.includes(`(Mic (${inputs[0].label}))`), JSON.stringify(m));
-    check('desk, Mic with the input picked: the Record switch description names the input',
-      !!ms && ms.aria === 'Sound in the video: Mic' && ms.row.includes(`(Mic (${inputs[0].label}))`), JSON.stringify(ms)?.slice(0, 220));
+    check(`desk, the audio input with ${inputs[0].label} picked: the dot reads "Sound: Input" and its title names the input`,
+      !!m && m.text.includes('Sound: Input') && m.title.includes(`(Input (${inputs[0].label}))`), JSON.stringify(m));
+    check('desk, the audio input with the input picked: the Record switch description names the input',
+      !!ms && ms.aria === 'Sound in the video: Input' && ms.row.includes(`(Input (${inputs[0].label}))`), JSON.stringify(ms)?.slice(0, 220));
   }
   await context.close();
 

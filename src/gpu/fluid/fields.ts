@@ -13,7 +13,7 @@ import { ferroEffectiveNu } from '../../lib/liquidProps';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
 import { fieldOnAxis, MAGNET_BR, SPIKE_B_REF } from '../wgsl/spikes';
-import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats } from './constants';
+import { AIR_CAPACITY, REST_GAP, CARRY_COURANT, CARRY_CLAMP, CARRY_SUB_BYTES, FERRO_NU, FILM_GRID, GAP_METRES, LIES_B0, BZ_GRID, LIES_GRID, OIL_THICKNESS, SWIRL_DISH_MIN, SWIRL_SPIN_MIN, liftGrid, GRAIN_PERIOD, VEL, R32, RGBA32, HOLD_APART_FINE, oilBodyLn, oilNuOf, oilRhoOf, type FieldStats, thinGapViscosity, NU_REF, THIN_GAP_THICKNESS } from './constants';
 import { FluidCore } from './core';
 
 /** The momentum flux of a gap's parabolic flow against its mean's, ∫u²/(ū²h) = 6/5 (thinMomentum). */
@@ -64,6 +64,16 @@ export class FluidFields extends FluidCore {
   protected oilBodyLnEffective(nu: number, oilThickness?: number, oilWeight?: number): number {
     if (this.oilNuPoured === null && this.oilRhoPoured === null) return oilBodyLn(nu, oilThickness);
     return Math.log((this.oilDensityGcm3Effective(oilWeight) * this.oilNuEffective(oilThickness)) / nu);
+  }
+
+  /**
+   * The pair's reduced mobility, which an edge's waves relax at (capFaces' account in passes.ts): S is σ·disp·N
+   * times it. Here beside the ratio it is made of, and not in passes.ts, which is at its size's ceiling: the
+   * step reads it too, to hold a bottle's pull to what the faces carry (bottle.ts, PLAN 59-37b).
+   */
+  protected capPair(p: GpuStepParams): number {
+    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
+    return NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
   }
 
   /**
@@ -726,6 +736,10 @@ export class FluidFields extends FluidCore {
       // Each cell's mobility, the share of its rim face the oil holds shut (thinFace.ts, hsRim; PLAN 19ak-63 d-5),
       // the oil's own drive across that face and the share of the face's outflow that drive is (hsOilEdge; PLAN 18g-8e).
       this.hsMob = this.disposer.track(this.device.createBuffer({ label: 'thin gap mobility', size: 4 * this.N * this.N * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }));
+      // The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): a clear liquid that
+      // thins as it is sheared is read a step late and eased toward Carreau's value, so the state the easing needs
+      // lives here, one float a cell, 0 (a Newtonian liquid) at rest. Never read with Shear Thinning at 0.
+      this.hsShear = buf('thin gap shear thinning', this.N);
       // The tipped dish's closed circulation (PLAN 27f-5, hsBody): its Ψ, its right-hand side and the oil's drag.
       this.liftN = liftGrid(this.N);
       this.hsLiftSrc = this.disposer.track(this.device.createBuffer({ label: 'oil lift source', size: this.liftN * this.liftN * 8, usage: GPUBufferUsage.STORAGE }));
@@ -877,6 +891,10 @@ export class FluidFields extends FluidCore {
       surfaceHeight: this.surfaceHeight?.live ? this.surfaceHeight.field : null,
       /** Clear carrier wetness mask (0 bare glass, 1 wet carrier; PLAN RM-F), or null when uniformly wet. */
       wet: this.carrierWetLive && this.carrierWet ? this.carrierWet.read : null,
+      /** Marangoni pool layer thickness H = h / h₀ (`r32float`, PLAN 47g, 47g-4), or null while inactive. */
+      layer: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.dropLayer.read : null,
+      /** Resting pool depth h₀ in metres (PLAN 47g-4), 0 while inactive. */
+      layerMetres: this.layerLive && this.dropLayer && this.layerDepthM > 0 ? this.layerDepthM : 0,
       /** The water's glow (PLAN 48c), or null when Glow is off. */
       glow: this.glowPlate?.field ?? null,
     };

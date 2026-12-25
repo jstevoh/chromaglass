@@ -90,6 +90,10 @@ const CALIBRATION = new Set([
   'pacing',
   // How the set follows the song, not what the look is (lib/scenePacing.ts).
   'songFollow',
+  // Where the nearest viewers sit is the room's, not the look's (lib/viewers.ts):
+  // Evolve wandering it would make the same kick a wide press in one bar and a
+  // narrow one in the next, for no reason anybody in the room could see.
+  'closestViewers',
 ]);
 /*
   **What moves the whole picture** is never Evolve's (the owner, 2026-10-11:
@@ -160,6 +164,8 @@ const NOT_THE_LOOK = new Set([
   // tear a look's crowd of drops into a few blobs for good, and up adds
   // nothing to a look without one. The look's own number, held.
   'filmHold',
+  // Pour Sweep (PLAN 59-20f): how full a look's middle stays after its pours is the look's own, held.
+  'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
@@ -236,7 +242,7 @@ const NOT_THE_LOOK = new Set([
     it (a granulation glide drawn the length of its reach in 6 s) and 4.20
     without (PLAN 10-8d-3).
   */
-  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt',
+  'soapFilm', 'soapFilmRate', 'soapFilmAngle', 'soapFilmTilt', 'soapFilmLamp', 'soapFilmThin',
   /* The water's glow (PLAN 48c) is a light the look turns on, not a tint to drift. */
   'glow', 'glowShear', 'glowRecharge',
   /*
@@ -350,8 +356,8 @@ export const THEMES: readonly { name: string; keys: Readonly<Record<string, 1 | 
     { name: 'chemistry', keys: { chemistry: 1, chemistryPattern: 1, chemistryWidth: 1, phIndicator: 1, bzReaction: 1, liesegang: 1 } },
     { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
     { name: 'film', keys: { stock: 1, stockGrain: 1, stockGrainSize: 1, stockGate: 1 } },
-    { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1 } },
-    { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1 } },
+    { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1, rasterSmooth: 1 } },
+    { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1, feedbackEdge: 1 } },
   ];
   const ok = new Set(DRIFTABLE);
   for (const t of named) for (const k of Object.keys(t.keys)) if (!ok.has(k)) delete t.keys[k];

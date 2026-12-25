@@ -9,6 +9,7 @@ import { MOIRE_LOOKS } from '../src/presetsMoire.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { PRESETS } from '../src/presets.ts';
+import { HELD_PRESETS } from '../src/lib/lavaHold.ts';
 import { stackBackOf } from '../src/presetsStacked.ts';
 
 // ── Random looks: the moiré pack is one choice, owned, and never the same liquid twice (PLAN 45a-13) ──
@@ -99,9 +100,13 @@ export function randomLooks({ check }) {
     front has no sheets to take off: a stacked look whose front lays no
     sheets is left out here (one whose front does stays in), every look left
     must still carry sheets, and the count must equal MOIRE_LOOKS, so a new
-    look with sheets is never dropped unmeasured (2026-12-19).
+    look with sheets is never dropped unmeasured (2026-12-19). A pack look on
+    hold (src/lib/lavaHold.ts, PLAN 54r-1n-n: Zoom Tunnel, made from Lava
+    Lamp) is out of the list a show reaches but still one of MOIRE_LOOKS and
+    still opens by name with the hold lifted, so its rolls are measured too:
+    the count stays every moiré look, not the ones a show can reach today.
   */
-  const sheetLooks = packLooks.filter(m => !(stackBackOf(m.id) && !((m.settings.moireAmount ?? 0) > 0)));
+  const sheetLooks = [...packLooks, ...HELD_PRESETS.filter(p => p.pack === 'moire')].filter(m => !(stackBackOf(m.id) && !((m.settings.moireAmount ?? 0) > 0)));
   let kept = 0;
   let named = 0;
   for (const m of sheetLooks) for (let i = 0; i < 50; i++) {

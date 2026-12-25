@@ -72,6 +72,17 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
               touch testId="phone-projector-focus" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
           </div>
+          {/*
+            The room's front row (lib/viewers.ts), beside the projector's own
+            controls because it is the same kind of fact: about the wall and
+            the seats, not about the look. The phone is what is in the hand at
+            a load-in, standing where the front row will sit.
+          */}
+          <div className="mt-3">
+            <Slider label="Closest Viewers" value={p.mixer.settings.closestViewers ?? 0} {...pinSlider('closestViewers', p.mixer.settings.closestViewers ?? 0)} step={1}
+              onChange={(v) => p.mixer.onSetting({ closestViewers: v })} touch testId="phone-closest-viewers" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">How near the front row sits. Nearer narrows whole-glass presses and slows Frame Sway and the dish's motor; the flow in the liquid is not touched.</p>
+          </div>
           <PhoneLens settings={p.mixer.settings} onSetting={p.mixer.onSetting} />
           <div className="mt-3">
             <Slider label="Dye Index Boost" value={p.mixer.settings.dyeIndexBoost ?? 1} {...pinSlider('dyeIndexBoost', p.mixer.settings.dyeIndexBoost ?? 1)} step={1} onChange={(v) => p.mixer.onSetting({ dyeIndexBoost: v })}

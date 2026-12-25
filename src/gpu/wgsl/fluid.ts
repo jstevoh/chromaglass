@@ -1,8 +1,10 @@
 
 
 import { SPLAT_KERNELS } from './fluid/splats';
-import { GAP_KERNELS } from './fluid/gap';
+import { MIX_POUR_KERNELS } from './fluid/mixPour';
+import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
 import { PHASE_KERNELS } from './fluid/phase';
+import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
 import { PRESSURE_KERNELS } from './fluid/pressure';
@@ -43,13 +45,16 @@ export { RIM_SAMPLES, FILM_REACH, FILM_DECAY } from './fluid/capillary';
  */
 export const KERNELS: Record<string, string> = {
   ...SPLAT_KERNELS,
+  ...MIX_POUR_KERNELS,
   ...GAP_KERNELS,
   ...PHASE_KERNELS,
+  ...DROP_DYE_KERNELS,
   ...PHASE_FORCE_KERNELS,
   ...LABYRINTH_KERNELS,
   ...PRESSURE_KERNELS,
   ...MG_TAIL_KERNELS,
   ...CARRY_KERNELS,
+  macCormackAir: macCormackAirKernel(CARRY_KERNELS.macCormack),
   ...FORCE_KERNELS,
   ...OIL_KERNELS,
   ...OIL_PHASE_KERNELS,
@@ -168,7 +173,8 @@ function cornered(src: string, name: string): string {
   so on: a cell covered in four steps kept a third of its colour, and one
   covered in one step of K substeps e⁻¹ of it. What the multiply after it
   (airExclude) then deleted was that third, and what the CPU painted back
-  round the rim (depositBubbleRims) was its copy in a mirror frames old.
+  round the rim (a ring laid by the simulation's CPU half, since removed)
+  was its copy in a mirror frames old.
   Divided by the liquid, a cell the air fills empties exactly as it fills.
 
   The air is the step's own, the field before it and after it (air.prev and

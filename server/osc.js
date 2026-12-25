@@ -21,6 +21,9 @@
 //   /blow x y [amount] [dx dy]       air at a point (0..1, y up)
 //   /drop x y [amount]               dye at a point
 //   /press x y [amount]              press the glass at a point
+//   /wall/blow x y [amount] [dx dy]  same, in wall space (mapped by the display)
+//   /wall/drop x y [amount]          same, in wall space
+//   /wall/press x y [amount]         same, in wall space
 //   /tilt x y                        rock the plate (-1..1)
 //   /dye <#rrggbb>                   the dropper's colour
 //
@@ -86,8 +89,58 @@ export const oscLeadOf = (time, unixNow) => {
   const lead = time - unixNow;
   return lead > 0 && lead < OSC_STAMP_TRUST_MS ? lead : 0;
 };
-/** Messages held for their time at once, at most: past it a new one is passed on at arrival, so a flood of scheduled packets cannot pile up timers. */
+/** Messages held for their time at once, at most: past it a new one is passed on at arrival, so a flood of scheduled packets cannot pile up here. */
 export const OSC_HELD_MAX = 256;
+/**
+ * The line the held messages wait on, in the order they are due.
+ *
+ * Each held message used to have a `setTimeout` of its own, and they came out
+ * shuffled. Node keeps a timer's length in whole milliseconds and lets timers
+ * go by length, not by the moment they were asked for, and each message of a
+ * bundle asked for a slightly shorter one than the message before it (the
+ * clock had run on meanwhile), so a later message often fell into a shorter
+ * list and went first. `npm run remotestamp` sends 256 in order: every one
+ * arrived, none lost, and in every run some out of order, two of one bundle
+ * among them. A bundle that sets a colour and then drops could so drop the
+ * colour before it. So the messages wait in one array, one timer is armed for
+ * its head, and what is due goes in the array's order.
+ *
+ * The order is the tag's, and among equal tags the order they came. Not the
+ * order of `due`: that is the tag laid on this server's clock through a wall
+ * clock read in whole milliseconds, so two datagrams with one tag come out up
+ * to a millisecond apart either way. The timer is rounded up, so a message is
+ * never sent before the moment it is stamped with (the display trusts no stamp
+ * in its future, src/lib/inputStamp.ts).
+ *
+ * `hold(time, due, item)` takes a message due at `due` on `performance.now()`,
+ * or answers false when `OSC_HELD_MAX` already wait and the caller must pass it
+ * on itself.
+ */
+export const makeOscLine = (pass) => {
+  const line = [];
+  let timer = null;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (line.length === 0) return;
+    timer = setTimeout(go, Math.max(1, Math.ceil(line[0].due - performance.now())));
+    timer.unref?.();
+  };
+  const go = () => {
+    const now = performance.now();
+    try { while (line.length > 0 && line[0].due <= now) pass(line.shift().item); } finally { arm(); }
+  };
+  return {
+    hold(time, due, item) {
+      if (line.length >= OSC_HELD_MAX) return false;
+      let i = line.length;
+      while (i > 0 && line[i - 1].time > time) i--;
+      line.splice(i, 0, { time, due, item });
+      if (i === 0) arm();
+      return true;
+    },
+  };
+};
 export const readOsc = (buf, time) => {
   let off = 0;
   const str = () => {
@@ -156,6 +209,9 @@ const normalizeOscTarget = (raw) => {
   if (['blow', 'drop', 'press', 'tilt', 'dye'].includes(what) && rest.length === 0) {
     return { to: raw, settingKey: null };
   }
+  if (what === 'wall' && rest.length === 1 && ['blow', 'drop', 'press'].includes(rest[0])) {
+    return { to: raw, settingKey: null };
+  }
   return null;
 };
 
@@ -211,6 +267,21 @@ export function parseOscInMap(spec) {
 }
 
 const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'boolean' ? (v ? 1 : 0) : d);
+// Build one of the three plate/wall hand messages (PLAN 8-draw-a-3). Keeping
+// `wall` absent on the plain addresses preserves the old plate-point contract
+// bit for bit; setting `wall: true` lets the display's `onWall` map the point
+// (and turn a blow's lean) through the camera and dish rotation.
+const oscHandMessage = (kind, args, wall) => {
+  const base = {
+    type: kind,
+    x: num(args[0], 0.5),
+    y: num(args[1], 0.5),
+    layer: 0,
+    amount: num(args[2], 0.5),
+    ...(kind === 'blow' && args.length >= 5 ? { dx: num(args[3]), dy: num(args[4]) } : {}),
+  };
+  return wall ? { ...base, wall: true } : base;
+};
 export const oscToMessage = ({ address, args = [] }, inMap = null) => {
   const mapped = inMap instanceof Map ? inMap.get(address) : undefined;
   if (mapped?.range) {
@@ -248,9 +319,15 @@ export const oscToMessage = ({ address, args = [] }, inMap = null) => {
       const id = rest[0] ?? (typeof args[0] === 'string' ? args[0] : null);
       return id && /^[a-zA-Z0-9_-]+$/.test(id) && (rest[0] === undefined || num(args[0], 1) !== 0) ? { type: 'preset', presetId: id } : null;
     }
-    case 'blow': return { type: 'blow', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5), ...(args.length >= 5 ? { dx: num(args[3]), dy: num(args[4]) } : {}) };
-    case 'drop': return { type: 'drop', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5) };
-    case 'press': return { type: 'press', x: num(args[0], 0.5), y: num(args[1], 0.5), layer: 0, amount: num(args[2], 0.5) };
+    case 'blow':
+    case 'drop':
+    case 'press': return oscHandMessage(what, args, false);
+    case 'wall': {
+      const hand = rest[0];
+      return rest.length === 1 && (hand === 'blow' || hand === 'drop' || hand === 'press')
+        ? oscHandMessage(hand, args, true)
+        : null;
+    }
     case 'tilt': return { type: 'tilt', x: Math.max(-1, Math.min(1, num(args[0]))), y: Math.max(-1, Math.min(1, num(args[1]))) };
     case 'dye': return typeof args[0] === 'string' && /^#?[0-9a-fA-F]{6}$/.test(args[0]) ? { type: 'dye', color: args[0].startsWith('#') ? args[0] : `#${args[0]}` } : null;
     default: return null;

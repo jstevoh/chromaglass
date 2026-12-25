@@ -130,6 +130,9 @@ export const LEFT_OUT: Readonly<Record<string, string>> = {
   'chromaglass.tvKey': 'the TV pairing secret: never in a file',
   'chromaglass-laptop': 'the phone\'s link to its laptop, per phone',
   'chromaglass-audio-input': 'a microphone\'s device id, random per browser profile',
+  // Its fellow, the Mac's sound, is carried: that one is the same switch on every Mac. This one names a device
+  // by an id only this Mac knows, so on another it would open every launch on "Input lost" (PLAN 14g-1).
+  'chromaglass-mac-microphone': 'the audio input this Mac closed on, by an id only it knows',
   'chromaglass-scene-device': 'a camera\'s device id, random per browser profile',
   'chromaglass-film-camera': 'a camera\'s device id, random per browser profile',
   'chromaglass-scene-on': 'the room camera asks for its grant again on a new machine',

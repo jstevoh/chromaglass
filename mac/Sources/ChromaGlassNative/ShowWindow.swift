@@ -54,6 +54,16 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     /// The tier being built off the main thread, so a second ask for it does not build it twice.
     private var raysBuilding: String?
     private var metalChoice: MetalProjectorChoice?
+    /// The Projector menu: which screen is the wall, and what is wrong with it.
+    var projectorMenu: ProjectorMenu?
+    /// The Metal plate as the projector's source (PLAN 13-native-1h, AppDelegate sets both
+    /// while the helper plays the plate under the page). `plateFeeds` says the plate can feed
+    /// a wall, which the page hears as `byPlate` and opens this projector for whatever the
+    /// menu's tick says, since under the helper no other wall has a picture. `plateToWall`
+    /// is handed the projector the moment it is made, before a frame reaches it (the feed
+    /// fixes the wall's pixel format), and nil when it closes.
+    var plateFeeds: (() -> Bool)?
+    var plateToWall: ((AnyObject?) -> Void)?
     /// The live stream (LiveHost.swift, PLAN 13-native-5): its helper starts at the first `start`.
     private(set) var live: LiveHost!
     /// The updater (Updater.swift, PLAN 13-native-4), the profile sheet's `updates` messages.
@@ -197,6 +207,12 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         window.contentView = web
         window.delegate = self
         window.center()
+        // A check that must keep off the projector, on a laptop whose main screen is the
+        // projector: the desks (and the plate in them) open on the laptop's own panel.
+        if let home = Projectors.home, window.screen != home {
+            let free = home.visibleFrame, size = window.frame.size
+            window.setFrameOrigin(NSPoint(x: free.midX - size.width / 2, y: free.midY - size.height / 2))
+        }
         // A measuring check (scripts/dawnplate.mjs --webview) keeps the show above other
         // windows: an occluded web view gets its canvas's drawables back late, and the
         // numbers would be the occlusion's. The app no longer takes the front on launch.
@@ -206,6 +222,10 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         let choice = MetalProjectorChoice(dataDir: launch.dataDir) { [weak self] on in self?.metalChoiceChanged(on) }
         choice.install()
         metalChoice = choice
+        // Before the page loads, so the first screens it is told carry the kept pick.
+        let wall = ProjectorMenu(dataDir: launch.dataDir, projectors: projectors, window: window, quiet: launch.checkFile != nil)
+        Menus.add(wall.menu, before: "Window")
+        projectorMenu = wall
 
         if launch.offline { goOffline { [weak self] in self?.load() } } else { load() }
     }
@@ -455,6 +475,11 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             // The projector drawn by Metal: the show's window alone may ask.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
             replyHandler(metalProjector((body as? [String: Any])?["op"] as? String ?? "state", body as? [String: Any]), nil)
+        case "plate-minute":
+            // What the helper's plate did since it was last asked (the soak, PLAN 54r-1n-s2;
+            // PlateMinuteReport.swift): the show's window alone.
+            guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
+            replyHandler(PlateMinuteMeter.shared.report(reset: (body as? [String: Any])?["reset"] as? Bool ?? false), nil)
         case "live":
             // The stream: the show's window alone, as only Electron's show window hears it.
             guard message.webView === web else { replyHandler(nil, "the show's window only"); return }
@@ -547,11 +572,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             made.closed = { [weak self, weak made] in
                 guard let self, let made, self.metal === made else { return }
                 self.frames.unroute(MetalProjector.route)
+                self.plateToWall?(nil)
                 self.stopRays()
                 self.metal = nil
                 self.sayMetal()
             }
             frames.route(MetalProjector.route, on: made.queue) { [weak made] data in made?.take(data) }
+            // The page hears a projector that changed size under the wall (MetalProjector.stage).
+            made.stageChanged = { [weak self] in self?.sayMetal() }
+            plateToWall?(made)
             metal = made
             return metalState(made)
         case "close":
@@ -577,7 +606,9 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
 
     @available(macOS 14.0, *)
     private func metalState(_ up: MetalProjector?) -> [String: Any] {
-        var out: [String: Any] = ["available": MetalProjector.supported, "chosen": metalChoice?.chosen ?? false, "open": up != nil]
+        // `byPlate` with no projector open is "the plate can feed one"; an open one's own
+        // word (`info`) then says whether it does (src/lib/wallKind.ts).
+        var out: [String: Any] = ["available": MetalProjector.supported, "chosen": metalChoice?.chosen ?? false, "open": up != nil, "byPlate": plateFeeds?() ?? false]
         if let up { out.merge(up.info()) { _, theirs in theirs } }
         var r: [String: Any] = ["tier": raysAsked.tier, "lamp": raysAsked.lamp, "drawing": rays != nil]
         if let raysReason { r["reason"] = raysReason }
@@ -643,6 +674,17 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     private func metalChoiceChanged(_ on: Bool) { sayMetal() }
+
+    /// The Metal plate ended and the page has the plate again (AppDelegate, 13-native-6b-14e):
+    /// the open projector stops saying the plate feeds it, and the page, told, closes it and
+    /// opens the wall the menu chose (a wall is given its feed when it opens: 13-native-1h).
+    func plateLeftWall() {
+        plateFeeds = nil
+        plateToWall = nil
+        guard #available(macOS 14.0, *) else { return }
+        (metal as? MetalProjector)?.plateLeft()
+        sayMetal()
+    }
 
     // The page asking to share the screen: in the Electron app that question is how
     // the page asks for the system's sound. Here the system's sound comes from

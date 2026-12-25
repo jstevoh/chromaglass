@@ -112,6 +112,9 @@ const NOT_A_TARGET = new Set(['filmDrive', 'filmImpact', 'soundImpact', 'shapeIm
   'stageMode',
   // Desk brightness dims the UI chrome, never modulated on the beat.
   'deskBrightness',
+  // Closest Viewers says where the room's front row sits (lib/viewers.ts): a fact
+  // about the room, and a cord riding it would widen and narrow every press on the beat.
+  'closestViewers',
   ...MIX_FADE_KEYS.map(String)]);
 
 export const PATCH_TARGETS = PINNABLE.filter(s =>
@@ -164,12 +167,13 @@ export const PER_LAYER: ReadonlySet<string> = new Set([
   'plateCurve', 'glassGrooves', 'plateSpring', 'depthDrag',
   // The water layer under a poured drop (PLAN 47g): each plate's own dish.
   'layerDepth',
-  // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a).
-  'thinGap', 'gapThickness',
+  // Whether the plate is a thin gap, and its liquid's thickness (PLAN §18a),
+  // and how much that liquid thins where it is sheared (PLAN 53-17).
+  'thinGap', 'gapThickness', 'shearThinning',
   // The liquid under this plate's cover and the cover's weight (PLAN 38r-5).
   'liquidMl', 'coverWeight',
   // The liquids' own physics (docs/physics-plan.md): each plate's solver.
-  'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'meniscus', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
+  'vorticityConfinement', 'oilTension', 'oilBodies', 'filmHold', 'pourSweep', 'meniscus', 'oilWeight', 'oilThickness', 'surfactantFlow', 'soapBreakdown', 'alcoholBurst', 'solutalBuoyancy', 'plateUpright', 'tiltDirection', 'doubleDiffusion', 'ferroLabyrinth', 'mazeDetail', 'phaseDisplace', 'bzReaction', 'liesegang',
   // The clear film (PLAN §20b): the front plate's solver lays it; a back
   // plate is handed 0 until the display can draw one there (20b-5).
   'clearFilm',

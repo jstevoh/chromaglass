@@ -103,6 +103,8 @@ export interface GpuStepParams {
   oilWeight?: number;
   /** Oil Thickness, 0..1 on the Thickness scale: the oil's own viscosity (constants.ts oilNuOf; left out, the 50 mm²/s mineral oil). PLAN 38w-31. */
   oilThickness?: number;
+  /** Shear Thinning, 0..1: the clear liquid thins as it is sheared, by Carreau's law with index 1 − 0.9 × this (lib/rheology.ts; left out or 0, a Newtonian liquid, the plate as it was). PLAN 53-17. */
+  shearThinning?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
@@ -218,6 +220,8 @@ export interface GpuStepParams {
   air: number;          // airVelocity (0 = off)
   /** Clear carrier drying time in seconds (0 = Off, never dries; PLAN RM-F). */
   dryTime?: number;
+  /** Share of the colour a pour's surface film carries outward with it, 0..1; absent is 1, all of it (Pour Sweep). */
+  pourSweep?: number;
   evapFactor: number;
   time: number;
   /** Master dimmer / lamp brightness (0 blackout to 1 full brightness), scaling lamp heat (PLAN 18f). */
@@ -230,6 +234,8 @@ export interface GpuStepParams {
   soapFilmRate?: number;
   /** The frame's tilt from flat, degrees (default 90, hanging; PLAN 32h): gravity along the film is g sin of it. */
   soapFilmTilt?: number;
+  /** Nanometres thinner the film is drawn (default 0, most SOAP_THIN_MOST; PLAN 59-50, gpu/soapFilmPlate.ts freshFilm). */
+  soapFilmThin?: number;
   /** Glow (0 off, else the light's brightness, 1 a fully charged sea at the stage's strength): the water's dinoflagellates flash where the flow shears them (PLAN 48c, gpu/glow.ts). The front plate's only. */
   glow?: number;
   /** The shear rate that fires them, per second (default 30, 0.03 Pa in seawater). */

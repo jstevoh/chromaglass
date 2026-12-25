@@ -72,11 +72,31 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
     wax dark on it. Beside films of real lamps the wax is the light and the
     liquid is dyed and dim, so Wax Glow lights the wax from the bulb under the
     bottle (gpu/wgsl/plate/wax.ts) and the lamp's colour is a deep plum, the
-    dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up
-    (presetsBeat.ts). Speed up by a third: at the old pace the first body took
-    fourteen seconds to leave the floor.
+    dye in the liquid. It rests at 0.75 so the kick has a bulb to turn up,
+    a little and never in a step (presetsBeat.ts). Speed up by a third: at the
+    old pace the first body took fourteen seconds to leave the floor.
+
+    One wax for the whole song, and nothing else in the bottle (the Mac app's
+    films of 2026-12-24, 59-37b). The wax is drawn in the look's first dye
+    (wax.ts), and the look walked its dyes: a held chord brought the three
+    minutes' step down to eighteen seconds, and at 19.97 s of a twenty second
+    film every body went from red to gold between one frame and the next. So
+    Hue Journey is 0 and the cord that hurried it is gone. And the dark rings
+    all over the picture, some twenty five of them by the end, were Oil Beads
+    at the 0.18 every look starts with: small drops of clear oil have no place
+    in a lamp, and on the old bright ground nobody had seen them.
+
+    Oil Tension 0.18, where the look had the dial's top (59-37b). Once the
+    bottle laid the wax's pull at the faces (gpu/fluid/bottle.ts) the top was
+    as stiff as it says: filmed in the Mac app, the wax joined into one dark
+    body nine seconds in and only swelled and sank from there on. Four
+    films down the dial were put to the owner, who picked the one where blobs
+    neck, let go and rejoin (2026-12-24). That was 0.12, which is also
+    spatter: 17 specks at once and torn scraps for eight seconds of the
+    minute. At 0.18 there are two to five bodies all through, a teardrop that
+    lets go and is taken back, and under half the specks on both songs filmed.
   */
-  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024 },
+  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024, hueJourney: 0, beads: 0, oilTension: 0.18 },
   /*
     Lacing Run: dimmer. Y 0.17 at 10 s, 0.09 at 30 s and 60 s, and by 30 s
     the amber tongue the description promises was one soft blurred blob on

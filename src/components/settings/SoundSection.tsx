@@ -14,6 +14,7 @@ import type { SectionCtx } from './props';
 import type { AudioData } from '../../hooks/useAudioAnalyzer';
 import { musicRouteOf, withMusicRoute, ROUTE_ROLES } from '../../lib/musicCords';
 import type { AudioFeature } from '../../types';
+import { useInputLost } from '../../app/inputLostNow';
 
 type MusicRoute = keyof typeof ROUTE_ROLES;
 /** What each coarse route's cords are, for its label. */
@@ -83,6 +84,11 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
   const { tempo, onTap, onTempoClear, onTempoBpm, onLink, onLinkTransport } = tempoPanel ?? {};
   /* The input: a USB interface fed from the desk, not the laptop's own microphone.
      Drawn under the Mic tile when the sources are here (PLAN 35c-7), else on its own. */
+  // A chosen input that is not in the list still has its own line. Without it
+  // the menu showed "Default input" for a choice that was something else,
+  // and picking that line, already the one shown, changed nothing.
+  const inputLost = useInputLost();
+  const unlisted = !!audioInputId && !audioInputs.some(d => d.id === audioInputId);
   const inputPicker = onAudioInput && (
     <div className="mb-3.5 mt-3 flex flex-col gap-1.5">
       <span className="text-[13px] font-medium text-text">Input</span>
@@ -92,7 +98,8 @@ export const AudioInputSection = ({ c }: { c: SectionCtx }) => {
         className="w-full bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-xs text-white focus:outline-none focus:border-white/40"
         data-testid="audio-input"
       >
-        <option value="">Default microphone</option>
+        <option value="">Default input</option>
+        {unlisted && <option value={audioInputId}>{inputLost ? `${inputLost.label} (not connected)` : 'The input chosen before'}</option>}
         {audioInputs.map(d => <option key={d.id} value={d.id}>{d.label}</option>)}
       </select>
       <Info>
