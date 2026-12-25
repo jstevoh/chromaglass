@@ -136,6 +136,7 @@ export const MAC_SIGN_IN_PARAM = 'macSignIn';
 export const MAC_SIGN_IN_CODE_PARAM = 'h';
 export const MAC_SIGN_IN_PROVIDER_PARAM = 'p';
 export type HandoffProvider = 'google.com' | 'apple.com';
+export const isHandoffProvider = (p: unknown): p is HandoffProvider => p === 'google.com' || p === 'apple.com';
 const HANDOFF_CODE = /^[A-Za-z0-9_-]{22,64}$/;
 
 /** A fresh one-time code: 128 random bits, url-safe. */
@@ -152,7 +153,7 @@ export function handoffFromUrl(): { code: string; provider: HandoffProvider | nu
     const code = q.get(MAC_SIGN_IN_CODE_PARAM) ?? '';
     if (!HANDOFF_CODE.test(code)) return null;
     const p = q.get(MAC_SIGN_IN_PROVIDER_PARAM);
-    return { code, provider: p === 'google.com' || p === 'apple.com' ? p : null };
+    return { code, provider: isHandoffProvider(p) ? p : null };
   } catch {
     return null;
   }

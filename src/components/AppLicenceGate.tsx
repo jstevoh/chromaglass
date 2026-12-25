@@ -54,7 +54,9 @@ import {
   getActiveLicenseInfo,
 } from '../lib/tierGates';
 import { isDesktopApp } from '../lib/platform';
-import { MAC_SIGN_IN_PARAM, handoffFromUrl, macAppLicensed, waitForAppToTake } from '../lib/macApp';
+import { MAC_SIGN_IN_PARAM, macAppLicensed, waitForAppToTake } from '../lib/macApp';
+import { goToProvider, tabAnswer, tabHandoff } from '../lib/oneTabSignIn';
+import SignInPassing from './SignInPassing';
 import { BuyLink } from './BuyLink';
 
 const ACCOUNTS = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
@@ -128,7 +130,19 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
   // never signed anyone in, while the window waited for good. It does say the
   // key was found (the owner, 2026-11-10: "perhaps we acknowledge that a
   // license key was detected?").
-  const [handoff] = useState(() => handoffFromUrl());
+  const [handoff] = useState(() => tabHandoff());
+  // Where this tab is in that (PLAN.md 23.17g). 'going': on its way to the
+  // provider's page, or just back from it. The button was pressed in the app,
+  // so the tab does not ask for it again: until 2026-12-25 it showed the whole
+  // form a second time, and that press opened a popup, which the owner called
+  // "multiple login pages one after another". 'stopped': came back without a
+  // sign-in. 'form': the old way, for a link that names no provider and for a
+  // Mac that cannot reach our hosted page.
+  const [tab, setTab] = useState<'going' | 'stopped' | 'form'>(handoff?.provider ? 'going' : 'form');
+  const [refusal, setRefusal] = useState<string | null>(null);
+  // Whether the tab got its sign-in that way: it then holds no account of its
+  // own, so its last line cannot say "you're signed in here".
+  const [byTab, setByTab] = useState(false);
   const handedOver = useRef(false);
   // Whether the sign-in made here reached the app's window (null until one is made).
   const [handedToApp, setHandedToApp] = useState<boolean | null>(null);
@@ -154,10 +168,40 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
   // The screen stays as it is while it asks again (the buy screen asks every
   // twenty seconds), and its buttons say they are asking.
   const [asking, setAsking] = useState(false);
+  const tabDone = useRef(false);
+
+  const goOn = useCallback(async () => {
+    if (!handoff?.provider) return;
+    setTab('going');
+    if (!(await goToProvider(handoff.code, handoff.provider))) setTab('form');
+  }, [handoff]);
+
+  const looked = useRef(false);
+  useEffect(() => {
+    if (!handoff?.provider || looked.current) return;
+    looked.current = true;
+    void (async () => {
+      const answer = await tabAnswer();
+      if (!answer) { await goOn(); return; }
+      if (answer.kind === 'refused') { setRefusal(answer.why); setTab('stopped'); return; }
+      const { sendHandoff } = await import('../lib/macSignInHandoff');
+      const handed = await sendHandoff(handoff.code, answer.credential).catch(() => false);
+      // The credential went to the app's window and nowhere else: this tab signs
+      // no one in, so there is no account here for `check` to ask about.
+      handedOver.current = true;
+      opened.current = true;
+      tabDone.current = true;
+      setByTab(true);
+      setHandedToApp(handed);
+      setStep('done');
+    })();
+  }, [handoff, goOn]);
+
   const check = useCallback(async () => {
     setAsking(true);
     const next = await look().catch((): Step => 'offline');
     setAsking(false);
+    if (tabDone.current) return;
     if (next === 'open') open();
     // The browser tab a sign-in was sent to signs in first, whatever it finds.
     else setStep(handoff && !handedOver.current ? 'signin' : next);
@@ -177,9 +221,10 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
     setAppTook('waiting');
     void waitForAppToTake(handoff.code).then((took) => {
       setAppTook(took ? 'yes' : 'no');
-      // A tab the system opened (one page in its history, as here: Google's
-      // and Apple's sign-ins are popups) may close itself in Chrome, Firefox
-      // and Safari; where a browser refuses, the line below says it is done.
+      // A browser lets a tab the system opened close itself while its history
+      // holds one page. This one has been to the provider's page and back, so
+      // some browsers refuse; the app is in front by then, and the line below
+      // says the tab is done with.
       if (took) setTimeout(() => { try { window.close(); } catch { /* the line stays */ } }, 1500);
     });
   }, [step, handoff, handedToApp]);
@@ -250,6 +295,8 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
   };
 
   const email = getCachedEmail();
+  const providerName = handoff?.provider === 'apple.com' ? 'Apple' : 'Google';
+  const passing = tab !== 'form' && step !== 'done';
   const button = 'min-h-[44px] w-full rounded-xl px-4 py-2 text-sm font-medium transition disabled:opacity-50';
 
   return (
@@ -263,7 +310,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
         <div className="mb-3 text-center">
           <h1 className="text-lg font-medium tracking-wide text-neutral-100">ChromaGlass</h1>
           <p className="mt-0.5 text-xs text-neutral-400">
-            {handoff && step === 'signin'
+            {handoff && (step === 'signin' || passing)
               ? 'Sign in to the ChromaGlass app on this Mac'
               : step === 'done'
               ? 'Signed in'
@@ -273,7 +320,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
           </p>
         </div>
 
-        {step === 'checking' && <p className="py-4 text-center text-xs text-neutral-400">Checking your licence…</p>}
+        {step === 'checking' && !passing && <p className="py-4 text-center text-xs text-neutral-400">Checking your licence…</p>}
 
         {step === 'done' && (
           <p
@@ -283,29 +330,51 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
           >
             {!handoff
               ? 'Your licence is on this Mac now. Go back to the ChromaGlass app: it opens the show by itself. You can close this tab.'
+              : byTab && !handedToApp
+                ? `The ChromaGlass app stopped waiting for this sign-in, so it is not signed in yet. Go back to the app and press Continue with ${providerName} again. You can close this tab.`
               : !handedToApp
                 ? "You're signed in here, and your licence is on this Mac. To sign the app's window in too, use your email and password there, or Continue with Google or Apple again. You can close this tab."
                 : appTook === 'yes'
                   ? 'Done. The ChromaGlass app is signed in and back in front. This tab closes by itself; if it stays, close it.'
+                  : byTab && appTook === 'no'
+                    ? `The ChromaGlass app didn't pick up this sign-in. Is it still open? Press Continue with ${providerName} in the app again.`
                   : appTook === 'no'
                     ? "You're signed in here, but the ChromaGlass app didn't pick it up. Is it still open? Press Continue with Google or Apple in the app again."
                     : "You're signed in. Handing it to the ChromaGlass app…"}
           </p>
         )}
 
-        {step === 'signin' && keyFound && (
+        {(step === 'signin' || passing) && keyFound && (
           <p data-cg-app-licence-found={keyFound} className="mb-3 rounded-xl border border-emerald-500/30 bg-emerald-950/40 px-3 py-2 text-center text-xs leading-snug text-emerald-100">
             Your {keyFound} licence is already on this Mac. Sign in to bring your account to the app too: your saved looks and running shows.
           </p>
         )}
 
-        {step === 'signin' && LazySignInForm && (
+        {passing && tab === 'going' && handoff?.provider && <SignInPassing provider={handoff.provider} />}
+
+        {passing && tab === 'stopped' && (
+          <div data-cg-one-tab-stopped={refusal ?? ''} className="flex flex-col gap-2">
+            <p className="text-center text-sm leading-snug text-neutral-200">
+              {refusal === 'cancelled'
+                ? `You came back without signing in with ${providerName}. Nothing was changed.`
+                : `Signing in with ${providerName} did not finish. Try once more.`}
+            </p>
+            <button type="button" data-cg-one-tab-again="" onClick={() => { void goOn(); }} className={`${button} border border-white/15 bg-white/10 text-neutral-100 hover:bg-white/15`}>
+              Try {providerName} again
+            </button>
+            <p className="text-center text-[11px] leading-snug text-neutral-400">
+              To sign in another way, go back to the ChromaGlass app. You can close this tab.
+            </p>
+          </div>
+        )}
+
+        {step === 'signin' && !passing && LazySignInForm && (
           <Suspense fallback={<p className="py-4 text-center text-xs text-neutral-400">Loading…</p>}>
             <LazySignInForm onSignedIn={onFormSignedIn} />
           </Suspense>
         )}
 
-        {step === 'buy' && (
+        {step === 'buy' && !passing && (
           <div data-cg-app-licence-buy="" className="flex flex-col gap-2">
             <p className="text-center text-xs leading-snug text-neutral-400">
               {email ? <>Signed in as <span className="text-neutral-200">{email}</span>. </> : null}
@@ -340,7 +409,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
           </div>
         )}
 
-        {step === 'confirm' && (
+        {step === 'confirm' && !passing && (
           <div data-cg-app-licence-confirm="" className="flex flex-col gap-2">
             <p className="text-center text-xs leading-snug text-neutral-300">
               Confirm your email first: the link is in the mail sent to {email ?? 'your address'}. It opens in your browser; come back here once it says the email is confirmed.
@@ -357,7 +426,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
           </div>
         )}
 
-        {step === 'offline' && (
+        {step === 'offline' && !passing && (
           <div data-cg-app-licence-offline="" className="flex flex-col gap-2">
             <p className="text-center text-xs leading-snug text-neutral-300">
               The licence server cannot be reached. The app needs the internet once, to bring your licence to this Mac; after that it opens with no connection at all.
@@ -368,13 +437,13 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
           </div>
         )}
 
-        {step === 'unverifiable' && (
+        {step === 'unverifiable' && !passing && (
           <p className="text-center text-xs leading-snug text-neutral-300">
             This account's licence could not be checked on this Mac. Update the app, or write to us from the address you bought it with.
           </p>
         )}
 
-        {step !== 'done' && step !== 'checking' && !keyFound && (
+        {step !== 'done' && step !== 'checking' && !passing && !keyFound && (
           <div className="mt-3">
             {!keyOpen ? (
               <button type="button" onClick={() => setKeyOpen(true)} className="w-full text-center text-[11px] text-neutral-400 underline-offset-2 hover:underline">
