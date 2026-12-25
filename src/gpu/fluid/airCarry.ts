@@ -10,8 +10,8 @@
  * change to this carry. This is a move and nothing more: the carry's lines
  * left the step, and `runAirExclude` and `macCormack`'s air branch left
  * passes.ts, to come here as they were, so both files shrank and the plate
- * steps exactly as before (`npm run bubblecarry` reads the same totals to
- * the last digit before and after the move).
+ * steps exactly as before (`npm run bubblecarry` prints the same lines, to
+ * the thousandth of a per cent, on main's two files and on these).
  *
  * What the code here does. The dye is stored as an amount in a cell: the
  * dye per unit of liquid times the liquid's share of the cell, which air
@@ -26,13 +26,18 @@
  * of reagent; each number is the change in the field's plate total, against
  * the 0.1% the dye's drift is held to in `npm run bubbleair`).
  *
- *   A bubble 0.04 of the plate across drifting 0.2 of it in sixty steps:
- *   the dye +0.010%; the poured liquid -0.53%; the chemistry -0.34%, -4.41%
- *   and -0.37%. With no bubble every one of them keeps its total to 0.003%.
+ *   A bubble 0.04 of the plate across drifting 0.2 of it in sixty steps,
+ *   from after its put-down: the dye -0.019%; the poured liquid -0.60%; the
+ *   chemistry -0.38%, -4.28% and -0.43%. With no bubble every one of them
+ *   keeps its total to 0.003%.
  *
  *   A bubble growing from 0.005 to 0.05 across in sixty steps where it
- *   stands: the dye +0.50%; the poured liquid -0.40%; the chemistry -0.27%,
- *   -0.06% and -0.13%.
+ *   stands: the dye +0.57%; the poured liquid -0.40%; the chemistry -0.34%,
+ *   -0.13% and -0.18%.
+ *
+ *   A bubble 0.05 across put down, standing and popped: the dye +0.055% on
+ *   the step it is put down (38h-16aa) and nothing after; the poured liquid
+ *   +0.006%; the chemistry within 0.04%.
  *
  * 38h-16z asked for the poured liquids and the chemistry to take the dye's
  * carry and exclusion, and that was built and measured. It mends the drift
@@ -42,6 +47,9 @@
  * bubble adds 1.43% and 20.6%. Their edges are steeper than the dye's, and
  * the fault below grows with the step across a bubble's edge. So it did not
  * ship, and they stay as they were until the carry underneath is right.
+ * (These and the four trials below were read one merge earlier, before the
+ * air field took each pocket's own volume, when main's own lines read
+ * +0.50% for the growing dye and -0.53% for the drifting liquid.)
  *
  * The fault under all of it (38h-16ag). The projection gives the flow a
  * source where air arrives and a sink, spread over the whole plate, that is
