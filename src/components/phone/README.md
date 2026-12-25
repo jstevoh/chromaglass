@@ -47,6 +47,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneStage.tsx`: the stage. Its microscope opens the Macro Zoom (`onZoom(zoom)`, the slider's value; it was the closeup's on/off until PLAN QA-32c).
 - `PhonePads.tsx`: `PhonePads`, the APC40's three pad layouts on Motion → Pads (PLAN 30c) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's.
 - `TvLink.tsx`: the `?tvlink` page: sign in, then type the code a TV shows, to link it to the account's Home or Pro (PLAN 12-tv-signin). `main.tsx` routes it before the show, like the remote; it loads no engine.
+- `GuestPad.tsx`: the `?guest=1` page (PLAN 14m-guest): a guest's phone or tablet as a hand on the plate, Drop, Blow and Stir with the palette's dyes, on the guest key alone. `main.tsx` routes it before the show, like the remote; it loads no engine. The show's own side, the remote's Guests card and kill, is `../GuestsControls.tsx`.
 
 ## Checks
 

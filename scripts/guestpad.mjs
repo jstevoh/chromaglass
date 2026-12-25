@@ -18,10 +18,11 @@
  *      module for module the encoder's for it, and its key is not the show's.
  *   3. That address opens the pad and nothing else: no remote, no desk, no
  *      show drawn behind it.
- *   4. A drop reaches the display at the point touched and in the dye picked,
- *      and the glass changes there: the wall's own frame before and after,
- *      against what the same wait changes with no hand on it. Touched high on
- *      one side and low on the other, so a pad mirrored either way fails.
+ *   4. A drop reaches the display at the point touched and in the dye picked.
+ *      With `--glass`, and only that: the glass changes there, the wall's own
+ *      frame before and after, against what the same wait changes with no hand
+ *      on it. Touched high on one side and low on the other, so a pad mirrored
+ *      either way fails.
  *   5. Stir carries which way the hand went, and the whole of it. Blow held
  *      still goes on blowing.
  *   6. The level at the bottom takes the hands off and says so on the pad.
@@ -32,7 +33,8 @@
  * What the display hears is read off its own socket, by the browser.
  *
  * Usage: `npm run guestpad` (add `-- --shots <folder>` for pictures), which
- * builds first. `PW_WEBGPU=1` where there is no GPU: step 4's glass needs one.
+ * builds first and needs no GPU. `npm run guestpad -- --glass` is the plate's
+ * part, with `PW_WEBGPU=1` where there is no GPU.
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -41,10 +43,12 @@ import { launchChromium, port } from './chromium.mjs';
 import { installFrameReader } from './frame.mjs';
 import { clickAt } from './layoutProbe.mjs';
 
-const PORT = port(4263, 'GUESTPAD_PORT');
 const KEY = '7391';
-const BASE = `http://localhost:${PORT}`;
 const shotsAt = process.argv.indexOf('--shots');
+const GLASS = process.argv.includes('--glass');
+// Two numbers, so the two parts can run side by side.
+const PORT = port(4263, 'GUESTPAD_PORT') + (GLASS ? 1 : 0);
+const BASE = `http://localhost:${PORT}`;
 const SHOTS = shotsAt > 0 ? process.argv[shotsAt + 1] : null;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -81,7 +85,7 @@ await new Promise((resolve, reject) => {
   server.on('exit', (c) => { clearTimeout(bail); reject(new Error(`the show server exited ${c}: ${said.slice(0, 300)}`)); });
 });
 
-const browser = await launchChromium(chromium, { headless: true });
+const browser = await launchChromium(chromium, { headless: true, present: GLASS });
 const errors = [];
 const open = async (who, options) => {
   const ctx = await browser.newContext(options);
@@ -91,22 +95,40 @@ const open = async (who, options) => {
   page.on('pageerror', (e) => errors.push(`${who}: ${e.message}`));
   return { ctx, page };
 };
-const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null);
+/** A picture for whoever is looking, never a check: a page busy compiling its solver may not give one. */
+const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => console.log(`      (no picture of ${name})`)) : null);
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 
-try {
-  // ── The desk ────────────────────────────────────────────────────────
-  const { page: desk } = await open('desk', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
-  /** Every guest's gesture the display was handed, in order. */
-  const heard = [];
-  desk.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
-    if (typeof payload !== 'string' || !payload.includes('"guest"')) return;
-    try { const m = JSON.parse(payload); if (m.type === 'guest') heard.push(m); } catch { /* not ours */ }
-  }));
-  await desk.goto(`${BASE}/?debug&look=milk-marble&dpr=0.35`, { waitUntil: 'networkidle' });
-  await until(() => desk.getByTestId('mode-segmented-setup').count(), 20_000);
-  await clickAt(desk, 'mode-segmented-setup');
-  await until(() => desk.getByTestId('guests').count());
+/** A guest's phone on `link`, its page and a finger for it. */
+const guestOn = async (link) => {
+  const { ctx, page } = await open('guest', PHONE);
+  await page.goto(link, { waitUntil: 'networkidle' });
+  await until(() => page.getByTestId('guest-surface').count());
+  const cdp = await ctx.newCDPSession(page);
+  const box = await page.getByTestId('guest-surface').boundingBox();
+  /** A finger on the pad: `path` in the pad's own 0..1, counted from its top left. */
+  const finger = async (path, { hold = 0, step = 30 } = {}) => {
+    const pt = ([x, y]) => [{ x: box.x + x * box.width, y: box.y + y * box.height, id: 0, radiusX: 4, radiusY: 4, force: 0.5 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(path[0]) });
+    for (const p of path.slice(1)) { await wait(step); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(p) }); }
+    if (hold) await wait(hold);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await wait(400);
+  };
+  return { guest: page, finger };
+};
+const POINTS = [['high on the left', 0.36, 0.28], ['low on the right', 0.64, 0.72]];
+
+/** The dye nearest blue, which no part of this look is; clicked on `guest`'s pad. Its number in the palette. */
+const pickBlue = async (guest) => {
+  const picked = await guest.evaluate(() => [...document.querySelectorAll('[data-testid^="guest-dye-"]')].findIndex((b) => /blue|cobalt|cyan/i.test(b.getAttribute('aria-label') ?? '')));
+  await guest.getByTestId(`guest-dye-${picked}`).scrollIntoViewIfNeeded();
+  await guest.getByTestId(`guest-dye-${picked}`).click();
+  return picked;
+};
+
+/** Steps 1 to 3 and 4 to 7 on the wire: no frame is read, so no GPU is asked for. */
+async function thePages(desk, heard) {
   const rows = desk.getByTestId('guests');
   check('the desk\'s Phone panel offers guests, shut, with no code and no kill',
     (await rows.getAttribute('data-open')) === 'false' && (await desk.getByTestId('guests-qr').count()) === 0 && (await desk.getByTestId('guests-kill').count()) === 0);
@@ -129,9 +151,8 @@ try {
   check('and a kill is in the desk\'s top bar', (await desk.getByTestId('guests-kill').count()) === 1);
 
   // ── The guest's page ────────────────────────────────────────────────
-  const { ctx: guestCtx, page: guest } = await open('guest', PHONE);
   const link = `${BASE}/?guest=1&key=${guestKey}`;
-  await guest.goto(link, { waitUntil: 'networkidle' });
+  const { guest, finger } = await guestOn(link);
   const badge = await until(() => guest.getByTestId('guest-you').textContent({ timeout: 300 }).catch(() => ''));
   check('the code opens the pad, which says who they are', badge === 'Guest 1 · Plate 1', badge || 'nothing');
   const other = await guest.evaluate(() => ({ canvas: document.querySelectorAll('canvas').length, remote: document.querySelectorAll('[data-testid^="remote-"],[data-testid^="mode-"]').length, ranges: document.querySelectorAll('input').length }));
@@ -142,60 +163,16 @@ try {
   await until(async () => (await desk.getByTestId('guests-says').textContent()) === 'Open: 1 guest playing');
   check('the desk counts them', (await desk.getByTestId('guests-says').textContent()) === 'Open: 1 guest playing');
 
-  const cdp = await guestCtx.newCDPSession(guest);
-  const box = await guest.getByTestId('guest-surface').boundingBox();
-  /** A finger on the pad: `path` in the pad's own 0..1, counted from its top left. */
-  const finger = async (path, { hold = 0, step = 30 } = {}) => {
-    const pt = ([x, y]) => [{ x: box.x + x * box.width, y: box.y + y * box.height, id: 0, radiusX: 4, radiusY: 4, force: 0.5 }];
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(path[0]) });
-    for (const p of path.slice(1)) { await wait(step); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(p) }); }
-    if (hold) await wait(hold);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await wait(400);
-  };
-
-  // ── A drop, at its point, in its dye, on the glass ──────────────────
-  /*
-    The dish is held still and the sound's hand off, so what moves between two
-    frames is the wait and the drop. The frame is the wall's own at 64×36; the
-    change is averaged over the ninth of it around the touch and over the ninth
-    mirrored top to bottom, which is where the first build put it.
-  */
-  await desk.evaluate((calm) => window.chromaglassSettings?.(calm), {
-    turbulenceScale: 0, audioImpact: 0, plateRock: 0, beatSqueeze: 0, buoyancy: 0, rainDrip: 0, glassSmear: 0,
-    vibrationFrequency: 0, centerGravity: 0, rotationSpeed: 0, spinImpulse: 0, bubbles: 0,
-    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
-  });
-  const frames = () => desk.evaluate(() => window.chromaglassDebug?.()?.frames ?? 0);
-  const ready = await until(async () => (await frames()) > 20, 30_000);
-  const wall = () => desk.evaluate(async () => { const f = await window.__cgFrame(64, 36); return f ? Array.from(f) : null; });
-  const changeAt = (a, b, u, v) => {
-    let sum = 0, n = 0;
-    for (let y = Math.max(0, Math.round(v * 36) - 6); y < Math.min(36, Math.round(v * 36) + 6); y++)
-      for (let x = Math.max(0, Math.round(u * 64) - 8); x < Math.min(64, Math.round(u * 64) + 8); x++)
-        for (let c = 0; c < 3; c++) { sum += Math.abs(a[(y * 64 + x) * 4 + c] - b[(y * 64 + x) * 4 + c]); n++; }
-    return sum / n;
-  };
-  const picked = await guest.evaluate(() => [...document.querySelectorAll('[data-testid^="guest-dye-"]')].findIndex((b) => /blue|cobalt|cyan/i.test(b.getAttribute('aria-label') ?? '')));
-  await guest.getByTestId(`guest-dye-${picked}`).scrollIntoViewIfNeeded();
-  await guest.getByTestId(`guest-dye-${picked}`).click();
-  for (const [where, u, v] of [['high on the left', 0.36, 0.28], ['low on the right', 0.64, 0.72]]) {
+  // ── A drop, at its point, in its dye ────────────────────────────────
+  const picked = await pickBlue(guest);
+  for (const [where, u, v] of POINTS) {
     const n = heard.length;
-    const idle0 = await wall();
-    await wait(2200);
-    const before = await wall();
-    for (let i = 0; i < 4; i++) await finger([[u, v]]);
-    await shot(guest, `guest-${n}`);
-    await wait(600);
-    const after = await wall();
-    const drops = heard.slice(n);
+    await finger([[u, v]]);
+    const [m] = heard.slice(n);
     check(`a drop ${where} reaches the display at that point, in the dye picked`,
-      drops.length === 4 && drops.every((m) => m.do === 'drop' && m.dye === picked && near(m.x, u) && near(m.y, 1 - v)), JSON.stringify(drops[0] ?? 'none'));
-    if (!ready || !before || !after) { check(`and the glass changes there, ${where}`, false, 'no frame to read: run with PW_WEBGPU=1 where there is no GPU'); continue; }
-    const here = changeAt(before, after, u, v), mirrored = changeAt(before, after, u, 1 - v), idle = changeAt(idle0, before, u, v);
-    check(`and the glass changes there, ${where}`, here > 3 * Math.max(idle, 1) && here > 2 * mirrored,
-      `${here.toFixed(1)} of 255 there, ${mirrored.toFixed(1)} at its mirror, ${idle.toFixed(1)} with no hand`);
+      heard.length === n + 1 && m.do === 'drop' && m.dye === picked && near(m.x, u) && near(m.y, 1 - v), JSON.stringify(m ?? 'none'));
   }
+  await shot(guest, 'guest-drop');
 
   // ── Stir and blow ───────────────────────────────────────────────────
   let n = heard.length;
@@ -218,11 +195,11 @@ try {
   n = heard.length;
   await finger([[0.5, 0.5]], { hold: 300 });
   check('the level at the bottom takes their hands off, and their page says so', offNote && heard.length === n, `${heard.length - n} reached the display`);
-  await shot(desk, 'desk-open');
   await desk.keyboard.press('End');
   await until(async () => !(await guest.getByTestId('guest-note').count()));
   await finger([[0.5, 0.5]], { hold: 300 });
   check('and back up gives them back', heard.length > n, `${heard.length - n} reached the display`);
+  await shot(desk, 'desk-open');
 
   // ── The phone's card and its kill ───────────────────────────────────
   const { page: remote } = await open('remote', PHONE);
@@ -230,7 +207,7 @@ try {
   const onDraw = await until(() => remote.getByTestId('guests-kill').count());
   check('the phone\'s Draw screen has the kill while guests are in', onDraw === 1);
   await shot(remote, 'remote-draw');
-  await remote.getByTestId('remote-nav-controls').click().catch(() => {});
+  await remote.getByTestId('draw-controls').click();
   const card = remote.getByTestId('remote-guests');
   await until(() => card.count());
   await card.scrollIntoViewIfNeeded().catch(() => {});
@@ -245,9 +222,90 @@ try {
   check('the desk says it is shut too', await until(async () => (await rows.getAttribute('data-open')) === 'false') && (await desk.getByTestId('guests-kill').count()) === 0);
   await desk.getByTestId('guests-open').click();
   const url2 = await until(() => desk.getByTestId('guests-url').textContent({ timeout: 300 }).catch(() => null));
+  // The server answers a code from before the kill as "guests are out", never as
+  // a wrong guess: a room of phones holding the last card must not lock the
+  // relay (`retired` in server/guests.js). The page says the same, and what
+  // helps is on it: scan again.
   await guest.goto(link, { waitUntil: 'networkidle' });
-  const ended = await until(async () => { const t = await guest.getByTestId('guest-note').textContent({ timeout: 300 }).catch(() => ''); return /has ended/.test(t) && t; });
-  check('opened again, the code is a new one and the old one is told it has ended', !!url2 && url2 !== url && !!ended, ended || 'said nothing');
+  const old = await until(async () => { const t = await guest.getByTestId('guest-note').textContent({ timeout: 300 }).catch(() => ''); return /Scan the card again/.test(t) && t; });
+  const key2 = url2 && new URL(url2).searchParams.get('key');
+  check('opened again, the code is a new one, and the old one lets nobody in', !!key2 && key2 !== guestKey && !!old && /^0 guests/.test(await desk.getByTestId('guests-kill').textContent()), `"${old || 'said nothing'}"`);
+  await guest.goto(`${BASE}/?guest=1&key=${key2}`, { waitUntil: 'networkidle' });
+  const back = await until(async () => /1 guest/.test(await desk.getByTestId('guests-kill').textContent({ timeout: 300 }).catch(() => '')));
+  n = heard.length;
+  await finger([[0.5, 0.3]], { hold: 300 });
+  check('the new one does: the same phone is back and its hands land', back && await until(() => heard.length > n), `${heard.length - n} reached the display`);
+}
+
+/**
+ * Step 4 on the plate itself. The pages' half reads the wire, and a display
+ * handed the right drop could still put it nowhere, or upside down.
+ *
+ * A part of its own because the two want opposite machines. A machine with no
+ * GPU draws this plate in software, a step every few seconds, and every page
+ * beside it starves: in one run the desk took longer to answer a click than
+ * the pages' half is worth waiting for (7 min 51 s, and one line red for it).
+ * Apart they run side by side and the first needs no GPU at all.
+ *
+ * The waits are counted in the plate's own frames for the same reason: two
+ * seconds is a hundred frames on a GPU and less than one in software, and a
+ * wait that saw no frame would read "nothing moved" as proof.
+ *
+ * The dish is held still and the sound's hand off, so what moves between two
+ * frames is the wait and the drop. The frame is the wall's own at 64×36; the
+ * change is averaged over the ninth of it around the touch and over the same
+ * patch mirrored top to bottom.
+ */
+async function onTheGlass(desk) {
+  await desk.getByTestId('guests-open').click();
+  const url = new URL(await until(() => desk.getByTestId('guests-url').textContent({ timeout: 300 }).catch(() => null), 60_000));
+  const { guest, finger } = await guestOn(`${BASE}${url.pathname}${url.search}`);
+  await pickBlue(guest);
+  await desk.evaluate((calm) => window.chromaglassSettings?.(calm), {
+    turbulenceScale: 0, audioImpact: 0, plateRock: 0, beatSqueeze: 0, buoyancy: 0, rainDrip: 0, glassSmear: 0,
+    vibrationFrequency: 0, centerGravity: 0, rotationSpeed: 0, spinImpulse: 0, bubbles: 0,
+    audioMappings: { velocity: 'none', density: 'none', color: 'none', rotation: 'none' },
+  });
+  const frames = () => desk.evaluate(() => window.chromaglassDebug?.()?.frames ?? 0);
+  const advance = async (n, ms = 60_000) => { const f = await frames(); return until(async () => (await frames()) >= f + n, ms); };
+  const wall = () => desk.evaluate(async () => { const f = await window.__cgFrame(64, 36); return f ? Array.from(f) : null; });
+  const changeAt = (a, b, u, v) => {
+    let sum = 0, n = 0;
+    for (let y = Math.max(0, Math.round(v * 36) - 6); y < Math.min(36, Math.round(v * 36) + 6); y++)
+      for (let x = Math.max(0, Math.round(u * 64) - 8); x < Math.min(64, Math.round(u * 64) + 8); x++)
+        for (let c = 0; c < 3; c++) { sum += Math.abs(a[(y * 64 + x) * 4 + c] - b[(y * 64 + x) * 4 + c]); n++; }
+    return sum / n;
+  };
+  const ready = await advance(3, 180_000);
+  for (const [where, u, v] of POINTS) {
+    const idle0 = await wall();
+    await advance(4);
+    const before = await wall();
+    for (let i = 0; i < 4; i++) await finger([[u, v]]);
+    await advance(4);
+    const after = await wall();
+    if (!ready || !idle0 || !before || !after) { check(`the glass changes where the hand was, ${where}`, false, `no frame to read (${await frames()} drawn): run with PW_WEBGPU=1 where there is no GPU`); continue; }
+    const here = changeAt(before, after, u, v), mirrored = changeAt(before, after, u, 1 - v), idle = changeAt(idle0, before, u, v);
+    check(`the glass changes where the hand was, ${where}`, here > 3 * Math.max(idle, 1) && here > 2 * mirrored,
+      `${here.toFixed(1)} of 255 there, ${mirrored.toFixed(1)} at its mirror, ${idle.toFixed(1)} with no hand`);
+  }
+}
+
+try {
+  // ── The desk ────────────────────────────────────────────────────────
+  const { page: desk } = await open('desk', { viewport: GLASS ? { width: 1024, height: 700 } : { width: 1440, height: 900 } });
+  /** Every guest's gesture the display was handed, in order. */
+  const heard = [];
+  desk.on('websocket', (ws) => ws.on('framereceived', ({ payload }) => {
+    if (typeof payload !== 'string' || !payload.includes('"guest"')) return;
+    try { const m = JSON.parse(payload); if (m.type === 'guest') heard.push(m); } catch { /* not ours */ }
+  }));
+  await desk.goto(`${BASE}/?debug&look=milk-marble&dpr=0.35`, { waitUntil: 'networkidle' });
+  await until(() => desk.getByTestId('mode-segmented-setup').count(), 20_000);
+  await clickAt(desk, 'mode-segmented-setup');
+  await until(() => desk.getByTestId('guests').count());
+  if (GLASS) await onTheGlass(desk);
+  else await thePages(desk, heard);
 } catch (e) {
   check('ran to the end', false, String(e?.stack ?? e).slice(0, 500));
 }

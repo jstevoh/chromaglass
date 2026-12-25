@@ -4079,6 +4079,23 @@
       ]
     },
     {
+      "name": "A guest's drop lands on the glass where they touched",
+      "shard": "lab48",
+      "run": "npm run guestpad -- --glass",
+      "minutes": 6,
+      "timeout": 15,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "The other half of A guest's hands (scripts/guestpad.mjs, PLAN.md",
+        "14m-guest): the real plate drawn in software, a blue drop from a guest's",
+        "phone high on the left and one low on the right, each read against its",
+        "mirror point and against the same wait with no hand, so an upside-down or",
+        "misplaced drop is red. 2 min 47 s here, times 1.65 and a build: 6 minutes."
+      ]
+    },
+    {
       "name": "Closest Viewers shrinks the beat's whole-picture press to the same angle at the nearest seat",
       "shard": "lab48",
       "run": "npm run viewers",
@@ -4922,6 +4939,19 @@
       ]
     },
     {
+      "name": "A guest's hands",
+      "shard": "browser2",
+      "run": "node --experimental-strip-types scripts/guestpad.mjs",
+      "why": [
+        "The guest key end to end (scripts/guestpad.mjs, PLAN.md 14m-guest): the",
+        "desk opens guests, a phone scans the code, its drop, breath and stir reach",
+        "the display where the finger was and in the dye it picked, the level and",
+        "the plate chosen on the desk hold, and the phone remote's one press puts",
+        "everyone out and ends the code. No GPU: the wire is read, not the plate.",
+        "dist/ is the phone step's build."
+      ]
+    },
+    {
       "name": "The network display over https",
       "shard": "browser2",
       "run": "node scripts/netdisplay.mjs",
@@ -4944,8 +4974,11 @@
         "one, or past three wrong ones is refused; only the laptop is handed",
         "either key; a page on another site, a flood of sockets and a frame",
         "over the cap are turned away; and the server restarted under a linked",
-        "phone and laptop comes back without anyone touching either. No GPU;",
-        "dist/ is the phone step's build."
+        "phone and laptop comes back without anyone touching either. The guest",
+        "key (14m-guest): a guest's socket may drop, blow and finger, counted,",
+        "and a patch or any other message from it is dropped; its key opens no",
+        "other role and dies with the kill. No GPU; dist/ is the phone step's",
+        "build."
       ]
     },
     {
