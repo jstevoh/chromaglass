@@ -29,8 +29,8 @@
  * `--thirty` (PLAN 53-16r). The first 25 steps came clean and the plate still broke: at thirty steps a second a step
  * is twice as long, and Classic and Splodascope were in pieces some seconds later. An edge cell now answers a step by
  * the share of it that it can hold (stepGain, src/gpu/wgsl/fluid/capFace.ts), so both looks are run ten seconds at
- * thirty and asked that no reading has specks and that the drops are still there. The control is the same Classic
- * with the share put out (always a whole step), which must break.
+ * thirty and asked that no reading has specks and that the drops are still there. The control is the same two looks
+ * with the share put out (always a whole step), which must not pass.
  */
 import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
@@ -102,14 +102,20 @@ const whole = {
 };
 const run = async (LOOK, opts) => { const at = { LOOK, RATE: 30, SECONDS: 10 }, r = await alive(at, opts); say(r, at); return r; };
 const most = (r) => Math.max(...r.rows.map((x) => x.specks + x.holes));
-const left = (r) => r.rows[r.rows.length - 1].bodies / r.rows[0].bodies;
-const BARS = { splodascope: { specks: 10, left: 0.8 }, classic: { specks: 10, left: 0.5 } };
+// Each look's plate as laid (bodies, so a count that found nothing cannot pass), its specks at any reading and the share of
+// its drops still drops at the end. Drops only join, so more of them than were laid is a break into pieces too big to be
+// specks, asked at every reading; and the plate has to have moved and kept its oil, or whole drops say nothing.
+const BARS = { splodascope: { laid: 30, specks: 10, left: 0.8 }, classic: { laid: 150, specks: 10, left: 0.5 } };
+const read = (r, bar) => {
+  const [a] = r.rows, drops = r.rows.map((x) => x.bodies / a.bodies), oil = r.rows.map((x) => x.oil / a.oil), peak = r.carry?.peak;
+  const measured = r.rows.length === 3 && a.bodies >= bar.laid && Number.isFinite(peak) && peak > 0.1 && oil.every((v) => v > 0.8 && v < 1.05);
+  return { measured, kept: most(r) <= bar.specks && Math.min(...drops) >= bar.left && Math.max(...drops) <= 1.1,
+    said: `at most ${most(r)} specks at a reading (bar ${bar.specks}), drops ${drops.map((v) => (100 * v).toFixed(0)).join(' ')}% of those laid (bars ${100 * bar.left} and 110), oil ${oil.map((v) => (100 * v).toFixed(0)).join(' ')}%, fastest face ${peak?.toFixed(2)}` };
+};
 for (const [look, bar] of Object.entries(BARS)) {
-  const r = await run(look);
-  check(`${look} at thirty steps a second keeps its drops whole for ten seconds`, r.rows.length === 3 && r.rows[0].bodies >= 30 && most(r) <= bar.specks && left(r) >= bar.left,
-    `at most ${most(r)} specks at a reading (bar ${bar.specks}), ${(100 * left(r)).toFixed(0)}% of its drops still drops (bar ${100 * bar.left}%)`);
+  const now = read(await run(look), bar), was = read(await run(look, { plugins: [whole], tag: 'dropsalive-whole' }), bar);
+  check(`${look} at thirty steps a second keeps its drops whole for ten seconds`, now.measured && now.kept, now.said);
+  check(`the control: with every edge answering a whole step, as it did, ${look} does not`, !was.kept, was.said);
 }
-const broken = await run('classic', { plugins: [whole], tag: 'dropsalive-whole' });
-check('the control: with every edge answering a whole step, as it did, Classic breaks up', most(broken) > 4 * BARS.classic.specks, `at most ${most(broken)} specks at a reading (over ${4 * BARS.classic.specks})`);
 console.log(`${passed}/${passed + failed}`);
 process.exit(failed ? 1 : 0);

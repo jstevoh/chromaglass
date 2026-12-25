@@ -209,11 +209,17 @@ check('7. the control: a [1 6 15 20 15 6 1] blur (cos⁶) under the same spread 
 // at every k (the blur lets less of a short wave through), so this is the worst it can be.
 //
 // The share is worked out here from the formula, so the WGSL's is held to that one shape, and so is what the passes hand it.
+const { FILM_DECAY } = await load('src/gpu/wgsl/fluid/capillary.ts');
 const passText = readFileSync('src/gpu/fluid/passes.ts', 'utf8').replace(/\/\/[^\n]*/g, '');
 const GAIN = ['if (A.b.x < 0.5) { return 1.0; }', 'let w = max(select(A.a.w, A.b.y, slowed), 0.05);', `let k = min(1.0 / w, ${Math.PI.toFixed(6)});`,
   'let film = 3.0 * abs(A.b.z) * stiff * k * exp(-0.5 * k * k * w * w);', `return min(1.0, ${CAP_LIMIT.toFixed(1)} / (select(A.b.x, A.b.w, slowed) + film));`,
-  'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));', 'let x = gain * (2.0 * k - kPrev - pPrev);', 'vec4f(w * x, w * (gain * k + (1.0 - gain) * pPrev), w, kind)'];
-const HANDED = ['const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));', 'const wide = spreadOf(S60), thin = spreadOf(S * slow);',
+  'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));', 'let x = gain * (2.0 * k - kPrev - pPrev);', 'vec4f(w * x, w * (gain * k + (1.0 - gain) * pPrev), w, kind)',
+  // The film's force and its stiffness, the slope of each part over its own reach; and the vote, which reads the sign of S.
+  `return vec2f(push - pull, 2.0 * (push / ${FILM_DECAY.toFixed(2)} + pull / ${(FILM_DECAY + 1).toFixed(2)}));`,
+  'textureLoad(prevF, p, 0).w, A.b.w > 0.5 && A.b.z > 0.0);'];
+const HANDED = ['const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);',
+  'const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));', '[a[0], a[1], a[2], wide, this.capHist',
+  'const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));', 'const wide = spreadOf(S60), thin = spreadOf(S * slow);',
   'this.capHist ? capWorstWave(S, wide) : 0, thin,', 'S60 > VOTE_S_LEAST ? S : -S, voted ? capWorstWave(S * slow, thin) : 0'];
 const astray = [...GAIN.filter((part) => !once(part)), ...HANDED.filter((part) => passText.split(part).length !== 2)];
 check('8. the share of a step an edge answers by is the formula worked out below, and the passes hand it each law\'s spread and S', astray.length === 0,
