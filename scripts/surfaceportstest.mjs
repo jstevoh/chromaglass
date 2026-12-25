@@ -200,6 +200,9 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
   const inRoute = (way.match(CALLED) ?? []).length;
   line(inHost === 0 && inFilm === 1 && count(film, "typeof dawn.importIOSurface === 'function'") === 1 && (film.match(CALLED) ?? []).length === 0 && inRoute === 2 && count(film, "surfaceRoute(dawn, env).open(device, id, width, height, 'bgra8unorm')") === 1,
     'neither the host nor the film module imports a surface itself (the route\'s own file is the control the pattern finds)', `host ${inHost}, film ${inFilm} (the question whether there is an import), route ${inRoute} calls`);
+  // The runs below hand the film module an environment of their own, so what the host hands it
+  // is read here: any argument after `dawn` could send a private film's frames by number.
+  line(count(host, 'makeFilmSurfaces(') === 1 && count(host, 'const film = makeFilmSurfaces(dawn);') === 1, 'the host opens a film on the environment the app gave it, with nothing put in its place');
   // The function's own text: from its name to the next line that begins a function at the left edge.
   const open = host.slice(host.indexOf('async function openSurfaces('));
   const body = open.slice(0, open.slice(1).search(/\n(async )?function /) + 1);
@@ -213,22 +216,29 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
   const FRAME = { kind: 'surface', id: 91, width: 1280, height: 720 };
   const run = (has, env) => {
     const calls = [];
+    // Dawn's access to a shared surface, begun and ended round every draw: `true` is that the
+    // surface already holds a picture (a film's always does), or Dawn clears it first.
+    const access = [];
     const dawn = {};
-    for (const name of has) dawn[name] = (...args) => { calls.push([name, ...args]); return { texture: { destroy() {} }, begin: () => true, end: () => {} }; };
+    for (const name of has) dawn[name] = (...args) => { calls.push([name, ...args]); return { texture: { destroy() {} }, begin: (held) => { access.push(`begin ${held}`); return true; }, end: () => { access.push('end'); } }; };
     const film = makeFilmSurfaces(dawn, () => 0, env);
     // Named and opened three times over, as a pool's buffer that comes round again is.
     const opens = [0, 1, 2].map(() => {
       const shot = film.opener(FRAME)?.open(DEVICE) ?? null;
+      shot?.begin();
       shot?.drew?.(true);
+      shot?.end();
       return !!shot;
     });
-    return { calls, opens, counts: film.report() };
+    return { calls, opens, access: access.join(), counts: film.report() };
   };
   const both = ['importIOSurface', 'importIOSurfaceByPort'];
   const id = run(both, {});
   line(JSON.stringify(id.calls) === JSON.stringify([['importIOSurface', DEVICE, 91, 1280, 720, 'bgra8unorm']]) && id.opens.every(Boolean), 'no service named: a film\'s frame is imported by number, once for three showings', JSON.stringify(id.calls));
   const port = run(both, { [SURFACE_SERVICE]: NAME });
   line(JSON.stringify(port.calls) === JSON.stringify([['importIOSurfaceByPort', DEVICE, NAME, 91, 1280, 720, 'bgra8unorm']]) && port.opens.every(Boolean), 'a service named: a film\'s frame is asked for by port on that name, and never by number', JSON.stringify(port.calls));
+  const THRICE = Array(3).fill('begin true,end').join();
+  line(id.access === THRICE && port.access === THRICE, 'on either road each showing begins Dawn\'s access to the surface as one already drawn, and ends it', port.access);
   const old = ['importIOSurface', null].map((name) => run(name ? [name] : [], { [SURFACE_SERVICE]: NAME }));
   line(old.every((r) => r.calls.length === 0 && r.opens.every((o) => !o) && /importIOSurfaceByPort/.test(r.counts.lastError ?? '')), 'a service named and a dawn.node with no port import: the frame is not drawn, the reason is kept, and nothing is looked up by number', old[0].counts.lastError?.slice(0, 80));
 }
@@ -254,13 +264,22 @@ const NAME = 'art.chromaglass.plate.4242.9f3a.1';
   // buffer's surface properties are that value.
   const others = readdirSync(dir).filter((f) => f.endsWith('.swift') && !/^DawnPlate/.test(f)).sort();
   const flagged = others.flatMap((f) => (code(readFileSync(join(dir, f), 'utf8')).match(/kIOSurfaceIsGlobal/g) ?? []).map(() => f));
-  const asked = others.concat(files).flatMap((f) => (code(readFileSync(join(dir, f), 'utf8')).match(/kCVPixelBufferIOSurfacePropertiesKey as String:[^\n]*/g) ?? []).map((m) => [f, m]));
-  const ruled = asked.filter(([, m]) => m === 'kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,').map(([f]) => f);
-  line(flagged.join() === 'PlateSurfacePorts.swift' && ['FilmCapture.swift', 'FilmFrames.swift', 'FilmStep.swift'].every((f) => ruled.includes(f)) && asked.every(([f]) => ruled.includes(f) || !/^(Film|Dawn)/.test(f)),
-    'every film buffer the helper opens takes its surface\'s kind from the one place that knows the road', `flag in ${flagged.join()}; ${ruled.join()} of ${asked.map(([f]) => f).join()}`);
-  line(count(ports, 'private static let asked = ProcessInfo.processInfo.environment[word] == "1"') === 1 && count(ports, 'return !asked || failed') === 1 && count(ports, 'Self.failed = true') === 1 && ports.indexOf('Self.failed = true') > named && count(ports, 'failed = false') === 1
+  // Per entry and by any spelling of the key, not per file: one right entry does not pass a
+  // second dictionary beside it.
+  const RULED = 'kCVPixelBufferIOSurfacePropertiesKey as String: PlateSurfacePorts.filmSurface,';
+  const asked = others.concat(files).filter((f) => /^(Film|Dawn)/.test(f)).flatMap((f) => (code(readFileSync(join(dir, f), 'utf8')).match(/kCVPixelBufferIOSurfacePropertiesKey[^\n]*/g) ?? []).map((m) => [f, m]));
+  line(flagged.join() === 'PlateSurfacePorts.swift' && ['FilmCapture.swift', 'FilmFrames.swift', 'FilmStep.swift'].every((f) => asked.some(([g]) => g === f)) && asked.every(([, m]) => m === RULED),
+    'every film buffer the helper opens takes its surface\'s kind from the one place that knows the road', `flag in ${flagged.join()}; ${asked.filter(([, m]) => m === RULED).length} of ${asked.length} entries, in ${asked.map(([f]) => f).join()}`);
+  line(count(ports, 'private static let asked = ProcessInfo.processInfo.environment[word] == "1"') === 1 && count(ports, 'return !asked || failed') === 1 && count(ports, 'Self.failed = true') === 1 && /\}, &kernel\) else \{\s*Self\.lock\.lock\(\)\s*Self\.failed = true\s*Self\.lock\.unlock\(\)/.test(ports) && count(ports, 'failed = false') === 1
     && count(ports, 'static var filmSurface: [String: Any] { filmByNumber ? [kIOSurfaceIsGlobal as String: true] : [:] }') === 1,
     'a film\'s surface is private only when the word was given and no plate\'s name failed to check in');
+  // The plate asks for its surfaces from the main thread's own work, and a busy main thread must
+  // not hold the answer to the helper: the name is served from a queue of its own.
+  line(count(ports, 'CGSurfacePortsServe(') === 1 && count(ports, 'CGSurfacePortsServe(name, DispatchQueue(label: ') === 1, 'the name is answered from its own queue, not the main thread\'s');
+  // A capture card's pool outlives the plate that settled the road, so it is made again when the
+  // road changes, and only then: made on every frame it would drop frames already named.
+  const capture = code(text('mac', 'Sources', 'ChromaGlassNative', 'FilmCapture.swift'));
+  line(count(capture, 'if pool == nil || poolSize != (w, h) || poolByNumber != byNumber {') === 1 && count(capture, 'poolByNumber = byNumber\n') === 1, 'a capture\'s pool is made again when the road its frames take changes, and remembers the road it was made for');
   const surfacesFirst = plate.search(/guard makeSurfaces\(width: options\.size/);
   const filmThen = plate.search(/film = FilmFrames\(url: url\)/);
   line(surfacesFirst >= 0 && filmThen > surfacesFirst, 'the plate\'s surfaces are made, and its service with them, before the film whose kind that settles', `${surfacesFirst} < ${filmThen}`);
