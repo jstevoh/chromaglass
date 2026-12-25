@@ -1,0 +1,66 @@
+# Five Antigravity PRs carried as one: thick walls, Ferro Drop, the show controls, drop dye, drop dials
+
+Ships: none
+
+The items themselves are shipped by the five entries carried with this one (`25-9h-thickwalls.md`,
+`25-29e-ferro-drop-look.md`, `25-55-40-55-10-showcontrols.md`, `25-29b-dropdye.md`,
+`25-29f-drop-dials.md`). This entry is the record of what the carry had to change so that the five
+could land together, and of what it found on the way.
+
+**What was wrong.** Thirteen Antigravity pull requests stood open against the feed's limit of ten,
+so the feed held every waiting brief. Four merged as they were (#2187 after its check review,
+#2198, #2217, #2220). Five could not: #2200, #2224, #2223 and #2225 each appended to the same
+`package.json` script lines and the same one-line README paragraphs, so each went `dirty` as soon
+as another merged, and #2216 was red on a pinned check that only this lane may move.
+
+**What changed, beyond the five diffs.**
+
+- `scripts/panel.mjs` pinned Blackout to the header's trailing slot and Send to wall to the
+  header's Wall dot (`onWall={p.onSendToWall}`, no `send-to-wall` in `Desk.tsx`). 55-40 and 55-10
+  moved both on purpose. The line `both desks put actions on the top bar at all` now reads the new
+  places through `scripts/panelShowBar.mjs` (a module beside `panel.mjs`, which stands at its size
+  ceiling): Save Look once in the plate bar; Blackout once, inside `plate-show-group`, and not in
+  the header; Send to wall once, in `WallPreviewStrip.tsx`, mounted once in the bar behind
+  `!live && !!p.dots.wall`; no wall handler handed to the header. Three planted faults each turned
+  it red (the gate removed, a second Blackout in a `trailing=` slot, `onWall=` handed back).
+- `scripts/layout.mjs` `cluster()` took `desk-tabs` as the right end of the centred switch. Since
+  55-40 the `+ Panel` and pencil group (`desk-edit-group`) sits to its right, outside the strip, so
+  the gap lines measured into it and folded the header before Record was pressed. It now reads
+  `desk-edit-group` when there is one, else `desk-tabs`. No tolerance moved.
+- `src/presets.ts` went 81 bytes past the 100 KB limit once Ferro Drop and the other looks of the
+  night met. The look moved, byte for byte, into `src/presetsFerro.ts` and is imported back in
+  place, as Soap Film already is.
+- `25-29e-ferro-drop-look.md` had five bullets the fold does not read; they are rewritten as notes
+  on 29e and 8-tabs-b-2 with the same words.
+
+## Found
+
+- **55-40-zoomchip** (S, Antigravity, open) at 1024 wide the zoom chip is wider than the plate, so
+  `npm run layout` reads two lines red (`zoomed in on perform at 1024` and `on sequence at 1024`:
+  `chip outside the plate, 194 px down`). Measured on `main` at `e9e4585` before this carry: chip
+  264 to 735 px, plate 303 to 696 px; the carry reads the same boxes, so the chip is 471 px wide
+  against a 393 px plate. Which merge widened it was not looked for. Let the chip wrap or drop its
+  labels at that width. Pass mark: both lines ok, and the 1280 and 1440 lines still ok.
+- **54i-2g-2c** (S, Antigravity, open) `padTypesOk` in `checkRemote` (`scripts/touchtime.mjs`)
+  cannot see a wrong type being sent: changing the streak send to `type: 'finger'` stayed
+  `all ok`, on `main` before #2187 and after it. Match the types inside the `send(...)` calls only,
+  and plant that mutation in `--break`.
+- **19ak-83** (S, Claude, open) `thickwalls`, `dropdye` and `carryskip` are in `package.json`
+  but not in `scripts/checks.json`, so nothing runs them after this merge. Register the three and
+  add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
+
+## Notes
+
+- **55-40** the two check moves `docs/plan/needs/55-40-55-10-checks.md` asked for are made here;
+  the two new checks it asks for (the 400 px show-group span, the Preview wall strip) are still
+  owed and the needs file now lists only those.
+- **54i-2g-2** `25-54i-2g-2-touchtime-holes.md` lists the item under both `Ships:` and Found as
+  open; it shipped with #2187 (seven planted mutations go red that stayed green before).
+- **9d** #2199 is closed unmerged; its branch `antigravity/feed-9d-ferrofaults` keeps the draft
+  (the tighter labyrinth wall, the light-table filter, the meniscus roll-off, and the draft
+  harness `scripts/ferrofaults.mjs`). It was stopped at its time limit with `npm run spikes` at
+  5/7 and `npm run fingers` at 4/5, and its faults need a real GPU to judge. Start the next try
+  from that branch.
+- **34a-9f** #2195 is closed unmerged; its branch `antigravity/feed-34a-9f-lavasaw` keeps the
+  cubic B-spline capillary kernel, `CAP_REACH` 64 and the draft `scripts/lavasaw.mjs`. Its own
+  body says not to merge it as it stands, and Lava Lamp is on hold (the owner, 2026-12-24).
