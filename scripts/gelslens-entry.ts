@@ -151,10 +151,9 @@ function makeDummyFluid(): FluidSimulation {
   const dummyGpu = Object.create(WebGPUFluid.prototype) as Record<string, unknown>;
   Object.defineProperty(dummyGpu, 'fields', { value: { dye: { width: 64, height: 64 } }, configurable: true });
   dummyGpu.splatParticles = () => {};
-  dummyGpu.depositBubbleRims = () => {};
   dummyGpu.armRide = () => {};
   dummyGpu.frameRider = { before() {}, after() {}, submitted() {} };
-  return { gpu: dummyGpu, depositBubbleRims: () => {} } as unknown as FluidSimulation;
+  return { gpu: dummyGpu } as unknown as FluidSimulation;
 }
 
 const api = {

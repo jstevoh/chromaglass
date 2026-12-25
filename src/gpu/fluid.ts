@@ -281,7 +281,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
-      ['airExcludeDeposit', [dye], false],
+      ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
       ['macCormackAir', [dye], false],
       ['depositChem', [dye], open.chemistry],
       ['grayScott', [dye], open.chemistry],
@@ -1167,16 +1167,22 @@ export class WebGPUFluid extends FluidAlcohol {
       After the advection, so the dye that moved this step is the dye the
       hole is cut from; before anything reads the plate, so nothing sees
       liquid where the bubble is. Skipped entirely when no bubble is on the
-      plate, which is most looks — `stage` does not open a pass it is told
-      not to, so the profiler reads zero rather than the cost of nothing.
+      plate, which is most looks, so the profiler reads zero there rather
+      than the cost of nothing.
+      It runs once more on the step the last air leaves (`air.leaving`):
+      that is the step the popped bubble's hole fills from the liquid round
+      it, and with no air on the plate `any` alone would skip it and leave
+      the hole empty (measured: 0.00 against the pool's 2.99).
 
       Only off a thin gap now (PLAN 15g-8b). On a thin gap the bubble's
       liquid leaves across its cells' faces as the air arrives (the air's
       source in hsDivergence, carried per unit of liquid by airLiquid), so
-      the colour goes where the liquid goes and none is deleted here, nor
-      painted back by the CPU (depositBubbleRims stands down there).
+      the colour goes where the liquid goes and none is deleted here. Off
+      it, this stage keeps the displaced dye on the plate itself (the comment
+      on `airExclude`, wgsl/fluid/gap.ts); the ring the CPU once painted back
+      from a readback mirror is gone.
     */
-    if (!thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001) {
+    if (!thin && !!(this.air?.any || this.air?.leaving) && (p.bubbleClear ?? 1) > 0.001) {
       const pass = this.stage('air exclude');
       this.runAirExclude(pass, p.bubbleClear ?? 1);
     }
