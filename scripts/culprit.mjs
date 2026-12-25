@@ -293,7 +293,14 @@ export function newestFirst(lists) {
 
 // Main's completed deploys and sweeps, newest first, from the run `at` (an
 // id) back, `back` of them. Shared by walkOne and --standing.
-export async function mainRuns(back, at = null) {
+// The runs read: the newest `back`, and past them the next `sweeps` sweeps.
+// Since 12-24 (50h-10) the Mac shards run in the nightly sweep only, and
+// forty runs of main are a few hours of deploys, so the standing report
+// (19ak-77b) asks for the sweeps before them as well: those are where a Mac's
+// earlier readings are. The walk of one check asks for none, as before.
+export const windowOf = (list, back, sweeps = 0) => [...list.slice(0, back), ...list.slice(back).filter((r) => r.kind === 'sweep').slice(0, sweeps)];
+
+export async function mainRuns(back, at = null, { sweeps = 0 } = {}) {
   const runs = [];
   for (const wf of WORKFLOWS) {
     const mine = [];
@@ -313,8 +320,7 @@ export async function mainRuns(back, at = null) {
     try { list = newestFirst([list, [await api(`actions/runs/${at}`)]]); } catch { /* said below */ }
   }
   if (at) { const i = list.findIndex((r) => String(r.id) === String(at)); if (i < 0) throw new Error(`run ${at} is not among the last ${list.length} deploys and sweeps of main`); list = list.slice(i); }
-  list = list.slice(0, back);
-  return list;
+  return windowOf(list, back, sweeps);
 }
 
 async function walkOne(check, man, { at, back, line }) {
@@ -430,7 +436,7 @@ async function main() {
   if (opt('--reds')) return reds(opt('--reds'), Number(opt('--back') ?? 40));
   if (args.includes('--standing')) {
     const { standingReport } = await import('./standingreds.mjs');
-    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool });
+    await standingReport({ at: opt('--run'), back: Number(opt('--back') ?? 40), json: args.includes('--json') }, { mainRuns, api, jobLog, pool, macOf });
     return;
   }
   const text = opt('--check');
@@ -502,6 +508,11 @@ async function selftest() {
   ]);
   say(mixed.map((r) => r.id).join() === '30,20,10' && mixed[1].kind === 'sweep' && mixed[0].kind === 'deploy', `the nightly sweep is walked between the deploys around it, marked as a sweep (got ${mixed.map((r) => `${r.id}:${r.kind}`).join(' ')})`);
   say(newestFirst([[{ id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }]])[0].kind === 'deploy', 'control: a deploy alone is a deploy');
+  // 19ak-77b: the standing report's window. Six runs newest first, sweeps at
+  // the third, fifth and sixth places.
+  const six = ['deploy', 'deploy', 'sweep', 'deploy', 'sweep', 'sweep'].map((kind, i) => ({ id: 6 - i, kind }));
+  say(windowOf(six, 2, 2).map((r) => r.id).join() === '6,5,4,2', `the standing report's window is the newest runs and, past them, the sweeps before (19ak-77b): 2 runs and 2 sweeps of six read ${windowOf(six, 2, 2).map((r) => r.id).join()} (bar 6,5,4,2)`);
+  say(windowOf(six, 2).map((r) => r.id).join() === '6,5' && windowOf(six, 4, 1).map((r) => r.id).join() === '6,5,4,3,2', 'control: asked for no sweeps the window is the newest runs alone, and a sweep inside it is not read twice');
   say(WORKFLOWS.includes('sweep.yml') && existsSync(join(ROOT, '.github/workflows/sweep.yml')), 'the sweep workflow walked here exists');
 
   const commits = [
