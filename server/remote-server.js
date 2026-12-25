@@ -42,6 +42,7 @@ import { updatesCall } from './assistantUpdates.js';
 import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistantOutputs.js';
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
 import { createTvRemote } from './tv-remote.js';
+import { createGuests, GUEST_FRAME_MAX } from './guests.js';
 import { advertise, instanceLabel } from './bonjour.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -494,7 +495,7 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 /** Messages only the relay itself may send; a client sending one is ignored. */
-const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks']);
+const RELAY_ONLY = new Set(['clock-pong', 'denied', 'request-state', 'request-cast', 'mirrors', 'controllers', 'assistants', 'hello', 'link', 'osc-out', 'daw', 'daw-slot', 'daw-transport', 'assistant-mode', 'assistant-reply', 'tv-join', 'tv-leave', 'tv-show', 'tv-code', 'tv-key', 'tv-pairing', 'tv-looks', 'guests', 'guest', 'guest-you']);
 /** Last full `RemoteState` and version received from each display socket, so deltas merge cleanly for legacy peers and late joiners. */
 const displayStates = new Map();
 /** Controller sockets whose `hello` advertised support for versioned incremental `state` deltas. */
@@ -548,6 +549,20 @@ const pairedTvs = new WeakSet();
 const pairingMessage = () => ({ type: 'tv-pairing', asks: pairing.list(), paired: pairing.paired() });
 const tellPairing = () => { for (const d of clientsOf('display')) sendTo(d, pairingMessage()); };
 const refuseTv = (socket, reason) => { sendTo(socket, { type: 'denied', reason }); try { socket.close(); } catch { /* gone */ } };
+
+// ── Guests (PLAN 14m-guest) ────────────────────────────────────────────
+// A key that opens three gestures and nothing else (`guests.js` holds the
+// rules and says why). The key and the list go to the desk and to the show's
+// own phones, which draw the card a guest scans; a guest hears only its own
+// number, its plate and the level.
+const guests = createGuests({ same: keyIs, taken: SHOW_KEY });
+const tellGuests = () => {
+  const now = JSON.stringify(guests.message());
+  broadcastTo('display', now);
+  broadcastTo('controller', now);
+};
+const tellGuestsThemselves = () => { for (const g of guests.sockets()) sendTo(g, guests.you(g)); };
+const refuseGuest = (socket, reason) => { sendTo(socket, { type: 'denied', reason }); try { socket.close(); } catch { /* gone */ } };
 const pairingWatch = setInterval(() => {
   const old = pairing.expire();
   for (const s of old) refuseTv(s, 'expired');
@@ -657,6 +672,27 @@ wss.on('connection', (socket, req) => {
   socket.on('error', (err) => { console.log(`  socket error: ${err.message}`); });
 
   socket.on('message', (data) => {
+    // A guest's frame is counted before it is read, so a flood costs a
+    // subtraction and not a parse, and nothing below this block ever sees a
+    // guest: what it may say is `guests.gesture`'s whole answer.
+    if (roles.get(socket) === 'guest') {
+      if (!guests.frame(socket)) {
+        console.log('  a guest was put out: too many messages');
+        const was = guests.drop(socket);
+        roles.set(socket, 'gone');
+        refuseGuest(socket, 'busy');
+        if (was) tellGuests();
+        return;
+      }
+      if (data.length > GUEST_FRAME_MAX) return;
+      let hand;
+      try { hand = JSON.parse(data.toString()); } catch { return; }
+      const out = hand && typeof hand === 'object' ? guests.gesture(socket, hand) : null;
+      if (out) broadcastTo('display', JSON.stringify(out));
+      return;
+    }
+    // Put out for flooding, with its close still on the way: heard no more.
+    if (roles.get(socket) === 'gone') return;
     const raw = data.toString();
     let message;
     try {
@@ -669,7 +705,7 @@ wss.on('connection', (socket, req) => {
     if (message.type === 'hello') {
       // One hello a socket: a second would be a free guess past the lock.
       if (roles.get(socket) !== 'unknown') return;
-      const role = message.role === 'display' ? 'display' : message.role === 'mirror' ? 'mirror' : message.role === 'assistant' ? 'assistant' : message.role === 'tv' ? 'tv' : 'controller';
+      const role = message.role === 'display' ? 'display' : message.role === 'mirror' ? 'mirror' : message.role === 'assistant' ? 'assistant' : message.role === 'tv' ? 'tv' : message.role === 'guest' ? 'guest' : 'controller';
       // Only from this Mac, and only while the owner's switch is on. Not a
       // guess at the key, so it never counts towards a lockout.
       // And only with a Home or Pro key (PLAN 44l-1, assistantLicence.js).
@@ -688,6 +724,28 @@ wss.on('connection', (socket, req) => {
         console.log(`  ${role} refused: ${address} is locked out for ${Math.ceil(locked / 60_000)} min`);
         socket.send(JSON.stringify({ type: 'denied', reason: 'locked', retryMs: locked }));
         socket.close();
+        return;
+      }
+      // A guest: its own key, and never the show's (nor its key any other
+      // role's: those compare with SHOW_KEY below). Closed is not a guess, so
+      // a card scanned before the desk opened the guests, or after the kill,
+      // locks nobody out.
+      if (role === 'guest') {
+        const say = guests.checkKey(message.key);
+        if (say === 'wrong' && !laptop) wrongKey(address);
+        const you = say === 'ok' ? guests.admit(socket, address, laptop) : null;
+        if (!you) {
+          const reason = say === 'closed' ? 'guests-closed' : say === 'wrong' ? 'key' : 'guests-full';
+          console.log(`  guest refused: ${reason}`);
+          refuseGuest(socket, reason);
+          return;
+        }
+        named(req);
+        clearTimeout(deadline);
+        roles.set(socket, 'guest');
+        console.log(`  guest ${you.n} connected (${guests.sockets().length} now)`);
+        sendTo(socket, you);
+        tellGuests();
         return;
       }
       // A TV asking to pair has no key to be wrong: it waits for the
@@ -751,6 +809,7 @@ wss.on('connection', (socket, req) => {
           broadcastTo('display', JSON.stringify({ type: 'request-state' }));
         }
         broadcastTo('display', JSON.stringify({ type: 'controllers', count }));
+        sendTo(socket, guests.message());
       }
       if (role === 'mirror') {
         broadcastTo('display', JSON.stringify({ type: 'request-cast' }));
@@ -782,6 +841,7 @@ wss.on('connection', (socket, req) => {
           if (dawState && (dawState.on || dawState.error || dawState.locked || dawState.instances?.length)) socket.send(JSON.stringify(dawState));
           // And the TVs asking to pair, and how many are paired.
           socket.send(JSON.stringify(pairingMessage()));
+          socket.send(JSON.stringify(guests.message()));
         }
         // TVs waiting with no show (the laptop's page reloaded, or the app
         // just opened) are this display's now.
@@ -830,6 +890,23 @@ wss.on('connection', (socket, req) => {
         }
       }
       tellPairing();
+      return;
+    }
+    // The guests' level, plate and kill (PLAN 14m-guest), from the desk or a
+    // phone with the show's key: the performer is as often at the phone as at
+    // the laptop, and a kill has to be within reach of both. From any other
+    // role it falls through to that role's own rules, which refuse it.
+    if ((message.type === 'guests-set' || message.type === 'guest-plate') && (from === 'display' || from === 'controller')) {
+      if (message.type === 'guest-plate') {
+        if (!guests.setPlate(message)) return;
+      } else {
+        const { changed, out } = guests.set(message);
+        for (const g of out) { roles.set(g, 'gone'); refuseGuest(g, 'guests-closed'); }
+        if (out.length) console.log(`  guests closed: ${out.length} put out`);
+        if (!changed) return;
+      }
+      tellGuests();
+      tellGuestsThemselves();
       return;
     }
     // A TV's remote picks a look (PLAN 12-tv-remote): only a preset the
@@ -1063,6 +1140,7 @@ wss.on('connection', (socket, req) => {
       broadcastTo('display', JSON.stringify({ type: 'mirrors', count }));
     }
     if (role === 'pairing' && pairing.drop(socket)) tellPairing();
+    if (role === 'guest' && guests.drop(socket)) tellGuests();
     if (role === 'tv') {
       const display = tvDisplay.get(socket);
       if (display) sendTo(display, { type: 'tv-leave', id: tvIds.get(socket) });
