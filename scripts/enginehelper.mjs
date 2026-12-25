@@ -69,6 +69,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
@@ -196,7 +197,7 @@ if (!args.includes('--lane-only')) {
    * a pin at sixty is the pace the bars were set on, not a slower one, and it
    * makes two runs share one dt without loosening any bar.
    */
-  const QUERY = '?lockstep=1&debug&seed=5&steps=60';
+  const QUERY = helperQuery('&steps=60');
   // What the app's engine holds at the read (scripts/dawnplate-app.ts, AppReport).
   const app = (k) => runs[k].read?.lane?.app;
 
@@ -500,7 +501,7 @@ if (!args.includes('--lane-only')) {
             else send({ grab: grabTo() });
           } else if (m.grab !== undefined) {
             grabs.push(m);
-            if (!m.grab || grabs.length === 2) { if (readFirst) end(); else send({ read: (frame - 1) % 2 }); }
+            if (!m.grab || grabs.length === 2) { send({ lane: true }); if (readFirst) end(); else send({ read: (frame - 1) % 2 }); }
             else send({ draw: frame++ % 2 });
           } else if (m.read !== undefined && readFirst && grabs.length === 1) send({ grab: grabTo() });
           else if (m.read !== undefined || m.error || (m.type === 'fault' && m.kind === 'crash')) end();
@@ -579,6 +580,10 @@ if (!args.includes('--lane-only')) {
   const grabHdr = await grabRun('rgba16float', false);
   const grabHdrImport = await grabRun('rgba16float', true, 'p3');
   console.log(`grabs and HDR surfaces: three helpers in ${((performance.now() - tg) / 1000).toFixed(0)} s`);
+  // What the draw gate made of each run's draws (19ak-77c, scripts/helperdraws.mjs): the word is asked after the second grab, so
+  // a run that drew 1 of its 4 wall frames says here whether the gate held the other three. Numbers beside the bars, not a bar.
+  for (const [k, r] of Object.entries({ 'bgra8, an import\'s way': grabImport, 'half floats, its own': grabHdr, 'half floats, an import\'s way': grabHdrImport }))
+    console.log(`     ${k}: ${drawsLine(r.got, r.got.findLast((m) => m.lane !== undefined && m.read === undefined)?.lane)}`);
   {
     /*
      * 13-native-6b-10. Bars: both grabs answered with a picture that is a

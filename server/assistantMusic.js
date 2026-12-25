@@ -32,11 +32,11 @@
  * the links, the `..`, the probe and the swap are judged by one piece of
  * code that `npm run assistant`'s music mutants already hold.
  */
-import { createReadStream, realpathSync, statSync } from 'node:fs';
-import { pipeline } from 'node:stream';
+import { realpathSync, statSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import { basename, delimiter, extname, isAbsolute, resolve, sep } from 'node:path';
+import { sendFile } from './sendFile.js';
 
 export const MUSIC_PATH = '/assistant-music/';
 /** Where a film, a picture or a logo the assistant named is served (assistantMedia.js). */
@@ -124,22 +124,7 @@ export function serveMusicFile(req, res, url, laptop) {
   let size = -1;
   try { if (now && inside(now, f.folders.map(real).filter(Boolean))) size = statSync(now).size; } catch { /* gone since */ }
   if (size < 0) { res.writeHead(404); res.end(); return true; }
-  let start = 0, end = size - 1, code = 200;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ''));
-  if (m && (m[1] || m[2])) {
-    if (m[1]) { start = Number(m[1]); if (m[2]) end = Math.min(Number(m[2]), size - 1); } else start = Math.max(0, size - Number(m[2]));
-    if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return true; }
-    code = 206;
-  }
-  res.writeHead(code, {
-    'Content-Type': f.type, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store',
-    ...(code === 206 ? { 'Content-Range': `bytes ${start}-${end}/${size}` } : {}),
-  });
-  if (req.method === 'HEAD' || size === 0) { res.end(); return true; }
-  // pipeline, not pipe: an audio element drops its Range request on every
-  // seek, and a piped read stream is then never closed (measured in review:
-  // thirty dropped requests, thirty file descriptors held for good).
-  pipeline(createReadStream(now, { start, end }), res, () => {});
+  sendFile(req, res, now, { type: f.type, size, cache: 'no-store' });
   return true;
 }
 

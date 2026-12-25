@@ -28,7 +28,10 @@
     catch (err) { return Promise.reject(err); }
   };
   const FIELDS = ['label', 'left', 'top', 'width', 'height', 'availLeft', 'availTop', 'availWidth', 'availHeight',
-    'devicePixelRatio', 'isPrimary', 'isInternal', 'colorDepth', 'pixelDepth'];
+    'devicePixelRatio', 'isPrimary', 'isInternal', 'colorDepth', 'pixelDepth',
+    // Ours, not the specification's: the screen picked for the show in the app's
+    // Projector menu, which `pickProjector` puts before its own choice.
+    'isWall'];
 
   // Events, with an `on<name>` property beside the listeners, as the specification's
   // objects have. Our own small one rather than the engine's EventTarget, so the
@@ -78,6 +81,8 @@
   const take = (said, quiet) => {
     if (!said || !Array.isArray(said.screens)) return;
     const was = screens.map((s) => s.id);
+    const wall = () => { const s = screens.find((one) => one.isWall === true); return s ? s.id : null; };
+    const wallWas = wall();
     const changes = [];
     const next = said.screens.map((one) => { const got = screenFor(one); if (got.changed) changes.push(got.s); return got.s; });
     for (const id of [...byId.keys()]) if (!said.screens.some((one) => one.id === id)) byId.delete(id);
@@ -86,9 +91,16 @@
     current = byId.get(said.current) || screens[0] || null;
     if (quiet) return;
     const now = screens.map((s) => s.id);
-    if (was.length !== now.length || was.some((id, i) => id !== now[i])) details.dispatchEvent(event('screenschange'));
+    // A different screen picked for the show is a change of screens to the page: what it
+    // would open on is another one. A projector that only changed its resolution is not,
+    // since the app fits the window itself (Projectors.swift) and a page told of new
+    // screens would open the show again on a wall the performer had closed.
+    if (was.length !== now.length || was.some((id, i) => id !== now[i]) || wall() !== wallWas) details.dispatchEvent(event('screenschange'));
     if (current !== before || changes.includes(current)) details.dispatchEvent(event('currentscreenchange'));
     for (const s of changes) s.dispatchEvent(event('change'));
+    // The Projector menu's "Put the Show on the Projector" with no projector window open:
+    // only the page can open one, so it is asked to (useProjector listens).
+    if (said.send === true) details.dispatchEvent(event('projectorsend'));
   };
   // Read as properties, the specification's way: the list is a fresh frozen copy, so
   // the page cannot edit what the app said.

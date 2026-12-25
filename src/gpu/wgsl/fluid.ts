@@ -4,6 +4,7 @@ import { SPLAT_KERNELS } from './fluid/splats';
 import { MIX_POUR_KERNELS } from './fluid/mixPour';
 import { GAP_KERNELS, macCormackAirKernel } from './fluid/gap';
 import { PHASE_KERNELS } from './fluid/phase';
+import { DROP_DYE_KERNELS } from './fluid/dropDye';
 import { PHASE_FORCE_KERNELS } from './fluid/phaseForces';
 import { LABYRINTH_KERNELS } from './fluid/labyrinth';
 import { PRESSURE_KERNELS } from './fluid/pressure';
@@ -47,6 +48,7 @@ export const KERNELS: Record<string, string> = {
   ...MIX_POUR_KERNELS,
   ...GAP_KERNELS,
   ...PHASE_KERNELS,
+  ...DROP_DYE_KERNELS,
   ...PHASE_FORCE_KERNELS,
   ...LABYRINTH_KERNELS,
   ...PRESSURE_KERNELS,

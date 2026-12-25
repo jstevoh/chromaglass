@@ -77,6 +77,10 @@ software GPU), so it is judged on main's Mac shard.
   the held writes could be sent at once with their due time and released by the engine.
 - **50d-5b-1e** *(S, V1)*: no check can move a fader on a real worker page (the browser checks
   have no hook for a ride's write), so `npm run engineworker` has no line for the ride.
+- **50d-5b-1f** *(S, V1)*: `src/lib/README.md` is 102,390 bytes, ten under the 102,400 limit
+  `npm run sizes` holds a file to (main's was 102,148 before this PR's line for `news`, which
+  was cut from 300 bytes to 242 to fit beside the link meter's). The next export written there
+  fails the check: split the README by its headings as a pure move in its own PR.
 
 ## Notes
 - **50d-5c-1** read, not started: `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged`
