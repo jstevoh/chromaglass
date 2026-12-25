@@ -383,7 +383,10 @@
         "phone stamps hands on the show server's clock (min-RTT ping offset) and the display maps",
         "them back; the server stamps OSC hands from the bundle timetag. Runs the real server for",
         "the wire, then 2000 taps over modelled Wi-Fi: at 60 ms the spread is the frame's",
-        "quantisation alone. `--break` drops the display's mapping and must go red."
+        "quantisation alone. An OSC bundle timed up to a second ahead waits in the server for",
+        "its time: the 257th at once lands on arrival, the 256 before it leave in order and on",
+        "time, and a sooner one goes ahead of a later (54i-2e-cap). `--break` drops the",
+        "display's mapping and must go red."
       ]
     },
     {
@@ -1581,7 +1584,10 @@
         "through a stretched live take, and the nudge putting a late map's cue",
         "back on the song's turn without firing a section's cue twice; and a",
         "song's drawn automation lanes (PLAN 34e) sampled where they were drawn,",
-        "a slow drag kept whole, and a bad lane from a file writing nothing."
+        "a slow drag kept whole, and a bad lane from a file writing nothing.",
+        "And each reader that acts at an edge asks the live clock, not the",
+        "place set twice a second (44f-3), read in the source with the fault as",
+        "its control."
       ]
     },
     {
@@ -1902,7 +1908,15 @@
         "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
         "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
         "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
-        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
+        "and no level at all; music with a 10 s gap a minute must pass. The Metal arm (`--metal`,",
+        "`--wall`, 54r-1n-s2) asks the app what the helper's plate did each minute, so the stand-in",
+        "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
+        "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
+        "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {
@@ -4988,9 +5002,11 @@
         "its state late as the app's does, and a phone. The owner's switch (off, from this Mac",
         "only, closed when turned off), Suggest, Play and Full, glides, Undo ten deep, the",
         "pace, the hand winning, a phone never starting the stream, the plate's picture, the",
-        "notes; the room keys against lookFade.ts; nothing public naming it. Then eighteen",
-        "mutants, each a rule removed from a copy of server/, each of which must fail its",
-        "own line. No GPU, no build; about a minute."
+        "notes; the room keys against lookFade.ts; nothing public naming it; what get_settings",
+        "says each setting is (44c-3); a picture's colours as the palette, and the files and",
+        "addresses it refuses (43d-3). Then the mutants, each a rule removed from a copy of",
+        "server/, each of which must fail its own line. No GPU, no build; two minutes, and",
+        "eight and a half with the mutants (2026-12-25, four cores)."
       ]
     },
     {
@@ -7234,6 +7250,24 @@
       ]
     },
     {
+      "name": "A lens picked early draws Classic, never a frozen or black frame",
+      "shard": "open",
+      "run": "npm run lenspick",
+      "timeout": 8,
+      "why": [
+        "The owner changed the lens and the projector seemed to blank for a while",
+        "(PLAN 14r-13). A projector lens draws through two pipelines, its own pass",
+        "and the display that draws the picture it reads. Picked while the show",
+        "still prepares, with the second not built, the plate compiled it on the",
+        "frame (7 s, the picture frozen); with its build failed the lens ran over",
+        "a picture nothing had drawn (a black frame, mean 0.00). Now the plate",
+        "draws Classic until both are there: nothing built on the frame, the frame",
+        "Classic's byte for byte and finished (every shot has the dimmer at a half,",
+        "which only the finish applies), and the lens's own picture (9 levels from",
+        "Classic) back once it can be. The lab, half a minute."
+      ]
+    },
+    {
       "name": "The A/B deck dissolve",
       "shard": "open",
       "run": "npm run decks",
@@ -7907,6 +7941,24 @@
       ]
     },
     {
+      "name": "A pad hit lands on the frame its own time says",
+      "shard": "show",
+      "run": "npm run padlanding",
+      "timeout": 12,
+      "why": [
+        "PLAN 54i-2c (scripts/padlanding.mjs): inputstamp proves a stamped hit's",
+        "delay at both ends in node and cannot see the path between. This",
+        "drives the built app at an Input Delay of 80 ms, its engine on the page",
+        "and then in its worker: a controller's note through the browser's",
+        "MIDI port and a phone's pad through the real server, each made 60 ms",
+        "before it arrived, beside one with no time of its own. With the frames",
+        "asked for, each must land on the first frame at or past its due.",
+        "`--break` drops the note's time in useMidi and `--break hop` drops it on",
+        "the way to the worker; both must go red. A worker's canvas needs a",
+        "display, so it is the Mac's; a cloud session runs it with PW_WEBGPU=1."
+      ]
+    },
+    {
       "name": "A take recorded from the engine's worker",
       "shard": "show",
       "run": "npm run workertake",
@@ -8381,7 +8433,9 @@
         "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
         "listen was nudged carries that nudge, so its replay starts where the owner heard it",
         "(28h-7). Each has a control that must not move. With the wait switched off or the",
-        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+        "nudge dropped it fails 6 lines, 30/36. And a place that trembles across an edge fires",
+        "that section's cue once, not on every tremble (44f-3); on the old rule 3 lines fail.",
+        "59 lines, under a second."
       ]
     },
     {

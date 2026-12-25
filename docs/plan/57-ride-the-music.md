@@ -17,6 +17,16 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   the reelreader project as a gap.
   - 2026-12-22, #1887: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
   - 2026-12-22, #2006: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
+  - 2026-12-22, #2097: a duel says which of two takes people prefer, not whether either rides its sound; the   beat-lock measure is still wanted.
+  - 2026-12-24, #2100: `npm run beatlock` is in the repository, with its known answers. Still owed: a run on   the MacBook Pro over the looks as shipped and a bar a look from its spread, and the measure as   a read in reelreader (sent there as a gap).
+
+- **57-4a** (S, open): `beatlock` cannot follow a slide past 2 pixels a frame at 160 wide (it says
+  how much of a film is past that); a coarse pass first would.
+
+- **57-4b** (S, open): the bar grid reads the syncopated test song at about 143 beats a minute
+  where it is 107, and in its first 3.5 s the ear calls beats that are not there and misses some
+  kicks under a snare. `beatlock` reads the hits themselves, so it is not misled; anything that
+  counts bars is.
 - **57-5** Acid Trip's paddle on the kick (the reel's stir move, beat lock 0.03 to 0.17): needs a
   music role for a paddle, since a whole-plate hand that is not one of the music's hands is one
   no one finds on the desk (`npm run musiccords` 2); adding a role changes `MUSIC_ROLES`, read by
@@ -25,19 +35,13 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   a continuous curl-noise stir that follows the mids, off the beat, and not a real phenomenon.
   Replace it with real hands (a paddle on the hit, 57-5) once the films say what dropping it
   does (this PR's `nostir-` takes), and re-derive `npm run musicstir`'s rule with the owner.
-- **57-7** Rock is too gentle (beat lock 0.06 at Plate Rock 3): the thin gap's Darcy flow under
-  a tilt, u = (h²/12μ)ρg sinθ, is slow at 2 mm under oil's viscosity, so a tilt on the half bar
-  moves the liquid a few percent of the plate. A real dish is rocked further and faster on a
-  show; let the dial reach the tilt a hand gives (tens of degrees) and pace it by the bar.
 - **57-8** Spin saturates into a steady whirl: a kick on Rotation Speed adds a turn the liquid
   keeps (spin-up over h²/ν, seconds), so it whirls. A hand twisting the dish on the beat turns it
   and back: an alternating twist (net zero), whose Stokes layer the liquid answers on each beat.
 - **57-9** Boil cannot ride a beat: heat diffuses across a blob in seconds (κ ≈ 1e-7 m²/s), so
   heat on the kick shows bars later and more heat sweeps the wax off. Heat belongs to the song's
   sections (the loudness over 8 bars), not its beat; Lava Lamp's beat hand is the press (57-2).
-- **57-10** The magnet pumps only a little on the kick: find whether it is the field (magnetPulse
-  caps at the dial), the spikes' growth time in the solver against a real ferrofluid's tens of
-  milliseconds, or the drift that walked the magnet off the frame in the reel's round 2.
+- **57-10b** (S, open): `magnetWalk` at `0.7` sweeps `y` across `0.304..0.696`, leaving a 16:9 `uvToFluid` frame (`0.313..0.688`), and `sin(t * 1.3 + 1.1)` starts at `0.675` instead of `0.500` on `t = 0`. Kept untouched here because `scripts/ferropour.mjs:161` copies the exact formula; keep the walk inside the visible aspect bounds and start at phase 0.
 - **57-11** The look-change fade holds a gated cord to its depth step: `npm run desk` holds every
   patch to 0.03 of a depth a tick in a one-second change, which caps any hit cord that no other
   look carries at 0.6 (Splodascope's squeeze, Night Sea's shake, Cyberpunk Neon's lamp) and sets
@@ -73,3 +77,4 @@ the music, as on a real show, with the physics real and no whole-frame motion fr
   after a kick only 1.4 to 1.5x and its lock sits at 0.15 whatever the squeeze does (57-17's
   takes). Find what churns Classic between the kicks (its pours, Turbulence, the stir, the
   convection) and which of it is not a real projectionist's dish; the beat cannot read over it.
+  - 2026-12-24, #2136: Once `docs/plan/needs/57-19-classicbeat-mac.md` runs on a free GPU, choose the real-physics fix from `--ablate` (likely crisp `GlassPress` down/up timing on Classic without breaking `glassfilm`/`classichand`, resolving the duplicate `areaPress` gate overlap, and removing the unintended `0.38` `mid -> turbulenceScale` stir cord laid when `prepBeatLooks` raised `audioImpact` before `layStirCords`), add real red-on-main / green-after bars to `scripts/classicbeat.mjs`, verify `--check-silent` shows 0 differing pixels, and run `classicdish` and `classichand`.
