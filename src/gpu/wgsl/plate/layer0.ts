@@ -273,6 +273,21 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     // reads the air as missing dye (plateSlope.ts, 31s-8).
     if (U.derivedOn > 0.5) { normal0 = gradNormal(near0.xy); } else { normal0 = mix(vec3f(0.0, 0.0, 1.0), sobelNormal(layer0, air0, relief0.xy), relief0.z); }
   }
+  /*
+    The dye's own normal, kept for the pupil loss and Dark Field (oplTheta,
+    plateTransmit.ts). They take the bend from the derive pass's gradient of
+    the whole path, the liquid's depth included, and from this normal only
+    the share of the dye's slope a bubble's hole leaves: the normal's slope
+    over the dye's (PLAN 18e-13c), 1 wherever there is no hole. Under
+    Physical normal0 below becomes the water surface's (surfaceNormal), and
+    that slope over the dye's is not a share of anything. Beside a disc of
+    dye on a sloping surface it was a few hundredths, so within the derive
+    stencil's three cells of any dye the lamp's light came back whole: green
+    222 of 255 in a ring round the disc where the slope had dimmed the plate
+    to 156, Classic 156 right up to the dye (PLAN 52-8e). And where the dye
+    slopes less than the water the same ratio passes 1 and darkens instead.
+  */
+  let dyeNormal0 = reliefGain(normal0);
   normal0 = reliefGain(surfaceNormal(0, fuvSurf, normal0));
   if (darkBlend) { fluid0.a *= 0.6; film0 *= 0.6; }
 

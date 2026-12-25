@@ -446,7 +446,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   and the flash probe's luminance (its return).
 - `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing, specks?)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
-  reads the solver's dye, velocity and heights, and (via `specks`, `plate.glint.readSatellites`)
+  reads the solver's dye, velocity and oil layer (SurfaceHeight, sent as the oil's thickness
+  under a level top and never as the liquid's top, PLAN 52-13n), and (via `specks`, `plate.glint.readSatellites`)
   the glint pass's satellite buffer, and POSTs them to `cgframe://frame/fields`
   (one in flight; PLAN 52-13d, 52-13j), with the plate's dimmer (52-13q) and its view of the lead
   layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's
@@ -544,7 +545,10 @@ same engine runs on the page and each message is a call (Safari's worker support
   to draw" test. What the frame is (the detail's slide, the kaleidoscope's phase, the lamp's
   wander, the stage's clocks, the second layer's throw, the bubbles packed, the effects'
   frame, the beads' mask), the checks' digest when a render asked, the renderer's
-  `drawFrame`, the intro's first plate frame, the projector window and frame taps, and the
+  `drawFrame`, the intro's first plate frame (in a worker or the Mac app's helper there is
+  no document, so `workerHost.ts` hands `lib/intro.ts` a carrier, `introCarry`, and the
+  frame goes to the page as the `plateFrame` event, once per engine, 13-native-1h-13),
+  the projector window and frame taps, and the
   flash guard's tiles into the next frame's gain. 18 KB.
 - `frame/loop.ts`: `makeLoop(refs)` (`LoopRefs`, the debug report's, steps' and clocks' ref
   shapes picked, plus the render in progress, the canvas, `gpu`, the fault doors, `rearm`,

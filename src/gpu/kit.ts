@@ -98,9 +98,25 @@ export type PipelineLedger = {
    * says how far into a look a failure came.
    */
   asking: Map<string, number> | null;
+  /**
+   * Every `scope/name` a part that starts when built is waiting on
+   * (`startsBuilt`), while a harness holds `asking`: null until the first such
+   * part steps. Each with when its part first found all of its kernels built
+   * (ms since the page began), 0 while it is still waiting. That is the
+   * moment `startsBuilt` first answered yes for the part, which is what its
+   * caller starts on; the part's own run is not written here. Those
+   * names are kept out of `asking` while they are found built, so without
+   * this a part whose kernels never arrive, or whose test never comes true,
+   * reads to `npm run startup` exactly as one that waited and then started:
+   * nothing asked early, nothing built on the frame, and the part off for the
+   * whole show. The check holds each look to it: every name here started, or
+   * was asked for (built on the frame), before the look's time ran out, and
+   * none of them is on the opening's list (`scripts/startupgates.mjs`).
+   */
+  gated: Map<string, number> | null;
 };
 
-const ledger: PipelineLedger = { devices: 0, ahead: 0, onFrame: [], asking: null };
+const ledger: PipelineLedger = { devices: 0, ahead: 0, onFrame: [], asking: null, gated: null };
 
 /**
  * Pipelines that failed to build (async compile rejection, error scope on
@@ -316,8 +332,9 @@ export class PipelineCache {
       return null;
     }
     const bySource = this.computeSlot(name, entryPoint);
-    this.asked(name);
     let p = bySource.get(code);
+    // A part that starts when built is asked only when this builds it on the frame (`startsBuilt`).
+    if (!p || !this.waits.has(name)) this.asked(name);
     if (!p) {
       this.device.pushErrorScope('validation');
       try {
@@ -428,6 +445,66 @@ export class PipelineCache {
   }
 
   private readonly building = new Set<string>();
+
+  /**
+   * Whether a part of the step that starts when its kernels are built may
+   * run: true once every one of `builds` is built, and true at once where
+   * nothing is being built behind the show (`isBehind`), so the lab, a
+   * harness and `?prepare=0`, which never queue anything behind, build on
+   * the frame that first asks, as they always have, and step the same from
+   * their first step.
+   *
+   * For a part the plate can carry on without for a moment (53-12d-4): the
+   * oil's surface levelling (`SurfaceHeight.step`), the dye's slump
+   * (`slumpBuilds`, fluid/slump.ts). `builtCompute` above is the same bargain for
+   * work done once in a while; this is the one for work done every step,
+   * which is dispatched through `computePipeline` and so would be written
+   * down as asked. What was measured: `npm run openingtime -- --bar` on main
+   * 5bb1df5 (software WebGPU, 2026-12-25) had Classic ask for 88 pipelines
+   * before its first step against a bar of 52, 83 of them the opening's own
+   * list, and twelve of those were these two parts' kernels, which the first
+   * step runs only because they are there. Behind the show, first among the
+   * kernels (`prepareShow`, `startsFirst`), they are in within about a second
+   * of the first step on a Mac at the 70 ms each `movesFirst` measured.
+   *
+   * The names are kept, and `computePipeline` does not write an ask for one
+   * of them in the ledger while it finds it built: `npm run startup` reads
+   * the ledger for what a look's first forty steps asked that its opening did
+   * not build, which is how it finds a kernel the opening forgot, and a part
+   * that waited here for its kernels has not asked the opening for anything.
+   * One of them built on the frame is still written down, both as asked and
+   * as built on the frame, so a gate that stops holding is still found. A
+   * kernel that failed to build does not hold the part back: the dispatch
+   * finds it failed and skips it, as before.
+   *
+   * Which left the check blind the other way (the check's review, 2026-12-25):
+   * a part that never starts asks for nothing either. So while a harness
+   * holds `asking`, the names and the moment the part first found them all
+   * built go in the ledger's `gated`, and the check asks of every look that
+   * each one started or was built on the frame before the look's time ran out.
+   */
+  startsBuilt(builds: readonly (readonly [string, string])[]): boolean {
+    let ready = true;
+    for (const [name, code] of builds) {
+      this.waits.add(name);
+      if (!this.hasCompute(name, code) && !this.isFailed(name)) ready = false;
+    }
+    if (this.ledger?.asking) this.gate(builds, ready);
+    return ready || !this.isBehind;
+  }
+
+  private readonly waits = new Set<string>();
+
+  /** Writes a waiting part's names in the ledger, and when it started (`PipelineLedger.gated`). Only while a harness is reading. */
+  private gate(builds: readonly (readonly [string, string])[], ready: boolean): void {
+    if (!this.ledger) return;
+    const gated = (this.ledger.gated ??= new Map<string, number>());
+    const at = ready ? Math.round(performance.now()) || 1 : 0;
+    for (const [name] of builds) {
+      const key = `${this.scope}/${name}`;
+      if (!gated.get(key)) gated.set(key, at);
+    }
+  }
 
   /**
    * Whether `renderPipeline` would find this one built, without building it.
