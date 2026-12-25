@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49","lab50","lab51","lab52"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -627,6 +627,18 @@
         "those days: a merge starts it once, two merges a minute apart sweep once, a run that",
         "stood down never counts as a tree swept green, a hand run always sweeps, and deploy.yml",
         "and sweep.yml still call it."
+      ]
+    },
+    {
+      "name": "Main's slow checks run once per five merges or thirty minutes, and a started run is never replaced",
+      "shard": "logic",
+      "run": "npm run mainchecksdue -- --selftest",
+      "why": [
+        "Main's checks were jobs of every deploy, one suite at a time with one waiting, and each",
+        "merge replaced the waiting one: 293 of 399 runs read cancelled in the week to 2026-12-24,",
+        "none green. scripts/mainchecksdue.mjs, known answers: a batch is five commits or thirty",
+        "minutes since the last suite's tree, nothing starts while one runs, and that evening's 51",
+        "merges replayed start suites that all finish; deploy.yml calls it and holds no check itself."
       ]
     },
     {
@@ -2906,6 +2918,25 @@
       ]
     },
     {
+      "name": "The engine's draw gate graded against the display link",
+      "shard": "logic",
+      "run": "npm run dawnplategate",
+      "why": [
+        "PLAN 13-native-7b: the Mac line graded the times the helper hands its engine, not what the engine makes of",
+        "them. scripts/dawnplate-gate.mjs grades the engine's own draw gate, read through the lane: the gate's refresh",
+        "within 1% of the link's on the median of nine readings, none turned down as a second frame in one refresh",
+        "(counted against what the once-an-image rule allows), the gate's own word on that rule agreeing with it in",
+        "half the readings or more, and no more offers than the link made refreshes between the first reading and the",
+        "last. Here the real DrawGate is fed the frame clock's times for made refreshes at 60, 120 and 240 Hz, twenty",
+        "seeds each: the grid passes every bar, one reading alone misreads the refresh where the median does not,",
+        "arrival times fail the refresh bar, a time handed 4 ms early at 120 Hz fails the skip bar alone, a refresh",
+        "handed twice at 60 Hz (drawn, not turned down) fails the count alone, an app passing four refreshes in ten",
+        "by still passes the skip bar, a gate at 120 steps passes, and a reading with nothing in it, a stalled show's",
+        "among them, is not graded. A pass says how many second frames the rule's count had room to hide",
+        "(13-native-7b-2). The Mac's own reading is `npm run dawnplate -- --app --page`, the Mac's."
+      ]
+    },
+    {
       "name": "The Metal wall keeps two frames waiting when its refresh asks for them",
       "shard": "logic",
       "run": "npm run wallqueue",
@@ -3339,7 +3370,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3363,7 +3394,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3443,17 +3474,22 @@
     {
       "name": "A drop inside another drop keeps the water ring between them on a still plate",
       "shard": "lab39",
-      "run": "npm run compounddrop -- --owed=dark",
-      "minutes": 13,
+      "run": "npm run compounddrop",
+      "minutes": 17,
       "timeout": 25,
       "why": [
         "PLAN 47z-1d (scripts/compounddrop.mjs): a compound drop as the Splodascope lays one",
         "(a drop of one oil in a hole of water in a drop of another) on a still 192-square thin",
         "gap under the look's Film Hold: nothing presses the two together, so the ring of water",
-        "stays open to 40 s and where the oils meet is no darker than the darkest liquid. Film",
-        "Hold 0 closes it within 4 s (the control). Both lines owed until 47z-1d is built: main",
-        "closes the ring at about 28 s, and the water in it reads darker than the open water (0.22 of",
-        "white to 0.55) while it is still open. About thirteen minutes on SwiftShader; its own part."
+        "stays open to 40 s, where the oils meet is no darker than the darkest liquid, and each",
+        "drop keeps its own dye: under 0.02 of the inner drop's found on the wrong side of the ring",
+        "at 10 s and 40 s (0.24 at 10 s before 47z-1d was built, 2.5% a second through the ring's",
+        "open water), and no halo of it drawn over the host (0.68 of the host's luminance before).",
+        "Neither drop's dye is left in water either (under 0.02 in cells under a tenth oil), and",
+        "none is lost. With this lay the darkness line would catch the water's colour handed over",
+        "twice, not an edge drawn through water and oil together (0.92 by Beer's law, PLAN 47z-1d-dark).",
+        "Film Hold 0 closes the ring within 4 s, and dye moved in the reading is told (the controls).",
+        "About seventeen minutes on SwiftShader; its own part."
       ]
     },
     {
@@ -3515,7 +3551,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3524,29 +3560,33 @@
       ]
     },
     {
-      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): the drive that breaks the pattern into motion",
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twice the threshold a grown pattern holds its place",
       "shard": "lab18",
-      "run": "npm run faraday -- --part=break",
-      "minutes": 25,
+      "run": "npm run faraday -- --part=break2",
+      "minutes": 22,
+      "timeout": 31,
       "why": [
-        "The dish on a shaker (PLAN 48f, src/gpu/faraday.ts), the standing wave the",
-        "music's cord on Shake grows, on the app's own grid and substeps on the GPU",
-        "(scripts/faraday.mjs): no pattern at 0.7 of the threshold and its light",
-        "invisible; at 3x the threshold growth at the Mathieu equation's Floquet rate",
-        "within 20%; the pattern's wavelength within 10% of the dispersion relation's",
-        "root at 20, 50 and 100 Hz, saturated and finite under breaking steepness; and",
-        "the ring-down at the water's damping within 25% once the shake stops; the",
-        "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
-        "unbroken; and the lab's real plate drawing it, its mean brightness held",
-        "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
-        "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
-        "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
-        "and asks for a WebGPU adapter.",
-        "In lab18 alone: four dishes at 2x and 12x the threshold, with and without their",
-        "mean flow, for 18 to 38 simulated seconds each. Past 25 minutes on SwiftShader",
-        "(cut at 24:55 on PR #1299's run with riding the flow before it): never finished on",
-        "CI, PLAN.md 19ak-40b."
+        "The dish on a shaker (PLAN 48f, scripts/faraday.mjs), grown from its own noise at 2x the",
+        "threshold: it holds its place over four seconds with its mean flow and without; the mean",
+        "flow does move it; its defects drive a slow stream a perfect stripe does not; and a grown",
+        "square streams only a little. It steps ride's still dishes again for the numbers it is",
+        "judged against, without their lines.",
+        "In lab18 alone, two thirds of what was `--part=break` until 2026-12-25: that part took 32:42",
+        "and 34:09 on the two nights it finished and was cut at the job's 35 on the others (PLAN.md",
+        "19ak-40b). 80 of its 126 simulated seconds, so 21 to 22 minutes at the rate of those nights."
+      ]
+    },
+    {
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twelve times it the pattern breaks into motion",
+      "shard": "lab50",
+      "run": "npm run faraday -- --part=break12",
+      "minutes": 11.5,
+      "timeout": 22,
+      "why": [
+        "The other half of `--part=break` (above): at 12x the threshold the grown pattern is a",
+        "different one four seconds later and still changing ten seconds on, the same dish with",
+        "its mean flow cut settles, and its defects drive a faster stream than 2x is held under.",
+        "In lab50, away from break2 (PLAN.md 19ak-40b): 41 of the 126 simulated seconds, 11 minutes."
       ]
     },
     {
@@ -3775,19 +3815,22 @@
     },
     {
       "name": "The soap film on the plate",
-      "shard": "lab23",
+      "shard": "lab51",
       "run": "npm run soapplate",
-      "minutes": 5.4,
+      "minutes": 8,
+      "timeout": 16,
       "why": [
         "Soap Film draws the frame's own draining film (PLAN 32d, gpu/soapFilmPlate.ts):",
         "off is the plate to the byte and makes no film; on, the plate's colours follow the",
         "CPU reference's picture of the film's read-back thickness cell for cell and not",
         "upside down; the look is lit, not black, and a rainbow (the 2026-11-12 report's",
         "numbers); the plate's flow moves the film without making or losing any; a drained",
-        "film is drawn again top first; Film Angle follows Snell's law. On the lab's",
+        "film is drawn again top first, its thick film's push asking for no more sub-steps than",
+        "the frame's pace, and no push however hard past the solver's cap; Film Angle follows Snell's law. On the lab's",
         "software WebGPU, beside the soap film's GPU control.",
-        "In lab23 since 19ak-57 (2026-12-14), out of lab2: lab2 added to 21.1 on the slow runner",
-        "(lampzero 12.6)."
+        "In lab51 since 2026-12-25, out of lab23: until then the redraw hung in the thick film's",
+        "sub-steps and no sweep finished lab23; with its new lines lab23 (leandisplay 11.4) had no",
+        "room. Its bound is its own, so a film that stalls again is one red line, not a cut part."
       ]
     },
     {
@@ -3911,7 +3954,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill",
+      "run": "npm run bubbleair -- --owed=species,maze,donor,press,refill",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -3921,9 +3964,10 @@
         "and fills its hole evenly without airShed, and the app lays no press",
         "under a bubble while the flow round it stays the same; and (38h-16b,",
         "id refill) a bubble shrinking in water and in an oil body leaves its",
-        "freed ring the pool's colour. Since 2026-12-25 oldplate is owed for the",
-        "drifting bubble alone (0.120% against 0.1%, PLAN 38h-16w); its other four",
-        "lines were built with airExclude's levelling and are plain lines. Each owed id",
+        "freed ring the pool's colour. Since 2026-12-25 oldplate is built and out",
+        "of --owed: four lines with airExclude's levelling, then the drifting bubble",
+        "(0.120% against 0.1% before, 0.010% since the carry moves the colour per",
+        "unit of liquid, PLAN 38h-16w). Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
@@ -4439,7 +4483,7 @@
     },
     {
       "name": "The display cut into two passes draws the one display's picture",
-      "shard": "lab49",
+      "shard": "lab52",
       "run": "npm run halves",
       "minutes": 9,
       "timeout": 20,
@@ -7303,7 +7347,8 @@
         "carry face went from 0.3 to 12 cells a step. Run on 512² at 8/60 s a step (the",
         "same S, an eighth of the cost), a drop of R 120 laid with a wave of 16 round",
         "must lose it (under a quarter in eight steps), no other wave may",
-        "pass half a cell in 24 steps, the fastest face must stay under two cells a",
+        "pass a tenth of a cell in 24 steps (half until 53-16s, which hid teeth 0.22",
+        "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
       ]
@@ -7320,8 +7365,13 @@
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
         "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
         "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "(S 241.39, the reach's 6.4 cells) is under the step's own 4 (3.61). Controls: a [1 2 1] blur reads",
-        "3.07 to 4.35 (over) and a [1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), each failing one line. 8 lines."
+        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
+        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
+        "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
+        "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
+        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
       ]
     },
     {
@@ -9049,7 +9099,7 @@
     },
     {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
-      "shard": "lab49",
+      "shard": "lab20",
       "run": "npm run bubblelevel",
       "minutes": 3,
       "timeout": 12,

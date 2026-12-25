@@ -5,7 +5,7 @@ import { pageHost } from './plateHost';
 import { mountEngine } from '../engine/mount';
 import { makePlate } from '../engine/plate';
 import { makeActs } from '../engine/acts';
-import { pageFilm } from './plateFilm';
+import { keptFilm, pageFilm, type FilmKeep } from './plateFilm';
 import { engineInWorker, makeWorkerPlate } from './plateWorker';
 import { onPlateTakenBack } from './plateMac';
 import { fitLayers } from '../engine/layers';
@@ -239,17 +239,27 @@ export const LiquidVisualizer = forwardRef<LiquidVisualizerHandle, LiquidVisuali
   const [engine, setEngine] = useState(0);
   const draft = !!props.draft;
   useEffect(() => onPlateTakenBack(draft, () => setEngine((n) => n + 1)), [draft]);
-  return <LiquidPlate key={engine} ref={ref} {...props} />;
+  /*
+    The film is this wrapper's, not one plate's (13-native-6b-14i-2, the
+    long reason is at `keptFilm` in plateFilm.ts): each plate's state
+    carries the boxes kept here, so a film playing at the take-back
+    plays on in the plate mounted in its place, and it is stopped here, when
+    the visualizer itself goes away (a Preview closed, the page torn down),
+    which is when the plate's own unmount used to stop it.
+  */
+  const filmKeep = useState<FilmKeep>(() => ({ boxes: null }))[0];
+  useEffect(() => () => { if (filmKeep.boxes) pageFilm(filmKeep.boxes).stop(); }, [filmKeep]);
+  return <LiquidPlate key={engine} ref={ref} {...props} filmKeep={filmKeep} />;
 });
 
 // Exported for `npm run enginestate`, which measures what one re-render of
 // the plate itself makes: the wrapper above holds one number and makes almost
 // nothing, so a check that rendered it would read a floor and pass on any plate.
-export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps>(({
+export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerProps & { /** The wrapper's film, kept across a remount (13-native-6b-14i-2); a plate rendered alone has none and owns its film. */ filmKeep?: FilmKeep }>(({
   audioData, hear, heardNews, earPorts, settings, ride, seedCount = 0, spinFlick, selectedLiquid, frame = null, draft = false, hidden = false, onAim, onPinchZoom, toolAmount = 1,
   activeLayer = 0, clearTrigger = 0, drainTrigger = 0, activeTool = 'dropper',
   isAutomated = false, isActive = true, sceneRef, filmSenseRef, onManualGesture, onEngineStatus, onBackLookCleared,
-  output = DEFAULT_OUTPUT, tempoRef, soundBindings, onSoundTrigger, onMagnetInHand, onFerrofluidPoured,
+  output = DEFAULT_OUTPUT, tempoRef, soundBindings, onSoundTrigger, onMagnetInHand, onFerrofluidPoured, filmKeep,
 }, ref) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** Fixed for the engine's life (App keys the draft), read by the frame loop's one long effect. */
@@ -272,7 +282,7 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     coverRef, lampRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef, flashRef,
     flashGainRef, layer1ViewRef, externalTiltRef, handTiltRef, chemRef, roomStirRef, filmStirRef,
     lastHandsAtRef, modRef, patchRef, areaHandsRef, areaSinksRef, platesAreaRef, cordMastersRef,
-    markRef, videoPourRef, inkTitleRef, videoFlowCtxRef, videoFlowRef, filmRef, filmEndedRef,
+    markRef, videoPourRef, inkTitleRef, videoFlowCtxRef, videoFlowRef,
     videoPourReadsRef, injectStyleRef, plateLiquidsRef, areasRef, areaBottlesRef, areaKicksRef,
     wanderClockRef, rotationAnglesRef, spinVelRef, lastFlickRef, dishSpinRef, liquidSpinRef,
     dishAngleRef, autoSpinRef, spinHandsRef, glLostRef, livePresetRef, recoveryTriesRef,
@@ -312,7 +322,7 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
   const propsRef = useRef<Pick<LiquidVisualizerProps, 'settings' | 'ride' | 'sceneRef' | 'filmSenseRef' | 'tempoRef' | 'onAim' | 'onPinchZoom' | 'earPorts'> | null>(null);
   if (inWorker) propsRef.current = { settings, ride, sceneRef, filmSenseRef, tempoRef, onAim, onPinchZoom, earPorts };
   // The film's page parts: its `<video>`, the captures and the stop (components/plateFilm.ts, PLAN 50d-5d-1); a worker's plate is sent its frames (50d-5e-2).
-  const film = useState(() => pageFilm(state))[0];
+  const film = useState(() => pageFilm(keptFilm(state, filmKeep)))[0];
   const stopFilm = film.stop;
   const workerPlate = useState(() => inWorker ? makeWorkerPlate({
     settings: () => propsRef.current!.settings,
@@ -367,12 +377,17 @@ export const LiquidPlate = forwardRef<LiquidVisualizerHandle, LiquidVisualizerPr
     playing. Found by the cartoons check on software WebGPU (PW_WEBGPU=1):
     a second and a half after Film the projector held no film and the video
     had been reset; with the stop moved here, it plays on (16/16).
+
+    A plate under the visualizer's wrapper leaves the stop to the wrapper
+    (`filmKeep`, 13-native-6b-14i-2): at a take-back this plate goes and
+    another is mounted in its place around the same film, which must play
+    on. Only a plate rendered alone still stops its own.
   */
-  useEffect(() => () => stopFilm(), []);
+  useEffect(() => () => { if (!filmKeep) stopFilm(); }, []);
   useEffect(() => {
     if (isDraftRef.current || !new URLSearchParams(window.location.search).has('debug')) return;
     (window as unknown as { __cgVideo?: unknown }).__cgVideo = () => ({
-      pour: videoPourRef.current, film: filmRef.current.video, filmKind: filmRef.current.kind, pourReads: videoPourReadsRef.current,
+      pour: videoPourRef.current, film: state.filmRef.current.video, filmKind: state.filmRef.current.kind, pourReads: videoPourReadsRef.current,
     });
   }, []);
 
