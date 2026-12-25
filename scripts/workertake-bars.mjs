@@ -35,31 +35,37 @@
  * the bars the fix was measured against: the worker take read 0 asks and 1
  * picture for 6 frames drawn before it, 6 asks and 4 pictures after.
  *
- * A real GPU. The take keeps a frame when it is stamped at least
- * TAKE_KEEP_SHARE (0.8) of a picture's time after the last one kept, 13.3 ms
- * at 60 a second. What that asks for depends on the screen and on the frames
- * the plate misses:
+ * A real GPU. The take keeps a frame when its next mark is due, the marks a
+ * sixtieth of a second apart, and a frame up to 3.3 ms early counts
+ * (TAKE_KEEP_SHARE, 0.8 of a picture's time gone; src/lib/takeFrame.ts). What
+ * that asks for depends on the screen and on the frames the plate misses:
  *   60 Hz, every refresh drawn             every frame kept, 60 a second
  *   120 Hz, every refresh drawn            every other frame, 60 a second
- *   120 Hz missing every third refresh     40 of the 80 drawn, 0.67 of the 60 a take could hold
- *   120 Hz missing two refreshes of four   30 of the 60 drawn, 0.5
+ *   120 Hz missing every third refresh     60 of the 80 drawn, all a take could hold
+ *   120 Hz missing two refreshes of four   all of the 60 drawn
+ *   120 Hz under an uneven load            54 to 55 of the 60 drawn, 0.89 to 0.91
  *   any screen                             at most 75 a second (60 / 0.8)
- * The first draft of these bars held a GPU take to 0.8 of what it could hold,
- * as the software bars do. Rows three and four are a healthy fix failing that:
- * the rule itself asks for less when the frames come unevenly.
+ * Until 50c-2o (2026-12-25) the rule counted 13.3 ms from the last frame kept,
+ * and rows three to five read 40, 30 and 40 a second. The first draft of these
+ * bars held a GPU take to 0.8 of what it could hold, as the software bars do,
+ * and a healthy take on such a screen failed it.
  *
  * The floor, RULE_FLOOR of what the take could hold. A frame's stamp is taken
  * when the frame is tapped, not at its refresh, so a late frame lands nearer
- * the next one than the screen's step. At 60 Hz (16.7 ms steps) the frame
- * after a kept one is kept unless it is over 3.3 ms less late than that one
+ * the next one than the screen's step. No mark is ever set more than a
+ * picture's time after the frame that answered it, so a frame 13.3 ms after
+ * the last one kept is always kept. At 60 Hz (16.7 ms steps) the frame after a
+ * kept one is therefore kept unless it is over 3.3 ms less late than that one
  * was, and if it is dropped the one after it is kept unless the lateness has
  * fallen by over 20 ms: while the lateness varies by under 20 ms at least
  * every other frame is kept, half of what the take could hold. At 120 Hz
  * (8.3 ms steps) the third frame after a kept one is kept unless the lateness
- * has fallen by over 11.7 ms: at least one in three, 40 a second, 0.67. The
- * review ran the rule over 200 random takes a setting (60 and 120 Hz, 2 to
- * 12 ms of jitter, none to half of the refreshes missed) and read 0.61 at
- * worst. Under 0.5 the worker is not asking for the frames it draws.
+ * has fallen by over 11.7 ms: at least one in three, 40 a second, 0.67. Run
+ * over 200 random takes a setting (60 and 120 Hz, 2 to 12 ms of jitter, none
+ * to half of the refreshes missed) the rule read 0.73 at worst and 0.95 on
+ * average, where the one before it read 0.61 and 0.86. The floor stays at what
+ * the reasoning holds a take to, not at what the dice came to: a Mac's lateness
+ * is not a die. Under 0.5 the worker is not asking for the frames it draws.
  *
  * The ceiling, TAKE_MOST a second. A worker that asked at every frame it drew,
  * with no rate rule of its own, would ask 120 a second on a 120 Hz screen and

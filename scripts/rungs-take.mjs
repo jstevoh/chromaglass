@@ -39,6 +39,10 @@
  *      bars `npm run workertake` holds a real take to (workertake-bars.mjs),
  *      against takes with known answers: six cadences through the real rate
  *      rule, the take the bug saved, and a take each side of every bar.
+ *  1d. A take of a plate that misses refreshes unevenly (PLAN 50c-2o): what
+ *      the rate rule keeps of the frames such a take could hold, that a 120 Hz
+ *      screen a hair off 120 still keeps every second refresh and no other,
+ *      and that a stall is not made up in a burst.
  *   2. Galaxy with the Mac's measured costs (rungs-pixels.mjs), opened at 512²
  *      and two pixels (it climbs to 768² at two before the take), records a
  *      minute: asked, the governor draws sixty images
@@ -277,9 +281,9 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     ['60 Hz', 60, [1], 720, 720],
     ['120 Hz', 120, [1], 1440, 720],
     ['72 Hz', 72, [1], 864, 864],
-    ['120 Hz missing every third refresh', 120, [1, 2], 960, 480],
-    ['120 Hz missing two of four', 120, [1, 3], 720, 360],
-    ['120 Hz under an uneven load', 120, [1, 1, 2, 3, 1, 4], 720, 480],
+    ['120 Hz missing every third refresh', 120, [1, 2], 960, 720],
+    ['120 Hz missing two of four', 120, [1, 3], 720, 717],
+    ['120 Hz under an uneven load', 120, [1, 1, 2, 3, 1, 4], 720, 655],
   ].map(([name, hz, steps, drawn, kept]) => {
     const stamps = grid(hz, steps);
     const got = keptOf(stamps);
@@ -341,6 +345,60 @@ export function linesTake({ check, ladderAt, QualityGovernor, DrawGate }) {
     cadences.map((c) => `${c.name}: ${c.kept} asked of ${c.drawn} drawn`).join('; ')
       + `; in ${TAKE_S} s the bars pass ${gpu(takeOf(720, 0, 0)).least} to ${gpu(takeOf(720, 0, 0)).most} asks of the 720 a take could hold`
       + (barsOff.length ? `; OFF: ${barsOff.join('; ')}` : `; ${bars.length} known answers held`));
+
+  // ── 1d. A take of a plate that misses refreshes unevenly keeps the frames it could hold (50c-2o) ──
+  //
+  // Counted over a minute at the real rate rule, against what a sixty-a-second take could hold: a
+  // picture for every frame drawn, up to sixty a second. Two halves, because the obvious rules each
+  // fail one of them. Measuring from the last image kept (the rule until 2026-12-25) has no memory,
+  // so frames 8.3 and then 16.7 ms apart keep every other one, forty a second of the sixty that fit.
+  // A plain clock of marks a sixtieth apart keeps those, and drops or doubles an image wherever the
+  // screen's rate and the take's drift through each other: on a 119.5 Hz screen it keeps images one
+  // refresh apart where every one was two refreshes from the next.
+  //
+  //   uneven   a 120 Hz screen missing every third refresh, two of four and unevenly, a 75 Hz and
+  //            a 90 Hz screen, and 60 Hz stamped up to 4 ms late: at least RULE_SHARE of what fits
+  //   even     119.5, 119.88, 120 and 120.5 Hz, every refresh drawn: every gap between two images
+  //            kept is two refreshes, none one and none three
+  //   a stall  half a second with nothing drawn is not made up for: no hundred milliseconds after
+  //            it holds more images than a sixty-a-second take's seven
+  //
+  // Seen to fail, 2026-12-25, one at a time and put back: the rule this replaced, the marks with no
+  // pull toward the frames, a pull all the way (which is the old rule), marks that catch up after a stall.
+  const MINUTE = 60;
+  const RULE_SHARE = 0.85;
+  const LATE_MS = 4;
+  // A small fixed sequence of numbers in 0..1, so the late stamps are the same ones on every run.
+  const dice = ((n) => () => (n = (n * 16807) % 2147483647) / 2147483647)(1102);
+  const minuteOf = (hz, steps, late = 0) => {
+    const out = [];
+    for (let r = 0, i = 0; r < MINUTE * hz; r += steps[i++ % steps.length]) out.push((r * 1000) / hz + dice() * late);
+    return out;
+  };
+  const keepsOf = (stamps) => { const t = new TakeFrames(TAKE_FPS, noAsk); return stamps.filter((s) => t.offer(s)); };
+  const gapsOf = (stamps) => stamps.slice(1).map((s, i) => s - stamps[i]);
+  const uneven = [
+    ['120 Hz missing every third refresh', minuteOf(120, [1, 2])],
+    ['120 Hz missing two of four', minuteOf(120, [1, 3])],
+    ['120 Hz under an uneven load', minuteOf(120, [1, 1, 2, 3, 1, 4])],
+    ['75 Hz', minuteOf(75, [1])],
+    ['90 Hz', minuteOf(90, [1])],
+    ['60 Hz up to 4 ms late', minuteOf(60, [1], LATE_MS)],
+  ].map(([name, drawn]) => ({ name, fits: Math.min(drawn.length, TAKE_FPS * MINUTE), kept: keepsOf(drawn).length }));
+  const steady = [119.5, 119.88, 120, 120.5].map((hz) => {
+    const gaps = gapsOf(keepsOf(minuteOf(hz, [1]))).map((g) => Math.round((g * hz) / 1000));
+    return { hz, two: gaps.filter((g) => g === 2).length, one: gaps.filter((g) => g < 2).length, more: gaps.filter((g) => g > 2).length };
+  });
+  const STALL_MS = [1000, 1500];
+  const stalled = keepsOf(minuteOf(120, [1]).filter((s) => s <= STALL_MS[0] || s >= STALL_MS[1]));
+  const crowd = Math.max(...stalled.filter((s) => s >= STALL_MS[1] && s < STALL_MS[1] + 1000).map((s) => stalled.filter((o) => o >= s && o < s + 99).length));
+  check('50c-2o: a take of a plate that misses refreshes unevenly keeps the pictures it has room for, a steady screen still keeps one image every second refresh, and a stall is not made up for in a burst',
+    uneven.every((u) => u.kept >= RULE_SHARE * u.fits && u.kept <= TAKE_MOST * MINUTE)
+      && steady.every((s) => s.one === 0 && s.more === 0 && s.two > 3500)
+      && stalled[0] === 0 && crowd <= 7,
+    uneven.map((u) => `${u.name}: ${(u.kept / MINUTE).toFixed(1)} a second of ${(u.fits / MINUTE).toFixed(1)}`).join('; ')
+      + `; ${steady.map((s) => `${s.hz} Hz: ${s.two} gaps of two refreshes, ${s.one} of one, ${s.more} of more`).join('; ')}`
+      + `; most in a tenth of a second after half a second's stall: ${crowd}`);
 
   // ── 2. Galaxy records a minute at two pixels ──
   const { rungs: retina } = ladderAt('local', 'strong', 2);

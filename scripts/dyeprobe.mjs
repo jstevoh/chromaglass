@@ -67,8 +67,16 @@ for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await 
 // untilRunning reads the engine's heartbeat where the engine is: the worker's own frame count, through `eng`,
 // not the page's copy of it, which the worker hands over twice a second and which never rises on two polls running (50c-2f).
 // A plate that never beat steadily is said, loudly: the readings below would carry no tally and no call
-// census, and a finding written from them would be the blind spot 5u's "no hand dye" was.
-{ const run = await untilRunning(eng); if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }
+// census, and a finding written from them would be the blind spot 5u's "no hand dye" was. But this plate
+// is slow on purpose (a grid of 768, every method hooked): on the Air it drew 1.59 frames a second in its
+// worker, evenly, and the nine rising polls the filming harnesses want can never happen at that rate, so
+// the warning said "blind" of readings that were whole (50c-2i, 12-tv-loops-5u-e). SLOWEST_BEAT_S is the
+// longest time between two frames this probe still calls running: its longest gaps on the Air were 0.5 to
+// 1.3 s. The rate goes in the ledger, so whoever reads it sees how fast the plate was.
+const SLOWEST_BEAT_S = 3;
+{ const run = await untilRunning(eng, { slowest: SLOWEST_BEAT_S });
+  say({ running: run.ok, waited: +run.waited.toFixed(1), longestGap: +run.gap.toFixed(1), secondsPerFrame: run.every && +run.every.toFixed(3) });
+  if (!run.ok) console.error(`dyeprobe: the engine never beat steadily (waited ${run.waited.toFixed(0)} s, longest gap ${run.gap.toFixed(1)} s); the readings below may be blind`); }
 if (EVOLVE) await page.evaluate(async () => { if (!window.chromaglassCastState?.().isAutomated) window.chromaglassAction?.('automate-toggle'); await new Promise((r) => setTimeout(r, 500)); });
 // --set=key:value,key:value applies settings once the plate runs (live mode: a render may lay the look afresh).
 const SET = Object.fromEntries((opt('set', '') || '').split(',').filter(Boolean).map((kv) => { const [k, v] = kv.split(':'); return [k, Number(v)]; }));
@@ -401,9 +409,18 @@ const readEngine = () => eng.evaluate(async () => {
 });
 const t0 = Date.now();
 try { say({ wall: 0, ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
-const ticker = setInterval(async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } }, 20000);
+// `reading` is the reading under way. A reading of a slow plate takes seconds, and one still out when the
+// probe closed its browser ended the ledger with "Target page, context or browser has been closed", which
+// reads like a crash of the page and was the probe's own doing (50c-2i): the end waits for it.
+let reading = Promise.resolve();
+const readNow = async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } };
+const ticker = setInterval(() => { reading = Promise.all([reading, readNow()]); }, 20000);
+// A picture the browser could not take in its thirty seconds (a plate drawing one frame in five on a software
+// GPU) is a line in the ledger, not the end of the probe and of every reading after it.
+const picture = async (k) => { try { await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' }); } catch (e) { say({ picture: k, why: String(e.message ?? e).split('\n')[0] }); } };
 let r = null;
-if (opt('mode', 'render') === 'render') {
+const RENDER = opt('mode', 'render') === 'render';
+if (RENDER) {
   r = await page.evaluate(async ({ w, h, fps, seed }) => {
     const song = await (await fetch('/__probe/silence.wav')).arrayBuffer();
     const x = await window.chromaglassRender({ song, width: w, height: h, fps, seed, toDisk: true, hashFrames: false });
@@ -412,14 +429,25 @@ if (opt('mode', 'render') === 'render') {
 } else {
   // Live: the plate runs on its own clock as at a show; a picture a minute.
   for (let k = 0; k * 60 < SECONDS; k++) {
-    await page.screenshot({ path: path.join(OUT, `min${String(k).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+    await picture(k);
     await page.waitForTimeout(60000);
   }
-  await page.screenshot({ path: path.join(OUT, `min${String(Math.ceil(SECONDS / 60)).padStart(2, '0')}.jpg`), quality: 70, type: 'jpeg' });
+  await picture(Math.ceil(SECONDS / 60));
 }
 clearInterval(ticker);
+await Promise.race([reading, new Promise((r) => setTimeout(r, 60000))]);
 say({ done: r ?? 'live', minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
-try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2', '-frames:v', '1', path.join(OUT, 'sheet-live.jpg')]); } catch { /* no ffmpeg */ }
-// One frame a minute of film, tiled, for the eye.
-try { execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`, '-frames:v', '1', path.join(OUT, 'sheet.jpg')]); } catch { /* no ffmpeg */ }
+// The contact sheet is of what this mode makes: a render's film, one frame a minute, or a live run's pictures,
+// one a minute. Each mode used to try both and swallow both failures, so a live run was read as "no film.mp4"
+// and a render as "no live contact sheet", faults that were neither (50c-2i, 12-tv-loops-5u-e). Now the
+// ledger says which sheet it made, or that it has none and why.
+const sheet = path.join(OUT, RENDER ? 'sheet.jpg' : 'sheet-live.jpg');
+const made = RENDER ? closed && written > 0 : fs.readdirSync(OUT).some((f) => /^min\d+\.jpg$/.test(f));
+if (!made) say({ sheet: null, why: RENDER ? `no film: the render ${closed ? 'wrote nothing' : 'never closed its file'}` : 'no pictures were taken' });
+else {
+  const input = RENDER ? ['-i', raw, '-vf', `fps=1/60,scale=320:-2,tile=5x${Math.ceil(SECONDS / 300)}`]
+    : ['-pattern_type', 'glob', '-i', path.join(OUT, 'min*.jpg'), '-vf', 'scale=320:-2,tile=5x2'];
+  try { execFileSync('ffmpeg', ['-v', 'error', '-y', ...input, '-frames:v', '1', sheet], { stdio: ['ignore', 'ignore', 'pipe'] }); say({ sheet: path.basename(sheet), of: RENDER ? 'the film, a frame a minute' : 'the live plate, a picture a minute' }); }
+  catch (e) { say({ sheet: null, why: e.code === 'ENOENT' ? 'no ffmpeg' : String(e.stderr || e.message).trim().slice(0, 200) }); }
+}
 await browser.close(); stop(); log.end(); process.exit(0);
