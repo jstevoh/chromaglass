@@ -280,7 +280,7 @@ export class FluidFilmDrain extends FluidOilDyeCarry {
         m.swap();
       }
     }
-    if (book) this.dyeFollowsOil(pass, m.read, sq, book);
+    if (book) this.dyeFollowsOil(pass, m.read, sq, p.magnetSeconds ?? 1 / 60, book);
   }
 
   /**

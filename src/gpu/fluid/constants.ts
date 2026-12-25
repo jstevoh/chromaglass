@@ -1600,7 +1600,8 @@ export function bodyInside(dt: number, n2: number, plate = PLATE_METRES): number
   return (OIL_DYE_DIFFUSION / (plate * plate)) * dt * n2 / BODY_PASSES;
 }
 /*
-  How strongly colour astray from its liquid is steered back (bodyPartition):
+  How strongly the water's colour caught in oil is steered back (bodyPartition;
+  the oil's in water is carried home by oilDyeCarry.ts, PLAN 47z-1d-carry):
   the gain on the blurred oil's step across a face, so that any step at all
   points the way (it saturates at a fifth of a cell's colour a face), and how
   many blurs make the field it follows, each reaching two cells further.

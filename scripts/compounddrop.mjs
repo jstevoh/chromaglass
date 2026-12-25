@@ -140,6 +140,13 @@
  * A dye that dissolves in oil and not in water goes back into the oil it
  * touches; how big the body beyond is does not come into it.
  *
+ * That was first repaired in the partition (stray colour sent out by one
+ * face, chosen by whose colour it was), and since 47z-1d-carry the repair is
+ * gone and lines 5 and 6 hold the law itself: the oil's colour moves with
+ * the oil that crosses each face (src/gpu/wgsl/fluid/oilDyeCarry.ts), and
+ * what the grid leaks is returned up the oil's own slope, not the blurred
+ * one. `npm run oildyecarry` asks that law its known answers.
+ *
  * Owed lines print as owed while what they ask for is measured absent in
  * main's own way: the ring held to T_EARLY (fullest under 0.3) and a neck
  * from 20 s on (ring). Any other way of failing is red, not owed. Decided

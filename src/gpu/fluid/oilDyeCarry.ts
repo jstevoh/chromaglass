@@ -11,6 +11,16 @@ import { bindGroup, type PingPong } from '../kit';
 import { RGBA32 } from './constants';
 import { FluidFilmCarry } from './filmCarry';
 
+/*
+  How fast oil dye found in water goes back up the oil's slope, cells a second
+  (Jain and Mani's sharpening speed for a scalar held in one liquid). It has
+  only to outrun what the carry's rounding lets out, a hundredth of a drop's
+  dye over seconds, and to stay well under a cell a step: 12 a second is a
+  fifth of a cell at 60 steps, and DYE_HOME_MOST holds a slow step.
+*/
+export const DYE_HOME = 12;
+const DYE_HOME_MOST = 0.4;
+
 export class FluidOilDyeCarry extends FluidFilmCarry {
   private oilBook: GPUBuffer | null = null;
 
@@ -51,11 +61,11 @@ export class FluidOilDyeCarry extends FluidFilmCarry {
    * textures and writes only the book; it has to be a second dispatch, as a
    * cell's faces are read by its neighbours too.
    */
-  protected dyeFollowsOil(pass: GPUComputePassEncoder, mix: GPUTexture, sq: GPUTexture, book: GPUBuffer): void {
+  protected dyeFollowsOil(pass: GPUComputePassEncoder, mix: GPUTexture, sq: GPUTexture, seconds: number, book: GPUBuffer): void {
     const oil = this.oilDye!;
     const pipe = this.pipeline('dyeWithOil', this.dyeFormat)!;
     const textures = [this.dye.read, oil.read, mix, sq, this.dye.write, oil.write];
-    this.runBooked(pass, pipe, this.arg('dye with oil', [0, 0, 0, 0]), textures, book);
+    this.runBooked(pass, pipe, this.arg('dye with oil', [0, Math.min(DYE_HOME_MOST, DYE_HOME * seconds), 0, 0]), textures, book);
     this.runBooked(pass, pipe, this.arg('oil book empty', [1, 0, 0, 0]), textures, book);
     this.dye.swap();
     oil.swap();

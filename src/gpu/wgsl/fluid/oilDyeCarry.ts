@@ -39,6 +39,27 @@
  * between two cells that are both water (DISSOLVED) passes without colour,
  * and none of the inner drop's colour is in the host at 3 s (0.00004).
  *
+ * That holds the door, and leaves what is already outside it. The flow's own
+ * carry spreads an edge by a sliver of a cell every step, as every carry on a
+ * grid does; the oil's sliver is fetched home by the sharpening, and the
+ * dye's, once in a cell that counts as water, had no flux left to ride. It
+ * crept over the water a cell at a time: 0.9% of the drop's colour in water
+ * at 4 s and rising, first across the ring at 5 s, 0.2% in the host at 9 s
+ * and that doubling every second or two. The oil has a term for this, its
+ * sharpening, and so must whatever is dissolved in it. That is the model of
+ * Jain and Mani for a scalar that lives in one of two liquids and cannot
+ * enter the other ("A computational model for transport of immiscible scalars
+ * in two-phase flows", J. Comput. Phys. 2023): beside the scalar's carry, a
+ * flux up the phase field's own normal, back into its liquid, so that what
+ * the numerics leak is returned as fast as it leaks. `homeward` is that flux.
+ * It reads the oil's own slope at the cell and nothing about colour: between
+ * two drops the slope turns over midway, so each drop's dye goes back to the
+ * drop it is nearest, which is the one it came out of. (The blurred oil that
+ * bodyPartition's drift followed leans to the bigger drop, which is how it
+ * took the small one's colour across; hence the guess by colour that this
+ * replaces.) It acts only in cells that are water by DISSOLVED: in the body
+ * the dye is moved by the oil and by its own diffusion, and nothing else.
+ *
  * The kernels with a book are the plain ones with the summing written in
  * (`booked`, which refuses to build if the text it hangs on has moved), so a
  * look without Oil Bodies runs what it ran, byte for byte.
@@ -100,6 +121,11 @@ export const OIL_DYE_CARRY_KERNELS: Record<string, string> = {
     The whole dye changes by exactly what the oil's share does: the water's
     share, which is the difference, is not touched.
 
+    A.a.y is the share of a water cell's oil dye that goes home in the step
+    (`homeward`), split over its faces by the oil's slope there: DYE_HOME a
+    second (fluid/oilDyeCarry.ts), so a second returns as much at 30 steps as
+    at 120.
+
     A.a.x at 1 empties the book for the next step, as its own dispatch of the
     same pipeline: a cell cannot clear its own faces while its neighbours are
     still reading them.
@@ -116,7 +142,7 @@ export const OIL_DYE_CARRY_KERNELS: Record<string, string> = {
 // dissolved in water and brings no colour; from twice it up, it is oil. Between
 // a film's own trace (0.004 to 0.03 with two drops four cells apart) and a rim.
 const DISSOLVED = 0.05;
-const HOMEWARD = 0.2;
+// The least step in the oil's share across a cell that says which way its body is; under it there is no body near, and the dye stays put.
 const NO_OIL = 1e-4;
 fn at(p: vec2i, n: i32) -> vec2f {
   if (p.x < 0 || p.y < 0 || p.x >= n || p.y >= n) { return vec2f(0.0); }
@@ -158,7 +184,7 @@ fn homeward(p: vec2i, n: i32) -> vec4f {
   if (steep < NO_OIL) { return vec4f(0.0); }
   let way = up / steep;
   let open = vec4f(f32(p.x + 1 < n), f32(p.y + 1 < n), f32(p.x > 0), f32(p.y > 0)); // nothing leaves the plate's edge
-  return HOMEWARD * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
+  return A.a.y * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
 }
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
@@ -171,8 +197,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let E = p + vec2i(1, 0); let N = p + vec2i(0, 1); let O = p - vec2i(1, 0); let U = p - vec2i(0, 1);
   let homes = homeward(E, n).z * share(E) + homeward(N, n).w * share(N) + homeward(O, n).x * share(O) + homeward(U, n).y * share(U)
             - dot(homeward(p, n), vec4f(1.0)) * o;
-  let d = homes + crossing(p, p + vec2i(1, 0), g.x, n) + crossing(p, p + vec2i(0, 1), g.y, n)
-        + crossing(p, p - vec2i(1, 0), g.z, n) + crossing(p, p - vec2i(0, 1), g.w, n);
+  let d = homes + crossing(p, E, g.x, n) + crossing(p, N, g.y, n) + crossing(p, O, g.z, n) + crossing(p, U, g.w, n);
   let no = max(o + d, vec4f(0.0));
   let nt = max(t + d, no);
   let ok = finite4(d);

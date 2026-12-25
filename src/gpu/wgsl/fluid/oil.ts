@@ -200,10 +200,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     own evening-out (A.a.z) blends two drops that have merged, slowly, as
     two dyed oils do.
 
-    Cahn–Hilliard is why this has to be told rather than carried: the oil's
-    edge mostly moves by an exchange of oil between cells with no liquid
-    moving, as the ferrofluid's does, so no flow could have taken the
-    colour along.
+    The oil's own movements carry its colour (split.ts with the flow,
+    oilDyeCarry.ts with the edge's exchange of oil between cells, PLAN
+    47z-1d-carry), so nothing here fetches it home. What is left to this pass
+    is the evening out inside a body, what a pour lands in, and the water's
+    colour, which the oil's edge displaces and no flux of its own moves.
 
     **What lands in a body becomes its colour.** Dye poured deep inside
     the oil (or, the other way, into open water with no oil within two
