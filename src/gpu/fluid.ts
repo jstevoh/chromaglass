@@ -56,8 +56,10 @@ import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
 import { FluidWet } from './fluid/wet';
 import { FluidFilmDrain } from './fluid/filmDrain';
 import { FluidAlcohol } from './fluid/alcohol';
+import { DropDye } from './fluid/dropDye';
 import { phaseCHPlan, phaseCapillaryPull, phaseMazeField, phaseSharpForHand, phaseTiltDrive, phaseWellOf, planStandingPatches, magnetStepPlan, writeExtraMagnets } from './fluid/phase';
 import { heatViscPlan, mixForceArgs } from './fluid/heat';
+import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
 import { slumpPlan } from './fluid/slump';
 import { OPEN_RIM } from '../lib/turntable';
@@ -261,6 +263,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.
       ['phaseDisplace', [dye], open.displace],
+      ['dropHeightRelax', [R32], open.displace],
+      ['dropDyeSlip', [dye], open.displace],
       // And the rest of what a step can run: the mix's push on the flow,
       // sharpening, the bubbles clearing dye, the reaction's deposit, the
       // drain. None was seen in a look's first steps, the mix's and the
@@ -483,6 +487,11 @@ export class WebGPUFluid extends FluidAlcohol {
     this.simWrite();
   }
 
+  /** Whether a thin plate's lift kernel is compiled (the oil's lift and the weight's close, 'thin body'). */
+  private liftBuilt(name: string): boolean {
+    return this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
+  }
+
   /** One solver step. Call applyDeltas first when there is anything to add. */
   step(p: GpuStepParams, deltasApplied: boolean): void {
     const N = this.N;
@@ -538,7 +547,7 @@ export class WebGPUFluid extends FluidAlcohol {
       come back with them).
     */
     const flowStale = thin && !this.thinLive && !!this.hsFlow;
-    if (!this.phaseLive) this.phaseGapPrimed = false;
+    if (!this.phaseLive) { this.phaseGapPrimed = false; this.dropDye?.cool(); }
     if (!thin || !this.mixLive) this.mixGapPrimed = false;
     this.thinLive = thin;
     this.coverAdvance(p);
@@ -553,38 +562,9 @@ export class WebGPUFluid extends FluidAlcohol {
     this.stepSloshDish(enc, p);
     this.stepBeside(enc, p);
 
-    /*
-      One pass, or one per stage.
-
-      Off (the show), everything below is encoded into a single compute pass
-      with one timestamp pair around it — the cheapest thing to submit. On
-      (`stageTimings`), each named stage gets its own pass and its own pair,
-      so the profiler can say which of the hundred-odd dispatches the time is
-      in. The stages are the same dispatches in the same order either way.
-    */
-    const shared = this.stageTimings
-      ? null
-      : enc.beginComputePass({ label: 'step', timestampWrites: this.profiler.pass('solver step') });
-    /*
-      `when` is false for a stage with nothing to do, and it matters to the
-      reading as well as the cost.
-      
-      A stage that opens a pass and dispatches nothing still takes a
-      timestamp pair, and an empty pass's pair does not produce a usable
-      interval — the profiler's sanity check rejects it and leaves the label
-      at whatever it last read. So turning dye diffusion off skipped four
-      Jacobi passes, the solver took 14% more steps a second for it, and the
-      profiler went on reporting the stage at 1.31 ms as though nothing had
-      changed. Not opening the pass at all lets the entry decay to zero,
-      which is the truth.
-    */
-    const stage = (label: string, body: (pass: GPUComputePassEncoder) => void, when = true): void => {
-      if (!when) return;
-      if (shared) { body(shared); return; }
-      const own = enc.beginComputePass({ label, timestampWrites: this.profiler.pass(label) });
-      body(own);
-      own.end();
-    };
+    // One pass, or one per stage: `stage`, in the core, says which and why.
+    this.stageEnc = this.stageTimings ? enc : null;
+    this.stagePass = this.stageEnc ? null : enc.beginComputePass({ label: 'step', timestampWrites: this.profiler.pass('solver step') });
 
     const none = this.arg('none', [0, 0, 0, 0]);
 
@@ -593,7 +573,8 @@ export class WebGPUFluid extends FluidAlcohol {
     // gap whose deltas already ran `squeezeUpdate` and whose cover shape is
     // unchanged, opening an empty pass under stageTimings left a stale Metal
     // timestamp (12-17 ms) frozen in the profiler because `seen` kept it from decaying.
-    stage('squeeze', (pass) => {
+    if (!deltasApplied || this.gapNeedsShape(p)) {
+      const pass = this.stage('squeeze');
       this.gapShape(pass, p);
       this.primeMixGap(pass, thin);
       if (!deltasApplied) {
@@ -615,7 +596,7 @@ export class WebGPUFluid extends FluidAlcohol {
         `squeezeUpdate` still runs above because the rest of the step binds
         `squeeze.read` (mixForce, forcesB, phaseRelax, phaseCHVolume).
       */
-    }, !deltasApplied || this.gapNeedsShape(p));
+    }
 
     // 3. Viscous diffusion of momentum (xy) and heat (z)
     const n2 = (N - 2) * (N - 2);
@@ -623,21 +604,23 @@ export class WebGPUFluid extends FluidAlcohol {
     const hp = heatViscPlan(this.boilLive, n2, doubleDiff, p.magnetSeconds, this.heatSeconds, this.heatNums, this.dishMetres);
     this.heatSeconds = hp[0];
     const visc: [number, number, number, number] = [p.dt * p.nu * n2, p.dt * p.nu * n2, hp[1], 0];
-    stage('viscosity', (pass) => {
+    if (visc[0] > 0 || visc[2] > 0) {
+      const pass = this.stage('viscosity');
       this.jacobi(pass, this.vel, visc, VISC_ITERS, 'vel');
-    }, visc.some((v) => v > 0));
+    }
 
     // The liquid's momentum carried along itself, before the forces' snapshot (carryMomentum, fluid/cover.ts; PLAN 56-1a, 19ak-40c).
     const mom = this.thinMomentum(p, disp);
-    stage('momentum', (pass) => this.carryMomentum(pass, p, mom), thin && mom[0] > 0);
+    if (thin && mom[0] > 0) this.carryMomentum(this.stage('momentum'), p, mom);
 
     /*
       A thin gap keeps the velocity from before the forces, so it can read
       what they asked for as a speed to drive the liquid to (hsPrep).
     */
-    stage('thin gap keep', (pass) => {
+    if (thin) {
+      const pass = this.stage('thin gap keep');
       this.run(pass, 'scaleDye', this.ensureThinGap(), [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
-    }, thin);
+    }
 
     // 4. Project, 5. advect velocity by itself, 6. project again
     /*
@@ -648,24 +631,26 @@ export class WebGPUFluid extends FluidAlcohol {
       as a fast one. Only with a magnet under a plate that has ferrofluid.
     */
     if (magnetOn) {
-      stage('magnet', (pass) => {
+      {
+        const pass = this.stage('magnet');
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
         const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
         this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, this.ensureStand()],
           this.arg('magnet force', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * magnetPull,
             Math.min(MAGNET_CAP * perStep, this.phaseNums[6] / Math.max(disp * N, 1e-9)), nuRatio, 0]));
         this.vel.swap();
-      });
+      }
     }
     // The maze's own flow (mazeForce), from last step's chemical potential.
     const mazeFlow = this.mazeReady && !!this.phaseMuT && (p.magnetSeconds ?? 0) > 0;
     if (mazeFlow) {
-      stage('maze force', (pass) => {
+      {
+        const pass = this.stage('maze force');
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
         this.run(pass, 'mazeForce', this.vel.write, [this.vel.read, this.phase.read, this.phaseMuT!, this.ensureStand()],
           this.arg('maze force', [MAZE_GAIN * (1 + (SPIKE_FLOW - 1) * spikeAmt) * (N / 256) * perStep, MAGNET_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
         this.vel.swap();
-      });
+      }
     }
     /*
       What the mix does to the flow (see mixForce): surface tension round the
@@ -704,27 +689,33 @@ export class WebGPUFluid extends FluidAlcohol {
     const perSecond = (p.magnetSeconds ?? 1 / 60) / Math.max(disp, 1e-7);
     // A standing plate is a sealed bottle (PLAN 27f-9, wgsl/fluid/seal.ts): its weight goes round inside the wall, not out over the rim.
     const sealed = thin && upright > 0.001 && this.sealReady();
-    const pull = oil * oilTensionOf(this.oilSigma, thin, this.dishMetres) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
-    // The cap; negative on the open thin gap, a wide body's pull laid at the faces unclipped (capFace).
-    const cells = (thin && !sealed ? -1 : 1) * (sealed ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
+    // A sealed plate stood on edge is a bottle (fluid/bottle.ts): its pull at the faces as the open gap's, as much as a step carries.
+    const bottle = sealed && bottleAt(upright);
+    const whole = oil * oilTensionOf(this.oilSigma, thin, this.dishMetres) * (thin ? this.coverH2 * (sealed ? SEALED_TENSION : 1) : 1) * perSecond * N * N;
+    const pull = bottle ? Math.min(whole, bottleMost(p.magnetSeconds) / Math.max(disp * N * this.capPair(p), 1e-20)) : whole;
+    // The cap; negative on the open thin gap and in a bottle, a wide body's pull laid at the faces unclipped (capFace).
+    const cells = (thin && (!sealed || bottle) ? -1 : 1) * (sealed && !bottle ? SEALED_CELLS : OIL_CELLS) / Math.max(disp * N, 1e-9);
     const phaseCapOn = thin && this.phaseLive && (p.magnetSeconds ?? 1 / 60) > 0;
-    stage('phase capillary', (pass) => {
+    if (phaseCapOn) {
+      const pass = this.stage('phase capillary');
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
       this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, smooth, this.ensureStand()],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
-    }, phaseCapOn);
+    }
     const oilCarrier = !!mix && this.mixLive && oil > 0.001;
     const phaseTiltOn = this.phaseLive && phaseTiltDrive(p, thin, this.coverH2, disp, oilCarrier, this.phaseNums, 2, this.dishMetres);
-    stage('phase tilt', (pass) => {
+    if (phaseTiltOn) {
+      const pass = this.stage('phase tilt');
       const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / (p.ferroViscosity ?? FERRO_NU) : 1;
       const cap = Math.min(MAGNET_CAP * perSecond, MAGNET_CELLS / Math.max(disp * N, 1e-9));
       this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, oilCarrier ? mix!.read : this.blank('rgba')],
         this.arg('phase tilt', [this.phaseNums[2], this.phaseNums[3], this.phaseNums[4], -1, this.phaseNums[5], cap, nuRatio, 0]));
       this.vel.swap();
-    }, phaseTiltOn);
-    stage('mix force', (pass) => {
+    }
+    if (!!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001)) {
+      const pass = this.stage('mix force');
       /*
         Gravity in the plate: how far it stands up, toward the bottom of the
         room. The dish is drawn turned (Rotation, and a flick), and gravity
@@ -745,13 +736,13 @@ export class WebGPUFluid extends FluidAlcohol {
       const rim = this.rimRing();
       if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read, this.capPrevious()], args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
-      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, 0]);
+      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, bottle ? 1 : 0]);
       this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (and post-rupture bridge pull once drained).
       if (film) this.stepMixFilm(pass, mix!.read, smooth, pull, cells, hold);
-    }, !!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001));
+    }
     /*
       Every body force after 'thin gap keep' (magnet, maze, phase capillary,
       mix and hsBody, which carries a bottle's weight in Ψ since PLAN 15e-12)
@@ -795,7 +786,8 @@ export class WebGPUFluid extends FluidAlcohol {
       const mixTex = lifting ? mix!.read : this.blank('rgba');
       // The oil's own share of the colour, with Oil Bodies (WATER_DYE in wgsl/thinGap.ts).
       const oilDyeTex = lifting && bodiesOn && this.oilDye ? this.oilDye.read : this.blank('rgba');
-      stage('thin body', (pass) => {
+      {
+        const pass = this.stage('thin body');
         this.ensureThinGap();
         const liqOn = this.liquidsLive && hypot(p.rockX, p.rockY) > 1e-5;
         const liqK = liqOn ? LIQUID_FALL * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL) : 0;
@@ -816,8 +808,7 @@ export class WebGPUFluid extends FluidAlcohol {
                 [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
             }
           }
-          const built = (name: string) => this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
-          if (built('hsLiftSource') && built('hsLiftRelaxOil')) closed = [lnB, 1];
+          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelaxOil')) closed = [lnB, 1];
         } else if (closing) {
           const m = this.liftN, blank = this.blank('rgba');
           this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
@@ -828,33 +819,34 @@ export class WebGPUFluid extends FluidAlcohol {
               this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
             }
           }
-          const built = (name: string) => this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
-          if (built('hsLiftSource') && built('hsLiftRelax')) closed = [0, 2];
+          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelax')) closed = [0, 2];
         }
         this.hsRun(pass, 'hsBody',
           this.arg('thin body', [dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
             rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockY : 0, ...closed]),
           [this.vel.read, this.dye.read, this.squeeze.read, this.vel.write, breathTex, mixTex, this.hsLiftPsi!]);
         this.vel.swap();
-      });
+      }
     }
     if (thin) {
       const body = magnetOn || mazeFlow || mixOn || thinBody || phaseCapOn || phaseTiltOn;
       const prev = this.ensureThinGap();
       this.hsMidNow = body ? this.hsMid! : prev;
-      stage('thin gap mid', (pass) => {
+      if (body) {
+        const pass = this.stage('thin gap mid');
         this.run(pass, 'scaleDye', this.hsMid!, [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
-      }, body);
+      }
     }
     // Vorticity confinement, a look option (see `curl` in wgsl/fluid.ts).
-    stage('confine', (pass) => {
+    if ((p.vorticity ?? 0) > 0.001) {
+      const pass = this.stage('confine');
       const w = this.scratch();
       // The spin of the flow the plate actually moved by last step: the
       // velocity carried between steps is capped small (decayVel).
       this.run(pass, 'curl', w, [this.velForced], none);
       this.run(pass, 'confine', this.vel.write, [this.vel.read, w], this.arg('confine', [Math.min(2, p.vorticity ?? 0) * CONFINE, 0, 0, 0]));
       this.vel.swap();
-    }, (p.vorticity ?? 0) > 0.001);
+    }
     /*
       8.8. The spun dish's swirl (PLAN §22): only while something spins.
       Worked out ahead of either solve, because it reads nothing they write
@@ -874,10 +866,11 @@ export class WebGPUFluid extends FluidAlcohol {
     const swirlOn = this.swirlWanted(p) && !WebGPUFluid.swirlHeldOff;
     this.swirlCount.steps++;
     if (swirlOn) this.swirlCount.ran++;
-    stage('swirl', (pass) => {
-      if (swirlOn) { this.stepSwirl(pass, p, thin); return; }
-      for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
-    }, swirlOn || this.swirlLive);
+    if (swirlOn || this.swirlLive) {
+      const pass = this.stage('swirl');
+      if (swirlOn) this.stepSwirl(pass, p, thin);
+      else for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
+    }
     this.swirlLive = swirlOn;
     const swirlScale = swirlOn ? perSecond : 0;
 
@@ -896,13 +889,15 @@ export class WebGPUFluid extends FluidAlcohol {
         On the old plate the current is still laid over the flow after both
         projections, from its own field on the M grid. A.a.x 2 is the boil.
       */
-      stage('forces', (pass) => {
+      {
+        const pass = this.stage('forces');
         this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [this.boilLive ? 2 : 1, this.M, 0, swirlScale]));
         this.vel.swap();
         this.applyFaradayForce(pass, p, perSecond, true);
         this.stirClosed(pass, p);
-      });
-      stage('thin gap', (pass) => {
+      }
+      {
+        const pass = this.stage('thin gap');
         this.wetPrepareStep(pass);
         this.thinProject(pass, p, disp, hands);
         // What the dye rides is the flow itself: the current is in it now.
@@ -914,32 +909,34 @@ export class WebGPUFluid extends FluidAlcohol {
           const toVel = 1 / Math.max(disp * N, 1e-9);
           this.run(pass, 'driftOff', this.velRide, [this.velForced], this.arg('drift off', [(wx + fx) * toVel, (wy + fy) * toVel, 0, 0]));
         }
-      });
-      stage('wet', (pass) => this.stepWet(pass, disp), this.wetDirty);
+      }
+      if (this.wetDirty) this.stepWet(this.stage('wet'), disp);
     } else {
-      stage('project 1', (pass) => this.project(pass));
+      this.project(this.stage('project 1'));
       // Open plate only (H2c-5): first-order semi-Lagrangian carry saves the backward
       // trace and MacCormack correction on velocity, adding small-scale numerical
       // momentum diffusion while leaving dye and liquid carries second-order.
-      stage('advect velocity', (pass) => {
+      {
+        const pass = this.stage('advect velocity');
         this.run(pass, 'advect', this.vel.write, [this.vel.read, this.vel.read, this.sampler], this.arg4('advect forward', disp));
         this.vel.swap();
-      });
-      stage('project 2', (pass) => this.project(pass));
+      }
+      this.project(this.stage('project 2'));
     }
 
     // 8.9. The lasting current, and the flow the dye rides (a thin gap took
     // its current in before the solve, above).
-    stage('current', (pass) => this.stepCurrent(pass), !thin);
+    if (!thin) this.stepCurrent(this.stage('current'));
     if (!thin) {
-      stage('forces', (pass) => {
+      {
+        const pass = this.stage('forces');
         // The gap rides along: the plate's depth is a mobility on the flow that
         // carries the dye (F), fused into forcesB for velForced.
         this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)],
           this.arg('add current', [0, this.M, p.depthDrag, swirlScale]));
         this.vel.swap();
         this.applyFaradayForce(pass, p, perSecond, false);
-      });
+      }
     }
 
     // 9. Dye: dispersion along the flow plus molecular diffusion (PLAN 18h, 18h-2)
@@ -974,9 +971,10 @@ export class WebGPUFluid extends FluidAlcohol {
     const dispCap = 0.25;
     // Gated on its own coefficients in passes.ts (disperseDye, PLAN 46k).
     const bodiesDisperse = bodiesOn && !bodiesFresh;
-    stage('dye disperse', (pass) => {
+    if (this.disperseWanted(dm, kappaT, dispCells, bodiesDisperse)) {
+      const pass = this.stage('dye disperse');
       this.disperseDye(pass, dm, kappaT, dispCells, dispCap, bodiesDisperse);
-    }, this.disperseWanted(dm, kappaT, dispCells, bodiesDisperse));
+    }
     /*
       The poured liquids' species rides the colour's carry when it can (PLAN
       18d-11a, bodyAdvectPairSub): the same faces in the same substeps, found
@@ -998,7 +996,9 @@ export class WebGPUFluid extends FluidAlcohol {
     this.airCarry = airRoom > 0;
     const thinAt = this.airCarry ? this.airArgs(airRoom, disp) : undefined;
     let speciesCarried = false;
-    stage('advect dye', (pass) => {
+    // A labelled block, for the ways of carrying the colour that are done early (`break carried`).
+    carried: {
+      const pass = this.stage('advect dye');
       /*
         Under the maze's flow the dye crosses faces, as the ferrofluid does
         (phaseAdvect), and not by the backtrace (PLAN.md §9f, `npm run
@@ -1078,7 +1078,7 @@ export class WebGPUFluid extends FluidAlcohol {
         }
         this.shiftCarried(pass, this.dye);
         if (this.chemLive) this.shiftCarried(pass, this.ensureChem());
-        return;
+        break carried;
       }
       if (!bodiesOn && thin) {
         const thinAdv = this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
@@ -1087,14 +1087,14 @@ export class WebGPUFluid extends FluidAlcohol {
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
         if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
         this.carrySolvent(pass, thinAdv, thinAt);
-        return;
+        break carried;
       }
       if (!bodiesOn) { 
         const skipAirDiv = !thin && !!this.air?.any && this.airPush > 0 && (p.bubbleClear ?? 1) > 0.001;
         this.macCormack(pass, this.dye, this.velForced, disp, 'dye', skipAirDiv); 
         this.carryLiquids(pass, 'mac', null, disp);
         if (this.chemLive) this.macCormack(pass, this.ensureChem(), this.velForced, disp, 'dye'); 
-        return; 
+        break carried;
       }
       /*
         With Oil Bodies, the dye and the oil's share of it cross the same
@@ -1130,7 +1130,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
         if (this.chemLive) this.carrySubsteps(pass, 'bodyAdvect', this.ensureChem(), thinAdv, undefined, thinAt);
         this.carrySolvent(pass, thinAdv, thinAt);
-        return;
+        break carried;
       }
       const adv = this.arg('body advect', [0, 0, 0, 0, 0, disp, 1, 0]);
       // The old plate's the same way (PLAN 38w-32): its oil rides mixAdvect's superbee too.
@@ -1141,14 +1141,14 @@ export class WebGPUFluid extends FluidAlcohol {
         this.runPressed(pass, 'bodyAdvect', chem.write, [chem.read, this.velForced], adv);
         chem.swap();
       }
-    });
+    }
     // The lamp's heat, carried with the colour (PLAN 38f, carryHeat).
-    stage('wet shed', (pass) => this.shedWetDye(pass), thin && this.wetDirty);
-    stage('carry heat', (pass) => this.carryHeat(pass, disp, thinAt), thin && !this.boilLive);
+    if (thin && this.wetDirty) this.shedWetDye(this.stage('wet shed'));
+    if (thin && !this.boilLive) this.carryHeat(this.stage('carry heat'), disp, thinAt);
     // The grid's checkerboard out of the dye, the old plate's alone (dampGrids, PLAN 18a-8b/8c).
     const gridDiff = (8 * dm) / (1 + 8 * dm);
     const gridTop = ((p.gridDamp ?? (thin ? 0 : GRID_DAMP)) - gridDiff) / (1 - gridDiff);
-    stage('dye grid', (pass) => this.dampGrids(pass, gridTop, bodiesOn), gridTop > 0.002);
+    if (gridTop > 0.002) this.dampGrids(this.stage('dye grid'), gridTop, bodiesOn);
     /*
       Marangoni flow (see marangoniFlux): the dye, and the mix itself, carried
       away from soap along the surface, conservatively. The mix goes second,
@@ -1158,8 +1158,8 @@ export class WebGPUFluid extends FluidAlcohol {
     // With alcohol on the plate (PLAN 42n-1, fluid/alcohol.ts) it evaporates first, and the flow runs at full with both pulls in its drive.
     const alc = this.alcoholDial(p, thin);
     const sp = soapPlan(alc > 0 ? 1 : soap, p.magnetSeconds, N, this.soapNums, p.soapBreakdown, this.dishMetres);
-    stage('evaporate', (pass) => this.evaporateAlcohol(pass, breath, p.magnetSeconds), alc > 0);
-    stage('marangoni', (pass) => this.surfaceFlow(pass, sp, soap, alc, thin ? OPEN_RIM : 0), (!!mix && this.mixLive && soap > 0.001) || alc > 0);
+    if (alc > 0) this.evaporateAlcohol(this.stage('evaporate'), breath, p.magnetSeconds);
+    if ((!!mix && this.mixLive && soap > 0.001) || alc > 0) this.surfaceFlow(this.stage('marangoni'), sp, soap, alc, thin ? OPEN_RIM : 0);
 
     /*
       Where air is, dye is not (H6 · A).
@@ -1176,9 +1176,10 @@ export class WebGPUFluid extends FluidAlcohol {
       the colour goes where the liquid goes and none is deleted here, nor
       painted back by the CPU (depositBubbleRims stands down there).
     */
-    stage('air exclude', (pass) => {
+    if (!thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001) {
+      const pass = this.stage('air exclude');
       this.runAirExclude(pass, p.bubbleClear ?? 1);
-    }, !thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001);
+    }
 
     /*
       The second phase, carried and kept sharp (H7).
@@ -1193,7 +1194,8 @@ export class WebGPUFluid extends FluidAlcohol {
 
       Skipped entirely on a plate with no phase on it, which is most looks.
     */
-    stage('phase', (pass) => {
+    if (this.phaseLive) {
+      const pass = this.stage('phase');
       /*
         The window first: the advection's grid filter, the relax and the
         separation below all step aside by it.
@@ -1216,7 +1218,6 @@ export class WebGPUFluid extends FluidAlcohol {
         substeps (phaseAdvect), so each substep has its own arguments.
       */
       const volume = thin && this.phaseGapPrimed && p.phaseVolume !== 0 ? 1 : 0;
-      const adv = (k: number) => this.arg(`phase advect ${k}`, [volume, k / subs, (k + 1) / subs, REST_GAP, 0, disp / subs, 1, 0]);
       /*
         And the grid-scale filter alone after each substep (phaseSeparate
         with no sharpening or tension). The Rhie–Chow correction removes
@@ -1250,7 +1251,7 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       if (volume) this.runPhasePlanned(pass, subs, disp, stand);
       else for (let k = 0; k < subs; k++) {
-        this.runPhaseAdvect(pass, adv(k));
+        this.runPhaseAdvect(pass, this.arg(`phase advect ${k}`, [volume, k / subs, (k + 1) / subs, REST_GAP, 0, disp / subs, 1, 0]));
         this.phase.swap();
         this.run(pass, 'phaseSeparate', this.phase.write, [this.phase.read, stand], grid);
         this.phase.swap();
@@ -1339,17 +1340,17 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       if (filmOn) {
         const cRho = this.carrierRhoForFilm(p);
-        filmMags.forEach((m, k) => {
-          this.layer!.step(pass, k, m, p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write, this.squeeze.read, thin, cRho);
+        for (let k = 0; k < filmMags.length; k++) {
+          this.layer!.step(pass, k, filmMags[k], p.magnetSeconds ?? 1 / 60, this.phase.read, this.phase.write, this.squeeze.read, thin, cRho);
           this.phase.swap();
-        });
+        }
       }
       if (maze > 0.001 || spikes) {
         // Once more on where the phase ended, for the next step's force.
         this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         this.mazeReady = true;
       }
-    }, this.phaseLive);
+    }
 
     /*
       The dye gets out of the ferrofluid's way (Ferro Pushes Dye).
@@ -1364,13 +1365,24 @@ export class WebGPUFluid extends FluidAlcohol {
       Its top, and the other dials' here: PLAN 27h-2, fluid/constants.ts.
     */
     const displace = Math.max(0, Math.min(1.2, p.phaseDisplace ?? 0));
-    stage('phase displace', (pass) => {
+    if (this.phaseLive && displace > 0.001) {
+      const pass = this.stage('phase displace');
+      this.dropDye ??= new DropDye(this.device, this.disposer, this.N, {
+        run: (cp, name, dst, reads, a, sz) => this.run(cp, name, dst, reads, a, sz),
+        arg: (name, v) => this.arg(name, v),
+        fill: (cp, dst, v, sz) => this.fill(cp, dst, v, sz),
+      });
+      const hTex = this.dropDye.solve(pass, this.phase.read, this.squeeze.read);
+      const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
+      const slipArgs = this.arg('drop dye slip', [disp, Math.min(1, displace), nuRatio, 0]);
+      this.run(pass, 'dropDyeSlip', this.dye.write, [this.dye.read, this.ride(), this.phase.read, hTex, this.squeeze.read], slipArgs);
+      this.dye.swap();
       const args = this.arg('phase displace', [DISPLACE_PUSH * displace, DISPLACE_INSIDE * displace, 0, 0]);
       for (let k = 0; k < DISPLACE_ITERS; k++) {
-        this.run(pass, 'phaseDisplace', this.dye.write, [this.dye.read, this.phase.read], args);
+        this.run(pass, 'phaseDisplace', this.dye.write, [this.dye.read, this.phase.read, hTex, this.squeeze.read], args);
         this.dye.swap();
       }
-    }, this.phaseLive && displace > 0.001);
+    }
 
     /*
       The mix: oil and water, soap, acidity (docs/physics-plan.md).
@@ -1383,9 +1395,10 @@ export class WebGPUFluid extends FluidAlcohol {
       weight and the heat. The buoyancy needs no mix, but it shares the pass,
       so a plate asking for it gets an empty mix to read.
     */
-    stage('mix', (pass) => {
+    if (!!mix && this.mixLive) {
+      const pass = this.stage('mix');
       if (this.mixLive) this.stepMixStage(pass, p, mix!, disp, thin, sealed, oil, sp, thin ? OPEN_RIM : 0, this.mixNums);
-    }, !!mix && this.mixLive);
+    }
 
     /*
       The poured liquids' species (PLAN 18d): carried with the colour, in
@@ -1399,10 +1412,11 @@ export class WebGPUFluid extends FluidAlcohol {
       the plate's poured share has been flushed to a millionth (speciesShare)
       the field is dropped and its stage stops running.
     */
-    stage('species', (pass) => {
+    if (speciesOn) {
+      const pass = this.stage('species');
       this.speciesDisp = disp;
       this.stepSpecies(pass, !speciesCarried);
-    }, speciesOn);
+    }
     this.lastSpeciesCarry = !speciesOn ? null : speciesCarried ? 'pair' : 'alone';
 
     /*
@@ -1419,7 +1433,8 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     const filmWant = Math.max(0, Math.min(1, Number.isFinite(p.clearFilm) ? p.clearFilm as number : 0));
     if (filmWant <= 0.001) this.filmLaid = 0;
-    stage('film', (pass) => {
+    if (filmWant > 0.001) {
+      const pass = this.stage('film');
       const f = this.ensureFilm();
       const n = f.size[0];
       /*
@@ -1451,7 +1466,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.run(pass, 'filmUpdate', f.write, [f.read, this.filmP!], step, n);
         f.swap();
       }
-    }, filmWant > 0.001);
+    }
 
     /*
       Oil Bodies: each liquid keeps its own colour (bodyPartition, and why).
@@ -1463,7 +1478,8 @@ export class WebGPUFluid extends FluidAlcohol {
       moves up to a fifth of a cell's colour to each side a pass, which in
       one pass left the water's colour a step behind a fast edge.
     */
-    stage('bodies', (pass) => {
+    if (bodiesOn) {
+      const pass = this.stage('bodies');
       const od = this.oilDye!;
       const reach = this.ensureReach();
       // The oil blurred wide (four 5×5 binomials: a reach of eight cells),
@@ -1483,7 +1499,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.dye.swap();
         od.swap();
       }
-    }, bodiesOn);
+    }
 
     /*
       The reactions: BZ's spirals and Liesegang's rings, each in a gel on a
@@ -1495,7 +1511,8 @@ export class WebGPUFluid extends FluidAlcohol {
     const bz = Math.max(0, Math.min(1, p.bzReaction ?? 0));
     const lies = Math.max(0, Math.min(1, p.liesegang ?? 0));
     const rxn = this.rxn;
-    stage('bz', (pass) => {
+    if (!!rxn && this.rxnLive && bz > 0.001) {
+      const pass = this.stage('bz');
       const r = rxn!;
       // The reaction's own time this step, in substeps of at most 0.01 (the
       // Oregonator is stiff). BZ Reaction is how strongly it is drawn, not
@@ -1508,9 +1525,10 @@ export class WebGPUFluid extends FluidAlcohol {
         this.run(pass, 'rxnStep', r.write, [r.read], args, BZ_GRID);
         r.swap();
       }
-    }, !!rxn && this.rxnLive && bz > 0.001);
+    }
     const gel = this.lies;
-    stage('liesegang', (pass) => {
+    if (!!gel && this.liesLive && lies > 0.001) {
+      const pass = this.stage('liesegang');
       const l = gel!;
       const args = this.arg('lies step', [0.01, 0, LIES_GRID, 0]);
       const steps = Math.max(1, Math.round(24 * lies));
@@ -1518,31 +1536,33 @@ export class WebGPUFluid extends FluidAlcohol {
         this.run(pass, 'liesStep', l.write, [l.read], args, LIES_GRID);
         l.swap();
       }
-    }, !!gel && this.liesLive && lies > 0.001);
+    }
 
     // 9.5. Sharpen what the advection and the diffusion softened
     if (p.sharpness > 0.0001) {
-      stage('sharpen', (pass) => {
+      {
+        const pass = this.stage('sharpen');
         this.run(pass, 'sharpenDye', this.dye.write, [this.dye.read], none);
         this.dye.swap();
-      });
+      }
     }
 
     // 9.6. Pigment coordinates ride along with the dye
     if (this.grain) {
-      stage('grain', (pass) => {
+      {
+        const pass = this.stage('grain');
         this.run(pass, 'advect', this.grain!.write, [this.grain!.read, this.velForced, this.sampler], this.arg('advect grain', [disp, 0, 0, 0]));
         this.grain!.swap();
         const before = this.grainAge;
         this.grainAge = (this.grainAge + p.dt) % GRAIN_PERIOD;
-        const crossed = (from: number, to: number, at: number) => (from < at && to >= at) || to < from;
-        const keepA = crossed(before, this.grainAge, 0) && this.grainAge < GRAIN_PERIOD * 0.5 ? 0 : 1;
+        // Crossed nought: the age wrapped (or, were it ever below nought, came up through it).
+        const keepA = ((before < 0 && this.grainAge >= 0) || this.grainAge < before) && this.grainAge < GRAIN_PERIOD * 0.5 ? 0 : 1;
         const keepB = before < GRAIN_PERIOD * 0.5 && this.grainAge >= GRAIN_PERIOD * 0.5 ? 0 : 1;
         if (keepA === 0 || keepB === 0) {
           this.run(pass, 'seedGrain', this.grain!.write, [this.grain!.read], this.arg('grain keep', [keepA, keepB, 0, 0]));
           this.grain!.swap();
         }
-      });
+      }
     }
 
     /*
@@ -1552,11 +1572,12 @@ export class WebGPUFluid extends FluidAlcohol {
       with the real rates), so the two can change apart.
     */
     const slump = thin ? slumpPlan({ seconds: p.magnetSeconds, thickness: p.gapThickness, dyeWeight: p.solutalBuoyancy, upright: p.plateUpright, oilSigma: this.mixLive && (p.oilTension ?? 0) > 0.001 ? this.oilSigma : 0 }, this.N, this.coverGap, this.dishMetres) : null;
-    stage('slump', (pass) => this.stepSlump(pass, slump!, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn), !!slump);
+    if (slump) this.stepSlump(this.stage('slump'), slump, mix && this.mixLive ? mix.read : this.blank('rgba'), bodiesOn);
 
     // 10. Decay: damping, the speed limit, evaporation, the cap, heat decay
     // Oil Bodies: water's share only (decayKernel).
-    stage('decay', (pass) => {
+    {
+      const pass = this.stage('decay');
       const od = bodiesOn && this.oilDye && this.pipeline('decayBodies', this.oilDye.read.format) ? this.oilDye : null;
       const air = this.air?.any;
       const a = this.arg('decay', [this.boilLive ? 1 : 0, air ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0, 0, 0]);
@@ -1564,14 +1585,19 @@ export class WebGPUFluid extends FluidAlcohol {
       if (od) this.runTo(pass, 'decayBodies', [this.dye.write, this.vel.write, od.write], [...rd, od.read], a);
       else this.run2(pass, 'decay', this.dye.write, this.vel.write, rd, a);
       this.dye.swap(); this.vel.swap(); od?.swap();
-    });
+    }
 
-    stage('carrier wet', (pass) => this.stepCarrierWet(pass, p, thin), this.carrierWetWanted(p));
+    if (this.carrierWetWanted(p)) this.stepCarrierWet(this.stage('carrier wet'), p, thin);
 
     // What the plate draws from all of it, once the step has settled it.
-    stage('view', (pass) => { this.finishWet(pass, thin); this.packView(pass, p.meniscus); });
+    {
+      const pass = this.stage('view');
+      this.finishWet(pass, thin);
+      this.packView(pass, p.meniscus);
+    }
 
-    shared?.end();
+    this.stagePass?.end();
+    this.stagePass = this.stageEnc = null;
 
     /*
       And the particles, after everything that moves the field they ride.

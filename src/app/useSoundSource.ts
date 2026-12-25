@@ -11,6 +11,7 @@ import { publishSound, setSoundDoor, listedInputs } from './soundNow';
 import { watchSystemHeard } from './systemHeardNow';
 import { publishInputLost, type InputLostInfo } from './inputLostNow';
 import { setMusicDoor } from './musicNow';
+import { useSoundDoor } from './soundDoor';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 
 function rememberedSource(): AudioSource {
@@ -517,6 +518,7 @@ export function useSoundSource({
     }
     return stream;
   }, []);
+  useSoundDoor({ musicElRef, musicCtxRef, audioStream });
   /** A music file: the element plays it aloud and its stream is what the show hears. */
   const startMusic = useCallback((
     url: string,

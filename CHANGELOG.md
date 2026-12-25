@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
+
+- **Pour Sweep** (Settings → Pour → Manual Interaction, the phone and remote, MIDI, the desks): how much of a poured colour the film a milk or glycerine pour spreads drags out to its rim. 1, the default, is every look as it was. **Macro Bead** runs at 0.3, so its pours stay full on the app's grid without the dot screen that used to fill them.
+
+### Changed — Mirror Loop without its screen's straight edges, Scan Relief without its jagged lines (PLAN 59-19i)
+
+- **Mirror Loop** now has Loop Edge at 0.6. Its films showed the screen the camera films, copy inside copy: straight edges, corners and slanted sides among the folded dye. With the dial the copies fall away softly into black. In the Mac app's film of the look the inner copies, the colour and the liquid are as they were; the picture is about 9% darker on average and the outer copies are fainter.
+- **Scan Relief** now has Relief Smooth at 1. Where the liquid is fine-grained its lines drew a zigzag, a tooth a segment; they are clean curves now and still follow the liquid's shapes, with sharp peaks a little rounder.
+- The owner chose both on the Mac app's films of each look with and without its dial (the same song and seed). To have either look as it was, turn its dial back to 0.
+
 ### Added — Closest Viewers, for a front row that sits near a big picture (PLAN 59-57)
 
 - **Closest Viewers** (Settings → Play → Master, the remote, the phone's look controls, MIDI) says how near the nearest person sits: **Far** (two picture-widths back or more), **Middle** (one width) or **Close** (half a width). What makes a movement of the whole picture jarring is the angle the picture fills in the eye, about 28°, 53° and 90° from those seats, not the size of the wall. At Middle and Close the beat's press of the whole glass bears on half and a quarter of the radius, Frame Sway moves the frame half and a quarter as far and the dish's motor and Auto Spin turn half and a quarter as fast, so the nearest seat sees the movement a seat two widths back sees today. The liquid's own flow and a hand's press are left alone. Far is the default and changes nothing. It belongs to the room: a look change, Evolve and the sound never move it.
@@ -15,7 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes
 - **Relief Smooth** (Settings → Effects → Analogue Video, the phone and remote, MIDI): Scan Relief's lines average their lift along the line. Over a fine-grained liquid the lines were a sawtooth; with the dial up they are smooth ridges, and anything wide keeps its height. At 0 nothing changes
-- No look uses either yet: Mirror Loop and Scan Relief are as they were
 
 ### Fixed — Screen Maze is a maze again over its liquid (PLAN 59-19l)
 

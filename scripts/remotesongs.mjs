@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
- * The phone's wall test, its song score and "Hear it again", driven against a
+ * The phone's wall test, song score, automation lanes and "Hear it again", driven against a
  * real display through the show server.
  *
  *   npm run remotesongs   (builds, then about a minute; no GPU needed)
  *   (bundled by esbuild first: the app's modules import without extensions)
  *
- * Three features reached the phone without a check that drives them there
- * (PLAN 8e-1, 28h-5, 28h-11), and each was only ever looked at on the desk:
+ * Four features reached the phone without a check that drives them there
+ * (PLAN 8e-1, 28h-5, 28h-11, 34e), and each was only ever looked at on the desk:
  *
  * - The wall test (8e-1). The phone's button and a MIDI binding both reach
  *   the display's action list (`runAction`), and its `wall-test` case flips
@@ -30,6 +30,8 @@
  *   the phone's forgets another's, and the third song's pair, the one being
  *   played, has to be there after both. Each tap is read in the database
  *   itself, the records before and after, not from the button's label.
+ * - The automation lanes (34e, `remoteLanes.mjs`). Drawn on the desk, stored on
+ *   the song, shown and switched on the phone, each step read at all three.
  *
  * No GPU is needed: without one the display shows its "needs WebGPU" screen,
  * and its desk, its socket, its song memory and its score run all the same.
@@ -37,6 +39,7 @@
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { launchChromium, port } from './chromium.mjs';
+import { remoteLaneLines } from './remoteLanes.mjs';
 import { pseudoIsrc } from '../src/lib/evolution.ts';
 import { FOLLOW_RATE } from '../src/lib/songFollow.ts';
 import { triggerable } from '../src/lib/midi.ts';
@@ -290,6 +293,12 @@ try {
     check('the phone shows the pinned cue, and its × takes it out of the display\'s show',
       rows === 1 && actionsOf(gone, PLAYED).length === n0, `cue rows ${rows}, actions after ${actionsOf(gone, PLAYED).length}`);
   }
+
+  // ── 34e: the automation lanes, drawn on the desk and switched from the phone (remoteLanes.mjs) ──
+  await remoteLaneLines({
+    display, songs, isrc: isrcOf(PLAYED), press, until, check,
+    tag: () => display.evaluate(([a, t]) => window.__tagSong(a, t), [ARTIST, PLAYED]),
+  });
 
   // ── 28h-11: "Hear it again" forgets only that song ──
   {

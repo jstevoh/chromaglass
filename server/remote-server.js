@@ -20,7 +20,7 @@
 import { createServer } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { extname, join, normalize, resolve } from 'node:path';
 import { hostname, networkInterfaces } from 'node:os';
@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
-import { encodeBundle, encodeOsc, feedMessages, oscHandAt, oscLeadOf, OSC_HELD_MAX, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -38,6 +38,7 @@ import { LOOPBACK, isLaptop } from './laptop.js';
 import { createAssistantGuard, readAssistantMode } from './assistant.js';
 import { assistantLicensed, assistantRefusal, effectiveAssistantMode, writeAssistantSwitch } from './assistantLicence.js';
 import { serveMusicFile } from './assistantMusic.js';
+import { sendFile } from './sendFile.js';
 import { updatesCall } from './assistantUpdates.js';
 import { OSC_IN_BINDS, RELAY_OUTPUTS, oscInMode, outputsCall } from './assistantOutputs.js';
 import { createTvPairing, TV_KEY } from './tv-pairing.js';
@@ -157,6 +158,8 @@ const MIME = {
   // octet-stream than a desktop browser, which sniffs it.
   '.mp4': 'video/mp4',
   '.webm': 'video/webm',
+  // The music shelf. Sent as octet-stream until 54r-1n-s6.
+  '.mp3': 'audio/mpeg',
 };
 
 if (!existsSync(DIST)) {
@@ -264,15 +267,21 @@ const handle = (req, res) => {
     res.writeHead(403).end('Forbidden');
     return;
   }
-  if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
+  // Looked at once, and allowed to fail: a build replaces dist under a running
+  // server, and a file gone between two looks threw here and took the show down.
+  const look = (p) => { try { const s = statSync(p); return s.isFile() ? s : null; } catch { return null; } };
+  let found = look(filePath);
+  if (!found) {
     filePath = join(DIST, 'index.html');   // SPA fallback, same as Firebase
+    found = look(filePath);
   }
+  if (!found) { res.writeHead(503, { 'Retry-After': '1' }).end('The show is being rebuilt'); return; }
 
-  res.writeHead(200, {
-    'Content-Type': MIME[extname(filePath)] ?? 'application/octet-stream',
-    'Cache-Control': 'no-cache',
+  sendFile(req, res, filePath, {
+    type: MIME[extname(filePath)] ?? 'application/octet-stream',
+    size: found.size,
+    cache: 'no-cache',
   });
-  createReadStream(filePath).pipe(res);
 };
 const server = createServer(handle);
 
@@ -1194,10 +1203,10 @@ let oscSocket = null;
  * app's menu change who can drive the show without dropping the phones that
  * are already connected to it. Resolves to `oscState()` once the socket has bound or failed.
  */
-/** OSC messages waiting for their time tag (PLAN 54i-2e), counted against OSC_HELD_MAX. */
-let oscHeld = 0;
 /** One OSC message, read and stamped, to the display. */
 const passOsc = (out) => { guard.onPerformer(out); broadcastTo('display', JSON.stringify(out)); };
+/** The OSC messages waiting for their time tag, in its order (PLAN 54i-2e; server/osc.js makeOscLine). */
+const oscLine = makeOscLine(passOsc);
 export function setOsc(port, host = '127.0.0.1') {
   const old = oscSocket;
   oscSocket = null;
@@ -1228,15 +1237,13 @@ export function setOsc(port, host = '127.0.0.1') {
       // (PLAN 54i-2e, server/osc.js oscLeadOf): the message waits here for its
       // lead and its hand is stamped with the moment it was due, which is
       // when it goes. Every message is held, settings and cues too, so a
-      // bundle that sets a colour and then drops keeps its order. Past
-      // OSC_HELD_MAX held at once a message goes at arrival, as before.
-      const lead = oscHeld < OSC_HELD_MAX ? oscLeadOf(m.time, unixNow) : 0;
+      // bundle that sets a colour and then drops keeps its order. A full
+      // line takes no more, and the message goes at arrival, as before.
+      const lead = oscLeadOf(m.time, unixNow);
       const hand = out.type === 'blow' || out.type === 'drop' || out.type === 'press';
       if (lead > 0) {
         if (hand) out.at = receivedAt + lead;
-        oscHeld++;
-        setTimeout(() => { oscHeld--; passOsc(out); }, Math.max(0, receivedAt + lead - performance.now())).unref?.();
-        continue;
+        if (oscLine.hold(m.time, receivedAt + lead, out)) continue;
       }
       if (hand) out.at = oscHandAt(m.time, receivedAt, unixNow);
       passOsc(out);
