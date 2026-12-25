@@ -30,13 +30,17 @@
  * made for "while the plate is put right", PLAN 54r-0c). A device that holds
  * starts the count again (`ringHeld`).
  *
- * The fade. The first frame a new device draws comes up from black over
- * `FADE_MS` (`ringFade`, a factor on the plate's dimmer in present.ts), so a
- * recovery reads as the plate coming back rather than a cut.
+ * The fade. A new device's plate is held black until the GPU has finished
+ * its first frame (`ringUp`, `ringDrawn`), then comes up over `FADE_MS`
+ * (`ringFade`, a factor on the plate's dimmer in present.ts), so a recovery
+ * reads as the plate coming back rather than a cut, whether it came back
+ * with its liquid, with the dye alone or with the look laid fresh. The same
+ * finished frame ends the clock on the dark (lossDark.ts, PLAN 54r-4b).
  */
 import type { WebGPUFluid } from '../gpu/fluid';
 import { KEEP_GRID, KEPT_FIELDS, keptFinite, readKept, uploadKept, type KeptLiquid } from '../gpu/fluid/keep';
 import type { FluidSimulation } from '../sim/fluidSimulation';
+import { darkDrawn, darkLost, darkReady, makeLossDark, type DarkReading, type LossDark } from './lossDark';
 
 /** How often the liquid is kept: the plan's "every 2 to 5 s", at its middle. `?ring=<ms>` for the checks, `?ring=0` off (the control). */
 export const RING_EVERY_MS = 3000;
@@ -46,6 +50,8 @@ export const RING_SIZE = 3;
 export const RING_TRIES = 3;
 /** The new device's first frames come up from black over this long. */
 export const FADE_MS = 600;
+/** How long the plate is held black for the GPU's word that a new device's first picture is done (`ringFade`). The recompile's own worst, 15.5 s cold, is inside a longer dark either way. */
+export const HOLD_MS = 5000;
 /** A device that lives this long after a lay held: the count of tries starts again (start.ts's own five seconds). */
 const HELD_MS = 5000;
 
@@ -69,9 +75,13 @@ export interface LiquidRing {
   back: number;
   /** When the ring was last laid on a device (0: the device up now did not open on it). */
   laidAt: number;
-  /** Whether the next frame drawn starts the fade (set by a lay), and when the fade started (−1: none). */
+  /** How long the plate has been dark after a loss, and the last dark (PLAN 54r-4b, lossDark.ts). */
+  dark: LossDark;
+  /** Whether the new device's first finished picture is still to come, the plate held black for it, and when the fade started (−1: none). */
   fadeArmed: boolean;
   fadeAt: number;
+  /** When the first frame since `ringUp` asked for its dimmer (−1: none yet): the hold on the black is counted from here. */
+  heldAt: number;
   /** Whether the lost device's plate was not to be kept (start.ts: rebuilt twice in a minute), so the look is laid fresh. */
   refused: boolean;
   /** The tries ran out on the last lay. */
@@ -91,7 +101,7 @@ function ringEvery(): number {
 }
 
 export function makeLiquidRing(): LiquidRing {
-  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, fadeArmed: false, fadeAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
+  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, dark: makeLossDark(), fadeArmed: false, fadeAt: -1, heldAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
 }
 
 /**
@@ -156,6 +166,7 @@ export function ringLost(ring: LiquidRing, now: number, keep: boolean): void {
   ring.fadeArmed = false;
   ring.fadeAt = -1;
   ring.busy.fill(false);
+  darkLost(ring.dark, now);
 }
 
 /** A device has held for five seconds: the next loss starts from the newest moment again. True when the stand-by card was the ring's, to go off. */
@@ -196,23 +207,59 @@ export function ringLay(ring: LiquidRing, device: GPUDevice, fluids: readonly Fl
   }
   if (laid > 0) {
     ring.laidAt = now;
-    ring.fadeArmed = true;
     ring.lays++;
   }
   return laid;
 }
 
+/** The show is laid on the new device, whatever it opened on: its first picture comes up from black. */
+export function ringUp(ring: LiquidRing, now: number): void {
+  ring.fadeArmed = true;
+  ring.heldAt = -1;
+  darkReady(ring.dark, now);
+}
+
 /**
- * The plate's dimmer factor for this frame: 1, or the fade up from black
- * after a lay, started by the first frame drawn on the new device. Linear in
- * the dimmer, which the plate applies in light.
+ * The GPU has finished a frame with the plate in it: the fade starts here,
+ * and the dark that led to it is read (null when this frame ended none).
+ *
+ * It started on the first frame *asked for* until PLAN 54r-4b, and the
+ * six-tenths ran out before anyone saw them: a new device's first frame
+ * waits in the GPU process on whatever is still to compile, and by the time
+ * the second was drawn the clock was past the end of the fade. The plate
+ * then came back in one step from black to full, which is the flash the fade
+ * was put there to prevent, in a dark room, at the worst moment of the night.
+ */
+export function ringDrawn(ring: LiquidRing, now: number): DarkReading | null {
+  if (!ring.fadeArmed) return null;
+  ring.fadeArmed = false;
+  ring.fadeAt = now;
+  return darkDrawn(ring.dark, now);
+}
+
+/**
+ * The plate's dimmer factor for this frame: 1; or 0 while a new device's
+ * first picture is still with the GPU; or the fade up from black after it.
+ * Linear in the dimmer, which the plate applies in light.
+ *
+ * The black is held for `HOLD_MS` at the most. If a queue never says its work
+ * is done, a plate waiting for the word would stay black for the rest of the
+ * night over a show that is running, which is far worse than a cut. So past
+ * the hold the frames come up without the word; and if the word was only late,
+ * it starts the fade from its own moment (`ringDrawn`), which is right as
+ * well, since a queue finishes in order and nobody has seen a frame yet.
  */
 export function ringFade(ring: LiquidRing, now: number): number {
-  if (ring.fadeArmed) { ring.fadeArmed = false; ring.fadeAt = now; }
-  if (ring.fadeAt < 0) return 1;
-  const t = (now - ring.fadeAt) / FADE_MS;
-  if (t >= 1) { ring.fadeAt = -1; return 1; }
-  return t > 0 ? t : 0;
+  let from = ring.fadeAt;
+  if (ring.fadeArmed) {
+    if (ring.heldAt < 0) ring.heldAt = now;
+    from = ring.heldAt + HOLD_MS;
+    if (now < from) return 0;
+  }
+  if (from < 0) return 1;
+  const t = (now - from) / FADE_MS;
+  if (t >= 1) { if (!ring.fadeArmed) ring.fadeAt = -1; return 1; }
+  return Math.max(0, t);
 }
 
 /** What the ring holds, for `chromaglassDebug()` and the checks. */
@@ -226,5 +273,6 @@ export function ringReport(ring: LiquidRing, now: number) {
     spareBytes: ring.spare.reduce((s, l) => s + l.reduce((t, b) => t + b.byteLength, 0), 0),
     back: ring.back, lays: ring.lays, last: ring.last, looping: ring.looping,
     fading: ring.fadeAt >= 0 || ring.fadeArmed,
+    dark: ring.dark.last, darkNow: ring.dark.lostAt >= 0,
   };
 }

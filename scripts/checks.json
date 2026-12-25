@@ -1869,6 +1869,19 @@
       ]
     },
     {
+      "name": "The plate fades up from the first picture after a GPU loss",
+      "shard": "logic",
+      "run": "npm run lossdark",
+      "why": [
+        "PLAN 54r-4b: the engine's own dark clock and fade on made times. The",
+        "0.6 s fade up used to start when the new solver was laid, before its",
+        "pipelines had compiled, so a slow first picture came on at most of its",
+        "light in one step; it now starts when the GPU has finished the first",
+        "picture. The old rule is the control, and a queue that never answers",
+        "holds the plate black for five seconds at most."
+      ]
+    },
+    {
       "name": "The show runs at most two frames ahead of the GPU",
       "shard": "logic",
       "run": "npm run ahead",
@@ -8373,7 +8386,10 @@
         "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
         "only when a comeback follows the stop on this load, and a GPU that stays gone through",
         "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
-        "the first-run page about browsers, on the desk and on a 360-wide phone."
+        "the first-run page about browsers, on the desk and on a 360-wide phone.",
+        "2026-12-25 (54r-4b, 54r-4d): how long the plate was dark after a loss is timed and",
+        "logged in its four parts, and the browser's own GPU process is crashed once, in a",
+        "browser of its own: the adapter goes too, and the plate comes back with its liquid."
       ]
     },
     {
@@ -8387,7 +8403,8 @@
         "a second log at the same key that the report never saw, and this harness died on the",
         "page's report copy.",
         "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
-        "the worker's comeback line must reach the page's log for the button to change."
+        "the worker's comeback line must reach the page's log for the button to change.",
+        "2026-12-25 (54r-4e): the worker's own loss path, against a crashed GPU process."
       ]
     },
     {
