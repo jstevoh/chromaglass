@@ -13,6 +13,6 @@ What changed:
 - **59-40** (S, shipped here): Bass Drop runs front and back plates; both answer a kick, `lfo1` sweeps only the back plate, and one-plate behaviour is unchanged.
 
 ## Notes
-- `scripts/phonePatches.mjs:37` pins Bass Drop at 16 cords; adding the two `layer: 1` cords brings Bass Drop to 18. Left unchanged per the repo's check rule (`check move owed` recorded in the PR).
-- `npm run rig`'s browser portion waited on the Mac deploy hold (run `51714868762`, `open` shard), and `npm run phone` was not run against the same hold; `docs/osc.md` preset check and the Node suites all passed.
-- Not filmed; visual verification of Bass Drop's two-plate blend (`lighter`) on a real GPU remains for the next viewing.
+- **59-40** `scripts/phonePatches.mjs:37` pins Bass Drop at 16 cords; adding the two `layer: 1` cords brings Bass Drop to 18. Left unchanged per the repo's check rule (`check move owed` recorded in the PR).
+- **59-40** `npm run rig`'s browser portion waited on the Mac deploy hold (run `51714868762`, `open` shard), and `npm run phone` was not run against the same hold; `docs/osc.md` preset check and the Node suites all passed.
+- **59-40** Not filmed; visual verification of Bass Drop's two-plate blend (`lighter`) on a real GPU remains for the next viewing.
