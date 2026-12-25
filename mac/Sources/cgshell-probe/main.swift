@@ -827,6 +827,8 @@ case "platesurfaces":
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
     out(json(["alive": alive, "held": holds, "owed": owed, "wanted": wanted, "current": current.map { $0 as Any } ?? NSNull()]))
+case "pageask":
+    pageAskProbe(args)
 case "plateresizes":
     // Whose turn it is to size the plate (PLAN 13-native-6b-27c; ResizeTurn.swift), played
     // with sets that are nothing but objects and a helper that is nothing but a queue, so a

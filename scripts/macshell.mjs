@@ -69,6 +69,7 @@ import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { pageAskCore } from './macshell-pageask.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { windowedCore, windowedInTheApp } from './macshell-windowed.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
@@ -800,6 +801,7 @@ try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
+  pageAskCore({ check, probeSays, root });
   minuteCore({ check, probeSays, root });
   await pageCore({ check, root, scratch });
 } catch (err) {
