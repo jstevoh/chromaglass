@@ -38,12 +38,26 @@ What changed:
   it and changes with it.
 - Both dials are on the panel, the phone, MIDI, the sequencer and the desks' pins.
 
-What it measured: FILMS
+- Both dials are on the phone's Sound sheet too, with Film Lamp and Thinner Film, which the guide
+  said were there and were on the remote only (`PhoneSoapFilm`).
 
-`npm run soapplate` holds both dials (six new lines: Film Colour 0 is the same picture to the
-byte, 1 has 1.25 times the chroma or more and a darkest tenth 0.8 times as bright or less; Film
-Stir 0 leaves a stirred film within 0.01 nm of a still one, a quarter moves it between an eighth
-and a half as far as the whole push, 2 moves it 1.2 times as far or more).
+What it measured. Films from this branch's build in the Mac app on the MacBook Pro, the same song
+and seed, 2560 by 1440, 38 s, read as sheets of a frame every 3 s, the look as it now is against
+the same build with the old values passed in (Film Stir 1, Film Colour 0, Thinner Film 200): the
+old values are one pale colour from 6 s to the end; the new hold bands and curls in every frame,
+and a fresh film is drawn near 30 s. The film from the branch is the trial take of the same
+values to the byte of its sheet. Black Card the same: bands in each piece. Film Stir 0.12 holds
+finer curls but shows more of the black speckle at the thin edge and a comb at the redip, 0.3 is
+nearer the whirl; 0.2 stays.
+
+`npm run soapplate` holds both dials (eight new lines; on the cloud's software GPU, the section's
+own film): Film Colour left out is Film Colour 0 to the byte; at 1 the mean chroma goes 0.143 to
+0.217 (bar 1.25 times), the mean lowest channel 0.139 to 0.087 (bar 0.85) and the picture follows
+the reference's ungraded film at r = 0.954 (bar 0.9); Film Stir 0 leaves a stirred film 0 nm from
+a still one (bar 0.01), a quarter moves it 1.12 nm against 4.46 nm at 1 (bar an eighth to a half,
+and over 1 nm at 1), 2 moves it 8.77 nm (bar 1.2 times); and `besideStep` carries the dial both
+ways the app asks it. A first draft of the dark line (the darkest tenth's luminance at 0.8) was
+wrong before it ran: the grade lifts the lowest channel, not the luminance (0.122 to 0.108).
 
 ## Found
 - **59-50d** (M, open): the film is soft at the app's size. A 128 grid read through a B-spline
@@ -54,6 +68,10 @@ and a half as far as the whole push, 2 moves it 1.2 times as far or more).
   after a redip (seen with a fresh film of 0 to 300 nm at noise 0.9, redip at 100 nm).
 - **59-50f** (S, open): at 16:9 the frame fills the longer side, so only the middle 72 of the
   film's 128 rows are in view: the black cap at the top and the thick foot are never seen.
+- **59-50h** (S, open): on the cloud's software GPU `npm run soapplate` stalls at its redip step
+  (section 5: a film written to 20 nm, then 90 steps), on main as on this branch, over 40 minutes
+  where the 150 steps before it take 50 s. It passes on CI's runner in 5.4 minutes, so it is the
+  cloud's machine; a cloud session cannot run the check whole.
 - **59-50g** (S, open): `scripts/lab.mjs` steps the solver alone, so the tray's rock, the slosh
   and the music's hands never reach the film there, and `lab.vel` kicks move it by a few percent.
   What the music does to a look's film can only be filmed in the app.

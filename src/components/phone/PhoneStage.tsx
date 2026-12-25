@@ -40,6 +40,7 @@ const PHONE_SOUND_TEST_ID: Record<AudioSource, string> = {
 import { PhonePatches } from './PhonePatches';
 import { PhoneShaker } from './PhoneShaker';
 import { PhoneVortex } from './PhoneVortex';
+import { PhoneSoapFilm } from './PhoneSoapFilm';
 import { PhoneSoundEar } from './PhoneSoundEar';
 import { SystemSoundNote } from '../SystemSoundNote';
 import { InputLostNote } from '../InputLostNote';
@@ -1271,6 +1272,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
           {p.mixer && <PhoneShaker settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/* The Vortex Rings look's rings (PLAN 56-1b): Fire, Hold and their dials while the look's rings are on. */}
           {p.mixer && <PhoneVortex settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
+          {p.mixer && <PhoneSoapFilm settings={p.mixer.settings} onSetting={p.mixer.onSetting} />}
           {/*
             The water's glow (PLAN 48c): plankton that flash blue where the
             music's hands above shear the water, and tire. Glow, and while it
