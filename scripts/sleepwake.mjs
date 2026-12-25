@@ -2,7 +2,7 @@
  * The projector's wall through a display sleep, in the native Mac app
  * (PLAN 54r-0e, the sleep half).
  *
- *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--settle 45] [--query <app query>] [--not-on-top] [--name <file name>] [--no-build]
+ *     node scripts/sleepwake.mjs --arm page|helper [--out <folder>] [--asleep 20] [--after 60] [--settle 45] [--query <app query>] [--not-on-top] [--tap 20] [--no-sleep] [--name <file name>] [--no-build]
  *
  * What was reported (2026-12-24, a 4K projector at 60 Hz): after the displays
  * had slept 20 s, the wall drawn by Metal came back by itself but at 1440x810
@@ -27,7 +27,12 @@
  * sleep alone does not make the fault. What that launch had and the reported one
  * may not have had is therefore a choice here: `--query` the address the app
  * opens (the look, the tier), `--not-on-top` the show's window left at its
- * ordinary level, `--settle` how long the wall plays before the sleep.
+ * ordinary level, `--settle` how long the wall plays before the sleep, and
+ * `--tap` so many seconds before the sleep the page starts to listen to the
+ * Mac's own sound, as a show does: the reported run had begun to 5 s before it
+ * slept, and its page had fallen from 118 frames a second to 84 in those 5 s,
+ * the displays still awake. `--no-sleep` is the same reading with the displays
+ * left alone, which tells a step the sleep caused from one that was coming.
  *
  * Mac only, a projector plugged in, under the Mac's lock. Exit 1 when the wall
  * did not come back as it was.
@@ -40,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { judgeSleep } from './sleepjudge.mjs';
 
 /** Asked of the page: open the wall, then once a second what the page and the wall say. */
-const question = (arm, seconds) => `
+const question = (arm, seconds, tapAt) => `
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const dbg = () => (window.chromaglassDebug ? window.chromaglassDebug() : null);
   const gov = () => (window.chromaglassGovernor ? window.chromaglassGovernor() : null);
@@ -71,9 +76,12 @@ const question = (arm, seconds) => `
   const samples = [], fed = [];
   let heard = gov() ? gov().fedCount : 0, last = performance.now();
   await m.stats(true);
-  const end = Date.now() + ${seconds * 1000};
+  const began = Date.now(), end = began + ${seconds * 1000}, native = window.__CHROMAGLASS_NATIVE__;
+  let tapped = null, packets = 0;
   while (Date.now() < end) {
+    if (${tapAt} >= 0 && !tapped && Date.now() - began >= ${tapAt * 1000}) { tapped = Date.now(); native.onSystemAudioPcm(() => { packets++; }); }
     await sleep(1000);
+    const sound = tapped ? await native.systemAudioStats() : null;
     const app = await m.stats(true), now = performance.now(), g = gov(), d = dbg(), p = (app && app.projector) || {};
     if (g) {
       const n = Math.min(g.fedCount - heard, g.fedLog.length);
@@ -86,11 +94,12 @@ const question = (arm, seconds) => `
       screen: p.wall ? p.wall.drawableWidth + 'x' + p.wall.drawableHeight + ' at ' + Math.round(p.wall.hz) + ' Hz' : '',
       gpuErrors: (p.wall && p.wall.gpuErrors) || 0, hidden: document.hidden, focus: document.hasFocus(), look: d && (d.look || d.preset) || null,
       rung: g ? g.rungIndex : null, stepRate: g ? g.stepRate : null, frameMs: g ? g.frameMs : null, lagMs: g ? g.lagMs : null, grid: d && d.status ? d.status.grid : null,
+      packets, sound,
     });
     last = now;
   }
   const g = gov();
-  return JSON.stringify({ state: await m.state(), samples, fed, base: Date.now() - performance.now(), trail: g ? g.trail : [], moves: g ? g.moveLog : [] });
+  return JSON.stringify({ state: await m.state(), samples, fed, tapped, base: Date.now() - performance.now(), trail: g ? g.trail : [], moves: g ? g.moveLog : [] });
 `;
 
 async function main() {
@@ -117,9 +126,9 @@ async function main() {
     delete extra.CG_METAL_PROJECTOR;
   }
   // The wall settles its quality over the first half minute, so the sleep waits for 45 s of it.
-  const settleS = Number(arg('settle', 45)), total = settleS + asleepS + afterS;
+  const settleS = Number(arg('settle', 45)), total = settleS + asleepS + afterS, tapS = Number(arg('tap', -1)), noSleep = process.argv.includes('--no-sleep');
   const data = mkdtempSync(join(tmpdir(), 'cg-sleepwake-')), file = join(data, 'question.js');
-  writeFileSync(file, question(arm, total));
+  writeFileSync(file, question(arm, total, tapS >= 0 ? Math.max(0, settleS - tapS) : -1));
   const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_WALL: '1',
     CHROMAGLASS_QUERY: arg('query', '?debug&gpu=strong&tier=local&seed=1'), ...extra };
   if (process.argv.includes('--not-on-top')) delete env.CHROMAGLASS_CHECK_ON_TOP; else env.CHROMAGLASS_CHECK_ON_TOP = '1';
@@ -133,15 +142,15 @@ async function main() {
   const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
   // The page opens the wall some 8 to 12 s in; a slower opening only lengthens the before.
   await wait(12 + settleS);
-  const sleep = Date.now(); spawnSync('pmset', ['displaysleepnow']); console.log('displays told to sleep');
+  const sleep = Date.now(); if (!noSleep) spawnSync('pmset', ['displaysleepnow']); console.log(noSleep ? 'the displays are left awake' : 'displays told to sleep');
   await wait(asleepS);
-  const wake = Date.now(); spawnSync('caffeinate', ['-u', '-t', '2']); console.log('displays told to wake');
+  const wake = Date.now(); if (!noSleep) { spawnSync('caffeinate', ['-u', '-t', '2']); console.log('displays told to wake'); }
   await gone; clearTimeout(cap);
   rmSync(data, { recursive: true, force: true });
   const line = said.split('\n').find((l) => l.startsWith('RESULT '));
   let a = null;
   try { a = line ? JSON.parse(line.slice(7)) : null; } catch { a = null; }
-  writeFileSync(join(out, `${name}.json`), JSON.stringify({ arm, query: env.CHROMAGLASS_QUERY, onTop: env.CHROMAGLASS_CHECK_ON_TOP === '1', settleS, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
+  writeFileSync(join(out, `${name}.json`), JSON.stringify({ arm, query: env.CHROMAGLASS_QUERY, onTop: env.CHROMAGLASS_CHECK_ON_TOP === '1', settleS, tapS, noSleep, sleep, wake, ...(a ?? {}), said: said.replace(line ?? '', '').slice(-20000) }, null, 1));
   if (!a || a.error) { console.log(`FAIL sleepwake ${name}: ${a?.error ?? `no answer; the app said ${said.split('\n').slice(-6).join(' | ').slice(0, 600)}`}`); process.exit(1); }
 
   // Everything on one clock, in seconds from the sleep.
@@ -149,13 +158,18 @@ async function main() {
   const samples = a.samples.map((s) => ({ ...s, at: at(s.wall) }));
   const moves = a.moves.map((m) => ({ ...m, at: at(a.base + m.at * 1000) }));
   console.log('   s   shown/s refresh/s   size       grid rung steps frameMs lagMs   longest fed ms');
-  for (const s of samples.filter((x) => x.at > -16)) {
+  if (a.tapped) console.log(`the page began to listen to the Mac's sound at ${at(a.tapped).toFixed(1)} s; heard ${samples.at(-1)?.packets} packets by the end`);
+  for (const s of samples.filter((x) => x.at > -Math.max(16, tapS + 10))) {
     const f = a.fed.filter(([t]) => t <= s.wall && t > s.wall - s.seconds * 1000).map(([, ms]) => ms);
     console.log(`${s.at.toFixed(1).padStart(6)} ${(s.presented / s.seconds).toFixed(1).padStart(7)} ${(s.vsyncs / s.seconds).toFixed(1).padStart(8)}   ${s.size.padEnd(10)} ${String(s.grid).padStart(5)} ${String(s.rung).padStart(4)} ${String(s.stepRate).padStart(5)} ${(s.frameMs ?? 0).toFixed(1).padStart(7)} ${(s.lagMs ?? 0).toFixed(1).padStart(5)}   ${f.length ? `${Math.max(...f).toFixed(0)} of ${f.length}` : '-'}`);
   }
   console.log(`the wall's screen: ${samples.at(-1)?.screen}; the page's moves:\n  ${a.trail.join('\n  ')}`);
   let failed = 0;
-  for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${line} — ${detail}`); }
+  for (const [line, ok, detail] of judgeSleep({ samples, sleep: 0, wake: at(wake), moves })) {
+    if (noSleep && line.startsWith('the displays really slept')) continue;
+    if (!ok) failed++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${line} — ${detail}`);
+  }
   process.exit(failed ? 1 : 0);
 }
 
