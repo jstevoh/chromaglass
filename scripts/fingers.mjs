@@ -112,9 +112,16 @@
  *
  * `FINGERS_ONLY=ramp,far` runs only those cases (a cloud session needs about
  * ten minutes a case); with it unset every case runs, as checks.json does.
+ *
+ * `FINGERS_OUT=<folder>` also writes each ring case's picture (1080 px, drawn from
+ * the same last step the counts are read on) and `rings.json` (the poured edge and
+ * the counts on each circle), so a person can see what a number counted. Two
+ * readings of the same plate can be the thin-gap labyrinth's own fingers or the
+ * hand's spikes, and the counts alone do not say which. Nothing is judged on it:
+ * the picture is drawn after the check's own, and the plate is not stepped again.
  */
 import { build } from 'esbuild';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { openLab } from './lab.mjs';
@@ -140,6 +147,10 @@ const POUR = 0.25;
 // 0.4).
 const GARDEN = { ferroLabyrinth: 1, phaseSharp: 0.75, phaseTension: 0.3 * 0.45 };
 const S = 420;
+// Where the ring cases' pictures go (see the header), and their size.
+const OUT = process.env.FINGERS_OUT || '';
+const BIG = 1080;
+if (OUT) mkdirSync(OUT, { recursive: true });
 
 // The wavelength the far region's walls should take, as a share of the plate: the
 // solver's own law (`mazePeriodOf`, src/gpu/fluid/mazeBond.ts) at the look's field,
@@ -189,7 +200,7 @@ if (!(MID.magnetStrength > 0.001 && Number.isFinite(MID.magnetStrength) && MID.m
   throw new Error(`the ramp's middle needs strength ${MID.magnetStrength} (the hand's is ${HAND.magnetStrength}): SPIKE_ONSET ${ramp.on}, SPIKE_FULL ${ramp.full}, field per strength ${ramp.perStrength}`);
 if (!(FAR.magnetStrength > 0.001 && Number.isFinite(FAR.magnetStrength))) throw new Error(`the control magnet's strength is ${FAR.magnetStrength}: the lab's SPIKE_ONSET or fieldOnAxis is missing`);
 try {
-  const run = (over, look) => page.evaluate(async ({ over, look, AT, POUR, STEPS, S }) => {
+  const run = (over, look) => page.evaluate(async ({ over, look, AT, POUR, STEPS, S, BIG }) => {
     await lab.create(384);
     const cols = [[0.02, 0.36, 2.0], [2.0, 0.4, 0.48], [0.02, 0.8, 1.05]];
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) lab.dye(0.12 + i * 0.25, 0.12 + j * 0.25, 0.16, cols[(i + j) % 3], 1.3);
@@ -199,8 +210,16 @@ try {
     for (let k = 0; k < STEPS; k += 4) await lab.step(4, { phaseDisplace: 1, magnetX: AT.x, magnetY: AT.y, ...over });
     const after = await lab.phase();
     const px = await lab.render(S, lab.look(look).settings, {});
-    return { n: after.n, before: Array.from(before.data), after: Array.from(after.data), px: Array.from(px) };
-  }, { over, look, AT, POUR, STEPS, S });
+    let png = '';
+    if (BIG) {
+      const big = await lab.render(BIG, lab.look(look).settings, {});
+      const c = document.createElement('canvas');
+      c.width = c.height = BIG;
+      c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(big), BIG, BIG), 0, 0);
+      png = c.toDataURL('image/png').split(',')[1];
+    }
+    return { n: after.n, before: Array.from(before.data), after: Array.from(after.data), px: Array.from(px), png };
+  }, { over, look, AT, POUR, STEPS, S, BIG: OUT ? BIG : 0 });
 
   // The fingers on a circle `off` outside the poured edge.
   const circle = ({ n, after: d, px }, edge0, off) => {
@@ -251,6 +270,10 @@ try {
     const edge0 = Math.sqrt(area0 / Math.PI) / f.n;
     const on = CIRCLES.map(off => circle(f, edge0, off));
     got[name] = { edge0, on, mass, mass0 };
+    if (OUT) {
+      writeFileSync(path.join(OUT, `${name.replace(/[^a-z]+/gi, '-').toLowerCase()}.png`), Buffer.from(f.png, 'base64'));
+      writeFileSync(path.join(OUT, 'rings.json'), JSON.stringify(got, null, 1));
+    }
     console.log(`  ${name}: fingers ${on.map((c, i) => `${c.fingers}${c.wide ? ` (+${c.wide} wide)` : ''} at +${CIRCLES[i]}`).join(', ')} past the poured edge (${edge0.toFixed(3)}); ` +
       `${on[1].sectors} of 12 sectors; drawn at ${(on[1].dark * 100).toFixed(0)}% against the gaps' ${(on[1].lit * 100).toFixed(0)}%; mass ${mass0.toFixed(0)} → ${mass.toFixed(0)} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
   }
