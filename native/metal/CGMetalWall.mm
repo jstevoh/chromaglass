@@ -63,6 +63,7 @@
  */
 #import "CGMetalWall.h"
 #include "CGWallQueue.h"
+#include "CGWallShrink.h"
 
 #import <Metal/Metal.h>
 #import <MetalFX/MetalFX.h>
@@ -109,7 +110,25 @@ fragment float4 wall_decode(WallVertex in [[stage_in]], texture2d<float> src [[t
 fragment float4 wall_encode(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], sampler s [[sampler(0)]]) {
   return float4(srgb_encode(src.sample(s, in.uv).rgb), 1.0);
 }
+// A picture smaller than it was made: each pixel is the average of the light under it (CGWallShrink.h).
+struct WallShrink { packed_float2 origin, ratio, visible; };
+fragment float4 wall_shrink(WallVertex in [[stage_in]], texture2d<float> src [[texture(0)]], constant WallShrink &shrink [[buffer(0)]]) {
+  int2 at = int2(in.position.xy - shrink.origin);
+  int2 last = int2(float2(shrink.visible)) - 1;
+  float3 sum = 0.0;
+  for (int y = cgWallShrinkFirst(at.y, shrink.ratio.y); y <= cgWallShrinkLast(at.y, shrink.ratio.y); y++) {
+    for (int x = cgWallShrinkFirst(at.x, shrink.ratio.x); x <= cgWallShrinkLast(at.x, shrink.ratio.x); x++) {
+      sum += srgb_decode(src.read(uint2(min(int2(x, y), last))).rgb) *
+             (cgWallShrinkShare(x, at.x, shrink.ratio.x) * cgWallShrinkShare(y, at.y, shrink.ratio.y));
+    }
+  }
+  return float4(srgb_encode(sum), 1.0);
+}
 )METAL";
+
+static id<MTLLibrary> wallLibrary(id<MTLDevice> device, NSError **error) {
+  return [device newLibraryWithSource:[@(cgWallShrinkMetal) stringByAppendingString:WALL_SHADER] options:nil error:error];
+}
 
 struct WallFrame {
   IOSurfaceRef surface = NULL;
@@ -163,6 +182,7 @@ struct PooledSurface {
   id<MTLDevice> _device;
   id<MTLCommandQueue> _queue;
   id<MTLRenderPipelineState> _pipeline;
+  id<MTLRenderPipelineState> _pipelineShrink, _pipelineShrinkHalf; // a picture smaller than it was made (13-native-1h-2b)
   // The same draw into a half-float target: an extended-range layer (useExtendedRange:, 13-native-6b-9).
   id<MTLRenderPipelineState> _pipelineHalf;
   // MetalFX on that layer (13-native-6b-21): the encoded frame made linear for the scaler, and the
@@ -217,7 +237,7 @@ struct PooledSurface {
   double _gpuMsSumFX, _gpuMsSumOther;
   uint64_t _gpuCountFX, _gpuCountOther;
   int _in[2], _out[2], _drawable[2];
-  int _scalerUsed;                   // 0 none yet, 1 MetalFX, 2 bilinear, 3 one to one
+  int _scalerUsed;                   // 0 none yet, 1 MetalFX, 2 bilinear, 3 one to one, 4 averaged
   BOOL _snapWanted;
   NSData *_snapData;
   int _snap[2];
@@ -236,14 +256,16 @@ struct PooledSurface {
   _hz = hz > 0 ? hz : 60;
 
   NSError *error = nil;
-  id<MTLLibrary> library = [_device newLibraryWithSource:WALL_SHADER options:nil error:&error];
+  id<MTLLibrary> library = wallLibrary(_device, &error);
   if (!library) { NSLog(@"chromaglass metal wall: shader: %@", error); return nil; }
   MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
   pd.vertexFunction = [library newFunctionWithName:@"wall_vertex"];
   pd.fragmentFunction = [library newFunctionWithName:@"wall_fragment"];
   pd.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
   _pipeline = [_device newRenderPipelineStateWithDescriptor:pd error:&error];
-  if (!_pipeline) { NSLog(@"chromaglass metal wall: pipeline: %@", error); return nil; }
+  pd.fragmentFunction = [library newFunctionWithName:@"wall_shrink"];
+  _pipelineShrink = _pipeline ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+  if (!_pipelineShrink) { NSLog(@"chromaglass metal wall: pipeline: %@", error); return nil; }
   MTLSamplerDescriptor *sd = [MTLSamplerDescriptor new];
   sd.minFilter = MTLSamplerMinMagFilterLinear;
   sd.magFilter = MTLSamplerMinMagFilterLinear;
@@ -439,12 +461,15 @@ struct PooledSurface {
 - (BOOL)useExtendedRange:(BOOL)on {
   if (on && !_pipelineHalf) {
     NSError *error = nil;
-    id<MTLLibrary> library = [_device newLibraryWithSource:WALL_SHADER options:nil error:&error];
+    id<MTLLibrary> library = wallLibrary(_device, &error);
     MTLRenderPipelineDescriptor *pd = [MTLRenderPipelineDescriptor new];
     pd.vertexFunction = [library newFunctionWithName:@"wall_vertex"];
     pd.fragmentFunction = [library newFunctionWithName:@"wall_fragment"];
     pd.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
-    _pipelineHalf = library ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+    id<MTLRenderPipelineState> plain = library ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+    pd.fragmentFunction = [library newFunctionWithName:@"wall_shrink"];
+    _pipelineShrinkHalf = plain ? [_device newRenderPipelineStateWithDescriptor:pd error:&error] : nil;
+    _pipelineHalf = _pipelineShrinkHalf ? plain : nil;
     if (!_pipelineHalf) { NSLog(@"chromaglass metal wall: half-float pipeline: %@", error); return NO; }
     // MetalFX's way through (13-native-6b-21). Without these the layer still works, enlarged bilinearly.
     pd.fragmentFunction = [library newFunctionWithName:@"wall_decode"];
@@ -573,7 +598,7 @@ struct PooledSurface {
   return YES;
 }
 
-- (void)draw:(id<MTLTexture>)source crop:(const float *)crop into:(id<MTLTexture>)target viewport:(MTLViewport)viewport with:(id<MTLRenderPipelineState>)pipeline on:(id<MTLCommandBuffer>)commands {
+- (void)draw:(id<MTLTexture>)source crop:(const float *)crop into:(id<MTLTexture>)target viewport:(MTLViewport)viewport shrink:(const float *)shrink with:(id<MTLRenderPipelineState>)pipeline on:(id<MTLCommandBuffer>)commands {
   MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
   pass.colorAttachments[0].texture = target;
   pass.colorAttachments[0].loadAction = MTLLoadActionClear;
@@ -583,6 +608,7 @@ struct PooledSurface {
   [encoder setRenderPipelineState:pipeline];
   [encoder setViewport:viewport];
   [encoder setVertexBytes:crop length:sizeof(float) * 4 atIndex:0];
+  [encoder setFragmentBytes:shrink length:6 * sizeof(float) atIndex:0];
   [encoder setFragmentTexture:source atIndex:0];
   [encoder setFragmentSamplerState:_sampler atIndex:0];
   [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
@@ -661,13 +687,17 @@ struct PooledSurface {
   MTLPixelFormat format = drawable.texture.pixelFormat;
   BOOL half = format == MTLPixelFormatRGBA16Float;
   id<MTLRenderPipelineState> last = half ? _pipelineHalf : _pipeline;
+  // For `wall_shrink` alone: the box's corner, source pixels per screen pixel, and the picture's size.
+  const float shrink[6] = {(float)viewport.originX, (float)viewport.originY, (float)vw / ow, (float)vh / oh, (float)vw, (float)vh};
   if (!larger) {
-    used = 3;
+    const BOOL smaller = ow < vw || oh < vh;
+    used = smaller ? 4 : 3;
+    if (smaller) last = half ? _pipelineShrinkHalf : _pipelineShrink;
   } else if (_mode.load() == CGWallModeMetalFX && uncropped && source.pixelFormat == format &&
              (half || format == MTLPixelFormatBGRA8Unorm) && [self scalerFrom:vw :vh to:ow :oh format:format]) {
     if (half) {
       MTLViewport all = {0, 0, (double)vw, (double)vh, 0, 1};
-      [self draw:source crop:whole into:_linear viewport:all with:_pipelineDecode on:commands];
+      [self draw:source crop:whole into:_linear viewport:all shrink:shrink with:_pipelineDecode on:commands];
       last = _pipelineEncode;
     }
     _scaler.colorTexture = half ? _linear : source;
@@ -677,7 +707,7 @@ struct PooledSurface {
     shownCrop = whole;
     used = 1;
   }
-  [self draw:shown crop:shownCrop into:drawable.texture viewport:viewport with:last on:commands];
+  [self draw:shown crop:shownCrop into:drawable.texture viewport:viewport shrink:shrink with:last on:commands];
 
   // The snapshot is the layer's own format: BGRA, or on the extended layer half floats with the
   // values past 1 kept, which is what a check of the HDR plate's light needs (6b-21).
@@ -687,7 +717,7 @@ struct PooledSurface {
     td.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
     td.storageMode = MTLStorageModeShared;
     still = [_device newTextureWithDescriptor:td];
-    if (still) [self draw:shown crop:shownCrop into:still viewport:viewport with:last on:commands];
+    if (still) [self draw:shown crop:shownCrop into:still viewport:viewport shrink:shrink with:last on:commands];
   }
   NSUInteger pixelBytes = half ? 8 : 4;
 
@@ -733,7 +763,7 @@ struct PooledSurface {
 
 - (NSDictionary *)stateAndReset:(BOOL)reset {
   std::lock_guard<std::mutex> hold(_lock);
-  static NSString *const names[] = {@"none", @"metalfx", @"bilinear", @"one-to-one"};
+  static NSString *const names[] = {@"none", @"metalfx", @"bilinear", @"one-to-one", @"averaged"};
   NSDictionary *out = @{
     @"received": @(_received), @"presented": @(_presented), @"presentedMetalFX": @(_presentedFX), @"gpuErrors": @(_gpuErrors),
     @"dropped": @(_dropped), @"repeats": @(_repeats), @"vsyncs": @(_vsyncs),
