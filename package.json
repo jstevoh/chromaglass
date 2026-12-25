@@ -269,6 +269,7 @@
     "unused": "node scripts/unused.mjs",
     "guidenames": "node scripts/guidenames.mjs",
     "readable": "npm run build && node scripts/readable.mjs",
+    "clippedcuts": "npm run build && node scripts/clippedcuts.mjs",
     "mutate": "node scripts/mutate.mjs",
     "reach": "node scripts/reach.mjs",
     "macqueue": "node scripts/macqueue.mjs",
