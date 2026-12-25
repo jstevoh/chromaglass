@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
+
+- **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell with few sides shrinks away and a cell with many grows, each at a rate set by its count of sides (von Neumann's law). Nothing is made or lost; the cells only trade. Our films are thick, so the foam follows the law as a wet froth does: four-sided cells shrink fast, five-sided slowly, six-sided and over grow. The dial is how leaky the films are, and the rate follows it: a real soap froth between glasses takes hours to lose a cell, and the top of the dial is about eleven thousand times that (in twenty seconds a foam of 38 cells is down to 26, where left alone it keeps 31)
+- 0 by default and in every look, so a foam that ships keeps its cells as it did; it needs Oil Tension and a laid foam (Foam Cells, Foam Light)
+
+### Changed — Foam Light's cells are dark glass, as the reference film's are (PLAN 53-21)
+
+- The clear part of a foam cell under **Foam Optics** showed the lamp's azure ground at about a tenth of white: a lit blue pane. Measured on the owner's reference film the middle of a cell is about a fiftieth of white. The ground is now a quarter as bright (the middle of a cell at 0.027 of white where it was 0.10), so the borders and the ring's reflections stand against dark glass. This changes how **Foam Light** looks on its own settings, on purpose; no setting moved
 ### Added — Shutter: motion blur from the camera's shutter time (PLAN 52-9b)
 
 - **Shutter** (Settings → Look → Lens, the phone's Looks sheet, the remote and MIDI): how long the camera's shutter stays open, 0 to 2 seconds. The turning plate, the camera's own moves, the mirrors and the moving liquid streak by as far as they really travel in that time. 0, the default, is every look as it was.
