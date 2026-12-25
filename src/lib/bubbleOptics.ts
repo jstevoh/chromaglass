@@ -392,6 +392,38 @@ export function layerLight(x: number, n: number, haze = 0): number {
 }
 
 /**
+ * The dark-field ring's whole irradiance at the plate, per unit of what the
+ * aperture takes from the level bright-field bulb (PLAN 38h-16r). The ring
+ * carries the bulb's radiance (`plateDarkField.ts`), so each zone adds its
+ * area over the bulb's disc, weighted by that zone's colour.
+ */
+export function darkRingWhole(rIn: number, rMid: number, rOut: number, bulbFill = BUBBLE_BULB_FILL, inner = 1, outer = 1): number {
+  const b2 = bulbFill * bulbFill;
+  return ((rMid * rMid - rIn * rIn) * inner + (rOut * rOut - rMid * rMid) * outer) / b2;
+}
+
+/**
+ * The dye's own scattered light seen directly by the lens, as a faint veil
+ * over dyed liquid (PLAN 38h-16s): a share of the lamp's light (1 on a level,
+ * clear plate), for one channel of index n and dye optical depth `x` across
+ * one gap. Single scatter from depth z in [0, 1] is `DYE_ALBEDO * x * e^(-x z)`
+ * and exits to the top glass through `e^(-x (1 - z))`, giving
+ * `DYE_ALBEDO * x * e^(-x)` integrated across the gap; trapped light from
+ * `layerLight` scattered once more into the lens cone adds
+ * `DYE_ALBEDO * sqrt(1 - 1/n^2) * (1 - e^(-x)) * layerLight(x, n, 0)`.
+ * Clear liquid (`x = 0`) scatters nothing and returns 0.
+ */
+export function dyeVeil(x: number, n: number): number {
+  const dye = Math.max(x, 0);
+  if (dye <= 0) return 0;
+  const t = Math.exp(-dye);
+  const kept = Math.sqrt(1 - 1 / (n * n));
+  const single = LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / (4 * n * n) * DYE_ALBEDO * dye * t;
+  const fromGuide = DYE_ALBEDO * kept * (1 - t) * layerLight(dye, n, 0);
+  return single + fromGuide;
+}
+
+/**
  * The lamp's light at `s` on the lamp ground, in the three ways it reaches
  * the lens, each a share of the lamp's light for one channel of index n
  * whose beam the dye dims by e^−x across one gap: `through` the pocket (the

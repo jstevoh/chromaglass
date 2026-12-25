@@ -373,6 +373,31 @@ const nG = B.N_WATER_RGB[1];
       && Math.abs(edge(0) - 1) < 1e-9 && bulbAlone(2.2) === 0 && edge(2.2) > 0.05 && edge(2.2) <= 0.16 && edge(B.LAMP_STRAY_FILL + 1.01) === 0 && baked,
       `a speck's band s ${from.toFixed(3)} to ${to.toFixed(3)}, most ${most.toFixed(5)} of the light (floor ${B.LAMP_STRAY_FLOOR.toFixed(5)}); a slope bent 2.2 radii ${edge(2.2).toFixed(3)} on the screen (bulb alone ${bulbAlone(2.2).toFixed(3)}); ${baked ? 'both shaders baked' : 'NOT baked'}`);
   }
+
+  // 20l–22l. Milk haze, dark-field/dye-ground guide & mirror, and direct dye veil (PLAN 38h-16q, 38h-16r, 38h-16s).
+  {
+    const w = B.BUBBLE_OPTICS_WGSL;
+    const hazeBaked = /var<private> bubbleHaze: f32 = 0\.0;/.test(w) && /layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\)/.test(w);
+    check('20l. milk haze reaches layerLight and is baked in the bubble shader (38h-16q)',
+      B.layerLight(0, nG, 4.0) > B.layerLight(1.93, nG, 0) * 5 && B.layerLight(0, nG, 0) === 0 && hazeBaked,
+      `milk haze 4.0: ${B.layerLight(0, nG, 4.0).toFixed(6)} of light, clear 0, shader ${hazeBaked ? 'baked' : 'NOT baked'}`);
+
+    const ringIrr = B.darkRingWhole(1.1, 1.5, 2.0, B.BUBBLE_BULB_FILL);
+    const ringBaked = w.includes('let layerSrc = mix(vec3f(1.0), ringIrr *')
+      && /layerLight\(-log\(lightOf\(thr\)\), n, bubbleHaze\) \* layerSrc/.test(w)
+      && w.includes('lightOf(lampMirror) + lightOf(lampLayer)');
+    check('21l. dark-field ring irradiance and dye-ground mirror/layer terms are baked (38h-16r)',
+      Math.abs(ringIrr - 2.79 / 0.81) < 1e-9 && ringBaked,
+      `white ring irradiance ${ringIrr.toFixed(4)} of bulb, shader ${ringBaked ? 'baked' : 'NOT baked'}`);
+
+    const kept = Math.sqrt(1 - 1 / (nG * nG));
+    const v1 = B.dyeVeil(1e-4, nG), v2 = B.dyeVeil(2e-4, nG), x = 1.93, t = Math.exp(-x);
+    const wantV = B.LAMP_WHOLE * B.BUBBLE_NA ** 2 / (4 * nG * nG) * B.DYE_ALBEDO * x * t + B.DYE_ALBEDO * kept * (1 - t) * B.layerLight(x, nG, 0);
+    const veilBaked = /fn dyeVeil\(x: vec3f, n: vec3f\) -> vec3f/.test(w) && readFileSync('src/gpu/wgsl/plate/layer0.ts', 'utf8').includes('dyeVeil(-log(lightOf(');
+    check('22l. direct dye veil is zero in clear liquid, linear in a trace, matches single+guided scatter (38h-16s)',
+      B.dyeVeil(0, nG) === 0 && Math.abs(v2 / v1 - 2) < 0.02 && Math.abs(B.dyeVeil(x, nG) - wantV) < 1e-12 && veilBaked,
+      `at x=${x}: ${B.dyeVeil(x, nG).toFixed(6)} of light (${(255 * Math.pow(B.dyeVeil(x, nG), 1 / 2.2)).toFixed(2)} of 255), shader ${veilBaked ? 'baked' : 'NOT baked'}`);
+  }
 }
 
 if (!LAW_ONLY) {
@@ -731,6 +756,109 @@ if (!LAW_ONLY) {
   check('14. CPU and WGSL agree within 1 level across water and oil menisci',
     worstW <= 1 && worstO <= 1 && worstCtrl > 40,
     `worst channel diff water ${worstW.toFixed(2)}, oil ${worstO.toFixed(2)} (≤ 1.0); water-only ctrl on oil ${worstCtrl.toFixed(1)} (> 40)`);
+
+  // 20–22. Lab checks for milk haze (38h-16q), dark-field/dye-ground guide+mirror (38h-16r), and direct dye veil (38h-16s).
+  {
+    const dfOut = 'node_modules/.cache/bubbleoptics-df.mjs';
+    await build({
+      stdin: { contents: "export { RING_IN, RING_MID, RING_OUT, DARK_EXPOSURE } from './src/gpu/wgsl/plateDarkField.ts'; export { DISH_METRES } from './src/lib/turntable.ts';", resolveDir: '.', loader: 'ts' },
+      bundle: true, format: 'esm', platform: 'node', outfile: dfOut, logLevel: 'warning',
+    });
+    const DF = await import(`../${dfOut}`);
+    const NO_SCATTER_S = {
+      name: 'no-dye-scatter-s',
+      setup(b) {
+        b.onLoad({ filter: /src[\\/]lib[\\/]bubbleOptics\.ts$/ }, async (a) => {
+          const src = readFileSync(a.path, 'utf8');
+          const line = 'export const DYE_ALBEDO = 0.16;';
+          if (src.split(line).length - 1 !== 1) throw new Error('bubbleoptics: no-dye-scatter-s missing DYE_ALBEDO');
+          return { contents: src.replace(line, 'export const DYE_ALBEDO = 0;'), loader: 'ts' };
+        });
+      },
+    };
+    const QN = 192, QS = 512, QZ = 4, QC = 10, QP = QS * 1.5 * QZ, QR = (QC / QN) * QP;
+    const Qrho = 0.5 * B.DISH_GAP_FIELD_UV * B.DISH_REST_GAP * QP;
+    const gapMm = 2 * 0.5 * B.DISH_GAP_FIELD_UV * B.DISH_REST_GAP * DF.DISH_METRES * 1000;
+    const chAt = (px, ch, x, y) => {
+      const ix = Math.floor(x - 0.5), iy = Math.floor(y - 0.5), fx = x - 0.5 - ix, fy = y - 0.5 - iy;
+      const g = (i, j) => px[4 * (i + j * QS) + ch];
+      return (g(ix, iy) * (1 - fx) + g(ix + 1, iy) * fx) * (1 - fy) + (g(ix, iy + 1) * (1 - fx) + g(ix + 1, iy + 1) * fx) * fy;
+    };
+    const chCirc = (px, ch, u, v, rad) => {
+      const cx = QS / 2 + (u - 0.5) * QP, cy = QS / 2 - (v - 0.5) * QP;
+      let m = 0; for (let k = 0; k < 192; k++) { const t = (k / 192) * Math.PI * 2; m += chAt(px, ch, cx + Math.cos(t) * rad, cy + Math.sin(t) * rad) / 192; } return m;
+    };
+    const chMean = (px, ch, rad) => {
+      let s = 0, n = 0;
+      for (let y = 0; y < QS; y++) for (let x = 0; x < QS; x++) if (Math.hypot(x + 0.5 - QS / 2, y + 0.5 - QS / 2) <= rad) { s += px[4 * (x + y * QS) + ch]; n++; }
+      return s / Math.max(n, 1);
+    };
+    const shootQrs = (pg, o) => pg.evaluate(async ({ QN, QS, QZ, QC, o }) => {
+      await lab.create(QN, QN);
+      const s = { lampGround: 1, darkField: 0, rheinberg: 0, beads: 0, microDroplets: 0, ledPlatform: false, lampHotspot: 0, lampWarmth: 0, saturationBoost: 1, iridescence: 0.25, ...o.settings };
+      const DT = 0.01399 * 0.2, over = { thinGap: 1, dt: DT };
+      if (o.milk) lab.addSpecies(0.5, 0.5, 0.45, 1.0, 'milk', false);
+      if (o.amount > 0) lab.dyeDisc(0.5, 0.5, 0.45, o.absorb ?? [0.9, 0.25, 0.35], o.amount);
+      lab.flush(DT); await lab.step(10, over);
+      const u = (Math.floor(0.5 * QN) + 0.37) / QN, v = (Math.floor(0.5 * QN) + 0.61) / QN;
+      if (o.bubbles !== 0) {
+        lab.solver().setBubbles(new Float32Array([u, v, QC / QN, 1]), 1, 0.25, new Float32Array([0, 0, 1.3, 0.5]));
+        await lab.step(20, { ...over, bubbleClear: 1 }); await lab.step(1, { ...over, bubbleClear: 0 });
+      }
+      const p = await lab.render(QS, s, { zoom: o.zoom ?? QZ, macroAmount: 0, view: true, cx: 0.5, cy: 0.5, bubbles: o.bubbles ?? 1 });
+      return { px: Array.from(new Uint8ClampedArray(p)), u, v };
+    }, { QN, QS, QZ, QC, o });
+
+    const qrsLab = await openLab();
+    let milkS, clearS, dyeBf, dyeDf, onDyeClrDf, clrDfLamp, deepS, clearPlateS;
+    try {
+      milkS = await shootQrs(qrsLab.page, { milk: true, amount: 0 });
+      clearS = await shootQrs(qrsLab.page, { amount: 0 });
+      dyeBf = await shootQrs(qrsLab.page, { amount: 1.3 });
+      dyeDf = await shootQrs(qrsLab.page, { amount: 1.3, settings: { darkField: 1 } });
+      onDyeClrDf = await shootQrs(qrsLab.page, { amount: 0, settings: { lampGround: 0, darkField: 1 } });
+      clrDfLamp = await shootQrs(qrsLab.page, { amount: 0, settings: { lampGround: 1, darkField: 1 } });
+      deepS = await shootQrs(qrsLab.page, { amount: 10, absorb: [1.2, 0.25, 0.35], bubbles: 0, zoom: 1 });
+      clearPlateS = await shootQrs(qrsLab.page, { amount: 0, bubbles: 0, zoom: 1 });
+    } finally {
+      await qrsLab.close();
+    }
+    const noSLab = await openLab({ plugins: [NO_SCATTER_S], tag: NO_SCATTER_S.name });
+    let deepNoS, clearNoS;
+    try {
+      deepNoS = await shootQrs(noSLab.page, { amount: 10, absorb: [1.2, 0.25, 0.35], bubbles: 0, zoom: 1 });
+      clearNoS = await shootQrs(noSLab.page, { amount: 0, bubbles: 0, zoom: 1 });
+    } finally {
+      await noSLab.close();
+    }
+
+    const r80 = QR - Qrho + 0.8 * Qrho, r985 = QR - Qrho + 0.985 * Qrho;
+    const gotQ = chCirc(milkS.px, 1, milkS.u, milkS.v, r80), clrQ = chCirc(clearS.px, 1, clearS.u, clearS.v, r80);
+    const wantQ = 255 * Math.pow(B.layerLight(0, nG, 2 * gapMm), 1 / 2.2);
+    check('20. milk haze lights the bubble\'s trapped ring matching layerLight(0, n, haze), clear stays black (38h-16q)',
+      gotQ > 10 && Math.abs(gotQ / wantQ - 1) <= 0.2 && clrQ <= 0.5,
+      `milk s=0.80 G ${gotQ.toFixed(2)} for ${wantQ.toFixed(2)} (haze ${(2 * gapMm).toFixed(1)}), clear ${clrQ.toFixed(2)}`);
+
+    const besideBf = chCirc(dyeBf.px, 1, dyeBf.u, dyeBf.v, QR + 4 * QP / QN);
+    const xR = -2.2 * Math.log(Math.max(besideBf / 255, 1e-4));
+    const dfScale = B.darkRingWhole(DF.RING_IN, DF.RING_MID, DF.RING_OUT, B.BUBBLE_BULB_FILL) * DF.DARK_EXPOSURE / B.LAMP_WHOLE;
+    const gotRDf = chCirc(dyeDf.px, 1, dyeDf.u, dyeDf.v, r80);
+    const wantRDf = 255 * Math.pow(Math.exp(-0.5 * 0.4 * xR) * B.layerLight(xR, nG, 0) * dfScale, 1 / 2.2);
+    const mirOnDye = chCirc(onDyeClrDf.px, 1, onDyeClrDf.u, onDyeClrDf.v, r985);
+    const mirLamp = chCirc(clrDfLamp.px, 1, clrDfLamp.u, clrDfLamp.v, r985);
+    check('21. dark-field stop keeps the guided ring lit and dye-as-light ground carries the wall mirror (38h-16r)',
+      gotRDf > 5 && Math.abs(gotRDf / wantRDf - 1) <= 0.25 && mirOnDye > 40 && Math.abs(mirOnDye - mirLamp) <= 5,
+      `darkField dye s=0.80 G ${gotRDf.toFixed(2)} for ${wantRDf.toFixed(2)}; mirror s=0.985 onDye ${mirOnDye.toFixed(1)} vs lamp ${mirLamp.toFixed(1)}`);
+
+    const gDeep = chMean(deepS.px, 1, 120), gNoS = chMean(deepNoS.px, 1, 120);
+    const Tdeep = Math.pow(Math.max(gNoS / 255, 1e-6), 2.2), xDeep = -Math.log(Tdeep);
+    const wantDelta = 255 * (Math.pow(Tdeep + B.dyeVeil(xDeep, nG), 1 / 2.2) - Math.pow(Tdeep, 1 / 2.2));
+    const gotDelta = gDeep - gNoS;
+    let clearDiff = 0; for (let i = 0; i < clearPlateS.px.length; i++) clearDiff = Math.max(clearDiff, Math.abs(clearPlateS.px[i] - clearNoS.px[i]));
+    check('22. direct dye veil lifts deep dyed liquid to match dyeVeil while clear liquid stays byte-identical (38h-16s)',
+      gotDelta > 0.1 && Math.abs(gotDelta / wantDelta - 1) <= 0.4 && clearDiff === 0,
+      `deep G ${gDeep.toFixed(3)} vs no-scatter ${gNoS.toFixed(3)} (delta ${gotDelta.toFixed(3)} for ${wantDelta.toFixed(3)}); clear diff ${clearDiff}`);
+  }
 }
 
 const bad = checks.filter((c) => !c.ok);

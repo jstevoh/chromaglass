@@ -5,7 +5,7 @@
 
 import { STAGE_METRES } from '../lampField';
 import { LAMP_STRAY_FLOOR } from '../../../lib/bubbleOptics';
-import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES } from '../../../lib/turntable';
+import { DISH_GAP_FIELD_METRES, DISH_GAP_METRES, DISH_METRES } from '../../../lib/turntable';
 import { AUX_HEIGHT_MAX_MM } from '../../../lib/lens';
 
 export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
@@ -145,6 +145,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       */
       let outB = select(vec2f(1.0, 0.0), (fuvAir - centreB) / max(rB, 1e-6), rB > 1e-6);
       let liqAt = centreB + outB * (rimB + COLUMN_HOLE / f32(textureDimensions(air0).x));
+      // Carry milk's scatter from the rim into the bubble block (PLAN 38h-16q); reset after it.
+      let scB = max(0.0, tex2(vel0, liqAt).a);
+      milkScatter = scB;
+      milkGap = layerGap0;
       var liqB = vec4f(0.0);
       var liqThrough = vec3f(1.0);
       /*
@@ -304,6 +308,7 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       var cp = vec3f(0.0);
       if (dropCam < 0.999) {
         let rhoA = airHalfGap(fuvAir);
+        bubbleHaze = scB * 2.0 * rhoA * ${(DISH_METRES * 1000).toFixed(1)};
         let ball = clamp(rimB / max(rhoA, 1e-6), 0.0, 1.0);
         // A ball looks through its own column; a pancake through the rim's. Eased over the last fifth so a growing ball does not jump.
         let toRim = select(1.0, smoothstep(0.8, 1.0, ball), ballSide);
@@ -372,6 +377,8 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         let gapMmB = select(${(DISH_GAP_METRES * 1000).toFixed(1)}, view.gap * ${(DISH_GAP_FIELD_METRES * 1000).toPrecision(7)}, view.gap > 0.001);
         auxH = max(auxH, clamp(h * gapMmB * opac * inside / ${AUX_HEIGHT_MAX_MM.toFixed(1)}, 0.0, 1.0));
       }
+      milkScatter = 0.0;
+      bubbleHaze = 0.0;
     }
   }
 

@@ -396,5 +396,12 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     glowFilter = throughScaled(through0, glowT0) * ft0 * exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
     outColor = onGround(filmDyePaint(outColor, ft0, 1.0), vec4f(filmDyePaint(fluid0.rgb, ft0, 0.0), fluid0.a),
       throughScaled(t0, glowT0) * reliefOf(fluid0.rgb, tint0, alpha0) * ft0);
+    // Faint scattered veil from the dye itself under the lamp (PLAN 38h-16s), skipped on clear liquid so pixels stay identical.
+    let dyeThr0 = throughScaled(through0, glowT0) * ft0;
+    if (U.lampGround > 0.001 && any(dyeThr0 < vec3f(0.9999))) {
+      let milkExt0 = exp(-vec3f(0.85, 0.95, 1.20) * (sc0 * 0.90) * layerGap0);
+      let veil0 = dyeVeil(-log(lightOf(max(dyeThr0, vec3f(1e-4)))), bubbleIndex(view.oil)) * milkExt0;
+      outColor = displayOf(lightOf(outColor) + lightOf(lampBg) * veil0 * U.lampGround);
+    }
     milkScatter = 0.0;
 `;
