@@ -698,12 +698,13 @@ case "platewatch":
     case "resizes":
         var resizes = PlateResizes()
         var says: [String] = []
-        for word in rest {
+        for step in rest {
+            let word = step.split(separator: "@")[0], at = step.split(separator: "@").dropFirst().first.flatMap { Double($0) } ?? 0
             switch word {
             case "ask": resizes.asked()
             case "owed": says.append(resizes.stillOwed ? "owed" : "not owed")
             case "ok", "fail":
-                switch resizes.answered(ok: word == "ok") {
+                switch resizes.answered(ok: word == "ok", at: at) {
                 case .fine: says.append("fine")
                 case .wait: says.append("wait")
                 case .again(let after): says.append("again \(after)")

@@ -89,11 +89,18 @@ public struct PlateWatch {
 /// then the page takes the plate back.
 ///
 /// Only the newest resize matters. A failure with a later one still unanswered waits for it.
+///
+/// Nor does a failure count while a try is already put off. A window being dragged asks for a
+/// new size at every frame, and where the app has no surfaces to be had each of those fails
+/// at once: without the clock four frames, about 50 ms, used up every try and lost the plate
+/// for the launch, before the first wait was over. The try that is due asks for the size the
+/// window has by then, so nothing is lost by letting it speak for them.
 public struct PlateResizes {
     public enum Next: Equatable {
         /// It worked.
         case fine
-        /// It failed, and a later resize is still to answer for the size the window has now.
+        /// It failed, and something is still to come for the size the window has now: a later
+        /// resize to be answered, or a try already put off.
         case wait
         /// It failed: ask again after this many seconds, if `stillOwed` holds by then.
         case again(after: Double)
@@ -106,6 +113,8 @@ public struct PlateResizes {
 
     private var outstanding = 0
     private var failures = 0
+    /// When the try that was put off last is due.
+    private var due = -Double.infinity
 
     public init() {}
 
@@ -115,11 +124,14 @@ public struct PlateResizes {
 
     public mutating func asked() { outstanding += 1 }
 
-    public mutating func answered(ok: Bool) -> Next {
+    public mutating func answered(ok: Bool, at now: Double) -> Next {
         outstanding = max(0, outstanding - 1)
-        if ok { failures = 0; return .fine }
-        if outstanding > 0 { return .wait }
+        if ok { failures = 0; due = -.infinity; return .fine }
+        if outstanding > 0 || now < due { return .wait }
         failures += 1
-        return failures <= Self.waits.count ? .again(after: Self.waits[failures - 1]) : .giveUp
+        guard failures <= Self.waits.count else { return .giveUp }
+        let after = Self.waits[failures - 1]
+        due = now + after
+        return .again(after: after)
     }
 }

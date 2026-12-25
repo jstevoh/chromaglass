@@ -432,6 +432,8 @@ export function fallbackCore({ check, probeSays, root }) {
   const gives = tight('mac/Sources/ChromaGlassNative/DawnPlateWatch.swift');
   const said = host.includes("functionopenFailed(message){say({opened:null,error:message});}")
     && /say\(\{type:'fault',kind:'crash',message\}\);if\(m\.type==='open'\)\{closeHalfOpen\(\);openFailed\(message\);\}\}/.test(host)
+    // Letting go of the engine without closing it reads the same from outside (nothing to resize), so its close is held here.
+    && host.includes('functioncloseHalfOpen(){if(!app)return;consthalf=app;app=null;closedApps.push(half);lives.closes++;try{half.close();}catch')
     && /if\(!m\)\{say\(\{type:'fault',kind:'crash',message:`[^`]*`\}\);return;\}/.test(host)
     && host.split('openFailed(').length - 1 === 2;
   const acted = /\}elseifletwhy=PlateFallback\.openFailed\(m\)\{openGaveUp\(why\)\}elseiflete=m\["error"\]as\?String\{/.test(plate)
@@ -674,7 +676,7 @@ export function surfacesCore({ check, probeSays, root }) {
     && plate.includes('funcfitToPlace(again:Bool=false){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
       + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guardagain||!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{resizeFailed("nosurfacesof\\(px.width)×\\(px.height)",sent:false);return}'
-      + 'frames.sync{resizing=true}rescues.asked()ifletline=stageOwed(px){send(line)}'
+      + 'rescues.asked()frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
       + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
       + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is

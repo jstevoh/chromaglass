@@ -793,8 +793,8 @@ function openFailed(message) {
  * An open can fail after its engine mounted: `openApp` answers, then a surface will not import
  * (13-native-6b-29d). That engine used to stay in `app`, so a helper that had just said it could
  * not open went on taking settings, drawing nothing anyone could see, and answered a resize as if
- * the plate were up. It is closed as a second open closes the first, so the word is true of the
- * whole helper. A close that throws may not cost the app the word it is waiting for.
+ * the plate were up. It is closed as a second open closes the first. (One that `openApp` itself
+ * gave up on, after its engine started, never reaches `app`: 13-native-6b-29k.) A close that throws may not cost the app the word it is waiting for.
  */
 function closeHalfOpen() {
   if (!app) return;

@@ -20,14 +20,15 @@ driver does not act on a polite one, and from a queue of its own, because the ap
 itself be blocked writing to that helper's full pipe. An open with no surfaces is given up like a
 failed open. A failed resize is asked again on a new set of surfaces after 0.25, 1 and 3 s, and at
 the fourth failure the plate is given up; one that works starts the count over, and while a drag
-has later resizes on the way a failure waits for those. The helper closes the half-open engine
+has later resizes on the way, or a try already put off, a failure waits for those (without that,
+four frames of a drag the app had no surfaces for used up every try in about 50 ms). The helper closes the half-open engine
 before it says its word. The note now says which it was: could not open, could not follow the
 window's new size, stopped answering, or stopped.
 
 Measured. `npm run enginehelper -- --open-only`, on Dawn itself: a resize sent straight after an
 open that failed was answered as if the plate were up (`resized`, 256 x 256) before, and with
 `null` and "no engine to resize" after. `npm run macshell -- --core` has 9 new lines
-(`scripts/macshell-platewatch.mjs`); 18 faults planted one at a time in the app's half each turn one
+(`scripts/macshell-platewatch.mjs`); 23 faults planted one at a time in the app's and the helper's half each turn one
 of them red. The app's half compiles only on a Mac (the pull request's `Native Mac app` job), and a
 really stopped helper is the laptop's reading: docs/plan/needs/13-native-6b-29b-mbp.md.
 
@@ -43,6 +44,11 @@ No phone version: the change is inside the Mac app and its helper, and no contro
   helper that reads nothing fills the pipe, so the app itself can hang until the watch ends the
   helper (up to 30 s). A write queue of its own would keep the desk alive. Read from
   `DawnPlate.write`, not seen.
+- **13-native-6b-29k** (S, Claude, open) `openApp` (`scripts/dawnplate-app.ts`) can throw after its
+  engine started (a canvas format the surfaces are not, a warm frame that threw), and then nothing
+  holds that engine and `closeHalfOpen` has nothing to close: it lives on, taking memory, until the
+  helper ends. It should close its own engine before it rejects. Read from the source, not seen;
+  left out because an open pull request changes that file.
 
 ## Notes
 - **13-native-6b-29e**: covered by 29b's watch, as its entry said: an open left without the word by

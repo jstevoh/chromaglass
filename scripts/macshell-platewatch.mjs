@@ -82,16 +82,20 @@ export function plateWatchCore({ check, probeSays, root }) {
 
   // ── what a failed resize asks for next ──
   const resizes = (steps) => says('platewatch', 'resizes', ...steps.split(' ')).says;
-  const tries = resizes('ask fail owed ask fail ask fail ask fail');
-  const mended = resizes('ask fail ask ok owed ask fail');
-  const dragged = resizes('ask ask fail owed ok owed');
-  const overtaken = resizes('ask fail ask owed fail');
-  check('a failed resize is asked again after 0.25, 1 and 3 s and given up at the fourth failure; one that worked starts the count over, and a failure with a later resize still to answer waits for it',
+  const tries = resizes('ask fail@0 owed ask fail@0.25 ask fail@1.25 ask fail@4.25');
+  const mended = resizes('ask fail@0 ask ok@0.1 owed ask fail@0.11');
+  const dragged = resizes('ask ask fail@0 owed ok@0 owed');
+  const overtaken = resizes('ask fail@0 ask owed fail@0.3');
+  // Every frame of a drag refused at once, 16 ms apart, for the first wait and a frame: one
+  // try put off and nothing more spent, until that try is due and is refused in its turn.
+  const drag = resizes(`${Array.from({ length: 16 }, (_, i) => `ask fail@${(i * 0.016).toFixed(3)}`).join(' ')} owed ask fail@0.26`);
+  check('a failed resize is asked again after 0.25, 1 and 3 s and given up at the fourth failure; one that worked starts the count over, and a failure with a later resize still to answer, or a try already put off, waits for it',
     same(tries, ['again 0.25', 'owed', 'again 1.0', 'again 3.0', 'give up'])
       && same(mended, ['again 0.25', 'fine', 'not owed', 'again 0.25'])
       && same(dragged, ['wait', 'not owed', 'fine', 'not owed'])
-      && same(overtaken, ['again 0.25', 'not owed', 'again 1.0']),
-    `failing on ${tries.join(', ')}; mended ${mended.join(', ')}; dragged ${dragged.join(', ')}; overtaken ${overtaken.join(', ')}`);
+      && same(overtaken, ['again 0.25', 'not owed', 'again 1.0'])
+      && same(drag, ['again 0.25', ...Array(15).fill('wait'), 'owed', 'again 1.0']),
+    `failing on ${tries.join(', ')}; mended ${mended.join(', ')}; dragged ${dragged.join(', ')}; overtaken ${overtaken.join(', ')}; a drag refused 16 times in 0.24 s ${drag.filter((d) => d !== 'wait').join(', ')} and ${drag.filter((d) => d === 'wait').length} waits`);
 
   // ── what the note says ──
   const statuses = says('platefallback', 'statuses');
@@ -125,11 +129,13 @@ export function plateWatchCore({ check, probeSays, root }) {
 
   // The look, whole: on the watch's own queue, never the main one, and the only end it knows
   // is the one a stopped process cannot put off.
+  // One clock for the ask, the answer and the look (another one's seconds would find a healthy
+  // helper decades late), and the watch let go when nothing is owed, or the next ask starts none.
   const looks = gives.includes('privateletqueue=DispatchQueue(label:"plate.helper.watch",qos:.utility)')
-    && gives.includes('queue.async{self.watch.asked(ask,at:now)if!self.looking{self.looking=true;self.look()}}')
-    && gives.includes('queue.async{self.watch.answered(ask,at:now)}')
-    && gives.includes('case.again(letafter):queue.asyncAfter(deadline:.now()+after){[weakself]inself?.look()}')
-    && /case\.overdue\(letask,letseconds\):looking=falseguardlethelper,helper\.isRunningelse\{return\}said="[^"]*"[^]*?kill\(helper\.processIdentifier,SIGKILL\)\}\}/.test(gives)
+    && gives.includes('funcasked(_ask:PlateWatch.Ask){letnow=CACurrentMediaTime()queue.async{self.watch.asked(ask,at:now)if!self.looking{self.looking=true;self.look()}}}')
+    && gives.includes('funcanswered(_ask:PlateWatch.Ask){letnow=CACurrentMediaTime()queue.async{self.watch.answered(ask,at:now)}}')
+    && gives.includes('privatefunclook(){switchwatch.look(at:CACurrentMediaTime()){case.done:looking=falsecase.again(letafter):queue.asyncAfter(deadline:.now()+after){[weakself]inself?.look()}'
+      + 'case.overdue(letask,letseconds):looking=falseguardlethelper,helper.isRunningelse{return}said="didnotanswer\\(ask==.open?"anopen":"aresize")for\\(Int(seconds))s"kill(helper.processIdentifier,SIGKILL)}}')
     && !gives.includes('terminate()');
   const ends = plate.includes('DispatchQueue.main.async{ifletself{self.childEnded(self.endedAs(p.terminationStatus))}}')
     && gives.includes('funcendedAs(_status:Int32)->Int32{guardletsilence=helperWatch.silenceelse{returnstatus}') && /endedAs[^]*?returnPlateFallback\.silentStatus\}/.test(gives)
@@ -144,14 +150,16 @@ export function plateWatchCore({ check, probeSays, root }) {
   // The failed resize, whole: its answer goes to the rule, the rule's wait to a new try, and
   // the new try makes a set although the old one fits.
   const heads = plate.includes('ifm["resized"]is[String:Any]{resizeTaken()}else{resizeFailed("resize:\\(m["error"]??"none")")}');
-  const failed = gives.includes('funcresizeFailed(_why:String,sent:Bool=true){errors.append(why)guardoptions.under,engineOpen,engineReady,!helperEnded,!gaveUpelse{return}if!sent{rescues.asked()}switchrescues.answered(ok:false){case.fine,.wait:break'
+  const failed = gives.includes('funcresizeFailed(_why:String,sent:Bool=true){errors.append(why)guardoptions.under,engineOpen,engineReady,!helperEnded,!gaveUpelse{return}if!sent{rescues.asked()}switchrescues.answered(ok:false,at:CACurrentMediaTime()){case.fine,.wait:break'
     + 'case.again(letafter):DispatchQueue.main.asyncAfter(deadline:.now()+after){[weakself]inguardletself,self.rescues.stillOwed,!self.gaveUpelse{return}self.fitToPlace(again:true)}case.giveUp:giveUp(')
     && gives.includes('status:PlateFallback.resizeFailedStatus)}}');
-  const took = gives.includes('funcresizeTaken(){guardengineReadyelse{return}ifrescues.answered(ok:true)==.fine{fitToPlace()}}');
+  const took = gives.includes('funcresizeTaken(){guardengineReadyelse{return}ifrescues.answered(ok:true,at:CACurrentMediaTime())==.fine{fitToPlace()}}');
   // Every resize sent is counted, and every one the app had no surfaces for is said to be one
-  // that was never sent; a fresh count at each open.
+  // that was never sent; a fresh count at each open. The count comes after the surfaces are
+  // had: before them, one there were none for is counted twice and its failure waits for good.
   const sends = [count(plate, 'send(["resize"'), count(plate, 'rescues.asked()'), count(plate, ',sent:false)'), count(plate, 'rescues=PlateResizes()')];
+  const after = count(plate, 'sent:false);return}rescues.asked()frames.sync{resizing=true}');
   check('a resize that failed is asked again on a new set, or given up, and each one sent is counted once',
-    heads && failed && took && same(sends, [2, 2, 2, 2]),
-    `its answer read ${heads}, its failure ${failed}, its success ${took}; resizes sent, counted, never sent, counts begun ${sends.join(', ')} (2, 2, 2, 2)`);
+    heads && failed && took && after === 2 && same(sends, [2, 2, 2, 2]),
+    `its answer read ${heads}, its failure ${failed}, its success ${took}; resizes sent, counted, never sent, counts begun ${sends.join(', ')} (2, 2, 2, 2), counted once the surfaces are had ${after} (2)`);
 }

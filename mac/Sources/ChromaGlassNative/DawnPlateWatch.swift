@@ -101,7 +101,7 @@ extension DawnPlate {
     /// was on its way, was left for this answer (PlateResizes.Next.wait).
     func resizeTaken() {
         guard engineReady else { return }
-        if rescues.answered(ok: true) == .fine { fitToPlace() }
+        if rescues.answered(ok: true, at: CACurrentMediaTime()) == .fine { fitToPlace() }
     }
 
     /// A resize failed, in the helper or for want of surfaces here (13-native-6b-27h): asked
@@ -114,7 +114,7 @@ extension DawnPlate {
         errors.append(why)
         guard options.under, engineOpen, engineReady, !helperEnded, !gaveUp else { return }
         if !sent { rescues.asked() }
-        switch rescues.answered(ok: false) {
+        switch rescues.answered(ok: false, at: CACurrentMediaTime()) {
         case .fine, .wait:
             break
         case .again(let after):
