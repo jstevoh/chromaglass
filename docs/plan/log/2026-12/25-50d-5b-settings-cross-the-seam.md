@@ -92,3 +92,7 @@ software GPU), so it is judged on main's Mac shard.
   (`riding.ridden()`), the engine's own, so the row may be closed by a line that proves it.
 - **50d-5e-2b** still waits on the owner's word for the two new words of the set
   (`docs/plan/needs/50d-5e-2b-film-pour-words.md`).
+- **52-8c** main's manifest of checks went red while this PR waited ("lab48 18.4 min"): the
+  caustics lines (2.2 minutes) and `bubblelevel` (3 minutes) were merged into lab48 seven
+  minutes apart, each inside the 18 minutes alone. `caustics` moves to lab6 here (13.0 to
+  15.2 minutes), lab48 stands at 16.2, and `npm run checks` is green again.

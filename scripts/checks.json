@@ -3448,7 +3448,7 @@
     },
     {
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
-      "shard": "lab48",
+      "shard": "lab6",
       "run": "npm run caustics",
       "minutes": 2.2,
       "why": [
@@ -3463,7 +3463,10 @@
         "and under the dark-field ring it casts none: the ring's back plate is the",
         "focus pass's to blur, as backfoam holds it, and the same plates under the",
         "bulb do carry it. --first-order (the old shadowgraph's law) fails 8",
-        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines."
+        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines,",
+        "and lab48, where they went next, at 18.4 once bubblelevel's 3 minutes were merged",
+        "beside them seven minutes later (the manifest's own line red on main, 2026-12-25).",
+        "lab6 stands at 15.2 with them."
       ]
     },
     {
