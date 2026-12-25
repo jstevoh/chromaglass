@@ -47,7 +47,7 @@ export const LOOP_LINES = 720;
 const RING_FORMAT: GPUTextureFormat = 'rgb10a2unorm';
 
 type Need = 'feedback' | 'feedbackZoom' | 'feedbackTurn' | 'feedbackShiftX' | 'feedbackShiftY' | 'feedbackDelay' | 'feedbackFocus'
-  | 'feedbackPeaking' | 'feedbackContrast' | 'feedbackGain' | 'feedbackHue' | 'feedbackKey' | 'feedbackGlass' | 'feedbackGlassTurn';
+  | 'feedbackPeaking' | 'feedbackContrast' | 'feedbackGain' | 'feedbackHue' | 'feedbackKey' | 'feedbackGlass' | 'feedbackGlassTurn' | 'feedbackEdge';
 export type LoopSettings = Partial<Pick<VisualizerSettings, Need>>;
 
 export const loopOn = (s: LoopSettings): boolean => (s.feedback ?? 0) > 0.001;
@@ -183,6 +183,7 @@ export class VideoLoop {
       .set('key', s.feedbackKey ?? 0.25)
       .set('glass', s.feedbackGlass ?? 0)
       .set('glassTurn', (s.feedbackGlassTurn ?? 0) * RAD)
+      .set('edge', Math.max(0, Math.min(1, s.feedbackEdge ?? 0)))
       .set('physical', physical ? 1 : 0)
       .set('step', this.steps >>> 0);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
