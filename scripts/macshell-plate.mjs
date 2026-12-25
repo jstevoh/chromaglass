@@ -353,12 +353,12 @@ export function fallbackCore({ check, probeSays, root }) {
     return { made, timers, value };
   };
   const hard = 'Quote " back \\ slash </script><b>x</b> \u2028line\u2029 ${x} `tick` \'s';
-  const wall = says('note', 'wall');
+  const wall = says('note', 'wall', '1');
   const hardScript = says('script', hard).script;
-  const ran = [shown(wall.script), shown(hardScript), shown(says('note', 'draft').script)];
+  const ran = [shown(wall.script), shown(hardScript), shown(says('note', 'draft', '1').script)];
   const texts = ran.map((r) => r.made[0]?.textContent);
   check('the note reaches the page as its own words, as text, whatever they hold, and goes by itself',
-    texts[0] === wall.text && texts[1] === hard && texts[2] === says('note', 'draft').text
+    texts[0] === wall.text && texts[1] === hard && texts[2] === says('note', 'draft', '1').text
       && !/<\/script/i.test(hardScript) && !/[\u2028\u2029]/.test(hardScript)
       && ran.every((r) => r.made.length === 1 && r.made[0].shown && r.made[0].attrs.role === 'status' && /pointer-events:\s*none/.test(r.made[0].style.cssText) && r.made[0].gone && r.value === undefined),
     `texts ${JSON.stringify(texts)}, timers ${ran.map((r) => r.timers.join('/')).join(' ')}`);
@@ -398,7 +398,7 @@ export function fallbackCore({ check, probeSays, root }) {
   const show = tight('mac/Sources/ChromaGlassNative/ShowWindow.swift');
   const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
     && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
-    && app.includes('show.takePlateBack(note:PlateFallback.note(.wall))');
+    && app.includes('show.takePlateBack(note:PlateFallback.note(.wall,status:status))');
   // The page is asked first and reloaded only when it did not take the plate in place
   // (13-native-6b-14i): the note straight away on true, the reload and the note after it
   // otherwise, and the clear style carries the id the script removes.
@@ -406,7 +406,7 @@ export function fallbackCore({ check, probeSays, root }) {
     && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{[^}]*?self\.note\(note\)return\}[^}]*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.test(under)
     && under.includes("s.id='\\(PlateFallback.clearStyleId)'") && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
-    && app.includes('show?.note(PlateFallback.note(.draft))');
+    && app.includes('show?.note(PlateFallback.note(.draft,status:status))');
   // The function itself, not any resize with the page's dpr: the box's own resize already
   // sent one before this change, so a looser match would pass on main's code.
   const rescaled = plate.includes('made.onScale={[weakself]from,toinself?.rescaled(from:from,to:to)}')
@@ -428,8 +428,10 @@ export function fallbackCore({ check, probeSays, root }) {
   // (docs/plan/needs/13-native-6b-29-mbp.md); the helper's half runs for real in
   // `npm run enginehelper -- --open-only`.
   const host = tight('scripts/dawnplate-host.mjs');
+  // Where a plate is given up since 13-native-6b-29b, for this reason and three others (macshell-platewatch.mjs).
+  const gives = tight('mac/Sources/ChromaGlassNative/DawnPlateWatch.swift');
   const said = host.includes("functionopenFailed(message){say({opened:null,error:message});}")
-    && /say\(\{type:'fault',kind:'crash',message\}\);if\(m\.type==='open'\)openFailed\(message\);\}/.test(host)
+    && /say\(\{type:'fault',kind:'crash',message\}\);if\(m\.type==='open'\)\{closeHalfOpen\(\);openFailed\(message\);\}\}/.test(host)
     && /if\(!m\)\{say\(\{type:'fault',kind:'crash',message:`[^`]*`\}\);return;\}/.test(host)
     && host.split('openFailed(').length - 1 === 2;
   const acted = /\}elseifletwhy=PlateFallback\.openFailed\(m\)\{openGaveUp\(why\)\}elseiflete=m\["error"\]as\?String\{/.test(plate)
@@ -437,8 +439,9 @@ export function fallbackCore({ check, probeSays, root }) {
     // The app's two closures take the status straight to the core's rule, nothing between
     // (a guard on the status's sign there would drop this one, which is below zero).
     && app.includes('plate.onEnded={[weakself,weakshow]statusinguardletself,letshow,letwall=self.dawnPlateas?DawnPlateelse{return}guardPlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}show.engine=nil')
-    && app.includes('plate.onEnded={[weakshow]statusinifPlateFallback.step(plate:.draft,status:status,chosen:true)==.previewDown{show?.note(PlateFallback.note(.draft))}}')
-    && /privatefuncopenGaveUp\(_why:String\)\{errors\.append\([^)]*\\\(why\)"\)guardoptions\.page,!helperEnded,!gaveUpelse\{return\}gaveUp=truestopAsking\(\)report\(\)ifoptions\.draft\{under\?\.show\(false\)\}ifoptions\.chosen\{PlateByMetalChoice\.refuse\([^)]*\\\(why\)"\)\}lettell=onEndedonEnded=niltell\?\(PlateFallback\.openFailedStatus\)\}/.test(plate);
+    && app.includes('plate.onEnded={[weakshow]statusinifPlateFallback.step(plate:.draft,status:status,chosen:true)==.previewDown{show?.note(PlateFallback.note(.draft,status:status))}}')
+    && gives.includes('funcopenGaveUp(_why:String){giveUp("thehelpercouldnotopentheplate:\\(why)",refusal:"itshelpercouldnotopentheplate:\\(why)",status:PlateFallback.openFailedStatus)}')
+    && gives.includes('privatefuncgiveUp(_what:String,refusal:String,status:Int32){errors.append(what)guardoptions.page,!helperEnded,!gaveUpelse{return}gaveUp=truestopAsking()report()ifoptions.draft{under?.show(false)}ifoptions.chosen{PlateByMetalChoice.refuse(refusal)}lettell=onEndedonEnded=niltell?(status)}');
   check('the helper says the word after the fault wherever an open fails and for no other message; the plate hears it before its catch-all, counts as ended, refuses the build and tells the app once',
     said && acted, `helper says it ${said}, plate acts on it ${acted}`);
 }
@@ -668,10 +671,10 @@ export function surfacesCore({ check, probeSays, root }) {
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
   const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
   const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
-    && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
-      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
-      + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
-      + 'frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+    && plate.includes('funcfitToPlace(again:Bool=false){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
+      + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guardagain||!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
+      + 'guardmakeSurfaces(width:px.width,height:px.height)else{resizeFailed("nosurfacesof\\(px.width)×\\(px.height)",sent:false);return}'
+      + 'frames.sync{resizing=true}rescues.asked()ifletline=stageOwed(px){send(line)}'
       + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
       + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is

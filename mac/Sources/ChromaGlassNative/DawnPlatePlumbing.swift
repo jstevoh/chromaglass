@@ -111,8 +111,12 @@ extension DawnPlate {
         }
     }
 
+    /// One line of the app's own. Under the page an ask that must be answered is counted
+    /// before it is written (13-native-6b-29b): the write waits for as long as a stopped helper
+    /// leaves the pipe full, and the count has to be running by then.
     func send(_ message: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: message) else { return }
+        if options.page, let ask = PlateWatch.asked(in: message) { helperWatch.asked(ask) }
         write(data + Data([0x0a]))
     }
 
@@ -146,6 +150,9 @@ extension DawnPlate {
             if m["drawn"] is Int, m["type"] == nil {
                 frames.async { [weak self] in self?.tookFrame(m) }
             } else {
+                // Counted here and not in `took`, so a busy main thread is never read as a
+                // silent helper.
+                if let ask = PlateWatch.answered(by: m) { helperWatch.answered(ask) }
                 DispatchQueue.main.async { [weak self] in self?.took(m, line: line) }
             }
         }

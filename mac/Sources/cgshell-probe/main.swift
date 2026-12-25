@@ -131,7 +131,7 @@ func flag(_ name: String) -> Bool {
 }
 
 guard let mode = args.first else {
-    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewalls|platestage|save|live|updates …")
+    out("usage: cgshell-probe serve|hostlog|bridge|emit|ours|door|fingers|menu|details|ndi|ndiframe|oscmode|midi|midijs|pcm|screensjs|screens|opens|place|platechoice|platefallback|platesurfaces|platewatch|platewalls|platestage|save|live|updates …")
     exit(64)
 }
 args.removeFirst()
@@ -617,7 +617,7 @@ case "platefallback":
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives
     // every input, so the probe holds no answer of its own:
     //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
-    //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
+    //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft> <status>
     //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
     //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
     guard let what = args.first else { exit(64) }
@@ -643,9 +643,12 @@ case "platefallback":
         guard let place = PlatePlace.parse(body), let w = Int(rest[2]), let h = Int(rest[3]) else { exit(64) }
         let px = PlateFallback.resize(place: place, dpr: number(rest[1]), surface: (w, h))
         out(json(["resize": px.map { [$0.width, $0.height] as Any } ?? NSNull()]))
-    case ("note", 1):
-        let p = plate(rest[0])
-        out(json(["text": PlateFallback.note(p), "script": PlateFallback.noteScript(PlateFallback.note(p))]))
+    case ("note", 2):
+        guard let status = Int32(rest[1]) else { exit(64) }
+        let text = PlateFallback.note(plate(rest[0]), status: status)
+        out(json(["text": text, "script": PlateFallback.noteScript(text)]))
+    case ("statuses", 0):
+        out(json(["open": Int(PlateFallback.openFailedStatus), "resize": Int(PlateFallback.resizeFailedStatus), "silent": Int(PlateFallback.silentStatus)]))
     case ("script", 1):
         // Any text, for the harness's hard cases (quotes, backslashes, a closing script tag).
         out(json(["script": PlateFallback.noteScript(rest[0])]))
@@ -656,6 +659,60 @@ case "platefallback":
         // word of the helper's at all, so it reads as "not a failed open", never as an error.
         let m = (try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))) as? [String: Any] ?? [:]
         out(json(["failed": PlateFallback.openFailed(m).map { $0 as Any } ?? NSNull(), "status": Int(PlateFallback.openFailedStatus)]))
+    default:
+        exit(64)
+    }
+case "platewatch":
+    // What the helper owes an answer to, and what a failed resize asks for next (PLAN
+    // 13-native-6b-29b, 27h; PlateWatch.swift). Two rules, each played as a list of steps with
+    // the harness's own times, one answer printed per step that gives one:
+    //   lines <JSON array of lines>      what each line asks and answers
+    //   watch ask:<open|resize>@<t> answer:<open|resize>@<t> look@<t> …
+    //   resizes ask ok fail owed …
+    guard let what = args.first else { exit(64) }
+    let rest = Array(args.dropFirst())
+    switch what {
+    case "lines":
+        guard rest.count == 1, let a = (try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))) as? [[String: Any]] else { exit(64) }
+        out(json(["asked": a.map { PlateWatch.asked(in: $0)?.rawValue ?? "none" }, "answered": a.map { PlateWatch.answered(by: $0)?.rawValue ?? "none" }]))
+    case "watch":
+        var watch = PlateWatch()
+        var looks: [[String: Any]] = []
+        for word in rest {
+            let halves = word.split(separator: "@")
+            guard halves.count == 2, let at = Double(halves[1]) else { exit(64) }
+            let step = halves[0].split(separator: ":").map(String.init)
+            switch step.first {
+            case "ask": guard step.count == 2, let k = PlateWatch.Ask(rawValue: step[1]) else { exit(64) }; watch.asked(k, at: at)
+            case "answer": guard step.count == 2, let k = PlateWatch.Ask(rawValue: step[1]) else { exit(64) }; watch.answered(k, at: at)
+            case "look":
+                switch watch.look(at: at) {
+                case .done: looks.append(["look": "done"])
+                case .again(let after): looks.append(["look": "again", "after": after])
+                case .overdue(let ask, let seconds): looks.append(["look": "overdue", "ask": ask.rawValue, "seconds": seconds])
+                }
+            default: exit(64)
+            }
+        }
+        out(json(["limit": PlateWatch.limit, "looks": looks]))
+    case "resizes":
+        var resizes = PlateResizes()
+        var says: [String] = []
+        for word in rest {
+            switch word {
+            case "ask": resizes.asked()
+            case "owed": says.append(resizes.stillOwed ? "owed" : "not owed")
+            case "ok", "fail":
+                switch resizes.answered(ok: word == "ok") {
+                case .fine: says.append("fine")
+                case .wait: says.append("wait")
+                case .again(let after): says.append("again \(after)")
+                case .giveUp: says.append("give up")
+                }
+            default: exit(64)
+            }
+        }
+        out(json(["says": says]))
     default:
         exit(64)
     }

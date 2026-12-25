@@ -78,6 +78,13 @@ public enum PlateFallback {
     /// 0 to 255, a signal its number), so the results tell a failed open from a helper's end.
     public static let openFailedStatus: Int32 = -29
 
+    /// The same for a helper that could not give the plate the window's new size, asked as
+    /// often as `PlateResizes` allows (13-native-6b-27h), and for one that stopped answering
+    /// and was ended for it (`PlateWatch`, 13-native-6b-29b). That one does end, but by the
+    /// app's own signal, and the signal's number would say "crashed" of a helper that hung.
+    public static let resizeFailedStatus: Int32 = -30
+    public static let silentStatus: Int32 = -31
+
     /// The reason, when `line` (one line of the helper's, parsed) is its word for an open it
     /// could not finish; nil for any other line. The word carries `opened` and no `type`: a
     /// line with a `type` is the engine's wire, the page's to read, whatever else it holds.
@@ -123,12 +130,21 @@ public enum PlateFallback {
         return px == surface ? nil : px
     }
 
-    /// The note, by plate. Plain words for a performer in the middle of a set: what happened,
-    /// what plays now, and that nothing needs doing.
-    public static func note(_ plate: Plate) -> String {
+    /// The note, by plate and by what ended it. Plain words for a performer in the middle of a
+    /// set: what happened, what plays now, and that nothing needs doing. The reason with the
+    /// helper's own words goes in the results; here it is only which of the four things went
+    /// wrong, because that is what someone at the show can tell the owner afterwards.
+    public static func note(_ plate: Plate, status: Int32) -> String {
+        let what: String
+        switch status {
+        case openFailedStatus: what = "could not open"
+        case resizeFailedStatus: what = "could not follow the window's new size"
+        case silentStatus: what = "stopped answering"
+        default: what = "stopped"
+        }
         switch plate {
-        case .wall: return "The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch."
-        case .draft: return "The Preview's plate stopped. It starts again the next time the Preview opens."
+        case .wall: return "The Metal plate \(what), so the page is drawing the plate itself for the rest of this launch."
+        case .draft: return "The Preview's plate \(what). It starts again the next time the Preview opens."
         }
     }
 
