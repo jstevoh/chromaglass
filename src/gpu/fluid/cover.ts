@@ -13,6 +13,7 @@ import { FluidReads } from './reads';
 import type { GpuStepParams, SolverCarry, SolverSnapshot } from '../solverTypes';
 import type { FieldSnapshot } from './snapshot';
 import { type FieldCarry, LIFT_SWEEPS, THIN_GAP_THICKNESS, thinGapViscosity, CARRY_COURANT, REST_GAP, GAP_METRES, LIQUID_DENSITY, WET_SUBSTEPS, WET_PAIRS, R32, VEL, AIR_EDGE_KERNELS } from './constants';
+import { bottleAt } from './bottle';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
@@ -391,7 +392,7 @@ export class FluidCover extends FluidReads {
     const grams = Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G;
     const hand = Math.max(-1, Math.min(1, p.coverHand ?? 0));
     const sigma = Math.max(0, Math.min(1, p.oilTension ?? 0)) * this.oilSigma;
-    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]);
+    return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]);
   }
 
   /** Mark air cells in hsMob and write capillary curvature + rim roughness jumps into wetJump. */
