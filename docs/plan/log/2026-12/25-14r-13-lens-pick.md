@@ -19,14 +19,15 @@ Two faults were then measured in the lab, both in the projector lens's plain bra
 (`src/gpu/plate.ts`), both about the display that draws the picture the lens pass reads:
 
 - Picked while the show is still preparing, with the lens's own pass built and that display
-  not, the plate compiled the display on the frame: 6822 to 7513 ms on the cloud's software
+  not, the plate compiled the display on the frame: 6822 to 7605 ms on the cloud's software
   WebGPU, the picture frozen for all of it. The prepare builds that display before the lens's
   pass, so this needs an earlier build to have failed or the order to change; it is a hole, not
   a path shown to be taken.
 - With that display's build failed (the cache remembers a failed pipeline and answers null),
-  the lens pass ran over a picture nothing had drawn: mean 0.00, 0.0% of the frame lit, under
-  any projector lens, while Classic drew 251.94. This is a real black picture that a lens
-  change, and only a lens change, turns on and off.
+  the lens pass ran over a picture nothing had drawn: mean 0.00, 0.0% of the frame lit, where
+  Classic drew a lit one (the Prism is the lens drawn; the branch is one for every projector
+  lens). This is a real black picture that a lens change, and only a lens change, turns on
+  and off.
 
 The plate now chooses that display at the head of the draw (`projSceneFor`), before the
 uniforms say the picture is unfinished: while the show prepares it takes the display only if it
@@ -34,10 +35,16 @@ is built, and a failed one is null. Without it the plate draws Classic, finished
 the lens comes in on the first frame both pipelines are there. Once the show is prepared a
 missing display still builds on the frame, as before, since nothing else would build it.
 
-`npm run lenspick` (new, the lab, about a minute, in `scripts/checks.json`): 6 of 9 lines before
-the guard (the display built on the frame in 6822 ms; the black frame), 9 of 9 after (nothing
-built on the frame, 468 ms, Classic's 251.94 drawn; refused, 100.0% lit; the lens's own picture
-unchanged at 232.16, 17.98 levels from Classic). `npm run lenstypes` 14 of 14.
+`npm run lenspick` (new, the lab, half a minute, in `scripts/checks.json`): 7 of 11 lines before
+the guard (the display built on the frame in 7605 ms, the lens's picture drawn and not
+Classic's, 111,825 of 196,608 bytes apart; the black frame, mean 0.00), 11 of 11 after (nothing
+built on the frame, 1045 ms, Classic's frame byte for byte, mean 126.03; refused, 100.0% lit and
+0 bytes from Classic; the lens's own picture unchanged at 116.11, 9.02 levels from Classic).
+Every shot is drawn with the dimmer at a half, which only the finish applies, so a fall back
+that nothing finished cannot pass for Classic: with the guard kept and the fall back left
+unfinished on purpose the check reads 7 of 11 (mean 252.07, every byte apart). The fall back is
+asked for with the lab's lean display and in the app's own `behind` mode. `npm run lenstypes`
+14 of 14.
 
 Whether either fault was what the owner saw is not shown. The Metal plate's helper draws with
 the same engine, so the black path exists there too, but nothing read so far says a pipeline

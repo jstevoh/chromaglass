@@ -1455,10 +1455,11 @@ export class WebGPUPlate {
    * things followed, both measured in the lab on software WebGPU (`npm run
    * lenspick`). With that display's build refused, `display()` drew nothing,
    * its false went unread and the lens ran over an empty picture: a black
-   * frame, mean 0.00, under every projector lens, where Classic drew 251.94.
+   * frame, mean 0.00, where Classic drew a lit one (the Prism is the lens
+   * the lab draws; the branch is one for every projector lens).
    * And with the lens picked while the app still builds shaders behind the
    * show, its pass built and this display not, the display was compiled on
-   * the frame: 7.0 to 7.5 s with no new picture. Now the lens is on only
+   * the frame: 6.8 to 7.6 s with no new picture. Now the lens is on only
    * when both are there: after the guard the same two frames are Classic's,
    * lit, with nothing built on them.
    *
