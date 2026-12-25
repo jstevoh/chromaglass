@@ -7,6 +7,7 @@ import { useRemoteLink } from '../hooks/useRemoteLink';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { LOCKUP_URL } from '../brand';
 import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette';
+import { lookParts } from '../lib/lookBuild';
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
 import { castBuildTag } from '../lib/castBuild';
@@ -408,7 +409,7 @@ function CastReceiver() {
     if (!state) return;
     if (state.presetSeq > lastPresetSeq.current && state.presetId) {
       lastPresetSeq.current = state.presetSeq;
-      visualizerRef.current?.applyPreset(state.presetId, state.presetExtras ?? undefined);
+      visualizerRef.current?.applyPreset(state.presetId, state.presetExtras ?? undefined, lookParts(state.settings));
     }
     if (state.pictureDyes) setPictureDyes(state.pictureDyes);
     // A palette the sender chose after this display came up recolours its

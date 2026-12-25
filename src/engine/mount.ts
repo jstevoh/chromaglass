@@ -430,7 +430,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const foldFrame = makeFold({
     sceneRef, filmSenseRef, backLookRef, platesScratchRef, modRef, patchRef, cordMastersRef, audioDataRef,
     liveHeard, hearingRef, ridingRef, plateTsRef, settingsPropRef, settingsRef, rideRef, tempoMulRef,
-    soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef,
+    soundLearnRef, hitSourceRef, noteVoicesRef, soundBindingsRef, watchBuild: plate.build.watch,
   });
   const magnetFor = makeMagnetFor({
     fluidsRef, settingsRef, toolAmountRef, isAutomatedRef, isActiveRef, extraHandsRef, magnetHandRef,

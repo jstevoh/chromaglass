@@ -973,6 +973,7 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
             reaction={p.reaction}
             onReaction={p.onReaction}
             mixer={p.mixer}
+            lookId={p.activeLookId}
           />
           {/* The second projector's look routing (§16a) is temporarily hidden per user request */}
           {groups.map(g => (

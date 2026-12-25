@@ -199,6 +199,17 @@
       ]
     },
     {
+      "name": "A look can be built from a blank plate",
+      "shard": "logic",
+      "run": "npm run lookbuild",
+      "why": [
+        "A look's dyes, pour styles, liquids, areas and opening picture were",
+        "written under a built-in's id with no control (PLAN.md 59-54). Every",
+        "built-in rebuilt from a blank look lays its own plate, cell for cell,",
+        "and no built-in table is written on the way."
+      ]
+    },
+    {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
       "run": "npm run areacords -- --node",

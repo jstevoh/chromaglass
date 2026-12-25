@@ -33,6 +33,7 @@ import { sanitizePatch } from './lib/sanitizeSettings';
 import { loadCustomLiquids, saveCustomLiquids, isCustomLiquid } from './lib/liquidFile';
 import { clampAmount } from './lib/toolAmount';
 import { PRESETS, findPreset, NEW_LOOK } from './presets';
+import { lookPhase } from './lib/lookBuild';
 import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
@@ -925,6 +926,7 @@ export default function App() {
     setSettings({ ...NEW_LOOK });
     setClearTrigger(v => v + 1);
     visualizerRef.current?.setHarmonyLock(null);
+    visualizerRef.current?.adoptPreset('default');
     setPinnedPresetId(null);
     setDocId(null);
     setDocDirty(false);
@@ -1081,8 +1083,6 @@ export default function App() {
     the solver, so what turns the amount up is ferrofluid that is there, and
     the "turned up on a bare plate" pour never sees a bare plate.
   */
-  /** What a look asks of the ferrofluid, for the plate to lay it by before the look's settings arrive. */
-  const lookPhase = (s: Partial<VisualizerSettings>) => ({ phaseAmount: s.phaseAmount ?? 0, phaseScale: s.phaseScale ?? DEFAULT_SETTINGS.phaseScale });
   const ferrofluidPoured = () => {
     if ((settingsRef.current.phaseAmount ?? 0) > 0.002) return;
     // A fading look has the amount at nothing at the ring's swap on purpose (lib/lookFade's ringDip).
@@ -1918,6 +1918,7 @@ export default function App() {
       earView={earView}
       onRecalibrate={() => setCalibrateNonce(n => n + 1)}
       onFlickPlate={flickPlate}
+      onLayLook={() => visualizerRef.current?.applyPreset(pinnedPresetId ?? 'default')}
       engineStatus={engineStatus}
       getLiveEngineStatus={getLiveEngineStatus}
       audioSource={audioSource}

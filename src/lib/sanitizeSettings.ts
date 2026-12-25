@@ -22,6 +22,7 @@ import { MUSIC_ROLES, type CordMaster } from '../types';
 import { VALID_MOIRE_SHEETS } from './moire.ts';
 import { VALID_CUT_KINDS } from './cutGels.ts';
 import { VALID_SLIT_SHAPES } from './slitScan.ts';
+import { isLookBuildKey, validLookBuild } from './lookBuild.ts';
 import { LENS_TYPE_IDS, lensTypeIndex } from './lensUi.ts';
 import { MACRO_BASE_ZOOM, SCALE_ZOOM_MAX } from './plateScale.ts';
 
@@ -147,6 +148,9 @@ export function sanitizePatch(raw: unknown): Partial<VisualizerSettings> {
         // longer than the 64-character cap below; the frame reads it through
         // the same range holds as a file, so only its size and shape are kept here.
         if (value === '' || (value.length <= 2048 && value.startsWith('{'))) out.lensOwn = value;
+      } else if (isLookBuildKey(key)) {
+        // The parts of a look picked by hand (lib/lookBuild.ts): longer than the cap below, and held to what each can say.
+        if (validLookBuild(key, value)) out[key] = value;
       } else if (key === 'renderStyle') {
         if (VALID_RENDER_STYLE.has(value)) out.renderStyle = value as VisualizerSettings['renderStyle'];
       } else if (value.length <= 64) {

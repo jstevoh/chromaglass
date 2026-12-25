@@ -32,6 +32,8 @@ import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
 import { clockIsFixed, showNow } from '../lib/showClock';
 import { rackDeck, rackStage } from '../lib/stageClocks';
+import { lookBuildOf } from '../lib/lookBuild';
+import { registerLookBuild } from './build';
 import { LIQUIDS_BY_ID, PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, WORKING_DYES } from '../presetPlate';
 import { GRID_SCALE, GRID_SIZE, macroAmountOf } from '../sim/constants';
 import { DICE, harmonyWithin, PALETTE_COUNT, windowOf } from '../sim/dice';
@@ -67,7 +69,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     activeLayerRef, settingsRef, clearTriggerRef, drainTriggerRef, seedCountRef, lastClearTrigger,
     lastDrainTrigger, lastSeedCount, audioDataRef,
   } = inbox;
-  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt } = plate;
+  const { clocks, floodPour, harmonyFromContract, harmonyOf, layPlateRef, applyGestureAt, actAt, build } = plate;
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
@@ -251,6 +253,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       areasRef.current = plateAreas(presetId);
       melodyLineRef.current = melodyLine(presetId);
       areaBottlesRef.current = true;
+      // The parts picked by hand, from the settings the plate holds: the new
+      // look's own when they came first, and the frame's watch puts them
+      // right when they come after (engine/build.ts).
+      build.fill(presetId, build.take(presetId));
       if (!harmonyLockRef.current) {
         const contract = presetContractRef.current;
         harmonyRef.current = contract ? harmonyFromContract(contract, (settingsRef.current.hueJourney ?? 0) > 0) : pickHarmony();
@@ -260,6 +266,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       if (!(seconds > 0)) { handoffRef.current = null; return; }
       const now = showNow();
       handoffRef.current = { start: now, dur: seconds * 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
+      // The look being handed to was adopted a line before the app called this, from
+      // its tables; its hand-picked parts come with its phase (engine/build.ts).
+      const made = build.take(livePresetRef.current, build.partsOf(phase));
+      build.fill(livePresetRef.current, made);
+      if (made.dyes) build.recolour((settingsRef.current.hueJourney ?? 0) > 0);
     },
     rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
     deck: (seconds, to) => rackDeck(clocks, seconds, to),
@@ -287,7 +298,10 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
-      const contract = PRESET_CONTRACTS[presetId] ?? null;
+      // The back look's hand-picked parts, from the settings sent with it (engine/build.ts).
+      const made = lookBuildOf(look);
+      registerLookBuild(presetId, made);
+      const contract = made.dyes ?? PRESET_CONTRACTS[presetId] ?? null;
       backDyesRef.current = {
         id: presetId,
         contract,
@@ -298,8 +312,8 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
         // lock, which colours only the front and a back that follows it
         // (see `harmonyOf`): then a palette of its own.
         harmony: contract ? (contract.length <= WORKING_DYES ? windowOf(contract, null, 0) : harmonyWithin(contract)) : (harmonyLockRef.current ? pickHarmony() : harmonyRef.current),
-        styles: PRESET_INJECT_STYLES[presetId] || ['drop'],
-        liquids: PRESET_LIQUIDS[presetId] ?? [],
+        styles: made.pours ?? (PRESET_INJECT_STYLES[presetId] || ['drop']),
+        liquids: made.liquids ?? PRESET_LIQUIDS[presetId] ?? [],
       };
       backLookRef.current.send(look, settingsRef.current, now, seconds, presetId, name);
       // A Go's handover, at least a second: a cut onto a full plate reads as a glitch.
