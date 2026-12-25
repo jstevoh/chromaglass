@@ -30,7 +30,7 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksSeen, metalMarks, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { looksSeen, metalMarks, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
 import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -352,6 +352,10 @@ const metal = (page, o = {}) => ask({ stream: false, metal: true, wall: true, pa
   // The bars as numbers, so a row a hair under each fails and a row on it passes.
   const row = (wall) => [{ t: 120, wall: { open: true, byPlate: true, hz: 60, seconds: 60, presented: 3420, output: [3840, 2160], drawnLeast: '3840x2160', ...wall } }];
   check(`the wall's frames: ${WALL_FRAME_SHARE} of 60 Hz is 57 a second; 57.0 passes, 56.9 fails`, WALL_FRAME_SHARE === 0.95 && wallFramesMark(row({}), W).ok === true && wallFramesMark(row({ presented: 3414 }), W).ok === false, wallFramesMark(row({ presented: 3414 }), W).why);
+  // The helper's pace has a bar of its own: nine tenths of the frames the run asked for, each
+  // minute, as the page plate's has. A helper that dies fails it above with two other marks,
+  // which does not say where the bar is, so this puts a minute on each side of it.
+  check("the helper's pace: nine tenths of 60 is 54 fps; 54 passes, 53.9 fails, a minute with no reading fails", metalPaceMark([{ t: 120, plateFps: 54 }], W, 60).ok === true && metalPaceMark([{ t: 120, plateFps: 53.9 }], W, 60).ok === false && metalPaceMark([{ t: 120 }], W, 60).ok === false, metalPaceMark([{ t: 120, plateFps: 53.9 }], W, 60).why);
   check('the wall\'s frames: a wall that links at 30 Hz and presents 29.5 passes its own display, and fails a run that asked for 60', wallFramesMark(row({ hz: 30, presented: 1770 }), W).ok === true && wallFramesMark(row({ hz: 30, presented: 1770 }), W, 60).ok === false, wallFramesMark(row({ hz: 30, presented: 1770 }), W, 60).why);
   check('the wall\'s size: one pixel short in either direction fails', wallSizeMark(row({}), W).ok === true && wallSizeMark(row({ drawnLeast: '3839x2160' }), W).ok === false && wallSizeMark(row({ drawnLeast: '3840x2159' }), W).ok === false, wallSizeMark(row({ drawnLeast: '3840x2159' }), W).why);
   check('the wall\'s size: a wall at 1920x1080 the whole run passes with no size asked and fails a run that asked for 3840x2160', wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W).ok === true && wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W, '3840x2160').ok === false, wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W, '3840x2160').why);
