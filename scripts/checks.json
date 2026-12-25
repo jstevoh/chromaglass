@@ -2906,6 +2906,25 @@
       ]
     },
     {
+      "name": "The engine's draw gate graded against the display link",
+      "shard": "logic",
+      "run": "npm run dawnplategate",
+      "why": [
+        "PLAN 13-native-7b: the Mac line graded the times the helper hands its engine, not what the engine makes of",
+        "them. scripts/dawnplate-gate.mjs grades the engine's own draw gate, read through the lane: the gate's refresh",
+        "within 1% of the link's on the median of nine readings, none turned down as a second frame in one refresh",
+        "(counted against what the once-an-image rule allows), the gate's own word on that rule agreeing with it in",
+        "half the readings or more, and no more offers than the link made refreshes between the first reading and the",
+        "last. Here the real DrawGate is fed the frame clock's times for made refreshes at 60, 120 and 240 Hz, twenty",
+        "seeds each: the grid passes every bar, one reading alone misreads the refresh where the median does not,",
+        "arrival times fail the refresh bar, a time handed 4 ms early at 120 Hz fails the skip bar alone, a refresh",
+        "handed twice at 60 Hz (drawn, not turned down) fails the count alone, an app passing four refreshes in ten",
+        "by still passes the skip bar, a gate at 120 steps passes, and a reading with nothing in it, a stalled show's",
+        "among them, is not graded. A pass says how many second frames the rule's count had room to hide",
+        "(13-native-7b-2). The Mac's own reading is `npm run dawnplate -- --app --page`, the Mac's."
+      ]
+    },
+    {
       "name": "The Metal wall keeps two frames waiting when its refresh asks for them",
       "shard": "logic",
       "run": "npm run wallqueue",
