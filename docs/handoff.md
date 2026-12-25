@@ -370,13 +370,13 @@ run restarts its branch from `main`. If `Checks` is not green on that head when 
 `PASS` is written, the `PASS` says so and the merge waits for the `READY` line.
 
 **Main held red** (PLAN.md 19am): while the same check is red on two main deploys running,
-every open PR's `Main not held red` status is red, and the PR labelled `fixes-main` gets a
-green one; the status says which check and which deploys. It is **advisory, not a gate**
+main is held, and `npm run mainhold` says which check and which deploys. Since 19ak-77
+it is no longer a status on pull requests (it marked every open PR red for five days from
+2026-12-19), and there is no `fixes-main` label. It is **news, not a gate**
 (19am-2): the owner kept it out of the required checks (2026-11-13), gave a standing yes to
 merging past it (2026-11-22), and since 19ak-21 a merge ships fast and a red on main is a
 live bug to fix, not a stop. So a PR whose own checks are green merges, Antigravity or
-Claude Code, whatever the hold says. The label goes only on the PR that fixes the red
-check, so the hold shows which PR that is.
+Claude Code, whatever the hold says. The PR that fixes the red check says so in its body.
 
 A PR that owes no review before merge (`none`, or `sampled` on an older PR) is merged
 the same way, pinned to its green head, by Antigravity or by any Claude Code session that

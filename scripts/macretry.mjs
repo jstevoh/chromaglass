@@ -1,8 +1,8 @@
-// Run a pull request's Mac app job again when GitHub never gave it a Mac
-// (`macretry.yml`, PLAN.md 19ak-72).
+// Run a pull request's Mac app or iPhone app job again when GitHub never gave
+// it a Mac (`macretry.yml`, PLAN.md 19ak-72, and 19ak-77 for the iPhone app).
 //
-//   node scripts/macretry.mjs --run <id>   decide for one `Mac app` run, and re-run
-//                                         what GitHub never started (GH_TOKEN, GITHUB_REPOSITORY)
+//   node scripts/macretry.mjs --run <id>   decide for one `Mac app` or `iPhone app` run, and
+//                                         re-run what GitHub never started (GH_TOKEN, GITHUB_REPOSITORY)
 //   node scripts/macretry.mjs --run <id> --dry   the same decision, asking for nothing
 //   node scripts/macretry.mjs --selftest   the rule against made-up runs (in `npm run macguard`)
 //
@@ -50,10 +50,30 @@
 // asks for all of them in one go. When one ran and failed beside one never
 // acquired, only the never-acquired job is asked for again (by its id), so the
 // failure stays the failure; a second never-acquired job in that same run waits
-// for the next attempt's completion, if that starts this again. Whether it does
-// is not yet seen (19ak-72a): GitHub starts no new workflow from an event its
-// own job token made, and a re-run asked for with that token may count as one.
-// If it does not chain, the one re-run still stands and the cap is never met.
+// for the next attempt's completion, which does start this again (19ak-72a,
+// answered 2026-12-24: runs 51544220025, 51534034657 and 51461049491 each
+// reached a third or fourth attempt by this workflow's own asking, so a re-run
+// made with the job's token does chain, and the cap below is what ends it).
+//
+// The iPhone app (19ak-77). What was reported (2026-12-24): the owner asked why
+// pull requests' runs fail so often. What was measured, over the 600 newest
+// runs: five `iPhone app` runs (51604899652, 51557528981, 51531462683,
+// 51494696310, 51448047755) ended red with their one job, `iPhone app
+// (simulator build)`, cancelled before any step and GitHub's same annotation on it;
+// ios.yml asks for the same macos-15 pool and had nobody to ask again, so each
+// stayed a red mark on a change never built. The rule above knows nothing of
+// which workflow a run belongs to, so it holds for ios.yml as it stands; what
+// had to change is the one place that named desktop.yml (`newestRunPath`), and
+// macretry.yml's list of the workflows it listens to.
+//
+// The Electron job (19ak-77). "Why a re-run and not a cut" above was written
+// while both apps were the product. Since 2026-12-23 the owner's shows run on
+// the native app and the Electron app is a spare kept at its last release, so
+// its job (`Mac app (packed, checked, built)`, 29 of whose 92 runs that day
+// GitHub never started) left pull requests: it now runs only on a run started
+// by hand, which is how a release is made and checked. A pull request's run
+// lists it skipped, which the rule already counts as neither red nor never
+// acquired. The native job is still on every pull request, and still retried.
 
 import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -67,7 +87,7 @@ export const NOT_ACQUIRED = /not acquired by Runner/i;
  * What to do for one completed run. `run` as the runs API gives it, `jobs` its
  * latest attempt's jobs, `notes[jobId]` the messages of that job's annotations,
  * `pr` the pull request as the pulls API gives it (or null), `newest` the id of
- * the newest pull_request run of desktop.yml on the run's branch.
+ * the newest pull_request run of the run's own workflow on the run's branch.
  * Returns { act: 'none' | 'rerun-failed' | 'rerun-job', job?, why }.
  */
 export function decide({ run, jobs, notes = {}, pr, newest }) {
@@ -87,6 +107,16 @@ export function decide({ run, jobs, notes = {}, pr, newest }) {
   const names = never.map((j) => j.name).join(', ');
   if (never.length === bad.length) return { act: 'rerun-failed', why: `GitHub gave no Mac to ${names}` };
   return { act: 'rerun-job', job: never[0], why: `GitHub gave no Mac to ${never[0].name}; ${bad.filter((j) => !never.includes(j)).map((j) => j.name).join(', ')} ran and its result stands` };
+}
+
+/**
+ * Where to ask for the newest pull_request run of the finished run's own
+ * workflow on its branch (under the repository's API root). The run's own
+ * workflow and not desktop.yml by name: asked of desktop.yml, an iPhone app
+ * run was never the newest and nothing was asked for again (19ak-77).
+ */
+export function newestRunPath(run) {
+  return `/actions/workflows/${run.workflow_id}/runs?event=pull_request&branch=${encodeURIComponent(run.head_branch)}&per_page=1`;
 }
 
 function post(url) {
@@ -111,13 +141,13 @@ async function live(id, dry) {
   const n = run.pull_requests?.[0]?.number;
   const pr = n ? await get(`/pulls/${n}`) : null;
   // Read last, so a push in the seconds above shows here as a newer run.
-  const newest = (await get(`/actions/workflows/desktop.yml/runs?event=pull_request&branch=${encodeURIComponent(run.head_branch)}&per_page=1`)).workflow_runs?.[0]?.id;
+  const newest = (await get(newestRunPath(run))).workflow_runs?.[0]?.id;
   const d = decide({ run, jobs, notes, pr, newest });
-  console.log(`run ${id} attempt ${run.run_attempt} (${run.head_branch}): ${d.act}: ${d.why}`);
+  console.log(`${run.name} run ${id} attempt ${run.run_attempt} (${run.head_branch}): ${d.act}: ${d.why}`);
   if (d.act === 'none' || dry) return;
   const url = d.act === 'rerun-failed' ? `${api}/actions/runs/${id}/rerun-failed-jobs` : `${api}/actions/jobs/${d.job.id}/rerun`;
   const code = post(url);
-  if (code === 201) console.log(`::notice title=Mac app::${d.why}; asked again (attempt ${run.run_attempt + 1} of at most ${MAX_ATTEMPTS})`);
+  if (code === 201) console.log(`::notice title=${run.name}::${d.why}; asked again (attempt ${run.run_attempt + 1} of at most ${MAX_ATTEMPTS})`);
   else { console.log(`::error::asking GitHub to run it again was refused (HTTP ${code})`); process.exitCode = 1; }
 }
 
@@ -136,6 +166,12 @@ function selftest() {
   // Every real run lists its three release jobs too, skipped on a pull request
   // (51087046406 and 51082705728 each list five): left out, a rule that took
   // `skipped` for a failure would pass here and re-run the wrong job there.
+  // The iPhone app's run (19ak-77): another workflow, with one job and no release
+  // jobs. Run 51604899652 as GitHub gives it: the run itself `failure`, its one
+  // job `cancelled` with no step and the never-acquired annotation.
+  const PHONE = (o = {}) => run({ id: 51604899652, name: 'iPhone app', workflow_id: 368420944, conclusion: 'failure', head_branch: 'claude/some-branch', ...o });
+  const I = (c, ran = true) => job(6, 'iPhone app (simulator build)', c, ran);
+  const REPLACED_PHONE = ['Canceling since a higher priority waiting request for ios-refs/pull/1887/merge exists'];
   const SKIPPED = [job(3, 'Mac app (release)', 'skipped'), job(4, 'Native Mac app (release)', 'skipped'), job(5, 'Mac apps (make a held release live)', 'skipped')];
   const is = (d, act, jobId) => d.act === act && (jobId === undefined || d.job?.id === jobId);
   const cases = [
@@ -156,16 +192,41 @@ function selftest() {
     ['a passing run: nothing to do', { run: run({ conclusion: 'success' }), jobs: [E('success'), N('success')], pr: pr() }, 'none'],
     ['re-run by hand since (going again): left to finish', { run: run({ status: 'in_progress' }), jobs: [N('cancelled', false)], notes: { 2: NEVER }, pr: pr() }, 'none'],
     ['a newer run on the branch at the same commit (reopened): left alone', { run: run(), jobs: [N('cancelled', false)], notes: { 2: NEVER }, pr: pr(), newest: 51099999999 }, 'none'],
+    // 19ak-77: since the Electron job left pull requests, a pull request's run lists it skipped.
+    ['native never acquired, the Electron job skipped on a pull request: re-run', { run: run(), jobs: [E('skipped', false), N('cancelled', false)], notes: { 2: NEVER }, pr: pr() }, 'rerun-failed'],
+    // 19ak-77, the iPhone app (ios.yml): run 51604899652's one job, 2026-12-24, and a newer push's words there.
+    ['the iPhone app never acquired (run 51604899652): re-run', { run: PHONE(), jobs: [I('cancelled', false)], notes: { 6: NEVER }, pr: pr() }, 'rerun-failed'],
+    ['the iPhone app replaced by a newer push: not ours to re-run', { run: PHONE(), jobs: [I('cancelled', false)], notes: { 6: REPLACED_PHONE }, pr: pr() }, 'none'],
+    ['the iPhone app failed its build: its result stands', { run: PHONE(), jobs: [I('failure')], pr: pr() }, 'none'],
+    ['the iPhone app\'s third attempt never acquired: stop (MAX_ATTEMPTS)', { run: PHONE({ run_attempt: 3 }), jobs: [I('cancelled', false)], notes: { 6: NEVER }, pr: pr() }, 'none'],
   ];
   for (const [name, input, act, jobId] of cases) {
-    const d = decide({ newest: input.run.id, ...input, jobs: [...input.jobs, ...SKIPPED] });
+    const d = decide({ newest: input.run.id, ...input, jobs: input.run.name === 'iPhone app' ? input.jobs : [...input.jobs, ...SKIPPED] });
     check(name, is(d, act, jobId), `${d.act}: ${d.why}`);
   }
   check('the annotation pattern matches GitHub\'s words and not a replaced run\'s', NOT_ACQUIRED.test(NEVER[0]) && !NOT_ACQUIRED.test(REPLACED[0]));
   // The workflow's own cap, so a run that cannot be re-run costs no job, must be this one.
   const yml = readFileSync(new URL('../.github/workflows/macretry.yml', import.meta.url), 'utf8');
   check(`macretry.yml stops where MAX_ATTEMPTS does (run_attempt < ${MAX_ATTEMPTS})`, yml.includes(`run_attempt < ${MAX_ATTEMPTS} }}`));
-  console.log(fails ? `macretry: ${fails} FAIL` : `macretry: all ${cases.length + 2} ok`);
+  // 19ak-77. The first build asked desktop.yml for the branch's newest run whatever
+  // workflow the finished run belonged to, so an iPhone app run would have been
+  // compared with a Mac app run's id, never equal, and never asked for again: the
+  // rule above would pass every case and the workflow would retry nothing.
+  const path = newestRunPath(PHONE());
+  check('the branch\'s newest run is asked of the finished run\'s own workflow, not desktop.yml',
+    path === '/actions/workflows/368420944/runs?event=pull_request&branch=claude%2Fsome-branch&per_page=1', path);
+  // Each workflow macretry.yml listens to must be a workflow's `name:` as it is
+  // written today: a renamed workflow would be listened for and never heard.
+  const listens = [...(yml.match(/^\s+workflows: \[(.*)\]$/m)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const nameOf = (f) => readFileSync(new URL(`../.github/workflows/${f}`, import.meta.url), 'utf8').match(/^name: (.+)$/m)?.[1];
+  const want = [nameOf('desktop.yml'), nameOf('ios.yml')];
+  check('macretry.yml listens to the Mac app and the iPhone app by their workflows\' names', want.every((n) => n && listens.includes(n)) && listens.length === want.length, `listens to ${listens.join(', ')}; the workflows are ${want.join(', ')}`);
+  // 19ak-77: the Electron job leaves pull requests (the owner, 2026-12-23: off
+  // Electron), so its `if:` must name a run by hand and nothing else.
+  const desktop = readFileSync(new URL('../.github/workflows/desktop.yml', import.meta.url), 'utf8');
+  const electronIf = desktop.split(/^  build:\n/m)[1]?.split(/^  \S/m)[0].match(/^    if: (.+)$/m)?.[1] ?? '';
+  check('desktop.yml\'s Electron job runs only on a run by hand, never on a pull request', /^\$\{\{ github\.event_name == 'workflow_dispatch' && /.test(electronIf), electronIf.slice(0, 90));
+  console.log(fails ? `macretry: ${fails} FAIL` : `macretry: all ${cases.length + 5} ok`);
   process.exitCode = fails ? 1 : 0;
 }
 

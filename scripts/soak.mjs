@@ -25,8 +25,9 @@
  * the songs that ship with the show one after another (four, about 46 minutes
  * a round, so the run plays about sixteen songs and every change of song is a
  * chance for 14s's deafness); changes the look every few minutes with Go, the
- * show's own fade, through six looks that cover the solvers (dye, film, oil,
- * the chemical clock, the lamp, the ferrofluid); and streams the plate and the
+ * show's own fade, through five looks that cover the solvers (dye, film, oil,
+ * the chemical clock, the ferrofluid; the lamp, the sixth, is on hold, PLAN
+ * 54r-1n-n); and streams the plate and the
  * show's sound at 1080p30 to a local RTMP listener (scripts/rtmpListener.mjs,
  * told to keep nothing, since three hours of tags is tens of gigabytes).
  *
@@ -91,14 +92,16 @@ const FPS = Number(arg('--fps', 30));
 /** Minutes a look holds before Go fades to the next. */
 const LOOK_MINUTES = Number(arg('--look-minutes', 6));
 /*
-  Six looks, one for each kind of solver the show leans on, so a leak or a
+  Five looks, one for each kind of solver the show leans on, so a leak or a
   slowing that only one of them has is played into: the dye (classic), the
-  thin film (soap-film), the oil (oil-and-water), the chemical clock, the
-  lamp's heat (lava-lamp) and the ferrofluid (ferro-paint). Checked against
+  thin film (soap-film), the oil (oil-and-water), the chemical clock and the
+  ferrofluid (ferro-paint). The lamp's heat (lava-lamp) was the sixth until
+  the look went on hold on 2026-12-25 (src/lib/lavaHold.ts); put it back here
+  when it comes off hold. Checked against
   src/presets.ts below, so a renamed look fails the run before it starts
   rather than playing three hours of the wrong one.
 */
-const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',');
+const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,ferro-paint').split(',');
 const SONGS = ['/music/ambisphere-c.mp3', '/music/rainy-days.mp3', '/music/ambisphere-d.mp3', '/music/ambisphere-e.mp3'];
 const QUERY = '?debug&look=classic';
 const KEY = 'soak-stream-key';
@@ -138,6 +141,20 @@ const fmt = (n, d = 1) => (n === null || n === undefined || !Number.isFinite(n) 
 const presets = readdirSync(join(REPO, 'src')).filter((f) => /^presets\w*\.ts$/.test(f)).map((f) => readFileSync(join(REPO, 'src', f), 'utf8')).join('\n');
 const unknown = LOOKS.filter((l) => !presets.includes(`id: '${l}'`));
 if (unknown.length) { console.error(`FAIL  no such look in src/presets*.ts: ${unknown.join(', ')}`); process.exit(1); }
+/*
+  Lava Lamp and the looks made from it are on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n): a
+  show cannot reach them, and asked for by name the app plays a stand-in. So a soak asked to
+  play one would read hours of the stand-in under the held look's name; it stops here instead,
+  and the default cycle above plays the five looks a show can reach. The held ids are read
+  from the file's own table, so a look put on or taken off hold needs no edit here.
+*/
+const holdText = readFileSync(join(REPO, 'src', 'lib', 'lavaHold.ts'), 'utf8');
+const holdTable = holdText.match(/LAVA_HELD[^{]*\{([^}]*)\}/)?.[1] ?? '';
+const held = [...holdTable.matchAll(/'([\w-]+)':/g)].map((m) => m[1]);
+const onHold = !/export const LAVA_ON_HOLD = false\b/.test(holdText);
+if (!held.length) { console.error('FAIL  no held looks read from src/lib/lavaHold.ts: its table moved, so this check reads nothing'); process.exit(1); }
+const heldAsked = onHold ? LOOKS.filter((l) => held.includes(l)) : [];
+if (heldAsked.length) { console.error(`FAIL  on hold, a show cannot play: ${heldAsked.join(', ')} (src/lib/lavaHold.ts)`); process.exit(1); }
 if (!existsSync(join(REPO, 'dist', 'index.html'))) { console.error('FAIL  no build in dist/: run "npm run build" first (npm run soak does)'); process.exit(1); }
 
 /** The Electron to run: as `npm run desktop` finds it (scripts/desktop.mjs, whichApp). */

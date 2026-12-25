@@ -527,7 +527,7 @@ console.log('\n Shared path (desktop, phone, remote)');
     && /testId="play-shuffle"/.test(phonePlay) && /onPress=\{p\.onShuffle\}/.test(phonePlay)
     && /testId="randomise-button"/.test(desk) && /onClick=\{p\.onRandomise\}/.test(desk)
     && /testId="remote-lucky"/.test(remote) && /action\('lucky'\)/.test(remote)
-    && /case 'lucky':\s*\(luckyPlate \?\? triggerLucky\)\(\);/.test(useRemote);
+    && /case 'lucky':\s*luckyPlate\(\);/.test(useRemote);
   check('phone, desk, remote and App all route Randomise through luckyPlate -> triggerLucky',
     samePath, `handlers/undo/app/phoneStage/phonePlay/desk/remote=${samePath}`);
 }

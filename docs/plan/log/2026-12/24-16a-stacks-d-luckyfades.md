@@ -33,8 +33,8 @@ before `fadeSettingsTo(next, fadeSeconds)` and `setSeedCount(prev => prev + 1)`:
 
 ## Notes
 
-- `npm run luckyfades` runs the real `useLucky`, `useLookFades`, `makeEngineState`,
+- **16a-stacks-d**: `npm run luckyfades` runs the real `useLucky`, `useLookFades`, `makeEngineState`,
   `makeInbox`, `makePlate`, `makeActs`, `BackLook`, and `PatchBay` on the fixed show clock.
-- On `origin/main` before the fix: `10/27 checks passed` (front snapped `56/56`, `49/49`,
+- **16a-stacks-d**: On `origin/main` before the fix: `10/27 checks passed` (front snapped `56/56`, `49/49`,
   `46/46`; `backCurve=0/24`, `0/23`, `0/21`; `backDyes` stayed `moire-garden` / `moire-star`;
   `leakedKeys=24/58`, `23/58`, `21/58`). With the fix: `27/27 checks passed`.
