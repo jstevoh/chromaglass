@@ -3,7 +3,7 @@
  * The lamp's light traced through the liquid to the wall (PLAN 31s-2).
  *
  *   npm run caustics
- *   npm run caustics -- --first-order   (control: the old law, which cannot fold, gather or lose light, fails 3, 4, 7, 10, 8, 6 and 12's four)
+ *   npm run caustics -- --first-order   (control: the old law, which cannot fold, gather or lose light, fails 3, 4, 7, 10, 8, 6, 12, 13 and 14's four)
  *
  * The trace (src/gpu/caustic.ts) is handed a path you know (the derive pass's
  * .w, OPL less 1.333 in rest gaps of DISH_GAP_METRES) through the lab's
@@ -47,9 +47,17 @@
  *      first-order fallback), differs by 8+ levels over 1% of the plate
  *      (a header the display refused, or binding 27 left blank, draws the
  *      fallback both times), and at Focus 0.5 nothing is traced.
- *  11. The head's own rack traces the light too (PLAN 52-8): Up and Down
- *      at Focus 0.5 each stand over 1% of the plate off their own fallback.
- *  12. Under Light = Physical (PLAN 52-4d) the rays are bent at the layer's
+ *  11. The head's own rack traces too (PLAN 52-8): racked Up or Down at
+ *      Focus 0.5 the plate stands over 1% off its own first-order fallback.
+ *  12. The back plate's clear oil casts its own light (PLAN 52-8c): a clear
+ *      drop on a lit ground, drawn again as the back plate a quarter turn
+ *      round, lights the wall where the turned drop stands, apart from the
+ *      front's, and off the fallback there.
+ *  13. Under the dark-field ring the back plate casts none of its own
+ *      (PLAN 52-8c's edge, 47b-11): there the lens's focus blur is the back
+ *      plate's whole defocus, so the same clear drop under the same rack
+ *      lights the wall under the bulb and leaves it as it was under the ring.
+ *  14. Under Light = Physical (PLAN 52-4d) the rays are bent at the layer's
  *      real surfaces (src/gpu/surface.ts), not by the path's gradient, and
  *      land in the tail of the surface buffer, past both layers' cells. A
  *      dome in the top glass must focus as a water lens (f = Rc / (nW - 1))
@@ -584,8 +592,176 @@ try {
       `Up traced ${got.upTraced} (${(got.offFirst * 100).toFixed(2)}% off the fallback), Down traced ${got.downTraced} (${(got.downOff * 100).toFixed(2)}% off its fallback, ${(got.sides * 100).toFixed(2)}% off Up)`);
   }
   /*
-    12. Light = Physical traces through the real surfaces (PLAN 52-4d). Lines 1
-    to 11 hand the trace a path, or draw the Classic plate: under Physical
+    12. The back plate's clear oil casts its own light (PLAN 52-8c). Until
+    52-8c layer 1's wall light was read only inside its dye's branch (a
+    fragment in focus with dye cover over 0.03) and multiplied into the dye:
+    a clear drop on the back plate, which has no dye, threw no caustic at
+    all, though the trace had always drawn its half of the buffer (line 8).
+    Measured on that code: this line's back share 0.00% against Focus 0.5
+    and 0.00% against the fallback. So the scene is one clear drop on a lit
+    ground (lampGround, so the clear plate is not black), off centre, drawn
+    as the front plate and again as the back plate a quarter turn round
+    (the lab's backPlate; layerCount 2, without which the lab has no second
+    plate to bind). The front's own caustic is found from the single plate
+    (Focus 0.8 against 0.5) and grown by 4 px; what is asked is of the wall
+    outside it: over 2% of the plate must move 8+ levels between Focus 0.8
+    and 0.5, the same 2% must stand off the first-order fallback (a back
+    plate drawn by the fallback alone moves 5.8% against Focus 0.5 and would
+    pass the first bar by itself), and the light that moved must be centred
+    where the plates put the drop: the front's caustic within 0.05 of the
+    plate of (0.2, 0.5), the back's within 0.05 of that turned a quarter,
+    (0.5, 0.8). Both places are written down, not taken from the frame
+    (the reviewer's note: a target read off the measured front follows the
+    front wherever a fault puts it), so it is the back plate's drop and not
+    the front's light spilling past its mask. The mask itself has a
+    ceiling: the front's caustic covers 6.9% of the plate here, and a
+    mask over 10% of it would be hiding the wall the line reads. The lamp
+    ground is near white (a green of 249), so the 8 levels are almost all
+    the caustic's dark side, the light the drop took away; its bright fold
+    has 6 levels of room. With --first-order the "traced" frame is the
+    fallback and the second bar reads 0.
+  */
+  {
+    const got = await page.evaluate(async (firstOrder) => {
+      await lab.create(128);
+      lab.solver().addMix(0.3, 0.5, 0.07, { oil: 1 });
+      lab.flush(); await lab.step(10);
+      const N = 128;
+      const cam = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+      const back = { ...cam, backPlate: true, backRotation: Math.PI / 2 };
+      const px = async (set, c) => { const r = await lab.render(N, set, c); return new Uint8ClampedArray(r.wall ?? r); };
+      const two = { lampGround: 1, layerCount: 2 };
+      const one8 = await px({ lampGround: 1, projectorFocus: 0.8 }, cam);
+      const one5 = await px({ lampGround: 1, projectorFocus: 0.5 }, cam);
+      const two8 = await px({ ...two, projectorFocus: 0.8 }, { ...back, noTrace: firstOrder });
+      const traced = lab.traced();
+      const two8f = await px({ ...two, projectorFocus: 0.8 }, { ...back, noTrace: true });
+      const two5 = await px({ ...two, projectorFocus: 0.5 }, back);
+      const off = (a, b, i, lv) => Math.abs(a[4 * i + 1] - b[4 * i + 1]) > lv;
+      // The front drop's own caustic, and the wall within 4 px of it.
+      const front = new Uint8Array(N * N), near = new Uint8Array(N * N);
+      let fx = 0, fy = 0, fn = 0;
+      for (let i = 0; i < N * N; i++) if (off(one8, one5, i, 2)) { front[i] = 1; fx += i % N; fy += (i / N) | 0; fn++; }
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        if (!front[y * N + x]) continue;
+        for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+          const xx = x + dx, yy = y + dy;
+          if (xx >= 0 && yy >= 0 && xx < N && yy < N) near[yy * N + xx] = 1;
+        }
+      }
+      let moved = 0, offFirst = 0, cx = 0, cy = 0, mean = 0;
+      for (let i = 0; i < N * N; i++) {
+        mean += two5[4 * i + 1];
+        if (near[i]) continue;
+        if (off(two8, two5, i, 8)) { moved++; cx += i % N; cy += (i / N) | 0; }
+        if (off(two8, two8f, i, 8)) offFirst++;
+      }
+      return {
+        traced, front: fn / (N * N), moved: moved / (N * N), offFirst: offFirst / (N * N), mean: mean / (N * N),
+        frontAt: fn ? [fx / fn / N, fy / fn / N] : null, backAt: moved ? [cx / moved / N, cy / moved / N] : null,
+      };
+    }, firstOrder);
+    // A quarter turn about the plate's centre carries the front's offset (dx, dy) to (dy, -dx): (0.2, 0.5) to (0.5, 0.8).
+    const FRONT_AT = [0.2, 0.5], want = [0.5, 0.8];
+    const far = (p, q) => (p ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity);
+    const frontAway = far(got.frontAt, FRONT_AT), away = far(got.backAt, want);
+    const at = (p) => (p ? `(${p[0].toFixed(3)}, ${p[1].toFixed(3)})` : 'nowhere');
+    check('the back plate\'s clear drop casts its own light at Focus 0.8 (over 2% of the plate outside the front drop\'s caustic moves 8+ levels, and stands 8+ levels off the first-order fallback, centred on the drop turned a quarter)',
+      got.traced && got.front > 0.01 && got.front < 0.10 && frontAway < 0.05 && got.moved > 0.02 && got.offFirst > 0.02 && away < 0.05 && got.mean > 40,
+      `traced ${got.traced}, the front's caustic ${(got.front * 100).toFixed(2)}% at ${at(got.frontAt)} (${frontAway.toFixed(3)} from its place); outside it ${(got.moved * 100).toFixed(2)}% moves, ${(got.offFirst * 100).toFixed(2)}% off the fallback, centred ${at(got.backAt)} for ${at(want)} (${away.toFixed(3)} away), the ground's green ${got.mean.toFixed(0)}`);
+  }
+  /*
+    13. Under the dark-field ring the back plate casts no caustics of its own
+    (PLAN 52-8c's edge, 47b-11). The ring draws the back plate as a deeper
+    layer of the one beam: only its bent light passes the stop, and the focus
+    pass spreads that light over the lamp's bar by the plate's depth and the
+    head's rack (backBoxPx). That box is the back plate's whole defocus there,
+    and `npm run backfoam` holds the picture to it. 52-8c's wall light on
+    top of it was built and measured first, with the trace at the rack plus
+    the depth (52-8d as written): Foam Light's back foam left that law (0.029
+    became 0.316) and four of backfoam's lines went red, so under the ring
+    layer1.ts keeps the lines it had and wall1 stays 1. This line holds that
+    edge from both sides, with line 12's clear drop on the back plate and the
+    head racked Down 75 mm (projFocusA -0.5) so the back plate's plane is
+    well off the liquid in both scenes:
+      a. Under the ring: outside the front drop's own caustic (found from the
+         single plate at the same rack, traced 2+ levels against its
+         fallback, grown 6 px) the frame is the same traced or not: under
+         0.2% of the plate 2+ levels apart. A clear drop has no dye, so the
+         old gate (the dye's cover) passes nothing; with 52-8c's wall light
+         let in under the ring, 3.45% of the plate stood off the fallback
+         here. The front's caustic itself must cover between 1% and 10% and
+         sit within 0.05 of (0.2, 0.5), so the trace did run and the mask is
+         the drop's, not the plate's.
+      b. Under the bulb, the same plates and the same rack: over 1% of the
+         plate outside the same mask stands 2+ levels off its fallback. "The
+         same picture traced or not" is also what a back plate that was not
+         drawn at all would give, so this is the other side: the scene does
+         carry a back plate's caustic wherever the ring is not what lights it.
+    Only the dark field differs between a and b.
+  */
+  {
+    const got = await page.evaluate(async (firstOrder) => {
+      await lab.create(128);
+      lab.solver().addMix(0.3, 0.5, 0.07, { oil: 1 });
+      lab.flush(); await lab.step(10);
+      const N = 128;
+      const cam = { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0 };
+      const back = { ...cam, backPlate: true, backRotation: Math.PI / 2 };
+      const px = async (set, c) => { const r = await lab.render(N, set, c); return new Uint8ClampedArray(r.wall ?? r); };
+      const share = (a, b, lv, mask) => { let m = 0; for (let i = 0; i < N * N; i++) if (!(mask && mask[i]) && Math.abs(a[4 * i + 1] - b[4 * i + 1]) > lv) m++; return m / (N * N); };
+      const ring = { lampGround: 1, darkField: 1, layerCount: 2, projFocusA: -0.5 };
+      const bulb = { lampGround: 1, layerCount: 2, projFocusA: -0.5 };
+      const ringT = await px(ring, { ...back, noTrace: firstOrder });
+      const ringTraced = lab.traced();
+      const ringF = await px(ring, { ...back, noTrace: true });
+      const f1 = await px({ ...ring, layerCount: 1 }, cam);
+      const f1F = await px({ ...ring, layerCount: 1 }, { ...cam, noTrace: true });
+      const bulbT = await px(bulb, { ...back, noTrace: firstOrder });
+      const bulbTraced = lab.traced();
+      const bulbF = await px(bulb, { ...back, noTrace: true });
+      const b1 = await px({ ...bulb, layerCount: 1 }, cam);
+      const b1F = await px({ ...bulb, layerCount: 1 }, { ...cam, noTrace: true });
+      // The front drop's own caustic at the rack, and the wall within 6 px of it, under each light.
+      const maskOf = (t, f) => {
+        const near = new Uint8Array(N * N);
+        let fx = 0, fy = 0, fn = 0;
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+          const i = y * N + x;
+          if (Math.abs(t[4 * i + 1] - f[4 * i + 1]) <= 1) continue;
+          fx += x; fy += y; fn++;
+          for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx >= 0 && yy >= 0 && xx < N && yy < N) near[yy * N + xx] = 1;
+          }
+        }
+        return { near, share: fn / (N * N), at: fn ? [fx / fn / N, fy / fn / N] : null, masked: near.reduce((a, b) => a + b, 0) / (N * N) };
+      };
+      const rm = maskOf(f1, f1F), bm = maskOf(b1, b1F);
+      let cx = 0, cy = 0, n = 0;
+      for (let i = 0; i < N * N; i++) {
+        if (bm.near[i] || Math.abs(bulbT[4 * i + 1] - bulbF[4 * i + 1]) <= 2) continue;
+        cx += i % N; cy += (i / N) | 0; n++;
+      }
+      return {
+        ringTraced, bulbTraced,
+        front: rm.share, frontAt: rm.at, masked: rm.masked, ringAll: share(ringT, ringF, 2), ringOff: share(ringT, ringF, 2, rm.near),
+        bulbFront: bm.share, bulbFrontAt: bm.at, bulbMasked: bm.masked, bulbOff: share(bulbT, bulbF, 2, bm.near),
+        backAt: n ? [cx / n / N, cy / n / N] : null,
+      };
+    }, firstOrder);
+    const FRONT_AT = [0.2, 0.5], want = [0.5, 0.8], BULB_BAR = 0.01;
+    const far = (p, q) => (p ? Math.hypot(p[0] - q[0], p[1] - q[1]) : Infinity);
+    const frontAway = far(got.frontAt, FRONT_AT), bulbFrontAway = far(got.bulbFrontAt, FRONT_AT), away = far(got.backAt, want);
+    const at = (p) => (p ? `(${p[0].toFixed(3)}, ${p[1].toFixed(3)})` : 'nowhere');
+    check('under the dark-field ring the back plate casts no caustics of its own (racked Down 75 mm, outside the front drop\'s caustic under 0.2% of the plate 2+ levels off the fallback, the front\'s own between 1% and 10% of the plate where the drop is; under the bulb the same plates and rack leave over 1% there, centred on the drop turned a quarter)',
+      got.ringTraced && got.front > 0.01 && got.front < 0.10 && frontAway < 0.05 && got.ringAll > 0.01 && got.ringOff < 0.002
+        && got.bulbTraced && got.bulbFront > 0.01 && got.bulbFront < 0.10 && bulbFrontAway < 0.05 && got.bulbOff > BULB_BAR && away < 0.05,
+      `ring traced ${got.ringTraced}: the front's caustic ${(got.front * 100).toFixed(2)}% of the plate (${(got.ringAll * 100).toFixed(2)}% 2+ levels off the fallback) at ${at(got.frontAt)}, ${frontAway.toFixed(3)} from its place, masked ${(got.masked * 100).toFixed(1)}%; outside it ${(got.ringOff * 100).toFixed(2)}%. Bulb traced ${got.bulbTraced}: the front's ${(got.bulbFront * 100).toFixed(2)}% at ${at(got.bulbFrontAt)}, masked ${(got.bulbMasked * 100).toFixed(1)}%; outside it ${(got.bulbOff * 100).toFixed(2)}%, centred ${at(got.backAt)} for ${at(want)}, ${away.toFixed(3)} away`);
+  }
+  /*
+    14. Light = Physical traces through the real surfaces (PLAN 52-4d). Lines 1
+    to 13 hand the trace a path, or draw the Classic plate: under Physical
     (`lightModel: 1`) there is no path to hand it. The kernel reads the
     layer's surface (src/gpu/surface.ts: slope, liquid, index, oil) and bends
     each ray by Snell at the oil's underside and at the top, and its light

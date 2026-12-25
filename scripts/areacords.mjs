@@ -168,6 +168,34 @@ const DT = 1 / 60;
   for (let s = 0; s < Math.round(0.5 / DT); s++) grown = grow.step(0.5 + 0.4 * (s * DT) / 0.5, DT, cord);
   check('a hit that grows after the gate opens opens it further', grown >= 0.85, `a burst rising 0.5 → 0.9 ends at ${grown.toFixed(3)}`);
 
+  /*
+    A softer hit that opens the gate again while a hard one is still falling
+    must not cut the fall short. The gate used to take the soft hit's height as
+    the envelope's ceiling at once, so the reading dropped from wherever the
+    hard hit had fallen to down to the soft one in a single step: on the
+    projector (2026-12-24) that was Lava Lamp's bulb dimming by 6% between two
+    readings, at the one place in the song where a soft kick follows a hard one.
+    A hard hit to 1 for 0.3 s, let go for 0.1 s, then a hit of 0.5: no step may
+    fall by more than the release's own pace from the hard hit (dt / release),
+    and the envelope must still come to rest at the soft hit's height, with a
+    rise and with none.
+  */
+  const soft = [0.25, 0].map(attack => {
+    const c = { ...cord, attack }, gate = new CordGate();
+    let was = 0, drop = 0, end = 0, over = 0;
+    for (let s = 0; s < Math.round(1.4 / DT); s++) {
+      const t = s * DT;
+      end = gate.step(t < 0.3 ? 1 : t < 0.4 ? 0.02 : 0.5, DT, c);
+      if (t >= 0.4 && was > 0.5 && !over) over = was;
+      drop = Math.max(drop, was - end); was = end;
+    }
+    return { attack, drop, end, over };
+  });
+  const pace = DT / cord.release;
+  check('a softer hit during a hard one\'s fall never drops the reading in a step, and the reading settles at the softer hit',
+    soft.every(s => s.over > 0.6 && s.drop <= pace * 1.01 && Math.abs(s.end - 0.5) < 1e-9),
+    soft.map(s => `rise ${s.attack} s: from ${s.over.toFixed(2)}, largest drop ${s.drop.toFixed(3)} (pace ${pace.toFixed(3)}), ends at ${s.end.toFixed(3)}`).join('; '));
+
   // Two cords alike keep a gate each, so neither rises at twice its attack.
   const twin = { ...cord, setting: 'areaHeat' };
   const one = new AreaHands(), two = new AreaHands(), areas1 = [{ x: 0.5, y: 0.5, r: 0.1, liquid: 'water', dye: 0, band: 'any' }];

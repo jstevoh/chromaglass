@@ -77,6 +77,7 @@ const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
 const plateSrc = (await import('./plateSource.mjs')).plateSource(f => readFileSync(join(root, f), 'utf8'));
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
+const { solverReads } = await import('./solverReads.mjs');
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -495,26 +496,11 @@ check('and every factory map has a pattern that finds it',
 // dropdown offering a choice that does nothing is worse than one that does not
 // offer it.
 //
-// `PER_LAYER` is a written list, because it decides what a dropdown shows. This
-// is what stops it becoming a lie: the solver's own source is read and every
-// name on the list has to appear in it.
-// The class runs to the end of its own file (src/sim/, PLAN 19ai-3).
-const cls = sim.indexOf('class FluidSimulation {');
-const solver = cls < 0 ? '' : sim.slice(cls);
+// `PER_LAYER` is a written list, because it decides what a dropdown shows. This is what stops it becoming
+// a lie: the solver's own source is read (solverReads.mjs) and every name on the list has to appear in it.
+const { solver, readsInSolver, readsBeside } = solverReads(sim, panel0, readFileSync(join(root, 'src/gpu/besidePlate.ts'), 'utf8'));
 check('the solver can be found to read', solver.length > 2000, `${solver.length} characters`);
-
-/*
-  And the plate's own dish. The frame turns each plate's dish from that
-  plate's settings, `patch.layer(l).rotationSpeed`, and outside the solver's
-  class: since PLAN 22j the solver has no use for the motor at all (it used to
-  stir the current with it). One plate's motor is still that plate's, so a
-  key the frame reads per plate counts as the solver's would.
-*/
-const readsInSolver = new Set([
-  ...[...solver.matchAll(/settings\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-  ...[...panel0.matchAll(/patch\.layer\(l\)\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-]);
-const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k));
+const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k) && !readsBeside.has(k));
 check('every per-plate setting is one the solver actually reads', phantom.length === 0,
   phantom.length
     ? `${phantom.join(', ')} — the panel offers a plate for these and the solver never looks at them`
