@@ -144,7 +144,7 @@ export class WebGPUFluid extends FluidAlcohol {
       // The spun dish (PLAN §22): waited for when the look's own motor starts
       // its dish ahead of its liquid at opening (PLAN 22j, opening.ts).
       ['spinSwirl', [VEL], open.spin],
-      ['decay', [dye], true],
+      ['decay', [dye], !open.oilBodies],
       ['decayBodies', [dye], open.oilBodies],
       ['packView', ['rgba32uint'], true],
       ['downsample', [RGBA32], true],
@@ -275,9 +275,9 @@ export class WebGPUFluid extends FluidAlcohol {
       ['capSpread', [RGBA32], open.capFaces],
       ['capVote', [RGBA32], open.capFaces],
       ['capFace', [RGBA32], open.capFaces],
-      // Film Hold's push, inside the mix force: waited for where that runs at once with it on (Opening.filmHold).
-      ['mixFilm', [VEL], open.filmHold],
-      ...FluidFilmDrain.filmDrainBuilds(open.filmHold),
+      // Film Hold's push, inside the mix force: starts when built, the first behind the show (FILM_BUILDS, filmDrain.ts).
+      ['mixFilm', [VEL], false],
+      ...FluidFilmDrain.filmDrainBuilds(),
       ...FluidAlcohol.alcoholBuilds(),
       ['sharpenDye', [dye], false],
       ['airExclude', [dye], false],
@@ -308,7 +308,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     if (open.standing) for (const [k, c] of filmBuilds()) add(k, c, true);
     if (open.thinGap) {
-      for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, true);
+      for (const [key, code] of WebGPUFluid.thinBuilds(dye)) add(key, code, !WebGPUFluid.thinSpares(key, dye) || (key === 'hsKrylov:thin' ? open.walls : !open.oilBodies || open.chemistry));
       // The dye's slump starts when built, first behind the show (53-12d-4, `slumpBuilds`).
       for (const [key, code] of slumpBuilds(dye)) add(key, code, false);
       for (const name of THIN_GAP_LATER_KERNELS) add(`${name}:thin`, kernel(name, 'rgba16float'), false);
@@ -353,7 +353,7 @@ export class WebGPUFluid extends FluidAlcohol {
     }
     // Dye and velocity deltas brought up to the grid every step; cpuMulTex also upsamples when bodyMul is needed (Oil Bodies).
     add(`upsampleDelta:${RGBA32}`, splatKernel('upsampleDelta', RGBA32), true);
-    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), open.oilBodies);
+    add(`upsampleDelta:${R32}`, splatKernel('upsampleDelta', R32), false);
     // A tool, a pour: the splats, always into the full-float deltas. And the
     // plate measured (`measure`), keyed by name as `statsRun` asks. Neither
     // was asked for in any look's first forty steps, nor in the classic
@@ -382,6 +382,11 @@ export class WebGPUFluid extends FluidAlcohol {
     let code = WebGPUFluid.liftSources.get(name);
     if (!code) WebGPUFluid.liftSources.set(name, code = kernel(name, 'rgba16float'));
     return code;
+  }
+
+  /** The thin kernels most looks never run (53-12d-4b): walls' first guess, and the unfused colour's carry. `prepare` waits only for looks that do; `thinBuilt` for none. */
+  private static thinSpares(key: string, dye: GPUTextureFormat): boolean {
+    return key === 'hsKrylov:thin' || (dye !== VEL && key === `bodyAdvectSub:${dye}`);
   }
 
   private static thinBuilds(dye: GPUTextureFormat): [string, string][] {
@@ -1715,6 +1720,6 @@ export class WebGPUFluid extends FluidAlcohol {
 
   /** Whether every pipeline a thin step needs is already built (at the opening, by prepare). */
   private thinBuilt(): boolean {
-    return WebGPUFluid.thinBuilds(this.dyeFormat).every(([key, code]) => this.pipelines.hasCompute(key, code));
+    return WebGPUFluid.thinBuilds(this.dyeFormat).every(([key, code]) => WebGPUFluid.thinSpares(key, this.dyeFormat) || this.pipelines.hasCompute(key, code));
   }
 }

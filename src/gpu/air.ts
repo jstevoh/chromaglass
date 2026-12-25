@@ -20,6 +20,7 @@
 
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
 import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
+import type { Opening } from './opening';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 
@@ -135,11 +136,17 @@ export class WebGPUAir {
   private readonly uniformF32 = new Float32Array(this.uniformData, 4, 3);
   private disposed = false;
 
-  /** Its splat built before the show opens (`gpu/prepare.ts`), and the boil's pass behind it (Heat is 0 at opening). */
-  static prepare(device: GPUDevice): Prep[] {
+  /**
+   * Its splat built before the show opens where the look has bubbles in it,
+   * and the boil's pass behind it always (Heat is 0 at opening). With Bubbles
+   * at 0 the splat went unasked through Classic's first forty steps while the
+   * opening waited for it (53-12d-4b); behind the show it is built long before
+   * a hand brings Bubbles up, and a frame that finds it missing draws none.
+   */
+  static prepare(device: GPUDevice, open: Opening): Prep[] {
     const cache = PipelineCache.for(device, 'air');
     return [
-      cache.renderPrep('air splat', splatRecipe(device)),
+      cache.renderPrep('air splat', splatRecipe(device), !open.bubbles),
       cache.renderPrep('air boil', boilRecipe(device), true),
     ];
   }

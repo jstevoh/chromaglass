@@ -240,8 +240,15 @@ export interface Opening {
   capFaces: boolean;
   /** Oil Bodies: each body's colour kept to it (partition, unspread, land, lay), which runs only over oil that pulls. */
   oilBodies: boolean;
-  /** Film Hold's push between two drops, on over oil that pulls or under a standing plate's weight. */
-  filmHold: boolean;
+  /**
+   * Walls inside the thin gap from the start: grooved glass, or a dish of
+   * water glass, where a garden grows them. Only they run the thin solve's
+   * better first guess (`hsKrylov`, fluid/thinSolve.ts); every other thin look
+   * was waiting for a kernel it never asked for (53-12d-4b).
+   */
+  walls: boolean;
+  /** Trapped-air bubbles on the plate at the start, which alone splat the air's field (air.ts, 53-12d-4b). */
+  bubbles: boolean;
   /** The oil's lift up a rocked plate (PLAN 27f-5): a thin gap, Plate Rock above zero and oil that pulls. */
   oilLift: boolean;
 }
@@ -327,7 +334,8 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     // opening did not wait for capCurve, capSpread, capVote and capFace, and they compiled on a frame.
     capFaces: oilPull && thin && (!on(s.plateUpright) || bottleAt(s.plateUpright ?? 0)),
     oilBodies: oilPull && on(s.oilBodies),
-    filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
+    walls: on(s.glassGrooves) || on(s.waterGlass),
+    bubbles: on(s.bubbles),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),
   };
 }

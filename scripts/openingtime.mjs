@@ -130,7 +130,7 @@ function instruments() {
           const pipes = (window.__otPipes ??= []);
           for (const m of ['createComputePipeline', 'createComputePipelineAsync', 'createRenderPipeline', 'createRenderPipelineAsync']) {
             const f = d[m]?.bind(d);
-            if (f) d[m] = (...c) => { pipes.push(performance.now()); return f(...c); };
+            if (f) d[m] = (...c) => { pipes.push([performance.now(), window.chromaglassDebug?.()?.fluids?.[0]?.stepIndex ?? -1]); return f(...c); };
           }
           return d;
         };
@@ -166,6 +166,25 @@ async function openOnce(variant) {
       const f = window.__otFrames.filter((t) => t <= until);
       let gap = 0, gapAt = 0;
       for (let i = 1; i < f.length; i++) if (f[i] - f[i - 1] > gap) { gap = f[i] - f[i - 1]; gapAt = f[i - 1]; }
+      /*
+        Where the count stops. `first` is when this loop next looked, up to
+        50 ms after the step, and by then the list built behind the show has
+        begun: four or five of the 76 counted on 25 December were that
+        list's, asked for after the step the bar is about (PLAN.md 53-12d-4).
+        The app starts that list in the last line of the solver's first step,
+        so its own start is the step's end to the millisecond, and everything
+        the step itself built on the frame still falls before it.
+
+        Believed only when the step had begun by then: each ask carries the
+        step the plate was on, and a list started before any step would be
+        the opening split in two, which counts in full, up to `first`. The
+        app rounds its time to a millisecond, so half of one is allowed on
+        top: at worst a build or two of the list is counted, never one of the
+        step's left out.
+      */
+      const behind = window.chromaglassDebug?.()?.pipelines?.()?.progress?.find((x) => x.stage === 'later')?.at ?? null;
+      const begun = behind === null ? null : (window.__otPipes ?? []).find(([t]) => t >= behind - 0.5);
+      const cut = begun && begun[1] > 0 ? Math.min(first ?? Infinity, behind + 0.5) : first;
       const still = window.__cgIntro?.still ?? [];
       return {
         cache: cacheSaid,
@@ -179,7 +198,8 @@ async function openOnce(variant) {
         // Every 'opening' entry the ledger holds, not only the first, and
         // WebGPU's own count of pipelines asked for before the first step.
         ledger: openings.reduce((n, x) => n + (x.asked ?? 0), 0),
-        created: first == null ? null : (window.__otPipes ?? []).filter((t) => t <= first).length,
+        created: first == null ? null : (window.__otPipes ?? []).filter(([t]) => t <= cut).length,
+        cut,
         raw: (p?.raw ?? []).map(([k, at, c]) => [k, at, c]),
       };
     }, cache);
