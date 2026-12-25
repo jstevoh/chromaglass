@@ -195,7 +195,7 @@ export function stageCore({ check, probeSays, root }) {
   pin('the stage goes to the helper on the line before the resize that names its pixels',
     plate.includes('frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}')
     && plate.includes('ifstage!=nil{ask["pixels"]=[at.width,at.height]}ifat!=px{ask["rung"]=true}send(["resize":ask])'));
-  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false;self?.rung.opened()}'));
+  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false}frames.async{[weakself]inself?.rung.opened()}'));
   pin('an open is made at the box\'s pixels, never the stage\'s', plate.includes('letpx=heldOpen!=nil?p.pixels(scale:pageDpr):PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)'));
   pin('a wall that goes lifts the stage', plate.includes('ifto==nil,stage!=nil{staged(nil,by:nil)}'));
   pin('a wall the plate feeds asks for its own whole pixels', projector.includes('ifbyPlate{returnPlateStage.wall(width:Double(shown.width),height:Double(shown.height),scale:Double(scale))}'));

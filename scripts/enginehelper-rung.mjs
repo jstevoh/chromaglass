@@ -86,7 +86,7 @@ import { BOX, STAGE } from './enginehelper-stage.mjs';
 
 export const RUNG = { width: STAGE.width / 2, height: STAGE.height / 2 };
 
-export function rungRun({ root, cache, index, query, wire, open, again = 6, capSecs = 240 }) {
+export function rungRun({ root, cache, index, query, wire, open, again = 6, capSecs = 480 }) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: query, CG_HELPER_SURFACES: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
@@ -97,6 +97,9 @@ export function rungRun({ root, cache, index, query, wire, open, again = 6, capS
     // 'held' is 'climbed' after the rung's resize was sent again; `kept` is the surface the rung's read came from.
     let buf = '', frame = 0, phase = 'first', ended = false, before = 0, kept = 0, stray = 0;
     const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
+    // The guard ends a helper that hangs; it measures nothing. Seven steps of six frames are a few seconds
+    // on a GPU, but on a cloud machine's software Vulkan the same run took up to 240 s, and a guard of 240
+    // cut one off at its sixth step with every bar before it met. Eight minutes leaves a slow machine room.
     const guard = setTimeout(() => child.kill(), capSecs * 1000);
     const is = (m, size) => m.canvas?.[0] === size.width && m.canvas?.[1] === size.height;
     // What a frame must answer to count in each step: drawn at the step's canvas, or (climbed, held) kept as outgrown at the whole stage's.

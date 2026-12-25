@@ -836,7 +836,8 @@ final class DawnPlate: NSObject {
             // A new engine has no stage, whatever the last one was told (13-native-1h-2): the
             // stage the page said is kept, and this engine is told it at its `ready`.
             stageTold = nil
-            frames.async { [weak self] in self?.asking = false; self?.rung.opened() }
+            frames.async { [weak self] in self?.asking = false }
+            frames.async { [weak self] in self?.rung.opened() }
             // Under the page the open waits for the canvas's box, which the page posts next.
             if options.under {
                 pageDpr = (m["dpr"] as? Double).map { $0.isFinite && $0 > 0 ? $0 : 2 } ?? 2
