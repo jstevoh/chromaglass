@@ -648,7 +648,8 @@
     "heathole": "PW_WEBGPU=1 node scripts/heathole.mjs",
     "soapfront": "PW_WEBGPU=1 node scripts/soapfront.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs",
-    "narrowing": "npm run build && node scripts/narrowing.mjs"
+    "narrowing": "npm run build && node scripts/narrowing.mjs",
+    "thickwalls": "node scripts/thickwalls.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

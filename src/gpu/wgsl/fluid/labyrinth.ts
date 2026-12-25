@@ -45,7 +45,7 @@ export const LABYRINTH_KERNELS: Record<string, string> = {
     gap h from the squeeze field and its own normal field B_z from the coil
     plus all active magnets (A.a and S.mags). 24 bisection steps on the
     demagnetised Langevin curve agree with mazeBond.ts to ≤ 2.8e-7 in f32.
-    A.a = primary magnet, A.b = (coilTesla, detailScale, m2f, 0).
+    A.a = primary magnet, A.b = (coilTesla, detailScale, m2f, cOk).
   */
   mazePeriod: `${HEAD}${MAGNET_WGSL}
 @group(0) @binding(2) var sq: texture_2d<f32>;
@@ -92,8 +92,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let kk = k * k;
   let m2f = A.b.z;
   let m2 = m2f * kk;
-  let rootA = (1.0 + m2f) * kk;
-  let alpha = rootA * rootA;
+  // Sharp-interface minimum-energy amplitude (mazeAlphaScale in mazeBond.ts,
+  // PLAN 9h): scales as k³ rather than the linear formula's k⁴, so the walls
+  // stay at the requested Bond-number wavelength across grids.
+  let alpha = A.b.w * k * kk;
   let outVal = vec2f(m2, alpha);
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0), finite2(outVal)));
 }`,
@@ -193,7 +195,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   let uv = uvOf(id);
   let e = magnetsEnergy(uv, A.a);
   let sat = e / (e + 800.0);
-  let chi = (A.b.z + (1.0 - A.b.z) * sat * (1.0 + FINGER_REPEL * close)) * gate * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
+  // With MAZE_UNIFORM = 1, avoid double-adding coil and hand saturation: the
+  // hand's push takes over where its saturated response exceeds the coil's
+  // (PLAN 9h), reducing to sat*(1 + FINGER_REPEL*close) with no coil (A.b.z = 0).
+  let chi = max(A.b.z, sat * (1.0 + FINGER_REPEL * close)) * gate * (1.0 + 0.25 * snoise(uv * 9.0 + vec2f(A.b.w * 0.05, -A.b.w * 0.03)));
   let w = textureLoad(psi, p, 0).r;
   /*
     Under the hand's magnet the push moves the liquid by flow and not by
@@ -223,14 +228,22 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     steepest the limit allows everywhere under the hand drew a bead at each
     finger's tip and left the rest grey: the surface tension goes as √W,
     and pulled the fingers back in.
+    Repulsion is scaled by the diffuse interface's surface tension
+    σ_OK = √(2W)/6 so the sharp-interface balance matches λ for any double well
+    W, and kept strictly in .r (the incompressible Darcy flow in mazeForce)
+    rather than .g (Cahn–Hilliard diffusion in phaseCH / phaseCHVolume), so
+    uniform-coil stripes stay sharp instead of diffusing into a grey film
+    (PLAN 9h).
   */
-  let alpha = textureLoad(mazeK, p, 0).g * A.b.y;
+  let alphaRaw = textureLoad(mazeK, p, 0).g * A.b.y;
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
+  let alpha = alphaRaw * (sqrt(2.0 * baseWell) / 6.0);
   let wellNeed = mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate);
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
+  let sigma = sqrt(2.0 * well) / 6.0;
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
-  let repel = alpha * chi * w;
-  let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
+  let repel = alphaRaw * sigma * chi * w;
+  let outVal = vec4f(local + repel, local, 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
 }`,
 
