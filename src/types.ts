@@ -905,6 +905,21 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * played before this existed. A room setting, like Pacing.
    */
   songFollow: number;
+  /**
+   * Closest Viewers (lib/viewers.ts): how near the nearest person sits to
+   * the picture, which is how much of their eye it fills. 0 is Far (two
+   * picture widths back or more, 28 degrees: the default, and the picture
+   * exactly as every look was tuned), 1 Middle (one width, 53 degrees), 2
+   * Close (half a width, 90 degrees). Nearer than Far, the motions that move
+   * the whole picture at once are scaled to the nearest seat's share of two
+   * widths (a half, a quarter): the beat's press of the whole glass takes a
+   * smaller footprint, Frame Sway slides the frame less, and the dish's
+   * motors turn it slower. Flow inside the liquid, and a hand, are untouched.
+   *
+   * A room setting, like Pacing: no look sets it and a look change leaves
+   * it. Optional so a show saved before it reads as Far.
+   */
+  closestViewers?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -1486,6 +1501,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   surge: 0.55,
   pacing: 0,
   songFollow: 0,
+  closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments

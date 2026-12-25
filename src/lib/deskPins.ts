@@ -78,6 +78,7 @@ const SECTION_OF: Record<string, string> = {
   dimmer: 'master',
   stageMode: 'master',
   deskBrightness: 'master',
+  closestViewers: 'master',
   audioImpact: 'audio-input',
   pourSweep: 'interaction',
   automateRate: 'automation',
