@@ -75,6 +75,7 @@ import { GRID_SIZE } from '../sim/constants';
 import { DEBUG_PAGE, engineLabel, PINNED_STEP_RATE } from '../sim/stepping';
 import type { DropLaid } from '../sim/tools';
 import type { ReportKey } from './reportParts';
+import type { LogoArt } from '../lib/logoMelt';
 import type { Landed } from './heldGestures';
 
 /** A gesture from a hand that is not the pointer, as the component's `performGesture` takes it. */
@@ -144,7 +145,7 @@ export interface DebugRefs {
   liquidSpinRef: Box<number[]>;
   // The picture: the output, the mark, the camera, the look.
   outputCfgRef: Box<OutputConfig>;
-  markRef: Box<{ source: CanvasImageSource; aspect: number; dirty: boolean } | null>;
+  markRef: Box<(LogoArt & { dirty: boolean }) | null>;
   macroShotRef: Box<MacroShot>;
   aimProbeRef: Box<{ downs: number; altDowns: number; aims: number; zoom: number; hasAim: boolean }>;
   harmonyRef: Box<number[]>;

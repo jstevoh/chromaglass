@@ -23,9 +23,17 @@
  * The page's own ten-a-second `ear` stops while this one is live: two streams
  * of readings would hand the helper each hit twice, once in each, and the
  * frame's onset folds would see the slower copy's reading after the faster
- * one's. While the worklet says the ear hears the room, or the port has gone
- * quiet (EAR_WORKLET_STALE_S), the page's messages go as before, as the
- * worker's end reads the page's in the same cases.
+ * one's. While the port has gone quiet (EAR_WORKLET_STALE_S) the page's
+ * messages go as before, as the worker's end reads the page's then.
+ *
+ * A room's readings go this way too (PLAN 50d-5e-6c), with the operator's own
+ * clicks taken out by the page's marks (`handSounds`), which are on this very
+ * page. Until then a microphone was the one source still heard ten times a
+ * second. What the worker's end has and this one cannot: a reading goes on the
+ * wire the moment it arrives, so a knock whose event the page has not handled
+ * yet is not judged a second time at a frame's take. The page's thread runs
+ * both, and an input event is ahead of a port's message in its queue, so the
+ * mark is there unless the knock beat the event to the page altogether.
  *
  * The page's clock is the reading's clock: `toPage` puts the worklet's times
  * on it, as the ten-a-second messages always carried them.
@@ -44,6 +52,7 @@
  */
 import { EarWorkletReadings } from '../lib/earWorkletReadings';
 import { EAR_WORKLET_STALE_S, type EarWorkletMessage } from '../lib/earHop';
+import { handSounds, type HandSounds } from '../lib/handSounds';
 import type { EarMsg } from './messages';
 import type { HeardClock } from '../lib/tapClock';
 
@@ -61,30 +70,28 @@ export interface MacEar {
  * `send` takes each reading as `usePlateInbox`'s `ear` carries it (the page's
  * bands, the reading on the page's clock), for the caller to put on the wire
  * as it puts the page's own (`plateWorker`'s `send`); `now` is the page's
- * clock in milliseconds (a check passes its own), `origin` the wall time that
+ * clock in milliseconds (a check passes its own, and its own `hands`), `origin` the wall time that
  * clock started at (performance.timeOrigin), which puts a wall stamp on it.
  */
-export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => performance.now(), origin: () => number = () => performance.timeOrigin): MacEar {
-  let readings = new EarWorkletReadings(null);
+export function makeMacEar(send: (m: EarMsg) => void, now: () => number = () => performance.now(), origin: () => number = () => performance.timeOrigin, hands: HandSounds = handSounds): MacEar {
+  let readings = new EarWorkletReadings(hands);
   let port: MessagePort | null = null;
   let room = false;
   let bands: EarMsg['bands'] = null;
   let arrivals = 0, sent = 0, held = 0;
-  const live = () => !!port && !room && now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
+  const live = () => !!port && now() / 1000 - readings.arrivedAt <= EAR_WORKLET_STALE_S;
   return {
     port: (p, heard) => {
       port?.close();
       // A fresh reader: a restarted ear is a new context, on a clock of its own.
-      readings = new EarWorkletReadings(null);
+      readings = new EarWorkletReadings(hands);
       room = false;
       port = p;
       p.onmessage = (e: MessageEvent<EarWorkletMessage>) => {
         arrivals++;
         room = !!e.data.room;
-        // A room's readings are the page's: the operator's clicks are taken out there, where the gestures are marked.
-        if (room) return;
         const t = now();
-        readings.receive(e.data, t / 1000, false);
+        readings.receive(e.data, t / 1000, room);
         const r = readings.take();
         // No bands yet: the page has not published once, and an `ear` with none is a silence the helper would hear.
         if (!r || !bands) return;

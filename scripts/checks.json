@@ -718,6 +718,9 @@
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
         "before on the same film with no wait (control), one that outlives it, and under --again.",
+        "And 50h-4g: a shard started by maclock inside its own turn of the lock does not wait",
+        "on that turn, at the first look or before a check, while a lock held by any pid but",
+        "the turn's own is busy as before (control).",
         "And 19ak-75 (scripts/filmturn.mjs): films in line run between two shards, in order, a",
         "long soak behind them does not, and the shard then has the Mac; control: with no turn",
         "no film begins.",
@@ -1561,6 +1564,18 @@
       ]
     },
     {
+      "name": "The how-to-press hints stop after three starts",
+      "shard": "logic",
+      "run": "npm run starthints",
+      "why": [
+        "The hints that teach the hand (the phone's gesture lines, the desk's three over",
+        "the preview) are drawn on a person's first three starts and never again",
+        "(src/lib/startHints.ts, scripts/starthints.mjs), including in the native app when",
+        "the web view's storage is empty at every launch. The owner reported them at every",
+        "start (2026-12-24). The app's half is in `npm run macshell`. Node only, so `logic`."
+      ]
+    },
+    {
       "name": "Ready for the show reads every fault",
       "shard": "logic",
       "run": "npm run showready",
@@ -2022,6 +2037,19 @@
         "timer, and the engine never shows a held value early, in the gap between React's render",
         "and its patch too; each beside the page as it was as a control. One part runs the",
         "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
+      "name": "The small words between the page and its engine",
+      "shard": "logic",
+      "run": "npm run seamwords",
+      "why": [
+        "PLAN 50d-5c-1, 50d-5e-5, 50d-5e-6b, 50d-5e-6c (scripts/seamwords.mjs): what an engine in a",
+        "worker has no window for. The device's one word reaches the right React setter; a screen",
+        "that changes range turns the worker's own media answers (they were frozen at the open);",
+        "the page's events are posted and let go of; a room's own knock is taken out of the beat in",
+        "the worker's ear and the Mac's, a mark that comes late too; a worker hears every reading",
+        "and not the meters' ten a second. Each beside the old way as a control. Node only."
       ]
     },
     {
@@ -3072,6 +3100,23 @@
       ]
     },
     {
+      "name": "The stand-by card on the wall and the projector window",
+      "shard": "browser",
+      "run": "npm run wallcard",
+      "why": [
+        "PLAN 54r-0c-2: the stand-by card was on the stream only, so in a room nobody saw it.",
+        "In node: the clip in the site is H.264 at 4:3; the phone offers Stand by for a wall or a",
+        "stream and always while the card is up; the Mac app's Metal wall is asked for the card on",
+        "each press and as it opens with the card up, never with no wall open, and an app from",
+        "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
+        "bundled from source with a green plate stood in, and a clip the check records itself) as",
+        "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
+        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "without the layer red on the same probe. That the native wall really shows it is",
+        "`npm run macshell`, on a Mac. About half a minute."
+      ]
+    },
+    {
       "name": "The live stream",
       "shard": "lab",
       "run": "npm run live",
@@ -3934,6 +3979,21 @@
         "and emptying, and the hole filling back. Lab, so SwiftShader runs it,",
         "in lab2 then, lab12 since 19ak-40: under two minutes on a 128 grid (at 256 it ran nine and pushed",
         "lab2 past its 25-minute bound)."
+      ]
+    },
+    {
+      "name": "A pocket's air in the field is its own volume",
+      "shard": "lab48",
+      "run": "npm run airchord",
+      "minutes": 1.5,
+      "why": [
+        "The solver's splat lays a bubble as deep across its disc as the pocket",
+        "is (PLAN 38h-16g, scripts/airchord.mjs): a ball's chord, a pancake's flat",
+        "core and half-round meniscus, summing to the solid's volume to 3% from",
+        "half a cell to 9.6 (main laid its share flat with a soft rim off it:",
+        "0.34 to 0.77 of the volume). A ball's middle is 1.5 times its share; a",
+        "hole laid as the whole column keeps the soft disc, the control. Lab, at",
+        "256 for two texels to a cell: about thirty steps, a minute on SwiftShader."
       ]
     },
     {
@@ -5714,6 +5774,19 @@
       ]
     },
     {
+      "name": "An APC40 plugged into the Mac app",
+      "shard": "browser2",
+      "run": "npm run midiautosetup",
+      "why": [
+        "The native app switches MIDI on and loads the APC40 mkII's layout",
+        "by itself (scripts/midiautosetup.mjs): the rule to known answers in",
+        "node, then the built app over mac's own midi.js with a made CoreMIDI,",
+        "at launch, on hot-plug and after a restart. MIDI switched off, a",
+        "learned mapping, another controller and a plain browser are the",
+        "controls. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The MIDI ports a performer chose, in another app",
       "shard": "browser2",
       "run": "npm run midiports",
@@ -7345,7 +7418,8 @@
         "carry face went from 0.3 to 12 cells a step. Run on 512² at 8/60 s a step (the",
         "same S, an eighth of the cost), a drop of R 120 laid with a wave of 16 round",
         "must lose it (under a quarter in eight steps), no other wave may",
-        "pass half a cell in 24 steps, the fastest face must stay under two cells a",
+        "pass a tenth of a cell in 24 steps (half until 53-16s, which hid teeth 0.22",
+        "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
       ]
@@ -7362,8 +7436,13 @@
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
         "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
         "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "(S 241.39, the reach's 6.4 cells) is under the step's own 4 (3.61). Controls: a [1 2 1] blur reads",
-        "3.07 to 4.35 (over) and a [1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), each failing one line. 8 lines."
+        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
+        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
+        "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
+        "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
+        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
       ]
     },
     {
@@ -9091,7 +9170,7 @@
     },
     {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
-      "shard": "lab49",
+      "shard": "lab20",
       "run": "npm run bubblelevel",
       "minutes": 3,
       "timeout": 12,

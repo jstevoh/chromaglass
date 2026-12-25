@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RemoteAction, RemoteState } from '../lib/remoteProtocol';
+import { StandbyPill, standbyOffer } from './StandbyPill';
 import { LIT } from './ui';
 
 /**
@@ -13,22 +14,23 @@ import { LIT } from './ui';
  * drawing; ending a broadcast by accident is the one thing here a viewer
  * would see. Starting is not offered at all (remoteProtocol's `live-stop`).
  *
- * Beside it, Stand by (PLAN 54r-0c): the stand-by card on the stream in
- * place of the plate and the show's sound, and the show back on the next
- * press. One tap, since the next tap undoes it and what a viewer meets is a
- * card saying the show is coming. Shown only by a display that reports
- * `standby` (one build older cannot play the card, so offers no button).
+ * Beside it, Stand by (PLAN 54r-0c, StandbyPill.tsx), which is here by itself
+ * when nothing is streaming and the show is on a wall (54r-0c-2): a show in a
+ * room has no stream, and the card is for that room too.
  */
-export function LiveRemoteChip({ live, action, className = '' }: {
-  live: RemoteState['live'];
+export function LiveRemoteChip({ state, action, className = '' }: {
+  state: RemoteState | null;
   action: (a: RemoteAction) => void;
   className?: string;
 }) {
+  const live = state?.live ?? null;
   const [armed, setArmed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
   useEffect(() => { if (!live) setArmed(false); }, [live]);
-  if (!live) return null;
+  const offer = standbyOffer(state);
+  // No stream, but a wall for the card: Stand by alone.
+  if (!live) return offer && <div className={`flex items-center ${className}`}><StandbyPill on={offer.on} action={action} className="flex-1" /></div>;
   const clock = `${Math.floor(live.seconds / 60)}:${String(live.seconds % 60).padStart(2, '0')}`;
   const press = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -36,7 +38,6 @@ export function LiveRemoteChip({ live, action, className = '' }: {
     setArmed(true);
     timer.current = setTimeout(() => setArmed(false), 4000);
   };
-  const standby = live.standby;
   return (
     <div className={`flex items-center gap-2 ${className}`}>
     <button
@@ -56,17 +57,7 @@ export function LiveRemoteChip({ live, action, className = '' }: {
         </>
       )}
     </button>
-    {standby !== undefined && (
-      <button
-        onClick={() => action(standby ? 'standby-off' : 'standby-on')}
-        className={`flex min-h-12 items-center justify-center whitespace-nowrap rounded-full border px-4 text-[12px] font-bold uppercase tracking-widest active:scale-95 ${standby ? LIT : 'border-border bg-surface text-text'}`}
-        data-testid="remote-standby"
-        aria-pressed={standby}
-        aria-label={standby ? 'The stand-by card is on the stream: tap to go back to the show' : 'Put the stand-by card on the stream'}
-      >
-        {standby ? 'Back to show' : 'Stand by'}
-      </button>
-    )}
+    {offer && <StandbyPill on={offer.on} action={action} />}
     </div>
   );
 }
