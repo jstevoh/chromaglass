@@ -125,6 +125,20 @@ const R = 0.09, HEIGHTS = [0.3, 0.45, 0.6, 0.75];
   });
   check('3. the light falls through the wax by the law', worst <= TOL, `at worst ${(worst * 100).toFixed(1)}% off, ${rows.length} places (bar ${TOL * 100}%)`);
 }
+// 3b. No bands: the same law a thousandth of the plate at a time, up a body deeper than the walk reaches.
+{
+  const y = 0.5, big = 0.2, rows = [];
+  for (let k = 0; k < 180; k++) rows.push([0.5, y - big + 0.012 + k * 0.001]);
+  const got = await light([[0.5, y, big]], rows), ink = INK.map((x) => -Math.log(x));
+  let lo = Infinity, hi = 0;
+  rows.forEach(([, py], i) => {
+    const far = py - WAX_BULB_Y, depth = Math.min(py - (y - big), WAX_REACH);
+    const lit = (WAX_TURNED + WAX_FACING * Math.exp(-depth * WAX_EXTINCTION)) / (1 + far * far * WAX_FALL);
+    const q = lum(got[i]) / lum([1.6, 1.3, 0.85].map((w, c) => w * Math.exp(-ink[c] * (0.12 + depth * 2.2 + far * 0.35)) * lit));
+    lo = Math.min(lo, q); hi = Math.max(hi, q);
+  });
+  check('3b. and evenly, with no bands: a thousandth of the plate at a time up a deep body, the light over the law stays within 1.5% of itself', hi / lo - 1 <= 0.015, `it ranges ${((hi / lo - 1) * 100).toFixed(1)}% over ${rows.length} places (bar 1.5%; 3.6% with the wax summed at the walk's steps alone)`);
+}
 // 4. One in the shade of another.
 {
   const at = [[0.5, 0.6]];

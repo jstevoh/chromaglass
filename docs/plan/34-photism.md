@@ -89,6 +89,9 @@ a grid of generic stock thumbnails: ours are the plate itself.
     - 2026-12-22, #2006: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
     - 2026-12-22, #2006: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
     - 2026-12-22, #2006: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
+    - 2026-12-22, #2097: No source, public, or check files changed. Tracked in `docs/plan/needs/34a-6c-content-claims.md`.
+    - 2026-12-22, #2097: Verified on `origin/main` that none of the six 1920s video IDs (`j7afUdmWi2c`, `9N4GEV-z2KE`, `6SIl6gNhcpE`, `WbqOB_OeEoM`, `nIzxLuUu8tk`, `ij4wuO7HQH8`; recorded in `docs/plan-shipped.md:8254-8256`) are referenced under `src/`, `public/`, or `scripts/`. `34a-6d` replaced the webpage's six films with Scott Buckley's CC BY 4.0 library on 2026-11-22 (`public/landing/films/SOURCES.md`), leaving the 1920s films on the channel only.
+    - 2026-12-22, #2097: `public/landing/films/SOURCES.md` now records the CC BY 4.0 music; the 1920s record is in `docs/plan-shipped.md` §34a-6.
   - **34a-6f. The last three channel films, and the four re-filmed after the flower.**
     *(Shipped in part, 2026-11-23.)* Effervescence, The Distant Sun, Undertow and Machina
     were filmed again from a build with 31s-8..10's flower fix (#949) and replace the copies
@@ -166,6 +169,8 @@ a grid of generic stock thumbnails: ours are the plate itself.
     - 2026-12-22, #1950: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
     - 2026-12-22, #2006: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
     - 2026-12-22, #2006: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
+    - 2026-12-22, #2097: No source, public, or check files changed. `34a-9` (`#1384`) already shipped the `SALES_OPEN = false` coming-soon switch across `src/components/Landing.tsx`, `src/components/BuyLink.tsx`, and `public/pro.html`; `#1383` and `#1400` already refreshed the landing films and music clip. Tracked in `docs/plan/needs/34a-9c-teaser-page.md`.
+    - 2026-12-22, #2097: Duplicate ID in `docs/plan/34-photism.md`: line 142 is a different open item (`"Ways the music moves the liquid"`), while line 296 is `"The teaser's own page"`. Consider renumbering one of them during the next plan fold.
   - **34a-9d. Open: the looks barely answer the beat (app).** Six whole-song films of default looks
     (2026-12-09) read motion against the beat at r −0.07 to 0.12: the continuous music hands
     (38v-1's pours) blur the kick. Classic, Lava Lamp, Foam Cells, Foam Light and three moiré
@@ -212,11 +217,12 @@ a grid of generic stock thumbnails: ours are the plate itself.
   - **34a-9g-3. Open: Splodascope's temperature still creeps** to ~3 K by 200 s of Werq under the
     lamp and the heat cord after 34a-9g. Probably real heating; check that the decay balances it
     over a whole song.
-  - **34a-9i. Open: Cyberpunk Neon floods flat magenta after ~50 s in a song film** (Cyborg Ninja,
+  - **34a-9i. Open: Cyberpunk Neon floods flat magenta after ~50 s in a song film** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-ag-notes.md`). (Cyborg Ninja,
     2026-12-09): the separate neons mix into one violet-magenta and the dark gaps fill (30% of
     the frame flat at 20 s, 60% at 32 s, ~95% from 65 s). Suspect: two additive layers ('lighter')
     with dye fed faster than the regulator takes it out. Probe with `scripts/floodprobe.mjs`,
     song against silent.
+    - 2026-12-24, #2097: already shipped by #1420 (`8d0dc0b36`, merged 2026-12-10; follow-up `34a-9i-2` shipped by #1448, `5cefa651f`, merged 2026-12-11). On `origin/main`, `src/presets.ts:259-266` sets `turbulenceScale: 0`, `centerGravity: 0`, and `buoyancy: 0` on `cyberpunk`, `src/presetsBeat.ts:213-216` drops `MIDS_STIR`, and `scripts/neonmix.mjs` (`npm run neonmix`, `scripts/checks.json:7167-7181`) holds it at 80% hue spread with the old recipe as control. #1420 added `*Done (2026-12-10):*` at `docs/plan/34-photism.md:225` but left the stale `Open:` duplicate at `docs/plan/34-photism.md:215`, which is why the feed picked it up; no code or `scripts/floodhue.mjs` harness was added, and remaining colour-spread work stays under `34a-9i-5` and `34a-9i-6`. Listed on `Ships:` so the next plan fold closes and archives both `34a-9i` entries.
   - **34a-9h. Open: reelreader reads "skipped" frames in deterministic Song films** (Werq ×
     Splodascope 24, Effervescence 5, a music-move take 21). A Song film renders every frame at a
     fixed step, so either reelreader mistakes a sudden change (a drop landing) for a skip or

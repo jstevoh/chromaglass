@@ -13,6 +13,8 @@
  * file that is not one is refused with a sentence. Then the two places a song's
  * clock can be wrong: a section cue held while the follower is unsure of the
  * place (PLAN 28g-7), and a take that carries the listen's nudge (PLAN 28h-7).
+ * And a position that trembles across a section's edge, which must fire each
+ * section's cue once however often it crosses (PLAN 44f-3).
  */
 
 import {
@@ -451,6 +453,84 @@ const act = (when, what) => ({ id: `a${Math.random().toString(36).slice(2, 8)}`,
       && sectionsAt(undefined, 95).section === null,
     `manual ${mPlain} s, nudged ${mNow} s`);
   check('control: the same show following the song reads the nudged 80 s', following === 80, `${following} s`);
+}
+
+// ── 7. A cue at an edge the position trembles over ─────────────────────
+{
+  /*
+    PLAN 44f-3. The show now reads the live clock sixty times a second, and
+    that clock is not a ruler: the follower takes its place again every few
+    seconds, a nudge moves it, and at 60 Hz a correction of twenty
+    milliseconds puts the position back across an edge it has just crossed.
+    The rule for a section's cue used to be "not the section it last fired
+    in", so stepping back into the old section counted as a new one and the
+    cue fired at every crossing: a pour on "every section" laid the same drop
+    three times in a tenth of a second. Now it is "further into the song than
+    the last one it fired in", as the beats-ahead cues always had it.
+
+    Three walks, each as the runtime makes it (`sectionsAt`, then
+    `dueActions`, with one `fired` map for the whole walk):
+      - "every section" over the edge at 40 s, verse to chorus;
+      - "every chorus" over the edge between two choruses side by side, which
+        is the case a kind alone cannot tell apart, and the reason the rule
+        goes by the section's place in the song and not by its name;
+      - "every section" from the first frame of the song and over its first
+        edge, so the very first firing (nothing fired yet) is held too.
+    Each is asked for the sections it fired in, in order, not for a count: a
+    cue that fired twice in the first section and never in the second would
+    have the right count and be the same fault twice over.
+
+    The control is the old rule, written out here, on the same three walks. If
+    it ever fires once per section the walks have stopped trembling and the
+    lines above it prove nothing.
+  */
+  const chorusPair = [...MAP.filter(([start]) => start < 62), [62, 90, 'chorus'], [90, 112, 'verse']];
+  const asSections = (rows) => rows.map(([start, end, label]) => ({ start, end, label }));
+  const walks = [
+    { name: 'every section, over the edge at 40 s', sections: asSections(MAP), when: { at: 'section', section: 'any' }, at: [39.98, 40.01, 39.99, 40.02, 39.99, 40.03], want: '1,2' },
+    { name: 'every chorus, over the edge between two of them', sections: asSections(chorusPair), when: { at: 'section', section: 'chorus' }, at: [40.01, 61.98, 62.01, 61.99, 62.02, 61.99, 62.03], want: '2,3' },
+    { name: 'every section, from the first frame', sections: asSections(MAP), when: { at: 'section', section: 'any' }, at: [0.01, 11.99, 12.01, 11.99, 12.02], want: '0,1' },
+  ];
+  const firedIn = (w) => {
+    const show = { id: 'edge', song: { title: 'Edge' }, enabled: true, actions: [act(w.when, { do: 'drain' })] };
+    const fired = new Map(), got = [];
+    for (const t of w.at) {
+      const s = sectionsAt(w.sections, t);
+      for (const _ of dueActions(show, { t, duration: DURATION, ...s, kicks: 0 }, fired)) got.push(s.section.index);
+    }
+    return got;
+  };
+  const oldRule = (w) => {
+    let last;
+    const got = [];
+    for (const t of w.at) {
+      const { section } = sectionsAt(w.sections, t);
+      if (!section || (w.when.section !== 'any' && section.label !== w.when.section)) continue;
+      if (last !== section.index) { last = section.index; got.push(section.index); }
+    }
+    return got;
+  };
+  for (const w of walks) {
+    const got = firedIn(w);
+    check(`a position trembling across an edge fires a section's cue once in each section: ${w.name} (44f-3)`, got.join() === w.want, `fired in sections ${got.join(', ') || 'none'} of ${w.want.split(',').join(', ')}`);
+  }
+  const old = walks.map((w) => oldRule(w).length);
+  check('control: the old rule (any section but the last it fired in) fires at every crossing of the same three walks', old.join() === '6,6,4', `${old.join(', ')} firings where two are right`);
+
+  /*
+    And where a followed show starts. The hook takes the song's place at the
+    moment the show begins; read from `positionSec`, which is set twice a
+    second, a show picked up just after an edge began up to half a second
+    behind the song, on the wrong side of it. The live clock is asked first
+    and the twice-a-second one is only the fallback for a caller without it.
+    The hook needs React and a page to run, so this reads its source, and the
+    control is the line it replaced, which the same reading must refuse.
+  */
+  const startsLive = /begin\(show, false, Math\.max\(0, a\.positionNow\?\.\(\) \?\? a\.positionSec\)\);/;
+  const hook = readFileSync('src/hooks/useSongShows.ts', 'utf8');
+  check('a followed show starts from the live clock, the twice-a-second position only where there is none (44f-3)',
+    startsLive.test(hook) && (hook.match(/begin\(show, false,/g) ?? []).length === 1, `${(hook.match(/begin\(show, false,/g) ?? []).length} place(s) start a followed show`);
+  check('control: a start read from the twice-a-second position alone is refused', !startsLive.test('begin(show, false, Math.max(0, a.positionSec));'));
 }
 
 console.log('');
