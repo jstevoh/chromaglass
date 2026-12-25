@@ -49,8 +49,22 @@ light let in under the ring (a mutant: `ringBack` forced false) line 13 fails, 3
 plate off the fallback where 0.00% is asked. The old law (`-- --first-order`) fails 8 of the
 13.
 
-`npm run backfoam` (about 40 minutes here) on main `c8f6924` and on this change at that
-base reads the same, line for line: BACKFOAM_LINE
+`npm run backfoam` (35 minutes here) on this change, on today's main, reads 14 ok and 4
+red. The four reds are the ones main carries without this change (47b-11h), with the same
+numbers as a run of main earlier tonight: Light 0's racked picture is 0.01% at white;
+Light 1's stopped-down pictures correlate 0.9784 at a median ratio of 0.347; its box fits
+best at k 0.98 with an error of 0.204 at k 1 where 0.06 is asked; its Focus A swap reads
+0.334 against 0.394 unracked and 0.359 both soft. Every law number in the 18 lines is the
+same in the two runs. One thing moves and it is this change: in the two "nothing else
+moves, to the byte" lines the third held picture (Foam Light under the bulb, two
+projectors, B's Focus at 0.4) has a new fingerprint (Light 0 696934584 to 3701216911, luma
+spread 22 to 25; Light 1 1705680553 to 4272906130, spread 11 to 17). That picture is a
+back plate under the bulb with its own projector off the look's Focus, the case 52-8c is
+about: main gave it no wall light and now it throws its lines. The same new fingerprint
+came out of this change at the earlier base, so it is not main's drift. Those lines hold
+the plate against its own control (the plate without 47b-11's ring path); both moved
+together, so they stay ok, and the first two held pictures (one plate; two plates under
+the bulb on one projector) are the same to the byte.
 
 The new lines had one review (the check-skeptic agent) while line 13 still measured 52-8d;
 it found four ways they could pass on nothing and all four were closed. The line that
