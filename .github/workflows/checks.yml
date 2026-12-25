@@ -55,6 +55,18 @@ on:
       mac_label:
         type: string
         default: owner-mac
+      # The Measure parts that run on the owner's Macs rather than GitHub's
+      # Linux, as a JSON object of part name to the runner label of the one
+      # Mac that takes it (PLAN.md 50h-4b). Only `sweep.yml` passes one, from
+      # its `home` probe (scripts/homeparts.mjs), which reads the repository
+      # variable HOME_PARTS and gives a Mac a part only when its runner is
+      # online, alone on its label and not held by the calendar. The deploy
+      # passes nothing, and a pull request never has inputs, so both run every
+      # part on GitHub's. Only node parts can be named: the probe refuses a
+      # part that draws.
+      home:
+        type: string
+        default: '{}'
   pull_request:
 
 # A second push to a branch makes the first push's run pointless, and these are
@@ -188,7 +200,12 @@ jobs:
   measure-part:
     name: Measure · ${{ matrix.part }}
     needs: reach
-    runs-on: ubuntu-latest
+    # GitHub's Linux, unless the sweep's `home` probe gave this part to one of
+    # the owner's Macs (the `home` input above; PLAN.md 50h-4b). Never on a
+    # pull request, whatever the input says: while the repository is public a
+    # pull request's code does not run on the owner's machines, and the
+    # runner's own hook (scripts/macrunner-hook.sh) refuses it a second time.
+    runs-on: ${{ github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part] && fromJSON(format('["self-hosted","{0}"]', fromJSON(inputs.home || '{}')[matrix.part])) || 'ubuntu-latest' }}
     # The browser part ran 11:47 on main before the switches step (two to three
     # minutes in CI); 15 left it no headroom. 25 since PLAN 33b: the lab part ran
     # 13.8 minutes on a recent PR and `holeline` now builds a third lab (the
@@ -268,7 +285,10 @@ jobs:
     # The room lines in scripts/checks.mjs (ROOM, PART_ROOM) still hold each
     # part's checks to 18 and warn past 21, so a part that grows is still
     # caught on its pull request. Bring it back to 25 once the runners recover.
-    timeout-minutes: 35
+    # A part on the owner's Mac has 150: up to 90 minutes waiting its turn in
+    # the Mac's lock behind a reading or a film, 45 for the checks themselves
+    # (scripts/maclock.mjs ends them there), and the install.
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && fromJSON(inputs.home || '{}')[matrix.part]) && 150 || 35 }}
     strategy:
       fail-fast: false
       matrix:
@@ -280,6 +300,43 @@ jobs:
         # the commit has no parent and such a check has nothing to judge.
         with:
           fetch-depth: 2
+      # On the owner's Mac only (a part the `home` input sent there). The
+      # sweep's probe read the hold calendar minutes or hours ago, and a job
+      # can wait in GitHub's queue behind the Mac's other job; this reads main's
+      # calendar again as the job starts, the way a Mac shard does, and stops
+      # the part before it installs anything on a Mac that has since been set
+      # aside. The same step puts Homebrew's folder on the path for the steps
+      # after it: a runner started by launchd has only the system's, and the
+      # sound parts decode with the Mac's own ffmpeg. `setup-node` comes after
+      # and puts its node 22 in front of Homebrew's.
+      - name: The calendar still gives this Mac to the part
+        if: ${{ runner.environment == 'self-hosted' }}
+        timeout-minutes: 2
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            browser* | lab*)
+              echo "::error title=A part that draws does not run on the owner's Mac::$PART is measured on Linux's software renderer; on Metal its numbers are another machine's (scripts/homeparts.mjs refuses it, so something else sent it here)"
+              exit 1
+              ;;
+          esac
+          for d in /usr/local/bin /opt/homebrew/bin "$RUNNER_TOOL_CACHE"/node/*/*/bin; do
+            if [ -x "$d/node" ]; then PATH="$d:$PATH"; fi
+          done
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error title=This Mac has no node to read the hold calendar with::looked on PATH, in Homebrew and in $RUNNER_TOOL_CACHE/node"
+            exit 1
+          fi
+          cal="$RUNNER_TEMP/maclanes-main.json"
+          if git fetch --quiet --depth=1 origin main 2>/dev/null && git show FETCH_HEAD:scripts/maclanes.json > "$cal" 2>/dev/null; then
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME" --calendar "$cal"
+          else
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME"
+          fi
+          for d in /usr/local/bin /opt/homebrew/bin; do
+            if [ -d "$d" ]; then echo "$d" >> "$GITHUB_PATH"; fi
+          done
       # 22, not 20: `music`, `scene`, `liquids` and `wall` all run their
       # TypeScript sources directly through `node --experimental-strip-types`,
       # which arrived in 22.6. On 20 every one of them fails to start, which
@@ -327,13 +384,13 @@ jobs:
       # here and not as four sound checks' FAIL lines.
       - name: Which runner image, for ffmpeg's packages
         id: image
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') && runner.os == 'Linux' }}
         run: |
           echo "os=${ImageOS:-unknown}" >> "$GITHUB_OUTPUT"
           echo "version=${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
       - name: ffmpeg's packages, from the cache
         id: ffdebs
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') && runner.os == 'Linux' }}
         uses: actions/cache/restore@v4
         with:
           path: ~/ffmpeg-debs
@@ -341,12 +398,25 @@ jobs:
           restore-keys: ffmpeg-debs-${{ steps.image.outputs.os }}-
       - name: ffmpeg, for the shelf and the render's files
         id: ffmpeg
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') && runner.os == 'Linux' }}
         timeout-minutes: 4
         run: |
           bash scripts/debcache.sh "$HOME/ffmpeg-debs" ffmpeg
           for b in ffmpeg ffprobe; do
             command -v "$b" > /dev/null || { echo "::error title=ffmpeg::$b is not on the path after the install; every sound check that decodes or opens a file fails on it"; exit 1; }
+            "$b" -hide_banner -version | sed -n 1p
+          done
+      # On the owner's Mac the sound parts decode with the ffmpeg Homebrew put
+      # there (the calendar step above put its folder on the path). Nothing is
+      # installed by a job on the owner's machine: a Mac without it stops here,
+      # by name, and the part goes back to GitHub's by taking it out of
+      # HOME_PARTS.
+      - name: ffmpeg, the Mac's own
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && startsWith(matrix.part, 'sound') && runner.os == 'macOS' }}
+        timeout-minutes: 1
+        run: |
+          for b in ffmpeg ffprobe; do
+            command -v "$b" > /dev/null || { echo "::error title=ffmpeg::$b is not on this Mac's path (Homebrew's ffmpeg is what the sound parts use here); take the part out of HOME_PARTS or install it at the Mac"; exit 1; }
             "$b" -hide_banner -version | sed -n 1p
           done
       - name: ffmpeg's packages, kept for the next run
@@ -435,10 +505,42 @@ jobs:
       # check's time. A new check is an entry in the manifest, never a step
       # here: `npm run checks` holds this file to it.
       - name: The checks
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment != 'self-hosted' }}
         env:
           CHECKS_ONLY: ${{ needs.reach.outputs.only }}
         run: node scripts/checks.mjs --ci ${{ matrix.part }}
+      # The same command on the owner's Mac, as one turn in the Mac's lock
+      # (scripts/maclock.mjs), which is what keeps a part from running beside a
+      # reading, a film or a show: on 2026-12-23 work that ran beside a timed
+      # reading cost it 600 to 1160 missed refreshes a minute. `--priority film`
+      # is the lowest, so a show's or a reading's ticket goes first however long
+      # the part has waited. It waits its turn for up to 90 minutes and then
+      # gives up with exit 75, which is reported here as what it is: the Mac
+      # stayed busy and the part did not run tonight. Nothing is left in the
+      # queue. Once it has the lock it has 45 minutes, after which maclock ends
+      # the checks and frees the Mac; the same part takes about ten on GitHub's.
+      #
+      # The lock is named outright because maclock stands down inside GitHub
+      # Actions unless it is (a hosted runner has no Mac to share), and it is
+      # taken out again for the checks themselves, so they see what they see
+      # on GitHub's: no lock of their own to take, and the turn already held.
+      # No `macbusy.sh` first, unlike a Mac shard: that script writes the mark
+      # that tells the lock a deploy's shard holds the Mac, and this part's own
+      # turn would then wait on its own mark.
+      - name: The checks, in the Mac's lock
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && runner.environment == 'self-hosted' }}
+        env:
+          CHECKS_ONLY: ${{ needs.reach.outputs.only }}
+          PART: ${{ matrix.part }}
+        run: |
+          code=0
+          CG_FILM_LOCK="$HOME/cg-scratch/film.lock" \
+            node scripts/maclock.mjs run --label "measure-$PART" --priority film --max-wait 5400 --max-wait-exit 75 --timeout 2700 -- \
+            env -u CG_FILM_LOCK node scripts/checks.mjs --ci "$PART" || code=$?
+          if [ "$code" = 75 ]; then
+            echo "::error title=The owner's Mac stayed busy::$PART waited 90 minutes for its turn in the Mac's lock and did not run. Nothing was measured; run the sweep again, or take the part out of HOME_PARTS to send it back to GitHub's."
+          fi
+          exit "$code"
 
   # The WebGPU stage (docs/webgpu-plan.md), on macOS: GitHub's Apple Silicon
   # runners give Chromium a Metal GPU, where a Linux runner's software WebGPU

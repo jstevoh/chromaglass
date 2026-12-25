@@ -808,6 +808,7 @@ final class DawnPlate: NSObject {
             m["width"] = options.size
             m["height"] = options.size
             m["dpr"] = 1
+            named.name(surfaces)
             send(m)
             stage("engineOpen")
         case "close":
@@ -815,6 +816,8 @@ final class DawnPlate: NSObject {
             // asked for until an open's engine says `ready`, so the wall keeps the last one.
             closes += 1
             engineReady = false
+            // An open written and not yet answered is closed with it: its `ready` ends no wait (13-native-6b-27f).
+            named.closed()
             frames.async { [weak self] in self?.asking = false }
             engineOpen = false
             heldOpen = nil
@@ -1029,13 +1032,16 @@ final class DawnPlate: NSObject {
     func took(_ m: [String: Any], line: Data) {
         if let type = m["type"] as? String {
             // Every `ready` answers one open, the oldest unanswered: the helper has looked that
-            // open's surfaces up and holds them itself now (13-native-6b-27). Said here and
-            // not under the guard below, because a second open's `ready` arrives with
-            // `engineReady` already set by the first's.
-            if type == "ready" { named.answered() }
-            // The engine's own voice (page mode): the page hears every typed line as the
-            // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
-            // a later engine's `ready` (a second open) lets its own lines go, on the same link.
+            // open's surfaces up and holds them itself now (13-native-6b-27). One for an open
+            // the page has since closed (6b-27f) or opened again over (6b-27d) stops here: it
+            // ends no wait, stamps no launch reading and is not told to the page (6b-27g).
+            if type == "ready" {
+                let wanted = named.answered()
+                guard wanted, named.noneOwed(kept: heldOpen != nil) else { return }
+            }
+            // The engine's own voice (page mode): the page hears every other typed line as the
+            // helper wrote it. The wanted `ready` starts the frames and lets the waiting
+            // lines go.
             if type == "ready", !engineReady {
                 engineReady = true
                 // The canvas's box may have changed size while the open was unanswered, when no
