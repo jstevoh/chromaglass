@@ -30,6 +30,8 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
     /// The notices said (`WallScreens.spent` lets go of them).
     private var said: Set<String> = []
     private var showing = false
+    /// `WallPermit.copied`'s last word, so one mirror is one line in the log.
+    private var copied: String?
     private var acts: [WallScreens.Item.Act] = []
     private var leaving: NSObjectProtocol?
 
@@ -267,6 +269,10 @@ final class ProjectorMenu: NSObject, NSMenuDelegate {
         said = WallScreens.spent(said, now)
         // A display that has gone took its mode with it.
         before = before.filter { at in now.attached.contains { $0.id == at.key } }
+        // Before the guard: a check is quiet, and a check is who this is for.
+        let copy = WallPermit.copied(now.attached, allowed: Projectors.permitted)
+        if let copy, copy != copied { projectors.note(copy) }
+        copied = copy
         guard !quiet, !showing, let window, window.attachedSheet == nil, let one = WallScreens.notice(now, said: said) else { return }
         said.insert(one.id)
         let alert = NSAlert()
