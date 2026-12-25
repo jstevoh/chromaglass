@@ -11,8 +11,10 @@ pull request merges the seven branches onto main together, each item's own log e
 `24-12-tv-loops-5c-jellyflat`, `25-59-40-bassdrop2` and `25-34a-9e-5-acidheaps`. What each ships is on its own
 `Ships:` line, not here.
 
-Two merges needed a hand: `src/sim/fluidSimulation.ts` keeps both imports (the bounded cover slide and the room's
-sway), and `src/gpu/fluid/README.md` keeps main's `fields.ts` line beside the new `inputs.ts` line.
+Three merges needed a hand: `src/sim/fluidSimulation.ts` keeps both imports (the bounded cover slide and the room's
+sway), `src/gpu/fluid/README.md` keeps main's `fields.ts` line beside the new `inputs.ts` line, and
+`src/presetsBeat.ts` keeps main's new Saffron Lace palm (59-38c) above Fractal Dream's line, which takes the fixed
+kick stir as 34a-9i-6 wrote it.
 
 One check moved, as its builder left owed: `scripts/phonePatches.mjs` pinned Bass Drop at 16 cords and the look now
 plays 18, its second plate having two of its own (59-40). The pin is 18. With it `npm run phone` reads `ok` on the
