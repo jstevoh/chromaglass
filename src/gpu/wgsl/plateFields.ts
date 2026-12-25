@@ -39,6 +39,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'projA', type: 'vec4f', note: "the front projector's gain on the wall, display values (PLAN 51a, lib/projectorBank.ts); w 1 when the two plates are two projectors" },
   { name: 'projB', type: 'vec4f', note: "the back projector's gain" },
   { name: 'projFocus', type: 'vec4f', note: "each projector's defocus box, half-widths in pixels: A's x, y, B's x, y (PLAN 51b, lib/projectorFocus.ts; gpu/focus.ts)" },
+  { name: 'closeLens', type: 'vec4f', note: "the closeup lens's depth of field (PLAN 38q-2, lib/closeupLens.ts): the disc each layer's dye spreads over for being off the focal plane, x the front's and y the back's radius in fluid uv, z and w how many taps each is drawn with; all 0 with Classic, at the plate, or in focus, and the decode is today's" },
   { name: 'gel0', type: 'vec3f' },
   { name: 'gel1', type: 'vec3f' },
   { name: 'gel2', type: 'vec3f' },
