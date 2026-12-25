@@ -93,8 +93,49 @@
  *  - Each patch steps its own magnet's field; where two fingers' patches
  *    overlap, each acts on the layer in turn.
  */
-import { SPIKE_PITCH } from './spikes';
+import {
+  FERRO_CHI,
+  FERRO_MS_TESLA,
+  MAGNET_BR,
+  SPIKE_B_REF,
+  SPIKE_PITCH,
+  ferroOnsetTesla,
+} from './spikes';
 import { DISH_GAP_METRES, DISH_METRES } from '../../lib/turntable';
+
+const MU0 = 4e-7 * Math.PI;
+const FILM_MS = FERRO_MS_TESLA / MU0;
+const TESLA_PER_SHARE = SPIKE_B_REF * MAGNET_BR;
+function filmLangevinHost(x: number): number {
+  return x < 1e-3 ? x / 3 : 1 / Math.tanh(Math.min(x, 20)) - 1 / x;
+}
+/** Thin-layer demagnetised EFH1 magnetisation M (A/m) at applied normal field B0 (T), matching labyrinth.ts's mazeLayerM. */
+export function filmLayerMagnetisation(b0: number): number {
+  const h0 = Math.max(0, b0) / MU0;
+  let lo = 0;
+  let hi = Math.min(FILM_MS, h0);
+  for (let i = 0; i < 60; i++) {
+    const m = 0.5 * (lo + hi);
+    if (FILM_MS * filmLangevinHost((3 * FERRO_CHI * (h0 - m)) / FILM_MS) > m) lo = m;
+    else hi = m;
+  }
+  return 0.5 * (lo + hi);
+}
+const FILM_MC = filmLayerMagnetisation(ferroOnsetTesla());
+/**
+ * Logarithmic lift slope above onset (PLAN 57-10): G = 2 + 0.25 * ln(G_real / 2)
+ * where G_real = 2 * (M / Mc)^2 from the real demagnetised EFH1 magnetisation M(B_z).
+ * Keeps G in the range resolvable on 384^2 (lambda* >= ~6.8 cells at HAND 99 mT)
+ * while preserving the real demagnetisation scale (mu0 * Ms = 44 mT) instead of
+ * saturating at 0.78 mT as the un-demagnetised Langevin curve did.
+ */
+export const FILM_LIFT_LOG = 0.25;
+/** Effective lift parameter G at normal field share `bn` (matching WGSL `lift` without tangential stiffening). */
+export function filmLiftOf(bn: number): number {
+  const mn = filmLayerMagnetisation(Math.abs(bn) * TESLA_PER_SHARE);
+  const r = mn / FILM_MC;
+  return mn > FILM_MC ? 2 + FILM_LIFT_LOG * Math.log(r * r) : 2 * r * r;
+}
 
 /*
   How deep a full cell's layer is, in l_c (standing.ts has why 0.3); the
@@ -170,54 +211,75 @@ fn magnetRadius() -> f32 { return F.size.x; }
 `;
 
 /*
-  The field's lift, G, at plate point p: 2 at spikes.ts's onset, rising with
-  the field the way a ferrofluid's magnetisation does, as Langevin's
-  coth ξ − 1/ξ, squared because the stress goes as M². The scale (film.w)
-  is the field at which the liquid is a third saturated, as a share of the
-  hand's magnet at the glass: 0.035, so at the onset (0.18) it is already
-  0.81 of the way and under the Magnet tool (0.8) 0.96, and G there is 2.8.
+  The field's lift, G, at plate point p: 2 at spikes.ts's onset (Mc, where
+  the real demagnetised EFH1 layer reaches Cowley–Rosensweig's critical
+  magnetisation), rising with the layer's thin-film demagnetised magnetisation
+  M(B_z) from H_in = B_z/μ0 − M and M = Ms L(3χ H_in / Ms) (the same curve
+  labyrinth.ts's mazeLayerM and spikes.ts's ferroOnsetTesla solve).
 
-  Since PLAN 38k the onset is the real one, 0.033 (spikes.ts), five times
-  lower, and a Langevin scale of 0.035 would lift the hand's domes at a G
-  of 21. So the lift's scale is the onset's over LIFT_ONSET, the 5.14 the
-  onset sat at on the old curve: G is the old function of the field as a
-  share of the onset, 2 there and 3.0 under the Magnet tool. The scale
-  stays a shortcut (9t-1, below); LANGEVIN (film.w) is still what the
-  pull's pressure reads (kelvin), which no plate takes yet (PULL_SHARE).
+  What was wrong (PLAN 57-10): after PLAN 38k moved the onset to EFH1's real
+  4.0 mT (0.033), lift() kept an un-demagnetised Langevin curve scaled to
+  SPIKE_ONSET / LIFT_ONSET (0.78 mT), putting Magnet Garden's resting 18.2 mT
+  field at x = 23 (L = 0.957, G = 2.824 against the 3.082 ceiling) and its
+  kicked 41.9 mT field at G = 2.968 (+5.1% rest→peak, +0.88% across the beat).
+  Real EFH1 under thin-layer demagnetisation is only M/Ms = 0.296 at 18.2 mT
+  and 0.625 at 41.9 mT, because the opposing −M keeps it unsaturated past
+  μ0 Ms = 44 mT.
 
-  A shortcut, and the one that sets how the domes look (PLAN 9t). A real
-  layer under the hand's magnet is at a G of hundreds, and its pattern far
-  finer than the onset's; the plate cannot draw that. Past the onset the
-  wavelength that grows fastest here is 2π / k with 4k² − 3Gk + 2 = 0: at
-  G 2.8, 3.4 l_c, eight cells on 384². At the lab's 0.07 (G 4.3) it was
-  2 l_c, five cells, and the layer first broke up at the grid's own scale
-  and set as bars along its axes round a square over the magnet, whatever
-  the time step; at 0.25 (G 18), finer still. Held near the onset, the
-  domes grow at a scale the grid draws round, and stand a capillary
-  wavelength apart as at the onset.
+  Below onset, G = 2 (M / Mc)² exactly. Above onset, the raw Bond ratio
+  G_raw = 2 (M / Mc)² reaches 40 at 18 mT, 180 at 42 mT and 378 at 99 mT,
+  where the small-slope |k| operator pushes k* = 3G/4 past 384²'s Nyquist
+  limit; compressing the excess logarithmically, G = 2 + 0.25 ln(G_raw / 2)
+  (FILM_LIFT_LOG), keeps domes resolvable (~6.8 cells at HAND 99 mT) while
+  keeping real demagnetisation responsive across the show range (2.75 at
+  18.2 mT to 3.12 at 41.9 mT, +13.6% on the kick, 15× main's +0.88%).
+  LIFT_ONSET stays exported for ferroDrop.ts's Kelvin pull scale and
+  standing.mjs's dispersion check, and tangential stiffening (PLAN 9ad) stays.
 */
 export const LIFT_ONSET = 0.18 / 0.035;
 const LIFT = /* wgsl */ `
 const LIFT_ONSET = ${LIFT_ONSET};
+const FILM_MU0 = ${MU0};
+const FILM_MS = ${FILM_MS};
+const FILM_MC = ${FILM_MC};
+const FILM_TESLA_PER_SHARE = ${TESLA_PER_SHARE};
+const FILM_LIFT_LOG = ${FILM_LIFT_LOG};
 const SAT_FLAT = 0.36;
 const SAT_FOCUS = 0.32;
 const SAT_WIDTH = 0.80;
 fn langevin(x: f32) -> f32 {
-  if (x < 1e-3) { return x / 3.0; }
-  return 1.0 / tanh(min(x, 20.0)) - 1.0 / x;
+  if (x < 0.2) {
+    let x2 = x * x;
+    return x * (0.33333334 - x2 * (0.022222223 - x2 * 0.0021164022));
+  }
+  if (x > 15.0) { return 1.0 - 1.0 / x; }
+  return 1.0 / tanh(x) - 1.0 / x;
+}
+// Thin-layer demagnetised EFH1 magnetisation M (A/m) from H_in = B0/μ0 − M,
+// matching labyrinth.ts's mazeLayerM (24 bisection steps agree to ~3e-7).
+fn filmLayerM(b0: f32) -> f32 {
+  if (b0 <= 0.0) { return 0.0; }
+  let h0 = b0 / FILM_MU0;
+  var lo = 0.0;
+  var hi = min(FILM_MS, h0);
+  for (var i = 0; i < 24; i++) {
+    let m = 0.5 * (lo + hi);
+    if (FILM_MS * langevin(${3 * FERRO_CHI} * (h0 - m) / FILM_MS) > m) { lo = m; } else { hi = m; }
+  }
+  return 0.5 * (lo + hi);
 }
 fn lift(p: vec2f) -> f32 {
   let bv = magnetsVec(p, F.mag, F.mags);
   let bn = abs(bv.z);
   let bt = length(bv.xy);
-  let s = SPIKE_ONSET / LIFT_ONSET;
-  let l0 = langevin(LIFT_ONSET);
-  let rn = langevin(bn / s) / l0;
+  let mn = filmLayerM(bn * FILM_TESLA_PER_SHARE);
+  let r = mn / FILM_MC;
+  let gBase = select(2.0 * r * r, 2.0 + FILM_LIFT_LOG * log(max(r * r, 1.0)), mn > FILM_MC);
   // Cowley–Rosensweig tangential stiffening (PLAN 9ad): in-plane field raises
   // the threshold where the field leans flat past the rim (weighted by sin²θ).
   let sin2 = (bt * bt) / max(bn * bn + bt * bt, 1e-12);
-  let rt = langevin(bt / MAGNET_BS) / l0;
-  return max(0.0, 2.0 * (rn * rn - F.size.y * sin2 * rt * rt));
+  let rt = langevin(bt / MAGNET_BS) / langevin(LIFT_ONSET);
+  return max(0.0, gBase - 2.0 * F.size.y * sin2 * rt * rt);
 }
 // The magnet's pull, as a pressure: see filmPressure.
 fn kelvin(p: vec2f) -> f32 {

@@ -85,7 +85,12 @@ from the previous one's tail.
     appears on its own, and ⌘K → *Report a problem* opens the sheet from
     anywhere.
 - **Lighting.** When the log records a fatal, the button turns amber and a chip
-  asks *"The plate stopped — save a report?"*
+  asks *"The plate stopped — save a report?"* When the plate came back after
+  that fatal (a new device after a loss, or frames resuming after a stall,
+  `crashLog.cameBackAfter`), the chip, the button's label and the sheet say
+  *"The plate stopped, then recovered"* instead (55-20): a performer who reads
+  "stopped" over a plate that is moving again does not know which to believe.
+  A stop on the load before is never called recovered; that load is over.
   - The chip goes after 12 s and the button stays lit. A chip that stayed up
     sat over the preset title on a phone and the recipe picker on the desk,
     for the rest of the show. `npm run qa` caught it.

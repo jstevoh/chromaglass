@@ -187,9 +187,14 @@ same engine runs on the page and each message is a call (Safari's worker support
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
-  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `releaseHeld`,
-  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
+  `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
+  `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
   and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
+  `actAt(act, at?)` holds a struck note or a note's voice on the same line, so a note and the
+  gesture made with it land in one frame, in the order they were made (the acts'
+  `fireEnvelopes(velocity, source, at?)` and `noteVoice(event, target, at?)`, fed by the worker's
+  `command` message's `at`; PLAN 54i-2d, `npm run inputstamp`);
   the handle's `applyGesture(g, at?)` goes through it, and the worker's `gesture` message's `at`
   reaches it unchanged (the worker's clock is the page's); `frame/room.ts`
   `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
@@ -241,6 +246,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   by name and size, a URL, and since 13-native-6b-3e a camera by its track's label or the app's own
   picked window by its kind; a worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
+  Record button's take for the thread that draws its frames (`take`, the take's frame rate while one
+  runs and null when it ends; `takeFrame` back, each image that rate keeps, which the page asks its
+  capture track for, 50c-2m, `lib/takeFrame.ts`), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
@@ -268,7 +276,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
-  and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  and pours stay, and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
   IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
@@ -407,7 +415,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
-- `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringFade` (the plate's dimmer factor, a 0.6 s fade up from black), `ringReport` (`chromaglassDebug().ring()`, with `opened`, each layer's `openedOnCarry`); `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
+- `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringFade` (the plate's dimmer factor, a 0.6 s fade up from black), `ringReport` (`chromaglassDebug().ring()`, with `opened`, each layer's `openedOnCarry`, and `spareBytes`); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
 - `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, setGpuFailure, failure)` (records `gpu.failure` alongside React's failure screen, PLAN 50c-6b): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the
@@ -438,7 +446,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   and the flash probe's luminance (its return).
 - `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing, specks?)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
-  reads the solver's dye, velocity and heights, and (via `specks`, `plate.glint.readSatellites`)
+  reads the solver's dye, velocity and oil layer (SurfaceHeight, sent as the oil's thickness
+  under a level top and never as the liquid's top, PLAN 52-13n), and (via `specks`, `plate.glint.readSatellites`)
   the glint pass's satellite buffer, and POSTs them to `cgframe://frame/fields`
   (one in flight; PLAN 52-13d, 52-13j), with the plate's dimmer (52-13q) and its view of the lead
   layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's

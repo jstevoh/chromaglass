@@ -41,6 +41,7 @@ export const SIGNAL_FIELDS: Field[] = [
   { name: 'raster', type: 'f32', note: 'how much of the picture is drawn by the deflected beam' },
   { name: 'rasterLines', type: 'f32', note: 'the scan lines it is drawn with' },
   { name: 'rasterHeight', type: 'f32', note: 'how far full white lifts a line, frame heights' },
+  { name: 'rasterSmooth', type: 'f32', note: 'the deflection amplifier bandwidth: how far along the line the lift is averaged, 0 a point' },
   { name: 'glitch', type: 'f32', note: 'how often and how far the set loses its sync (the dial is Lost Sync)' },
   { name: 'colorizer', type: 'f32' },
   { name: 'bands', type: 'f32', note: 'the steps of brightness that get a colour each' },
@@ -104,10 +105,26 @@ struct VsOut {
   /* A line is as thick as what it covers: three taps of its own height, or a
      drop between two lines is on neither and winks as it drifts across them. */
   let dy = 0.33 / lines;
-  let c = (at(vec2f(x, y - dy)) + at(vec2f(x, y)) + at(vec2f(x, y + dy))) / 3.0;
-  let h = min(max(c.r, max(c.g, c.b)), 1.0);
   let step = 1.0 / ${RASTER_SEGMENTS}.0;
-  let e = at(vec2f(min(x + step, 1.0), y));
+  var c = (at(vec2f(x, y - dy)) + at(vec2f(x, y)) + at(vec2f(x, y + dy))) / 3.0;
+  var e = at(vec2f(min(x + step, 1.0), y));
+  /* The deflection amplifier has a bandwidth, and Relief Smooth is how narrow:
+     the lift is the picture averaged along the line, thirteen taps under a
+     triangle up to three segments either way. A line is drawn in segments and
+     its lift was read at one point of each, so over a liquid finer than a
+     segment every point fell on a different grain and the line was a
+     sawtooth, a tooth a segment (the Scan Relief films of 2026-12-23). At 0
+     nothing here runs and the lift is the point it was. */
+  if (U.rasterSmooth > 0.001) {
+    c = vec3f(0.0); e = vec3f(0.0);
+    for (var k = -6; k <= 6; k = k + 1) {
+      let w = (7.0 - abs(f32(k))) / 49.0;
+      let xk = clamp(x + f32(k) * 0.5 * step * U.rasterSmooth, 0.0, 1.0);
+      c += w * (at(vec2f(xk, y - dy)) + at(vec2f(xk, y)) + at(vec2f(xk, y + dy))) / 3.0;
+      e += w * at(vec2f(min(xk + step, 1.0), y));
+    }
+  }
+  let h = min(max(c.r, max(c.g, c.b)), 1.0);
   let slope = (min(max(e.r, max(e.g, e.b)), 1.0) - h) * U.rasterHeight / step * U.resolution.y / max(U.resolution.x, 1.0);
   /* The beam crosses a steep place faster and leaves less light on it. */
   let light = (0.09 + 1.25 * h) / sqrt(1.0 + 0.35 * slope * slope);

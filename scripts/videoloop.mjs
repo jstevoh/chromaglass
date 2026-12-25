@@ -2,7 +2,7 @@
 /**
  * Video feedback is a camera's loop, and a trip does what its dials say (PLAN 59-19).
  *
- *   npm run videoloop        (the lab, on SwiftShader or a GPU: about four minutes)
+ *   npm run videoloop        (the lab, on SwiftShader or a GPU: about five minutes)
  *
  * The plate here is a drawn disc on black, lit for a moment and put out, so
  * that what is on the wall afterwards is the loop's alone. Then:
@@ -26,7 +26,10 @@
  *      got a black wall: the screen's contrast puts out anything that dim, as
  *      a real one does.) And under the maze look's own camera it stays a
  *      maze, its lines running every way: the camera the look first had
- *      combed it into stripes once the tube lagged;
+ *      combed it into stripes once the tube lagged. And with a liquid left
+ *      lit beside it, as the look's is: the camera's automatic gain meters
+ *      the liquid with the loop, and the gain and key the look had then,
+ *      which make a maze on a bare wall, are starved of one;
  *   8. it does not flicker: no picture comes back. A delay of two steps was
  *      two loops that never met, and the maze look showed two mazes in turn,
  *      thirty times a second, in every film of it. Nothing here had read two
@@ -45,7 +48,7 @@ let bad = 0;
 const check = (name, ok, detail = '') => { if (!ok) bad++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const W = 320, H = 180;
 /** A loop that does nothing: what each check moves one dial of. */
-const STILL = { feedback: 1, feedbackZoom: 1, feedbackTurn: 0, feedbackShiftX: 0, feedbackShiftY: 0, feedbackDelay: 0.2, feedbackFocus: 0, feedbackPeaking: 0, feedbackContrast: 0, feedbackGain: 1.02, feedbackHue: 0, feedbackKey: 0.5, feedbackGlass: 0, feedbackGlassTurn: 0 };
+const STILL = { feedback: 1, feedbackZoom: 1, feedbackTurn: 0, feedbackShiftX: 0, feedbackShiftY: 0, feedbackDelay: 0.2, feedbackFocus: 0, feedbackPeaking: 0, feedbackContrast: 0, feedbackGain: 1.02, feedbackHue: 0, feedbackKey: 0.5, feedbackGlass: 0, feedbackGlassTurn: 0, feedbackEdge: 0 };
 
 const { page, close } = await openLab({ entry: 'scripts/videoloop-entry.ts' });
 const run = (s, discs, seconds, fps = 30, w = W, h = H, more = {}) =>
@@ -95,6 +98,67 @@ try {
   const hued = blob((await run({ feedbackHue: 60 }, flash, after)).px);
   const dh = ((hueOf(hued.rgb) - hueOf(plain.rgb)) % 360 + 360) % 360;
   check('Loop Hue at 60° comes back 60° round the wheel', Math.abs(dh - 60) < 10, `${f(dh, 1)}°`);
+
+  /*
+    Loop Edge. A camera zoomed out films the whole screen, and the screen's
+    frame comes back smaller inside it on every trip: Mirror Loop's films
+    were rectangles inside rectangles. The dial is a lens that vignettes, so
+    what comes back is an oval with a soft edge. The plate here is lit all
+    over for a moment, so the copy a trip later at Loop Zoom 70% is the
+    screen itself (at about 90 of 255 and not the plate's 230: the camera
+    closed down on a wall lit all over). At 0 it is a rectangle: as bright by
+    its top, by its right side, in its corner and on the way to the corner as
+    in the middle, with one hard step, nearly the whole of that, where its
+    top is (0.35 of the height from the middle), and one across at its side
+    (three quarters of it: the lens is a little softer that way). At 1 it is an oval: dark by
+    the top, by the right side, in the corner and seven tenths of the way to
+    it, where a box with soft sides would still be lit; as bright as ever
+    from the middle to four tenths of the way out; and no step between two
+    neighbours down the middle or across it. At a half it is between: seven
+    tenths of the way up, where at 1 half the light is gone, it has not yet
+    begun to fall, so the dial is a dial and not a switch. Places are shares
+    of the way from the copy's middle to its top, its side or its corner.
+  */
+  const allLit = [{ x: 0, y: 0, r: 3, rgb: [230, 230, 230], from: 0, to: LIT }], Z = 0.7;
+  const framed = async (edge) => {
+    const px = (await run({ feedbackZoom: Z, feedbackEdge: edge }, allLit, after)).px;
+    const b = (x, y) => Math.max(px[(y * W + x) * 4], px[(y * W + x) * 4 + 1], px[(y * W + x) * 4 + 2]);
+    let step = 0, stepRow = -1, across = 0;
+    for (let y = 1; y < H; y++) { const d = Math.abs(b(W / 2, y) - b(W / 2, y - 1)); if (d > step) { step = d; stepRow = y; } }
+    for (let x = 1; x < W; x++) across = Math.max(across, Math.abs(b(x, H / 2) - b(x - 1, H / 2)));
+    const up = (share) => spot(px, 0, share * Z / 2), along = (share) => spot(px, share * Z * W / H / 2, 0), diagonal = (share) => spot(px, share * Z * W / H / 2, share * Z / 2);
+    return { middle: up(0), near: up(0.4), seven: up(0.7), top: up(0.93), right: along(0.93), corner: diagonal(0.9), slant: diagonal(0.7), step, across, stepAt: Math.abs(stepRow - H / 2) / H };
+  };
+  const sharp = await framed(0), oval = await framed(1), between = await framed(0.5);
+  const flat = (v) => Math.abs(v - sharp.middle) <= 5, dark = (v) => v < 0.12 * sharp.middle;
+  check('Loop Edge at 0 gives the screen back with its frame: lit to its top, its side and into its corner, one hard step where its top is',
+    sharp.middle > 60 && [sharp.top, sharp.right, sharp.corner, sharp.slant, sharp.seven].every(flat) && sharp.step > 0.8 * sharp.middle && sharp.across > 0.6 * sharp.middle && Math.abs(sharp.stepAt - Z / 2) < 0.02,
+    `the middle ${sharp.middle}, by the top ${sharp.top}, by the right side ${sharp.right}, in the corner ${sharp.corner}, seven tenths of the way to it ${sharp.slant}; the steepest step down the middle ${sharp.step} of 255, ${f(sharp.stepAt)} of the height from the middle, and across it ${sharp.across}`);
+  check('at 1 it comes back an oval with a soft edge: the top, the side, the corner and the way to it dark, the middle as it was, no step either way',
+    Math.abs(oval.middle - sharp.middle) <= 3 && Math.abs(oval.near - sharp.near) <= 3 && [oval.top, oval.right, oval.corner, oval.slant].every(dark) && oval.step < 0.15 * sharp.middle && oval.across < 0.15 * sharp.middle,
+    `the middle ${oval.middle}, four tenths out ${oval.near} for ${sharp.near}, by the top ${oval.top}, by the right side ${oval.right}, in the corner ${oval.corner}, seven tenths of the way to it ${oval.slant}; the steepest step ${oval.step} down and ${oval.across} across`);
+  check('and at a half it is between the two: seven tenths of the way up is still whole, where at 1 it has lost a third or more, and its top is dim and not yet dark',
+    Math.abs(between.seven - sharp.seven) <= 3 && oval.seven < 0.7 * sharp.seven && oval.seven > 0.3 * sharp.seven && between.top < 0.3 * sharp.middle && between.top > oval.top && between.right < 0.3 * sharp.middle,
+    `seven tenths up: ${sharp.seven} at 0, ${between.seven} at a half, ${oval.seven} at 1; by the top ${sharp.top}, ${between.top} and ${oval.top}`);
+
+  /*
+    Mirror Loop, the look. Its films were the rectangles above (59-19i), and
+    the owner chose the look with Loop Edge at 0.6 over the look without it
+    on the two films side by side. The line reads the dial off the look list
+    and gives the same lit screen back through it, so a look that loses the
+    dial (read then as 0, the rectangle), or has it lowered to where the
+    frame comes back (below about four tenths, where its top is no longer
+    dim), is red here: the
+    corner and the way to it dark, the top and the side dim, no hard step
+    either way, and the middle as bright as it was. The control is the
+    rectangle of the first line above, the same screen with the dial at 0,
+    which is what the look drew before.
+  */
+  const mirror = await page.evaluate(() => window.vloop.look('mirror-loop', [])), rimless = await framed(mirror.feedbackEdge ?? 0);
+  check('the Mirror Loop look carries enough Loop Edge to take the frame off its screen: the corner dark, the top and side dim, no hard step',
+    mirror.feedbackEdge > 0 && Math.abs(rimless.middle - sharp.middle) <= 3 && Math.abs(rimless.near - sharp.near) <= 3 && dark(rimless.corner) && dark(rimless.slant) && rimless.top < 0.3 * sharp.middle && rimless.right < 0.3 * sharp.middle
+      && rimless.step < 0.15 * sharp.middle && rimless.across < 0.15 * sharp.middle && sharp.step > 0.8 * sharp.middle,
+    `the look's Loop Edge ${mirror.feedbackEdge}: the middle ${rimless.middle}, four tenths out ${rimless.near}, by the top ${rimless.top}, by the right side ${rimless.right}, in the corner ${rimless.corner}, seven tenths of the way to it ${rimless.slant}; the steepest step ${rimless.step} down and ${rimless.across} across, for ${sharp.step} and ${sharp.across} without it`);
 
   const wall = (v) => [{ x: 0, y: 0, r: 3, rgb: [v, v, v] }], mid = async (s, d, more) => spot((await run({ feedbackGain: 1, ...s }, d, after, 30, W, H, more)).px, at.x, at.y);
   const dim = await mid({ feedbackKey: -0.5 }, wall(40)), bright = await mid({ feedbackKey: -0.5 }, wall(230)), cut = await mid({ feedbackKey: 1 }, wall(230)), over = await mid({}, wall(230));
@@ -245,7 +309,8 @@ try {
     camera is still, runs every way; and the camera the look first had (zoom
     1.012 a trip, turned 0.7°) combs the look's maze. Read eight seconds
     after the dots: at three the lines still run out from the dots they grew
-    from (0.45), from six on it holds (0.34 to 0.39 in five readings). Each
+    from (0.45), from six on it holds (0.34 to 0.39 in five readings, at
+    the gain and key the look had then; 0.29 at eight with today's). Each
     bar is there because a wall that was no maze passed without it.
   */
   const drawn = (at) => { const px = new Uint8Array(480 * 270 * 4); for (let y = 0; y < 270; y++) for (let x = 0; x < 480; x++) px.fill(Math.round(255 * at(x, y)), (y * 480 + x) * 4, (y * 480 + x) * 4 + 3); return wallOf(px); };
@@ -265,6 +330,58 @@ try {
   check('a still camera\'s maze runs every way', fine.oneWay < 0.3 && fine.lined > 0.9, says(fine));
   check('the maze look\'s own camera leaves it a maze', isMaze(own) && own.steps === 481, `zoom ${look.feedbackZoom} a trip, turned ${look.feedbackTurn}°: ${says(own)}; ${own.steps} steps`);
   check('the camera it first had combs the same maze into stripes', first.oneWay > 0.6 && first.lined > 0.4 && !isMaze(first) && first.steps === 481, `zoom 1.012, turned 0.7°: ${says(first)}`);
+
+  /*
+    The dots go out, and a look's liquid does not: every line above reads a
+    maze with nothing else on the wall, and the app's film of the look those
+    lines passed (2026-12-24) was dots and short dashes, the dark parts empty
+    for eleven seconds. The camera's automatic gain meters the whole wall,
+    the liquid keyed into it as well, and past a mean of 0.34 of white it
+    closes down on all of it at once. A liquid that is most of that by
+    itself leaves the maze nothing to grow on.
+    So here a liquid stays lit: two half discs at the wall's ends, each 22%
+    of it, one bright enough to cover the loop at any key the look has had
+    (235 of 255) and one that a key of 0.65 mostly lets in (72% of it) and
+    0.75 does not (3%; 190 of 255). That is the house look's range, read
+    off eight frames of its app film: keyed at 0.65 the liquid is 0.16 to
+    0.39 of white as a mean over the wall, at 0.75 it is 0.08 to 0.23; the
+    discs are 0.32 and 0.21. The maze is read in the strip between them,
+    where nothing covers it (its lit share and stripe width in the middle
+    half of the strip, as on a whole wall).
+    The answers known beforehand: the look's own dials must make a maze of
+    the strip by the same bars as above. The dials the film had (gain 1.05,
+    key 0.65) leave it nearly dark, 9% lit with lines in 58% of it; what is
+    left here is a few long lone lines, not the film's dots, so this line
+    holds that the maze is starved and not what the starved wall looks like.
+    And it is the liquid that starves it: with no liquid the same old dials
+    make a maze of the whole wall (0.34 one way, 40% lit, a stripe every 51
+    lines), which is asked here too, or a look that had simply stopped
+    growing mazes would pass for one starved. (Once, by hand: the liquid
+    lit and the camera's gain held open, the old dials made a maze of the
+    strip, 54% lit, a stripe every 45.) Measured between and not asked:
+    gain 1.5 with key 0.65 a thinner maze (38% lit, a stripe every 55
+    lines), gain 1.05 with key 0.75 lines too far apart for one (24% lit, a
+    stripe every 88); and with both discs at 235 the look's own dials fail
+    too (29% lit, a stripe every 74), so the line holds the look over a
+    liquid like its own, about a fifth of white, and not over any liquid.
+  */
+  const liquid = [{ x: -0.89, y: 0, r: 0.5, rgb: [235, 235, 235] }, { x: 0.89, y: 0, r: 0.5, rgb: [190, 190, 190] }];
+  const X0 = 143, X1 = 337;   // 0.36 of the height either side of the middle; the discs end at 0.39
+  const under = async (s) => {
+    const r = await run(s, [...dots, ...liquid], 8, 60, 480, 270), strip = new Uint8Array((X1 - X0) * 270 * 4);
+    for (let y = 0; y < 270; y++) for (let i = 0; i < (X1 - X0) * 4; i++) strip[y * (X1 - X0) * 4 + i] = r.px[(y * 480 + X0) * 4 + i];
+    // The discs as the wall shows them, a patch of nine pixels in the middle of each: the channel of it that is brightest, as a mean.
+    const disc = (x) => { let t = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const at = ((135 + dy) * 480 + x + dx) * 4; t += Math.max(r.px[at], r.px[at + 1], r.px[at + 2]); } return t / 9; };
+    return { ...wallOf(strip, X1 - X0, 270), steps: r.steps, bright: disc(40), mid: disc(440) };
+  };
+  const WAS = { feedbackGain: 1.05, feedbackKey: 0.65 };
+  const beside = await under(look), starved = await under({ ...look, ...WAS }), bare = await lines({ ...look, ...WAS });
+  check('with a liquid left lit on the wall the maze look still grows a maze beside it', isMaze(beside) && beside.steps === 481 && Math.abs(beside.bright - 235) < 6,
+    `gain ${look.feedbackGain}, key ${look.feedbackKey}: ${says(beside)}; the bright disc ${f(beside.bright, 0)} of 255 on the wall`);
+  // The second disc at 190, as it is only where the key has let it in: where it has not, the loop is there, at 15 to 242 in six runs.
+  check('the gain and key its film had make a maze with no liquid on the wall, and with the liquid lit the camera closes down on it and starves the same maze',
+    isMaze(bare) && bare.steps === 481 && !isMaze(starved) && starved.lit < 0.2 && starved.steps === 481 && Math.abs(starved.bright - 235) < 6 && Math.abs(starved.mid - 190) < 6,
+    `gain 1.05, key 0.65, no liquid: ${says(bare)}. With it: ${says(starved)}; the discs ${f(starved.bright, 0)} and ${f(starved.mid, 0)} of 255 on the wall`);
 
   /*
     8. A flicker is a picture that comes back: the next frame differs more than

@@ -53,9 +53,7 @@ export function layerSettleSeconds(h0: number, mu: number): number {
 }
 
 export class FluidLayer extends FluidWet {
-  protected dropLayer: PingPong | null = null;
   private layerDrive: GPUTexture | null = null;
-  private layerLive = false;
   private layerSettle = 0;
   private layerThin = false;
 
@@ -94,6 +92,7 @@ export class FluidLayer extends FluidWet {
     const hasDrive = soap > 0 || alc > 0;
     if (!(depthMm > 0) || (!sp && !hasDrive && !this.layerLive)) {
       this.layerLive = false;
+      this.layerDepthM = 0;
       return false;
     }
     const h0 = depthMm / 1000;
@@ -101,15 +100,19 @@ export class FluidLayer extends FluidWet {
     if (this.oilSpreadLive || hasDrive) {
       if (!this.layerLive || !this.dropLayer || this.dropLayer.size[0] !== this.N) this.restLayer(pass);
       this.layerLive = true;
+      this.layerDepthM = h0;
       this.layerSettle = layerSettleSeconds(h0, mu);
     } else if (!this.layerLive || !this.dropLayer) {
+      this.layerDepthM = 0;
       return false;
     } else {
       this.layerSettle -= seconds;
       if (this.layerSettle <= 0) {
         this.layerLive = false;
+        this.layerDepthM = 0;
         return false;
       }
+      this.layerDepthM = h0;
     }
     // Build soap's and ethanol's combined σ drop (tensionDrive, PLAN 42n-1, 47g-7)
     // in soap units; layer.ts multiplies by SOAP_DROP to add it to Π in N/m.
@@ -165,6 +168,52 @@ export class FluidLayer extends FluidWet {
     for (const t of [this.dropLayer.a, this.dropLayer.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
   }
 
+  /**
+   * Lay a known layer thickness H = h / h₀ (`N × N`, clamped ≥ 0) and resting
+   * pool depth `depthMm` (0 disables the layer). Used by `scripts/layerdepth.mjs`
+   * to test depth and Snell refraction against an exact height profile (PLAN 47g-4).
+   */
+  setLayer(fill: number | Float32Array | ((x: number, y: number, n: number) => number), depthMm: number): void {
+    const mm = Math.max(0, Math.min(LAYER_DEPTH_MAX_MM, Number.isFinite(depthMm) ? depthMm : 0));
+    if (mm <= 0) {
+      this.layerLive = false;
+      this.layerDepthM = 0;
+      this.reads.wroteOne();
+      return;
+    }
+    if (!this.dropLayer || this.dropLayer.size[0] !== this.N) {
+      this.dropLayer = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'marangoni layer');
+    }
+    const n = this.N;
+    let data: Float32Array;
+    if (fill instanceof Float32Array) {
+      if (fill.length !== n * n) throw new Error(`setLayer: expected ${n * n} floats, got ${fill.length}`);
+      data = fill;
+    } else {
+      data = new Float32Array(n * n);
+      if (typeof fill === 'number') {
+        data.fill(Math.max(0, Number.isFinite(fill) ? fill : 1));
+      } else {
+        for (let j = 0; j < n; j++) {
+          const y = (j + 0.5) / n;
+          for (let i = 0; i < n; i++) {
+            const x = (i + 0.5) / n;
+            data[j * n + i] = Math.max(0, fill(x, y, n));
+          }
+        }
+      }
+    }
+    for (const tex of [this.dropLayer.a, this.dropLayer.b]) {
+      this.device.queue.writeTexture({ texture: tex }, data, { bytesPerRow: n * 4 }, [n, n]);
+    }
+    this.plateClean = false;
+    this.slicedFresh = false;
+    this.layerLive = true;
+    this.layerDepthM = mm / 1000;
+    this.layerSettle = 120;
+    this.reads.wroteOne();
+  }
+
   /** Read back the layer's thickness H = h / h₀ (`null` while it has never run). */
   async readLayer(): Promise<{ n: number; data: Float32Array } | null> {
     if (!this.dropLayer) return null;
@@ -173,11 +222,15 @@ export class FluidLayer extends FluidWet {
 
   override clear(): void {
     this.layerLive = false;
+    this.layerDepthM = 0;
     super.clear();
   }
 
   override clearSlice(slice: number): boolean {
-    if (slice === 0) this.layerLive = false;
+    if (slice === 0) {
+      this.layerLive = false;
+      this.layerDepthM = 0;
+    }
     return super.clearSlice(slice);
   }
 }

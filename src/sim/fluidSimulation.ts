@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { findPreset } from '../presets';
+import { ownPreset } from '../presets';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -33,7 +33,7 @@ import { OPEN_RIM, dyeDensityContrast, layerSpinDrag, type SpinDrag } from '../l
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
 import { stirOf, stirStickPsi } from '../lib/stir';
 import { glassSmearVec } from '../lib/glassSlide';
-import { frameSway, rockStep } from '../lib/plateRock';
+import { roomSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
 import { seedDyes } from '../lib/pinnedDyes';
@@ -1354,7 +1354,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = findPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
       return harmony;
     }
 
@@ -1929,7 +1929,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = findPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
     return harmony;
   }
 
@@ -2596,7 +2596,7 @@ export class FluidSimulation {
 
   /** The slosh dish: what drives it (lib/slosh.ts SloshDrive says why). */
   private stepSlosh(settings: VisualizerSettings, p: GpuStepParams) {
-    stepPlateSlosh(this.gpu, this.thinGap, settings.slosh ?? 0, frameSway(settings.frameSway), this.extTiltX, this.extTiltY,
+    stepPlateSlosh(this.gpu, this.thinGap, settings.slosh ?? 0, roomSway(settings), this.extTiltX, this.extTiltY,
       this.swingX, this.swingY, this.dishSpin, p, this.sloshClock, this.sloshSpin, this.dishKicks, this.sloshPresses, this.sloshDrive, this.plateAngle);
   }
 

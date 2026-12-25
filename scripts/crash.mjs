@@ -388,6 +388,17 @@ try {
     check('the button lights, and the chip asks', lit === 1 && chipUp, `lit ${lit}, chip ${chipUp ? 'up' : 'not up'}`);
   } else {
     skip('a destroyed device, the loss, the recovery, the stall', 'no drawing device');
+    // "No drawing device" has a third case besides a plate that never drew: one that draws too
+    // slowly to count (software WebGPU that presents gave a frame every few seconds in a cloud
+    // session, under the thirty in twenty seconds `drawing` asks). Its heartbeat is armed, so a
+    // gap of six seconds and the frame after it write a real "frames resumed" in the middle of
+    // section 4b's hand-written order, and a real fatal can land there too. Its frames are held
+    // for good here, as section 4 holds the fast plate's, and the heartbeat's own fatal is waited
+    // out, so the log 4b writes into is still. Nothing is checked: this is the bench, not a reading.
+    if (await page.evaluate(() => window.chromaglassDebug().crash.beats() > 0)) {
+      await eng.evaluate(() => { window.requestAnimationFrame = () => 0; });
+      await page.waitForFunction(() => window.chromaglassDebug().crash.thisLoad().some((e) => e.level === 'fatal' && e.source === 'heartbeat'), null, { timeout: 35_000 }).catch(() => {});
+    }
     // Without one, a fatal can still be written by hand to prove the rest.
     await page.evaluate(() => window.chromaglassDebug().crash.record('fatal', 'soak', 'a fatal written by hand'));
     const lit = await page.locator('[data-testid="crash-report-button"][data-lit="true"]').count();
@@ -397,11 +408,64 @@ try {
   // Read off the button, not the chip: the chip has gone by itself after 12 s.
   const nowWords = await page.locator('[data-testid="crash-report-button"]').getAttribute('title');
   check('a stop on this load is worded as now', /^The plate stopped — /.test(nowWords ?? ''), nowWords ?? 'no words');
+  // ── 4b. What the button and the chip say once the plate is back (55-20) ──
+  /*
+    The chip said "The plate stopped" for twelve seconds whether or not the
+    plate had come back, and said it again each time the button was mounted
+    (a desk opened, the phone's More sheet closed), over a plate that had been
+    drawing for an hour: mid-show that reads as a second fault. The words now
+    follow the log: a fatal with a comeback after it on the same load (a
+    recovery line, or the heartbeat's "frames resumed") is "stopped, then
+    recovered"; a fatal after that comeback is a stop again.
+
+    Written by hand here, in both branches, because the answer is the log's
+    order and nothing else, and because on this page the frames are held for
+    good (section 4, or the slow plate's hold above) or never came. The real order, a loss long enough for the
+    heartbeat's fatal and then a device that comes back, is section 6.
+
+    Each step has the line that must NOT change the words beside the one that
+    must: an info line that is no comeback, then the comeback. A check that
+    only read "recovered" at the end would pass on a button that said it for
+    every fatal.
+
+    Read off the button's title, which stays; the chip is read where it is
+    known to be up (it goes by itself after twelve seconds).
+  */
+  const STOPPED = 'The plate stopped — save a report';
+  const BACK = 'The plate stopped, then recovered — save a report';
+  const titleOf = (p) => p.locator('[data-testid="crash-report-button"]').getAttribute('title').catch(() => null);
+  const titleIs = (p, words, ms = 5000) => p.waitForFunction(
+    (w) => document.querySelector('[data-testid="crash-report-button"]')?.getAttribute('title') === w, words, { timeout: ms },
+  ).then(() => true).catch(() => false);
+  const chipOf = (p) => p.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 3000 }).catch(() => null);
+  const write = (p, level, source, msg) => p.evaluate(([l, s, m]) => { window.chromaglassDebug().crash.record(l, s, m); }, [level, source, msg]);
+
+  const said0 = await titleOf(page);
+  check('a stop with no comeback after it is worded as a stop', said0 === STOPPED, said0 ?? 'no words');
+  await write(page, 'info', 'soak', 'a line that is no comeback');
+  await page.waitForTimeout(400);
+  const said1 = await titleOf(page);
+  check('and a line that is no comeback leaves it so', said1 === STOPPED, said1 ?? 'no words');
+  await write(page, 'info', 'recovery', 'a comeback written by hand');
+  const back1 = await titleIs(page, BACK);
+  const chip1 = await chipOf(page);
+  check('a comeback after the stop turns the button and the chip to "stopped, then recovered"', back1 && chip1 === 'The plate stopped, then recovered',
+    `button "${await titleOf(page)}", chip "${chip1 ?? 'not up'}"`);
+  await write(page, 'fatal', 'soak', 'a second stop written by hand');
+  const stopped2 = await titleIs(page, STOPPED);
+  const chip2 = await chipOf(page);
+  check('a stop after that comeback is a stop again', stopped2 && chip2 === 'The plate stopped — save a report?', `button "${await titleOf(page)}", chip "${chip2 ?? 'not up'}"`);
+  // The heartbeat's own comeback, in the words it writes (lib/crashLog.ts: "frames resumed after Ns").
+  await write(page, 'info', 'heartbeat', 'frames resumed after 21.0s');
+  const back2 = await titleIs(page, BACK);
+  check('and the heartbeat\'s "frames resumed" is a comeback too', back2, await titleOf(page) ?? 'no words');
 
   // The sheet: nothing is captured until a button is pressed.
   await page.locator('[data-testid="crash-report-button"]').click();
   check('the sheet opens, with the log tail', await page.locator('[data-testid="crash-sheet"]').isVisible()
     && /\S/.test(await page.locator('[data-testid="crash-tail"]').innerText()));
+  const sheetSays = await page.locator('[data-testid="crash-sheet"]').innerText().catch(() => '');
+  check('and the sheet says the plate recovered', /The plate stopped, then recovered:/.test(sheetSays), sheetSays.split('\n').find((l) => /The plate stopped/.test(l))?.slice(0, 120) ?? 'no such line');
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 15_000 }).catch(() => null),
     page.locator('[data-testid="crash-save"]').click(),
@@ -427,6 +491,8 @@ try {
   // Kept for the phone below: once page2 loads, it is page2 that is the load before. Read
   // by hand, because context.storageState() opens a page of its own, which is a load too.
   const stopped = await page.evaluate(() => ({ origin: location.origin, localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) }));
+  // Asked before it loads, as the first page's was: section 6 loses this page's device where its engine is.
+  const eng2 = engineSide(page2);
   await page.close({ runBeforeUnload: false });
   await page2.goto(URL_BASE, { waitUntil: 'load' });
   await page2.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
@@ -446,14 +512,214 @@ try {
     `chip "${oldChip ?? 'not up'}", button "${oldLabel ?? 'no words'}"`);
   // The chip does not wrap, so longer words can run off a phone's left edge. The same
   // stop, carried to the narrowest phone still sold, in the phone's own layout.
-  const phone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, storageState: { cookies: [], origins: [stopped] } });
-  const small = await phone.newPage();
+  const oldPhone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, storageState: { cookies: [], origins: [stopped] } });
+  const small = await oldPhone.newPage();
   await small.goto(URL_BASE, { waitUntil: 'load' });
-  const box = await small.locator('[data-testid="crash-chip"]').first().boundingBox({ timeout: 30_000 }).catch(() => null);
+  const oldBox = await small.locator('[data-testid="crash-chip"]').first().boundingBox({ timeout: 30_000 }).catch(() => null);
   const onPhone = await small.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 2000 }).catch(() => '');
-  check('and on a 360-wide phone the whole chip is on the screen', !!box && box.x >= 0 && box.x + box.width <= 360 && /stopped last time/.test(onPhone),
-    box ? `x ${box.x.toFixed(0)} to ${(box.x + box.width).toFixed(0)} of 360, "${onPhone}"` : 'no chip');
-  await phone.close();
+  check('and on a 360-wide phone the whole chip is on the screen', !!oldBox && oldBox.x >= 0 && oldBox.x + oldBox.width <= 360 && /stopped last time/.test(onPhone),
+    oldBox ? `x ${oldBox.x.toFixed(0)} to ${(oldBox.x + oldBox.width).toFixed(0)} of 360, "${onPhone}"` : 'no chip');
+  await oldPhone.close();
+  // The stop the button is lit for here happened on the load before, and that load's last hand-written
+  // lines were a stop and then a comeback (section 4b). "Recovered" is a word about the plate on
+  // the screen now: this load's plate never stopped, so nothing came back, and the words must not
+  // borrow the last load's comeback. Nor this load's: a comeback is written here by hand, and the
+  // words are given time to turn before they are read. Without it the line passed with the guard
+  // in `cameBackAfter` deleted, since there was no comeback on this load for it to find (the
+  // check-skeptic's pass on 55-20).
+  await write(page2, 'info', 'recovery', 'a comeback written by hand on the load after the stop');
+  await titleIs(page2, BACK, 1500);
+  const prevTitle = await titleOf(page2);
+  check('and a stop on the load before is never called recovered', /^The plate stopped/.test(prevTitle ?? '') && !/recovered/.test(prevTitle ?? ''), prevTitle ?? 'no words');
+
+  // ── 6. A GPU that stays gone (55-20) ─────────────────────────────
+  // What was reported (docs/plan/55-ui-red-team.md, 55-20): after a loss the engine asks for a
+  // device eight times, backing off, for about two minutes (engine/start.ts), and when the last
+  // ask fails the plate fell to the page a first visitor gets on a browser without WebGPU:
+  // "ChromaGlass needs WebGPU… runs in Chrome or Edge", with "Be the laptop's remote" offered on
+  // the laptop itself. That page is right for somebody who has never seen the plate and wrong for
+  // a performer whose plate was drawing a minute ago. So this section makes the GPU stay gone the
+  // way a dead GPU process does (every adapter request answers null, which is what Chrome hands
+  // back then), loses the device, and reads what the screen says when the engine gives up.
+  //
+  // The ladder's waits are 1, 2, 4, 8, 16, 30, 30 and 30 seconds. The four long ones are cut to
+  // two seconds here and nothing else is touched: the same eight asks in the same order, about
+  // 23 seconds instead of 121, which is still longer than the 20 seconds the heartbeat takes to
+  // call the stall fatal, so the button's words are read in the state a performer meets them
+  // in (lit for a stop, the plate not back). The waits below would also pass on the uncut ladder,
+  // slowly; the cut is only so that the check does not spend four minutes of the Mac's shard
+  // waiting on a timer. A timer of exactly 16 or 30 seconds that is somebody else's would fire
+  // early while the GPU is held away: nothing this section reads hangs on one.
+  //
+  // It needs a plate that has drawn: `crash.beats()` (the frames the heartbeat has counted, the
+  // worker's among them) is what the page itself goes by to tell mid-show from first-run. Software
+  // WebGPU that presents draws slowly (a frame every few seconds on a cloud machine) and that is
+  // enough here, so this part runs wherever `PW_WEBGPU=1 PW_PRESENT=1` does, not only on the Mac.
+  const drew = (p, ms = 45_000) => p.waitForFunction(() => (window.chromaglassDebug?.()?.crash?.beats() ?? 0) > 0, null, { timeout: ms }).then(() => true).catch(() => false);
+  const goneForGood = (side) => side.evaluate(() => {
+    const g = globalThis;
+    g.__crashCheckTimeout = g.setTimeout;
+    g.setTimeout = (fn, ms, ...rest) => g.__crashCheckTimeout(fn, ms === 16_000 || ms === 30_000 ? 2000 : ms, ...rest);
+    // An own property over the prototype's method, as the "no adapter" lines above do it: taking
+    // the property off again (`givenBack`) is the real request back.
+    navigator.gpu.requestAdapter = () => Promise.resolve(null);
+    window.chromaglassDebug().loseDevice();
+  });
+  const givenBack = (side) => side.evaluate(() => {
+    const g = globalThis;
+    delete navigator.gpu.requestAdapter;
+    if (g.__crashCheckTimeout) { g.setTimeout = g.__crashCheckTimeout; delete g.__crashCheckTimeout; }
+  });
+  const stoppedPage = async (p, ms = 160_000) => {
+    const up = await p.locator('[data-testid="gpu-stopped"]').waitFor({ state: 'visible', timeout: ms }).then(() => true).catch(() => false);
+    return up ? await p.locator('[data-testid="gpu-stopped"]').innerText().catch(() => '') : null;
+  };
+  const says = (t) => (t ?? 'no page').replace(/\s+/g, ' ').slice(0, 90);
+  // The plate's own frame, read back through the report's door, has something on it: true, false,
+  // or null when the report carried no picture at all. Asked again every three seconds, since the
+  // first frames after a new device are laid before the liquid is. The report gives its picture
+  // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
+  // about three to draw one frame in a cloud session, so there the answer was null every time
+  // (measured 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any).
+  // Thirty seconds without one is taken as a bench that has none to give.
+  const painted = async (p, ms = 90_000) => {
+    let seen = false;
+    for (const from = Date.now(); Date.now() - from < (seen ? ms : 30_000); await p.waitForTimeout(3000)) {
+      const shot = await p.evaluate(async () => (await window.chromaglassDebug().crash.report('crash check: is the plate painted'))?.screenshot ?? null).catch(() => null);
+      if (shot?.painted === true) return true;
+      if (shot) seen = true;
+    }
+    return seen ? false : null;
+  };
+  // The loop's count rises before the frame is drawn (engine/frame/loop.ts), and a rebuilt stage
+  // draws nothing until its solver and pipelines are up, so a retry or a reload that came back
+  // black would turn the loop and pass on the count alone (the check-skeptic's pass on 55-20).
+  // So the picture is its own line. On a Mac it must be there and painted; elsewhere a bench
+  // with no picture to give skips it by name rather than passing it.
+  const paintedLine = async (p, name, came) => {
+    const picture = came ? await painted(p) : false;
+    if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
+    else check(name, picture === true, picture === true ? 'the report\'s frame is painted' : picture === null ? 'the report carried no picture in 30 s' : 'no painted frame in 90 s');
+  };
+  // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never
+  // draws is a failure, not a reason to skip: a skip there would be green on the one bench that
+  // can run these lines. Such a bench is slow, so it is given longer to draw its first frame.
+  const mustDraw = process.platform === 'darwin' || (!!process.env.PW_WEBGPU && !!process.env.PW_PRESENT);
+  const drawWait = mustDraw ? 120_000 : 45_000;
+
+  await eng2.ready(60_000).catch(() => false);
+  if (await drew(page2, drawWait)) {
+    await goneForGood(eng2);
+    const text = await stoppedPage(page2);
+    check('a GPU that stays gone ends on a page that says the GPU stopped', /The GPU stopped/.test(text ?? ''), says(text));
+    // Equal lines in a row are kept as one with a count (lib/crashLog.ts), so the three 30 s asks
+    // are one line with two repeats, unless the heartbeat's fatal lands between two of them and
+    // splits it. Each line is counted once and once more per repeat, so both read "30 30 30", and
+    // a ladder that gave up after six or seven tries reads one or two and is red: read as one
+    // "30" per line, six, seven and eight tries all looked the same (the check-skeptic's pass).
+    // A device lost in its first five seconds is "short-lived" (engine/start.ts): the loss itself
+    // waits the ladder's first second, with no line, and the lines begin at 2. This page's device
+    // may be either, so both are the whole ladder.
+    const ladder = await page2.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => /no device yet after a loss/.test(e.msg))
+      .flatMap((e) => Array(1 + (e.repeats ?? 0)).fill(/asking again in (\d+)s/.exec(e.msg)?.[1])).join(' '));
+    check('after the whole ladder, not before', /^(1 )?2 4 8 16 30 30 30$/.test(ladder), `asked again after ${ladder || 'nothing'} s`);
+    const tryText = await page2.locator('[data-testid="gpu-retry"]').innerText({ timeout: 3000 }).catch(() => null);
+    const reloadText = await page2.locator('[data-testid="gpu-reload"]').innerText({ timeout: 3000 }).catch(() => null);
+    check('it offers Try again and Reload', tryText === 'Try again' && reloadText === 'Reload', `"${tryText}" and "${reloadText}"`);
+    check('and says the set is kept', /set and saved looks are kept/i.test(text ?? ''), says(text));
+    const firstRun = await page2.locator('[data-testid="needs-webgpu"], [data-testid="needs-webgpu-remote"], [data-testid="webgpu-help-toggle"]').count();
+    check('it is not the first-run page: no browser list, no "be the laptop\'s remote"', text !== null && firstRun === 0 && !/Chrome|Edge|Safari|remote|WebGPU/i.test(text),
+      `${firstRun} first-run parts${/Chrome|Edge|Safari|remote|WebGPU/i.test(text ?? '') ? ', and first-run words' : ''}`);
+    // The heartbeat calls the stall fatal 20 s after the last frame, and nothing has come back:
+    // the button is lit for this load's stop and must not say recovered yet.
+    const fatalNow = await page2.waitForFunction(() => { const c = window.chromaglassDebug().crash; const f = c.lastFatal(); return !!f && f.load === c.load && f.source === 'heartbeat'; }, null, { timeout: 30_000 }).then(() => true).catch(() => false);
+    const goneWords = await titleIs(page2, STOPPED);
+    check('while the GPU is gone the button says the plate stopped, not that it recovered', fatalNow && goneWords, `${fatalNow ? 'a heartbeat fatal on this load' : 'no heartbeat fatal on this load'}, button "${await titleOf(page2)}"`);
+
+    // Try again, with the GPU answering again: the page goes, a device comes, frames are drawn.
+    await givenBack(eng2);
+    const then = await page2.evaluate(() => { const c = window.chromaglassDebug().crash; return [c.thisLoad().filter((e) => e.source === 'recovery').length, c.beats()]; });
+    await page2.locator('[data-testid="gpu-retry"]').click();
+    const pageGone = await page2.locator('[data-testid="gpu-stopped"]').waitFor({ state: 'detached', timeout: 15_000 }).then(() => true).catch(() => false);
+    const plateBack = await page2.waitForFunction(([r, b]) => { const c = window.chromaglassDebug().crash; return c.thisLoad().filter((e) => e.source === 'recovery').length > r && c.beats() > b; }, then, { timeout: 150_000 }).then(() => true).catch(() => false);
+    check('Try again takes the page away and the engine runs again', pageGone && plateBack, `${pageGone ? 'page gone' : 'page still up'}, ${plateBack ? 'a new device and the loop turning' : 'no new device or no turn of the loop in 150 s'}`);
+    await paintedLine(page2, 'and the frame it then draws is painted', pageGone && plateBack);
+    const backWords = await titleIs(page2, BACK, 10_000);
+    check('and the button then says the plate stopped, then recovered', backWords, await titleOf(page2) ?? 'no words');
+  } else if (mustDraw) {
+    check('the plate draws on the second load', false, `no frame in ${drawWait / 1000} s`);
+  } else {
+    // No frame was ever drawn, so the other half can be read instead: whatever page this browser
+    // gets, it is not the mid-show one, which is only for a plate that was drawing. Any of the
+    // three pages is waited for, the mid-show one among them: waiting for the first-run page alone
+    // and then counting mid-show pages could not fail, since the product shows one or the other
+    // and a wrong mid-show page would only have skipped the line (the check-skeptic's pass).
+    const anyPage = '[data-testid="needs-webgpu"], [data-testid="app-no-webgpu"], [data-testid="gpu-stopped"]';
+    const anyUp = await page2.locator(anyPage).first().waitFor({ state: 'visible', timeout: 15_000 }).then(() => true).catch(() => false);
+    const firstRunUp = await page2.locator('[data-testid="needs-webgpu"], [data-testid="app-no-webgpu"]').count();
+    const midShowUp = await page2.locator('[data-testid="gpu-stopped"]').count();
+    const pageSays = anyUp ? await page2.locator(anyPage).first().innerText().catch(() => '') : '';
+    if (anyUp) check('a browser that never drew gets the first-run page, not the mid-show one', firstRunUp > 0 && midShowUp === 0, `${firstRunUp} first-run, ${midShowUp} mid-show; the page up says "${says(pageSays)}"`);
+    skip('a GPU that stays gone, its page, Try again', 'no frame was drawn here (run with PW_WEBGPU=1 PW_PRESENT=1, or on the Mac)');
+  }
+
+  // ── 7. The same on a phone (55-20) ───────────────────────────────
+  // The chip and the page are the desk's own components, not a phone copy, so what a phone can
+  // get wrong is room: a chip that does not wrap ran 20 px off a 360-wide screen once when its
+  // words grew, and a page laid under the phone's controls would show two buttons nobody can
+  // press. Both are measured on a 360 by 740 touch screen, the narrowest the phone checks use.
+  const phoneContext = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, storageState: await context.storageState() });
+  // The second page has said all it has to say, and a plate still drawing behind the phone's
+  // halves the frames software WebGPU has to give (measured in a cloud session: with it open the
+  // phone drew no frame in 45 s; with it closed, the phone's page came up and drew).
+  await page2.close({ runBeforeUnload: false });
+  const phone = await phoneContext.newPage();
+  const engPhone = engineSide(phone);
+  await phone.goto(URL_BASE, { waitUntil: 'load' });
+  await phone.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
+  const within = (b) => !!b && b.x >= 0 && b.x + b.width <= 360 && b.y >= 0 && b.y + b.height <= 740;
+  const box = (b) => (b ? `x ${Math.round(b.x)} to ${Math.round(b.x + b.width)}, y ${Math.round(b.y)} to ${Math.round(b.y + b.height)}` : 'not on the page');
+  await write(phone, 'fatal', 'soak', 'a stop written by hand on the phone');
+  await write(phone, 'info', 'recovery', 'a comeback written by hand on the phone');
+  const phoneChip = phone.locator('[data-testid="crash-chip"]');
+  // The stored log brings the earlier loads' stops with it, so the chip can be up on arrival with
+  // the "stopped" words and turn a moment later, and it slides in over 0.15 s: its words are
+  // waited for, then its entry, before either is read.
+  await phone.waitForFunction(() => /^The plate stopped, then recovered/.test(document.querySelector('[data-testid="crash-chip"]')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {});
+  await phone.waitForTimeout(300);
+  const phoneChipWords = await chipOf(phone);
+  const phoneChipBox = await phoneChip.boundingBox().catch(() => null);
+  check('on a 360-wide phone the recovered chip is whole on the screen', phoneChipWords === 'The plate stopped, then recovered' && within(phoneChipBox), `"${phoneChipWords ?? 'not up'}", ${box(phoneChipBox)}`);
+
+  await engPhone.ready(60_000).catch(() => false);
+  if (await drew(phone, drawWait)) {
+    await goneForGood(engPhone);
+    const text = await stoppedPage(phone);
+    const tryBox = await phone.locator('[data-testid="gpu-retry"]').boundingBox().catch(() => null);
+    const reloadBox = await phone.locator('[data-testid="gpu-reload"]').boundingBox().catch(() => null);
+    check('on the phone a GPU that stays gone ends on the same page', /The GPU stopped/.test(text ?? ''), says(text));
+    check('its two buttons are on the screen and a finger tall', within(tryBox) && within(reloadBox) && tryBox.height >= 44 && reloadBox.height >= 44,
+      `Try again ${box(tryBox)}; Reload ${box(reloadBox)}`);
+    // A trial click goes through every step of a tap but the tap: it fails when something else
+    // (the phone's controls, a sheet) would take the touch at the button's middle.
+    const reach = (id) => phone.locator(`[data-testid="${id}"]`).click({ trial: true, timeout: 5000 }).then(() => true).catch(() => false);
+    const tryReach = await reach('gpu-retry');
+    const reloadReach = await reach('gpu-reload');
+    check('and nothing lies over them', tryReach && reloadReach, `Try again ${tryReach ? 'takes the tap' : 'is covered'}, Reload ${reloadReach ? 'takes the tap' : 'is covered'}`);
+    // Reload is the page's own reload: a new load, with the GPU as the browser now has it.
+    const loadBefore = await phone.evaluate(() => window.chromaglassDebug().crash.load);
+    await phone.locator('[data-testid="gpu-reload"]').tap().catch(() => {});
+    const reloaded = await phone.waitForFunction((was) => { const l = window.chromaglassDebug?.()?.crash?.load; return l !== undefined && l !== was; }, loadBefore, { timeout: 30_000 }).then(() => true).catch(() => false);
+    const runsAgain = reloaded && await drew(phone, drawWait);
+    check('Reload starts the page again and the engine runs', reloaded && runsAgain && await phone.locator('[data-testid="gpu-stopped"]').count() === 0,
+      `${reloaded ? 'a new load' : 'the same load'}, ${runsAgain ? 'the loop turning' : `no turn of the loop in ${drawWait / 1000} s`}`);
+    await paintedLine(phone, 'and the frame the reloaded phone draws is painted', reloaded && runsAgain);
+  } else if (mustDraw) {
+    check('the plate draws on the phone', false, `no frame in ${drawWait / 1000} s`);
+  } else {
+    skip('the phone\'s mid-show page and its two buttons', 'no frame was drawn here (run with PW_WEBGPU=1 PW_PRESENT=1, or on the Mac)');
+  }
+  await phoneContext.close();
 } finally {
   await browser.close();
   stop();

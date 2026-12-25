@@ -22,7 +22,14 @@
  * panels at its place, and an edit that survives a reload of the stored
  * tabs. Each rule has its mutant in DESK_MUTANTS, run with assistant.mjs's
  * own.
+ *
+ * Two neighbours are called from here, since assistant.mjs cannot take
+ * another line: a picture's colours as the palette, which is the hand's
+ * (assistant-palette.mjs, PLAN 43d-3), and get_settings' `info`
+ * (assistant-info.mjs, PLAN 44c-3).
  */
+import { infoLines } from './assistant-info.mjs';
+import { PALETTE_MUTANTS, paletteFullLines, palettePageLines, palettePlayLines } from './assistant-palette.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,6 +85,7 @@ export async function deskPlayLines({ mcp, display, check }) {
     up.ok && hand.ok && sent.some((m) => m.do === 'tab' && m.tab === 'Setup') && sent.some((m) => m.do === 'hand' && m.hand.tool === 'press')
       && r.every((x) => !x.ok && /Full mode is needed/.test(x.text)) && display.since(t, 'assistant-desk').length === 0,
     `${up.text} | ${hand.text} | ${r.map((x) => x.text).join(' | ')}`.slice(0, 240));
+  await palettePlayLines({ mcp, display, check });
 }
 
 /** In Full. */
@@ -147,6 +155,9 @@ export async function deskFullLines({ mcp, display, check, phone }) {
     pin.r.ok && pin.sent.some((m) => m.do === 'pin' && m.surface === 'design' && m.key === 'stockGrain' && m.on === true) && view.r.ok && view.sent.some((m) => m.view?.activity === true && m.view.ambient === true)
       && s1?.pins?.recipe?.includes('stockGrain') && s1.activity === true && s1.ambient === true && !none.r.ok && none.sent.length === 0,
     `${pin.r.text} | ${view.r.text} | ${none.r.text}`.slice(0, 220));
+
+  await paletteFullLines({ mcp, display, check });
+  await infoLines({ mcp, check });
 
   const t = Date.now();
   phone.ws.send(JSON.stringify({ type: 'assistant-desk', do: 'tabs', op: 'reset-all' }));
@@ -220,9 +231,11 @@ export async function deskPageLines(page, say, guard) {
     && JSON.stringify(hand) === '["tool magnet","amount magnet 3"]' && JSON.stringify(page.HAND_TOOLS.slice().sort()) === JSON.stringify(guard.DESK_TOOLS.slice().sort())
     && guard.AMOUNT_RANGE.join() === `${page.HAND_AMOUNT.min},${page.HAND_AMOUNT.max}`,
   `the page's askDesk finds a tab by id or name and answers a wrong one with the tabs there are, renames one so the stored tabs read it back after a reload, puts a deleted tab back with its panels at its place once and only once (a refused delete holding its place in Undo's list), folds a panel out and refuses one not out or not a panel (with the list), refuses a pin the desk cannot draw, finds a palette by name, holds a layer to the plates on the stage, says when a door is not running, and keeps the guard's tools and Amount range its own (${JSON.stringify(r)} ${JSON.stringify(did)} ${JSON.stringify(hand)})`.slice(0, 600));
+  await palettePageLines(say);
 }
 
 export const DESK_MUTANTS = [
+  ...PALETTE_MUTANTS,
   { rule: 'desk-play', file: 'assistantDesk.js', find: "const PLAY_DOES = new Set(['tab', 'hand']);", replace: "const PLAY_DOES = new Set(['tab', 'hand', 'tabs', 'panel', 'pin', 'view']);" },
   { rule: 'desk-tab', file: 'assistantDesk.js', find: "{ out: { do: d, tab: message.tab } } : { reason: 'tab:", replace: "{ out: { do: d } } : { reason: 'tab:" },
   { rule: 'desk-answer', file: 'assistant.js', find: "send({ type: 'assistant-desk', ...call.out, ...answerOf(message) });", replace: "send({ type: 'assistant-desk', ...call.out });" },

@@ -85,8 +85,18 @@ const RETUNES: Record<string, Partial<VisualizerSettings>> = {
     all over the picture, some twenty five of them by the end, were Oil Beads
     at the 0.18 every look starts with: small drops of clear oil have no place
     in a lamp, and on the old bright ground nobody had seen them.
+
+    Oil Tension 0.18, where the look had the dial's top (59-37b). Once the
+    bottle laid the wax's pull at the faces (gpu/fluid/bottle.ts) the top was
+    as stiff as it says: filmed in the Mac app, the wax joined into one dark
+    body nine seconds in and only swelled and sank from there on. Four
+    films down the dial were put to the owner, who picked the one where blobs
+    neck, let go and rejoin (2026-12-24). That was 0.12, which is also
+    spatter: 17 specks at once and torn scraps for eight seconds of the
+    minute. At 0.18 there are two to five bodies all through, a teardrop that
+    lets go and is taken back, and under half the specks on both songs filmed.
   */
-  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024, hueJourney: 0, beads: 0 },
+  'lava-lamp': { ledColor: '#6a1440', waxGlow: 0.75, globalSpeed: 0.024, hueJourney: 0, beads: 0, oilTension: 0.18 },
   /*
     Lacing Run: dimmer. Y 0.17 at 10 s, 0.09 at 30 s and 60 s, and by 30 s
     the amber tongue the description promises was one soft blurred blob on

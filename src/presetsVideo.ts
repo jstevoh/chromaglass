@@ -58,18 +58,29 @@ export const VIDEO_LOOKS: readonly {
       // carried, and a maze's lines across that way are rubbed out: with the camera this look first had (zoom
       // 1.012 a trip, turned 0.7°) the app's film of it was stripes streaming out of the middle and no maze at
       // all. Measured over forty dots, as how far the lines in a patch all run one way (0 every way, 1 one way,
-      // `npm run videoloop`): 0.19 with the camera still, 0.75 with that one, 0.34 with this. Turning combs it
+      // `npm run videoloop`): 0.19 with the camera still, 0.75 with that one, 0.34 with this (at the gain and
+      // key the look had then; 0.29 at today's). Turning combs it
       // more than zooming does, which stretches the maze and has it grow new lines: 0.43 turned 0.25° and not
       // zoomed, with an eighth of the wall bare, 0.33 zoomed 1.005 and not turned. Past zoom 1.007 it leaves the
       // wall faster than it grows back. The turn is a tenth of a degree, a fifth of a step of its dial, and is
       // what keeps the maze slowly wheeling: touch Loop Turn and the look is the way back to it.
-      // With the camera slow the maze no longer rides out to the edges, so more of the liquid is let into the loop
-      // to start it everywhere (key 0.65 for 0.75: over Neon Coral Reef, lines on 88% of the wall at 4 s for 70%),
-      // and the colour knob is up, since a line now stays where it grew and its age is all that colours it (1° a
-      // trip, the wheel round in 12 s: the maze runs through the rainbow from the liquid outwards; at 0.6° most
-      // of it stayed the liquid's red).
-      feedback: 1, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.05, feedbackPeaking: 1.2,
-      feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 1, feedbackKey: 0.65,
+      // The screen's gain is at the top of its dial, and that is what makes it a maze over a liquid. The camera
+      // has an automatic gain: past a mean of 0.34 of white over the whole wall it closes down, on all of the
+      // wall at once (wgsl/videoLoop.ts), and the liquid keyed into the loop is metered with the loop. Over this
+      // look the liquid alone, keyed at 0.65, is 0.16 to 0.39 (eight frames of Neon Coral Reef's app film), so
+      // the camera was closed down before the maze had grown at all, and at a gain of 1.05 what a loop keeps
+      // then is spots and short pieces: the app's film of 2026-12-24 was dots and dashes, the black parts empty
+      // until 11 s. With the liquid taken off the wall, or the camera's gain held open, the same dials made a
+      // maze. Over those frames at the app's 720 lines, read where the loop shows at 4, 8 and 12 s: 59, 50 and
+      // 68% of the light in pieces three stripes long with 14, 25 and 8% in spots; at this gain and key 86, 92
+      // and 96% with 2, 1 and 1%, and lines in 98% of the blocks where the loop shows at 2 s.
+      // The key is back at 0.75, where it was before the tube lagged. At 0.65 more of the liquid was let in to
+      // start the maze everywhere, which the gain now does, and what it let in was all the camera allows
+      // (0.08 to 0.23 at 0.75). The colour knob is up, since a line now stays where it grew and its age is all
+      // that colours it (1° a trip, the wheel round in 12 s: the maze runs through the rainbow from the liquid
+      // outwards; at 0.6° most of it stayed the liquid's red).
+      feedback: 1, feedbackZoom: 1.005, feedbackTurn: 0.1, feedbackDelay: 0.033, feedbackGain: 1.5, feedbackPeaking: 1.2,
+      feedbackContrast: 0.3, feedbackFocus: 4, feedbackHue: 1, feedbackKey: 0.75,
       // Seen on the tube the camera films, or the maze's edges are drawn with a pen: a set's bandwidth, its lines and the colour running off them.
       tape: 1, tapeTear: 0, tapeSmear: 0.8, tapeSnow: 0.2, tapeLines: 0.6,
       sceneMappings: [{ source: 'hits', feature: 'kickHit', setting: 'feedbackPeaking', depth: 0.2 }],
@@ -83,6 +94,14 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       feedback: 1, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
       feedbackKey: 0.6, feedbackGlass: 0.5, feedbackShiftX: 0.1,
+      // The screen the camera films is seen smaller on every trip (zoom 0.78), so with a hard edge the look's films
+      // showed the screen itself, copy inside copy: straight top, left and bottom edges, corners and slanted sides
+      // among the folded dye (59-19i). Loop Edge lets the filmed screen fall away round and soft, as a tube's
+      // picture does toward its rim. At 0.6 the Mac app's film of the look has no straight edge left and its
+      // inner copies, colour and liquid are as they were; the cost, read off the same frames with and without, is
+      // a picture 9% darker on average (117 to 107 of 255) and fainter outer copies. At 1 the cloud run over the
+      // house look's film kept less of the loop's light for no further gain in the edges, so 0.6 it is.
+      feedbackEdge: 0.6,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
   },
@@ -103,13 +122,17 @@ export const VIDEO_LOOKS: readonly {
     description: 'The beam of a television set lifted by the light it draws: the liquid stands up as a landscape of glowing lines. The music plays the liquid and never the beam, which would shake the whole wall.',
     from: 'galaxy',
     settings: {
-      raster: 1, rasterLines: 96, rasterHeight: 0.18,
+      // Relief Smooth at the top of its dial: each of a line's 320 segments was lifted by one point sample of the
+      // liquid, and where Galaxy is fine-grained that drew a zigzag, a tooth a segment (59-19i). In the Mac app's
+      // films the zigzag is gone at 1 and the lines still follow the liquid's shapes, with sharp peaks a little
+      // rounder; at a half a few small kinks were left, so the look takes the whole of it.
+      raster: 1, rasterLines: 96, rasterHeight: 0.18, rasterSmooth: 1,
     },
     /*
       Galaxy's palm on the clap is left out here as it is in Howlround, for the one reason that
       holds for any look: a look takes the palm where its own film shows the clap and the look is
-      still itself, and Scan Relief has no such film yet. It was rated as it is (round five, a
-      wow, and picked for the gallery), and its beam is lifted by the light it draws, so what a
+      still itself, and Scan Relief has no such film yet. It was rated without it (round five, a
+      wow, and picked for the gallery, before Relief Smooth), and its beam is lifted by the light it draws, so what a
       push of a pixel in the liquid does to its lines cannot be read off Galaxy's film.
     */
     without: ['areaPress'],

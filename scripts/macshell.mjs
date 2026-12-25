@@ -64,13 +64,18 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
+// The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
+const PROJECTOR = process.argv.includes('--projector');
 const NO_BUILD = process.argv.includes('--no-build');
 // How long part 3 streams the plate (scripts/macshell-live.mjs): 10 s in the check, 600 for PLAN 13-native-5's ten minutes.
 const LIVE_SECONDS = (() => { const at = process.argv.indexOf('--live-seconds'); const n = at > 0 ? Number(process.argv[at + 1]) : NaN; return n > 0 ? n : 10; })();
@@ -697,11 +702,29 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──
+try {
+  wallsCore({ check, probeSays });
+  stageCore({ check, probeSays, root });
+  clockCore({ check, probeSays, root });
+  minuteCore({ check, probeSays, root });
+  await pageCore({ check, root, scratch });
+} catch (err) {
+  check('the plate walls part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2i. where View → Projector Drawn by Metal is kept: each data folder's show.json (scripts/macshell-projector.mjs, PLAN 13-native-6g-3) ──
 try {
   projectorCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the projector choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2i-2. a projector nobody has met: mirrored, slow, 4:3, one of two, moved (scripts/macshell-wall.mjs, PLAN 13-native-1i) ──
+try {
+  await wallCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the unknown projector part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
@@ -913,6 +936,9 @@ async function litInTheApp() {
     // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
     delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
+    // The app keeps a check off the projector by itself (WallPermit.swift). The Projector
+    // menu's trial is about the wall, so it asks; the full run asks only when its caller did.
+    if (PROJECTOR) env.CHROMAGLASS_WALL = '1';
     Object.assign(env, extra);
     let output = '';
     try {
@@ -933,6 +959,10 @@ async function litInTheApp() {
 
   const { acquireFilmLock } = await import('./maclock.mjs');
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
+  if (PROJECTOR) {
+    try { await projectorInTheApp({ ask, check, note }); } finally { release(); outside.close(); }
+    return;
+  }
   let guarded = null;
   let open = null;
   let knocksGuarded = 0;
@@ -952,6 +982,8 @@ async function litInTheApp() {
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
+    // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
+    await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {

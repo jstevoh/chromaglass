@@ -6,6 +6,7 @@
  */
 
 import type { SolverCarry } from '../solverTypes';
+import type { KeepPool } from './keep';
 import { SOLVER_VEL_FORMAT } from '../wgsl/pack';
 import { DISH_METRES, DISH_REST_GAP, DISH_GAP_METRES, DISH_GAP_FIELD_METRES, OIL_NU, thicknessViscosity } from '../../lib/turntable';
 import { OIL_THERMAL_DSIGMA, WATER_SIGMA } from '../../lib/liquidProps';
@@ -27,6 +28,8 @@ export type GroupNode = { kids: Map<unknown, GroupNode>; group?: GPUBindGroup };
 
 export interface FieldCarry extends SolverCarry {
   readonly device: GPUDevice;
+  /** A keep's (handOver(at)): the solver's scratch its textures are, which readKept reads through and leaves standing (keep.ts, 54r-1n-i). None on a move's carry. */
+  readonly pool?: KeepPool;
   readonly dye: GPUTexture | null;
   readonly vel: GPUTexture | null;
   readonly phase: GPUTexture | null;
@@ -399,6 +402,10 @@ export const OIL_CELLS = 0.5;
   at full strength the explicit force (mixForce) sheds the interface off
   as a haze. That is a shortcut of the solver, not the wax, and PLAN
   27f-9s is to lay the capillary implicitly so the full nine can stand.
+  Since PLAN 59-37b a standing bottle (bottle.ts) does lay it at the
+  faces, with a cap on the pull a step carries, so the four stays: the
+  nine is not tried there yet. SEALED_CELLS is now the tipped plates'
+  short of a bottle (Gravity under 0.9).
 
   SEALED_CELLS: at OIL_CELLS' half a cell the cap cut the stronger force
   where it rounds a blob (nine times under it: 0.73, against 0.94); one cell is the
@@ -1412,8 +1419,9 @@ export const LIQUID_DENSITY = 1000;
   The dial is unchanged in range and is the share of the oil's own tension.
 
   The cap was 38e's second half: on the open thin gap there is none since
-  PLAN 38e-2b (OIL_CELLS says why); the sealed bottle keeps SEALED_CELLS
-  for its haze (27f-9q).
+  PLAN 38e-2b (OIL_CELLS says why); a sealed plate tipped short of a
+  bottle keeps SEALED_CELLS for its haze (27f-9q), and a standing bottle
+  has none either since PLAN 59-37b (bottle.ts).
 */
 export function oilMobility(sigma: number, plate = PLATE_METRES): number {
   return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / plate ** 3;

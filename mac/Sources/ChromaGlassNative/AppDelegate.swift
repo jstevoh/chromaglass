@@ -210,6 +210,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     wall.retire()
                     self.dawnPlate = nil
                     show.takePlateBack(note: PlateFallback.note(.wall))
+                    // After the page is asked to mount its plate, so the wall it then opens
+                    // (the kind the menu chose) finds an engine to paint it.
+                    show.plateLeftWall()
                 }
                 plate.toPage = { [weak show] line in show?.engineSays(line) }
                 // Under the page (6b-14, View → Plate Drawn by Metal): the wall's layer goes
@@ -219,6 +222,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // (13-native-9c): the wall's frames, copied from its surfaces, since under the
                 // plate the page's canvas is empty and a page-encoded stream sends black.
                 plate.streamTo(show.live.streamer)
+                // The projector's wall (13-native-1h). Under this plate the page draws nothing,
+                // so neither wall it used to paint (the web view's, or the Metal one from a
+                // read-back of its canvas) had a picture: black on the show Mac's dry run,
+                // 2026-12-24. While the plate lies under the page the show window says so, the
+                // page opens the projector drawn by Metal, and that projector is handed each
+                // surface the helper finishes, at the plate's own pixels and in its own format
+                // (half-float and P3 where the plate is), with no read-back and no 1080p cap.
+                // A wall that could not take the format is left fed by the page and the window
+                // stops saying the plate can feed one, so the page does not ask again all night.
+                if plate.draftOptions != nil {
+                    var refused = false
+                    show.plateFeeds = { [weak plate] in
+                        guard let plate else { return false }
+                        return !refused && !plate.ended
+                    }
+                    show.plateToWall = { [weak plate] wall in
+                        guard let plate, !plate.ended else { return }
+                        guard let wall = wall as? MetalProjector else { plate.feedWall(nil); return }
+                        guard let feed = wall.feedFromPlate(format: plate.format, gamut: plate.gamut) else { refused = true; return }
+                        plate.feedWall(feed)
+                    }
+                }
                 // The Design desk's Preview (13-native-6c-2): the page's second plate, which
                 // until this item mounted the page's own WebGPU engine in an opaque box over
                 // the wall's layer. Its lines come through a door of their own (engine.js) to

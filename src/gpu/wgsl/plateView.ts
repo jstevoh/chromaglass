@@ -50,17 +50,18 @@ export const CALC_OPL_WGSL = /* wgsl */ `
 */
 // The column's depth in rest gaps, from the view's gap (calcOpl's h).
 fn oplDepth(gap: f32) -> f32 { return select(1.0, clamp(gap / 0.03, 0.3, 3.0), gap > 0.001); }
-fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
-  let h = oplDepth(v.y);
+fn oplIor(dyeN: f32, v: vec3f, dn: f32) -> f32 {
   if (v.z < 1.5) {
-    let n = N_CLEAR + dyeN + v.x * 0.137 + v.z * 0.087 + dn;
-    return n * h;
+    return N_CLEAR + dyeN + v.x * 0.137 + v.z * 0.087 + dn;
   }
   let film = v.z - 2.0;
   let deltaOil = v.x * 0.137;
   let deltaFilm = film * 0.087;
   let nWet = N_CLEAR + dyeN + deltaOil + deltaFilm + dn;
   let nDry = 1.0 + deltaOil + deltaFilm;
-  return mix(nDry, nWet, viewWet) * h;
+  return mix(nDry, nWet, viewWet);
+}
+fn calcOpl(dyeN: f32, v: vec3f, dn: f32) -> f32 {
+  return oplIor(dyeN, v, dn) * oplDepth(v.y);
 }
 `;

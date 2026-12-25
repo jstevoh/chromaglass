@@ -4,7 +4,7 @@
  *   npm run enginehelper                  the lane's logic, then the helper on Dawn with no screen (cloud: Mesa's Vulkan)
  *   npm run enginehelper -- --lane-only   the lane's logic alone (no GPU, a second)
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
- *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper and its resize (6b-14; under a minute)
+ *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
@@ -71,6 +71,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
+import { openFailRun, openFailBars } from './enginehelper-open.mjs';
+import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
@@ -381,6 +383,30 @@ if (!args.includes('--lane-only')) {
     console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
   }
 
+  /*
+   * 13-native-6b-29: an open the helper cannot finish says `opened: null`,
+   * once, straight after its fault, and nothing else says it
+   * (scripts/enginehelper-open.mjs says why a word and not a rule about
+   * faults, and what the one helper is sent). Bars: the fault that costs
+   * nothing (an unknown message) came first and the failed open's fault after
+   * it, or the run measured nothing; exactly one answer in the whole life
+   * carries `opened`, it is null with the import's error, and it is the very
+   * next answer after that fault; the open after it answered `ready`, once
+   * (the helper outlived the failed one, which is the case the app could not
+   * see); the device lost after that said its own fault and two frames drew
+   * on the new device, with no second word; the helper ended by itself, 0.
+   * Before the word the same life ran whole and read 0 words.
+   */
+  async function openLine() {
+    const to = performance.now();
+    const o = openFailBars(await openFailRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { settings: { ...classic, simResolution: N }, desk } }));
+    line(o.ok, `an open the helper cannot finish says so, and only that does (${((performance.now() - to) / 1000).toFixed(0)} s): answers carrying \`opened\` ${o.words} (bar exactly 1), at answer ${o.wordAt} straight after the failed open's fault at ${o.failed} (bar the next answer), saying ${JSON.stringify(o.wordError)} (bar null with the import's error); the unknown message's fault before it at ${o.unknown} (bar said, and no word for it); \`ready\` ${o.readies} time(s) at ${o.ready} (bar once, after the word: the helper outlived the open); the device lost after it said its fault at ${o.lost} (bar after the ready) and ${o.drewAfter} frames drew on the new device (bar ≥ 2); the helper ended ${o.code} (bar 0)`);
+  }
+  if (args.includes('--open-only')) {
+    await openLine();
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
   /**
    * The engine's own picture of the plate (13-native-6b-10) and the app's HDR
    * surfaces (6b-9), on one helper each. `before` + `after` frames, a `grab`
@@ -497,7 +523,41 @@ if (!args.includes('--lane-only')) {
       && sameShape(sz.grab?.width, sz.grab?.height, p1) && isLook(sz.grab) && sz.faults.length === 0;
     line(ok, `the helper opened at the page canvas's box and resized on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): ${SIZE_OPEN.width} × ${SIZE_OPEN.height} points at ${SIZE_OPEN.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}), a look ${isLook(a)}; turned to ${SIZE_TURN.width} × ${SIZE_TURN.height}: surfaces ${sz.resized?.width ?? '?'} × ${sz.resized?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${cv?.width ?? '?'} × ${cv?.height ?? '?'} (bar: that shape, no larger), ${sz.drewAfter} frames drawn after (bar ≥ 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)} (${b?.colours ?? 0} colours); opens ${lv?.opens ?? '?'}, resizes ${lv?.resizes ?? '?'}, devices ${b?.lane?.app?.devices ?? '?'} (bars 1, 1, 1); the engine's grab ${sz.grab?.width ?? '?'} × ${sz.grab?.height ?? '?'}, a look ${isLook(sz.grab)}; ${sz.faults.length} faults${sz.faults.length ? `: ${JSON.stringify(sz.faults.slice(0, 2))}` : ''}`);
   }
+  {
+    /*
+     * 13-native-1h-2: the helper drawn at a stage's pixels while a projector
+     * wall is up, and back at its box's when the wall ends
+     * (scripts/enginehelper-stage.mjs says why and what it runs). Bars: the
+     * first read is the box's pixels (480 × 300); the staged resize answered
+     * with the stage's pixels (640 × 360, not the box's) and an engine canvas
+     * of exactly those pixels at once (a stage this small opens whole; the
+     * share a 4K stage opens at is the Mac's reading, 13-native-1h-2g), held
+     * to the number and not to the shape, since a canvas of half the stage
+     * has its shape too; `again` frames drawn under it; the read is 640 × 360
+     * and the engine's own grab is 640 × 360 and a look; the stage
+     * lifted and the box turned, the resize answered 300 × 480 with a canvas
+     * of that shape, frames drawn and a read of 300 × 480 and a look; one
+     * open and one device through all of it, and no fault. Then the control:
+     * the same stage with a resize that names no pixels must be said as a
+     * fault naming the canvas and the surface, or the quiet above proves
+     * nothing.
+     */
+    const ts = performance.now();
+    const st = await stageRun({ root, cache, index, query: QUERY, wire: ENGINE_WIRE_VERSION, open: { frames: before + after, settings: { ...classic, simResolution: N }, desk } });
+    const [a, b, c] = st.reads, [ra, rb] = st.resized, p0 = pixelsOf(STAGE_BOX), p1 = pixelsOf(STAGE_TURNED), lv = c?.lane?.lives;
+    const said = st.control.map((m) => String(m.message ?? m.error ?? '')).find((t) => /the engine sized its canvas/.test(t));
+    const ok = a?.width === p0.width && a?.height === p0.height && isLook(a)
+      && ra?.width === STAGE.width && ra?.height === STAGE.height && ra?.canvas?.width === STAGE.width && ra?.canvas?.height === STAGE.height
+      && st.drew[0] >= 8 && b?.width === STAGE.width && b?.height === STAGE.height && isLook(b)
+      && st.grab?.width === STAGE.width && st.grab?.height === STAGE.height && isLook(st.grab)
+      && rb?.width === p1.width && rb?.height === p1.height && sameShape(rb?.canvas?.width, rb?.canvas?.height, p1) && rb?.canvas?.width <= p1.width
+      && st.drew[1] >= 8 && c?.width === p1.width && c?.height === p1.height && isLook(c)
+      && lv?.opens === 1 && lv?.resizes === 2 && c?.lane?.app?.devices === 1 && st.faults.length === 0
+      && !!said;
+    line(ok, `the helper drawn at a stage's pixels and back on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): the box ${STAGE_BOX.width} × ${STAGE_BOX.height} points at ${STAGE_BOX.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}); under a stage of ${STAGE.width} × ${STAGE.height}: surfaces ${ra?.width ?? '?'} × ${ra?.height ?? '?'} (bar the stage's), engine canvas ${ra?.canvas?.width ?? '?'} × ${ra?.canvas?.height ?? '?'} (bar the stage's own pixels), ${st.drew[0]} frames drawn (bar 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)}, the engine's grab ${st.grab?.width ?? '?'} × ${st.grab?.height ?? '?'} (bar the stage's own pixels) a look ${isLook(st.grab)}; lifted and turned: surfaces ${rb?.width ?? '?'} × ${rb?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, ${st.drew[1]} frames drawn (bar 8), read ${c?.width ?? '?'} × ${c?.height ?? '?'}, a look ${isLook(c)}; opens ${lv?.opens ?? '?'} (bar 1), resizes ${lv?.resizes ?? '?'} (bar 2), devices ${c?.lane?.app?.devices ?? '?'} (bar 1), faults ${st.faults.length} (bar 0)${st.faults.length ? ` ${JSON.stringify(st.faults).slice(0, 300)}` : ''}; control, the stage with a resize that names no pixels: ${said ? `said "${said}"` : `NOT said (${JSON.stringify(st.control).slice(0, 300)})`}`);
+  }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
+  await openLine();
   const tg = performance.now();
   const grabImport = await grabRun('bgra8unorm', true, 'p3');
   const grabHdr = await grabRun('rgba16float', false);

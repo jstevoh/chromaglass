@@ -114,3 +114,13 @@ Open from Desk v2, each its own thread (the UI lane):
   - 2026-12-21, #1973: the owner said on 2026-12-22 that Load-in's plate bar may differ from the other tabs.   So `npm run layout`'s "the plate bar and the header carry the same actions" holds each tab to its   own switch (`scripts/layoutPlateBar.mjs`): `plate-mode-segmented` once on Perform and Sequence,   `plate-wall-test-segmented` and `plate-identify` once on Load-in, and the other tab's switch   drawn nowhere. It moved out of `scripts/layout.mjs` because that file sits at the 100 KB budget.
   - 2026-12-21, #1973: Live | Test pattern and Identify are 110 px wider than Wall | Preview, so at 1440×900   Load-in's bar wrapped to two rows and dropped the plate 42 px below the other tabs. The name's   floor is 64 px on Load-in (100 px elsewhere), which keeps the bar one row there, and the   switch+Save group is pushed to the bar's right end (`ml-auto`), so Save sits in the same place   on every tab whether the bar is one row or two. Measured: plate preview y142 h414 on Perform   and Load-in at 1440×900, y184 h272 on both at 1280×800; Save at x842 on both at 1280×800   (Perform's Save was at x509 before, Load-in's at x619).
   - 2026-12-21, #1973: `scripts/panel.mjs`'s `"and they are the same actions on both"` only checks   `layoutName`, so it stays green.
+- **8-draw-a-3** — **Shipped** 2026-12-24, #2123 (`docs/plan/log/2026-12/24-8-draw-a-3-oscwall.md`). (S) OSC's `/blow`, `/drop`, `/press` still take the plate's point,
+  not the wall's, so a TouchOSC pad has the old pad's fault (only its middle lands
+  under the finger). A `/wall/...` form, or a flag argument, as the remote's `wall`.
+  - 2026-12-24, #2123: `npm run oscwall` tests the real show server wire + `parseRemoteGesture` + `pointerOnPlate` (no GPU required), and checks that `src/app/useRemote.ts` keeps passing `g.wall` into `onWall` for `blow`, `drop` and `press`.
+- ~~**8j** What a knob is called, and what it does~~ (the owner, 2026-10-22: the names on
+  the deck's knobs were cut to the knob's width, and a drag swapped the name for the value
+  under a chip laid over the row above, so a hand could not tell which knob it had). Story
+  in `docs/plan-shipped.md` §8j (moved 2026-10-29, 19m).
+- **8j-1** — **Shipped** 2026-12-24, #2091 (`docs/plan/log/2026-12/24-8j-1-remote-slider-tip.md`). (S) The remote page (`RemoteControl.tsx`) has its own sliders and no card;
+  its names are whole, but the line would help there too.

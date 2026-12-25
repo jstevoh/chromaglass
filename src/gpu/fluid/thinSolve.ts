@@ -49,13 +49,28 @@
  * cells), and keeps no new state across steps but its direction.
  *
  * Only a plate with walls takes it (`walls`, the caller's: a live chemical
- * garden). On a plate without them the V-cycle alone converges at the rate
- * every Thin Gap number was measured at (`npm run thingap`, `bubbledye`:
- * the same readings with the Krylov step and without), and the nine
- * dispatches it cost a step there broke the thin step's dispatch budget
- * (`npm run encode`, H2c-3: 202 against at most 193) for nothing seen. So
- * the open plate's step is main's, dispatch for dispatch, and the Krylov
- * step is paid only where the drag jumps a thousandfold from cell to cell.
+ * garden, or grooved glass, `glassGrooves > 0`). On a plate without them the
+ * V-cycle alone converges at the rate every Thin Gap number was measured at
+ * (`npm run thingap`, `bubbledye`: the same readings with the Krylov step and
+ * without), and the nine dispatches it cost a step there broke the thin step's
+ * dispatch budget (`npm run encode`, H2c-3: 202 against at most 193) for
+ * nothing seen. So the open plate's step is main's, dispatch for dispatch, and
+ * the Krylov step is paid only where the drag or conductance jumps sharply
+ * from cell to cell.
+ *
+ * Why grooved glass needs it too (PLAN 59-14, `npm run oilpack`): at full
+ * depth the winding channels are 1.65× and the land 0.35× of the cover's gap,
+ * a 105× jump in Hele-Shaw conductance (M ∝ h³) across 2-cell walls repeating
+ * across the plate. With bilinear prolongation and piecewise-constant
+ * restriction, the plain V-cycles actually diverged on that jump (at 128² on
+ * step 1, max |∇·(hu)|Δt/h went 0.016 at 2 cycles → 0.040 at 8 → 0.372 at 16
+ * → 35.48 at 32; 7.24e37 after 15 steps). Even at 2 cycles the residual
+ * divergence compressed oil past full inside the channels (1.83 at 128², 7.98
+ * at 512² hitting the ±8 guard and losing 0.2% oil), even where every cell
+ * around the peak already held c = 1.0 (`mixAdvectSub` alone packed to 4.04 at
+ * 128² and 17.97 at 512²). Wrapping the V-cycles in FCG(1) with the two extra
+ * cycles drops the residual below 1e-4 and holds max oil fraction at 1.0000 on
+ * both grids without clamping or deleting oil.
  */
 import { WARM_GROUPS } from '../wgsl/thinWarm';
 
@@ -99,16 +114,17 @@ export interface ThinRig {
  * a submit (`arg4`), so each different (stage, first) pair has its own name.
  */
 export function thinSolve(rig: ThinRig, pass: GPUComputePassEncoder, warm: (GPUBuffer | GPUTexture)[], krylov: (GPUBuffer | GPUTexture)[], n: number, cycles: number, openEdge: number, walls: boolean): void {
+  const total = cycles + (walls ? GARDEN_CYCLES : 0);
   const wide = WARM_GROUPS * 64;
   rig.run(pass, 'hsWarm', rig.arg('warm dot', openEdge, 0), warm, wide);
   rig.run(pass, 'hsWarm', rig.arg('warm fit', 0, 1), warm, 64);
   rig.run(pass, 'hsWarm', rig.arg('warm scale', 0, 2), warm, n * n);
   if (!THIN_KRYLOV || !walls) {
-    for (let c = 0; c < cycles; c++) rig.cycle(pass);
+    for (let c = 0; c < total; c++) rig.cycle(pass);
     return;
   }
-  if (cycles > 0) rig.run(pass, 'hsKrylov', rig.arg('krylov save', 0, 0), krylov, n * n);
-  for (let c = 0; c < cycles; c++) {
+  if (total > 0) rig.run(pass, 'hsKrylov', rig.arg('krylov save', 0, 0), krylov, n * n);
+  for (let c = 0; c < total; c++) {
     rig.cycle(pass);
     if (c > 0) {
       rig.run(pass, 'hsKrylov', rig.arg('krylov conj', openEdge, 1), krylov, wide);
