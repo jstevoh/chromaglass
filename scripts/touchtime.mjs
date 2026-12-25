@@ -31,7 +31,7 @@
  * `--break` drops `touchAt` so the 40 ms touch-time check must go red.
  */
 import { readFileSync } from 'node:fs';
-import { eventTime, makeRelayClock, stampHand, handAtOf, HAND_MESSAGES } from '../src/lib/relayClock.ts';
+import { eventTime, makeRelayClock, stampHand, handAtOf, HAND_MESSAGES, RIDE_MESSAGES } from '../src/lib/relayClock.ts';
 import { makeHeldGestures } from '../src/engine/heldGestures.ts';
 
 const BREAK = process.argv.includes('--break');
@@ -153,33 +153,144 @@ console.log('\n3. a hand sent 40 ms after its touch lands Input Delay after the 
 // ---------------------------------------------------------------- 4. source wiring
 console.log('\n4. source wiring');
 {
-  const hook = readFileSync('src/hooks/useRemoteLink.ts', 'utf8');
-  check('useRemoteLink send takes optional at and passes it to stampHand',
-    /const send = useCallback\(\(message: RemoteMessage, at\?: number\) =>/.test(hook) &&
-    /stampHand\(message, role, clock, performance\.now\(\), at\)/.test(hook));
+  /*
+    Comments out before any source is read (same `code` helper as
+    `scripts/rowfade.mjs`): a regex matching a commented-out call left above
+    the live line must fail (PLAN 54i-2g-2). Block comments, and line comments
+    not inside a string (a URL's // follows a colon or a quote).
+  */
+  const code = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+  const EXPECTED_HAND_TYPES = [
+    'blow', 'drop', 'spray', 'splatter', 'pour', 'streak', 'press', 'finger', 'magnet', 'spin', 'stirbar', 'rings', 'pad-hold',
+  ];
+  const EXPECTED_RIDE_TYPES = ['patch'];
+  const PAD_SEND_COUNT = 7;
 
-  const play = readFileSync('src/components/phone/PhonePlay.tsx', 'utf8');
-  check('PhonePlay reuses eventTime from relayClock',
-    /import \{[^}]*\beventTime\b[^}]*\} from '\.\.\/\.\.\/lib\/relayClock'/.test(play) &&
-    /const stamp = \(e: Event\) => eventTime\(e\.timeStamp, performance\.now\(\)\)/.test(play));
+  const sameSet = (set, expected) => {
+    const actual = [...set].sort();
+    const want = [...expected].sort();
+    return actual.length === want.length && actual.every((t, i) => t === want[i]);
+  };
 
-  const pads = readFileSync('src/components/phone/PhonePads.tsx', 'utf8');
-  check('PhonePads passes eventTime(e.timeStamp, performance.now()) to hit',
-    /import \{[^}]*\beventTime\b[^}]*\} from '\.\.\/\.\.\/lib\/relayClock'/.test(pads) &&
-    /doorRef\.current\?\.hit\(i, t, squeezeOf\(e\), eventTime\(e\.timeStamp, performance\.now\(\)\)\)/.test(pads));
+  const checkHook = (raw) => {
+    const hook = code(raw);
+    return /const send = useCallback\(\(message: RemoteMessage, at\?: number\) =>/.test(hook) &&
+      /stampHand\(message, role, clock, performance\.now\(\), at\)/.test(hook);
+  };
 
-  const remote = readFileSync('src/components/RemoteControl.tsx', 'utf8');
-  const padDoorHitOk = /hit: \(key, target, squeeze, at\) => send\(\{ type: 'pad-hold', do: 'hit', key, target, squeeze \}, at\)/.test(remote);
-  const ringsOk = /send\(\{ type: 'rings',[^;]*\}, e\.timeStamp\)/.test(remote);
-  const padSendStart = remote.indexOf('const padSend = ');
-  const padSendEnd = remote.indexOf('const onPadDown = ');
-  const padSendBody = padSendStart >= 0 && padSendEnd > padSendStart ? remote.slice(padSendStart, padSendEnd) : '';
-  const padSends = [...padSendBody.matchAll(/send\(\{[^;]*\);/g)].map((m) => m[0]);
-  const allPadHandsStamped = padSends.length >= 6 && padSends.every((call) => call.endsWith(', at);'));
-  const expectedTypes = [...HAND_MESSAGES].filter((t) => t !== 'pad-hold' && t !== 'rings');
-  check('RemoteControl passes at/e.timeStamp for pad-hold hit, rings, and every padSend call',
-    padDoorHitOk && ringsOk && allPadHandsStamped && expectedTypes.every((t) => padSendBody.includes(`'${t}'`)),
-    `padDoorHit=${padDoorHitOk}, rings=${ringsOk}, padSends=${padSends.length}, allStamped=${allPadHandsStamped}`);
+  const checkPlay = (raw) => {
+    const play = code(raw);
+    const hasImport = /import \{[^}]*\beventTime\b[^}]*\} from '\.\.\/\.\.\/lib\/relayClock'/.test(play);
+    const hasStamp = /const stamp = \(e: Event\) => eventTime\(e\.timeStamp, performance\.now\(\)\)/.test(play);
+    const startIdx = play.indexOf('const onStart = ');
+    const moveIdx = play.indexOf('const onMove = ');
+    const endIdx = play.indexOf('const onEnd = ');
+    const onStartBody = startIdx >= 0 && moveIdx > startIdx ? play.slice(startIdx, moveIdx) : '';
+    const onMoveBody = moveIdx >= 0 && endIdx > moveIdx ? play.slice(moveIdx, endIdx) : '';
+    const hasStart = /const now = stamp\(e\);/.test(onStartBody);
+    const hasDrag = /f\.dragAt = stamp\(e\)/.test(onMoveBody);
+    return {
+      ok: hasImport && hasStamp && hasStart && hasDrag,
+      detail: `import=${hasImport}, stamp=${hasStamp}, start=${hasStart}, dragAt=${hasDrag}`,
+    };
+  };
+
+  const checkPads = (raw) => {
+    const pads = code(raw);
+    return /import \{[^}]*\beventTime\b[^}]*\} from '\.\.\/\.\.\/lib\/relayClock'/.test(pads) &&
+      /doorRef\.current\?\.hit\(i, t, squeezeOf\(e\), eventTime\(e\.timeStamp, performance\.now\(\)\)\)/.test(pads);
+  };
+
+  const checkRelayClock = (raw, handSet, rideSet) => {
+    const relay = code(raw);
+    const handOk = sameSet(handSet, EXPECTED_HAND_TYPES);
+    const rideOk = sameSet(rideSet, EXPECTED_RIDE_TYPES);
+    const stampOk = /!\(HAND_MESSAGES\.has\(message\.type\) \|\| RIDE_MESSAGES\.has\(message\.type\)\)/.test(relay);
+    return {
+      ok: handOk && rideOk && stampOk,
+      detail: `hands=${handSet.size}/${EXPECTED_HAND_TYPES.length}, rides=${[...rideSet].join(',') || 'none'}, stampGate=${stampOk}`,
+    };
+  };
+
+  const checkRemote = (raw) => {
+    const remote = code(raw);
+    const padDoorHitOk = /hit: \(key, target, squeeze, at\) => send\(\{ type: 'pad-hold', do: 'hit', key, target, squeeze \}, at\)/.test(remote);
+    const ringsOk = /send\(\{ type: 'rings',[^;]*\}, e\.timeStamp\)/.test(remote);
+    // 54i-2d: the phone's patch send goes through useRemoteLink's send, where
+    // stampHand stamps RIDE_MESSAGES at send time (fader touch timeStamp is 54i-2d-touch).
+    const patchOk = /const patch = useCallback\(\s*\(partial: Partial<VisualizerSettings>\) => send\(\{ type: 'patch', settings: partial \}(?:, [^)]+)?\),\s*\[send\],\s*\);/.test(remote);
+    const padSendStart = remote.indexOf('const padSend = ');
+    const padSendEnd = remote.indexOf('const onPadDown = ');
+    const padSendBody = padSendStart >= 0 && padSendEnd > padSendStart ? remote.slice(padSendStart, padSendEnd) : '';
+    const padSendAtOk = /const at = e\.timeStamp;/.test(padSendBody);
+    const padSendCalls = [...padSendBody.matchAll(/\bsend\(/g)].length;
+    const padSends = [...padSendBody.matchAll(/\bsend\([^;]*\);/g)].map((m) => m[0]);
+    const allPadHandsStamped = padSendCalls === PAD_SEND_COUNT && padSends.length === PAD_SEND_COUNT &&
+      padSends.every((call) => call.endsWith(', at);'));
+    const expectedPadTypes = EXPECTED_HAND_TYPES.filter((t) => t !== 'pad-hold' && t !== 'rings');
+    const padTypesOk = expectedPadTypes.every((t) => padSendBody.includes(`'${t}'`));
+    return {
+      ok: padDoorHitOk && ringsOk && patchOk && padSendAtOk && allPadHandsStamped && padTypesOk,
+      detail: `padDoorHit=${padDoorHitOk}, rings=${ringsOk}, patch=${patchOk}, padAt=${padSendAtOk}, padSends=${padSends.length}/${padSendCalls} (want ${PAD_SEND_COUNT}), allStamped=${allPadHandsStamped}, types=${padTypesOk}`,
+    };
+  };
+
+  const hookSrc = readFileSync('src/hooks/useRemoteLink.ts', 'utf8');
+  check('useRemoteLink send takes optional at and passes it to stampHand', checkHook(hookSrc));
+
+  const playSrc = readFileSync('src/components/phone/PhonePlay.tsx', 'utf8');
+  const playRes = checkPlay(playSrc);
+  check('PhonePlay reuses eventTime and stamps onStart and f.dragAt with stamp(e)', playRes.ok, playRes.detail);
+
+  const padsSrc = readFileSync('src/components/phone/PhonePads.tsx', 'utf8');
+  check('PhonePads passes eventTime(e.timeStamp, performance.now()) to hit', checkPads(padsSrc));
+
+  const relaySrc = readFileSync('src/lib/relayClock.ts', 'utf8');
+  const relayRes = checkRelayClock(relaySrc, HAND_MESSAGES, RIDE_MESSAGES);
+  check('relayClock exports the 13 hand types, ride patch, and stamps both in stampHand', relayRes.ok, relayRes.detail);
+
+  const remoteSrc = readFileSync('src/components/RemoteControl.tsx', 'utf8');
+  const remoteRes = checkRemote(remoteSrc);
+  check('RemoteControl stamps pad-hold hit, rings, patch (send-time via RIDE_MESSAGES), and all 7 padSend calls with e.timeStamp', remoteRes.ok, remoteRes.detail);
+
+  // Standing controls: each fault from 54i-2g-2 mutated onto a copy must fail its matcher.
+  const control = (name, unchanged, ok) => check(`control ${name}`, !unchanged && !ok);
+
+  const ringsLine = remoteSrc.match(/^[ \t]*send\(\{ type: 'rings',[^\n]*$/m)?.[0] ?? '';
+  const pourLine = remoteSrc.match(/^[ \t]*send\(\{ type: 'pour',[^\n]*$/m)?.[0] ?? '';
+  const stampLine = hookSrc.match(/^[ \t]*const raw = JSON\.stringify\(stampHand\([^\n]*$/m)?.[0] ?? '';
+
+  const mutF = remoteSrc.replace('const at = e.timeStamp;', 'const at = performance.now();');
+  control('(f) padSend uses performance.now() for at', mutF === remoteSrc, checkRemote(mutF).ok);
+
+  const mutG = ringsLine ? remoteSrc.replace(ringsLine, `// ${ringsLine.trim()}\n${ringsLine.replace(', e.timeStamp);', ');')}`) : remoteSrc;
+  control('(g) rings unstamped with old line commented out', mutG === remoteSrc, checkRemote(mutG).ok);
+
+  const mutH = stampLine ? hookSrc.replace(stampLine, `// ${stampLine.trim()}\n${stampLine.replace(', at)', ')')}`) : hookSrc;
+  control('(h) stampHand drops at with old line commented out', mutH === hookSrc, checkHook(mutH));
+
+  const mutI = pourLine ? remoteSrc.replace(pourLine, '') : remoteSrc;
+  control('(i) pour send deleted from padSend', mutI === remoteSrc, checkRemote(mutI).ok);
+
+  const mutL = pourLine ? remoteSrc.replace(pourLine, '      send(m);') : remoteSrc;
+  control('(l) pour sent as send(m) with no at', mutL === remoteSrc, checkRemote(mutL).ok);
+
+  const mutJ = playSrc.replace('const now = stamp(e);', 'const now = performance.now();');
+  control('(j) PhonePlay onStart uses performance.now()', mutJ === playSrc, checkPlay(mutJ).ok);
+
+  const mutJDrag = playSrc.replace('f.dragAt = stamp(e)', 'f.dragAt = performance.now()');
+  control('(j-drag) PhonePlay f.dragAt uses performance.now()', mutJDrag === playSrc, checkPlay(mutJDrag).ok);
+
+  const noFinger = new Set(HAND_MESSAGES);
+  noFinger.delete('finger');
+  check('control (k) finger dropped from HAND_MESSAGES', noFinger.size === HAND_MESSAGES.size - 1 && !checkRelayClock(relaySrc, noFinger, RIDE_MESSAGES).ok);
+
+  const noPatch = new Set(RIDE_MESSAGES);
+  noPatch.delete('patch');
+  check('control (patch) patch dropped from RIDE_MESSAGES', noPatch.size === RIDE_MESSAGES.size - 1 && !checkRelayClock(relaySrc, HAND_MESSAGES, noPatch).ok);
+
+  const mutPatchSend = remoteSrc.replace(/send\(\{ type: 'patch', settings: partial \}(?:, [^)]+)?\)/, "socketSend({ type: 'patch', settings: partial })");
+  control('(patch-send) RemoteControl patch bypasses send', mutPatchSend === remoteSrc, checkRemote(mutPatchSend).ok);
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');
