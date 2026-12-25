@@ -2,6 +2,7 @@ import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, typ
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { OnAirPill } from './OnAirPill';
+import { GuestsKill } from '../GuestsControls';
 import { TabStrip } from './TabStrip';
 import type { TabEdit } from '../../hooks/useDeskLayout';
 import { LOCKUP_URL, MARK_URL } from '../../brand';
@@ -458,6 +459,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
             )}
           </div>
         ) : dotsAt(tight)}
+        <GuestsKill />
         <OnAirPill onOpen={onLiveShow} />
         <button
           onClick={onSearch}
