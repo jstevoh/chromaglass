@@ -198,8 +198,8 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   fault this check was written for had no share to hide behind.
 */
 const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
-const SHARE_LINE = 'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));';
-const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n).x != 0.0));';
+const SHARE_LINE = 'let gain = stepGain(slowed);';
+const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0));';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',

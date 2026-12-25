@@ -83,7 +83,7 @@ const cut = {
       // And the share of a step an edge answers by (stepGain, PLAN 53-16r) put out with it. The share is worked out for what
       // a step can hold, so at this check's long step it holds the cut spread too: the edge stays whole and the control
       // stops showing what the spread is for (measured on Metal: 7/7 before the share, 6/7 with it, this line the one lost).
-      const share = 'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));';
+      const share = 'let gain = stepGain(slowed);';
       if (src.split(share).length !== 2) throw new Error('capwave control: the edge\'s share of a step is not where the control expects it');
       return { contents: src.replace(share, 'let gain = 1.0;').replace(at, 'sum += select(0.0, exp(-0.5 * f32(j * j) / (s * s)), abs(c.w - kind) < 0.01) * c.xyz;'), loader: 'ts' };
     });

@@ -1411,7 +1411,7 @@ export class FluidPasses extends FluidFields {
     const wide = spreadOf(S60), thin = spreadOf(S * slow);
     const lay = (from: number, voted: boolean, label: string) => {
       const args = this.arg(label, [a[0], a[1], a[2], wide, this.capHist ? capWorstWave(S, wide) : 0, thin,
-        S60 > VOTE_S_LEAST ? S : -S, voted ? capWorstWave(S * slow, thin) : 0]);
+        S60, voted ? capWorstWave(S * slow, thin) : 0]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);

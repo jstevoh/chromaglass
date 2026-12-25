@@ -202,39 +202,38 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
 
   What a step may not hold, it answers by less (PLAN 53-16r). At thirty
   steps a second on 512² Splodascope's 35 drops and Classic's 168 broke
-  into speckle inside half a minute (2 bodies left of each, 250 specks of
+  into speckle inside half a minute (2 and 20 bodies left, 250 specks of
   water; faces at 26 and 40 cells a step), and at sixty they did not. The
-  bound above was the reason, twice over. Its μ is the step's own, and
-  sixty's width leaves a wave at thirty at g(3μ + 2) = 5.4, past 4: the
-  paragraph above took that for the linear model being cautious, on runs
-  of a few steps, and over half a minute it was the model that was right
-  (Classic breaks up at thirty with Film Hold at 0 too). And it knows only
-  tension's stiffness. A film's push falls off over FILM_DECAY cells of
-  water, so an edge pushed one cell nearer its neighbour is pushed back
-  harder, by both edges' moving at once twice Π/FILM_DECAY: a spring that
-  acts on waves of every length, S·s·k a step where tension's is S·k³, and
-  it was in no bound at all. At sixty a film stood just inside, at thirty
-  well past.
+  bound above was the reason. Its μ is the step's own, and sixty's width
+  leaves a wave at thirty at g(3μ + 2) = 5.4, past 4: the paragraph above
+  took that for the linear model being cautious, on runs of a few steps,
+  and over half a minute it was the model that was right (Classic breaks
+  up at thirty with Film Hold at 0 too).
 
   So each edge cell answers by a share γ of the step: what the spread is
   laid on is γ(2K − K' − P'), γ the most that keeps γ·g(3μ + 2) at
-  CAP_LIMIT with both springs in μ. Whatever γ is, the pull still comes to
-  K at rest (it scales what the pull lacks, not the pull), so no drop's
-  shape and no film's thickness moves; only how fast an edge past the
-  bound takes up a change does. The lean goes with it, or a step held to a
-  fifth of its answer would lean five times as hard on its G·K. γ is 1 at
-  sixty and faster away from a film, which is today's step to the bit,
-  and it asks nothing of the frame's rate: a stall's long step is held by
-  the same line. A wider spread holds the bound too and was measured
-  beside it: thirty at its own width still broke Classic to 43 bodies of
-  168 (the wide spread runs over from one drop to the next), and γ with
-  that width kept 45, where γ alone kept 93 and sixty keeps 103.
+  CAP_LIMIT, one number a step for each law (capWorstWave, stepGain).
+  Whatever γ is, the pull still comes to K at rest (it scales what the
+  pull lacks, not the pull), so no drop's shape moves; only how fast an
+  edge past the bound takes up a change does. The lean goes with it, or a
+  step held to half its answer would lean twice as hard on its G·K. γ is
+  1 at sixty and faster, where the spread is the step's own, which is
+  that step to the bit, and it asks nothing of the frame's rate: a
+  stall's long step is held by the same line. A wider spread holds the
+  bound too and was measured beside it: thirty at its own width still
+  broke Classic to 43 bodies of 168 (the wide spread runs over from one
+  drop to the next), and γ with that width kept 45, where γ alone keeps
+  103, as sixty does. The price is the pace the paragraph above bought: a
+  thirty's drops join about a fifth slower than sixty's (joinpace).
 
-  The bound is taken in two parts, tension's worst wave (capWorstWave, a
-  number a step for each law) and the film's (3·S·s·k·g, whose own worst
-  is at k = 1/w or the grid's last wave), and their sum held: the two sit
-  at different k, so the sum is over the worst and the step a little
-  slower than it need be, and one edge cell pays an exp and no loop.
+  A film's push is a spring too, stiffer than tension where the water is
+  thin, and the bound does not know it. It was put in γ, with its worst
+  wave worked out at every cell, whole, by half and only for the part a
+  step has over sixty's, and the plate was no calmer for it on Metal: 93
+  to 97 of Classic's drops kept where tension's share alone keeps 103, 28
+  to 30 of Splodascope's where it keeps 30, and with the whole of it films
+  at sixty slowed as well. So it is left out, and the vote and the push
+  are what they were.
 
   Exact at rest is exact to what it is given, and two things it was given
   were the diffuse edge's, not the law's. κ carried to the middle still
@@ -519,7 +518,7 @@ const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
 export const VOTE_SLOW = 0.85;
 /** The least share of it that must be a thread's own (oil narrower than the gap, or its beads) for that law to be slowed at all. */
 export const VOTE_THREAD = 0.2;
-/** The least S at sixty's step (cells³) the vote runs at: under it each cell's own read decides (the vote's account), and A.b.z is negative. */
+/** The least S at sixty's step (cells³, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
 export const VOTE_S_LEAST = 8;
 // A cell whose pull the faces lay (capCurve's kinds over 0.7).
 const ON_FACES = /* wgsl */ `
@@ -602,9 +601,7 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
 // oil faces this edge across less than FILM_REACH cells of water, less the draw of a drained film (above capCurve).
 // The walk opens a cell inside the oil, so the edge's own half contour is measured too and h runs from contour to
 // contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
-// .y is that force's stiffness, what it gains for each cell the film thins with both its edges moving: the push's and
-// the draw's slopes added whatever their signs, since a push and a draw that cancel are still two springs (stepGain).
-fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> vec2f {
+fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   let start = m + into * 1.0;
   var was = oilAt(start, n);
   var near = 0.0;
@@ -617,24 +614,19 @@ fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> vec2f {
       let h = max(at - near, 0.0);
       let rep = exp(-h / ${FILM_DECAY.toFixed(2)}) * smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2).toFixed(1)}, h);
       let draw = exp(-h / ${(FILM_DECAY + 1).toFixed(2)}) * smoothstep(${(FILM_REACH + 1).toFixed(1)}, ${(FILM_REACH - 1).toFixed(1)}, h);
-      let push = A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF;
-      let pull = A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
-      return vec2f(push - pull, 2.0 * (push / ${FILM_DECAY.toFixed(2)} + pull / ${(FILM_DECAY + 1).toFixed(2)}));
+      return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
     }
     was = c;
   }
-  return vec2f(0.0);
+  return 0.0;
 }
-// The share of this step an edge answers by (PLAN 53-16r, the step above CAP_REACH): 1 where the step holds it, and the
-// most that keeps the worst wave at CAP_LIMIT where it does not. A.b.x and A.b.w are tension's worst wave for a whole
-// edge and a slowed one (capWorstWave), stiff the film's stiffness over σ (filmPush's .y), |A.b.z| the step's own S.
-// With no step before this one (A.b.x 0) the pull is laid whole: there is nothing yet for it to be a share of.
-fn stepGain(slowed: bool, stiff: f32) -> f32 {
+// The share of this step an edge answers by (PLAN 53-16r, the step above CAP_REACH): 1 where the step holds the edge's
+// waves, and the most that keeps the worst of them at CAP_LIMIT where it does not. A.b.x and A.b.w are that worst wave
+// for a whole edge and a slowed one (capWorstWave). With no step before this one (A.b.x 0) the pull is laid whole:
+// there is nothing yet for it to be a share of.
+fn stepGain(slowed: bool) -> f32 {
   if (A.b.x < 0.5) { return 1.0; }
-  let w = max(select(A.a.w, A.b.y, slowed), 0.05);
-  let k = min(1.0 / w, ${Math.PI.toFixed(6)});
-  let film = 3.0 * abs(A.b.z) * stiff * k * exp(-0.5 * k * k * w * w);
-  return min(1.0, ${CAP_LIMIT.toFixed(1)} / (select(A.b.x, A.b.w, slowed) + film));
+  return min(1.0, ${CAP_LIMIT.toFixed(1)} / max(select(A.b.x, A.b.w, slowed), 1.0));
 }
 fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   if (gl <= 0.004) { return filmDrainFactor(drainT, p); }
@@ -673,7 +665,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // The edge's law (the vote's account above CAP_REACH): slowed where last step's vote round here says a thread's
   // (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), whole everywhere else. Under VOTE_S_LEAST the cell's own
   // read is the law, and so it is on the lay a first step makes for its vote (A.b.w 0).
-  let vote = select(select(1.5, 1.0, wide), textureLoad(prevF, p, 0).w, A.b.w > 0.5 && A.b.z > 0.0);
+  let vote = select(select(1.5, 1.0, wide), textureLoad(prevF, p, 0).w, A.b.w > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = vote > 1.4;
   let k0 = select(curvMid(vec2f(p) + g / gl * d, n), kappa / clamp(1.0 - kappa * d, 0.5, 2.0), slowed);
   // σκ, and on a slowed edge σ(κ + 2/w − 2/h) by THREAD_PULL's share. (capPull slows what its tw reads as a thread
@@ -682,9 +674,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film's own force, Film Hold's push or a drained film's draw, on the same edge (filmPush).
-  var film = vec2f(0.0);
-  if (A.a.z > 0.0) { film = filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
-  k += film.x;
+  if (A.a.z > 0.0) { k += filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -693,7 +683,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let was = textureLoad(prevK, p, 0).r;
   let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
-  let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));
+  let gain = stepGain(slowed);
   let x = gain * (2.0 * k - kPrev - pPrev);
   let w = gl * gl;
   let thread = tw.x != 0.0;
