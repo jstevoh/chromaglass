@@ -375,6 +375,8 @@
     "oildyecarry": "node scripts/oildyecarry.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",
     "foam": "node scripts/foam.mjs",
+    "foamage": "node scripts/foamage.mjs",
+    "foamagemarks": "node scripts/foamage.mjs --marks",
     "microscope": "node scripts/microscope.mjs",
     "dishsize": "node scripts/dishsize.mjs",
     "macrodish": "node scripts/macrodish.mjs",

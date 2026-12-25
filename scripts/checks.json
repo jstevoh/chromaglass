@@ -3062,6 +3062,26 @@
       ]
     },
     {
+      "name": "The foam's coarsening marks",
+      "shard": "logic",
+      "run": "npm run foamagemarks",
+      "why": [
+        "Foam Coarsening's measure (PLAN.md 53-21; `npm run foamage` is the minute of a",
+        "384² foam on the lab, the Mac's by hand and never CI's: an hour and more on a",
+        "cloud runner) put to made foams with planted answers: power diagrams whose",
+        "weights move by each cell's sides less six. The cells and their sides are",
+        "read as planted; von Neumann's foam passes the law, in the dry law's words",
+        "too; its reverse, a foam that stands and a foam whose one change is a",
+        "broken film each fail it; a foam that ages by its cells' size and knows no",
+        "side count passes every part of the law but the climb at fixed size, and",
+        "fails; a square root, a square, no growth and a straight line over a",
+        "control that grew by its own pops fail the straight line; a run 3% short of",
+        "its control's oil fails the oil line; an empty control, a control that",
+        "coarsens, a zero at 6.8 or 3.5 sides, a share of 1.2 and a sum that is not",
+        "a number each fail. Fourteen marks, in node, about seven seconds."
+      ]
+    },
+    {
       "name": "A measuring run names the display it ran on",
       "shard": "logic",
       "run": "npm run displayname",
