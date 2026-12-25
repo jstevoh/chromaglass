@@ -14,6 +14,7 @@ import { LIT } from './ui';
 import { ToolGlyph } from './ui/ToolGlyph';
 import { LensCap } from './ui/Playful';
 import { LiveRemoteChip } from './LiveRemoteChip';
+import { GuestsKill } from './GuestsControls';
 import { AppToast } from './ui/AppToast';
 import type { ToastItem } from '../app/useToast';
 import { RemoteLinkBanner, RemoteNav, type RemoteView } from './RemoteChrome';
@@ -512,7 +513,7 @@ export function DrawScreen(p: DrawScreenProps) {
         data-layout="tablet"
       >
         {/* On air from the Mac app (PLAN 37x-4d): over the plate's top edge, where a glance finds it. */}
-        <LiveRemoteChip live={p.state?.live ?? null} action={p.action} className="absolute left-1/2 top-[68px] z-10 -translate-x-1/2" />
+        <div className="absolute left-1/2 top-[68px] z-10 flex -translate-x-1/2 flex-col items-center gap-2"><LiveRemoteChip live={p.state?.live ?? null} action={p.action} /><GuestsKill touch className="bg-elevated" /></div>
         <header className="col-span-3 flex items-center gap-3 border-b border-border px-4">
           <img src={MARK_URL} alt="" className="h-5 w-5 shrink-0" draggable={false} />
           <RemoteNav view="draw" onSelect={selectView} compact />
@@ -663,7 +664,7 @@ export function DrawScreen(p: DrawScreenProps) {
       <div className="relative min-h-0 flex-1">
         {/* The wall's box sits between the header and the bottom bar. */}
         <div className="absolute inset-x-0 top-0" style={{ bottom: foot }}>{pad}</div>
-        <LiveRemoteChip live={p.state?.live ?? null} action={p.action} className="absolute left-1/2 top-2 z-10 -translate-x-1/2" />
+        <div className="absolute left-1/2 top-2 z-10 flex -translate-x-1/2 flex-col items-center gap-2"><LiveRemoteChip live={p.state?.live ?? null} action={p.action} /><GuestsKill touch className="bg-elevated" /></div>
         <div
           ref={dyesRef}
           onScroll={updateDyeFade}

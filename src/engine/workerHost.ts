@@ -75,6 +75,7 @@ import type { ToWorker, FromWorker, WorkerOpen, PageRect } from './workerLane';
 import { PatchBay } from '../lib/sceneMap';
 import { askLogoReveal } from '../lib/logoReveal';
 import * as crashLog from '../lib/crashLog';
+import { introCarry } from '../lib/intro';
 import { TakeFrames, holdTakeFrames } from '../lib/takeFrame';
 import type { TempoSource } from '../lib/tempo';
 import type { VisualizerSettings } from '../types';
@@ -102,6 +103,8 @@ export function runEngine(
   const emit: Emit = (out) => post(out);
   // One crash log, the page's (PLAN 50c-2c): the engine's lines and frames go there, not to a ring of this copy's own.
   crashLog.carryTo((carry) => post({ type: 'crashLog', carry }));
+  // The opening picture is the page's and this frame loop has no document: say the first frame (`lib/intro.ts`).
+  introCarry(() => emit({ type: 'event', at: performance.now(), event: { event: 'plateFrame' } }));
   // The film's acts are the page's (`components/plateFilm.ts`): a worker has no `<video>` (50d-5e-2).
   const noFilm = {
     loadFilmFile: async () => {}, loadFilmUrl: async () => {}, startFilmWindow: async () => {},

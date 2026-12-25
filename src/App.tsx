@@ -874,13 +874,7 @@ export default function App() {
     saveLook for why); Replace writes over the document when there is one; and
     New is an empty plate.
   */
-  /**
-   * A line that fades, for the moves whose whole result is invisible.
-   *
-   * Saving over a document changes nothing you can see — that is the point of
-   * it — so without a word it is indistinguishable from the button not
-   * working. Same for an empty plate, which looks like a plate that failed.
-   */
+  /** A notice that fades, for moves whose result is invisible (save-over, empty plate). */
   /**
    * What is on each layer, for the tabs.
    *
@@ -1403,8 +1397,8 @@ export default function App() {
   });
 
   const { triggerLucky } = useLucky({
-    settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels, setSettings,
-    setPinnedPresetId, visualizerRef, setSeedCount,
+    settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,
@@ -2773,8 +2767,8 @@ export default function App() {
         onCloseHelp={dh.handlers.onCloseHelp}
       />
 
-      {/* ── Background Glow ────────────────────────────────────── */}
-      <div className="fixed inset-0 pointer-events-none z-0">
+      {/* Background glow; the Mac app's clear style hides it by name (13-native-1h-13) */}
+      <div className="fixed inset-0 pointer-events-none z-0" data-glow>
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-blue-500/5 blur-[120px] rounded-full" />
         <div className="absolute top-1/4 left-1/4 w-[40vw] h-[40vh] bg-purple-500/5 blur-[100px] rounded-full" />
       </div>

@@ -562,7 +562,6 @@ const lookStillsApi = {
             stepPlateBubbles(bubbles, fluid, stepSettings, dt, tx, ty);
             const live = Math.min(bubbles.bubbles.length, MAX_BUBBLES);
             solver.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger);
-            fluid.depositBubbleRims(bubbles.packed, live);
           } else {
             solver.setBubbles(bubbles.packed, 0, 0.25, bubbles.packedFinger);
           }

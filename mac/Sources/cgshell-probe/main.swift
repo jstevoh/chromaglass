@@ -54,14 +54,23 @@ import Foundation
 //       <ms>` is the offset to the wall the app would have read.
 //   cgshell-probe screensjs
 //       Print the Window Management shim exactly as the app injects it.
-//   cgshell-probe screens <json displays> [--current <id>]
+//   cgshell-probe screens <json displays> [--current <id>] [--pick <id>]
 //       What a page on that display is told (`Screens.details`), as JSON. Each display
 //       is `{id, label, frame, visible, scale, builtIn}` in AppKit's coordinates, the
-//       main screen first, as the app reads NSScreen.
+//       main screen first, as the app reads NSScreen. `--pick` is the screen chosen for
+//       the show in the Projector menu.
 //   cgshell-probe opens <json displays> <left> <top> <width> <height>
 //       Where a window the page opens at that place goes: the display and the frame.
-//   cgshell-probe place <json displays> <on id|none> <show id|none>
-//       Where a projector window goes when the screens become these.
+//   cgshell-probe place <json displays> <on id|none> <show id|none> [--pick <id>] [--frame <json rect>]
+//       Where a projector window goes when the screens become these. `--frame` is where the
+//       window is now, so a wall that changed its size or its place is told from one that did not.
+//   cgshell-probe wall <json {attached, show, pick, before, said}>
+//       The Projector menu, the wall and the notice for made-up displays (WallScreens.swift).
+//       Each of `attached` is `{id, key, label, builtIn, mirrors, mode, modes}`, a mode
+//       `{width, height, hz, scaled}`; `before` is `[{id, mode}]`, `said` the notices already given.
+//   cgshell-probe wallpick <data dir> [=<key>|auto]...
+//       The screen picked for the show, kept in that folder's show.json: the steps done in
+//       order, then what is kept.
 //   cgshell-probe underpage <rect line> [scale] [container height]
 //       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
 //   cgshell-probe platechoice name [version=…] [number=…] [stamp=…]
@@ -339,12 +348,14 @@ case "screensjs":
     do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
 case "screens", "opens", "place":
     let current = option("--current").flatMap { UInt32($0) }
+    let pick = option("--pick").flatMap { UInt32($0) }
+    let at = option("--frame").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
     guard let text = args.first, let data = text.data(using: .utf8),
           let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { exit(64) }
     let displays = list.compactMap { Screens.Display(json: $0) }
     guard displays.count == list.count else { out("a display could not be read"); exit(64) }
     if mode == "screens" {
-        out(json(Screens.details(displays, current: current)))
+        out(json(Screens.details(displays, current: current, pick: pick)))
     } else if mode == "opens" {
         let n = args.dropFirst().compactMap { Double($0) }
         guard n.count == 4 else { exit(64) }
@@ -353,12 +364,45 @@ case "screens", "opens", "place":
     } else {
         guard args.count >= 3 else { exit(64) }
         let id = { (s: String) in UInt32(s) }
-        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2])) {
+        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2]), pick: pick, frame: Screens.Rect(json: at)) {
         case .fill(let to): out(json(["fill": Int(to)]))
         case .park: out(json(["park": Screens.parked(on: displays.first { $0.id == id(args[2]) }?.visible ?? displays[0].visible).json]))
         case .stay: out(json(["stay": true]))
         }
     }
+case "wallpermit":
+    // May a launch draw on an outside screen (WallPermit.swift): the displays, CHROMAGLASS_WALL's
+    // value or "unset", then the app's arguments. Prints the answer and the displays as marked.
+    guard args.count >= 2, let list = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [Any] else { exit(64) }
+    let displays = list.compactMap { Screens.Display(json: $0) }
+    guard displays.count == list.count else { out("a display could not be read"); exit(64) }
+    let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
+    out(json(["allowed": allowed, "off": WallPermit.mark(displays, allowed: allowed).filter(\.off).map { Int($0.id) }]))
+case "wall":
+    // The Projector menu and its notices on made-up displays (WallScreens.swift): args[0] is
+    // {attached, show, pick, before: [{id, mode}], said}.
+    guard let d = args.first.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+          let list = d["attached"] as? [Any] else { exit(64) }
+    let attached = list.compactMap { WallScreens.Attached(json: $0) }
+    guard attached.count == list.count else { out("a display could not be read"); exit(64) }
+    var before: [UInt32: WallScreens.Mode] = [:]
+    for was in (d["before"] as? [[String: Any]]) ?? [] {
+        if let id = (was["id"] as? NSNumber)?.uint32Value, let mode = WallScreens.Mode(json: was["mode"]) { before[id] = mode }
+    }
+    let state = WallScreens.State(attached: attached, show: (d["show"] as? NSNumber)?.uint32Value, pick: d["pick"] as? String, before: before)
+    let told = Set((d["said"] as? [String]) ?? [])
+    let notice = WallScreens.notice(state, said: told)
+    out(json(["menu": WallScreens.menu(state).map(\.json), "wall": state.wall.map { Int($0.id) } ?? NSNull(), "swapped": state.swapped,
+              "mirrored": WallScreens.mirrored(attached).map { Int($0) }, "spent": WallScreens.spent(told, state).sorted(),
+              "notice": notice.map { ["id": $0.id, "title": $0.title, "text": $0.text, "button": $0.button] } ?? NSNull()]))
+case "wallpick":
+    // The kept pick on a throwaway data folder: "=<key>" picks, "auto" clears; prints what is kept.
+    guard let dir = args.first else { exit(64) }
+    let kept = WallScreens.Pick(store: ShowStore(dataDir: URL(fileURLWithPath: dir)))
+    for word in args.dropFirst() {
+        if word == "auto" { kept.set(nil) } else if word.hasPrefix("=") { kept.set(String(word.dropFirst())) } else { exit(64) }
+    }
+    out(json(["key": kept.key() ?? NSNull()]))
 case "fingers":
     // The touch screen's region as the app reads it (FingerRegion.swift): args[0] is the
     // body the page posts, each later "x,y" a finger asked about; prints the rectangles kept,
@@ -625,6 +669,64 @@ case "platesurfaces":
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
     out(json(["alive": alive, "held": holds, "current": current.map { $0 as Any } ?? NSNull()]))
+case "plateseen":
+    // What the plate's own surface holds, and the text asked of the page over it (PLAN
+    // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a
+    // plate the owner saw lit, so the checks read the surface's bytes instead, and this is
+    // that reading held to buffers made here, whose answers are known before it runs:
+    //   script                                       the page's cover script, as the core has it
+    //   <bgra|half> <width> <height> <row> <pattern> [level]
+    // A buffer of `height` rows of `row` bytes is made, every byte 0xff (so the bytes past a
+    // row's pixels are the brightest there is in 8 bits and not a number in half-floats: a
+    // reading that takes a row to be its width of pixels and no more reads them and is
+    // caught), and the pixels are then set by the pattern: `black`; `all` (every pixel at the
+    // level in red, green and blue); `left` (the left half at the level, the right black);
+    // `red`, `green`, `blue` (one channel at the level, which tells the two byte orders apart
+    // by the luma that comes back); `exact` (as `all`, the buffer ending with the last row's
+    // last pixel, which is all a surface must hold) and `short` (one byte less than that,
+    // which must be no reading and not a dark one). The level is a byte in tens (255 when
+    // left out) for bgra, and a half-float's sixteen bits in hex (3c00, which is 1, when left
+    // out) for half.
+    if args.first == "script" {
+        guard args.count == 1 else { exit(64) }
+        out(json(["script": PlateSeen.coverScript, "bar": PlateSeen.bar, "grid": PlateSeen.grid]))
+    } else {
+        guard args.count == 5 || args.count == 6, args[0] == "bgra" || args[0] == "half",
+              let width = Int(args[1]), let height = Int(args[2]), let row = Int(args[3]),
+              width > 0, height > 0, row > 0, row * height <= 1 << 26,
+              ["black", "all", "left", "red", "green", "blue", "exact", "short"].contains(args[4]) else { exit(64) }
+        let isHalf = args[0] == "half", pixel = isHalf ? 8 : 4, pattern = args[4]
+        var level = isHalf ? 0x3c00 : 255
+        if args.count == 6 {
+            guard let given = Int(args[5], radix: isHalf ? 16 : 10), given >= 0, given <= (isHalf ? 0xffff : 255) else { exit(64) }
+            level = given
+        }
+        var buffer = [UInt8](repeating: 0xff, count: row * height)
+        if row >= width * pixel {
+            for y in 0..<height {
+                for x in 0..<width {
+                    let on = pattern != "black" && (pattern != "left" || x < width / 2)
+                    let r = on && pattern != "green" && pattern != "blue" ? level : 0
+                    let g = on && pattern != "red" && pattern != "blue" ? level : 0
+                    let b = on && pattern != "red" && pattern != "green" ? level : 0
+                    let at = y * row + x * pixel
+                    if isHalf {
+                        for (k, v) in [r, g, b, 0x3c00].enumerated() {
+                            buffer[at + k * 2] = UInt8(v & 0xff)
+                            buffer[at + k * 2 + 1] = UInt8(v >> 8)
+                        }
+                    } else {
+                        buffer[at] = UInt8(b); buffer[at + 1] = UInt8(g); buffer[at + 2] = UInt8(r); buffer[at + 3] = 255
+                    }
+                }
+            }
+            let needed = row * (height - 1) + width * pixel
+            if pattern == "exact" { buffer = Array(buffer.prefix(needed)) }
+            if pattern == "short" { buffer = Array(buffer.prefix(needed - 1)) }
+        }
+        let read = buffer.withUnsafeBytes { PlateSeen.lit($0, width: width, height: height, row: row, half: isHalf) }
+        out(json(["mean": read.mean, "share": read.share, "peak": read.peak, "samples": read.samples, "bytes": buffer.count]))
+    }
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)
