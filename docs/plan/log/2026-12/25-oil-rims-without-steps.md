@@ -14,11 +14,16 @@ times. Where the law changes the pressure jumps, the jump pushes one cell of the
 neighbour, and the tension that should take the tooth back is the thing the two laws disagree about.
 A real rim has one tension all the way round.
 
-So the held film has no law of its own now. Film Hold's push is a pressure in the film, so it is laid
-where the tension is, at the same face, as one more term of the edge's own pressure jump. It was a force
-at the cells before, and two forces that nearly cancel do not cancel when they are read in two places.
-Which law an edge has, a body's or a thread's, is voted by the edge round it, on every grid from 384² up.
-The films' own kind, its walk along the edge and the constants that tuned them are gone.
+So the held film has no law of its own now. Film Hold's push is a pressure in the film, so it is laid where
+the tension is, at the same face, as one more term of the edge's own pressure jump. It was a force at the
+cells before, and two forces that nearly cancel do not cancel when they are read in two places. Which law an
+edge has, a body's or a thread's, is voted by the edge round it, on every grid from 384² up. The vote is the
+last step's, and a first step has none: `npm run pinch` caught it (4 of 6), because with no vote every edge
+took the whole pull, threads too, and one such step drove eight thin threads' waves at five steps from
+0.16-0.23 of their radius to 0.04-0.46. So a first step lays its tension twice, the first only to be voted
+on, and the threads read what they read before the change to the fourth place. Letting the first step's
+cells each choose for themselves was tried first and brought the stair back (0.164 / 0.397 at 512²). The
+films' own kind, its walk along the edge and the constants that tuned them are gone.
 No control changed, so the phone and the desks have nothing new.
 
 `npm run edgesteps` (new) lays Classic's plate, takes three steps and measures how far the rim strays

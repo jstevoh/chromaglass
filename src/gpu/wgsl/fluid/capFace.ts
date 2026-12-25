@@ -247,7 +247,12 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   thin (a thread, a bead, a tip, a dip, a ribbon), and that of a true
   thread's cells (oil narrower than the gap, tw.x not 0). capFace leaves
   the answer in its field's w for the next step: 1.5 slowed, 1 whole, 1.25
-  with no edge near, which reads as whole, as a first step does. An edge is
+  with no edge near, which reads as whole. A step with none before it is
+  laid twice, the first time by each cell's own read and only for that
+  answer (capFaces in passes.ts): laid whole for want of a vote, one step
+  threw pinch's threads out of step with the law for good (eight waves 0.04
+  to 0.46 deep at step 5, not 0.16 to 0.23), and laid once by each cell's
+  own read it cut the stair the vote is there to stop (edgesteps 0.16). An edge is
   slowed where VOTE_SLOW of the weight round it is thin and VOTE_THREAD of
   it is a thread's own: pinch's thread with its beads is, and is slowed all
   along. A tip, a dip or a small drop beside a body goes with the body.
@@ -344,8 +349,12 @@ function mostWave(S: number, w: number): number {
 /**
  * The narrowest Gaussian spread, in cells, that holds every wave along an
  * edge under CAP_LIMIT: g·(3λΔt + 2) with g = exp(−k²s²/2) and
- * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ (the pair's reduced
- * mobility), cos⁴(k/2) mixSmooth's own blur of the oil along the edge. Zero
+ * λΔt = S·k³·cos⁴(k/2) for k up to π, S = MσΔt in cells³ a step, cos⁴(k/2)
+ * mixSmooth's own blur of the oil along the edge. In S (capFaces) σΔt at the
+ * reference liquid's mobility is σ times the cap's disp·N, and M the pair's
+ * reduced mobility, (ν_ref/ν)/(1 + B) in the reference's units, B the oil's
+ * drag over the clear liquid's (oilBodyLn): a third on the lab's plate, nearer
+ * one for a thin wax in a thick liquid. Zero
  * where the blur alone holds them (a weak tension, or a slow pair).
  * Bisected, and the last two kept (S to 1%), so a step with the same tension works nothing out.
  */
@@ -519,9 +528,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let drainF = select(1.0, capFilmDrain(p, g, gl, n), A.a.z > 0.0);
   let wide = tw.x == 0.0 && tw.y > 0.5;
   // The edge's law (the vote's account above CAP_REACH): slowed where last step's vote round here says a thread's
-  // (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), whole everywhere else, a step with no history too.
-  // Under VOTE_S_LEAST the cell's own read is the law.
-  let vote = select(select(1.5, 1.0, wide), select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5), A.b.z > ${VOTE_S_LEAST.toFixed(1)});
+  // (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), whole everywhere else. Under VOTE_S_LEAST the cell's own
+  // read is the law, and so it is on the lay a first step makes for its vote (A.b.w 0).
+  let vote = select(select(1.5, 1.0, wide), textureLoad(prevF, p, 0).w, A.b.w > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = vote > 1.4;
   let k0 = select(curvMid(vec2f(p) + g / gl * d, n), kappa / clamp(1.0 - kappa * d, 0.5, 2.0), slowed);
   // σκ, and on a slowed edge σ(κ + 2/w − 2/h) by THREAD_PULL's share. (capPull slows what its tw reads as a thread

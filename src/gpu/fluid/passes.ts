@@ -15,7 +15,7 @@ import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
-import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
+import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
@@ -1403,14 +1403,7 @@ export class FluidPasses extends FluidFields {
       this.capS = ['wide', 'slow'].map((k) => this.capField(`capillary spread, ${k}`));
       this.capV = this.capField('capillary vote');
     }
-    /*
-      The spreads (capSpreadFor): MσΔt in cells³ a step, σΔt at the
-      reference liquid's mobility being σ times the cap's disp·N; an edge's
-      waves relax at the pair's reduced mobility, (ν_ref/ν)/(1 + B) in the
-      reference's units, B the oil's drag over the clear liquid's (oilBodyLn):
-      a third on the lab's plate, nearer one for a thin wax in a thick liquid.
-      A body's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
-    */
+    // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
     const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
     const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
     const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
@@ -1418,13 +1411,19 @@ export class FluidPasses extends FluidFields {
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
     // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST).
     const S60 = S * capPaceOf(p.magnetSeconds);
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60]);
-    // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
-    const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
-    this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
-    this.runTo(pass, 'capSpread', this.capS, [now], args);
-    this.run(pass, 'capVote', this.capV!, [now], args);
-    this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+    const lay = (from: number, voted: boolean, label: string) => {
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
+      const last = this.capKs[from], now = this.capKs[1 - from];
+      this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);
+      this.runTo(pass, 'capSpread', this.capS, [now], args);
+      this.run(pass, 'capVote', this.capV!, [now], args);
+      this.run(pass, 'capFace', now, [...this.capS, soft, rim, last, this.capV!], args);
+      return now;
+    };
+    // A step with none before it has no vote to go by, so it is laid twice, the first only for its vote (capFace.ts says why).
+    if (!this.capHist && S60 > VOTE_S_LEAST) lay(1 - this.capLast, false, 'cap face, for its vote');
+    const now = lay(this.capLast, true, 'cap face');
     this.capK = now;
     this.capLast = 1 - this.capLast;
     this.capFLive = true;
