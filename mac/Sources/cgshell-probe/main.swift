@@ -378,6 +378,14 @@ case "wallpermit":
     guard displays.count == list.count else { out("a display could not be read"); exit(64) }
     let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
     out(json(["allowed": allowed, "off": WallPermit.mark(displays, allowed: allowed).filter(\.off).map { Int($0.id) }]))
+case "wallcopy":
+    // What a launch says when macOS copies its screen onto the projector (WallPermit.copied): the
+    // displays as `wall` takes them, then CHROMAGLASS_WALL's value or "unset" and the arguments.
+    guard args.count >= 2, let list = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [Any] else { exit(64) }
+    let attached = list.compactMap { WallScreens.Attached(json: $0) }
+    guard attached.count == list.count else { out("a display could not be read"); exit(64) }
+    let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
+    out(json(["warning": WallPermit.copied(attached, allowed: allowed) ?? NSNull()]))
 case "wall":
     // The Projector menu and its notices on made-up displays (WallScreens.swift): args[0] is
     // {attached, show, pick, before: [{id, mode}], said}.
@@ -521,10 +529,16 @@ case "platewalls":
     // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
     //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
     //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    //   pool <in flight> <walls>   how many surfaces the helper is given
     if args.first == "half" {
         let bits = args.dropFirst().map { UInt16($0) }
         guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
         out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
+    if args.first == "pool" {
+        guard args.count == 3, let inFlight = Int(args[1]), let walls = Int(args[2]) else { exit(64) }
+        out(json(["pool": PlateWalls.pool(inFlight: inFlight, walls: walls)]))
         break
     }
     guard args.count == 4, args[0] == "free" else { exit(64) }
@@ -572,21 +586,29 @@ case "plateclock":
     // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
     // in order, as [what, microseconds]: "own" and "fed" are refreshes of the two links,
     // "on" and "off" a wall fed and no longer. The answer is one 0 or 1 for each refresh.
-    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    // With the rates of the two walls' screens after the events, a "rate" event reads how
+    // many frames a second are asked for at that moment (13-native-1h-2j).
+    guard args.count == 1 || args.count == 3, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    let screens = args.dropFirst().map { Double($0) }
+    guard !screens.contains(nil) else { exit(64) }
     var clock = PlateClock()
     var asks: [Int] = []
+    var rates: [Double] = []
     for event in events {
         guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
         let now = Double(micros) / 1_000_000
         switch what {
         case "on": clock.feed(true, at: now)
         case "off": clock.feed(false, at: now)
+        case "rate":
+            guard screens.count == 2, let own = screens[0] else { exit(64) }
+            rates.append(clock.rate(own: own, fed: screens[1], at: now))
         default:
             guard let link = PlateClock.Link(rawValue: what) else { exit(64) }
             asks.append(clock.asks(link, at: now) ? 1 : 0)
         }
     }
-    out(json(["asks": asks]))
+    out(json(["asks": asks, "rates": rates]))
 
 case "plateminute":
     // What the helper's plate did since it was last asked (PLAN 54r-1n-s2; PlateMinute.swift).
@@ -620,6 +642,7 @@ case "platefallback":
     //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
     //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
     //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
+    //   known <text> (the page's mark for a loss it has said itself, and the note's script that asks it, 6b-14n)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -651,6 +674,8 @@ case "platefallback":
         out(json(["script": PlateFallback.noteScript(rest[0])]))
     case ("takeback", 0):
         out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
+    case ("known", 1):
+        out(json(["mark": PlateFallback.pageKnowsMark, "script": PlateFallback.noteUnlessKnownScript(rest[0])]))
     case ("openfailed", 1):
         // One line of the helper's, as it wrote it. A line that is not a JSON object is no
         // word of the helper's at all, so it reads as "not a failed open", never as an error.
@@ -659,6 +684,14 @@ case "platefallback":
     default:
         exit(64)
     }
+case "camerarate":
+    // The rate a camera on the plate is asked for (PLAN 13-native-6b-3k; CameraRate.swift),
+    // for ranges the harness gives, each `[slowest, fastest]` frames a second:
+    //   <plate> <now, or -> <ranges JSON>
+    guard args.count == 3, let plate = Double(args[0]), args[1] == "-" || Double(args[1]) != nil,
+          let given = (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [[Double]], given.allSatisfy({ $0.count == 2 }) else { exit(64) }
+    let ask = CameraRate.ask(plate: plate, ranges: given.map { .init(slowest: $0[0], fastest: $0[1]) }, now: Double(args[1]))
+    out(json(["ask": ask.map { ["range": $0.range, "duration": $0.duration.rawValue, "rate": $0.rate] as [String: Any] as Any } ?? NSNull()]))
 case "platesurfaces":
     // Which sets of surfaces are still there while an open is named and answered (PLAN
     // 13-native-6b-27; PlateSurfaces.swift). The plate keeps one set, its newest, and a new

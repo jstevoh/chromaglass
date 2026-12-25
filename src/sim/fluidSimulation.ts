@@ -40,6 +40,7 @@ import { seedDyes } from '../lib/pinnedDyes';
 import { DeltaRows, packRows, restRows } from '../lib/deltaRows';
 import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
+import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
@@ -265,18 +266,14 @@ export class FluidSimulation {
    * Public for `npm run squeeze`, which reads how many release steps it laid.
    */
   readonly kickRelease = new KickRelease();
-  /**
-   * Beat Squeeze's rhythm sheet, solved (lib/sheet.ts, PLAN 27f-4): off the
-   * frame-moving looks on a thin gap a kick is a fingertip on this sheet,
-   * and the sheet's own motion, held and let go, is what the gap is laid
-   * each step (`sheetGap`, through its own channel). Public for `npm run sheet`.
-   */
+  /** Beat Squeeze's rhythm sheet (lib/sheet.ts; public for `npm run sheet`). */
   readonly sheet = new RhythmSheet();
   /** The clock glass pressed whole on a kick, on a thin gap (lib/glassPress.ts, sim/kickLay.ts). */
   readonly glassPress = new GlassPress();
   /** The sheet's change this step on the plate's grid, and whether anything is in it. */
   private sheetGap: Float32Array | null = null;
   private sheetLaid = false;
+  private readonly sheetGapSync = new SheetGapSync();
   /** Sound Drive's bass, as a hand on the glass (lib/squish.ts `BassPress`, PLAN 27e). */
   readonly bassPress = new BassPress();
   /** Hands held on the glass this step (0..1 plate coords), blocking the fan's air over the spot (PLAN 36e-2). */
@@ -284,7 +281,7 @@ export class FluidSimulation {
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -576,6 +573,7 @@ export class FluidSimulation {
   attachGpu(gpu: PlateSolver) {
     if (this.gpu) this.releaseGpu();      // resolution change: carry the field across
     this.gpu = gpu;
+    this.sheetGapSync.attach(gpu);
     this.liquid.gpuNative = !!gpu.addLiquidDrop;
     gpu.clear();
     this.carried = !!this.carry && !!gpu.takeOver?.(this.carry);
@@ -600,6 +598,7 @@ export class FluidSimulation {
   /** Bring the field back to the CPU arrays and release the GPU solver. */
   detachGpu(handOver = true) {
     if (!this.gpu) return;
+    this.sheetGapSync.detach(this.gpu);
     this.releaseGpu(handOver);
     this.gpu = null;
     this.liquid.gpuNative = false;
@@ -644,6 +643,7 @@ export class FluidSimulation {
    */
   dropGpu(keepPlate = false): boolean {
     const gpu = this.gpu;
+    this.sheetGapSync.detach(gpu);
     const kept = dropFromGpu(this.seeds, gpu, keepPlate, this.gpuLanded,
       () => this.restoreFrom(gpu!.rbDyeView, gpu!.rbVelView),
       () => this.restoreSeed(),
@@ -688,6 +688,7 @@ export class FluidSimulation {
   /** Once per rendered frame: refresh the readback the CPU-side readers use. */
   syncFromGpu() {
     if (!this.gpu) return;
+    this.sheetGapSync.sync(this.gpu, this.sheet, this.size, this.lastStep?.plateCurve ?? 0);
     // One frame of latency instead of a pipeline stall every frame.
     if (!this.gpu.readbackAsync()) return;
     this.gpuLanded = true;
@@ -996,7 +997,7 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
@@ -1753,17 +1754,13 @@ export class FluidSimulation {
       if (!this.gpu || !this.thinGap) this.glassPress.forget();
       else if (this.glassPress.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) this.sheetLaid = this.dirty = true;
     }
-    // The rhythm sheet (pressKick): solved a step, laid as the gap's change, with the spring (lib/sheet.ts).
     if (this.sheet.live) {
-      if (!this.gpu || !this.thinGap) { this.sheet.forget(); return; }
-      if (!this.sheetGap) this.sheetGap = new Float32Array(this.size * this.size);
-      const depth = this.sheet.closed, cells = this.sheet.pressedCells;
-      if (this.sheet.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap, this.lastStep?.plateCurve ?? 0) > 0) {
-        this.sheetLaid = true;
-        this.dirty = true;
-        // As a stroke counts them (applySquish): the cells a held finger closes, and the depth.
-        this.pressedCells.kick += this.sheet.pressedCells - cells;
-        this.pressedDepth.kick += this.sheet.closed - depth;
+      if (!this.gpu || !this.thinGap) { this.sheet.forget(); this.sheetGapSync.reset(); return; }
+      const d = this.sheet.closed, c = this.sheet.pressedCells;
+      if (this.sheetGapSync.stepSheet(this.sheet, this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) {
+        this.sheetLaid = this.dirty = true;
+        this.pressedCells.kick += this.sheet.pressedCells - c;
+        this.pressedDepth.kick += this.sheet.closed - d;
       }
     }
   }

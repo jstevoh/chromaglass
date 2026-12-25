@@ -336,7 +336,7 @@
   "step": 1,
   "section": "master",
   "learnable": true,
-  "help": "How near the front row sits. Nearer makes whole-picture presses, sway and spin smaller; the liquid's own flow stays."
+  "help": "How near the front row sits. Nearer makes presses, flicks, Plate Rock, sway and spin smaller; the liquid's own flow stays."
  },
  "colorizer": {
   "label": "Colouriser",
@@ -1692,6 +1692,14 @@
   "section": "mixer",
   "learnable": true,
   "help": "Colour strength of the lumia on its own strip, before it is mixed in."
+ },
+ "lumiaSpeed": {
+  "label": "Lumia Speed",
+  "min": 0,
+  "max": 8,
+  "section": "lamp",
+  "learnable": true,
+  "help": "How fast the lumia's metal turns: 1 is its own slow pace, higher drifts the folds of light sooner, 0 holds them. Needs Lumia above 0."
  },
  "macroAimX": {
   "label": "Macro Aim Across",

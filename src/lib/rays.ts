@@ -21,6 +21,10 @@
 import { DISH_GAP_METRES, DISH_METRES } from './turntable';
 import { physicalLight } from './lightModel';
 import { CAUCHY_OIL, CAUCHY_WATER } from './optics';
+import { BORDER_RADIUS_SHARE, computeFoamCells, type FoamCells, type RayBorder, type RayPlane } from './rayCells';
+
+export { BORDER_RADIUS_SHARE, computeFoamCells };
+export type { FoamCells, RayBorder, RayPlane };
 
 /** Rays's steps, the setting's value as an index: off, then the tracer's own tiers (RayRenderer.swift) cheapest first. */
 export const RAY_TIERS = ['off', 'still', 'low', 'high', 'max'] as const;
@@ -218,6 +222,22 @@ export const RAY_OIL_MAGIC = 0x314f4743;
 /** Bytes of the oil tail before its grid: the magic, the side, A and B. */
 export const RAY_OIL_HEADER = 16;
 
+/**
+ * The foam cells' tail (PLAN 52-13g): "CGP1", little-endian (distinct from
+ * metalProjector.ts's "CGF1"), then the directed plane count and Plateau border
+ * count, then each plane (u32 sphere, 5 f32: nx, ny, nz, off m, film nm) and
+ * each border (3 u32 cells i < j < k, 7 f32: x, y, z m, dx, dy, dz unit, r m).
+ *
+ * It rides after the spheres, the finish tail and the oil tail so an older
+ * Mac reader (`RayFields.swift`) skips it cleanly until 52-13g-2 lands, and
+ * `decodeRayFields` reads planes and borders from these bytes rather than
+ * recomputing them from the spheres.
+ */
+export const RAY_CELLS_MAGIC = 0x31504743;
+export const RAY_CELLS_HEADER = 12;
+export const RAY_PLANE_BYTES = 24;
+export const RAY_BORDER_BYTES = 40;
+
 export interface RayFieldsInput {
   frame: number;
   lamp: RayLampName;
@@ -238,6 +258,8 @@ export interface RayFieldsInput {
    * null or left out for a dish of water alone. Written as the oil's tail; the top stays `heights`.
    */
   oil?: { side: number; data: Float32Array } | null;
+  /** Precomputed foam-cell planes and borders (52-13g), e.g. computed once in `raysFrame`; computed from the spheres if omitted, suppressed if null. */
+  cells?: FoamCells | null;
   /** The finish's dials; left out, no tail is written and the app finishes at a dimmer of 1 and the knee at the lamp. */
   finish?: RayFinishInput;
   /** What of the plate the picture frames (52-13l); left out, the whole dish. */
@@ -259,6 +281,60 @@ function writeSphere(body: Float32Array, o: number, u: number, v: number, r: num
   return o;
 }
 
+function countLiveSpecks(sat: Float32Array | null | undefined): number {
+  if (!sat) return 0;
+  const satSlots = Math.floor(sat.length / 8);
+  let live = 0;
+  for (let i = 0; i < satSlots; i++) {
+    if (sat[i * 8 + 5] >= 0.5) live++;
+  }
+  return live;
+}
+
+function writeAllSpheres(
+  body: Float32Array,
+  offset: number,
+  bubbles: { packed: Float32Array; count: number },
+  satellites: Float32Array | null | undefined,
+  dish: number,
+  depth: number,
+): number {
+  const n = Math.max(0, bubbles.count);
+  const p = bubbles.packed;
+  let o = offset;
+  for (let i = 0; i < n; i++) {
+    o = writeSphere(body, o, p[i * 4], p[i * 4 + 1], Math.max(0, p[i * 4 + 2]) * dish, dish, depth);
+  }
+  // Satellite specks (PLAN 52-13j): each live speck is already a sphere of air in metres (not a share of the dish).
+  if (satellites) {
+    const satSlots = Math.floor(satellites.length / 8);
+    for (let i = 0; i < satSlots; i++) {
+      const k = i * 8;
+      if (satellites[k + 5] < 0.5) continue;
+      o = writeSphere(body, o, satellites[k], satellites[k + 1], Math.max(0, satellites[k + 2]), dish, depth);
+    }
+  }
+  return o;
+}
+
+/**
+ * Gather a frame's bubbles and live satellite specks into the 8-float-per-sphere
+ * layout written into the fields body (metres), so `raysFrame` can compute foam
+ * cell planes and Plateau borders once before calling `encodeRayFields`.
+ */
+export function packRaySpheres(
+  bubbles: { packed: Float32Array; count: number },
+  satellites?: Float32Array | null,
+  dish = DISH_METRES,
+  depth = DISH_GAP_METRES,
+): Float32Array {
+  const n = Math.max(0, bubbles.count);
+  const total = n + countLiveSpecks(satellites);
+  const out = new Float32Array(total * 8);
+  writeAllSpheres(out, 0, bubbles, satellites, dish, depth);
+  return out;
+}
+
 /**
  * The fields as the bytes the app reads (mac/Sources/ChromaGlassRay/RayFields.swift):
  *
@@ -277,24 +353,37 @@ function writeSphere(body: Float32Array, o: number, u: number, v: number, r: num
  * inside, 0 for air), and, when `finish` is given, its tail
  * (RAY_FINISH_MAGIC above), and, when `oil` is given, the oil's
  * (RAY_OIL_MAGIC above: u32 magic, u32 side, f32 A, f32 B, then side² f32
- * of thickness in metres). A tail is named by its magic and a reader walks
- * them in turn, so either may be there without the other.
+ * of thickness in metres), and, when any two spheres cross, the foam cells'
+ * (RAY_CELLS_MAGIC above: u32 magic, u32 planes, u32 borders, then plane
+ * records and border records). A tail is named by its magic and a reader walks
+ * them in turn, so any subset may be present.
  */
 export function encodeRayFields(f: RayFieldsInput): Uint8Array {
   const dish = f.dish ?? DISH_METRES, depth = f.depth ?? DISH_GAP_METRES;
   const hs = f.heights ? f.heights.side : 0, ds = f.dye.side, ms = f.vel ? f.vel.side : 0, n = Math.max(0, f.bubbles.count);
   const sat = f.satellites;
-  const satSlots = sat ? Math.floor(sat.length / 8) : 0;
-  let liveSpecks = 0;
-  for (let i = 0; i < satSlots; i++) {
-    if (sat![i * 8 + 5] >= 0.5) liveSpecks++;
-  }
-  const spheres = n + liveSpecks;
+  const spheres = n + countLiveSpecks(sat);
   const floats = hs * hs + ds * ds * 4 + ms * ms * 2 + spheres * 8;
+  const sphereOffset = hs * hs + ds * ds * 4 + ms * ms * 2;
+  // When the caller did not precompute foam cells, compute them from the exact f32 sphere bytes we are about to emit.
+  let sphereBuf: Float32Array | null = null;
+  let cells: FoamCells | null;
+  if (f.cells !== undefined) {
+    cells = f.cells;
+  } else if (spheres >= 2) {
+    sphereBuf = new Float32Array(spheres * 8);
+    writeAllSpheres(sphereBuf, 0, f.bubbles, sat, dish, depth);
+    cells = computeFoamCells(sphereBuf, spheres);
+  } else {
+    cells = null;
+  }
   const tail = f.finish ? RAY_FINISH_BYTES : 0;
   const os = f.oil ? Math.max(0, Math.floor(f.oil.side)) : 0;
   const oilTail = os > 0 ? RAY_OIL_HEADER + os * os * 4 : 0;
-  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail + oilTail);
+  const cellsTail = cells && (cells.planeCount > 0 || cells.borderCount > 0)
+    ? RAY_CELLS_HEADER + cells.planeCount * RAY_PLANE_BYTES + cells.borderCount * RAY_BORDER_BYTES
+    : 0;
+  const out = new Uint8Array(RAY_FIELDS_HEADER + floats * 4 + tail + oilTail + cellsTail);
   const head = new DataView(out.buffer, 0, RAY_FIELDS_HEADER);
   head.setUint32(0, RAY_FIELDS_MAGIC, true);
   head.setUint32(4, f.frame >>> 0, true);
@@ -327,16 +416,8 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
     for (let i = 0; i < ms * ms; i++) { body[o + i * 2] = (v[i * 4] || 0) * k; body[o + i * 2 + 1] = (v[i * 4 + 1] || 0) * k; }
     o += ms * ms * 2;
   }
-  const p = f.bubbles.packed;
-  for (let i = 0; i < n; i++) {
-    o = writeSphere(body, o, p[i * 4], p[i * 4 + 1], Math.max(0, p[i * 4 + 2]) * dish, dish, depth);
-  }
-  // Satellite specks (PLAN 52-13j): each live speck is already a sphere of air in metres (not a share of the dish).
-  for (let i = 0; i < satSlots; i++) {
-    const k = i * 8;
-    if (sat![k + 5] < 0.5) continue;
-    o = writeSphere(body, o, sat![k], sat![k + 1], Math.max(0, sat![k + 2]), dish, depth);
-  }
+  if (sphereBuf) body.set(sphereBuf, sphereOffset);
+  else writeAllSpheres(body, o, f.bubbles, sat, dish, depth);
   if (f.finish) {
     const at = RAY_FIELDS_HEADER + floats * 4, t = new DataView(out.buffer, at, RAY_FINISH_BYTES);
     const unit = (v: number, d: number) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d);
@@ -355,6 +436,37 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
     const d = f.oil!.data;
     for (let i = 0; i < os * os; i++) t.setFloat32(RAY_OIL_HEADER + i * 4, Math.max(0, d[i] || 0), true);
   }
+  if (cellsTail && cells) {
+    const at = RAY_FIELDS_HEADER + floats * 4 + tail + oilTail, t = new DataView(out.buffer, at, cellsTail);
+    t.setUint32(0, RAY_CELLS_MAGIC, true);
+    t.setUint32(4, cells.planeCount, true);
+    t.setUint32(8, cells.borderCount, true);
+    let p = RAY_CELLS_HEADER;
+    for (let i = 0; i < cells.planeCount; i++) {
+      const k = i * 5;
+      t.setUint32(p, cells.planeSphere[i], true);
+      t.setFloat32(p + 4, cells.planeData[k], true);
+      t.setFloat32(p + 8, cells.planeData[k + 1], true);
+      t.setFloat32(p + 12, cells.planeData[k + 2], true);
+      t.setFloat32(p + 16, cells.planeData[k + 3], true);
+      t.setFloat32(p + 20, cells.planeData[k + 4], true);
+      p += RAY_PLANE_BYTES;
+    }
+    for (let i = 0; i < cells.borderCount; i++) {
+      const c = i * 3, d = i * 7;
+      t.setUint32(p, cells.borderCells[c], true);
+      t.setUint32(p + 4, cells.borderCells[c + 1], true);
+      t.setUint32(p + 8, cells.borderCells[c + 2], true);
+      t.setFloat32(p + 12, cells.borderData[d], true);
+      t.setFloat32(p + 16, cells.borderData[d + 1], true);
+      t.setFloat32(p + 20, cells.borderData[d + 2], true);
+      t.setFloat32(p + 24, cells.borderData[d + 3], true);
+      t.setFloat32(p + 28, cells.borderData[d + 4], true);
+      t.setFloat32(p + 32, cells.borderData[d + 5], true);
+      t.setFloat32(p + 36, cells.borderData[d + 6], true);
+      p += RAY_BORDER_BYTES;
+    }
+  }
   return out;
 }
 
@@ -362,7 +474,7 @@ export function encodeRayFields(f: RayFieldsInput): Uint8Array {
 export interface RayMedium { a: number; b: number; dye: number }
 /** A surface between two media: its height over the dish's floor in metres on a square grid, and the media above and below it by their place in `media`. */
 export interface RayLayer { side: number; heights: Float32Array; above: number; below: number }
-export interface RaySphere { x: number; y: number; z: number; r: number; filmTopNm: number; filmWaterlineNm: number; filmIor: number; inside: number }
+export interface RaySphere { x: number; y: number; z: number; r: number; filmTopNm: number; filmWaterlineNm: number; filmIor: number; inside: number; planes: RayPlane[] }
 /** The scene a body of fields is, as the tracer is to hold it (RayScene in the app's RayRenderer.swift). */
 export interface RayFieldsScene {
   frame: number;
@@ -372,6 +484,8 @@ export interface RayFieldsScene {
   dyeStrength: number;
   view: RayView;
   spheres: RaySphere[];
+  /** Plateau borders read from the foam cells' tail (52-13g); empty when no three cells cross or no tail was written. */
+  borders: RayBorder[];
   /** The media by index: air first, then (with oil) the oil, then the water. */
   media: RayMedium[];
   /** The surfaces, the upper first: the liquid's top, and with oil the oil's underside. */
@@ -437,8 +551,9 @@ export function decodeRayFields(bytes: Uint8Array): RayFieldsScene | null {
   const spheres: RaySphere[] = [];
   for (let i = 0, o = at - n * 32; i < n; i++, o += 32) {
     const f = (k: number) => h.getFloat32(o + k * 4, true);
-    spheres.push({ x: f(0), y: f(1), z: f(2), r: f(3), filmTopNm: f(4), filmWaterlineNm: f(5), filmIor: f(6), inside: f(7) });
+    spheres.push({ x: f(0), y: f(1), z: f(2), r: f(3), filmTopNm: f(4), filmWaterlineNm: f(5), filmIor: f(6), inside: f(7), planes: [] });
   }
+  const borders: RayBorder[] = [];
   // The tails, each named by its magic, in whatever order they were written; the first word that is no tail's ends them.
   let finish: RayFinishInput | null = null;
   let oil: { side: number; a: number; b: number; from: number } | null = null;
@@ -452,6 +567,31 @@ export function decodeRayFields(bytes: Uint8Array): RayFieldsScene | null {
       if (side < 1 || end > bytes.byteLength) break;
       oil = { side, a: h.getFloat32(at + 8, true), b: h.getFloat32(at + 12, true), from: at + RAY_OIL_HEADER };
       at = end;
+    } else if (magic === RAY_CELLS_MAGIC && at + RAY_CELLS_HEADER <= bytes.byteLength) {
+      const planeCount = h.getUint32(at + 4, true), borderCount = h.getUint32(at + 8, true);
+      const room = bytes.byteLength - at - RAY_CELLS_HEADER;
+      if (planeCount > Math.floor(room / RAY_PLANE_BYTES)) break;
+      const borderRoom = room - planeCount * RAY_PLANE_BYTES;
+      if (borderCount > Math.floor(borderRoom / RAY_BORDER_BYTES)) break;
+      let p = at + RAY_CELLS_HEADER;
+      for (let i = 0; i < planeCount; i++, p += RAY_PLANE_BYTES) {
+        const si = h.getUint32(p, true);
+        const nx = h.getFloat32(p + 4, true), ny = h.getFloat32(p + 8, true), nz = h.getFloat32(p + 12, true);
+        const off = h.getFloat32(p + 16, true), film = h.getFloat32(p + 20, true);
+        if (si < n && [nx, ny, nz, off, film].every(Number.isFinite)) {
+          spheres[si].planes.push({ nx, ny, nz, off, film });
+        }
+      }
+      for (let i = 0; i < borderCount; i++, p += RAY_BORDER_BYTES) {
+        const ci = h.getUint32(p, true), cj = h.getUint32(p + 4, true), ck = h.getUint32(p + 8, true);
+        const x = h.getFloat32(p + 12, true), y = h.getFloat32(p + 16, true), z = h.getFloat32(p + 20, true);
+        const dx = h.getFloat32(p + 24, true), dy = h.getFloat32(p + 28, true), dz = h.getFloat32(p + 32, true);
+        const r = h.getFloat32(p + 36, true);
+        if (ci < n && cj < n && ck < n && [x, y, z, dx, dy, dz, r].every(Number.isFinite)) {
+          borders.push({ cells: [ci, cj, ck], x, y, z, dx, dy, dz, r });
+        }
+      }
+      at = p;
     } else break;
   }
   const air: RayMedium = { a: 1, b: 0, dye: 0 }, water: RayMedium = { a: CAUCHY_WATER.a, b: CAUCHY_WATER.b, dye: dyeStrength };
@@ -459,7 +599,7 @@ export function decodeRayFields(bytes: Uint8Array): RayFieldsScene | null {
   const scene: RayFieldsScene = {
     frame: h.getUint32(4, true), lamp: RAY_LAMPS[lampAt] ?? RAY_LAMP_DEFAULT, dish, depth, dyeStrength,
     view: span > 0 ? { cx: h.getFloat32(44, true), cy: h.getFloat32(48, true), span, turn: h.getFloat32(28, true) } : { ...RAY_VIEW_WHOLE },
-    spheres, media: [air, water], layers: [top], finish,
+    spheres, borders, media: [air, water], layers: [top], finish,
   };
   if (!oil) return scene;
   const s = oil.side, under = new Float32Array(s * s);
