@@ -66,3 +66,73 @@ export function domainListing(run, pid) {
   }
   return { text: '', error: `launchctl print pid/${pid} failed: ${last.error?.message ?? `exit ${last.status}`} ${String(last.stderr ?? '').trim()}`.trim() };
 }
+
+/*
+  The same question for the probe watcher (54r-1n-s13), which looks once a
+  second and excuses the seconds a heap or vmmap held the soak's processes.
+  Until 12-25 it took every WebKit process that began after the soak as the
+  soak's, so a probe on another app's page excused this soak's slow seconds.
+  It now asks launchd, as the memory marks do.
+
+  A process's owner does not change, so launchd is asked about each WebKit
+  process until it has answered and no more: once a second for three hours is
+  not something to add to a Mac being measured. Other apps' WebKit processes
+  are asked about three times, and only an answer from every process of the
+  app's tree counts against that: a failed `launchctl` says nothing about who
+  owns what. `domainText(pid)` answers a promise of `launchctl print
+  pid/<pid>`'s output, or null where it failed. `rows` are {pid, ppid, args}.
+*/
+export function webKitOwner(appPid, domainText) {
+  const own = new Set(), misses = new Map();
+  return async (rows) => {
+    const webkit = rows.filter((r) => /^\S*com\.apple\.WebKit\./.test(r.args.trim()));
+    // A pid that left the list is forgotten: macOS hands numbers out again.
+    const listedNow = new Set(webkit.map((r) => r.pid));
+    for (const pid of [...own, ...misses.keys()]) if (!listedNow.has(pid)) { own.delete(pid); misses.delete(pid); }
+    const unknown = webkit.filter((r) => !own.has(r.pid) && (misses.get(r.pid) ?? 0) < 3);
+    if (!unknown.length) return Object.assign(new Set(own), { unsure: new Set() });
+    const tree = new Set([appPid]);
+    for (let grew = true; grew;) { grew = false; for (const r of rows) if (!tree.has(r.pid) && tree.has(r.ppid)) { tree.add(r.pid); grew = true; } }
+    const texts = await Promise.all(rows.filter((r) => tree.has(r.pid) && !listedNow.has(r.pid)).map((r) => domainText(r.pid)));
+    const listed = new Set(texts.flatMap((t) => domainPids(t)));
+    const answered = texts.length > 0 && texts.every((t) => t !== null);
+    for (const r of unknown) {
+      if (tree.has(r.pid) || listed.has(r.pid)) own.add(r.pid);
+      else if (answered) misses.set(r.pid, (misses.get(r.pid) ?? 0) + 1);
+    }
+    // unsure: pages nobody could be asked about this time. They are not ours yet,
+    // and not anybody else's either, so a probe on one cannot be called clean.
+    const unsure = new Set(answered ? [] : unknown.map((r) => r.pid).filter((pid) => !own.has(pid)));
+    return Object.assign(new Set(own), { unsure });
+  };
+}
+
+/*
+  What a `launchctl print pid/<pid>` run amounts to. Exit 125, "Domain does not
+  support specified action", is launchd answering that this process has no
+  services of its own to list; counted as a failure it would leave every page on
+  the Mac unsettled, and launchd asked about them once a second for the run.
+  A timeout or any other error says nothing either way.
+*/
+export const domainAnswer = (err, out) => (!err ? out : err.code === 125 ? '' : null);
+
+/*
+  A WebKit process that leaves takes its memory out of the sum, and the one
+  that replaces it starts small (54r-1n-s12). The page-plate soak's mark adds
+  up whatever it finds each minute, so its line has to say when that happened.
+  This reads and does not judge: whether a replaced process should fail that
+  mark waits on seeing if WebKit retires processes in a long run.
+*/
+export function goneProcesses(minutes) {
+  const gone = [];
+  for (let i = 1; i < minutes.length; i++) {
+    for (const [kind, key] of [['WebContent', 'webContentIds'], ['GPU', 'webGpuIds']]) {
+      const now = new Set(minutes[i][key] ?? []);
+      // A minute with none at all is a missing reading, which ownProcessMark counts.
+      if (!now.size) continue;
+      const before = minutes.slice(0, i).reverse().find((m) => m[key]?.length)?.[key] ?? [];
+      for (const pid of before) if (!now.has(pid)) gone.push({ minute: minutes[i].minute, kind, pid });
+    }
+  }
+  return gone;
+}
