@@ -232,7 +232,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   since 50d-5e-3b: the desk reads the same fields off either plate.
 - `renderLane.ts` (50d-5c-2): `makeRenderLane(hold)` gives a `RenderLane` (`take`, `held`, `close`),
   a worker host's end of a song render. `take(act)` runs one `RenderAct` on the plate's own
-  render API (`hold()`, the box the acts fill) and resolves to a `RenderAnswer`: the
+  render API (`hold()`, the box the acts fill, asked at `begin` and kept until `end`, so a
+  plate rebuilt mid-render fails the render as the lost GPU it is) and resolves to a `RenderAnswer`: the
   `AnswerValue` and what must be transferred with it (a step's `VideoFrame`). The lane owns
   what the page's renderer owned around the calls, because in a worker those modules are the
   worker's own copies: the show's seed (laid from `begin`'s `seed`, given back at `end`) and
