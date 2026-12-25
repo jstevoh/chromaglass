@@ -110,6 +110,7 @@ export const CONTROL_HELP: Record<string, string> = {
   beadDrops: 'Turns the bead rings into round drops, each its own colour and acting as a lens.',
   dishSpread: 'Gives each layer its own dish, spread apart like projectors aimed at one screen.',
   cells: 'A fine network of cells on the lead plate, strongest in the middle of the dish.',
+  openingVariety: 'How differently the look\'s first picture is set down each time it opens. At zero the pools go where the look has them.',
   hueJourney: 'Minutes per step of a slow walk through the look\'s dyes. At zero the hues are not walked.',
   backgroundLoop: 'Runs the layers behind the lead slower and calmer, a backdrop the live plate plays over.',
   dishVignette: 'The round edge of a projected dish: dark beyond the rim and a thin bright ring at it.',
@@ -147,6 +148,7 @@ export const CONTROL_HELP: Record<string, string> = {
   // Camera
   camera: 'The lens as a whole: refraction, depth of field, bloom and the sensor\'s roll-off. Zero is off.',
   lensType: 'Which lens the light goes through: projector types change the show, camera types the photo; Classic is today\'s picture.',
+  cameraShutter: 'How long the camera\'s shutter stays open: what moves smears along its path. 1/48 s is film; Off is sharp.',
   lensFNumber: 'Sets the lens f-number directly (Nominal uses the chosen Lens Type stop and Aperture in the camera pass).',
   lensDistortion: 'Scales radial distortion: 1 is the lens glass itself, 0 is flat, higher ramps past real.',
   lensDispersion: 'Scales lateral chromatic dispersion from the glass Abbe number: 1 is real glass, 0 is achromatic.',

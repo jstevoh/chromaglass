@@ -206,6 +206,18 @@
       ]
     },
     {
+      "name": "A look's opening varies and holds",
+      "shard": "logic",
+      "run": "npm run opening",
+      "why": [
+        "A look opened on the same composition every night: its pools are",
+        "places typed into the lay (PLAN.md 59-55). Opening Variety moves them",
+        "by one smooth map and Same Opening lays from a fixed number. With no",
+        "variety the lay is the old one to the cell; with it the dish keeps its",
+        "dye and a look with areas keeps its pools on them."
+      ]
+    },
+    {
       "name": "A saved copy behaves like its look",
       "shard": "logic",
       "run": "npm run savedcopy",
@@ -667,6 +679,18 @@
         "none green. scripts/mainchecksdue.mjs, known answers: a batch is five commits or thirty",
         "minutes since the last suite's tree, nothing starts while one runs, and that evening's 51",
         "merges replayed start suites that all finish; deploy.yml calls it and holds no check itself."
+      ]
+    },
+    {
+      "name": "Freeing the site's storage never deletes the copy being served",
+      "shard": "logic",
+      "run": "npm run hostingspace -- --selftest",
+      "why": [
+        "On 2026-12-25 every deploy failed on Firebase Hosting's storage quota: it keeps every",
+        "release ever published. scripts/hostingspace.mjs deletes old ones by hand run only, and",
+        "a deleted copy is gone for good, so its rules are held here against a small stand-in for",
+        "the API: nothing goes without --delete, each channel's current copy stays whatever its",
+        "age, and a live channel it cannot read stops the run before the first delete."
       ]
     },
     {
@@ -2091,6 +2115,23 @@
       ]
     },
     {
+      "name": "A song render and the governor's reading cross to a worker's engine",
+      "shard": "logic",
+      "run": "npm run renderwire",
+      "why": [
+        "PLAN 50d-5c-2, 50d-5e-3b (scripts/renderwire.mjs, components/plateWorkerRender.ts,",
+        "engine/renderLane.ts, engine/governorReading.ts): with the engine in a worker the plate",
+        "answered null for render() and governor(), so Render Song and the loop render found no",
+        "plate on a wall that was drawing. The real modules on both sides of a structured clone",
+        "that moves what is transferred: begin, a step a frame, digest, settle and end go as",
+        "messages answered by id, the frame arrives as the worker's own object, the worker's clock",
+        "stands at frame n for frame n and its look is laid from the page's seed, both given back",
+        "at the end, at a refused begin and at a close, and the governor crosses as a plain reading",
+        "of all sixteen values. Two realms whose clock and seed do not follow each other are the",
+        "control. Node only, about a second."
+      ]
+    },
+    {
       "name": "The small words between the page and its engine",
       "shard": "logic",
       "run": "npm run seamwords",
@@ -2569,12 +2610,16 @@
         "The native Mac app's ray tracer (mac/Sources/ChromaGlassRay, PLAN 52-13c)",
         "draws with Metal's shading language, and its laws of light are",
         "src/gpu/wgsl/optics.ts rewritten by scripts/opticsmsl.mjs, never typed a",
-        "third time. `--core` holds the one line a machine with no Metal can: the",
+        "third time. `--core` holds the lines a machine with no Metal can: the",
         "file in the repository is what the rewrite gives today, so a law changed",
-        "in the shared module and not carried across is red. The lines that draw",
+        "in the shared module and not carried across is red; and the kernel's own",
+        "text, compiled for the runner's processor (g++), tells the denoiser the",
+        "right depth, normal, passed and mirrored light, looks where the frame",
+        "says, and shares its rays without moving a bit of the picture (52-13i,",
+        "52-13h). The lines that draw",
         "(Metal's answers against the CPU's, still water's Fresnel, a bubble's",
         "bright core by Snell, colours parting by Cauchy, a dome's film colour by",
-        "Airy, the denoiser against a reference) need Metal ray tracing: `npm run",
+        "Airy, the denoiser against a reference, still and moving) need Metal ray tracing: `npm run",
         "raytrace` by hand on the owner's Mac, under its lock, until a Mac shard",
         "takes it (52-13e)."
       ]
@@ -3227,6 +3272,38 @@
         "every second of it, the click within ±30 ms of where the page made it, and a",
         "source opened on air stepping in on the stream's clock. Measured 12-23: 69 ms",
         "late on the output mapping, 20 ms once stamped at the rendering."
+      ]
+    },
+    {
+      "name": "The camera's shutter blurs what moved, by as far as it moved",
+      "shard": "lab",
+      "run": "npm run shutter",
+      "minutes": 1.5,
+      "env": {"PW_WEBGPU":"1"},
+      "why": [
+        "PLAN 52-9b, scripts/shutter.mjs: one frame with the Shutter open against",
+        "the average, in light, of the instants of the same exposure drawn one by",
+        "one. Of what the sharp frame leaves, a turning plate, a pan with a push in",
+        "and a dish on its stage each leave under 0.15, mirrors turning under 0.07,",
+        "zooming under 0.1 and turning with the plate under 0.15, moving liquid under",
+        "0.2 and trailing within a tenth of the instants, and one dot pushed on a",
+        "turned plate under 0.22 (it catches a flow looked up or turned the wrong",
+        "way); an arc is speed times time long and none on the axis; the light is",
+        "kept; and off, paused or across a cut the frame is the same to the byte."
+      ]
+    },
+    {
+      "name": "The shutter's speeds are the motion's own, and a cut has none",
+      "shard": "logic",
+      "run": "npm run shutterclock",
+      "minutes": 0.1,
+      "why": [
+        "PLAN 52-9b, scripts/shutterclock.mjs, in node: what ShutterClock",
+        "(src/lib/shutter.ts) reads off made-up frames whose speeds are known.",
+        "Steady motion at 24, 60 and 120 frames a second and across both wraps,",
+        "a move that has ended, a cut of the turn, pan, zoom or mirrors in the",
+        "middle of a move, liquid stepping on every other frame, a pause, a clock",
+        "that ran back and a long gap."
       ]
     },
     {
@@ -5975,30 +6052,31 @@
       ]
     },
     {
-      "name": "The opening waits for fewer pipelines, owed",
+      "name": "The opening waits for fewer pipelines",
       "shard": "browser4",
-      "run": "node scripts/openingtime.mjs --bar --runs 1 --owed=count",
+      "run": "node scripts/openingtime.mjs --bar --runs 1",
       "env": {
         "PW_WEBGPU": "1"
       },
       "why": [
         "Classic's opening counted (scripts/openingtime.mjs --bar, PLAN.md 46a):",
-        "at most 52 pipelines asked of WebGPU before the first step. Main asks",
-        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger lists 86,",
+        "at most 52 pipelines asked of WebGPU before the first step. Main asked",
+        "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger listed 86,",
         "plus two later builds that start first; on the owner's Mac, 2026-11-08,",
         "the old Classic's 65 built in 13.51 s and the first step came at 15.48 s).",
-        "Since 2026-12-25 (53-12d-4) it asks for 76: the surface's levelling and",
-        "the dye's slump start when built, behind the show, 12 fewer in the ledger",
-        "(71), and five later builds start before the 50 ms poll sees the first step.",
         "The owner chose on 2026-12-05 to keep 52 and mark it owed (PLAN.md",
-        "19ak-30c): reaching it is the kernel fusion of 53's 12d, and that PR",
-        "takes `--owed=count` out, which the line demands the day it passes. A count, not",
+        "19ak-30c). It was 76 on 2026-12-25 once the surface's levelling and the",
+        "dye's slump started when built, and it is met since the same day",
+        "(53-12d-4): every part the first step can do without starts when its",
+        "kernels are built behind the show, and `--owed=count` is out of the run",
+        "line. A count, not",
         "seconds, because a cold Mac's opening varies by seconds on one commit",
         "and the Mac's compiler sets the pace (14v-10), so the seconds follow",
         "the count; they are printed beside it. The count is the same on any",
-        "GPU, so it runs here on software WebGPU (about ten seconds) rather",
+        "GPU, so it runs here on software WebGPU rather",
         "than in the Mac's queue, last in browser2 (browser4 since PLAN.md 19ak-40, after shelf's build), after the part's builds of",
-        "the site. Owed until 53's 12d ships."
+        "the site. A new kernel in an opening that turns this red belongs behind",
+        "the show (src/gpu/fluid/behind.ts), not in a higher number."
       ]
     },
     {
@@ -8296,7 +8374,9 @@
         "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
-        "the first makes no textures or buffers (54r-1n-i). Beside regrid."
+        "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "Beside regrid."
       ]
     },
     {
@@ -8709,9 +8789,11 @@
         "the frame task, and with the engine in its worker that task is the",
         "worker's while the capture is the page's, so nobody asked and every",
         "worker film was one frame (film read it as 0.3 s of 120 and silent).",
-        "Two takes by the palette's Record command, one on the page as the",
-        "control and one in the worker: the asks counted on the capture's",
-        "track, the frames counted where the engine is, and the saved file",
+        "Three takes by the palette's Record command, one on the page as the",
+        "control, one in the worker and one in the worker as a portrait clip,",
+        "which records from a canvas the take's ask paints (50c-2n, held to",
+        "9:16 and to pictures that are not black): the asks counted on the",
+        "capture's track, the frames counted where the engine is, and the saved file",
         "read by ffprobe and ffmpeg for its pictures, its length and its",
         "sound. A real GPU holds every bar, so it is the Mac's; a cloud",
         "session holds the asks, more than one picture and the sound, and",

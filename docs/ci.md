@@ -68,6 +68,14 @@ read both `version.json` files back before going green (`channelbuild.sh verify`
 follows means Latest. Same origin, so sign-in and the Workers need nothing new; the root
 service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm run latestpath`).
 
+**When the site's storage is full** (2026-12-25: every deploy ended in "You have exceeded the
+Hosting storage quota"). Firebase keeps every release ever published. A hand run of
+`deploy.yml` with `free_space=list` says which old copies it would delete, and `free_space=delete`
+deletes them (job `Free hosting space`), which is the owner's to approve each time: they do not come back. The
+copy being served, Stable and Latest together, always stays. It shares the deploys' group, so
+start it when no deploy is waiting (the older waiting run is cancelled), then re-run main's
+newest failed deploy.
+
 **And the deploy does not wait for them** (PLAN.md 19ak-21, the owner, 2026-11-22: "I
 would much rather release shit that crashes and deal with a couple bugs here and there.
 Let's get shit live quicker."). `deploy.yml`'s `Build and deploy` job needs only the

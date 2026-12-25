@@ -718,8 +718,8 @@ export class FluidPasses extends FluidFields {
    * 6/6 → 2/6, the held hand's spot stalling at 52 °C and then cooling
    * 0.93 K/s at 1/60 s steps. One owner for the heat while the boil is on.
    *
-   * Carried in the velocity's half-float, whose carry pipeline is built
-   * before the show opens. A float32 carry was tried for Metal's lost heat
+   * Carried in the velocity's half-float, whose carry the show may
+   * open without (`HEAT_BUILDS`). A float32 carry was tried for Metal's lost heat
    * and changed nothing (96.8% kept either way, `npm run heat` line 9) while
    * its pipeline compiled in the frame; the loss was the store's rounding,
    * which heatUnpack now does to the nearest half-float itself.

@@ -646,6 +646,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'camera',          label: 'Lens',             min: 0, max: 1 },
   // Stepped lens picker (0 = Classic, 1 = Standard, …; `lib/lensUi.ts`) and its optical dials (PLAN 31f-4).
   { key: 'lensType',        label: 'Lens Type',        min: 0, max: LENS_TYPE_MAX, step: 1 },
+  { key: 'cameraShutter',   label: 'Shutter',          min: 0, max: 2, curve: 3 },
   { key: 'lensFNumber',     label: 'f-number',         min: 0, max: 22, curve: 2 },
   { key: 'lensDistortion',  label: 'Distortion',       min: 0, max: 3 },
   { key: 'lensDispersion',  label: 'Dispersion',       min: 0, max: 3 },
@@ -671,6 +672,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'macroSync',       label: 'Macro Music Sync', min: 0, max: 1 },
   { key: 'macroChase',      label: 'Macro Chase',      min: 0, max: 3, wanderSpan: 1 },
   { key: 'hueJourney',      label: 'Hue Journey',      min: 0, max: 30, curve: 2, wanderSpan: 10 },
+  // Read when a look is laid (PLAN 59-55): a knob sets how fresh the next opening is. Same Opening is a switch, not learnt.
+  { key: 'openingVariety',  label: 'Opening Variety',  min: 0, max: 1 },
   { key: 'backgroundLoop',  label: 'Background Loop',  min: 0, max: 1.4, wanderSpan: 1 },
   { key: 'dishVignette',    label: 'Round Dish',       min: 0, max: 1 },
   { key: 'lumia',           label: 'Lumia',            min: 0, max: 1 },

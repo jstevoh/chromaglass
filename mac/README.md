@@ -68,7 +68,9 @@ setting is above Off (52-13d): the page POSTs the solver's fields to
 `cgframe://frame/fields` (`src/engine/frame/rays.ts`, bytes by `src/lib/rays.ts`),
 `RayFields.swift` reads them into a scene and `Sources/ChromaGlassNative/RayShow.swift`
 draws each one and pushes it to the wall in the page's frames' place. `cgray-probe` drives
-it from a terminal (`live <fields.bin>` is the app's own path), and `npm run raytrace`
+it from a terminal (`live <fields.bin>` is the app's own path, `render --move dx,dy --motion k`
+a plate that moves and what the denoiser is told of it, `shaders text` the Metal compiled on a
+Mac with no ray tracing), and `npm run raytrace`
 holds its pictures to the physics.
 
 | Export | What it is |
@@ -76,8 +78,8 @@ holds its pictures to the physics.
 | `RayScene` | A frame's scene, in metres: up to two liquid surfaces as grids of heights (the solver's SurfaceHeight), the dye as absorbance a metre, spheres, lights, a camera with a real pupil |
 | `RaySphere` | A bubble (soap film above the waterline, liquid against air below it) or a drop of another liquid, exact |
 | `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
-| `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
-| `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, finish:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen, by the plate's own finish (52-13q: metered exposure, the plate's tone curve, its encode and dimmer) |
+| `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces; `phases` and `jitter(_:)`, the places in a pixel its frames look through and how many (eight for each shown pixel a traced one covers, what MetalFX asks) |
+| `RayRenderer` | `library(device)` the shaders compiled and nothing else; `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, finish:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen, by the plate's own finish (52-13q: metered exposure, the plate's tone curve, its encode and dimmer) |
 | `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp and framed on the plate's own view (`scene(aspect:)`, `lights(_:halfDiagonal:scale:at:)`, `view`, a `RayView`: the plate uv at the picture's middle, the span its height covers, the turntable's turn, `plate(_:)`, `picture(_:)`, `cut(from:)`; 52-13l), with the finish it asks for (`finish`, a `RayFinish`: the exposure, metered in bright field, and the plate's dimmer and Light knee from the body's `CGT1` tail, `dimmer`, `knee`, `finishSent`), the oil lying on the water from its `CGO1` tail (`oil`: its thickness in metres and its Cauchy index; `scene` makes of it a second surface, oil over water; 52-13n) and the denoiser's motion in traced pixels (`motionPixels(width:height:previous:)`, the liquid's travel and the camera's own move from the last fields' view) |
 | `RayFinish` | How a traced frame becomes a picture (52-13q): `exposure`, `knee` (the tone curve's, a share of the lamp), `dimmer`, `meter` (divide by what clear liquid passes, so the lamp through it is the white) |
 
@@ -90,7 +92,9 @@ files (bright field, dark field, dark field under gels: only the lamps differ), 
 the plate shader's own pictures of the same square, for judging one against the other.
 On a Mac, `npm run raytrace` (under the Mac lock on the owner's) builds `cgray-probe`
 and holds the finished pictures to the CPU's answers; anywhere else it fails and says
-so, and `npm run raytrace -- --core` is the part that needs no Metal.
+so, and `npm run raytrace -- --core` is the part that needs no Metal: it compiles the
+kernel's own text for the processor (`scripts/raycpu.mjs`) and holds what the denoiser is told
+to the geometry.
 
 ## Updates and the packed app (13-native-4)
 

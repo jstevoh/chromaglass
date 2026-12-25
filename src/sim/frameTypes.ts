@@ -31,9 +31,15 @@ import type { LookBuildSettings } from '../lib/lookBuild';
   tools lay the liquid no wider than the Dropper does, and a Pour is a held
   Dropper's worth of the liquid (with its own, wider colour).
 */
-/** What a look asks of the ferrofluid: how much is drawn (Ferrofluid) and the size it is poured at (Scale). */
-// And the parts of the look picked by hand (lib/lookBuild.ts), which the lay needs as early as the ferrofluid.
-export type LookPhase = { phaseAmount?: number; phaseScale?: number } & Partial<LookBuildSettings>;
+/**
+ * What a look asks of its lay, sent with the look because the plate's settings
+ * are still the last look's when it is laid: how much ferrofluid is drawn
+ * (Ferrofluid) and the size it is poured at (Scale), and how its opening
+ * picture is set down (Opening Variety and Same Opening, PLAN 59-55), and
+ * the parts of the look picked by hand (lib/lookBuild.ts, PLAN 59-54), which
+ * the lay needs as early as the ferrofluid.
+ */
+export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVariety?: number; openingSame?: boolean } & Partial<LookBuildSettings>;
 
 /**
  * What a rendered frame was drawn from, apart from its pixels: for
@@ -112,6 +118,14 @@ export interface FilmFrame { picture: ImageBitmap | HostPicture; fresh: boolean;
  * The caller owns the show clock (`beginFixedClock` before `begin`,
  * `endFixedClock` before `end`) and the seed (`setShowSeed` before
  * `begin`, which lays the look).
+ *
+ * A plate on another thread holds the same shape (PLAN 50d-5c-2): there the
+ * hold is the page's (`components/plateWorkerRender.ts`), each call a
+ * `render` message and each answer matched by its id, so the frame and the
+ * digest come back later than the call. That is why `step` and `digest` may
+ * answer with a promise, and a caller awaits both: on one thread the await
+ * is of a value and costs a microtask, and the frame is still made in the
+ * task that drew it, which is the engine's side of the hold either way.
  */
 export interface VisualizerRender {
   /**
@@ -123,10 +137,10 @@ export interface VisualizerRender {
    * one's.
    */
   begin: (o: { fps: number; width: number; height: number; stepRate?: number; grid?: number | null; lookId?: string | null; digest?: boolean }) => Promise<{ grid: number; lookId: string; stepRate: number }>;
-  /** Draw the next frame with this frame's sound, and return it as a VideoFrame with these times. */
-  step: (audio: AudioData | null, timestampUs: number, durationUs: number) => VideoFrame;
+  /** Draw the next frame with this frame's sound, and return it as a VideoFrame with these times (a promise of it from a plate on another thread). */
+  step: (audio: AudioData | null, timestampUs: number, durationUs: number) => VideoFrame | Promise<VideoFrame>;
   /** The state the last frame was drawn from, when `begin` was asked for digests (the checks); else null. */
-  digest: () => FrameDigest | null;
+  digest: () => FrameDigest | null | Promise<FrameDigest | null>;
   /** Resolves once the GPU has finished the frame and every readback it asked for has landed. */
   settle: () => Promise<void>;
   /** Give the plate back to the live loop, at its own size. */
