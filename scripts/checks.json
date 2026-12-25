@@ -1674,7 +1674,10 @@
         "The looks' sound patches read something, and a patch can hear the",
         "hits (PLAN 28f): every shipped patch moves its control (four named a",
         "drum on a source without one and read 0), and each drum's hit reaches",
-        "a patch on its frame, at its strength, and is gone between hits."
+        "a patch on its frame, at its strength, and is gone between hits. And a",
+        "drum never flashes the lamp: a kick on Wax Glow moves the light at",
+        "most 2% of its rest in a frame and 15% in a hit, at one to six kicks a",
+        "second (the owner, on a projector, 2026-12-24)."
       ]
     },
     {
@@ -8240,7 +8243,8 @@
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
-        "returns with no screenshot, and the log survives the reload.",
+        "returns with no screenshot, and the log survives the reload, where a",
+        "stop from the load before is worded as last time, not as now.",
         "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
         "only when a comeback follows the stop on this load, and a GPU that stays gone through",
         "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
