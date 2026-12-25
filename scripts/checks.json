@@ -362,6 +362,23 @@
       ]
     },
     {
+      "name": "The APC40 plays Decks",
+      "shard": "logic",
+      "run": "npm run apcdecks -- --owed=cross,back,pad,led,dark,readout",
+      "why": [
+        "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
+        "projector that is dark, and the APC40 can neither turn Decks on, nor play the A/B crossfade",
+        "(its crossfader tips the plate), nor say which projector is dark; nor does the projector bank.",
+        "The app's own MIDI hook runs in node on a made board, sent the bytes a hand sends and read by",
+        "the bytes its lights are sent. Owed, each until it is built: [cross] one more pad layout lends",
+        "the crossfader to the crossfade, end to end; [back] off that layout it is Tilt again, or what",
+        "the operator learned, also after the app was closed on it and opened; [pad] a pad turns Decks",
+        "on and off; [led] it is lit by whether Decks is on; [dark] a light follows the dark deck;",
+        "[readout] the bank says which one it is, desk and phone. Held today: the four layouts leave",
+        "the crossfader on Tilt and a learned one alone. Whoever builds a line takes its id out."
+      ]
+    },
+    {
       "name": "Inputs land at a fixed delay from when they began",
       "shard": "logic",
       "run": "npm run inputstamp",
@@ -1949,6 +1966,31 @@
       ]
     },
     {
+      "name": "A heap or a vmmap the native soak saw does not fail the minutes it held, and nothing else is let off",
+      "shard": "logic",
+      "run": "npm run nativesoakprobe",
+      "timeout": 2,
+      "why": [
+        "macOS's `heap` and `vmmap` hold the process they read for seconds, and the native soak",
+        "read its own probes as frame and gap FAILs (minutes 75, 90 and 178 of the 3 h run of",
+        "2026-12-23, PLAN 54r-1n-e). scripts/nativesoakProbe.mjs has the soak look at the process",
+        "list once a second, keep the stretch a memory tool spent on the app or on a WebKit page",
+        "or GPU process of this soak, and judge frames, the gap, the plate's pace and the page's",
+        "stall on the rest of the minute. This check runs those sums on made soaks with known",
+        "answers: a probe over each pause at minutes 75, 90 and 178 of 180 passes and the rows",
+        "say which; with no probe seen still FAIL, as do a 30 s freeze with a 4 s probe inside",
+        "it, a pause in a minute no probe touched, a pause after the probe in the same minute,",
+        "and a page row that claims its own allowance. The allowance has two caps of its own:",
+        "probes over 5% of the judged minutes fail the probe mark, and so does any one hold over",
+        "20 s, the warm-up and the time after the last minute included, so one tool left running",
+        "cannot cover a freeze. A probe aimed at the caffeinate, at WebKit's Networking process",
+        "or at somebody else's pid with one of our names as a flag's value excuses nothing, and",
+        "a look that came late does not stretch a span back past three seconds. It also finds",
+        "stand-in processes named heap and vmmap in a real `ps`, not look-alikes, and reads the",
+        "soak's source for the wiring. Node only, about five seconds."
+      ]
+    },
+    {
       "name": "Swift's fingers and the ear reach the helper",
       "shard": "logic",
       "run": "npm run enginehop -- --lane-only",
@@ -3358,9 +3400,9 @@
     },
     {
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
-      "shard": "lab4",
+      "shard": "lab48",
       "run": "npm run caustics",
-      "minutes": 1.2,
+      "minutes": 2.2,
       "why": [
         "PLAN 31s-2 (src/gpu/caustic.ts, src/gpu/wgsl/caustic.ts, scripts/caustics.mjs):",
         "the plate's own PlateCaustics on known paths. A flat path lights the wall",
@@ -3368,8 +3410,12 @@
         "(10%) with its light all kept at focus; a ridge folds into bright lines",
         "where the map says; three domes of 1, 2 and 4 cells light three peaks; a",
         "ripple follows I = 1/|1 - c sin kx| (6%) and first folds between c 0.9 and 2",
-        "(47j); the display traces at Focus 0.8 and not at 0.5. --first-order (the",
-        "old shadowgraph's law) fails lines 3, 4 and 7."
+        "(47j); the display traces at Focus 0.8 and not at 0.5. On two plates the",
+        "back one's clear drop casts its own light where the plates put it (52-8c),",
+        "and under the dark-field ring it casts none: the ring's back plate is the",
+        "focus pass's to blur, as backfoam holds it, and the same plates under the",
+        "bulb do carry it. --first-order (the old shadowgraph's law) fails 8",
+        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines."
       ]
     },
     {
@@ -5454,6 +5500,9 @@
         "for 88 (2026-12-05: Classic is Lava Pop now, and its ledger lists 86,",
         "plus two later builds that start first; on the owner's Mac, 2026-11-08,",
         "the old Classic's 65 built in 13.51 s and the first step came at 15.48 s).",
+        "Since 2026-12-25 (53-12d-4) it asks for 76: the surface's levelling and",
+        "the dye's slump start when built, behind the show, 12 fewer in the ledger",
+        "(71), and five later builds start before the 50 ms poll sees the first step.",
         "The owner chose on 2026-12-05 to keep 52 and mark it owed (PLAN.md",
         "19ak-30c): reaching it is the kernel fusion of 53's 12d, and that PR",
         "takes `--owed=count` out, which the line demands the day it passes. A count, not",
