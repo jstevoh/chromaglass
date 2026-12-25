@@ -6,6 +6,7 @@ Ships: 55-40-zoomchip
   `./lookOrigin` with no `.ts`. The site's build resolves that, and node running the TypeScript
   itself does not, so every check that loads the file by node died on ERR_MODULE_NOT_FOUND: phone,
   dawbridge, myvideo, widedials and shaderdials. It was the only such import those checks reach.
+  `npm run phone` now reads 484 of 484; with `PW_WEBGPU=1` it starts but does not finish on a cloud machine (19ak-87).
 - **The zoom chip hung off the plate at 1024 (55-40-zoomchip).** #1979 (58-1) put the Reg / Macro
   pair on it, which made it 471 px wide on a plate of 393: 264 to 735 px against 303 to 696. The
   report's "194 px down" is where the chip's top always is, not the fault. On a plate under 500 px
@@ -17,6 +18,15 @@ Ships: 55-40-zoomchip
   check read the build's file. With one dial's range moved and the table not committed, the check reads
   red before the build and green after it. It now runs before the build, and `npm run checks`
   fails if it is ever put after one.
+
+## Found
+
+- **19ak-87** (S, Claude, open) `PW_WEBGPU=1 npm run phone` does not reach its end on a cloud machine. Three full
+  runs on 2026-12-25, with no line red in any of them: two stopped at the reload before the score panel
+  (`scripts/phoneTabs.mjs`, 8 s for a page load) and one at a tap in Play, landscape (60 s). The plate drawn in
+  software starves the page: a reload with two plates up took 17.9 s, then over 60 s, against 50 ms with
+  no plate drawn. Longer waits would not settle it. The likely fix is to close or pause the first page's
+  plate while the second is read, and to stop the plate before a reload.
 
 ## Notes
 
