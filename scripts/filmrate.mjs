@@ -190,8 +190,15 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   FILM_REACH cells of water), and lays those cells by the slowed law. Each
   keeps its own read of its body, so the next step's vote is as it was and
   only the law changes. Fails loudly if the line it swaps has moved.
+
+  The share of a step an edge answers by (stepGain, PLAN 53-16r) is put out
+  with it. It lays less of a pull a step cannot hold, whatever made the pull
+  too much, so it holds this fault as well: read on Metal, the control's
+  thirty was 2.63 times its sixty before the share and 1.96 with it. The
+  fault this check was written for had no share to hide behind.
 */
 const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
+const SHARE_LINE = 'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));';
 const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n).x != 0.0));';
 let controlTook = false;
 const asThread = {
@@ -200,8 +207,9 @@ const asThread = {
     b.onLoad({ filter: /wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
       if (!src.includes(FILM_LINE)) throw new Error('filmrate: the films\' pull line in capFace.ts moved; update the control');
+      if (src.split(SHARE_LINE).length !== 2) throw new Error('filmrate: the edge\'s share of a step in capFace.ts moved; update the control');
       controlTook = true;
-      return { contents: src.replace(FILM_LINE, FILM_AS_THREAD), loader: 'ts' };
+      return { contents: src.replace(FILM_LINE, FILM_AS_THREAD).replace(SHARE_LINE, 'let gain = 1.0;'), loader: 'ts' };
     });
   },
 };
