@@ -84,6 +84,7 @@ import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
 import type { FrameCopyWants } from '../lib/copies/frameCopies';
+import type { GovernorReading } from './governorReading';
 
 /**
  * Which film the page's `<video>` plays, as the Mac app can open it again
@@ -145,6 +146,8 @@ export interface WorkerReads {
   macroCentre: { x: number; y: number } | null;
   /** Whether a `pinBack` would take now (`handle.ts`). */
   backFree: boolean;
+  /** The governor's readings (`governorReading.ts`, PLAN 50d-5e-3b): the object itself cannot cross. Null before the plate is up. */
+  governor: GovernorReading | null;
 }
 
 /** What the worker sends the page. */

@@ -26,9 +26,11 @@
  *     pushed `reads`, or the last answer to an `ask` this sent the time
  *     before). A dissolve's plan is worked out here on a copy of the stage's
  *     rack clock, which follows the same acts, so `rack` answers at once and
- *     exactly. What a worker cannot do yet answers as the page's plate does
- *     before its canvas is up (no render, no governor), one PLAN item each
- *     (50d-5e-3b, 5e-5).
+ *     exactly. A song render's calls are `render` messages answered by
+ *     id (`plateWorkerRender.ts`, PLAN 50d-5c-2) and the governor is the
+ *     reading the worker last pushed (50d-5e-3b); the Mac's door answers
+ *     both as a plate does before its canvas is up, its pictures being
+ *     surfaces the page's encoder cannot take.
  *   - the pictures (PLAN 50d-5e-2, `plateWorkerPictures.ts`): the film and
  *     the poured video play on this page as they did and their frames go
  *     across as transferred bitmaps, each page frame; a poured still and the
@@ -59,6 +61,7 @@ import type { Emit, OpenCounts } from '../engine/inbox';
 import type { LiquidVisualizerHandle, PlateSnapshot, FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import { makePagePictures } from './plateWorkerPictures';
+import { makeWorkerRender } from './plateWorkerRender';
 import { macEngineDoor, macThread, type EngineThread } from './plateMac';
 import { pageGlobals } from '../engine/workerGlobals';
 import { makeMacEar, type MacEar } from '../engine/macEar';
@@ -260,7 +263,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   // ── The handle's questions: the last answers, and the asks in flight ──
-  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true };
+  let reads: WorkerReads = { kicks: 0, macroCentre: null, backFree: true, governor: null };
   const answers = new Map<string, AnswerValue>();
   const waiting = new Map<number, string>();
   let nextId = 1;
@@ -309,6 +312,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     console.info(`[engine mac] ${what} not made on the page: a bitmap cannot cross to the helper (PLAN 13-native-6c; pictures are the surface lane, 13-native-6b-3)`);
   };
   const pictures = makePagePictures(post, film.boxes, () => held === null, () => bitmapsCross, without);
+  // A song render's calls and their answers by id (`plateWorkerRender.ts`); ids come from the one counter the asks use.
+  const render = makeWorkerRender(post, () => nextId++, () => worker !== null && bitmapsCross);
 
   // The stage's rack clock, copied (see the header): the plan of a dissolve, at once.
   const rack = rackClock();
@@ -321,8 +326,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   };
 
   const handle: LiquidVisualizerHandle = {
-    render: () => null,
-    governor: () => null,
+    render: () => (worker && bitmapsCross ? render.hold : null),
+    governor: () => (bitmapsCross ? reads.governor : null),
     ...pictures.acts,
     pourText: (rows, opts) => {
       const logo = opts?.logo;
@@ -408,6 +413,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     switch (m.type) {
       case 'status': case 'event': calls.emit(m); return;
       case 'answer': {
+        if (render.answer(m)) return;
         const once = awaiting.get(m.id);
         if (once) { once(m.value ?? null); return; }
         const key = waiting.get(m.id);
@@ -727,6 +733,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
       for (const done of [...awaiting.values()]) done(null);
+      render.closed();
       held = [];
       door = false;
       pictures.closed();
