@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -4128,6 +4128,37 @@
         "and of a quarter (0.45 to 0.55, 0.225 to 0.275). Two plates left alone must read the",
         "same picture. Its own part: the lab runs eleven plates. Minutes 8 is a guess from 5",
         "min 55 s on a cloud session's software GPU; replace it with main's first finished run."
+      ]
+    },
+    {
+      "name": "The display cut into two passes draws the one display's picture",
+      "shard": "lab49",
+      "run": "npm run halves",
+      "minutes": 9,
+      "timeout": 20,
+      "why": [
+        "PLAN 50e-7 (src/gpu/displaySplit.ts, scripts/wgsl-split.ts): the plate's display cut",
+        "between two statements of its fragment function, the first half writing what the second",
+        "still reads into float colour targets. The whole display and every lean one (74) are",
+        "cut and both halves built as pipelines; one lean display for each distinct list of",
+        "carried values (16) is drawn in one pass and in two over the same noise, four seeds, and",
+        "compared value for value (786,432 values, 0 may differ); and every carried float those",
+        "pictures hold (441) is turned alone and sent through the second half's restores and the",
+        "first half's writes, and must come back as sent, because the pictures alone never read",
+        "13 of Classic's 29 (covers, the film mix, bubbles and milk are shut on made-up inputs).",
+        "Controls: a second half over a carry nobody wrote must draw another picture (34% of the",
+        "values change, bar 10%), and a restore that reads two channels crossed must be caught",
+        "(2,048 values wrong). The colour and aux outputs vary; wall share is one value on these",
+        "inputs and the check says so (50e-7f). A check of its own, not a part of `npm run wgsl`:",
+        "inside it the shader check went from 4 min 13 s to 10 min 23 s in a nightly part that",
+        "runs 19 to 25 of its 35 minutes, and the Mac's copy would have asked Metal for a",
+        "float-for-float picture nobody has read there (needs 50e-7d). Not a lab check: its own",
+        "part, because no part had nine minutes to spare under PART_ROOM's 18 (lab48 had ten",
+        "until two checks joined it on main while this was written; the emptiest now has six",
+        "and a half). 6 min 37 s in a cloud session; the 9 is that with a slower runner's",
+        "margin until main's first run reads it. The plate",
+        "does not draw in halves (the cut a device can carry fails 50e-7's 0.6 bar), so this",
+        "keeps the splitter true while 50e-7 is open and goes with it if the row closes."
       ]
     },
     {
