@@ -1098,7 +1098,8 @@ final class DawnPlate: NSObject {
             begin()
         } else if m.keys.contains("resized") {
             // The helper's engine took the new size and the new surfaces: frames again.
-            frames.async { [weak self] in self?.resizing = false; self?.stepAsk() }
+            frames.async { [weak self] in self?.resizing = false }
+            frames.async { [weak self] in self?.stepAsk() }
             resizes += 1
             if !(m["resized"] is [String: Any]) { errors.append("resize: \(m["error"] ?? "none")") }
         } else if m.keys.contains("grab") {
