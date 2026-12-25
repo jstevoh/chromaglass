@@ -4,6 +4,7 @@
  * stream on, and every minute the stream that lands is opened and listened to.
  *
  *   npm run nativesoak -- --minutes 180 --out ~/cg-scratch/release-train/<ver>
+ *   npm run nativesoak -- --show --metal --wall --wall-size 3840x2160 --wall-hz 60     (the show as played: see "The Metal plate and the wall")
  *   node scripts/nativesoak.mjs --minutes 2 --no-build      (a trial: the plumbing only)
  *
  * Why a new script and not `npm run soak`: soak.mjs drives the Electron app
@@ -32,10 +33,11 @@
  *
  * Which plate: a check launch plays the page plate (WebGPU in the web view)
  * unless CG_METAL_PLATE=1 (PlateChoice.swift, PlateUnderPage.swift
- * `plays(forced:check:)`), and this script sets CG_METAL_PLATE=0 as well, so
- * that a later change of that default cannot quietly move the soak onto the
- * Metal plate. On the Metal plate the stream's picture is the page's empty
- * canvas until 13-native-9c lands, so a soak there would stream black.
+ * `plays(forced:check:)`), and this script says which outright in every run,
+ * 0 or 1, so that a later change of that default cannot quietly move a soak
+ * from one plate to the other. On the Metal plate the stream's picture is the
+ * page's empty canvas until 13-native-9c lands, so a soak there would stream
+ * black: `--metal` turns the stream off.
  *
  * It builds the site and the app as macshell does (`--no-build` skips that),
  * runs from source (a packed release cannot be driven: the check key is
@@ -72,9 +74,53 @@
  * should not start failing on a mark it never asked for. Memory is judged as
  * always, and over a soak shorter than an hour it is not judged at all, so a
  * short show run is a trial of the marks and only the three hour one is the
- * proof. What show mode does not yet stand for: it plays the page plate, and
- * a normal launch plays the Metal plate (see above and the plan's 54r-1n-s2);
- * the level is what the plate's ear hears, not what leaves the Mac's speakers.
+ * proof. What show mode alone does not stand for: it plays the page plate,
+ * and a normal launch plays the Metal plate, which is what the next part is
+ * for; the level is what the plate's ear hears, not what leaves the Mac's
+ * speakers.
+ *
+ * The Metal plate and the wall (`--metal`, `--wall`, 54r-1n-s2). A show is
+ * drawn by the Metal plate (a helper process that draws with Dawn and hands
+ * its surfaces to the app) and thrown on a projector by the app's Metal wall,
+ * and a soak of the page plate proved neither: three hours could pass here
+ * while the plate the room sees stalled, leaked or fell to half its size.
+ * `--metal` launches with CG_METAL_PLATE=1 and judges the helper; `--wall`
+ * (which implies `--metal`) also sets CG_METAL_PROJECTOR=1 and has the page
+ * open the wall as a performer does, with Send the show. Under the helper the
+ * page draws nothing, so its own frame count stays at zero and every reading
+ * comes from the app: once a minute the page asks the bridge's `plate-minute`
+ * (PlateMinuteReport.swift) for the frames the helper handed over, the
+ * longest gap between two of them and the helper's memory, and asks the Metal
+ * projector's own counters for the wall's presents, the size it drew at and
+ * its display's refresh. The marks (metalMarks in scripts/nativesoakPage.mjs,
+ * told there one by one, with a known-answer test for each):
+ *   - the plate was the Metal plate: the launch asked for it and every minute
+ *     a live helper handed frames over;
+ *   - the helper's pace, at least nine tenths of --fps, and no gap between
+ *     two of its frames over 2 s in any minute past the warm-up;
+ *   - with --wall: the wall presented at least 95% of its display's refreshes
+ *     in every minute, and its picture was never drawn under the wall's size.
+ *     The second is the fall this arm was asked to catch: on 12-24 a plate
+ *     asked for frames at the laptop's 120 a second fell from 3840x2160 to
+ *     1920x1080 within twenty seconds and stayed there, at a perfectly good
+ *     frame rate;
+ *   - memory, per process and not as one sum: WebContent, WebKit's GPU
+ *     process and the helper each fitted with a line past minute 10, each at
+ *     most 50 MB an hour (the bar and the fit are soakmarks.mjs's, as the
+ *     Electron soak uses them). A sum hides a helper that grows behind a web
+ *     page that shrinks. A run asked for under 40 minutes has too few
+ *     readings for a slope and says "too short to judge".
+ * The wall's size bar is `--wall-size` when given. Without it the bar is the
+ * second display's pixels as macOS reports them at the launch, and that is
+ * weaker than it sounds: a projector that came up at 1080p (a bad cord, a
+ * mode macOS chose) sets a 1080p bar and passes it. So a reader who knows the
+ * projector gives both `--wall-size` and `--wall-hz`, and the run then fails
+ * a wall that is merely whatever the link fell back to. `--wall` refuses to
+ * start without a second display that is not a mirror (wallDisplay), and
+ * `--metal` without CG_DAWN_NODE (the helper's Dawn, mac/dawn/build.sh).
+ * Sound in this arm is judged as show mode judges it, by the plate's ear in
+ * the page; whether that ear still reports while the helper draws has not
+ * been read on a Mac (the plan's 54r-1n-s2a).
  *
  * Writes to --out: minutes.jsonl (a row a minute, as it goes), page.json (the
  * page's own rows, at the end), report.json (the verdict) and `done`.
@@ -87,7 +133,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
-import { looksSeen, pageQuestion, soakMode, streamMark, verdict, watchMarks } from './nativesoakPage.mjs';
+import { readMacDisplays } from './display.mjs';
+import { looksSeen, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -100,7 +147,12 @@ const LOOK_MINUTES = Number(arg('--look-minutes', 6));
 const NO_BUILD = process.argv.includes('--no-build');
 const NO_LOCK = process.argv.includes('--no-lock');
 // MODE is what the lock's label, run.json and the report call this run, so a reader of any of them knows which soak it was.
-const { show: SHOW, stream: STREAM, mode: MODE } = soakMode(process.argv);
+const { show: SHOW, stream: STREAM, metal: METAL, wall: WALL, mode: MODE } = soakMode(process.argv);
+// The size and refresh the wall must hold, when the reader knows the projector's own (the top of this file says why they are worth giving).
+const WALL_SIZE = arg('--wall-size', null);
+const WALL_HZ = arg('--wall-hz', null) === null ? null : Number(arg('--wall-hz', null));
+if (WALL_SIZE !== null && !sizeOf(WALL_SIZE)) { console.error(`FAIL  --wall-size takes a size in pixels such as 3840x2160, not "${WALL_SIZE}"`); process.exit(1); }
+if (WALL_HZ !== null && !(WALL_HZ > 0)) { console.error(`FAIL  --wall-hz takes a refresh rate such as 60, not "${arg('--wall-hz', null)}"`); process.exit(1); }
 // The same five looks soak.mjs plays, one for each kind of solver the show leans on (Lava Lamp, the sixth, is on hold).
 const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,ferro-paint').split(',');
 const SONGS = ['/music/ambisphere-c.mp3', '/music/rainy-days.mp3', '/music/ambisphere-d.mp3', '/music/ambisphere-e.mp3'];
@@ -142,6 +194,31 @@ if (heldAsked.length) { console.error(`FAIL  on hold, a show cannot play: ${held
 if (process.platform !== 'darwin') { console.error('FAIL  the native app runs on a Mac only'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 const row = (o) => appendFileSync(join(OUT, 'minutes.jsonl'), JSON.stringify(o) + '\n');
+
+/*
+  What the Metal arm and the wall arm need before anything is built, asked
+  here so that a run that cannot start says so in its first second and not
+  after a build, under the Mac's lock, a minute into the page's question.
+
+  The wall: a second display that is not a mirror of the laptop's (wallDisplay
+  in nativesoakPage.mjs says why, and its test holds the wording). The one
+  found is named in run.json with its pixels and refresh as macOS reports
+  them at this moment.
+
+  The helper: the Metal plate is drawn by a helper process that needs a
+  dawn.node built with the IOSurface import (mac/dawn/build.sh, twenty
+  minutes the first time, which prints the path), named by CG_DAWN_NODE as
+  macshell's wall check and `npm run dawnplate -- --app` take it. It is not
+  built here: a soak that quietly spent twenty minutes compiling Dawn under
+  the lock would be a surprise, and the path it lands at carries Dawn's
+  version, which this script should not have to know.
+*/
+const wallAt = WALL ? wallDisplay(readMacDisplays()) : null;
+if (wallAt && !wallAt.ok) { console.error(`FAIL  ${wallAt.why}`); process.exit(1); }
+const dawnNode = METAL && process.env.CG_DAWN_NODE ? resolve(root, process.env.CG_DAWN_NODE) : '';
+if (METAL && (!dawnNode || !existsSync(dawnNode))) { console.error(`FAIL  --metal needs the helper's Dawn: set CG_DAWN_NODE to the dawn.node that bash mac/dawn/build.sh prints${dawnNode ? ` (nothing at ${dawnNode})` : ''}`); process.exit(1); }
+// The size the wall must hold: the reader's word first, then the one wall display's pixels; with neither, the largest size the wall itself reports (wallSizeMark).
+const wallSize = WALL ? (WALL_SIZE ?? wallAt.display?.pixels ?? null) : null;
 
 // ── Build, as macshell's litInTheApp does ───────────────────────────────
 if (!NO_BUILD) {
@@ -277,20 +354,39 @@ function processes(appPid) {
   const app = rows.filter((p) => tree.has(p.pid));
   const webkit = rows.filter((p) => /com\.apple\.WebKit\./.test(p.comm) && !webkitBefore.has(p.pid));
   const total = (ps) => ({ rssMB: Math.round(ps.reduce((a, p) => a + p.rssMB, 0)), cpu: Math.round(ps.reduce((a, p) => a + p.cpu, 0)) });
-  return { alive: rows.some((p) => p.pid === appPid), app: total(app), webkit: total(webkit), count: app.length };
+  // WebKit's two processes on their own (the Metal arm's memory mark fits a slope to each): null when there is none, so a minute without one is a missing reading and not a zero.
+  const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
+  return { alive: rows.some((p) => p.pid === appPid), app: total(app), webkit: total(webkit), count: app.length, webContentMB: one(/WebKit\.WebContent/), webGpuMB: one(/WebKit\.GPU/) };
 }
 
 // ── The page's half: one long question (scripts/nativesoakPage.mjs) ────
-const question = pageQuestion({ minutes: MINUTES, lookMinutes: LOOK_MINUTES, looks: LOOKS, songs: SONGS, stream: STREAM, key: KEY, url: listener?.url ?? '', width: WIDTH, height: HEIGHT, fps: FPS });
+const question = pageQuestion({ minutes: MINUTES, lookMinutes: LOOK_MINUTES, looks: LOOKS, songs: SONGS, stream: STREAM, key: KEY, url: listener?.url ?? '', width: WIDTH, height: HEIGHT, fps: FPS, metal: METAL, wall: WALL });
 
 const data = mkdtempSync(join(tmpdir(), 'cg-nativesoak-'));
 const file = join(data, 'question.js');
 writeFileSync(file, question);
-const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: '0' };
+/*
+  Which plate, said outright in both arms (the top of this file): 0 is the
+  page's, 1 the helper's, whatever the data folder or a later default would
+  choose. The helper's bundle is built here as macshell's wall check builds it
+  (a second's work), so the helper plays this checkout's solver and not a
+  bundle left by an older one. CG_METAL_PROJECTOR=1 only makes the Metal
+  projector the one the app opens; the page opens the wall itself, as a
+  performer does, with Send the show.
+*/
+let plateBundle = '';
+if (METAL) {
+  const { buildPlateBundle } = await import('./dawnplate-pack.mjs');
+  plateBundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
+  await buildPlateBundle(plateBundle);
+}
+const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: METAL ? '1' : '0', ...(METAL ? { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle } : {}), ...(WALL ? { CG_METAL_PROJECTOR: '1' } : {}) };
+// A projector choice left in the shell would open a wall the run did not ask for.
+if (!WALL) delete env.CG_METAL_PROJECTOR;
 // As macshell's ask: a show key, port or assistant from the shell would change what the app opens on.
 for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
 // Online, unlike macshell's offline stream: the soak is the show as played, and the songs load from the app's own server either way.
-writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: 'page (CG_METAL_PLATE=0)', started: new Date().toISOString() }, null, 2));
+writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: METAL ? 'Metal (CG_METAL_PLATE=1, the Dawn helper)' : 'page (CG_METAL_PLATE=0)', wall: WALL ? { display: wallAt.display?.name ?? null, pixels: wallAt.display?.pixels ?? null, hz: wallAt.display?.hz ?? null, found: wallAt.why, sizeBar: wallSize ?? 'the largest size the wall reports', hzBar: WALL_HZ ?? "the display's own, as the wall reports it" } : null, started: new Date().toISOString() }, null, 2));
 
 const t0 = Date.now();
 let output = '';
@@ -365,28 +461,49 @@ const unseen = looks.filter((l) => !l.seen);
 const stream = (ok) => streamMark(STREAM, ok);
 // The page's own watch (show mode's two marks): read in every mode, judged only with --show (see the top of this file).
 const showMarks = watchMarks(page?.rows ?? [], WARMUP);
+/*
+  The Metal arm's marks (metalMarks in nativesoakPage.mjs, where each is told
+  at length): the plate was the helper's, its pace, its longest stall, the
+  wall's refreshes and size, and memory fitted per process. They stand where
+  the page plate's two marks stood, since under the helper the page draws
+  nothing and its frame count stays at zero. The watch's stall mark is left
+  out of this arm because it would be the same reading twice: a Metal row's
+  stall is already the helper's longest gap as the app timed it, and it is
+  judged once, under the helper's name. WebKit's two processes come from this side's minute rows (ps, as
+  the sums above), the helper's from the app's own answer in the page's rows,
+  which is the footprint macOS charges it and so counts the GPU memory ps
+  cannot see.
+*/
+const memory = [
+  { name: 'WebContent', points: minutes.map((m) => ({ t: m.minute * 60, v: m.webContentMB })) },
+  { name: 'the WebKit GPU process', points: minutes.map((m) => ({ t: m.minute * 60, v: m.webGpuMB })) },
+  { name: 'the helper', points: (page?.rows ?? []).map((r) => ({ t: r.t, v: r.helper?.footprintMB })) },
+];
+const watch = METAL ? showMarks.filter(([what]) => !/^no stall/.test(what)) : showMarks;
+const metal = METAL ? metalMarks({ rows: page?.rows ?? [], warmup: WARMUP, fps: FPS, asked: env.CG_METAL_PLATE === '1', wall: WALL, wallSize, wallHz: WALL_HZ, memory, minutes: MINUTES }) : [];
 const marks = [
   ['the app ran the whole soak and answered', !!page && !page.error && !page.startError && minutes.length >= MINUTES, page?.error ?? page?.startError ?? (page ? `${minutes.length} of ${MINUTES} minutes` : `no answer; exit ${JSON.stringify(exited)}; the app said: ${output.split('\n').slice(-4).join(' | ')}`)],
-  ['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0'],
+  ...(METAL ? [] : [['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0']]),
   [`every minute brought at least ${need} frames`, stream(judged.length > 0 && short.length === 0), `${short.length} of ${judged.length} short${short.length ? `, first at minute ${short[0].minute} (${short[0].video})` : ''}`],
   ['no gap in the picture longer than 2 s', stream(s.gapsOver2s === 0), `longest ${s.longestGapMs} ms, ${s.gapsOver2s} over 2 s`],
   [`every minute's sound opened, decoded and was louder than ${SILENT_DBFS} dBFS`, stream(judged.length > 0 && unheard.length === 0), `${unheard.length} of ${judged.length} failed${unheard.length ? `, first at minute ${unheard[0].minute}: ${unheard[0].sound.why}` : ''}`],
   ['the picture was a lit plate', stream(dark.length === 0 && judged.some((m) => m.picture?.ok)), `${dark.length} dark of ${judged.filter((m) => m.picture).length} looked at`],
-  [`the page plate drew at least ${0.9 * FPS} fps every minute`, pageRows.length > 0 && slowPlate.length === 0 && stateless.length === 0, `${slowPlate.length} slow, ${stateless.length} without a state, of ${pageRows.length}${slowPlate.length ? `, first at ${slowPlate[0].t} s (${slowPlate[0].plateFps})` : ''}`],
+  ...(METAL ? [] : [[`the page plate drew at least ${0.9 * FPS} fps every minute`, pageRows.length > 0 && slowPlate.length === 0 && stateless.length === 0, `${slowPlate.length} slow, ${stateless.length} without a state, of ${pageRows.length}${slowPlate.length ? `, first at ${slowPlate[0].t} s (${slowPlate[0].plateFps})` : ''}`]]),
   ['every look the soak went to was on the glass', MINUTES < 2 * LOOK_MINUTES || (looks.length > 0 && unseen.length === 0), `${looks.length - unseen.length} of ${looks.length} seen${unseen.length ? `; not ${unseen[0].id} at ${unseen[0].t} s` : ''}`],
   ['the stream never reconnected or restarted', stream(s.publishes === 1 && typeof reconnects === 'number' && reconnects === 0), `${s.publishes} publishes, ${reconnects ?? '?'} reconnects`],
-  ...(SHOW ? showMarks : []),
+  ...(SHOW ? watch : []),
+  ...metal,
   ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);
-if (!SHOW) for (const [what, ok, why] of showMarks) console.log(`--    ${what}: ${ok ? 'would pass' : 'would FAIL'}, read but judged only with --show: ${why}`);
+if (!SHOW) for (const [what, ok, why] of watch) console.log(`--    ${what}: ${ok ? 'would pass' : 'would FAIL'}, read but judged only with --show: ${why}`);
 const pass = verdict(marks, STREAM);
 const dbfs = judged.filter((m) => m.sound.ok).map((m) => m.sound.dbfs).sort((a, b) => a - b);
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({
-  pass, sha, minutes: minutes.length, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),
+  pass, sha, minutes: minutes.length, mode: MODE, show: SHOW, stream: STREAM, metal: METAL, wall: WALL, recorder: 'never started by the soak', marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),
   sound: { codec: aCodec, rate: judged.find((m) => m.sound.rate)?.sound.rate ?? null, channels: judged.find((m) => m.sound.channels)?.sound.channels ?? null, quietestDbfs: dbfs[0] ?? null, medianDbfs: dbfs[Math.floor(dbfs.length / 2)] ?? null },
   totals: { video: s.video, keyframes: s.keyframes, audio: s.audio, longestGapMs: s.longestGapMs }, memory: { early, late, growth },
-  watch: { judged: SHOW, marks: showMarks.map(([what, ok, why]) => ({ what, ok, why })) },
+  watch: { judged: SHOW, marks: watch.map(([what, ok, why]) => ({ what, ok, why })) },
   songs: page?.songs?.length ?? null, looks: page?.looks?.length ?? null, exited, finished: new Date().toISOString(),
 }, null, 2));
 writeFileSync(join(OUT, 'done'), pass ? 'pass\n' : 'fail\n');

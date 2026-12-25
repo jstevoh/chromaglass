@@ -410,6 +410,35 @@ export function sizeOf(s) {
   const m = /^(\d+)\s*[x×]\s*(\d+)$/.exec(String(s ?? '').trim());
   return m && +m[1] > 0 && +m[2] > 0 ? [+m[1], +m[2]] : null;
 }
+/**
+ * The display a `--wall` soak will put the wall on, from what the Mac says is
+ * plugged in (readMacDisplays in scripts/display.mjs), asked before anything is
+ * built or launched. Why it is asked at all: without a second display the app
+ * has nowhere to open a wall, the page's Send the show row does nothing, and
+ * the soak would stop a minute in with "the wall did not open", after the
+ * build and under the Mac's lock; the brief asks that it refuse to start and
+ * say why. A display that mirrors the laptop's is not a wall either (macOS
+ * shows one picture on both, and the app is given one screen).
+ *
+ * With one display besides the laptop's, that one is the wall and its pixels
+ * and refresh go in run.json and stand as the size bar. With several the app
+ * chooses (ProjectorChoice.swift), and this side cannot know which, so no
+ * display is named: the size bar is then --wall-size, or the largest size the
+ * wall itself reports.
+ * @param {{ name: string, internal: boolean, mirror: boolean, pixels: string|null, hz: number|null }[]} displays
+ * @returns {{ ok: boolean, why: string, display: object|null, displays: object[] }}
+ */
+export function wallDisplay(displays) {
+  const all = (displays ?? []).filter(Boolean);
+  const say = (d) => `${d.name}${d.pixels ? `, ${d.pixels}` : ''}${d.hz ? ` at ${d.hz} Hz` : ''}`;
+  if (!all.length) return { ok: false, why: 'no display could be read (system_profiler named none): --wall runs on a Mac with the projector plugged in', display: null, displays: [] };
+  const second = all.filter((d) => !d.internal);
+  if (!second.length) return { ok: false, why: `--wall needs a second display and this Mac has only its own (${all.map(say).join('; ')}): plug the projector in, turn it on, and start again`, display: null, displays: [] };
+  const walls = second.filter((d) => !d.mirror);
+  if (!walls.length) return { ok: false, why: `--wall needs a second display of its own and ${second.map((d) => d.name).join(', ')} mirrors the laptop's: turn mirroring off in Displays and start again`, display: null, displays: [] };
+  if (walls.length > 1) return { ok: true, why: `${walls.length} displays besides the laptop's (${walls.map(say).join('; ')}): the app chooses which carries the wall`, display: null, displays: walls };
+  return { ok: true, why: say(walls[0]), display: walls[0], displays: walls };
+}
 const past = (rows, warmup) => rows.filter((r) => r.t > warmup * 60);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const first = (bad, say) => bad.slice(0, 5).map(say).join('; ');

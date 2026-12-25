@@ -30,7 +30,8 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksSeen, metalMarks, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { looksSeen, metalMarks, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 let fails = 0;
@@ -397,6 +398,28 @@ for (const [what, page, want] of [
   check('memory: a long run that came back with twenty minutes of readings fails', processMemoryMark([line('WebContent', 0, 20)], 180).ok === false, processMemoryMark([line('WebContent', 0, 20)], 180).why);
   check('memory: a run asked for 20 minutes is too short to judge, and says so', processMemoryMark([line('WebContent', 500, 20)], 20).ok === true && /too short/.test(processMemoryMark([line('WebContent', 500, 20)], 20).why), processMemoryMark([line('WebContent', 500, 20)], 20).why);
   check('memory: growth in the first ten minutes alone is the warm-up, not a slope', processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20 })) }], 60).ok === true, processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20 })) }], 60).why);
+}
+
+/*
+  --wall refuses to start without a wall to open. The displays are given as
+  the Mac's own report is parsed (macDisplays in scripts/display.mjs, fed the
+  shape system_profiler prints), so a field this side reads under another name
+  than that parser writes fails here and not on the night.
+*/
+{
+  const laptop = { _name: 'Color LCD', spdisplays_connection_type: 'spdisplays_internal', spdisplays_main: 'spdisplays_yes', _spdisplays_pixels: '3456 x 2234', _spdisplays_resolution: '1728 x 1117 @ 120.00Hz' };
+  const projector = { _name: 'Projector 4K', _spdisplays_pixels: '3840 x 2160', _spdisplays_resolution: '3840 x 2160 @ 60.00Hz' };
+  const mac = (...ds) => macDisplays({ SPDisplaysDataType: [{ spdisplays_ndrvs: ds }] });
+  const alone = wallDisplay(mac(laptop));
+  check('--wall: a Mac with only its own display is refused, and told to plug the projector in', alone.ok === false && /needs a second display/.test(alone.why) && /plug the projector in/.test(alone.why) && /Color LCD/.test(alone.why), alone.why);
+  const none = wallDisplay([]);
+  check('--wall: no display read at all is refused (not a Mac, or the report failed)', none.ok === false && /no display could be read/.test(none.why), none.why);
+  const mirrored = wallDisplay(mac(laptop, { ...projector, spdisplays_mirror: 'spdisplays_on' }));
+  check('--wall: a second display that mirrors the laptop is refused, and says so', mirrored.ok === false && /mirrors/.test(mirrored.why), mirrored.why);
+  const one = wallDisplay(mac(laptop, projector));
+  check('--wall: one second display is the wall, named with its pixels and refresh', one.ok === true && one.display?.name === 'Projector 4K' && sizeOf(one.display.pixels)?.join('x') === '3840x2160' && one.display.hz === 60, `${one.why}; pixels ${one.display?.pixels}`);
+  const two = wallDisplay(mac(laptop, projector, { ...projector, _name: 'Desk monitor', _spdisplays_pixels: '2560 x 1440', _spdisplays_resolution: '2560 x 1440 @ 60.00Hz' }));
+  check('--wall: with two second displays the run starts and names neither as the wall', two.ok === true && two.display === null && two.displays.length === 2 && /the app chooses/.test(two.why), two.why);
 }
 
 console.log(fails ? `FAIL  ${fails} of the native soak page's checks` : 'ok  the native soak page asks for the stream only when told to, its show marks fail a page that stalls or goes silent, and its Metal marks fail a helper or a wall that falls short');
