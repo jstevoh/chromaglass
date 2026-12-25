@@ -223,6 +223,17 @@ export function stepBubbleDrift(bs: readonly Bubble[], scratch: BubbleStepScratc
     }
     mu[i] = muS; sigma[i] = sigmaS; rho[i] = rhoS; half[i] = h;
 
+    /*
+      A bubble still being blown while it vents at the dish's open rim can be
+      emptied to a radius of 0, and it stays in the list for as long as it has
+      air to come. Empty, it has no rim to pull on, no weight and nothing to
+      push against. Left in, its weight below was 0/0: every bubble within the
+      raft pull's reach of it stopped dead, and one it touched got a place that
+      is not a number, which then spread. Its drag comes out as 0, which is how
+      `settleContacts` knows to skip it.
+    */
+    if (!(R > 0)) { fx[i] = 0; fy[i] = 0; weight[i] = 0; continue; }
+
     const flat = Math.max(0, R - h);
     const squeeze = w.drift * Math.PI * flat * flat * sigmaS * (1 / h + 1 / R) * slope;
     const swim = -w.drift * 2 * Math.PI * R * Math.min(R, h);
@@ -337,6 +348,7 @@ function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt
     for (let j = 0; j < i; j++) {
       const c = bs[j];
       if (a.held && c.held) continue;
+      if (!(dragA[i] > 0 && dragA[j] > 0)) continue; // empty: no wall to anyone
       const ex = c.x - a.x, ey = c.y - a.y;
       const cells = Math.sqrt(ex * ex + ey * ey);
       const room = cells - a.r - c.r;

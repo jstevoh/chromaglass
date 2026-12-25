@@ -17,7 +17,7 @@ lengths rim to rim, and it lengthens the life of the film between two touching b
 raft holds instead of merging away. A dial multiplies the force, not the speed: 0 is off, 0.5
 is nature, 1 is about 32 times nature.
 
-What `npm run bubbledrift` measures (node, 16 lines):
+What `npm run bubbledrift` measures (node, 17 lines):
 
 | what | measured | law |
 | --- | --- | --- |
@@ -38,6 +38,10 @@ A finished raft first crept across the plate by itself: pushing overlapping bubb
 equal distances is not equal forces when their drags differ. `settleContacts` solves the
 contacts as equal and opposite forces, each bubble answering through its own drag, and the
 raft rests.
+
+A bubble still being blown while it vents at the open rim is emptied to a radius of 0 and
+stays listed. Its raft weight was 0/0: bubbles in reach stopped dead (43 of 44 steps), and one
+it touched got a place that is not a number (598 of 600). It now weighs nothing: 0 and 0.
 
 What is ours and not a published law, said in the module too: the pull is that of an OPEN
 liquid surface (under a cover glass it is truly zero, 38h-20b); a flat bubble's Marangoni

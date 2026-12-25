@@ -57,6 +57,7 @@ globalThis.GPUShaderStage ??= { VERTEX: 1, FRAGMENT: 2, COMPUTE: 4 };
 const out = await build({
   stdin: {
     contents: `export { BubbleField } from './src/lib/bubbles';
+      export { makeRng } from './src/lib/rng';
       export { pouredOf } from './src/lib/bubbleLiquid';
       export { stepPlateBubbles } from './src/sim/speciesPoll';
       export { DEFAULT_LIQUID_TYPES } from './src/bottles';`,
@@ -64,15 +65,15 @@ const out = await build({
   },
   bundle: true, format: 'esm', platform: 'node', write: false, logLevel: 'warning',
 });
-const { BubbleField, pouredOf, stepPlateBubbles, DEFAULT_LIQUID_TYPES } =
+const { BubbleField, makeRng, pouredOf, stepPlateBubbles, DEFAULT_LIQUID_TYPES } =
   await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 
 const N = 192, DT = 1 / 60;
 const M = 0.2 / N; // metres a cell on the 0.2 m dish
 const H = 1e-3; // half the flat 2 mm gap
 const still = () => [0, 0];
-const field = (settings, curve = 0) => {
-  const f = new BubbleField(N);
+const field = (settings, curve = 0, rng = undefined) => {
+  const f = new BubbleField(N, rng);
   f.liquid(settings);
   f.gapCurve = curve;
   return f;
@@ -344,6 +345,36 @@ const lengthOf = (f) => Math.sqrt(f.liquidSigma / (860 * 9.81));
   }
   check('both dials at the top in a crowded, stirred, hot dish: finite, on the plate, under 1 m/s', fine && f.bubbles.length > 0 && fastest > 0.01 && fastest < 1,
     `${start} bubbles, ${f.bubbles.length} after 10 s, fastest ${fastest.toFixed(3)} m/s`);
+}
+
+// ── 9b. A bubble blown at the open rim ────────────────────────────────────
+/*
+  A bubble still being blown while it vents at the dish's rim is emptied to a
+  radius of exactly 0 and stays in the list while it has air to come. In the
+  raft law that was a weight of 0/0, which did two things to the bubbles round
+  it: those within the pull's reach stopped dead, and one it touched got a place
+  that is not a number. The crowd in 9 is put down whole, so it could see
+  neither. Eight are blown on the rim here beside a whole one, spread out (the
+  first fault) and close together (the second), and the steps that held an
+  empty bubble are counted, since without one this proves nothing.
+*/
+{
+  const rim = (spread) => {
+    const f = field({ bubbleRaft: 0.75, bubbleMelt: 0 }, 0, makeRng(1, 'rim')), kept = put(f, 178, 96, 3);
+    for (let k = -4; k < 4; k++) f.spawn(96 + 94 * Math.cos(k * spread), 96 + 94 * Math.sin(k * spread), 3, 1, 0);
+    let empty = 0, stalled = 0, lost = 0;
+    for (let k = 0; k < 600; k++) {
+      const x = kept.x;
+      f.step(DT, still, 0, 0, 0);
+      if (f.bubbles.some((b) => b.r === 0)) { empty++; if (kept.x === x) stalled++; }
+      if (!f.bubbles.every((b) => Number.isFinite(b.x + b.y + b.r))) lost++;
+    }
+    return { empty, stalled, lost, there: f.bubbles.includes(kept) };
+  };
+  const wide = rim(0.06), close = rim(0.01);
+  check('a bubble emptied at the open rim while it is blown leaves the others alone',
+    [wide, close].every((r) => r.empty > 0 && r.stalled === 0 && r.lost === 0 && r.there),
+    [wide, close].map((r, i) => `${i ? 'close together' : 'spread out'}: ${r.empty} steps held an empty bubble, the whole one stalled on ${r.stalled}, a place was not a number on ${r.lost} of 600`).join('; '));
 }
 
 // ── 10. The app's own frame ────────────────────────────────────────────────
