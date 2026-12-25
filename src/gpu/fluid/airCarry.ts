@@ -154,7 +154,8 @@ export class FluidAirCarry extends FluidAlcohol {
    *
    * The args are the thin gap's (wgsl/fluid.ts `airLiquid`): the fraction
    * of the step done before this substep, the room the air takes, the
-   * displacement of one substep, and a one that `pressedFaces` multiplies
+   * displacement of one substep, how many substeps there are (the give's
+   * alone: with the fraction, how many have already crossed), and a one that `pressedFaces` multiplies
    * its pressure term by. The kept faces are made by the first substep's
    * `pressSlot` and reused by the rest: the flow is the step's, only the
    * liquid's share under the air moves on between substeps.
@@ -169,7 +170,7 @@ export class FluidAirCarry extends FluidAlcohol {
     const chem = this.chemLive ? this.ensureChem() : null;
     const w = Math.ceil(this.N / 8);
     for (let k = 0; k < subs; k++) {
-      const args = this.arg8(`air flux ${subs} @${k}`, k / subs, bubbleClear, 0, 0, 0, disp / subs, 1, 0);
+      const args = this.arg8(`air flux ${subs} @${k}`, k / subs, bubbleClear, subs, 0, 0, disp / subs, 1, 0);
       const kept = this.pressSlot(pass, 'bodyAdvect', this.velForced, args);
       // Null only before pressedFaces is built, so on the first substep or never: nothing is written yet.
       if (!kept) return false;

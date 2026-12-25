@@ -47,6 +47,28 @@
  * `inflow`, what comes in through its four faces (east, west, north, south).
  * The carry reads its neighbours' instead of rebuilding their faces.
  *
+ * "Its liquid" is what really stands in the cell, not what the air's
+ * schedule leaves it. The first version of this kernel took the schedule
+ * (`liquidAt`, the cover blended from last step's to this one's over the
+ * substeps), which is right only if the flow empties a cell exactly as fast
+ * as the air fills it. It does not: the projection holds a source to
+ * AIR_RATE_MOST a second, so on the step a bubble is put down about a third
+ * of its column has not left by the end, and the plate-wide sink takes its
+ * thousandths everywhere. Dividing by the smaller, scheduled liquid handed
+ * each face more dye than the liquid crossing it held, up to 1.18 of the
+ * pool's, and that stood as a rim round the bubble until it popped and the
+ * hole filled from it (`npm run bubblelevel`: the popped hole 1.15 to 1.21
+ * of the pool, its deepest cell 1.33 against a bar of 1.25). So the liquid is
+ * counted: what the air had left last step, less what the substeps before
+ * this one took out through the four faces, the same faces the carry uses.
+ * The dye then leaves at the strength it stands at, the rim reads 1.005,
+ * and what the flow could not move in time is the levelling's
+ * (airLevels.ts counts it by the same sum).
+ *
+ * Whether a cell has air in it is still asked of the schedule (`l`), because
+ * the carry asks it that way, and the two must agree on which rule a donor
+ * follows.
+ *
  * The one thing that must not drift: the Courant number here is the carry's
  * own, the kept face times the substep's displacement times the grid,
  * clamped to 0.45, zero through the grid wall. A give sized by any other
@@ -54,7 +76,7 @@
  * the total would move by the difference.
  */
 
-import { airLiquidAt } from './airCarry';
+import { LIQUID_LEAST, airLiquidAt } from './airCarry';
 import { AIR_FACES } from './airFaces';
 import { HEAD, W } from './shared';
 
@@ -72,7 +94,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy); let n = i32(S.n);
   let l = liquidAt(p, n); let o = airFaces(p, n);
   let out = dot(max(o, vec4f(0.0)), vec4f(1.0));
-  let room = max(l + dot(max(-o, vec4f(0.0)), vec4f(1.0)), out);
+  let was = A.a.y * clamp(textureLoad(airWas, p, 0).r, 0.0, 1.0);
+  let stands = max(1.0 - was - A.a.x * A.a.z * dot(o, vec4f(1.0)), ${LIQUID_LEAST.toFixed(4)});
+  let room = max(stands + dot(max(-o, vec4f(0.0)), vec4f(1.0)), out);
   let full = 1.0 / max(out, 1.0);
   textureStore(give, p, vec4f(select(1.0 / room, full, l >= 1.0), 0.0, 0.0, 1.0));
   textureStore(inflow, p, max(-o, vec4f(0.0)));
