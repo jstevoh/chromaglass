@@ -68,6 +68,7 @@ import { asksCore } from './macshell-plateasks.mjs';
 import { cameraRateCore } from './macshell-camerarate.mjs';
 import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
+import { rungCore } from './macshell-platerung.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { pageAskCore } from './macshell-pageask.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
@@ -800,6 +801,8 @@ try {
 try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
+  // 2i, the same surfaces while the governor holds a lowered rung (13-native-1h-2d).
+  rungCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
   pageAskCore({ check, probeSays, root });
   minuteCore({ check, probeSays, root });

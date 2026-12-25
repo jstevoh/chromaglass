@@ -194,8 +194,8 @@ export function stageCore({ check, probeSays, root }) {
     && plate.includes('command["size"]=want.map{["width":$0.width,"height":$0.height]asAny}??NSNull()line["command"]=commandstageTold=wantreturnline}'));
   pin('the stage goes to the helper on the line before the resize that names its pixels',
     plate.includes('frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}')
-    && plate.includes('ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])'));
-  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false}'));
+    && plate.includes('ifstage!=nil{ask["pixels"]=[at.width,at.height]}ifat!=px{ask["rung"]=true}send(["resize":ask])'));
+  pin('a new open forgets what the last engine was told', plate.split('stageTold=nil').length - 1 === 1 && plate.includes('stageTold=nilframes.async{[weakself]inself?.asking=false;self?.rung.opened()}'));
   pin('an open is made at the box\'s pixels, never the stage\'s', plate.includes('letpx=heldOpen!=nil?p.pixels(scale:pageDpr):PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)'));
   pin('a wall that goes lifts the stage', plate.includes('ifto==nil,stage!=nil{staged(nil,by:nil)}'));
   pin('a wall the plate feeds asks for its own whole pixels', projector.includes('ifbyPlate{returnPlateStage.wall(width:Double(shown.width),height:Double(shown.height),scale:Double(scale))}'));
@@ -393,6 +393,9 @@ export async function pageCore({ check, root, scratch }) {
     at[keys.at(-1)] = value;
     return c;
   };
+  // A rung held for two seconds sizes the surfaces, and the wall's MetalFX enlarges them.
+  const held = bent('app.projector.receiver', { ...good.app.projector.receiver, size: '2268x1418', drawn: '2268x1418' });
+  const receiver = (size, drawn, drawnLeast) => bent('app.projector.receiver', { ...good.app.projector.receiver, size, drawn, drawnLeast });
   const wrong = [
     ['the plate does not say it can feed a wall', bent('before.byPlate', false)],
     ['the wall opened fed from the page', bent('opened.byPlate', false)],
@@ -406,6 +409,9 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall never said its own size', bent('opened.output', null)],
     ['the surfaces never said a size', bent('app.projector.receiver.size', '')],
     ['surfaces the wall\'s size, the picture in them drawn at half of it', bent('app.projector.receiver.drawnLeast', '1512x945')],
+    ['surfaces at a held rung of half the wall, the picture in them the same half', receiver('1512x945', '1512x945', '1512x945')],
+    ['surfaces left at a rung the engine has climbed from', receiver('2268x1418', '3024x1890', '2268x1418')],
+    ['small surfaces that are no rung of the wall\'s (another shape), drawn one to one', receiver('2652x1500', '2652x1500', '2652x1500')],
     ['the helper never said the size it drew', bent('app.projector.receiver.drawnLeast', '')],
     ['the wall presented nothing', bent('app.projector.wall.presented', 0)],
     ['the GPU raised an error', bent('app.projector.wall.gpuErrors', 1)],
@@ -415,8 +421,8 @@ export async function pageCore({ check, root, scratch }) {
     ['the wall stayed open after the page closed it', bent('after.open', true)],
   ];
   const slipped = wrong.filter(([, a]) => fails(a) === 0).map(([name]) => name);
-  check('plate walls, the judge: a passing reading passes, and each of nineteen wrong walls fails a line',
-    fails(good) === 0 && slipped.length === 0, fails(good) ? `the passing reading failed ${fails(good)} lines` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
+  check('plate walls, the judge: a passing reading passes, with whole surfaces and with a held rung's, and each of twenty-two wrong walls fails a line',
+    fails(good) === 0 && fails(held) === 0 && slipped.length === 0, fails(good) || fails(held) ? `the passing reading failed ${fails(good)} lines, the held rung's ${fails(held)}` : slipped.length ? `read green: ${slipped.join('; ')}` : `${wrong.length} wrong walls, each red`);
   check('plate walls, the judge: an app that did not answer is one red line, not a throw', fails(null) === 1 && judgeWall({ code: 1, answer: null, said: 'x' }).length === 1, '');
 }
 
@@ -497,7 +503,11 @@ const WALL_QUESTION = `
  * box until then, and a wall fed at the box's size and enlarged is now one of the wrong
  * walls below, as the 1280 x 720 picture of the dry run always was). Two pixels because
  * the stage is held to even sides, rounded down, so an odd wall is one pixel short on a
- * side and no more. Lit: the bar of the page-fed wall's line.
+ * side and no more. Smaller surfaces pass in one case (13-native-1h-2d): the governor holds
+ * a lowered rung and the surfaces took its size, so that MetalFX enlarges it. They are then
+ * exactly the canvas the engine drew, in the wall's own shape, and no less than the three
+ * quarters the canvas itself is held to; a surface that is small for any other reason (the
+ * box's, an old stage's) is one of the wrong walls. Lit: the bar of the page-fed wall's line.
  */
 export function judgeWall(got) {
   const a = got?.answer;
@@ -517,14 +527,18 @@ export function judgeWall(got) {
     `in ${secs} s: ${r.surfaces} surfaces (${(r.surfaces / secs).toFixed(1)}/s), frames through the door ${r.received}, bad ${r.bad}`);
   const [sw, sh] = String(r.size ?? '').split('x').map(Number);
   const [ow, oh] = Array.isArray(a.opened?.output) ? a.opened.output.map(Number) : [];
-  say('the surfaces the wall is fed are the wall\'s own size (not the plate\'s box enlarged, nor the page-fed wall\'s small stage)',
-    sw > 0 && sh > 0 && ow > 0 && oh > 0 && Math.abs(sw - ow) <= 2 && Math.abs(sh - oh) <= 2,
-    `surfaces ${r.size || 'none'}, the wall's own pixels ${ow ?? '?'}x${oh ?? '?'}, the plate's box ${a.box?.width}x${a.box?.height}`);
+  const wholeSize = Math.abs(sw - ow) <= 2 && Math.abs(sh - oh) <= 2;
+  const heldRung = !wholeSize && r.size === r.drawn && sw <= ow && sh <= oh && sw >= ow * 0.75 - 2 && sh >= oh * 0.75 - 2
+    && Math.abs((sw * oh) / ow - sh) <= 3;
+  say('the surfaces the wall is fed are the wall\'s own size, or a held rung\'s of three quarters or more, drawn one to one (not the plate\'s box enlarged, nor the page-fed wall\'s small stage)',
+    sw > 0 && sh > 0 && ow > 0 && oh > 0 && (wholeSize || heldRung),
+    `surfaces ${r.size || 'none'}${heldRung ? ' (a held rung)' : ''}, the wall's own pixels ${ow ?? '?'}x${oh ?? '?'}, the plate's box ${a.box?.width}x${a.box?.height}`);
   // A surface's size is not the size of what was drawn into it. The engine opens a stage
   // of more than 2880 x 1620 pixels at three quarters of it each way (STAGE_OPEN_MAX_PX,
   // src/lib/platform.ts, PLAN 14c-4k) and its governor climbs to the whole stage or falls
   // to half of it with the frame times, and the helper draws that canvas up over the
-  // whole surface. So the line above is green on a wall whose surfaces are 3840 x 2160
+  // whole surface until the rung has been held for 120 frames and the surfaces take its
+  // size (13-native-1h-2d). So the line above is green on a wall whose surfaces are 3840 x 2160
   // and whose picture was drawn at 1920 x 1080, which is the softness this work is
   // against (a review of this check, 2026-12-24). The helper says its canvas with every
   // frame and the wall keeps the last and the smallest since the reading began. The bar
@@ -534,10 +548,12 @@ export function judgeWall(got) {
   // climbs to the whole wall is printed here and is the owner's Mac's to say (13-native-1h-2g).
   const size = (text) => String(text ?? '').split('x').map(Number);
   const [lw, lh] = size(r.drawnLeast);
-  const least = sw > 0 && sh > 0 && lw > 0 && lh > 0 ? Math.min(lw / sw, lh / sh) : 0;
+  // Against the wall and not the surfaces: those follow a held rung down (13-native-1h-2d),
+  // and a half-size picture in half-size surfaces would read as a whole one.
+  const least = ow > 0 && oh > 0 && lw > 0 && lh > 0 ? Math.min(lw / ow, lh / oh) : 0;
   say('the engine drew every frame on the wall at three quarters of the wall\'s pixels each way or more',
-    lw > 0 && lh > 0 && lw >= sw * 0.75 - 2 && lh >= sh * 0.75 - 2,
-    `the engine's canvas: last ${r.drawn || 'not said'}, smallest ${r.drawnLeast || 'not said'}, ${(least * 100).toFixed(0)}% of the surfaces' ${r.size || 'none'} each way`);
+    lw > 0 && lh > 0 && lw >= ow * 0.75 - 2 && lh >= oh * 0.75 - 2,
+    `the engine's canvas: last ${r.drawn || 'not said'}, smallest ${r.drawnLeast || 'not said'}, ${(least * 100).toFixed(0)}% of the wall's ${ow ?? '?'}x${oh ?? '?'} each way`);
   say('the wall presents them, on the GPU without error',
     w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0,
     `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}`);

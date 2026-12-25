@@ -127,9 +127,11 @@ final class MetalProjector: NSObject {
         /// The size of the engine's own canvas on the frames the plate fed (13-native-1h-2), the
         /// last one and the smallest since the last reset, as "WxH". A surface's size is not
         /// what was drawn: the engine opens a large stage at a share of it and its governor
-        /// climbs and falls from there (`STAGE_SHARES`, src/lib/platform.ts), and the helper
-        /// draws that canvas up over the whole surface. So a wall can be fed surfaces of its
-        /// own 3840 x 2160 holding a picture drawn at half that, and `size` would never say.
+        /// climbs and falls from there (`STAGE_SHARES`, src/lib/platform.ts), and until
+        /// the rung has been held a while the helper draws that canvas up over the whole
+        /// surface (after it the surfaces take the rung's size and the wall's scaler enlarges
+        /// them, 13-native-1h-2d). So a wall can be fed surfaces of its own 3840 x 2160
+        /// holding a picture drawn at half that, and `size` would never say.
         var drawn = "", drawnLeast = ""
         var drawnLeastArea = 0
     }
