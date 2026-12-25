@@ -38,8 +38,6 @@ static std::vector<packed_float3> nrm;
 static std::vector<std::vector<packed_float3>> pos;
 static std::vector<uint> idx;
 static std::vector<RaySphere> spheres;
-static std::vector<RayWall> walls;
-static std::vector<RayCorner> corners;
 static std::vector<float> lo, hi;
 
 static bool triangle(const float3& o, const float3& d, const float3& a, const float3& b, const float3& c, float& t, float& u, float& v) {
@@ -74,7 +72,7 @@ RayHit rayNearest(const ray& r) {
     }
   }
   for (uint i = 0; i < S.layerMedia.w; i++) {
-    BoxHit b = raySphereHit(o, d, r.min_distance, far, i, spheres.data(), walls.data(), corners.data());
+    BoxHit b = raySphereHit(o, d, r.min_distance, far, i, spheres.data());
     if (b.accept) { far = b.distance; best.type = intersection_type::bounding_box; best.distance = far; best.primitive_id = i; best.geometry_id = 0; }
   }
   return best;
@@ -98,9 +96,7 @@ static int run(int argc, char** argv) {
   Picture h[2], dye(1, 1);
   for (auto& p : h) { uint n = uint(num()); p = Picture(n, n); for (auto& v : p.px) v = float4(num(), 0, 0, 0); }
   dye.px[0] = float4(three(), 0);
-  for (uint i = 0; i < S.layerMedia.w; i++) { float4 a = four(), b = four(), c = four(); spheres.push_back({a, b, uint4(uint(c.x), uint(c.y), uint(c.z), uint(c.w))}); }
-  for (uint n = uint(num()); n > 0; n--) { float4 a = four(), b = four(); walls.push_back({a, b}); }
-  for (uint n = uint(num()); n > 0; n--) { float4 a = four(), b = four(); corners.push_back({a, uint4(uint(b.x), uint(b.y), uint(b.z), uint(b.w))}); }
+  for (uint i = 0; i < S.layerMedia.w; i++) { float4 a = four(), b = four(); spheres.push_back({a, b}); }
 
   nrm.resize(size_t(G) * G * std::max(L, 1u)); pos.assign(L, std::vector<packed_float3>(size_t(G) * G));
   for (uint l = 0; l < L; l++) {
@@ -118,7 +114,7 @@ static int run(int argc, char** argv) {
   std::atomic<long> total{0}; std::atomic<uint> row{0}; std::vector<Worker> pool;
   for (uint i = 0; i < workers(); i++) pool.emplace_back([&] {
     for (uint y; (y = row++) < H;) for (uint x = 0; x < W; x++)
-      rayTrace({}, {}, S, nrm.data(), idx.data(), spheres.data(), walls.data(), corners.data(), texture2d<float>(h[0]), texture2d<float>(h[1]), texture2d<float>(dye),
+      rayTrace({}, {}, S, nrm.data(), idx.data(), spheres.data(), texture2d<float>(h[0]), texture2d<float>(h[1]), texture2d<float>(dye),
                texture2d<float, access::write>(color), texture2d<float, access::write>(depth), texture2d<float, access::write>(normal), texture2d<float, access::write>(albedo),
                texture2d<float, access::write>(spec),
                uint2(x, y));

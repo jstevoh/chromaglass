@@ -52,13 +52,13 @@ export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, fr
   const proj = [[1 / (th * aspect), 0, 0, 0], [0, 1 / th, 0, 0], [0, 0, far / (near - far), (far * near) / (near - far)], [0, 0, -1, 0]];
   const vp = proj.map((row) => [0, 1, 2, 3].map((c) => row.reduce((a, v, k) => a + v * view[k][c], 0)));
   const media = [0, 1, 2, 3].map((i) => (s.media[i] ? [...s.media[i], 0] : [1, 0, 0, 0]));
-  const lm = (l) => (s.layers[l] ? s.layers[l].above | (s.layers[l].below << 8) : 0), spheres = s.spheres || [], walls = s.walls || [], corners = s.corners || [];
+  const lm = (l) => (s.layers[l] ? s.layers[l].above | (s.layers[l].below << 8) : 0), spheres = s.spheres || [];
   const lights = [0, 1, 2, 3].map((i) => s.lights[i] || new Array(12).fill(0));
   const nums = [...s.eye, s.aperture, ...r.map((v) => v * th * aspect), s.focus ?? 1, ...u.map((v) => v * th), s.plate[0], ...f, s.plate[1], ...media.flat(),
     w, h, frame, samples, bounces, s.layers.length, grid, Math.min(s.lights.length, 4), lm(0), lm(1), strata, spheres.length, ...jitter, s.lightBlur, guides ? 1 : 0,
     ...[0, 1, 2, 3].flatMap((c) => vp.map((row) => row[c])), ...lights.flat()];
   const heights = [0, 1].flatMap((l) => { const L = s.layers[l]; if (!L) return [1, -1]; return L.heights ? [L.side, ...L.heights] : [1, L.flat]; });
-  return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flatMap((b) => (b.length > 8 ? b : [...b, 0, 0, 0, 0])), walls.length, ...walls.flat(), corners.length, ...corners.flat()].join(' '), camera: { f, r, u, th, aspect } };
+  return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flat()].join(' '), camera: { f, r, u, th, aspect } };
 }
 
 /** Run the kernel over every pixel of a scene: the four-float planes it writes, and how often it asked the accelerator. */
