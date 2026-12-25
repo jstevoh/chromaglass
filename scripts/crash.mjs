@@ -693,7 +693,10 @@ try {
   // draws is a failure, not a reason to skip: a skip there would be green on the one bench that
   // can run these lines. Such a bench is slow, so it is given longer to draw its first frame.
   const mustDraw = process.platform === 'darwin' || (!!process.env.PW_WEBGPU && !!process.env.PW_PRESENT);
-  const drawWait = mustDraw ? 120_000 : 45_000;
+  // Two minutes on a Mac; three on software WebGPU, where the engine in its worker showed its first
+  // frame 130 s after the load (thirty of them its pipelines, the rest one frame drawn by the CPU;
+  // measured 2026-12-25), so that two minutes read a healthy plate as one that never drew.
+  const drawWait = !mustDraw ? 45_000 : process.platform === 'darwin' ? 120_000 : 180_000;
 
   await eng2.ready(60_000).catch(() => false);
   if (await drew(page2, drawWait)) {
@@ -841,7 +844,7 @@ try {
     and neither does a canvas the page draws itself. So the lines about the loop and the page
     under --worker are red where the browser does this, and stay so until the page hands the worker
     a new canvas; the first read of the count, before the loop was asked to turn three times
-    more, passed on the frames drawn on the way down.
+    more once the picture was back, passed on the frames drawn on the way down.
   */
   await browser.close();
   crashed = await launchChromium(chromium, { headless: true });
@@ -866,19 +869,26 @@ try {
     // Its promise is not waited on: the answer can go down with the process it was asked through.
     void cdp.send('Browser.crashGpuProcess').catch(() => {});
     const lost = await gpuPage.waitForFunction((n) => window.chromaglassDebug().crash.thisLoad().filter((e) => /device lost/.test(e.msg)).length > n, lossesThen, { timeout: 30_000 }).then(() => true).catch(() => false);
-    // The comeback's line is written before the new device has drawn anything, so the loop is asked
-    // to turn three times more after it: a count read before the crash is passed by the frames that
-    // were still drawn on the way to the loss.
+    // The comeback's line is written before the new device has drawn anything.
     const wordsIn = await gpuPage.waitForFunction((n) => window.chromaglassDebug().crash.thisLoad().filter((e) => e.source === 'recovery').length > n, comebacksThen, { timeout: 150_000, polling: 500 }).then(() => true).catch(() => false);
-    const beatsThen = await gpuPage.evaluate(() => window.chromaglassDebug().crash.beats());
-    const back = wordsIn && await gpuPage.waitForFunction((b) => window.chromaglassDebug().crash.beats() >= b + 3, beatsThen, { timeout: slow, polling: 500 }).then(() => true).catch(() => false);
     let pidAfter = await gpuPid().catch(() => null);
     for (let i = 0; i < 20 && (pidAfter === null || pidAfter === pidBefore); i++) { await gpuPage.waitForTimeout(500); pidAfter = await gpuPid().catch(() => null); }
     const log = await logOf();
     check('the browser\'s GPU process is really crashed, and another started', pidBefore !== null && pidAfter !== null && pidAfter !== pidBefore, `process ${pidBefore}, then ${pidAfter}`);
     check('a crashed GPU process is logged as a lost device', lost, log.find((e) => /device lost/.test(e.msg))?.msg?.slice(0, 120) ?? 'no loss line in 30 s');
     const words = log.filter((e) => e.source === 'recovery').at(-1)?.msg ?? '';
-    const { opened: openedOn } = await darkChecks(gpuPage, engGpu, 'a crashed GPU process', back ? slow : 5000);
+    const { opened: openedOn } = await darkChecks(gpuPage, engGpu, 'a crashed GPU process', wordsIn ? slow : 5000);
+    // Then the loop is asked to turn three times more, and the count starts three seconds after the
+    // first finished picture (the end of the dark), for a reason on either side. Started from the
+    // comeback's line, as it was first, it ran while the new device was still making its pipelines:
+    // in a cloud session that took two of its four minutes, a frame there takes about 43 s, and the
+    // third turn came 9 s after the wait had ended, on a plate that went on to draw seven frames in
+    // the five minutes it was watched (measured on the page, 2026-12-25). Started at the picture
+    // itself, a Mac would pass it on the 10 to 30 frames a browser still gives a worker before it
+    // stops (54r-4g, above): half a second's worth at its rate, so three seconds outlasts them.
+    await gpuPage.waitForTimeout(3000);
+    const beatsThen = await gpuPage.evaluate(() => window.chromaglassDebug().crash.beats());
+    const back = wordsIn && await gpuPage.waitForFunction((b) => window.chromaglassDebug().crash.beats() >= b + 3, beatsThen, { timeout: slow, polling: 500 }).then(() => true).catch(() => false);
     check('and the plate comes back from it with its liquid, taken by the new solver', kept && back && openedOn && /with its liquid/.test(words),
       `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ' (54r-4g: this canvas gets no more frames in a worker after the crash)' : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
     check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0, back ? '' : 'not read: the plate did not come back');
