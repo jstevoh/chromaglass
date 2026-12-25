@@ -192,7 +192,7 @@ function blitRecipe(device: GPUDevice, format: GPUTextureFormat): RenderRecipe {
 
 function deriveLayout(device: GPUDevice): GPUBindGroupLayout {
   const entries = layoutEntries(DERIVE_WGSL, GPUShaderStage.FRAGMENT)
-    .map((e) => (e.binding === 4 || e.binding === 6 || e.binding === 8 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
+    .map((e) => (e.binding === 4 || e.binding === 6 || e.binding === 8 || e.binding === 9 ? { ...e, texture: { sampleType: 'unfilterable-float' as GPUTextureSampleType } } : e));
   return device.createBindGroupLayout({ label: 'derive', entries });
 }
 
@@ -366,7 +366,7 @@ export class WebGPUPlate {
    * the frame makes none (gpu.md).
    */
   private derivedState: ({
-    derived: GPUTexture; view: GPUTexture; species: GPUTexture; air: GPUTexture; height: GPUTexture; wet: GPUTexture; words: Uint32Array; valid: boolean;
+    derived: GPUTexture; view: GPUTexture; species: GPUTexture; air: GPUTexture; height: GPUTexture; wet: GPUTexture; layer: GPUTexture; words: Uint32Array; valid: boolean;
   })[] = [];
   private readonly packWords: Uint32Array;
   /**
@@ -542,7 +542,7 @@ export class WebGPUPlate {
       derived: this.blank, view: this.blankU, height: this.blankSpecies, air: this.blank,
       eta: this.blankStore, soap: this.blankStore,
       airGeo: this.blankList, beadArgs: this.blankBeadArgs, beadList: this.blankBeads,
-      beadTiles: this.blankList, beadTex: this.blank,
+      beadTiles: this.blankList, beadTex: this.blank, layer: this.blankSpecies,
     });
   }
 
@@ -746,7 +746,7 @@ export class WebGPUPlate {
     encoder: GPUCommandEncoder,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     /** True when this frame goes into a texture another pass will sample. */
     toTexture = false,
@@ -798,6 +798,8 @@ export class WebGPUPlate {
     if (!focusOn && this.focus.holding) this.focus.release();
     const finish = this.pack.scalar('finishInMain');
     const lensFinish = this.pack.scalar('lensFinish');
+    const layerDepthM = fields[0].layer && (fields[0].layerMetres ?? 0) > 0 ? fields[0].layerMetres! : 0;
+    this.pack.set('layerDepthM', layerDepthM);
     if (lensOn || focusOn || projLensOn) this.pack.set('finishInMain', 0);
     if (projLensOn) this.pack.set('lensFinish', 0);
     this.device.queue.writeBuffer(this.uniformBuffer, 0, this.pack.bytes);
@@ -934,7 +936,8 @@ export class WebGPUPlate {
         // The surface's height (31s-1) gives the traced path its oil (caustic.ts SURFACE_PATH_WGSL); 1x1 with none.
         // Packed velocity+heat (layers[i].vel, .z = ΔT) drives thermo-optic plume shimmer (PLAN 18e-3 / 18f-3);
         // binding 8 the clear carrier's wetness (RM-F), 1x1 when the whole plate is wet.
-        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank, fields[i]?.surfaceHeight ?? this.blankSpecies, this.layers[i].vel, fields[i]?.wet ?? this.blankSpecies]));
+        // binding 9 the Marangoni pool layer thickness H = h / h₀ (47g-4), 1x1 when inactive.
+        pass.setBindGroup(0, groupOf(this.device, derive, [this.uniformBuffer, this.sampler, this.layers[i].dye, viewTex, fields[i]?.species ?? this.blankSpecies, fields[i]?.air ?? this.blank, fields[i]?.surfaceHeight ?? this.blankSpecies, this.layers[i].vel, fields[i]?.wet ?? this.blankSpecies, fields[i]?.layer ?? this.blankSpecies]));
         pass.draw(6);
         pass.end();
       }
@@ -962,8 +965,9 @@ export class WebGPUPlate {
         s.beadList = (i === 0 && beadList?.beads) || this.blankBeads;
         s.beadTiles = (i === 0 && beadList?.tiles) || this.blankList;
         s.beadTex = i === 0 ? beadTex : this.blank;
+        s.layer = (i === 0 && f.layer) || this.blankSpecies;
       }
-      this.surfaceBuf = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'));
+      this.surfaceBuf = this.surface.write(encoder, n, this.pack.scalar('beads'), this.pack.scalar('bubbleStrength'), layerDepthM);
     }
 
     /*
@@ -1108,21 +1112,22 @@ export class WebGPUPlate {
    * when a write was counted, a texture was handed over, or the caller gave
    * no count (`writes` absent), and then the derive runs as it always did.
    */
-  private deriveKept(i: number, f: { view: GPUTexture | null; species?: GPUTexture | null; air: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null }, packed: boolean): boolean {
+  private deriveKept(i: number, f: { view: GPUTexture | null; species?: GPUTexture | null; air: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null }, packed: boolean): boolean {
     const derived = this.layers[i].derived;
     const view = f.view ?? this.blankU, species = f.species ?? this.blankSpecies, air = f.air ?? this.blank;
     const height = f.surfaceHeight ?? this.blankSpecies, wet = f.wet ?? this.blankSpecies;
+    const layer = f.layer ?? this.blankSpecies;
     let st = this.derivedState[i];
     if (!st) {
-      st = { derived, view, species, air, height, wet, words: new Uint32Array(DERIVE_WORDS.length), valid: false };
+      st = { derived, view, species, air, height, wet, layer, words: new Uint32Array(DERIVE_WORDS.length), valid: false };
       this.derivedState[i] = st;
     }
     const w = this.packWords;
     let same = !packed && st.valid && st.derived === derived && st.view === view && st.species === species
-      && st.air === air && st.height === height && st.wet === wet;
+      && st.air === air && st.height === height && st.wet === wet && st.layer === layer;
     for (let k = 0; same && k < DERIVE_WORDS.length; k++) same = st.words[k] === w[DERIVE_WORDS[k]];
     if (same) return true;
-    st.derived = derived; st.view = view; st.species = species; st.air = air; st.height = height; st.wet = wet;
+    st.derived = derived; st.view = view; st.species = species; st.air = air; st.height = height; st.wet = wet; st.layer = layer;
     for (let k = 0; k < DERIVE_WORDS.length; k++) st.words[k] = w[DERIVE_WORDS[k]];
     st.valid = true;
     return false;
@@ -1170,7 +1175,7 @@ export class WebGPUPlate {
     kind: string,
     target: GPUTextureView,
     size: { width: number; height: number },
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps?: GPURenderPassTimestampWrites,
     format = this.format,
   ): void {
@@ -1313,7 +1318,7 @@ export class WebGPUPlate {
     uniforms: GPUBuffer,
     /** What `uniforms` was written from: which of the display's effects this draw turns on. */
     bytes: ArrayBuffer,
-    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
+    fields: { dye: GPUTexture; velForced: GPUTexture; grain: GPUTexture | null; particles: GPUTexture | null; air: GPUTexture | null; airGeo?: AirGeo | null; view: GPUTexture | null; species?: GPUTexture | null; surfaceHeight?: GPUTexture | null; wet?: GPUTexture | null; layer?: GPUTexture | null; layerMetres?: number; soapFilm?: { h: GPUBuffer } | null; tank?: TankPlateField | null; faraday?: FaradayField | null; glow?: { light: GPUBuffer } | null; oilDye?: GPUTexture | null; mix?: GPUTexture | null; coverMetres?: number; dishMetres?: number; writes?: number }[],
     timestamps: GPURenderPassTimestampWrites | undefined,
     toTexture: boolean,
     format: GPUTextureFormat,

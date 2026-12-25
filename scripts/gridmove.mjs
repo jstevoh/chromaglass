@@ -271,7 +271,10 @@ try {
       climb, or a pin) would put the move's pipelines in the cache before
       anything judged it, and the old way would pass (the check-skeptic).
     */
-    await page.goto(`http://localhost:${PORT}/?debug&tier=local&sim=${grids[0]}&look=${encodeURIComponent(look)}&seed=1${engineQuery()}${/(^|&)engine=/.test(EXTRA) ? '' : workerQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
+    // `hold=0`: the default look, Lava Lamp, is on hold (src/lib/lavaHold.ts,
+    // PLAN 54r-1n-n) and a held look asked by name opens its stand-in; the
+    // move is measured on the look it always was, so the page lifts the hold.
+    await page.goto(`http://localhost:${PORT}/?debug&tier=local&sim=${grids[0]}&look=${encodeURIComponent(look)}&seed=1&hold=0${engineQuery()}${/(^|&)engine=/.test(EXTRA) ? '' : workerQuery()}${EXTRA ? `&${EXTRA}` : ''}`, { waitUntil: 'load' });
     await page.waitForTimeout(6000);
     /*
       Running: on a GPU the loop's heartbeat steady for two seconds

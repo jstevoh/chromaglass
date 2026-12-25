@@ -35,7 +35,7 @@
  * recovery reads as the plate coming back rather than a cut.
  */
 import type { WebGPUFluid } from '../gpu/fluid';
-import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '../gpu/fluid/keep';
+import { KEEP_GRID, KEPT_FIELDS, keptFinite, readKept, uploadKept, type KeptLiquid } from '../gpu/fluid/keep';
 import type { FluidSimulation } from '../sim/fluidSimulation';
 
 /** How often the liquid is kept: the plan's "every 2 to 5 s", at its middle. `?ring=<ms>` for the checks, `?ring=0` off (the control). */
@@ -52,6 +52,13 @@ const HELD_MS = 5000;
 export interface LiquidRing {
   /** Each layer's kept moments, newest first. */
   kept: KeptLiquid[][];
+  /**
+   * Each layer's plain memory let go by moments that fell off its end, for
+   * the next keep to copy into (`readKept`'s `take`, PLAN 54r-1n-l): at most
+   * one moment's worth, so the ring holds `RING_SIZE` + 1 moments' memory
+   * and, once full, makes none.
+   */
+  spare: ArrayBuffer[][];
   /** Each layer's read in flight. */
   busy: boolean[];
   /** When the last keep was asked. */
@@ -84,7 +91,7 @@ function ringEvery(): number {
 }
 
 export function makeLiquidRing(): LiquidRing {
-  return { kept: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, fadeArmed: false, fadeAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
+  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, fadeArmed: false, fadeAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
 }
 
 /**
@@ -99,7 +106,7 @@ export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[],
     comes back to the render's own plate: the show's kept moments from before
     it are let go, so none is laid there, and the ring fills again after.
   */
-  if (rendering) { if (ring.kept.length) ring.kept.length = 0; return; }
+  if (rendering) { if (ring.kept.length) ring.kept.length = ring.spare.length = 0; return; }
   if (ring.every <= 0 || now - ring.lastAt < ring.every) return;
   ring.lastAt = now;
   for (let i = 0; i < fluids.length; i++) {
@@ -109,16 +116,30 @@ export function keepLiquid(ring: LiquidRing, fluids: readonly FluidSimulation[],
     const carry = gpu.handOver(KEEP_GRID);
     if (!carry) continue;
     ring.busy[i] = true;
-    void readKept(carry, now).then((k) => {
+    const spare = (ring.spare[i] ??= []);
+    const take = (size: number) => { const j = spare.findIndex((b) => b.byteLength === size); return j < 0 ? undefined : spare.splice(j, 1)[0]; };
+    void readKept(carry, now, take).then((k) => {
       ring.busy[i] = false;
       if (!k) return;
       const list = (ring.kept[i] ??= []);
       list.unshift(k);
-      if (list.length > RING_SIZE) list.length = RING_SIZE;
+      /*
+        What falls off the end is held by nothing else: a lay copies a
+        moment's bytes to its device as it is laid (`uploadKept` writes them
+        at once) and the debug report only counts them. So its memory is the
+        next keep's to write into. A field set that changed with the look
+        (Lava Lamp's fields come and go) finds no match and is made fresh;
+        what is not taken is replaced by the next moment to fall off.
+      */
+      for (const old of list.splice(RING_SIZE)) {
+        for (const f of Object.values(old.fields)) if (f) spare.push(f.bytes);
+      }
+      if (spare.length > KEPT_FIELDS.length) spare.splice(0, spare.length - KEPT_FIELDS.length);
     });
   }
   // Layers taken off the plate keep nothing.
   if (ring.kept.length > fluids.length) ring.kept.length = fluids.length;
+  if (ring.spare.length > fluids.length) ring.spare.length = fluids.length;
 }
 
 /**
@@ -202,6 +223,7 @@ export function ringReport(ring: LiquidRing, now: number) {
     newestMs: ring.kept[0]?.[0] ? Math.round(now - ring.kept[0][0].at) : null,
     newestFields: ring.kept[0]?.[0] ? Object.keys(ring.kept[0][0].fields) : [],
     bytes: ring.kept.reduce((s, l) => s + l.reduce((t, k) => t + k.bytes, 0), 0),
+    spareBytes: ring.spare.reduce((s, l) => s + l.reduce((t, b) => t + b.byteLength, 0), 0),
     back: ring.back, lays: ring.lays, last: ring.last, looping: ring.looping,
     fading: ring.fadeAt >= 0 || ring.fadeArmed,
   };
