@@ -27,6 +27,10 @@
  *   4.  fingers   (`--fingers` only) by 100 s the rings from the drop's edge
  *                 to the rim ripple by 0.1 of their own depth, six cells or
  *                 more crest to crest, and by twice the no-oil heap's ripple.
+ *   5.  width     (`--width` only) the ripple's width in millimetres moves by
+ *                 no more than a quarter when the cells are halved (`--n`
+ *                 against half of it, from one field of noise), and when the
+ *                 noise it grew from is laid twice as fine.
  *
  * The heaped drop (PLAN 47g-5). Troian, Herbolzheimer and Safran (PRL 65, 333,
  * 1990) put the fingers of a spreading surfactant drop down to "a thin layer
@@ -77,13 +81,15 @@
  *   npm run layerpull -- --fingers --owed=fingers            (128: owed)
  *   npm run layerpull -- --fingers --n=512                   (a Mac: must pass)
  *
- * The last line carries no `--owed`: a line that passes while owed fails
+ *   npm run layerpull -- --width --n=512 --owed=width       (a Mac: 256 against 512)
+ *
+ * The `--fingers --n=512` line carries no `--owed`: a line that passes while owed fails
  * ("no longer owed"), and at 512 a miss is not excused either, so with the
  * id there neither outcome could print green.
  */
 import { openLab } from './lab.mjs';
 
-const IDS = ['fingers'];
+const IDS = ['fingers', 'width'];
 const flag = process.argv.find((a) => a.startsWith('--owed='));
 const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boolean) : []);
 /*
@@ -102,15 +108,17 @@ const num = (key, fallback) => {
   return v;
 };
 for (const a of process.argv.slice(2)) {
-  if (!(a === '--fingers' || a.startsWith('--owed=') || a === '--n' || a.startsWith('--n=') || a === '--seconds' || a.startsWith('--seconds='))) badArgs.push(`${a} (not an argument of this check)`);
+  if (!(a === '--fingers' || a === '--width' || a.startsWith('--owed=') || a === '--n' || a.startsWith('--n=') || a === '--seconds' || a.startsWith('--seconds='))) badArgs.push(`${a} (not an argument of this check)`);
 }
 const FINGERS = process.argv.includes('--fingers');
+const WIDTH = process.argv.includes('--width');
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => { ok ? passed++ : failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
 const unknown = [...owed].filter((id) => !IDS.includes(id));
 if (unknown.length) check('every id in --owed is a line of this check', false, `unknown: ${unknown.join(', ')} (known: ${IDS.join(', ')})`);
 if (owed.has('fingers') && !FINGERS) check('--owed=fingers comes with --fingers', false, 'line 4 only runs with --fingers, so an owed id without it excuses nothing');
+if (owed.has('width') && !WIDTH) check('--owed=width comes with --width', false, 'line 5 only runs with --width, so an owed id without it excuses nothing');
 /** `excused`: what the line is owed for is absent, the only state an owed line is let off in (as in pourstreaks). */
 const line = (id, name, ok, detail, excused) => {
   if (!owed.has(id)) return check(name, ok, detail);
@@ -134,7 +142,6 @@ const THIN = { thinGap: 1, gapThickness: 0.45, dt: 0.003, advection: 0.45 };
 */
 const HEAP = { DISH: 0.05, DROP_MM: 0.05, FILM_MM: 0.002, R: 0.16, OVER: 1.15, COVER: 3, NOISE: 0.02 };
 const HEAP_N = Math.round(num('n', 128));
-const HEAP_STEP = STEP * (128 / HEAP_N) ** 2;
 const HEAP_SECONDS = 10;
 const FINGER_SECONDS = num('seconds', 100);
 /*
@@ -146,7 +153,18 @@ const FINGER_SECONDS = num('seconds', 100);
 */
 if (!Number.isInteger(num('n', 128)) || HEAP_N < 128) badArgs.push(`--n=${num('n', 128)} (a whole number, 128 or more: the layer caps a step at 0.1 s, so a coarser grid's scaled step would not run its seconds)`);
 if (FINGER_SECONDS <= HEAP_SECONDS) badArgs.push(`--seconds=${FINGER_SECONDS} (more than the heap line's ${HEAP_SECONDS} s)`);
+if (WIDTH && (HEAP_N < 256 || HEAP_N % 2)) badArgs.push(`--width with --n=${HEAP_N} (an even number, 256 or more: line 5 also reads the grid of half as many cells, and that one may not be under 128)`);
 const FINGER_BAR = 0.1;
+/*
+  Line 5's noise is laid on knots a fixed number of MILLIMETRES apart, so both
+  grids start from the same liquid. WIDTH_HOLDS is a ratio either way: a width
+  the grid sets moves by 2 when the cells are halved (measured 1.69 between
+  0.195 and 0.098 mm, with noise laid per cell), and one the liquid sets by 1.
+*/
+const KNOTS_MM = 0.4;
+const FINE_KNOTS_MM = 0.2;
+const WIDTH_HOLDS = 1.25;
+const WIDTH_GROWS = 2;
 const FINGER_CELL_MM = 0.1;
 const FINGER_CELLS = 6;
 const HEAP_MOVED = 0.001;
@@ -271,7 +289,7 @@ try {
     `grid` and printed beside the ripple, so a finger that happens to come at
     20 or 24 round the ring shows in the line instead of vanishing from it.
   */
-  const heap = (cover, times) => page.evaluate(async ([n, step, H, cover, times]) => {
+  const heap = (cover, times, cells = HEAP_N, knotsMm = 0) => page.evaluate(async ([n, step, H, cover, times, knotsMm]) => {
     await lab.create(n, n, true, H.DISH);
     const params = { magnetSeconds: step, layerDepth: H.DROP_MM };
     lab.dyeDisc(0.5, 0.5, 1, [1, 1, 1], 1);
@@ -280,9 +298,20 @@ try {
     let seed = 12345;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
     const film = H.FILM_MM / H.DROP_MM;
+    // Per cell (lines 3 and 4), or on knots fixed in millimetres and read between them (line 5), which is one field whatever the grid.
+    let noise = rnd;
+    if (knotsMm > 0) {
+      const K = Math.ceil((1000 * H.DISH) / knotsMm) + 2;
+      const knots = Float64Array.from({ length: K * K }, rnd);
+      noise = (x, y) => {
+        const u = (x * 1000 * H.DISH) / knotsMm, v = (y * 1000 * H.DISH) / knotsMm;
+        const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j;
+        return (knots[j * K + i] * (1 - a) + knots[j * K + i + 1] * a) * (1 - b) + (knots[(j + 1) * K + i] * (1 - a) + knots[(j + 1) * K + i + 1] * a) * b;
+      };
+    }
     lab.solver().setLayer((x, y) => {
       const r = Math.hypot(x - 0.5, y - 0.5) / H.R;
-      return (film + (1 - film) * Math.max(0, 1 - r * r)) * (1 + H.NOISE * 2 * rnd());
+      return (film + (1 - film) * Math.max(0, 1 - r * r)) * (1 + H.NOISE * 2 * noise(x, y));
     }, H.DROP_MM);
     if (cover > 0) lab.solver().pourOilSpread(0.5, 0.5, H.R * H.OVER, undefined, cover);
     const ringAt = (data, rc) => {
@@ -298,17 +327,20 @@ try {
         mean += v[k];
       }
       mean /= M;
-      let pow = 0, grid = 0, top = 0, topM = 0;
+      let pow = 0, powM = 0, grid = 0, top = 0, topM = 0;
       const mMax = Math.floor((Math.PI * rc) / 2);
+      // One turn of the cosine, looked up (sin a = cos(a − a quarter turn)): a 768 grid has some ten million of these a ring.
+      const cos = Float64Array.from({ length: M }, (_, k) => Math.cos((2 * Math.PI * k) / M));
       for (let m = 6; m <= mMax; m++) {
         let re = 0, im = 0;
-        for (let k = 0; k < M; k++) { const a = (2 * Math.PI * m * k) / M; re += v[k] * Math.cos(a); im += v[k] * Math.sin(a); }
+        for (let k = 0; k < M; k++) { const q = (m * k) % M; re += v[k] * cos[q]; im += v[k] * cos[(q + M - M / 4) % M]; }
         const amp = (2 * Math.hypot(re, im)) / M / Math.max(mean, 1e-9);
         if (m % 4 === 0) { grid += (amp * amp) / 2; continue; }
         pow += (amp * amp) / 2;
+        powM += (m * amp * amp) / 2;
         if (amp > top) { top = amp; topM = m; }
       }
-      return { rc, mean, ripple: Math.sqrt(pow), grid: Math.sqrt(grid), topM };
+      return { rc, mean, ripple: Math.sqrt(pow), grid: Math.sqrt(grid), topM, pow, powM };
     };
     const read = async (t) => {
       const layer = await lab.solver().readLayer();
@@ -329,10 +361,9 @@ try {
       reads.push(await read(t));
     }
     return reads;
-  }, [HEAP_N, HEAP_STEP, HEAP, cover, times]);
+  }, [cells, STEP * (128 / cells) ** 2, HEAP, cover, times, knotsMm]);
 
   const cellMm = (1000 * HEAP.DISH) / HEAP_N;
-  const edge = HEAP.R * HEAP_N;
   const edgeMm = 1000 * HEAP.DISH * HEAP.R;
   const filmH = HEAP.FILM_MM / HEAP.DROP_MM;
   /*
@@ -347,7 +378,9 @@ try {
     line 4 reads the no-oil heap over the same rings at the same time and asks
     for twice its ripple.
   */
-  const shape = (read, to = null) => {
+  const shape = (read, to = null, cells = HEAP_N) => {
+    const cellMm = (1000 * HEAP.DISH) / cells;
+    const edge = HEAP.R * cells;
     const out = read.rings.filter((q) => q.rc > edge);
     const thinnest = out.reduce((a, q) => (q.mean < a.mean ? q : a));
     const ahead = out.filter((q) => q.rc > thinnest.rc);
@@ -418,6 +451,68 @@ try {
         end.ripple >= FINGER_BAR && cells >= FINGER_CELLS && grows,
         `ripple ${start.ripple.toFixed(4)} at the start, ${at10.ripple.toFixed(4)} at ${HEAP_SECONDS} s, ${end.ripple.toFixed(4)} at ${oiled[2].t.toFixed(0)} s on the ring at ${end.rippleMm.toFixed(1)} mm (bar ≥ ${FINGER_BAR}); with no oil ${ctl.ripple.toFixed(4)} over the same rings (bar: twice it, ${grows ? 'met' : 'MISSED'}); strongest mode ${end.topM} round the ring, ${end.spacingMm.toFixed(2)} mm crest to crest, ${cells.toFixed(1)} cells of ${cellMm.toFixed(3)} mm (bar ≥ ${FINGER_CELLS} cells); the grid's own modes (multiples of 4) ${end.grid.toFixed(4)}; ${said(end)}`,
         cellMm > FINGER_CELL_MM && grows);
+    }
+  }
+  /*
+    Line 5 (PLAN 47g-18): the width of a finger is the liquid's, not the
+    grid's. Line 4 asks for six cells or more crest to crest, and the runs at
+    0.195 and 0.098 mm both cleared that (13 and 16 cells) while the spacing
+    went from 2.58 to 1.53 mm, so cells cannot say it; only millimetres on two
+    grids can.
+
+    The width is the mean wavenumber of the ripple, weighted by its power over
+    every ring from the drop's edge to the rim, turned into millimetres. The
+    strongest single mode is held to the same bar beside it: the mean alone
+    could sit still while the peak moved, and the peak alone is one draw.
+
+    Two ways this could pass on nothing are closed. Both grids start from one
+    field of noise, so a ripple that never grew would keep that field's own
+    spacing and "hold": every run has to grow to twice its start, and to twice
+    the no-oil heap's. And noise that grows by the same amount at every width
+    also keeps the field's spacing, so the finer grid is run again from noise
+    on knots half as far apart: a width that follows the knots is the
+    noise's. Both fields are flat over anything wider than 0.8 mm, so
+    a real finger of a millimetre or more reads the same from either.
+
+    Each grid counts ripples down to four of its own cells, so bare noise reads
+    narrower on the finer one (2.97 against 1.89 mm at the start, 128 against
+    256). That is left in, not trimmed to a shared band: a finger that shrank
+    below the coarse grid's reach is the very fault this looks for, and by
+    twice its start the ripple carries four times the noise's power.
+  */
+  if (WIDTH) {
+    const half = HEAP_N / 2;
+    const to = [FINGER_SECONDS];
+    const runs = [];
+    for (const [cells, knots] of [[half, KNOTS_MM], [HEAP_N, KNOTS_MM], [HEAP_N, FINE_KNOTS_MM]]) {
+      const reads = await heap(HEAP.COVER, to, cells, knots);
+      const name = `${cells} cells of ${((1000 * HEAP.DISH) / cells).toFixed(3)} mm, noise on ${knots} mm knots`;
+      if (!reads.every((q) => q.rings && Number.isFinite(q.sum) && q.rings.every((g) => Number.isFinite(g.pow)))) { runs.push({ name, bad: true }); continue; }
+      const start = shape(reads[0], null, cells), end = shape(reads[1], null, cells);
+      const mm = (1000 * HEAP.DISH) / cells;
+      const width = (read, last) => {
+        // Σ power over Σ power × wavenumber, each ring's mode m being m / (2π r) crests a millimetre.
+        const band = read.rings.filter((q) => q.rc > HEAP.R * cells && q.rc <= last);
+        const p = band.reduce((a, q) => a + q.pow, 0), k = band.reduce((a, q) => a + q.powM / (2 * Math.PI * q.rc * mm), 0);
+        return k > 0 ? p / k : 0;
+      };
+      runs.push({ name, start, end, was: width(reads[0], end.rimRc), is: width(reads[1], end.rimRc) });
+    }
+    const still = await heap(0, to, half, KNOTS_MM);
+    if (runs.some((q) => q.bad) || !still.every((q) => q.rings)) {
+      check('5. width: every run has a layer to read', false, runs.filter((q) => q.bad).map((q) => q.name).join('; ') || 'the no-oil heap gave nothing');
+    } else {
+      const [coarse, fine, other] = runs;
+      const bareRipple = shape(still[1], coarse.end.rimRc, half).ripple;
+      for (const q of runs) console.log(`      ${q.name}: ripple ${q.start.ripple.toFixed(4)} → ${q.end.ripple.toFixed(4)}, width ${q.was.toFixed(2)} → ${q.is.toFixed(2)} mm, strongest ${q.end.spacingMm.toFixed(2)} mm (mode ${q.end.topM} at ${q.end.rippleMm.toFixed(1)} mm); ${said(q.end)}`);
+      const apart = (a, b) => (a > 0 && b > 0 ? Math.max(a / b, b / a) : Infinity);
+      const grid = apart(coarse.is, fine.is), gridTop = apart(coarse.end.spacingMm, fine.end.spacingMm);
+      const seed = apart(other.is, fine.is), seedTop = apart(other.end.spacingMm, fine.end.spacingMm);
+      const grew = runs.every((q) => q.end.ripple >= WIDTH_GROWS * q.start.ripple && q.end.ripple >= WIDTH_GROWS * bareRipple);
+      line('width', `5. width: a finger is as wide in millimetres when the cells are halved, and when the noise it grew from is`,
+        grew && [grid, gridTop, seed, seedTop].every((q) => q <= WIDTH_HOLDS),
+        `t ${FINGER_SECONDS} s: cells halved, the width moves by ${grid.toFixed(2)} times and the strongest mode by ${gridTop.toFixed(2)}; knots halved, by ${seed.toFixed(2)} and ${seedTop.toFixed(2)} (bar ≤ ${WIDTH_HOLDS} each); the ripple grew to ${runs.map((q) => (q.end.ripple / q.start.ripple).toFixed(1)).join(', ')} times its start (bar ≥ ${WIDTH_GROWS}, and ≥ ${WIDTH_GROWS} times the no-oil heap's ${bareRipple.toFixed(4)}: ${grew ? 'met' : 'MISSED'})`,
+        grew);
     }
   }
 } finally {
