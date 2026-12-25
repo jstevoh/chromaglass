@@ -1047,7 +1047,7 @@ async function litInTheApp() {
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
   if (WINDOWED_ONLY) {
     try {
-      await windowedInTheApp({ ask, check, note, root }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err)));
+      await windowedInTheApp({ ask, check, note, root, byName: true }).catch((err) => check('windowed show: its lines ran to their end', false, String(err?.stack ?? err)));
     } finally {
       release();
       outside.close();

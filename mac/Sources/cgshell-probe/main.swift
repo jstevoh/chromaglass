@@ -735,17 +735,23 @@ case "plateresizes":
     //   back       the page reports the box of the newest set again
     //   answer     the helper reaches its oldest unread resize and answers it
     //   rested     the rest after an answer is over
+    //   reopen     the page closed its engine and opened another on a new box: a set made for
+    //              the open, in the newest one's place, with nothing asked of the rule
     //   ready      an engine's `ready`, which starts the rule afresh
     // As in the app, one set is kept, the newest, so a resize whose set went before the
     // helper reached it is a lookup that fails, asked of the runtime by a weak reference.
     // Out: which box each resize was for, in the order sent; whether each answer found its
     // set; whether the frames were running after each step (the app holds them while the
     // mark is up, and any answer takes it down) and how many resizes were unread then; and
-    // the last box, with the box the helper was last sized to.
+    // the last box, with the box the helper was last sized to; and
+    // the boxes whose sets are still alive after each step.
     guard let who = args.first, who == "turn" || who == "loose" else { exit(64) }
     final class SizedSet { let box: Int; init(_ box: Int) { self.box = box } }
     struct Line { let box: Int; weak var set: SizedSet? }
-    var mine: SizedSet?
+    struct Seen { weak var it: SizedSet? }
+    var mine: SizedSet? { didSet { if let mine { seen.append(Seen(it: mine)) } } }
+    var seen: [Seen] = []
+    var alive: [[Int]] = []
     var turn = ResizeTurn()
     var pipe: [Line] = []
     var box = 0
@@ -758,8 +764,9 @@ case "plateresizes":
     func fit() {
         if mine?.box == box { return }
         if who == "turn", !turn.mayAsk() { return }
-        mine = SizedSet(box)
-        turn.sent()
+        let made = SizedSet(box)
+        mine = made
+        if who == "turn" { turn.sent(made) }
         held = true
         pipe.append(Line(box: box, set: mine))
         sent.append(box)
@@ -772,6 +779,9 @@ case "plateresizes":
         case "back":
             box = mine?.box ?? 0
             fit()
+        case "reopen":
+            box += 1
+            mine = SizedSet(box)
         case "answer":
             guard !pipe.isEmpty else { exit(64) }
             let line = pipe.removeFirst()
@@ -789,9 +799,10 @@ case "plateresizes":
         }
         running.append(!held)
         unread.append(pipe.count)
+        alive.append(seen.compactMap { $0.it?.box })
     }
     let newest = mine?.box ?? 0
-    out(json(["sent": sent, "found": found, "running": running, "unread": unread, "box": box, "sized": sized, "newest": newest, "rest": ResizeTurn.rest]))
+    out(json(["sent": sent, "found": found, "running": running, "unread": unread, "alive": alive, "box": box, "sized": sized, "newest": newest, "rest": ResizeTurn.rest]))
 case "plateseen":
     // What the plate's own surface holds, and the text asked of the page over it (PLAN
     // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a

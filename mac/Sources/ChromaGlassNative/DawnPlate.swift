@@ -331,7 +331,7 @@ final class DawnPlate: NSObject {
     private var opened = false
     private var engineReady = false
     private var waiting: [String] = []
-    private var fromPageCounts: [String: Int] = [:]
+    var fromPageCounts: [String: Int] = [:]
     private var toPageCounts: [String: Int] = [:]
     /// Opens after the first and closes the page sent the helper (13-native-6b-13).
     private var reopens = 0
@@ -658,7 +658,7 @@ final class DawnPlate: NSObject {
               stage == nil else { if stage != nil { fitToPlace() }; return }
         guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
-        turn.sent()
+        turn.sent(surfaces)
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
     }
@@ -687,7 +687,7 @@ final class DawnPlate: NSObject {
         guard !fits(px) else { if let line = stageOwed(px) { send(line) }; return }
         guard turn.mayAsk() else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
-        turn.sent()
+        turn.sent(surfaces)
         frames.sync { resizing = true }
         if let line = stageOwed(px) { send(line) }
         var ask: [String: Any] = ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]
@@ -1601,6 +1601,7 @@ final class DawnPlate: NSObject {
             named.ended()
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
+            turn = ResizeTurn()
             // The Preview's helper went with its plate up: its layer is put away and the sheet
             // over the wall's plate comes off, so the box shows the wall's plate through the
             // page rather than black until the desk leaves Preview.

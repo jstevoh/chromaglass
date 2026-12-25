@@ -78,6 +78,22 @@ export const resizesCore = ({ check, probeSays, root }) => {
     fresh.status === 0 && fresh.sent.join() === '1,2' && stale.status === 0 && stale.sent.join() === '1,2' && stale.unread.join() === '1,0,0,0,1',
     `after ready: sent [${fresh.sent}]; a rest from before: sent [${stale.sent}], unread [${stale.unread}]`);
 
+  // The one set that is made without asking: a page that closes its engine and opens another
+  // at once on a new box. The open's set takes the newest one's place while the last resize
+  // may still be unread, and that resize then names surfaces nobody holds. So the resize on
+  // its way has its set held until the answer, and the old way is the control again.
+  const reopened = ['box', 'reopen', 'answer'];
+  const was = play('loose', reopened);
+  const holds = play('turn', reopened);
+  check('an engine closed and opened again over an unread resize: that resize still finds its set, and the old way does not (the control)',
+    was.status === 0 && was.found.join() === 'false' && holds.status === 0 && holds.found.join() === 'true',
+    `old way: ${said(was)}; the rule: ${said(holds)}`);
+  // Held until the answer and no longer, or the plate would keep two sets of 4K surfaces for
+  // the whole show: after the answer only the newest is alive.
+  const after = play('turn', ['box', 'answer', 'rested', 'reopen']);
+  check('a resize\'s set is let go at its answer', holds.alive?.join('|') === '1|1,2|2' && after.alive?.join('|') === '1|1|1|2',
+    `alive after each step: ${holds.alive?.join(' | ')}; and with the answer first: ${after.alive?.join(' | ')}`);
+
   const bad = [play('either', ['box']), play('turn', ['nudge']), play('turn', ['answer'])].map((p) => p.status);
   check('the probe refuses a word it does not know and an answer to nothing', bad.every((s) => s === 64), `exits ${bad}`);
 
@@ -89,11 +105,11 @@ export const resizesCore = ({ check, probeSays, root }) => {
   const parts = src.split(/(?=privatefunc|(?<!private)func)/);
   const senders = parts.filter((p) => p.includes('send(["resize":'));
   const inOrder = (p) => {
-    const at = ['guardturn.mayAsk()else{return}', 'guardmakeSurfaces(', 'turn.sent()', 'frames.sync{resizing=true}', 'send(["resize":'].map((w) => p.indexOf(w));
+    const at = ['guardturn.mayAsk()else{return}', 'guardmakeSurfaces(', 'turn.sent(surfaces)', 'frames.sync{resizing=true}', 'send(["resize":'].map((w) => p.indexOf(w));
     return at.every((n, i) => n >= 0 && (i === 0 || n > at[i - 1]));
   };
   check('in the app every resize asks the rule before it lets the last set go, and says it went before the line does',
-    senders.length === 2 && senders.every(inOrder) && src.split('turn.mayAsk()').length === 3 && src.split('turn.sent()').length === 3,
+    senders.length === 2 && senders.every(inOrder) && src.split('turn.mayAsk()').length === 3 && src.split('turn.sent(').length === 3,
     `${senders.length} functions send a resize, ${senders.filter(inOrder).length} in that order`);
   const next = 'ifturn.answered(){DispatchQueue.main.asyncAfter(deadline:.now()+ResizeTurn.rest){[weakself]inifletself,self.under!=nil,self.turn.rested(){self.fitToPlace()}}}';
   check('in the app the answer to a resize, failed or not, starts the rest, and its end fits the plate to the latest box',

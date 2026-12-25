@@ -677,7 +677,7 @@ export function surfacesCore({ check, probeSays, root }) {
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
       + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}guardturn.mayAsk()else{return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'
-      + 'turn.sent()frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
+      + 'turn.sent(surfaces)frames.sync{resizing=true}ifletline=stageOwed(px){send(line)}'
       + 'varask:[String:Any]=["width":p.width,"height":p.height,"dpr":pageDpr,"surfaces":surfaces.map{IOSurfaceGetID($0)}]'
       + 'ifstage!=nil{ask["pixels"]=[px.width,px.height]}send(["resize":ask])}');
   // The three guards above are only the claim if they are the only ways in: the word is

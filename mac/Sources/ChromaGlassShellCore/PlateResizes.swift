@@ -23,11 +23,17 @@ import Foundation
 /// last one, the only one anybody will look at, at the end of the queue. The boxes between
 /// are not work owed. Only the latest is.
 ///
+/// The one set that is held is the one on its way. No other resize can take its place, but an
+/// open can: a page that closes its engine and opens another at once gets a set for the new
+/// box without asking here (`placed`; the open names it and `NamedSets` holds it), and the
+/// resize still in the pipe then names surfaces nobody has. So `sent` takes the set and keeps
+/// it until the answer, two sets for the length of one resize and never more.
+///
 /// What this decides.
 /// - `mayAsk`: no while a resize is unanswered or its rest is not over; the box is then
 ///   remembered as owed and nothing is made or sent. The app keeps the latest box itself
 ///   (`place`), so what is owed is only the word that there is one.
-/// - `sent`: a resize went out. Said after the surfaces were made, so a set that could not
+/// - `sent`: a resize went out, naming this set, which is held until its answer. Said after the surfaces were made, so a set that could not
 ///   be made leaves nothing waiting for an answer that will never come.
 /// - `answered`: the helper answered it, whatever it said (a failed resize is answered too,
 ///   13-native-6b-27b). True starts the rest; an answer nothing here waits for is not one.
@@ -42,7 +48,8 @@ import Foundation
 /// single change of size, a full screen or a new display, meets no rest: it is sent at once.
 ///
 /// It is made new at the `ready` the plate waits for: the helper answers its lines in order,
-/// so nothing sent to an engine before that is still to be answered.
+/// so nothing sent to an engine before that is still to be answered. And at the helper's end,
+/// when no answer can come, so a set is not held for one.
 public struct ResizeTurn {
     /// How long the plate draws undisturbed after a resize is answered: a tenth of a second,
     /// six frames on a 60 Hz screen and twelve at 120.
@@ -51,6 +58,9 @@ public struct ResizeTurn {
     private var away = false
     private var resting = false
     private var owed = false
+    /// The set the resize on its way names. `Any`, so the rule stays one plain type: it
+    /// holds what it is given and never looks inside.
+    private var named: Any?
 
     public init() {}
 
@@ -60,7 +70,8 @@ public struct ResizeTurn {
         return !away && !resting
     }
 
-    public mutating func sent() {
+    public mutating func sent(_ set: Any) {
+        named = set
         away = true
         owed = false
     }
@@ -69,6 +80,7 @@ public struct ResizeTurn {
     public mutating func answered() -> Bool {
         guard away else { return false }
         away = false
+        named = nil
         resting = true
         return true
     }

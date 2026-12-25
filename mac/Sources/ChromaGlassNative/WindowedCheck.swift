@@ -61,6 +61,9 @@ extension ShowWindow {
         guard #available(macOS 14.0, *), let plate = (NSApp.delegate as? AppDelegate)?.dawnPlate as? DawnPlate else { return out }
         out["resizes"] = plate.resizes
         out["errors"] = plate.errors
+        // The canvas boxes the page posted: more of these than resizes is a drag in which
+        // some box had to wait its turn, which is what the rule under test is for.
+        out["boxes"] = plate.fromPageCounts["rect"] ?? 0
         if let p = plate.place {
             let px = p.pixels(scale: plate.pageDpr)
             out["box"] = [px.width, px.height]
