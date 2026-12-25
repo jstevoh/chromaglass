@@ -420,7 +420,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
       case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
-      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); post({ type: 'copied' }); return;
+      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); else m.stack?.close(); post({ type: 'copied' }); return;   // a stack still on its way when the plate closed is let go here, or its pixels wait for the collector
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }

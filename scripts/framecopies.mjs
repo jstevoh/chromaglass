@@ -273,7 +273,7 @@ const wiring = [
   ['workerHost.ts holds what `copies` says and posts the stack as a transfer', /case 'copies':\s*holdFrameCopies\(m\.wants, \(stack\) => post\(\{ type: 'copyFrame', stack \}, stack \? \[stack\] : \[\]\)\)/.test(host)],
   ['workerHost.ts counts `copied`', /case 'copied':\s*frameCopied\(\)/.test(host)],
   ['workerHost.ts lets go on `close`', /case 'close':[\s\S]{0,200}?holdFrameCopies\(null\)/.test(host)],
-  ['plateWorker.ts makes the copies and answers', /case 'copyFrame':\s*if \(live\) keepFrameCopies\(live\.canvas, m\.stack\);\s*post\(\{ type: 'copied' \}\)/.test(plate)],
+  ['plateWorker.ts makes the copies, lets go a stack that lands after it closed, and answers', /case 'copyFrame':\s*if \(live\) keepFrameCopies\(live\.canvas, m\.stack\);\s*else m\.stack\?\.close\(\);\s*post\(\{ type: 'copied' \}\)/.test(plate)],
   ['plateWorker.ts carries for the wall\'s plate on a real worker only', !!carried],
   ['plateWorker.ts undoes its carrier', !!carried && new RegExp(`\\b${carried[1]}\\?\\.\\(\\)`).test(plate)],
   ['present.ts taps the wall\'s plate with the stack where one was drawn', /if \(!isDraftRef\.current\) tapFrameCopies\(canvas, gpu\.stage\?\.painted \? /.test(present)],

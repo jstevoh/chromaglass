@@ -12,7 +12,7 @@ pictures on its 1920x1080 canvas and 0 packets.
 And the film's kind and the poured video's frames (50d-5e-2b) reached the worker as two words of the
 worker's own, because a new word in the engine's set was the owner's call.
 
-**What changed.** The page's wall plate looks four times a second at what is wanted and tells the
+**What changed.** The page's wall plate looks ten times a second at what is wanted and tells the
 worker when it changes (`copies`); the worker answers the frame's own questions from that, says
 `copyFrame` after each frame it draws while anything is wanted, and the page makes the copies off its
 own canvas, which holds the picture the browser last presented. The Mixer's stack is the one picture
