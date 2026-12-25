@@ -80,6 +80,13 @@ pipelines among those a look waits for: found in review before the push, they wo
   and the song's hands move the wax. A count in the camera's window, with a song, would ask what the owner sees.
 - **59-37j** (S, open): `classichand` is red on the MacBook Pro without this change (2 of 7, lines 2 and 7, on
   the tree this branch started from) and reads the same with it.
+- **59-37k** (S, open): opened alone eight times on an M4, Lava Lamp with this change asked four times for sixteen
+  pipelines it had not waited for (`carryArea`, `mixBeadFold`, `mixBeadLay`, `divergence`, the `mg` set), once with
+  the opening's line put back and never on main's base; the longest frame gap was 0.10 s in all three. `carryArea`
+  is a grid change's, so a guess: the bottle's faces cost the first steps more and the grid steps down sooner.
+  The four face pipelines themselves: 8 of 8 without the opening's fix, 0 of 8 with it. `startup`'s line "no
+  pipeline was built on a frame" is green either way: it changes looks after everything is built and cannot see
+  an opening's own.
 
 ## Notes
 - **59-37c**: unchanged. The least wax in view is 7% at 10 s on the steady song and 3% at 13 to 14 s on the quiet.
