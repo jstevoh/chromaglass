@@ -19,11 +19,16 @@
  */
 
 import { AIR_BOIL_WGSL, AIR_LOOK_SPAN, AIR_SPLAT_WGSL } from './wgsl/air';
+import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 
 /** x, y, radius (all as a fraction of the grid) and opacity. */
 const STRIDE = 4 * 4;
+/** Floats and packed 10-bit neighbour slots per bubble in `airGeo`'s tail (PLAN 38g-2). */
+const NBR_FLOATS = AIR_GEO_NBR_VEC4S * 4;
+const MAX_NBRS = NBR_FLOATS * 2;
+const NBR_PACK_BASE = 1024;
 
 /** The bubbles as the field was last stamped from them (38h-15): interleaved disc (x, y, r, opacity) and rim (fingering, count, phase, film) pairs. */
 export type AirGeo = { readonly data: GPUBuffer };
@@ -112,8 +117,12 @@ export class WebGPUAir {
   private readonly fields: [GPUTexture, GPUTexture];
   /** The bubbles as the field was last stamped from them, for the plate. */
   readonly geo: AirGeo;
+  private readonly cap: number;
   private readonly geoStaging: GPUBuffer;
   private readonly geoCpu: Float32Array;
+  private readonly nbrIds: Int16Array;
+  private readonly nbrOv: Float32Array;
+  private readonly nbrCount: Uint8Array;
   private which = 0;
   private live = 0;
   private clearLeft = 0;
@@ -157,14 +166,22 @@ export class WebGPUAir {
     */
     if (capacity > AIR_LOOK_SPAN) throw new Error(`WebGPUAir: room for ${capacity} bubbles, and the field's index holds ${AIR_LOOK_SPAN}`);
     const cap = Math.max(1, capacity);
-    this.geoCpu = new Float32Array(cap * 8);
+    this.cap = cap;
+    // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
+    // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)
+    // so plateSurface.ts still indexes discs and rims untouched and the display
+    // never loops over all 512 bubbles per pixel.
+    this.geoCpu = new Float32Array(cap * (2 + AIR_GEO_NBR_VEC4S) * 4);
+    this.nbrIds = new Int16Array(cap * MAX_NBRS);
+    this.nbrOv = new Float32Array(cap * MAX_NBRS);
+    this.nbrCount = new Uint8Array(cap);
     this.geoStaging = this.disposer.track(device.createBuffer({
-      label: 'air geo staging', size: cap * 2 * STRIDE,
+      label: 'air geo staging', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
       usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
     }));
     this.geo = {
       data: this.disposer.track(device.createBuffer({
-        label: 'air geo stamped', size: cap * 2 * STRIDE,
+        label: 'air geo stamped', size: cap * (2 + AIR_GEO_NBR_VEC4S) * STRIDE,
         usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
       })),
     };
@@ -206,6 +223,24 @@ export class WebGPUAir {
   /** The air as it was last frame, for the rate the liquid is pushed at. */
   get prev(): GPUTexture { return this.fields[1 - this.which]; }
 
+  /** Record `j` as a touching neighbour of `i`, replacing the shallowest overlap if full. */
+  private addNbr(i: number, j: number, ov: number): void {
+    const base = i * MAX_NBRS;
+    const c = this.nbrCount[i];
+    if (c < MAX_NBRS) {
+      this.nbrIds[base + c] = j;
+      this.nbrOv[base + c] = ov;
+      this.nbrCount[i] = c + 1;
+      return;
+    }
+    let minSlot = 0;
+    let minOv = this.nbrOv[base];
+    for (let s = 1; s < MAX_NBRS; s++) {
+      if (this.nbrOv[base + s] < minOv) { minOv = this.nbrOv[base + s]; minSlot = s; }
+    }
+    if (ov > minOv) { this.nbrIds[base + minSlot] = j; this.nbrOv[base + minSlot] = ov; }
+  }
+
   /**
    * The bubbles as the field should hold them, from `BubbleField.packed`
    * (x/N, y/N, r/N, opacity). `count` is how many of them are real.
@@ -218,14 +253,45 @@ export class WebGPUAir {
       // Round when nobody says otherwise.
       const f = finger && finger.length >= this.live * 4 ? finger : this.emptyFingers;
       this.device.queue.writeBuffer(this.fingers, 0, f, 0, this.live * 4);
+      // Find touching pairs (|R - Q| < D < R + Q) once on the CPU so the plate
+      // shader reads only a bubble's neighbours instead of scanning the full list.
+      this.nbrCount.fill(0, 0, this.live);
+      for (let i = 0; i < this.live; i++) {
+        const si = i * 4;
+        const xi = packed[si], yi = packed[si + 1], ri = packed[si + 2], wi = packed[si + 3];
+        if (ri <= 0 || wi <= 0) continue;
+        for (let j = i + 1; j < this.live; j++) {
+          const sj = j * 4;
+          const rj = packed[sj + 2], wj = packed[sj + 3];
+          if (rj <= 0 || wj <= 0) continue;
+          const dx = packed[sj] - xi, dy = packed[sj + 1] - yi;
+          const d2 = dx * dx + dy * dy;
+          const sum = ri + rj, diff = Math.abs(ri - rj);
+          if (d2 <= diff * diff || d2 >= sum * sum) continue;
+          const ov = sum - Math.sqrt(d2);
+          this.addNbr(i, j, ov);
+          this.addNbr(j, i, ov);
+        }
+      }
+      const nbrFloatBase = this.cap * 8;
       for (let i = 0; i < this.live; i++) {
         const dst = i * 8, src = i * 4;
         this.geoCpu[dst] = packed[src]; this.geoCpu[dst + 1] = packed[src + 1];
         this.geoCpu[dst + 2] = packed[src + 2]; this.geoCpu[dst + 3] = packed[src + 3];
         this.geoCpu[dst + 4] = f[src]; this.geoCpu[dst + 5] = f[src + 1];
         this.geoCpu[dst + 6] = f[src + 2]; this.geoCpu[dst + 7] = f[src + 3];
+        const nBase = nbrFloatBase + i * NBR_FLOATS;
+        const idBase = i * MAX_NBRS;
+        const c = this.nbrCount[i];
+        for (let w = 0; w < NBR_FLOATS; w++) {
+          const s0 = w * 2, s1 = s0 + 1;
+          const lo = s0 < c ? this.nbrIds[idBase + s0] + 1 : 0;
+          const hi = s1 < c ? this.nbrIds[idBase + s1] + 1 : 0;
+          this.geoCpu[nBase + w] = lo + hi * NBR_PACK_BASE;
+        }
       }
       this.device.queue.writeBuffer(this.geoStaging, 0, this.geoCpu, 0, this.live * 8);
+      this.device.queue.writeBuffer(this.geoStaging, this.cap * 2 * STRIDE, this.geoCpu, nbrFloatBase, this.live * NBR_FLOATS);
     }
     if (this.any) this.clearLeft = 2;
     this.uniformU32[0] = this.live;
@@ -282,6 +348,8 @@ export class WebGPUAir {
     this.which = 1 - this.which;
     if (this.live > 0) {
       enc.copyBufferToBuffer(this.geoStaging, 0, this.geo.data, 0, this.live * 2 * STRIDE);
+      const nbrOff = this.cap * 2 * STRIDE;
+      enc.copyBufferToBuffer(this.geoStaging, nbrOff, this.geo.data, nbrOff, this.live * AIR_GEO_NBR_VEC4S * STRIDE);
     }
     const pass = enc.beginRenderPass({
       label: 'air splat',
