@@ -383,7 +383,10 @@
         "phone stamps hands on the show server's clock (min-RTT ping offset) and the display maps",
         "them back; the server stamps OSC hands from the bundle timetag. Runs the real server for",
         "the wire, then 2000 taps over modelled Wi-Fi: at 60 ms the spread is the frame's",
-        "quantisation alone. `--break` drops the display's mapping and must go red."
+        "quantisation alone. An OSC bundle timed up to a second ahead waits in the server for",
+        "its time: the 257th at once lands on arrival, the 256 before it leave in order and on",
+        "time, and a sooner one goes ahead of a later (54i-2e-cap). `--break` drops the",
+        "display's mapping and must go red."
       ]
     },
     {
@@ -7868,6 +7871,24 @@
         "late. The lateness needs a real GPU (a cloud session draws a frame",
         "every half minute on software WebGPU and prints it owed), and a",
         "worker's canvas needs a display, so it is the Mac's."
+      ]
+    },
+    {
+      "name": "A pad hit lands on the frame its own time says",
+      "shard": "show",
+      "run": "npm run padlanding",
+      "timeout": 12,
+      "why": [
+        "PLAN 54i-2c (scripts/padlanding.mjs): inputstamp proves a stamped hit's",
+        "delay at both ends in node and cannot see the path between. This",
+        "drives the built app at an Input Delay of 80 ms, its engine on the page",
+        "and then in its worker: a controller's note through the browser's",
+        "MIDI port and a phone's pad through the real server, each made 60 ms",
+        "before it arrived, beside one with no time of its own. With the frames",
+        "asked for, each must land on the first frame at or past its due.",
+        "`--break` drops the note's time in useMidi and `--break hop` drops it on",
+        "the way to the worker; both must go red. A worker's canvas needs a",
+        "display, so it is the Mac's; a cloud session runs it with PW_WEBGPU=1."
       ]
     },
     {
