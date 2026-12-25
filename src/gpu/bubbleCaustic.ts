@@ -28,14 +28,15 @@ import { Disposer, PipelineCache, type Prep, layoutEntries, type RenderRecipe } 
 import { groupOf, viewOf } from './groupCache';
 import { DISH_METRES } from '../lib/turntable';
 import { LAMP_HALF_ANGLE } from './wgsl/caustic';
-import { BUBBLE_CAUSTIC_WGSL, BUBBLE_LAMP_POINTS } from './wgsl/bubbleCaustic';
+import { BUBBLE_CAUSTIC_WGSL } from './wgsl/bubbleCaustic';
 import { AIR_GEO_NBR_VEC4S } from './wgsl/bubbleShape';
 
 /** The target's side, texels. The most is 0.1 mm to a texel, ten across a meniscus. */
 const SIDE_LEAST = 512;
 const SIDE_MOST = 2048;
-/** The lamp's disc is drawn as points once its radius is this many texels: under it the disc is inside one texel's blur. */
-const LAMP_TEXELS = 0.7;
+/** Pieces of the outline, and rings of the wall in each: past these the picture stops changing (scripts/bubblecaustic.mjs). */
+const SECTORS = 48;
+const RINGS = 20;
 /** Throws shorter than this draw nothing, metres: every ray lands within a twentieth of a texel of where it left. */
 const THROW_LEAST = 5e-6;
 const ARGS_BYTES = 32;
@@ -163,15 +164,11 @@ export function holdBubbleCaustic(
     hold.side = side;
   }
   const lampUv = Math.abs(throwMetres) * LAMP_HALF_ANGLE / DISH_METRES;
-  const wide = lampUv * side > LAMP_TEXELS;
-  const points = wide ? BUBBLE_LAMP_POINTS : 1;
-  const sectors = wide ? 32 : 56;
-  const rings = wide ? 12 : 16;
   const key = `${throwMetres} ${na} ${side}`;
   if (hold.key !== key) {
     const args = new ArrayBuffer(ARGS_BYTES);
     new Float32Array(args, 0, 4).set([throwMetres / DISH_METRES, na, 1 / side, lampUv]);
-    new Uint32Array(args, 16, 4).set([points, sectors, rings, 0]);
+    new Uint32Array(args, 16, 2).set([SECTORS, RINGS]);
     device.queue.writeBuffer(hold.args, 0, args);
     hold.key = key;
   }
@@ -181,7 +178,7 @@ export function holdBubbleCaustic(
   });
   pass.setPipeline(pipe);
   pass.setBindGroup(0, groupOf(device, pipe, [hold.args, geo.data, view]));
-  pass.draw(sectors * rings * 6, geo.count * points);
+  pass.draw(SECTORS * RINGS * 6, geo.count);
   pass.end();
   const pairs = cap * 2 * VEC4;
   encoder.copyBufferToBuffer(geo.data, 0, hold.lit, 0, pairs);
