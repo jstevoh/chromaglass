@@ -383,7 +383,10 @@
         "phone stamps hands on the show server's clock (min-RTT ping offset) and the display maps",
         "them back; the server stamps OSC hands from the bundle timetag. Runs the real server for",
         "the wire, then 2000 taps over modelled Wi-Fi: at 60 ms the spread is the frame's",
-        "quantisation alone. `--break` drops the display's mapping and must go red."
+        "quantisation alone. An OSC bundle timed up to a second ahead waits in the server for",
+        "its time: the 257th at once lands on arrival, the 256 before it leave in order and on",
+        "time, and a sooner one goes ahead of a later (54i-2e-cap). `--break` drops the",
+        "display's mapping and must go red."
       ]
     },
     {
@@ -1581,7 +1584,10 @@
         "through a stretched live take, and the nudge putting a late map's cue",
         "back on the song's turn without firing a section's cue twice; and a",
         "song's drawn automation lanes (PLAN 34e) sampled where they were drawn,",
-        "a slow drag kept whole, and a bad lane from a file writing nothing."
+        "a slow drag kept whole, and a bad lane from a file writing nothing.",
+        "And each reader that acts at an edge asks the live clock, not the",
+        "place set twice a second (44f-3), read in the source with the fault as",
+        "its control."
       ]
     },
     {
@@ -1902,7 +1908,15 @@
         "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
         "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
         "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
-        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
+        "and no level at all; music with a 10 s gap a minute must pass. The Metal arm (`--metal`,",
+        "`--wall`, 54r-1n-s2) asks the app what the helper's plate did each minute, so the stand-in",
+        "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
+        "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
+        "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {
@@ -3781,10 +3795,10 @@
       ]
     },
     {
-      "name": "Lava Lamp's wax holds round, and the lamp keeps all of it",
+      "name": "Lava Lamp's wax holds round, the lamp keeps all of it, and as the look is played its blobs let go",
       "shard": "show",
       "run": "npm run lavaround",
-      "timeout": 6,
+      "timeout": 15,
       "why": [
         "The owner: the lamp's wax would not hold round blobs (PLAN 27f-9q). In a Hele-Shaw gap",
         "a blob's shape is its Bond number, weight against tension, and the gap drops out of it;",
@@ -3794,9 +3808,20 @@
         "guard's clamp at 1.25; both are closed. Two minutes of the look at 256^2 on the app's",
         "lay: the disc's oil within 0.1% at every reading, the bodies' roundness 0.72 or more and",
         "0.12 above the tension it had, and two controls that put each way out back and must see",
-        "it (the lip: 2% gone; the guard: 0.3%). At 192^2 neither leak shows, so 256^2 it is,",
-        "four labs of two minutes: the Mac's Metal only. 62 s on an M4 (2026-11-14: the disc kept",
-        "4,373 to the cell, the lip lost 4.76%, the guard 0.80%, round 0.821 against 0.604)."
+        "it (the lip: 2% gone; the guard: 0.3%). At 192^2 neither leak shows, so 256^2 it is.",
+        "Since 59-37b a standing bottle lays the wax's pull at the faces (gpu/fluid/bottle.ts),",
+        "and three more lines hold what that needed: the rim as glass (open, 2% gone), the app's",
+        "512^2 at 1/60 s against the bottle taken out (0.2 rounder), 512^2 at 1/30 s against the",
+        "cap on the pull taken off (a fifth gone). Those eight are the solver's and are asked at",
+        "Oil Tension 1, where each fault shows. The ninth is the look as played, at its own 0.18,",
+        "512^2 and sixty for a minute: it keeps its oil, and read each second from 20 s a blob of",
+        "six thousandths of the wax or more is free of the main body at a fifth of the readings or",
+        "more, where the dial's top has one at under a twentieth (the owner picked blobs that",
+        "split and rejoin, 2026-12-24). Thirteen labs, six of them at 512^2: the Mac's Metal",
+        "only. Two and a half minutes on an M4 (2026-12-24: 10 of 10; the disc kept its oil to",
+        "0.000%, the lip lost 12.28%, the guard 12.07%, the rim 84.73%, the cap 59.29%; round",
+        "0.761 against 0.567; a blob free at 21 of 41 readings, 0 at the top). It was 62 s and",
+        "six minutes' timeout with four labs."
       ]
     },
     {
@@ -4960,9 +4985,11 @@
         "its state late as the app's does, and a phone. The owner's switch (off, from this Mac",
         "only, closed when turned off), Suggest, Play and Full, glides, Undo ten deep, the",
         "pace, the hand winning, a phone never starting the stream, the plate's picture, the",
-        "notes; the room keys against lookFade.ts; nothing public naming it. Then eighteen",
-        "mutants, each a rule removed from a copy of server/, each of which must fail its",
-        "own line. No GPU, no build; about a minute."
+        "notes; the room keys against lookFade.ts; nothing public naming it; what get_settings",
+        "says each setting is (44c-3); a picture's colours as the palette, and the files and",
+        "addresses it refuses (43d-3). Then the mutants, each a rule removed from a copy of",
+        "server/, each of which must fail its own line. No GPU, no build; two minutes, and",
+        "eight and a half with the mutants (2026-12-25, four cores)."
       ]
     },
     {
@@ -5197,7 +5224,10 @@
         "Picking an input changes what the show hears at once (scripts/",
         "inputpick.mjs, PLAN.md 14s): Chromium's fake devices, Input 1 and then",
         "Input 2 picked in the settings, each opened by its id and the earlier",
-        "ones closed. Media, not the plate, so no GPU; on the same dist/."
+        "ones closed. Then a stereo feed (14g-1): both channels asked for, and",
+        "a tone on input 2 alone heard as loudly as on input 1, from a stand-in",
+        "that gives an ask for one channel input 1 only.",
+        "Media, not the plate, so no GPU; on the same dist/."
       ]
     },
     {
@@ -5228,6 +5258,8 @@
         "devicechange fires: the source must fall to none with a loud warning on",
         "the desk and on the phone, reopen by the saved id when the device comes",
         "back, and stay put if the operator picked another source meanwhile.",
+        "In the Mac app (14g-1) an input missing at launch is named and waited",
+        "for, and one back under a new id is known by its name.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
@@ -5318,7 +5350,8 @@
         "The app opens with the sound Source on Off (scripts/opensource.mjs,",
         "PLAN.md 14y): on the desk and the phone, on three looks, a click starts",
         "no sound and opens no device, the Band when chosen is kept through a",
-        "reload of the tab, and a new tab opens on Off again. The sound the show",
+        "reload of the tab, and a new tab opens on Off again. The Mac app alone",
+        "comes back on System audio (14y-2) or the Microphone (14g-1). The sound the show",
         "hears and the controls' state, not the plate, so no GPU; on the same dist/."
       ]
     },
@@ -7200,6 +7233,24 @@
       ]
     },
     {
+      "name": "A lens picked early draws Classic, never a frozen or black frame",
+      "shard": "open",
+      "run": "npm run lenspick",
+      "timeout": 8,
+      "why": [
+        "The owner changed the lens and the projector seemed to blank for a while",
+        "(PLAN 14r-13). A projector lens draws through two pipelines, its own pass",
+        "and the display that draws the picture it reads. Picked while the show",
+        "still prepares, with the second not built, the plate compiled it on the",
+        "frame (7 s, the picture frozen); with its build failed the lens ran over",
+        "a picture nothing had drawn (a black frame, mean 0.00). Now the plate",
+        "draws Classic until both are there: nothing built on the frame, the frame",
+        "Classic's byte for byte and finished (every shot has the dimmer at a half,",
+        "which only the finish applies), and the lens's own picture (9 levels from",
+        "Classic) back once it can be. The lab, half a minute."
+      ]
+    },
+    {
       "name": "The A/B deck dissolve",
       "shard": "open",
       "run": "npm run decks",
@@ -7873,6 +7924,24 @@
       ]
     },
     {
+      "name": "A pad hit lands on the frame its own time says",
+      "shard": "show",
+      "run": "npm run padlanding",
+      "timeout": 12,
+      "why": [
+        "PLAN 54i-2c (scripts/padlanding.mjs): inputstamp proves a stamped hit's",
+        "delay at both ends in node and cannot see the path between. This",
+        "drives the built app at an Input Delay of 80 ms, its engine on the page",
+        "and then in its worker: a controller's note through the browser's",
+        "MIDI port and a phone's pad through the real server, each made 60 ms",
+        "before it arrived, beside one with no time of its own. With the frames",
+        "asked for, each must land on the first frame at or past its due.",
+        "`--break` drops the note's time in useMidi and `--break hop` drops it on",
+        "the way to the worker; both must go red. A worker's canvas needs a",
+        "display, so it is the Mac's; a cloud session runs it with PW_WEBGPU=1."
+      ]
+    },
+    {
       "name": "A take recorded from the engine's worker",
       "shard": "show",
       "run": "npm run workertake",
@@ -8347,7 +8416,9 @@
         "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
         "listen was nudged carries that nudge, so its replay starts where the owner heard it",
         "(28h-7). Each has a control that must not move. With the wait switched off or the",
-        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+        "nudge dropped it fails 6 lines, 30/36. And a place that trembles across an edge fires",
+        "that section's cue once, not on every tremble (44f-3); on the old rule 3 lines fail.",
+        "59 lines, under a second."
       ]
     },
     {
@@ -8388,6 +8459,47 @@
         "explicit spread's caps (SOAP_SPREAD, SOAP_FRONT 15 mm/s) hold it to 6.3, 6.3, 7.8 mm at 0.1,",
         "0.2, 0.4 s and the ring sits at 15.1 mm both ways. About 25 s on SwiftShader, so 0.4 x 1.65 =",
         "0.7 minutes, in lab45 (8.1 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "Air pockets pressed together share one wall",
+      "shard": "lab48",
+      "run": "npm run bubbleraft -- --owed=facet,arc,raft",
+      "minutes": 0.7,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Pressed bubbles (PLAN 38g-2, scripts/bubbleraft.mjs) drawn by the lab's plate, each pocket under",
+        "its own film so its colour says who owns a pixel. Held now: the reader's known answers on painted",
+        "pockets (walls to the law read within 0.5 px; the later circle whole, a straight chord, an",
+        "equal-depth split and an overlap cut away to bare plate are refused), a pocket alone a whole disc,",
+        "and each keeping its own radius on its",
+        "free side. Owed (facet, arc, raft): between equal pockets the straight midline within 2.5 px, between",
+        "unequal ones the arc 1/Rs − 1/Rb asks for, the middle one of seven a hexagon, each whichever was",
+        "listed first. On main the later bubble is drawn whole over the earlier: 32, 26 and 8.6 px off. About",
+        "25 s on SwiftShader, in lab48 (8 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "Heat opens a hole in a film",
+      "shard": "lab48",
+      "run": "npm run heathole -- --owed=oil,soap",
+      "minutes": 1.5,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Heat's surface tension (PLAN 25h-1, 18f-2, scripts/heathole.mjs) on the lab's solver, thin gap, a",
+        "60 K spot in an even film. Held now: a drop of soap as strong opens the oil, a film nothing pulls",
+        "on stays even, Soap Bursts at 0 leaves heat pulling nothing with a trace of alcohol on the plate,",
+        "the spot still warm when read, every total kept. Owed (oil, soap): the oil under half gone in the",
+        "middle within 0.5 s; an even film of soap thinned to where film + 1.64e-4 N/m/K x T / SOAP_DROP is",
+        "the same everywhere, within 0.02 at every cell across the spot, at Soap Bursts 1 and 0.5 alike, and",
+        "a film of 0.15 cleared. On main heat moves neither. About 54 s on SwiftShader, so 0.9 x 1.65 = 1.5",
+        "minutes, in lab48."
       ]
     }
   ]

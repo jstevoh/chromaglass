@@ -11,8 +11,9 @@ owner's call of 2026-11-22, after 52 of 93 PR runs in the week to 11-21 went red
 browser, lab and Mac lines that time a page or a plate on a slow runner): the Measure
 parts `shards.pr` names in `scripts/checks.json` (`logic` and `sound`: the typecheck,
 the site's build, the scripts parsing, the workflows linted and the node harnesses),
-and no Mac shard. Every other Measure part (Chromium, the lab on SwiftShader) and every
-Mac shard runs on **main's deploy only**, and the deploy gate never trusts a PR's run
+and no Mac shard. Every other Measure part (Chromium, the lab on SwiftShader) runs on
+**main only** (a deploy or the nightly sweep), and every Mac shard in **the nightly sweep
+only** (PLAN.md 50h-10, 2026-12-24, below); the deploy gate never trusts a PR's run
 for them, so a blank or broken plate still stops the deploy. A GPU regression is found
 on main, not on its PR: the steward of main's deploys fixes it there. Where a bullet
 below says what a PR's run does, it is history kept for its numbers.
@@ -28,8 +29,8 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
   A wider reach, or one it cannot read, defers the lab and browser to the sweep. Replayed
   on 235 merges of that week: 157 deferred, 78 narrow.
 - **The nightly sweep** (`sweep.yml`, started by the first merge after 07:00 UTC, else by
-  its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, no Mac
-  shard, never cancelled, and skips a tree it has already swept green. On a red, its
+  its 11:17 UTC cron, and by hand: the release train starts one at its cut) runs every Measure part on main's head on GitHub's Linux runners, and
+  every Mac shard on the MacBook Pro when its probe says the Mac is the checks' tonight (below), never cancelled, and skips a tree it has already swept green. On a red, its
   `Which merge turned it red` job runs `npm run culprit -- --reds <run>`, walking deploys
   and sweeps as one list to the merge that turned each check red.
 - **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
@@ -68,7 +69,7 @@ service worker leaves /latest/ alone and the /latest/ one is scoped to it (`npm 
 would much rather release shit that crashes and deal with a couple bugs here and there.
 Let's get shit live quicker."). `deploy.yml`'s `Build and deploy` job needs only the
 gate (`verified`, a few seconds): a merge is live in minutes, built from the tree its PR
-ran the fast checks on. The `checks` job (every Measure part, every Mac shard) runs
+ran the fast checks on. The `checks` job (the Measure parts its merge reaches; no Mac shard since 50h-10) runs
 beside it on the same tree as a report; its red turns the run red and, twice running,
 holds main (`npm run mainhold`), but the site is already up, so a red there is a live
 bug to fix. Only the deploy job holds the `firebase-hosting-live` group; the checks hold
@@ -141,19 +142,32 @@ nothing (the build step fails first).
   file the site is built from differs from the commit that is live (a docs, check
   or workflow merge; PLAN.md 19j), the deploy checks and publishes nothing, green in
   seconds. A run started by hand always checks and deploys.
-- **The owner's Mac** takes a deploy's Mac shards when it is online and idle (a probe job
-  in `deploy.yml` asks first; the runner's label is `owner-mac`), otherwise they go to
-  GitHub's macOS machines as before. Never a pull request's run: the runner's job-started
-  hook refuses all but `deploy.yml` on main. A shard stalled on a sleeping Mac waits for it (the
-  `Watchdog` that moved it to GitHub's after 15 minutes went in PLAN.md 19ak-70c): cancel the
-  stuck run, or run `deploy.yml` by hand with `hosted`; to re-run, **Re-run all jobs**, never
-  failed jobs.
-  Setup, pausing it for a show, and what a job there can reach: `docs/mac-runner.md`
-  (PLAN.md 19ah).
+- **The Mac shards run once a night, on the MacBook Pro** (PLAN.md 50h-10, the dev audit of
+  2026-12-24). Until then every deploy sent its five `WebGPU (macOS)` shards to whichever
+  of the owner's two Macs was idle, and on 2026-12-23 all 65 of those shards failed, 22 Mac
+  hours, holding the film queue ahead of the readings the Macs are for; a red also flipped
+  between "the Air's" and "the MacBook Pro's" as shards swapped machines. Now a deploy
+  calls `checks.yml` with `mac: false`, and `sweep.yml`'s job `Does the MacBook Pro take
+  tonight's Mac shards` (`scripts/macrunner.mjs`) hands all five to the runner that carries
+  the label `owner-mac-b`, one after another, when that runner is online and
+  `scripts/maclanes.json` (the hold calendar: a lane's `held` switch and its `holdDates`,
+  Pacific days) does not hold the Mac within the next fourteen hours; each shard asks the
+  calendar again as its first step and stops on a held Mac. Otherwise the night
+  has no Mac shards and the job says why in a notice: nothing falls back to the Air or to
+  GitHub's macOS machines. Never a pull request's run: the runner's job-started hook
+  refuses all but main's `sweep.yml` (and main's `deploy.yml`, which no longer asks). A
+  hand run of `sweep.yml` takes the Mac only with `mac` ticked. Setup, pausing it for a
+  show, the calendar and what a job there can reach: `docs/mac-runner.md` (PLAN.md 19ah).
+- **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
+  show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
+  shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job
+  or a reading that is next in line up to 45 minutes (`CG_MACBUSY_PRIORITY_TURN`), where a
+  film gets 15, so its step's bound is 139 minutes and its job's 165
+  (`scripts/filmturn.mjs --selftest` holds the sums).
 - **One film at a time on the owner's Mac (the film queue)** (`scripts/maclock.mjs`, PLAN.md
   19ak-23): `launchChromium` (`scripts/chromium.mjs`), `npm run desktop`, and the standalone
   browser scripts (`caption.mjs`, `codecblip.mjs`, `detail.mjs`, `webgpu-smoke.mjs`) all
-  acquire `~/cg-scratch/film.lock` in a FIFO queue (`~/cg-scratch/film.queue/`) before
+  acquire `~/cg-scratch/film.lock` in a queue (`~/cg-scratch/film.queue/`: show jobs, then readings, then films, first come first served within each) before
   launching Chromium or Electron, after waiting on any deploy mark (`macdeploy.mjs`), and
   release on exit. For an ad-hoc Playwright script outside the repo, wrap it with
   `npm run maclock -- run -- <cmd>` (or copy `scripts/maclock.mjs` alone to
@@ -163,8 +177,8 @@ nothing (the build step fails first).
   is freed and logged to `~/cg-scratch/film-lock.log`, using an atomic rename-and-compare so
   two waiters never delete a fresh third-party lock. Inside CI (`GITHUB_ACTIONS`) and off
   macOS it is a no-op unless `CG_FILM_LOCK` is set; `scripts/macbusy.sh` still checks
-  `node scripts/maclock.mjs status --json` so a shard refuses the Mac and moves to GitHub's
-  Macs while a live film holds it. Variables: `CG_FILM_LOCK` (override lock path),
+  `node scripts/maclock.mjs status --json` so a shard waits for a live film that holds it
+  (up to ninety minutes, then it is red naming the holder). Variables: `CG_FILM_LOCK` (override lock path),
   `CG_FILM_LOCK_TIMEOUT_SEC` (default `5400`), `CG_FILM_LOCK_HELD` (set to the holder pid
   so nested child launches do not self-deadlock).
 - `ready.yml` labels an Antigravity PR (or one labelled `review-owed`)

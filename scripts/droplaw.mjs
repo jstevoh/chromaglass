@@ -135,7 +135,8 @@ const capped = {
     // The open thin gap's cap made positive: its pull laid at the cells again, clipped at OIL_CELLS, as before PLAN 38e-2.
     b.onLoad({ filter: /gpu[\\/]fluid\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
-      const at = '(thin && !sealed ? -1 : 1)';
+      // Since PLAN 59-37b a standing bottle's cap is negative too; a 1 here is still the cells' clip for every plate.
+      const at = '(thin && (!sealed || bottle) ? -1 : 1)';
       if (src.split(at).length !== 2) throw new Error('droplaw control: the open thin gap\'s cap is not where the control expects it');
       return { contents: src.replace(at, '1'), loader: 'ts' };
     });
