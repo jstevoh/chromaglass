@@ -189,7 +189,8 @@ const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cach
 // CGWallQueue.h (PLAN 13-native-1h-2n) is the wall's waiting-frame rule, which the .mm
 // includes by name: it sits beside the .mm in the target, not under include/, because
 // Swift has no use for it and a C++ template in the public headers would not import.
-for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h'], ['Sources/CGMetalWall/CGWallQueue.h', 'native/metal/CGWallQueue.h']]) {
+// CGWallShrink.h (13-native-1h-2b, how a picture is drawn smaller) sits there for the same reason.
+for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h'], ['Sources/CGMetalWall/CGWallQueue.h', 'native/metal/CGWallQueue.h'], ['Sources/CGMetalWall/CGWallShrink.h', 'native/metal/CGWallShrink.h']]) {
   const at = join(pkg, inApp);
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }

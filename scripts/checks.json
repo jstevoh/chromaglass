@@ -2996,6 +2996,22 @@
       ]
     },
     {
+      "name": "The Metal wall averages a picture it draws smaller",
+      "shard": "logic",
+      "run": "npm run wallshrink",
+      "why": [
+        "PLAN 13-native-1h-2b: while a 4K projector wall is up the plate is drawn at 3840 x 2160 and the laptop shows",
+        "the same surface about 2.9 times smaller. One linear tap for each laptop pixel left about a third of the",
+        "picture unread, so a bright thread one pixel wide showed at some places and not at others and blinked as the",
+        "liquid carried it. The rule is now native/metal/CGWallShrink.h, plain arithmetic that this check compiles as",
+        "C++ and that the wall hands to the Metal compiler as text from the same lines. Against answers worked by hand:",
+        "every source pixel is counted once and none is lost, a one-pixel thread gives the same light wherever it lies,",
+        "one-pixel stripes swing by 0.309 where the old tap, run beside it as the control, swings by 0.99. It also pins",
+        "CGMetalWall.mm to the rule and holds the app's copy as a link. That the shader compiles is CI's Mac jobs; how",
+        "the laptop's plate looks is the show Mac's reading (docs/plan/needs/13-native-1h-2b-mbp.md), never a gate."
+      ]
+    },
+    {
       "name": "The laptop's plate returns to the rung it was left on when a wall closes",
       "shard": "logic",
       "run": "npm run rungsreturn",
