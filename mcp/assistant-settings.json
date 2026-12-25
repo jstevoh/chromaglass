@@ -580,6 +580,14 @@
   "learnable": true,
   "help": "How far a dropped liquid falls. Zero lays it on the plate, one splashes."
  },
+ "dropLight": {
+  "label": "Drop Light",
+  "min": 0,
+  "max": 360,
+  "section": "macro",
+  "learnable": true,
+  "help": "Turns the close-up ferrofluid drop's key light around the plate from upper left, keeping its height. Zero is the default light."
+ },
  "dryTime": {
   "label": "Dry Time",
   "min": 0,

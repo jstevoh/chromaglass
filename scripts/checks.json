@@ -6809,7 +6809,7 @@
     {
       "name": "The Ferro Drop look, owed",
       "shard": "logic",
-      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "run": "npm run ferrodroplook",
       "why": [
         "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
         "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
@@ -6821,7 +6821,7 @@
     {
       "name": "The ferrofluid drop's dials on the desk and the phone, owed",
       "shard": "browser4",
-      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "run": "npm run dropcontrols",
       "why": [
         "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
         "how big it is and where the light is, each in reach on the phone at 44 px and moving its",

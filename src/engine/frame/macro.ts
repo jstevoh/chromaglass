@@ -34,7 +34,7 @@
  * the view are the only new lines.
  */
 import { roomSway } from '../../lib/plateRock';
-import type { MacroShot } from '../../lib/macroCamera';
+import { ferroDropAt, type MacroShot } from '../../lib/macroCamera';
 import { GRID_SIZE, macroAmountOf, macroZoomOf } from '../../sim/constants';
 import { filmGainOf, filmLevels } from '../../sim/filmExposure';
 import type { VisualizerSettings } from '../../types';
@@ -69,6 +69,11 @@ export interface MacroView {
   shot: MacroShot;
 }
 
+/** Seconds between coarse ferrofluid phase reads while Follow tracks a drop (PLAN 29e). */
+const PHASE_POLL_S = 0.2;
+/** Ease rate (per second) smoothing the tracked drop centre between coarse phase reads. */
+const DROP_EASE_RATE = 10;
+
 /**
  * The macro camera and its exposure: made once per effect run beside the
  * housekeeping, called once a frame where the blocks stood, right after the
@@ -80,6 +85,12 @@ export function makeMacro(refs: MacroRefs) {
     lastMacroOnRef, filmLevelRef, filmGainRef, onAimRef, canvas, filmHistRef,
   } = refs;
   const view: MacroView = { macroOn: false, macroAmount: 0, shot: macroShotRef.current };
+  let phaseClock = PHASE_POLL_S;
+  let phaseGpu: unknown = null;
+  let dropHasGoal = false;
+  let dropHasCur = false;
+  const dropGoal = { x: 0, y: 0 };
+  const dropCur = { x: 0, y: 0 };
   return (currentSettings: VisualizerSettings, currentAudioData: Folded['currentAudioData'],
     realDt: number): MacroView => {
     // ── Macro camera ──────────────────────────────────────
@@ -115,8 +126,45 @@ export function makeMacro(refs: MacroRefs) {
         const subject = fluidsRef.current[activeLayerRef.current] ?? fluidsRef.current[0];
         const maxDim = Math.max(canvas.width, canvas.height) * 1.5;
         const camBass = currentAudioData ? Math.min(1, currentAudioData.bass / 70) : 0;
+        const mode = currentSettings.macroCamera ?? 'hold';
+        const gpu = subject.gpu;
+        const followFerro = mode === 'follow' && (currentSettings.phaseAmount ?? 0) > 0.002 && !!gpu?.phaseIsLive && !!gpu.readPhaseAsync;
+        if (gpu !== phaseGpu || !followFerro) {
+          phaseGpu = gpu;
+          phaseClock = PHASE_POLL_S;
+          dropHasGoal = false;
+          dropHasCur = false;
+        }
+        if (followFerro && gpu.readPhaseAsync) {
+          const dt = Math.max(0, Math.min(0.25, realDt));
+          phaseClock += dt;
+          const ask = phaseClock >= PHASE_POLL_S;
+          if (ask) phaseClock = 0;
+          if (gpu.readPhaseAsync(ask) && gpu.rbPhaseView && gpu.rbPhaseSize) {
+            const found = ferroDropAt(gpu.rbPhaseView, gpu.rbPhaseSize);
+            if (found) {
+              dropGoal.x = found.x;
+              dropGoal.y = found.y;
+              dropHasGoal = true;
+              if (!dropHasCur) {
+                dropCur.x = found.x;
+                dropCur.y = found.y;
+                dropHasCur = true;
+              }
+            } else {
+              dropHasGoal = false;
+              dropHasCur = false;
+            }
+          }
+          if (dropHasGoal && dropHasCur) {
+            const k = 1 - Math.exp(-DROP_EASE_RATE * dt);
+            dropCur.x += (dropGoal.x - dropCur.x) * k;
+            dropCur.y += (dropGoal.y - dropCur.y) * k;
+          }
+        }
+        const drop = dropHasCur ? dropCur : null;
         macroShotRef.current = macroCamRef.current.update(
-          { density: subject.readDensity, vx: subject.readVx, vy: subject.readVy, size: GRID_SIZE },
+          { density: subject.readDensity, vx: subject.readVx, vy: subject.readVy, size: GRID_SIZE, drop },
           realDt,
           {
             zoom: wantZoom,
@@ -134,7 +182,7 @@ export function makeMacro(refs: MacroRefs) {
             treble: currentAudioData ? Math.min(1, currentAudioData.treble / 70) : 0,
             spanX: canvas.width / maxDim,
             spanY: canvas.height / maxDim,
-            mode: currentSettings.macroCamera ?? 'hold',
+            mode,
             aimX: currentSettings.macroAimX ?? 0.5,
             aimY: currentSettings.macroAimY ?? 0.5,
             onLand: onAimRef.current,
@@ -150,6 +198,9 @@ export function makeMacro(refs: MacroRefs) {
       const raw = macroShotRef.current;
       macroShotRef.current = { ...raw, cx: 0.5 + (raw.cx - 0.5) * macroAmount, cy: 0.5 + (raw.cy - 0.5) * macroAmount };
     } else {
+      phaseClock = PHASE_POLL_S;
+      dropHasGoal = false;
+      dropHasCur = false;
       macroShotRef.current = { cx: 0.5, cy: 0.5, zoom: 1, whip: 0 };
     }
     const shot = macroShotRef.current;
