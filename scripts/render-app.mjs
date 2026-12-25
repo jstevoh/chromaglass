@@ -11,6 +11,22 @@
  * the build (checks.yml, "A song rendered in the app"). `npm run render-lab`
  * is the version that runs anywhere, on the lab's plate.
  *
+ *   npm run render-app -- --worker
+ *
+ * The same renders with the engine in its web worker (`?engine=worker`, PLAN.md
+ * 50d-5e-3c). There the page asks for each frame by message and the worker's own
+ * plate draws it, so everything between the two (the seed and the song's
+ * readings going over, the frames coming back, a GPU lost over there failing the
+ * render over here, the worker's clock and seed given back) is `npm run
+ * renderwire`'s on a pretend plate, and only this on a real one. It is a word and
+ * not a second script, so the two paths are held to the same lines. Three
+ * readings differ, and `render` below says why where it takes them: the frame
+ * count, the engine's clock, the beat and its seed are read in the worker, since
+ * the page holds only its last report; they are read once the worker has let go
+ * of the render, which the page only posts; and the canvas's size is read once
+ * the live show has drawn, since the page's canvas takes the worker's size with its next
+ * picture.
+ *
  * What `npm run render` and `npm run render-lab` cannot reach is the app's
  * own plate under the render: the visualizer's frame loop driven by frame
  * number instead of the browser, the solver's steps counted rather than
@@ -46,7 +62,9 @@
  *   7. the app is given back as it was: the settings, the seed, the canvas's
  *      size, and the live loop drawing again; no fade or glide left running
  *      on the film's clock (one is started in the last half second of a
- *      render on purpose, a blackout, to be sure there is one to leave);
+ *      render on purpose, a blackout, to be sure there is one to leave,
+ *      and it is seen running there); the live frames stamped by the
+ *      wall's clock again and not the film's;
  *      the beat clock not holding the render's lock; and a song that was
  *      playing before the render playing again after it;
  *   8. a portrait film (PLAN.md 34f-3): a 720x1280 render is a 720x1280
@@ -58,6 +76,7 @@ import { chromium } from 'playwright';
 import { launchChromium, port } from './chromium.mjs';
 import { spawn } from 'node:child_process';
 import { engineQuery, isGpuEngine } from './frame.mjs';
+import { engineSide, workerQuery } from './engineside.mjs';
 import { readWebm, readMp4 } from './media-read.mjs';
 import { createHash } from 'node:crypto';
 import { portraitLines } from './renderPortrait.mjs';
@@ -67,6 +86,10 @@ const SEED = 7, OTHER_SEED = 8;
 const W = 320, H = 180, FPS = 30, SONG_S = 8;
 // More frames than this in the half second after a render: the live loop draws again.
 const LIVE_FRAMES = 5;
+// Where a film's clock starts (RENDER_ORIGIN_MS in lib/showClock.ts): frame i is drawn i/fps after it.
+const FILM_ORIGIN_MS = 1 << 20;
+// A blackout's fade, in ms (useBlackout.ts), and so how near a film's end one has to begin to be open at it.
+const FADE_MS = 1100;
 let passed = 0, failed = 0;
 const check = (name, ok, detail = '') => {
   if (ok) passed++; else failed++;
@@ -111,20 +134,49 @@ process.on('exit', stop);
 for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { stop(); process.exit(130); });
 await new Promise(r => setTimeout(r, 2500));
 
+/*
+  What the engine itself says, asked in the global it runs in: the page's, or
+  its worker's. `seed` is that global's own (lib/rng.ts), and a render seeds both.
+  `at` is when the engine drew last, in ms on the clock it draws by: the wall's
+  while it plays live, the film's (lib/showClock.ts) inside a render.
+*/
+const engineReads = () => {
+  const d = window.chromaglassDebug?.();
+  return { frames: d?.frames ?? null, heard: d?.hearing?.frames ?? null, beat: d?.beat ?? null, seed: window.__cgSeed ?? null, at: d?.frameAt ?? null };
+};
+const engineLosesGpu = () => { window.chromaglassDebug().loseDevice(); };
+
 const browser = await launchChromium(chromium);
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', e => console.log('  [pageerror]', e.message.slice(0, 200)));
   page.on('console', m => { if (m.type() === 'error') console.log('  [console]', m.text().slice(0, 300)); });
-  const APP_URL = `http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=${SEED}${engineQuery()}`;
+  const APP_URL = `http://localhost:${PORT}/?debug&gpu=mid&tier=local&look=classic&seed=${SEED}${engineQuery()}${workerQuery()}`;
+  // Before the goto: the worker is made as the page loads, and a side asked for later never sees it made.
+  const side = engineSide(page);
+  // One name each for the page to call, whichever global answers.
+  for (const [name, fn] of [['__cgEngineReads', engineReads], ['__cgEngineLosesGpu', engineLosesGpu]]) {
+    if (side.worker) await page.exposeFunction(name, () => side.evaluate(fn));
+    else await page.addInitScript(`window.${name} = ${fn};`);
+  }
   await page.goto(APP_URL, { waitUntil: 'load' });
   await page.waitForTimeout(9000);
+  // A plate that never came up is the next line's to say, with the engine it did not find.
+  await side.ready().catch((e) => console.log(`   ${e.message.split('\n')[0]}`));
 
-  const engine = await page.evaluate(() => window.chromaglassDebug?.().engine ?? null);
+  const engine = await side.evaluate(() => window.chromaglassDebug?.()?.engine ?? null).catch(() => null);
   check('the GPU solver is the one being measured', isGpuEngine(engine), engine ?? 'no debug hook');
   if (!isGpuEngine(engine)) {
     console.log('\nThis needs a GPU that reads the app\'s frames back (a Mac); see the header.');
     process.exit(1);
+  }
+
+  if (side.worker) {
+    // The word `--worker` only asks. A page that fell back to its own engine would pass
+    // every line below, having measured the other check again. The global is asked what it is,
+    // not whether it lacks a `document`: the worker is given one (engine/workerGlobals.ts).
+    const where = await side.evaluate(() => typeof globalThis.WorkerGlobalScope === 'function' && globalThis instanceof globalThis.WorkerGlobalScope && !!window.chromaglassDebug?.()).catch((e) => e.message);
+    check('the engine being measured is the one in the worker', where === true, where === true ? '' : String(where));
   }
 
   const song = wav(SONG_S), silence = wav(SONG_S, true);
@@ -132,16 +184,23 @@ try {
    * One render, with the app's state read either side of it in the same task,
    * so nothing live (Evolve's six-second drift, above all) can land between
    * the reading and the render.
+   *
+   * With the engine in its worker that holds for what the page keeps (the
+   * settings, its seed, the fades, the song playing). What the worker keeps is
+   * asked for across a process, so it is read just before the page's and just
+   * after, and nothing here is timed closer than that.
    */
-  const render = (o) => page.evaluate(async ({ o, b64, live }) => {
+  const render = (o) => page.evaluate(async ({ o, b64, live, worker, origin }) => {
+    const engine = () => window.__cgEngineReads();
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const canvas = document.getElementById('liquid-canvas');
+    const size = () => ({ w: canvas?.width, h: canvas?.height });
     const audio = () => document.querySelector('audio');
     const state = () => ({
-      settings: JSON.stringify(window.chromaglassCastState().settings), seed: window.__cgSeed, w: canvas?.width, h: canvas?.height,
-      playing: !!audio() && !audio().paused, pending: window.chromaglassRenderPending(), beat: window.chromaglassDebug().beat,
+      settings: JSON.stringify(window.chromaglassCastState().settings), seed: window.__cgSeed, ...size(),
+      playing: !!audio() && !audio().paused, pending: window.chromaglassRenderPending(),
     });
     const rate0 = window.chromaglassCastState().settings.automateRate;
     if (o.evolve) { window.chromaglassSettings({ automateRate: 1 }); window.chromaglassAction('automate-toggle'); }
@@ -151,27 +210,65 @@ try {
       for (let k = 0; k < 100 && !(audio() && !audio().paused); k++) await new Promise(r => setTimeout(r, 100));
     }
     await new Promise(r => setTimeout(r, 50));
-    const before = state();
+    const engineBefore = await engine();
+    const before = { ...state(), engineSeed: engineBefore.seed };
     const t0 = performance.now();
-    const framesAtStart = window.chromaglassDebug().frames;
     const job = window.chromaglassRender({ song: bytes.buffer, width: o.w, height: o.h, fps: o.fps, seed: o.seed, maxFrames: o.maxFrames });
+    // Both of the moments below are waited for by the film's own frame number, which is the
+    // engine's clock read back from where a film starts. The engine's count of frames would not
+    // do: it counts the live show too, which goes on drawing while the song is decoded, so a
+    // slow decode put the fade seconds before the end, and it had finished by then. A render
+    // that ended first (it failed, or the reading came too late) must not have the fade or the
+    // loss land on the live show instead: `struck` stays null, and a line below says so.
+    let over = false, struck = null, fadeOpen = null;
+    job.then(() => { over = true; }, () => { over = true; });
+    const filmFrame = (at) => {
+      // The wall's clock is some million times further on than any film gets.
+      const n = at === null ? NaN : Math.round((at - origin) * o.fps / 1000);
+      return n >= 0 && n < 1e6 ? n : null;
+    };
+    const reach = async (frame) => {
+      for (;;) {
+        const n = filmFrame((await engine()).at);
+        if (over) return false;
+        if (n !== null && n >= frame) { struck = n; return true; }
+        await new Promise(r => setTimeout(r, 5));
+      }
+    };
     if (o.blackoutNearEnd) {
       // A dimmer fade begun in the render's last half second (it lasts 1.1 s,
       // 33 frames at 30 fps), so it is still running on the film's clock when
-      // the render hands back: the case where it used to carry over.
-      const at = framesAtStart + o.frames - 15;
-      while (window.chromaglassDebug().frames < at) await new Promise(r => setTimeout(r, 5));
-      window.chromaglassAction('blackout-toggle');
+      // the render hands back: the case where it used to carry over. That it
+      // is running is read here, since after the render its absence is the pass.
+      if (await reach(o.frames - 15)) {
+        window.chromaglassAction('blackout-toggle');
+        fadeOpen = window.chromaglassRenderPending().dimmerFade;
+      }
     }
     if (o.loseAt) {
       // The GPU taken away a second into the render, as a driver would.
-      const at = framesAtStart + o.loseAt;
-      while (window.chromaglassDebug().frames < at) await new Promise(r => setTimeout(r, 5));
-      window.chromaglassDebug().loseDevice();
+      if (await reach(o.loseAt)) await window.__cgEngineLosesGpu();
     }
     const r = await job;
     const ms = performance.now() - t0;
     const after = state();
+    // The page's word that a render is over is posted to the worker and not waited for, so a
+    // reading taken straight over there could come before the worker has given its clock and its
+    // seed back, and call the film's own beat a lock left behind. A question put by the page
+    // after that word is answered after it. `kicks` is a reading that ignores what it is asked
+    // with, and the page keeps one answer per asking (plateWorker.ts `asked`), so a number never
+    // used before cannot be answered from an old one: it is null until the worker has got there.
+    // A plate being built again (after L) answers nothing for a while, hence the 20 s.
+    let letGo = true;
+    if (worker) {
+      const word = performance.now(), until = word + 20_000;
+      const answer = () => window.chromaglassDebug()?.kicks?.(word) ?? null;
+      while (answer() === null && performance.now() < until) await new Promise(r => setTimeout(r, 5));
+      letGo = answer() !== null;
+    }
+    const engineAfter = await engine();
+    after.beat = engineAfter.beat;
+    after.engineSeed = engineAfter.seed;
     if (o.evolve) { window.chromaglassAction('automate-toggle'); if (typeof rate0 === 'number') window.chromaglassSettings({ automateRate: rate0 }); }
     // The live loop draws again: the frame counter moves in the next half second.
     // A lost device first has to come back (a new device, a new stage) before it
@@ -188,17 +285,25 @@ try {
     // GPU is lost, so a new device lost again within five seconds (which waits
     // a second or more before asking for the next) spins it at the display's
     // rate drawing nothing, and the search would find that half second.
-    const frames = o.loseAt ? () => window.chromaglassDebug().hearing?.frames ?? null : () => window.chromaglassDebug().frames ?? null;
+    const counted = (e) => e[o.loseAt ? 'heard' : 'frames'];
     const tBack = performance.now();
-    let f0, f1;
+    let e0, e1, f0, f1;
     do {
-      f0 = frames();
+      e0 = await engine();
+      f0 = counted(e0);
       await new Promise(res => setTimeout(res, 500));
-      f1 = frames();
+      e1 = await engine();
+      f1 = counted(e1);
     } while (o.loseAt && f0 !== null && f1 !== null && f1 - f0 <= live && performance.now() - tBack < 20_000);
     const backMs = performance.now() - tBack - 500;
-    return { ...r, ms, before, after, liveFrames: f0 === null || f1 === null ? null : f1 - f0, backMs };
-  }, { o, b64: o.silent ? silence : song, live: LIVE_FRAMES });
+    // Whose clock those live frames were drawn by: how far the last is behind the wall's, and
+    // how far the clock went between the two readings. A film's clock left on is years behind.
+    const clock = e0.at === null || e1.at === null ? null : { behind: Date.now() - e1.at, went: e1.at - e0.at };
+    // The page's canvas is a stand-in for the worker's, and takes its size when the worker next
+    // puts a picture up, not when it is set: so there it is read here, with the live show drawing.
+    if (worker) Object.assign(after, size());
+    return { ...r, ms, before, after, letGo, struck, fadeOpen, clock, liveFrames: f0 === null || f1 === null ? null : f1 - f0, backMs };
+  }, { o, b64: o.silent ? silence : song, live: LIVE_FRAMES, worker: side.worker, origin: FILM_ORIGIN_MS });
 
   const runs = {};
   const say = (name, r) => console.log(`   ${name}: ${r.phase}; ${r.format}; ${r.summary ? `${r.summary.videoFrames} frames, ${r.summary.audioPackets} audio packets, ${r.summary.durationMs.toFixed(1)} ms, ${r.summary.bytes} bytes${r.summary.priming ? `, audio priming ${r.summary.priming.samples} samples (${r.summary.priming.source}${r.summary.priming.measured !== null && r.summary.priming.measured !== undefined ? `, measured ${r.summary.priming.measured}` : ''}), ${r.summary.priming.dropped} packets past the song dropped` : ''}` : r.message}; ${(r.ms / 1000).toFixed(1)} s`);
@@ -236,6 +341,11 @@ try {
   // 1. The file.
   check('every render finished (but L, whose GPU was taken away)', Object.entries(runs).every(([n, r]) => n === 'L' || r.phase === 'done'), Object.entries(runs).map(([n, r]) => `${n} ${r.phase}`).join(', '));
   check('a GPU lost mid-render fails the render and says why', L.phase === 'failed' && /GPU was lost|plate was rebuilt/.test(L.message), `${L.phase}: ${L.message}`);
+  // The fade has to have begun late enough that the film ends before it does, or there is none left to drop.
+  const fadeFrames = FADE_MS * FPS / 1000;
+  check('the loss landed inside its render, and the fade was still running at the end of its own',
+    L.struck !== null && L.struck < frames && M.struck !== null && M.struck < frames && M.struck > frames - fadeFrames && M.fadeOpen === true,
+    `L at film frame ${L.struck ?? 'none'}; M's fade at film frame ${M.struck ?? 'none'} of ${frames}, ${fadeFrames} frames long, ${M.fadeOpen ? 'running' : 'NOT running'}`);
   check('after the loss, the next render runs to the end', R.phase === 'done' && R.summary?.videoFrames === 2 * FPS, `${R.phase}, ${R.summary?.videoFrames ?? 0} frames`);
   // Printed, not gated: a rebuilt stage may sit on another rung of the
   // quality ladder, and a render on another grid is another film.
@@ -360,11 +470,15 @@ try {
     // snapshot, which is the show doing its job and not the render failing to
     // give anything back. Its seed and canvas are held to it all the same.
     const sameSettings = name === 'M' || r.before.settings === r.after.settings;
-    const same = sameSettings && r.before.seed === r.after.seed && r.before.w === r.after.w && r.before.h === r.after.h;
+    const same = sameSettings && r.before.seed === r.after.seed && r.before.engineSeed === r.after.engineSeed && r.before.w === r.after.w && r.before.h === r.after.h;
     if (!same || name === 'A' || name === 'E1' || name === 'M') {
       check(`after ${name}, the app is as it was: settings, seed ${r.after.seed}, canvas ${r.after.w}x${r.after.h}`, same,
-        same ? '' : `settings ${sameSettings ? 'same' : 'CHANGED'}, seed ${r.before.seed}→${r.after.seed}, canvas ${r.before.w}x${r.before.h}→${r.after.w}x${r.after.h}`);
+        same ? '' : `settings ${sameSettings ? 'same' : 'CHANGED'}, seed ${r.before.seed}→${r.after.seed}, the engine's ${r.before.engineSeed}→${r.after.engineSeed}, canvas ${r.before.w}x${r.before.h}→${r.after.w}x${r.after.h}`);
     }
+  }
+  if (side.worker) {
+    const held = Object.entries(runs).filter(([, r]) => !r.letGo).map(([n]) => n);
+    check('the worker answered after every render, so what it kept was read once it had let go', held.length === 0, held.join(', '));
   }
   // After every render, including one that failed halfway (a GPU lost mid-render
   // used to leave the live show with no frame loop at all).
@@ -372,19 +486,27 @@ try {
   check('the live loop draws again after every render', stalled.length === 0,
     (stalled.length ? stalled.map(([n, r]) => `${n}: ${r.liveFrames ?? 'no counter'}`).join('; ') : Object.entries(runs).map(([n, r]) => `${n} ${r.liveFrames}`).join(', ') + ' frames in half a second')
       + `; after L's lost GPU that half second began ${(L.backMs / 1000).toFixed(1)} s after the render`);
+  // Drawing is not enough: a plate left on the film's clock draws on, frozen in time or years behind,
+  // and counts its frames all the same. So the frames above have to be the wall's: the last of them
+  // stamped within two seconds of now (a slow runner's whole half second and more), and the clock
+  // moving between the two readings.
+  const offClock = Object.entries(runs).filter(([, r]) => !(r.clock && Math.abs(r.clock.behind) < 2000 && r.clock.went > 0));
+  check('and draws by the wall\'s clock, the film\'s given back, after every render', offClock.length === 0,
+    (offClock.length ? offClock : Object.entries(runs)).map(([n, r]) => `${n} ${r.clock ? `${Math.round(r.clock.behind)} ms behind, went ${Math.round(r.clock.went)} ms` : 'no clock read'}`).join('; '));
   /*
     What a render used to leave running in the live show: a fade stamped on
     the film's clock, which a young page read as not yet begun and ran over
     the settings just put back; and the beat clock's lock, stamped in film
     milliseconds, held in the future. Read in the same task the render
-    resolved in.
+    resolved in (the beat, with the engine in its worker, as soon as the
+    worker has let go of the render).
   */
   const pendingAfter = Object.entries(runs).filter(([, r]) => r.after.pending.lookFade || r.after.pending.dimmerFade || r.after.pending.glides > 0);
   check('no fade or glide is left running after any render', pendingAfter.length === 0,
     pendingAfter.map(([n, r]) => `${n}: ${JSON.stringify(r.after.pending)}`).join('; '));
-  const lockedAfter = Object.entries(runs).filter(([, r]) => r.after.beat.period > 0 && r.after.beat.confidence >= 0.5);
+  const lockedAfter = Object.entries(runs).filter(([, r]) => !r.after.beat || (r.after.beat.period > 0 && r.after.beat.confidence >= 0.5));
   check('the beat clock is not locked on the render\'s beat right after', lockedAfter.length === 0,
-    lockedAfter.map(([n, r]) => `${n}: period ${r.after.beat.period} ms, confidence ${r.after.beat.confidence}`).join('; '));
+    lockedAfter.map(([n, r]) => (r.after.beat ? `${n}: period ${r.after.beat.period} ms, confidence ${r.after.beat.confidence}` : `${n}: no beat read`)).join('; '));
   check('the music was playing before render M (so the next gate means something)', M.before.playing);
   check('the music plays on after a render that paused it', M.before.playing && M.after.playing, `playing before ${M.before.playing}, after ${M.after.playing}`);
 
