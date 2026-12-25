@@ -54,20 +54,20 @@ import vm from 'node:vm';
 
 /** The same value, whatever order its keys were written in (Swift's JSON sorts them; this file does not). */
 const sorted = (v) => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v);
-const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+export const same = (a, b) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 
 // A Mac as AppKit reads it: a 1470×956 laptop panel (menu bar 37, no Dock showing), a
 // 1920×1080 projector to its right with its top edge level with the panel's (AppKit
 // puts its bottom at 956 − 1080 = −124), and a 1280×800 monitor above the panel.
-const LAPTOP = { id: 1, label: 'Built-in Retina Display', frame: { x: 0, y: 0, width: 1470, height: 956 }, visible: { x: 0, y: 0, width: 1470, height: 919 }, scale: 2, builtIn: true };
-const WALL = { id: 7, label: 'Check Projector', frame: { x: 1470, y: -124, width: 1920, height: 1080 }, visible: { x: 1470, y: -124, width: 1920, height: 1080 }, scale: 1, builtIn: false };
-const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1280, height: 800 }, visible: { x: 100, y: 956, width: 1280, height: 763 }, scale: 1, builtIn: false };
+export const LAPTOP = { id: 1, label: 'Built-in Retina Display', frame: { x: 0, y: 0, width: 1470, height: 956 }, visible: { x: 0, y: 0, width: 1470, height: 919 }, scale: 2, builtIn: true };
+export const WALL = { id: 7, label: 'Check Projector', frame: { x: 1470, y: -124, width: 1920, height: 1080 }, visible: { x: 1470, y: -124, width: 1920, height: 1080 }, scale: 1, builtIn: false };
+export const ABOVE = { id: 9, label: 'Check Monitor', frame: { x: 100, y: 956, width: 1280, height: 800 }, visible: { x: 100, y: 956, width: 1280, height: 763 }, scale: 1, builtIn: false };
 
 /** The page's coordinates of an AppKit rectangle, worked out here: down from the top of the main screen. */
 const pageOf = (r, mainHeight) => ({ left: r.x, top: mainHeight - (r.y + r.height), width: r.width, height: r.height });
 
 /** A page module, from the source the site is built from: the projector rule (src/hooks/useProjector.ts), the fill rule (src/lib/windowFill.ts). */
-async function pageModule(root, scratch, ...path) {
+export async function pageModule(root, scratch, ...path) {
   const { build } = await import('esbuild');
   const outfile = join(scratch, `${path.at(-1).replace(/\.ts$/, '')}.mjs`);
   await build({ entryPoints: [join(root, 'src', ...path)], bundle: true, format: 'esm', platform: 'node', outfile, logLevel: 'silent' });
@@ -75,7 +75,7 @@ async function pageModule(root, scratch, ...path) {
 }
 
 /** A stand-in page with screens.js run in it, as the app runs it. */
-function screensPage(probeSays, { hostname = 'localhost', answer = () => null, own = {} } = {}) {
+export function screensPage(probeSays, { hostname = 'localhost', answer = () => null, own = {} } = {}) {
   const posted = [];
   const asked = [];
   const window = {
@@ -132,6 +132,42 @@ export async function windowsCore({ check, probeSays, root, scratch }) {
   const wrong = cases.filter(([, g, w]) => !same(g, w));
   check('where a projector window goes when the screens change, case by case (the core\'s rule)', wrong.length === 0,
     wrong.length ? wrong.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${cases.length} cases`);
+
+  // ── a check keeps off the projector ─────────────────────────────────────
+  // WallPermit (PLAN 13-native-1i): with a projector plugged in, every check, film and soak
+  // drew on it. Who may is asked launch by launch, then the marked displays are put through
+  // the same rules a wall is chosen by, with the projector as the second screen and as the main one.
+  const permit = (displays, value, ...argv) => say('wallpermit', JSON.stringify(displays), value, ...argv);
+  const who = [
+    ['a show opened from the Dock', permit(three, 'unset'), { allowed: true, off: [] }],
+    ['a check', permit(three, 'unset', '--check-eval', 'q.js'), { allowed: false, off: [7, 9] }],
+    ['a plate measured outside the page', permit(three, 'unset', '--dawn-plate', '512'), { allowed: false, off: [7, 9] }],
+    ['a projector trial that asks', permit(three, '1', '--check-eval', 'q.js'), { allowed: true, off: [] }],
+    ['the packed app, tried', permit(three, '0'), { allowed: false, off: [7, 9] }],
+    ['a value nobody defined', permit(three, 'yes', '--check-eval', 'q.js'), { allowed: false, off: [7, 9] }],
+    ['a check on a Mac with no panel of its own', permit([WALL], 'unset', '--check-eval', 'q.js'), { allowed: false, off: [] }],
+  ];
+  const astray = who.filter(([, g, w]) => !g || g.allowed !== w.allowed || !same(g.off, w.off));
+  check('a check, a film or a soak keeps off every outside screen unless it asks (CHROMAGLASS_WALL=1); a show does not change', astray.length === 0,
+    astray.length ? astray.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${who.length} launches`);
+  const kept = [LAPTOP, { ...WALL, off: true }];
+  // The projector as the main screen, the panel to its left: the panel's place still counts from the projector's top.
+  const wallMain = { ...WALL, off: true, frame: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const panelLeft = { ...LAPTOP, frame: { x: -1470, y: 124, width: 1470, height: 956 }, visible: { x: -1470, y: 124, width: 1470, height: 919 } };
+  const swapped = [wallMain, panelLeft];
+  const toldKept = say('screens', JSON.stringify(kept), '--current', '1'), toldSwapped = say('screens', JSON.stringify(swapped), '--current', '1');
+  const keptOff = [
+    ['the page is told of the panel alone', toldKept?.screens?.map((s) => s.id), [1]],
+    ['a window placed where the projector is lands on no screen', say('opens', JSON.stringify(kept), 1470, 0, 1920, 1080)?.display ?? null, null],
+    ['a projector window stays plain, on the panel', place(kept, null, 1), { stay: true }],
+    ['the projector plugged in under an open window: not taken', place(kept, 1, 1), { stay: true }],
+    ['a window already on it comes off', !!place(kept, 7, 1)?.park, true],
+    ['the projector as the main screen: the panel alone, at its true place', toldSwapped?.screens?.map((s) => [s.id, s.left, s.top]), [[1, -1470, 0]]],
+    ['the projector as the main screen: still never the wall', place(swapped, null, 1), { stay: true }],
+  ];
+  const strayed = keptOff.filter(([, g, w]) => !same(g, w));
+  check('a screen a check may not use is never told to the page nor covered, second screen or main', strayed.length === 0,
+    strayed.length ? strayed.map(([name, g, w]) => `${name}: ${JSON.stringify(g)}, wanted ${JSON.stringify(w)}`).join('; ') : `${keptOff.length} cases`);
 
   // ── saved files ─────────────────────────────────────────────────────────
   const folder = join(scratch, 'saved');
@@ -242,6 +278,7 @@ export const windowsQuestion = `
         w.page = { screens: d.screens.map(shape), current: d.currentScreen && d.currentScreen.id };
         w.engine = { width: screen.width, height: screen.height };
         w.before = await app('check-windows');
+        w.menu = await app('check-projector-menu');
 
         // A projector opened where the page opens one when the wall is this screen.
         const cur = d.currentScreen;
@@ -380,6 +417,14 @@ export function judgeWindows(answer, { check, note }) {
   // useCastSession's readWindowFullscreen and CastDisplay compare a window with `screen.width`, the engine's own number: it must be the one this app says.
   check('the engine\'s own screen size agrees with the screen the app says the page is on', !!cur && w.engine.width === cur.width && w.engine.height === cur.height,
     `engine ${w.engine.width}×${w.engine.height}, app ${cur?.width}×${cur?.height}`);
+  // The Projector menu's first line against the displays CoreGraphics lists, whatever this Mac has plugged in.
+  const lone = (w.menu?.displays ?? []).filter((d) => d.id !== w.menu.desksOn && d.mirrors === undefined);
+  const wall = lone.find((d) => !d.builtIn) ?? lone[0];
+  const first = w.menu?.menu?.[0]?.title ?? '(no menu)';
+  const copied = (w.menu?.displays ?? []).some((d) => d.mirrors !== undefined);
+  check('the Projector menu opens on what is plugged in',
+    copied ? /copy of this screen/.test(first) : wall ? first.endsWith(`: ${wall.width} × ${wall.height} at ${Math.round(wall.hz)} Hz`) || (!wall.hz && first.endsWith(`: ${wall.width} × ${wall.height}`)) : !!w.menu?.displays?.length && first === 'No projector found',
+    `"${first}"; ${w.menu?.displays?.length ?? 0} display(s), the desks on ${w.menu?.desksOn}`);
 
   const opened = w.opened?.projectors?.[0];
   const filled = w.filled?.projectors?.[0];

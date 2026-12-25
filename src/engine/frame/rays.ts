@@ -103,7 +103,13 @@ export function raysFrame(
       const live = sh && sh.data.some((h) => h > 0);
       const body = encodeRayFields({
         frame: ++frame, lamp, dyeStrength, travel: k, finish, view: plateView,
-        heights: live ? { side: sh.n, data: sh.data } : null,
+        // The solver's SurfaceHeight is the oil's own thickness (PLAN 31s-1, what plateSurface.ts reads it as), not
+      // the liquid's top. It used to go out as the top, so a dish with a 0.4 mm drop on it reached the tracer as
+      // 0.4 mm of water where the drop was and bare glass round it (PLAN 52-13n, `npm run raycontract` line 4).
+      // The solver carries no height for the water under the oil, so the top is the level liquid at the dish's
+      // depth, and the oil is sent as what it is: the reader hangs its underside that far under the top.
+      heights: null,
+      oil: live ? { side: sh.n, data: sh.data } : null,
         dye: { side: side(dye, 4), data: dye },
         vel: { side: side(vel, 4), data: vel },
         bubbles: { packed, count },

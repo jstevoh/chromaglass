@@ -1,33 +1,34 @@
-// A closed PR stops its runs (`.github/workflows/closed.yml`), and the gallery
+// A closed PR stops its runs (`.github/workflows/status.yml`), and the gallery
 // waits to be asked for (`.github/workflows/gallery.yml`). Run with
 // `npm run closedruns`.
 //
-// closed.yml cancels a merged or closed pull request's queued and running
+// status.yml cancels a merged or closed pull request's queued and running
 // `Checks` and `iPhone app` runs by joining their concurrency groups, which it
 // has to spell out by hand: a group is a string, and nothing in GitHub tells a
 // workflow what another workflow's group is. If checks.yml or ios.yml ever
-// spells its group differently, closed.yml joins a group nobody is in, its
+// spells its group differently, status.yml joins a group nobody is in, its
 // jobs go green, and the Mac queue fills with merged PRs again without a word.
 // So this reads the three files and evaluates each group the way GitHub does:
 // `github.workflow` is the workflow's `name:`; in a PR's own run `github.ref`
 // is refs/pull/<n>/merge, but in the closed event of a merged PR it is the
 // base branch (seen on #234's merge, whose jobs joined
-// checks-Checks-refs/heads/main and stopped nothing), so closed.yml must spell
+// checks-Checks-refs/heads/main and stopped nothing), so status.yml must spell
 // the ref from `github.event.pull_request.number`. It fails when they differ.
 //
 // It also holds the gallery to its trigger. The gallery photographed every
 // preset for 29 Mac-minutes on nearly every push of nearly every PR (a PR's
 // `paths:` are its whole diff), 31% of the Mac time measured over fifteen hours
 // on 2026-10-03 (PLAN.md 19a). It now runs on `workflow_dispatch` or the
-// `gallery` label only; a `paths:` filter or a `synchronize` coming back would
+// `gallery` label only (heard by labels.yml); a `paths:` filter or a `synchronize` coming back would
 // bring the per-push run back, which this catches before it reaches the queue.
 //
-// Mutants it was checked against, each red: closed.yml's checks group renamed,
+// Mutants it was checked against, each red: status.yml's checks group renamed,
 // its ios group changed, `cancel-in-progress` false on its checks job,
 // checks.yml's group gaining a suffix, both groups gaining the same
 // `${{ github.sha }}`, checks.yml renamed (its `github.workflow` changes), an
-// `if:` on one of closed.yml's jobs, closed.yml triggered on `opened` as well
-// or given a `paths:`, gallery.yml given back a `paths:` filter or a
+// `if:` on one of status.yml's jobs, status.yml triggered on `opened` as well
+// or given a `paths:`, an `if:` loosened to any pull_request event, a group
+// left unguarded, gallery.yml given back a `paths:` filter or a
 // `synchronize`, and its job's `if:` moved into a comment.
 
 import fs from 'node:fs';
@@ -84,7 +85,8 @@ const evaluate = (group, workflowName, side) => {
 
 const checks = parse(read('checks.yml'));
 const ios = parse(read('ios.yml'));
-const closed = parse(read('closed.yml'));
+const closed = parse(read('status.yml'));
+const labels = parse(read('labels.yml'));
 const gallery = parse(read('gallery.yml'));
 
 const top = (w) => w.groups.find((g) => g.job === null);
@@ -100,33 +102,50 @@ const block = (w, key) => {
   return (end < 0 ? rest : rest.slice(0, end + 1)).replace(/\s+#.*$/gm, '').trim();
 };
 const closedOn = block(closed, 'on');
-check(closedOn === 'on:\n  pull_request:\n    types: [closed]', 'closed.yml runs on every pull request closing, and on nothing else', JSON.stringify(closedOn));
-// An `if:` on a job (say, merged == false) would quietly stop it for some
-// closings; the jobs here have none.
-check(!/^\s+if:/m.test(block(closed, 'jobs')), "closed.yml's jobs run on every closing, with no `if:`");
+check(closedOn.includes('\n  pull_request:\n    types: [synchronize, closed]\n') && !/paths|branches/.test(closedOn),
+  'status.yml hears every pull request closing, with no filter on it', JSON.stringify(closedOn));
+// An `if:` that asks more (say, merged == false) would quietly stop these jobs
+// for some closings, and one that asks less would run them on a push.
+const jobText = (w, id) => block(w, 'jobs').split(new RegExp(`^ {2}${id}:$`, 'm'))[1]?.split(/^ {2}\S/m)[0] ?? '';
+for (const id of ['checks', 'ios']) {
+  const cond = jobText(closed, id).match(/^ {4}if: (.*)$/m)?.[1] ?? 'none';
+  check(cond === "github.event_name == 'pull_request' && github.event.action == 'closed'",
+    `status.yml's ${id} job runs on every closing and on nothing else`, cond);
+}
+
+// The group is real only on `closed`; any other event names one of its own, so
+// a push can never join (and cancel) the Checks run it has just started.
+const guarded = /^\$\{\{ github\.event\.action == 'closed' && format\('([^'{]*)\{0\}([^'{]*)', github\.event\.pull_request\.number\) \|\| format\('pr-status-idle-\{0\}', github\.run_id\) \}\}$/;
 
 for (const [id, target, file] of [['checks', checks, 'checks.yml'], ['ios', ios, 'ios.yml']]) {
   const theirs = top(target);
   const ours = job(closed, id);
   check(!!theirs?.group, `${file} has a workflow-level concurrency group`, theirs?.group ?? 'none');
-  check(!!ours?.group, `closed.yml's ${id} job has a concurrency group`, ours?.group ?? 'none');
+  check(!!ours?.group, `status.yml's ${id} job has a concurrency group`, ours?.group ?? 'none');
   if (!theirs?.group || !ours?.group) continue;
-  // The group closed.yml writes is evaluated with closed.yml's own name, since
+  // The group status.yml writes is evaluated with status.yml's own name, since
   // that is what `github.workflow` is in its run; it must not use it.
   const want = evaluate(theirs.group, target.name, 'pr');
-  const have = evaluate(ours.group, closed.name, 'closed');
-  check(have === want && !/unevaluable/.test(have), `closed.yml's ${id} job joins ${file}'s group`, `${have} vs ${want}`);
-  check(ours.cancel === 'true', `closed.yml's ${id} job cancels what is running there`, `cancel-in-progress: ${ours.cancel}`);
+  const m = ours.group.match(guarded);
+  check(!!m, `status.yml's ${id} job joins a group only on closed`, ours.group);
+  const have = m ? `${m[1]}${N}${m[2]}` : ours.group;
+  check(have === want && !/unevaluable/.test(have), `status.yml's ${id} job joins ${file}'s group`, `${have} vs ${want}`);
+  check(ours.cancel === 'true', `status.yml's ${id} job cancels what is running there`, `cancel-in-progress: ${ours.cancel}`);
 }
 
 // The deploy gate (scripts/deploygate.sh) reads green `Checks` runs only by
-// checks.yml's file name; closed.yml must never be that file or carry that
+// checks.yml's file name; status.yml must never be that file or carry that
 // name, or a run of it, every job a no-op, could be read as a green Checks run.
-check(closed.name !== checks.name, 'closed.yml is not named like checks.yml', closed.name);
+check(closed.name !== checks.name, 'status.yml is not named like checks.yml', closed.name);
 
 const galleryOn = block(gallery, 'on');
-check(/pull_request:\s*\n\s+types:\s*\[labeled\]/.test(galleryOn) && !/paths:|synchronize|opened|reopened|push:/.test(galleryOn),
-  'gallery.yml runs on a label or by hand, not on every push');
+check(/workflow_call:/.test(galleryOn) && !/pull_request|paths:|synchronize|opened|push:/.test(galleryOn),
+  'gallery.yml runs when called or by hand, not on any push');
+const labelsOn = block(labels, 'on');
+check(labelsOn === 'on:\n  pull_request:\n    types: [labeled]', 'labels.yml runs on a label and on nothing else', JSON.stringify(labelsOn));
+const call = jobText(labels, 'gallery');
+check(call.includes("if: github.event.label.name == 'gallery' || github.event.label.name == 'lamp-gallery'\n") &&
+  call.includes('uses: ./.github/workflows/gallery.yml'), 'labels.yml calls the gallery for its two labels only');
 // The job's own `if:`, the line under `gallery:`'s name, not a comment.
 const galleryIf = block(gallery, 'jobs').match(/^ {4}if: (.*)$/m)?.[1] ?? 'none';
 // Two labels ask for pictures: `gallery` (every look as it ships) and

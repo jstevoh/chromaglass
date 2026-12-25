@@ -41,6 +41,48 @@
  *
  * Where a track cannot be asked (no `requestFrame`), the recorder records as
  * it did, `captureStream(fps)` with the gate held to every refresh.
+ *
+ * The engine in a worker (PLAN 50c-2m). What was reported: with the engine in
+ * its web worker (`?engine=worker`, the road to the Mac app's Metal plate),
+ * every `npm run film -- --worker` take on the owner's MacBook Pro came out
+ * "0.3 s of the 120 asked", all six looks, and a 30 s take on the Air held
+ * 30.9 s of sound and one picture, against 1453 pictures with the engine on
+ * the page. What was measured: the frame task is where a take is asked, and
+ * with the engine in a worker the frame task runs in the worker, whose copy
+ * of this module holds no take: the Record button held its take in the
+ * page's copy. So the tap below offered every image to nothing, the track
+ * was never asked, and the film was the one frame a new capture takes by
+ * itself. `npm run workertake` counts it: before this, the page's take asked
+ * for 6 of the 6 images drawn and the worker's for 0 of 6 (software WebGPU,
+ * which draws a few images a minute).
+ *
+ * So a take's two halves are joined by two words of the worker's own lane
+ * (engine/workerLane.ts). The page's worker plate registers a carrier here
+ * (`carryTakeFrames`), and holding or ending a take tells it the take's
+ * frame rate, which the plate posts as `take`. The worker holds a take of
+ * its own at that rate whose `keep` posts `takeFrame`, and the page answers
+ * each with `keepTakeFrame`, which asks the track (and paints the take's own
+ * copy) without judging the rate a second time. The rate rule above runs
+ * once, in the worker, on the clock of the images it judges: run on the page
+ * it would judge when the messages arrived, which bunch whenever the page's
+ * thread is busy, and it would drop images the worker drew on time.
+ *
+ * Why this and not the obvious thing, a worker's take recorded by the timer
+ * (`captureStream(fps)`). That is the capture the top of this comment
+ * removed: it reads the canvas on a timer that races the GPU queue, and it
+ * needs the plate drawn every refresh, a hold (`holdEveryRefresh`) that the
+ * page's gate cannot give a worker's.
+ *
+ * What an asked frame is on this road. The worker posts `takeFrame` from its
+ * frame task, before the image it has just drawn is handed to the page's
+ * canvas, so by the order the worker does them in the ask reaches the page
+ * first and the next image the canvas shows is the one asked for. Where the
+ * page's thread takes them the other way round the film holds the image
+ * after it: one image late at most, two asks between two images are one
+ * picture, and a take's last image can be the one lost. A take's own copy
+ * (the free site's marked video, a 9:16 clip) is painted from the page's
+ * canvas when the ask arrives, so it holds the image before: the same one
+ * image, the other way.
  */
 
 /** Of a take's frame interval, how much must pass before another image is kept: the draw gate's ceiling, 13.3 ms at sixty. */
@@ -54,7 +96,7 @@ export class TakeFrames {
   lastKept = -Infinity;
   private readonly minGapMs: number;
 
-  constructor(fps: number, private readonly keep: () => void) {
+  constructor(readonly fps: number, private readonly keep: () => void) {
     this.minGapMs = (1000 / Math.max(1, fps)) * TAKE_KEEP_SHARE;
   }
 
@@ -63,17 +105,63 @@ export class TakeFrames {
     this.offered++;
     if (now - this.lastKept < this.minGapMs) return false;
     this.lastKept = now;
+    this.keepNow();
+    return true;
+  }
+
+  /** Keep an image the rate rule has already passed: `offer`'s own, or one a worker's take judged where it was drawn (50c-2m). */
+  keepNow(): void {
     this.kept++;
     try { this.keep(); } catch { /* the take ended mid-frame */ }
-    return true;
   }
 }
 
 let take: TakeFrames | null = null;
 
+/**
+ * The thread that draws the frames, when it is not this one (the page's
+ * worker plate, 50c-2m): told a take's frame rate when one is held and null
+ * when it ends. `told` is what it last heard, so the `holdTakeFrames(null)`
+ * of every stop and every unmount is one word across the lane, not one each.
+ */
+let carrier: ((fps: number | null) => void) | null = null;
+let told: number | null = null;
+
+function tellCarrier(): void {
+  const fps = take ? take.fps : null;
+  if (!carrier || fps === told) return;
+  told = fps;
+  carrier(fps);
+}
+
 /** The take that is asked per image while it runs; null when it ends. One take at a time (useRecorder holds one). */
 export function holdTakeFrames(next: TakeFrames | null): void {
   take = next;
+  tellCarrier();
+}
+
+/**
+ * Carry the take to the thread that draws the frames (50c-2m, the header's
+ * last part). `tell` hears the frame rate of a take already running at once,
+ * so a worker made in the middle of a take films from its first image, and
+ * of every take held or ended after. Returns the call that ends the carrying,
+ * which leaves a later carrier's alone: a plate that closes after its
+ * successor opened must not take the successor's take away.
+ */
+export function carryTakeFrames(tell: (fps: number | null) => void): () => void {
+  carrier = tell;
+  told = null;
+  tellCarrier();
+  return () => {
+    if (carrier !== tell) return;
+    carrier = null;
+    told = null;
+  };
+}
+
+/** The thread that draws kept an image for the take (its `takeFrame`): ask for it here, where the track is. No take, no ask: a word that crossed a stop. */
+export function keepTakeFrame(): void {
+  take?.keepNow();
 }
 
 /** Whether a take is asking for its frames. */

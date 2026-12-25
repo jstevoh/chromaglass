@@ -90,3 +90,10 @@ in the live file. Stories moved before 2026-11-21 are in `docs/plan-shipped.md`,
   20 px rows, all eighteen whole in five rows (108 px; four fixed columns cut nine of them), every
   ride still whole at 1280×800 (`npm run deskreach`; 22 px rows in four columns put the last ride
   8 px under the fold).
+- **35c-9** — **Shipped** 2026-12-24, #2098 (`docs/plan/log/2026-12/24-35c-9-midi-learnable.md`). (S, open): 96 of the desk's pinnable controls cannot be learned to a MIDI knob. Some should
+  not be (the logo's place); Exposure, Lamp Warmth, Film Stock, Plate Pressure, Gravity, Ferrofluid and
+  Magnet Strength are ones a performer would ride.
+  - 2026-12-24, #2098: `scripts/panel.mjs`'s line 'the pin range, the Settings slider (typed as the number   the sheet reads) and the bulb all end at the library's top' reads the row from   `src/lib/panelLearnable.ts` (main read `src/lib/deskPins.ts`). Its regex and its bar are as they   were; the local that holds the file's text was renamed so the script, which is over its size   budget, stays at 127,301 bytes. Control: with the row's top set to 1.6 the line fails, along with   'every control has one range, and it is the sheet's' (Lamp Warmth: sheet 0–3.75, registry 0–1.6)   and 'every look sits inside the range the desk rides' (281 of 284); restored, 284 of 284.
+  - 2026-12-24, #2098: `scripts/rig.mjs`'s list of learnable keys reads `src/lib/midi.ts` and   `src/lib/panelLearnable.ts`. Control: with a `lampWarmth` row added to the table of   `docs/osc.md`, the line as it is now reads 'ok … 16 named; not learnable: none', and the line   as main has it (`midi.ts` alone) reads 'FAIL … 16 named; not learnable: lampWarmth'. Its bar   (ten settings or more named, none of them unlearnable) is as it was; 35c-10 is the lasting fix.
+  - 2026-12-24, #2098: `layerCount` is now the last control listed in its section of the pin picker (it   stayed among the nine while its neighbours moved ahead of it). Nothing reads the list by   position.
+  - 2026-12-24, #2098: the logo's opacity (`markMix`) is learnable on purpose, since a hand fades the logo in   during a show; its size and place are not.

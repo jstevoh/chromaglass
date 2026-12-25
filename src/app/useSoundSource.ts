@@ -6,11 +6,12 @@ import { isDesktopApp } from '../lib/platform';
 import { startSystemTap, type SystemTap } from '../lib/systemTap';
 import { startDawTap, type DawAudioTap } from '../lib/dawBridge';
 import { canUseHomeFeature } from '../lib/tierGates';
-import { type AudioSource, AUDIO_SOURCE_KEY, AUDIO_INPUT_KEY, MAC_SYSTEM_AUDIO_KEY } from './shared';
-import { publishSound, setSoundDoor } from './soundNow';
+import { type AudioSource, AUDIO_SOURCE_KEY, AUDIO_INPUT_KEY, MAC_SYSTEM_AUDIO_KEY, keepMacMicrophone, keepMacSystemAudio, keptMacMicrophone, letMacSourceGo } from './shared';
+import { publishSound, setSoundDoor, listedInputs } from './soundNow';
 import { watchSystemHeard } from './systemHeardNow';
 import { publishInputLost, type InputLostInfo } from './inputLostNow';
 import { setMusicDoor } from './musicNow';
+import { useSoundDoor } from './soundDoor';
 import type { LiquidVisualizerHandle } from '../components/LiquidVisualizer';
 
 function rememberedSource(): AudioSource {
@@ -20,6 +21,8 @@ function rememberedSource(): AudioSource {
     if (raw === 'microphone' || raw === 'simulated' || (raw === 'daw' && canUseHomeFeature()) || (raw === 'system' && isDesktopApp())) return raw;
     // A relaunched Mac app (an update, a quit) has no session left; its System audio is kept apart (MAC_SYSTEM_AUDIO_KEY).
     if (raw === null && isDesktopApp() && localStorage.getItem(MAC_SYSTEM_AUDIO_KEY) === '1') return 'system';
+    // And so is its Microphone, the interface a show hears the room or the desk through (MAC_MICROPHONE_KEY).
+    if (raw === null && keptMacMicrophone()) return 'microphone';
   } catch { /* private */ }
   return 'none';
 }
@@ -113,6 +116,8 @@ export function useSoundSource({
   /** The audio input that disconnected unexpectedly; watched on `devicechange` until it returns or another source is chosen (PLAN 14g, 14ad-1, 24.2). */
   const lostInputRef = useRef<InputLostInfo | null>(null);
   const reopeningInputRef = useRef(false);
+  /** The inputs listed when it went, so one of the same name that was there all along is not taken for it. Null when that is not known, and then no name is matched. */
+  const audioInputsBeforeLossRef = useRef<ReadonlySet<string> | null>(null);
   const clearLost = useCallback(() => {
     lostInputRef.current = null;
     publishInputLost(null);
@@ -139,11 +144,13 @@ export function useSoundSource({
     setAudioSource(source);
     try {
       sessionStorage.setItem(AUDIO_SOURCE_KEY, source);
-      if (isDesktopApp()) {
-        if (source === 'system') localStorage.setItem(MAC_SYSTEM_AUDIO_KEY, '1');
-        else localStorage.removeItem(MAC_SYSTEM_AUDIO_KEY);
-      }
     } catch { /* private */ }
+    keepMacSystemAudio(source === 'system');
+    const micId = inputId ?? audioInputIdRef.current;
+    // The input's name goes with it, for the warning when it is not there: the
+    // one kept from when it last opened, else what the picker lists it as.
+    const micName = keptMacMicrophone(micId)?.name || listedInputs().find(d => d.id === micId)?.label || '';
+    keepMacMicrophone(source === 'microphone' ? { id: micId, name: micName } : null);
     if (source !== 'file' && musicElRef.current && !musicElRef.current.paused) musicElRef.current.pause();
     if (source === 'none') return;
     if (source === 'file') {
@@ -196,7 +203,7 @@ export function useSoundSource({
       return;
     }
 
-    const deviceId = inputId ?? audioInputIdRef.current;
+    const deviceId = micId;
     try {
       let stream: MediaStream;
       if (source === 'system') {
@@ -257,12 +264,19 @@ export function useSoundSource({
         // dynamics flat, and echo cancellation can null out the very speakers
         // in the room. That is what "the mic isn't sensitive enough" usually
         // is. Fall back to plain audio if a device rejects the constraints.
+        //
+        // Both channels, as a mixing desk sends them. This asked for one until
+        // 14g-1: the ear already hears the mean of whatever channels a stream
+        // has (the analyser's own down-mix, and earHopReader's), so asking the
+        // device for one only left it to the driver what became of the other
+        // side, and a driver that hands over input 1 leaves everything on input
+        // 2 unheard. `ideal`, so a mono microphone still opens as it is.
         const raw: MediaStreamConstraints = {
           audio: {
             echoCancellation: false,
             noiseSuppression: false,
             autoGainControl: false,
-            channelCount: 1,
+            channelCount: { ideal: 2 },
             ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
           },
         };
@@ -272,6 +286,7 @@ export function useSoundSource({
           stream = await navigator.mediaDevices.getUserMedia(deviceId ? { audio: { deviceId: { exact: deviceId } } } : { audio: true });
         }
         void refreshAudioInputs();   // with permission, the inputs have names now
+        if (ask === sourceAskRef.current) keepMacMicrophone({ id: deviceId, name: stream.getAudioTracks()[0]?.label || micName });
       }
       // Two picks in quick succession: the first device can answer after the
       // second was asked for. It is closed, not handed to the show over it.
@@ -291,6 +306,7 @@ export function useSoundSource({
             const settingsId = track.getSettings?.().deviceId ?? '';
             const watchId = deviceId || (settingsId && settingsId !== 'default' && settingsId !== 'communications' ? settingsId : '');
             const lost: InputLostInfo = { deviceId: watchId, label: track.label || 'Audio input' };
+            audioInputsBeforeLossRef.current = new Set(listedInputs().map(d => d.id));
             lostInputRef.current = lost;
             publishInputLost(lost);
           }
@@ -306,44 +322,102 @@ export function useSoundSource({
         console.error('Error accessing audio source:', error);
       }
       setAudioSource('none');
+      // The chosen interface is not there: the app was opened before the cable
+      // went in, or with it still out. It used to be a line in the console and
+      // the show on Off with no reason given. It is the same loss as a cable
+      // pulled mid-show, so it says so the same way and is waited for the same.
+      if (source === 'microphone' && deviceId && (error.name === 'OverconstrainedError' || error.name === 'NotFoundError')) {
+        const lost: InputLostInfo = { deviceId, label: micName || 'Audio input' };
+        // What is plugged in now, read before the wait starts: an input of the
+        // same name that is already here is a second one of that model, not the
+        // missing one back. WebKit's blank list says nothing either way.
+        let here: string[] = [];
+        try { here = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput').map(d => d.deviceId); } catch { /* not known */ }
+        if (ask !== sourceAskRef.current) return;
+        audioInputsBeforeLossRef.current = here.length > 0 && here.every(id => !id) ? null : new Set(here);
+        lostInputRef.current = lost;
+        publishInputLost(lost);
+      }
     }
   }, [audioStream, refreshAudioInputs, clearLost]);
   const handleSourceChangeRef = useRef(handleSourceChange);
   handleSourceChangeRef.current = handleSourceChange;
+  const keepAudioInput = useCallback((id: string) => {
+    setAudioInputId(id);
+    audioInputIdRef.current = id;
+    try { localStorage.setItem(AUDIO_INPUT_KEY, id); } catch { /* private */ }
+  }, []);
   // Reopen a knocked audio interface once `devicechange` reports it back (PLAN 14g, 14ad-1, 24.2).
   useEffect(() => {
     const md = navigator.mediaDevices;
     if (!md?.addEventListener) return;
-    const onDeviceChange = async () => {
+    /** Whether an input opens, asked quietly: opened, closed again, and nothing on the screen changed by it. */
+    const opens = async (id: string, lost: InputLostInfo) => {
+      reopeningInputRef.current = true;
+      try {
+        (await md.getUserMedia({ audio: id ? { deviceId: { exact: id } } : true })).getTracks().forEach(t => t.stop());
+      } catch { return false; } finally { reopeningInputRef.current = false; }
+      return lostInputRef.current === lost;
+    };
+    // `trying`: no event said anything came back, so what is found is tried
+    // quietly before it is opened. Opening goes through handleSourceChange,
+    // which takes the warning down and puts it up again when it fails: an
+    // input that is listed but held by another app would blink it every look.
+    const reopen = async (trying: boolean) => {
       const lost = lostInputRef.current;
       if (!lost || reopeningInputRef.current) return;
       let devs: MediaDeviceInfo[];
       try { devs = await md.enumerateDevices(); } catch { return; }
       if (lostInputRef.current !== lost || reopeningInputRef.current) return;
-      const present = lost.deviceId
-        ? devs.some(d => d.kind === 'audioinput' && d.deviceId === lost.deviceId)
-        : devs.some(d => d.kind === 'audioinput');
-      if (!present) return;
+      const inputs = devs.filter(d => d.kind === 'audioinput');
+      const present = lost.deviceId ? inputs.some(d => d.deviceId === lost.deviceId) : inputs.length > 0;
+      let openId = lost.deviceId;
+      if (!present) {
+        // An interface with no serial number is a new device to macOS on every
+        // USB port, so one put back in the next socket along returns under a
+        // new id and was waited for until the show was over. The same name on
+        // an id that was not there before is that interface. "Not there
+        // before", because two of the same model have the same name: pulling
+        // one must not move the show to the other.
+        const moved = inputs.find(d => d.deviceId && d.label && d.label === lost.label && audioInputsBeforeLossRef.current && !audioInputsBeforeLossRef.current.has(d.deviceId));
+        if (moved) openId = moved.deviceId;
+        // WebKit names no input until one has been opened in the page (their
+        // ids are blank), so after a launch with the cable out the list can
+        // never show it back. There, and only in the Mac app, where asking
+        // prompts nobody, the way to know is to try it.
+        else if (!(lost.deviceId && isDesktopApp() && !inputs.some(d => d.deviceId))) return;
+        else trying = true;
+      }
+      if (trying && !(await opens(openId, lost))) return;
       reopeningInputRef.current = true;
       const askBefore = sourceAskRef.current;
+      const listedBefore = audioInputsBeforeLossRef.current;
       try {
-        await handleSourceChangeRef.current('microphone', lost.deviceId);
+        if (openId !== lost.deviceId && audioInputIdRef.current === lost.deviceId) keepAudioInput(openId);
+        await handleSourceChangeRef.current('microphone', openId);
         // If the driver reported the device before it was ready to open and no
         // newer choice superseded this reopen, keep watching for the next event.
         if (!audioStreamRef.current && sourceAskRef.current === askBefore + 1) {
           lostInputRef.current = lost;
+          audioInputsBeforeLossRef.current = listedBefore;   // the failed open wrote its own, with this input in it
           publishInputLost(lost);
         }
       } finally {
         reopeningInputRef.current = false;
       }
     };
+    const onDeviceChange = () => void reopen(false);
     md.addEventListener('devicechange', onDeviceChange);
+    // In the Mac app the look round is also made every few seconds while an
+    // input is missing (it returns at once otherwise): WebKit does not promise
+    // `devicechange` to a page that has not opened an input yet.
+    const look = isDesktopApp() ? window.setInterval(() => void reopen(true), 3000) : 0;
     return () => {
+      window.clearInterval(look);
       md.removeEventListener('devicechange', onDeviceChange);
       clearLost();
     };
-  }, [clearLost]);
+  }, [clearLost, keepAudioInput]);
   // What the show hears, for the remote link to report, and the door the
   // owner's assistant changes it through (app/soundNow.ts, PLAN 44j): the
   // same door the Sound panel's buttons use, so nothing about a change made
@@ -366,17 +440,14 @@ export function useSoundSource({
       return next;
     });
   }, []);
-  const keepAudioInput = useCallback((id: string) => {
-    setAudioInputId(id);
-    audioInputIdRef.current = id;
-    try { localStorage.setItem(AUDIO_INPUT_KEY, id); } catch { /* private */ }
-  }, []);
   const chooseAudioInput = useCallback((id: string) => {
     keepAudioInput(id);
     // Reopen the microphone on the new input if it is the live source: this
     // render's handler, told the id, so it closes the stream that is live now
     // and opens the one just picked (see audioStreamRef).
-    if (audioSourceRef.current === 'microphone') void handleSourceChangeRef.current('microphone', id);
+    // Also when that input was lost: the source reads Off then, and without
+    // this the only way back was the missing input itself.
+    if (audioSourceRef.current === 'microphone' || lostInputRef.current) void handleSourceChangeRef.current('microphone', id);
   }, []);
   // The door (see publishSound above). With a device (PLAN 44k-12, an id
   // soundNow found by name) the input is kept as the picker keeps it, so the
@@ -447,6 +518,7 @@ export function useSoundSource({
     }
     return stream;
   }, []);
+  useSoundDoor({ musicElRef, musicCtxRef, audioStream });
   /** A music file: the element plays it aloud and its stream is what the show hears. */
   const startMusic = useCallback((
     url: string,
@@ -466,6 +538,7 @@ export function useSoundSource({
     if (dawTapRef.current) { dawTapRef.current.stop(); dawTapRef.current = null; setEarContext(null); }
     sourceAskRef.current++;   // a microphone still being asked for is not heard over the music
     clearLost();
+    letMacSourceGo();
     if (audioStream) { audioStream.getTracks().forEach(t => t.stop()); setAudioStream(null); }
     el.src = url;
     el.onloadedmetadata = () => setMusicTime({ t: 0, d: el.duration || 0 });
@@ -489,6 +562,7 @@ export function useSoundSource({
     if (audioSource !== 'file') {
       sourceAskRef.current++;   // as startMusic
       clearLost();
+      letMacSourceGo();
       stopDrone();
       if (simulatedRef.current) { simulatedRef.current.stop(); simulatedRef.current = null; }
       if (dawTapRef.current) { dawTapRef.current.stop(); dawTapRef.current = null; setEarContext(null); }
@@ -545,7 +619,10 @@ export function useSoundSource({
     const restore = async () => {
       const remembered = rememberedSource();
       if (remembered === 'none') return;
-      if (remembered === 'microphone' && !(await micAlreadyAllowed())) return;
+      // In the Mac app a kept microphone was opened before, and its window
+      // answers the page's asks itself (ShowWindow.swift), so there is no
+      // prompt to avoid, whatever WebKit's permission query says.
+      if (remembered === 'microphone' && !keptMacMicrophone() && !(await micAlreadyAllowed())) return;
       if (cancelled) return;
       void handleSourceChange(remembered);
     };

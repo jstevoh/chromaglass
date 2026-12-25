@@ -109,7 +109,7 @@ const SECTIONS: Section[] = [
         <H>The first two minutes</H>
         <Rows items={[
           ['1. Press Play', <>The plate starts moving. It is seeded with the <Em>Lava Pop</Em> preset — round cells of oil in a coloured water, lit from below by the lamp: the 1960s clock-glass dish.</>],
-          ['2. Give it sound', <>The quickest is <Em>A band in a box</Em>: a synthesised kick, snare, hats, bass and pad at 122 bpm, played silently into the analyser. No device, so no permission prompt and nothing to ask. <Em>Microphone</Em>, <Em>Another tab</Em> (or <Em>System audio</Em> in the Mac app) and <Em>Your file</Em> are the real inputs.</>],
+          ['2. Give it sound', <>The quickest is <Em>A band in a box</Em>: a synthesised kick, snare, hats, bass and pad at 122 bpm, played silently into the analyser. No device, so no permission prompt and nothing to ask. <Em>Audio input</Em>, <Em>Another tab</Em> (or <Em>System audio</Em> in the Mac app) and <Em>Your file</Em> are the real inputs.</>],
           ['3. Pick a look', <>Click <Em>Look</Em> in the top bar or use the <Em>Looks</Em> panel on the desk. The built-in looks come in groups — Light show, Photograph, Closeup, the Moiré pack and Stacked — plus any you have saved.</>],
           ['4. Put a hand on it', <>The <Em>Drop</Em> tool adds dye, <Em>Blow</Em> is your breath: drag and it runs along the surface the way you dragged, a long plume ahead of your hand that keeps going that way while you hold; press without moving on layer 1 and it is a straw, one round bubble that grows while you hold, <Em>Press</Em> holds the top glass down so the film thins and the dye runs out in a ring.</>],
         ]} />
@@ -280,7 +280,7 @@ const SECTIONS: Section[] = [
       <>
         <H>Where it listens</H>
         <Rows items={[
-          ['Microphone', <>The microphone, or whichever input is chosen in Settings → Feed → Sound. The app never opens it on load — it only comes back where the browser already says granted.</>],
+          ['Audio input', <>The microphone or audio interface chosen in Settings → Feed → Sound. The app never opens it on load — it only comes back where the browser already says granted.</>],
           ['Another tab / System audio', <>Audio from another browser tab, or system audio in the Mac app, for music playing on this machine.</>],
           ['Your file', <>A music file played here, with its own small player.</>],
           ['A band in a box', <>A synthesised band — kick, snare, hats, bass and pad in verses and choruses at 122 bpm — played silently into the analyser. It is a real audio stream, so the analyser, the room calibration, the beat clock's tempo lock and every mapping run exactly as they do on a microphone.</>],
@@ -372,6 +372,7 @@ const SECTIONS: Section[] = [
           ['Glass Smear', <>Slides the cover glass at a chosen speed, dragging the liquid in the gap along with it.</>],
           ['Glass Direction', <>Which way the cover glass slides when <Em>Glass Smear</Em> or a cord moves it, in degrees.</>],
           ['Rain Drip', <>Heavy colour runs downhill in streaks, as far as the plate is tipped (Gravity). Flat, nothing runs.</>],
+          ['Shear Thinning', <>Settings → Chemistry → Squish Plate, under Thickness. How much the liquid thins where it moves fast, as paints and polymer inks do (Carreau's law). Up, a push runs further and fingers narrow and branch; at 0 it is a plain oil.</>],
           ['Fingering', <>Settings → Look → Show (or the <Em>Press</Em> tool's options chip). With it up, a press does not thin evenly: the film thins more along a ring of spokes and the outflow follows them, so the front breaks into radial fingers instead of a smooth ring. The physics is Saffman–Taylor — thin liquid shooting through thick.</>],
         ]} />
         <H>Heat and mixing</H>

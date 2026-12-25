@@ -2165,6 +2165,14 @@
   "learnable": true,
   "help": "A final soft blur that runs the shapes together. Needs Gooey Blending above 0."
  },
+ "pourSweep": {
+  "label": "Pour Sweep",
+  "min": 0,
+  "max": 1,
+  "section": "interaction",
+  "learnable": true,
+  "help": "How much of a poured colour a milk or glycerine film drags to its edge. At 1 all of it; lower keeps the middle coloured."
+ },
  "prismAngle": {
   "label": "Prism Turn",
   "min": -180,
@@ -2444,6 +2452,14 @@
   "learnable": true,
   "help": "Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change."
  },
+ "shearThinning": {
+  "label": "Shear Thinning",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil."
+ },
  "sideLight": {
   "label": "Side Light",
   "min": 0,
@@ -2556,6 +2572,14 @@
   "learnable": true,
   "help": "The angle the soap film is seen from. Leaning it moves every band of colour to a thicker film."
  },
+ "soapFilmLamp": {
+  "label": "Film Lamp",
+  "min": 1,
+  "max": 64,
+  "section": "special",
+  "learnable": true,
+  "help": "A lamp on the soap film alone. The iris closes for it, so the film's colours carry the picture and the plate behind dims."
+ },
  "soapFilmRate": {
   "label": "Drain Rate",
   "min": 0.25,
@@ -2563,6 +2587,14 @@
   "section": "special",
   "learnable": true,
   "help": "How fast the soap film runs: drains, swirls and is drawn again. One is a real film's pace sped up for the stage."
+ },
+ "soapFilmThin": {
+  "label": "Thinner Film",
+  "min": 0,
+  "max": 300,
+  "section": "special",
+  "learnable": true,
+  "help": "How much thinner the soap film is drawn, in nanometres. A thinner film shows the strong first colours: gold, magenta, deep blue."
  },
  "soapFilmTilt": {
   "label": "Frame Tilt",

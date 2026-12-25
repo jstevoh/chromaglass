@@ -13,18 +13,19 @@ import { WebGPUSlosh } from '../slosh';
 import { DISH_GAP_METRES, OPEN_RIM, WATER_NU } from '../../lib/turntable';
 import { DYE_FLOOR } from '../../lib/dye';
 import { WebGPUParticles } from '../particles';
-import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
+import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, AIR_LIFT_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf } from '../wgsl/fluid/capFace';
+import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { GARDEN_CYCLES, thinSolve, type ThinRig } from './thinSolve';
+import { thinSolve, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
-import { SoapFilmPlate, SOAP_PLATE_DX, soapLean } from '../soapFilmPlate';
+import { SoapFilmPlate, SOAP_PLATE_DX } from '../soapFilmPlate';
 import { TankPlate } from '../tankPlate';
 import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
@@ -125,7 +126,7 @@ export class FluidPasses extends FluidFields {
     this.air = null;
     if (this.airGiveTex) { this.disposer.release(this.airGiveTex); this.airGiveTex = null; }
     if (this.airInTex) { this.disposer.release(this.airInTex); this.airInTex = null; }
-    if (this.airDispBuf) { this.disposer.release(this.airDispBuf); this.airDispBuf = null; }
+    if (this.airLiftBuf) { this.disposer.release(this.airLiftBuf); this.airLiftBuf = null; }
     this.airTex.length = 0;
     this.airPush = 0;
     this.airCover = 0;
@@ -416,9 +417,7 @@ export class FluidPasses extends FluidFields {
       if (this.soapPlate) { this.soapPlate.dispose(); this.soapPlate = null; }
       return;
     }
-    const lean = soapLean(p.soapFilmTilt);
-    if (!this.soapPlate) this.soapPlate = new SoapFilmPlate(this.device, undefined, lean);
-    this.soapPlate.lean = lean;
+    this.soapPlate = SoapFilmPlate.held(this.device, this.soapPlate, p);
     const rate = Math.max(0, p.soapFilmRate ?? 1);
     // The uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement), in the frame's metres.
     const travel = p.dt * p.advection * ((this.N - 2) / this.N) * this.soapPlate.field.nx * SOAP_PLATE_DX / SOAP_FRAME_SPAN;
@@ -835,8 +834,8 @@ export class FluidPasses extends FluidFields {
 
   protected stepParticles(enc: GPUCommandEncoder, p: GpuStepParams): void {
     this.stepSurfaceHeight(enc, p);
-    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, fineDye.ts).
-    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt);
+    // The closeup's fine dye rides the same velocity by the same displacement (PLAN 47a-1, 47a-2, fineDye.ts).
+    this.fine?.step(enc, this.dye.read, this.velForced, this.N, stepDisplacement(p.dt, p.advection, this.N), p.dt, Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60)), this.dishMetres);
     const want = Math.max(0, Math.min(1, p.particles ?? 0));
     if (want <= 0) {
       if (this.particles) { this.particles.dispose(); this.particles = null; }
@@ -1382,7 +1381,7 @@ export class FluidPasses extends FluidFields {
   }
 
   /** The open rim's oil edge for hsPrep (`FluidCover` fills it; PLAN 18g-8e): here none, the oil's share shut. */
-  protected rimEdge(_p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]); }
+  protected rimEdge(p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]); }
 
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
@@ -1392,7 +1391,7 @@ export class FluidPasses extends FluidFields {
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
    * and the rim's held pressure, which hsDivergence lays through every face
    * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
-   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 0).
+   * rim's ring and the oil; `a` is (σ, the thread's cap, the waist's take-back, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
@@ -1411,12 +1410,11 @@ export class FluidPasses extends FluidFields {
       a third on the lab's plate, nearer one for a thin wax in a thick liquid.
       A body's or film's at sixty's step whatever the rate (capPaceOf, 53-3k-1).
     */
-    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
-    const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
-    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
+    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width; a film's is whole.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * capPaceOf(p.magnetSeconds)), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
+    // A bottle's body at its own step's width, not sixty's (a[3]; fluid/bottle.ts, 2).
+    const args = this.arg('cap face', [a[0], a[1], a[2], spreadOf(S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds))), this.capHist ? 1 : 0, spreadOf(S * slow), S]);
     // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
     const last = this.capKs[this.capLast], now = this.capKs[1 - this.capLast];
     this.run2(pass, 'capCurve', now, this.capHs[1 - this.capLast], [soft, gap, oil, this.capHs[this.capLast], last, this.drainTex()], args);
@@ -1534,8 +1532,8 @@ export class FluidPasses extends FluidFields {
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
-    const walls = !!(this.gardenLive && this.garden);
-    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0) + (walls ? GARDEN_CYCLES : 0);
+    const walls = !!(this.gardenLive && this.garden) || (p.glassGrooves ?? 0) > 0;
+    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     const lv = this.hsLevelsOf()[0];
     this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
     thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
@@ -1771,46 +1769,35 @@ export class FluidPasses extends FluidFields {
     f.swap();
   }
 
-  /**
-   * Off the thin gap, move newly displaced dye out of growing/arriving air
-   * pockets into the liquid beside them (PLAN 38h-16f, 38h-16k), conserving
-   * total dye and leaving still balls at `1 - share`.
-   */
+  /** Off the thin gap, the dye air displaces: summed over the plate, then put back (gap.ts `airLiftTiles`). */
   protected runAirExclude(pass: GPUComputePassEncoder, bubbleClear: number): void {
     const air = this.air;
     if (!air) return;
-    if (!this.airDispBuf) {
-      this.airDispBuf = this.disposer.track(this.device.createBuffer({
-        label: 'air displaced dye',
-        size: this.N * this.N * 16,
-        usage: GPUBufferUsage.STORAGE,
-      }));
-    }
-    const exc = this.pipeline('airExclude', this.dye.write.format);
-    const dep = this.pipeline('airExcludeDeposit', this.dye.write.format);
-    if (!exc || !dep) return;
-    const args = this.arg('air clear', [bubbleClear, 0, 0, 0]);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude'), exc), args), this.dye.read), air.field);
-    let eGroup = eAt.group;
-    if (!eGroup) {
-      eGroup = bindGroup(this.device, exc, [this.sim, args, this.dye.read, air.field, air.prev, this.dye.write, this.airDispBuf]);
-      eAt.group = eGroup;
-    }
+    const dye = this.dye.read;
+    const sum = this.pipeline('airLiftTiles', dye.format);
+    const fold = this.pipeline('airLiftFold', dye.format);
+    const exc = this.pipeline('airExclude', dye.format);
+    if (!sum || !fold || !exc) return;
+    const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
+      label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
+    }));
+    const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
+    const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf]);
+    pass.setPipeline(sum);
+    pass.setBindGroup(0, sAt.group);
+    pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
+    const fAt = this.groupAt(this.groupAt(this.groupRoot, fold), count);
+    fAt.group ??= bindGroup(this.device, fold, [this.sim, count, buf]);
+    pass.setPipeline(fold);
+    pass.setBindGroup(0, fAt.group);
+    pass.dispatchWorkgroups(1);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(exc);
-    pass.setBindGroup(0, eGroup);
-    pass.dispatchWorkgroups(w, w);
-    this.dye.swap();
-
-    const dAt = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air exclude deposit'), dep), args);
-    const dKey = this.groupAt(dAt, this.dye.read);
-    let dGroup = dKey.group;
-    if (!dGroup) {
-      dGroup = bindGroup(this.device, dep, [this.sim, args, this.dye.read, this.dye.write, this.airDispBuf]);
-      dKey.group = dGroup;
-    }
-    pass.setPipeline(dep);
-    pass.setBindGroup(0, dGroup);
+    pass.setBindGroup(0, eAt.group);
     pass.dispatchWorkgroups(w, w);
     this.dye.swap();
   }

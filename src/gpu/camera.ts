@@ -15,7 +15,11 @@
 
 import { Disposer, PipelineCache, type Prep, layoutFromWgsl, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
+import { GelPass, prepareGels } from './gelPass';
+import { PICTURE_FORMAT } from './post';
 import type { Opening } from './opening';
+import { type CutSettings, fillGels, gelsOn } from '../lib/cutGels';
+import { sceneFormat } from '../lib/lightModel';
 import { UniformPack } from './uniforms';
 import { CAMERA_LAYOUT } from './wgsl/cameraFields';
 import {
@@ -196,6 +200,9 @@ export class WebGPUCamera {
 
   /** What the plate draws into while this pass is on. */
   private scene: GPUTexture | null = null;
+  /** Second scene target, allocated lazily when Cut Gels are laid onto `scene` before `draw`. */
+  private sceneAlt: GPUTexture | null = null;
+  private gelPass: GelPass | null = null;
   private sceneSize = [0, 0];
   private readonly blankGlare: GPUTexture;
   private glare: GPUTexture | null = null;
@@ -218,6 +225,7 @@ export class WebGPUCamera {
     // the glare pyramid builds behind the show.
     return [
       ...[false, true].map((toTexture) => cache.renderPrep(cameraName(format, toTexture), cameraRecipe(device, format, toTexture), toTexture || !open.camera)),
+      ...(open.camera && open.gels ? prepareGels(device, cache, sceneFormat(open.physical, open.camera, format, PICTURE_FORMAT), true) : []),
       cache.renderPrep(glareName(0, true), glareRecipe(device, 0, true), true),
       cache.renderPrep(glareName(0, false), glareRecipe(device, 0, false), true),
       cache.renderPrep(glareName(1, false), glareRecipe(device, 1, false), true),
@@ -257,6 +265,32 @@ export class WebGPUCamera {
       this.sceneSize = [width, height];
     }
     return viewOf(this.scene);
+  }
+
+  /**
+   * Cut Gels and black card on the plate's own scene before `draw` (PLAN 59-20e):
+   * laid here so the lens's blur, bloom, refraction, chromatic aberration and
+   * grain act on the cut edges as they do on the liquid. With no gel on, nothing
+   * is allocated or run.
+   */
+  gels(encoder: GPUCommandEncoder, settings: Partial<CutSettings>, turn: number, physical = false): void {
+    if (!gelsOn(settings) || !this.scene) return;
+    const [width, height] = this.sceneSize;
+    const format = this.scene.format;
+    if (!this.sceneAlt || this.sceneAlt.width !== width || this.sceneAlt.height !== height || this.sceneAlt.format !== format) {
+      if (this.sceneAlt) this.disposer.release(this.sceneAlt);
+      this.sceneAlt = this.disposer.track(this.device.createTexture({
+        label: 'camera scene', size: [width, height], format,
+        usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
+    const p = this.gelPass ??= new GelPass(this.device, this.pipelines, this.disposer, format);
+    const count = fillGels(p.list, p.uniforms, settings, turn, width, height, physical);
+    if (p.run(encoder, this.scene, this.sceneAlt, count)) {
+      const prev = this.scene;
+      this.scene = this.sceneAlt;
+      this.sceneAlt = prev;
+    }
   }
 
   private getGlarePipeline(axis: 0 | 1, decode: boolean): GPURenderPipeline | null {
@@ -357,6 +391,8 @@ export class WebGPUCamera {
   dispose(): void {
     this.disposer.dispose();
     this.scene = null;
+    this.sceneAlt = null;
+    this.gelPass = null;
     this.sceneSize = [0, 0];
     this.glare = null;
     this.glareTmp = null;

@@ -8,7 +8,7 @@
   had no Depth, Size or Volume under a thumb. What has to hold, at 390×844:
 
   1. Every cord the show plays is a row, on two looks whose cords differ in
-     number and kind: Bass Drop (16) and Classic (8). The count is read three
+     number and kind: Bass Drop (18) and Classic (8). The count is read three
      ways and all must agree: the rows drawn, the show's own `sceneMappings`
      (the debug hook, so a list that dropped a cord, or drew one twice, is
      caught against what the plate actually plays) and the number the plan
@@ -34,7 +34,11 @@
   The cord moved is the first without a music role, since the desk folds
   music cords away (MusicHandsFold) and a folded row has nothing to read.
 */
-const LOOKS = [['bass-drop', 'Bass Drop', 16], ['classic', 'Classic', 8]];
+// Bass Drop was 16 until its second plate got cords of its own (PLAN 59-40: a
+// kick pour and an LFO sweep with `layer: 1`, src/presetsBass.ts). The count
+// here is the look's own cord count, so it follows the look to 18; what the
+// line asks is unchanged: every cord the show plays is a row with its sliders.
+const LOOKS = [['bass-drop', 'Bass Drop', 18], ['classic', 'Classic', 8]];
 const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress']);
 
 const closeSheet = async (page) => {

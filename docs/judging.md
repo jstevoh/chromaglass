@@ -3407,3 +3407,15 @@ from a fresh lay, before and after.
    follows the dye (the random rounding showing), or a look that no longer resembles itself.
 3. Still missing, named: the heat at the local gap under a press (38f-3b) and the hand's
    Heat cord rounding to the nearest (38f-3c).
+
+## 167. Lava Lamp's wax: blobs that let go and rejoin, lit without stripes (PLAN 59-37b)
+The owner picked, from four films down the Oil Tension dial, wax that splits and rejoins over one stiff round
+body (2026-12-24), and the look went to 0.18. The stripes across each body are gone and the wax away from the
+bulb is brighter. In the Mac app, Lava Lamp for two minutes from a fresh lay, with a song and without.
+
+1. Good: two to five bodies in the picture, columns that neck, a blob that lets go and is taken back within a
+   few seconds, smooth edges, each body shaded evenly from the bulb's side to the far side.
+2. Bad: one body that only swells and sinks (too stiff), spatter of a dozen specks or more (too soft), bands or
+   straight rays across a body, a body near black away from the bulb.
+3. Still there, named: torn scraps and toothed tops for a few seconds at a time (59-37h), a ripple on the edge at
+   the grid's pitch (59-37g), the frame nearly empty of wax around 10 to 14 s (59-37c).

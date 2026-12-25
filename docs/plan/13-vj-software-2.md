@@ -114,3 +114,4 @@ phone. In this order, one PR each:
 - **13-native-8**: Syphon and NDI published from the surface, replacing the frame copies
   in the two Electron PRs (13.2, 13.3). Syphon's half reuses #723's add-on (13.2-1).
 - **Gate B**: `npm run sameapp` passes between the native plate and the website's.
+  - 2026-12-24, #2097: Syphon and NDI from the surface, out of the launch set until the show is   played (the owner, 2026-12-24: the show is in person and the projector plugs straight into   the Mac, so no other program has to take the picture). Kept, not deleted.
