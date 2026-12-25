@@ -34,6 +34,10 @@ no phone file changes.
 The film of Far, Middle and Close still to be made (the two 59-57 files in `docs/plan/needs/`) now includes a held
 tilt.
 
+`npm run oillift`'s last line was red on `main` since #2272, on a spelling: the step's call to `hsBody` ends
+`closedB, closedK)` where the pin read `...closed]`. The tilt still arrives. The pin reads the line as it is now,
+and still fails when the room's share is dropped from the call or the swing's two parts are swapped.
+
 ## Notes
 
 - **59-57h** stays open: the Spin tool's hand, the light act's burst, a drop's crater and the bubbles' squeeze are
