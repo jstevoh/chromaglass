@@ -29,9 +29,10 @@
  * What is laid. 192², the Splodascope's own oil, Oil Bodies, Film Hold,
  * Thickness and plate (bowed glass off, nothing stirring), at thirty steps
  * a second (the app's slow rate, as `npm run filmwait`). A host drop of
- * radius R_HOST at the middle with the look's red in its oil; a hole of
- * radius R_HOLE cut in it, off centre as the lay sets one; in the hole a
- * drop SPLOD_GAP smaller with the look's yellow in its oil; the water's
+ * radius R_HOST at the middle with the look's second dye (its yellow) in
+ * its oil; a hole of radius R_HOLE cut in it, off centre as the lay sets
+ * one; in the hole a drop SPLOD_GAP smaller with the look's third dye (its
+ * green) in its oil; the water's
  * cobalt wash round them and in the ring, each liquid's colour in its own
  * liquid as seedPreset lays it.
  *
@@ -53,9 +54,9 @@
  *      to T_HOLD (40 s), no point of it past JOINED, and both drops whole at
  *      every read (over 0.9 of the oil laid inside the hole's circle and
  *      outside it: a drop that dissolved leaves water on the circle and
- *      would read open). Main keeps it to 10 s
- *      (fullest 0.14) and closes it from 28 s (0.96 by 36 s), so a shorter
- *      window would pass main's fault
+ *      would read open). Before 2026-12-15 main kept it to 10 s
+ *      (fullest 0.14) and closed it from 28 s (0.96 by 36 s), so a shorter
+ *      window would pass that fault
  *   3. where the two oils meet is no darker than the darkest liquid:
  *      at T_EARLY (10 s) and at T_HOLD, each with the ring still open (its
  *      emptiest point under 0.1: a band filled with oil has no water left
@@ -65,7 +66,14 @@
  *      past each, 192 angles) is at least EDGE (0.6, dropcolour's) of the
  *      darkest of the three liquids' own luminance (7×7 pixels of the open
  *      water, the host, the inner drop). Held since the picture is read
- *      where the liquids are (below): 0.971 at 10 s on main and after
+ *      where the liquids are (below): 0.971 at 10 s on main and after.
+ *      What this line can see with this lay (found in review): the darkest
+ *      liquid is the cobalt water (0.225) and both oils pass the green the
+ *      water passes, so the water's own colour handed over twice in the
+ *      ring would read about a half and fail, but an edge drawn through the
+ *      water and an oil together reads about 0.92 by Beer's law and would
+ *      pass. The colour that was wrong where the drops meet is lines 5 and
+ *      6's; a lay whose oil darkens the water is PLAN 47z-1d-dark
  *   4. every arm keeps its oil: Σc within 0.5% (held)
  *   5c. the colour reader is not blind (held): each cell's oil colour is
  *      split by least squares into so much of the inner drop's dye and so
@@ -79,10 +87,21 @@
  *   5. each drop keeps its own colour: at T_EARLY and at T_HOLD the inner
  *      drop's dye found outside the hole's circle, and the host's dye found
  *      inside the ring's middle circle, are each under LEAK (0.02) of the
- *      inner drop's dye as laid. Main: 0.236 out at 10 s and 0.418 at 20 s,
+ *      inner drop's dye as laid; and so is either drop's dye left in water
+ *      anywhere (cells under a tenth oil: 0.004 at 10 s, 0.003 at 40 s
+ *      built; colour that left the inner drop and never reached the host
+ *      is on neither side of the circles, and with the partition's
+ *      levelling and drift both off a fifth of the drop's colour sat
+ *      there); and nothing is lost on the way (each drop's dye whole
+ *      within LEAK of the inner drop's, the two together the field's own
+ *      amount within 1%). Main: 0.236 out at 10 s and 0.418 at 20 s,
  *      2.5% of the drop's colour every second across four cells of open
  *      water, and 0.055 in at 10 s; with only the levelling's gate (below)
- *      0.036 out at 10 s, still red; built, 0.001 out and 0.003 in
+ *      0.036 out at 10 s, still red; with the drift up the pull as well
+ *      0.001 at 10 s but 0.050 at 40 s, and with the stray colour leaving
+ *      by one face 0.029 at 40 s, both still red; built (the face chosen
+ *      by whose colour it is), 0.000 out and in at 10 s, 0.001 out and
+ *      0.000 in at 40 s
  *   6. the host round the hole is drawn the host's own colour: at T_EARLY
  *      and at T_HOLD the darkest pixel of the host from 2.5 to 5 cells
  *      outside the hole's edge, all round, is at least HALO (0.9) of the
@@ -90,7 +109,7 @@
  *      0.643 at 20 s, a halo of the inner drop's colour over the host's
  *      ((101, 191, 0) on a host of (255, 193, 0)): this is the dark place
  *      "where they meet" once the ring holds; with only the gate 0.848;
- *      built 0.975
+ *      built 0.963 at 10 s and 0.978 at 40 s
  *
  * Where the picture is read, and what the first writing of line 3 compared.
  * The lab's picture at zoom 1 is not the plate edge to edge: the plate
@@ -125,7 +144,7 @@
  * main's own way: the ring held to T_EARLY (fullest under 0.3) and a neck
  * from 20 s on (ring). Any other way of failing is red, not owed. Decided
  * from the measurement, not the source. Nothing is owed now: the ring was
- * built 2026-12-15 and the colour 2026-12-25. About thirteen minutes on
+ * built 2026-12-15 and the colour 2026-12-25. About seventeen minutes on
  * SwiftShader.
  */
 import { openLab } from './lab.mjs';
@@ -143,7 +162,7 @@ const STEP_S = 1, T_HOLD = Number(process.env.COMPOUND_T) || 40, CONTROL_S = 4, 
 const WASH = 0.18, BODY = 1.2;
 const JOINED = 0.5, EDGE = 0.6;
 // Line 5's bar, as a share of the inner drop's dye laid; line 6's, of the host's own luminance.
-const LEAK = 0.02, HALO = 0.9;
+const LEAK = 0.02, HALO = 0.9, STRAY_OIL = 0.1;
 // The lay's numbers (src/lib/oilLay.ts): a big drop of the crowd's top end, its hole about half of it, set off its middle.
 const R_HOST = 0.11, R_HOLE = 0.055, HOLE_OFF = 0.02;
 const SIZE = 384;
@@ -173,7 +192,7 @@ page.on('pageerror', (e) => gpuErrors.push(String(e).slice(0, 200)));
 page.on('console', (m) => { if (/gpu error|device lost/i.test(m.text())) gpuErrors.push(m.text().slice(0, 200)); });
 const arms = [];
 try {
-  const arm = (hold, tMax, draw) => page.evaluate(async ({ N, RATE, STEP_S, R_HOST, R_HOLE, HOLE_OFF, hold, tMax, draw, SIZE, VIEW, JOINED, T_EARLY, TRACE }) => {
+  const arm = (hold, tMax, draw) => page.evaluate(async ({ N, RATE, STEP_S, R_HOST, R_HOLE, HOLE_OFF, hold, tMax, draw, SIZE, VIEW, JOINED, T_EARLY, TRACE, STRAY_OIL }) => {
     await lab.create(N, N);
     const look = lab.look('splodascope'), s = look.settings;
     const over = { thinGap: 1, advection: s.advection, plateCurve: 0, depthDrag: s.depthDrag, turbScale: 0,
@@ -259,19 +278,21 @@ try {
     */
     const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
     const aa = dot(inner, inner), bb = dot(host, host), abv = dot(inner, host), det = aa * bb - abv * abv;
-    const tell = (f) => {
-      const o = { innerAll: 0, innerOut: 0, hostAll: 0, hostIn: 0, amount: 0 };
+    const tell = (f, m) => {
+      const o = { innerAll: 0, innerOut: 0, hostAll: 0, hostIn: 0, amount: 0, stray: 0 };
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = (i + j * N) * 4, c = [f[k], f[k + 1], f[k + 2]], far = Math.hypot((i + 0.5) / N - hx, (j + 0.5) / N - hy);
         const ca = dot(c, inner), cb = dot(c, host), x = (ca * bb - cb * abv) / det, y = (cb * aa - ca * abv) / det;
         o.innerAll += x; o.hostAll += y; o.amount += f[k + 3];
         if (far >= R_HOLE) o.innerOut += x;
         if (far < R_HOLE - GAP / 2) o.hostIn += y;
+        // Either drop's dye in a cell that is water (under a tenth oil, the mix m's own reading), wherever it is: sizes, not signed, so that one dye's excess cannot hide the other's.
+        if (m[k] < STRAY_OIL) o.stray += Math.abs(x) + Math.abs(y);
       }
       return o;
     };
     const colour0 = Array.from(await lab.field('oilDye'));
-    const laidDye = tell(colour0);
+    const laidDye = tell(colour0, first);
     /*
       The reader's known answers (line 5c), made in the reading and never on
       the plate. Out: every cell inside the hole's circle gives up a tenth of
@@ -282,14 +303,16 @@ try {
     */
     const moved = (out) => {
       const f = colour0.slice(), cells = [];
+      let wet = 0;
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
         const k = (i + j * N) * 4, far = Math.hypot((i + 0.5) / N - hx, (j + 0.5) / N - hy);
         if (out && far < R_HOLE) for (let ch = 0; ch < 4; ch++) f[k + ch] *= 0.9;
         if (out ? far >= R_HOLE + 2 / N && far < R_HOLE + 5 / N : far < R_HOLE - GAP / 2) cells.push(k);
       }
       const amt = (out ? 0.1 : 0.05) * laidDye.innerAll / cells.length, v = out ? inner : host;
-      for (const k of cells) { for (let ch = 0; ch < 3; ch++) f[k + ch] += amt * v[ch]; f[k + 3] += amt; }
-      return tell(f);
+      for (const k of cells) { for (let ch = 0; ch < 3; ch++) f[k + ch] += amt * v[ch]; f[k + 3] += amt; if (first[k] < STRAY_OIL) wet += amt; }
+      // wet: how much of what was put landed on water, which the reader's stray count must find (line 5c).
+      return { ...tell(f, first), wet };
     };
     const told = { put: [putIn, putHost], laid: laidDye, out: moved(true), in: moved(false), dyes: [] };
     const light = async () => {
@@ -320,7 +343,7 @@ try {
       */
       return { liquids, ...band(rIn - PX, R_HOLE + PX), halo: band(R_HOLE + 2.5 / N, R_HOLE + 5 / N) };
     };
-    const dyeNow = async (t) => told.dyes.push({ t, ...tell(await lab.field('oilDye')) });
+    const dyeNow = async (t) => told.dyes.push({ t, ...tell(await lab.field('oilDye'), last) });
     const reads = [];
     let t = 0, last = first, joinedAt = null;
     const lights = [];
@@ -346,7 +369,7 @@ try {
     */
     if (draw) { lights.push({ t, open: reads.at(-1).lo, ...(await light()) }); await dyeNow(t); }
     return { hold: over.filmHold, lookHold: s.filmHold, start, middles, reads, joinedAt, kept: total(last) / oil0, thin: sv.thinGapLive, mix: sv.mixLive, lights, wash, body, told };
-  }, { N, RATE, STEP_S, R_HOST, R_HOLE, HOLE_OFF, hold, tMax, draw, SIZE, VIEW, JOINED, T_EARLY, TRACE: !!process.env.LAB_ALL });
+  }, { N, RATE, STEP_S, R_HOST, R_HOLE, HOLE_OFF, hold, tMax, draw, SIZE, VIEW, JOINED, T_EARLY, STRAY_OIL, TRACE: !!process.env.LAB_ALL });
   const run = async (label, hold, tMax, draw) => {
     const a = await arm(hold, tMax, draw);
     // Each arm printed as it lands: a long run that is stopped still says what it saw.
@@ -357,8 +380,8 @@ try {
   const control = await run('control', 0, CONTROL_S, false);
   const held = await run("with the look's Film Hold", null, T_HOLD, true);
 
-  const seen = (l) => l.liquids.water > 0.2 && l.liquids.host > 0.2 && l.liquids.inner > 0.2 && Math.abs(l.liquids.inner - l.liquids.water) > 0.05;
-  check("0. the plate is the one measured: a thin gap with the mix live, the look's Film Hold above 0 and its lay's own dye (the water's wash and the oils' body as pinned here), the ring laid open all round, both drops whole, each liquid drawn lit and the inner drop told from the water, nothing wrong on the GPU",
+  const seen = (l) => l.liquids.water > 0.2 && l.liquids.host > 0.2 && l.liquids.inner > 0.2 && Math.abs(l.liquids.inner - l.liquids.water) > 0.05 && l.liquids.host - l.liquids.water > 0.2;
+  check("0. the plate is the one measured: a thin gap with the mix live, the look's Film Hold above 0 and its lay's own dye (the water's wash and the oils' body as pinned here), the ring laid open all round, both drops whole, each liquid drawn lit, the inner drop told from the water and the host over 0.2 brighter than it (the patches are on their liquids: read at the plate's own coordinates the two were 0.03 apart), nothing wrong on the GPU",
     held.lookHold > 0 && arms.every((a) => a.thin && a.mix && a.start.hi < 0.3 && a.middles.every((c) => c > 0.9)) && !gpuErrors.length
       && Math.abs(held.wash - WASH) < 1e-6 && Math.abs(held.body - BODY) < 1e-6 && held.lights.length === 2 && held.lights.every(seen),
     gpuErrors[0] ?? `the look's Film Hold ${held.lookHold}; wash ${held.wash}, body ${held.body} (pinned ${WASH}, ${BODY}); the ring laid ${held.start.lo.toFixed(3)}..${held.start.hi.toFixed(3)}; middles and rims ${held.middles.map((c) => c.toFixed(2)).join(', ')}; the liquids drawn ${held.lights.map((l) => `${l.t} s ${['water', 'host', 'inner'].map((k) => l.liquids[k].toFixed(3)).join('/')}`).join(', ')}`);
@@ -391,14 +414,16 @@ try {
   */
   const { put, laid, out, in: into, dyes } = held.told;
   const share = (v) => v / laid.innerAll;
-  check(`5c. the colour reader is not blind: on the lay it finds each drop's own dye within 2%, the two together the field's amount within 1% and under 0.005 on the wrong side; a tenth of the inner drop's dye moved out to the host in the reading reads 0.100, a twentieth of it of the host's put inside the ring 0.050 (each within 0.005), both over ${LEAK}`,
+  check(`5c. the colour reader is not blind: on the lay it finds each drop's own dye within 2%, the two together the field's amount within 1% and under 0.005 on the wrong side; a tenth of the inner drop's dye moved out to the host in the reading reads 0.100, a twentieth of it of the host's put inside the ring 0.050 (each within 0.005), both over ${LEAK}, and what of that landed on the ring's water (over 0.002) is counted as stray (within a twentieth of it)`,
     Math.abs(laid.innerAll / put[0] - 1) < 0.02 && Math.abs(laid.hostAll / put[1] - 1) < 0.02 && Math.abs((laid.innerAll + laid.hostAll) / laid.amount - 1) < 0.01
       && Math.abs(share(laid.innerOut)) < 0.005 && Math.abs(share(laid.hostIn)) < 0.005
-      && Math.abs(share(out.innerOut) - 0.1) < 0.005 && Math.abs(share(into.hostIn) - 0.05) < 0.005 && share(out.innerOut) > LEAK && share(into.hostIn) > LEAK,
-    `laid ${put.map((v) => v.toFixed(1)).join(' and ')}, found ${laid.innerAll.toFixed(1)} and ${laid.hostAll.toFixed(1)} (the amount channel ${laid.amount.toFixed(1)}), on the wrong side ${share(laid.innerOut).toFixed(4)} out and ${share(laid.hostIn).toFixed(4)} in; moved out reads ${share(out.innerOut).toFixed(4)}, put in reads ${share(into.hostIn).toFixed(4)}`);
-  check(`5. each drop keeps its own colour: at ${T_EARLY} s and at ${T_HOLD} s the inner drop's dye outside the hole's circle and the host's dye inside the ring's middle circle are each under ${LEAK} of the inner drop's dye as laid (a dye that dissolves in oil does not cross four cells of open water)`,
-    dyes.length === 2 && dyes.every((r) => share(r.innerOut) < LEAK && share(r.hostIn) < LEAK && Math.abs(r.innerAll / laid.innerAll - 1) < 0.02 && Math.abs(r.hostAll / laid.hostAll - 1) < 0.02),
-    dyes.map((r) => `at ${r.t} s ${share(r.innerOut).toFixed(4)} out, ${share(r.hostIn).toFixed(4)} in (the drop's dye ${(r.innerAll / laid.innerAll).toFixed(3)} of its laid, the host's ${(r.hostAll / laid.hostAll).toFixed(3)})`).join('; '));
+      && Math.abs(share(out.innerOut) - 0.1) < 0.005 && Math.abs(share(into.hostIn) - 0.05) < 0.005 && share(out.innerOut) > LEAK && share(into.hostIn) > LEAK
+      && share(into.wet) > 0.002 && Math.abs(into.stray - laid.stray - into.wet) < 0.05 * into.wet,
+    `laid ${put.map((v) => v.toFixed(1)).join(' and ')}, found ${laid.innerAll.toFixed(1)} and ${laid.hostAll.toFixed(1)} (the amount channel ${laid.amount.toFixed(1)}), on the wrong side ${share(laid.innerOut).toFixed(4)} out and ${share(laid.hostIn).toFixed(4)} in; moved out reads ${share(out.innerOut).toFixed(4)}, put in reads ${share(into.hostIn).toFixed(4)}; stray on the lay ${share(laid.stray).toFixed(4)}, with ${share(into.wet).toFixed(4)} put on the ring's water ${share(into.stray).toFixed(4)}`);
+  check(`5. each drop keeps its own colour: at ${T_EARLY} s and at ${T_HOLD} s the inner drop's dye outside the hole's circle and the host's dye inside the ring's middle circle are each under ${LEAK} of the inner drop's dye as laid, and so is either drop's dye left in water anywhere (cells under ${STRAY_OIL} oil), with none lost (a dye that dissolves in oil does not cross four cells of open water, and does not stay in it)`,
+    dyes.length === 2 && dyes.every((r) => share(r.innerOut) < LEAK && share(r.hostIn) < LEAK && share(r.stray) < LEAK
+      && Math.abs(share(r.innerAll - laid.innerAll)) < LEAK && Math.abs(share(r.hostAll - laid.hostAll)) < LEAK && Math.abs((r.innerAll + r.hostAll) / r.amount - 1) < 0.01),
+    dyes.map((r) => `at ${r.t} s ${share(r.innerOut).toFixed(4)} out, ${share(r.hostIn).toFixed(4)} in, ${share(r.stray).toFixed(4)} in water (the drop's dye ${share(r.innerAll - laid.innerAll).toFixed(4)} and the host's ${share(r.hostAll - laid.hostAll).toFixed(4)} from their laid, as shares of the drop's; the two ${((r.innerAll + r.hostAll) / r.amount).toFixed(4)} of the field's amount)`).join('; '));
   const haloOf = (l) => l.halo.darkest / l.liquids.host;
   check(`6. the host round the hole is drawn the host's own colour: at ${T_EARLY} s and at ${T_HOLD} s the darkest pixel of the host from 2.5 to 5 cells outside the hole's edge, all round, is at least ${HALO} of the host's own luminance (no halo of the inner drop's colour over the host's)`,
     held.lights.length === 2 && held.lights.every((l) => haloOf(l) >= HALO),

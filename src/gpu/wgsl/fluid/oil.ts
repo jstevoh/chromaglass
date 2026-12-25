@@ -291,11 +291,53 @@ const E = 0.001;
   a film of oil between two waters would want the same, and is not laid by
   anything yet.
 
+  That held for 10 s and not for 40. Two things were left, each measured
+  on the same plate. The first was the rate. The drift moved a fifth of a
+  stray cell's colour a pass, inside the levelling's cap, and the carry
+  smears a body's colour into the film every step: where the film had
+  thinned to one cell of near-water between the two tails, that cell held
+  a standing stock at the body's own concentration (0.028 to 0.052 of a
+  cell's worth; about 35% of it went home a step), and the same smear
+  carried the stock on into the host's tail. 0.74% of the inner drop's
+  colour was in the host at 30 s and 2.1% at 40 s. So a stray colour goes
+  home at DRIFT_HOME, nine tenths a pass, through its one face: 0.07% at
+  30 s. That is outside the levelling's fifth, and safe there, because a
+  cell that is astray levels nothing (the gate at \`across\` below is shut
+  under a tenth of oil), so its one face is all it gives through.
+
+  The second was which oil is home. In that run the inner drop then crept
+  toward the host's wall (see the plan log: nothing stirs it, and where it
+  goes differs from run to run), and from 30 s to 40 s the leak jumped
+  from 0.07% to 2.9% with no stock left in the film to explain it. Where
+  the film is one cell wide, or runs diagonally so a cell of it touches
+  both tails, the highest pull is simply the fuller neighbour: the host's
+  wall at 0.59 of oil against the drop's tail at 0.13. Fullness says where
+  oil is, not whose colour this is, and the colour the advancing drop
+  smeared into that cell was handed to the host nine tenths a pass. The
+  colour itself says whose it is: a dye left in the film by the smear is
+  the colour of the oil it came from. So the face is chosen first by how
+  well the neighbour's oil matches the stray colour (likeOil, the cosine
+  between the two), and by the pull only among neighbours that match
+  equally: a neighbour with no oil colour of its own, or one that is
+  itself a tail, raises no objection (it matches as 1), so across open
+  water and along a chain of tails the pull still guides as before, and
+  between bodies of one colour nothing changes. With it, 0.07% of the
+  inner drop's colour is in the host at 40 s and 0.03% of the host's in
+  the drop, and the host by the hole is drawn 0.978 of its own luminance.
+  Two colours closer than SAME_COLOUR (a cosine within 0.02) are not told
+  apart, and a cell holding both bodies' smear goes whole to the better
+  match; both are limits of a repair. The repair itself stands in for a
+  carry that would move an oil's colour only with the oil's own flux
+  (PLAN 47z-1d-carry in the log), which is the real law and outside this
+  pass.
+
   Each face's exchange must still be computed the same from both of its
   cells, or colour is made or lost: so every pull is formed by pullOf from
   the same two texel reads, and the giver's steepest climb is found by the
-  same function whichever cell asks. It reads four neighbours more, and is
-  called only for a cell that holds oil colour with almost no oil.
+  same function whichever cell asks, from that cell's own colour and its
+  four neighbours'. It reads those neighbours' colours as well as their
+  oil, and is called only for a cell that holds oil colour with almost no
+  oil.
 */
 const NEAR_OIL = 8.0;
 const DRIFT_HOME = 0.9;
@@ -304,20 +346,41 @@ fn pull(p: vec2i) -> f32 {
   let c = clampP(p, S.n);
   return pullOf(textureLoad(reachT, c, 0).r, clamp(textureLoad(mixT, c, 0).r, 0.0, 1.0));
 }
-// The one face a cell's stray oil colour leaves through: the neighbour with
-// the highest pull among those it may give to (the faces main() uses: inside
-// the grid, never across the thin gap's open rim), the first of them in
-// main()'s order where two tie, so a cell never gives through two faces.
-// Returns that neighbour's pull and its place in the order (-1, -1 if none).
+const SAME_COLOUR = 0.02;
+// How well a neighbour's oil matches a stray cell's colour: the cosine between
+// the two colours where the neighbour is oil with colour of its own, and 1 (no
+// objection) where it has none to compare or is itself only a tail.
+fn likeOil(oc: vec4f, d: vec2i) -> f32 {
+  let s = share(d);
+  let nc = length(oc);
+  let nd = length(s.o);
+  if (astray(s.f) > 0.0 || nc < 1e-12 || nd < 1e-12) { return 1.0; }
+  return dot(oc, s.o) / (nc * nd);
+}
+// The one face a cell's stray oil colour leaves through, among those it may
+// give to (the faces main() uses: inside the grid, never across the thin
+// gap's open rim): the neighbour whose oil is its colour, and among those
+// that match equally (within SAME_COLOUR) the one with the highest pull, the
+// first of them in main()'s order where two tie, so a cell never gives
+// through two faces. Returns that neighbour's pull and its place in the
+// order (-1, -1 if none).
 fn steepest(c: vec2i) -> vec2f {
   let n = i32(S.n);
   let offs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
-  var m = vec2f(-1.0, -1.0);
+  let oc = share(c).o;
+  var ms = array<f32, 4>(-2.0, -2.0, -2.0, -2.0);
+  var top = -2.0;
   for (var i = 0; i < 4; i++) {
     let d = c + offs[i];
     if (d.x < 0 || d.y < 0 || d.x >= n || d.y >= n) { continue; }
     if (S.thinGap > 0.5 && pastOpenRim(c) != pastOpenRim(d)) { continue; }
-    let v = pull(d);
+    ms[i] = likeOil(oc, d);
+    top = max(top, ms[i]);
+  }
+  var m = vec2f(-1.0, -1.0);
+  for (var i = 0; i < 4; i++) {
+    if (ms[i] < -1.5 || ms[i] < top - SAME_COLOUR) { continue; }
+    let v = pull(c + offs[i]);
     if (v > m.x) { m = vec2f(v, f32(i)); }
   }
   return m;
@@ -400,12 +463,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       With this levelling and the drift both off, 2.6% of the inner drop's
       colour reached the host in 10 s instead of 24.8% (and 19.5% sat
       stranded in the film, which is what the drift is for); with the
-      levelling gated and the old drift, 3.8%. The gate is astray's own
-      measure of the lesser cell, so the two rules hand over to each other:
-      under a fiftieth of oil a colour is astray and drifts to the nearest
-      oil, from a tenth up it is in its liquid and levels with it. The
-      colour a cell with no oil holds is brought back by the drift, as it
-      was, no longer by this (E above).
+      levelling gated and the old drift, 3.8%. The gate opens where
+      astray ends, from a tenth of oil in the lesser cell to a fifth, so
+      the two rules hand over to each other with no cell under both: under
+      a tenth a colour is astray, in part or whole, and drifts home; from a
+      tenth up it is in its liquid and levels with it. Opened lower, over
+      astray's own band (a fiftieth to a tenth), a cell of the film at 0.03
+      to 0.04 still levelled a little with the tails at 0.10 to 0.13 either
+      side of it, and 5.0% of the inner drop's colour was in the host at
+      40 s; opened at a tenth, 2.1%, and the rest was the drift's (NEAR_OIL
+      above). The colour a cell with no oil holds is brought back by the
+      drift, as it was, no longer by this (E above).
     */
     let lesser = min(h.f, s.f);
     let rq = reach(q);
@@ -414,9 +482,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let go = across + A.a.z * lesser;
     /*
       Colour astray from its liquid drifts back to it, the water's down a
-      wide blur of the oil, the oil's up the pull to the oil nearest it and
-      through the one face that climbs it most (NEAR_OIL above), a fifth of
-      a cell's colour a face at most. Nothing else could bring it back: the flow's transport
+      wide blur of the oil a fifth of a cell's colour a face at most, the
+      oil's to the oil of its own colour and up the pull, nine tenths a
+      pass through one face (NEAR_OIL and DRIFT_HOME above). Nothing else
+      could bring it back: the flow's transport
       smears the oil's edge and its colour alike every step, Cahn–Hilliard
       sharpens the oil back and not its colour, and a cell with no oil in
       it has no concentration to level. So a faint halo of each body's
@@ -425,9 +494,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       oil's own Cahn–Hilliard flux instead made it worse (1.2% against 0.9%
       at 90 steps). Only a cell with almost none of the liquid (astray) is
       moved, so the colour a rim's tail rightly holds stays. Each face's
-      exchange is the giver's, computed the same from both sides, and combined
-      with dispersion before the 0.2 cap so four faces cannot drain > 0.8 of
-      a cell's colour (otherwise w + o < o drops dilute water dye to zero).
+      exchange is the giver's, computed the same from both sides. The
+      water's is combined with dispersion before the 0.2 cap so four faces
+      cannot drain > 0.8 of a cell's colour (otherwise w + o < o drops
+      dilute water dye to zero); the oil's is added after it, and cannot
+      overdraw either: a cell gives it through one face only, nine tenths
+      at most, and where it gives at all (under a tenth of oil) the
+      levelling's gate is shut.
     */
     let up = clamp(A.b.x * (rq - rh), -0.2, 0.2);
     let upO = clamp(A.b.x * (pq - ph), -DRIFT_HOME, DRIFT_HOME);
