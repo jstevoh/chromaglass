@@ -22,6 +22,5 @@ which are deleted here. No app code changes: each line was run against the fault
 
 `npm run assistant` takes 2 minutes, and 8.5 with its mutants. Its entry said "about a minute".
 
-## Notes
-- Two runs of `npm run assistant` on one machine at once share ports and turn each other red (seen
-  here: one run's guard named the other's music folder). Run it alone.
+Two runs of `npm run assistant` on one machine at once share ports and turn each other red (seen
+here: one run's guard named the other's music folder). Run it alone.
