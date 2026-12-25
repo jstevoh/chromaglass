@@ -959,14 +959,13 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   /** The projector's focal plane across the gap (PLAN 18e): 0.5 is sharp in-focus, defocus shifts Becke lines. */
   projectorFocus?: number;
   /**
-   * Bubble Focus (PLAN 38h-16al, lib/bubbleFocus.ts), -1 to 1, 0 as it was:
-   * where the lens is focused as the bubbles see it, millimetres past the
-   * liquid either way, so the light each rim bends lands as a hard bright
-   * crescent inside the ring (below 0) or a rim and a glow outside it (above).
-   * Real for the first half either way; past it the lens also opens wider than
-   * any projector's.
+   * Bubble Glow (PLAN 38h-16al, lib/bubbleGlow.ts), 0 to 1, 0 as it was: how
+   * many millimetres past the liquid the lens is focused as the bubbles see it,
+   * so the light each rim bends fills its dark ring and lands on the dye outside
+   * as a rim and a glow. Real for the first half; past it the lens also opens
+   * wider than any projector's.
    */
-  bubbleFocus?: number;
+  bubbleGlow?: number;
   lacing: number;             // pale filaments along a colour boundary, width set by the strain across it
   bubbles: number;            // trapped-air bubbles: how many the plate carries (0 = none; a few go a long way); they leave by the rim and merges, never a clock
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
@@ -1555,7 +1554,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   edgeRelief: 0.4,
   crispEdges: 0,            // off: the oil's edge drawn as the solver's band, as every look had it
   projectorFocus: 0.5,
-  bubbleFocus: 0,
+  bubbleGlow: 0,
   lacing: 0,
   /*
     No trapped air unless the look asks for it (PLAN 33q-4, the owner's

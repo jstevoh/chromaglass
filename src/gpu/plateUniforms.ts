@@ -25,7 +25,7 @@ import { LAMP_WARMTH_MAX, lampTint } from '../lib/lampKelvin';
 import { bankHasTwo, projectorGains } from '../lib/projectorBank';
 import { focusDraws, rackedDz, signedRackDz } from '../lib/projectorFocus';
 import { wallDz } from './caustic';
-import { bubbleNa, bubbleThrow } from '../lib/bubbleFocus';
+import { bubbleNa, bubbleThrow } from '../lib/bubbleGlow';
 import { PROJECTOR_DEFOCUS_METRES } from './wgsl/caustic';
 import {
   lensToPlateUniforms,
@@ -342,8 +342,8 @@ function fillPlateProjectorAndFocus(
   // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
   pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
-  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleFocus, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
-  pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleFocus));
+  pack.write1(B_BUBBLE_THROW, bubbleThrow(s.bubbleGlow, wallDz(lookFocus, contrast, rackA) * PROJECTOR_DEFOCUS_METRES));
+  pack.write1(B_BUBBLE_NA, bubbleNa(s.bubbleGlow));
   if (backRing) {
     const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
     backBoxPx(focusBox, s.projFocusA, s.backDepth, width > height ? width : height, view.shot.zoom, racking);

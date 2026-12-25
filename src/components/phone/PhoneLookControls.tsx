@@ -18,8 +18,8 @@ export interface PhoneLookControlsProps {
   onTwoProjectors: (v: number) => void;
   projectorFocus: number;
   onProjectorFocus: (v: number) => void;
-  bubbleFocus: number;
-  onBubbleFocus: (v: number) => void;
+  bubbleGlow: number;
+  onBubbleGlow: (v: number) => void;
   benDay: number;
   onBenDay: (v: number) => void;
   reaction: { on: boolean; pattern: number; width: number; print: number; ink: number; drift: number };
@@ -79,8 +79,8 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <p className="-mt-3 text-[12px] leading-snug text-dim">The lens's focus across the liquid: 50% is sharp; either way a bright and a dark line part at every edge.</p>
           </div>
           <div className="mt-3">
-            <Slider label="Bubble Focus" value={p.bubbleFocus} {...pinSlider('bubbleFocus', p.bubbleFocus)} min={-1} max={1} step={0.05} onChange={p.onBubbleFocus}
-              touch testId="phone-bubble-focus" />
+            <Slider label="Bubble Glow" value={p.bubbleGlow} {...pinSlider('bubbleGlow', p.bubbleGlow)} min={0} max={1} step={0.05} onChange={p.onBubbleGlow}
+              touch testId="phone-bubble-glow" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">Bubbles bend the lamp's light: below 0 a bright edge inside each ring, above it a rim and a glow outside.</p>
           </div>
           {/*

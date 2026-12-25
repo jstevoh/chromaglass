@@ -36,7 +36,7 @@
  * What the lens takes in is its aperture (`na`): 0.25 is the projector's, the
  * one the drops and the still bubble are drawn with. A ray bent past it never
  * reaches the wall, and that is the real limit on how bright the rim can be,
- * so it is the quantity the dial opens past real (lib/bubbleFocus.ts).
+ * so it is the quantity the dial opens past real (lib/bubbleGlow.ts).
  *
  * Shortcuts, all named: the ray bends at the bubble's middle plane, not at two
  * heights of it; the bend is along the radius, where a lobed outline's true
