@@ -56,10 +56,20 @@ import { HEAD, PACKED, PREBUILT_FACE, W } from './shared';
   the same 460 lines but for the two of `mx`, and a look that keeps its oil
   bodies built both before its first step: a compile of its own for one
   branch. They are one kernel now, told by its arguments which it is
-  (A.a.z, 1 in the first substep), and a uniform is the same for every cell
-  of a dispatch, so the branch goes one way for all of them. The first asks
-  the oil's share only on its own side of the branch: a kernel that always
-  loaded both would be the 104 to 110 ms above.
+  (A.a.z, 1 in the first substep). A uniform is the same for every cell of a
+  dispatch, so on a GPU the branch goes one way for all of them, and the
+  first substep asks the oil's share only on its own side of it: a kernel
+  that always loaded both would be the 104 to 110 ms above.
+
+  What the branch costs, `splitcarry --plate=thin`, three runs of each in
+  turn: on Metal the step's share carry takes 0.233 to 0.238 ms against
+  0.219 to 0.226 as two kernels, about 4% more, and 0.69 to 0.71 of the
+  four passes apart against 0.65 to 0.67 (the bar is 0.95). On SwiftShader
+  it takes 102 to 104 ms against 58 to 61, as if every load paid for both
+  sides, and "and cheaper" is red there (1.8). Putting the branch once at
+  the top of `main`, over a copy of the whole kernel for each side, was no
+  better there (123 ms) and compiles twice the code. The check's verdict is
+  the Mac's, where it runs; a software reading of it says nothing of a GPU.
 
   Which share a function reads is its first argument, `t`: 0 the water's,
   1 the oil's, a constant at every call, and `monomorph` (below) writes
