@@ -94,6 +94,18 @@ export const FOAM_GAS_SPREAD = 0.24;
 export const FOAM_GAS_PIN = 0.002;
 /** The most a face may pass in one step, as a share: a guard for a pressure spike, far over what the dial's top asks (about 0.005). */
 export const FOAM_GAS_FACE_MAX = 0.05;
+/**
+ * The widest water, in grid cells between two cells' oil along one of four
+ * axes, that still counts as a film and carries the gas. Wider water is a
+ * Plateau border, a pocket or the open plate, and is shut (the header's
+ * "only the films carry the gas"). A laid film is FOAM_FILM = 4 cells and
+ * a relaxed one 3 to 5; read along the nearest of four axes a film crossed
+ * at a slant is at most 1.08 times its width, so eight keeps every film
+ * with room for its soft edges and shuts the borders, which are 10 to 20.
+ */
+export const FOAM_GAS_FILM_WIDE = 8;
+/** What the gas field holds in water that is shut to the gas: no pressure reaches it (finite, so a readback's range can skip it). */
+export const FOAM_GAS_SHUT = 1e30;
 
 const COMMON = `
 ${RIM_SIDE}
@@ -110,13 +122,47 @@ fn faceOpen(p: vec2i, q: vec2i, n: f32) -> bool {
 }
 // How open a face is to the dissolved gas: the water on its two sides. Nothing between two cells of pure oil.
 fn waterFace(cp: f32, cq: f32) -> f32 { return (1.0 - cp) * (1.0 - cq); }
+// Water that is shut to the gas holds FOAM_GAS_SHUT; no face of it passes anything.
+fn shut(g: f32) -> bool { return g > 1e20; }
 const FACES = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
+`;
+
+/*
+  Is this water a film? The steps to the first oil along d, 0 for none within
+  FOAM_GAS_FILM_WIDE; a film has oil both ways along one of four axes with at
+  most FOAM_GAS_FILM_WIDE cells of water between. Only the field's first sweep
+  of a step asks (up to 64 reads a water cell on the open plate, half that
+  where the first side finds nothing); the later sweeps keep its answer.
+*/
+const FILM = `
+const FILM_AXES = array<vec2i, 4>(vec2i(1, 0), vec2i(0, 1), vec2i(1, 1), vec2i(1, -1));
+fn oilWithin(p: vec2i, d: vec2i, m: i32) -> i32 {
+  for (var s = 1; s <= ${FOAM_GAS_FILM_WIDE}; s++) {
+    let q = p + d * s;
+    if (q.x < 0 || q.y < 0 || q.x >= m || q.y >= m) { return 0; }
+    if (oilAt(q) >= 0.5) { return s; }
+  }
+  return 0;
+}
+// x 1 for a film, then its narrowest axis and the steps to the oil each way along it.
+fn filmAt(p: vec2i, m: i32) -> vec4i {
+  var best = vec4i(0, 0, 0, ${FOAM_GAS_FILM_WIDE + 2});
+  for (var a = 0; a < 4; a++) {
+    let d1 = oilWithin(p, FILM_AXES[a], m);
+    if (d1 == 0) { continue; }
+    let d2 = oilWithin(p, -FILM_AXES[a], m);
+    if (d2 > 0 && d1 + d2 - 1 <= ${FOAM_GAS_FILM_WIDE} && d1 + d2 < best.z + best.w) { best = vec4i(1, a, d1, d2); }
+  }
+  return best;
+}
 `;
 
 export const FOAM_GAS_KERNELS: Record<string, string> = {
   /*
-    One sweep of the dissolved gas (above). A.a.x the spread, A.a.y the pin.
-    The pressure buffer is the Hele-Shaw solve's (hsGradient: z the pressure,
+    One sweep of the dissolved gas (above). A.a.x the spread, A.a.y the pin
+    (the whole step's on its first sweep, nothing on the rest), A.a.z 1 on a
+    step's first sweep, which asks of every water cell whether it is a film
+    (the later sweeps keep the answer: the oil has not moved between them). The pressure buffer is the Hele-Shaw solve's (hsGradient: z the pressure,
     0 on a cell the solve holds, which is then not heard).
   */
   foamGasField: `${HEAD}
@@ -126,6 +172,14 @@ export const FOAM_GAS_KERNELS: Record<string, string> = {
 @group(0) @binding(5) var dst: texture_storage_2d<r32float, write>;
 @group(0) @binding(6) var<storage, read> flow: array<vec4f>;
 ${COMMON}
+${FILM}
+// What a cell's oil at q takes of its own pressure this sweep (the pin): nothing where the solve holds the cell.
+fn pinStep(q: vec2i, m: i32) -> f32 {
+  let gq = textureLoad(gasSrc, q, 0).r;
+  let pr = flow[q.x + q.y * m].z;
+  if (shut(gq) || pr == 0.0) { return 0.0; }
+  return A.a.y * (pr - gq);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -137,25 +191,53 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let hp = gapAt(p, ni);
   var out = g;
   if (c >= 0.5) {
+    // A cell's edge that has just walked onto water that was shut (or onto
+    // a neighbour that was) finds no pressure there yet: it takes its oil
+    // neighbours' that have one, or its own.
     var lap = 0.0;
+    var sum = 0.0;
+    var cnt = 0.0;
     for (var i = 0; i < 4; i++) {
       let q = p + FACES[i];
       if (!faceOpen(p, q, n) || oilAt(q) < 0.5) { continue; }
-      lap += textureLoad(gasSrc, q, 0).r - g;
+      let gq = textureLoad(gasSrc, q, 0).r;
+      if (shut(gq)) { continue; }
+      lap += gq - g;
+      sum += gq;
+      cnt += 1.0;
     }
     let pr = flow[p.x + p.y * ni].z;
-    out = g + A.a.x * lap + select(0.0, A.a.y * (pr - g), pr != 0.0);
+    if (shut(g)) { out = select(pr, sum / max(cnt, 1.0), cnt > 0.5); }
+    else { out = g + A.a.x * lap + pinStep(p, ni); }
   } else {
-    var sum = 0.0;
-    var wsum = 0.0;
-    for (var i = 0; i < 4; i++) {
-      let q = p + FACES[i];
-      if (!faceOpen(p, q, n)) { continue; }
-      let k = waterFace(c, oilAt(q)) * min(hp, gapAt(q, ni));
-      sum += k * textureLoad(gasSrc, q, 0).r;
-      wsum += k;
+    var film = !shut(g);
+    // What the film's two cells take of their pressures this sweep, the film
+    // takes with them, each side's by its nearness (the header's "in step").
+    var rise = 0.0;
+    if (A.a.z > 0.5) {
+      let f = filmAt(p, ni);
+      film = f.x == 1;
+      if (film) {
+        let d = FILM_AXES[f.y];
+        rise = (pinStep(p + d * f.z, ni) * f32(f.w) + pinStep(p - d * f.w, ni) * f32(f.z)) / f32(f.z + f.w);
+      }
     }
-    if (wsum > 1e-9) { out = sum / wsum; }
+    if (!film) { out = ${FOAM_GAS_SHUT}; }
+    else {
+      var sum = 0.0;
+      var wsum = 0.0;
+      for (var i = 0; i < 4; i++) {
+        let q = p + FACES[i];
+        if (!faceOpen(p, q, n)) { continue; }
+        let gq = textureLoad(gasSrc, q, 0).r;
+        if (shut(gq)) { continue; }
+        let k = waterFace(c, oilAt(q)) * min(hp, gapAt(q, ni));
+        sum += k * gq;
+        wsum += k;
+      }
+      if (wsum > 1e-9) { out = sum / wsum + rise; }
+      else { out = select(g, 0.0, shut(g)) + rise; }
+    }
   }
   let e = bitcast<u32>(out) & 0x7f800000u;
   textureStore(dst, p, vec4f(select(out, 0.0, e == 0x7f800000u), 0.0, 0.0, 0.0));
@@ -183,11 +265,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = textureLoad(gasSrc, p, 0).r;
   let c = clamp(m.r, 0.0, 1.0);
   let hp = gapAt(p, ni);
+  if (shut(g)) { textureStore(dst, p, m); return; }
   var gone = 0.0;
   for (var i = 0; i < 4; i++) {
     let q = p + FACES[i];
     if (!faceOpen(p, q, n)) { continue; }
-    let f = clamp(A.a.x * waterFace(c, oilAt(q)) * (g - textureLoad(gasSrc, q, 0).r), -A.a.y, A.a.y);
+    let gq = textureLoad(gasSrc, q, 0).r;
+    if (shut(gq)) { continue; }
+    let f = clamp(A.a.x * waterFace(c, oilAt(q)) * (g - gq), -A.a.y, A.a.y);
     gone += f * min(hp, gapAt(q, ni)) / hp;
   }
   let outVal = vec4f(m.r - gone, m.gba);

@@ -19,7 +19,7 @@ import type { GpuStepParams } from '../solverTypes';
 import { PingPong, bindGroup } from '../kit';
 import { R32, RGBA32 } from './constants';
 import { FluidFilmDrain } from './filmDrain';
-import { FOAM_GAS_FACE_MAX, FOAM_GAS_PIN, FOAM_GAS_SPREAD } from '../wgsl/fluid/foamGas';
+import { FOAM_GAS_FACE_MAX, FOAM_GAS_PIN, FOAM_GAS_SHUT, FOAM_GAS_SPREAD } from '../wgsl/fluid/foamGas';
 
 /**
  * The rate at the dial's top: the share of a grid cell's oil a face passes
@@ -78,7 +78,11 @@ export class FluidFoamGas extends FluidFilmDrain {
     return this.foamGas;
   }
 
-  /** The dissolved gas the last step left, N×N, or null before Foam Coarsening has run: for checks (`npm run foamage`). */
+  /**
+   * The dissolved gas the last step left, N×N, or null before Foam Coarsening
+   * has run: for checks (`npm run foamage`). Water that is shut to the gas (a
+   * border, a pocket, the open plate) reads 0, as it holds none.
+   */
   async readFoamGas(): Promise<Float32Array | null> {
     if (!this.foamGas || !this.foamGasLive) return null;
     const n = this.N;
@@ -93,6 +97,7 @@ export class FluidFoamGas extends FluidFilmDrain {
     buf.destroy();
     const out = new Float32Array(n * n);
     for (let y = 0; y < n; y++) out.set(all.subarray(y * (row / 4), y * (row / 4) + n), y * n);
+    for (let q = 0; q < out.length; q++) if (out[q] >= FOAM_GAS_SHUT / 2) out[q] = 0;
     return out;
   }
 
@@ -116,9 +121,13 @@ export class FluidFoamGas extends FluidFilmDrain {
     const g = this.ensureFoamGas(pass);
     this.foamGasLive = true;
     const groups = Math.ceil(this.N / 8);
-    const sweep = this.arg('foam gas field', [FOAM_GAS_SPREAD, FOAM_GAS_PIN, 0, 0]);
+    // The first sweep of a step asks which water is a film (the shader's filmAt) and takes the whole step's
+    // pin, in the cells and in their films at once; the rest keep its answer and only spread.
+    const first = this.arg('foam gas field first', [FOAM_GAS_SPREAD, FOAM_GAS_PIN * FOAM_GAS_SWEEPS, 1, 0]);
+    const later = this.arg('foam gas field', [FOAM_GAS_SPREAD, 0, 0, 0]);
     pass.setPipeline(field);
     for (let k = 0; k < FOAM_GAS_SWEEPS; k++) {
+      const sweep = k === 0 ? first : later;
       let at = this.groupAt(this.groupAt(this.groupAt(this.groupRoot, field), g.write), sweep);
       at = this.groupAt(this.groupAt(this.groupAt(at, g.read), m.read), sq);
       at.group ??= bindGroup(this.device, field, [this.sim, sweep, g.read, m.read, sq, g.write, this.hsFlow]);
