@@ -1912,6 +1912,21 @@
       ]
     },
     {
+      "name": "The show server sends a song with its length and in parts",
+      "shard": "logic",
+      "run": "npm run servefiles",
+      "why": [
+        "PLAN 54r-1n-s6: the native Mac app and every phone on the laptop's address take the",
+        "built app and its songs from server/remote-server.js, which sent /music/*.mp3 as unnamed",
+        "bytes with no length, answered a Range request with the whole file and kept a dropped",
+        "request's file open. The real server on a folder made for the test: the type, the length,",
+        "bytes 0-1, a middle part byte for byte, an open end, a tail, a part past the end, HEAD,",
+        "an empty file, the page and the single-page fallback unchanged, and thirty dropped",
+        "requests leaving no file open (Linux). Three of its seventeen lines passed before the fix.",
+        "Seconds, no browser, no build."
+      ]
+    },
+    {
       "name": "The native soak asks for the stream only when told to, and its show marks fail a frozen or silent page",
       "shard": "logic",
       "run": "npm run nativesoakpage",
