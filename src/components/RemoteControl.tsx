@@ -1339,7 +1339,12 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
               </>
             )}
             {(settings?.phaseAmount ?? 0) > 0.001 && (
-              <Slider label="Pushes Dye" field="phaseDisplace" step={0.05} value={value('phaseDisplace') as number | undefined} {...sliderProps} connected={connected} />
+              <>
+                <Slider label="Pushes Dye" field="phaseDisplace" step={0.05} value={value('phaseDisplace') as number | undefined} {...sliderProps} connected={connected} />
+                {/* The gear drop's two currents (PLAN 53-22b), beside the ferrofluid they act on. Gear Turn is signed, so it rests at 0 and not at its range's low end. */}
+                <Slider label="Gear Teeth" field="gearCoils" step={0.01} value={value('gearCoils') as number | undefined} {...sliderProps} connected={connected} />
+                <Slider label="Gear Turn" field="gearWire" step={0.01} value={(value('gearWire') ?? 0) as number} {...sliderProps} connected={connected} />
+              </>
             )}
             <Slider label="Thin Gap" field="thinGap" step={1} value={(value('thinGap') ?? 1) as number} {...sliderProps} connected={connected} />
             {(settings?.thinGap ?? 1) > 0.5 && (

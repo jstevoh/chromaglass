@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Gear Teeth and Gear Turn: a ferrofluid drop grows teeth and turns (PLAN 53-22b)
+
+- **Gear Teeth** and **Gear Turn** (Settings → Chemistry → Ferrofluid, the phone and remote, MIDI, the desks): two currents round a ferrofluid drop in the middle of the plate. Gear Teeth is a pair of coils round the dish: the drop grows teeth, about four near 0.3 and seven at a half. Gear Turn is a wire through the middle: the teeth turn, one way above 0 and the other below. Both are 0 on every look; while either is up the plate runs as a thin gap.
+
 ### Added — Pour Sweep, and Macro Bead opens full again (PLAN 59-20f)
 
 - **Pour Sweep** (Settings → Pour → Manual Interaction, the phone and remote, MIDI, the desks): how much of a poured colour the film a milk or glycerine pour spreads drags out to its rim. 1, the default, is every look as it was. **Macro Bead** runs at 0.3, so its pours stay full on the app's grid without the dot screen that used to fill them.

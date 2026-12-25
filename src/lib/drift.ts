@@ -354,7 +354,7 @@ export const THEMES: readonly { name: string; keys: Readonly<Record<string, 1 | 
     { name: 'heat', keys: { buoyancy: 1, solutalBuoyancy: 1, doubleDiffusion: 1, heatDecay: 1, centerGravity: -1, plateUpright: 1, evaporationRate: 1, vibrationFrequency: 1 } },
     { name: 'glass', keys: { glossiness: 1, refraction: 1, chromaticAberration: 1, thinFilm: 1, focus: 1, aperture: 1, sharpness: 1, postBlurRadius: -1, lampWarmth: 1, lampHotspot: 1, lightPlay: 1, dishVignette: -1, gelSpeed: 1, glassSmear: -1, backgroundLoop: 1 } },
     { name: 'chemistry', keys: { chemistry: 1, chemistryPattern: 1, chemistryWidth: 1, phIndicator: 1, bzReaction: 1, liesegang: 1 } },
-    { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
+    { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, gearCoils: 1, gearWire: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
     { name: 'film', keys: { stock: 1, stockGrain: 1, stockGrainSize: 1, stockGate: 1 } },
     { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1, rasterSmooth: 1 } },
     { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1, feedbackEdge: 1 } },

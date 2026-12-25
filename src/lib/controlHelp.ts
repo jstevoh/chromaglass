@@ -285,6 +285,8 @@ export const CONTROL_HELP: Record<string, string> = {
   phaseScale: 'How big the ferrofluid\'s domains are, from small beads at zero to big hands at one.',
   phaseSharp: 'How hard the ferrofluid refuses to blur into a grey wash.',
   phaseDisplace: 'How much the ferrofluid shoves the dye aside, so colour packs along its edge instead of hiding under it.',
+  gearCoils: 'Coils round the dish: a ferrofluid drop in the middle grows gear teeth, four near 0.3, seven at a half. Runs as a thin gap.',
+  gearWire: 'A wire through the middle of the plate. With Gear Teeth up, the teeth turn: one way above 0, the other way below, faster further out.',
   ferroLabyrinth: 'The field coil under the dish: past 0.47 the ferrofluid fingers into a maze, wide stripes near onset, narrower as the field rises.',
   oilBodies: 'Oil and water each keep their own colour, and an oil body\'s colour travels with it. Needs Oil Tension.',
   oilThickness: 'How thick the oil is: left, a lamp\'s thin molten wax that sinks freely; right, a thick oil that lags the water.',

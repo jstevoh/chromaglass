@@ -123,6 +123,25 @@ const fin = (x: number | undefined, most: number, least = 0) => {
 };
 
 /**
+ * The plate's two dials as the two Bond numbers (Gear Teeth and Gear Turn,
+ * `gearCoils` and `gearWire` in the settings). Each dial is a current, which
+ * is what a hand at the bench turns: the coils' from nothing to their most,
+ * the wire's from its most one way through nothing to its most the other.
+ * A field goes as its current and a Bond number as the field squared, so the
+ * numbers go as the dials squared, and that is also the travel a dial wants:
+ * the low third is the four-tooth gear and its slow turn (coils 0.29 is
+ * N_Br 12.25), half way is the paper's seven teeth (37.5), and the top is
+ * past what the grid's edge can carry cleanly (GEAR_BR_MOST), where a look
+ * may still go. The wire at 0.16 with the coils at a half is the paper's
+ * own pair (N_Ba 1), which `npm run geardrop` measures.
+ */
+export function gearDials(coils: number | undefined, wire: number | undefined): { gearBr: number; gearBa: number } {
+  const c = fin(coils, 1);
+  const w = fin(wire, 1, -1);
+  return { gearBr: GEAR_BR_MOST * c * c, gearBa: GEAR_BA_MOST * w * Math.abs(w) };
+}
+
+/**
  * Whether a step's settings ask for the coil field at all (the coils' or the
  * wire's). The solver reads it to run the plate as a thin gap and to draw
  * the edge (fluid.ts); the lab reads it to build the thin gap's kernels

@@ -296,7 +296,7 @@ const SECTION_OF: Record<string, string> = {
   filmMix: 'film', filmKey: 'film',
   macroHold: 'macro', macroAimX: 'macro', macroAimY: 'macro', macroCells: 'macro', macroCellScale: 'macro', macroLacing: 'macro', macroDepth: 'macro', macroRelief: 'macro', macroFine: 'macro',
   platePressure: 'squish', plateCurve: 'squish', glassGrooves: 'squish', depthDrag: 'squish', plateSpring: 'squish', rainDrip: 'squish',
-  phaseAmount: 'ferro', phaseScale: 'ferro', phaseSharp: 'ferro', magnetStrength: 'ferro', magnetHeight: 'ferro', magnetX: 'ferro', magnetY: 'ferro', magnetWalk: 'ferro', ferroLabyrinth: 'ferro',
+  phaseAmount: 'ferro', phaseScale: 'ferro', phaseSharp: 'ferro', magnetStrength: 'ferro', magnetHeight: 'ferro', magnetX: 'ferro', magnetY: 'ferro', magnetWalk: 'ferro', ferroLabyrinth: 'ferro', gearCoils: 'ferro', gearWire: 'ferro',
   tempoSync: 'master',
   vorticityConfinement: 'physics', solutalBuoyancy: 'physics', doubleDiffusion: 'physics', evaporationRate: 'physics', heatDecay: 'physics', diffusionRate: 'physics', buoyancy: 'physics', advection: 'physics', damping: 'physics',
   oilTension: 'oil', surfactantFlow: 'oil', holdApart: 'oil',

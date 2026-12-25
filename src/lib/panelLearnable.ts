@@ -147,6 +147,8 @@ export const PANEL_LEARNABLE: typeof LEARNABLE_SETTINGS = [
   { key: 'tiltDirection', label: 'Tilt Direction', min: 0, max: 360 },
   { key: 'doubleDiffusion', label: 'Heat Spread', min: 0, max: 2, wanderSpan: 1 },
   { key: 'ferroLabyrinth', label: 'Labyrinth', min: 0, max: 1 },
+  { key: 'gearCoils', label: 'Gear Teeth', min: 0, max: 1 },
+  { key: 'gearWire', label: 'Gear Turn', min: -1, max: 1 },
   { key: 'phIndicator', label: 'pH Indicator', min: 0, max: 1 },
   { key: 'bzReaction', label: 'BZ Reaction', min: 0, max: 1 },
   { key: 'liesegang', label: 'Liesegang Rings', min: 0, max: 1 },
