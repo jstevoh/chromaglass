@@ -3625,7 +3625,9 @@
         "and fills its hole evenly without airShed, and the app lays no press",
         "under a bubble while the flow round it stays the same; and (38h-16b,",
         "id refill) a bubble shrinking in water and in an oil body leaves its",
-        "freed ring the pool's colour. Each owed id",
+        "freed ring the pool's colour. Since 2026-12-25 oldplate is owed for the",
+        "drifting bubble alone (0.120% against 0.1%, PLAN 38h-16w); its other four",
+        "lines were built with airExclude's levelling and are plain lines. Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
@@ -8449,6 +8451,28 @@
         "explicit spread's caps (SOAP_SPREAD, SOAP_FRONT 15 mm/s) hold it to 6.3, 6.3, 7.8 mm at 0.1,",
         "0.2, 0.4 s and the ring sits at 15.1 mm both ways. About 25 s on SwiftShader, so 0.4 x 1.65 =",
         "0.7 minutes, in lab45 (8.1 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
+      "shard": "lab48",
+      "run": "npm run bubblelevel",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 38h-16f, 38h-16k, 15g-8c (scripts/bubblelevel.mjs). PR 2110 kept the dye a",
+        "bubble displaces on the GPU and put all of it in a band four cells wide beside",
+        "the pocket, so the liquid by every fresh bubble held up to 2.7 times its dye and",
+        "read dark where bubbleround reads the lit side of a rim (its red since the sweep",
+        "of 2026-12-24: 'ray 92 goes from 2 to 42, no edge to read'). The stage now sums",
+        "the plate and puts displaced dye into the level of every wet cell, fills a",
+        "drifting bubble's wake and fills a popped hole from its ring on the step it",
+        "pops. Four runs on the real stage off the thin gap: fresh bubbles leave no pile",
+        "(1.81 before, 1.00 now, bar 1.25), a still one keeps the plate's dye two",
+        "hundred steps, a popped hole is full and even the step after (0.00 before; the",
+        "claim the removed pops check asked of the CPU's fill), a drifting one's wake",
+        "refills (0.00 before). Three controls: a pile laid by hand fails the pile bar,",
+        "and two labs with one line of the app taken back each fail their line."
       ]
     },
     {
