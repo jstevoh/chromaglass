@@ -36,7 +36,16 @@ import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type Saved
  */
 export interface MidiHost {
   getSetting: (key: keyof VisualizerSettings) => number | undefined;
-  setSetting: (key: keyof VisualizerSettings, value: number) => void;
+  /**
+   * `at` is the message's own time: the MIDI driver's `timeStamp`, on the
+   * page's clock (`MidiEvent.at`). A fader's move is a value over time, and
+   * without its time each step of a ride is drawn whenever its message
+   * happened to be handled, so a busy page turns an even sweep into uneven
+   * steps. With it the app holds each write to `at` plus the Input Delay
+   * (lib/ride.ts, PLAN.md 54i-2d), as it already holds a pad's hit. A DAW
+   * slot's move carries none and is held the delay from when it arrived.
+   */
+  setSetting: (key: keyof VisualizerSettings, value: number, at?: number) => void;
   action: (action: MidiAction) => void;
   applyPreset: (presetId: string) => void;
   /** Play set-list item `index` (0-based) with the item's own fade, the way Go does. */
@@ -50,8 +59,13 @@ export interface MidiHost {
    * you assign a pad to — it is what the pad being hit feels like. A grid of
    * preset pads therefore also plays the envelopes, which is the behaviour a
    * synth has and the reason the envelopes are worth having at all.
+   *
+   * `at` is when the note was struck, the driver's stamp again. The strike
+   * waits on the same held line as the gesture the pad made (PLAN.md 54i-2d):
+   * with an Input Delay the splash was held to its stamp while the envelope it
+   * should move with fired on arrival, up to the whole delay ahead of it.
    */
-  noteStruck?: (velocity: number, source?: 'note' | 'pad') => void;
+  noteStruck?: (velocity: number, source?: 'note' | 'pad', at?: number) => void;
   /** A note-on or note-off on a channel bound as Notes as voices (PLAN 24.3). */
   noteVoice?: (e: MidiEvent, target: Extract<MidiTarget, { kind: 'voices' }>) => void;
   /**
@@ -246,7 +260,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
     if (e.kind === 'noteon') {
       const k = sourceKey(src);
       const isPad = e.channel === 9 || mapRef.current.bindings.some(b => sourceKey(b.source) === k && b.target.kind !== 'setting');
-      hostRef.current.noteStruck?.(Math.max(0, Math.min(1, e.value / 127)), isPad ? 'pad' : 'note');
+      hostRef.current.noteStruck?.(Math.max(0, Math.min(1, e.value / 127)), isPad ? 'pad' : 'note', e.at);
     }
     if (now - eventTick.current > 80) { eventTick.current = now; lastEvent.set({ source: src, value: e.value, at: now }); }
 
@@ -348,7 +362,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
             // travel would round straight back to where it started.
             const by = stepped.step ?? span / 100;
             const v = Math.max(t.min, Math.min(t.max, (cur ?? t.min) + d * by));
-            h.setSetting(t.key, onStep(stepped, v));
+            h.setSetting(t.key, onStep(stepped, v), e.at);
             break;
           }
           let in01 = e.value / 127;
@@ -376,7 +390,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
             }
             in01 = v;
           }
-          h.setSetting(t.key, onStep(stepped, valueAt(in01, t.min, t.max, curve)));
+          h.setSetting(t.key, onStep(stepped, valueAt(in01, t.min, t.max, curve)), e.at);
           break;
         }
         case 'action':  if (pressed) h.action(t.action); break;

@@ -56,6 +56,7 @@ export const LOOP_FIELDS: Field[] = [
   { name: 'key', type: 'f32', note: 'how bright the plate must be to cover the loop; negative, how dark' },
   { name: 'glass', type: 'f32', note: 'the half-silvered glass: how much of a second, mirrored view is folded in' },
   { name: 'glassTurn', type: 'f32', note: 'that view turned, radians' },
+  { name: 'edge', type: 'f32', note: 'how far the screen falls away round towards its edge: 0 a sharp frame' },
   { name: 'physical', type: 'f32', note: '1 when the picture is light (Light = Physical) and not display values' },
   { name: 'step', type: 'u32', note: 'the trip, for the sensor noise' },
 ];
@@ -78,6 +79,8 @@ export const LOOP_FLOOR = 0.006;
  * noise.
  */
 export const LOOP_LAG = 0.5;
+/** How far in from the frame's oval the picture starts to fall away with Loop Edge at 1, as a share of the way from the middle. */
+export const LOOP_EDGE_REACH = 0.55;
 
 const HEAD = /* wgsl */ `
 ${wgslStruct('Loop', LOOP_LAYOUT)}
@@ -141,11 +144,23 @@ fn pcg(v: u32) -> u32 {
   return (w >> 22u) ^ w;
 }
 
-/* The screen, and the dark room round it: past its edge there is nothing to film. */
+/* The screen, and the dark room round it: past its edge there is nothing to film.
+   Loop Edge is a lens that vignettes: the picture falls away to black inside
+   the oval the frame holds, sooner the further the dial is up, and at any
+   setting above 0 it is black by the middle of each side, so no straight side
+   of the frame is filmed (just above 0 the oval's own edge is nearly as hard
+   as the frame's was: the dial is a switch there, and softens from it). A camera zoomed out films the whole screen, frame
+   and all, and every trip lays that frame down again smaller and turned: the
+   Mirror Loop films of 2026-12-23 were rectangles inside rectangles. At 0 the
+   frame is as sharp as it was. */
 fn screenAt(uv: vec2f) -> vec3f {
   let e = min(uv, 1.0 - uv);
   let inside = smoothstep(-0.002, 0.004, min(e.x, e.y));
-  return textureSampleLevel(screen, samp, uv, 0.0).rgb * inside;
+  let d = length((uv - 0.5) * 2.0);
+  // At 0 the two ends of the fall would meet, which a smoothstep may answer with anything: it is not asked.
+  var round = 1.0;
+  if (U.edge > 0.001) { round = 1.0 - smoothstep(1.0 - ${LOOP_EDGE_REACH} * U.edge, 1.0, d); }
+  return textureSampleLevel(screen, samp, uv, 0.0).rgb * inside * round;
 }
 
 /* Where on the screen a point of the camera's frame looks. */
