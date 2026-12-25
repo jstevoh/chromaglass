@@ -59,5 +59,6 @@ The touch screen itself is still to be read: `docs/plan/needs/13-native-1h-2c-mb
 
 ## Notes
 
-- **13-native-1h-2d** not started: letting MetalFX draw up a lowered stage changes the wall's Swift
-  class, which the open pull request for 13-native-1h-2n is editing. Take it after that merges.
+- **13-native-1h-2d** not started, and not blocked: the pull request for 13-native-1h-2n, which edited
+  the same Swift wall class, has merged. It is layer code that compiles only on a Mac and is judged on
+  a lit wall, so it is a piece of its own rather than a rider on this one.
