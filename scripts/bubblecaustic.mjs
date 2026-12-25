@@ -32,9 +32,21 @@
  * Controls: the same trace focused as far the other way, and focused dead on the
  * bubble (the plate before the dial), have to miss the same bars.
  *
- * Then the picture itself, once each way: at 0 it is byte for byte what it was
- * before the dial was touched, at a half the dark ring is lifted, at the end the
- * dye outside is brighter, and racking Projector Focus changes a bubble at all.
+ * Two more bubbles the first three cannot speak for. One stands in oil, whose
+ * index bends the same wall differently: the trace is run with oil's, and water's
+ * has to miss. One has a lobed outline, turned so its mirror image is another
+ * shape: its light, counted by angle, has to follow the outline and not the mirror.
+ *
+ * Projector Focus is held to the same trace, both ways, each missing the other's:
+ * "the picture changes" passed a plate that focused every rack the wrong way.
+ *
+ * Then the picture itself. Drawn again on the same plate with the dial back at 0
+ * it is byte for byte the picture from before the dial was touched, and at a half
+ * the dark ring is lifted. Last, on an even grey dish, where nothing but the
+ * bubble can make one side differ from another: at the end of the dial the dye
+ * just outside is brighter by what the trace lands there, on all four sides. (A
+ * plate that drew the light four times over, shifted it or turned it about read
+ * as "brighter" on the coloured dish and passed.)
  */
 import { openLab } from './lab.mjs';
 
@@ -50,6 +62,8 @@ const HALF_GAP = 1;
 const CELL = DISH / 192;
 /** Water at the green line (587 nm), 20 C. */
 const N = 1.333;
+/** The app's oil at the green line it draws with (546 nm). */
+const N_OIL = 1.472;
 /** The projector's lens and the bulb's picture in it, as sines. */
 const LENS = 0.25;
 const BULB = 0.9 * LENS;
@@ -66,6 +80,22 @@ const BUBBLES = [
   { u: 0.63, v: 0.42, cells: 3 },
   { u: 0.47, v: 0.68, cells: 8 },
 ].map((b) => ({ ...b, mm: b.cells * CELL }));
+/** In a pool of oil, and with an outline of five lobes: (depth, count, turn, sway), as the solver hands them over. */
+const IN_OIL = { u: 0.76, v: 0.7, cells: 3, mm: 3 * CELL };
+const LOBED = { u: 0.29, v: 0.57, cells: 5, mm: 5 * CELL, rim: [0.6, 5, 1, 0] };
+const SECTORS = 30;
+/** Projector Focus's two readings, a twentieth of its travel each way: 0.05 of 1.5 projector racks of 183 mm is 13.7 mm, eased to 8 tanh(13.7 / 8) mm, on the real lens. */
+const RACKS = [
+  { focus: 0.55, throwMm: 7.499, name: 'toward the wall' },
+  { focus: 0.45, throwMm: -7.499, name: 'toward the lamp' },
+];
+/** The outline's radius at an angle, over the plain one: the five fold shape lib/bubbles.ts draws, written out again so a turned or mirrored read cannot agree with itself. */
+function lobes(th, [depth, count, turn]) {
+  const warped = th + (0.3 * Math.sin(th + 1.3 * turn)) / count;
+  const lobe = (0.5 + 0.5 * Math.cos(count * warped + turn)) ** 5;
+  const long = 1 + 0.25 * Math.sin(th + 2.3 * turn) + 0.2 * Math.sin(2 * th + 1.7 * turn);
+  return Math.sqrt(Math.max(0.05, 1 + depth * 1.8 * (lobe * long - 63 / 256)));
+}
 /**
  * Circles the light is counted in, in millimetres. Four of them stand inside the
  * wall's own depth, because that is the only place the real lens moves a big
@@ -95,30 +125,30 @@ function snell(d, m, a, b) {
 }
 
 /** One ray down at radius r through a bubble of radius R: where it lands at D past the middle, its sine in the room, and its light. */
-function ray(r, R, D) {
+function ray(r, R, D, n = N) {
   const L = Math.min(R, HALF_GAP), flat = R - L;
   let p = [r, 0], d = [0, 1], pass = 1;
   if (r > flat) {
     // The wall's circle: middle (flat, 0), down positive.
     const s = (r - flat) / L;
     p = [r, -L * Math.sqrt(1 - s * s)];
-    const into = snell(d, [s, p[1] / L], N, 1);
+    const into = snell(d, [s, p[1] / L], n, 1);
     if (!into) return null;
     d = into.d; pass *= into.pass;
     const along = -2 * ((p[0] - flat) * d[0] + p[1] * d[1]);
     p = [p[0] + along * d[0], p[1] + along * d[1]];
-    const out = snell(d, [-(p[0] - flat) / L, -p[1] / L], 1, N);
+    const out = snell(d, [-(p[0] - flat) / L, -p[1] / L], 1, n);
     if (!out) return null;
     d = out.d; pass *= out.pass;
-  } else pass *= (1 - reflected(0, N, 1)) ** 2; // Straight through the flat middle, which is still two faces of glassy liquid and air.
+  } else pass *= (1 - reflected(0, n, 1)) ** 2; // Straight through the flat middle, which is still two faces of glassy liquid and air.
   // Down to the glass, then out to the room's index; the glass between is a flat sheet and bends nothing in the end.
   if (d[1] <= 0) return null;
   p = [p[0] + ((HALF_GAP - p[1]) * d[0]) / d[1], HALF_GAP];
-  const room = snell(d, [0, -1], N, 1);
+  const room = snell(d, [0, -1], n, 1);
   if (!room) return null;
-  pass *= room.pass / (1 - reflected(0, N, 1));
-  // The bubble's middle, seen through its half gap of liquid, stands HALF_GAP / N above the glass: that is where D is measured from.
-  return { x: p[0] + ((D - HALF_GAP / N) * room.d[0]) / room.d[1], sin: room.d[0], pass };
+  pass *= room.pass / (1 - reflected(0, n, 1));
+  // The bubble's middle, seen through its half gap of liquid, stands HALF_GAP / n above the glass: that is where D is measured from.
+  return { x: p[0] + ((D - HALF_GAP / n) * room.d[0]) / room.d[1], sin: room.d[0], pass };
 }
 
 /** The share of the bulb's picture, moved by `at`, that falls inside the lens. */
@@ -133,29 +163,33 @@ function taken(at, na) {
   return inside / all;
 }
 
-/** Light inside each circle, share of what falls on the bubble; the last is all of it. The lamp's disc is laid over each landing in two dimensions. */
-function trace(R, D, na, circles) {
-  const got = circles.map(() => 0); let all = 0;
+/** Light inside each circle, share of what falls on the bubble; then all of it, and the part whose ray crossed dyed liquid. The lamp's disc is laid over each landing in two dimensions. */
+function trace(R, D, na, circles, n = N) {
+  const got = circles.map(() => 0), gotDyed = circles.map(() => 0); let all = 0, dyed = 0;
+  const L = Math.min(R, HALF_GAP), flat = R - L;
   const STEPS = 4000, blur = Math.abs(D) * LAMP;
   for (let i = 0; i < STEPS; i += 1) {
     const r = ((i + 0.5) / STEPS) * R, w = (2 * r) / (R * STEPS);
-    const l = ray(r, R, D);
+    const l = ray(r, R, D, n);
     if (!l) continue;
     const e = w * l.pass * taken(l.sin, na);
     if (e === 0) continue;
     all += e;
+    // Dyed liquid stands over and under the air: none above a pancake's window, the whole gap at its edge.
+    const wet = e * (1 - (L / HALF_GAP) * Math.sqrt(1 - (Math.max(r - flat, 0) / L) ** 2));
+    dyed += wet;
     for (const [k, c] of circles.entries()) {
       for (let j = 0; j < 12; j += 1) {
         const t = ((j + 0.5) / 12) * Math.PI;
-        for (const q of [0.409, 0.707, 0.913]) if (Math.hypot(l.x + q * blur * Math.cos(t), q * blur * Math.sin(t)) <= c) got[k] += e / 36;
+        for (const q of [0.409, 0.707, 0.913]) if (Math.hypot(l.x + q * blur * Math.cos(t), q * blur * Math.sin(t)) <= c) { got[k] += e / 36; gotDyed[k] += wet / 36; }
       }
     }
   }
-  return { got, all };
+  return { got, gotDyed, all, dyed };
 }
 
 const { page, close } = await openLab();
-const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
+const read = await page.evaluate(async ({ bubbles, dials, racks, DISH, SECTORS }) => {
   // The pass's own target, by its label: the app keeps no door to it, and the check should not need one.
   let tex = null, device = null;
   const make = GPUDevice.prototype.createTexture;
@@ -168,11 +202,17 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
   await lab.create(192);
   lab.dyeDisc(0.44, 0.47, 0.2, [0.15, 1.1, 0.9], 1.2);
   lab.dyeDisc(0.6, 0.56, 0.17, [1.2, 0.6, 0.1], 1.2);
-  lab.flush(); await lab.step(8);
-  lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.length * 4));
-  await lab.step(2, { bubbleClear: 1 });
+  const pool = bubbles[3];
+  for (let k = 0; k < 3; k += 1) lab.solver().addMix(pool.u, pool.v, 0.1, { oil: 1 });
+  const lay = async () => {
+    lab.flush(); await lab.step(8);
+    lab.solver().setBubbles(new Float32Array(bubbles.flatMap((b) => [b.u, b.v, b.mm / DISH, 1])), bubbles.length, 0.25, new Float32Array(bubbles.flatMap((b) => b.rim ?? [0, 0, 0, 0])));
+    await lab.step(2, { bubbleClear: 1 });
+  };
+  await lay();
+  const mix = await lab.chemistry('mix'), oil = mix ? mix.data[4 * (Math.floor(pool.u * mix.n) + Math.floor(pool.v * mix.n) * mix.n)] : 0;
   const SIZE = 384;
-  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8 }));
+  const shot = async (s, b) => new Uint8ClampedArray(await lab.render(SIZE, { lampGround: 1, ...s }, { zoom: 4, macroAmount: 0, view: true, cx: b.u, cy: b.v, bubbles: 0.8, keepPlate: true }));
   /** Mean of the three colours by distance from the picture's middle, a pixel a step. */
   const rings = (p) => {
     const sum = new Float64Array(SIZE), n = new Float64Array(SIZE);
@@ -193,7 +233,7 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
     await buf.mapAsync(GPUMapMode.READ);
     const v = new Uint16Array(buf.getMappedRange()), mm = DISH / side;
     const out = bubbles.map((b) => {
-      const circles = b.circles, got = circles.map(() => 0);
+      const circles = b.circles, got = circles.map(() => 0), sectors = new Array(SECTORS).fill(0);
       let all = 0, dyed = 0, mx = 0, my = 0;
       const far = b.mm + 14, x0 = Math.floor((b.u * DISH - far) / mm), y0 = Math.floor((b.v * DISH - far) / mm), k = Math.ceil((2 * far) / mm);
       for (let y = y0; y < y0 + k; y += 1) for (let x = x0; x < x0 + k; x += 1) {
@@ -201,11 +241,12 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
         if (r > far) continue;
         const l = half(v[2 * (y * side + x) + 1]); if (l === 0) continue;
         all += l; mx += l * dx; my += l * dy; dyed += half(v[2 * (y * side + x)]);
+        sectors[Math.floor(((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1) * SECTORS) % SECTORS] += l;
         // A texel a circle cuts is shared by how far in its middle is, or a small bubble's count is the grid's.
         for (const [i, c] of circles.entries()) got[i] += l * Math.min(1, Math.max(0, (c - r) / mm + 0.5));
       }
       const unit = (mm * mm) / (Math.PI * b.mm * b.mm);
-      return { circles, got: got.map((g) => g * unit), all: all * unit, dyed: dyed * unit, off: Math.hypot(mx, my) / all, mm };
+      return { circles, got: got.map((g) => g * unit), all: all * unit, dyed: dyed * unit, off: Math.hypot(mx, my) / all, sectors: sectors.map((q) => q / all), mm };
     });
     let everywhere = 0; for (let i = 1; i < v.length; i += 2) if (v[i]) everywhere += half(v[i]);
     buf.unmap(); buf.destroy();
@@ -216,9 +257,30 @@ const read = await page.evaluate(async ({ bubbles, dials, DISH }) => {
   const light = [], seen = [];
   for (const d of dials) { const p = await shot({ bubbleGlow: d.dial }, eye); light.push(await landed()); seen.push(rings(p)); }
   const back = await shot({ bubbleGlow: 0 }, eye);
-  const up = await shot({ projectorFocus: 0.55 }, eye), down = await shot({ projectorFocus: 0.45 }, eye);
-  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), up: rings(up), down: rings(down), pxPerMm: SIZE * 4 * 1.5 / DISH };
-}, { bubbles: BUBBLES.map((b) => ({ ...b, circles: circlesOf(b.mm) })), dials: DIALS, DISH });
+  const racked = [];
+  for (const r of racks) { await shot({ projectorFocus: r.focus }, eye); racked.push(await landed()); }
+  // The grey dish: one even dye, the same bubbles, and nothing else for one side to differ by.
+  await lab.create(192);
+  lab.dyeDisc(eye.u, eye.v, 0.45, [0.5, 0.5, 0.5], 0.3);
+  await lay();
+  const pxPerMm = (SIZE * 4 * 1.5) / DISH, lin = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  /** Mean linear light in the ring from 0.5 to 3 mm past the outline, by the quarter it stands in: right, down, left, up. */
+  const sides = (p) => {
+    const sum = [0, 0, 0, 0], n = [0, 0, 0, 0];
+    for (let y = 0; y < SIZE; y += 1) for (let x = 0; x < SIZE; x += 1) {
+      const dx = x + 0.5 - SIZE / 2, dy = y + 0.5 - SIZE / 2, r = Math.hypot(dx, dy) / pxPerMm - eye.mm;
+      if (r < 0.5 || r > 3) continue;
+      const q = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : dy > 0 ? 1 : 3, i = 4 * (y * SIZE + x);
+      sum[q] += lin(p[i]) + lin(p[i + 1]) + lin(p[i + 2]); n[q] += 3;
+    }
+    return sum.map((v, i) => v / n[i]);
+  };
+  const grey0 = sides(await shot({}, eye)), grey1 = sides(await shot({ bubbleGlow: 1 }, eye));
+  // The same dish with no dye in it: what the grey takes out of the lamp.
+  await lab.create(192); await lay();
+  const clear = sides(await shot({}, eye));
+  return { atRest, light, plain: rings(p0), seen, backOff: same(p0, back), racked, oil, grey0, grey1, clear, pxPerMm };
+}, { bubbles: [...BUBBLES, IN_OIL, LOBED].map((b) => ({ ...b, circles: circlesOf(b.mm) })), dials: DIALS, racks: RACKS, DISH, SECTORS });
 await close();
 
 const worst = (a, b) => a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0);
@@ -233,17 +295,45 @@ for (const [i, d] of DIALS.entries()) {
     check(`a ${b.cells} cell bubble's light lands where the trace puts it, ${d.name}`, worst(m.got, t.got) <= d.bar, `worst circle off by ${f2(worst(m.got, t.got))} of the light on the bubble (at most ${d.bar}); focused the other way the trace is ${f2(worst(m.got, back.got))} off, dead on ${f2(worst(m.got, dead.got))}`);
     check(`  and the two other focuses would miss that bar`, worst(m.got, back.got) > d.bar && worst(m.got, dead.got) > d.bar);
     check(`  and none of it is made or lost`, Math.abs(m.all - t.all) <= 0.01, `${f2(m.all)} of the light on the bubble drawn, ${f2(t.all)} traced (within 0.01)`);
+    check(`  and as much of it came through dye as the trace says`, Math.abs(m.dyed - t.dyed) <= 0.01, `${f2(m.dyed)} drawn, ${f2(t.dyed)} traced (within 0.01)`);
     check(`  and it is centred on the bubble`, m.off <= m.mm, `${f2(m.off)} mm off (at most a texel, ${f2(m.mm)})`);
   }
+  const wet = g.out[3], oil = trace(IN_OIL.mm, d.throwMm, d.na, wet.circles, N + (N_OIL - N) * read.oil), water = trace(IN_OIL.mm, d.throwMm, d.na, wet.circles);
+  check(`a bubble in oil bends by oil's index, ${d.name}`, worst(wet.got, oil.got) <= d.bar && worst(wet.got, water.got) > d.bar, `worst circle off by ${f2(worst(wet.got, oil.got))} (at most ${d.bar}); in water the trace is ${f2(worst(wet.got, water.got))} off`);
+  // How much of the light a lobed outline throws each way: a slice of a round bubble as wide as the outline is there.
+  const slices = (sign) => {
+    const w = new Array(SECTORS).fill(0);
+    for (let k = 0; k < SECTORS * 8; k += 1) {
+      const r = LOBED.mm * lobes((sign * (k + 0.5) * 2 * Math.PI) / (SECTORS * 8), LOBED.rim);
+      w[Math.floor(k / 8)] += trace(r, d.throwMm, d.na, []).all * r * r;
+    }
+    const sum = w.reduce((p, q) => p + q, 0);
+    return w.map((q) => q / sum);
+  };
+  const lobed = g.out[4].sectors, apart = (w) => w.reduce((p, q, k) => p + Math.abs(q - lobed[k]), 0) / 2;
+  const own = apart(slices(-1)), mirror = apart(slices(1));
+  if (process.env.VERBOSE) console.log(`   drawn  ${lobed.map((v) => (v * 100).toFixed(1)).join(' ')}\n   traced ${slices(-1).map((v) => (v * 100).toFixed(1)).join(' ')}`);
+  check(`a lobed bubble throws its light where its lobes are, ${d.name}`, own <= 0.05 && mirror > 0.15, `${f2(own)} of its light in the wrong slice (at most 0.05); against its mirror image ${f2(mirror)}`);
+}
+for (const [i, r] of RACKS.entries()) {
+  const g = read.racked[i], b = BUBBLES[1];
+  if (!g) { check(`racking Projector Focus ${r.name} draws the bent light`, false, 'the pass made no target'); continue; }
+  const m = g.out[1], t = trace(b.mm, r.throwMm, LENS, m.circles), other = trace(b.mm, -r.throwMm, LENS, m.circles);
+  check(`racking Projector Focus ${r.name} lands the light where the trace puts it`, worst(m.got, t.got) <= 0.02 && worst(m.got, other.got) > 0.02, `worst circle off by ${f2(worst(m.got, t.got))} (at most 0.02); racked the other way the trace is ${f2(worst(m.got, other.got))} off`);
 }
 const R = BUBBLES[1].mm * read.pxPerMm, L = HALF_GAP * read.pxPerMm;
 const least = (a) => Math.min(...a.slice(Math.floor(R - L), Math.ceil(R)));
 const mean = (a, x, y) => { const s = a.slice(Math.round(x), Math.round(y)); return s.reduce((m, v) => m + v, 0) / s.length; };
 const out = [R + 0.5 * read.pxPerMm, R + 3 * read.pxPerMm];
-if (process.env.VERBOSE) for (const [n, a] of [['plain', read.plain], ['half', read.seen[0]], ['one', read.seen[1]], ['up', read.up], ['down', read.down]]) console.log(`   ${n} ${a.slice(0, 80).map((v) => v.toFixed(0)).join(' ')}`);
+if (process.env.VERBOSE) for (const [n, a] of [['plain', read.plain], ['half', read.seen[0]], ['one', read.seen[1]]]) console.log(`   ${n} ${a.slice(0, 80).map((v) => v.toFixed(0)).join(' ')}`);
 check('at 0 the pass draws nothing, and the picture comes back byte for byte after the dial has been up', !read.atRest && read.backOff === 0, `${read.backOff} bytes differ`);
 check('at a half the ring is no longer black', least(read.seen[0]) >= 3 * least(read.plain), `darkest ring ${least(read.plain).toFixed(1)} of 255 at 0, ${least(read.seen[0]).toFixed(1)} at 0.5`);
 check('at the end the dye outside the bubble is brighter', mean(read.seen[1], ...out) >= mean(read.plain, ...out) * 1.1, `${mean(read.plain, ...out).toFixed(1)} of 255 at 0, ${mean(read.seen[1], ...out).toFixed(1)} at 1, half a millimetre to three past the outline`);
-for (const [n, a] of [['toward the wall', read.up], ['toward the lamp', read.down]]) check(`racking Projector Focus ${n} changes a bubble`, worst(a.slice(0, Math.ceil(R)), read.plain) >= 10, `its rings change by up to ${worst(a.slice(0, Math.ceil(R)), read.plain).toFixed(1)} of 255`);
+const all4 = (a) => a.reduce((p, q) => p + q, 0) / 4, gains = read.grey1.map((v, i) => v / read.grey0[i]);
+const ring = [BUBBLES[1].mm + 0.5, BUBBLES[1].mm + 3], lands = trace(BUBBLES[1].mm, DIALS[1].throwMm, DIALS[1].na, ring);
+const density = ((lands.got[1] - lands.got[0]) * BUBBLES[1].mm ** 2) / (ring[1] ** 2 - ring[0] ** 2), share = (lands.gotDyed[1] - lands.gotDyed[0]) / (lands.got[1] - lands.got[0]);
+const T = all4(read.grey0) / all4(read.clear), want = 1 + density * T ** (share - 1);
+check('on an even grey dish all four sides of the bubble brighten alike', Math.max(...gains) - Math.min(...gains) <= 0.03, `${gains.map(f2).join(', ')} times brighter (within 0.03)`);
+check('  and by the light the trace lands there', Math.abs(all4(gains) - want) <= 0.03, `${f2(all4(gains))} times, ${f2(want)} traced (${f2(density)} of the lamp lands, ${f2(share)} of it dyed, through dye passing ${f2(T)}; clear liquid is drawn at ${f2(all4(read.clear))})`);
 console.log(failed ? `\n${failed} FAILED` : '\nall ok');
 process.exit(failed ? 1 : 0);

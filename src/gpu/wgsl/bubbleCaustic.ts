@@ -153,12 +153,17 @@ struct Out {
     let m = 0.5 * (lo + hi);
     if (n * sin(2.0 * (asin(min(n * m, 1.0)) - asin(m))) < widest) { lo = m; } else { hi = m; }
   }
-  // The edges: the middle, the end of the flat window (the middle again for a ball), then even steps of the slope's sine.
+  // The edges: the middle, the end of the flat window (the middle again for a ball), then steps of the slope's sine.
+  // Even steps on the real lens. On one opened past real the last rays leave almost along the plate, and an even last
+  // step spread its light evenly from 10 mm out to 58: a twentieth of a small bubble's light lay past 14 mm where the
+  // trace puts 1 part in 250, and showed as a haze round the next bubble along. So the steps shorten toward the end
+  // as the lens opens, by the square of its aperture (6% off even on the real one).
+  let bunch = 1.0 + P.na * P.na;
   // Four of them, this ring's two and one either side, because a ramp is shared with the ring past it.
   var s: vec4f; var r: vec4f; var x: vec4f;
   for (var k = 0; k < 4; k++) {
     let at = clamp(i32(ring) + k - 1, 0, i32(P.rings));
-    s[k] = lo * f32(max(at - 1, 0)) / f32(P.rings - 1u);
+    s[k] = lo * (1.0 - pow(1.0 - f32(max(at - 1, 0)) / f32(P.rings - 1u), bunch));
     r[k] = select(flatTop + lens * s[k], 0.0, at == 0);
     let b = bent(s[k], n).x;
     x[k] = r[k] + P.throwUv * b / sqrt(max(1.0 - b * b, 1e-4));
