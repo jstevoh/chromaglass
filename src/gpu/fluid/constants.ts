@@ -135,7 +135,7 @@ export const WET_SUBSTEPS = 97;
 export const WET_PAIRS = (WET_SUBSTEPS - 1) / 2;
 export const AIR_EDGE_KERNELS: [string, string][] = [
   ['wetInit', 'r32float'], ['wetGapInit', 'r32float'], ['wetGapSeen', 'r32float'],
-  ['wetSmooth', 'r32float'], ['wetPrep', 'rgba16float'], ['wetCourant', 'r32float'],
+  ['wetSmooth', 'r32float'], ['wetPrep', 'rgba16float'], ['wetDivSave', 'r32float'], ['wetPinUpdate', 'rgba16float'], ['wetCourant', 'r32float'],
   ['wetPlan', 'r32float'], ['wetAdvect', 'r32float'], ['wetRelax', 'r32float'],
   ['wetSharpen', 'r32float'], ['wetToAir', 'rgba16float'],
 ];

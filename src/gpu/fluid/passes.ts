@@ -1536,7 +1536,7 @@ export class FluidPasses extends FluidFields {
     const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     const lv = this.hsLevelsOf()[0];
     this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
-    thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
+    this.thinSolveStep(pass, lv, cycles, openEdge, walls);
     this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
@@ -1614,8 +1614,12 @@ export class FluidPasses extends FluidFields {
     }
   }
 
+  /** One thin solve; FluidCover pins rim faces (38r-16b). */
+  protected thinSolveStep(p: GPUComputePassEncoder, l: typeof this.hsLevels[0], c: number, o: number, w: boolean): void {
+    thinSolve(this.hsRig!, p, l.warm, l.krylov, this.N, c, o, w);
+  }
   /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
-  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+  protected hsCycle(pass: GPUComputePassEncoder, l: number): void {
     const fold = this.foldZero && l > 0;
     if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS, fold); return; }
     this.hsSmoothLevel(pass, l, MG_SWEEPS, fold);

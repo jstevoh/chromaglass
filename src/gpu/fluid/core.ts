@@ -678,6 +678,7 @@ export class FluidCore {
   /** The air edge's wet fraction (PLAN 38r-16): 1 liquid, 0 air, lazy until air enters under the cover. */
   protected wet: PingPong | null = null;
   protected wetSoft: GPUTexture | null = null;
+  protected wetDiv: GPUTexture | null = null;
   protected wetGapSeen: GPUBuffer | null = null;
   protected wetJump: GPUBuffer | null = null;
   protected wetMost: GPUBuffer | null = null;
