@@ -39,10 +39,31 @@ import { FluidWet, POUR_FILM_DESORB_SECONDS } from './wet';
 /** Alcohol Bursts' top: twice the real mixture's pull (re-exported by alcohol.ts). */
 export const ALCOHOL_BURST_MAX = 2;
 
-/** Pool Depth's top, in mm: past about 0.7 mm the gravity face cap starts to slow the levelling. */
+/** Pool Depth's top, in mm: the lubrication model's own reach on a plate whose features are centimetres. */
 export const LAYER_DEPTH_MAX_MM = 1;
 /** Most sub-steps a step takes for the layer (three dispatches each). */
 const LAYER_MAX_SUBS = 32;
+/** Multigrid cycles a step for the levelling solve, and its sweeps before and after each coarser grid. */
+const LAYER_MG_CYCLES = 2;
+const LAYER_MG_SWEEPS = 2;
+/** Sweeps on the coarsest grid (4 to 7 cells across), where a sweep costs nothing and eight solve it. */
+const LAYER_MG_COARSEST_SWEEPS = 8;
+/** The solve's kernels, all writing `rgba32float` (wgsl/fluid/layer.ts). */
+const LAYER_MG_KERNELS = ['layerCoef', 'layerCoarsen', 'layerStart', 'layerSmooth', 'layerRestrict', 'layerProlong'];
+
+/**
+ * One grid of the levelling solve: its size, ℓ² in its own cells, its face
+ * conductances and open weights, its (u, p, f, g), and the names of its two
+ * argument buffers (one per colour swept: a name carries one value a step).
+ */
+interface LayerGrid {
+  n: number;
+  l2: number;
+  coef: GPUTexture;
+  st: PingPong;
+  red: string;
+  black: string;
+}
 /** Length scale of the levelling clock, metres: a bump the size of a poured drop's ring. */
 const LAYER_SETTLE_SCALE = 0.01;
 
@@ -56,6 +77,12 @@ export class FluidLayer extends FluidWet {
   private layerDrive: GPUTexture | null = null;
   private layerSettle = 0;
   private layerThin = false;
+  /** The levelling solve's grids, finest first; made on the layer's first step at this size. */
+  private layerGrids: LayerGrid[] = [];
+  /** True while the finest grid's p is the last step's, so the solve starts from it. */
+  private layerWarm = false;
+  /** True once every kernel of the solve is compiled (`layerWanted` asks until then). */
+  private layerBuilt = false;
 
   private driveShares(p: GpuStepParams, thin: boolean): [number, number] {
     const soap = this.mix && this.mixLive ? soapStrength(p.surfactantFlow, this.soapPoured) : 0;
@@ -66,6 +93,18 @@ export class FluidLayer extends FluidWet {
 
   protected override layerWanted(p: GpuStepParams): boolean {
     if (!((p.layerDepth ?? 0) > 0)) return false;
+    /*
+      Pool Depth is up, so the solve may run on the next pour: compile its
+      kernels behind the show now. A kernel that is not ready when the layer
+      first steps is compiled there and then (`run`), which is right for a
+      check and a hitch on a stage; asking here, every step until all six
+      answer, keeps that off the show.
+    */
+    if (!this.layerBuilt) {
+      let built = true;
+      for (const name of LAYER_MG_KERNELS) if (!this.builtPipeline(name, RGBA32)) built = false;
+      this.layerBuilt = built;
+    }
     if (this.layerLive) return true;
     const [soap, alc] = this.driveShares(p, (p.thinGap ?? 0) > 0.5);
     return soap > 0 || alc > 0;
@@ -132,26 +171,33 @@ export class FluidLayer extends FluidWet {
     const dx = this.dishMetres / this.N;
     const kM = (h0 * seconds) / (2 * mu * dx * dx);
     const kG = (WATER_DENSITY * 9.81 * h0 ** 3 * seconds) / (3 * mu * dx * dx);
-    // Enough sub-steps that the Marangoni face stays under 0.16 for the strongest active ΔΠ
-    // (0.016 N/m for RM-D/pour films, up to SOAP_DROP for soap or ethanol's drop for Alcohol Bursts)
-    // and gravity's under its cap at a 1.5× rim (1.5³ ≈ 3.4).
+    /*
+      Sub-steps. The film's pull is explicit: enough that its face stays under
+      0.16 for the strongest active ΔΠ (0.016 N/m for RM-D and pour films, up
+      to SOAP_DROP for soap or ethanol's drop for Alcohol Bursts). The weight
+      and the surface's curvature are not a stability matter any more (their
+      pressure is solved for the end of the step, below); the sub-steps only
+      carry the layer down that pressure, and √kG of them keep the conductance
+      H³ they carry it with close to the layer's own as it moves.
+    */
     const maxPi = Math.max(
       this.oilSpreadLive ? 0.016 : 0,
       soap * SOAP_DROP,
       alc * (WATER_SIGMA - ETHANOL_SIGMA),
     ) || 0.016;
-    const subs = Math.max(1, Math.min(LAYER_MAX_SUBS, Math.ceil(Math.max((kM * maxPi) / 0.16, (kG * 3.4) / 0.12))));
+    const subs = Math.max(1, Math.min(LAYER_MAX_SUBS, Math.ceil(Math.max((kM * maxPi) / 0.16, Math.sqrt(kG)))));
     const keep = this.pourFilm ? Math.exp(-seconds / subs / POUR_FILM_DESORB_SECONDS) : 0;
     const dyeArgs = this.arg('layer dye', [kM / subs, kG / subs, 0, 0, rim, 0, 0, 0]);
     const covArgs = this.arg('layer cov', [kM / subs, kG / subs, keep, 1, rim, 0, 0, 0]);
     const h = this.dropLayer!;
+    const head = this.solveLayer(pass, h.read, sp && this.oilSpreadLive ? sp.read : this.blank('rgba'), wet, kG, rim);
     for (let s = 0; s < subs; s++) {
       // Every kernel reads the sub-step's old H and film, so all active fields swap together.
       const spTex = sp && this.oilSpreadLive ? sp.read : this.blank('rgba');
-      this.run(pass, 'layerMove', this.dye.write, [h.read, spTex, wet, driveTex, this.dye.read], dyeArgs);
-      this.run(pass, 'layerH', h.write, [h.read, spTex, wet, driveTex], dyeArgs);
+      this.run(pass, 'layerMove', this.dye.write, [h.read, spTex, wet, driveTex, head, this.dye.read], dyeArgs);
+      this.run(pass, 'layerH', h.write, [h.read, spTex, wet, driveTex, head], dyeArgs);
       if (sp && this.oilSpreadLive) {
-        this.run(pass, 'layerMove', sp.write, [h.read, sp.read, wet, driveTex, sp.read], covArgs);
+        this.run(pass, 'layerMove', sp.write, [h.read, sp.read, wet, driveTex, head, sp.read], covArgs);
         sp.swap();
       }
       this.dye.swap();
@@ -160,12 +206,98 @@ export class FluidLayer extends FluidWet {
     return true;
   }
 
+  /**
+   * The solve's grids for this plate: halved while the size is even and the
+   * next is at least 4 across (128 → 4 in six grids, 192 → 6, 1024 → 4 in nine).
+   */
+  private layerGridsFor(): LayerGrid[] {
+    if (this.layerGrids.length && this.layerGrids[0].n === this.N) return this.layerGrids;
+    for (const g of this.layerGrids) {
+      this.disposer.release(g.coef);
+      this.disposer.release(g.st.a);
+      this.disposer.release(g.st.b);
+    }
+    const dx = this.dishMetres / this.N;
+    let l2 = WATER_SIGMA / (WATER_DENSITY * 9.81 * dx * dx);
+    const grids: LayerGrid[] = [];
+    for (let n = this.N, l = 0; ; n /= 2, l2 /= 4, l++) {
+      grids.push({
+        n,
+        l2,
+        coef: this.disposer.track(this.device.createTexture({
+          label: `layer level ${l} faces`, size: [n, n], format: RGBA32, usage: FIELD_USAGE,
+        })),
+        st: new PingPong(this.device, this.disposer, [n, n], RGBA32, `layer level ${l}`),
+        red: `layer mg ${l} red`,
+        black: `layer mg ${l} black`,
+      });
+      if (n % 2 !== 0 || n / 2 < 4) break;
+    }
+    this.layerGrids = grids;
+    this.layerWarm = false;
+    return grids;
+  }
+
+  /** `sweeps` red-black sweeps of one grid (each colour reads the other's fresh values). */
+  private sweepLayer(pass: GPUComputePassEncoder, g: LayerGrid, red: GPUBuffer, black: GPUBuffer, sweeps: number): void {
+    for (let i = 0; i < sweeps; i++) {
+      this.run(pass, 'layerSmooth', g.st.write, [g.st.read, g.coef], red, g.n);
+      g.st.swap();
+      this.run(pass, 'layerSmooth', g.st.write, [g.st.read, g.coef], black, g.n);
+      g.st.swap();
+    }
+  }
+
+  /**
+   * The implicit levelling solve (PLAN 47g-2, the equations in
+   * wgsl/fluid/layer.ts): the layer's pressure head at the end of this step,
+   * from H as it stands. Answers the finest grid's (u, p, f, g) for the
+   * sub-steps to read p from.
+   *
+   * `h` is the layer's H, `film` and `wet` what the face kernels read (which
+   * faces are open is the same question for both), `kG` the whole step's.
+   */
+  private solveLayer(pass: GPUComputePassEncoder, h: GPUTexture, film: GPUTexture, wet: GPUTexture, kG: number, rim: number): GPUTexture {
+    const grids = this.layerGridsFor();
+    const last = grids.length - 1;
+    const fine = grids[0];
+    this.run(pass, 'layerCoef', fine.coef, [h, film, wet], this.arg('layer mg faces', [0, kG, 0, 0, rim, 0, 0, 0]));
+    for (let l = 0; l < last; l++) {
+      const g = grids[l];
+      this.run(pass, 'layerCoarsen', grids[l + 1].coef, [g.coef], this.arg(g.red, [g.n, 0, g.l2, 0]), g.n / 2);
+    }
+    this.run(pass, 'layerStart', fine.st.write, [h, fine.coef, fine.st.read], this.arg('layer mg start', [fine.n, this.layerWarm ? 0 : 1, fine.l2, 0]));
+    fine.st.swap();
+    for (let cycle = 0; cycle < LAYER_MG_CYCLES; cycle++) {
+      for (let l = 0; l < last; l++) {
+        const g = grids[l];
+        const red = this.arg(g.red, [g.n, 0, g.l2, 0]);
+        this.sweepLayer(pass, g, red, this.arg(g.black, [g.n, 1, g.l2, 0]), LAYER_MG_SWEEPS);
+        const c = grids[l + 1];
+        this.run(pass, 'layerRestrict', c.st.write, [g.st.read, g.coef], red, c.n);
+        c.st.swap();
+      }
+      const g = grids[last];
+      this.sweepLayer(pass, g, this.arg(g.red, [g.n, 0, g.l2, 0]), this.arg(g.black, [g.n, 1, g.l2, 0]), LAYER_MG_COARSEST_SWEEPS);
+      for (let l = last - 1; l >= 0; l--) {
+        const f = grids[l];
+        const red = this.arg(f.red, [f.n, 0, f.l2, 0]);
+        this.run(pass, 'layerProlong', f.st.write, [f.st.read, f.coef, grids[l + 1].st.read], red, f.n);
+        f.st.swap();
+        this.sweepLayer(pass, f, red, this.arg(f.black, [f.n, 1, f.l2, 0]), LAYER_MG_SWEEPS);
+      }
+    }
+    this.layerWarm = true;
+    return fine.st.read;
+  }
+
   /** The layer at rest (H = 1 everywhere), made on first use. */
   private restLayer(pass: GPUComputePassEncoder): void {
     if (!this.dropLayer || this.dropLayer.size[0] !== this.N) {
       this.dropLayer = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'marangoni layer');
     }
     for (const t of [this.dropLayer.a, this.dropLayer.b]) this.fill(pass, t, [1, 0, 0, 0], this.N);
+    this.layerWarm = false;
   }
 
   /**
@@ -211,6 +343,7 @@ export class FluidLayer extends FluidWet {
     this.layerLive = true;
     this.layerDepthM = mm / 1000;
     this.layerSettle = 120;
+    this.layerWarm = false;
     this.reads.wroteOne();
   }
 
@@ -223,6 +356,7 @@ export class FluidLayer extends FluidWet {
   override clear(): void {
     this.layerLive = false;
     this.layerDepthM = 0;
+    this.layerWarm = false;
     super.clear();
   }
 
@@ -230,6 +364,7 @@ export class FluidLayer extends FluidWet {
     if (slice === 0) {
       this.layerLive = false;
       this.layerDepthM = 0;
+      this.layerWarm = false;
     }
     return super.clearSlice(slice);
   }
