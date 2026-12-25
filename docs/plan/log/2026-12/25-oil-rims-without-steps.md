@@ -39,6 +39,13 @@ from its own smooth line, in cells: the rms over every rim, and the 95th percent
 The vote off is `edgesteps`' own control, at both grids. The solver's other checks (drops, films, flow and
 pace) were read on the same code; their readings are in the pull request.
 
+**With 53-16a's fix for Splodascope.** That one landed on main the same evening and touched the same
+lines: it narrowed the share of the inward pull that Film Hold gives back, and the films' own law, to true
+films, because both had been eating the walls of round pockets. Here neither exists any more, so its film
+test went with them, and its other half (a pour's volume is its own liquid's, `mixPour.ts`) is kept whole.
+`npm run oilspeckle` on the two together: 6 of 6, at sixty steps a second 1 speck of water, 1 of oil and 4
+ragged cells, at thirty 0, 1 and 1 (its bars are 5 and 15; before 53-16a, 144 specks and 204 ragged cells).
+
 ## Found
 - **13-native-1h-2i-1** (S, open): under S 8 (256² at sixty steps a second) each cell still reads its own
   law, so a 256² grid keeps some of its stair. With the vote on there the plate was livelier: `npm run
@@ -48,3 +55,7 @@ pace) were read on the same code; their readings are in the pull request.
   desktop open at 512² and the governor's next grid is 384², so this reaches only the smallest grid.
 - **13-native-1h-2i-2** (S, open): the wall itself, before and after, at 3840x2160: the picture of an edge
   one to one and the frames a second. Needs `docs/plan/needs/13-native-1h-2i-2-mbp.md`.
+
+## Notes
+- **53-16q**: the test of a true film (`filmFaces`) is gone with the two laws that asked it; nothing in the
+  oil's tension asks which cells are a film's now. What it let go of has no reader left.

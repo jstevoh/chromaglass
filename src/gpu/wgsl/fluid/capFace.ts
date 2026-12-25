@@ -451,6 +451,14 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
     off a cell's own oil was 0.55 where the blur's waist pulled at one over a
     cell. Read at the middle of the edge the waist is the edge's own bow,
     and the push is measured at the same place (\`npm run filmhold\`).
+
+    PLAN 53-16a had found what that share cost at 512²: the wall of a round
+    pocket of water has oil both ways along itself, so it read as a film,
+    lost the concave pull that is its own, and frayed into specks in
+    Splodascope's rings. It narrowed the share, and the films' law with it, to
+    water with other oil straight across and open along the edge (filmFaces).
+    With neither the share nor that law left there is nothing to narrow, and
+    \`npm run oilspeckle\` holds the rings clean on this.
   */
   capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_DRAIN_READ_WGSL}${MID_WGSL}
 @group(0) @binding(2) var soft: texture_2d<f32>;

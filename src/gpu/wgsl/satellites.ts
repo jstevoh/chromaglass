@@ -26,7 +26,8 @@
  */
 
 import { PLATE_STRUCT } from './plateFields';
-import { LAMP_FIELD_WGSL, BULB_FILL, STAGE_METRES } from './lampField';
+import { LAMP_FIELD_WGSL, STAGE_METRES } from './lampField';
+import { LAMP_PASS_WGSL } from './bubbleOptics';
 import { DARK_LIGHT_WGSL } from './plateDarkField';
 import {
   AIR_DIFFUSIVITY, AIR_SOLUBILITY, AIR_TAKES, COALESCE, CONTACT_FILM, CONTACT_SHARE, DISH_RIM, DROP_NA, GAP_METRES, N_WATER, PLATE_METRES,
@@ -187,6 +188,7 @@ ${PLATE_STRUCT}
 @group(0) @binding(2) var<storage, read> sats: array<Sat>;
 @group(0) @binding(3) var scene: texture_2d<f32>;
 ${LAMP_FIELD_WGSL}
+${LAMP_PASS_WGSL}
 ${DARK_LIGHT_WGSL}
 
 struct Out {
@@ -245,9 +247,21 @@ fn culled() -> Out {
 
 /*
   One ray through the sphere at impact parameter s (lib/satellites speckRay):
-  x the bright field's share of the bulb it keeps, yzw the dark field's ring
+  x the bright field's share of the lamp it keeps, yzw the dark field's ring
   light, both after Fresnel at the faces it crossed (none lost past the
   critical angle, where the face turns it back whole).
+
+  The lamp is the bulb and the condenser's stray glow round it (lampPass,
+  PLAN 38h-16m), as a bubble's meniscus has seen it since 38h-16j. With the
+  bulb alone a speck's rim was drawn pure black from the ray that leaves the
+  bulb's image (bent past 1.9 aperture radii, s about 0.5) outward, beside a
+  bubble's wall that greyed at the same bend: two pieces of the one plate
+  under two lamps. The glow reaches 3.36 radii, so the refracted rays out to
+  s about 0.69 now keep its share (0.0085 of the plate's light at s 0.6,
+  about 0.11 of it on the screen's curve) and the rest of the rim, whose
+  rays the sphere turns back by more than the glow is wide, stays as dark as
+  it was. keep multiplies light (o.behind is the scene in light), so the
+  share goes in as it is, with no screen curve.
 */
 fn speckRay(s: f32) -> vec4f {
   let c = clamp(s, 0.0, 0.999999);
@@ -264,7 +278,7 @@ fn speckRay(s: f32) -> vec4f {
   } else {
     bend = (PI - 2.0 * phi) / ${f(DROP_NA)};
   }
-  let keep = pupilPass(vec3f(bend), vec3f(${f(BULB_FILL)})).x;
+  let keep = lampPass(vec3f(bend)).x;
   return vec4f(share * keep, share * darkLight(bend));
 }
 

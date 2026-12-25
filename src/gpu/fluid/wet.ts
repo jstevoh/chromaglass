@@ -498,7 +498,6 @@ export class FluidWet extends FluidCover {
       }
       pass.end();
       enc.clearBuffer(this.press);
-      enc.clearBuffer(this.spress);
       if (this.hsPour) enc.clearBuffer(this.hsPour);
       if (this.hsLiftPsi) enc.clearBuffer(this.hsLiftPsi);
       if (this.hsSealPsi) enc.clearBuffer(this.hsSealPsi);

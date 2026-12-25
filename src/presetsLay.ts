@@ -9,6 +9,7 @@ import { layOuzoLooks } from './presetsOuzo';
 import { layGardenLooks } from './presetsGarden';
 import { layVortexLooks } from './presetsVortex';
 import { VORTEX_ON_HOLD } from './lib/vortexHold';
+import { holdLooks } from './lib/lavaHold';
 import { layStirCords } from './lib/stir';
 import { laySlideCords } from './lib/glassSlide';
 import { layMusicCords } from './lib/musicCords';
@@ -81,4 +82,7 @@ export function layLooks(presets: Preset[]): void {
   finishKindLooks(presets);
   layVideoLooks(presets);
   laySlitLooks(presets);
+  // On hold (lib/lavaHold.ts, PLAN 54r-1n-n): Lava Lamp and the looks made from it leave the
+  // list last, after every pass has read them, so the derived looks were laid as they always are.
+  holdLooks(presets);
 }

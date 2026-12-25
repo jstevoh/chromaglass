@@ -11,6 +11,7 @@ import { carrierViscosity, WATER_NU } from '../../lib/turntable';
 import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32, REST_GAP, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { FluidFilmCarry } from './filmCarry';
+import { MIX_POURS_MOST, pourHole, poursOil } from './mixPour';
 
 /**
  * Dimensionless Reynolds/Chesters drainage geometry factor (R_film / h_crit)^2
@@ -25,6 +26,45 @@ export const FILM_HEAL_SECONDS = 1.5;
 export class FluidFilmDrain extends FluidFilmCarry {
   private readonly relaxNums = new Float64Array(3);
   private oilSubBuf: GPUBuffer | null = null;
+  /** Volume poured since the last step, for the oil it landed in (mixPour.ts): eight numbers each, `mixPour`'s two vectors. */
+  private readonly pourNums = new Float32Array(8 * MIX_POURS_MOST);
+  private mixPours?: number;
+  private pourBuf?: GPUBuffer;
+  private readonly holeNums = new Float64Array(2);
+
+  /** A pour with volume is kept for the mix's next step, once every body it lays is down (mixPour.ts). */
+  override pour(...a: Parameters<FluidFilmCarry['pour']>): void {
+    super.pour(...a);
+    const [x, y, radius, take, , volume = true, what] = a;
+    if (!volume || !this.hsPour || !(radius > 0) || !(take > 0)) return;
+    // The first drop of oil on a bare plate is poured a moment before its body makes the mix live: kept, alone.
+    const oil = poursOil(what);
+    if (!this.mixLive) this.mixPours = undefined;
+    const k = this.mixPours ?? 0;
+    if (!(this.mixLive || oil) || k >= MIX_POURS_MOST) return;
+    const [hole, cut] = oil ? [0, 0] : pourHole(radius, take, this.N, this.holeNums);
+    this.pourNums.set([x, y, radius, take, hole, cut, 0, 0], 8 * k);
+    this.mixPours = k + 1;
+  }
+
+  protected override resetClearFlags(): void {
+    super.resetClearFlags();
+    this.mixPours = undefined;
+  }
+
+  /** Give each pour's volume the oil of the cells it went into, and open a water drop's hole, before the carry. */
+  private stepMixPours(pass: GPUComputePassEncoder, m: PingPong): void {
+    const pipe = this.pipeline('mixPour', m.format);
+    if (pipe) {
+      const buf = (this.pourBuf ??= this.disposer.track(this.device.createBuffer({ label: 'mix pours', size: this.pourNums.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST })));
+      this.device.queue.writeBuffer(buf, 0, this.pourNums);
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, bindGroup(this.device, pipe, [this.sim, this.arg('mix pour', [this.mixPours ?? 0, 0, 0, 0]), m.read, m.write, buf]));
+      pass.dispatchWorkgroups(Math.ceil(this.N / 8), Math.ceil(this.N / 8));
+      m.swap();
+    }
+    this.mixPours = undefined;
+  }
   private readonly chNums = new Float64Array(3);
 
   static filmDrainBuilds(filmHold: boolean): [string, GPUTextureFormat[], boolean][] {
@@ -39,6 +79,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
     return [
       ['mixUpdate', [RGBA32], open.mix || open.oil],
       ['mixPhase', [RGBA32], open.oilPull],
+      ['mixPour', [RGBA32], open.mix || open.oil],
       ['mixFilmMu', [R32], open.filmHold && open.oilPull],
       ['mixMu', [RGBA32], open.oilPull && MIX_PHASE_CH > 0],
     ];
@@ -128,6 +169,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
     mixNums: Float64Array,
   ): void {
     this.advectFilmDrain(pass, p, disp, thin);
+    if (this.mixPours) this.stepMixPours(pass, m);
     if (thin) {
       this.carrySubsteps(pass, 'mixAdvect', m, this.arg('mix advect thin', [+sealed, 0, 0, 0, 0, disp, 1, REST_GAP]), undefined, this.mixArgs(+sealed, disp, this.mixGapPrimed, this.airCarry ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0));
       this.runMixGapSeen(pass);

@@ -1,8 +1,11 @@
 import type { CSSProperties, MutableRefObject, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PALETTE } from '../constants';
-import { DEFAULT_LIQUID_TYPES } from '../types';
+import { DEFAULT_LIQUID_TYPES, type VisualizerSettings } from '../types';
 import { bottleSwatch, isClearLiquid } from '../lib/liquidColour';
+import { PROJECTOR_LENS_SPECS, PROJECTOR_STAGE_MM } from '../lib/lens';
+import { decodeOwnLens } from '../lib/lensFile';
+import { projectorLensIdAt } from '../lib/lensUi';
 import type { RemoteAction, RemoteState } from '../lib/remoteProtocol';
 import type { RemoteStatus } from '../hooks/useRemoteLink';
 import { isPadPicture, type PadPictureMessage } from '../lib/padPicture';
@@ -67,6 +70,19 @@ export function ratioName(aspect: number): string {
   const known: [number, number][] = [[16, 9], [16, 10], [4, 3], [3, 2], [5, 4], [1, 1], [21, 9], [9, 16], [10, 16], [3, 4]];
   for (const [w, h] of known) if (Math.abs(aspect - w / h) <= 0.01 * (w / h)) return `${w}:${h}`;
   return `${aspect.toFixed(2)}:1`;
+}
+
+/**
+ * Whether the laptop's active projector lens is an equidistant fisheye dome
+ * (matching `engine/pointer.ts` and `gpu/plate.ts`: off in photo mode, when
+ * the camera pass runs, or in the tank's side view).
+ */
+function domeLensFocalMm(settings: Partial<VisualizerSettings> | undefined): number | null {
+  if (!settings) return null;
+  if (settings.renderStyle === 'photo' || (settings.camera ?? 0) > 0.001 || (settings.tank ?? 0) > 0.001) return null;
+  const own = decodeOwnLens(settings.lensOwn);
+  if (own) return own.actsOn === 'projector' && own.mapping === 'equidistant' ? Math.max(1, own.focalLengthMm) : null;
+  return projectorLensIdAt(settings.lensType) === 'dome_fisheye' ? PROJECTOR_LENS_SPECS.dome_fisheye.focalLengthMm : null;
 }
 
 /** A picture older than this is a laptop that stopped drawing (a hidden window, an older build): the frame dims. */
@@ -184,6 +200,12 @@ export function DrawScreen(p: DrawScreenProps) {
   const foot = side ? 76 : 136;
   // The wall's shape: 16:9 (the design's) until the laptop's first picture says otherwise.
   const [aspect, setAspect] = useState(16 / 9);
+  const domeFocalMm = domeLensFocalMm(p.state?.settings);
+  const isDome = domeFocalMm !== null;
+  // On a square domemaster frame, round the border only when the equidistant
+  // fisheye puts the entire plate inside the inscribed circle (r <= 0.5).
+  const squareDome = isDome && Math.abs(aspect - 1) <= 0.02
+    && (Math.atan((Math.SQRT1_2 * PROJECTOR_STAGE_MM) / domeFocalMm) * domeFocalMm) / PROJECTOR_STAGE_MM <= 0.5;
   const pictureRef = useWallPicture(p.pictureSink, (a) => {
     setAspect(prev => (Math.abs(prev - a) > 0.002 * prev ? a : prev));
   });
@@ -307,10 +329,11 @@ export function DrawScreen(p: DrawScreenProps) {
       <div className={`pointer-events-none absolute flex items-center justify-center ${tablet ? 'inset-3' : 'inset-x-4 inset-y-0'}`} style={{ containerType: 'size' }}>
         <div
           ref={p.wallRef}
-          className={`relative overflow-hidden border border-dashed ${tablet ? 'rounded-lg' : ''} ${p.connected ? 'border-white/30' : 'border-white/10'}`}
+          className={`relative overflow-hidden border border-dashed ${squareDome ? 'rounded-full' : tablet ? 'rounded-lg' : ''} ${p.connected ? 'border-white/30' : 'border-white/10'}`}
           style={{ width: `min(100cqw, calc(100cqh * ${aspect}))`, aspectRatio: String(aspect) }}
           data-testid="draw-wall"
           data-aspect={aspect.toFixed(4)}
+          data-shape={isDome ? 'dome' : 'rect'}
         >
           {/*
             The wall itself, stretched to the frame: the picture is the canvas
@@ -325,9 +348,18 @@ export function DrawScreen(p: DrawScreenProps) {
             data-testid="draw-picture"
             data-frames="0"
           />
-          {/* On the phone the dye rail lies over the frame's left edge, so the label starts past it. */}
-          <span className={`absolute top-2 font-mono text-[12px] text-muted [text-shadow:0_1px_2px_#000] ${tablet ? 'left-2.5' : 'left-11'}`}>
-            {tablet ? `wall ${ratioName(aspect)} · every touch lands on the wall` : `wall ${ratioName(aspect)}`}
+          {isDome && !squareDome && (
+            <div
+              className="pointer-events-none absolute inset-0 rounded-full border border-dashed border-white/25"
+              aria-hidden
+              data-testid="draw-dome-guide"
+            />
+          )}
+          {/* On the phone the dye rail lies over the frame's left edge, so the label starts past it; on a circular dome frame it centres at the top. */}
+          <span className={`absolute font-mono text-[12px] text-muted [text-shadow:0_1px_2px_#000] ${
+            squareDome ? 'left-1/2 top-3 -translate-x-1/2 whitespace-nowrap' : `top-2 ${tablet ? 'left-2.5' : 'left-11'}`
+          }`}>
+            {tablet ? `wall ${ratioName(aspect)}${isDome ? ' · dome' : ''} · every touch lands on the wall` : `wall ${ratioName(aspect)}${isDome ? ' · dome' : ''}`}
           </span>
           {!p.connected && (
             <span className={`pointer-events-auto absolute inset-0 flex flex-col items-center justify-center gap-3 text-center transition-colors ${tablet ? 'px-6' : 'px-16'} text-[13px] ${offlineTap ? 'font-semibold text-warn' : 'text-text-2'}`}>
