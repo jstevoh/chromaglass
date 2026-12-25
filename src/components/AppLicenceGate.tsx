@@ -178,6 +178,10 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
 
   const looked = useRef(false);
   useEffect(() => {
+    // Written out rather than as ACCOUNTS: the builder drops what follows only
+    // for the name itself, and with it the import that would otherwise put
+    // Firebase in a build that has no accounts (`npm run signin`, 1a).
+    if (!import.meta.env.VITE_FIREBASE_API_KEY) return;
     if (!handoff?.provider || looked.current) return;
     looked.current = true;
     void (async () => {
@@ -335,7 +339,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
               : !handedToApp
                 ? "You're signed in here, and your licence is on this Mac. To sign the app's window in too, use your email and password there, or Continue with Google or Apple again. You can close this tab."
                 : appTook === 'yes'
-                  ? 'Done. The ChromaGlass app is signed in and back in front. This tab closes by itself; if it stays, close it.'
+                  ? 'Done. The ChromaGlass app is signed in and back in front. You can close this tab.'
                   : byTab && appTook === 'no'
                     ? `The ChromaGlass app didn't pick up this sign-in. Is it still open? Press Continue with ${providerName} in the app again.`
                   : appTook === 'no'
