@@ -67,4 +67,5 @@ shard's.
 ## Notes
 - **50d-5c-2** and **50d-5e-3b** are what is left of the settings and device rows that needs
   no one's word: both large, one thread of their own.
-- **50d-5e-2b** still waits on the owner's word (`docs/plan/needs/50d-5e-2b-film-pour-words.md`).
+- **50d-5e-2b** is not here: the owner said yes to both words on 2026-12-25, and they come in their
+  own PR with the frame copies (50d-5e-8).
