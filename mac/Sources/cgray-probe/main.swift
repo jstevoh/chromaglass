@@ -139,7 +139,8 @@ do {
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
-              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name,
+              "cells": args.contains("--cells") ? r.cellRows(spheres: s.spheres.count).map { $0.map(Double.init) } : []])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
@@ -188,12 +189,13 @@ do {
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
         } }
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
-        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borderCount, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
+        emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borders.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
               "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
               "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
               "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
-              "layers": layers, "media": media])
+              "layers": layers, "media": media,
+              "cells": args.contains("--cells") ? r.cellRows(spheres: scene.spheres.count).map { $0.map(Double.init) } : []])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from

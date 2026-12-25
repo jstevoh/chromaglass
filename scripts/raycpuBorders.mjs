@@ -112,15 +112,22 @@ export function borderLines(check, O, { exe, text, base, size, jitter, rayOf, nw
   const scenes = {
     'three alike, from the side': { balls: ring(0.003, 0.02), eye: [0.004, -0.04, 0.0185], fovY: 0.06 },
     'three unlike, aslant': { balls: [[[-0.0021, -0.0004, 0.0195], 0.0029], [[0.0023, 0.0007, 0.0204], 0.0033], [[0.0002, 0.0031, 0.0228], 0.0026]], eye: [-0.012, -0.036, 0.004], fovY: 0.04 },
+    // The first again, over a plate with oil on its water. The liquid in a thread above the level is the top layer's,
+    // so this one is full of oil: clearer than the dyed water and slower for light. Taken for water it is `other`.
+    'three alike, over oil': {
+      balls: ring(0.003, 0.02), eye: [0.004, -0.04, 0.0185], fovY: 0.06, holds: { dye: [0, 0, 0], nw: O.cauchy(O.CAUCHY_OIL.a, O.CAUCHY_OIL.b, 555) },
+      plate: { media: [[1, 0, 0], [O.CAUCHY_OIL.a, O.CAUCHY_OIL.b, 0], [O.CAUCHY_WATER.a, O.CAUCHY_WATER.b, 1]], layers: [{ flat: 0.003, above: 0, below: 1 }, { flat: 0.002, above: 1, below: 2 }] },
+    },
   };
   let ok = fat.ok && once, first = null;
   const said = [];
-  for (const [what, { balls, eye, fovY }] of Object.entries(scenes)) {
+  for (const [what, { balls, eye, fovY, plate, holds }] of Object.entries(scenes)) {
     const cells = pressed(O, balls, CAP, WALL), one = cells.borders.length === 1 && cells.planes.length === 6;
     if (!one) { ok = false; said.push(`${what}: the page finds ${cells.planes.length} walls and ${cells.borders.length} threads, not 6 and 1`); continue; }
-    const scene = { ...base, eye, target: cells.borders[0][1], fovY, dye, ...cells }, truth = foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw });
+    const scene = { ...base, ...plate, eye, target: cells.borders[0][1], fovY, dye, ...cells }, truth = foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw, ...holds });
+    const water = holds && foam(O, balls, cells.borders[0], { CAP, WALL, dye, nw });
     const im = traceCpu(exe, 'thread', scene, { size, jitter }), bare = traceCpu(exe, 'nothread', { ...scene, borders: [] }, { size, jitter }), wide = traceCpu(fat.exe, 'thinthread', scene, { size, jitter });
-    const q = { seen: 0, wet: 0, bent: 0, turned: 0, wrong: 0, worst: 0, none: 0, thin: 0, left: 0 };
+    const q = { seen: 0, wet: 0, bent: 0, turned: 0, wrong: 0, worst: 0, none: 0, thin: 0, left: 0, other: 0 };
     for (let i = 0; i < size[0] * size[1]; i++) {
       const d = rayOf(im, i), t = truth.pass(im.eye, d);
       // An edge is where a ray a micron to one side meets other things: the kernel's floats may be on either side of it.
@@ -134,9 +141,10 @@ export function borderLines(check, O, { exe, text, base, size, jitter, rayOf, nw
       if (!wet) continue;
       q.wet++; if (t.met.endsWith('turned')) q.turned++;
       if (bad(off(bare))) q.none++; if (bad(off(wide))) q.thin++;
+      if (water) { const w = water.pass(im.eye, d).share; if (Math.max(...w.map((v, c) => Math.abs(v - t.share[c]))) > 2e-3) q.other++; }
     }
-    ok &&= q.seen > 5000 && q.wet > 500 && q.turned > 50 && q.wrong === 0 && q.none > 0.9 * q.wet && q.thin > 0.5 * q.wet;
-    said.push(`${what}: ${q.seen} pixels of foam, ${q.wet} of them through the thread (${p3(cells.borders[0][3] * 1e6)} µm, ${q.turned} turned back inside it), ${q.wrong} passing the wrong share (worst ${p3(q.worst)}, bar 0.002), ${q.left} on an edge or past it left out; with no thread, as it was, ${q.none} of the ${q.wet} are wrong, and with its sides too tight ${q.thin}`);
+    ok &&= q.seen > 5000 && q.wet > 500 && q.turned > 50 && q.wrong === 0 && q.none > 0.9 * q.wet && q.thin > 0.5 * q.wet && (!holds || q.other > 0.5 * q.wet);
+    said.push(`${what}: ${q.seen} pixels of foam, ${q.wet} of them through the thread (${p3(cells.borders[0][3] * 1e6)} µm, ${q.turned} turned back inside it), ${q.wrong} passing the wrong share (worst ${p3(q.worst)}, bar 0.002), ${q.left} on an edge or past it left out; with no thread, as it was, ${q.none} of the ${q.wet} are wrong, and with its sides too tight ${q.thin}${holds ? `; were its oil taken for water ${q.other}` : ''}`);
     first ??= scene;
   }
   check('0k. three bubbles that press leave a thread of water where their walls meet: a ray is bent by its hollow sides, dyed by its water and turned back past the critical angle, and no wall runs on inside it',

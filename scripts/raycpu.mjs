@@ -15,6 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { borderLines } from './raycpuBorders.mjs';
+import { threadDrawn, threadHolds, threadSaid, threadScene } from './raytraceCells.mjs';
 
 const MSL = 'mac/Sources/ChromaGlassRay/Resources';
 // A folder of its own for each run, gone when the run is: two runs at once over one folder each read whichever kernel
@@ -46,22 +47,19 @@ export function compileRayCpu(name, defs = [], text = null) {
   return { exe, ok: r.status === 0, said };
 }
 
-/** The camera and the scene's numbers, as RayRenderer.load works them out. */
-export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, frame = 0, jitter = [0, 0], guides = true }) {
-  const [w, h] = size, f = unit(sub(s.target, s.eye)), r = unit(cross(f, s.up)), u = cross(r, f), th = Math.tan(s.fovY / 2), aspect = w / h;
-  const near = 0.001, far = 10, view = [[...r, -dot(r, s.eye)], [...u, -dot(u, s.eye)], [...f.map((v) => -v), dot(f, s.eye)], [0, 0, 0, 1]];
-  const proj = [[1 / (th * aspect), 0, 0, 0], [0, 1 / th, 0, 0], [0, 0, far / (near - far), (far * near) / (near - far)], [0, 0, -1, 0]];
-  const vp = proj.map((row) => [0, 1, 2, 3].map((c) => row.reduce((a, v, k) => a + v * view[k][c], 0)));
-  const media = [0, 1, 2, 3].map((i) => (s.media[i] ? [...s.media[i], 0] : [1, 0, 0, 0]));
-  const lm = (l) => (s.layers[l] ? s.layers[l].above | (s.layers[l].below << 8) : 0), spheres = s.spheres || [];
-  const lights = [0, 1, 2, 3].map((i) => s.lights[i] || new Array(12).fill(0));
-  const nums = [...s.eye, s.aperture, ...r.map((v) => v * th * aspect), s.focus ?? 1, ...u.map((v) => v * th), s.plate[0], ...f, s.plate[1], ...media.flat(),
-    w, h, frame, samples, bounces, s.layers.length, grid, Math.min(s.lights.length, 4), lm(0), lm(1), strata, spheres.length, ...jitter, s.lightBlur, guides ? 1 : 0,
-    ...[0, 1, 2, 3].flatMap((c) => vp.map((row) => row[c])), ...lights.flat()];
-  const heights = [0, 1].flatMap((l) => { const L = s.layers[l]; if (!L) return [1, -1]; return L.heights ? [L.side, ...L.heights] : [1, L.flat]; });
+/** How far apart two walls must turn to have a corner, as the sine: about half a degree. `RayRenderer.leastTurn`. */
+const LEAST_TURN = 0.01;
+
+/**
+ * The walls and the corners of a scene's bubbles, four floats a row, as `RayRenderer.load` lays them out for the
+ * shader. Out here because the Mac's own check holds the app's rows against these (raytraceCells.mjs, lines 12 and
+ * 14): a picture is a poor judge of a slip in them, for a border drawn from two of its three bubbles instead of all
+ * three differs from the whole one in 8 pixels of 237.
+ */
+export function cellRows(s) {
   // The walls as RayRenderer.load lays them out: an entry a sphere saying where its own begin and how many,
   // then two entries a wall. `s.planes` is [sphere, nx, ny, nz, off, film].
-  const walls = spheres.map((b, i) => (s.planes || []).filter((w) => w[0] === i));
+  const spheres = s.spheres || [], walls = spheres.map((b, i) => (s.planes || []).filter((w) => w[0] === i));
   let first = spheres.length;
   const ranges = walls.map((w) => { const at = [first, w.length, 0, 0]; first += 2 * w.length; return at; });
   const cells = [...ranges, ...walls.flat().flatMap(([, nx, ny, nz, off, film]) => [[nx, ny, nz, off], [film, 0, 0, 0]])];
@@ -75,10 +73,29 @@ export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, fr
   };
   const corners = spheres.map((b, i) => (s.borders || []).filter(([of]) => of.includes(i)).map(([of, at, , r]) => {
     const [a, c] = of.filter((j) => j !== i).map((j) => entry(i, j));
+    // Two walls that lie along one another meet in no line, and the shader would divide by that line's length.
+    if (a >= 0 && c >= 0 && Math.hypot(...cross(cells[a], cells[c])) <= LEAST_TURN) return null;
     return a < 0 || c < 0 ? null : [[at[0] - b[0], at[1] - b[1], at[2] - b[2], r / Math.sqrt(3)], [a, c, 0, 0]];
   }).filter(Boolean));
   corners.forEach((mine, i) => { ranges[i][2] = first; ranges[i][3] = mine.length; first += 2 * mine.length; });
   cells.push(...corners.flat(2));
+  return cells;
+}
+
+/** The camera and the scene's numbers, as RayRenderer.load works them out. */
+export function packed(s, { size, grid, samples = 1, strata = 4, bounces = 8, frame = 0, jitter = [0, 0], guides = true }) {
+  const [w, h] = size, f = unit(sub(s.target, s.eye)), r = unit(cross(f, s.up)), u = cross(r, f), th = Math.tan(s.fovY / 2), aspect = w / h;
+  const near = 0.001, far = 10, view = [[...r, -dot(r, s.eye)], [...u, -dot(u, s.eye)], [...f.map((v) => -v), dot(f, s.eye)], [0, 0, 0, 1]];
+  const proj = [[1 / (th * aspect), 0, 0, 0], [0, 1 / th, 0, 0], [0, 0, far / (near - far), (far * near) / (near - far)], [0, 0, -1, 0]];
+  const vp = proj.map((row) => [0, 1, 2, 3].map((c) => row.reduce((a, v, k) => a + v * view[k][c], 0)));
+  const media = [0, 1, 2, 3].map((i) => (s.media[i] ? [...s.media[i], 0] : [1, 0, 0, 0]));
+  const lm = (l) => (s.layers[l] ? s.layers[l].above | (s.layers[l].below << 8) : 0), spheres = s.spheres || [];
+  const lights = [0, 1, 2, 3].map((i) => s.lights[i] || new Array(12).fill(0));
+  const nums = [...s.eye, s.aperture, ...r.map((v) => v * th * aspect), s.focus ?? 1, ...u.map((v) => v * th), s.plate[0], ...f, s.plate[1], ...media.flat(),
+    w, h, frame, samples, bounces, s.layers.length, grid, Math.min(s.lights.length, 4), lm(0), lm(1), strata, spheres.length, ...jitter, s.lightBlur, guides ? 1 : 0,
+    ...[0, 1, 2, 3].flatMap((c) => vp.map((row) => row[c])), ...lights.flat()];
+  const heights = [0, 1].flatMap((l) => { const L = s.layers[l]; if (!L) return [1, -1]; return L.heights ? [L.side, ...L.heights] : [1, L.flat]; });
+  const cells = cellRows(s);
   return { text: [...nums, ...heights, ...(s.dye || [1, 1, 1]), ...spheres.flat(), cells.length, ...cells.flat()].join(' '), camera: { f, r, u, th, aspect } };
 }
 
@@ -302,6 +319,24 @@ export function rayCpuLines(check, O) {
 
   // 0k. the water where three walls meet (52-13o), in its own file: its known answer is a tracer of its own.
   borderLines(check, O, { exe: ship.exe, text, base, size, jitter, rayOf, nw });
+
+  // 0m. line 14's own question, asked here of the shipped shader and then of threads that are wrong. Line 14 needs a
+  // Mac with ray tracing and is the only one that asks whether the app's thread is in the picture, so what it would
+  // and would not catch has to be known before it is relied on. Its bars were set from these numbers.
+  {
+    const scene = threadScene(O), from = (spoil) => threadDrawn(O, scene, (name, extra) => {
+      const im = traceCpu(ship.exe, name, { ...scene, ...extra, borders: extra.borders.map(spoil) }, { size: [320, 200], samples: 32, guides: false });
+      return { w: 320, h: 200, px: im.color };
+    });
+    const right = from((b) => b);
+    const wrong = {
+      'half as thick': from(([c, p, a, r]) => [c, p, a, r / 2]), 'seven tenths too thick': from(([c, p, a, r]) => [c, p, a, r * 1.7]),
+      'moved by half its radius': from(([c, [x, y, z], a, r]) => [c, [x + r / 2, y, z], a, r]),
+    };
+    check('0m. the question line 14 asks of the app\'s picture finds the thread where it is, and is not content with one too thin, too thick or out of its place',
+      threadHolds(right) && Object.values(wrong).every((t) => t.found === 1 && !threadHolds(t)),
+      `${threadSaid(right)}; ${Object.entries(wrong).map(([what, t]) => `${what}: ${t.changed} changed, ${t.astray} off it`).join('; ')}`);
+  }
 
   // 0h. the shared rays (52-13h)
   {

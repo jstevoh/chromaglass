@@ -156,6 +156,9 @@ public final class RayRenderer {
     public static let maxPlanes = maxSpheres * 8
     /// And for eight corners: a border is a corner of each of three bubbles, and that same bubble has six.
     public static let maxCorners = maxSpheres * 8
+    /// How far apart two walls must turn to have a corner, as the sine: about half a degree. Foam's own turn 60°
+    /// from one normal to the next; a body whose walls lie along one another gives the shader no axis to draw round.
+    public static let leastTurn: Float = 0.01
     public let device: MTLDevice, tier: RayTier
     public let width: Int, height: Int, tracedWidth: Int, tracedHeight: Int
     /// GPU milliseconds of the last frame's parts: "mesh" (heights to mesh and the refit), "trace", "finish" (the denoiser or the average).
@@ -338,6 +341,9 @@ public final class RayRenderer {
             let (i, j, k) = b.cells
             for (me, one, two) in [(i, j, k), (j, i, k), (k, i, j)] {
                 guard corners.count < Self.maxCorners, me >= 0, me < n, let p = rows[me * n + one], let q = rows[me * n + two] else { continue }
+                // Walls that lie along one another have no line where they meet, and the shader would divide by its length.
+                let na = SIMD3<Float>(out[p * 4], out[p * 4 + 1], out[p * 4 + 2]), nb = SIMD3<Float>(out[q * 4], out[q * 4 + 1], out[q * 4 + 2])
+                guard simd_length(simd_cross(na, nb)) > Self.leastTurn else { continue }
                 let centre = SIMD3<Float>(sp[me * 8], sp[me * 8 + 1], sp[me * 8 + 2])
                 corners.append((me, b.at - centre, b.r / Float(3).squareRoot(), p, q)); count[me] += 1
             }
@@ -354,6 +360,26 @@ public final class RayRenderer {
             out[k + 4] = Float(c.a); out[k + 5] = Float(c.b); out[k + 6] = 0; out[k + 7] = 0
             next[c.sphere] += 2
         }
+    }
+
+    /// What `loadWalls` and `loadCorners` wrote for the first `n` spheres, four floats a row, for the check that
+    /// holds it against the rows scripts/raycpu.mjs works out by itself (raytraceCells.mjs). The buffer keeps
+    /// its walls after room for every sphere there could be, and that script right after the ones there are, so
+    /// row numbers are given as they would be there: the same rows, whatever `maxSpheres` is.
+    public func cellRows(spheres n: Int) -> [[Float]] {
+        guard n > 0, n <= Self.maxSpheres else { return [] }
+        let c = cel.contents().bindMemory(to: Float.self, capacity: Self.maxSpheres * 4), shift = Float(Self.maxSpheres - n)
+        func row(_ i: Int) -> [Float] { (0..<4).map { c[i * 4 + $0] } }
+        var out = (0..<n).map { row($0) }
+        let walls = out.reduce(0) { $0 + Int($1[1]) }, corners = out.reduce(0) { $0 + Int($1[3]) }
+        for i in 0..<n { out[i][0] -= shift; if corners > 0 { out[i][2] -= shift } }
+        for i in 0..<(2 * walls) { out.append(row(Self.maxSpheres + i)) }
+        for i in 0..<(2 * corners) {
+            var r = row(Self.maxSpheres + 2 * walls + i)
+            if i % 2 == 1 { r[0] -= shift; r[1] -= shift }
+            out.append(r)
+        }
+        return out
     }
 
     private func gpuMs(_ cb: MTLCommandBuffer) -> Double { cb.waitUntilCompleted(); return (cb.gpuEndTime - cb.gpuStartTime) * 1000 }
