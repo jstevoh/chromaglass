@@ -288,9 +288,10 @@ export class FluidFilmDrain extends FluidFilmCarry {
    * Film Hold's disjoining push while intact (`A.a.x`), and the post-rupture
    * bridge pull (`A.a.z`) once `filmDrain` reaches rupture (`mixFilm`).
    */
-  protected stepMixFilm(pass: GPUComputePassEncoder, mixRead: GPUTexture, smooth: GPUTexture, pull: number, cells: number, hold: number): void {
+  protected stepMixFilm(pass: GPUComputePassEncoder, mixRead: GPUTexture, smooth: GPUTexture, pull: number, cells: number, hold: number, dispN: number): void {
+    const V = (globalThis as any).CGV ?? '';
     this.run(pass, 'mixFilm', this.vel.write, [this.vel.read, mixRead, smooth, this.drainTex()],
-      this.arg('mix film', [pull * FILM_PUSH * hold, cells, pull * FILM_RUPTURE_PULL, 0]));
+      this.arg('mix film', [V.includes('nopush') ? 0 : pull * FILM_PUSH * hold, cells, V.includes('norup') ? 0 : pull * FILM_RUPTURE_PULL, V.includes('bepush') ? dispN : 0]));
     this.vel.swap();
   }
 }

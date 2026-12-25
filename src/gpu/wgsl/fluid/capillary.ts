@@ -1144,6 +1144,11 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       var f = (A.a.x * wRep * drainF - A.a.z * wPull * (1.0 - drainF)) * g;
       let l = length(f);
       if (A.a.y > 0.0 && l > A.a.y) { f *= A.a.y / l; }
+      if (A.a.w > 0.0) {
+        let s = 2.0 * length(f) * A.a.w / ${FILM_DECAY.toFixed(2)};
+        let vg = dot(v.xy, into);
+        f = (f - select(0.0, s * vg, dot(f, into) > 0.0) * into) / (1.0 + s);
+      }
       v = vec4f(v.xy + f, v.zw);
     }
   }

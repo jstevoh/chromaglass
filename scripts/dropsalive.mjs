@@ -32,7 +32,8 @@ const HOLD = process.env.HOLD === undefined ? 'look' : Number(process.env.HOLD),
 const { page, close } = await openLab();
 let r;
 try {
-  r = await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK }) => {
+  r = await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK, V }) => {
+    globalThis.CGV = V;
     await lab.create(N, N);
     const { settings: s, dyes } = lab.look(LOOK);
     const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
@@ -66,9 +67,9 @@ try {
     for (let t = 5; t <= SECONDS; t += 5) { await lab.step(5 * RATE - (t === 5 ? 1 : 0), over); rows.push(await count()); carry = await lab.carry(); }
     return { hold: over.filmHold, rows, laid: discs.length,
       carry: carry && { now: carry.courant, n: carry.n, capped: carry.capped, clamped: carry.clamped, peak: carry.peak && carry.peak.courant, step: carry.peak && carry.peak.step } };
-  }, { N, RATE, SECONDS, HOLD, LOOK });
+  }, { N, RATE, SECONDS, HOLD, LOOK, V: process.env.V || '' });
 } finally { await close(); }
 const a = r.rows[0], z = r.rows[r.rows.length - 1];
 const c = r.carry;
-console.log(`alive ${LOOK} ${N}² at ${RATE}/s, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
+console.log(`[${process.env.V || 'main'}] alive ${LOOK} ${N}² at ${RATE}/s, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
 process.exit(0);
