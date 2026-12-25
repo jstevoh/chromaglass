@@ -8140,7 +8140,11 @@
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
-        "returns with no screenshot, and the log survives the reload."
+        "returns with no screenshot, and the log survives the reload.",
+        "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
+        "only when a comeback follows the stop on this load, and a GPU that stays gone through",
+        "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
+        "the first-run page about browsers, on the desk and on a 360-wide phone."
       ]
     },
     {
@@ -8152,7 +8156,9 @@
         "heartbeat are carried from the worker into the page's one log, and a line the engine",
         "writes lands there marked as the worker's, with its snapshot. Before, the worker kept",
         "a second log at the same key that the report never saw, and this harness died on the",
-        "page's report copy."
+        "page's report copy.",
+        "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
+        "the worker's comeback line must reach the page's log for the button to change."
       ]
     },
     {
