@@ -341,6 +341,71 @@ for (let n = 0; n < N; n++) got.push(await hold.step(sound(n), n * 33_333, 33_33
     `second laid from ${second?.seed} at ${JSON.stringify(second?.clock)}; after the end the worker's seed is ${worker.showSeed()}`);
 }
 
+// ── A GPU lost in the middle of a render ──
+{
+  /*
+    A mount as `src/engine/mount.ts` leaves its render hold: once its cleanup
+    has run the hold is retired and every call says the GPU was lost, and a
+    hold that never began a render says "step with no render running". The
+    rebuild is a new mount with a new hold in the box, so which of the two
+    the lane asks is what the owner reads on the failed render.
+  */
+  const mount = () => {
+    const m = { retired: false, running: false, asked: [] };
+    const lost = () => { if (m.retired) throw new Error('the GPU was lost during the render'); };
+    m.hold = {
+      begin: async () => { lost(); m.running = true; return { ...LAID }; },
+      step: (audio, t, d) => {
+        m.asked.push('step');
+        lost();
+        if (!m.running) throw new Error('step with no render running');
+        const f = new Frame(made.length, t, d);
+        made.push(f);
+        return f;
+      },
+      digest: () => null,
+      settle: async () => { m.asked.push('settle'); lost(); },
+      end: () => { m.asked.push('end'); if (!m.retired) m.running = false; },
+    };
+    return m;
+  };
+  /** One render: begun, one frame drawn, the GPU lost, `then` left in the box; what the next settle, step and end came to. */
+  const loseTheGpu = async (then) => {
+    fresh();
+    const first = mount();
+    plate = first.hold;
+    await hold.begin({ ...ASKED });
+    const drew = (await ended(hold.step(sound(0), 0, 33_333))).value instanceof Frame;
+    first.retired = true;
+    plate = then?.hold ?? null;
+    const settled = await ended(hold.settle());
+    const stepped = await ended(hold.step(sound(1), 33_333, 33_333));
+    hold.end();
+    await drained();
+    return { drew, settled, stepped, back: !worker.clockIsFixed() && worker.showSeed() === WORKER_SEED };
+  };
+  const says = (r) => /the GPU was lost during the render/.test(r.refused ?? '');
+  const rebuilt = mount();
+  const a = await loseTheGpu(rebuilt);
+  check('a GPU lost mid-render and already rebuilt: the frame after it says the GPU was lost, and so does the settle',
+    a.drew && says(a.settled) && says(a.stepped), `settle: ${a.settled.refused ?? 'settled, as if nothing had happened'}; step: ${a.stepped.refused ?? 'drew'}`);
+  check('the rebuilt plate is asked for none of the lost render\'s frames, only its end, and the clock and seed are back',
+    same(rebuilt.asked, ['end']) && a.back, `the rebuilt plate was asked for: ${rebuilt.asked.join(' ') || 'nothing'}; given back ${a.back}`);
+  const after = await ended(hold.begin({ ...ASKED }));
+  const drew = await ended(hold.step(sound(0), 0, 33_333));
+  hold.end();
+  await drained();
+  check('the next render is the rebuilt plate\'s own: it begins there and draws there',
+    !after.refused && drew.value instanceof Frame && same(rebuilt.asked, ['end', 'step', 'end']),
+    `${after.refused ?? 'begun'}, ${drew.refused ?? 'drew'}; the rebuilt plate was asked for: ${rebuilt.asked.join(' ')}`);
+  const b = await loseTheGpu(null);
+  check('a GPU lost mid-render with nothing rebuilt yet says so too, and the clock and seed are back',
+    b.drew && says(b.settled) && says(b.stepped) && b.back, `settle: ${b.settled.refused ?? 'settled'}; step: ${b.stepped.refused ?? 'drew'}; given back ${b.back}`);
+  fresh();
+  const none = await ended(hold.step(sound(0), 0, 33_333));
+  check('a step with no render begun is still refused as that', /step with no render running/.test(none.refused ?? ''), none.refused ?? 'drew');
+}
+
 // ── The worker's own close, with a render still open ──
 {
   fresh();
