@@ -68,8 +68,8 @@ for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const e = await 
 // not the page's copy of it, which the worker hands over twice a second and which never rises on two polls running (50c-2f).
 // A plate that never beat steadily is said, loudly: the readings below would carry no tally and no call
 // census, and a finding written from them would be the blind spot 5u's "no hand dye" was. But this plate
-// is slow on purpose (a grid of 768, every method hooked): on the Air it drew 1.59 frames a second in its
-// worker, evenly, and the nine rising polls the filming harnesses want can never happen at that rate, so
+// is slow (a grid of 768 with every method hooked; which of them costs the time is not measured, 50c-2q):
+// on the Air it drew 1.59 frames a second in its worker, evenly, and the nine rising polls the filming harnesses want can never happen at that rate, so
 // the warning said "blind" of readings that were whole (50c-2i, 12-tv-loops-5u-e). SLOWEST_BEAT_S is the
 // longest time between two frames this probe still calls running: its longest gaps on the Air were 0.5 to
 // 1.3 s. The rate goes in the ledger, so whoever reads it sees how fast the plate was.

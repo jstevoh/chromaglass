@@ -18,6 +18,8 @@ the worker: the probe waited for nine polls a quarter of a second apart to all r
 stepping 1.59 times a second cannot do that however steady it is. `untilRunning`
 (`scripts/recorder.mjs`) takes `slowest`, the longest beat that still counts as steady, and the
 probe passes it: a plate beating every 0.66 s was never steady in 45 s before and is in 5.3 s now.
+On the Air with the engine in its worker it read steady after 11.1 s (a frame every 0.341 s, longest
+gap 0.8 s), ran its two minutes and left its contact sheet, where before it lost its page first.
 Without `slowest` the wait is as it was for every film harness. The probe also names the
 contact sheet that is missing and why, asks only for the sheet of the mode it ran, and no longer
 closes its page under its own reading.
@@ -25,7 +27,14 @@ closes its page under its own reading.
 **50c-2n, the clip road.** `npm run workertake` makes a third take, a portrait clip with the engine
 in its worker, which records from a second canvas the take's ask paints. It is held to every bar
 of the landscape take and to two more: the canvas captured is that second one, and the file is 9:16.
-WORKERTAKE_NUMBERS
+On the Air's real GPU all seven lines passed. The portrait clip was 1080 by 1920 from that second
+canvas: 771 pictures for 772 asks in a 13 s take (59.5 a second), detail 21.1 where a black film
+reads 2.1, sound in 12 of 12 seconds. The landscape take from the worker held 775 pictures for 777
+asks, the page's own 772 for 771. The cloud's software GPU drew 0 to 5 frames in 151 s and cannot
+judge it. A review closed five holes in these checks before they ran there: among them, one good
+picture followed by black passed (the second half of a film is now read by itself), a count that
+went back and forth passed for a steady plate, and a take that went quiet for two seconds after a
+stall was never tried. Each new line was shown red on the old rule.
 
 **50c-2l, the split.** `scripts/tvloops.mjs` was 41,036 bytes, past the 40 KB line; the judge moved
 to `scripts/tvloops-judge.mjs` (33,253 and 9,040 after). `tvloops -- --controls` prints the same 22
@@ -37,7 +46,7 @@ lines before and after, byte for byte.
   worker and its read throws; `gridmove`'s later page reads (the pipelines wait, `gridMoveKeys`, the
   move ledger) are the same kind. Read both through `engineSide`. It was filed on 12-21 as 50c-2i,
   an id the dye probe item already had, so the plan never gave it a row.
-
-## Notes
-- **50c-2n**: the cloud has no real GPU, so how long the portrait clip runs, and the dye probe's
-  two numbers on a real worker, wait in `docs/plan/needs/50c-2n-2i-portrait-take-and-dyeprobe-air.md`.
+- **50c-2q** (S, open): in that same reading the probe's worker plate stepped 1.13 to 1.51 times a
+  second with a solver step of 0.6 to 1.8 ms, on the Mac where `workertake`'s worker drew 60 frames a
+  second. The probe's grid of 768 and its hooks are the likely cost, but which of them was not
+  measured. Until it is, a reading of the probe under `--worker` is of a plate moving very slowly.
