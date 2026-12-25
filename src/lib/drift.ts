@@ -170,6 +170,9 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
+  // for good, so a wander up would eat a look's foam with nobody asking; held.
+  'foamCoarsen',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
   'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
@@ -228,6 +231,9 @@ const NOT_THE_LOOK = new Set([
   // Bubble Melt (PLAN 38b-2): its first step off zero is a million times
   // nature, so a nudge would start a look's bubbles melting by themselves.
   'bubbleMelt',
+  // Bubble Drift and Bubble Raft (PLAN 38h-20): off is a plate whose bubbles
+  // stay where the liquid puts them, and a nudge would set them walking.
+  'bubbleDrift', 'bubbleRaft',
   // The clear film (PLAN §20b): moving it pours clear oil over the dish or
   // draws it off, so a wander would fill the lace's holes back in by itself.
   'clearFilm',

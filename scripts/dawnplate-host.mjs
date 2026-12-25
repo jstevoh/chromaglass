@@ -661,6 +661,24 @@ async function engineIn(raw) {
     app.send(plate.filmCommand(raw, performance.now()));
     return;
   }
+  /*
+   * The app's own word for the box its page's canvas lies in (13-native-6b-27i). While a
+   * wall is fed, the laptop's window can change size without the surfaces changing (the
+   * wall's pixels do not follow it), so no resize goes, and DawnPlate.swift tells the box
+   * alone, as `resizePlate` in dawnplate-app.ts tells it after a resize. It is the worker
+   * lane's word and not the shape's, so the reader below refused it: a crash fault to the
+   * app for every step of the drag, and an engine that went on placing a press by the old
+   * box. A box with no size would divide a press by nothing, so it is let go here.
+   */
+  if (raw?.type === 'rect') {
+    const r = raw.rect ?? {};
+    const box = { left: r.left, top: r.top, width: r.width, height: r.height };
+    if (app && Object.values(box).every(Number.isFinite) && box.width > 0 && box.height > 0) {
+      forwarded.rect = (forwarded.rect ?? 0) + 1;
+      app.send({ type: 'rect', rect: box });
+    }
+    return;
+  }
   let m = plate.readEngineIn(raw);
   // No word of a failed open here (13-native-6b-29, `openFailed` below): the reader looks at
   // the `type` only and `open` is a type it knows, so a line it drops is never an open.

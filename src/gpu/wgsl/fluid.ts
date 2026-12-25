@@ -14,6 +14,7 @@ import { ACROSS, CARRY_KERNELS } from './fluid/carry';
 import { FORCE_KERNELS } from './fluid/forces';
 import { MARANGONI_KERNELS } from './fluid/marangoni';
 import { OIL_KERNELS } from './fluid/oil';
+import { OIL_DYE_CARRY_KERNELS } from './fluid/oilDyeCarry';
 import { OIL_PHASE_KERNELS } from './fluid/oilPhase';
 import { CAPILLARY_KERNELS } from './fluid/capillary';
 import { CAP_FACE_KERNELS } from './fluid/capFace';
@@ -30,6 +31,7 @@ import { GARDEN_KERNELS } from './fluid/garden';
 import { WET_KERNELS } from './fluid/wet';
 import { LAYER_KERNELS } from './fluid/layer';
 import { FILM_DRAIN_KERNELS } from './fluid/filmDrain';
+import { FOAM_GAS_KERNELS } from './fluid/foamGas';
 import { TROUGH_BEAD_KERNELS } from './fluid/bead';
 import { SPLIT_KERNELS, monomorph, perShare } from './fluid/split';
 import { CARRY_CLAMPED, HELD_DONOR_ANY, HELD_DONOR_LIQUID, HELD_KEPT, HELD_WGSL, heldOutflow, heldWith, keptFaces, pressedFaces } from './fluid/held';
@@ -62,6 +64,7 @@ export const KERNELS: Record<string, string> = {
   // overrides marangoniFlux during its line-4 control run.
   ...MARANGONI_KERNELS,
   ...OIL_KERNELS,
+  ...OIL_DYE_CARRY_KERNELS,
   ...OIL_PHASE_KERNELS,
   ...CAPILLARY_KERNELS,
   ...CAP_FACE_KERNELS,
@@ -87,6 +90,8 @@ export const KERNELS: Record<string, string> = {
   ...LAYER_KERNELS,
   // Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2): see wgsl/fluid/filmDrain.ts.
   ...FILM_DRAIN_KERNELS,
+  // A foam's gas through its films (Foam Coarsening, PLAN 53-21).
+  ...FOAM_GAS_KERNELS,
   ...TROUGH_BEAD_KERNELS,
   // The dye's two liquids' shares through the faces in one pass (PLAN 38w-33): see wgsl/fluid/split.ts.
   ...SPLIT_KERNELS,

@@ -76,9 +76,11 @@ export const withBand = page => page.addInitScript(() => { try { sessionStorage.
  * made a little after the page's own load.
  *
  * `slowest` is for a caller whose plate is slower than the polls (PLAN
- * 50c-2i). dyeprobe reads Clock Glass on a grid of 768 with every method of
- * the solver hooked, and on the Air that plate drew 1.59 frames a second in
- * its worker, evenly, the longest gap 1.3 s. Two polls in three saw no new
+ * 50c-2i). dyeprobe read Clock Glass on a grid of 768, whose solver step is
+ * 250 to 400 ms of the Air's GPU on the page and in the worker alike (50c-2q),
+ * and there that plate drew 1.59 frames a second in its worker, evenly, the
+ * longest gap 1.3 s. (Live it now reads a grid of 384, which keeps up; its
+ * renders still ask for 768.) Two polls in three saw no new
  * beat, so nine in a row never rose, and the probe waited its 45 s and warned
  * that its readings "may be blind" when nothing was wrong with them (the
  * render of PLAN 12-tv-loops-5u-e, longest gap 0.8 s, was the same). Such a
