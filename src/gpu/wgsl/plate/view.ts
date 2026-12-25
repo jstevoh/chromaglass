@@ -214,16 +214,6 @@ fn dropHalfGap(uv: vec2f) -> f32 {
   let g = viewAt(uv).gap;
   return DROP_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
 }
-/*
-  The closeup camera's bubble wall still uses the old 6 mm half gap until
-  PLAN 38h-18e moves both bubblesDrops.ts and bubbleShape.ts to airHalfGap
-  together with airlens and closeupdepth.
-*/
-const CAM_BUBBLE_HALF_GAP: f32 = 0.016;
-fn camBubbleHalfGap(uv: vec2f) -> f32 {
-  let g = viewAt(uv).gap;
-  return CAM_BUBBLE_HALF_GAP * select(1.0, clamp(g / 0.03, 0.3, 3.0), g > 0.001);
-}
 // The beads, read at the screen's resolution where a list is bound (38h-17).
 ${BEAD_SHAPE_WGSL}
 /** How much of a drop of radius R (plate uv) is flat on top, for half the
