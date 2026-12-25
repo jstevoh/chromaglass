@@ -10,7 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added — Lumia Speed, the pace the lumia's metal turns at (PLAN 59-48)
 
 - **Lumia Speed** (Settings → Look → Lamp & Light, beside Lumia; MIDI; the patch bay): the lumia's bent metal turned at one fixed pace, a few turns an hour, and over twenty seconds its folds of light kept one arrangement. The dial is that pace: 1 as it was, up to 8, and 0 holds the folds still. A change of speed carries on from where the metal stands
-- No look uses it yet: Drifting Light, Spark Field and Soapy Mess are drawn exactly as before
+- Spark Field and Soapy Mess are drawn exactly as before
+
+### Changed — Drifting Light drifts (PLAN 59-48)
+
+- **Drifting Light** now turns its metal at three times its own pace (Lumia Speed 3). Over twenty seconds its folds of light used to keep one arrangement; now a new one forms about every twelve. The owner picked it on films of the look at 1, 2, 3 and 5 times. To have it as it was, set Lumia Speed to 1
 
 ### Changed — Mirror Loop without its screen's straight edges, Scan Relief without its jagged lines (PLAN 59-19i)
 

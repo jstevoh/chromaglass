@@ -26,7 +26,8 @@
  *   5. No two of them share a liquid, and a random pick counts one as its
  *      house look's liquid, so it cannot follow it.
  *   6. Drifting Light is light on a bare black glass: the lumia
- *      at three quarters or more, no LED, no lamp ground, nothing pouring by itself, and its seed
+ *      at three quarters or more, its metal at two to four times its own pace (the owner's
+ *      pick of three on films, PLAN 59-48), no LED, no lamp ground, nothing pouring by itself, and its seed
  *      lays no dye.
  *   7. Spark Field is points and not clouds: every flake the dish holds, the
  *      side lamp on them, no dye, nothing pouring, and the lumia behind them
@@ -140,12 +141,12 @@ check('5. no two of them share a liquid, and a pick counts each as its house loo
 
 /** The dye a plain seed lays, in the units of its discs: count × area × depth. */
 const seedDye = ([n, r, amt]) => n * r * r * amt;
-const clean = (s, seed) => s.lumia >= 0.75 && !s.ledPlatform && s.lampGround === 0 && s.audioImpact === 0 && s.kickBloom === 0 && s.automateRate === 0
+const clean = (s, seed) => s.lumia >= 0.75 && s.lumiaSpeed >= 2 && s.lumiaSpeed <= 4 && !s.ledPlatform && s.lampGround === 0 && s.audioImpact === 0 && s.kickBloom === 0 && s.automateRate === 0
   && seedDye(seed) === 0;
 const dl = look(DRIFTING_LIGHT.id).settings;
 check('6. Drifting Light is the lumia on a bare black glass, and nothing pours by itself', clean(dl, plainSeed(DRIFTING_LIGHT.id)),
-  `lumia ${dl.lumia}, seed ${seedDye(plainSeed(DRIFTING_LIGHT.id))} against a plain look's ${seedDye(plainSeed(''))}`);
-check('6c. control: laid with the plain seed it is not', !clean(dl, plainSeed('')));
+  `lumia ${dl.lumia} at ${dl.lumiaSpeed} times its pace, seed ${seedDye(plainSeed(DRIFTING_LIGHT.id))} against a plain look's ${seedDye(plainSeed(''))}`);
+check('6c. control: laid with the plain seed it is not, nor with its metal at its own pace', !clean(dl, plainSeed('')) && !clean({ ...dl, lumiaSpeed: 1 }, plainSeed(DRIFTING_LIGHT.id)));
 
 /** Points of light on black. The glitter's own floor: under a half the flakes are a dusting on a liquid, which is what every look before this had at most. */
 const sparks = (s, seed) => s.glitter >= 0.9 && s.sideLight >= 0.5 && s.lumia <= 0.4 && s.lampGround === 0 && !s.ledPlatform
