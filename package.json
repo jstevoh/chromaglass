@@ -571,6 +571,7 @@
     "bubbleair": "node scripts/bubbleair.mjs",
     "bubblelook": "node scripts/bubblelook.mjs",
     "bubbleoptics": "node scripts/bubbleoptics.mjs",
+    "bubbleraft": "PW_WEBGPU=1 node scripts/bubbleraft.mjs",
     "bubbleround": "node scripts/bubbleround.mjs",
     "bubblenotch": "node scripts/bubblenotch.mjs",
     "bubblespoke": "node scripts/bubblespoke.mjs",
@@ -631,6 +632,7 @@
     "geardrop": "node scripts/geardrop.mjs",
     "soapdrain": "node scripts/soapdrain.mjs",
     "regen": "node scripts/regen.mjs",
+    "heathole": "PW_WEBGPU=1 node scripts/heathole.mjs",
     "soapfront": "PW_WEBGPU=1 node scripts/soapfront.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs"
   },
