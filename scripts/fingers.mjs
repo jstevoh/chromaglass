@@ -115,7 +115,7 @@
  *
  * `FINGERS_OUT=<folder>` also writes each ring case's picture (1080 px, drawn from
  * the same last step the counts are read on) and `rings.json` (the poured edge and
- * the counts on each circle), so a person can see what a number counted. Two
+ * the counts on each circle, and every dark place on it with the ferrofluid there), so a person can see what a number counted. Two
  * readings of the same plate can be the thin-gap labyrinth's own fingers or the
  * hand's spikes, and the counts alone do not say which. Nothing is judged on it:
  * the picture is drawn after the check's own, and the plate is not stepped again.
@@ -232,7 +232,7 @@ try {
       if (x < 0 || y < 0 || x >= S || y >= S) throw new Error(`circle ${off} leaves the picture`);
       const k = (x + y * S) * 4, L = (px[k] + px[k + 1] + px[k + 2]) / 3 / 255;
       const c = d[Math.floor(u * n) + Math.floor(v * n) * n];
-      at.push({ dark: L < 0.2 && c > 0.2, L });
+      at.push({ dark: L < 0.2 && c > 0.2, L, c });
     }
     // Start on a lit sample, so no run is split across the start.
     const start = at.findIndex(q => !q.dark);
@@ -247,7 +247,29 @@ try {
     }
     if (start < 0) wide = 1;
     const sectors = new Set(fingers.map(i => Math.floor(((i + M) % M) / (M / 12)))).size;
-    return { fingers: fingers.length, wide, sectors, dark: dark ? darkL / dark : 1, lit: lit ? litL / lit : 0 };
+    return { fingers: fingers.length, wide, sectors, dark: dark ? darkL / dark : 1, lit: lit ? litL / lit : 0, places: placesOf(at) };
+  };
+
+  // Every dark place on a circle and how much ferrofluid is in it, for `rings.json`
+  // only. The count above needs a place to be dark and to hold ferrofluid, and the
+  // glass between the case's sixteen dye patches is dark with nothing on it, so a
+  // thin film of ferrofluid over that glass counts as a finger the plate does not
+  // show. The angle is in degrees from the right, turning up; `counted` is how many
+  // of the place's samples passed the count's own test.
+  const placesOf = (at) => {
+    const M = at.length, start = at.findIndex(q => q.L >= 0.2), places = [];
+    let run = [];
+    for (let k = 0; start >= 0 && k <= M; k++) {
+      const q = at[(start + k) % M];
+      if (k < M && q.L < 0.2) { run.push(q); continue; }
+      if (run.length) places.push({
+        deg: +((((start + k - run.length / 2) % M) / M) * 360).toFixed(1), width: +(run.length / M * 360).toFixed(2),
+        peak: +Math.max(...run.map(p => p.c)).toFixed(3), mean: +(run.reduce((t, p) => t + p.c, 0) / run.length).toFixed(3),
+        counted: run.filter(p => p.dark).length,
+      });
+      run = [];
+    }
+    return places;
   };
 
   const cases = [
