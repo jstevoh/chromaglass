@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Closest Viewers, for a front row that sits near a big picture (PLAN 59-57)
+
+- **Closest Viewers** (Settings → Play → Master, the remote, the phone's look controls, MIDI) says how near the nearest person sits: **Far** (two picture-widths back or more), **Middle** (one width) or **Close** (half a width). What makes a movement of the whole picture jarring is the angle the picture fills in the eye, about 28°, 53° and 90° from those seats, not the size of the wall. At Middle and Close the beat's press of the whole glass bears on half and a quarter of the radius, Frame Sway moves the frame half and a quarter as far and the dish's motor and Auto Spin turn half and a quarter as fast, so the nearest seat sees the movement a seat two widths back sees today. The liquid's own flow and a hand's press are left alone. Far is the default and changes nothing. It belongs to the room: a look change, Evolve and the sound never move it.
+
 ### Added — Loop Edge and Relief Smooth, two dials that are off until turned (PLAN 59-19o, 59-19p)
 
 - **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes
