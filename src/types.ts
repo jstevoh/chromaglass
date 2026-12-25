@@ -962,6 +962,10 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   bubbles: number;            // trapped-air bubbles: how many the plate carries (0 = none; a few go a long way); they leave by the rim and merges, never a clock
   /** How fast trapped air dissolves into the liquid (PLAN 38b-2): 0 is nature's rate, nil on a show's clock; up, Henry's law with air's diffusivity scaled 1e6 to 1e11 times, very gentle to very extreme, the small bubbles melting first (lib/bubbles.ts meltFactor). */
   bubbleMelt?: number;
+  /** How hard bubbles are pushed about a level plate by themselves (PLAN 38h-20): 0 off, 0.5 nature, 1 about 32 times nature. */
+  bubbleDrift?: number;
+  /** How hard bubbles pull each other into rafts, and how long the films in a raft hold (PLAN 38h-20): 0 off, 0.5 nature for an open dish, 1 about 32 times. */
+  bubbleRaft?: number;
   plateRock: number;          // a hand tips the dish on the one and three, the heavier colour running downhill each way (lib/plateRock.ts)
   /**
    * How far the music may move the frame itself rather than the liquid
@@ -1562,6 +1566,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   */
   bubbles: 0,
   bubbleMelt: 0,            // nature's rate: a pocket between the glasses stays (PLAN 38b)
+  bubbleDrift: 0,           // off: a bubble goes only where the liquid carries it, as it always has (PLAN 38h-20)
+  bubbleRaft: 0,            // off: bubbles ignore each other until they touch (PLAN 38h-20)
   plateRock: 0.45,
   frameSway: 0,             // the frame holds still; the music moves the liquid (lib/plateRock.ts)
   layerScaleVariety: 0.5,
