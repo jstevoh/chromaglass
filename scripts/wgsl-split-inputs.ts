@@ -4,7 +4,7 @@
 */
 import { PLATE_LAYOUT } from '../src/gpu/wgsl/plateFields';
 
-/** The picture's side in pixels. Even, see above; small, because software WebGPU draws every pixel of a 90 KB function on a few cores. */
+/** The picture's side in pixels. Even, so the 2 by 2 blocks a derivative is taken over are whole; small, because software WebGPU draws every pixel of a 90 KB function on a few cores. */
 export const SIDE = 32;
 /** Texels a side of each made-up input texture, and elements in each made-up buffer. */
 const INPUT_SIDE = 16;
@@ -18,6 +18,40 @@ function seeded(seed: number): () => number {
     return s / 4294967296;
   };
 }
+
+/** One set of made-up inputs: noise from `seed`, and over it the plate fields named in `set`, whole (a vector gives all its numbers). */
+export interface Hand {
+  name: string;
+  seed: number;
+  set?: Record<string, number | number[]>;
+  /** One round bubble over the middle of the plate, in place of the air field's noise. */
+  bubble?: boolean;
+}
+
+/** The four hands of plain noise. How rich a picture each draws is judged in scripts/wgsl-split.ts (`RICH_MIN`). */
+export const NOISE: Hand[] = [0, 2, 4, 6].map((seed) => ({ name: `seed ${seed}`, seed }));
+
+/** What both opened hands share; see `OPENED`. */
+const OPEN = {
+  lampGround: 0.7, exposure: 0.8, derivedOn: 1, layerCount: 2, projA: [0.9, 0.7, 0.8, 1], twoProjectors: 0,
+  filmOn: 1, filmRing: 0, filmMix: 0.7, filmKey: 0.1, mixLevel: [0.8, 0.9, 0.7, 0.8], mixBlend: [0, 0, 0, 0],
+  markRect: [0.5, 0.5, 0.4, 0.4], markOn: 1, bubbleStrength: 0.8, camZoom: 1,
+};
+
+/**
+ * Hands that open what noise leaves shut. Noise between 0 and 1 is a good way to fill a dial and a bad way to answer a question:
+ * the mixer lays the film where `U.mixPos.z` equals a row, a whole number noise never is; the wall's own light is added only when a
+ * projector's `projA.w` is up; a bubble is drawn where the air field names one and the bubble's list says it is there. Behind each
+ * of those the second half reads carried values, so on noise alone a value the splitter had left out of the carry there would have
+ * drawn the same picture (PLAN 50e-7f). Two hands and not one, because the film is laid at one place in the stack or the other:
+ * below the back plate's rows' end (read before the front plate's own light is done) or above everything (read last).
+ *
+ * A name a display's gates have stripped is simply not read, so the same hands serve every lean display.
+ */
+export const OPENED: Hand[] = [
+  { name: 'film on top', seed: 2, bubble: true, set: { ...OPEN, mixPos: [6, 0, 4, 5], mixPos2: [6, 6, 3, 6] } },
+  { name: 'film behind', seed: 6, bubble: true, set: { ...OPEN, backRing: 1, mixPos: [6, 3, 1, 2], mixPos2: [6, 6, 0, 6] } },
+];
 
 export interface Bound { binding: number; name: string; access: string; type: string }
 
@@ -58,7 +92,8 @@ export function layoutEntry(b: Bound): GPUBindGroupLayoutEntry {
  */
 export class Inputs {
   private made = new Map<string, GPUBindingResource>();
-  constructor(private device: GPUDevice, private seed: number) {}
+  private seed: number;
+  constructor(private device: GPUDevice, private hand: Hand) { this.seed = hand.seed; }
 
   private buffer(usage: number, data: ArrayBuffer): GPUBindingResource {
     const buffer = this.device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
@@ -85,6 +120,12 @@ export class Inputs {
       if (field.type !== 'i32' && field.type !== 'u32') continue;
       for (let k = 0; k < field.count; k++) i[field.offset / 4 + k] = Math.floor(next() * 3);
     }
+    for (const [name, value] of Object.entries(this.hand.set ?? {})) {
+      const field = PLATE_LAYOUT.byName.get(name);
+      if (!field) throw new Error(`hand ${this.hand.name}: the plate uniform has no \`${name}\``);
+      const into = field.type === 'i32' || field.type === 'u32' ? i : f;
+      into.set([value].flat(), field.offset / 4);
+    }
     const resolution = PLATE_LAYOUT.byName.get('resolution');
     if (!resolution) throw new Error('the plate uniform has no `resolution`');
     f[resolution.offset / 4] = SIDE;
@@ -103,7 +144,17 @@ export class Inputs {
     if (had) return had;
     const seed = 100 + b.binding * 2 + this.seed;
     let made: GPUBindingResource;
-    if (b.type === 'sampler') made = this.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    if (this.hand.bubble && b.name === 'airGeo') {
+      // Bubble nought (the list's first two vec4s): centre, radius, there; then a rim a little out of round. No neighbours, so no wall.
+      const list = new Float32Array(this.floats(INPUT_ELEMENTS * 4, seed));
+      list.fill(0, INPUT_ELEMENTS / 2 * 4);
+      list.set([0.5, 0.5, 0.3, 1, 0.2, 3, 1, 0.5]);
+      made = this.buffer(GPUBufferUsage.STORAGE, list.buffer);
+    } else if (this.hand.bubble && b.name === 'air0') {
+      // The field's fourth channel names bubble nought everywhere (1 is the first of the list, `airIndex`); the list says where it ends.
+      const next = seeded(seed);
+      made = this.texture('rgba8unorm', Uint8Array.from({ length: INPUT_SIDE * INPUT_SIDE * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.floor(next() * 256))), 4);
+    } else if (b.type === 'sampler') made = this.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     else if (b.type === 'texture_2d<f32>') {
       const next = seeded(seed);
       made = this.texture('rgba8unorm', Uint8Array.from({ length: INPUT_SIDE * INPUT_SIDE * 4 }, () => Math.floor(next() * 256)), 4);

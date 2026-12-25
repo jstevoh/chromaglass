@@ -99,6 +99,14 @@ import { stripDeadWgsl } from './wgslStrip';
 export const CARRY_PER_TARGET = 4;
 /** WebGPU's default `maxColorAttachments`: no cut may carry more than this many targets' worth. */
 export const CARRY_TARGETS_MAX = 8;
+/**
+ * What stands in the second half where a carried value's float was not sent, because
+ * displayReads.ts says nothing there reads it. A loud number and not a nought: had the reads
+ * been worked out wrongly, a nought would pass for the real value wherever that was nought or
+ * was multiplied by a shut dial, and here the picture jumps instead and `npm run halves` sees
+ * it. Not a huge one, because an integer restored from it might be what a loop counts to.
+ */
+const UNSENT = '977.0';
 
 /** One value the first half hands the second. */
 export interface Carried {
@@ -649,13 +657,12 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   // second half that still reads most of them has room for one more binding at best.
   const read = Array.from({ length: scalars.length }, (_, i) => `carry${(i % channels) >> 2}.${'xyzw'[(i % channels) & 3]}`);
   const loads = Array.from({ length: targets }, (_, i) => `  let carry${i} = textureLoad(carryTex, carryAt, ${i}, 0);`).join('\n');
-  // A float the second half never reads is restored as nought: the value keeps its type, and
-  // the check draws the same half with a loud number there to show that nothing asks for it.
+  // A float the second half never reads is restored as `UNSENT`, so the value keeps its type.
   // A `var` the replay has already declared, for an early value of its own that something else
   // replayed reads (`fuv0`, for `fuvSurf`), is given its carried value rather than declared twice.
   const replayedDecl = (c: Carried): boolean => !c.global && plan.replay.includes(f.locals.get(c.name)!);
   const restore = plan.carried.map((c, i) => {
-    const value = f.types.unpack(c.type, packed[i].map((s) => (s.sent ? read.shift()! : '0.0')));
+    const value = f.types.unpack(c.type, packed[i].map((s) => (s.sent ? read.shift()! : UNSENT)));
     return c.global || replayedDecl(c) ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
   }).join('\n');
   const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${stmts(plan.replay)}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(plan.second)}\n}${after}`;

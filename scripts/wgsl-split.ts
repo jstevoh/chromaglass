@@ -72,7 +72,7 @@
   the most the split could ever save.
 */
 import { CARRY_PER_TARGET, chooseCut, displayCuts, splitDisplayWgsl, type DisplaySplit } from '../src/gpu/displaySplit';
-import { boundOf, Inputs, layoutEntry, SIDE, type Bound } from './wgsl-split-inputs';
+import { boundOf, Inputs, layoutEntry, NOISE, OPENED, SIDE, type Bound, type Hand } from './wgsl-split-inputs';
 
 /** The carry and the read-back are both 32-bit float: exact across the cut, and nothing rounded away before the compare. */
 const FLOAT_FORMAT: GPUTextureFormat = 'rgba32float';
@@ -88,7 +88,7 @@ const FINALS = 3;
  * in one, and at least `RICH_MIN` of the four must be rich: `DISTINCT_MIN` distinct colour values, a quarter of all there are, and
  * `FINITE_SHARE_MIN` of them finite. A flat or all-NaN picture has one or two distinct values and would make "the same" mean nothing.
  */
-const SEEDS = [0, 2, 4, 6];
+const HANDS: Hand[] = [...NOISE, ...OPENED];
 const RICH_MIN = 2;
 const FINITE_SHARE_MIN = 0.5;
 const DISTINCT_MIN = 1024;
@@ -275,6 +275,8 @@ export interface PictureResult {
   echoed: number;
   /** The most values, on any seed, the echo with two channels crossed got wrong once the first float was turned: the echo's red control is good only above 0. */
   crossCaught: number;
+  /** The carried floats, by name, that change the picture on some hand: on those the picture itself would catch the value left out. */
+  open: Set<string>;
 }
 
 /**
@@ -305,6 +307,7 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
   const distinct = new Array<number>(FINALS).fill(0);
   const names = scalarNames(split);
   const failedBack = new Set<string>();
+  const open = new Set<string>();
   device.pushErrorScope('validation');
   try {
     const one = await stage(rig, code, FINALS, false);
@@ -312,8 +315,8 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
     const second = await stage(rig, split.second, FINALS, true);
     const echo = await stage(rig, split.echo, split.targets, true);
     const crossed = await stage(rig, crossedEcho(split.echo), split.targets, true);
-    for (const seed of SEEDS) {
-      const inputs = new Inputs(device, seed);
+    for (const hand of HANDS) {
+      const inputs = new Inputs(device, hand);
       const carry = layers(device, split.targets);
       const blank = layers(device, split.targets);
       const outs = [layers(device, FINALS), layers(device, FINALS), layers(device, FINALS)];
@@ -327,7 +330,7 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
       const same = compare(whole, halves);
       differ += same.differ;
       total += same.total;
-      if (same.differ) errors.push(`${label} picture, seed ${seed}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}`);
+      if (same.differ) errors.push(`${label} picture, ${hand.name}: ${same.differ} of ${same.total} values differ between two passes and one, worst by ${same.worst}`);
       // Is this seed's one-pass colour (the first layer) a picture? Only a rich one is asked to tell the blank carry apart.
       const colour = whole.subarray(0, SIDE * SIDE * 4);
       const outputValues = SIDE * SIDE * 4;
@@ -343,20 +346,28 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
       const colours = new Set(finite).size;
       seen.push(`${colours}`);
       if (finite.length / colour.length >= FINITE_SHARE_MIN && colours >= DISTINCT_MIN) {
-        rich++;
+        if (NOISE.includes(hand)) rich++;
         blankShare = Math.min(blankShare, compare(whole, overBlank).differ / whole.length);
       }
       // The echo: this seed's carry sent straight back, as the first half wrote it, then with each float turned in turn.
       const sent = await read(device, carry.texture, split.targets);
       const back = layers(device, split.targets);
       const echoOver = async (s: Stage) => {
-        const again = device.createCommandEncoder();
-        draw(rig, again, s, inputs, back.views, carry.texture);
-        device.queue.submit([again.finish()]);
+        const encoder = device.createCommandEncoder();
+        draw(rig, encoder, s, inputs, back.views, carry.texture);
+        device.queue.submit([encoder.finish()]);
         return read(device, back.texture, split.targets);
       };
+      // The second half over the carry as it stands now, for asking whether a turned float changes the picture.
+      const again = layers(device, FINALS);
+      const redrawn = async () => {
+        const encoder = device.createCommandEncoder();
+        draw(rig, encoder, second, inputs, again.views, carry.texture);
+        device.queue.submit([encoder.finish()]);
+        return read(device, again.texture);
+      };
       const plain = compare(sent, await echoOver(echo));
-      if (plain.differ) errors.push(`${label} echo, seed ${seed}: ${plain.differ} of ${plain.total} carried values did not come back as the first half sent them, worst by ${plain.worst}`);
+      if (plain.differ) errors.push(`${label} echo, ${hand.name}: ${plain.differ} of ${plain.total} carried values did not come back as the first half sent them, worst by ${plain.worst}`);
       const layerFloats = SIDE * SIDE * CARRY_PER_TARGET;
       for (let c = 0; c < split.floats; c++) {
         const layer = Math.floor(c / CARRY_PER_TARGET);
@@ -374,22 +385,39 @@ export async function pictureSame(rig: SplitRig, label: string, code: string, sp
         const got = compare(want, await echoOver(echo));
         if (got.differ) {
           failedBack.add(names[c]);
-          errors.push(`${label} echo, seed ${seed}: with ${names[c]} turned into another number, ${got.differ} of ${got.total} carried values came back other than sent, worst by ${got.worst}`);
+          errors.push(`${label} echo, ${hand.name}: with ${names[c]} turned into another number, ${got.differ} of ${got.total} carried values came back other than sent, worst by ${got.worst}`);
         }
+        if (!open.has(names[c]) && compare(halves, await redrawn()).differ) open.add(names[c]);
         write(base);
       }
+      // A float that changed nothing alone may be hidden behind another (the gap over the milk, where there is no milk): asked again
+      // over a carry whose every other float is turned too.
+      const shut = names.map((_, c) => c).filter((c) => !open.has(names[c]));
+      if (shut.length) {
+        const every = sent.map(turn);
+        const writeAll = (data: Float32Array) => device.queue.writeTexture({ texture: carry.texture }, data, { bytesPerRow: SIDE * FLOAT_BYTES, rowsPerImage: SIDE }, [SIDE, SIDE, split.targets]);
+        writeAll(every);
+        const turnedAll = await redrawn();
+        for (const c of shut) {
+          const but = every.slice();
+          const layer = Math.floor(c / CARRY_PER_TARGET);
+          for (let i = layer * layerFloats + (c % CARRY_PER_TARGET); i < (layer + 1) * layerFloats; i += CARRY_PER_TARGET) but[i] = sent[i];
+          writeAll(but);
+          if (compare(turnedAll, await redrawn()).differ) open.add(names[c]);
+        }
+      }
       back.texture.destroy();
-      for (const t of [carry, blank, ...outs]) t.texture.destroy();
+      for (const t of [carry, blank, again, ...outs]) t.texture.destroy();
     }
-    if (rich < RICH_MIN) errors.push(`${label} picture: only ${rich} of ${SEEDS.length} seeds drew a one-pass colour of ${DISTINCT_MIN} distinct values, ${FINITE_SHARE_MIN * 100}% finite (distinct by seed: ${seen.join(', ')}); too flat to compare, want ${RICH_MIN}`);
+    if (rich < RICH_MIN) errors.push(`${label} picture: only ${rich} of ${NOISE.length} seeds drew a one-pass colour of ${DISTINCT_MIN} distinct values, ${FINITE_SHARE_MIN * 100}% finite (distinct by seed: ${seen.join(', ')}); too flat to compare, want ${RICH_MIN}`);
   } catch (e) {
     errors.push(`${label} picture: ${(e as Error).message}`);
   }
   const refused = await device.popErrorScope();
   if (refused) errors.push(`${label} picture: ${refused.message.split('\n')[0]}`);
   const echoed = split.floats - failedBack.size;
-  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values the same over ${SEEDS.length} seeds, ${differ} differ; distinct one-pass colour values by seed ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong`;
-  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught };
+  const said = `${label} at statement ${split.cut} of ${split.statements} (${split.floats} floats on ${split.targets} targets): ${total} values the same over ${HANDS.length} hands, ${differ} differ; distinct one-pass colour values by hand ${seen.join(', ')}; most distinct values in ${OUTPUTS.map((o, i) => `${o} ${distinct[i]}`).join(', ')}; a blank carry changes ${(blankShare * 100).toFixed(0)}% at least; ${echoed} of ${split.floats} carried floats came back as sent, each turned alone; a crossed restore, its first float turned, got ${crossCaught} values wrong; ${open.size} of ${split.floats} carried floats change the picture on some hand${open.size < split.floats ? `, not ${names.filter((n) => !open.has(n)).join(' ')}` : ''}`;
+  return { errors, said, blankShare: rich ? blankShare : 0, total, distinct, floats: split.floats, echoed, crossCaught, open };
 }
 
 /** Part 1's second step for a display that is not drawn: both halves as pipelines, on the layouts `pictureSame` draws with. Returns the refusals as lines. */
