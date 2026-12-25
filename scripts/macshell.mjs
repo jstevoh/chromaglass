@@ -66,6 +66,7 @@ import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { plateSeenCore } from './macshell-plateseen.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
@@ -696,6 +697,15 @@ try {
   plateCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints
+// over it, and the one word a release check goes by, each on made inputs with known answers
+// (scripts/macshell-plateseen.mjs, PLAN 13-native-1h-13) ──
+try {
+  plateSeenCore({ check, probeSays, root });
+} catch (err) {
+  check('the plate reading part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──

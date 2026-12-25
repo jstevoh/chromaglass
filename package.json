@@ -220,6 +220,7 @@
     "engineworker": "npm run build && node scripts/engineworker.mjs",
     "workertake": "npm run build && node scripts/workertake.mjs",
     "metalpage": "npm run build && node scripts/metalpage.mjs",
+    "plateseen": "node scripts/plateseen.mjs",
     "golookdom": "npm run build && node scripts/golookdom.mjs",
     "jitter": "node scripts/jitter.mjs",
     "jittermarks": "node scripts/jittermarkstest.mjs",
