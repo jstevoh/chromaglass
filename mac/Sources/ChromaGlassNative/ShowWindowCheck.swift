@@ -30,14 +30,28 @@ extension ShowWindow {
             reply(["helper": live.helper.counts(), "door": frames.state()], nil)
             return true
         case "check-windows":
-            let raw = Projectors.displays().map { d -> [String: Any] in
+            let raw = Projectors.displays().filter { !$0.off }.map { d -> [String: Any] in
                 ["id": Int(d.id), "label": d.label, "frame": d.frame.json, "visible": d.visible.json, "scale": d.scale, "builtIn": d.builtIn]
             }
-            reply(["displays": raw, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
+            reply(["displays": raw, "wallPermitted": Projectors.permitted, "show": projectors.showScreen.map { Int($0) } ?? NSNull(), "projectors": projectors.said,
                    "awake": KeepDrawing.reading(self.web), "showSeen": window.occlusionState.contains(.visible),
                    "saved": saver.saved, "events": projectors.events,
                    // Projector windows still on screen, listed or not: a window off the list but open is a leak.
                    "open": NSApp.windows.filter { $0.isVisible && $0.title == "ChromaGlass Projector" }.count], nil)
+        case "check-projector-menu":
+            // The Projector menu read and pressed (ProjectorMenu.swift `check`), then every
+            // projector page asked what its picture covers: a wall can have the right window
+            // and a plate inside it that leaves bars.
+            // And what it is drawn in (the page's own `webgpu.screen`, and what the web
+            // view says of the display's range), for a projector whose HDR is on.
+            guard let projectorMenu else { reply(nil, "no Projector menu"); return true }
+            var out = projectorMenu.check(body as? [String: Any] ?? [:])
+            let walls = opened.map(\.web)
+            guard let wall = walls.first else { reply(out, nil); return true }
+            wall.evaluateJavaScript("JSON.stringify({ width: innerWidth, height: innerHeight, dpr: devicePixelRatio, canvases: [...document.querySelectorAll('canvas')].map((c) => { const b = c.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height, pixels: [c.width, c.height] }; }), screen: (() => { try { const d = window.chromaglassDebug ? window.chromaglassDebug() : null; return d && d.webgpu && d.webgpu.screen ? d.webgpu.screen : (d ? 'the debug reading has no webgpu.screen' : 'no chromaglassDebug on the wall'); } catch (e) { return String(e); } })(), media: { hdr: matchMedia('(dynamic-range: high)').matches, p3: matchMedia('(color-gamut: p3)').matches } })") { said, _ in
+                if let said = said as? String { out["page"] = said }
+                reply(out, nil)
+            }
         case "check-screens-push":
             // Made-up displays, told to every page by the same door a real change uses,
             // and what the core would do with each projector under them (not done: a

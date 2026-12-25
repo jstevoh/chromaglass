@@ -68,12 +68,15 @@ import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macsh
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
 const CORE_ONLY = process.argv.includes('--core');
+// The Projector menu pressed on the projector plugged into this Mac, and nothing else of part 3 (scripts/macshell-wall.mjs).
+const PROJECTOR = process.argv.includes('--projector');
 const NO_BUILD = process.argv.includes('--no-build');
 /*
   `--covered` runs, of part 3, only the covered show (scripts/macshell-covered.mjs,
@@ -732,6 +735,13 @@ try {
   check('the projector choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2i-2. a projector nobody has met: mirrored, slow, 4:3, one of two, moved (scripts/macshell-wall.mjs, PLAN 13-native-1i) ──
+try {
+  await wallCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the unknown projector part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
   ambientCore({ check });
@@ -941,6 +951,9 @@ async function litInTheApp() {
     // in the shell would point the menu's picks at a real switch file instead of this throwaway data folder.
     delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE; delete env.CHROMAGLASS_ASSISTANT; delete env.CHROMAGLASS_ASSISTANT_FILE;
     if (offline) env.CHROMAGLASS_OFFLINE = '1';
+    // The app keeps a check off the projector by itself (WallPermit.swift). The Projector
+    // menu's trial is about the wall, so it asks; the full run asks only when its caller did.
+    if (PROJECTOR) env.CHROMAGLASS_WALL = '1';
     Object.assign(env, extra);
     let output = '';
     try {
@@ -968,6 +981,10 @@ async function litInTheApp() {
       release();
       outside.close();
     }
+    return;
+  }
+  if (PROJECTOR) {
+    try { await projectorInTheApp({ ask, check, note }); } finally { release(); outside.close(); }
     return;
   }
   let guarded = null;
