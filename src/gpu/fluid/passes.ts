@@ -177,11 +177,12 @@ export class FluidPasses extends FluidFields {
    * (A.a.x, the share of the step done before it is the plan's share times
    * it, decided on the GPU), how much of a cell the air takes, the step's
    * displacement. The first is 0, then each pair's two are 1 + 2k and 2 + 2k.
+   * A.a.z is 1 on the first alone, where the split splits (bodyAdvectSplitSub).
    */
   protected airArgs(room: number, disp: number): GPUBuffer[] {
     const v = this.argScratch;
     for (let i = 0; i < this.substepsNow; i++) {
-      v[0] = i; v[1] = room; v[2] = 0; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
+      v[0] = i; v[1] = room; v[2] = i ? 0 : 1; v[3] = 0; v[4] = 0; v[5] = disp; v[6] = 1; v[7] = REST_GAP;
       this.airArgBufs[i] = this.argWrite(this.airArgNames[i]);
     }
     return this.airArgBufs;
@@ -1139,8 +1140,8 @@ export class FluidPasses extends FluidFields {
       species (rgba32float) on bodyAdvect's pair, or, for
       bodyAdvectSplit, the oil's share of the dye beside the dye (PLAN
       38w-33, carryShares, wgsl/fluid/split.ts). The split's first substep
-      reads the whole dye and writes the water's share to a texture of its
-      own (`water`), which the rest carry on; every substep writes the
+      (A.a.z 1: `sharesFirst`, or airArgs' first) reads the whole dye and
+      writes the water's share to a texture of its own (`water`), which the rest carry on; every substep writes the
       joined dye to the dye's next texture, so the last that runs leaves it
       there, and the dye swaps once at the end.
     */
@@ -1156,8 +1157,6 @@ export class FluidPasses extends FluidFields {
     const airPipe = argsAt && (!mixed || this.airCarry) ? this.pipeline(`${kernelName}Air`, field.format) : null;
     const pipe = airPipe ?? this.pipeline(kernelName, field.format);
     if (!pipe) return;
-    const onPipe = split ? this.pipeline(airPipe ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', field.format) : pipe;
-    if (!onPipe) return;
     this.carryRuns++;
     if (!(airPipe || mixed)) argsAt = undefined;
     else if (name === 'bodyAdvectSharp' || split) this.sharpAirCarries++;
@@ -1184,23 +1183,23 @@ export class FluidPasses extends FluidFields {
     const gives = !!air;
     const ga = mixed ? this.airArgBufs : argsAt!;
     const w = Math.ceil(this.N / 8);
-    const a0 = argsAt ? argsAt[0] : args;
+    const a0 = argsAt ? argsAt[0] : split ? this.sharesFirst! : args;
     if (gives) this.airGive(pass, true, ga[0]);
     pass.setPipeline(pipe);
     pass.setBindGroup(0, group(pipe, a0, field.read, on.write, also?.read, also?.write));
     pass.dispatchWorkgroups(w, w);
     on.swap();
     also?.swap();
-    const there = argsAt ? null : group(onPipe, args, on.read, on.write, also?.read, also?.write);
-    const back = argsAt ? null : group(onPipe, args, on.write, on.read, also?.write, also?.read);
+    const there = argsAt ? null : group(pipe, args, on.read, on.write, also?.read, also?.write);
+    const back = argsAt ? null : group(pipe, args, on.write, on.read, also?.write, also?.read);
     for (let k = 0; k < this.pairsNow; k++) {
       for (let half = 1; half <= 2; half++) {
         const a = argsAt ? argsAt[half + 2 * k] : args;
         if (gives) this.airGive(pass, true, ga[half + 2 * k], 12 * k);
-        pass.setPipeline(onPipe);
+        pass.setPipeline(pipe);
         pass.setBindGroup(0, half === 1
-          ? there ?? group(onPipe, a, on.read, on.write, also?.read, also?.write)
-          : back ?? group(onPipe, a, on.write, on.read, also?.write, also?.read));
+          ? there ?? group(pipe, a, on.read, on.write, also?.read, also?.write)
+          : back ?? group(pipe, a, on.write, on.read, also?.write, also?.read));
         pass.dispatchWorkgroupsIndirect(this.carryInd!, 12 * k);
       }
     }
@@ -1258,7 +1257,7 @@ export class FluidPasses extends FluidFields {
     // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
     if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
       this.lastShareCarry = 'one pass';
-      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f) && this.pipeline('splitJoin', f)) {
+      if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline('splitJoin', f)) {
         this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
         return false;
       }

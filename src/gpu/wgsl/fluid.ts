@@ -769,10 +769,8 @@ KERNELS.bodyAdvectSharpSub = heldOutflow(prebuiltFaces(thinFaced(substepped('bod
 */
 KERNELS.bodyAdvectSharpSubAir = airLiquid(KERNELS.bodyAdvectSharpSub, 'bodyAdvectSharpSubAir', 'A.a.x * sub[0]');
 // Both shares in one pass (PLAN 38w-33, wgsl/fluid/split.ts), in the same room.
-for (const name of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub']) {
-  KERNELS[`${name}Air`] = monomorph(airLiquid(KERNELS[name], `${name}Air`, 'A.a.x * sub[0]'), `${name}Air`);
-  KERNELS[name] = monomorph(KERNELS[name], name);
-}
+KERNELS.bodyAdvectSplitSubAir = monomorph(airLiquid(KERNELS.bodyAdvectSplitSub, 'bodyAdvectSplitSubAir', 'A.a.x * sub[0]'), 'bodyAdvectSplitSubAir');
+KERNELS.bodyAdvectSplitSub = monomorph(KERNELS.bodyAdvectSplitSub, 'bodyAdvectSplitSub');
 
 // The maze's sixths read the step's kept faces and hold them as the planned carries do (PLAN 19ak-38d-2f, wgsl/fluid/held.ts).
 KERNELS.bodyAdvectThin = heldOutflow(prebuiltFaces(cornered(thinFaced(KERNELS.bodyAdvect, 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin'), 'bodyAdvectThin', heldWith('1.0', 'flow', true));
