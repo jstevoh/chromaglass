@@ -3396,6 +3396,19 @@
       ]
     },
     {
+      "name": "The app's look guard tells a kept look from a moved one",
+      "shard": "logic",
+      "run": "npm run samelookapp -- --selftest",
+      "why": [
+        "The guard for a speed-up in the app's own frame loop, which the lab's guard cannot see",
+        "(scripts/samelook-app.mjs, PLAN.md 46-0c-d), on made-up frames with no browser: the same ones",
+        "and a rounding apart pass; a dish three percent slow, a clock three percent slow, a camera",
+        "elsewhere, a digest gutted or short, and a picture past samelook's bars each fail by name.",
+        "The run itself draws both apps on software WebGPU, takes a quarter of an hour, and is asked",
+        "by hand before a speed-up in src/engine, src/app or src/components."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "run": "node scripts/samelook.mjs",
