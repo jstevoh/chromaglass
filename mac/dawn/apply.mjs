@@ -1,10 +1,11 @@
 /*
- * The three edits mac/dawn/build.sh makes to node-webgpu's Dawn (PLAN
- * 13-native-6a). Each finds one line Dawn's sources have had for years and
- * refuses loudly if it is gone, rather than build a dawn.node without the
- * import. Running it twice changes nothing, and running it on a checkout an
- * older copy of this script edited adds only what is new (each edit looks for
- * its own text).
+ * The edits mac/dawn/build.sh makes to node-webgpu's Dawn: the IOSurface import
+ * (PLAN 13-native-6a), and a repair to its buffer mapping, which ended the
+ * plate's helper with exit 11 mid-show (PLAN 13-native-9e, below the import's
+ * edits). Each finds a line Dawn's sources have and refuses loudly if it is
+ * gone, rather than build a dawn.node without the edit. Running it twice
+ * changes nothing, and running it on a checkout an older copy of this script
+ * edited adds only what is new (each edit looks for its own text).
  *
  * PLAN 13-native-6a-1 added a second export, `importIOSurfaceByPort`, in the
  * same file, and the header it asks the app through: CGSurfacePorts.h is the
@@ -29,6 +30,16 @@ function edit(file, anchor, insert, where = 'after') {
   if (!text.includes(anchor)) throw new Error(`${file}: "${anchor}" not found: Dawn moved, read the file and move the edit`);
   text = text.replace(anchor, where === 'after' ? `${anchor}\n${insert}` : `${insert}\n${anchor}`);
   writeFileSync(path, text);
+  console.log(`${file}: edited`);
+}
+
+/** Dawn's own lines put another way: `was` becomes `now`. A file that already says `now` is left alone, and one that says neither ends the script. */
+function swap(file, was, now) {
+  const path = join(node, file);
+  const text = readFileSync(path, 'utf8');
+  if (text.includes(now)) return console.log(`${file}: already edited`);
+  if (!text.includes(was)) throw new Error(`${file}: "${was}" not found: Dawn moved, read the file and move the edit`);
+  writeFileSync(path, text.replace(was, () => now));
   console.log(`${file}: edited`);
 }
 
@@ -59,6 +70,73 @@ edit('binding/GPUAdapter.cpp', '    desc.requiredFeatureCount = requiredFeatures
         }
     }
 #endif`, 'before');
+
+// PLAN 13-native-9e: the helper that draws the plate ended by itself (signal 11), ten to sixty-five
+// seconds into about three app runs in four. The Mac's crash reports all stop in the same place,
+// Dawn's binding rejecting a promise through Node, and the promise was no longer there.
+//
+// What happens. A page may destroy or unmap a buffer while `mapAsync` on it is still waiting (the
+// engine may, wherever a readback ring is let go of mid-flight). `DetachMappings` rejects the
+// promise there and then, as WebGPU asks. Nobody holds a settled promise, so the next garbage
+// collection takes it, and the finalizer below deletes the promise's `State`. Dawn's own callback for
+// that map comes later, on the next ProcessEvents, still holding a copy of the promise: a bare pointer
+// to the deleted State. It asks `GetState()`, reads whatever the allocator has put there since, and
+// where that happens to be a zero it reads "Pending" and rejects a promise Node freed long ago. It
+// needs a collection between the two, which is why it came and went.
+//
+// So the State belongs to everybody who holds the promise: JavaScript's finalizer gives up its share
+// and the last C++ copy frees it. The callback then reads "Rejected", which is the answer its
+// own early return was written for.
+swap('interop/Core.h', '#include <limits>\n', '#include <limits>\n#include <memory>\n');
+swap('interop/Core.h', `        : state_(new State{Napi::Promise::Deferred::New(env), info}) {
+        state_->deferred.Promise().AddFinalizer(
+            [](Napi::Env, State* state) {
+                if (state->state == PromiseState::Pending) {
+                    ::wgpu::utils::Fatal("Promise not resolved or rejected", state->info.file,
+                                         state->info.line, state->info.function);
+                }
+                delete state;
+            },
+            state_);
+    }
+
+    State* const state_;`, `        : state_(new State{Napi::Promise::Deferred::New(env), info}) {
+        // PLAN 13-native-9e: JavaScript's share of the State. A C++ copy of this promise may outlive it.
+        state_->deferred.Promise().AddFinalizer(
+            [](Napi::Env, std::shared_ptr<State>* share) {
+                State* state = share->get();
+                if (state->state == PromiseState::Pending) {
+                    ::wgpu::utils::Fatal("Promise not resolved or rejected", state->info.file,
+                                         state->info.line, state->info.function);
+                }
+                delete share;
+            },
+            new std::shared_ptr<State>(state_));
+    }
+
+    std::shared_ptr<State> const state_;`);
+
+// The same callback also writes to the GPUBuffer it was asked through (`mapped_`, `pending_map_`),
+// and the JavaScript wrapper that owns it can be collected while the map waits. The engine's own reads
+// keep their buffer in reach until the map answers, so this one is not what the Mac met, but it is
+// the same lines writing into freed memory. `alive_` dies with the wrapper; the callback looks at it
+// before it touches the wrapper, and takes its own share of the runner it rejects through. Both
+// happen on Node's one thread, so nothing can die between the look and the write.
+swap('binding/GPUBuffer.h', '    std::string label_;\n};', `    std::string label_;
+    // PLAN 13-native-9e: gone when this wrapper is, so a late map callback can tell.
+    std::shared_ptr<char> alive_ = std::make_shared<char>();
+};`);
+swap('binding/GPUBuffer.cpp', '        [ctx = std::move(ctx), this](wgpu::MapAsyncStatus status, wgpu::StringView) {',
+  `        // PLAN 13-native-9e: \`this\` is only good while \`alive\` is.
+        [ctx = std::move(ctx), this, async = async_, alive = std::weak_ptr<char>(alive_)](
+            wgpu::MapAsyncStatus status, wgpu::StringView) {`);
+swap('binding/GPUBuffer.cpp', '                    mapped_ = true;\n', '                    if (!alive.expired()) {\n                        mapped_ = true;\n                    }\n');
+swap('binding/GPUBuffer.cpp', '                    async_->Reject(ctx->env, ctx->promise, Errors::AbortError(ctx->env));', '                    async->Reject(ctx->env, ctx->promise, Errors::AbortError(ctx->env));');
+swap('binding/GPUBuffer.cpp', '                    async_->Reject(ctx->env, ctx->promise, Errors::OperationError(ctx->env));', '                    async->Reject(ctx->env, ctx->promise, Errors::OperationError(ctx->env));');
+swap('binding/GPUBuffer.cpp', '            assert(*pending_map_ == ctx->promise);\n', `            if (alive.expired()) {
+                return;
+            }
+            assert(*pending_map_ == ctx->promise);\n`);
 
 // Apple silicon only: half the compile of the package's universal build.
 const build = join(src, 'build', 'build.js');
