@@ -581,15 +581,16 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     riding?.close();
     const sender = riding = makeRideSender({ ride: props.ride, settings: props.settings, had: at.settings, post, now });
+    // Laid once more after each show step of a stepped film from the Mac app
+    // (plateMacStep.ts, 13-native-film-1c), so a look fade the step moved
+    // reaches the helper before its frame.
+    const layRide = () => { pictures.pump(); sender.frame(); };
     let frame = 0;
-    // Laid on the page's frame, and once more after each show step of a
-    // stepped film from the Mac app (plateMacStep.ts, 13-native-film-1c),
-    // so a look fade the step moved reaches the helper before its frame.
-    const layRide = () => {
+    const rideFrame = () => {
+      frame = requestAnimationFrame(rideFrame);
       pictures.pump();
       sender.frame();
     };
-    const rideFrame = () => { frame = requestAnimationFrame(rideFrame); layRide(); };
     frame = requestAnimationFrame(rideFrame);
     if (macW) macW.afterStep = layRide;
 
@@ -692,9 +693,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       mine.detach();
       if (pointer === mine) pointer = null;
       cancelAnimationFrame(frame);
-      if (macW) macW.afterStep = null;
       sender.close();
       if (riding === sender) riding = null;
+      if (macW) macW.afterStep = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
