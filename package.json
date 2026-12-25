@@ -275,6 +275,7 @@
     "take": "npm run build && node scripts/take.mjs",
     "rotationfade": "npm run build && node scripts/rotationfade.mjs",
     "wgsl": "node scripts/wgsl.mjs",
+    "halves": "node scripts/wgsl.mjs --halves",
     "deploygate": "bash scripts/deploygate.sh",
     "closedruns": "node scripts/closedruns.mjs",
     "mainhold": "node scripts/mainhold.mjs",
