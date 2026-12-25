@@ -33,18 +33,27 @@ export function wallWanted(s: { available: boolean; chosen: boolean; byPlate?: b
 }
 
 /**
- * Whether the page should be told a new size to draw at: only a wall the page
- * feeds has one (the plate's wall shows the plate's own pixels), only once the
- * app names both sides, and only when it differs from the size last told. A
- * projector that changes its resolution in the middle of a show changes the
- * app's answer, and without this the page went on drawing at the old one.
+ * Whether the page should be told a new size to draw at: only a wall drawn by
+ * Metal has one from the app (the web view's wall says its own, in a `stage`
+ * message), only once the app names both sides, and only when it differs from
+ * the size last told. A projector that changes its resolution in the middle of
+ * a show changes the app's answer, and without this the page went on drawing
+ * at the old one.
+ *
+ * The plate's wall has a size too (PLAN 13-native-1h-2). It was left out at
+ * first, on the reasoning that such a wall "shows the plate's own pixels":
+ * true, and the plate's own pixels were then the size of its box in the
+ * laptop's window, 1326 by 684 on the show Mac, enlarged 2.9 times on a 4K
+ * projector and soft (read there 2026-12-24). The app now names the wall's
+ * whole size for that kind, the page passes it to the plate as it does for
+ * the other (`setStage`), and the Metal plate is drawn at it.
  */
 export function stageMoved(
   kind: WallKind,
   s: { open: boolean; width?: number; height?: number },
   told: { width: number; height: number } | null,
 ): { width: number; height: number } | null {
-  if (kind !== 'page' || !s.open || !s.width || !s.height) return null;
+  if (kind === 'web' || !s.open || !s.width || !s.height) return null;
   if (told && told.width === s.width && told.height === s.height) return null;
   return { width: s.width, height: s.height };
 }
