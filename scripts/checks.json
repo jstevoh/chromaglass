@@ -1581,7 +1581,10 @@
         "through a stretched live take, and the nudge putting a late map's cue",
         "back on the song's turn without firing a section's cue twice; and a",
         "song's drawn automation lanes (PLAN 34e) sampled where they were drawn,",
-        "a slow drag kept whole, and a bad lane from a file writing nothing."
+        "a slow drag kept whole, and a bad lane from a file writing nothing.",
+        "And each reader that acts at an edge asks the live clock, not the",
+        "place set twice a second (44f-3), read in the source with the fault as",
+        "its control."
       ]
     },
     {
@@ -4958,9 +4961,11 @@
         "its state late as the app's does, and a phone. The owner's switch (off, from this Mac",
         "only, closed when turned off), Suggest, Play and Full, glides, Undo ten deep, the",
         "pace, the hand winning, a phone never starting the stream, the plate's picture, the",
-        "notes; the room keys against lookFade.ts; nothing public naming it. Then eighteen",
-        "mutants, each a rule removed from a copy of server/, each of which must fail its",
-        "own line. No GPU, no build; about a minute."
+        "notes; the room keys against lookFade.ts; nothing public naming it; what get_settings",
+        "says each setting is (44c-3); a picture's colours as the palette, and the files and",
+        "addresses it refuses (43d-3). Then the mutants, each a rule removed from a copy of",
+        "server/, each of which must fail its own line. No GPU, no build; two minutes, and",
+        "eight and a half with the mutants (2026-12-25, four cores)."
       ]
     },
     {
@@ -8345,7 +8350,9 @@
         "ends first, while time cues and the countdown keep time (28g-7); a take saved while the",
         "listen was nudged carries that nudge, so its replay starts where the owner heard it",
         "(28h-7). Each has a control that must not move. With the wait switched off or the",
-        "nudge dropped it fails 6 lines, 30/36. 36 lines, under a second."
+        "nudge dropped it fails 6 lines, 30/36. And a place that trembles across an edge fires",
+        "that section's cue once, not on every tremble (44f-3); on the old rule 3 lines fail.",
+        "59 lines, under a second."
       ]
     },
     {
