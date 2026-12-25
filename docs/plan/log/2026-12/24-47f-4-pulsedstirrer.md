@@ -29,22 +29,17 @@ the source (`LINE_X = 0.5 - HALF_SEP - 0.05`, clear of the sink capture disc):
 No UI control was added, so no phone layout change is owed; the mode is driven
 through `FluidInputs` (`stepPulsedPour` / `pulseVolume`) and ready for preset use.
 
-## Found
-
-- A dye line crossing directly between the source and sink is inhaled into the sink
-  and hits the solver's density cap (`max = 6.000`), losing 58%–93% of its mass for
-  `beta = 0.5..1.5`. Placing the line behind the source keeps it outside the sink's
-  capture disc `R_c = √(ΔA/π)` over all 6 periods with zero mass loss.
-- In the one-point control, a line placed too close to the source (`off = 0.035` with
-  `RADIUS = 0.02`, `BETA = 3.0`) develops a pinch spike at the sink centre
-  (`peak = 2.295`), which artificially lowers a peak-relative contour threshold.
-  Moving the line clear of the source disc (`off = 0.05`, `RADIUS = 0.025`,
-  `BETA = 2.5`) eliminates the spike (`peak = 1.015`) so both fixed (`c = 0.05`)
-  and relative (`20% max`) contour lengths honestly pass under `1.5x`.
-- `src/gpu/fluid/inputs.ts` is now 99,464 bytes (97.1 KB), near the 100 KB limit.
-
 ## Notes
 
-- Left out of `scripts/checks.json` to stay within this task's territory; CI wiring
-  can be added in a follow-up if desired.
-- No existing check was modified.
+- **47f-4**: A dye line crossing directly between the source and sink is inhaled into the sink
+  and hits the solver's density cap (`max = 6.000`), losing 58%–93% of its mass for
+  `beta = 0.5..1.5`. Placing the line behind the source keeps it outside the sink's capture disc
+  `R_c = √(ΔA/π)` over all 6 periods with zero mass loss. In the one-point control, a line placed
+  too close to the source (`off = 0.035` with `RADIUS = 0.02`, `BETA = 3.0`) develops a pinch spike
+  at the sink centre (`peak = 2.295`), which artificially lowers a peak-relative contour threshold.
+  Moving the line clear of the source disc (`off = 0.05`, `RADIUS = 0.025`, `BETA = 2.5`) eliminates
+  the spike (`peak = 1.015`) so both fixed (`c = 0.05`) and relative (`20% max`) contour lengths
+  honestly pass under `1.5x`.
+- **47f-4**: `src/gpu/fluid/inputs.ts` is now 99,464 bytes (97.1 KB), near the 100 KB limit.
+  Left out of `scripts/checks.json` to stay within this task's territory; CI wiring can be added in
+  a follow-up if desired. No existing check was modified.
