@@ -118,6 +118,22 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
   off.take({ type: 'settings', at: 1000, source: 'desk', patch: {} }, 1007);
   line(off.lags[0] === 7 - 10_000, `control, an origin 10 s later: the same input reads ${off.lags[0]} ms, not 7`);
 
+  // 50d-5b-2: a setting the look no longer has. The lane's own clock and plate, a line as it comes off the pipe (JSON).
+  {
+    const warm = { ...classic, heat: 0.8, clearFilm: 0.4 };
+    const drop = new EngineLane(origin);
+    drop.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const dropPlate = { settings: warm, over: stepOver(warm) };
+    drop.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: warm, desk }, dropPlate);
+    const off = (m) => drop.take(JSON.parse(JSON.stringify(m)), 1001);
+    // The control first: the form before (the key `undefined` in the patch) is an empty patch once it is a line, and the lane keeps the value.
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { heat: undefined } });
+    const keptBefore = dropPlate.settings.heat;
+    off({ type: 'settings', at: 1000, source: 'desk', patch: { lampWarmth: 2 }, gone: ['heat'] });
+    line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
+      && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
+      `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
   const reply = lane.take({ type: 'clock', port: 'page', sent: 1040 }, 1041.5);

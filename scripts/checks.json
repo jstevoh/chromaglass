@@ -1893,6 +1893,21 @@
       ]
     },
     {
+      "name": "The fader's ride leaves the page where the fader moved",
+      "shard": "logic",
+      "run": "npm run ridewire",
+      "why": [
+        "PLAN 50d-5b-1 (scripts/ridewire.mjs, components/plateRide.ts, lib/ride.ts `news`): a plate",
+        "in a worker or the Mac helper was sent a fader's ride on the page's next frame, a mean of",
+        "8 ms late and never when the page's frames stopped, and with Input Delay React's own patch",
+        "drew a held value early. The real ride and the real inbox with a stand-in clock: a write",
+        "is posted in its own call stamped with the hand's time, a held one at its due time by a",
+        "timer, and the engine never shows a held value early, in the gap between React's render",
+        "and its patch too; each beside the page as it was as a control. One part runs the",
+        "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
       "name": "The native soak asks for the stream only when told to, and its show marks fail a frozen or silent page",
       "shard": "logic",
       "run": "npm run nativesoakpage",
