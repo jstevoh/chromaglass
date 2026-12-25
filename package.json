@@ -239,6 +239,7 @@
     "jittermarks": "node scripts/jittermarkstest.mjs",
     "macbars": "node scripts/macbars.mjs --selftest",
     "framecost": "node scripts/framecost.mjs",
+    "lossdark": "esbuild scripts/lossdark.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lossdark.mjs && node node_modules/.cache/lossdark.mjs",
     "ahead": "esbuild scripts/ahead.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ahead.mjs && node node_modules/.cache/ahead.mjs",
     "displayname": "node scripts/displaytest.mjs",
     "dawnplateclock": "node scripts/dawnplateclocktest.mjs",
@@ -683,7 +684,8 @@
     "blacklight": "node scripts/blacklight.mjs",
     "soaptension": "node scripts/soaptension.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs",
-    "narrowing": "npm run build && node scripts/narrowing.mjs"
+    "narrowing": "npm run build && node scripts/narrowing.mjs",
+    "thickwalls": "node scripts/thickwalls.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

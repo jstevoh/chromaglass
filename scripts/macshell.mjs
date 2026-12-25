@@ -64,6 +64,8 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { cameraRateCore } from './macshell-camerarate.mjs';
+import { lostCore } from './macshell-lost.mjs';
 import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
@@ -74,6 +76,7 @@ import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { showModeCore, showModeOnThisMac } from './macshell-showmode.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
+import { dawnNodeCore, withBuiltDawnNode } from './macshell-dawnnode.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -720,6 +723,20 @@ try {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
 }
 
+// ── 2h-1. who says a lost helper, the page or the app over the picture (scripts/macshell-lost.mjs, PLAN 13-native-6b-14n) ──
+try {
+  await lostCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the lost helper part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-1b. how often a camera on the plate is asked for a frame (scripts/macshell-camerarate.mjs, PLAN 13-native-6b-3k) ──
+try {
+  cameraRateCore({ check, probeSays, root });
+} catch (err) {
+  check('the camera rate part ran to its end', false, String(err?.stack ?? err));
+}
+
 // ── 2h-2. how often the app has started, for the page's how-to-press hints (scripts/macshell-starts.mjs) ──
 try {
   startsCore({ check, probeSays, scratch, root });
@@ -778,6 +795,7 @@ try {
 // ── 2j. Ambient TV's bar on known answers (scripts/macshell-ambient.mjs, PLAN 54n-12) ──
 try {
   await ambientCore({ check });
+  await dawnNodeCore({ check, root });
 } catch (err) {
   check('the ambient part ran to its end', false, String(err?.stack ?? err));
 }
@@ -845,6 +863,8 @@ const METAL_QUESTION = `
   out.showFpsDuring = await rate(10000);
   const page1 = window.__cgMetalProjector ? window.__cgMetalProjector() : null;
   out.page = page1;
+  // The governor's rung beside the size drawn: the canvas is that share of the size asked (PLAN 13-native-1g).
+  out.rung = (dbg() && dbg().governor && dbg().governor.rung) || null;
   // How far the show ran ahead of the GPU over those ten seconds (PLAN 13-native-1c, lib/framesAhead.ts), and the governor's lag.
   out.ahead = (dbg() && dbg().drawGate && dbg().drawGate.ahead) || null;
   out.lagMs = (dbg() && dbg().status && dbg().status.gpuLagMs) || 0;
@@ -1037,7 +1057,7 @@ async function litInTheApp() {
   const release = await acquireFilmLock({ label: 'macshell.mjs (the native app, lit)' });
   if (COVERED_ONLY) {
     try {
-      await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+      await withBuiltDawnNode({ root, note }, () => coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err))));
     } finally {
       release();
       outside.close();
@@ -1067,10 +1087,13 @@ async function litInTheApp() {
     await rigInTheApp({ ask, check, note, lan }).catch((err) => check('rig: the rig\'s lines ran to their end', false, String(err?.stack ?? err)));
     // Ambient TV's caps read in this app's page (54n-12), as `npm run desktop` reads them in Electron's.
     await ambientInTheApp({ ask, check }).catch((err) => check('ambient TV: the ambient lines ran to their end', false, String(err?.stack ?? err)));
-    // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
-    await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
-    // The wall while another app's window covers the show window (13-native-1u): two launches of its own, and a cover app.
-    await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+    // Both helper-plate parts read CG_DAWN_NODE: build.sh's own dawn.node when none is named (13-native-1h-12, macshell-dawnnode.mjs).
+    await withBuiltDawnNode({ root, note }, async () => {
+      // The projector wall under the helper's plate (13-native-1h): a launch of its own, on a Mac that has a dawn.node.
+      await wallInTheApp({ ask, check, note, root }).catch((err) => check('plate walls: the wall\'s lines ran to their end', false, String(err?.stack ?? err)));
+      // The wall while another app's window covers the show window (13-native-1u): two launches of its own, and a cover app.
+      await coveredInTheApp({ ask, check, note, root }).catch((err) => check('covered show: the covered show\'s lines ran to their end', false, String(err?.stack ?? err)));
+    });
     // Gate A's own lines (54n-10, 54n-11): kept awake, joined as the display, quits on close. Last, because it closes the show.
     await gateInTheApp({ ask, check }).catch((err) => check('gate: the gate\'s lines ran to their end', false, String(err?.stack ?? err)));
   } finally {
@@ -1107,7 +1130,7 @@ function judgeMetal(metal) {
   if (!a || a.error) return;
   check('the View menu\'s choice reaches the page: Metal here, chosen, nothing open yet', a.before?.available === true && a.before?.chosen === true && a.before?.open === false, JSON.stringify(a.before));
   const stage = a.opened?.open ? `${a.opened.width}x${a.opened.height}` : null;
-  check('Send to wall opens the Metal projector, and the show draws at the size it asked for', !!stage && a.page?.size === stage && a.page?.format === 'bgra8unorm', `asked ${stage ?? 'nothing open'} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}, out ${JSON.stringify(a.opened?.output)}), drawn ${a.page?.size ?? 'none'} ${a.page?.format ?? ''}`);
+  check('Send to wall opens the Metal projector, and the show draws at the size it asked for', !!stage && a.page?.size === stage && a.page?.format === 'bgra8unorm', `asked ${stage ?? 'nothing open'} (${a.opened?.fills ? 'over a projector screen' : 'a window on this screen'}, out ${JSON.stringify(a.opened?.output)}), drawn ${a.page?.size ?? 'none'} ${a.page?.format ?? ''}; the governor's rung after ten seconds: ${a.rung ? `${a.rung.dpr} of the size asked, grid ${a.rung.grid}` : 'not read'}`);
   /*
     13-native-1f: a screen with headroom gives the show a half-float canvas
     (PLAN 52-3), and the wall takes BGRA. The Air's run of 2026-12-04 had
@@ -1127,7 +1150,7 @@ function judgeMetal(metal) {
   check('the frames go: of those the show drew, at least a third were sent, and the app took nine in ten of those sent', a.pageDrawn > 0 && a.pageSent >= a.pageDrawn / 3 && r.received >= a.pageSent * 0.9 && (r.bad ?? 0) === 0,
     `in ${secs} s: drawn ${a.pageDrawn}, sent ${a.pageSent}, taken ${r.received} (refused, all surfaces busy: ${r.refused}; bad: ${r.bad}); map ${a.page?.mapMs} ms, send ${a.page?.sendMs} ms, copy in the app ${r.copyMsMean?.toFixed?.(2)} ms, page to app ${r.latencyMsMean?.toFixed?.(1)} ms (worst ${r.latencyMsMax?.toFixed?.(1)})`);
   check('the wall presents them, on the GPU without error, through MetalFX where it enlarges', w.presented >= secs * 10 && (w.gpuErrors ?? 0) === 0 && (a.opened?.output?.[0] > a.opened?.width ? w.presentedMetalFX > 0 : true),
-    `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s, MetalFX ${w.presentedMetalFX}), repeats ${w.repeats}, dropped ${w.dropped}, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}, GPU ${Number(w.gpuMsMean ?? 0).toFixed(2)} ms, latency ${Number(w.latencyMsMean ?? 0).toFixed(1)} ms`);
+    `presented ${w.presented} (${(w.presented / secs).toFixed(1)}/s, MetalFX ${w.presentedMetalFX}), repeats ${w.repeats}, dropped ${w.dropped}, link ${(w.vsyncs / secs).toFixed(1)} refreshes/s, GPU errors ${w.gpuErrors}, pool full ${w.poolFull}, GPU ${Number(w.gpuMsMean ?? 0).toFixed(2)} ms, latency ${Number(w.latencyMsMean ?? 0).toFixed(1)} ms`);
   const l = a.look;
   check('lit wall: what the wall drew, read back from the wall, is the plate and not black', !!l && l.max > 64 && l.lit > 0.3, l ? `${l.width}×${l.height}, brightest ${l.max}, ${(l.lit * 100).toFixed(0)}% lit` : 'no picture read back');
   /*
