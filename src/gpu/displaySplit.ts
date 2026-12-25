@@ -91,6 +91,7 @@
  *
  * Pure text, no device.
  */
+import { planCut, type Plan } from './displayCarry';
 import { layoutOf, readsIn, shortType, splitTop, templateOpen, VEC, type FnShape } from './displayReads';
 import { stripDeadWgsl } from './wgslStrip';
 
@@ -124,6 +125,8 @@ export interface DisplayCut {
   targets: number;
   /** Statements of the first half the second runs again instead of carrying their locals. */
   replayed: number;
+  /** Second-half `let`s the first half works out instead, because their answer is fewer floats than what they read (displayCarry.ts). */
+  early: number;
   /** The first 60 characters of the statement the second half starts with. */
   head: string;
 }
@@ -459,7 +462,8 @@ class Types {
 /** Texture reads and screen derivatives: what makes a statement's value belong to the pass that ran it. */
 const HELD = /\b(?:texture\w*|dpdx\w*|dpdy\w*|fwidth\w*)\s*\(/;
 
-interface Facts {
+/** What the text of `fs` says of each of its statements, functions and values; the plan of a cut (displayCarry.ts) reads nothing else. */
+export interface Facts {
   m: Model;
   types: Types;
   /** Per function, everything it reaches (itself included): bytes of text, privates named, privates assigned, whether it is pure. */
@@ -474,7 +478,7 @@ interface Facts {
   reads: (where: number | string, name: string, type: string) => Set<number>;
 }
 
-const assignsTo = (text: string, name: string): boolean =>
+export const assignsTo = (text: string, name: string): boolean =>
   new RegExp(`(?<![.\\w])${name}\\b\\s*(?:\\.\\w+|\\[[^\\]]*\\])*\\s*(?:=(?!=)|[-+*/%&|^]=|<<=|>>=|\\+\\+|--)`).test(text) || new RegExp(`&\\s*${name}\\b`).test(text);
 
 function facts(m: Model): Facts {
@@ -542,80 +546,13 @@ function facts(m: Model): Facts {
   return { m, types: new Types(m), reach, pure, stmtFns, stmtWrites, stmtPure, locals, reads };
 }
 
-interface Plan { carried: Carried[]; replay: number[] }
-
-function planCut(f: Facts, cut: number): Plan {
-  const { m } = f;
-  // The greatest fixed point of "replayable": start from every statement whose own text
-  // allows it and strike out any that touches a local with a struck-out writer.
-  const replayable = f.stmtPure.slice(0, cut);
-  const recomputable = (name: string): boolean => {
-    const at = f.locals.get(name)!;
-    if (at >= cut) return false;
-    for (let i = 0; i < cut; i++) if (f.stmtWrites[i].has(name) && !replayable[i]) return false;
-    return true;
-  };
-  for (let changed = true; changed;) {
-    changed = false;
-    for (let i = 0; i < cut; i++) {
-      if (!replayable[i]) continue;
-      for (const w of m.stmts[i].ids) {
-        if (f.locals.has(w) && !recomputable(w)) { replayable[i] = false; changed = true; break; }
-      }
-    }
-  }
-  const after = new Set<string>();
-  for (let i = cut; i < m.stmts.length; i++) for (const w of m.stmts[i].ids) after.add(w);
-  const crossing = [...f.locals].filter(([name, at]) => at < cut && after.has(name)).map(([name]) => name);
-
-  // Replay only what the second half's own statements lead back to, walking backwards so a
-  // statement kept for one local brings in whatever wrote the locals it reads.
-  const need = new Set(crossing.filter(recomputable));
-  const replay: number[] = [];
-  for (let i = cut - 1; i >= 0; i--) {
-    if (!replayable[i] || ![...f.stmtWrites[i]].some((w) => need.has(w))) continue;
-    replay.unshift(i);
-    for (const w of m.stmts[i].ids) if (f.locals.has(w)) need.add(w);
-  }
-
-  // Of a value that crosses, only the floats the second side reads are carried
-  // (displayReads.ts): a local passed only to a parameter nothing looks at costs no channel.
-  const secondFns = new Set<string>();
-  for (let i = cut; i < m.stmts.length; i++) for (const x of f.stmtFns[i]) secondFns.add(x);
-  const carry = (name: string, type: string, global: boolean): Carried => {
-    const read = new Set<number>();
-    for (let i = cut; i < m.stmts.length; i++) if (m.stmts[i].ids.has(name)) for (const k of f.reads(i, name, type)) read.add(k);
-    if (global) for (const fn of secondFns) for (const k of f.reads(fn, name, type)) read.add(k);
-    f.types.pack(type, name); // throws for a type no channel can hold
-    const scalars = layoutOf(m.structs, type).map((path) => name + path).filter((_, k) => read.has(k));
-    return { name, type, scalars, floats: scalars.length, global };
-  };
-  const carried: Carried[] = [];
-  for (const name of crossing) if (!recomputable(name)) carried.push(carry(name, f.types.ofLocal(name), false));
-  // A private crosses when the first side may have changed it and the second side reads
-  // it. "May have changed" is an assignment in a first-side statement or in any function
-  // one reaches; a private only read there still holds its initial value in both halves.
-  const fnText = (name: string) => { const fn = m.fns.get(name)!; return m.code.slice(fn.bodyStart, fn.end); };
-  const firstFns = new Set<string>();
-  for (let i = 0; i < cut; i++) for (const x of f.stmtFns[i]) firstFns.add(x);
-  const firstTexts = [...m.stmts.slice(0, cut).map((s) => s.text), ...[...firstFns].map(fnText)];
-  for (const g of m.privates) {
-    if (!firstTexts.some((t) => assignsTo(t, g))) continue;
-    // Only ever assigned on the second side, it needs no restore either: a private is already declared there.
-    if (![...m.stmts.keys()].some((i) => i >= cut && m.stmts[i].ids.has(g)) && ![...secondFns].some((fn) => fnText(fn).includes(g))) continue;
-    const c = carry(g, m.moduleVars.get(g)!, true);
-    if (c.floats) carried.push(c);
-  }
-  return { carried, replay };
-}
-
 function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
   const { m } = f;
   const plan = planCut(f, cut);
-  const bytes = (from: number, to: number, extra: number[]): number => {
+  const bytes = (stmts: number[]): number => {
     const fns = new Set<string>();
     let n = 0;
-    for (const i of [...extra, ...Array.from({ length: to - from }, (_, j) => from + j)]) {
+    for (const i of stmts) {
       n += m.stmts[i].text.length;
       for (const x of f.stmtFns[i]) fns.add(x);
     }
@@ -625,12 +562,13 @@ function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
   const floats = plan.carried.reduce((a, c) => a + c.floats, 0);
   return {
     cut,
-    firstBytes: bytes(0, cut, []),
-    secondBytes: bytes(cut, m.stmts.length, plan.replay),
+    firstBytes: bytes(plan.first),
+    secondBytes: bytes([...plan.replay, ...plan.second]),
     carried: plan.carried,
     floats,
     targets: Math.ceil(floats / CARRY_PER_TARGET),
     replayed: plan.replay.length,
+    early: plan.first.length - cut,
     head: m.stmts[cut].text.trim().replace(/\s+/g, ' ').slice(0, 60),
     plan,
   };
@@ -700,11 +638,11 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   const before = m.code.slice(0, m.fs.start);
   const after = m.code.slice(m.fs.end);
   const signature = m.code.slice(m.fs.start, m.fs.bodyStart + 1);
-  const stmts = (from: number, to: number) => m.stmts.slice(from, to).map((s) => s.text).join('');
+  const stmts = (which: number[]) => which.map((i) => m.stmts[i].text).join('');
 
   const outFields = Array.from({ length: targets }, (_, i) => `@location(${i}) c${i}: vec4f`).join(', ');
   const writes = Array.from({ length: targets }, (_, i) => `  carryOut.c${i} = vec4f(${written.slice(i * 4, i * 4 + 4).join(', ')});`).join('\n');
-  const first = `${before}struct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${stmts(0, at)}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
+  const first = `${before}struct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${stmts(plan.first)}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
 
   // One array texture, a layer per target, and not a texture each: the display already binds
   // sixteen sampled textures, the most a fragment stage is granted by default, and a look's
@@ -713,15 +651,20 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   const loads = Array.from({ length: targets }, (_, i) => `  let carry${i} = textureLoad(carryTex, carryAt, ${i}, 0);`).join('\n');
   // A float the second half never reads is restored as nought: the value keeps its type, and
   // the check draws the same half with a loud number there to show that nothing asks for it.
+  // A `var` the replay has already declared, for an early value of its own that something else
+  // replayed reads (`fuv0`, for `fuvSurf`), is given its carried value rather than declared twice.
+  const replayedDecl = (c: Carried): boolean => !c.global && plan.replay.includes(f.locals.get(c.name)!);
   const restore = plan.carried.map((c, i) => {
     const value = f.types.unpack(c.type, packed[i].map((s) => (s.sent ? read.shift()! : '0.0')));
-    return c.global ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
+    return c.global || replayedDecl(c) ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
   }).join('\n');
-  const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${plan.replay.map((i) => m.stmts[i].text).join('')}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(at, m.stmts.length)}\n}${after}`;
+  const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${stmts(plan.replay)}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(plan.second)}\n}${after}`;
 
   // The echo takes the same `loads`, `restore` and `writes` strings the halves were just made
   // from, so what it proves of them it proves of the halves; nothing is written a second way.
-  const echo = folded ? '' : `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\nstruct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
+  // It replays nothing, so what the replay would have declared is declared for it.
+  const declared = plan.carried.filter(replayedDecl).map((c) => `\n  var ${c.name}: ${c.type};`).join('');
+  const echo = folded ? '' : `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\nstruct CarryOut { ${outFields} };\n${signature.replace(/->\s*\w+\s*\{$/, '-> CarryOut {')}${declared}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}\n  var carryOut: CarryOut;\n${writes}\n  return carryOut;\n}${after}`;
 
   return { ...row, targets, folded, first: stripDeadWgsl(first), second: stripDeadWgsl(second), echo: echo && stripDeadWgsl(echo), statements: m.stmts.length };
 }
