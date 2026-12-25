@@ -230,6 +230,19 @@ the Dock still stops, whatever it is told, as in a browser; the projector window
 frames carry the wall then (`askFrame` in src/engine/frame/run.ts). `npm run macshell` measures
 both beside a bare web view.
 
+That hide is a window of the app's own, which macOS does not treat as another app's. A
+show on a projector is covered by something else: a browser, a mixer, a file window the
+operator opens over the desk (PLAN 13-native-1u, a wall seen frozen once under one).
+`cgcover` (`Sources/cgcover`) is that other app, a plain opaque square in a process of its
+own, and `check-cover-app` (`CoverCheck.swift`, debug builds only) has the app lay it over
+the show window, a little larger than it, and answer what macOS then says: whether the
+show window still counts as seen, which window is in front, how much of it is hidden, and
+where each wall is. `npm run macshell -- --covered` (`scripts/macshell-covered.mjs`) counts
+the projector's Metal wall before, under and after the cover, once fed by the page and
+once by the helper's plate, and holds the covered count to four fifths of the clear one.
+A cover with a title bar and a shadow is not enough: macOS goes on counting the window
+under it as seen, and the reading proves nothing.
+
 ## The screen's own rate
 
 WebKit holds a page's animation frames near 60 a second whatever the display does
