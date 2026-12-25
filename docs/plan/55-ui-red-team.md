@@ -47,6 +47,7 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
 - **55-4a** (S, open): add a permanent check line for `55-4` asserting the desk's three-line `desk-plate-hint` on first visit (gone at first canvas stroke and on reload) and the visible `No sound · pick a source` header chip opening Sound (`docs/plan/needs/55-4a-deskintro-check.md`).
   - 2026-12-22, #1937: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
   - 2026-12-22, #2006: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
+  - 2026-12-22, #2097: already shipped in `#1706` (`scripts/deskreachDeck.mjs:180-266`), which deleted `docs/plan/needs/55-4a-deskintro-check.md`; `docs/plan/55-ui-red-team.md` still lists it open.
 - **55-6** *(S, Claude; 18)* *No upgrade card over the desk during a show.* The run-locally
   card rises over the desk when the frame governor steps down, for any tier below Pro on the
   hosted site (`RunLocallyCard.tsx:46-48`, mounted at `App.tsx:2562`). That is mid-set, the
@@ -78,7 +79,6 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   finds the thumbnail and the button in Preview with a wall up and neither in Live, and ⌘⏎ still
   sends. *(Left open by PR #1543: blocked by `scripts/panel.mjs:1709-1710` asserting `/onWall=\{p\.onSendToWall\}/` and `!/send-to-wall/` in `Desk.tsx` until Claude updates the check; check owed when implemented.)*
 - **55-11b** (S, open): Update `scripts/qa.mjs:2012` to toggle `set-edit` before clicking `cue-remove-*`, remove the at-rest hover-reveal `MUSTS` entry at `scripts/readable.mjs:494-497` (since `55-11` moves `cue-remove-*` to edit mode and `55-38` folds `perform-saved-list` by default), and add assertions for `set-edit`, `data-fade-progress` ring fill on double-click, and `Back` restoring the previous cue.
-- **55-13c**: real cuts outside 55-13's targets, reported by the new line and not failed (settings label column, patch bay envelope rows, phone pads, phone DAW line): `docs/plan/needs/55-13c-clipped-elsewhere.md`.
 ## The Mac apps (read in the code; verify on the Mac)
 
 - **55-17** *(M, Claude; 9)* *Pick the wall's screen, and confirm a new one.* Auto sends
@@ -125,6 +125,8 @@ Antigravity job next touches that desk or phone file. The full text stays in thi
   - 2026-12-19, #1822: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #1937: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
   - 2026-12-19, #2006: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-19, #2097: Electron-only; stays in S until the 12-30 rehearsal, then leaves the set.
+  - 2026-12-24, #2097: Electron only (the desk stays in view when the projector is unplugged). With the   shows on the native app its reading moves to 54r-0e; it leaves the set with the groups   below.
 - **55-23** *(M, Claude; 8)* *The native app keeps the plate up when its helper fails.*
   After five failed restarts of the show server it shows a modal and quits
   (`AppDelegate.swift:55-57,86-97`); a crashed page reloads silently, closing the Metal wall
@@ -271,18 +273,8 @@ nearest the plate. The desk mostly keeps Cues as its one anchor and lets everyth
 - **55-2b**: the on-air slot at 1024 is a red box and dot without words; the owner's eyes on
   a real show whether that reads as on air from the plate (docs/plan/needs/55-2b-onair-eyes.md).
 
-- **55-47b** (S, ag-ui; beside 55-46): at 1280×800 the desk's 18 bottle chips are 20 px tall,
-  under WCAG 2.5.8's 24 px floor. On purpose: `short-desk:min-h-[20px]` in `BottlesBody` keeps
-  the last ride above the fold (35c-6a, `rides1280`). Fix: give each chip a 24 px hit area
-  that overlaps its neighbour's padding rather than a taller drawn chip, so the fold holds;
-  pass mark is `rides1280` green with no bottle under 24 px.
+- **55-47e** (S, ag-ui): the plan asked 55-47c for the show controls within one frame as well as
+  400 ms; `doherty` holds 400 ms only. A frame bar needs the Mac's real frame clock, and the
+  cloud's software plate takes 59 ms where Metal takes a few.
 
-- **55-47c** (M, Claude): a Doherty-threshold check. Every press on the desk and the phone
-  should show its acknowledgment (the light, the value, the toast) within 400 ms, and the
-  show controls within one frame; nothing measures press-to-visible-change across all of them
-  today (`renders` counts commits, not their latency). A check that presses each control and
-  times the first frame its drawn state changes, the slow ones named.
-
-- **55-47d** (S, ag-ui): the phone pads' captions truncate ("Spla…", "Mag…") at 12 px in a
-  40.5 px swatch; a two-line caption or a shorter name per pad, so a performer reads the pad
-  without learning its colour first.
+- **55-13d** (S, Claude, open): fold `55-13c`'s four fixed places into `TARGET` in `scripts/readable.mjs` (and add soft hyphen `\u00ad` with per-character rect checks to `brokenWord` in `scripts/readable.mjs` so `55-47d`'s syllable-broken phone pad captions pass), wire `npm run clippedcuts` into `scripts/checks.json` if desired, and address the two newer non-target cuts `readable.mjs` noted on `main` (`looks-grid-stack-ferro-garden` 223×20 in 205×20 in Looks grid, and `remote-desk-address` 101×16 in 81×16 in remote Draw).
