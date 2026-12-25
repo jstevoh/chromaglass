@@ -1005,6 +1005,13 @@ async function selftest() {
     const b2 = man.checks.filter((c) => c.shard === 'browser2');
     const renders = b2.filter((c) => c.name === "The sound's renders");
     say(renders.length === 1 && buildFirst(b2, renders, pkg.scripts ?? {}), 'and browser2 with the renders alone picked builds first');
+    // The build writes mcp/assistant-settings.json, so the check that holds the committed copy has to come before
+    // every builder in its part: after one it reads what the build just wrote, and a PR that never committed the
+    // rebuilt table read green (19ak-86). The second line is the control: the order it stood in until then is caught.
+    const early = (list) => { const at = list.findIndex((c) => c.run === 'npm run assistantsettings'); return at >= 0 && !list.slice(0, at).some((c) => buildsSite(c.run, pkg.scripts ?? {})); };
+    const part = man.checks.filter((c) => c.shard === man.checks.find((k) => k.run === 'npm run assistantsettings')?.shard);
+    say(early(part), "the assistant's settings table is read as committed, before any build in its part rewrites it");
+    say(!early([...part.filter((c) => c.run !== 'npm run assistantsettings'), ...part.filter((c) => c.run === 'npm run assistantsettings')]), 'and one put after the build is caught');
   }
 
   // The runner: a green check, a red one with its FAIL line kept, a timeout
