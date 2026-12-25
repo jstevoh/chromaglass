@@ -31,9 +31,13 @@ side changes with every note panned across it, and each change would be a step i
 (RMS is the analyser's samples, dB the worklet's loudest source.)
 
 `npm run earsides` is new: known answers for the rule on made windows and on the show's simulated band,
-2.4 s, node only. A kick track on one input: 49 kicks heard of 49 while the gains move, none extra; the
-same rise in one step gives 7 false hits, so the line can fail. Nine mutants of the rule each turn it red,
-one of which (no hold through a rest) passed until its rest was given hiss instead of silence.
+about 4 s, node only. With the band on one input, the gains that `connectSides` schedules are played into
+the worklet's own reader: 49 kicks heard of 49 while they move, none extra. The same rise in one step under
+a held chord gives 7 false hits, so the line can fail. Twelve deliberate faults in the rule each turn it red.
+
+What the move does cost: for the two seconds or so that the level climbs, once, when a one-input feed
+starts, a note the band plays can also be heard as a snare or a hat (3 extra of 734 hits in 24 s, all on
+notes heard anyway, none where nothing was struck). Slower moves, up to 6 s, were tried and heard as many.
 
 The lab part `lab48` had passed its 18 minutes on main (18.4), which made `npm run checks` red on every
 pull request; `bubbleraft` (0.7 min) moved to `lab20`, which has room. `src/lib/README.md` was at its size

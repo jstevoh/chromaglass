@@ -54,6 +54,10 @@ export const SIDES_SWAP = 2;
  * The lean's own time constant, s. A step of 6 dB would be a click in the
  * samples and a false hit in the onset detectors; over half a second it moves
  * at most 0.3 dB in the 17 ms between two frames.
+ * What is left of it: while the level climbs, a note that is struck can be
+ * heard under one name more (a snare or a hat beside what it is), three times
+ * in the band `npm run earsides` plays and never where nothing was struck.
+ * Slower glides, up to 6 s, hear as many.
  */
 export const SIDES_GLIDE_S = 0.5;
 /** How often the sides are measured, s. The window is 85 ms at 48 kHz, so at any showable frame rate none of the sound goes unread. */

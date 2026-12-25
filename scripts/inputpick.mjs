@@ -217,6 +217,8 @@ try {
     await page.evaluate((s) => { window.__side = s; }, side);
     await picker.selectOption(input.id);
     await page.waitForTimeout(2500);   // past the last input's own fade out of the smoothed level
+    // The last input's readings go with it: an ear that has stopped posting reads as nothing, not as the pick before.
+    await page.evaluate(() => { window.__heardRms = 0; window.__workletDb = -Infinity; });
     let volume = 0, rms = 0, db = -Infinity;
     for (let i = 0; i < 15; i++) {
       const now = await page.evaluate(() => ({ volume: window.chromaglassCastState?.().audio?.volume ?? 0, rms: window.__heardRms ?? 0, db: window.__workletDb ?? -Infinity }));
@@ -232,6 +234,20 @@ try {
   const right = await loudest('right', one);
   const both = await loudest('both', two);
   const opposite = await loudest('opposite', one);
+  // The stand-in's opposite sides, measured before the app touches them: each a full tone, their sum nothing.
+  const wiring = await page.evaluate(async () => {
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+    const [l, r] = [0, 1].map((i) => { const a = new AnalyserNode(ctx, { fftSize: 4096 }); split.connect(a, i); return a; });
+    ctx.createMediaStreamSource(await window.__oneSided('opposite', 2)).connect(split);
+    await new Promise((done) => setTimeout(done, 500));
+    const a = new Float32Array(4096), b = new Float32Array(4096);
+    l.getFloatTimeDomainData(a); r.getFloatTimeDomainData(b);
+    await ctx.close();
+    const rms = (f) => Math.sqrt(a.reduce((sum, _, i) => sum + f(i) ** 2, 0) / a.length);
+    return { left: rms((i) => a[i]), right: rms((i) => b[i]), mean: rms((i) => (a[i] + b[i]) / 2) };
+  });
   const heard = (x) => x.volume > 5 && x.volume > 5 * silent.volume;
   check('control: the stand-in with nothing on either input reads as silence', silent.volume < 1 && silent.rms < 0.01, silent.said);
   check('sound on input 1 alone is heard', heard(left), left.said);
@@ -245,6 +261,9 @@ try {
   check('control: the tone on both inputs alike is heard at the level it is played', full(both) && both.db > -60, `${both.said}; played at ${FULL.toFixed(3)}`);
   check('on input 1 alone it is heard at that level too, not half', full(left), left.said);
   check('on input 2 alone as well', full(right), right.said);
+  check('control: the stand-in\'s opposite sides are each a full tone, and their mean is nothing',
+    Math.min(wiring.left, wiring.right) > 0.9 * FULL && wiring.mean < 0.01 * FULL,
+    `left ${wiring.left.toFixed(3)}, right ${wiring.right.toFixed(3)}, mean ${wiring.mean.toFixed(4)}`);
   check('two sides of opposite polarity do not cancel', full(opposite), opposite.said);
   check('and the worklet, the ear that finds the hits, hears all three as it hears both sides alike', agree(left) && agree(right) && agree(opposite),
     `${[left, right, opposite].map((x) => x.db.toFixed(1)).join(', ')} dB against ${both.db.toFixed(1)}`);

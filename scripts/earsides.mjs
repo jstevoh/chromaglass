@@ -12,15 +12,19 @@
  * The rule runs on made windows, read as the app reads them (4096 samples
  * every 50 ms). Then the show's own band is played on one input through the
  * lean, as the gains glide, into the worklet's own reader: the glide must not
- * be taken for a hit. That it is wired in front of both ears is
+ * be taken for a hit. The gains in that part are the ones `connectSides` itself
+ * schedules, on a stand-in for the audio context that plays them as the Web
+ * Audio specification says. That it is wired in front of both ears is
  * `npm run inputpick`, in a browser.
  */
-import { SideBalance, SIDES_GLIDE_S, SIDES_READ_S } from '../src/lib/earSides.ts';
+import { SideBalance, connectSides, SIDES_GLIDE_S, SIDES_READ_S } from '../src/lib/earSides.ts';
 import { EarHopReader } from '../src/lib/earHopReader.ts';
 import { renderBand } from './band.mjs';
-import { stream } from '../src/lib/rng.ts';
+import { setShowSeed, stream } from '../src/lib/rng.ts';
 
 const SR = 48000, WINDOW = 4096;
+// The band and the hisses are drawn from the show's seed, which is new every run: the same show each time here.
+setShowSeed(1);
 let failed = 0;
 const check = (name, ok, detail = '') => {
   if (!ok) failed++;
@@ -44,7 +48,8 @@ const same = (g, l, r) => g[0] === l && g[1] === r;
 /** The furthest any pair got from the plain mean. */
 const strayed = (gains) => Math.max(...gains.flat().map((g) => Math.abs(g - 0.5)));
 
-const { pcm, kicks } = renderBand(24, SR);
+// Long enough that `later`, the same band 11 s on, never runs out inside a run.
+const { pcm, kicks } = renderBand(36, SR);
 const band = (n) => pcm[n] ?? 0;
 const later = (n) => pcm[n + SR * 11 + 1234] ?? 0;
 const none = () => 0;
@@ -64,7 +69,8 @@ console.log('One input alone');
   const quiet = run((n) => band(n) * 0.3, noise('earsides-hiss', db(-70)), 8);
   check('and an empty input that hisses at -75 dBFS still counts as empty', quiet.last[0] > 0.99, show(quiet.last));
   const dc = run((n) => band(n) * 0.3, () => 0.05, 8);
-  check('as does one with a DC offset and no sound', same(dc.last, 1, 0.5), show(dc.last));
+  const dcLeft = run(() => 0.05, (n) => band(n) * 0.3, 8);
+  check('as does one with a DC offset and no sound, on either side', same(dc.last, 1, 0.5) && same(dcLeft.last, 0.5, 1), `${show(dc.last)}; ${show(dcLeft.last)}`);
   const first = a.gains.findIndex((g) => g[0] === 1);
   check('it leans on a second of sound, no sooner and no later', Math.abs((first + 1) * SIDES_READ_S - 1) < 0.06, `${((first + 1) * SIDES_READ_S).toFixed(2)} s`);
   const slow = run(band, none, 8, { read: 0.2 });
@@ -120,18 +126,29 @@ console.log('Changes during a show');
 }
 
 /*
-  The glide in the samples. The band on the left input alone, its gain moving
-  as the audio node moves it (towards the rule's answer at SIDES_GLIDE_S), into
-  the worklet's own reader; beside it the same band at full level all along,
-  the mean the ear had when both cables were in. After the half second or so
-  of the lean the two must hear the same kicks, and while it leans the rise
-  must not be heard as a kick the band did not play. The control is the same
-  rise made in one step, which the reader does take for hits when it lands in
-  a held note: a detector that heard nothing would pass everything above.
+  The glide in the samples. The band on the left input alone goes through
+  `connectSides` on a stand-in audio context: its meters read the band, and its
+  gains follow what is written to them the way the specification says a gain
+  does (`value =` and setValueAtTime at once, setTargetAtTime towards the
+  target at its time constant). The gain that comes out is then put on the band
+  and into the worklet's own reader; beside it the same band held at each end
+  of the lean, the mean and the full level.
+
+  The first form of this part moved a gain of its own and looked at kicks only,
+  so the lean could have been made a step in `connectSides`, or been heard as
+  snares, with every line green. Both were true of it: the detectors compare a
+  band with its own recent past, and while the level climbs a note the band
+  does play can also pass for a snare or a hat. That is a note struck, heard
+  under one name more, and slower glides (2, 3, 4 and 6 s were tried) hear as
+  many. What must never happen is a hit where nothing was struck, so every
+  extra one, of any kind, has to land on an onset the ear hears without the
+  lean. The control is the same rise in one step under a held note, which the
+  reader does take for hits: a detector that heard nothing would pass it all.
 */
 console.log('The lean is not heard as a hit');
 {
-  const kicksOf = (gainAt, src = band, seconds = 24) => {
+  const ONSET_S = 0.03;
+  const hitsOf = (gainAt, src = band, seconds = 24) => {
     const reader = new EarHopReader(SR), block = new Float32Array(128), hits = [];
     for (let f = 0; f + 128 <= seconds * SR; f += 128) {
       for (let i = 0; i < 128; i++) block[i] = src(f + i) * gainAt(f + i);
@@ -140,39 +157,81 @@ console.log('The lean is not heard as a hit');
     }
     return hits;
   };
-  /** The gain of the side with the sound on it, as setTargetAtTime plays the rule's answers. */
-  const glide = (src, seconds, start = 0) => {
-    const { gains } = run((n) => (n < start * SR ? 0 : src(n)), none, seconds);
-    const out = new Float32Array(seconds * SR);
-    const k = 1 - Math.exp(-1 / (SIDES_GLIDE_S * SR));
-    let g = 0.5;
-    for (let n = 0; n < out.length; n++) {
-      const heard = Math.floor(n / SR / SIDES_READ_S) - 1;
-      const want = heard < 0 ? 0.5 : gains[Math.min(heard, gains.length - 1)][0];
-      g += (want - g) * k;
-      out[n] = g;
+  /**
+   * `connectSides` listening to `src` on the left input alone, 60 frames a
+   * second from `start` s in. Returns the left gain at every sample, and what
+   * was asked of both gains.
+   */
+  const lean = (src, seconds, start = 0) => {
+    const ctx = { currentTime: 0 }, asked = [], gains = [], meters = [];
+    const node = (more) => ({ connect() {}, disconnect() {}, ...more });
+    const param = (side) => {
+      const p = { v: 1, target: 1, k: 1 };
+      const set = (how, target, tau) => { asked.push({ side, how, target, tau, t: ctx.currentTime }); p.target = target; p.k = tau > 0 ? 1 - Math.exp(-1 / (tau * SR)) : 1; };
+      p.api = {
+        set value(v) { set('value', v, 0); p.v = v; },
+        get value() { return p.v; },
+        cancelScheduledValues() {},
+        setValueAtTime(v) { set('setValueAtTime', v, 0); },
+        setTargetAtTime(v, _at, tau) { set('setTargetAtTime', v, tau); },
+      };
+      return p;
+    };
+    ctx.createGain = () => { const p = param(gains.length); gains.push(p); return node({ gain: p.api }); };
+    ctx.createChannelSplitter = () => node();
+    ctx.createAnalyser = () => {
+      const right = meters.length === 1;
+      const m = node({ getFloatTimeDomainData(out) {
+        const end = Math.round(ctx.currentTime * SR);
+        for (let i = 0; i < out.length; i++) { const n = end - out.length + i; out[i] = right || n < start * SR ? 0 : src(n); }
+      } });
+      meters.push(m);
+      return m;
+    };
+    const ear = connectSides(ctx, node());
+    // The two gains the sides go through are the ones that were given a half to start from.
+    const sides = [...new Set(asked.map((a) => a.side))];
+    const FRAME = SR / 60, at = new Float32Array(seconds * SR), left = gains[sides[0]];
+    for (let n = 0; n < at.length; n++) {
+      if (n % FRAME === 0) { ctx.currentTime = n / SR; ear.listen(1 / 60); }
+      left.v += (left.target - left.v) * left.k;
+      at[n] = left.v;
     }
-    return out;
+    return { at, asked, sides };
   };
-  const curve = glide(band, 24);
-  const kicksIn = (hits) => hits.filter((h) => h.k === 'kick').map((h) => h.t);
-  const full = kicksIn(kicksOf(() => 1)), leant = kicksIn(kicksOf((n) => curve[n]));
-  const near = (a, list) => list.some((b) => Math.abs(a - b) < 0.03);
-  const extra = leant.filter((t) => !near(t, full)), lost = full.filter((t) => !near(t, leant));
-  check('the band has kicks to hear', full.length > 20, `${full.length} heard at full level of ${kicks.length} played`);
-  check('on one input the same kicks are heard as at full level', extra.length === 0 && lost.length <= 1,
-    `${leant.length} heard, ${extra.length} extra, ${lost.length} lost`);
+
+  const { at: curve, asked, sides } = lean(band, 24);
+  const start = asked.filter((a) => a.t === 0), moves = asked.filter((a) => a.t > 0);
+  check('both sides start at a half', sides.length === 2 && start.length === 2 && start.every((a) => a.target === 0.5),
+    start.map((a) => a.target).join(', '));
+  check('the lean is asked for once, of the side with the sound, as a glide',
+    moves.length === 1 && moves[0].side === sides[0] && moves[0].target === 1 && moves[0].how === 'setTargetAtTime' && moves[0].tau === SIDES_GLIDE_S,
+    moves.slice(0, 3).map((a) => `${a.how} ${a.target} over ${a.tau} s at ${a.t.toFixed(2)} s`).join('; ') || 'never');
+  check('and gets there: within 0.3 dB of full level 2.5 s after the sound starts', curve[2.5 * SR] > db(-0.3), `gain ${curve[2.5 * SR].toFixed(3)}`);
+
+  const full = hitsOf(() => 1), mean = hitsOf(() => 0.5), leant = hitsOf((n) => curve[n]);
+  const kick = (hits) => hits.filter((h) => h.k === 'kick');
+  const hasKind = (h, list) => list.some((b) => b.k === h.k && Math.abs(h.t - b.t) < ONSET_S);
+  const hasAny = (h, list) => list.some((b) => Math.abs(h.t - b.t) < ONSET_S);
+  const lost = kick(full).filter((h) => !hasKind(h, leant)), more = kick(leant).filter((h) => !hasKind(h, full));
+  check('the band has kicks to hear', kick(full).length > 20, `${kick(full).length} heard at full level of ${kicks.filter((k) => k.t < 24).length} played`);
+  check('on one input the same kicks are heard as at full level', more.length === 0 && lost.length <= 1,
+    `${kick(leant).length} heard, ${more.length} extra, ${lost.length} lost`);
+  const extra = leant.filter((h) => !hasKind(h, full) && !hasKind(h, mean));
+  const nowhere = extra.filter((h) => !hasAny(h, full) && !hasAny(h, mean));
+  check('and no hit of any kind where nothing was struck', nowhere.length === 0,
+    `${leant.length} hits against ${full.length}; ${extra.length} a second name for a note heard anyway`
+    + `${extra.length ? ` (${extra.map((h) => `${h.k} ${h.t.toFixed(2)}`).join(', ')})` : ''}; ${nowhere.length} on nothing`
+    + `${nowhere.length ? ` (${nowhere.map((h) => `${h.k} ${h.t.toFixed(2)}`).join(', ')})` : ''}`);
 
   // A held chord, the hardest case: nothing in it moves, so whatever is heard after it starts is the gain.
   const chord = (n) => 0.12 * (Math.sin(n * 2 * Math.PI * 55 / SR) + Math.sin(n * 2 * Math.PI * 330 / SR) + Math.sin(n * 2 * Math.PI * 2200 / SR));
-  const after = (hits) => hits.filter((h) => h.t > 2.05).length;
   // Held at the mean for 2 s, then leaning: the second cable pulled out of a held chord.
-  const rise = glide(chord, 6);
-  const leaning = after(kicksOf((n) => (n < 2 * SR ? 0.5 : rise[n - 2 * SR]), chord, 6));
-  const stepped = kicksOf((n) => (n < 2 * SR ? 0.5 : 1), chord, 6).filter((h) => h.t > 1.98).length;
+  const rise = lean(chord, 6).at;
+  const leaning = hitsOf((n) => (n < 2 * SR ? 0.5 : rise[n - 2 * SR]), chord, 6).filter((h) => h.t > 2.05).length;
+  const stepped = hitsOf((n) => (n < 2 * SR ? 0.5 : 1), chord, 6).filter((h) => h.t > 1.98).length;
   check('control: the same rise in one step is heard as a hit', stepped > 0, `${stepped} hits`);
   check('leaning under a held chord is heard as none', leaning === 0, `${leaning} hits`);
-  check('and gets there: within 0.3 dB of full level 2.5 s after the sound starts', curve[2.5 * SR] > db(-0.3), `gain ${curve[2.5 * SR].toFixed(3)}`);
 }
 
 console.log(failed ? `earsides: ${failed} check(s) failed` : 'earsides: all checks passed');
