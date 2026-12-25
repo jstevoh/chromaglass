@@ -286,7 +286,14 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
           let strand = (1.0 - smoothstep(0.42, 0.5, peak)) * 13.2 * clamp((ph - 0.12) / 0.88, 0.0, 1.0) * (0.4 + 0.6 * amt);
           film = max(film, strand);
         }
-        let lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
+        var lit = outColor * exp(-film * vec3f(0.45, 0.7, 1.0)) * (1.0 + 0.6 * lens * amt);
+        // On Classic, roll only the meniscus excess past 0.96 smoothly toward 0.99
+        // so a bright #f4f3ef light table keeps a crisp rim instead of clipping flat
+        // to 255 (PLAN 9d). Darker grounds (<= 0.96) and Physical stay untouched.
+        if (U.lightModel <= 0.001) {
+          let over = max(lit - vec3f(0.96), vec3f(0.0));
+          lit = select(lit, vec3f(0.96) + vec3f(0.03) * over / (vec3f(0.03) + over), lit > vec3f(0.96));
+        }
         phaseCover = cover;
         glowFilter *= mix(vec3f(1.0), exp(-depth * vec3f(0.45, 0.7, 1.0)), cover);
         outColor = mix(lit, pc, cover);

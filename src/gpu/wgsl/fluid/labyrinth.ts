@@ -225,12 +225,23 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     and pulled the fingers back in.
   */
   let alpha = textureLoad(mazeK, p, 0).g * A.b.y;
+  let m2 = textureLoad(mazeK, p, 0).r;
+  let k2 = max(sqrt(max(textureLoad(mazeK, p, 0).g, 0.0)) - m2, 0.0);
   let baseWell = select(S.phaseWell, 1.0, S.phaseWell <= 0.0);
-  let wellNeed = mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate);
+  // Keep each labyrinth stripe from collapsing into a sub-half brown haze (PLAN 9d).
+  // A Cahn-Hilliard wall spans 2 ln 9 / sqrt(2 W) cells (10% to 90%): at W = 1 that
+  // is 3.11 cells per wall, so both walls of a 12-cell-period stripe meet before c
+  // reaches 0.9 and any Darcy stretch drops the stripe below 0.5. Fitting each wall
+  // inside pi / (4 k) cells (leaving a solid core across the stripe's middle half)
+  // gives W = 0.5 * (8 ln 9 / pi)^2 * k^2 = 15.65 * k^2, scaled by baseWell so
+  // softening Phase Edge still softens the wall. Zero when alpha == 0, leaving
+  // non-labyrinth looks unchanged; capped by the explicit biharmonic limit below.
+  let wellWall = select(baseWell, 15.65 * k2 * baseWell, alpha > 0.0);
+  let wellNeed = max(wellWall, mix(baseWell, 2.0 * sqrt(max(alpha * chi, 0.0)) / STRIPE_CURVE, close * gate));
   let well = min(max(baseWell, wellNeed), (1.9 / max(A.b.x, 1e-4) - 64.0) / 16.0);
   let local = 2.0 * c * (1.0 - c) * (1.0 - 2.0 * c) * well - lap;
   let repel = alpha * chi * w;
-  let outVal = vec4f(local + repel, local + repel * (1.0 - close) * step(1e-6, A.b.z), 0.0, 0.0);
+  let outVal = vec4f(local + repel, local, 0.0, 0.0);
   textureStore(dst, p, select(vec4f(0.0), outVal, finite2(outVal.xy)));
 }`,
 

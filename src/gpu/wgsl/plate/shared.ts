@@ -165,7 +165,17 @@ fn milkDiffuseReflectance(sc: f32, gap: f32) -> f32 {
   on the lamp ground, forward extinction and halo attenuate the transmission.
 */
 fn onGround(bg: vec3f, f: vec4f, through: vec3f) -> vec3f {
-  var painted = mix(bg, f.rgb, f.a);
+  // On a lit light table (e.g. Ferro Maze's #f4f3ef), a non-milky liquid acts as
+  // a filter on the table's light rather than opaque paint brighter than the lamp:
+  // otherwise clear liquid ("Pure White", zero absorbance) paints (1, 1, 1) over
+  // the 0.95 table and clips ~46% of the frame to 255 (PLAN 9d). Dark grounds
+  // (ledPlatform off or dim LED like Magnet Garden's #1a1408) and milk stay unchanged,
+  // and pure #ffffff tables satisfy bg * f.rgb == f.rgb exactly.
+  var over = f.rgb;
+  if (U.ledPlatform != 0 && milkScatter <= 0.001 && dot(bg, vec3f(0.299, 0.587, 0.114)) > 0.5) {
+    over = bg * f.rgb;
+  }
+  var painted = mix(bg, over, f.a);
   if (milkScatter > 0.001) {
     let rKM = milkDiffuseReflectance(milkScatter, milkGap);
     let effBg = mix(bg, vec3f(1.0), rKM);
