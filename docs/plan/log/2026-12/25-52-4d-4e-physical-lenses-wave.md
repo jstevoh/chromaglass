@@ -85,10 +85,12 @@ No control and no setting changed, so there is nothing for the phone.
   brightest plane toward the lens, z = f / (1 + (0.02 f / a)²), and the mesh's cells set the rest.
   The law reads about 3% short of f. A finer top-tier mesh (52-8b) should close both; when it lands,
   tighten line 12's 6%.
-- **52-8e** (open, noted again): `npm run surface` (c) "Physical with its surface held" (front disc
-  0.025 px against 0.02) and (f) "the front plate's own disc" (−0.402 px against 0.288) are red on
-  `main` at `525d21a` in the cloud, with and without this change. Not touched here; an open pull
-  request on 52-8e and 53-16g is working on them.
+- **52-8e** (noted, closed by its own pull request while this one waited): `npm run surface` (c)
+  "Physical with its surface held" (front disc 0.025 px against 0.02) and (f) "the front plate's own
+  disc" (−0.402 px against 0.288) were red on `main` at `525d21a` in the cloud, with and without
+  this change, and were not touched here. The pull request on 52-8e and 53-16g merged first; with
+  `main` at `60b94df` merged in, `npm run surface` reads 17/17 (exit 0) with this change's three
+  (g) lines unchanged (0.02%/0.02%, 0.26%/2.72%, 0.15%), and `npm run caustics` 15/15.
 
 ## Notes
 
