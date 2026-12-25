@@ -471,6 +471,9 @@ export function holdEveryRefresh(who: string, on: boolean): void {
   if (on) everyRefresh.add(who); else everyRefresh.delete(who);
 }
 
+/** Whether anyone holds it: the page tells an engine in a worker, whose gate is that thread's own (lib/frameTaps.ts, PLAN 50d-5e-8). */
+export function everyRefreshHeld(): boolean { return everyRefresh.size > 0; }
+
 /**
  * The show's gate (`LiquidVisualizer`): paced to the wall (14b-120), each
  * image drawn once on a 120/240 Hz screen at the governor's step rate

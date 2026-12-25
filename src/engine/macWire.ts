@@ -113,6 +113,7 @@ export function wireOf(m: ToWorker): MacWire {
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
     case 'take': return { drop: 'only a Chromium page asks a take\'s frames; the app\'s page holds no such take' };
+    case 'copies': case 'copied': return { drop: 'the page\'s copies off a worker\'s canvas; the helper\'s plate is not on one' };
     case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'cover': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':

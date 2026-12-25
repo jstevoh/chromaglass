@@ -59,6 +59,16 @@
  *     asked and its film was one frame. A recording is a browser page's
  *     business, not the engine's: the Mac helper films its Metal plate
  *     itself, so neither word crosses to it (`macWire.ts`).
+ *   - `copies`, `copyFrame` and `copied` (PLAN 50d-5e-8, `lib/frameTaps.ts`):
+ *     the pad's picture, the Live Show, a TV and NDI Out are fed from the
+ *     frame task too, by modules whose sender, encoder and port are the
+ *     page's, and so are the two holds a copy puts on the frame (every
+ *     refresh drawn, an HDR frame finished in standard range). `copies` tells
+ *     the worker what is wanted, on a change; `copyFrame` tells the page an
+ *     image is drawn, with the stream's own picture where the page has no
+ *     canvas to read it from; `copied` answers it, so a page held up is owed
+ *     two at most. As with the take, the Mac helper has its own Metal plate
+ *     and none of the three crosses to it.
  *
  * Types only: both sides import them.
  */
@@ -67,6 +77,7 @@ import type { GpuFailure } from '../gpu/device';
 import type { PageGlobals, StoreWrite } from './workerGlobals';
 import type { CrashCarry } from '../lib/crashLog';
 import type { FingerMap } from './fingerLane';
+import type { FrameCopyWants } from '../lib/frameTaps';
 
 /** The film's kind, as the engine's `filmRef` holds it. */
 export type FilmKind = 'none' | 'file' | 'camera' | 'window';
@@ -120,7 +131,10 @@ export type ToWorker =
   /** The film's transport, for the Mac app's own decoder (13-native-6b-3b, `macFilm.ts`): a worker has the page's frames, so a worker ignores it. */
   | { type: 'filmPlay'; src: FilmPlaySrc; paused: boolean; time: number; rate: number }
   /** The Record button's take, for the thread that draws its frames (PLAN 50c-2m, `lib/takeFrame.ts`): its frame rate while one runs, null when it ends. */
-  | { type: 'take'; fps: number | null };
+  | { type: 'take'; fps: number | null }
+  /** What the page copies off the wall's canvas (PLAN 50d-5e-8, `lib/frameTaps.ts`), null for nothing; and its answer to one `copyFrame`. */
+  | { type: 'copies'; wants: FrameCopyWants | null }
+  | { type: 'copied' };
 
 /** The answers pushed ten times a second (see the header). */
 export interface WorkerReads {
@@ -140,4 +154,6 @@ export type FromWorker =
   /** The worker's crash-log lines and frame counts, for the page's one log (`lib/crashLog.ts` `carryTo`, PLAN 50c-2c). */
   | { type: 'crashLog'; carry: CrashCarry }
   /** The worker drew an image the page's take is to keep (50c-2m): the page asks its capture track for it (`keepTakeFrame`). */
-  | { type: 'takeFrame' };
+  | { type: 'takeFrame' }
+  /** An image is drawn that the page wants a copy of; `stack` (transferred) when the stream takes the Mixer stack. */
+  | { type: 'copyFrame'; stack: ImageBitmap | null };
