@@ -116,6 +116,16 @@ export const GEAR_EDGE_CELLS = 2;
 export const GEAR_EDGE_SLOPE = 0.01;
 // Newton steps the edge read takes to the half-share contour (gearEdge, and why two).
 export const GEAR_EDGE_NEWTON = 2;
+/*
+  When the edge read's kernel is built (fluid.ts, prepare's list). gearEdge is
+  dispatched only while a coil field is asked for (gearAsked), and no look
+  opens with one: both of its dials rest at 0 and no preset sets them. Waited
+  for at the open it would hold every thin-gap ferrofluid look's first frame
+  for a kernel none of them runs, which `npm run startup` fails as waited for
+  by a look and asked for by none. So like phaseCarry it is built behind the
+  show, and is there by the time a hand reaches the dials; a dial reached
+  sooner than that compiles it on the spot (core.ts, pipeline).
+*/
 
 const fin = (x: number | undefined, most: number, least = 0) => {
   const v = typeof x === 'number' && Number.isFinite(x) ? x : 0;
