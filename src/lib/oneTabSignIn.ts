@@ -45,8 +45,8 @@ const KEPT = 'chromaglass-one-tab-sign-in';
 export function hostedSignInPage(): string | null {
   const named = import.meta.env.VITE_SIGN_IN_PAGE as string | undefined;
   if (named) return named;
-  const domain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined;
-  return domain && domain.includes('.') ? `https://${domain}/latest/` : null;
+  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined;
+  return authDomain && authDomain.includes('.') ? `https://${authDomain}/latest/` : null;
 }
 
 // ── bytes and keys ──────────────────────────────────────────────────────────
