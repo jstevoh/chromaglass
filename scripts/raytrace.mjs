@@ -211,8 +211,9 @@ const RAYS_DISH = 0.2;
 const OIL_SIDE = 64, OIL_DROP = [0.62, 0.41], OIL_THICK = 0.0004, OIL_DEPTH = 0.002;
 const oilCell = (u, v) => Math.floor(v * OIL_SIDE) * OIL_SIDE + Math.floor(u * OIL_SIDE);
 /** An oil body: `live` is the shape the app is sent while it plays (no heights, so a level top, and the finish's
- *  tail before the oil's, which a reader has to step past to find the oil); otherwise a domed top and no finish. */
-const oilBody = ({ live = false } = {}) => {
+ *  tail before the oil's, which a reader has to step past to find the oil); otherwise a domed top and no finish.
+ *  `thick` is the drop's thickness: 0 is a grid with no oil in any cell, null no oil tail at all. */
+const oilBody = ({ live = false, thick = OIL_THICK, lamp = 'dark' } = {}) => {
   const side = OIL_SIDE, depth = OIL_DEPTH, top = new Float32Array(side * side), oil = new Float32Array(side * side);
   const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
   for (let i = 0; i < side * side; i++) {
@@ -220,10 +221,10 @@ const oilBody = ({ live = false } = {}) => {
     // A domed top (0.3 mm proud at its own off-centre crown) and a 0.4 mm drop of oil, none round it: the two
     // surfaces differ from each other and from a level one everywhere it matters.
     top[i] = depth + 0.0003 * Math.max(0, 1 - (Math.hypot(u - 0.44, v - 0.57) / 0.4) ** 2);
-    oil[i] = Math.hypot(u - OIL_DROP[0], v - OIL_DROP[1]) < 0.12 ? OIL_THICK : 0;
+    oil[i] = Math.hypot(u - OIL_DROP[0], v - OIL_DROP[1]) < 0.12 ? thick ?? 0 : 0;
     dye.set([0.4, 0.2, 0.05, 0], i * 4);
   }
-  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: live ? null : { side, data: top }, oil: { side, data: oil }, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0, bubbles: { packed: new Float32Array(0), count: 0 }, dyeStrength: 2.2, dish: RAYS_DISH, depth, finish: live ? { dimmer: 0.6, knee: 0.75 } : undefined });
+  return RAYS.encodeRayFields({ frame: 1, lamp, heights: live ? null : { side, data: top }, oil: thick === null ? null : { side, data: oil }, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0, bubbles: { packed: new Float32Array(0), count: 0 }, dyeStrength: 2.2, dish: RAYS_DISH, depth, finish: live ? { dimmer: 0.6, knee: 0.75 } : undefined });
 };
 /** What is different between the scene a reader reports and the page's own reading of the same bytes; empty when they are the same scene. */
 const sameScene = (report, scene) => {
@@ -505,6 +506,25 @@ for (const nm of [150, 320]) {
         const name = `7. the app makes of an oil body ${what} the scene the page's reader makes of it: the top and the oil's underside, air, oil and water (PLAN 52-13n)`;
         if (!readerBuilt && !Array.isArray(o.layers)) console.log(` owed ${name} — RayFields.swift does not read the CGO1 tail yet and cgray-probe live prints no layers (docs/plan/needs/52-13n-oil-tail-mac-reader.md)`);
         else { const off = sameScene(o, RAYS.decodeRayFields(oilBytes)); check(name, off.length === 0, off.length ? off.slice(0, 3).join('; ') : `${o.layers.length} layers and ${o.media.length} media, each height within 1e-7 m`); }
+      }
+      // A cell with no oil is one face, air over water (52-13n-3). The oil's underside is drawn over the whole dish,
+      // so wherever there is no oil it lies in the top, and a ray that took the two for two faces met one, stepped
+      // past the other (they are nearer than the shortest step a ray takes) and went on down through the water as if
+      // it were oil: undyed, bent by the wrong index. So a grid with no oil in any cell has to be the picture a body
+      // with no oil tail is, over the bright lamp and dyed, where a water taken for oil loses its colour. The paths
+      // draw the same numbers in both, so it is held to one level of 255. The drop body is the control: the same
+      // means have to see oil that is there, or two equal readings would say nothing.
+      if (readerBuilt) for (const [what, live] of [['under a domed top', false], ['level, as it is sent live', true]]) {
+        const drawn = (key, thick) => {
+          const at = `${tmp}/fields-oil-${key}${live ? '-live' : ''}.bin`; writeFileSync(at, oilBody({ live, thick, lamp: 'bright' }));
+          const r = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', at.replace('.bin', '.png'));
+          return { layers: r.layers?.length, seen: [...r.middle, r.meanR, r.meanB, ...r.halvesR] };
+        };
+        const none = drawn('none', null), zero = drawn('zero', 0), drop = drawn('drop', OIL_THICK);
+        const apart = (a) => Math.max(...a.seen.map((v, i) => Math.abs(v - none.seen[i])));
+        check(`7. a dish whose oil is nowhere, ${what}, is drawn as a dish with no oil: one face of air over water, not two in one place (PLAN 52-13n-3)`,
+          none.layers === 1 && zero.layers === 2 && apart(zero) < 1 && apart(drop) > 2,
+          `at most ${p3(apart(zero))} of 255 apart in the middle, the means and the halves, to 1; a drop of oil moves them ${p3(apart(drop))}, over 2 (middle ${none.seen.slice(0, 3).map(p3).join('/')} with none, ${zero.seen.slice(0, 3).map(p3).join('/')} with a grid of nothing)`);
       }
     }
     // The reader turns the liquid's travel into the denoiser's pixels: a uniform travel (du, dv) = (0.001, -0.0005)
