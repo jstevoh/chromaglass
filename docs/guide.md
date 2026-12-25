@@ -748,7 +748,7 @@ with.
 | Dark Field & Polarisers | Settings → Look → Dark Field & Polarisers: dark field with its two gels and back depth, foam optics, the polarisers with the analyser, dish stress and cellophane |
 | Liquid Texture | Settings → Look → Liquid Texture: turbulence, dye particles, granulation, dye budget, lacing, bubbles and their melt, layer scale, boundary glow |
 | Glow, Film & Tank | Settings → Chemistry → Glow, Film & Tank: the soap film, the water's glow, glitter and its lens stop, the tank seen from the side |
-| Lamp & Light | Settings → Look → Lamp & Light: lamp ground, light play, lamp motion, hot-spot, second lamp, side light (with its colour and angle), iridescence, then the other machines — lumia, chemistry, gel wheel, lamp warmth (6500 K down to a 3200 K halogen), exposure |
+| Lamp & Light | Settings → Look → Lamp & Light: lamp ground, light play, lamp motion, hot-spot, second lamp, side light (with its colour and angle), iridescence, then the other machines — lumia and Lumia Speed (how fast its metal turns: 1 its own slow pace, up to 8, 0 held still; learns to MIDI and takes a cord), chemistry, gel wheel, lamp warmth (6500 K down to a 3200 K halogen), exposure |
 | Analogue Video | Settings → Effects → Analogue Video: Worn Tape and its tear, roll, colour smear, snow and tube lines; Lost Sync; the Colouriser, its steps and turn; Scan Relief, its lines, height and smoothing |
 | Video Feedback | Settings → Effects → Video Feedback: the amount, and the loop's zoom, turn, slide, lift, delay, blur, peaking, contrast, gain, hue and key, the half mirror and its turn, and the screen's edge |
 | Moiré Sheets | Settings → Effects → Moiré Sheets: the lower and upper sheet, ink, turn, spin, slide, scale, lines, gap, curl (the moiré pack) |
