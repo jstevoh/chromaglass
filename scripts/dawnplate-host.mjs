@@ -643,16 +643,22 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and three of its messages are the worker's and not the
-   * engine shape's (the phone's tilt, the sheet's retry, and the film's kind,
-   * 6b-3). The cover glass's press was a fourth until the shape took it as
-   * `cover` (50d-5e-1b): the reader below reads it now, and it goes to the
-   * app's engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
+   * worker's lane, and two of its messages are the worker's and not the
+   * engine shape's (the phone's tilt and the sheet's retry). The cover
+   * glass's press was another until the shape took it as `cover`
+   * (50d-5e-1b): the reader below reads it now, and it goes to the app's
+   * engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
     forwarded[raw.type] = (forwarded[raw.type] ?? 0) + 1;
     app.send(raw);
+    return;
+  }
+  // The film's kind (6b-3), in the app's own old form, whoever wrote it, the app or the page's wire: the command it is in the shape (50d-5e-2b, macWire.ts).
+  if (app && raw?.type === plate.MAC_FILM_LINE) {
+    forwarded.film = (forwarded.film ?? 0) + 1;
+    app.send(plate.filmCommand(raw, performance.now()));
     return;
   }
   let m = plate.readEngineIn(raw);

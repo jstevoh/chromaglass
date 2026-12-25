@@ -157,18 +157,69 @@ fn viewQ(uv: vec2f) -> vec4u {
   return textureLoad(viewSrc, texelOf(dims, uv), 0);
 }
 
+// The shaken dish's wave (PLAN 52-4e). The wave is solved on its own grid (FARADAY_N, 256 a
+// side) whatever the plate's, and this pass lays it on layer 0's height and then differences
+// that height for the slope and the curvature the lens and the traced light read. So how the
+// wave is read between its own samples is the wave's slope on every plate that is not 256 a
+// side, and the read used to be the two-sample one a texture sampler does: straight lines
+// between samples. A straight line's slope is a staircase and its curvature is nothing along
+// a segment and everything at a sample, so the stencil's differences read the staircase, not
+// the wave. Measured with a wave whose slope and curvature are known in closed form, 17
+// waves across the dish one way and 15 the other at 20 micrometres (the surface check, line
+// (g)), as the RMS error over the plate against the wave's own:
+//
+//   plate 256 (its own grid)  slope 2.6%, curvature 1.3%: the stencil's own error, the floor
+//   plate 384                 slope 4.0%, curvature 14.0%
+//   plate 512                 slope 3.5%, curvature 7.7%
+//
+// Read instead through the cubic that passes through every sample with a continuous slope
+// (Catmull-Rom, four samples each way), the same wave reads
+//
+//   plate 384                 slope 1.2%, curvature 2.8%
+//   plate 512                 slope 0.7%, curvature 7.2%
+//
+// With the stencil's own share taken out (what a central difference at the plate's spacing
+// makes of the true wave), the read between samples alone is 3.0% then 0.3% of the slope on
+// 384 and 2.9% then 0.15% on 512: that is what the check's bars hold.
+//
+// and the 256 plate's numbers do not move by a digit, because on its own grid a cell's centre
+// is a sample and the cubic gives the sample back; the early return below only saves the
+// sixteen reads there (a shortcut for speed that changes no value).
+//
+// Why this cubic and not a smoother one. A B-spline's second derivative is continuous where
+// this one's jumps at every sample, which is why the 512 plate's curvature barely moves: at
+// exactly two cells a sample every stencil straddles one jump, with either read. But a
+// B-spline laid straight on the samples does not pass through them: it is a blur, and it
+// would lower a wave of s samples to (2 + cos(2 pi / s)) / 3 of its height (about 2.5% at that
+// wave, a tenth at 32 across the dish), a wave the solver did not make. Passing
+// through the solver's samples comes first (physics writes, rendering reads); a B-spline with
+// its samples prefiltered would give both, and is the follow-up the plan log names.
+fn etaCell(c: vec2i, n: i32) -> f32 {
+  return etaSrc[u32(((c.y % n) + n) % n) * u32(n) + u32(((c.x % n) + n) % n)];
+}
+// Catmull-Rom's four weights at a fraction t between the second and third of four samples.
+fn etaWeights(t: f32) -> vec4f {
+  let t2 = t * t;
+  let t3 = t2 * t;
+  return vec4f(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2);
+}
 fn etaAt(uv: vec2f) -> f32 {
   let n = i32(round(sqrt(f32(arrayLength(&etaSrc)))));
   if (n < 4) { return 0.0; }
+  // On the wave's own grid a cell's centre is a sample: read it as it is.
+  if (n == i32(A.n)) { return etaCell(vec2i(floor(uv * f32(n))), n); }
   let p = uv * f32(n) - 0.5;
   let b = vec2i(floor(p));
   let w = p - floor(p);
-  var v = array<f32, 4>();
-  for (var k = 0; k < 4; k++) {
-    let c = b + vec2i(k & 1, k >> 1);
-    v[k] = etaSrc[u32(((c.y % n) + n) % n) * u32(n) + u32(((c.x % n) + n) % n)];
+  let wx = etaWeights(w.x);
+  let wy = etaWeights(w.y);
+  var sum = 0.0;
+  for (var j = 0; j < 4; j++) {
+    var row = 0.0;
+    for (var i = 0; i < 4; i++) { row += wx[i] * etaCell(b + vec2i(i - 1, j - 1), n); }
+    sum += wy[j] * row;
   }
-  return mix(mix(v[0], v[1], w.x), mix(v[2], v[3], w.x), w.y);
+  return sum;
 }
 
 fn soapAt(uv: vec2f) -> f32 {
