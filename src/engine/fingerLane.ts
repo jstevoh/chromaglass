@@ -63,6 +63,7 @@
  * how long each path took from the finger to the helper (`hops`).
  */
 import type { HandSample } from './messages';
+import { hypot } from '../lib/hypot';
 import { pointerOnPlate } from '../lib/pointerPlate';
 import { GRID_SIZE } from '../sim/constants';
 import { ALL_HANDS, MOUSE_HAND } from './hands';
@@ -196,7 +197,7 @@ export function makeFingerLane(): FingerLane {
         if (state === undefined) { out.push(s); continue; } // the grab, a hover, a check's hand: never Swift's
         if (s.phase === 'down') {
           out.push(s);
-          if (state === 'held' && s.id === MOUSE_HAND && began && Math.hypot(s.x - began.x, s.y - began.y) * GRID_SIZE > CLAIM_CELLS) {
+          if (state === 'held' && s.id === MOUSE_HAND && began && hypot(s.x - began.x, s.y - began.y) * GRID_SIZE > CLAIM_CELLS) {
             own.set(s.id, 'page'); held.delete(s.id); c.left++; // an earlier press's down (see the header)
           } else if (state === 'held') {
             own.set(s.id, 'live'); c.claimed++;

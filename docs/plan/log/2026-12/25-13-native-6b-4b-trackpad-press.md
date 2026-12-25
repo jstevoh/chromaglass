@@ -14,5 +14,5 @@ Phone: none, this is the Mac app's own path; a phone's fingers are touch events 
 
 ## Notes
 
-- 13-native-6b-4b: the hop on a real Mac is not read; `docs/plan/needs/13-native-6b-4b-mbp.md`.
-- Limits. Three presses at one spot with the page two behind: the third's place cannot tell it from the second, so its stroke may be laid twice. The rest are only the slower path: a plate turning more than 3 cells between Swift's look at the camera and the page's sends that press by the page; after a press the page did not make a hand of (a button over the plate, the closeup's camera) the next press goes by the page; and a press cancelled by fingers landing on the glass leaves the pointer's hover unheard until the next press.
+- **13-native-6b-4b** The hop on a real Mac is not read; `docs/plan/needs/13-native-6b-4b-mbp.md`.
+- **13-native-6b-4b** Limits. Three presses at one spot with the page two behind: the third's place cannot tell it from the second, so its stroke may be laid twice. The rest are only the slower path: a plate turning more than 3 cells between Swift's look at the camera and the page's sends that press by the page; after a press the page did not make a hand of (a button over the plate, the closeup's camera) the next press goes by the page; and a press cancelled by fingers landing on the glass leaves the pointer's hover unheard until the next press.
