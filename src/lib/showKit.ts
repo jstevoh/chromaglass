@@ -255,23 +255,58 @@ export interface RestoreResult {
 }
 
 /**
+ * Set or clear a group of stores without ever holding more than the larger of
+ * what was there and what is going in. The page's storage has a ceiling (about
+ * 5 MB in WebKit, which the Mac app is), and in the list's own order a big new
+ * store is written while a big old one further down is still there: a show that
+ * fits by itself was refused for want of room its own arrival was about to
+ * make. So what goes is cleared first, then what shrinks, then what grows.
+ */
+function writeStores(want: ReadonlyMap<string, string | null>, store: KeyStore): void {
+  const grows = [...want].map(([key, v]) => ({ key, v, by: (v?.length ?? -1) - (store.getItem(key)?.length ?? -1) }));
+  for (const { key, v } of grows.sort((x, y) => (x.v === null ? 0 : 1) - (y.v === null ? 0 : 1) || x.by - y.by)) {
+    if (v === null) store.removeItem(key); else store.setItem(key, v);
+  }
+}
+
+/**
  * The file into a store. A version 2 file is the show as it was: every
  * carried key is set to the file's string, and one the file did not have is
  * removed, so a store the old Mac had empty is empty here too rather than
  * keeping this Mac's. A first kit only adds.
+ *
+ * All of it or none. A write the storage refuses (it is full) used to stop the
+ * loop where it stood: the message said the file did not restore, and the
+ * machine was left with some of its stores the file's and the rest its own, a
+ * show nobody had made, on the backup Mac minutes before it was needed. So
+ * every value is worked out before the first write, and a refusal puts back
+ * what was here. That fits, because it did a moment ago.
  */
 export function restoreInto(b: ShowBackup, store: KeyStore): RestoreResult {
   const written: string[] = [];
   const cleared: string[] = [];
+  const want = new Map<string, string | null>();
+  const was = new Map<string, string | null>();
   for (const { key } of BACKUP_KEYS) {
     const v = b.keys[key];
+    const here = store.getItem(key);
     if (v !== undefined) {
-      store.setItem(key, b.version < 2 && MERGE_BY_ID.includes(key) ? mergedById(store.getItem(key), v) : v);
+      want.set(key, b.version < 2 && MERGE_BY_ID.includes(key) ? mergedById(here, v) : v);
       written.push(key);
-    } else if (b.version >= 2 && store.getItem(key) !== null) {
-      store.removeItem(key);
+    } else if (b.version >= 2 && here !== null) {
+      want.set(key, null);
       cleared.push(key);
+    } else continue;
+    was.set(key, here);
+  }
+  try {
+    writeStores(want, store);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    try { writeStores(was, store); } catch {
+      throw new Error(`this machine's storage refused it part way (${why}), and refused its own show back too. Restore a backup of this machine before playing it.`);
     }
+    throw new Error(`this machine's storage would not take it (${why}). The show that was here is untouched.`);
   }
   return { written, cleared };
 }
