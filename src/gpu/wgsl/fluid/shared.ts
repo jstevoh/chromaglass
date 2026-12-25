@@ -597,7 +597,8 @@ fn gearH(cell: vec2f, n: f32) -> vec2f {
 fn gearPull(cell: vec2f, n: f32, g: vec2f) -> f32 {
   let h = gearH(cell, n);
   let hn = dot(h, g);
-  return (dot(h, h) + S.gear.z * hn * hn / max(dot(g, g), GEAR_EDGE)) / (S.gear.w * n);
+  let round = S.gear.x * S.gear.x * (1.0 + S.gear.z) + S.gear.y * S.gear.y;
+  return (dot(h, h) + S.gear.z * hn * hn / max(dot(g, g), GEAR_EDGE) - round) / (S.gear.w * n);
 }
 `;
 

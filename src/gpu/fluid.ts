@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
-import { gearAsked, writeGearField } from './fluid/gear';
+import { GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, gearAsked, writeGearField } from './fluid/gear';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
@@ -259,6 +259,7 @@ export class WebGPUFluid extends FluidAlcohol {
       ['phaseVelocity', [VEL], open.phase && open.thinGap],
       ['phaseForce', [VEL], open.phase],
       ['phaseCapillary', [VEL], open.phase && open.thinGap],
+      ['gearEdge', [R32], open.phase && open.thinGap],
       ['phaseMomentum', [VEL], open.phase || open.thinGap],
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.
@@ -718,7 +719,12 @@ export class WebGPUFluid extends FluidAlcohol {
     stage('phase capillary', (pass) => {
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
-      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, smooth, this.ensureStand()],
+      let edge = smooth;
+      if (gearAsked(p)) {
+        edge = this.scratchEdge();
+        this.run(pass, 'gearEdge', edge, [smooth], this.arg('gear edge', [(p as { gearEdge?: number }).gearEdge ?? GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, 0, 0]));
+      }
+      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand()],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }, phaseCapOn);

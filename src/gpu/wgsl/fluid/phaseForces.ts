@@ -579,6 +579,45 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
+    The drop's edge, for the gear field (PLAN 53-22b). The gear drop of Yu and
+    Christov (Phys. Rev. E 103, 013103) is a sharp-interface problem: the
+    tension and the field's pull both act on one line, the drop's edge, and
+    the count of teeth comes from the two competing there. phaseCapillary
+    takes its edge from the blurred share of ferrofluid, which is right for a
+    drop whose share falls from one to none within a few cells, and wrong for
+    one laid with a soft shoulder (the lab's drop is a paraboloid whose share
+    falls across twenty-three cells, PLAN 53-22d): there the same total force
+    is laid across every contour of the shoulder, a nested family of weak
+    edges that only meet through the flow they share, and a ripple of k teeth
+    on one contour reaches a neighbour a distance d away weakened by
+    (r/(r + d))^k. Measured on that drop at N_Br 37, N_Ba 1: four teeth led
+    at 0.029 a step where the theory's seven should, and six grew a third as
+    fast as four. So under the gear field the edge is drawn where the drop's
+    half level is, as a level set: the signed distance to the half-level
+    contour, estimated to first order as (c - 1/2)/|grad c| on the blurred
+    share, through a smoothstep 2 * A.a.x cells wide. Because the share
+    underneath stays smooth the contour sits at sub-cell places, which a
+    drop laid sharp on the grid does not (it locked to four, eight and twelve
+    teeth, PLAN 53-22c). A.a.y is the least slope read as an edge, so a flat
+    plateau of part-ferrofluid (no edge at all) is given none.
+  */
+  gearEdge: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(src, clampP(p, n), 0).r; }
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = S.n;
+  let g = vec2f(
+    4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
+    4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
+  let d = (cs(p, n) - 0.5) / max(length(g), A.a.y);
+  let t = clamp(0.5 + 0.5 * d / A.a.x, 0.0, 1.0);
+  textureStore(dst, p, vec4f(t * t * (3.0 - 2.0 * t), 0.0, 0.0, 0.0));
+}`,
+
+  /*
     Ferrofluid interfacial tension on a thin gap (PLAN 9ae) in conservative
     capillary stress-tensor form (Lafaurie et al. 1994): div(|grad c| I -
     grad c x grad c / |grad c|) = kappa * grad c, evaluated as face fluxes over

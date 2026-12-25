@@ -80,6 +80,10 @@ export const GEAR_LENGTH = 0.08;
 export const GEAR_BR_MOST = 150;
 export const GEAR_BA_MOST = 40;
 export const GEAR_CHI_MOST = 4;
+// Half the width, in cells, of the edge the gear field's forces are written on,
+// and the least slope of the ferrofluid's share (a cell) read as an edge.
+export const GEAR_EDGE_CELLS = 2;
+export const GEAR_EDGE_SLOPE = 0.01;
 
 const fin = (x: number | undefined, most: number, least = 0) => {
   const v = typeof x === 'number' && Number.isFinite(x) ? x : 0;
