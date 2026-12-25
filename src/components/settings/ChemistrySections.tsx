@@ -125,6 +125,18 @@ export const SquishSection = ({ c }: { c: SectionCtx }) => {
             settingKey="gapThickness"
           />
         )}
+        {/* How much the gap's liquid thins where it is sheared (PLAN 53-17): 0 is the oil it was, up is a paint. */}
+        {(settings.thinGap ?? 1) > 0.5 && (
+          <Slider
+            label="Shear Thinning"
+            value={settings.shearThinning ?? 0}
+            min={0}
+            max={1}
+            step={0.05}
+            onChange={(v: number) => onUpdate({ shearThinning: v })}
+            settingKey="shearThinning"
+          />
+        )}
         {/* The liquid under the cover and the glass on it (PLAN 38r-5): the gap is what they make. */}
         <Slider
           label="Liquid"

@@ -2735,6 +2735,28 @@
       ]
     },
     {
+      "name": "The plate's surfaces by mach port: the helper's choice, the edits to Dawn, the reader of the app's line",
+      "shard": "logic",
+      "run": "npm run surfaceports",
+      "why": [
+        "PLAN 13-native-6a-1: with CG_SURFACE_PORTS=1 the Mac app makes the plate's IOSurfaces without",
+        "kIOSurfaceIsGlobal and hands each to the helper it started as a mach port (mac/Sources/CGSurfacePorts,",
+        "dawn.node's importIOSurfaceByPort). The hand-over itself runs on the packed app in the pull request's Mac",
+        "job (macpack --check); this holds what a wrong word around it would break with no compile error. Stand-in",
+        "dawn.nodes: no service named imports by number with the old five arguments, a service named imports by port",
+        "and never by number, an older dawn.node is refused by name before any import. As code with its comments",
+        "taken out (a sentence in a comment passed the first draft): the host imports only through the route, the",
+        "app's variable is the helper's and no service is made without the word, the surfaces are global exactly",
+        "when there is no service, the app's one answer is the pid guard then the lookup, every launch path tells the",
+        "helper the name, the port function asks the service and the other the number, the check's second process",
+        "raises each status bit the reader names, macpack's line passes on the reader's verdict alone.",
+        "mac/dawn/apply.mjs run on a made tree: both functions once, a second run changes nothing, a tree patched",
+        "before this item ends byte for byte where a fresh one does, a missing anchor ends non-zero. The reader of",
+        "the app's line fails sixteen made wrong answers, each by its own number. The app's own answer is not run",
+        "by anything automated: that is the owner's Mac's reading (docs/plan/needs/13-native-6a-1-ports-mbp.md)."
+      ]
+    },
+    {
       "name": "The jitter run's sums",
       "shard": "logic",
       "run": "npm run jittermarks",
@@ -4921,13 +4943,15 @@
       "shard": "browser2",
       "run": "node_modules/.bin/esbuild scripts/remotesongs.mjs --bundle --platform=node --format=esm --log-level=warning --external:playwright --outfile=node_modules/.cache/remotesongs.mjs && node node_modules/.cache/remotesongs.mjs",
       "why": [
-        "PLAN 8e-1, 28h-5, 28h-11 (scripts/remotesongs.mjs): the show server, a display",
+        "PLAN 8e-1, 28h-5, 28h-11, 34e (scripts/remotesongs.mjs): the show server, a display",
         "and phones on ?remote=1. The phone's wall test lights only from what the display",
         "publishes, and the same action reached as a MIDI binding stays off a beat; the",
         "phone's song score nudges, pins and removes a cue, each read back in the",
         "display's published score and its stored show; Hear it again on the desk and on",
         "the phone each forgets one song's map and fingerprint in IndexedDB and keeps the",
-        "playing song's. No GPU: the display's desk, socket, song memory and score run on",
+        "playing song's; an automation lane drawn on the desk is stored on the song, shown",
+        "and switched on the phone and back after a reload (remoteLanes.mjs).",
+        "No GPU: the display's desk, socket, song memory and score run on",
         "its \"needs WebGPU\" screen. The phone's step above built dist/, so this bundles",
         "the script (the app's modules import without extensions) and runs it. About a",
         "minute. esbuild runs as node_modules/.bin/esbuild, never `node",
@@ -5574,7 +5598,8 @@
       "why": [
         "A press held in one place (each bubble's) moves the liquid around it,",
         "not the whole plate: the projection's source sums to zero exactly.",
-        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed."
+        "PLAN 38w-19e (owed line rim): on every plate (0.2 dome, 0.6 dome, flat) a held press's squeeze film slows as it thins (Stefan's law), where today the same two rim cells close at a steady -0.093 a second on all three; the Thin Gap's 0.6 dome reads as slowing by the same bar (control). The PR that builds 38w-19e takes rim out of --owed.",
+        "PLAN 38w-19d: on the Thin Gap's 0.6 dome the press is held 900 steps, past the 752 its film takes to drain by Stefan's law with the glass's spring (scripts/heldpresslaw.mjs integrates it cell by cell from the solver's own two constants): the plate under the press is held to the dome's own rest gaps first (within 1%), the lab's summed closing rate and its count of closing cells are the law's at 240 and 360 steps (2%, two cells) and more than 10% from Stefan's without the spring (control), no cell is still closing at 900 and the creep left is the law's (2%), and the far plate's speed over the film's whole closing rate is one number at 20, 360 and 900 steps, the 1.69e-4 this plate was read at, so what moves out there is the film draining and nothing piling up."
       ]
     },
     {
@@ -6183,6 +6208,22 @@
         "colour, syrup in a thick look runs ahead of it, a liquid as thin as",
         "the plate's moves as colour alone, and the poured liquid is carried",
         "with its colour and kept: nothing fades it (PLAN 18d-2)."
+      ]
+    },
+    {
+      "name": "A liquid thins the faster it is sheared",
+      "shard": "plate",
+      "run": "npm run shearthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning liquids (PLAN 53-17): with Shear Thinning up each",
+        "thin-gap cell's stored thinning follows Carreau's law at its wall",
+        "shear rate, eased one step, and the drag the pressure solve is",
+        "given is the Newtonian drag times what is left of it (read back",
+        "per cell); glycerine under the knee stays Newtonian, a pool gains",
+        "more under a harder push where a thinner Newtonian liquid does not,",
+        "the lagged update holds at full dial with no cell flipping, and at",
+        "0 the plate is a build with the thinning cut out, bit for bit."
       ]
     },
     {
@@ -6910,6 +6951,22 @@
         "pass half a cell in 24 steps, the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
+      ]
+    },
+    {
+      "name": "The capillary step's spread is worked out for the blur the edge force reads",
+      "shard": "logic",
+      "run": "npm run capbound",
+      "why": [
+        "PLAN 53-16b (scripts/capbound.mjs, node only, about a second): capFace's capSpreadFor holds the",
+        "oil's capillary step by spreading the pull until g(3 lambda dt + 2) is at CAP_LIMIT for every wave",
+        "along an edge, with the edge blur's transfer function written in as cos^4(k/2). The blur itself is",
+        "mixSmooth's [1 4 6 4 1] in oil.ts; 53-16 changed one without the other and broke filmrate's step.",
+        "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
+        "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
+        "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
+        "(S 241.39, the reach's 6.4 cells) is under the step's own 4 (3.61). Controls: a [1 2 1] blur reads",
+        "3.07 to 4.35 (over) and a [1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), each failing one line. 8 lines."
       ]
     },
     {
@@ -8172,7 +8229,11 @@
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
-        "returns with no screenshot, and the log survives the reload."
+        "returns with no screenshot, and the log survives the reload.",
+        "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
+        "only when a comeback follows the stop on this load, and a GPU that stays gone through",
+        "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
+        "the first-run page about browsers, on the desk and on a 360-wide phone."
       ]
     },
     {
@@ -8184,7 +8245,9 @@
         "heartbeat are carried from the worker into the page's one log, and a line the engine",
         "writes lands there marked as the worker's, with its snapshot. Before, the worker kept",
         "a second log at the same key that the report never saw, and this harness died on the",
-        "page's report copy."
+        "page's report copy.",
+        "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
+        "the worker's comeback line must reach the page's log for the button to change."
       ]
     },
     {
