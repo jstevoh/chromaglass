@@ -264,6 +264,16 @@ function read(pairs) {
 
 const fmt = (r) => `${r.frames} frames at ${r.fps.toFixed(0)}/s, started late by ${r.p95.toFixed(1)} ms at the 95th, ${r.longest.toFixed(1)} at worst; ${r.held} held at this screen's rate`;
 
+/*
+  `--app`: the same question asked of the app itself, under the loads a set
+  has (PLAN 53-13-4). It is another reading with its own server, loads
+  and lines, so it lives in `offthread-app.mjs` and this file stays the probe.
+*/
+if (process.argv.includes('--app')) {
+  const { readApp } = await import('./offthread-app.mjs');
+  process.exit(await readApp({ seconds: SECONDS, tries: TRIES, json: JSON_OUT, hosted: HOSTED_VM, sim: Number(arg('sim', 512)) }) ? 1 : 0);
+}
+
 let failed = 0;
 const line = (ok, what, detail) => {
   if (!ok) failed++;
