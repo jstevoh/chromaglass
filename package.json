@@ -530,6 +530,7 @@
     "desktop": "npm run build && node scripts/desktop.mjs",
     "soak": "npm run build && node scripts/soak.mjs",
     "nativesoak": "node scripts/nativesoak.mjs",
+    "nativesoakpage": "node scripts/nativesoakpagetest.mjs",
     "soakmarks": "node scripts/soakmarkstest.mjs",
     "app": "npm run build && npm --prefix desktop start",
     "mac-app": "npm run build && npm --prefix desktop run dist",
