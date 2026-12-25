@@ -19,8 +19,27 @@ import { livePresetId } from '../presets';
 import { dawSlotNames, dawSlotSettings, dawSlotSource } from '../lib/dawBridge';
 import { amountOfKnob, knobOfAmount, type AmountTool, type HandTarget, type PadTarget } from '../lib/padTarget';
 import { padLayoutOf, steppedLayout, withPadLayout, type PadLayout } from '../lib/padLayouts';
+import { darkDeck } from '../lib/deckDissolve';
 import { trustStamp } from '../lib/inputStamp';
 import { DEFAULT_PORTS, readSavedPorts, settlePorts, withChosenPorts, type SavedPorts } from '../lib/midiPorts';
+
+// Two distinct palette hues rather than two brightnesses of one, so on/off and
+// which deck is dark read apart across a dark room (PLAN 51c-5, 30c-7).
+const SWITCH_ON_LED = 21;   // green
+const SWITCH_OFF_LED = 9;   // amber / orange
+const DARK_DECK_SRC: MidiSource = { kind: 'note', channel: 0, number: 33 };
+const DARK_A_LED = 33;      // cyan: Deck A is dark (darkDeck === 0)
+const DARK_B_LED = 53;      // magenta: Deck B is dark (darkDeck === 1)
+
+const isToggleSetting = (t: Extract<MidiTarget, { kind: 'setting' }>): boolean =>
+  PIN_RANGE.get(String(t.key))?.step === 1 && t.min === 0 && t.max === 1;
+
+const parseSourceKey = (k: string): MidiSource | null => {
+  const [kind, ch, num] = k.split(':');
+  if (kind !== 'note' && kind !== 'cc') return null;
+  const channel = Number(ch), number = Number(num);
+  return Number.isInteger(channel) && Number.isInteger(number) ? { kind, channel, number } : null;
+};
 
 /**
  * The MIDI controller on the desk.
@@ -354,6 +373,13 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
           */
           const stepped = { min: t.min, max: t.max, step: PIN_RANGE.get(String(t.key))?.step };
           const cur = h.getSetting(t.key);
+          // A note press on an on/off stepped setting toggles from the host's
+          // current value, past soft takeover: a pad jump to 1 would otherwise
+          // wait forever for a pickup that a button cannot make (PLAN 30c-7).
+          if (e.kind === 'noteon' && isToggleSetting(t)) {
+            h.setSetting(t.key, (cur ?? 0) > 0.5 ? 0 : 1, e.at);
+            break;
+          }
           const cur01 = cur === undefined ? 0 : travelOf(cur, t.min, t.max, curve);
           if (b.mode === 'relative') {
             const d = relativeDelta(e.value);
@@ -601,7 +627,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
       when what it should show has actually changed. In the steady state that
       is no traffic at all.
     */
-    const write = (src: MidiSource, level: number) => {
+    const write = (src: MidiSource, level: number, bypassHandsOff = false) => {
       const k = sourceKey(src);
       /*
         Never talk back to a control with a hand on it.
@@ -615,8 +641,10 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         rather than updated, so the control is brought up to date once the
         hand comes off.
       */
-      const heard = heardRef.current.get(k);
-      if (heard !== undefined && performance.now() - heard < HANDS_OFF_MS) { sent.delete(k); return; }
+      if (!bypassHandsOff) {
+        const heard = heardRef.current.get(k);
+        if (heard !== undefined && performance.now() - heard < HANDS_OFF_MS) { sent.delete(k); return; }
+      }
       if (src.kind === 'program') return;
       if (sent.get(k) === level) return;
       sent.set(k, level);
@@ -642,6 +670,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
       const list = byControl.get(k);
       if (list) list.push(b); else byControl.set(k, [b]);
     }
+    const active = new Set<string>(byControl.keys());
     for (const group of byControl.values()) {
       const onThisBank = group.filter(x => x.bank === bankRef.current);
       const b = (onThisBank.length ? onThisBank : group.filter(x => x.bank === undefined))[0];
@@ -677,6 +706,9 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
         const on = toggleState(t.action, f.toggles);
         const lit = on === null ? true : on;           // one-shots stay lit so they can be found in the dark
         level = b.source.kind === 'cc' ? (lit ? 127 : 0) : (lit ? 1 : 0);
+      } else if (t.kind === 'setting' && b.source.kind === 'note' && isToggleSetting(t)) {
+        const cur = hostRef.current.getSetting(t.key);
+        level = (cur ?? 0) > 0.5 ? SWITCH_ON_LED : SWITCH_OFF_LED;
       } else if (t.kind === 'setting' && b.source.kind === 'cc' && b.mode !== 'relative') {
         /*
           A knob's LED ring, showing where the setting actually is.
@@ -697,6 +729,19 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
       }
       if (level === null) continue;
       write(b.source, level);
+    }
+    // On the Projectors layout, pad 2 (note 33) follows `darkDeck` so the
+    // board shows which projector will receive the next Go (PLAN 51c-5).
+    const darkKey = sourceKey(DARK_DECK_SRC);
+    if (padLayoutOf(mapRef.current) === 'projectors' && !byControl.has(darkKey)) {
+      active.add(darkKey);
+      write(DARK_DECK_SRC, darkDeck(hostRef.current.getSetting('projCross')) === 0 ? DARK_A_LED : DARK_B_LED);
+    }
+    // Put out any pad or control the last layout left lit that now has no job (PLAN 30c-8).
+    for (const [k, prevLevel] of [...sent.entries()]) {
+      if (active.has(k) || prevLevel === 0) continue;
+      const src = parseSourceKey(k);
+      if (src) write(src, 0, true);
     }
   }, [outputFor]);
 
@@ -728,7 +773,7 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   */
   useEffect(() => {
     if (!enabled) return;
-    const ticking = mapRef.current.bindings.some(b => b.target.kind === 'setting' && b.source.kind === 'cc');
+    const ticking = mapRef.current.bindings.some(b => b.target.kind === 'setting') || padLayoutOf(mapRef.current) === 'projectors';
     if (!ticking) return;
     const id = setInterval(sendFeedback, 100);
     return () => clearInterval(id);
@@ -744,8 +789,8 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   /** Move a binding onto a shift layer, or (undefined) back to always-live. */
   const setBindingBank = useCallback((id: string, bankIndex: number | undefined) =>
     setMap(prev => ({ ...prev, bindings: prev.bindings.map(b => b.id === id ? { ...b, bank: bankIndex } : b) })), [setMap]);
-  // Clear is "remove every binding", and says so on its button: the music's too.
-  const clearMap = useCallback(() => setMap(prev => ({ ...prev, bindings: [], sound: [] })), [setMap]);
+  // Clear is "remove every binding", and says so on its button: the music's and any stashed bindings too.
+  const clearMap = useCallback(() => setMap(prev => ({ format: prev.format, version: prev.version, name: prev.name, device: prev.device, bindings: [], sound: [] })), [setMap]);
   const rename = useCallback((name: string) => setMap(prev => ({ ...prev, name })), [setMap]);
   /*
     A factory map, an auto-map and a loaded file each replace the controller's
@@ -767,9 +812,13 @@ export function useMidi(host: MidiHost, feedback: MidiFeedback, presetIds: strin
   }, [presetIds, setMap, takeover]);
   /** The grid laid as `layout` (lib/padLayouts.ts), everything off it kept: the faders, the knobs, what was learned. */
   const setPadLayout = useCallback((layout: PadLayout) => {
-    setMap(prev => withPadLayout(prev, layout, presetIds));
+    const prev = mapRef.current;
+    const next = withPadLayout(prev, layout, presetIds);
+    const nextIds = new Set(next.bindings.map(b => b.id));
+    for (const b of prev.bindings) if (!nextIds.has(b.id)) takeover.drop(b.id);
+    setMap(cur => withPadLayout(cur, layout, presetIds));
     hostRef.current.releasePads?.();
-  }, [presetIds, setMap]);
+  }, [presetIds, setMap, takeover]);
   stepPadLayoutRef.current = (step) => setPadLayout(steppedLayout(padLayoutOf(mapRef.current), step));
   const padLayout = useMemo(() => padLayoutOf(map), [map]);
   /*

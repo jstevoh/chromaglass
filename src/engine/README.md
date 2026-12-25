@@ -191,7 +191,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   `harmonyFromContract`, `musicDice`, `layOptsRef`, `musicSink`); `gesture.ts`
   `makeGestures(state, inbox, palette)` (`spinHandOf`, `floodPour`, `handPoursFerro`,
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
-  `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
+  `handle.ts`) and `c01`; `build.ts` `makeBuild(state, inbox, harmonyFromContract)` (`Build`: `take`,
+  `fill`, `watch`, `retake`, `partsOf`, given back as `build`), which takes up the parts of a look
+  picked by hand (its dyes, pour styles, liquids, areas and opening picture, `lib/lookBuild.ts`, PLAN
+  59-54) at the lay, the handover and the adopt, and once a frame through the fold's `watchBuild`,
+  with `registerLookBuild(id, build)` for a look laid by id elsewhere (the back plate, a harness);
+  `lay.ts` `makeLay(state, inbox, palette, build)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
   `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
@@ -251,8 +256,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
-  canvas's box, the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
-  the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
+  canvas's box, the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
   for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
@@ -261,7 +265,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   Record button's take for the thread that draws its frames (`take`, the take's frame rate while one
   runs and null when it ends; `takeFrame` back, each image that rate keeps, which the page asks its
-  capture track for, 50c-2m, `lib/takeFrame.ts`), the screen's answers when they change (`media`),
+  capture track for, 50c-2m, `lib/takeFrame.ts`), the frame copies the pad, a TV, NDI Out and the
+  Live Show are fed from (`copies`, which of them the page wants, said when that changes; `copyFrame`
+  back after each frame drawn while any does, with the Mixer's stack as a bitmap when the Live Show
+  takes it, and `copied`, the page's answer once its copies are made, 50d-5e-8, `lib/copies`'s `carryFrameCopies` and `keepFrameCopies`),
+  the screen's answers when they change (`media`),
   when the operator's hand made a sound on the glass (`handMark`, 50d-5e-6c), whether the back plate
   can be pinned (`WorkerReads.backFree`, 50d-5e-5), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
@@ -299,9 +307,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
-  and pours stay, and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
-  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
+  and pours stay, as do the frame copies' wants (50d-5e-8: the app copies its own Metal frames), and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`tilt`, `retry`; `cover` left it when the set took the cover glass's press as its own word,
+  50d-5e-1b, and `film` when the film's kind became a command, 50d-5e-2b: the app still says that one
+  as its older line, `MAC_FILM_LINE`, a `MacFilmLine`, which `wireOf` writes from the command and the
+  helper reads back into one with `filmCommand`; the film's frames come as IOSurfaces the app decoded it into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
@@ -318,7 +328,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
   sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
   iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
-  `npm run metalpage`.
+  `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
+  the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
+  film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
+  (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
+  ride after each step through the thread's `afterStep`, so `macThread` now returns
+  `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
   `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
   paused at 0, so only a change of source and the beat send a line) and
