@@ -58,7 +58,7 @@ merge"):
   finishes it on your branch.
 - Your summary comment at the end of each run starts `Pushed #<n> <item> head <sha>`.
 - Never post a `READY` line or add `ready-for-review` yourself: when `Checks` goes green
-  on the head, `ready.yml` adds the label and comments `READY #<n> <item> head <sha>`.
+  on the head, `status.yml` adds the label and comments `READY #<n> <item> head <sha>`.
   A review answers `PASS #<n> head <sha>` or `CHANGES #<n> head <sha>` and a numbered
   list.
 - A PR that owes a review before merge is merged by the Claude reviewer on its `PASS`,

@@ -44,6 +44,7 @@ import { DrawGate } from '../src/lib/drawGate';
 import { owedLines } from './rungs-owed.mjs';
 import { linesPace } from './rungs-pace.mjs';
 import { linesRates } from './rungs-rates.mjs';
+import { linesSleep } from './rungs-sleep.mjs';
 
 const checks = [];
 const check = (what, ok, detail = '') => checks.push([what, ok, detail]);
@@ -1090,6 +1091,8 @@ linesPace({ check, ladderAt, QualityGovernor });
 
 // What a step costs at each step rate, and what the governor keeps across a rate change (scripts/rungs-rates.mjs, 53-2b).
 linesRates({ check, ladderAt, QualityGovernor });
+// The quality through a display sleep, and the Mac reading's judge (scripts/rungs-sleep.mjs, 54r-0e).
+linesSleep({ check, ladderAt, QualityGovernor });
 
 let failed = 0;
 for (const [what, ok, detail] of checks) {

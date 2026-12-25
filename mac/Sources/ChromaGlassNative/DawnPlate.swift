@@ -147,6 +147,11 @@ final class DawnPlate: NSObject {
         var draft = false
         /// The helper the signed app carries (DawnPlatePacked.swift), in place of the repository's.
         var helper: URL?
+        /// A debug run only (`--plate-behind`): in page mode, leave the plate's own window at the
+        /// normal level, where the show's window opens over it and covers it whole, as every
+        /// `--from-page` run stood before 13-native-6b-22. It is that item's "before": the
+        /// arrangement that read 7 Hz and 4.5 frames a second on the MacBook Pro's 120 Hz screen.
+        var behind = false
 
         /// The options of this wall's Preview plate, or nil when the wall is not under the
         /// page (the measuring runs draw one plate in a window of their own). The same
@@ -202,6 +207,7 @@ final class DawnPlate: NSObject {
         if let i = args.firstIndex(of: "--png"), i + 1 < args.count { o.png = URL(fileURLWithPath: args[i + 1]) }
         o.under = args.contains("--under-page")
         o.page = args.contains("--from-page") || o.under
+        o.behind = args.contains("--plate-behind")
         o.sdr = args.contains("--sdr")
         if let i = args.firstIndex(of: "--grab"), i + 1 < args.count { o.grab = URL(fileURLWithPath: args[i + 1]) }
         if let v = number("--upscale") { o.upscale = max(1, min(4, v)) }
@@ -329,6 +335,12 @@ final class DawnPlate: NSObject {
     private var closes = 0
     private var dropped = 0
     private var helperEnded = false
+    /// How far this run's start has come and how the wall's refreshes arrived, which a slow or
+    /// stuck run is read by (13-native-6b-22, 13-native-6b-14l). Both are types of
+    /// DawnPlateReadings.swift, where what each holds and why is written: `launch` is touched on
+    /// the main thread only, as every caller of `stage` is, and `arrivals` on `frames`.
+    private var launch = PlateLaunch()
+    private var arrivals = RefreshArrivals()
     /// The helper said it could not open the plate (13-native-6b-29): it is alive and draws
     /// nothing, so this plate is over as one whose helper ended is (`ended`, `openGaveUp`).
     private var gaveUp = false
@@ -450,7 +462,8 @@ final class DawnPlate: NSObject {
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
         self.finished = finished
-        let screen = NSScreen.main
+        // A measuring run keeps to the laptop's own panel (WallPermit), also when the main screen is the projector.
+        let screen = Projectors.home ?? NSScreen.main
         if options.under {
             // Until the page's first box, a drawable of the square's size on a layer of no
             // size: nothing shows, and the wall never asks for a drawable of zero pixels.
@@ -461,7 +474,7 @@ final class DawnPlate: NSObject {
             // `--upscale` (6b-21): the window and drawable larger than the frames, so the wall enlarges.
             let shownPixels = CGFloat(options.size) * CGFloat(options.upscale)
             let points = shownPixels / scale
-            let own = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let own = NSWindow(contentRect: NSRect(x: 80 + (Projectors.home?.frame.minX ?? 0), y: 80 + (Projectors.home?.frame.minY ?? 0), width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             own.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
             own.contentView = DawnPlateView(layer: layer, pixels: shownPixels)
             window = own
@@ -712,10 +725,17 @@ final class DawnPlate: NSObject {
     func start() throws {
         // Above other windows for the measured seconds, as the web view's row is
         // (CHROMAGLASS_CHECK_ON_TOP): an occluded window is not what a performer sees.
-        // Not in page mode, where the show's window is played beside it; and no window at
-        // all under the page, where the show's window holds the layer.
+        // In page mode too, since 13-native-6b-22. The show's window opens after this one,
+        // centred and far larger, so it covered the plate's window whole (a screenshot of
+        // the MacBook Pro, 20 s into such a run, shows no part of it), and a window the
+        // screen is not showing is not what the wall's rate can be read from: every
+        // `--from-page` run there read 4.2 to 4.5 frames a second at a 7 Hz refresh, where
+        // the same plate without the page reads 119 at 120 Hz. `--plate-behind` leaves the
+        // window where it was, for the "before" of that reading. Under the page there is no
+        // window of the plate's own: the show's window holds the layer.
+        launch.started()
         if let window {
-            if !options.page { window.level = .floating }
+            if !(options.page && options.behind) { window.level = .floating }
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
@@ -729,8 +749,14 @@ final class DawnPlate: NSObject {
         // A stepped film: the helper's fixed clock begins before any engine opens (the page's
         // open or Classic's below), so the engine's first frame is already on it.
         if options.filmStep > 0 { send(["stepped": options.filmStep]) }
-        // In page mode the page's own `open` opens the helper's engine (fromPage).
-        if options.page { return }
+        // In page mode the page's own `open` opens the helper's engine (fromPage). Until that
+        // engine says `ready` nothing here reports, so a run that never gets there says where
+        // it stands instead (reportWaiting, 13-native-6b-14l).
+        if options.page {
+            stage("helper")
+            DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.reportWaiting() }
+            return
+        }
         send(["open": ["N": options.grid, "seed": 5, "size": options.size, "steps": options.steps, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
     }
 
@@ -741,6 +767,7 @@ final class DawnPlate: NSObject {
               var m = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let type = m["type"] as? String else { dropped += 1; return }
         fromPageCounts[type, default: 0] += 1
+        if type == "open" { stage("pageOpen") } else if type == "rect" { stage("pageRect") }
         switch type {
         case "open":
             // A second open is a page rebuilding its plate: the helper mounts a new engine on
@@ -769,6 +796,7 @@ final class DawnPlate: NSObject {
             m["height"] = options.size
             m["dpr"] = 1
             send(m)
+            stage("engineOpen")
         case "close":
             // The helper ends the engine and keeps its process (13-native-6b-13); no frame is
             // asked for until an open's engine says `ready`, so the wall keeps the last one.
@@ -865,6 +893,7 @@ final class DawnPlate: NSObject {
             // whatever is put in its place meanwhile (13-native-6b-27).
             named.name(surfaces)
             send(m)
+            stage("engineOpen")
             // The Preview comes up with its engine: its layer in place so its clock runs,
             // under a black sheet until this engine's first frame is on it.
             if options.draft {
@@ -897,6 +926,7 @@ final class DawnPlate: NSObject {
 
     private func tell(_ line: String, type: String) {
         toPageCounts[type, default: 0] += 1
+        if type == "ready" || type == "fault" { stage(type) }
         toPage?(line)
     }
 
@@ -921,9 +951,17 @@ final class DawnPlate: NSObject {
         _ = wall.stateAndReset(true)
         if !options.draft { PlateMinuteMeter.shared.began(wall: wall, helper: child.processIdentifier) } // the soak's minute report (54r-1n-s2)
         started = CACurrentMediaTime()
+        stage("begun")
         if options.wallClock {
             // The wall's link thread, once a refresh: one hop onto `frames`, no main thread.
+            // The time is read here, on the link's own thread, so the gaps counted from it
+            // (arrived) are the link's and not this queue's.
             wall.onRefresh = { [weak self] target, _ in
+                let now = CACurrentMediaTime()
+                // Two hops and not one closure: `npm run macshell` holds the tick's own hop to its
+                // text (macshell-platewall.mjs, "the plate's own refresh still asks as its own
+                // link"), so the reading goes ahead of it on the same queue, which runs them in order.
+                self?.frames.async { self?.arrivals.arrived(at: now) }
                 self?.frames.async { self?.tick(target: target, stamped: true) }
             }
         } else {
@@ -1225,6 +1263,36 @@ final class DawnPlate: NSObject {
         return s.isEmpty ? 0 : s[s.count / 2]
     }
 
+    /// The first time a stage of this run's start is reached, in seconds since `start()`
+    /// (`launch`, a `PlateLaunch`). Main thread.
+    private func stage(_ name: String) { launch.reach(name) }
+
+    /// A page run whose engine has not said `ready` writes where it stands, every `--seconds`,
+    /// to `<out>-waiting.json` beside the report (13-native-6b-14l). The report itself is
+    /// first asked for by `begin()`, which only a `ready` reaches, and `childEnded` writes one
+    /// when the helper dies; a run stuck between the two wrote nothing, which is how the debug
+    /// app's `--under-page` left no file on the MacBook Pro for the readings of 6c and 6c-2:
+    /// its helper faulted at the open and lived on. Its own file, so that a run which does
+    /// begin leaves the report exactly as it was, and a script that waits for the report
+    /// still waits for a plate that drew. Not for the Preview's draft plate, whose engine is
+    /// closed most of the time by design. Main thread.
+    private func reportWaiting() {
+        guard options.page, !options.draft, !begun, !helperEnded else { return }
+        var wallState: [String: Any] = [:]
+        for (k, v) in wall.stateAndReset(false) { wallState[k] = v }
+        let out: [String: Any] = [
+            "waiting": true, "waitingFor": launch.waitingFor(helperEnded: helperEnded, under: options.under),
+            "seconds": launch.seconds, "launch": launch.stages, "under": options.under, "errors": errors,
+            "fromPage": fromPageCounts, "toPage": toPageCounts, "held": waiting.count, "dropped": dropped,
+            "wall": wallState, "windows": PlateWindows.now(plate: window), "appActive": NSApp.isActive,
+        ]
+        let name = options.out.deletingPathExtension().lastPathComponent + "-waiting.json"
+        if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: options.out.deletingLastPathComponent().appendingPathComponent(name))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.reportWaiting() }
+    }
+
     /// What `frames` counted, read once for a report (main thread).
     struct FrameCounts {
         var drawn = 0, kept = 0, busyWaits = 0, refreshes = 0
@@ -1260,7 +1328,7 @@ final class DawnPlate: NSObject {
         let surfacePixels: [Int] = surfaces.first.map { [IOSurfaceGetWidth($0), IOSurfaceGetHeight($0)] } ?? []
         let drawablePixels: [Double] = under?.drawableSize ?? []
         let headroomScreen = window?.screen ?? under?.container.window?.screen ?? NSScreen.main
-        let out: [String: Any] = [
+        var out: [String: Any] = [
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
@@ -1303,6 +1371,13 @@ final class DawnPlate: NSObject {
             "laneAge": laneAt > 0 ? CACurrentMediaTime() - laneAt as Any : NSNull(),
             "laneAnswers": laneAnswers,
         ]
+        // What tells a slow wall's causes apart (13-native-6b-22): how the start went, which
+        // window the plate was in and whether the screen was showing it, and how the wall's
+        // refreshes arrived (evenly, or in bursts between stalls; see `RefreshArrivals`).
+        out["launch"] = launch.stages
+        out["windows"] = PlateWindows.now(plate: window)
+        out["appActive"] = NSApp.isActive
+        out["refreshArrivals"] = frames.sync { () -> [String: Any] in arrivals.report }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }

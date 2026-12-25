@@ -94,6 +94,14 @@ export const VIDEO_LOOKS: readonly {
     settings: {
       feedback: 1, feedbackZoom: 0.78, feedbackTurn: 60, feedbackDelay: 0.13, feedbackGain: 1.05, feedbackContrast: 0.2, feedbackHue: 25,
       feedbackKey: 0.6, feedbackGlass: 0.5, feedbackShiftX: 0.1,
+      // The screen the camera films is seen smaller on every trip (zoom 0.78), so with a hard edge the look's films
+      // showed the screen itself, copy inside copy: straight top, left and bottom edges, corners and slanted sides
+      // among the folded dye (59-19i). Loop Edge lets the filmed screen fall away round and soft, as a tube's
+      // picture does toward its rim. At 0.6 the Mac app's film of the look has no straight edge left and its
+      // inner copies, colour and liquid are as they were; the cost, read off the same frames with and without, is
+      // a picture 9% darker on average (117 to 107 of 255) and fainter outer copies. At 1 the cloud run over the
+      // house look's film kept less of the loop's light for no further gain in the edges, so 0.6 it is.
+      feedbackEdge: 0.6,
       sceneMappings: [{ source: 'bands', feature: 'bass', setting: 'feedbackHue', depth: 0.12 }],
     },
   },
@@ -114,13 +122,17 @@ export const VIDEO_LOOKS: readonly {
     description: 'The beam of a television set lifted by the light it draws: the liquid stands up as a landscape of glowing lines. The music plays the liquid and never the beam, which would shake the whole wall.',
     from: 'galaxy',
     settings: {
-      raster: 1, rasterLines: 96, rasterHeight: 0.18,
+      // Relief Smooth at the top of its dial: each of a line's 320 segments was lifted by one point sample of the
+      // liquid, and where Galaxy is fine-grained that drew a zigzag, a tooth a segment (59-19i). In the Mac app's
+      // films the zigzag is gone at 1 and the lines still follow the liquid's shapes, with sharp peaks a little
+      // rounder; at a half a few small kinks were left, so the look takes the whole of it.
+      raster: 1, rasterLines: 96, rasterHeight: 0.18, rasterSmooth: 1,
     },
     /*
       Galaxy's palm on the clap is left out here as it is in Howlround, for the one reason that
       holds for any look: a look takes the palm where its own film shows the clap and the look is
-      still itself, and Scan Relief has no such film yet. It was rated as it is (round five, a
-      wow, and picked for the gallery), and its beam is lifted by the light it draws, so what a
+      still itself, and Scan Relief has no such film yet. It was rated without it (round five, a
+      wow, and picked for the gallery, before Relief Smooth), and its beam is lifted by the light it draws, so what a
       push of a pixel in the liquid does to its lines cannot be read off Galaxy's film.
     */
     without: ['areaPress'],
