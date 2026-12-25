@@ -320,15 +320,20 @@ const esopts = {
   const lead = ps.paletteWindowRef.current.lead;
   acts.stepDyes();
   const stepped = ps.paletteWindowRef.current.lead === lead + 1;
+  // Whether a back look can be pinned (50d-5e-5): a page's plate asks before it answers a pin, so the answer must
+  // be the one pinBack itself gives, and must turn with the stage.
+  const freeBefore = acts.backFree();
   acts.setStage({ width: 640.4, height: 360 });
+  const freeStaged = acts.backFree();
+  const free = freeBefore === true && freeStaged === false && acts.pinBack('classic', 'Classic') === false;
   const staged = said.filter((m) => m.type === 'event' && m.event?.event === 'staged').map((m) => m.event.staged);
   const stage = ps.stageRef.current?.width === 640 && staged.join() === 'true';
   acts.sendBack('classic', {}, 1);
   const refused = said.some((m) => m.type === 'event' && m.event?.event === 'backLookCleared');
   const lent = acts.loadFilmFile === film.loadFilmFile && acts.filmVideoEl === film.filmVideoEl;
   check('the handle\'s acts are made in plain Node from the same state, inbox and plate, and write that state',
-    actsClean && names.length >= 45 && adopted && locked && stepped && stage && refused && lent,
-    `${names.length} acts; adoptPreset sets the live look: ${adopted}; setHarmonyLock locks the palette: ${locked}; stepDyes moves the window: ${stepped}; setStage holds the stage and tells the page: ${stage}; a back Go during a render is refused aloud: ${refused}; the film's acts are the page's own: ${lent}`);
+    actsClean && names.length >= 45 && adopted && locked && stepped && stage && free && refused && lent,
+    `${names.length} acts; adoptPreset sets the live look: ${adopted}; setHarmonyLock locks the palette: ${locked}; stepDyes moves the window: ${stepped}; setStage holds the stage and tells the page: ${stage}; the back can be pinned with no stage and not with one, as pinBack answers: ${free}; a back Go during a render is refused aloud: ${refused}; the film's acts are the page's own: ${lent}`);
 
   /*
     The sound handed over (PLAN 50d-5d-2): the box the page wrote the ear's

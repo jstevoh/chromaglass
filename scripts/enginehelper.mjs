@@ -75,6 +75,7 @@ import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-e
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
@@ -135,6 +136,35 @@ const desk = { activeLayer: 0, selectedLiquid: 'oil', activeTool: 'finger', tool
     line(keptBefore === 0.8 && !('heat' in dropPlate.settings) && dropPlate.settings.clearFilm === 0.4 && dropPlate.settings.lampWarmth === 2
       && Object.keys(dropPlate.settings).length === Object.keys(warm).length - 1,
       `a setting taken away by name (gone: heat) leaves the lane's plate without it, the rest kept and the patch laid (control: said as undefined, the line kept heat ${keptBefore})`);
+  }
+  // 50d-5b-1a: a ride (a fader, a cord, the sound) lies over the desk's settings, and let go gives the desk's back.
+  {
+    const base = { ...classic, dimmer: 0.4, turbulenceScale: 0.2 };
+    const under = new EngineLane(origin);
+    under.take({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin }, 0);
+    const p = { settings: base, over: stepOver(base) };
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    const say = (m) => under.take(JSON.parse(JSON.stringify({ type: 'settings', at: 1000, ...m })), 1001);
+    const step0 = JSON.stringify(p.over);
+    say({ source: 'ride', patch: { dimmer: 0.9, turbulenceScale: 1 } });
+    const up = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 1 && JSON.stringify(p.over) !== step0;
+    // The desk moves something else, and then the ridden setting itself, while the fader is held.
+    say({ source: 'desk', patch: { lampWarmth: 2, dimmer: 0.5 } });
+    const held = p.settings.dimmer === 0.9 && p.settings.lampWarmth === 2;
+    // One of the two let go: the overlay comes whole each time, so what it leaves out is let go.
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    const one = p.settings.dimmer === 0.9 && p.settings.turbulenceScale === 0.2 && JSON.stringify(p.over) === JSON.stringify(stepOver(p.settings));
+    say({ source: 'ride', patch: {} });
+    const back = p.settings.dimmer === 0.5 && p.settings.turbulenceScale === 0.2 && p.settings.lampWarmth === 2 && JSON.stringify(p.over) === step0;
+    // The control, the lane as it was: each ride merged into the settings, so the empty one changes nothing.
+    let merged = base;
+    for (const patch of [{ dimmer: 0.9, turbulenceScale: 1 }, { dimmer: 0.9 }, {}]) merged = settingsAfter(merged, patch);
+    line(up && held && one && back && merged.dimmer === 0.9 && merged.turbulenceScale === 1,
+      `a ride lies over the desk's settings (dimmer 0.4 → 0.9: ${up}), stays over a desk patch (${held}), lets go of what it leaves out (${one}) and, empty, gives the desk's back, the step too (dimmer ${p.settings.dimmer}, Turbulence ${p.settings.turbulenceScale}; control, merged as before: ${merged.dimmer} and ${merged.turbulenceScale} for good)`);
+    say({ source: 'ride', patch: { dimmer: 0.9 } });
+    under.open({ type: 'open', width: 256, height: 256, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: base, desk }, p);
+    say({ source: 'desk', patch: { lampWarmth: 1 } });
+    line(p.settings.dimmer === 0.4, `a plate opened again starts with no ride of the last one's (dimmer ${p.settings.dimmer})`);
   }
   const unserved = lane.take({ type: 'hands', samples: [{ id: 1, phase: 'down', x: 0.5, y: 0.5, at: 1030 }] }, 1031);
   line(unserved.length === 0 && lane.unserved.hands === 1 && plate.settings.lampWarmth === 3.75, 'a message the lane does not serve yet (hands) is counted, not acted on');
