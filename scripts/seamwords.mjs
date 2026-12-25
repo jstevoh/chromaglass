@@ -113,9 +113,22 @@ console.log('\n1. what became of the plate\'s device, said in one word');
   check('a device that never came is kept for the debug and said to the page', gpu.failure === failure && JSON.stringify(heard) === JSON.stringify([{ type: 'failure', failure }]), JSON.stringify(heard));
   const unlent = missing('src/components/LiquidVisualizer.tsx', 'hearDevice({ setFailure: setGpuFailure, setLost: setGlLost, setEpoch: setGlEpoch })', 'device: (word) => onDevice(word),', 'pageHost(emit, liveHeard, onDevice)');
   check('the component gives the reader its three setters, and the reader to both plates', unlent.length === 0, unlent.join(' | ') || 'all there');
-  const host = missing('src/engine/workerHost.ts', "device: (word) => { if (word.type === 'rebuild') setTimeout(remount, 0); else post(word); },",
+  // `rebuild` was a bare remount until 54r-4g: after a real crash of the GPU process the browser gives the worker's old
+  // canvas no more frames, so a rebuild that follows a loss asks the page for a new one and mounts when it comes. Every link
+  // of that is held here, since any one of them missing leaves the plate black for good with the log saying it came back;
+  // `crash.mjs --worker` crashes the process and looks.
+  const HOST = 'src/engine/workerHost.ts';
+  const host = missing(HOST, "device: (word) => { if (word.type === 'rebuild') rebuild(); else post(word); },",
+    "function rebuild() { if (state.glLostRef.current && !surface) post({ type: 'canvasAsk' }); else setTimeout(remount, 0); }",
     'function remount() { unmount(); unmount = mountEngine(');
-  check('the worker\'s host mounts again itself on `rebuild` and posts the other two', host.length === 0, host.join(' | ') || 'both there');
+  check('the worker\'s host takes `rebuild` itself, asking for a new canvas after a loss, and posts the other two', host.length === 0, host.join(' | ') || 'all there');
+  const taken = /case 'canvas': canvas = m\.canvas;.*?return;/.exec(code(HOST))?.[0] ?? '';
+  const renewed = [
+    ...missing('src/components/plateWorker.ts', "case 'canvasAsk': if (live) calls.canvas(); return;", "post({ type: 'canvas', canvas: across, rect: lastRect }, [across]);"),
+    ...missing('src/components/LiquidVisualizer.tsx', 'key={canvasKey}', 'workerPlate?.renew(canvasRef.current)'),
+    ...(taken.includes('remount();') ? [] : ["the host's `canvas` mounts nothing"]),
+  ];
+  check('the page answers that ask with a canvas of its own making, and the host mounts on it', renewed.length === 0, renewed.join(' | ') || 'all there');
   check('the page\'s plate hands a posted word to the same reader', code('src/components/plateWorker.ts').includes("case 'failure': case 'lost': calls.device(m); return;"));
 }
 
