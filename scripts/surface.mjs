@@ -43,7 +43,14 @@
  *   (f) a top tilted by 0.15 near the back disc's ray (14 px of shift): the
  *       disc's blue image lands past its red by the difference of their two
  *       rays (each band's index by Cauchy's law for water), within 20%, and
- *       the front's own disc there moves by its own ray (0.29 px), within 20%.
+ *       the front's own disc there moves by its own ray (0.29 px), within 20%;
+ *   (g) the shaken dish's wave (PLAN 52-4e) lives on its own 256 grid
+ *       (gpu/faraday.ts) and the surface is built on the plate's: a known
+ *       wave written there (20 µm, seventeen crests one way and fifteen the
+ *       other, each at its own phase) is read back on a 384 and a 512 plate
+ *       with its slope within 1% of what the pass's own stencil makes of
+ *       the true wave, and on 384 its curvature within 4%; on 256 the cells
+ *       are the wave's own samples and both are the stencil's, within 0.5%.
  *
  * (c)'s held line and (f) read each disc as the light it takes away: every
  * frame divided by the same frame drawn before any dye was laid. The steep
@@ -53,11 +60,11 @@
  * every pixel in the same place (52-8e): six times the held line's bar.
  * Over its own ground the same pair reads 0.000 px.
  *
- * Controls: `--control=flat` lays no height, and (a), (b), (d), (e) and (f)
- * must fail, and so does (c)'s held line (the curvature is 0 and nothing
+ * Controls: `--control=flat` lays no height, and (a), (b), (d), (e), (f) and
+ * (g) must fail, and so does (c)'s held line (the curvature is 0 and nothing
  * moves, so the surface changes nothing to tell held from); `--control=mirror` lays
- * every tilt the other way and keeps the answers, and (d), (e) and (f) must
- * fail (a shift's size with its sign wrong is the wrong surface).
+ * every tilt the other way and keeps the answers, and (d), (e), (f) and (g)
+ * must fail (a shift's size with its sign wrong is the wrong surface).
  */
 import { openLab } from './lab.mjs';
 
@@ -366,6 +373,102 @@ try {
       check(`(f) the front plate's own disc through the same tilt moves by its own ray, within 20%, signed`, seen(front) && Math.abs(front.dy - frontWant) < 0.2 * Math.abs(frontWant),
         `moved ${front.dy.toFixed(3)} px against ${frontWant.toFixed(3)}`);
     }
+  }
+
+  /*
+    (g) The shaken dish's wave on a plate that is not its grid (PLAN 52-4e).
+
+    The Faraday surface is solved on 256 cells a side whatever the plate is
+    (gpu/faraday.ts), and the surface pass adds it to the top's height at each
+    of the plate's own cells, then differences that height for the normal and
+    the curvature. Read between its samples with two-point weights, the wave
+    is a sheet of flat facets: every difference that crosses a sample sees a
+    kink and every one that does not sees none (PLAN 52-4e's audit read the
+    curvature 95% off at 768, where two differences in three cross no sample).
+    The pass now reads it with Catmull-Rom's four-point weights each way,
+    which pass through every sample and keep the slope continuous.
+
+    What each line compares with. The pass takes its slope by a central
+    difference and its curvature on the five-point stencil at the plate's own
+    spacing d, and of a wave of wavenumber k those read sin(k·d)/(k·d) of the
+    slope and (2 − 2·cos(k·d))/(k·d)² of the curvature: 2.6% and 1.3% short on
+    a 256 plate, by arithmetic and with nothing wrong. So the reference is
+    that reading of the true wave, worked out here in closed form, and what is
+    left is the read between samples alone (the error against the wave itself
+    is printed beside it). Measured on the wave below, the old two-point read
+    and then the cubic:
+
+      plate 256   slope 0.02%, curvature 0.02%, both reads (a cell is a sample)
+      plate 384   slope 2.96% → 0.26%, curvature 13.87% → 2.72%
+      plate 512   slope 2.85% → 0.15%, curvature 7.53% → 7.17%
+
+    The bars (0.5% on 256, 1% for the slopes, 4% for the 384 plate's
+    curvature) sit between the two reads with room each side. A wave laid
+    2.5% too low, which a blurring read would do, fails the 256 line, where
+    the comparison with the wave itself would have read it as better. On 512
+    the curvature is printed and not barred: at exactly two cells a sample
+    every stencil crosses one kink, the facets' curvature comes out even, and
+    the cubic's own second derivative, which jumps at each sample, does no
+    better; a bar there would tell the two apart by a third of a point
+    (PLAN 52-4e-3).
+
+    The wave is lopsided on purpose: seventeen crests one way, fifteen the
+    other, each at its own phase. The first wave tried had sixteen each way
+    and no phase, and a read that swapped x and y, mirrored either, turned
+    the grid half round or slid it a whole wave gave the same numbers to the
+    last digit. This one has none of those symmetries: any of them moves the
+    crests off the reference and reads near 100% or more.
+
+    The wave is written straight into the shaker's surface buffer after one
+    step with the shaker running at no strength (the buffer exists only while
+    it runs, and that step leaves it level), and no step follows, so what the
+    surface pass reads is exactly what was written.
+  */
+  {
+    const G_WX = 17, G_WY = 15, G_PX = 0.7, G_PY = 1.9, G_AMP = 20e-6;
+    const g = await page.evaluate(async ({ DISH, G_WX, G_WY, G_PX, G_PY, G_AMP, flat, SIGN }) => {
+      const FN = 256;
+      const half = (h) => { const sg = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 31, f = h & 1023; return e === 0 ? sg * f * 2 ** -24 : e === 31 ? NaN : sg * (1 + f / 1024) * 2 ** (e - 15); };
+      const kx = 2 * Math.PI * G_WX / DISH, ky = 2 * Math.PI * G_WY / DISH, amp = flat ? 0 : G_AMP;
+      const out = [];
+      for (const n of [256, 384, 512]) {
+        await lab.create(n);
+        await lab.step(1, { faradayHz: 90, faraday: 0 });
+        const solver = lab.solver(), wave = solver.fields.faraday;
+        if (!wave || wave.n !== FN) { out.push({ n, missing: true }); continue; }
+        const eta = new Float32Array(FN * FN);
+        for (let y = 0; y < FN; y++) for (let x = 0; x < FN; x++) eta[y * FN + x] = SIGN * amp * Math.cos(kx * (x + 0.5) * DISH / FN + G_PX) * Math.cos(ky * (y + 0.5) * DISH / FN + G_PY);
+        solver.device.queue.writeBuffer(wave.eta, 0, eta);
+        await lab.render(64, { lightModel: 1 }, { zoom: 1, macroAmount: 0, cx: 0.5, cy: 0.5, bubbles: 0, keepPlate: true });
+        const w = await lab.plateSurface();
+        if (!w || w[1] !== n) { out.push({ n, missing: true }); continue; }
+        // What the pass's own stencil makes of the true wave at this plate's spacing d: a central difference is sin(k·d)/(k·d) of the slope, the five-point curvature (2 − 2·cos(k·d))/(k·d)² of each axis's share.
+        const d = DISH / n, sinc = (t) => Math.sin(t) / t, lap = (t) => (2 - 2 * Math.cos(t)) / (t * t);
+        const fx = sinc(kx * d), fy = sinc(ky * d), cx = kx * kx * lap(kx * d), cy = ky * ky * lap(ky * d);
+        // Away from the rim (the pass clamps its stencil there): slope x, slope y and the curvature (kx² + ky²)·η of a shallow wave, against the wave itself and against the stencil's reading of it.
+        let es = 0, ed = 0, ts = 0, ek = 0, eq = 0, tk = 0;
+        for (let y = 8; y < n - 8; y++) for (let x = 8; x < n - 8; x++) {
+          const i = 4 * (1 + y * n + x);
+          const X = kx * (x + 0.5) * d + G_PX, Y = ky * (y + 0.5) * d + G_PY, cc = G_AMP * Math.cos(X) * Math.cos(Y);
+          const sx = -G_AMP * kx * Math.sin(X) * Math.cos(Y), sy = -G_AMP * ky * Math.cos(X) * Math.sin(Y), kap = (kx * kx + ky * ky) * cc;
+          const gx = half(w[i] & 0xffff), gy = half(w[i] >>> 16), gk = half(w[i + 3] & 0xffff);
+          es += (gx - sx) ** 2 + (gy - sy) ** 2; ed += (gx - sx * fx) ** 2 + (gy - sy * fy) ** 2; ts += sx * sx + sy * sy;
+          ek += (gk - kap) ** 2; eq += (gk - (cx + cy) * cc) ** 2; tk += kap * kap;
+        }
+        out.push({ n, slope: Math.sqrt(es / ts), slopeD: Math.sqrt(ed / ts), curve: Math.sqrt(ek / tk), curveD: Math.sqrt(eq / tk) });
+      }
+      return out;
+    }, { DISH, G_WX, G_WY, G_PX, G_PY, G_AMP, flat: control === 'flat', SIGN });
+    const at = (n) => g.find((v) => v.n === n) ?? { missing: true };
+    const pc = (v) => `${(v * 100).toFixed(2)}%`;
+    const say = (v, more = '') => v.missing ? 'no surface or no wave buffer' : `slope ${pc(v.slopeD)} off the stencil's reading of the wave (${pc(v.slope)} off the wave itself), curvature ${pc(v.curveD)} (${pc(v.curve)})${more}`;
+    const g256 = at(256), g384 = at(384), g512 = at(512);
+    check('(g) the shaken dish\'s wave on its own 256 grid: slope and curvature are the stencil\'s own reading of the wave, each within 0.5%',
+      !g256.missing && g256.slopeD < 0.005 && g256.curveD < 0.005, say(g256));
+    check('(g) the same wave on a 384 plate, read between its samples: slope within 1% of the stencil\'s reading, curvature within 4%',
+      !g384.missing && g384.slopeD < 0.01 && g384.curveD < 0.04, say(g384));
+    check('(g) the same wave on a 512 plate: slope within 1% of the stencil\'s reading',
+      !g512.missing && g512.slopeD < 0.01, say(g512, '; the curvature is printed, not barred (52-4e-3)'));
   }
 } finally { await close(); }
 const failed = checks.filter((c) => !c.ok);

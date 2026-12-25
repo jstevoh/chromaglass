@@ -111,6 +111,21 @@
       ]
     },
     {
+      "name": "The assistant's settings table is current",
+      "shard": "logic",
+      "run": "npm run assistantsettings",
+      "why": [
+        "The assistant's get_settings answers each setting's travel and help",
+        "from mcp/assistant-settings.json (PLAN 44c-3), which the build writes:",
+        "a range, curve or help line changed and never built would leave it",
+        "telling the assistant the old travel. The table made now from the",
+        "app's own modules must equal the committed bytes, with every pinnable",
+        "setting in it, and a moved range or reworded help line must change it. It runs",
+        "before `The site builds`, whose build rewrites the file: until 2026-12-25 it ran",
+        "after, and read the build's table, not the committed one. `npm run checks` holds it."
+      ]
+    },
+    {
       "name": "The site builds",
       "shard": "logic",
       "run": "npx --no-install vite build",
@@ -401,7 +416,7 @@
     {
       "name": "The APC40 plays Decks",
       "shard": "logic",
-      "run": "npm run apcdecks -- --owed=cross,back,pad,led,dark,readout",
+      "run": "npm run apcdecks",
       "why": [
         "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
         "projector that is dark, and the APC40 can neither turn Decks on, nor play the A/B crossfade",
@@ -1718,19 +1733,6 @@
         "And each reader that acts at an edge asks the live clock, not the",
         "place set twice a second (44f-3), read in the source with the fault as",
         "its control."
-      ]
-    },
-    {
-      "name": "The assistant's settings table is current",
-      "shard": "logic",
-      "run": "npm run assistantsettings",
-      "why": [
-        "The assistant's get_settings answers each setting's travel and help",
-        "from mcp/assistant-settings.json (PLAN 44c-3), which the build writes:",
-        "a range, curve or help line changed and never built would leave it",
-        "telling the assistant the old travel. The table made now from the",
-        "app's own modules must equal the committed bytes, with every pinnable",
-        "setting in it, and a moved range or reworded help line must change it."
       ]
     },
     {
@@ -3667,7 +3669,7 @@
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
       "shard": "lab6",
       "run": "npm run caustics",
-      "minutes": 2.2,
+      "minutes": 3.2,
       "why": [
         "PLAN 31s-2 (src/gpu/caustic.ts, src/gpu/wgsl/caustic.ts, scripts/caustics.mjs):",
         "the plate's own PlateCaustics on known paths. A flat path lights the wall",
@@ -3679,11 +3681,22 @@
         "back one's clear drop casts its own light where the plates put it (52-8c),",
         "and under the dark-field ring it casts none: the ring's back plate is the",
         "focus pass's to blur, as backfoam holds it, and the same plates under the",
-        "bulb do carry it. --first-order (the old shadowgraph's law) fails 8",
-        "of the 13. lab4 would have stood at 17.8 of its 18 minutes with these lines,",
-        "and lab48, where they went next, at 18.4 once bubblelevel's 3 minutes were merged",
-        "beside them seven minutes later (the manifest's own line red on main, 2026-12-25).",
-        "lab6 stands at 15.2 with them."
+        "bulb do carry it. Under Light = Physical (52-4d) the same kernel refracts",
+        "at each layer's own surface and writes the surface buffer's tail: a dome",
+        "in the top glass focuses at Rc/(nW - 1) and a dome of oil at Rc/0.137,",
+        "each read back from the lens law at three throws within 6% with over 8",
+        "lamps at focus (the oil's dome off the plate's middle, read where it",
+        "stands), with no trace the tail's header is cleared after a traced frame,",
+        "and the display draws over 1% of the plate differently with the trace",
+        "than without. --first-order (the old shadowgraph's law) fails 12 of the",
+        "17: lines 3, 4, 6, 7, 8, 10, 12, 13 and the four of 14. lab4 would have",
+        "stood at 17.8 of its 18 minutes with lines 12 and 13, and lab48, where",
+        "52-8c put it, read 18.4 once bubblelevel's 3 minutes were merged beside",
+        "it seven minutes later (the manifest's own line red on main, 2026-12-25),",
+        "so it sits in lab6 (16.2 with it). Its 3.2 minutes are main's 2.2",
+        "for 13 lines plus 1.0 for line 14's four, scaled from a software-GPU run",
+        "where they took 306 s beside 359 s for lines 1 to 11 (1.2 on main's",
+        "runners): raise it from main's first run if that reads longer."
       ]
     },
     {
@@ -5987,7 +6000,8 @@
       "run": "npm run surface",
       "why": [
         "Under Light = Physical each layer's surface is the physics' own (PLAN 52-4): a cap's curvature 2/R within 2% and its slope by component within 1%, a wave's A·k² within 5%; Classic writes none, Classic after Physical frames is a fresh plate's to the byte, and Physical with its surface held keeps Classic's geometry (both discs within 0.02 px).",
-        "The lens's rays through it (52-6): the back plate's image moves by Snell at a tilted top and at a tilted oil underside within 5%, signed, and its blue past its red by Cauchy's water within 20%; `-- --control=flat` fails a, b, d, e, f and the held line, `-- --control=mirror` fails d, e and f."
+        "The lens's rays through it (52-6): the back plate's image moves by Snell at a tilted top and at a tilted oil underside within 5%, signed, and its blue past its red by Cauchy's water within 20%; `-- --control=flat` fails a, b, d, e, f, g and the held line, `-- --control=mirror` fails d, e, f and g.",
+        "The shaken dish's wave (52-4e) is solved on its own 256 grid and read between its samples on any other plate: a lopsided wave of known slope and curvature (17 crests one way, 15 the other, so a swapped or mirrored read fails) is compared with what the pass's own stencil makes of the true wave: slope and curvature within 0.5% on a 256 plate, slope within 1% on a 384 and a 512, curvature within 4% on the 384; read along straight lines between samples (the old read) the slopes are 3.0% and 2.9% out and the 384 plate's curvature 13.9%, and both lines fail."
       ]
     },
     {
@@ -7029,9 +7043,9 @@
       ]
     },
     {
-      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "name": "Ferro Paint and Magnet Garden lit from the front",
       "shard": "lab48",
-      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "run": "npm run ferrofront",
       "minutes": 3,
       "timeout": 12,
       "why": [
