@@ -521,10 +521,16 @@ case "platewalls":
     // wall (PLAN 13-native-1h; PlateWalls.swift). The harness gives every input:
     //   free <carried JSON: one array of frame numbers per wall> <busy JSON: one array per wall> <taken JSON>
     //   half <bits>...   each sixteen-bit float's value, as the projector's look reads a half-float wall
+    //   pool <in flight> <walls>   how many surfaces the helper is given
     if args.first == "half" {
         let bits = args.dropFirst().map { UInt16($0) }
         guard !bits.isEmpty, !bits.contains(nil) else { exit(64) }
         out(json(["values": bits.map { Double(PlateWalls.half($0!)) }.map { $0.isFinite ? $0 as Any : String(describing: $0) }]))
+        break
+    }
+    if args.first == "pool" {
+        guard args.count == 3, let inFlight = Int(args[1]), let walls = Int(args[2]) else { exit(64) }
+        out(json(["pool": PlateWalls.pool(inFlight: inFlight, walls: walls)]))
         break
     }
     guard args.count == 4, args[0] == "free" else { exit(64) }
@@ -572,21 +578,29 @@ case "plateclock":
     // 13-native-1h-2h; PlateClock.swift). The harness gives every refresh and every change
     // in order, as [what, microseconds]: "own" and "fed" are refreshes of the two links,
     // "on" and "off" a wall fed and no longer. The answer is one 0 or 1 for each refresh.
-    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    // With the rates of the two walls' screens after the events, a "rate" event reads how
+    // many frames a second are asked for at that moment (13-native-1h-2j).
+    guard args.count == 1 || args.count == 3, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    let screens = args.dropFirst().map { Double($0) }
+    guard !screens.contains(nil) else { exit(64) }
     var clock = PlateClock()
     var asks: [Int] = []
+    var rates: [Double] = []
     for event in events {
         guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
         let now = Double(micros) / 1_000_000
         switch what {
         case "on": clock.feed(true, at: now)
         case "off": clock.feed(false, at: now)
+        case "rate":
+            guard screens.count == 2, let own = screens[0] else { exit(64) }
+            rates.append(clock.rate(own: own, fed: screens[1], at: now))
         default:
             guard let link = PlateClock.Link(rawValue: what) else { exit(64) }
             asks.append(clock.asks(link, at: now) ? 1 : 0)
         }
     }
-    out(json(["asks": asks]))
+    out(json(["asks": asks, "rates": rates]))
 
 case "plateminute":
     // What the helper's plate did since it was last asked (PLAN 54r-1n-s2; PlateMinute.swift).

@@ -245,6 +245,7 @@ final class DawnPlate: NSObject {
     private var fedCarried: [UInt32] = []
     /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
     private var clock = PlateClock()
+    private var wallRate: WallRate?
     private let child = Process()
     let toChild = Pipe()
     private let fromChild = Pipe()
@@ -588,7 +589,7 @@ final class DawnPlate: NSObject {
             kIOSurfaceIsGlobal: ports == nil,
         ]
         var made: [IOSurfaceRef] = []
-        for _ in 0..<(options.inFlight + 3) {
+        for _ in 0..<pool {
             guard let s = IOSurfaceCreate(props as CFDictionary) else { return false }
             made.append(s)
         }
@@ -607,10 +608,16 @@ final class DawnPlate: NSObject {
         return true
     }
 
-    /// Whether the surfaces are already this size.
+    /// How many surfaces the helper is given (core `PlateWalls.pool`): a stage is up exactly while a wall is fed.
+    private var pool: Int { PlateWalls.pool(inFlight: options.inFlight, walls: stage == nil || options.draft ? 1 : 2) }
+
+    /// The frames a second asked for now (core `PlateClock.rate`).
+    func askedRate() -> Double { frames.sync { clock.rate(own: wall.refreshRate, fed: feed?.rate(), at: CACurrentMediaTime()) } }
+
+    /// Whether the surfaces are already this size, and enough.
     private func fits(_ px: (width: Int, height: Int)) -> Bool {
         guard let s = surfaces.first else { return false }
-        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height
+        return IOSurfaceGetWidth(s) == px.width && IOSurfaceGetHeight(s) == px.height && surfaces.count >= pool
     }
 
     /// The show's window takes the layer, under its web view (AppDelegate.serverReady,
@@ -619,6 +626,7 @@ final class DawnPlate: NSObject {
         guard options.under, under == nil else { return }
         let made = PlateUnderPage(window: window, web: web, layer: layer)
         under = made
+        wallRate = WallRate(window: window, wall: wall)
         made.onScale = { [weak self] from, to in self?.rescaled(from: from, to: to) }
         if let p = place { made.put(p) }
     }

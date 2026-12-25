@@ -196,7 +196,7 @@ struct PooledSurface {
   dispatch_semaphore_t _stopped;
   std::atomic<bool> _stop;
   std::atomic<int> _mode;
-  double _hz;
+  std::atomic<double> _hz;
 
   // The display link's thread only.
   id<MTLFXSpatialScaler> _scaler;
@@ -526,6 +526,9 @@ struct PooledSurface {
 - (CGWallMode)mode { return (CGWallMode)_mode.load(); }
 - (void)setMode:(CGWallMode)mode { _mode = (int)mode; }
 
+- (double)refreshRate { return _hz.load(); }
+- (void)setRefreshRate:(double)hz { if (hz > 0) _hz = hz; }
+
 - (id<MTLTexture>)textureOf:(const WallFrame &)frame {
   NSNumber *key = @(IOSurfaceGetID(frame.surface));
   id<MTLTexture> texture = _textures[key];
@@ -633,9 +636,9 @@ struct PooledSurface {
   /*
     The refreshes between the last call and this one that the link did not call for
     (13-native-1h-2n). `_previousTarget` is this thread's alone. The rate is the one the
-    wall was opened with: `CAMetalDisplayLinkUpdate` carries no duration, and nothing tells
-    the wall when its screen's mode changes (13-native-1h-2l), so on a screen now running
-    slower than it opened at every refresh reads as a skip; `vsyncs` beside it shows that.
+    host last told (`refreshRate`, 13-native-1h-9): `CAMetalDisplayLinkUpdate` carries no
+    duration, so the wall cannot read it here. A host that never says its screen changed
+    leaves a slower screen reading every refresh as a skip; `vsyncs` beside it shows that.
   */
   const CFTimeInterval refreshAt = update.targetPresentationTimestamp;
   const int skipped = cgWallSkipped(_previousTarget, refreshAt, _hz);
@@ -774,7 +777,7 @@ struct PooledSurface {
     @"inWidth": @(_in[0]), @"inHeight": @(_in[1]), @"outWidth": @(_out[0]), @"outHeight": @(_out[1]),
     @"drawableWidth": @(_drawable[0]), @"drawableHeight": @(_drawable[1]),
     @"scaler": names[_scalerUsed], @"asked": (_mode.load() == CGWallModeMetalFX ? @"metalfx" : @"bilinear"),
-    @"refused": @(_scalerRefused), @"hz": @(_hz), @"poolFull": @(_poolFull),
+    @"refused": @(_scalerRefused), @"hz": @(_hz.load()), @"poolFull": @(_poolFull),
     @"gpuMsMeanMetalFX": @(_gpuCountFX ? _gpuMsSumFX / _gpuCountFX : 0), @"gpuMsMeanOther": @(_gpuCountOther ? _gpuMsSumOther / _gpuCountOther : 0),
     @"framesMetalFX": @(_gpuCountFX), @"framesOther": @(_gpuCountOther),
     @"format": (_extended.load() ? @"rgba16float" : @"bgra8"), @"colorSpace": (__bridge NSString *)[self colorSpaceName],

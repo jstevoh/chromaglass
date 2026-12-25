@@ -45,6 +45,20 @@ public enum PlateWalls {
         }
     }
 
+    /// How many surfaces the helper draws into in turn, for `inFlight` frames asked at once
+    /// and `walls` showing them. Each frame asked is drawing into one. The laptop's glass
+    /// has one, and one more is on its way there: those are the three that `inFlight + 3`
+    /// used to be, with one wall. A fed wall holds up to three of its own since two frames
+    /// wait on it (13-native-1h-2n: two waiting and one on the GPU), though mostly the same
+    /// ones the laptop holds, so five were enough until something else took one: with a
+    /// frame in flight, one on the laptop and three on the wall all five are spoken for,
+    /// and a take copying a sixth finds none, which is a refresh with no new frame on the
+    /// wall (13-native-1h-4). So each wall brings one surface. At 3840x2160 in half-float
+    /// that is 66 MB, held only while the wall is up.
+    public static func pool(inFlight: Int, walls: Int) -> Int {
+        inFlight + 2 + max(1, walls)
+    }
+
     /// A sixteen-bit float's value, by hand. The projector's check reads what a wall fed by
     /// a half-float plate last drew (`MetalProjector.look`), and `Float16` is not there to
     /// read it with on an Intel Mac. Known answers in `npm run macshell` (plate walls: half).
