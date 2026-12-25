@@ -1313,6 +1313,9 @@
         "And a held rung below the ladder's start (47p-7c-2x, scripts/rungs-held.mjs): a look",
         "the memo holds at 384@0.5 or 256@0.5 opens there, fresh or after a late syncLook, and",
         "makes no move for ten minutes, while a look never held goes back to the start.",
+        "And what a step costs at each step rate (53-2b, scripts/rungs-rates.mjs): a rate",
+        "change is not read as a different plate, so the held rung and the kept costs",
+        "survive it, and sixty steps a second comes back on sixty's own measured price.",
         "And the judge of the native wall's sleep reading (54r-0e, scripts/rungs-sleep.mjs): made",
         "readings of a wall that came back smaller, slower, blank or deaf each fail it, a whole one",
         "passes, and a sleep by hand is told from a lid closed on a Mac that stays awake."
