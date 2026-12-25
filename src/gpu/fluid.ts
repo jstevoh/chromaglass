@@ -260,7 +260,17 @@ export class WebGPUFluid extends FluidAlcohol {
       ['phaseVelocity', [VEL], open.phase && open.thinGap],
       ['phaseForce', [VEL], open.phase],
       ['phaseCapillary', [VEL], open.phase && open.thinGap],
-      ['gearEdge', [R32], open.phase && open.thinGap],
+      /*
+        The gear drop's edge read (fluid/gear.ts, PLAN 53-22b) is dispatched
+        only while a coil field is asked for (gearAsked), and no look opens
+        with one: both of its dials rest at 0 and no preset sets them. Waited
+        for at the open it would hold every thin-gap ferrofluid look's first
+        frame for a kernel none of them runs, which `npm run startup` fails
+        as waited for by a look and asked for by none. So like phaseCarry it
+        is built behind the show, and is there by the time a hand reaches
+        the dials.
+      */
+      ['gearEdge', [R32], false],
       ['phaseMomentum', [VEL], open.phase || open.thinGap],
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.

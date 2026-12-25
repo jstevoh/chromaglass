@@ -2979,7 +2979,7 @@
     },
     {
       "name": "The live stream's sound through the worklet",
-      "shard": "lab41",
+      "shard": "lab21",
       "run": "npm run live -- --no-processor --seconds 12",
       "minutes": 1.5,
       "env": {"PW_WEBGPU":"1"},
@@ -2989,7 +2989,9 @@
         "of lib/liveAudioRead.ts must reach the listener as the tone at its own pitch,",
         "every second of it, the click within ±30 ms of where the page made it, and a",
         "source opened on air stepping in on the stream's clock. Measured 12-23: 69 ms",
-        "late on the output mapping, 20 ms once stamped at the rendering."
+        "late on the output mapping, 20 ms once stamped at the rendering.",
+        "In lab21 since 53-22b (2026-12-25), out of lab41: the gear drop there grew to 25.1 minutes",
+        "and has the part to itself; lab21 adds to 14.1 with it."
       ]
     },
     {
@@ -4148,21 +4150,27 @@
     {
       "name": "A ferrofluid drop in a crossed coil field grows gear teeth and turns",
       "shard": "lab41",
-      "run": "npm run geardrop -- --owed=teeth,spin",
-      "minutes": 10.2,
-      "timeout": 15,
+      "run": "npm run geardrop",
+      "minutes": 25.1,
+      "timeout": 30,
       "why": [
-        "Gear drop (PLAN 53-22, its spec 53-22a, scripts/geardrop.mjs): Yu & Christov's crossed",
-        "static field (a wire's ring field plus an anti-Helmholtz pair's radial field) on a plain",
-        "ferrofluid drop. Held now: no GPU errors, six arms laid alike and round, a seven-lobed",
-        "flower read back as seven at the angle it was laid (9.99 of 10 degrees), no teeth with no",
-        "field, mass kept. Owed (teeth, spin): the strong field's drop grows 6 to 8 teeth and the",
-        "weak one's 3 to 5; the teeth turn only with the wire's field on, reverse with its current",
-        "and turn about half as fast at a quarter of it. On main every arm stays round (largest",
-        "lobe 0.010 of the radius, laid at 12 lobes, 3 to 8 under 0.005, so the laid bumps can never",
-        "read as teeth) because the solver has no gear field yet. About 6.2 minutes on a",
-        "cloud session's SwiftShader, so its minutes are the slow tier's, 6.2 x 1.65 = 10.2, in its",
-        "own part, lab41, since lab40 (9.8) has no room under PART_ROOM's 18."
+        "Gear drop (PLAN 53-22, its spec 53-22a, its build 53-22b, scripts/geardrop.mjs): Yu &",
+        "Christov's crossed static field (a wire's ring field plus an anti-Helmholtz pair's radial",
+        "field) on a plain ferrofluid drop. Held: no GPU errors, six arms laid alike and round, a",
+        "seven-lobed flower read back as seven at the angle it was laid (9.99 of 10 degrees), no",
+        "teeth with no field (the most 0.0103 of the radius), mass kept, and since 53-22b the two",
+        "lines that were owed: the strong field's drop leads with 6 teeth by step 40 (the bar 6 to",
+        "8) and the weak one's with 3 by step 140 (3 to 5, fewer than the strong one's); the teeth",
+        "turn 29.54 degrees in 100 steps with the wire's field on, 0.10 of that without it (under",
+        "0.15), -0.80 of it with the current reversed (0.75 to 1.33) and 0.54 of it at a quarter of",
+        "the current (0.35 to 0.65). Nothing is owed, so the command carries no --owed: a line that",
+        "goes red now is a regression in the gear field or the thin-gap flow under it. The run is",
+        "longer than it was while every arm stayed round, because a field arm now steps the thin-gap",
+        "flow and its pressure solve where the round drop stepped nothing: 913 s alone on a cloud",
+        "session's SwiftShader (it was 6.2 minutes), so its minutes are the slow tier's, 15.2 x 1.65",
+        "= 25.1, its bound 30, and it has lab41 to itself (the live sound check went to lab21 and",
+        "Pour Sweep to lab32, which had the room), held by the job's 35 minutes like the other long",
+        "single checks (faraday's break, satellites' population)."
       ]
     },
     {
@@ -8693,7 +8701,7 @@
     },
     {
       "name": "Pour Sweep keeps a pour's colour in the middle",
-      "shard": "lab41",
+      "shard": "lab32",
       "run": "npm run poursweep",
       "minutes": 3,
       "timeout": 10,
@@ -8705,7 +8713,9 @@
         "middle filmed black, because the film drags all the colour under it to its rim. Pour Sweep",
         "is the share of the colour that goes with it. Control: carrying all of it empties the",
         "middle of most of what stays when none is carried. Then 0.3 keeps over twice what 1 keeps,",
-        "the film itself reaches the same, no colour is made or lost, and left out the dial is 1."
+        "the film itself reaches the same, no colour is made or lost, and left out the dial is 1.",
+        "In lab32 since 53-22b (2026-12-25), out of lab41: the gear drop there grew to 25.1 minutes",
+        "and has the part to itself; lab32 adds to 16.4 with it."
       ]
     },
     {

@@ -857,7 +857,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     substep: A.a.x of the way from the gap the phase last saw to now.
 
     What the filter leaves alone matters as much as what it removes, and
-    here it is sixth order where phaseSeparate's is fourth (PLAN 53-22b).
+    under the gear drop's coil field it is sixth order where
+    phaseSeparate's, and this one's own without that field, is fourth
+    (PLAN 53-22b).
     Reported by the gear drop's check (npm run geardrop): under the coil
     field a drop of 15 cells' radius should grow 6 to 8 teeth, 7 the
     fastest by the linear theory and 6 a twelfth faster than 5, and it led
@@ -886,6 +888,21 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     are still one number. It costs one more stage over the tile (a halo of
     three cells, not two). phaseSeparate, the plain plate's, keeps the
     fourth-order form its looks were measured with (PLAN 53-22e).
+
+    And so does this exchange wherever no coil field is on (S.gear.w, the
+    field's length, is 0): the low part is then the single mean, M, the
+    same number in the same order of sums as before, so a thin-gap
+    ferrofluid look with both gear dials at 0, which is every look that
+    shipped before them, is carried exactly as it was. Found in review,
+    not by a check: the sixth-order form first ran on every thin gap, and
+    Thin Gap is on in every look, so the labyrinth, the held drop and the
+    pressed spikes would all have moved by whatever a few thousandths of
+    their long waves a step comes to, with nothing measured to say it was
+    for the better. Whether sixth order everywhere is better is its own
+    question with its own readings (PLAN 53-22g); until it is answered the
+    field that needs it is the only one that gets it. The stage over the
+    tile is still paid either way: the choice is made per cell, by a
+    select, so that the kernel stays one kernel.
   */
   phaseGrid: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -951,7 +968,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     let b0 = tgM3[m0 - 13] + 2.0 * tgM3[m0 - 12] + tgM3[m0 - 11];
     let b1 = tgM3[m0 - 1] + 2.0 * tgM3[m0] + tgM3[m0 + 1];
     let b2 = tgM3[m0 + 11] + 2.0 * tgM3[m0 + 12] + tgM3[m0 + 13];
-    tgLow[k] = 2.0 * tgM3[m0] - (b0 + 2.0 * b1 + b2) / 16.0;
+    tgLow[k] = select(tgM3[m0], 2.0 * tgM3[m0] - (b0 + 2.0 * b1 + b2) / 16.0, S.gear.w > 0.0);
   }
   workgroupBarrier();
   if (!inGrid(id)) { return; }
