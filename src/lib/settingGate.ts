@@ -117,6 +117,8 @@ export function settingDisabledReason(
     case 'slitSweep':
     case 'slitTurn':
     case 'slitFlash':
+    case 'slitGel':
+    case 'slitShut':
       return (settings.slitScan ?? 0) <= 0.001 && 'needs Slit-Scan above 0';
     // The particle fold runs only under `U.particles > 0.001` (wgsl/plate.ts, foldRaw).
     case 'particleMix':

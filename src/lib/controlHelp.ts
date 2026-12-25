@@ -71,6 +71,8 @@ export const CONTROL_HELP: Record<string, string> = {
   slitSweep: 'How far the slit is carried across the liquid and back as the film runs. 0 holds it still, and the walls are plain streaks.',
   slitTurn: 'Turns the camera as the film runs: the tunnel winds into a spiral, the walls roll.',
   slitFlash: 'Brightens the lamp behind the slit: a hit is a bright band that runs down the tunnel. Rests at 0 for a cord to move.',
+  slitGel: 'Drops a pink gel over part of the slit: a hit is a band of another colour down the tunnel. Rests at 0 for a cord.',
+  slitShut: 'The shutter crosses the slit once each time this rises: a hit is one dark hairline down the tunnel. Rests at 0 for a cord.',
   vortexRings: 'Two smoke rings fired head on through the water over the plate, in three dimensions; the Vortex Rings look turns it on.',
   vortexEdge: 'Stretching against the water\'s thickness: low, the rings dim as they meet; high, their cores spin up about three times first.',
   vortexSpeed: 'How hard each ring is fired: faster rings meet sooner and, like a thinner liquid, spin up more. The bass adds to the next ring\'s speed.',
@@ -209,6 +211,7 @@ export const CONTROL_HELP: Record<string, string> = {
   macroDepth: 'The close-up camera\'s depth of field: how fast the liquid goes soft away from the point it is focused on.',
   macroFine: 'Dye finer than the grid up close, carried without blur: stirring folds it into fine threads. 0 is the grid magnified.',
   macroRelief: 'Depth up close: focused just past the liquid, swells gather the light from beneath and hollows spread it; steep walls go dark.',
+  dropLight: 'Turns the close-up ferrofluid drop\'s key light around the plate from upper left, keeping its height. Zero is the default light.',
 
   // Mirror rig
   kaleidoscope: 'Mirrors the plate into 2 to 8 folds. Zero is off.',
@@ -333,6 +336,7 @@ export const CONTROL_HELP: Record<string, string> = {
   airVelocity: 'A draught across the whole plate: its gusts turn the liquid in eddies that stay in the dish. Separate from the Blow tool.',
   vibrationFrequency: 'A steady shaking of the dish that keeps the surface restless.',
   dropHeight: 'How far a dropped liquid falls. Zero lays it on the plate, one splashes.',
+  pourSweep: 'How much of a poured colour a milk or glycerine film drags to its edge. At 1 all of it; lower keeps the middle coloured.',
   diffusionRate: 'How fast dye spreads into its surroundings. It costs speed, so it stays small.',
   buoyancy: 'How strongly heat lifts the liquid.',
   advection: 'How strongly the flow carries the dye along. Low and the dye lags behind the liquid.',

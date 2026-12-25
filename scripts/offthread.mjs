@@ -56,6 +56,10 @@
  * judged against the run's own median). On the Mac it runs on Metal.
  * `--seconds N` sets each phase's length (default 8); `--json` prints the
  * numbers as one JSON line too.
+ *
+ * `--app` reads the built app instead of the probe, the plate on the page and
+ * then in its worker under a set's own loads (PLAN 53-13-4): see
+ * `scripts/offthread-app.mjs`. `--sim N` is its solver grid (default 512).
  */
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
@@ -263,6 +267,16 @@ function read(pairs) {
 }
 
 const fmt = (r) => `${r.frames} frames at ${r.fps.toFixed(0)}/s, started late by ${r.p95.toFixed(1)} ms at the 95th, ${r.longest.toFixed(1)} at worst; ${r.held} held at this screen's rate`;
+
+/*
+  `--app`: the same question asked of the app itself, under the loads a set
+  has (PLAN 53-13-4). It is another reading with its own server, loads
+  and lines, so it lives in `offthread-app.mjs` and this file stays the probe.
+*/
+if (process.argv.includes('--app')) {
+  const { readApp } = await import('./offthread-app.mjs');
+  process.exit(await readApp({ seconds: SECONDS, tries: TRIES, json: JSON_OUT, hosted: HOSTED_VM, sim: Number(arg('sim', 512)) }) ? 1 : 0);
+}
 
 let failed = 0;
 const line = (ok, what, detail) => {

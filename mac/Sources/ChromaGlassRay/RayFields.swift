@@ -67,6 +67,17 @@
 // A body without one (an older page, a film's fields) is finished at a dimmer of 1 and
 // the knee at the lamp, Classic; an older app reads only as far as the spheres and
 // leaves the tail alone.
+//
+// The oil (52-13n): one more tail, `CGO1`, with the oil's own Cauchy numbers and how thick
+// it lies on the water, a grid of metres. Oil floats, so it is a second liquid under the
+// same top and over a surface of its own: the ray bends into oil at the top (1.47), out of
+// it into water at the underside (1.33), and that underside's curve at a drop's rim is the
+// lens a projected plate shows round every drop. Until 2026-12-25 this file stepped over
+// the tail, and a plate full of oil was drawn as level dyed water. The tails are walked by
+// their magic, in whatever order they come, as the page's own reader walks them
+// (`decodeRayFields` in src/lib/rays.ts, which line 7 of `npm run raytrace` holds this
+// file to); the first word that is no tail's ends the walk, so a tail a later page adds is
+// left alone here as this one was. The oil carries no dye: the dye field is the water's.
 #if canImport(Metal) && canImport(MetalFX)
 import Foundation
 import simd
@@ -113,6 +124,8 @@ public struct RayFields {
     public static let magic: UInt32 = 0x3152_4743 // "CGR1"
     /// The finish's tail after the spheres: `CGT1`, the dimmer, the knee, and a float kept for the screen's top (52-3a).
     public static let finishMagic: UInt32 = 0x3154_4743, finishBytes = 16
+    /// The oil's tail: `CGO1`, its grid's side, Cauchy's A and B (B in nm²), then side² floats of thickness in metres.
+    public static let oilMagic: UInt32 = 0x314f_4743, oilHeaderBytes = 16
     public enum Lamp: Int { case bright = 0, dark = 1, gels = 2 }
 
     public var frame: UInt32 = 0
@@ -129,6 +142,8 @@ public struct RayFields {
     public var dimmer: Float = 1, knee: Float = 1
     /// Whether the body carried the finish's tail (a check asks, so a tail written and never read is a failure).
     public var finishSent = false
+    /// The oil lying on the water (52-13n): its thickness in metres and its index by Cauchy's A + B/λ². Nil on a plate with none.
+    public var oil: (side: Int, thickness: [Float], a: Float, b: Float)? = nil
 
     /// The bytes as the page wrote them, or nil when they are not fields (a wrong
     /// magic, a size that does not add up): never a scene from half a body.
@@ -174,13 +189,26 @@ public struct RayFields {
                 let inside: Int = Int(min(Float(3), max(Float(0), s[b + 7])))
                 return RaySphere(center: center, radius: radius, filmTop: s[b + 4], filmWaterline: s[b + 5], filmIor: s[b + 6], inside: inside)
             }
-            // The finish's tail, when there is one and it is whole. A dimmer outside 0..1 or a knee outside (0, 1]
-            // is not the plate's: kept at the default rather than drawn as a black or a blown wall.
-            if raw.count >= at + Self.finishBytes, UInt32(u32(at)) == Self.finishMagic {
-                let d = f32(at + 4), k = f32(at + 8)
-                if d.isFinite, d >= 0, d <= 1 { dimmer = d }
-                if k.isFinite, k > 0, k <= 1 { knee = k }
-                finishSent = true
+            // The tails, each named by its magic and read only when it is whole.
+            while raw.count >= at + 4 {
+                let word = UInt32(u32(at))
+                if word == Self.finishMagic, raw.count >= at + Self.finishBytes {
+                    // A dimmer outside 0..1 or a knee outside (0, 1] is not the plate's: kept at the default
+                    // rather than drawn as a black or a blown wall.
+                    let d = f32(at + 4), k = f32(at + 8)
+                    if d.isFinite, d >= 0, d <= 1 { dimmer = d }
+                    if k.isFinite, k > 0, k <= 1 { knee = k }
+                    finishSent = true
+                    at += Self.finishBytes
+                } else if word == Self.oilMagic, raw.count >= at + Self.oilHeaderBytes {
+                    let side = u32(at + 4), a = f32(at + 8), b = f32(at + 12)
+                    guard side >= 1, side <= 4096, raw.count >= at + Self.oilHeaderBytes + side * side * 4 else { break }
+                    at += Self.oilHeaderBytes
+                    let thickness = take(side * side)
+                    // An index no liquid has (below air's, or no number) would bend every ray to nowhere: the
+                    // grid is stepped over and the plate drawn as water, rather than drawn wrong.
+                    if a.isFinite, b.isFinite, a >= 1, a <= 4 { oil = (side, thickness, a, b) }
+                } else { break }
             }
         }
         if !ok { return nil }
@@ -190,13 +218,35 @@ public struct RayFields {
     public static let eyeHeight: Float = 1.0, pupil: Float = 0.002
     static let lampDepth: Float = 0.12
 
+    /// The oil's underside in metres above the glass, on the oil's own grid: the liquid's top at the nearest of
+    /// the top's cells, less the oil's thickness, and never under the glass (a drop as thick as the liquid rests on it).
+    static func underside(of thickness: [Float], side: Int, top: (side: Int, data: [Float])) -> [Float] {
+        var under = [Float](repeating: 0, count: side * side)
+        // The top's cell over each of the oil's columns (and, the grids being square, its rows).
+        let over = (0..<side).map { (i: Int) -> Int in min(top.side - 1, Int((Double(i) + 0.5) / Double(side) * Double(top.side))) }
+        for j in 0..<side {
+            for i in 0..<side {
+                let t = max(0, top.data[over[j] * top.side + over[i]])
+                under[j * side + i] = t - min(max(0, thickness[j * side + i]), t)
+            }
+        }
+        return under
+    }
+
     /// The scene for a picture `aspect` wide for its height.
     public func scene(aspect: Float) -> RayScene {
         var s = RayScene()
         s.plate = SIMD2(dish, dish)
         // Air, and water carrying the dye at the strength the page chose (src/lib/rays.ts, `raysDyeStrength`).
-        s.media = [SIMD3(1, 0, 0), SIMD3(1.324, 3046, dyeStrength)]
-        if let h = heights { s.layers = [(h.data, h.side, 0, 1)] } else { s.layers = [([depth], 1, 0, 1)] }
+        let air = SIMD3<Float>(1, 0, 0), water = SIMD3<Float>(1.324, 3046, dyeStrength)
+        let top: (side: Int, data: [Float]) = heights ?? (1, [depth])
+        if let o = oil {
+            s.media = [air, SIMD3(o.a, o.b, 0), water]
+            s.layers = [(top.data, top.side, 0, 1), (Self.underside(of: o.thickness, side: o.side, top: top), o.side, 1, 2)]
+        } else {
+            s.media = [air, water]
+            s.layers = [(top.data, top.side, 0, 1)]
+        }
         s.dye = (dye.data, dye.side)
         s.spheres = spheres
         let H = Self.eyeHeight, a = Self.pupil

@@ -39,6 +39,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ROOT, loadManifest, parseManifest, npmScriptsOf, reads, runOne, checkReads } from './checks.mjs';
+import { laneBody, laneKey } from './labparts.mjs';
 import { shipsToSite } from './reach.mjs';
 
 const args = process.argv.slice(2);
@@ -93,10 +94,9 @@ else {
     if (f === 'scripts/checks.json') {
       let old = null;
       try { old = parseManifest(git('show', `${base}:scripts/checks.json`)); } catch { /* new */ }
-      const body = (c) => JSON.stringify({ ...c, why: undefined });
       for (const c of man.checks) {
-        const was = old?.checks.find((o) => o.name === c.name && o.shard === c.shard);
-        if (!was || body(was) !== body(c)) { pick(c, 'its entry in the manifest changed'); hit = true; }
+        const was = old?.checks.find((o) => laneKey(o) === laneKey(c));
+        if (!was || laneBody(was) !== laneBody(c)) { pick(c, 'its entry in the manifest changed'); hit = true; }
       }
       if (!hit) hit = true; // only removals or prose: nothing left to run
       continue;

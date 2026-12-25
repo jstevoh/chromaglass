@@ -22,7 +22,9 @@
 // ordinary pushes, not thirty pushes made for the purpose. So the measure is
 // this script's rate for that line before the merge against after it.
 //
-// How it reads: every run of `checks.yml` and `deploy.yml` created in the
+// How it reads: every run of `checks.yml` (pull requests), `mainchecks.yml`
+// and `sweep.yml` (main, since 2026-12-25; its checks were jobs of
+// `deploy.yml` before, which is read for those weeks) created in the
 // window, every attempt's jobs (a re-run is a second attempt of the same
 // run), and each job's log, which on a public repository the API serves
 // without a token (`GH_TOKEN` is used when set). A re-run attempt lists the
@@ -119,7 +121,7 @@ async function logOf(job) {
 
 const created = until ? `${since}..${until}` : `>=${since}`;
 const runs = [];
-for (const wf of ['checks.yml', 'deploy.yml']) {
+for (const wf of ['checks.yml', 'mainchecks.yml', 'sweep.yml', 'deploy.yml']) {
   for (let page = 1; page <= 10; page++) {
     const j = await get(`actions/workflows/${wf}/runs?per_page=100&page=${page}&created=${encodeURIComponent(created)}`);
     runs.push(...j.workflow_runs);

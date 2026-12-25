@@ -119,6 +119,7 @@ export const PLATE_FIELDS: Field[] = [
   { name: 'macroCells', type: 'f32', note: 'paint-cell / bubble structure amount' },
   { name: 'macroDepth', type: 'f32', note: 'the closeup camera\'s depth of field' },
   { name: 'macroLacing', type: 'f32', note: 'dark lacing filaments along dye boundaries' },
+  { name: 'dropLight', type: 'f32', note: 'azimuth of the closeup ferrofluid drop\'s key light in degrees around the plate from upper left' },
   { name: 'macroRelief', type: 'f32', note: 'surface relief: per-pixel normals, specular, occlusion' },
   { name: 'markOn', type: 'f32', note: '1 when there is one loaded' },
   { name: 'markBlend', type: 'f32', note: 'the logo\'s blend, as mixBlend counts them; the finish reads it too' },

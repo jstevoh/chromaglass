@@ -31,7 +31,7 @@ import { askRecord } from './recordNow';
 import { askMedia } from './mediaNow';
 import { askOutputs } from './outputsNow';
 import { askProjector, toggleWallTest } from './projectorNow';
-import { askDesk } from './deskNow';
+import { askDesk, readDesk } from './deskNow';
 import { askTempo, askLink } from './tempoNow';
 import { askSet, armSetItem } from './setNow';
 import { askEdit } from './editNow';
@@ -54,6 +54,7 @@ import { setNdiOut } from '../lib/ndiOut';
 import { askRingsFire } from '../lib/ringsFire';
 import { askLogoReveal } from '../lib/logoReveal';
 import { showShowWarning } from '../lib/showWarning';
+import { PALETTE } from '../constants';
 
 /**
  * The phone remote (`hooks/useRemoteLink.ts`, `lib/remoteProtocol.ts`): the
@@ -66,6 +67,8 @@ interface RemoteDeps {
   /** The DAW bridge's audio tap, owned by useSoundSource; null unless Source is DAW (PLAN 13.7a). */
   dawTapRef: RefObject<DawAudioTap | null>;
   activePresetId: string | null;
+  /** The look on the plate, sent as the state's `plateLookId`. */
+  pinnedPresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
   overlaysVisible: boolean;
@@ -139,7 +142,7 @@ interface RemoteDeps {
 export type OscOutHear = (m: Extract<RemoteMessage, { type: 'osc-out' }>) => void;
 
 export function useRemote({
-  settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+  settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
   allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
   updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
   cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -196,6 +199,7 @@ export function useRemote({
   snapshotDepsRef.current = {
     settings,
     activePresetId,
+    pinnedPresetId,
     isActive,
     isAutomated,
     overlaysVisible,
@@ -703,6 +707,35 @@ export function useRemote({
           wallRef.current?.applyGesture({ tool: 'finger', layer: g.layer, amount: g.amount, ...onWall(g.wall, g.x, g.y, g.layer, g.dx, g.dy, 'stroke') }, handAt(message));
           break;
         }
+        /*
+          A guest's hand (PLAN 14m-guest). The relay wrote this message itself
+          from what it checked: one of three tools, an amount already scaled by
+          the Guests level, the guest's own plate. What only the display knows
+          is left to do here. The plate may have been taken off since the desk
+          chose it, and the hand then lands on the topmost there is, rather
+          than on none. The plates counted are those on the stage (deskNow's
+          hand), since a look sent to the back plate stands over a front look
+          that asks for one plate only. The dye is a number in PALETTE and not a colour, so a
+          page somebody wrote themselves cannot bring one the show does not
+          have; no number, or one past the end, is the bottle the desk holds.
+        */
+        case 'guest': {
+          const { x, y, amount } = message;
+          if (![x, y, amount].every(Number.isFinite)) break;
+          const layer = Math.min(message.layer, Math.max(1, readDesk().hand?.layers ?? settings.layerCount) - 1);
+          const { dx, dy } = message;
+          const at = (kind: 'stroke' | 'lean') => (dx || dy)
+            ? onWall(true, x, y, layer, dx, dy, kind) : onWall(true, x, y, layer);
+          if (message.do === 'drop') {
+            const dye = message.dye === undefined ? undefined : PALETTE[message.dye]?.hex;
+            wallRef.current?.applyGesture({ tool: 'drop', ...onWall(true, x, y, layer, undefined, undefined, 'stroke', true, true), layer, amount, ...laidColour(selectedLiquid, dye) });
+          } else if (message.do === 'blow') {
+            wallRef.current?.applyGesture({ tool: 'blow', layer, amount, ...at('lean') });
+          } else if (message.do === 'finger') {
+            wallRef.current?.applyGesture({ tool: 'finger', layer, amount, ...at('stroke') });
+          }
+          break;
+        }
         // A ring fired from the pad (PLAN 56-1a), along its flick turned onto the plate.
         case 'rings': {
           const g = parseRemoteGesture(message);
@@ -832,6 +865,11 @@ export function useRemote({
         case 'resync':
         case 'clock-ping':
         case 'clock-pong':
+        // The relay's own talk about guests: read by useRemoteLink (lib/guests.ts).
+        case 'guests':
+        case 'guests-set':
+        case 'guest-plate':
+        case 'guest-you':
           break;
         default: unhandled('a message from the phone', message);
       }

@@ -15,8 +15,73 @@ import type { FilmActs } from '../engine/handle';
 import type { EngineState } from '../engine/state';
 import { captureFilmCamera, captureFilmWindow } from '../lib/filmCapture';
 
-/** The page's film for one plate: its six acts, and the stop the component calls when the plate goes away. */
-export function pageFilm(state: EngineState): { stop: () => void; acts: FilmActs } {
+/** The two boxes of the engine's state that are the film: what plays, and who to tell when a capture is taken away. */
+export type FilmBoxes = Pick<EngineState, 'filmRef' | 'filmEndedRef'>;
+
+/** Where a visualizer keeps its film's boxes between one plate and the next: empty until its first plate is made. */
+export interface FilmKeep { boxes: FilmBoxes | null }
+
+/*
+  The film outlives the plate's engine (PLAN 13-native-6b-14i-2).
+
+  What was reported: a film playing on the plate stopped at the take-back.
+  When the Mac app takes the plate back from its helper, the visualizer
+  mounts a fresh plate on the page's own engine (`LiquidVisualizer`'s
+  wrapper, 13-native-6b-14i). The plate that went away stopped its film as
+  it unmounted (rightly, when a plate really goes: a camera must not stay
+  open behind a closed Preview), and the fresh one made a fresh engine
+  state, whose film box is empty. So the wall came back with no picture,
+  while the Film panel, whose state is App()'s and was not touched, still
+  showed the film as playing. Measured by `npm run metalpage` (line 17b) on
+  the built page before this: the film's element was emptied once at the
+  take-back and left paused with no source, and the new plate held no film
+  (kind `none`).
+
+  Why the boxes are kept, and the film not loaded again: the plan's words
+  were "hand the film's file and time to the new plate", which a reload and
+  a seek would do for a file, with a gap while it loads and a frame or so
+  of drift. But a film is as often a captured window or the camera, and
+  those cannot be handed as a file and a time at all: the stream was given
+  by the browser's picker to this page once, and asking again puts a picker
+  in front of an operator in the middle of a show. The `<video>` element,
+  its stream and its object URL are the page's, not the engine's; the
+  engine only reads what is left in the box, every frame, on whichever
+  thread it runs (`engine/frame/present.ts`, the worker's page pump in
+  `plateWorkerPictures.ts`, `engine/macFilm.ts` for the Mac helper), and
+  holds nothing of its own that says a film began. So the visualizer keeps
+  the two boxes and each plate's state carries them: the same
+  element plays on through the remount, at its own time, and the new engine
+  finds it in its box on its first frame as it would a film loaded a moment
+  ago. A capture's closures (`captureFilmWindow`'s `stop` and `getEnded`),
+  made by the plate that went, still close over these boxes, so a window
+  taken away after the take-back is still told to the panel.
+
+  `keep` is the visualizer's (one for the wall, another for the Preview's
+  draft: two plates never share a film). The first plate made finds it
+  empty and leaves its own boxes there; every later one has them put into
+  its state in place of its own, here, before anything has read the state's
+  film: the component calls this as it makes its film, ahead of the plate,
+  the worker's boxes, the acts and the mount, which all take the state
+  after. It is put in place, and the state not made around it, because the
+  component takes its state by handing `makeEngineState` itself to
+  `useState` (`npm run enginestate` holds it to that: a closure there is
+  made again on every render, bytes a frame for nothing), so there is no
+  call to hand the boxes through. For the same reason the component reads
+  the film as `state.filmRef`, never a name it took from the state before
+  this ran. React's StrictMode runs an initialiser twice in development:
+  the second time the state's boxes are the kept ones already. Without a
+  `keep` (`npm run enginestate` renders a plate with no wrapper) nothing
+  is kept or changed and the plate stops its own film as before.
+*/
+export function keptFilm(state: EngineState, keep?: FilmKeep): FilmBoxes {
+  if (!keep) return state;
+  if (!keep.boxes) keep.boxes = { filmRef: state.filmRef, filmEndedRef: state.filmEndedRef };
+  else { state.filmRef = keep.boxes.filmRef; state.filmEndedRef = keep.boxes.filmEndedRef; }
+  return keep.boxes;
+}
+
+/** The page's film over its two boxes: its six acts, and the stop its owner calls when the film's plate goes away for good. */
+export function pageFilm(state: FilmBoxes): { stop: () => void; acts: FilmActs } {
   const { filmRef, filmEndedRef } = state;
   const filmVideo = () => {
     const f = filmRef.current;

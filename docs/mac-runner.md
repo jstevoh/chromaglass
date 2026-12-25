@@ -107,7 +107,8 @@ another; from 2026-12-10 a second Mac shared the label.
   about to end, and sent the newest tree to GitHub's Macs (three times on the evening of
   2026-12-07). When every runner is busy, the probe reads the jobs of older deploys still
   running on main with the run's own token; a runner busy with one of those counts as free.
-- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d). Merges land every 8 to
+- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d; since 2026-12-25 they are
+  `mainchecks.yml`'s, one run per batch of merges, `docs/ci.md`; what follows is history). Merges land every 8 to
   30 minutes and a suite takes about an hour, so cancelling the older suite meant almost
   none finished: in the 24 hours to 2026-12-17, 40 deploys, 28 cancelled, none green, about
   half of the job-minutes spent on jobs later cancelled, and `npm run culprit` had no green
@@ -144,6 +145,70 @@ another; from 2026-12-10 a second Mac shared the label.
   red check, the shard stops, its last step "The owner's Mac stayed free of other work"
   fails, and the watchdog moves the deploy to GitHub's Macs as for the first step. So the
   watchdog now watches until every Mac shard has finished.
+
+## Measure parts on a Mac
+
+The nightly sweep can send some of `Measure`'s parts (the Linux ones) to the owner's Macs
+instead of GitHub's machines (PLAN.md 50h-4b). It is off unless the repository variable
+`HOME_PARTS` says otherwise, and one line turns it off again:
+
+```bash
+gh variable set HOME_PARTS --body '{}'
+```
+
+(A sweep already running read the switch when it started: cancel that run to take its
+queued parts off the Macs.)
+
+- **The switch** is a JSON object, a runner's own label to the parts it takes:
+  `{"owner-mac-a":["sound2"],"owner-mac-b":["sound2"]}`. Only main's `sweep.yml`
+  reads it (`scripts/homeparts.mjs`, job `Which Measure parts the owner's Macs take`), so a
+  pull request's parts and a deploy's are GitHub's whatever it says. While the repository
+  is public that is the rule: nothing a pull request wrote runs on the owner's machines.
+  A part runs once a night. Named under two labels, it goes to the first of them whose Mac
+  can take it, so the line above means the Air, and the MacBook Pro on a night the Air is
+  offline or held. To send it to the MacBook Pro whatever the Air is doing, name it under
+  `owner-mac-b` alone.
+- **Which parts.** Only the ones that open no page can go: `logic`, `sound`, `sound2`. They
+  run natively on macOS with the runner's own Node 22, and install nothing; `sound` and
+  `sound2` use the Mac's own `ffmpeg` and `ffprobe` and stop with an error if they are
+  missing. Of the three only `sound2` has been green on a Mac (the Air, 2026-12-25: 14 of
+  14 in 6 min 17 s, against 11.1 minutes on GitHub's). `sound` is red there by one check
+  (`npm run earfixtures`, a last-digit difference on Apple silicon, PLAN.md 50h-4d) and
+  `logic` has not finished a run there (50h-4f), so name neither in the switch until its
+  item is closed. A part that draws (`browser…`, `lab…`) is measured on Linux's SwiftShader, and
+  its bars were set there: the probe leaves those on GitHub's and the part's first step
+  refuses one on a Mac. They wait for a Linux container on the Macs
+  (`docs/plan/needs/50h-4c-linux-container-on-the-macs.md`).
+- **One runner's own label, never the shared one.** A part asks for the label of one
+  machine, so a red is that machine's. The MacBook Pro's is `owner-mac-b`. The Air's
+  runner is named `owner-mac`, the same as the label both Macs share, so it carries no
+  label of its own until it is given one (once; labels are GitHub's record, the runner
+  does not restart):
+
+  ```bash
+  gh api repos/{owner}/{repo}/actions/runners --jq '.runners[] | "\(.id) \(.name) \([.labels[].name] | join(","))"'
+  gh api -X POST repos/{owner}/{repo}/actions/runners/ID/labels -f 'labels[]=owner-mac-a'
+  ```
+
+- **The probe keeps a part on GitHub's** when its label is carried by no runner or by
+  two, when that runner is offline, or when the hold calendar holds that Mac within the
+  next three hours (`SHARD_H`; a part can wait 90 minutes for its turn and run for 45), and
+  says which on the run. The part asks the calendar again as its job starts, because the
+  job may have sat in GitHub's queue since the probe. A probe that fails sends
+  everything to GitHub's. So a Mac that is asleep, at a show, or not set up costs the
+  night nothing.
+- **A turn in the Mac's lock.** The part's checks run inside `maclock run --priority
+  film`: one job on that Mac at a time, behind every waiting show job and reading, never
+  beside a film or a timed reading. It waits up to 90 minutes for its turn and then
+  fails with "The owner's Mac stayed busy", having measured nothing. It writes no deploy
+  mark (`scripts/macbusy.sh`), so it never holds the queue's head the way a GPU shard
+  does. That, and one job per runner, is the whole cap on the Mac's cores: the part is
+  not reniced or paused. The busy gate does not count the turn the part itself holds as
+  another film (PLAN.md 50h-4g): the first real run, the sweep of 2026-12-25, waited 38
+  minutes for its turn on the Air and then gave up on its own lock with nothing measured.
+- **The hook must be main's.** A Mac whose job-started hook is older than the nightly
+  sweep refuses `sweep.yml`: run `bash scripts/macrunner-setup.sh --dry`, then without
+  `--dry`, from main before the first night.
 
 ## Setting it up (at the Mac, once)
 

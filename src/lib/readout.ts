@@ -111,6 +111,7 @@ const UNITS: Record<string, (v: number) => string> = {
     return `${mm > 0 ? '+' : '−'}${Math.abs(mm).toFixed(1)} mm mid`;
   },
   tiltDirection: v => `${Math.round(v)}°`,
+  dropLight: v => `${Math.round(v)}°`,
   cometAngle: v => `${Math.round(v)}°`,
   glassSmearAngle: v => `${Math.round(v)}°`,
   faradayHz:  v => (v > 0 ? `${Math.round(v)} Hz` : 'Off'),
