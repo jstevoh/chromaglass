@@ -118,14 +118,43 @@ const stepMakes = (source, method = 'step') => {
   find(file);
   return out;
 };
+/*
+  The array literals `step` hands to the solver (PLAN 46v-3): every list of
+  what a dispatch reads, of what it writes and of its args' numbers was an
+  array made where it was passed, about 0.7 KB of the step's 1.6. They are
+  made once now (`fluid/lists.ts`, `arg8`), and this counts any written back,
+  from the source as above: an array literal as an argument of a call on
+  `this`, on either side of a `?:`. A literal in a texture's `size` or a
+  `new PingPong` is not counted: those are made when the thing is, not a step.
+  `found` and `calls` are so a renamed or emptied `step` does not read as clean.
+*/
+const stepLists = (source) => {
+  const file = ts.createSourceFile('fluid.ts', source, ts.ScriptTarget.Latest, true);
+  const out = { literals: 0, calls: 0, found: 0 };
+  const literal = (n) => ts.isArrayLiteralExpression(n) ? 1
+    : ts.isConditionalExpression(n) ? literal(n.whenTrue) + literal(n.whenFalse)
+      : ts.isParenthesizedExpression(n) || ts.isAsExpression(n) || ts.isNonNullExpression(n) ? literal(n.expression) : 0;
+  const count = (n) => {
+    if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.expression.kind === ts.SyntaxKind.ThisKeyword) {
+      out.calls++;
+      for (const a of n.arguments) out.literals += literal(a);
+    }
+    ts.forEachChild(n, count);
+  };
+  const find = (n) => {
+    if (ts.isMethodDeclaration(n) && n.name.getText() === 'step' && n.body) { out.found++; count(n.body); } else ts.forEachChild(n, find);
+  };
+  find(file);
+  return out;
+};
 // The sampler's bytes under a function of this name: the one that starts on `line` of the lab's bundle, or,
 // with no line given, every function so named.
 const bytesOf = (r, name, line) => [...r.at].reduce((sum, [k, b]) => sum + ((line === undefined ? k.startsWith(`${name}@`) : k === `${name}@${line}`) ? b : 0), 0);
 
 // The ceiling on what the solver's `step` allocates itself, KB a step: 1.7 to 1.8 measured at 512² without the
-// stage arrows (2026-12-25; what is left is the array literals its dispatches are written with), and four of
-// the sampler's standard deviations over that at thirty steps (about a hundred samples, 0.18 KB). It is not the
-// line that tells main (2.0) from the change, the source's count is; it is the one that says when `step` grows
+// stage arrows (2026-12-25), and four of the sampler's standard deviations over that at thirty steps (about a
+// hundred samples, 0.18 KB). The array literals went next (PLAN 46v-3: 1.58 KB to 0.89 at 128² over six hundred
+// steps). It is not the line that tells one tree from another, the source's counts are; it is the one that says when `step` grows
 // a new habit of any kind. The function is found by where it starts in the lab's bundle and not by its name
 // alone: the lab's own `step`, which spreads its settings every step, reads another 0.5 KB under the same name.
 const STEP_BAR = 2.5;
@@ -361,6 +390,19 @@ try {
     `${back.functions} and ${bound.functions} counted`);
   check(`46v-2: the solver's step allocates under ${STEP_BAR} KB a step itself`, starts.length === 1 && stepBytes > 0 && stepBytes < STEP_BAR * 1024,
     `${(stepBytes / 1024).toFixed(2)} KB (2.0 with the stage arrows), ${starts.length} such function in the bundle`);
+  const lists = stepLists(source);
+  const listBack = stepLists(source.replace(/list1\(([^()]*)\)/, '[$1]'));
+  check('46v-3: step hands the solver no array literal', lists.found === 1 && lists.calls >= 100 && lists.literals === 0,
+    `${lists.literals} literals in ${lists.calls} calls on this`);
+  check('control: one literal put back in step is counted', listBack.literals === 1, `${listBack.literals} counted`);
+  // PLAN 46v-4: timed stage by stage, the particles' step was passed an arrow written where it was passed.
+  const passes = readFileSync(new URL('../src/gpu/fluid/passes.ts', import.meta.url), 'utf8');
+  const particles = stepMakes(passes, 'stepParticles');
+  const particlesBack = stepMakes(passes.replace('this.particleTiming', '(label) => this.profiler.pass(label)'), 'stepParticles');
+  check('46v-4: the particles\' step makes no function when it is timed',
+    particles.found === 1 && particles.functions === 0 && passes.includes('this.stageTimings ? this.particleTiming'),
+    `${particles.functions} functions made in stepParticles' source`);
+  check('control: the timing arrow put back in stepParticles is counted', particlesBack.functions === 1, `${particlesBack.functions} counted`);
   check(`control: ${CONTROL_ARROWS} arrows a step made on purpose in a function are filed under it`, arrowBytes > 4096 && bytesOf(run, 'stepArrows') === 0,
     `${(arrowBytes / 1024).toFixed(2)} KB a step under it, ${bytesOf(run, 'stepArrows')} B in the run`);
 
