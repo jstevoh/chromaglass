@@ -63,6 +63,10 @@ extension ShowWindow {
             guard let said = body as? [String: Any], let how = said["how"] as? String else { reply(nil, "no how"); return true }
             hide(window, how: how, on: (said["on"] as? Bool) ?? true)
             reply(true, nil)
+        case "check-cover-app":
+            // The cover that is another app's window (CoverCheck.swift, 13-native-1u):
+            // the case `check-hide` cannot make, this app no longer the active one.
+            coverByAnotherApp((body as? [String: Any]) ?? [:], reply: reply)
         case "check-control":
             guard let how = body as? String else { reply(nil, "no how"); return true }
             let c = Self.control ?? {
