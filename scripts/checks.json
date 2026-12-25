@@ -718,6 +718,9 @@
         "(run 50132118321's jobs) and waits while they queue behind an older suite. And 50h-9e:",
         "macbusy.sh waits out a film under maclock that ends within its wait, and fails as",
         "before on the same film with no wait (control), one that outlives it, and under --again.",
+        "And 50h-4g: a shard started by maclock inside its own turn of the lock does not wait",
+        "on that turn, at the first look or before a check, while a lock held by any pid but",
+        "the turn's own is busy as before (control).",
         "And 19ak-75 (scripts/filmturn.mjs): films in line run between two shards, in order, a",
         "long soak behind them does not, and the shard then has the Mac; control: with no turn",
         "no film begins.",
@@ -2022,6 +2025,19 @@
         "timer, and the engine never shows a held value early, in the gap between React's render",
         "and its patch too; each beside the page as it was as a control. One part runs the",
         "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
+      "name": "The small words between the page and its engine",
+      "shard": "logic",
+      "run": "npm run seamwords",
+      "why": [
+        "PLAN 50d-5c-1, 50d-5e-5, 50d-5e-6b, 50d-5e-6c (scripts/seamwords.mjs): what an engine in a",
+        "worker has no window for. The device's one word reaches the right React setter; a screen",
+        "that changes range turns the worker's own media answers (they were frozen at the open);",
+        "the page's events are posted and let go of; a room's own knock is taken out of the beat in",
+        "the worker's ear and the Mac's, a mark that comes late too; a worker hears every reading",
+        "and not the meters' ten a second. Each beside the old way as a control. Node only."
       ]
     },
     {

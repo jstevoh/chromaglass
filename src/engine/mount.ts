@@ -76,11 +76,11 @@ import { makeRun } from './frame/run';
 import { makeStep } from './frame/step';
 import { makeTick, type TickRefs } from './frame/tick';
 import { makeGovernor } from './governor';
-import { makeGpuState, releaseGrabs } from './gpuState';
-import { makeGuards, type GuardRefs } from './guards';
+import { makeGpuState, releaseGrabs, type TellDevice } from './gpuState';
+import { makeGuards } from './guards';
 import type { makeInbox, Emit } from './inbox';
 import type { PointerRefs, attachPointer } from './pointer';
-import { startDevice, type StartRefs } from './start';
+import { startDevice } from './start';
 import type { EngineState } from './state';
 import { c01 } from './gesture';
 import type { PlateHelpers } from './plate';
@@ -93,14 +93,13 @@ export type EngineInbox = ReturnType<typeof makeInbox>;
  * What the component still lends the mount (14 since its helpers moved beside
  * their stages, 50d-5d; 12 since the sound handed over joined the inbox and the
  * staged flag became an event, 50d-5d-2; 11 since the ear asked at the frame's
- * top became the host's, 50d-5d-3): each typed as the stage it is handed to
+ * top became the host's, 50d-5d-3; 8 since React's setters became the host's
+ * `device`, 50d-5c-1): each typed as the stage it is handed to
  * types it. A worker's host (`worker.ts`, 50d-5e) makes its own of each.
  */
 export type MountLends =
   Pick<FoldRefs, 'sceneRef' | 'filmSenseRef' | 'ridingRef'> &
   Pick<TickRefs, 'tempoRef'> &
-  Pick<GuardRefs, 'setGpuFailure'> &
-  Pick<StartRefs, 'setGlLost' | 'setGlEpoch'> &
   Pick<DebugRefs, 'isDraftRef'> &
   Pick<PointerRefs, 'onPinchZoomRef' | 'frameRef'> &
   Pick<MacroRefs, 'onAimRef'>;
@@ -117,6 +116,13 @@ export interface EngineHost {
    * the page sends at each reading its ear publishes.
    */
   hear?: () => AudioData | null;
+  /**
+   * What became of the GPU's device (PLAN 50d-5c-1): the page's host turns it
+   * back into React's state, a worker posts it, and `rebuild` asks either to
+   * mount the plate again. Said, never awaited: `rebuild` may be answered at
+   * once or after the caller returns, and unmounts the engine that said it.
+   */
+  device: TellDevice;
   /** Calls `resize` each time the drawing surface's window changes size, and gives back what stops it. */
   onResize: (resize: () => void) => () => void;
   /** Offers the projector's and the checks' frame ask, and gives back what takes it away. Never asked of a draft. */
@@ -166,10 +172,10 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef, releaseHeld, landed,
   } = plate;
   const {
-    sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
+    sceneRef, filmSenseRef, tempoRef, isDraftRef,
     ridingRef, onAimRef, onPinchZoomRef, frameRef,
   } = lends;
-  const { emit } = host;
+  const { emit, device: tellDevice } = host;
   // The ear the frame asks at its top (PLAN 50d-5d-3): the host's own ear, else the last `ear` that arrived.
   const liveHeard = host.hear ?? inbox.heard;
   // Whether a stage holds the plate, told to the page as an event (PLAN 50d-5d-2): it was React's setter, lent.
@@ -415,7 +421,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   // they were (src/engine/guards.ts, PLAN 50c). They read `gpu` directly and write `gpu.failure`
   // on an unhealable OOM; `scopeSoon` is theirs now, and the places that armed it call `scopeNext(2)`.
   const { healStage, outOfMemory, scopedFrame, upload, scopeNext } = makeGuards({
-    selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure,
+    selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, tellDevice,
     // Declared below this line in the effect, so it is reached when a guard calls it, as the closure reached it.
     govern: (r, fresh) => govern(r, fresh),
   }, gpu);
@@ -538,7 +544,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     fluidsRef, bubblesRef, settingsRef, governorRef, gpuSupportedRef, recoveryTriesRef, selfHealsRef,
     glLostRef, plateKeptRef, liquidRingRef, isDraftRef, isActiveRef, livePresetRef, layPlateRef, phaseLaysRef,
     flashRef, flashGainRef, drainFrameRef, postForceRef, postTestRef, fxFrameRef, fxSeedRef, fxHoldRef,
-    plateAtRef, magnetHandRef, lastMagnetRef, setGpuFailure, setGlLost, setGlEpoch,
+    plateAtRef, magnetHandRef, lastMagnetRef, tellDevice,
     healStage, outOfMemory, scopedFrame, upload, scopeNext, govern, size, render, c01,
   });
 
