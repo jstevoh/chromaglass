@@ -98,14 +98,21 @@ only logs a fault, and this helper faults and lives, so the show sits on the int
   engine's first `ready` should take the plate back the way a helper exit does, so the page draws
   the plate itself, and say so on the page.
 
-- **13-native-6b-22c** (S, open): `DawnPlate.swift` is at the repository's limit for one file.
-  Main's own additions had brought it to 96,831 bytes by 2026-12-24, and with this PR's readings
-  written inside it the merged file was 105,808, over the 100 KB (102,400 bytes) that
-  `npm run sizes` allows. The readings' types moved to `DawnPlateReadings.swift` beside it, which
-  leaves the file at 101,795 bytes: 605 bytes of room. The next PR that adds to it turns sizes
-  red unless its new code goes in a file beside it. Split the file as a pure move in its own PR
-  (the helper's process and its messages, the wall, the film and the report are parts a session
-  reads apart).
+- **13-native-6b-22c** (S, done in PR 2161): `DawnPlate.swift` was at the repository's limit for
+  one file. Main's own additions had brought it to 96,831 bytes by 2026-12-24, and with this
+  PR's readings written inside it the merged file was 105,808, over the 100 KB (102,400 bytes)
+  that `npm run sizes` allows. The readings' types moved to `DawnPlateReadings.swift` beside it,
+  which left the file at 101,795 bytes: 605 bytes of room. The next PR that added to it did turn
+  sizes red here: with PR 2111 in, main's file was 100,006 bytes and this PR's merge of it
+  105,308. The file was then split as a pure move in a PR of its own (PR 2161, its log is
+  `2026-12/25-dawnplate-split.md`), which this PR waited for.
+
+- **13-native-6b-22d** (S, open): `npm run quick` reaches no check from a change to the app's
+  Swift files (its dry run lists them as "read by no check traced"), though
+  `npm run macshell -- --core` pins lines of `DawnPlate.swift` and `MetalProjector.swift` by
+  their text. So a Swift change that breaks a pin goes red only in CI, after its queue, as this
+  PR's did. The pins need no Swift to read: let quick reach them from a Swift change, apart from
+  the build that the same check stops at where Swift is missing.
 
 ## Notes
 
@@ -138,3 +145,14 @@ only logs a fault, and this helper faults and lives, so the show sits on the int
   `DawnPlateReadings.swift` (6,143 bytes), handed what they read the way `PackedPlateHelper` is.
   `DawnPlate.swift` is 101,795 bytes and keeps where each is touched; nothing of main's changed,
   and enginewire's two seams read the same text as before the move (138 of 138).
+- **13-native-6b-22**: `Measure · logic` went red on this PR once main had its plate clock
+  pins: `npm run macshell -- --core` holds the wall refresh's hop onto the plate's queue to its
+  exact text (`scripts/macshell-platewall.mjs`), and the refresh arrival reading sat inside that
+  closure. The reading now takes a hop of its own ahead of the tick's on the same serial queue,
+  so the order holds and the pinned text is back. That check's 14 text pins, read alone on this
+  tree: 14 of 14 (13 of 14 with the one closure put back, failing the line CI failed). The whole
+  check stops where Swift is missing, as in the cloud, so its first full run here is CI's.
+- **13-native-6b-22**: main was brought in twice more. PR 2111's open-fault flag met this PR's
+  readings on the same lines (both kept), and PR 2161's split took main's `DawnPlate.swift` to
+  88,523 bytes. With this PR's part (5,302 bytes) it is 93,825, 8,575 under the limit:
+  `npm run sizes` passes, enginewire reads 139 of 139 and its two seams read the same text.
