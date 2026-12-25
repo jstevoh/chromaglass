@@ -31,10 +31,15 @@
  *      out this line still passes, the coverage's fade of the cleared middle
  *      lights that stretch; it holds once the rim is drawn from the bubble's
  *      centre and size rather than the coarse air field;
- *   3. the liquid round it is seen through its wall: with a red pool on one
- *      side, the meniscus inside the band is redder on that side than the
- *      other by over LENS levels (r - g). A magnifier, as the bubble was,
- *      reads inward, the bubble's own clear middle, and shows nothing;
+ *   3. its wall shows the liquid beside it, each side its own: with a red
+ *      pool on one side, the meniscus inside the band is redder on that side
+ *      than the other by over LENS levels (r - g). A wall that shows the
+ *      bubble's own clear middle, as the first camera bubble did, shows no
+ *      red at all. It does NOT hold the lens: at the real gap a line through
+ *      the wall lands inside the grid's own hole round the bubble (a tenth of
+ *      a cell short of its edge here), so the shader reads the hole's edge
+ *      whatever the lens says, and taking the lens out moves nothing. That
+ *      is open (PLAN 38h-18j);
  *   4. Light Play only adds light, only in the closeup, only on the bubble,
  *      and on the side its softbox hangs (above and left on the screen);
  *      on the projected plate it changes no pixel.
@@ -163,7 +168,7 @@ const meniscus = (side) => {
   return s / Math.max(n, 1);
 };
 const right = meniscus(0), left = meniscus(Math.PI);
-check(`3. the liquid round it is seen through its wall: the meniscus is redder on the red pool's side than the other by over ${LENS} levels (r - g)`,
+check(`3. its wall shows the liquid beside it: the meniscus is redder on the red pool's side than the other by over ${LENS} levels (r - g)`,
   placed && right - left > LENS, `pool's side ${right.toFixed(1)}, far side ${left.toFixed(1)} (from ${inner} to ${band - 1} px)`);
 let down = 0, added = 0, cx = 0, cy = 0, outsideAdd = 0;
 for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {

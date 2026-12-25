@@ -155,6 +155,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
         2ρ·tan(turn) further out than it went in, and the liquid there is
         what the wall shows. Never nearer than the grid's hole ends, since
         the liquid at a meniscus is whole; the projector's lands just there.
+        On a plate of 384 cells or fewer the hole is always the further of
+        the two at the resting gap, so there the lens moves nothing yet
+        (PLAN 38h-18j).
       */
       let rho = airHalfGap(fuvAir);
       let tB = dropBand(rr, R, rho);

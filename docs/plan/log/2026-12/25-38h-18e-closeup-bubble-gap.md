@@ -12,8 +12,8 @@ It takes `airHalfGap` now, as the projector's does, and the constant and its hel
 
 - **The liquid by the wall.** The picture read the plate under the bubble, where the solver has
   thinned the dye, and a second rule (`airLiquid`, `AIR_HOLE`) filled the hole back in. The bubble
-  is laid on the bare ground now, with the liquid the line of sight lands on: under a ball its own
-  column, by a pancake the liquid past the hole. No hole is read, so none is filled.
+  is laid on the bare ground now, with its own liquid: under a ball its own column, by a pancake the
+  liquid just past the hole. No hole is read, so none is filled.
 - **The share of the gap the liquid keeps** beside the wall is the sphere's or the meniscus's own,
   `1 - min(R, rho) sqrt(1 - t^2) / rho`, one line for both.
 
@@ -33,8 +33,9 @@ projector's view (`closeupdepth` line 4: the projected plate, 0 moved).
 `closeupdepth` keeps every bar: the bubble's size in cells and the zoom both move by 3.125, so it
 asks the same of the same picture in pixels. `airlens` line 9 asked the wall for the light of the
 liquid beside the bubble (0.85 to 1.05), and had been red on main at 1.07 to 1.58. It asks now for
-what the law leaves at that tilt, within 0.04, of a pancake and of a new 0.8-cell ball (0.925, the
-law 0.928).
+what the law leaves at that tilt, within 0.02, of a pancake and of a new 0.8-cell ball (0.925, the
+law 0.928), and that the ball's ring past the critical tilt, where the light is trapped, is dark.
+Without that second half a plate with no bubble drawn on it passes, on the solver's hole alone.
 
 ## Found
 - **38h-18h** (S, open): the camera's bubble is laid over the plate at the Bubbles dial's strength
@@ -45,6 +46,11 @@ law 0.928).
   out (18 cells at zoom 1.6: no dip at all). It should keep its share of the darkness when it is
   thinner than a pixel, by averaging the wall over the pixel, or a bubble's edge comes and goes
   as the zoom moves.
+- **38h-18j** (S, open): the wall's lens never shows on a resting plate of 384 cells or fewer. A line
+  through the meniscus lands up to a tenth of a cell short of the edge of the grid's hole round the
+  bubble, and the liquid is read at whichever is further, so the picture is the same with the lens
+  taken out; on 512 cells and up it starts to act near the rim (worked out, not photographed). It
+  wants the hole gone (38h-16b's rest) or a finer read, and then a check that fails without it.
 
 ## Notes
 - **38h-12**: `airlens` reads 8 of 11 in the cloud. The three left are the projector's lines, with
