@@ -64,6 +64,10 @@ Stage panels (77 of 78 before the name was added; the six earlier ids are held a
   `showready`, the panel by `panelkinds`, the phone card's place by `switches` and `phone`
   walking the sheet. A page check that plants a silent ear and reads `ready-line-sound` turn
   red would close the wiring.
+- **54r-6g** (S, open) `src/lib/README.md` is 52 bytes under the 102,400 byte limit after this
+  PR (main's was 101,705 when it merged in, and the Ready list's words were cut from 840 to 643
+  bytes to fit). The next export named there fails `npm run sizes`: split the file as a pure
+  move, by its bold paragraphs, in a PR of its own.
 
 ## Notes
 
