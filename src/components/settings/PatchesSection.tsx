@@ -2,7 +2,7 @@ import React from 'react';
 import { X, Cable } from 'lucide-react';
 import { SceneMapping, PatchSource } from '../../types';
 import { PER_LAYER } from '../../lib/sceneMap';
-import { AREA_TARGETS, isAreaTarget } from '../../lib/areaCords';
+import { isAreaTarget } from '../../lib/areaCords';
 import { isClassFeature } from '../../lib/hitSource';
 import { AreaPicker } from '../phone/AreaPicker';
 import { BandStrip } from '../phone/BandStrip';
@@ -11,8 +11,9 @@ import { ENVELOPE_TRIGGERS, formatLfoBars, LFO_BARS, LFO_SHAPES, LFO_TRIGGERS, n
 import { Info } from '../Info';
 import { LIT } from '../ui';
 import { Slider, PinChips } from './controls';
-import { PATCH_SOURCES, areasForCordLayer, featuresFor, patchesSectionEqual, sceneTargets, TARGET_GROUPS, usePatchCordCallbacks } from './patchLists';
+import { PATCH_SOURCES, areasForCordLayer, featuresFor, patchesSectionEqual, sceneTargets, usePatchCordCallbacks } from './patchLists';
 import { HandControls, MusicHandsFold } from './HandControls';
+import { ControlSelect } from './ControlSelect';
 import { isMusicCord } from '../../lib/musicCords';
 import type { SectionCtx } from './props';
 
@@ -110,8 +111,24 @@ export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
           ) : (
             <div className="flex flex-col gap-2">
               <MusicHandsFold roles={musicRoles} open={handsOpen} onToggle={toggleHands} />
-              {(settings.sceneMappings ?? []).map((m, i) => !handsOpen && isMusicCord(m) ? null : (
-                <div key={i} className="rounded-lg border border-white/10 bg-white/5 p-2">
+              {/*
+                Keyed by the row's place on screen, not by the patch's index in the look's list.
+
+                A Go to another look hands this a wholly new list, and with the folded
+                music cords left out as holes the same index lands on a different row:
+                React then drops every row and builds it again, each with its Control
+                list of some 300 options in their groups. Measured in Chromium on the
+                six soak looks, one Go remade 350 to 1,900 options this way. A row has
+                no state of its own (its values all come from `m`), so a row reused for
+                another patch only takes that patch's values, and a look change builds
+                only the rows it adds. That alone took the soap film's Go from 1,927
+                options to 1,334, because a fade still adds rows (the old look's patches
+                and the new one's together, `crossfadePatches` in lib/lookFade.ts); the
+                rest of the cut is each row's Control list waiting to be reached
+                (ControlSelect.tsx), and `npm run golookdom` counts both.
+              */}
+              {(settings.sceneMappings ?? []).map((m, i) => [m, i] as const).filter(([m]) => handsOpen || !isMusicCord(m)).map(([m, i], row) => (
+                <div key={row} className="rounded-lg border border-white/10 bg-white/5 p-2">
                   <div className="flex items-center gap-1">
                     {/*
                       Which source this patch listens to. Changing it has to
@@ -165,35 +182,16 @@ export const PatchesSection = React.memo(({ c }: { c: SectionCtx }) => {
                       whole plate, so an area takes the four acts and nothing
                       else, and the whole plate takes settings.
                     */}
-                    <select
-                      value={m.setting}
-                      aria-label="Control"
-                      onChange={(e) => {
+                    <ControlSelect
+                      value={String(m.setting)}
+                      inArea={m.area !== undefined}
+                      onPick={(v) => {
                         const next = [...(settings.sceneMappings ?? [])];
-                        next[i] = { ...m, setting: e.target.value as SceneMapping['setting'] };
+                        next[i] = { ...m, setting: v as SceneMapping['setting'] };
                         onUpdate({ sceneMappings: next });
                       }}
-                      className="min-h-6 flex-1 min-w-0 bg-black/40 border border-white/10 rounded px-1 py-1 text-[12px] outline-none"
-                      data-testid={`patch-control-${i}`}
-                    >
-                      {m.area !== undefined ? AREA_TARGETS.map(t => (
-                        <option key={t.key} value={t.key} title={t.hint}>{t.label}</option>
-                      )) : <>
-                        {/* A hand on the whole plate (PLAN 38v-1): the music's own hands are these. */}
-                        <optgroup label="Hands on the plate">
-                          {AREA_TARGETS.map(t => (
-                            <option key={t.key} value={t.key} title={t.hint}>{t.plate}</option>
-                          ))}
-                        </optgroup>
-                        {TARGET_GROUPS.map(g => (
-                          <optgroup key={g.id} label={g.name}>
-                            {g.targets.map(t => (
-                              <option key={String(t.key)} value={String(t.key)}>{t.label}</option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </>}
-                    </select>
+                      testId={`patch-control-${i}`}
+                    />
                     <button
                       onClick={() => onUpdate({ sceneMappings: (settings.sceneMappings ?? []).filter((_, j) => j !== i) })}
                       className="flex h-6 w-6 pointer-coarse:h-11 pointer-coarse:w-11 shrink-0 items-center justify-center rounded hover:bg-white/10 text-muted hover:text-text"

@@ -28,6 +28,7 @@ import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/deta
 import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
+import { HELD_PRESETS } from '../src/lib/lavaHold';
 import { phasePourShape, PRESET_CONTRACTS, dyesOnPlate } from '../src/presetPlate';
 import { dyeAbsorbances } from '../src/lib/dye';
 import { PALETTE_RGB } from '../src/constants';
@@ -608,7 +609,9 @@ const api = {
   dyeLayer: DYE_LAYER,
   /** A shipped look's settings and the shape it pours its ferrofluid in, as the app reads them. */
   look(id: string) {
-    const p = PRESETS.find(q => q.id === id);
+    // A look on hold (src/lib/lavaHold.ts) is out of the app's list but its checks still
+    // draw it, so the lab looks for it among the held ones too.
+    const p = PRESETS.find(q => q.id === id) ?? HELD_PRESETS.find(q => q.id === id);
     if (!p) throw new Error(`no look ${id}`);
     // Over the defaults, as the app lays a look: a key the look leaves out
     // is the default there, not off.

@@ -18,12 +18,31 @@
  * keeps the faint colour a real one has (blue bent most).
  */
 import {
-  AIR_RING_ON_DYE, BUBBLE_BULB_FILL, GUIDE_GAPS, LAMP_BULB_W, LAMP_STRAY_FILL, LAMP_STRAY_W, N_OIL_RGB, N_WATER_RGB,
+  AIR_RING_ON_DYE, BUBBLE_BULB_FILL, BUBBLE_NA, DYE_ALBEDO, GUIDE_GAPS, LAMP_BULB_W, LAMP_STRAY_FILL, LAMP_STRAY_W,
+  LAMP_WHOLE, N_OIL_RGB, N_WATER_RGB,
 } from '../../lib/bubbleOptics';
 import { DISH_GAP_FIELD_UV, DISH_REST_GAP } from '../../lib/turntable';
 import { DARK_EXPOSURE } from './plateDarkField';
 
 const f = (v: number) => v.toFixed(6);
+
+/**
+ * The lamp as a bent ray finds it, on its own, for a module that holds the
+ * lamp's pupil (LAMP_FIELD_WGSL) but not the bubbles: the satellites' splat
+ * (PLAN 38h-16m). The plate's shader gets it inside BUBBLE_OPTICS_WGSL.
+ */
+export const LAMP_PASS_WGSL = /* wgsl */ `
+/*
+  The lamp a ray bent d aperture radii off the axis finds: the bulb's image
+  and the condenser's stray glow round it, each by the pupil overlap, 1 on a
+  level plate. lib lampPass, where the glow is written out (PLAN 38h-16j): a
+  share of the light, not a displayed value.
+*/
+fn lampPass(d: vec3f) -> vec3f {
+  return ${f(LAMP_BULB_W)} * pupilPass(d, vec3f(${f(BUBBLE_BULB_FILL)}))
+    + ${f(LAMP_STRAY_W)} * pupilPass(d, vec3f(${f(LAMP_STRAY_FILL)}));
+}
+`;
 
 export const BUBBLE_OPTICS_WGSL = /* wgsl */ `
 /*
@@ -49,15 +68,29 @@ var<private> bubbleOil: f32 = 0.0;
 fn bubbleIndex(oil: f32) -> vec3f {
   return mix(N_WATER_RGB, N_OIL_RGB, clamp(oil, 0.0, 1.0));
 }
+${LAMP_PASS_WGSL}
 /*
-  The lamp a ray bent d aperture radii off the axis finds: the bulb's image
-  and the condenser's stray glow round it, each by the pupil overlap, 1 on a
-  level plate. lib lampPass, where the glow is written out (PLAN 38h-16j): a
-  share of the light, not a displayed value.
+  The lamp light the liquid layer carries, as a ray trapped in it sees it
+  (lib layerLight, where the balance is written out and its one outside
+  number, DYE_ALBEDO, is sourced; PLAN 38h-16l). x is what the dye takes from
+  the lamp's beam across one gap (its optical depth, per channel), haze any
+  colourless scatter's. The dye sends DYE_ALBEDO of what it takes on in other
+  directions; the share of that running flatter than the critical angle,
+  sqrt(1 - 1/n²), is caught between the glass faces and runs along the layer
+  until the dye absorbs it or it meets another surface (1/GUIDE_GAPS per
+  gap). What the lens's aperture takes of that carried light, against what
+  it takes of the lamp on a level plate, is the number in front: a share of
+  the light, like lampPass. Nothing in clear liquid, where nothing scatters.
 */
-fn lampPass(d: vec3f) -> vec3f {
-  return ${f(LAMP_BULB_W)} * pupilPass(d, vec3f(${f(BUBBLE_BULB_FILL)}))
-    + ${f(LAMP_STRAY_W)} * pupilPass(d, vec3f(${f(LAMP_STRAY_FILL)}));
+const DYE_ALBEDO: f32 = ${f(DYE_ALBEDO)};
+fn layerLight(x: vec3f, n: vec3f, haze: f32) -> vec3f {
+  let dye = max(x, vec3f(0.0));
+  let ext = dye + vec3f(max(haze, 0.0));
+  let w = (DYE_ALBEDO * dye + vec3f(max(haze, 0.0))) / (ext + vec3f(1.0 / GUIDE_GAPS));
+  let kept = sqrt(vec3f(1.0) - vec3f(1.0) / (n * n));
+  // The beam's mean strength through the depth of the layer; its series where the depth is too small to divide by.
+  let mean = select((vec3f(1.0) - exp(-ext)) / max(ext, vec3f(1e-6)), vec3f(1.0) - 0.5 * ext, ext < vec3f(1e-3));
+  return ${f(LAMP_WHOLE * BUBBLE_NA * BUBBLE_NA / 4)} / (n * n) * w / (vec3f(1.0) - w * kept) * mean;
 }
 /*
   Where a ball shows the liquid beneath it, in ball radii from its axis, for
@@ -118,8 +151,43 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   let bulb = displayOf(lampW * lampPass(sinOut / DROP_NA));
   // Each channel at its own bend, so the lit band's edges keep the faint fringes a real one has.
   let ring = vec3f(darkLight(sinOut.r / DROP_NA).r, darkLight(sinOut.g / DROP_NA).g, darkLight(sinOut.b / DROP_NA).b) * lampW;
-  let lampIn = lampC * pow(max(through, vec3f(1e-4)), vec3f(share));
-  let lampT = lampIn * mix(bulb, ring, clamp(U.darkField, 0.0, 1.0));
+  let thr = max(through, vec3f(1e-4));
+  let lampIn = lampC * pow(thr, vec3f(share));
+  let dfOn = clamp(U.darkField, 0.0, 1.0);
+  /*
+    The wall as a mirror (PLAN 38h-16l). The share the wall reflects was
+    dropped under the lamp, as if every reflected ray left for the dark room.
+    Under 45° of tilt it does, upward. Past 45° it heads down and outward,
+    (sin 2φ, -cos 2φ), and where that is not trapped (2·s·c under 1/n: in
+    water s past 0.912, where the reflection is total) it crosses the liquid
+    to the bottom glass and leaves toward the lamp at sine n·sin 2φ: the wall
+    shows the lamp by reflection, through the same lampPass, the glow from
+    s 0.943 and the bulb from 0.984 in water. That is the thin bright thread
+    a real bubble carries at its very outline, outside the dark ring. Its
+    path through the dye: the wedge over the wall, half of the share, then
+    the rest of the gap along the slant, 1/|cos 2φ| longer.
+  */
+  let sinM = n * (2.0 * ss * ci);
+  let lampM = select(vec3f(0.0), Rf, vec3<bool>(ss > ci) & (sinM < vec3f(1.0)));
+  let pathM = 0.5 * (share + (2.0 - share) / max(2.0 * ss * ss - 1.0, 1e-3));
+  let mirror = displayOf(lampM * lampPass(sinM / DROP_NA));
+  let ringM = vec3f(darkLight(sinM.r / DROP_NA).r, darkLight(sinM.g / DROP_NA).g, darkLight(sinM.b / DROP_NA).b) * lampM;
+  let lampMirror = lampC * pow(thr, vec3f(pathM)) * mix(mirror, ringM, dfOn);
+  /*
+    The trapped band (PLAN 38h-16l). Its ray cannot reach the lamp, and read
+    0 of 255 in every channel from s 0.72 to 0.88 in the lab. What it does
+    reach is the lamp light the dye round the pocket has scattered into the
+    layer (layerLight): faint, the dye's own colour twice over (the dye's
+    depth is read back from its own transmission, through being on the
+    screen's curve; then the wedge of dye over the wall filters what comes
+    out), and nothing at all in clear liquid, where a real bubble's border is
+    black too. The dark-field stop is not modelled for it (it blocks the
+    beam the scatter comes from only in part; PLAN 38h-16r), so it fades
+    out with the bright field. The three reach the lens as light, so they add
+    as light.
+  */
+  let lampLayer = lampC * pow(thr, vec3f(0.5 * share)) * displayOf(guided * layerLight(-log(lightOf(thr)), n, 0.0)) * (1.0 - dfOn);
+  let lampT = displayOf(lightOf(lampIn * mix(bulb, ring, dfOn)) + lightOf(lampMirror) + lightOf(lampLayer));
   // On the dye-as-light ground: the corners' thin dye, and the trapped share's view along the layer.
   let a = clamp(liq.a, 0.0, 0.999);
   let thin = mix(bg, liq.rgb, 1.0 - pow(1.0 - a, share));
@@ -146,7 +214,6 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     flat lamp's white (no light made). Exposed, every wall clipped to one flat
     white from its first bend to the trapped ring: a drawn outline.
   */
-  let dfOn = clamp(U.darkField, 0.0, 1.0);
   glow += tinted * max(AIR_RING_ON_DYE, dfOn) * mix(${f(1 / DARK_EXPOSURE)}, 1.0, dfOn);
   /*
     And the lamp through the window, on every ground (PLAN 38h-19d). Read
