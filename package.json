@@ -344,6 +344,7 @@
     "slump": "node scripts/slump.mjs",
     "disc": "node scripts/disc.mjs",
     "standing": "node scripts/standing.mjs",
+    "kickpump": "node scripts/kickpump.mjs",
     "widedials": "node scripts/widedials.mjs",
     "shaderdials": "node scripts/shaderdials.mjs",
     "clearleft": "node scripts/clearleft.mjs",
