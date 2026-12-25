@@ -397,6 +397,11 @@ final class DawnPlate: NSObject {
     /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
     /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
     private var named = NamedSets<[IOSurfaceRef]>()
+    /// PLAN 13-native-6a-1: the helper asks for a surface by port (PlateSurfacePorts.swift); nil unless CG_SURFACE_PORTS=1.
+    private lazy var ports: PlateSurfacePorts? = PlateSurfacePorts { [weak self] id, pid in
+        guard let self, pid == self.child.processIdentifier else { return nil }
+        return (self.surfaces + self.named.held.joined()).first { IOSurfaceGetID($0) == id }
+    }
     /// The stage (PLAN 13-native-1h-2): the size the page asked its plate to be drawn at
     /// because a projector wall is up, which is the wall's own pixels, and nil while no wall
     /// is. Read on the show Mac (2026-12-24) the plate's box in the laptop's window was 663
@@ -546,11 +551,13 @@ final class DawnPlate: NSObject {
             bundle = packed.appendingPathComponent("plate.mjs").path
             child.currentDirectoryURL = packed
             child.environment = PackedPlateHelper.environment(env, folder: packed)
+            child.environment?[PlateSurfacePorts.key] = ports?.name
         } else {
             script = repository.appendingPathComponent("scripts/dawnplate-host.mjs")
             bundle = env["CG_DAWNPLATE_BUNDLE"] ?? repository.appendingPathComponent("node_modules/.cache/dawnplate/plate.mjs").path
             child.currentDirectoryURL = repository
             child.environment = env
+            child.environment?[PlateSurfacePorts.key] = ports?.name
         }
         child.executableURL = URL(fileURLWithPath: node[0])
         child.arguments = Array(node.dropFirst()) + [script.path, bundle]
@@ -590,7 +597,7 @@ final class DawnPlate: NSObject {
             kIOSurfaceWidth: width, kIOSurfaceHeight: height,
             kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: row,
             kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
-            kIOSurfaceIsGlobal: true,
+            kIOSurfaceIsGlobal: ports == nil,
         ]
         var made: [IOSurfaceRef] = []
         for _ in 0..<(options.inFlight + 3) {

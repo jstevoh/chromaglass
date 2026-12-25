@@ -5,6 +5,27 @@
 //   const s = dawn.importIOSurface(device, ioSurfaceId, width, height[, format]);
 //   s.begin(initialized); ...draw into s.texture, submit...; s.end();
 //
+// And its twin (PLAN 13-native-6a-1), for a surface that was not made global:
+//
+//   const s = dawn.importIOSurfaceByPort(device, service, ioSurfaceId, width, height[, format]);
+//
+// The same import and the same object back; only how the number becomes a
+// surface differs. `IOSurfaceLookup` finds another process's surface only when
+// it was made with `kIOSurfaceIsGlobal`, which any process of the same user can
+// then look up too and which Apple's header calls deprecated. Here the helper
+// asks the app instead, on the bootstrap name `service` the app gave it in
+// `CG_SURFACE_SERVICE`, and the app answers with a mach port for that surface
+// (`IOSurfaceCreateMachPort`), which `IOSurfaceLookupFromMachPort` turns into
+// the surface. The asking half is CGSurfacePorts.h, the Swift package's own
+// header (mac/Sources/CGSurfacePorts/include), copied beside this file by
+// apply.mjs so the app and the add-on cannot disagree about the message; the
+// app's half and who it answers are PlateSurfacePorts.swift. It is a second
+// function and not a sixth argument so the helper can tell a dawn.node that has
+// it from one built before it (`typeof dawn.importIOSurfaceByPort`), and say
+// "rebuild" instead of failing on a surface that is no longer global. The ask
+// waits up to five seconds: the app answers on its main queue, which a launch
+// can keep busy, and a plate that opens late is better than one refused.
+//
 // `format` (PLAN 13-native-6b-9) is 'bgra8unorm' (the default, and the only
 // format before it) or 'rgba16float', the plate's format on an HDR display:
 // the surface must have been made with the matching pixel format ('BGRA' or
@@ -38,6 +59,13 @@
 
 #if defined(__APPLE__)
 #include <IOSurface/IOSurfaceRef.h>
+// The header is plain C written for the Swift package's warnings, not Dawn's
+// (which are many, and errors in some of its builds): its casts are C's.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Weverything"
+#define CG_SURFACE_PORTS_CLIENT_ONLY 1
+#include "CGSurfacePorts.h"
+#pragma clang diagnostic pop
 #endif
 
 namespace {
@@ -47,20 +75,23 @@ Napi::Value Fail(Napi::Env env, const std::string& why) {
     return env.Undefined();
 }
 
-}  // namespace
-
-Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
+// Both exports: `byPort` says the arguments carry the app's service name after
+// the device, and every argument after it sits one place later (`at`).
+Napi::Value Import(const Napi::CallbackInfo& info, bool byPort) {
     Napi::Env env = info.Env();
 #if !defined(__APPLE__)
+    (void)byPort;
     return Fail(env, "IOSurfaces are a Mac's");
 #else
-    if (info.Length() < 4 || !info[0].IsObject() || !info[1].IsNumber() || !info[2].IsNumber() ||
-        !info[3].IsNumber()) {
-        return Fail(env, "expected (device, ioSurfaceId, width, height[, format])");
+    const size_t at = byPort ? 2 : 1;
+    if (info.Length() < at + 3 || !info[0].IsObject() || (byPort && !info[1].IsString()) ||
+        !info[at].IsNumber() || !info[at + 1].IsNumber() || !info[at + 2].IsNumber()) {
+        return Fail(env, byPort ? "expected (device, service, ioSurfaceId, width, height[, format])"
+                                : "expected (device, ioSurfaceId, width, height[, format])");
     }
     std::string format = "bgra8unorm";
-    if (info.Length() > 4 && info[4].IsString()) {
-        format = info[4].As<Napi::String>().Utf8Value();
+    if (info.Length() > at + 3 && info[at + 3].IsString()) {
+        format = info[at + 3].As<Napi::String>().Utf8Value();
     }
     if (format != "bgra8unorm" && format != "rgba16float") {
         return Fail(env, "format " + format + " is neither bgra8unorm nor rgba16float");
@@ -75,15 +106,30 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
     if (!device.HasFeature(wgpu::FeatureName::SharedTextureMemoryIOSurface)) {
         return Fail(env, "the device has no SharedTextureMemoryIOSurface (this Dawn asks for it where the adapter has it)");
     }
-    uint32_t id = info[1].As<Napi::Number>().Uint32Value();
-    uint32_t width = info[2].As<Napi::Number>().Uint32Value();
-    uint32_t height = info[3].As<Napi::Number>().Uint32Value();
+    uint32_t id = info[at].As<Napi::Number>().Uint32Value();
+    uint32_t width = info[at + 1].As<Napi::Number>().Uint32Value();
+    uint32_t height = info[at + 2].As<Napi::Number>().Uint32Value();
 
-    // A surface another process made is found by its ID only when it was made
-    // global (kIOSurfaceIsGlobal); DawnPlate.swift makes it so.
-    IOSurfaceRef surface = IOSurfaceLookup(id);
-    if (surface == nullptr) {
-        return Fail(env, "no IOSurface " + std::to_string(id) + " (made without kIOSurfaceIsGlobal?)");
+    IOSurfaceRef surface = nullptr;
+    if (byPort) {
+        // The app answers with a port for the surface it holds under this
+        // number, or says no (not its helper asking, or no such surface).
+        const std::string service = info[1].As<Napi::String>().Utf8Value();
+        int why = CG_SURFACE_PORTS_OK;
+        int kernel = 0;
+        surface = CGSurfacePortsLookup(service.c_str(), id, 5000, &why, &kernel);
+        if (surface == nullptr) {
+            return Fail(env, "no IOSurface " + std::to_string(id) + " by port from " + service + ": " +
+                                 CGSurfacePortsWhy(why) + " (kernel " + std::to_string(kernel) + ")");
+        }
+    } else {
+        // A surface another process made is found by its ID only when it was made
+        // global (kIOSurfaceIsGlobal); DawnPlate.swift makes it so unless the
+        // surfaces go by port.
+        surface = IOSurfaceLookup(id);
+        if (surface == nullptr) {
+            return Fail(env, "no IOSurface " + std::to_string(id) + " (made without kIOSurfaceIsGlobal?)");
+        }
     }
     if (IOSurfaceGetWidth(surface) != width || IOSurfaceGetHeight(surface) != height) {
         CFRelease(surface);
@@ -135,4 +181,14 @@ Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
     }));
     return out;
 #endif
+}
+
+}  // namespace
+
+Napi::Value ImportIOSurface(const Napi::CallbackInfo& info) {
+    return Import(info, false);
+}
+
+Napi::Value ImportIOSurfaceByPort(const Napi::CallbackInfo& info) {
+    return Import(info, true);
 }
