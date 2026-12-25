@@ -40,7 +40,7 @@
  *      tilt, which moves only the colour heavier than the rest (the liquid's
  *      motion, PLAN 27a), still swings with the kicks at Frame Sway 0.
  *   3. The frame loop calls these functions and not a copy of them: its
- *      source hands the cover `coverRoom(…frameSway)`, the lamp `lampRock`,
+ *      source hands the cover `coverRoom(roomSway(…))`, the lamp `lampRock`,
  *      and the plate shader `beatSway`, which scales every beat pulse in it:
  *      one now, the kaleidoscope's (the closeup's edge warp, the other, went
  *      with Edge Detail, PLAN 38u-1), and the beat's phase is read nowhere
@@ -242,11 +242,16 @@ check('and the plate\'s own tilt still swings with the kicks at Frame Sway 0 (Pl
 check('a Frame Sway that is not a number is off', L.frameSway(NaN) === 0 && L.coverRoom(undefined) === 0 && L.frameSway(2) === 1 && L.frameSway(-1) === 0);
 
 // ── 3. The frame loop uses these ────────────────────────────────────────
+// The three receivers read the dial through roomSway(settings) since PLAN
+// 59-57: Frame Sway times the share the room's Closest Viewers allows (1 at
+// Far, the default, so the number each is handed is the one it was). The
+// patterns below were the bare dial's and follow the call; `npm run viewers`
+// holds that no receiver reads the dial bare.
 const lv = frameLoopSource();   // the cover's step is in src/engine/frame/step.ts since PLAN 50c-7b
 const plate = plateSource();
 check('the frame loop steps the cover in coverRoom(Frame Sway), moves the lamp by lampRock and hands the plate beatSway',
-  /stepCover\([^;]*coverRoom\(currentSettings\.frameSway\)\)/s.test(lv) && /lampRock\(rock, currentSettings\.plateRock, currentSettings\.frameSway\)/.test(lv)
-  && /beatSway: frameSway\(currentSettings\.frameSway\)/.test(lv));
+  /stepCover\([^;]*coverRoom\(roomSway\(currentSettings\)\)\)/s.test(lv) && /lampRock\(rock, currentSettings\.plateRock, roomSway\(currentSettings\)\)/.test(lv)
+  && /beatSway: roomSway\(currentSettings\)/.test(lv));
 // Every shader source the plate is assembled from (plate.ts splices a dozen
 // modules in, and plate/ and fluid/ hold its split modules), comments out, so
 // a pulse in another file, or the phase read under another name, is seen, and
