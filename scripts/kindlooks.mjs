@@ -35,10 +35,16 @@
  *   8. Fizz is loose bubbles: all the air the dial has, in a dish tipped
  *      enough for it to climb.
  *   9. The phone and the desk list them with a still of their own on disk.
+ *  10. The lumia's metal has a pace a hand can set (Lumia Speed, PLAN 59-48):
+ *      at 1 its seconds are the show's own to the bit, whatever the frames
+ *      were, so every look that wears the lumia is as it was; at 3 it has gone
+ *      three times as far; at 0 it stands; and a change of speed carries on
+ *      from where the metal is. The dial learns, and is greyed with Lumia down.
  *
  * Controls: a kind look with one key drifted fails 2, one with a mirror cord
  * fails 4, Drifting Light with the plain seed fails 6, and Spark Field with
- * its side lamp out, or its glitter down to a dusting, fails 7.
+ * its side lamp out, or its glitter down to a dusting, fails 7. A lumia clock
+ * that was the show's seconds times the speed fails 10: it jumps on a change.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -51,6 +57,8 @@ import { plateAreas } from '../src/lib/plateAreas.ts';
 import { liquidOf } from '../src/lib/lookPick.ts';
 import { PIN_RANGE } from '../src/lib/deskPins.ts';
 import { lookStill, shippedLooks } from '../src/lib/lookStills.ts';
+import { stageClocks, turnLumia } from '../src/lib/stageClocks.ts';
+import { settingDisabledReason } from '../src/lib/settingGate.ts';
 
 let failed = 0, passed = 0;
 const check = (name, ok, detail = '') => { if (ok) passed++; else failed++; console.log(`${ok ? ' ok ' : ' FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -159,6 +167,35 @@ const hash = (f) => createHash('sha1').update(readFileSync(f)).digest('hex');
 const unseen = ids.filter((id) => !listed.has(id) || !lookStill(id)?.endsWith(`/looks/${id}.webp`) || !existsSync(still(id)));
 const copied = KIND_LOOKS.filter((k) => existsSync(still(k.id)) && hash(still(k.id)) === hash(still(k.from))).map((k) => k.id);
 check('9. the phone\'s and the desk\'s one list has each, with a still of its own', unseen.length === 0 && copied.length === 0, [...unseen, ...copied].join(', ') || `${ids.length} stills`);
+
+{
+  /*
+    Lumia Speed (PLAN 59-48). The owner on Drifting Light, 2026-12-24: "It doesn't change much",
+    and it "needs to be a little more dynamic and have a little more drift". The metal turned
+    by the show's seconds at one fixed pace (lib/lumia.ts LUMIA_RATE), and over a 20 s film the
+    folds kept one arrangement. The dial is that pace, kept as the motor's lead on the show's
+    seconds (lib/stageClocks.ts), and the frames here are uneven on purpose: a lead added up
+    frame by frame at speed 1 is 0 exactly only because each frame adds 0.
+  */
+  const frames = Array.from({ length: 1200 }, (_, i) => 1 / 60 + 0.004 * Math.sin(i * 1.7) + (i % 97 === 0 ? 0.05 : 0));
+  const run = (speedAt) => { const c = stageClocks(); let show = 0; const seen = []; frames.forEach((dt, i) => { show += dt; turnLumia(c, dt, speedAt(i)); seen.push(show + c.lumia); }); return { show, seen, at: show + c.lumia }; };
+  const one = run(() => 1), unset = run(() => undefined), three = run(() => 3), still = run(() => 0);
+  // From 1 to 5 half way: the frame after the change moves the metal five frames' worth, and no further.
+  const half = frames.length / 2, changed = run((i) => (i < half ? 1 : 5)), step = changed.seen[half] - changed.seen[half - 1];
+  // What a clock without a lead does: the show's seconds times the speed, which is 4 x 10 s further on at the change.
+  let show = 0; const naive = frames.map((dt, i) => { show += dt; return show * (i < half ? 1 : 5); }), jump = naive[half] - naive[half - 1];
+  const dial = PIN_RANGE.get('lumiaSpeed'), present = readFileSync('src/engine/frame/present.ts', 'utf8');
+  const wired = /if \(isActiveRef\.current\) turnLumia\(clocks, realDt, currentSettings\.lumiaSpeed\)/.test(present) && /lumiaSeconds: wanderClockRef\.current \+ clocks\.lumia/.test(present);
+  check('10. Lumia Speed: at 1 the metal is where the show\'s seconds put it, to the bit; at 3 three times as far; at 0 it stands',
+    one.at === one.show && unset.at === unset.show && one.seen.every((x, i) => x === unset.seen[i]) && Math.abs(three.at - 3 * three.show) < 1e-9 && Math.abs(still.at) < 1e-9 && wired,
+    `${one.show.toFixed(2)} s of show: ${one.at.toFixed(2)} s at 1, ${three.at.toFixed(2)} s at 3, ${still.at.toFixed(2)} s at 0`);
+  check('10b. a change of speed carries on from where the metal stands', Math.abs(step - 5 * frames[half]) < 1e-9,
+    `1 to 5 at ${changed.seen[half - 1].toFixed(1)} s: the next frame moves it ${step.toFixed(3)} s`);
+  check('10c. control: the show\'s seconds times the speed jumps there', jump > 30, `${jump.toFixed(1)} s in one frame`);
+  check('10d. the dial learns from 0 to 8, rests at 1, and is greyed while Lumia is down', dial?.min === 0 && dial?.max === 8 && DEFAULT_SETTINGS.lumiaSpeed === 1
+    && settingDisabledReason('lumiaSpeed', { ...DEFAULT_SETTINGS, lumia: 0 }) === 'needs Lumia above 0' && settingDisabledReason('lumiaSpeed', { ...DEFAULT_SETTINGS, lumia: 0.5 }) === false,
+    `range ${dial?.min} to ${dial?.max}, rest ${DEFAULT_SETTINGS.lumiaSpeed}`);
+}
 
 console.log(`\n${failed ? 'FAIL' : 'ok'}  ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

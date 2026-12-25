@@ -422,7 +422,7 @@ export function fillPlateHarmonyPart(pack: UniformPack, s: VisualizerSettings, v
   pack.write1(B_LUMIA, clamp01(s.lumia ?? 0));
   pack.write3(B_LUMIA_A, a.r, a.g, a.b);
   pack.write3(B_LUMIA_B, b.r, b.g, b.b);
-  pack.write1(B_LUMIA_SECONDS, view.seconds ?? view.time);
+  pack.write1(B_LUMIA_SECONDS, view.lumiaSeconds ?? view.seconds ?? view.time);
   pack.write1(B_GEL_WHEEL, clamp01(s.gelWheel ?? 0));
   pack.write1(B_GEL_ANGLE, view.gelAngle);
   pack.write3(B_GEL0, a.r, a.g, a.b);

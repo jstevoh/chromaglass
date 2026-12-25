@@ -695,6 +695,16 @@ export const LampSection = ({ c }: { c: SectionCtx }) => {
           settingKey="lumia"
         />
         <Slider
+          label="Lumia Speed"
+          disabled={settingDisabledReason('lumiaSpeed', settings)}
+          value={settings.lumiaSpeed ?? 1}
+          min={0}
+          max={8}
+          step={0.1}
+          onChange={(v: number) => onUpdate({ lumiaSpeed: v })}
+          settingKey="lumiaSpeed"
+        />
+        <Slider
           label="Gel Wheel"
           value={settings.gelWheel ?? 0}
           min={0}

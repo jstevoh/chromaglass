@@ -161,6 +161,8 @@ export interface FrameView {
    * of Loop Delay was 3.3 s on its slow plate.
    */
   seconds: number;
+  /** The lumia's own seconds: `seconds`, run ahead or held back by Lumia Speed (lib/stageClocks.ts `turnLumia`). */
+  lumiaSeconds?: number;
   /** Where the macro camera is parked, and how hard it is moving. */
   shot: MacroShot;
   /** How far into the macro closeup, 0 at the plate and 1 once it is in. */

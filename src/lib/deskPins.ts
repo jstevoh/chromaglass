@@ -154,6 +154,7 @@ const SECTION_OF: Record<string, string> = {
   backgroundLoop: 'show',
   dishVignette: 'show',
   lumia: 'lamp',
+  lumiaSpeed: 'lamp',
   chemistry: 'reactions',
   chemistryPattern: 'reactions',
   chemistryWidth: 'reactions',
