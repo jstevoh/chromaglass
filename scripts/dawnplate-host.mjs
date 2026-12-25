@@ -33,6 +33,11 @@
  *   app  {"resize":{"width":w,"height":h,"dpr":s,"surfaces":[id,…]}}   the canvas box changed: new surfaces, same engine (6b-14)
  *        {"resize":{…,"pixels":[w,h]}}   the same, with surfaces of that many pixels and not the box's
  *                             (13-native-1h-2: a projector's wall is up and the plate is drawn at its size)
+ *        {"resize":{…,"pixels":[w,h],"rung":true}}   the same, with surfaces the size of a lowered rung the
+ *                             engine's canvas has held, so the wall's scaler enlarges the frame and not the
+ *                             plate's last pass (13-native-1h-2d); a canvas that has since climbed past them
+ *                             is no fault, and a frame it would not fit is answered {"drawn":i,…,"kept":true,
+ *                             "outgrew":true,"canvas":[w,h]}, the surface untouched, until larger ones arrive
  *   host {"resized":{"width":px,"height":px,"canvas":{…},…}}
  *   app  {"quit":true}
  * The app asks for a frame only into a surface its wall has finished with
@@ -430,7 +435,8 @@ async function handle(m) {
       // Either way: a device lost with this frame on it still owes the app its `drawn`, or the app's frames on their way never empty.
       // `dev`: which of the engine's devices the frame ran on (a check counts frames after a loss only on a new one).
       const dev = app.devices;
-      const more = { drew: f.drew, display: f.display, canvas: f.canvas, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}) };
+      // `outgrew` (13-native-1h-2d): the engine's canvas was larger than this surface, so the frame went to the helper's own texture and the surface is as it was. `kept` is the app's word not to show it, `canvas` its word for the size to make the next ones.
+      const more = { drew: f.drew, display: f.display, canvas: f.canvas, dev, ts: at, ...(stepped.fps > 0 ? { stepped: stepped.frames } : {}), ...(f.outgrew ? { kept: true, outgrew: true } : {}) };
       const done = () => drawn(i, n, f.encodeMs, submitted, performance.now(), more);
       app.device.queue.onSubmittedWorkDone().then(done, done);
       return;
@@ -564,7 +570,7 @@ async function resizeTo(r) {
   let canvas;
   try {
     ({ width, height } = named ?? surfacePixels(r.width, r.height, r.dpr));
-    canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined);
+    canvas = app.resize(Number(r.width), Number(r.height), Number(r.dpr) > 0 ? Number(r.dpr) : 1, named ?? undefined, r.rung === true);
     await openSurfaces(app.device, r.surfaces ?? surfaceIds);
   } catch (e) {
     /*
