@@ -90,13 +90,15 @@ eight for line 13), so its manifest entry is 2.2 minutes where it was 1.2 and mo
   should throw with a sentence naming the missing setting, not lose the device.
 
 ## Notes
-- **52-8d**: not shipped, and not as written. The ring at the rack plus `backDz` was built
+- **52-8d**: measured and parked, not shipped. The ring at the rack plus `backDz` was built
   and measured (above): it breaks the back foam check's lens law, because the focus pass's
   box already is the ring's back plate out of focus, and a caustic trace at the same depth
-  counts that defocus a second time. What is left is a question for the owner, not a build:
-  should the out-of-focus back plate under Dark Field also show the lamp's light lines at
-  its depth (then the back foam law gains a caustic term, its bars the owner's to set), or
-  stay the soft boxed glow it is. `docs/plan/needs/52-8d-ring-depth-owner.md`.
+  counts that defocus a second time. So the out-of-focus back plate under Dark Field stays
+  the soft boxed glow it is. That is the project coordinator's call (2026-12-25) on the
+  measurement, not the owner's verdict: nothing waits on it and the owner can reopen it.
+  Reopened, it is a new piece of work, not this item as written: the trace replaces part of
+  the box, the back foam law gains a caustic term whose bars are the owner's to set, and a
+  before/after film of Foam Light with the lines on goes with it.
 - **52-8**: out of the ring, the back plate's dye is lit a little differently than before.
   The wall light used to multiply each band's dye before the band was clamped and only where
   cover passed 0.03; it now multiplies the plate's whole contribution at the blend, as layer 0

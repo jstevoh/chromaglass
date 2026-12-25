@@ -106,7 +106,7 @@ export const DISPLAY_LAYER1_WGSL = /* wgsl */ `
       Foam Light's back plate at 45 mm left the law by 0.316 where it stands
       at 0.029, four lines of that check red, the lens's blur counted once by
       the box and again by the trace. Which of the two the ring's back plate
-      should be is the owner's to say (docs/plan/needs), so nothing under the
+      should be is the owner's to say (52-8d, parked 2026-12-25), so nothing under the
       ring moves here.
     */
     var wall1 = vec3f(1.0);

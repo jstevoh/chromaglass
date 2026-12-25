@@ -330,8 +330,8 @@ function fillPlateProjectorAndFocus(
   // left the lens's law `npm run backfoam` holds (one plate plus the back's
   // light boxed by the lamp's bar: 0.029 became 0.316), because the focus
   // pass already spreads that light by the depth and the trace then spread
-  // it again. So the depth stays the box's alone until the owner says which
-  // the ring's back plate should be (docs/plan/needs).
+  // it again. So the depth stays the box's alone: 52-8d is parked there (the
+  // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
   pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
   pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
   if (backRing) {
