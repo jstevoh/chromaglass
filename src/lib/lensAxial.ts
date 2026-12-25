@@ -4,13 +4,14 @@
  * Glass bends blue more than red, so one simple lens has a shorter focal length for blue than for
  * red. The lateral half of that, colours landing at slightly different places toward the corner, is
  * `abbeLateralShift` in lens.ts. This is the other half: colours in focus at different heights over
- * the glass, so a drop below the focal plane wears a purple rim and one above it a green rim, in the
- * middle of the frame as well as at its edge.
+ * the glass, so a bright spot above the focal plane wears a purple rim (red and blue spread wider than
+ * green) and one below it a green rim, in the middle of the frame as well as at its edge.
  *
  * Which glass. A camera lens has not been one piece of glass since the 1840s: it is a crown and a
  * flint cemented so that two colours share a focus, an achromat, and what is left over is the
  * secondary spectrum, about 1/2000 of the focal length. A bare singlet would be 1/V, some
- * thirty-five times more, which is a magnifying glass and not any lens on the Lens Type list. The
+ * thirty-five times more, which is a magnifying glass and not any camera lens on the Lens Type list
+ * (the Vintage singlet there is the projector's, which does not go through the camera pass). The
  * figures below are worked from Schott's published dispersion formulas for the textbook pair, N-BK7
  * (V 64.17) with F2 (V 36.37), brought together at the C and F lines: both land 1/2002 of the focal
  * length behind d, the 1/2000 every optics text gives. They are then read at the three colours the
@@ -33,8 +34,8 @@ export const AXIAL_BLUE = 1.11e-3;
  * The sensor sits still, so for a colour whose focal length is longer by δf the object distance that
  * is sharp grows by δf·((1 + m)/m)²: from 1/f = 1/so + 1/si at fixed si, δso = δf·(so/f)², and
  * so = f(1 + 1/m). A wide view (small m) therefore spreads the colours over far more depth than a
- * macro one, and its blur grows as m² less, which is why the rim at a given aperture is about the
- * same size at every zoom.
+ * macro one. The picture hardly shows it: the same shift read at the sensor is δf·(1 + m)², and its
+ * blur circle δf·(1 + m)/N, so at a given aperture the rim only doubles from a far view to life size.
  *
  * `chromatic` is the Chromatic Aberration dial on the lateral half's own scale: 0.5 is the glass as
  * made, 0 is none, above 0.5 is past real.

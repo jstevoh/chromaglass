@@ -53,7 +53,11 @@
  *   6. the camera lens's bloom (PLAN 38q-1), its glare on linear light: an
  *      even field keeps its light through it within 0.5%, and a slide all
  *      under Classic's old knee still spreads; Classic's adds a third to the
- *      even field and moves nothing on the dim slide (the controls).
+ *      even field and moves nothing on the dim slide (the controls);
+ *   7. where that glare goes (PLAN 38q-1c, scripts/glareshape.mjs): ISO
+ *      9358's power law round a small lamp, with no gaps, the same on every
+ *      side, and summed as light (a grey square veils as much per unit of
+ *      light as a white one).
  *
  * Owed (PLAN 31f-3b): the camera types drawn by the camera pass in the lab
  * (the macro's sharp band against its depth of field, the anamorphic disc's
@@ -64,6 +68,7 @@
  * against its glass, and the projector pass sitting out under the camera.
  */
 import { build } from 'esbuild';
+import { GLARE_SIZE, glareChecks, glareShots } from './glareshape.mjs';
 import { openLab } from './lab.mjs';
 
 const checks = [];
@@ -167,7 +172,7 @@ const PICKS = L.LENS_TYPE_IDS.map((_, i) => ({ projectorLens: L.projectorLensIdA
 // The Prism Turn at 20°, through the painter's own conversion (degrees on the desk, radians in the pass).
 const TURN20 = L.projectorDialsInto({}, { prismAngle: 20 });
 const lab = await openLab();
-let shots;
+let shots, glare;
 try {
   shots = await lab.page.evaluate(async ([S, BIG, N, SQ, OFF, PICKS, TURN20]) => {
     const b64 = (buf) => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -233,6 +238,7 @@ try {
     }
     return o;
   }, [S, BIG, NEUTRAL, SQ, OFF, PICKS, TURN20]);
+  glare = await lab.page.evaluate(glareShots, GLARE_SIZE);
 } finally { await lab.close(); }
 const img = Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, new Uint8Array(Buffer.from(v, 'base64'))]));
 // `-- --dump`: each picture as raw RGBA in scratch/lenstypes/ (git-ignored), to look at when a line goes red.
@@ -413,6 +419,9 @@ const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     most(img.dim_classic0) < 0.268 && moved(img.dim_standard0, img.dim_standard1) > 0.001 && Math.abs(keep('dim_standard') - 1) < 0.005 && moved(img.dim_classic0, img.dim_classic1) === 0,
     `brightest ${most(img.dim_classic0).toFixed(3)} of the light; Standard moved ${pct(moved(img.dim_standard0, img.dim_standard1))} and kept ${keep('dim_standard').toFixed(4)}; Classic moved ${pct(moved(img.dim_classic0, img.dim_classic1))} (${moved(img.dim_classic0, img.dim_classic1).toExponential(1)} of the light: the bar is none)`);
 }
+
+// ── 7. Where the glare goes ──────────────────────────────────────────
+glareChecks(glare, check);
 
 const failed = checks.filter((c) => !c.ok).length;
 console.log(failed ? `\n${failed} of ${checks.length} lens type checks FAILED` : `\n${checks.length}/${checks.length} lens type checks passed`);

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Under Light = Physical, the Classic camera's colour fringe and light fall-off are its glass's (PLAN 52-9d, 52-9e).
+ * Under Light = Physical, the Classic camera's colour fringe and light fall-off are its glass's (PLAN 52-9d, 52-9e),
+ * and in every camera lens each colour focuses at its own depth (PLAN 52-9d, the axial half).
  *
- *   npm run classiclens                          (every line; red on main until both are built)
- *   npm run classiclens -- --owed=fringe,falloff  (as checks.json runs it until then)
+ *   npm run classiclens                          (every line, as checks.json runs it)
+ *   npm run classiclens -- --owed=fringe,falloff  (as it ran while lines 2 and 3 were still owed)
  *
  * The phenomena. Glass bends blue more than red, by an amount its Abbe number
  * V says (V = (n_d − 1)/(n_F − n_C): a high V disperses little). A lens
@@ -17,6 +18,16 @@
  * path, one for the light landing on the sensor at a slant): for a 50 mm
  * lens on a 36 mm frame the corner of a square picture, 25.5 mm out, is at
  * 27° and gets 0.63 of the middle's light, the middle of an edge 0.78.
+ *
+ * And the third: glass that bends blue more than red also brings the colours
+ * to focus at different depths, axial colour, which shows in the middle of the
+ * frame where the lateral kind is zero. A camera lens is an achromat, a crown
+ * and a flint cemented so that two colours share a focus, and what is left
+ * over is its secondary spectrum: red focuses 1.94e-4 of the focal length
+ * behind green and blue 1.11e-3 (N-BK7 with F2, from Schott's dispersion
+ * formulas, at the sRGB primaries' wavelengths). So with green in focus the
+ * other two are not, blue most; over the focal plane blue is the most
+ * blurred of the three and below it the least.
  *
  * Where it is. The physical camera types draw both by those laws (`caScale` =
  * `abbeLateralShift` and `cos4Power` in src/lib/lens.ts, read in
@@ -74,6 +85,14 @@
  *      at 0.3 of the frame, the middle of an edge and the corner (each
  *      patch 6 px inside the frame, the law taken there), within 3% of 0.913,
  *      0.792 and 0.643 (main: 0.996, 0.875 and 0.557)
+ *   4. each colour focuses at its own depth: a dot on the axis, its blur in
+ *      each colour read as the mean square radius of its light, green in focus
+ *      and then with the focus 2 mm over the dot, against the thin lens's circle
+ *      for that colour's own focal length. On the Standard 50 mm and on the
+ *      Classic camera under Physical (before it was built: blue in focus
+ *      blurred by 0.08 px² where the law asks 1.62 and 1.08, and at 2 mm all
+ *      three alike, blue 30.49 and 18.17 where it asks 19.5 and 11.6)
+ *   5. held: Light Classic's camera focuses all three colours at one depth
  *
  * Owed while the old paths draw under Physical: the fringe's share of the
  * radius at 0.4 over 1.6 times that at 0.2 (it grows with the height), and

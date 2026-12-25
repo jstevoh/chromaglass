@@ -3727,13 +3727,14 @@
       "name": "Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
       "shard": "lab38",
       "run": "npm run classiclens",
-      "minutes": 1.6,
+      "minutes": 2.4,
       "timeout": 10,
       "why": [
         "PLAN 52-9d and 52-9e (scripts/classiclens.mjs): lateral colour as 0.35/V_eff of the",
         "height and light by cos^4 of the angle off the axis, read in light; the Standard 50 mm",
         "on both laws is the control and Light Classic's old fringe and vignette are held.",
-        "About a minute and a half."
+        "And axial colour: red and blue focus deeper than green by an achromat's secondary",
+        "spectrum, on the Standard and the Classic camera. About two and a half minutes."
       ]
     },
     {
@@ -8051,7 +8052,9 @@
         "cat's-eye overlap (3%); the fisheye and the singlet's barrel within a",
         "quarter pixel of the law's own picture, in x and y; Classic, and a camera",
         "lens picked on the projected show, the plate to the byte; the picker and",
-        "lens.ts one list in the stored order. The lab, about eight minutes."
+        "lens.ts one list in the stored order. And the camera lens's glare (38q-1c):",
+        "round a small lamp it falls as ISO 9358's power law (15%), with no gaps,",
+        "alike on every side, and adds as light. The lab, about nine minutes."
       ]
     },
     {
