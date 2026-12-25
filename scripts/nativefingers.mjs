@@ -498,7 +498,8 @@ check('detach: the listener is taken off the bridge with the last plate', listen
 /*
   The pointer's press, both ways at once (PLAN 13-native-6b-4b). The real page pointer
   hears the mouse events and its samples wait in `post` until `pageRuns()` delivers them,
-  which is a page busy with its own work; `app()` is what MousePress.swift has Swift write
+  which is a page busy with its own work (`pageRuns(n)` delivers the first n only, a page
+  part of the way through its account); `app()` is what MousePress.swift has Swift write
   straight to the helper. Both go into the real finger lane, and `plate` is what the
   engine's hands are handed, in order. The Swift side's own decisions (which presses are
   the plate's) are asked of the real Swift by `npm run macshell -- --core`.
@@ -525,7 +526,7 @@ check('detach: the listener is taken off the bridge with the last plate', listen
       lane, plate, post, page,
       mouse: (type, x, y, more) => (type === 'mouseup' ? win : mouse).dispatchEvent(say(type, x, y, more)),
       app: (phase, x, y) => plate.push(...lane.swift({ type: 'fingers', phase, fingers: [{ id: MOUSE_HAND, x, y }] }, SHOT, CLOCK)),
-      pageRuns: () => plate.push(...lane.page(post.splice(0), CLOCK)),
+      pageRuns: (n = post.length) => plate.push(...lane.page(post.splice(0, n), CLOCK)),
     };
   };
   const phases = (list) => list.map((h) => h.phase).join(' ');
@@ -594,11 +595,30 @@ check('detach: the listener is taken off the bridge with the last plate', listen
     r.page.detach?.();
   }
 
-  /*
-    Two quick clicks 300 px apart while the page is busy. A touch has a new id every time it
-    lands; the pointer's is the same every press, so the second click's place, held for the
-    page's word, was claimed by the page's word about the first: a line from one to the other.
-  */
+  // A click on a button over the plate: the app sees a press inside the plate's box, the page's canvas hears nothing.
+  {
+    const r = rig();
+    r.app('start', 300, 300); r.app('move', 320, 300); r.pageRuns(); r.app('move', 340, 300); r.app('end', 340, 300);
+    r.pageRuns();
+    check('trackpad: a press the page never speaks of never plays', r.plate.length === 0, phases(r.plate) || 'nothing');
+    r.page.detach?.();
+  }
+
+  // Moved before the page has said it is a hand: the plate is given where the press is by then, right behind the down.
+  {
+    const r = rig();
+    r.mouse('mousedown', 300, 300); r.app('start', 300, 300); r.app('move', 360, 300);
+    r.pageRuns();
+    const want = r.page.plateAt(360, 300), got = r.plate[1] ?? { x: NaN, y: NaN };
+    const out = Math.hypot(got.x - want.x, got.y - want.y) * GRID_SIZE;
+    check('trackpad: moved before the page spoke, it is put there as the press lands', phases(r.plate) === 'down move' && out < 1e-6, `${phases(r.plate)}, ${out.toExponential(1)} cells off`);
+    // Fingers landing on the glass now cancel it (MousePress.swift): the plate is told so, once.
+    r.app('cancel', 360, 300); r.mouse('mouseup', 360, 300); r.pageRuns();
+    check('trackpad: cancelled by the app, the plate hears a cancel and not a let-go', phases(r.plate) === 'down move cancel', phases(r.plate));
+    r.page.detach?.();
+  }
+
+  // Two quick clicks 300 px apart, both over before the page has spoken of either.
   {
     const r = rig();
     for (const x of [250, 550]) { r.mouse('mousedown', x, 300); r.app('start', x, 300); r.app('end', x, 300); r.mouse('mouseup', x, 300); }
@@ -607,7 +627,12 @@ check('detach: the listener is taken off the bridge with the last plate', listen
       `longest line ${longest(r.plate).toFixed(1)} cells; ${phases(r.plate)}`);
     r.page.detach?.();
   }
-  // The second press held down and still pressed when the page catches up: it too starts at its own place.
+  /*
+    The second press held down and still pressed when the page catches up. A touch has a new
+    id every time it lands; the pointer's is the same every press, so the second press's
+    place, held for the page's word, was claimed by the page's word about the first: a line
+    from one to the other.
+  */
   {
     const r = rig();
     r.mouse('mousedown', 250, 300); r.app('start', 250, 300); r.app('end', 250, 300); r.mouse('mouseup', 250, 300);
@@ -616,6 +641,24 @@ check('detach: the listener is taken off the bridge with the last plate', listen
     r.pageRuns();
     const step = 6 / 800 * GRID_SIZE * 2;
     check('trackpad: nor does a drag begun before the page has let the first click go', longest(r.plate) < step && r.plate.filter((h) => h.phase === 'down').length === 2, `longest line ${longest(r.plate).toFixed(1)} cells, bar ${step.toFixed(1)}; ${phases(r.plate)}`);
+    r.page.detach?.();
+  }
+  /*
+    And with the page part of the way through: it has let the first click go, so the id looks
+    free, but its down for the second is still to come when the third press begins. The third
+    must not be claimed by the second's down.
+  */
+  {
+    const r = rig();
+    for (const x of [250, 400]) { r.mouse('mousedown', x, 300); r.app('start', x, 300); r.app('end', x, 300); r.mouse('mouseup', x, 300); }
+    r.pageRuns(r.post.findIndex((h) => h.phase === 'up') + 1);
+    const begun = phases(r.plate).replace(/ move/g, '');
+    r.mouse('mousedown', 550, 300); r.app('start', 550, 300);
+    r.mouse('mousemove', 556, 300); r.app('move', 556, 300);
+    r.pageRuns();
+    r.app('end', 556, 300); r.mouse('mouseup', 556, 300); r.pageRuns();
+    const step = 6 / 800 * GRID_SIZE * 2;
+    check('trackpad: nor does a third press begun with the page one click behind', begun === 'down up' && longest(r.plate) < step && phases(r.plate).replace(/ move/g, '') === 'down up down up down up', `longest line ${longest(r.plate).toFixed(1)} cells, bar ${step.toFixed(1)}; ${phases(r.plate)}`);
     r.page.detach?.();
   }
   // The first press let go by the app, the second begun, and only then the page's late moves of the first.
@@ -639,32 +682,56 @@ check('detach: the listener is taken off the bridge with the last plate', listen
     it does with it is the half above. Read with the comments out. `seam` answers which of the
     needs a text fails, and each control is the real text with one of them broken.
   */
-  const bare = (t) => t.replace(/\/\/[^\n]*/g, '');
-  const swift = bare(readFileSync('mac/Sources/ChromaGlassNative/Fingers.swift', 'utf8'));
-  let press = '';
-  try { press = bare(readFileSync('mac/Sources/ChromaGlassShellCore/MousePress.swift', 'utf8')); } catch { /* the line below says it is missing */ }
-  const seam = (text, core) => {
-    const body = text.match(/private func pressed\(_ event: NSEvent\) \{([\s\S]*?)\n    \}/)?.[1] ?? '';
-    const watch = text.match(/addLocalMonitorForEvents\(matching: \[([^\]]*)\]\) \{([\s\S]*?)\n            \}/) ?? ['', '', ''];
+  const bare = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const read = (f) => { try { return bare(readFileSync(f, 'utf8')); } catch { return ''; } }; // a missing file fails its needs below
+  const files = {
+    fingers: read('mac/Sources/ChromaGlassNative/Fingers.swift'),
+    core: read('mac/Sources/ChromaGlassShellCore/MousePress.swift'),
+    window: read('mac/Sources/ChromaGlassNative/ShowWindow.swift'),
+  };
+  const seam = ({ fingers, core, window: shows }) => {
+    const func = (name) => fingers.match(new RegExp(`func ${name}\\([\\s\\S]*?\\{\\n([\\s\\S]*?)\\n    \\}`))?.[1] ?? '';
+    const pressed = func('pressed'), watchPointer = func('watchPointer'), straight = func('straight');
+    const watch = watchPointer.match(/if on, watching == nil \{\s*watching = NSEvent\.addLocalMonitorForEvents\(matching: \[([^\]]*)\]\) \{([\s\S]*?)\n            \}/) ?? ['', '', ''];
     const needs = {
-      'the page\'s id for the mouse': Number(core.match(/static let id = (-?\d+)/)?.[1]) === MOUSE_HAND && /id: MousePress\.id/.test(body),
+      'the page\'s id for the mouse': Number(core.match(/static let id = (-?\d+)/)?.[1]) === MOUSE_HAND && /id: MousePress\.id/.test(pressed),
+      'watches while the page has a plate': /\n        watchPointer\(!next\.isEmpty\)/.test(func('setRegion')),
       'hears down, drag and up': ['leftMouseDown', 'leftMouseDragged', 'leftMouseUp'].every((k) => watch[1].includes(`.${k}`)),
+      'reads each event': /self\?\.pressed\(event\)/.test(watch[2]),
       'hands every event on to the page': /return event\s*$/.test(watch[2]) && (watch[2].match(/\breturn\b/g) ?? []).length === 1,
-      'its own window\'s only': /event\.window === web\.window/.test(body),
-      'straight to the helper, never to the page twice': /straight\(/.test(body) && !/evaluateJavaScript|Bridge\.emit/.test(body),
-      'stops watching when it goes': /removeMonitor/.test(text),
+      'its own window\'s only': /event\.window === web\.window/.test(pressed),
+      'each event as what it is': /event\.type == \.leftMouseDown \? \.down : event\.type == \.leftMouseUp \? \.up : \.drag/.test(pressed),
+      'on the plate, by the page\'s region': /onPlate: region\.contains\(x: x, y: y\)/.test(pressed),
+      'Option is the camera\'s': /option: event\.modifierFlags\.contains\(\.option\)/.test(pressed),
+      'fingers on the glass come first': /fingers: !taken\.isEmpty\)/.test(pressed),
+      'measured from the top, as the page measures': /web\.convert\(event\.locationInWindow, from: nil\)/.test(pressed) && /y = FingerRegion\.topDown\(y: Double\(at\.y\), height: Double\(web\.bounds\.height\), flipped: web\.isFlipped\)/.test(pressed),
+      'straight to the helper, never to the page twice': /straight\(FingerRegion\.batch\(phase: phase, fingers: \[\(id: MousePress\.id, x: x, y: y\)\]\), direct\)/.test(pressed) && /\n        direct\(line\)/.test(straight) && !/evaluateJavaScript|Bridge\.emit/.test(pressed + straight),
+      'the window gives it the way to the helper': /fingers\.direct = \{/.test(shows),
+      'stops watching when the plate goes, and when it does': /!on, let token = watching \{\s*NSEvent\.removeMonitor\(token\)/.test(watchPointer) && /deinit \{[^\n]*removeMonitor/.test(fingers),
     };
     return Object.keys(needs).filter((k) => !needs[k]);
   };
-  const short = seam(swift, press);
-  check('trackpad: Fingers.swift hears the press and hands it to the helper', short.length === 0, short.length ? `missing: ${short.join('; ')}` : 'six seams');
-  const broken = [
-    [swift, press.replace(/static let id = -1/, 'static let id = -2')],
-    [swift.replace('.leftMouseDragged', '.mouseMoved'), press],
-    [swift.replace('return event', 'return nil'), press],
-    [swift.replace('event.window === web.window', 'true'), press],
-  ].map(([t, c]) => seam(t, c).length);
-  check('trackpad: control, each of four seams broken is seen', short.length === 0 && broken.every((n) => n === 1), broken.join(' '));
+  const short = seam(files);
+  check('trackpad: Fingers.swift hears the press and hands it to the helper', short.length === 0, short.length ? `missing: ${short.join('; ')}` : 'fourteen seams');
+  const wrongs = [
+    ['core', 'static let id = -1', 'static let id = -2'],
+    ['fingers', '        watchPointer(!next.isEmpty)', ''],
+    ['fingers', 'watchPointer(!next.isEmpty)', 'watchPointer(next.isEmpty)'],
+    ['fingers', '.leftMouseDragged', '.mouseMoved'],
+    ['fingers', 'self?.pressed(event)', ''],
+    ['fingers', 'return event', 'return nil'],
+    ['fingers', 'event.window === web.window', 'true'],
+    ['fingers', '== .leftMouseUp ? .up : .drag', '== .leftMouseUp ? .drag : .up'],
+    ['fingers', 'onPlate: region.contains(x: x, y: y)', 'onPlate: true'],
+    ['fingers', 'option: event.modifierFlags.contains(.option)', 'option: false'],
+    ['fingers', 'fingers: !taken.isEmpty', 'fingers: taken.isEmpty'],
+    ['fingers', 'y = FingerRegion.topDown(y: Double(at.y), height: Double(web.bounds.height), flipped: web.isFlipped)', 'y = Double(at.y)'],
+    ['fingers', '        direct(line)', ''],
+    ['fingers', 'NSEvent.removeMonitor(token)', ''],
+    ['window', 'fingers.direct = {', 'let unused = {'],
+  ];
+  const seen = wrongs.map(([f, was, is]) => (files[f].includes(was) ? seam({ ...files, [f]: files[f].replace(was, is) }).length : 0));
+  check('trackpad: control, each of fifteen ways to break the seams is seen', short.length === 0 && seen.every((n) => n === 1), seen.join(' '));
 }
 
 console.log(fails ? `\n${fails} FAIL` : '\nall ok');

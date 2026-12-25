@@ -43,6 +43,14 @@
  * right, and the page's up for the last one clears the id: the next press is
  * the lane's again.
  *
+ * A cleared id is not proof that the page has caught up, though: two clicks
+ * behind, it clears the id for the first with the second still to tell, and a
+ * third press held in between was claimed by the second's down (17.8 cells of
+ * line). Counting the presses would not settle it, because the page never
+ * speaks of the ones it does not make hands of. The place does: a press is
+ * claimed only by a down where it began, to within `CLAIM_CELLS`. Any other
+ * down is another press's, and the held one becomes the page's.
+ *
  * Without a map (the page has not sent one) the lane owns nothing and every
  * page sample passes: the old path, unchanged.
  *
@@ -57,7 +65,7 @@
 import type { HandSample } from './messages';
 import { pointerOnPlate } from '../lib/pointerPlate';
 import { GRID_SIZE } from '../sim/constants';
-import { ALL_HANDS } from './hands';
+import { ALL_HANDS, MOUSE_HAND } from './hands';
 
 /** Where the page's picture sits and how its hands map (pointer.ts `fingerMap`), in the page's CSS pixels. */
 export interface FingerMap {
@@ -107,10 +115,23 @@ export interface FingerCounts {
 
 const HOPS_KEPT = 2000;
 
+/**
+ * How far, in cells, the page's down may be from where the pointer's press
+ * began and still be that press. The two are the same point through the same
+ * map; what parts them is the plate having turned or the closeup having moved
+ * between Swift's reading of the camera and the page's. Three cells is a
+ * finger's ordinary step between two moves (`npm run nativefingers`), so a down
+ * wrongly taken for a press's own can draw no line longer than one of those,
+ * and a plate turning faster than that only sends the press the page's way.
+ */
+const CLAIM_CELLS = 3;
+
 export function makeFingerLane(): FingerLane {
   let fingerMap: FingerMap | null = null;
   const own = new Map<number, Own>();
   const held = new Map<number, HandSample>();
+  // Where the pointer's held press began (a touch's id is its own, so any down under it claims it).
+  let began: HandSample | null = null;
   const c: FingerCounts = { swiftBatches: 0, sent: 0, ended: 0, dropped: 0, droppedEnds: 0, claimed: 0, left: 0, swiftHops: [], pageHops: [] };
   const keep = (list: number[], ms: number) => { list.push(ms); if (list.length > HOPS_KEPT) list.splice(0, list.length - HOPS_KEPT); };
   // The helper's now on the page's clock (see the header); the helper's own when the page has not said hello.
@@ -142,7 +163,9 @@ export function makeFingerLane(): FingerLane {
           */
           if (state !== undefined) { if (state !== 'gone') { own.set(f.id, 'page'); held.delete(f.id); } continue; }
           own.set(f.id, 'held');
-          held.set(f.id, place(f, 'move', shot, fingerMap, at));
+          const start = place(f, 'move', shot, fingerMap, at);
+          held.set(f.id, start);
+          if (f.id === MOUSE_HAND) began = start;
         } else if (m.phase === 'move') {
           if (!fingerMap || !shot) continue;
           if (state === 'held') held.set(f.id, place(f, 'move', shot, fingerMap, at));
@@ -173,7 +196,9 @@ export function makeFingerLane(): FingerLane {
         if (state === undefined) { out.push(s); continue; } // the grab, a hover, a check's hand: never Swift's
         if (s.phase === 'down') {
           out.push(s);
-          if (state === 'held') {
+          if (state === 'held' && s.id === MOUSE_HAND && began && Math.hypot(s.x - began.x, s.y - began.y) * GRID_SIZE > CLAIM_CELLS) {
+            own.set(s.id, 'page'); held.delete(s.id); c.left++; // an earlier press's down (see the header)
+          } else if (state === 'held') {
             own.set(s.id, 'live'); c.claimed++;
             const p = held.get(s.id);
             held.delete(s.id);
