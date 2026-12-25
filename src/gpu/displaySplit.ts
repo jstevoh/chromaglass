@@ -91,6 +91,7 @@
  *
  * Pure text, no device.
  */
+import { layoutOf, readsIn, shortType, splitTop, templateOpen, VEC, type FnShape } from './displayReads';
 import { stripDeadWgsl } from './wgslStrip';
 
 /** Scalars one colour target carries: an rgba texel. */
@@ -103,7 +104,9 @@ export interface Carried {
   name: string;
   /** Its WGSL type, inferred from its declaration. */
   type: string;
-  /** How many f32 scalars it takes. */
+  /** The f32s of it that are carried, as `name.member` (`drop.z`; `rim` for a scalar): those the second half reads somewhere, and none when it is only passed about. */
+  scalars: string[];
+  /** How many they are. */
   floats: number;
   /** A module `var<private>` rather than a local of `fs`. */
   global: boolean;
@@ -149,7 +152,7 @@ export interface DisplaySplit extends DisplayCut {
   statements: number;
 }
 
-interface Fn { name: string; start: number; end: number; bodyStart: number; bodyEnd: number; ret: string }
+interface Fn { name: string; start: number; end: number; bodyStart: number; bodyEnd: number; ret: string; shape: FnShape | undefined }
 interface Stmt {
   text: string;
   /** Every identifier in it that is not a member name. */
@@ -189,33 +192,6 @@ const identsOf = (text: string): Set<string> => {
   return out;
 };
 
-const shortType = (t: string): string => t.trim()
-  .replace(/^vec([234])<\s*f32\s*>$/, 'vec$1f')
-  .replace(/^vec([234])<\s*i32\s*>$/, 'vec$1i')
-  .replace(/^vec([234])<\s*u32\s*>$/, 'vec$1u');
-
-/** Split at the commas that are not inside brackets of any kind (a struct's fields, a call's arguments). */
-function splitTop(text: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === '<' && /(?:vec[234]|mat[234]x[234]|array|bitcast|texture_\w+|var)$/.test(text.slice(0, i))) depth++;
-    else if (c === '>' && depth > 0 && text[i - 1] !== '-' && /[\w\s]/.test(text[i - 1]) && templateOpen(text, i)) depth--;
-    else if (c === ',' && depth === 0) { out.push(text.slice(start, i)); start = i + 1; }
-  }
-  out.push(text.slice(start));
-  return out.map((s) => s.trim()).filter(Boolean);
-}
-/** Whether the `>` at `at` closes a template list opened earlier (`array<vec4f, 3>`), not a comparison. */
-function templateOpen(text: string, at: number): boolean {
-  const open = text.lastIndexOf('<', at);
-  return open > 0 && /(?:vec[234]|mat[234]x[234]|array|bitcast|texture_\w+|var)$/.test(text.slice(0, open)) && !/[()]/.test(text.slice(open, at));
-}
-
 function parse(source: string): Model {
   const code = stripDeadWgsl(source);
   if (code.includes('//') || code.includes('/*')) throw new Error('displaySplit: the text still has comments (a build the strip leaves alone cannot be split)');
@@ -225,7 +201,11 @@ function parse(source: string): Model {
     const bodyStart = code.indexOf('{', m.index);
     const bodyEnd = closing(code, bodyStart);
     const ret = /->\s*([^{]+)\{$/.exec(code.slice(m.index, bodyStart + 1));
-    fns.set(m[1], { name: m[1], start: m.index, end: bodyEnd + 1, bodyStart, bodyEnd, ret: ret ? shortType(ret[1]) : '' });
+    // A parameter list this cannot read in full leaves the shape out, and what is passed to that function counts as read whole.
+    const open = m.index + m[0].length;
+    const params = splitTop(code.slice(open, code.lastIndexOf(')', ret ? code.lastIndexOf('->', bodyStart) : bodyStart))).map((p) => /^([A-Za-z_]\w*)\s*:\s*([\w\s<>]+)$/.exec(p));
+    const shape = params.every((p) => p) ? { params: params.map((p) => ({ name: p![1], type: shortType(p![2]) })), body: code.slice(bodyStart, bodyEnd + 1) } : undefined;
+    fns.set(m[1], { name: m[1], start: m.index, end: bodyEnd + 1, bodyStart, bodyEnd, ret: ret ? shortType(ret[1]) : '', shape });
   }
   const fs = fns.get('fs');
   if (!fs || !code.slice(fs.start, fs.bodyStart).startsWith('@fragment')) throw new Error('displaySplit: no @fragment fn fs');
@@ -284,7 +264,6 @@ function parse(source: string): Model {
 // ---- types -----------------------------------------------------------------------------
 
 const SCALARS = new Set(['f32', 'i32', 'u32', 'bool']);
-const VEC = /^vec([234])([fiu])$/;
 /** Builtins whose result is not simply the widest of their arguments' types. */
 const RETURNS: Record<string, string> = {
   length: 'f32', dot: 'f32', distance: 'f32', any: 'bool', all: 'bool', arrayLength: 'u32', textureDimensions: 'vec2u',
@@ -491,6 +470,8 @@ interface Facts {
   stmtWrites: Set<string>[];
   stmtPure: boolean[];
   locals: Map<string, number>;
+  /** Which floats of a value a statement (by its index) or a function (by its name) reads, by their place in `layoutOf`. */
+  reads: (where: number | string, name: string, type: string) => Set<number>;
 }
 
 const assignsTo = (text: string, name: string): boolean =>
@@ -546,7 +527,19 @@ function facts(m: Model): Facts {
     }
     return i < m.stmts.length - 1;
   });
-  return { m, types: new Types(m), reach, pure, stmtFns, stmtWrites, stmtPure, locals };
+  const host = { structs: m.structs, fn: (name: string) => m.fns.get(name)?.shape };
+  const params = new Map<string, Set<number>>();
+  const known = new Map<string, Set<number>>();
+  const reads = (where: number | string, name: string, type: string): Set<number> => {
+    const key = `${where} ${name}`;
+    let r = known.get(key);
+    if (!r) {
+      const fn = typeof where === 'string' ? m.fns.get(where)! : null;
+      known.set(key, r = readsIn(host, fn ? m.code.slice(fn.bodyStart, fn.end) : m.stmts[where as number].text, name, type, params));
+    }
+    return r;
+  };
+  return { m, types: new Types(m), reach, pure, stmtFns, stmtWrites, stmtPure, locals, reads };
 }
 
 interface Plan { carried: Carried[]; replay: number[] }
@@ -585,26 +578,33 @@ function planCut(f: Facts, cut: number): Plan {
     for (const w of m.stmts[i].ids) if (f.locals.has(w)) need.add(w);
   }
 
+  // Of a value that crosses, only the floats the second side reads are carried
+  // (displayReads.ts): a local passed only to a parameter nothing looks at costs no channel.
+  const secondFns = new Set<string>();
+  for (let i = cut; i < m.stmts.length; i++) for (const x of f.stmtFns[i]) secondFns.add(x);
+  const carry = (name: string, type: string, global: boolean): Carried => {
+    const read = new Set<number>();
+    for (let i = cut; i < m.stmts.length; i++) if (m.stmts[i].ids.has(name)) for (const k of f.reads(i, name, type)) read.add(k);
+    if (global) for (const fn of secondFns) for (const k of f.reads(fn, name, type)) read.add(k);
+    f.types.pack(type, name); // throws for a type no channel can hold
+    const scalars = layoutOf(m.structs, type).map((path) => name + path).filter((_, k) => read.has(k));
+    return { name, type, scalars, floats: scalars.length, global };
+  };
   const carried: Carried[] = [];
-  for (const name of crossing) {
-    if (recomputable(name)) continue;
-    const type = f.types.ofLocal(name);
-    carried.push({ name, type, floats: f.types.pack(type, name).length, global: false });
-  }
-  // A private crosses when the first side may have changed it and the second side looks at
+  for (const name of crossing) if (!recomputable(name)) carried.push(carry(name, f.types.ofLocal(name), false));
+  // A private crosses when the first side may have changed it and the second side reads
   // it. "May have changed" is an assignment in a first-side statement or in any function
   // one reaches; a private only read there still holds its initial value in both halves.
   const fnText = (name: string) => { const fn = m.fns.get(name)!; return m.code.slice(fn.bodyStart, fn.end); };
   const firstFns = new Set<string>();
-  const secondFns = new Set<string>();
-  m.stmts.forEach((_, i) => { for (const x of f.stmtFns[i]) (i < cut ? firstFns : secondFns).add(x); });
+  for (let i = 0; i < cut; i++) for (const x of f.stmtFns[i]) firstFns.add(x);
+  const firstTexts = [...m.stmts.slice(0, cut).map((s) => s.text), ...[...firstFns].map(fnText)];
   for (const g of m.privates) {
-    const named = (texts: string[]) => texts.some((t) => new RegExp(`(?<![.\\w])${g}\\b`).test(t));
-    const firstTexts = [...m.stmts.slice(0, cut).map((s) => s.text), ...[...firstFns].map(fnText)];
-    const secondTexts = [...m.stmts.slice(cut).map((s) => s.text), ...[...secondFns].map(fnText)];
-    if (!firstTexts.some((t) => assignsTo(t, g)) || !named(secondTexts)) continue;
-    const type = m.moduleVars.get(g)!;
-    carried.push({ name: g, type, floats: f.types.pack(type, g).length, global: true });
+    if (!firstTexts.some((t) => assignsTo(t, g))) continue;
+    // Only ever assigned on the second side, it needs no restore either: a private is already declared there.
+    if (![...m.stmts.keys()].some((i) => i >= cut && m.stmts[i].ids.has(g)) && ![...secondFns].some((fn) => fnText(fn).includes(g))) continue;
+    const c = carry(g, m.moduleVars.get(g)!, true);
+    if (c.floats) carried.push(c);
   }
   return { carried, replay };
 }
@@ -686,7 +686,12 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   if (!row.floats) throw new Error(`displaySplit: nothing crosses a cut before statement ${at}`);
   if (row.targets > maxTargets && !fold) throw new Error(`displaySplit: a cut before statement ${at} carries ${row.floats} floats, ${row.targets} targets, over the ${maxTargets} allowed`);
 
-  const scalars = plan.carried.flatMap((c) => f.types.pack(c.type, c.name));
+  // Each value's floats as the first half writes them, and which of them are carried.
+  const packed = plan.carried.map((c) => {
+    const paths = layoutOf(m.structs, c.type);
+    return f.types.pack(c.type, c.name).map((value, k) => ({ value, sent: c.scalars.includes(c.name + paths[k]) }));
+  });
+  const scalars = packed.flat().filter((s) => s.sent).map((s) => s.value);
   const targets = Math.min(row.targets, maxTargets);
   const channels = targets * CARRY_PER_TARGET;
   const folded = scalars.length > channels;
@@ -706,8 +711,10 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   // second half that still reads most of them has room for one more binding at best.
   const read = Array.from({ length: scalars.length }, (_, i) => `carry${(i % channels) >> 2}.${'xyzw'[(i % channels) & 3]}`);
   const loads = Array.from({ length: targets }, (_, i) => `  let carry${i} = textureLoad(carryTex, carryAt, ${i}, 0);`).join('\n');
-  const restore = plan.carried.map((c) => {
-    const value = f.types.unpack(c.type, read);
+  // A float the second half never reads is restored as nought: the value keeps its type, and
+  // the check draws the same half with a loud number there to show that nothing asks for it.
+  const restore = plan.carried.map((c, i) => {
+    const value = f.types.unpack(c.type, packed[i].map((s) => (s.sent ? read.shift()! : '0.0')));
     return c.global ? `  ${c.name} = ${value};` : `  ${m.stmts[f.locals.get(c.name)!].kind} ${c.name}: ${c.type} = ${value};`;
   }).join('\n');
   const second = `${before}@group(1) @binding(0) var carryTex: texture_2d_array<f32>;\n${signature}${plan.replay.map((i) => m.stmts[i].text).join('')}\n  let carryAt = vec2i(in.pos.xy);\n${loads}\n${restore}${stmts(at, m.stmts.length)}\n}${after}`;
