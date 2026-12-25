@@ -8966,8 +8966,8 @@
         "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
         "the worker's comeback line must reach the page's log for the button to change.",
         "2026-12-25 (54r-4e): the worker's own loss path, against a crashed GPU process.",
-        "Its last lines are red where the browser stops the worker's canvas after a real",
-        "crash (54r-4g, seen in headless Chromium on Linux; a Mac's Chrome not yet read)."
+        "2026-12-25 (54r-4g): after a real crash the browser gives a worker's canvas no more",
+        "frames, so the page hands it a new one; the last lines were red until it did."
       ]
     },
     {
