@@ -117,6 +117,7 @@ export class FluidAirCarry extends FluidAlcohol {
    * scheme, which is exact enough where nothing is being displaced.
    */
   protected carryOpen(pass: GPUComputePassEncoder, disp: number, bubbleClear: number, handSubs: number): void {
+    this.airFlowed = null;
     if (!!this.air?.any && this.airPush > 0 && bubbleClear > 0.001 && this.carryFlux(pass, disp, bubbleClear, handSubs)) return;
     this.macCormack(pass, this.dye, this.velForced, disp, 'dye');
     this.carryLiquids(pass, 'mac', null, disp);
@@ -183,9 +184,23 @@ export class FluidAirCarry extends FluidAlcohol {
         this.fluxOne(pass, carryLiq, this.liquids1, args, kept, air, w);
       }
       if (chem) this.fluxOne(pass, carryDye, chem, args, kept, air, w);
+      this.airFlowed = { kept, subs, disp: disp / subs };
     }
     return true;
   }
+
+  /**
+   * What this step's flux carry moved the liquid through, for the levelling
+   * that follows it: the kept faces, how many substeps crossed them and one
+   * substep's displacement. Null when the carry was another one (a plate
+   * with Oil Bodies on, the step a last bubble pops, a kernel still being
+   * built), and then the levelling moves the whole of the air's
+   * displacement itself. Taken once: a step that never reaches `carryOpen`
+   * must not read an earlier step's flow.
+   */
+  private airFlowed: { kept: GPUBuffer; subs: number; disp: number } | null = null;
+  /** Bound for the kept faces when no carry crossed them; never read. */
+  private airNoFaces: GPUBuffer | null = null;
 
   /** The carry for a field of this format: the half float's store rounds at random, the 32-bit one's does not need to. */
   private fluxPipe(format: GPUTextureFormat): GPUComputePipeline | null {
@@ -214,10 +229,17 @@ export class FluidAirCarry extends FluidAlcohol {
     const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
       label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
     }));
-    const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
+    const flowed = this.airFlowed;
+    this.airFlowed = null;
+    const kept = flowed?.kept ?? (this.airNoFaces ??= this.disposer.track(this.device.createBuffer({
+      label: 'air no faces', size: 16, usage: GPUBufferUsage.STORAGE,
+    })));
+    // How far the projection's plate-wide sink raised the level this step, as a factor on a cell's liquid.
+    const level = flowed ? (1 - bubbleClear * this.airCoverPrev) / Math.max(1 - bubbleClear * this.airCover, 1e-3) : 1;
+    const args = this.arg8('air clear', bubbleClear, dye.format === VEL ? 1 : 0, 0, 0, flowed?.subs ?? 0, flowed?.disp ?? 0, level, 0);
     const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);
-    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field);
-    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf]);
+    const sAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, sum), args), dye), air.field), kept);
+    sAt.group ??= bindGroup(this.device, sum, [this.sim, args, dye, air.field, air.prev, buf, kept]);
     pass.setPipeline(sum);
     pass.setBindGroup(0, sAt.group);
     pass.dispatchWorkgroups(AIR_LIFT_GROUPS);
@@ -226,8 +248,8 @@ export class FluidAirCarry extends FluidAlcohol {
     pass.setPipeline(fold);
     pass.setBindGroup(0, fAt.group);
     pass.dispatchWorkgroups(1);
-    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field);
-    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf]);
+    const eAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, exc), args), dye), air.field), kept);
+    eAt.group ??= bindGroup(this.device, exc, [this.sim, args, dye, air.field, air.prev, this.dye.write, buf, kept]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(exc);
     pass.setBindGroup(0, eAt.group);

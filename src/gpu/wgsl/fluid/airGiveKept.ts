@@ -55,7 +55,7 @@
  */
 
 import { airLiquidAt } from './airCarry';
-import { KEPT_FACE } from './held';
+import { AIR_FACES } from './airFaces';
 import { HEAD, W } from './shared';
 
 export const AIR_GIVE_KEPT = /* wgsl */ `
@@ -65,19 +65,8 @@ ${HEAD}
 @group(0) @binding(4) var airWas: texture_2d<f32>;
 @group(0) @binding(5) var airNow: texture_2d<f32>;
 @group(0) @binding(6) var inflow: texture_storage_2d<rgba32float, write>;
-${KEPT_FACE}
+${AIR_FACES}
 ${airLiquidAt('A.a.x')}
-// The Courant number through the face a → a + e this substep: bodyAdvectAir's own.
-fn airFaceC(a: vec2i, e: vec2i, n: i32) -> f32 {
-  let b = a + e;
-  if (b.x < 0 || b.y < 0 || b.x >= n || b.y >= n || a.x < 0 || a.y < 0 || a.x >= n || a.y >= n) { return 0.0; }
-  return clamp(keptVel(a, e, n) * A.b.y * f32(n), -0.45, 0.45);
-}
-// Outward positive: east, west, north, south.
-fn airFaces(a: vec2i, n: i32) -> vec4f {
-  let x = vec2i(1, 0); let y = vec2i(0, 1);
-  return vec4f(airFaceC(a, x, n), -airFaceC(a - x, x, n), airFaceC(a, y, n), -airFaceC(a - y, y, n));
-}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy); let n = i32(S.n);
