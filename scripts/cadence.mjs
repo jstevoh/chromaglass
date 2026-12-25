@@ -50,10 +50,18 @@
  *     runs 0.1 % slow by design), missed refreshes caught up;
  *   - a display that is not a whole ratio is never snapped to one;
  *   - the governor changing the step rate, at either parity of the refresh,
- *     costs no frame of two steps.
+ *     costs no frame of two steps;
+ *   - at thirty steps on a 60 Hz screen, a GPU that cannot step and redraw
+ *     inside one refresh is given the two in two refreshes (47p-7c-2g-4): the
+ *     GPU's queue is drawn with a step and a drawing at the Air's measured
+ *     cost, and every picture is finished inside the refresh it was asked
+ *     for. The control is the order before, where every stepped picture is
+ *     late in the same model. The step keeps its place where the two fit,
+ *     where there is no second refresh to use, and where nothing is timed.
  */
 import { StepClock } from '../src/lib/stepClock';
 import { DrawGate } from '../src/lib/drawGate';
+import { stepAfterDraw } from '../src/engine/frame/stepsOwed';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -223,6 +231,74 @@ for (const [i, [show, wall]] of [[60, 50], [60, 48], [60, 60], [120, 60], [60, 7
     if (n > 1) doubled++;
   }
   check('the governor changing the step rate costs no doubled frame, at either parity', doubled === 0, `${doubled} frames of two steps over ${switches.length} changes`);
+}
+
+// Thirty steps on a 60 Hz screen: which refresh the step and the redraw land in (47p-7c-2g-4).
+{
+  /**
+   * The GPU as one queue, a refresh at a time: `stepMs` a step, `drawMs` a
+   * redraw of the plate (due on the first drawing after a step), `blitMs` the
+   * kept picture laid again. The step clock says which frames step and `order`
+   * whether that frame's step goes in after its drawing. Counts the pictures
+   * not finished when the next refresh comes, the refreshes that held both,
+   * the steps taken, and the redraws that a second step overtook (a step
+   * nobody saw).
+   */
+  const queue = (order, { stepMs, drawMs, blitMs = 0.4, hz = 60, rate = 30, seconds = 20 }) => {
+    const frames = display({ hz, seconds, drop: 0, seed: 7 });
+    const clock = new StepClock();
+    let free = 0, owed = false, was = false;
+    const out = { late: 0, both: 0, steps: 0, unseen: 0, drawn: 0 };
+    for (let i = 1; i < frames.length; i++) {
+      const at = frames[i].stamp;
+      const n = clock.steps((at - frames[i - 1].stamp) / 1000, 1 / rate, 4);
+      was = order(n, 1 / rate, clock.refreshS, stepMs + drawMs, was);
+      const judged = i > 2 * hz;
+      let redrew = false;
+      free = Math.max(free, at);
+      const step = () => { if (n === 0) return; if (owed && judged) out.unseen++; free += n * stepMs; owed = true; out.steps += n; };
+      if (!was) step();
+      redrew = owed;
+      free += owed ? drawMs : blitMs;
+      owed = false;
+      if (judged) { out.drawn++; if (free > at + 1000 / hz) out.late++; if (redrew && n > 0 && !was) out.both++; }
+      if (was) step();
+    }
+    return out;
+  };
+  // The Air at 384² on Classic, as framecost read it on 2026-12-09 (PLAN 47p-7c-2g-3): 14 ms a step, 8.5 ms a drawing.
+  const air = { stepMs: 14, drawMs: 8.5 };
+  const before = queue(() => false, air), after = queue(stepAfterDraw, air);
+  check('the model shows the fault: stepped then drawn, a step and a redraw past the refresh finish every other picture late',
+    before.late > 0.45 * before.drawn, `${before.late} of ${before.drawn} pictures late, ${before.both} refreshes holding both`);
+  check('given the two in two refreshes, every picture is finished inside its own', after.late === 0 && after.both === 0,
+    `${after.late} of ${after.drawn} late, ${after.both} refreshes holding both`);
+  check('and it takes the same steps, each one drawn before the next', after.steps === before.steps && after.unseen === 0,
+    `${after.steps} steps against ${before.steps}, ${after.unseen} never drawn`);
+
+  const R = 1 / 60, S = 1 / 30;
+  check('the step keeps its place where both fit the refresh (the picture would come a refresh later for nothing)',
+    !stepAfterDraw(1, S, R, 9, false), '9 ms of a 16.7 ms refresh');
+  check('at one step a refresh there is no other refresh to use', !stepAfterDraw(1, R, R, 30, false) && !stepAfterDraw(1, 1 / 60, 1 / 30, 30, false), 'sixty on 60 Hz, sixty on 30 Hz');
+  check('a frame catching up two steps takes them before it draws', !stepAfterDraw(2, S, R, 30, true), 'two owed');
+  check('an unjudged screen, or a GPU nothing times, is left as it was',
+    !stepAfterDraw(1, S, 0, 30, false) && !stepAfterDraw(1, S, R, 0, true) && !stepAfterDraw(1, S, R, Number.NaN, true), 'no refresh yet, no timings');
+  // The cost reads a few percent either way from frame to frame, and each turn moves one picture by a refresh.
+  {
+    let was = false, turns = 0;
+    for (let i = 0; i < 600; i++) {
+      const now = stepAfterDraw(1, S, R, 13.4 * (i % 2 ? 1.06 : 0.94), was);
+      if (now !== was) turns++;
+      was = now;
+    }
+    check('a cost that wavers across the line turns the order once, not every frame', turns === 1, `${turns} turns in 600 stepped frames`);
+    check('and a look light again gets its step back before the drawing', was && !stepAfterDraw(1, S, R, 10, was), '10 ms after 13.4');
+  }
+  check('?stepafter= answers for the cost and for nothing else',
+    stepAfterDraw(1, S, R, 0, false, true) && !stepAfterDraw(1, S, R, 30, true, false)
+      && !stepAfterDraw(1, R, R, 30, true, true) && !stepAfterDraw(2, S, R, 30, true, true), 'untimed 1, over 0, sixty on 60 Hz, two owed');
+  // A frame with no step has nothing to move, and it must not forget the order the steps are in.
+  check('a frame that owes no step keeps the order', stepAfterDraw(0, S, R, 22, true) && !stepAfterDraw(0, S, R, 22, false), 'held true, held false');
 }
 
 const failed = checks.filter((c) => !c.ok);

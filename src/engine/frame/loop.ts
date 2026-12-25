@@ -43,6 +43,8 @@ import { keepLiquid } from '../liquidRing';
 import type { StartRefs } from '../start';
 import * as crashLog from '../../lib/crashLog';
 import { PINNED_STEP_RATE } from '../../sim/stepping';
+import { stepAfterAsked } from '../../lib/pinnedSteps';
+import { stepAfterDraw } from './stepsOwed';
 import { clockIsFixed } from '../../lib/showClock';
 import type { ClockRefs } from '../clocks';
 import type { DebugRefs } from '../debug';
@@ -110,6 +112,9 @@ export function makeLoop(refs: LoopRefs) {
     liquidRingRef, canvas, gpu, faults, rearm, syncLook, releaseHeld, foldFrame, magnetFor, tickFrame, drainFrame, gridFrame, chemFrame,
     roomFrame, stepPlate, houseFrame, macroFrame, presentFrame,
   } = refs;
+  // Whether a step goes to the GPU after the frame's drawing (`stepAfterDraw`), as last decided.
+  let stepsAfter = false;
+  const afterAsked = typeof window === 'undefined' ? null : stepAfterAsked(window.location.search);
   return () => {
     framesDrawnRef.current++;
     // The context is gone and not back yet. Keep the loop alive but touch
@@ -189,8 +194,18 @@ export function makeLoop(refs: LoopRefs) {
       const { roomDrive, roomReading, filmDrive, filmReading } = roomFrame(currentSettings, realDt);
 
       // The solver's steps, moved to the engine as they were (src/engine/frame/step.ts, PLAN 50c-7b).
-      stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
-        magnetFor, roomDrive, roomReading, filmDrive, filmReading);
+      // Before the drawing, except where the GPU cannot do both in one refresh and the next one owes
+      // no step: there this frame lays the picture it has and steps after it, at the block's end, and
+      // the next draws what the step made (`stepAfterDraw`, PLAN 47p-7c-2g-4). A frame owing no step
+      // always calls here: what it does then (the kick let go, a logo asked for) is for this drawing.
+      // Never in a render or a stepped film, whose every frame is its own step's picture.
+      stepsAfter = governed && stepAfterDraw(simSteps, simStepS, stepClockRef.current?.refreshS ?? 0,
+        gpu.renderer?.gpuFrameMs?.(1) ?? 0, stepsAfter, afterAsked);
+      const stepLast = stepsAfter && simSteps > 0;
+      if (!stepLast) {
+        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
+          magnetFor, roomDrive, roomReading, filmDrive, filmReading);
+      }
 
       // GPU fields come back to the CPU once per frame for the readers below
       for (const fluid of fluidsRef.current) fluid.syncFromGpu();
@@ -209,6 +224,12 @@ export function makeLoop(refs: LoopRefs) {
       // PLAN 50c-7d-8, as they were.
       presentFrame(rendering, currentSettings, currentAudioData, realDt, time, simSteps, isDarkBlend,
         macroOn, macroAmount, shot);
+
+      // The step that follows the drawing, one of the two places it is called: see above.
+      if (stepLast) {
+        stepPlate(simSteps, simStepS, time, now, currentSettings, currentAudioData, patch, patchCtx, patchNow,
+          magnetFor, roomDrive, roomReading, filmDrive, filmReading);
+      }
     }
 
     // Governor: judge this frame. A rung change takes effect through the

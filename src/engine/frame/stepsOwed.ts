@@ -1,8 +1,9 @@
 /**
- * How many steps a frame may owe: the three decisions in the frame's clocks
- * (`tick.ts`) that 19ak-66i found each owing work for time in which there
- * was nothing to catch up, written here as plain functions over numbers so
- * `npm run cadence` can hold them in node without a GPU or a page.
+ * How many steps a frame may owe, and at the end where in the frame a step
+ * goes. The first three are the decisions in the frame's clocks (`tick.ts`)
+ * that 19ak-66i found each owing work for time in which there was nothing to
+ * catch up, written here as plain functions over numbers so `npm run cadence`
+ * can hold them in node without a GPU or a page.
  *
  * What was reported: in the cloud's recording check a page reload took 50
  * to 59 s, long enough to time the check out. A reload waits for the GPU's
@@ -48,4 +49,49 @@ export function laidFresh(lead: unknown, seen: unknown, openedOnCarry: boolean):
 export function catchUpCap(paceMs: number, simMs: number, maxCatchUp: number): number {
   const behind = maxCatchUp > 4 ? maxCatchUp : paceMs > 40 ? 1 : paceMs > 24 ? 2 : maxCatchUp;
   return Math.min(behind, simMs > 10 ? 1 : simMs > 6 ? Math.min(2, maxCatchUp) : maxCatchUp);
+}
+
+/**
+ * Where a step's drawing stops fitting beside it, as shares of the refresh:
+ * past the first the step goes after the drawing, and it comes back in front
+ * under the second. Below one, because the cost read is low by as much as
+ * half a drawing where the plate's picture is kept (a pass that runs every
+ * other frame reads as its average, `src/lib/gpuPasses.ts`), and apart, because a
+ * reading wavers a few percent and each turn moves one picture by a refresh.
+ */
+const SPLIT_OVER = 0.8;
+const SPLIT_UNDER = 0.65;
+
+/**
+ * Whether this frame's step goes to the GPU after its drawing instead of
+ * before it (PLAN 47p-7c-2g-4).
+ *
+ * What was measured: at thirty steps a second on a 60 Hz screen the backup
+ * laptop's GPU spent about 14 ms on a step and 8.5 ms on the drawing that
+ * follows it, both in the same refresh, and 0.6 ms in the refresh after,
+ * which only lays the kept picture again (47p-7c-2g-3). 22 ms does not fit
+ * 16.7, so every stepped picture came a refresh late or not evenly, while
+ * the GPU stood idle through most of the other refresh. Three passes at
+ * making the step and the drawing cheaper left it there.
+ *
+ * So the two take a refresh each: the stepping frame lays the kept picture
+ * and then steps, and the frame after, which owes no step, draws what the
+ * step made. Nothing is computed that was not before and nothing is left
+ * out: the same steps in the same order, each drawn once. The picture lands
+ * on the refresh it was already landing on when the GPU ran over.
+ *
+ * Only then, though. Where step and drawing fit one refresh the picture is
+ * on time today, and moving the step would show every sound a refresh later
+ * for nothing. So it asks for one step owed, at least a refresh and a half
+ * between steps (a second refresh to use), a judged screen, and a GPU that
+ * says what it costs. `gpuMs` is a frame with one step in it, `was` this
+ * function's last answer; a frame owing no step has nothing to place and
+ * hands that answer on. `asked` is `?stepafter=`: it answers for the cost,
+ * and for nothing else.
+ */
+export function stepAfterDraw(simSteps: number, stepS: number, refreshS: number, gpuMs: number, was: boolean, asked: boolean | null = null): boolean {
+  if (simSteps === 0) return was;
+  if (simSteps !== 1 || !(refreshS > 0) || stepS < 1.5 * refreshS) return false;
+  if (asked !== null) return asked;
+  return gpuMs > (was ? SPLIT_UNDER : SPLIT_OVER) * refreshS * 1000;
 }

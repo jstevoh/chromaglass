@@ -13,3 +13,15 @@ export function stepsAsked(search: string): number | null {
   const n = Number(new URLSearchParams(search).get('steps'));
   return Number.isFinite(n) && n >= 5 && n <= 240 ? n : null;
 }
+
+/**
+ * `?stepafter=1` or `0`: the step after the drawing, or before it, whatever
+ * the frame costs (`stepAfterDraw`, engine/frame/stepsOwed.ts, PLAN
+ * 47p-7c-2g-4). For timing one order against the other in one build, and for
+ * a GPU that reports no timings, where the order would otherwise never turn.
+ * Null, the measured choice, for everyone else.
+ */
+export function stepAfterAsked(search: string): boolean | null {
+  const v = new URLSearchParams(search).get('stepafter');
+  return v === '1' ? true : v === '0' ? false : null;
+}
