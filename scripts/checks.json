@@ -8312,7 +8312,9 @@
         "device after the old one is destroyed: the ferrofluid, oil, soap, acid",
         "and dye the same amounts in the same places, where today's recovery",
         "(the control) had none of the mix or the ferrofluid; and a keep after",
-        "the first makes no textures or buffers (54r-1n-i). Beside regrid."
+        "the first makes no textures, buffers or bind groups (54r-1n-i, -j),",
+        "and a solver let go mid-keep still gives its moment (54r-1n-k).",
+        "Beside regrid."
       ]
     },
     {
