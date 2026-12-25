@@ -34,9 +34,6 @@ speed and the film are the MacBook Pro's (docs/plan/needs/13-native-film-1-mbp.m
 - **13-native-film-1f** The page's step answer is a round trip through the web view's main thread per frame; on the MacBook Pro that may be the new floor. The harness prints frames a wall second against the wall's Hz to read it.
 
 ## Notes
-- **19ak-57** `npm run bubblelevel` moved from lab49 to lab21. #2191 (marangoniburst, 8.9 minutes) and #2209
-  (halves, 9) each fitted lab49 alone and merged within the hour; together with bubblelevel they came to 20.9
-  against 18, so `npm run checks` was red on main and on every PR. Now lab49 is 17.9 and lab21 15.6.
 - **13-native-film-1b** The MacBook Pro rerun owed there is the same run this PR needs (`npm run nativefilm -- --seconds 10 --watch`), with the page's lines added.
 - **13-native-film-1d** Sound is lane A's (thread "Stream and record from the Metal plate with sound"), not this PR.
 - **13-native-film-1c** No phone version: this is a Mac filming tool. The one shared change, the look fades' timer on `showInterval`, behaves as the `setTimeout` it replaces on a live clock (web, phone, Mac).

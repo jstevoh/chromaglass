@@ -2009,7 +2009,7 @@ export default function App() {
       <LiquidVisualizer
         ref={wallEngineRef}
         onBackLookCleared={backLookCleared}
-        audioData={null} hear={hear} heardNews={earOwn.subscribe} earPorts={ear.earPorts}
+        audioData={null} hear={hear} heardNews={ear.news} earPorts={ear.earPorts}
         settings={walled ? wallSettings : effectiveSettings} ride={ridePlate.wall}
         seedCount={wallLook ? wallLook.seedCount : seedCount} spinFlick={wallLook ? wallLook.spinFlick : spinFlick}
         selectedLiquid={selectedLiquid} activeLayer={activeLayer}
@@ -2054,7 +2054,7 @@ export default function App() {
           key="draft"
           ref={visualizerRef}
           draft
-          audioData={null} hear={hear} heardNews={earOwn.subscribe} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
+          audioData={null} hear={hear} heardNews={ear.news} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
           selectedLiquid={selectedLiquid} activeLayer={activeLayer} clearTrigger={clearTrigger}
           onAim={aimMacro}
           toolAmount={toolAmount}

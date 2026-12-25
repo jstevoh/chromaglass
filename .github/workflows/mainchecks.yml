@@ -1,0 +1,109 @@
+name: Main checks
+
+# Main's own checks, in batches (the dev audit of 2026-12-24, fix 4).
+#
+# Until 2026-12-25 these were a job of deploy.yml, beside the publish. In the
+# week to 2026-12-24 that workflow ran 399 times on main without one run that
+# was green as a whole: 293 cancelled, 104 failed. Main's checks run one suite
+# at a time, a suite takes the best part of an hour, merges land every 8 to 30
+# minutes, and GitHub keeps one waiting run per group and cancels the one it
+# replaces, so most deploys lost their checks in the queue and the whole run
+# went grey with them, though the site had been published. Nobody could read
+# from that page whether main was good.
+#
+# Now a deploy run answers one question (did this merge reach the site?) and
+# this workflow the other (is main good?). It runs once per batch of merges:
+# scripts/mainchecksdue.mjs starts it when five merges have gathered or 30
+# minutes have passed since the last suite started, and never while one is
+# running, so a started suite always finishes and none is cancelled for a newer
+# tree. It is asked by every merge (deploy.yml's first job) and by the last job
+# here, for the merges that landed meanwhile.
+#
+# Which merge broke it: a suite covers every merge since the last answered one,
+# and `npm run culprit` ranks those by what the red check reads. The checks are
+# a report and hold nothing: since PLAN.md 19ak-21 (the owner, 2026-11-22: "I
+# would much rather release shit that crashes and deal with a couple bugs here
+# and there. Let's get shit live quicker.") no check stands between a merge and
+# the live site. A red one is for main's steward, and `npm run mainhold`.
+#
+# Which checks: the node parts in full, and of the lab and browser checks those
+# the merges since the last answered suite reach, when they are a quarter of
+# them or fewer (reach.mjs's `CALL_MAIN`, PLAN.md 19ak-70a). The rest, and the
+# Mac shards, are the nightly sweep's (sweep.yml).
+#
+# Run it by hand (Actions, "Main checks", Run workflow) to have main's answer
+# now instead of at the next batch. For every check on main's head, run the
+# nightly sweep instead.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+# A guard, not the mechanism. The script starts nothing while a suite is
+# running; two merges a second apart can both ask before either's suite shows
+# in the API, and then the second waits here and runs after the first. No ref in
+# the name: a hand run on another branch would otherwise share the runners.
+concurrency:
+  group: main-checks
+  cancel-in-progress: false
+
+jobs:
+  # The job keeps the name it had in deploy.yml, and sweep.yml's has it too:
+  # "Checks / Measure · lab12" is how culprit, mainhold and flakes find one
+  # check through all three workflows' runs.
+  checks:
+    name: Checks
+    uses: ./.github/workflows/checks.yml
+    with:
+      main: true
+      mac: false
+      local: '[]'
+
+  # Which of this run's reds are new? On 2026-12-22 the owner saw main "going
+  # red like crazy": deploy 2017 printed 29 red checks, and 24 of them had been
+  # red on every run that ran them since the morning, parked as needs with no
+  # thread owning them. Five were new that run, and nothing on the page said
+  # which five. This job reads the checks jobs of main's last 40 runs (the
+  # nightly sweep's among them, and the deploys' from before the checks left
+  # them) and writes, at the top of the run's summary, the reds that were green
+  # the last time they ran, then the standing reds with how long each has stood
+  # and where it was last green, then what went green. The new ones are where a
+  # merge just broke something; the standing ones are each owed a fixing thread
+  # (the plan run reads this with `npm run culprit -- --standing`). Only
+  # GitHub's API and node's own modules: no install, so it costs about a minute
+  # of ubuntu, never a Mac.
+  #
+  # Then it asks for the next suite. One job for both, because a job is a
+  # runner's start-up; and always, whatever colour the checks were, because the
+  # merges that landed during a red suite are owed an answer all the same.
+  standing:
+    name: Which reds are new
+    needs: [checks]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # write: the last step may dispatch this workflow again.
+      actions: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Name the new reds
+        if: ${{ needs.checks.result == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/culprit.mjs --standing --run "$GITHUB_RUN_ID" | tee standing.txt
+          { echo '### Which reds are new'; echo '```'; cat standing.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Start the next suite if a batch is due
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/mainchecksdue.mjs --dispatch
