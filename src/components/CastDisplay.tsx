@@ -10,6 +10,7 @@ import { PALETTE_RECOLOUR_SECONDS, setPictureDyes } from '../lib/picturePalette'
 import { isDesktopApp } from '../lib/platform';
 import { windowFills } from '../lib/windowFill';
 import { castBuildTag } from '../lib/castBuild';
+import { StandbyLayer } from './StandbyLayer';
 import { clearShowWarning, drawShowWarning, onShowWarning, showShowWarning, showWarningNow } from '../lib/showWarning';
 
 /**
@@ -111,6 +112,7 @@ function useFullscreen() {
 function StageMirror({ source }: { source: HTMLCanvasElement }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [gone, setGone] = useState(false);
+  const [standby, setStandby] = useState(false);
   /** For `?debug`: frames painted, times gone dark, times taken back by a reloaded show. */
   const statsRef = useRef({ paints: 0, darkened: 0, reattached: 0 });
   const isFullscreen = useFullscreen();
@@ -126,6 +128,7 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
     if (bc) {
       bc.onmessage = (e: MessageEvent<CastMessage>) => {
         if (e.data?.type === 'show-warning') applyShowWarning(e.data.elapsedMs);
+        else if (e.data?.type === 'standby') setStandby(e.data.on === true);
       };
     }
     let lastW = 0, lastH = 0;
@@ -335,11 +338,12 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
           // What the click hint goes by (`useFullscreen`): true hides it. macshell's
           // windows part reads it after filling a wall on the notched laptop (13-native-2f).
           filled: isFullscreen,
+          standby,
           ...statsRef.current,
         };
       };
     }
-  }, [gone, source, isFullscreen]);
+  }, [gone, source, isFullscreen, standby]);
 
   return (
     <div
@@ -348,6 +352,7 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
       data-testid="cast-display"
     >
       <canvas ref={canvasRef} className="w-full h-full" id="stage-canvas" />
+      <StandbyLayer on={standby} />
       <ShowWarningLayer />
       {gone && (
         <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
@@ -371,6 +376,7 @@ function CastReceiver() {
   const [state, setState] = useState<CastState | null>(null);
   const [audio, setAudio] = useState<AudioData | null>(null);
   const [linked, setLinked] = useState(false);
+  const [standby, setStandby] = useState(false);
   const lastPresetSeq = useRef(0);
   const lastLockKey = useRef<string | null>(null);
   const lastMessageAt = useRef(0);
@@ -399,6 +405,8 @@ function CastReceiver() {
       img.src = msg.dataUrl;
     } else if (msg.type === 'show-warning') {
       applyShowWarning(msg.elapsedMs);
+    } else if (msg.type === 'standby') {
+      setStandby(msg.on === true);
     }
   }, []);
 
@@ -481,9 +489,9 @@ function CastReceiver() {
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('debug')) {
-      (window as unknown as { chromaglassCast?: unknown }).chromaglassCast = () => ({ linked, stale, state, audio });
+      (window as unknown as { chromaglassCast?: unknown }).chromaglassCast = () => ({ linked, stale, state, audio, standby });
     }
-  }, [linked, stale, state, audio]);
+  }, [linked, stale, state, audio, standby]);
 
   const settings = state?.settings ?? DEFAULT_SETTINGS;
 
@@ -523,6 +531,7 @@ function CastReceiver() {
         pressed B, gone before an audience can read anything off the wall.
       */}
       <BlackoutCaption on={(settings.dimmer ?? 1) <= 0.02} />
+      <StandbyLayer on={standby} />
       <ShowWarningLayer />
 
       <CastHint isFullscreen={isFullscreen} />
