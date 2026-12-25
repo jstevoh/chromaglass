@@ -148,6 +148,15 @@ if (flag('app')) {
   rows.app = app;
   line(r.status === 0 && app.frames > 0 && (app.errors ?? []).length === 0, `the app showed Dawn's frames on its own CAMetalLayer, ${app.inFlight ?? '?'} in flight: ${app.frames ?? 0} frames, ${(app.framesPerSecond ?? 0).toFixed(1)}/s on a ${(app.refreshHz ?? 0).toFixed(0)} Hz screen, ${(app.missedPerMinute ?? 0).toFixed(0)} missed refreshes a minute${app.errors?.length ? `; ${app.errors[0]}` : ''}`);
   console.log(`  the helper's CPU a frame ${(app.encodeMs ?? 0).toFixed(2)} ms, the GPU's ${(app.gpuFrameMs ?? 0).toFixed(2)} ms (a refresh is ${app.refreshHz ? (1000 / app.refreshHz).toFixed(2) : '?'})`);
+  /*
+   * What the helper's `drawn` line costs on its way to the app (13-native-6a-2b).
+   * A fence the two devices share would let the wall's command buffer wait on the
+   * GPU itself instead of on this line, and this is all it could save from the
+   * trip: read it before building one. It leaves out the helper's own wait for
+   * Dawn's completion callback, which a fence would save as well.
+   */
+  const hop = app.drawnHopMs;
+  if (hop) console.log(`  the drawn line's own trip to the app: median ${hop.median.toFixed(2)} ms, p95 ${hop.p95.toFixed(2)}, longest ${hop.longest.toFixed(2)}, over ${hop.frames} frames (asked to drawn is ${(app.askedToDrawnMs ?? 0).toFixed(2)} ms)`);
   console.log(`the last frame the wall presented, read from its IOSurface: ${join(out, 'app.png')}`);
   /*
    * The frame clock (13-native-7). With the wall's clock each frame's time is
