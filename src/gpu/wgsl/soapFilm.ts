@@ -97,6 +97,9 @@ const PINCH_PLUME_RATE: f32 = 0.14;
 // at the plate's longest step of a quarter second, which this leaves alone. Past
 // the ceiling the sub-step keeps its own safe length and the film moves only as
 // far as 256 of them carry it: the same flow, slower, so no film is made or lost.
+// That is the thick film. Black film is carried cell by cell (BLACK_MOVE) over the
+// whole step, ceiling or not: it trades places with its neighbours, so it cannot
+// run away, and nothing is made or lost there either.
 const MAX_SUBSTEPS: f32 = 256.0;
 
 fn minmod(a: f32, b: f32) -> f32 {

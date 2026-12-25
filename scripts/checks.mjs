@@ -664,7 +664,7 @@ export function roomWarning(shard, secs, manifest) {
   slower than any measured, about a third. A check alone in its part is
   held by the bound itself (it has nowhere to move; a check past the room
   alone is split with its own `--part`, as faraday's, garden's and
-  satellites' are, or said in PLAN, as faraday's `break` is in 19ak-40b).
+  satellites' are; faraday's `break` was the last, two parts since 19ak-40b).
   The minutes are a reading, not a bar: when a check grows, its line here
   is raised with the run that measured it, and its part rebalanced.
 */

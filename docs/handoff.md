@@ -369,7 +369,7 @@ watches the deploy to green and reports it in Pacific time on the PR; Antigravit
 run restarts its branch from `main`. If `Checks` is not green on that head when the
 `PASS` is written, the `PASS` says so and the merge waits for the `READY` line.
 
-**Main held red** (PLAN.md 19am): while the same check is red on two main deploys running,
+**Main held red** (PLAN.md 19am): while the same check is red on two of main's check runs in a row,
 main is held, and `npm run mainhold` says which check and which deploys. Since 19ak-77
 it is no longer a status on pull requests (it marked every open PR red for five days from
 2026-12-19), and there is no `fixes-main` label. It is **news, not a gate**

@@ -284,9 +284,9 @@ function pickChecks(text) {
 
 // The workflows whose runs on main carry `Checks / …` jobs: main's own batched
 // run, the nightly sweep of every lab and browser check (19ak-70b), and the
-// deploys, which carried main's checks until 2026-12-25. A deploy since then
-// has none and reads as a run that did not run the check; once forty newer
-// runs of the other two cover the window that matters, it can go.
+// deploys, which carried main's checks until 2026-12-25. A deploy since then has
+// none and is left out (withoutBareDeploys); once forty newer runs of the other
+// two cover the window that matters, the deploys can go.
 export const WORKFLOWS = ['mainchecks.yml', 'sweep.yml', 'deploy.yml'];
 
 // One list of main's runs from several workflows, newest first, each marked
@@ -295,6 +295,15 @@ export function newestFirst(lists) {
   return lists.flat()
     .map((r) => ({ ...r, kind: { sweep: 'sweep', mainchecks: 'checks' }[/\/(sweep|mainchecks)\.yml(@|$)/.exec(r.path ?? '')?.[1]] ?? 'deploy' }))
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+// Without the deploys that could not have run a check: every one made after the
+// first of main's own check runs. Merges outnumber suites several to one, so
+// left in they fill the runs a walk reads (forty, for --standing) and a red
+// that has stood for days shows only its newest few runs.
+export function withoutBareDeploys(list) {
+  const first = Math.min(...list.filter((r) => r.kind === 'checks').map((r) => Date.parse(r.created_at)));
+  return list.filter((r) => r.kind !== 'deploy' || Date.parse(r.created_at) < first);
 }
 
 // Main's completed check runs, sweeps and (older) deploys, newest first, from the run `at` (an
@@ -318,7 +327,7 @@ export async function mainRuns(back, at = null) {
     }
     runs.push(mine);
   }
-  let list = newestFirst(runs);
+  let list = withoutBareDeploys(newestFirst(runs));
   // A sweep's own culprit job runs while its run is still in progress, so the
   // run named with --run may not be among the completed ones: read it alone.
   if (at && !list.some((r) => String(r.id) === String(at))) {
@@ -513,6 +522,12 @@ async function selftest() {
     [{ id: 20, path: '.github/workflows/sweep.yml', created_at: '2026-12-22T11:17:00Z' }],
   ]);
   say(mixed.map((r) => r.id).join() === '30,20,10' && mixed[1].kind === 'sweep' && mixed[0].kind === 'deploy', `the nightly sweep is walked between the deploys around it, marked as a sweep (got ${mixed.map((r) => `${r.id}:${r.kind}`).join(' ')})`);
+  const cut = withoutBareDeploys(newestFirst([
+    Array.from({ length: 50 }, (_, i) => ({ id: 100 + i, path: '.github/workflows/deploy.yml', created_at: `2026-12-26T00:${String(i + 1).padStart(2, '0')}:00Z` })),
+    [{ id: 2, path: '.github/workflows/mainchecks.yml', created_at: '2026-12-26T00:00:00Z' }, { id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }],
+  ]));
+  say(cut.map((r) => r.id).join() === '2,1', `fifty deploys that ran no check do not crowd out the runs that did; one from before main's own runs stays (got ${cut.map((r) => r.id).join()})`);
+  say(withoutBareDeploys(mixed).length === 3, 'control: with no run of main\'s own, every deploy is walked');
   say(newestFirst([[{ id: 2, path: '.github/workflows/mainchecks.yml', created_at: '2026-12-25T00:00:00Z' }]])[0].kind === 'checks', "a run of main's own checks is named so");
   say(WORKFLOWS[0] === 'mainchecks.yml' && existsSync(join(ROOT, '.github/workflows/mainchecks.yml')), "main's checks are walked, and their workflow exists");
   say(newestFirst([[{ id: 1, path: '.github/workflows/deploy.yml', created_at: '2026-12-22T00:00:00Z' }]])[0].kind === 'deploy', 'control: a deploy alone is a deploy');

@@ -8500,7 +8500,7 @@
     },
     {
       "name": "Heat opens a hole in a film",
-      "shard": "lab48",
+      "shard": "lab47",
       "run": "npm run heathole -- --owed=oil,soap",
       "minutes": 1.5,
       "timeout": 6,
@@ -8515,7 +8515,7 @@
         "middle within 0.5 s; an even film of soap thinned to where film + 1.64e-4 N/m/K x T / SOAP_DROP is",
         "the same everywhere, within 0.02 at every cell across the spot, at Soap Bursts 1 and 0.5 alike, and",
         "a film of 0.15 cleared. On main heat moves neither. About 54 s on SwiftShader, so 0.9 x 1.65 = 1.5",
-        "minutes, in lab48."
+        "minutes, in lab47 (its 12 and this are 13.5 of PART_ROOM's 18; lab48 is full since soapplate went there)."
       ]
     }
   ]

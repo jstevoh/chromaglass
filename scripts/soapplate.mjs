@@ -257,31 +257,37 @@ try {
     log5.destroy();
 
     // 5b: a push no film ever gets (a vortex over the frame at some 300 m/s,
-    // which wants over ten thousand sub-steps): the step must come back.
+    // which wants over ten thousand sub-steps): the step must come back. Pushed
+    // twice: an all-thick film, whose count PROJECT sets, and the same film with a
+    // patch of black in it, whose count THICK_PROJECT sets, in a shader of its own.
     console.log('at 5b, a push no film ever gets');
     {
       const f = plate5.film, ext = new Float32Array((N + 1) * N * 2);
-      const h0 = new Float32Array(N * N);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h0[j * N + i] = 500 + 200 * Math.sin(i * 0.2) * Math.cos(j * 0.13);
       // From a stream function that is zero on the walls, so it is divergence-free face by face.
       const psi = (i, j) => 1e4 * Math.sin((Math.PI * i) / N) * Math.sin((Math.PI * j) / N);
       for (let j = 0; j < N; j++) for (let i = 0; i <= N; i++) ext[j * (N + 1) + i] = psi(i, j + 1) - psi(i, j);
       for (let j = 0; j <= N; j++) for (let i = 0; i < N; i++) ext[(N + 1) * N + j * N + i] = psi(i, j) - psi(i + 1, j);
-      f.write(h0);
-      dev5.queue.writeBuffer(f.buffers.ext, 0, ext);
-      const t = performance.now();
-      f.step(1 / 60, {});
-      const h = (await f.read()).h;
-      const buf = dev5.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
-      const enc = dev5.createCommandEncoder();
-      enc.copyBufferToBuffer(f.buffers.stats, 0, buf, 0, 64);
-      dev5.queue.submit([enc.finish()]);
-      await buf.mapAsync(GPUMapMode.READ);
-      const st = Array.from(new Float32Array(buf.getMappedRange()));
-      buf.destroy();
-      let moved = 0;
-      for (let i = 0; i < h.length; i++) moved = Math.max(moved, Math.abs(h[i] - h0[i]));
-      o.push = { subs: st[3], speed: st[2], before: sum(Array.from(h0)), after: sum(Array.from(h)), low: Math.min(...h), high: Math.max(...h), moved, ms: performance.now() - t };
+      const push = async (patch) => {
+        const h0 = new Float32Array(N * N);
+        for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) h0[j * N + i] = Math.hypot(i - 0.3 * N, j - 0.4 * N) < patch ? 10 : 500 + 200 * Math.sin(i * 0.2) * Math.cos(j * 0.13);
+        f.write(h0);
+        dev5.queue.writeBuffer(f.buffers.ext, 0, ext);
+        const t = performance.now();
+        f.step(1 / 60, {});
+        const h = (await f.read()).h;
+        const buf = dev5.createBuffer({ size: 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        const enc = dev5.createCommandEncoder();
+        enc.copyBufferToBuffer(f.buffers.stats, 0, buf, 0, 64);
+        dev5.queue.submit([enc.finish()]);
+        await buf.mapAsync(GPUMapMode.READ);
+        const st = Array.from(new Float32Array(buf.getMappedRange()));
+        buf.destroy();
+        let moved = 0;
+        for (let i = 0; i < h.length; i++) moved = Math.max(moved, Math.abs(h[i] - h0[i]));
+        return { subs: st[3], speed: st[2], black: st[8], thick: st[9], before: sum(Array.from(h0)), after: sum(Array.from(h)), low: Math.min(...h), high: Math.max(...h), moved, ms: performance.now() - t };
+      };
+      o.push = await push(0);
+      o.pushBlack = await push(0.12 * N);
     }
 
     /*
@@ -623,6 +629,9 @@ const reported = (px) => {
   const p = res.push;
   check('and no push, however wild, asks a step for more than 256 sub-steps: the step comes back', p.speed > 100 && p.subs === 256, `${p.speed.toFixed(0)} m/s, ${p.subs} sub-steps, ${(p.ms / 1000).toFixed(1)} s`);
   check('and the film it pushed is moved and all there (total within 1e-4, nothing under 0)', p.moved > 20 && Math.abs(p.after / p.before - 1) < 1e-4 && p.low >= 0 && Number.isFinite(p.high), `moved ${p.moved.toFixed(0)} nm, total ${((p.after / p.before - 1) * 1e6).toFixed(1)} ppm, ${p.low.toFixed(0)} to ${p.high.toFixed(0)} nm`);
+  const q = res.pushBlack;
+  check('nor does a film with black in it, whose sub-steps are counted by a shader of their own', p.black === 0 && q.black > 0 && q.speed > 100 && q.thick === 256, `${q.speed.toFixed(0)} m/s, ${q.thick} sub-steps, ${(q.ms / 1000).toFixed(1)} s`);
+  check('and that film too is moved and all there (total within 1e-4, nothing under 0)', q.moved > 20 && Math.abs(q.after / q.before - 1) < 1e-4 && q.low >= 0 && Number.isFinite(q.high), `moved ${q.moved.toFixed(0)} nm, total ${((q.after / q.before - 1) * 1e6).toFixed(1)} ppm, ${q.low.toFixed(0)} to ${q.high.toFixed(0)} nm`);
 }
 
 // ── 6. The angle ─────────────────────────────────────────────────────

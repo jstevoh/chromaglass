@@ -1,4 +1,4 @@
-// Main held red: while the same check is red on two main deploys running, main
+// Main held red: while the same check is red on two of main's check runs in a row, main
 // is held, and `npm run mainhold` says so and names the check (PLAN.md 19am).
 // The hold is advisory (19am-2): since 2026-11-22 a PR green on its own checks
 // merges past it. It is a fact to read before a merge (the ship skill and

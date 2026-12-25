@@ -113,10 +113,12 @@ function atCommit(rev, git) {
   none of whose lab or browser parts was cancelled (a cancelled part answered
   nothing, and its merges are in the next suite's diff). A run that deferred
   lab and browser to
-  the nightly sweep ran none of them and so counts as a base: the merge after
+  the nightly sweep ran none of them and so counts as a base: the batch after
   a wide one measures its own diff, and the wide one's checks are the sweep's.
+  So are those of the merges that shared its batch, however narrow: the price
+  of a batch, paid in hours and not in cover, since the sweep runs every one.
   Runs newest first, the API's order; this
-  run itself is left out. Null when none of the newest thirty qualifies, and
+  run itself is left out. Null when none of the runs read qualifies, and
   the suite then runs its node parts and leaves lab and browser to the nightly
   sweep, as it does for any base it cannot read.
 */
@@ -143,8 +145,9 @@ async function mainBase() {
   // the first batched one are read there. The two never overlap (a deploy has
   // had no checks since), and a deploy after that day fails pickBase for want
   // of a reach job, so once mainchecks.yml has an answered run this reads that
-  // list alone.
-  const list = async (wf) => JSON.parse(await ghCurl(`${api}/workflows/${wf}/runs?branch=main&per_page=30`)).workflow_runs ?? [];
+  // list alone. A hundred deploys are read for that first time, since most were
+  // cancelled: on 2026-12-25 the newest that answered was the 26th back.
+  const list = async (wf) => JSON.parse(await ghCurl(`${api}/workflows/${wf}/runs?branch=main&per_page=${wf === 'deploy.yml' ? 100 : 30}`)).workflow_runs ?? [];
   const jobs = new Map();
   for (const wf of ['mainchecks.yml', 'deploy.yml']) for (const r of await list(wf)) {
     if (String(r.id) === String(process.env.GITHUB_RUN_ID)) continue;
@@ -152,7 +155,7 @@ async function mainBase() {
     const base = pickBase([r], (id) => jobs.get(id), process.env.GITHUB_RUN_ID);
     if (base) return { base, why: `run ${r.id}` };
   }
-  return { base: null, why: 'no run of main\'s newest thirty finished its lab and browser parts' };
+  return { base: null, why: 'no run of main\'s that was read finished its lab and browser parts' };
 }
 
 async function selftest() {

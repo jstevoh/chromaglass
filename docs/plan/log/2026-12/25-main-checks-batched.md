@@ -18,7 +18,9 @@ passed since the last one started. A suite asks again as it ends. None waits in 
 cancelled, and nothing sleeps on a runner. `reach.mjs` still decides what a suite measures, from the
 last suite that answered. The tools that read main (`culprit`, `standingreds`, `fingerprints`,
 `flakes`, `mainhold`) read these runs. Replayed on a made day of merges in the self-test: every
-suite runs to its end and no merge outside documents goes unmeasured.
+suite runs to its end and every merge outside documents is in some suite's diff. When a batch
+reaches more than a quarter of the lab and browser checks they still wait for the nightly sweep, as
+a wide merge's did, and so do those of the narrow merges that shared its batch: later, not lost.
 
 **Why the sweep never finished.** Of its parts, two were cut at their bound every night.
 
@@ -26,9 +28,9 @@ suite runs to its end and no merge outside documents goes unmeasured.
   again kept the pressure solved for the old film as the first guess for the new, thick one. The
   thick film's push came out hundreds of times too fast, and the solver cut its step to suit: 5,922
   sub-steps for one frame's step, 36 s on the software renderer, over and over. The same step from a
-  cold start needs 15 to 22. The redraw now starts the pressure from nothing, and the sub-steps are
+  cold start needs 15 at most. Every step now starts the pressure from nothing, and the sub-steps are
   capped at 256 (no real film came near it) with the speed held to what the cap can carry.
-  `npm run soapplate`: past 34 minutes and cut before, 31 of 31 in 6m49s after, with a new line on
+  `npm run soapplate`: past 34 minutes and cut before, 33 of 33 in SOAP_TIME after, with new lines on
   the sub-steps each redraw asks for and one that pushes the film a thousandfold too hard. On a Mac
   the Soap Film look could stall the same way when a film drained and was redrawn.
 - *lab18, the breaking Faraday dishes.* Four dishes, 111 simulated seconds, in one part. Now

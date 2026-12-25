@@ -1,6 +1,6 @@
 name: Main hold
 
-# Says whether main is held (the same check red on two main deploys running;
+# Says whether main is held (the same check red on two of main's check runs running;
 # PLAN.md 19am, the rule and why are at the top of scripts/mainhold.mjs), and
 # answers the red commit status this workflow used to leave on pull requests.
 #
@@ -18,7 +18,8 @@ name: Main hold
 # PRs), then prints the hold, which is where a session reads it from this run's
 # log as it would from `npm run mainhold`.
 #
-# When it runs. Each time a deploy on main finishes, and by hand. No longer on a
+# When it runs. Each time a run of main's checks finishes (mainchecks.yml; until
+# 2026-12-25 they were jobs of the deploy), and by hand. No longer on a
 # pull request: a `pull_request` run was what marked a new head, and with no red
 # status to post there is nothing for one to do. An open PR whose branch still
 # carries the older copy of this file does run it on its pushes; that copy
@@ -35,7 +36,7 @@ name: Main hold
 
 on:
   workflow_run:
-    workflows: [Deploy to Firebase Hosting]
+    workflows: [Main checks]
     types: [completed]
     branches: [main]
   workflow_dispatch:

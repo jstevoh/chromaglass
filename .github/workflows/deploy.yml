@@ -201,6 +201,11 @@ jobs:
     concurrency:
       group: firebase-hosting-live
       cancel-in-progress: false
+    # Fifteen minutes, where 58 runs in the days to 2026-12-25 took 57 to 90
+    # seconds. That night one hung in its checkout for 46 minutes, and while it
+    # hung it held the group above, so no other merge could be published. With no
+    # bound here GitHub's own is six hours.
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     # Where FIREBASE_SERVICE_ACCOUNT lives (step 3 at the top): main only.
     environment: firebase-live
@@ -277,6 +282,8 @@ jobs:
     concurrency:
       group: firebase-hosting-live
       cancel-in-progress: false
+    # The same bound for the same reason: it holds the same group.
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     environment: firebase-live
     permissions:

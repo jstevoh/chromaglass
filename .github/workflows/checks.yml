@@ -251,9 +251,8 @@ jobs:
     # with the longest single checks alone (garden, glow, satellites, faraday's
     # ride, up to 21). Faraday runs as four entries and the lean display as
     # two halves of the looks. The bound stays, for the reason above. One
-    # entry, faraday's `break`, runs past it alone on SwiftShader and is said
-    # so in PLAN 19ak-40b, in a part of its own so nothing else is cut with
-    # it. The cost is the account's queue: 32 parts do not all start at once,
+    # entry, faraday's `break`, ran past it alone on SwiftShader, so since PLAN
+    # 19ak-40b it is two, break2 and break12, each in a part of its own. The cost is the account's queue: 32 parts do not all start at once,
     # so a deploy's Measure runs in two waves, about fifty minutes, where it
     # was one wave cut at 25.
     # And again (PLAN 19ak-57): from 12-09 to 12-14, 7 to 10 parts were cut
