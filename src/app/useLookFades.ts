@@ -3,7 +3,7 @@ import type { VisualizerSettings } from '../types';
 import { clearShowInterval, showNow, showInterval, type ShowIntervalHandle } from '../lib/showClock';
 import { rideSlot, type SettingRide } from '../lib/ride';
 import { lookFadeStep, targetLook, type LaterWrites } from '../lib/lookFade';
-import { isUserPresetId, type UserPreset } from '../lib/userPresets';
+import { extrasOf, isUserPresetId, type UserPreset } from '../lib/userPresets';
 import { findPreset } from '../presets';
 import { FADE_LEVEL_KEYS, type RowFades, type FadeWay } from '../lib/mixFade';
 import type { ArmedLook } from './shared';
@@ -14,7 +14,7 @@ import type { MixSource } from '../lib/mixer';
 import { setGoDoor } from './setNow';
 import { keepWall, wallHasTwo } from '../lib/projectorBank';
 import { keepStack } from '../lib/stackedLook';
-import { stackBackOf } from '../presetsStacked';
+import { stackBackFor } from '../presetsStacked';
 import { focusDraws } from '../lib/projectorFocus';
 import { crossAt, deckPlan, dishOf, drawingOf } from '../lib/deckDissolve';
 import { clearLookFadeRing, setLookFadeRing, updateLookFadeRing } from '../lib/lookFadeRing';
@@ -220,7 +220,7 @@ export function useLookFades({
   /** A user look's dyes, for the back plate to register as the front's Go does. */
   const backExtras = (id: string) => {
     const up = isUserPresetId(id) ? userPresetsRef.current.find(p => p.id === id) : null;
-    return up ? { contract: up.contract ?? null, injectStyles: up.injectStyles ?? null, liquids: up.liquids ?? null } : undefined;
+    return up ? extrasOf(up) : undefined;
   };
 
   /*
@@ -297,7 +297,7 @@ export function useLookFades({
     // All but a two-projector wall, which stays as the operator built it (lib/projectorBank's keepWall, PLAN 51c-7).
     // A stacked look sends its back look in the same fade; any other Go lets a
     // stack's back look go, and keeps a hand-sent one's dish (lib/stackedLook).
-    const backId = isUserPresetId(next.id) ? undefined : stackBackOf(next.id);
+    const backId = stackBackFor(next.id, next.settings);
     const back = backId ? findPreset(backId) : undefined;
     dissolve(frontWait, seconds, false, next.settings, (fade) => {
       adoptPreset(next.id);
@@ -431,7 +431,7 @@ export function useLookFades({
     renders; the back's handover waits for the second plate to exist.
   */
   const stackOnLay = useCallback((presetId: string, frontSettings: Partial<VisualizerSettings>) => {
-    const backId = isUserPresetId(presetId) ? undefined : stackBackOf(presetId);
+    const backId = stackBackFor(presetId, frontSettings);
     const back = backId ? findPreset(backId) : undefined;
     if (back) {
       stopWait(backWait);

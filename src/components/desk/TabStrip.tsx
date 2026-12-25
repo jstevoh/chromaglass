@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, ArrowRight, Pencil, Plus, Copy, Trash2 } from 'lucide-react';
 import { TAB_NAME_MAX, TABS_MAX } from '../../lib/deskTabs';
@@ -81,13 +81,19 @@ function tabChipShift(index: number, fromIndex: number, targetIndex: number, spa
  * mid-show must not leave a tab half renamed, and arrows stay in the editor
  * for a keyboard and a screen reader.
  */
-export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, onEditingChange, height = 32, touch = false }: {
+export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAddPanel, editGroupLead, onEditingChange, height = 32, touch = false }: {
   tabs: { id: string; name: string }[];
   tab: string;
   onTab: (id: string) => void;
   onEdit: (e: TabEdit) => void;
   /** The panel browser, for the tab that is up. */
   onAddPanel?: () => void;
+  /**
+   * Optional control grouped beside the tab pencil as the desk's edit group
+   * (PLAN 55-40: `+ Panel` and the pencil). Kept outside `data-testid="desk-tabs"`
+   * so tab-iteration checks still see only tab chips inside it.
+   */
+  editGroupLead?: ReactNode;
   /** Fires when the pencil's edit mode opens or closes. */
   onEditingChange?: (editing: boolean) => void;
   height?: number;
@@ -280,7 +286,21 @@ export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAdd
   const fill = touch && tabs.length <= 4;
   const tight = !touch;
   const canReorder = tabs.length > 1;
-  return (
+  const pencilButton = (
+    <button
+      ref={pencil}
+      onClick={toggle}
+      className={`inline-flex shrink-0 items-center justify-center text-muted transition-colors hover:bg-hover hover:text-text ${editGroupLead ? '' : 'rounded-md'} ${open ? 'bg-hover text-text' : ''}`}
+      style={{ width: touch ? 48 : height, height: touch ? 48 : height }}
+      title="Edit the tabs: rename, reorder, add or take one away"
+      aria-label="Edit the tabs"
+      aria-expanded={!!open}
+      data-testid="tabs-edit"
+    >
+      <Pencil size={touch ? 18 : 14} />
+    </button>
+  );
+  const strip = (
     <div className="flex min-w-0 items-center gap-1" data-testid="desk-tabs">
       {/* Half the header at most on the desk, where it is centred between two clusters; the sheet's width on the phone or when wrapped below 768 px. */}
       <div ref={scrollerRef} className={`min-w-0 overflow-x-auto scrollbar-hide ${touch ? 'flex-1' : 'max-w-full md:max-w-[min(52vw,720px)]'}`}>
@@ -331,18 +351,34 @@ export const TabStrip = memo(function TabStrip({ tabs, tab, onTab, onEdit, onAdd
           })}
         </div>
       </div>
-      <button
-        ref={pencil}
-        onClick={toggle}
-        className={`inline-flex shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-text ${open ? 'bg-hover text-text' : ''}`}
-        style={{ width: touch ? 48 : height, height: touch ? 48 : height }}
-        title="Edit the tabs: rename, reorder, add or take one away"
-        aria-label="Edit the tabs"
-        aria-expanded={!!open}
-        data-testid="tabs-edit"
+      {!editGroupLead && pencilButton}
+      {!editGroupLead && open && createPortal(
+        <TabEditor
+          tabs={tabs}
+          tab={tab}
+          onEdit={onEdit}
+          onAddPanel={onAddPanel ? () => { setOpen(null); onAddPanel(); } : undefined}
+          onClose={() => setOpen(null)}
+          at={touch ? null : open}
+          pencilRef={pencil}
+          touch={touch}
+        />,
+        document.body,
+      )}
+    </div>
+  );
+  if (!editGroupLead) return strip;
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      {strip}
+      <div
+        className="inline-flex h-8 shrink-0 items-center overflow-hidden rounded-md border border-border-strong bg-elevated"
+        data-testid="desk-edit-group"
       >
-        <Pencil size={touch ? 18 : 14} />
-      </button>
+        {editGroupLead}
+        <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+        {pencilButton}
+      </div>
       {open && createPortal(
         <TabEditor
           tabs={tabs}

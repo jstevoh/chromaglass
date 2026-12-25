@@ -191,8 +191,10 @@ function selftest() {
     // `checks` also waits for the Mac probe since the Mac shards moved to the
     // sweep, and a need that was skipped (a hand run that left the Mac alone)
     // would skip it too, hence `!cancelled()`; what is pinned is still that
-    // it obeys `fresh`.
-    && has('sweep.yml', '    needs: [fresh, mac]', "    if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}", '    uses: ./.github/workflows/checks.yml'), 'sweep.yml takes the mark, asks again and obeys the answer');
+    // it obeys `fresh`. It waits for the `home` probe too (PLAN 50h-4b, which
+    // Measure parts the owner's Macs take), skipped the same way when the
+    // switch is off.
+    && has('sweep.yml', '    needs: [fresh, mac, home]', "    if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}", '    uses: ./.github/workflows/checks.yml'), 'sweep.yml takes the mark, asks again and obeys the answer');
   say(has('sweep.yml', "  group: sweep-${{ github.ref }}-${{ (github.event_name == 'schedule' || inputs.if_due) && 'due' || 'hand' }}", '  cancel-in-progress: false'),
     'the cron or a merge cannot push a waiting hand run out of the queue');
 

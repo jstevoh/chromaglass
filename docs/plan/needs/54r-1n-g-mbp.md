@@ -8,3 +8,5 @@ Added: 2026-12-24
 
 The show runs live on a projector, with no stream or recording. What grows here is show-critical;
 what grows only in the stream-on arm (54r-1n-f's needs file) waits until after the show.
+
+Reading 2026-12-25 on the MacBook Pro at `0ea4fc01d` (plan log `docs/plan/log/2026-12/25-mbp-readings-third.md`), 20-minute stream-off arm: exit 1 on the look-on-the-glass mark only, which cannot pass at `--look-minutes 1` (54r-1n-g3). WebKit Malloc +2.8 MB a look over the arm (mark: under 1), 0.6 over minutes 10 to 20. 3 h soak still owed.
