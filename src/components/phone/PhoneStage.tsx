@@ -51,6 +51,7 @@ import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
 import { PhoneInkTitle } from './PhoneInkTitle';
+import { PhoneReady } from './PhoneReady';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
@@ -1618,6 +1619,8 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               <PhoneInkTitle settings={p.mixer.settings} onSetting={p.mixer.onSetting} hasMark={p.mixer.hasMark} />
             </>
           )}
+          <SectionLabel>Ready for the show</SectionLabel>
+          <PhoneReady />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             <Tile

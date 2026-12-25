@@ -7,6 +7,7 @@ import {
   type RemoteMessage,
   type RemoteState,
 } from '../lib/remoteProtocol';
+import { putGuests } from '../lib/guests';
 import {
   RELAY_PING_BURST,
   RELAY_PING_BURST_MS,
@@ -26,7 +27,7 @@ export type RemoteStatus = 'connecting' | 'connected' | 'offline' | 'denied' | '
 
 interface UseRemoteLinkOptions {
   /** `tv` is a TV at home playing the plate as video (PLAN 12-tv, components/TvDisplay.tsx); it takes the show key, as a mirror does. */
-  role: 'display' | 'controller' | 'mirror' | 'tv';
+  role: 'display' | 'controller' | 'mirror' | 'tv' | 'guest';
   /** Called for every message addressed to this role. */
   onMessage?: (message: RemoteMessage) => void;
   /** Display only: called for binary frames (`CGPC` DAW bridge audio). */
@@ -155,7 +156,8 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
       // page has nothing to talk to. Probe before opening a socket, since a
       // refused handshake is a console error nothing can suppress. A phone
       // was pointed here deliberately, so it connects straight away.
-      if (role !== 'controller') {
+      // A guest comes from a card with its key in the address, as a phone does.
+      if (role !== 'controller' && role !== 'guest') {
         void relayInfo().then((info) => {
           if (closedRef.current) return;
           if (info) {
@@ -270,7 +272,7 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           // hears why too: pairing has more reasons than a wrong key.
           closedRef.current = true;
           setStatus('denied');
-          if (role === 'tv') onMessageRef.current?.(message);
+          if (role === 'tv' || role === 'guest') onMessageRef.current?.(message);
           return;
         }
         if (message.type === 'clock-pong') {
@@ -293,11 +295,16 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           }
           return;
         }
+        // Who is playing as a guest goes to the one small store the desk's and
+        // the phone's Guests rows read (lib/guests.ts), with this link's own
+        // door back, so no component between here and there carries it.
+        if (message.type === 'guests') { putGuests(message, send); return; }
         onMessageRef.current?.(message);
       };
 
       socket.onclose = () => {
         socketRef.current = null;
+        if (role === 'display' || role === 'controller') putGuests(null);
         if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
         clock.reset();
         if (closedRef.current || lockedRef.current) return;   // refused, locked out, or torn down on purpose: keep that status
@@ -347,6 +354,7 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       closedRef.current = true;
+      if (role === 'display' || role === 'controller') putGuests(null);
       retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);
       if (pingTimer.current) { clearTimeout(pingTimer.current); pingTimer.current = null; }
