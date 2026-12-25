@@ -71,7 +71,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { launchChromium, port, untilServing } from './chromium.mjs';
-import { BEAT_MS, BEAT_STALL_MS, gapSummary, gapWords, longGaps, madeGaps } from './offthread-gaps.mjs';
+import { BEAT_MS, BEAT_STALL_MS, gapSummary, gapWords, longGaps, madeGaps, threadWork, workTogether, workWords } from './offthread-gaps.mjs';
 
 const PORT = port(4399);
 const SETTLE_MS = 3000;
@@ -233,7 +233,7 @@ async function window_(page, where, inWorker, refresh, seconds) {
   const a1 = await page.evaluate(APP), e1 = await where().evaluate(ENGINE);
   return {
     ...stats(own.frames, refresh, spent), others: own.other, pageFrames, faded: moved(own.seen), dimmed: own.seen.dimmer ?? 0,
-    gaps: longGaps(own, refresh), beats: own.beats / spent, gate: { skipped: e1.skipped - e0.skipped, held: e1.held - e0.held },
+    gaps: longGaps(own, refresh), work: threadWork(own), spent, beats: own.beats / spent, gate: { skipped: e1.skipped - e0.skipped, held: e1.held - e0.held },
     renders: (a1.renders - a0.renders) / spent, laid: e1.laid - e0.laid, fresh: e1.fresh - e0.fresh,
     grid: e1.grid, dpr: e1.dpr, stepRate: e1.stepRate, stepsPerSec: e1.stepsPerSec, engine: e1.label, software: e1.software, renderer: e1.renderer,
   };
@@ -359,6 +359,11 @@ export async function readApp({ seconds, tries, json, hosted, sim, gaps }) {
         const whole = Object.fromEntries(['page', 'worker'].map((a) => [a, gapSummary(runs.flatMap((r) => r[a][id].gaps))]));
         const both = (key) => `${whole.page[key]} → ${whole.worker[key]}`;
         console.log(`  ${name.padEnd(15)} ${both('n')} long gaps: busy ${both('busy')}, asked and not drawn ${both('undrawn')}, not asked ${both('unasked')}`);
+      }
+      console.log(`\n  what each thread carried, the ${tries} tr${tries === 1 ? 'y' : 'ies'} together (the page's messages are not timed; a message's handler is script, so its time reads on a software GPU too)`);
+      for (const [id, name] of LOADS) for (const a of ['page', 'worker']) {
+        const cells = runs.map((r) => r[a][id]);
+        console.log(`  ${name.padEnd(15)}${a.padEnd(7)} ${workWords(workTogether(cells.map((s) => s.work)), cells.reduce((n, s) => n + s.spent, 0))}`);
       }
     }
     console.log('');

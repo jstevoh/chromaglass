@@ -123,6 +123,51 @@ export function gapWords(s, gate) {
 }
 
 /**
+ * What the thread spent a window on, whether or not a gap came of it.
+ *
+ * The long gaps say where the worst moments went; this says what the thread
+ * carries all the time: each kind of message by count, total and longest, the
+ * callbacks that submitted a plate frame, the ones that did not (in the worker
+ * that is the picture loop beside the engine's), and the stretches without a
+ * tick. It is the half of the reading a software GPU can give: a message's
+ * handler is script, and script costs here what it costs on a Mac to within
+ * the two processors, so a handler that takes a refresh shows in the cloud
+ * before any Mac is asked. The frames' own time does not carry over: a
+ * software GPU's submit is nothing like a real one's.
+ */
+export function threadWork({ frames, calls = [], stalls = [], tasks = [] }) {
+  const tally = (spans) => ({ n: spans.length, ms: spans.reduce((s, [a, b]) => s + (b - a), 0), longest: spans.reduce((m, [a, b]) => Math.max(m, b - a), 0) });
+  const kinds = {};
+  for (const [a, b, type] of tasks) (kinds[type] ??= []).push([a, b]);
+  return {
+    messages: Object.fromEntries(Object.entries(kinds).map(([type, spans]) => [type, tally(spans)])),
+    draws: tally(frames.map((f) => [f[1], f[2]])), others: tally(calls.map((c) => [c[1], c[2]])), stalls: tally(stalls),
+  };
+}
+
+/** Several windows' work as one (the tries of one load in one arm). */
+export function workTogether(works) {
+  const add = (a, b) => (a ? { n: a.n + b.n, ms: a.ms + b.ms, longest: Math.max(a.longest, b.longest) } : { ...b });
+  const out = { messages: {}, draws: null, others: null, stalls: null };
+  for (const w of works) {
+    for (const key of ['draws', 'others', 'stalls']) out[key] = add(out[key], w[key]);
+    for (const [type, t] of Object.entries(w.messages)) out.messages[type] = add(out.messages[type], t);
+  }
+  return out;
+}
+
+/** The work as words, over `seconds` of windows: the three costliest kinds of message, then the callbacks and the stretches without a tick. */
+export function workWords(w, seconds) {
+  const each = (t) => `${(t.n / seconds).toFixed(0)}/s, ${ms(t.ms / seconds)} ms/s, longest ${ms(t.longest)} ms`;
+  const kinds = Object.entries(w.messages).sort((a, b) => b[1].ms - a[1].ms);
+  const said = kinds.slice(0, 3).map(([type, t]) => `'${type}' ${each(t)}`).join('; ');
+  const all = kinds.reduce((s, [, t]) => s + t.ms, 0);
+  return `${kinds.length ? `messages ${ms(all / seconds)} ms/s in ${kinds.length} kinds (${said})` : 'no message timed'}; `
+    + `plate callbacks ${each(w.draws)}; other callbacks ${each(w.others)}; `
+    + `${w.stalls.n} stretch${w.stalls.n === 1 ? '' : 'es'} without a tick, longest ${ms(w.stalls.longest)} ms`;
+}
+
+/**
  * The reading told its own answer first, on made data: sixty refreshes with
  * three holes of three refreshes, one of each cause, and one hole of a single
  * refresh that is no long gap. A reading that named every gap "busy", or lost
@@ -143,7 +188,10 @@ export function madeGaps() {
   const gaps = longGaps({ frames, calls, stalls, tasks }, R);
   const causes = gaps.map((g) => g.cause).join(', ');
   const first = gaps[0];
+  const work = threadWork({ frames, calls, stalls, tasks });
   const ok = gaps.length === 3 && causes === 'busy, undrawn, unasked'
+    && work.messages.settings.n === 1 && Math.abs(work.messages.settings.longest - 40) < 0.01 && Math.abs(work.messages.ear.ms - 1) < 0.01
+    && work.draws.n === 50 && Math.abs(work.draws.ms - 150) < 0.01 && work.others.n === 3 && work.stalls.n === 1
     && gaps.every((g) => g.between === 3) && gaps.map((g) => g.asked).join() === '0,3,0'
     && Math.abs(first.messages - 40) < 0.01 && Math.abs(first.byType.settings - 40) < 0.01 && first.script < 0.01
     && gaps[1].stalled === 0 && gaps[2].stalled === 0;
