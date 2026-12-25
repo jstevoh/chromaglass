@@ -1,8 +1,8 @@
 /**
  * Does the Mac app's plate helper live through a show, launch after launch (PLAN 13-native-9e)?
  *
- *   CG_DAWN_NODE=<path> npm run helperlives                        8 launches of 75 s with that build
- *   CG_DAWN_NODE=<path> npm run helperlives -- --control <path>    each launch paired with one of another build, which must die
+ *   CG_DAWN_NODE=<path> npm run helperlives -- --control <path>    8 launches of 75 s, each paired with one of an unrepaired build, which must die
+ *   CG_DAWN_NODE=<path> npm run helperlives -- --no-control        that build alone: it says the helper lived, not that the repair is why
  *   ... -- --runs 8 --seconds 75 --look classic --out <dir>        `--no-build` keeps dist/ and the Swift build as they are
  *
  * A Mac only. The helper ended with exit 11 in about three launches in four, five to seventy
@@ -18,9 +18,11 @@
  *
  * What is read is the app's own report (`chromaglass-plate.json`'s twin, at the path given to
  * `--dawn-plate`), written every five seconds and once more when the helper goes: whether it
- * went, with what status, and the frames it had drawn. A launch counts as lived only if it was
- * still drawing at the end: a helper that never started, or stopped drawing without going, is
- * a failure here and not a pass.
+ * went, with what status, the frames it had drawn, and what it said went wrong. A launch counts
+ * as lived only if it was still drawing at the end, had drawn at least `FLOOR` frames for every
+ * second of the count, and reported no error. A helper that never started, one that stopped or
+ * crawled without going, and a plate the app gave up on with its helper still running are all a
+ * dark wall in a show, so they are failures here and not passes.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,17 +33,31 @@ import { buildPlateBundle } from './dawnplate-pack.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const args = process.argv.slice(2);
+// Read strictly: `--control=<path>` or a misspelt word used to be passed over in silence, and the
+// run then went ahead without its control and still ended green.
+const TAKES_A_VALUE = ['control', 'runs', 'seconds', 'look', 'out'];
+const STANDS_ALONE = ['no-control', 'no-build'];
+for (let i = 0; i < args.length; i++) {
+  const name = args[i].replace(/^--/, '');
+  if (args[i].startsWith('--') && STANDS_ALONE.includes(name)) continue;
+  if (!args[i].startsWith('--') || !TAKES_A_VALUE.includes(name)) throw new Error(`helperlives does not know "${args[i]}": it takes ${[...TAKES_A_VALUE.map((n) => `--${n} <value>`), ...STANDS_ALONE.map((n) => `--${n}`)].join(', ')}`);
+  if (args[i + 1] === undefined || args[i + 1].startsWith('--')) throw new Error(`--${name} needs a value after it`);
+  i++;
+}
 const flag = (name) => args.includes(`--${name}`);
 const opt = (name, d) => { const i = args.indexOf(`--${name}`); return i >= 0 ? args[i + 1] : d; };
 const RUNS = Number(opt('runs', 8));
 const SECONDS = Number(opt('seconds', 75));
 /** The app rewrites its report this often. */
 const PERIOD = 5;
+/** Frames a second, over the whole count, under which a launch did not play a show: film's own rate, about a fifth of what this plate draws on a 120 Hz screen. */
+const FLOOR = 24;
 /** The show has this long to open and draw its first frame; the count of seconds starts there. */
 const OPENS_IN = 60;
 
 if (process.platform !== 'darwin') { console.log('helperlives needs a Mac: it launches the native app. `npm run dawnmaps` is the part any machine can run.'); process.exit(2); }
 if (!(Number.isInteger(RUNS) && RUNS > 0 && SECONDS >= PERIOD * 2)) throw new Error('--runs takes a whole number over 0, --seconds at least 10');
+if (flag('control') === flag('no-control')) throw new Error('name a build without the repair with --control <path>, or say --no-control: a count of launches that lived means little without one that must die');
 const node = (path, name) => {
   if (!path || !existsSync(path)) throw new Error(`${name} must name a dawn.node with the IOSurface import (mac/dawn/build.sh prints its path), not "${path ?? ''}"`);
   return resolve(path);
@@ -100,14 +116,18 @@ async function launch(dawn, name) {
     if (gone === null) { child.kill('SIGKILL'); await pause(500); }
   }
   const status = page.helperEnded ? Number(/the helper ended \((-?\d+)\)/.exec((page.errors ?? []).join('\n'))?.[1] ?? NaN) : null;
-  const lived = !page.helperEnded && early === null && drewAt !== null && !stalled;
+  const errors = page.errors ?? [];
+  const slow = frames < FLOOR * SECONDS;
+  const lived = !page.helperEnded && early === null && drewAt !== null && !stalled && !slow && errors.length === 0;
   const why = page.helperEnded ? `the helper ended (${status}) after ${frames} frames, ${((movedAt - began) / 1000).toFixed(0)} s in`
     : early !== null ? `the app ended by itself (${early})`
       : drewAt === null ? `nothing drawn in ${OPENS_IN} s`
         : stalled ? `it stopped drawing at ${frames} frames`
-          : `lived, ${frames} frames`;
-  console.log(`  ${name}: ${why}${page.errors?.length && !page.helperEnded ? `; ${page.errors[0]}` : ''}`);
-  return { name, lived, status, frames, why, errors: page.errors ?? [] };
+          : slow ? `it drew only ${frames} frames, under ${FLOOR} a second`
+            : errors.length ? `it drew ${frames} frames and reported an error`
+              : `lived, ${frames} frames`;
+  console.log(`  ${name}: ${why}${errors.length && !page.helperEnded ? `; ${errors[0]}` : ''}`);
+  return { name, lived, status, frames, why, errors };
 }
 
 const rows = { built: [], control: [] };
@@ -123,8 +143,9 @@ const lived = rows.built.filter((r) => r.lived).length;
 line(lived === RUNS, `the plate's helper lived through every launch: ${lived} of ${RUNS}, ${SECONDS} s each, ${rows.built.reduce((n, r) => n + r.frames, 0)} frames in all (${built})`);
 if (control) {
   // Read as signals: 11 is the freed promise read as one, and 1 of 20 crash reports of the same fault jumped to it and read 10.
-  const died = rows.control.filter((r) => r.status === 11 || r.status === 10).length;
-  line(died > 0, `control, a build without the repair, dies of it on the same Mac in the same hour: ${died} of ${RUNS} launches ended with exit 11 or 10 (${control})`);
-} else console.log('     no --control: this says the helper lived, not that it would have died without the repair');
+  // Only a helper that had drawn counts: one that dies before its first frame has some other fault, and would pass this for it.
+  const died = rows.control.filter((r) => (r.status === 11 || r.status === 10) && r.frames > 0).length;
+  line(died > 0, `control, a build without the repair, dies of it on the same Mac in the same hour: ${died} of ${RUNS} launches ended with exit 11 or 10 after drawing (${control})`);
+} else console.log('     --no-control: this says the helper lived, not that it would have died without the repair');
 console.log(`each launch's report and output: ${out}`);
 process.exit(failed ? 1 : 0);

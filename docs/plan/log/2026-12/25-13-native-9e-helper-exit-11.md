@@ -31,15 +31,21 @@ What it measured.
 
 | | unrepaired | repaired |
 |---|---|---|
-| cloud, runs that destroy or unmap mid-map (300 turns of 8 buffers) | 7 of 10 died | 0 of 10 died |
-| cloud, runs that only read, or drop the buffer | 0 of 10 died | 0 of 10 died |
-| valgrind, bad reads or writes: destroy, unmap, drop | 1, 1, 0 | 0, 0, 0 |
+| cloud, runs that destroy or unmap mid-map (300 turns of 8 buffers) | 9 of 10 died | 0 of 10 died |
+| cloud, runs that drop the buffer object, its map waiting | 0 of 5 died | 0 of 5 died |
+| cloud, runs that only read | 0 of 5 died | 0 of 5 died |
+| valgrind, bad reads or writes: destroy, unmap | 1, 1 | 0, 0 |
 | MacBook Pro, app runs of 75 s with the page driving | MBP-PENDING | MBP-PENDING |
+
+The dropped-buffer row looks idle and is not: a build with the promise repaired and the wrapper's guard
+taken out died in 5 of 5 of those runs and in none of the others, so that row is what holds the second
+half of the repair. The cloud runs overwrite freed memory, so that a bad read shows and is not luck.
 
 Checks. `npm run dawnmaps` fails the day the published package stops dying (then the patch can go), and
 with `CG_DAWN_NODE` it also asks that the built one lives through all four arms. `mac/dawn/build.sh`
 ends with it, so a build that lost the repair does not finish. `npm run helperlives` (a Mac, in the
-app) launches the real app over and over with the built helper, beside an unrepaired one if given.
+app) launches the real app over and over with the built helper, beside an unrepaired one
+(`--control`), or says that it ran without one (`--no-control`).
 `npm run surfaceports` reads that the patch lands whole on Dawn's text and once only.
 
 ## Found

@@ -19,16 +19,23 @@
  *             readback. Every map must resolve.
  *   destroy   destroys each buffer with its map waiting. Every map must reject.
  *   unmap     unmaps it instead. Every map must reject.
- *   drop      lets go of the buffer altogether, its map waiting. Every map must resolve: the
- *             map holds the buffer in Dawn, and only its JavaScript wrapper is collected.
+ *   drop      lets go of the buffer altogether, its map waiting. Every map must reject: the
+ *             collector takes the JavaScript wrapper, and the wrapper takes Dawn's buffer with it.
  *
  * The collection between the reject and Dawn's answer is what made the fault come and go, so
- * each arm forces one (`--expose-gc`) every turn. Even so the freed record is sometimes still
- * intact when it is read: of the stock package's ten destroy and unmap runs, between one and
- * four have lived on software Vulkan. That is why each arm runs `RUNS` times, and why the
- * control is that the stock package dies at least once across its destroy and unmap runs. If it ever stops dying, either Dawn has mended this
- * upstream (and the repair can go when the pinned version moves) or this script has stopped
- * reaching the fault, and in both cases a green line for the built one means nothing.
+ * each arm forces one (`--expose-gc`) every turn. The freed record can still be intact when it is
+ * read, and then the fault passes unseen (the published package lived through two or three of its
+ * ten runs), so each run also asks the platform's allocator to overwrite memory as it is freed.
+ * With that, builds without the repair died in 34 of 36 destroy and unmap runs on
+ * software Vulkan.
+ *
+ * The drop arm is for the repair's other half, the wrapper freed while its map waits. A build
+ * with only the promise mended died in eight of eight drop runs and lived through every destroy
+ * and unmap run, so without this arm half a repair reads green. The published package mostly
+ * lives through it, so its control is made of the other two: it must die at least once across its
+ * destroy and unmap runs. If it ever stops dying, either Dawn has mended this upstream (and the
+ * repair can go when the pinned version moves) or this script has stopped reaching the fault, and
+ * in both cases a green line for the built one means nothing.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -46,6 +53,8 @@ const WHAT = {
   unmap: 'a buffer unmapped with its map waiting',
   drop: 'a buffer let go of with its map waiting',
 };
+/** Each platform's own word to its allocator (macOS, glibc) to overwrite memory as it is freed. */
+const SPOILED = { MallocScribble: '1', MALLOC_PERTURB_: '85' };
 const DAWN_NPM = '0.6.2';
 const CACHE = join(fileURLToPath(new URL('..', import.meta.url)), 'node_modules', '.cache', 'dawnplate');
 const NO_ADAPTER = 9;
@@ -68,17 +77,22 @@ async function runArm(arm, dawnFile) {
   const source = device.createBuffer({ size: SIZE, usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST });
   const settled = { resolved: 0, rejected: 0 };
   const turn = () => new Promise((r) => setImmediate(r));
+  // The drop arm's handlers are made out here and never name the buffer. A handler written inside
+  // `one` holds the buffer until its map has settled, so nothing was ever let go of: counted, none
+  // of 2400 wrappers was gone when its map came back that way, and all 2400 are this way.
+  const count = [() => { settled.resolved++; }, () => { settled.rejected++; }];
+  const keep = (buffer, mapped) => {
+    held.add(buffer);
+    mapped.then(() => { count[0](); held.delete(buffer); buffer.unmap(); buffer.destroy(); }, count[1]);
+  };
   const one = () => {
     const buffer = device.createBuffer({ size: SIZE, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const encoder = device.createCommandEncoder();
     encoder.copyBufferToBuffer(source, 0, buffer, 0, SIZE);
     device.queue.submit([encoder.finish()]);
-    if (arm === 'control') held.add(buffer);
     // Nothing keeps the promise, as nothing in the engine does once its handlers are on it.
-    buffer.mapAsync(GPUMapMode.READ).then(() => {
-      settled.resolved++;
-      if (held.delete(buffer)) { buffer.unmap(); buffer.destroy(); }
-    }, () => settled.rejected++);
+    const mapped = buffer.mapAsync(GPUMapMode.READ);
+    if (arm === 'control') keep(buffer, mapped); else mapped.then(...count);
     if (arm === 'destroy') buffer.destroy();
     if (arm === 'unmap') buffer.unmap();
   };
@@ -100,7 +114,7 @@ async function runArm(arm, dawnFile) {
 /** Runs an arm and says how it ended: `{ code, signal, settled }`. */
 function play(arm, dawnFile) {
   return new Promise((done) => {
-    const child = spawn(process.execPath, ['--expose-gc', fileURLToPath(import.meta.url), '--arm', arm, dawnFile], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['--expose-gc', fileURLToPath(import.meta.url), '--arm', arm, dawnFile], { env: { ...process.env, ...SPOILED }, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let err = '';
     child.stdout.on('data', (d) => { out += d; });
@@ -162,7 +176,7 @@ if (built) {
   const all = TURNS * PER_TURN;
   const runs = await readArms(built, ARMS);
   for (const arm of ARMS) {
-    const rejects = arm === 'destroy' || arm === 'unmap';
+    const rejects = arm !== 'control';
     const want = rejects ? { resolved: 0, rejected: all } : { resolved: all, rejected: 0 };
     const good = runs[arm].filter((r) => r.code === 0 && r.settled?.resolved === want.resolved && r.settled?.rejected === want.rejected).length;
     line(good === RUNS, `${WHAT[arm]}: the built dawn.node lives and all ${all} maps ${rejects ? 'reject' : 'resolve'} in ${good} of ${RUNS} runs${good === RUNS ? '' : ` (${told(runs[arm])})`}`);
