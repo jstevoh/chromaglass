@@ -72,6 +72,7 @@ export async function openLab({ entry = 'scripts/lab-entry.ts', plugins = [], ta
       args: process.platform === 'darwin' && !software ? [] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-vulkan=swiftshader', '--use-webgpu-adapter=swiftshader'],
     });
     const page = await browser.newPage();
+    await page.addInitScript((v) => { globalThis.CGV = v; }, process.env.V ?? ''); // diagnostic, not to merge
     page.on('console', (m) => { if (process.env.LAB_ALL || /lost|error/i.test(m.text())) console.log('  [lab]', m.text().slice(0, 300)); });
     page.on('pageerror', (e) => console.log('  [lab error]', e.message.slice(0, 300)));
     await page.goto(`http://localhost:${port}/`);

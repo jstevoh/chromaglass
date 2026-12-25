@@ -731,6 +731,16 @@ fn filmFaces(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   }
   return select(m, 0.0, up && down);
 }
+// How near other oil faces the edge whose middle is m (0 to 1), out along the water: water first, then oil.
+fn faced(m: vec2f, u: vec2f, n: f32) -> f32 {
+  var water = false;
+  for (var k = 1; k <= 6; k++) {
+    let o = cc(vec2i(round(m - u * f32(k))), n);
+    if (o < 0.5) { water = true; } else if (water && o > 0.55) { return smoothstep(6.5, 4.5, f32(k)); }
+  }
+  // No water seen, yet an edge: the film's drawn thinner than the walk's step.
+  return 0.0;
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -753,7 +763,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // And water with other oil straight across it and open along its edge: not a round pocket's own wall, nor a
   // small shut drop's (filmFaces, FILM_FACES, PLAN 53-16a).
   let faces = select(0.0, filmFaces(p, g, gl, n), A.a.z > 0.0 && drainF > 0.0 && cc(p, n) < 0.5);
-  let film = faces > 0.01;
+  let mode = A.b.w;
+  let film = faces > 0.01 && mode < 1.5;
   let wide = tw.x == 0.0 && tw.y > 0.5 && !film;
   // The edge's law (the vote's account above CAP_REACH): last step's vote round here (capFace's .w: 1.5 slowed,
   // 1 whole, 1.25 no edge near), past VOTE_S_LEAST, a thread's own cell's too; a film as capPull leaves it, and
@@ -761,7 +772,16 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let vote = select(1.25, textureLoad(prevF, p, 0).w, A.b.x > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
   let slowed = select(select(!wide, false, vote < 1.1), true, vote > 1.4);
   let whole = !film && !slowed;
-  let k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
+  var k0 = select(kappa / clamp(1.0 - kappa * d, 0.5, 2.0), curvMid(vec2f(p) + g / gl * d, n), whole);
+  if (mode > 1.5 && whole && A.a.z > 0.0) {
+    let m = vec2f(p) + g / gl * d;
+    let f = faced(m, g / gl, n);
+    if (f > 0.0) {
+      let deep = (mode - 1.0) * f;
+      let ki = curvMid(m + g / gl * deep, n);
+      k0 = ki / clamp(1.0 + ki * deep, 0.5, 2.0);
+    }
+  }
   // σ(κ + 2/w − 2/h), a thread's and its beads' slowed by THREAD_PULL (capPull) and, since 38e-2c, here too.
   // (capPull slows what its tw reads as a thread or a bead, tw.y < ½: so a slowed edge's cell is passed as one.)
   var k = capPull(select(select(vec2f(tw.x, 0.0), vec2f(0.0, 1.0), whole), tw, film), k0);
@@ -780,7 +800,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
   let x = 2.0 * k - kPrev - pPrev;
   let w = gl * gl;
-  let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film);
+  let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film && mode < 0.5);
   textureStore(dst, p, vec4f(w * x, w * k, w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
