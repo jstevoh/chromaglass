@@ -858,6 +858,30 @@ const METAL_QUESTION = `
   let look = null;
   for (let tries = 0; tries < 20 && !look; tries++) { look = (await window.webkit.messageHandlers.chromaglass.postMessage({ name: 'metal-projector', body: { op: 'look' } })).look; if (!look) await sleep(100); }
   out.look = look;
+  /*
+    PLAN 54r-0c-2: the stand-by card over this wall. The app plays the clip itself in a
+    layer above the wall's, so the wall's own picture (the look read above) cannot say whether it is
+    up: the app is asked whether its layer is uncovered with a decoded picture in it, and
+    where the clip is, twice, a second and a half apart, so a card stuck on one frame is
+    not counted as one playing. The wall's own presents are counted under it, because the
+    show has to be where it has got to when the card comes down, not started again.
+  */
+  const card = async () => (await m.state()).standby || {};
+  out.card = { before: await card() };
+  if (m.standby) {
+    const asked = performance.now();
+    await m.standby(true);
+    for (let end = asked + 8000; performance.now() < end; await sleep(50)) { out.card.up = await card(); if (out.card.up.showing) break; }
+    out.card.upMs = performance.now() - asked;
+    await m.stats(true);
+    await sleep(1500);
+    out.card.later = await card();
+    const under = await m.stats(false);
+    out.card.presentedUnder = (under && under.projector && under.projector.wall && under.projector.wall.presented) || 0;
+    await m.standby(false);
+    await sleep(300);
+    out.card.down = await card();
+  }
   out.closedFromPage = await m.close();
   await sleep(800);
   out.after = await m.state();
@@ -1126,6 +1150,27 @@ function judgeMetal(metal) {
   check('the show runs at most two frames ahead of the GPU: the copy maps within three of its frames', !!ah && ah.sent > 0 && !ah.off && (ah.cap === 0 || ah.deepest <= ah.cap) && mapMs > 0 && mapMs <= mapBar,
     `map ${Number(mapMs).toFixed(1)} ms over the ten seconds (since the wall opened ${a.page?.mapMs}; bar ${mapBar.toFixed(0)} at ${fps.toFixed(1)}/s), grid ${a.grid}², GPU lag ${Number(a.lagMs).toFixed(1)} ms; frames ahead: ${ah ? `cap ${ah.cap}, counted ${ah.sent}, deepest ${ah.deepest}, mean ${(ah.waiting / Math.max(1, ah.sent)).toFixed(2)} already waiting at a send, ${ah.held} offers held${ah.off ? ', the queue would not say (off)' : ''}` : 'not read'}${METAL_QUERY ? `; asked ${METAL_QUERY}` : ''}`);
   check('the show keeps five sixths of its rate with the copy running', a.showFpsBefore > 0 && a.showFpsDuring >= a.showFpsBefore * 5 / 6, `${a.showFpsBefore?.toFixed?.(1)} frames/s before, ${a.showFpsDuring?.toFixed?.(1)} during`);
+  const c = a.card ?? {};
+  /*
+    Where the card is, not only that the app says it is up: over the whole wall and on top of
+    it, with the clip's 4:3 picture whole and centred in the black. Two points of slack for a
+    wall whose size is not a round number. What it looks like on the glass is still an eye's
+    to read (docs/plan/needs/54r-0c-2-card-on-the-wall.md).
+  */
+  const near = (p, q) => Math.abs(p - q) <= 2;
+  const laid = ({ wall: w, card: k, picture: p, top } = {}) => {
+    if (!w || !k || !p || !(w[2] > 0) || !(w[3] > 0)) return false;
+    const h = Math.min(w[3], w[2] * 3 / 4), across = h * 4 / 3;
+    return top === true && w.every((v, i) => near(v, k[i])) && near(p[2], across) && near(p[3], h)
+      && near(p[0] + p[2] / 2, w[0] + w[2] / 2) && near(p[1] + p[3] / 2, w[1] + w[3] / 2);
+  };
+  // Two seconds for the first press, which opens the file: past that the operator has pressed again.
+  check('Stand by lays the card over the Metal wall: off before, up within two seconds, and the clip running', c.before?.on === false && c.before?.covers === false && c.up?.showing === true && c.upMs <= 2000 && c.later?.showing === true && c.later?.seconds > c.up?.seconds + 0.75,
+    `before ${JSON.stringify(c.before)}; up ${JSON.stringify(c.up)} after ${Number(c.upMs).toFixed(0)} ms; 1.5 s on ${JSON.stringify(c.later)}`);
+  check('the card covers the whole wall, on top of the plate, with its picture whole and centred', laid(c.up) && laid(c.later),
+    `wall ${c.later?.wall?.map((v) => v.toFixed(0))}, black ${c.later?.card?.map((v) => v.toFixed(0))}, picture ${c.later?.picture?.map((v) => v.toFixed(0))}, on top ${c.later?.top}`);
+  check('the show goes on being presented under the card, and the card comes down when asked', c.presentedUnder >= 15 && c.down?.on === false && c.down?.covers === false,
+    `presented under it ${c.presentedUnder} in 1.5 s; after ${JSON.stringify(c.down)}`);
   check('closed from the page, the wall goes and the page stops copying', a.after?.open === false && a.hookAfter === 'undefined', `open ${a.after?.open}, hook ${a.hookAfter}`);
 }
 

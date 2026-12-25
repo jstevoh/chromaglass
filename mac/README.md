@@ -186,6 +186,11 @@ under the bridge:
   and output, and `stop`/`videoStop` drop what waits). `state()` carries the app's counts
   under `appVideo`, and `cgshell-probe appconfig|appvideo|appmedia|appwire|plan|crop|over`
   drives the core for `npm run liveappvideo` and `scripts/macshell-live.mjs`.
+- **The stand-by card on the Metal wall** (`WallCard.swift`, PLAN 54r-0c-2): the wall has no page
+  in it, so the app plays `live/standby.mp4` itself, muted, in an `AVPlayerLayer` above the
+  wall's layer; the plate goes on being presented under it. The bridge's
+  `metalProjector.standby(on)`, and `state().standby` as `{ on, showing, seconds, reason }`,
+  `showing` being the layer uncovered with a decoded picture. Read by `npm run macshell`.
 
 `npm run macshell` proves the core in the cloud (`scripts/macshell-live.mjs`: known packets
 byte for byte at an RTMP server of its own, the wire's refusals, the helper killed on air,

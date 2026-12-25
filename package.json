@@ -631,6 +631,7 @@
     "logomelt": "PW_WEBGPU=1 node scripts/logomelt.mjs",
     "logoreveal": "PW_WEBGPU=1 node scripts/logoreveal.mjs",
     "showwarning": "node scripts/showwarning.mjs",
+    "wallcard": "node scripts/wallcard.mjs",
     "presskit": "node --experimental-strip-types scripts/presskit.mjs",
     "tvfilms": "node --experimental-strip-types scripts/tvfilms.mjs",
     "loopseam": "node --experimental-strip-types scripts/loopseam.mjs",

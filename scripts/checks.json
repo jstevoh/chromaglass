@@ -3100,6 +3100,23 @@
       ]
     },
     {
+      "name": "The stand-by card on the wall and the projector window",
+      "shard": "browser",
+      "run": "npm run wallcard",
+      "why": [
+        "PLAN 54r-0c-2: the stand-by card was on the stream only, so in a room nobody saw it.",
+        "In node: the clip in the site is H.264 at 4:3; the phone offers Stand by for a wall or a",
+        "stream and always while the card is up; the Mac app's Metal wall is asked for the card on",
+        "each press and as it opens with the card up, never with no wall open, and an app from",
+        "before the card is asked for nothing. In Chromium: the projector window (CastDisplay,",
+        "bundled from source with a green plate stood in, and a clip the check records itself) as",
+        "receiver and as mirror, photographed: the show, then the whole card on black, silent and",
+        "running, then the show again; a clip that cannot play leaves the show up; both windows",
+        "without the layer red on the same probe. That the native wall really shows it is",
+        "`npm run macshell`, on a Mac. About half a minute."
+      ]
+    },
+    {
       "name": "The live stream",
       "shard": "lab",
       "run": "npm run live",
