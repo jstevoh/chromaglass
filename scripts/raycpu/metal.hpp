@@ -12,7 +12,7 @@
 // that give the nearest hit, which is all its contract promises; `rayTraversals` counts how often
 // it was asked, which is the count the hardware would be asked too.
 //
-// Compiled with -fsingle-precision-constant: a bare 1.0 is a float in Metal and a double in C++.
+// A bare 1.0 is a float in Metal and a double in C++: scripts/raycpu.mjs gives each its f before this is compiled.
 #pragma once
 // (The includes are main.cpp's: this file is read inside a namespace.)
 
