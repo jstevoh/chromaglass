@@ -350,8 +350,9 @@ try {
     const kept = keptOf(r, end);
     console.log(`oldplate ${kind}: total ${f3(r.t0.t)} -> ${f3(end.t)} (${kept.toFixed(3)}%), deepest ${f3(r.held.mx)}, left under it ${f3(r.held.inside)}${r.popped ? `, the hole after ${f3(r.popped.inside)}` : ''}`);
     // Built since 2026-12-25 for the bubble put down whole and the popped one, and later that day
-    // for the drifting one (see the header): `oldplate` is out of --owed, so `line` reads all three
-    // as plain lines, and it stays a `line` so the id still means this row if it is ever owed again.
+    // for the drifting one (see the header): `oldplate` is out of --owed, so `line` reads the
+    // drifting one as the plain line the other two are, and it stays a `line` so the id still
+    // means this row if it is ever owed again.
     const keeps = `15g-8c: Thin Gap off, a bubble ${kind === 'move' ? 'drifting' : kind === 'pop' ? 'popped' : 'put down whole'} keeps the plate's colour to ${TOTAL_KEPT}%`;
     if (kind === 'move') line('oldplate', keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`, oldPlateExclude);
     else check(keeps, Math.abs(kept) < TOTAL_KEPT, `${kept.toFixed(3)}%`);

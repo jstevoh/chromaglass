@@ -67,9 +67,20 @@ their version too; no phone file or touch handler changed.
   stencil of this projection written down by hand. The real quantity is the divergence the
   projection left, which is known from the pressure it solved: read the carry's divergence from
   that (or move the old plate's projection to faces, as the thin gap's is) and the hold goes.
+  It is also what is left of the drift's error: after the put-down the drifting bubble still
+  loses 0.018% over its sixty steps, about 0.0003% a step where main made 0.0017% a step, so a
+  bubble that drifts for six hundred steps would pass the bar's 0.1% the other way.
 - **38h-16ac** (S, Claude, open): with no air at all the old plate's dye total falls 0.003% over
   sixty steps on this plate (the probe with the push off). Not the air's; the plain carry's
   clamp or the edge of the plate. Small, and worth a line in a conservation check.
+
+- **38h-16ad** (S, Claude, open): from the skeptic's pass on the check. The `oldplate` total
+  lines would also read green if the air's push on the old plate's flow were lost, since the
+  carry then falls back to the plain kernel and reads 0.000% and -0.003%; the `press` lines that
+  read the flow round a bubble run the thin gap. Give the old plate's drifting run a flow line
+  (the liquid goes round the bubble, a number chosen before it is read). And no `oldplate` line
+  reads where the dye is, only its total: a thin wake could be offset by the level elsewhere
+  (`runIn` already returns the lowest and highest cell).
 
 ## Notes
 - **15g-8c**: the drift's total no longer keeps it open: every `oldplate` line of
