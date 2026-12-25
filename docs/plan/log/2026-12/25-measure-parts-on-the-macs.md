@@ -1,6 +1,6 @@
 # Measure's node parts can run on the owner's Macs, behind a switch
 
-Ships: 50h-4b, 19ak-84
+Ships: 50h-4b
 
 **The nightly sweep can now send a Measure part to one of the owner's Macs, and does not unless a
 variable says so.** The owner asked on 2026-12-25 whether the Linux checks could go onto the Air and the
@@ -83,10 +83,10 @@ reniced or paused. Whether that is enough beside a timed reading on the MacBook 
   `HOME_PARTS` only when it is green there. Other selftests among its 167 may read the Mac's real
   state the way `macdeploy`'s did.
 
-- **19ak-84** (S, shipped here): *main's manifest check was red: lab48 held 18.4 minutes of checks against its 18.* Each
-  of the day's merges fitted the part when its own PR ran; together they overfilled it, and `npm run checks` went red
-  on main and on every branch that took main in. `caustics` (2.2 min) moves from lab48 to lab21, which leaves lab48 at
-  16.2 and lab21 at 14.8. Nothing guards two PRs filling the same part at once: a part's room is only read per PR.
+- **19ak-84** (S, a gap): *nothing guards two PRs filling the same Measure part at once.* On 2026-12-25 each of the
+  day's merges fitted lab48 when its own PR ran; together they stood at 18.4 minutes against its 18, and
+  `npm run checks` went red on main and on every branch that took main in, this one included. Main's own fix
+  (PR 2181) moved `caustics` to lab6 and this PR takes that. A part's room is only read per PR, so it can happen again.
 
 ## Notes
 - **50h-4**: its "after the repository goes private" half (pull requests' jobs on a light runner)

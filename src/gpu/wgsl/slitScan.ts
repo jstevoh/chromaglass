@@ -41,7 +41,14 @@ const SLIT_FIELDS: Field[] = [
   { name: 'turn', type: 'f32', note: 'the camera\'s turn now, radians' },
   { name: 'turnRow', type: 'f32', note: 'and how much of it one row brought' },
   { name: 'last', type: 'f32', note: 'the newest row being exposed' },
-  { name: 'exposure', type: 'f32', note: 'the lamp behind the slit' },
+  { name: 'gel', type: 'vec3f', note: 'what the gel in front of the lamp does to its light, 1 where there is none' },
+  { name: 'lamp', type: 'f32', note: 'the lamp behind the slit' },
+  { name: 'gelAt', type: 'f32', note: 'where along the slit the gel\'s flag begins, 0 to 1' },
+  { name: 'gelSpan', type: 'f32', note: 'and how much of the slit it covers' },
+  { name: 'shutRow', type: 'f32', note: 'the row of film the shutter last crossed on, far off when there is none' },
+  { name: 'shut', type: 'f32', note: 'how much of the light it stopped there' },
+  { name: 'shutRows', type: 'f32', note: 'and over how many rows' },
+  { name: 'near', type: 'f32', note: 'rows of depth at the frame\'s furthest corner, where the newest film is shown' },
   { name: 'ran', type: 'f32', note: 'rows run since the last frame, each to be a moment between the two; 0 when there is none to go from' },
 ];
 export const SLIT_LAYOUT = layOut(SLIT_FIELDS);
@@ -90,9 +97,15 @@ fn seen(p: vec2f) -> vec3f {
     p = vec2f((place * 2.0 - 1.0) * 0.96 * S.hs.x, (u * 2.0 - 1.0) * S.hs.y);
     across = vec2f(1.0, 0.0);
   }
-  // A slit has a width, and takes in all the light across it.
-  let w = across * 0.0025;
-  let c = 0.5 * seen(p) + 0.25 * (seen(p - w) + seen(p + w));
+  /*
+    A slit has a width, and takes in all the light across it. It is two cells
+    of the solver's grid wide on the Mac app's 512 (0.004 of the short side):
+    the wall at the rim shows a row of film many pixels deep, and through a
+    slit narrower than a cell the liquid's own cells came out there as
+    saw-toothed edges on every curved streak (the app's films, 2026-12-24).
+  */
+  let w = across * 0.002;
+  let c = 0.3 * seen(p) + 0.25 * (seen(p - w) + seen(p + w)) + 0.1 * (seen(p - 2.0 * w) + seen(p + 2.0 * w));
   /*
     Film does not stop for a frame. The rows that ran since the last one saw
     every moment between the two pictures, so each is a mix of them: the last
@@ -102,7 +115,13 @@ fn seen(p: vec2f) -> vec3f {
     the near walls as a staircase, a tread for every frame.
   */
   let mine = select(1.0, 1.0 - behind / S.ran, S.ran > 0.0 && behind >= 0.0);
-  return vec4f(c * S.exposure, mine);
+  // The shutter's hairline: rows of film, the nearer way round the ring.
+  let off = abs(floor(pos.y) - S.shutRow);
+  let dark = S.shut * (1.0 - smoothstep(0.5 * S.shutRows, 0.5 * S.shutRows + 1.0, min(off, ROWS - off)));
+  // The gel is a flag over part of the slit, soft at its two ends.
+  let along = fract(u - S.gelAt);
+  let flag = smoothstep(0.0, 0.015, along) * (1.0 - smoothstep(S.gelSpan - 0.015, S.gelSpan, along));
+  return vec4f(c * S.lamp * mix(vec3f(1.0), S.gel, flag) * (1.0 - dark), mine);
 }
 `;
 
@@ -149,7 +168,7 @@ fn mirrored(v: f32) -> f32 { return abs(fract(v * 0.5 + 0.5) * 2.0 - 1.0); }
       let along = mirrored(0.5 + 0.5 * q.x * z * 0.9 / S.hs.x);
       u = mix(inset, 0.5 - inset, along) + select(0.0, 0.5, q.y > 0.0);
     }
-    c = printed(u, S.reach - rows, rows / r * S.px);
+    c = printed(u, rows - S.near, rows / r * S.px);
     // The light thins with the length of the run, and the end of it is the dark the camera started in.
     c *= exp(-0.16 * z) * (1.0 - smoothstep(0.8, 1.0, rows / S.reach));
   } else {
