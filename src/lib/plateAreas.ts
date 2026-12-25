@@ -235,12 +235,6 @@ for (const m of MOIRE_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRES
 for (const m of CUT_LOOKS) if (PRESET_AREAS[m.from]) PRESET_AREAS[m.id] = PRESET_AREAS[m.from];
 // A stacked look's front plate is its front look's (presetsStacked.ts), and a video look's or a kind look's is its house look's.
 for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRESET_AREAS[front]) PRESET_AREAS[id] = PRESET_AREAS[front];
-// TRIAL ONLY (59-47), never merged: the soap pool on the mirror's axis, the coral where the soap was.
-for (const [id, r] of [['x-lace-a', 0.09], ['x-lace-b', 0.09], ['x-lace-c', 0.15]] as const) PRESET_AREAS[id] = [
-  { x: 0.71, y: 0.48, r: 0.16, liquid: 'glycerine', dye: 0, dyes: [0], band: 'mid', fill: 0.2 },
-  { x: 0.5, y: 0.5, r, liquid: 'soap', dye: 1, dyes: [1, 3], band: 'bass', fill: 0.28 },
-  { x: 0.28, y: 0.44, r: 0.07, liquid: 'oil', dye: 2, dyes: [2], band: 'treble', fill: 0.3 },
-];
 
 /**
  * Looks whose areas take the music and the area cords but whose plate is laid
