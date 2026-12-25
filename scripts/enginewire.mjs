@@ -394,6 +394,8 @@ const worker = {
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
   take: { type: 'take', fps: 60 },
+  copies: { type: 'copies', wants: { pad: true, live: { kind: 'stack', size: { width: 1920, height: 1080 } }, tv: false, ndi: true, every: false, sdr: false } },
+  copied: { type: 'copied' },
 };
 const toWorker = { ...IN, ...worker };
 const ownTypes = toW?.own ?? [];
@@ -436,7 +438,7 @@ earChannel.port1.close();
 // (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
 // tells a web worker that the page's take asks its capture track for each image, which only
 // a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take'];
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take', 'copies', 'copied'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),

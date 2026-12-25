@@ -73,6 +73,7 @@ import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
 import * as crashLog from '../lib/crashLog';
 import { carryTakeFrames, keepTakeFrame } from '../lib/takeFrame';
+import { carryFrameCopies, keepFrameCopies } from '../lib/frameTaps';
 import type { GpuFailure } from '../gpu/device';
 import type { EarPortMaker } from '../lib/tapClock';
 import type { SceneReading } from '../lib/sceneSense';
@@ -419,6 +420,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
         return;
       case 'crashLog': crashLog.carried(m.carry); return;
       case 'takeFrame': keepTakeFrame(); return;   // the worker kept an image for the take: ask the track for it, here where the track is (50c-2m)
+      case 'copyFrame': if (live) keepFrameCopies(live.canvas, m.stack); post({ type: 'copied' }); return;
       case 'fault': console.error(`[engine worker] ${m.kind}: ${m.message}`); return;
       case 'ready': case 'phase': case 'clockReply': return;
     }
@@ -506,6 +508,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       (`canAskFrames`), which the Mac app's page is not.
     */
     const uncarry = draft || mac ? null : carryTakeFrames((fps) => post({ type: 'take', fps }));
+    const uncopy = draft || mac ? null : carryFrameCopies((wants) => post({ type: 'copies', wants }));   // the pad, the stream, a TV and NDI (50d-5e-8)
     /*
       The ear's own port (PLAN 50d-5e-6). The ear on the audio clock posts
       each reading to this page and, from here on, to the worker as well, on
@@ -692,6 +695,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
+      uncopy?.();
       uncarry?.();   // before the close: a take's word after it would be held for the next worker, which is told by its own open
       w.postMessage({ type: 'close' } satisfies ToWorker);
       worker = null;
