@@ -10,6 +10,23 @@ import type { Preset } from './presets';
  * met four others, and the one with a second glass under it won six of seven
  * and tied the other: "I like the complex layering". It is what ships here,
  * setting for setting as it was filmed.
+ *
+ * Its colour (59-50). Beside a real light show in round five the owner gave
+ * the pair to the show: "A has a lot more contrast and interesting shapes. B
+ * is a bit washed out and muddy", and a second judge gave it 2 of 5. Measured
+ * (reelreader, the take he judged): two hues, red and rose, over 87% of the
+ * picture, between 0.28 and 0.56 of white. What he was looking at was the
+ * warm dye of the two glasses, softened three ways (the blur, the gooey
+ * edge, the smear), with the film a sheen on top of it. Fifty-four takes in
+ * the Mac app later, the look is the film: lit by a lamp of its own with the
+ * iris closed for it (Film Lamp, lib/soapLamp.ts), drawn 200 nm thinner so it
+ * stands in its first orders (Thinner Film, gpu/soapFilmPlate.ts), tilted far
+ * enough to drain through them, and the softening off. The same take reads
+ * orange, blue, violet and yellow in near equal shares (hue spread 0.09 to
+ * 0.14). The owner saw both films side by side and chose this one
+ * (2026-12-24), knowing what it does not fix: there is still no black in the
+ * frame and its range of light is no wider (1.1 stops before, 0.8 after),
+ * which is 59-50b.
  */
 export const SOAP_FILM: Preset = {
   id: 'soap-film',
@@ -18,10 +35,17 @@ export const SOAP_FILM: Preset = {
   settings: {
     surfactantFlow: 0.6,
     // The frame's film (PLAN 32d) on a dark ground, its colour its thickness
-    // in reflection; the faint dye's flow drives its air. Held 12° from
-    // flat (32h): hung, its big swirls (32k) sort into bands. No motor.
+    // in reflection; the faint dye's flow drives its air. Held 30° from
+    // flat (32h): hung, its big swirls (32k) sort into bands; at the 12° it
+    // was first held at, the thinner film hardly drained and one colour
+    // stood over most of the frame. No motor.
     soapFilm: 1,
-    soapFilmTilt: 12,
+    soapFilmTilt: 30,
+    // 59-50: the film's own lamp at forty times the plate's light (the film
+    // drawn ten times brighter, the glasses behind at a quarter), and a film
+    // 200 nm thinner, 150 to 550 nm, where the colours are strong.
+    soapFilmLamp: 40,
+    soapFilmThin: 200,
     globalSpeed: 0.03,
     surge: 0.5,
     layerCount: 2,
@@ -37,7 +61,7 @@ export const SOAP_FILM: Preset = {
     cometAngle: 20,
     lfo1Bars: 4,
     blendMode: 'filter',
-    gooeyEffect: 0.3,
+    gooeyEffect: 0,              // 59-50: at 0.3 it rounded the film's bands into blobs
     rotationSpeed: 0,
     centerGravity: 0.08,
     ledPlatform: false,
@@ -51,7 +75,7 @@ export const SOAP_FILM: Preset = {
     heatDecay: 0.99,
     automateRate: 0.2,           // tears often — this is the one preset that wants soap
     platePressure: 0.2,
-    glassSmear: 0.35,
+    glassSmear: 0.1,             // 59-50: 0.35 dragged the bands into a haze
     rainDrip: 0.0,
     viscosity: 'thin',
     evaporationRate: 0.004,      // a film that is always thinning is always about to go (0.006 left 78% black, 28i-7)
@@ -63,7 +87,7 @@ export const SOAP_FILM: Preset = {
     boundaryContrast: 0.7,       // the rim of a hole is the brightest thing in frame
     saturationBoost: 1.35,
     glossiness: 0.2,
-    postBlurRadius: 0.2,
+    postBlurRadius: 0,           // 59-50: the film's fringes are a pixel or two wide, and the blur was all of that
     dyeBudget: 0.22,
     edgeRelief: 0.55,
     // The whole glass rocks and the liquid sloshes after it: the movement that won round two.
@@ -91,8 +115,15 @@ export const SOAP_FILM: Preset = {
 };
 
 
-/** The front glass's own hands pour two and a half times the dye, in pools 1.6 times as wide (the volume and reach the judged film had). */
-const POUR_VOLUME = 2.5, POUR_SIZE = 1.6;
+/**
+ * The front glass's own hands, as a multiple of the music's pours. They were
+ * two and a half times the dye in pools 1.6 times as wide (the volume and
+ * reach the film judged in round three had), and the second glass's pour 6:
+ * under the film's own lamp that much dye is a warm fog behind every band, so
+ * both glasses pour what the music's hands pour, and the second half of what
+ * it did (59-50, the take the owner chose).
+ */
+const POUR_VOLUME = 1, POUR_SIZE = 1, BACK_VOLUME = 3;
 
 /** After the music's hands are laid (presetsLay.ts): Soap Film's pours made larger, and the second glass's two cords, its own pour on the kick (a Kick Bloom like the front's, so that dial governs both) and its sweep. */
 export function finishSoapFilm(looks: Preset[]): void {
@@ -102,7 +133,7 @@ export function finishSoapFilm(looks: Preset[]): void {
     ...(s.sceneMappings ?? []).map((m) => m.setting !== 'areaPour' ? m : {
       ...m, ...(m.volume !== undefined ? { volume: m.volume * POUR_VOLUME } : {}), ...(m.size !== undefined ? { size: m.size * POUR_SIZE } : {}),
     }),
-    { source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.3, wander: 1, layer: 1, size: 1, volume: 6, masters: ['audioImpact', 'kickBloom'], role: 'bloom' },
+    { source: 'hits', feature: 'kickHit', setting: 'areaPour', depth: 0.6, mode: 'gate', threshold: 0.3, attack: 0.02, release: 0.3, wander: 1, layer: 1, size: 1, volume: BACK_VOLUME, masters: ['audioImpact', 'kickBloom'], role: 'bloom' },
     { source: 'shape', feature: 'lfo1', setting: 'cometSpeed', depth: 0.3, layer: 1 },
   ];
 }
