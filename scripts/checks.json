@@ -1951,6 +1951,21 @@
       ]
     },
     {
+      "name": "The fader's ride leaves the page where the fader moved",
+      "shard": "logic",
+      "run": "npm run ridewire",
+      "why": [
+        "PLAN 50d-5b-1 (scripts/ridewire.mjs, components/plateRide.ts, lib/ride.ts `news`): a plate",
+        "in a worker or the Mac helper was sent a fader's ride on the page's next frame, a mean of",
+        "8 ms late and never when the page's frames stopped, and with Input Delay React's own patch",
+        "drew a held value early. The real ride and the real inbox with a stand-in clock: a write",
+        "is posted in its own call stamped with the hand's time, a held one at its due time by a",
+        "timer, and the engine never shows a held value early, in the gap between React's render",
+        "and its patch too; each beside the page as it was as a control. One part runs the",
+        "sender's default timers on the real clock. Node only, about a second."
+      ]
+    },
+    {
       "name": "The show server sends a song with its length and in parts",
       "shard": "logic",
       "run": "npm run servefiles",
@@ -2378,6 +2393,12 @@
         "from its source. The real",
         "page's answer is `npm run metalpage`'s line 8c; the real surface's is a",
         "Mac's.",
+        "Then (scripts/macshell-showmode.mjs, 13-native-1v) Show mode: made-up",
+        "settings kept in a file, turned to a show's and put back by the",
+        "switch, by the second process after the app is killed outright, and",
+        "by the next launch after a power cut, each half-way state included;",
+        "a hand's change during the show and another copy's show left alone;",
+        "and what the menu says of each thing that is not ready.",
         "Before any of it (54n-8), every usage sentence",
         "Electron's build declares (the microphone, a camera, the system's sound,",
         "the local network) must be in the native Info.plist naming ChromaGlass,",
@@ -3511,8 +3532,9 @@
         "than without. --first-order (the old shadowgraph's law) fails 12 of the",
         "17: lines 3, 4, 6, 7, 8, 10, 12, 13 and the four of 14. lab4 would have",
         "stood at 17.8 of its 18 minutes with lines 12 and 13, and lab48, where",
-        "52-8c put it, read 18.4 on main once viewers joined it the same night, so",
-        "it sits in lab6 (16.2 with it). Its 3.2 minutes are main's 2.2",
+        "52-8c put it, read 18.4 once bubblelevel's 3 minutes were merged beside",
+        "it seven minutes later (the manifest's own line red on main, 2026-12-25),",
+        "so it sits in lab6 (16.2 with it). Its 3.2 minutes are main's 2.2",
         "for 13 lines plus 1.0 for line 14's four, scaled from a software-GPU run",
         "where they took 306 s beside 359 s for lines 1 to 11 (1.2 on main's",
         "runners): raise it from main's first run if that reads longer."
