@@ -50,6 +50,11 @@ On software WebGPU the first step did not come sooner: 31.3 s here and on main, 
 cap of 30 s. One render pipeline (the lean display) compiles for 17.5 to 20 s of it there. The seconds
 this saves are a Mac's to read.
 
+Checks a cloud session finished: `capbound` (8 ok), `carryheld` (163 ok), the bar. `filmhold`, `rimhold`,
+`capwave`, `pinch`, `droplaw` and `thingap` were each stopped at nine minutes there with no line printed;
+they run on a Mac in the sweep. The phone runs the same engine and the same opening, so it has this with
+no code of its own.
+
 ## Found
 - **53-12d-4e** (S, open): in a cloud session the opening now always reaches `PREPARE_TIMEOUT_MS` on
   main (71 of 71 compiled, then 9.25 s of first uses cut at 30 s). The count does not depend on it, and
@@ -67,7 +72,3 @@ this saves are a Mac's to read.
   the display code it would touch. It waits for that reading.
 - **53-12d-4**: the Mac reading in `docs/plan/needs/53-12d-4-opening-mac.md` now covers these parts too,
   with a film of an oil look's first two seconds.
-- The phone runs the same engine and the same opening, so it has this with no code of its own.
-- Checks a cloud session finished: `capbound` (8 ok), `carryheld` (163 ok), the bar. `filmhold`, `rimhold`,
-  `capwave`, `pinch`, `droplaw` and `thingap` were each stopped at nine minutes there with no line printed;
-  they run on a Mac in the sweep.
