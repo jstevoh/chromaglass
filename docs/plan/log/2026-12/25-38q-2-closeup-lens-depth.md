@@ -120,6 +120,17 @@ the signed mean). Left open, with items below: the disc's shape (**38q-2l**) and
   frame hands the plate its camera lens (`src/engine/frame/draw.ts`, the plate context's `cameraLens`,
   `cameraOn`, `projectorLensDials`). A line in the app's own harness: pick a camera lens in the closeup
   and read `closeLens` off the plate.
+- **38g-2s** (M, open, a bug on main): since main's merge of 38g-2's shared walls (`83df0f7`, PR 2222)
+  `npm run stillcloseup` draws no picture in the cloud lab, on main's own code as on this. Measured
+  2026-12-25 on software WebGPU, first `ok` line: 96 s at `11bae14` (the commit before), none in 200 s at
+  `83df0f7`, none in 7 min on main at `b786004`, none in 9 min on this branch with main at `d7b6618`
+  brought in; the check's own bound is 8 minutes, so `Main checks` will read it red. With that merge's
+  change to `src/gpu/wgsl/bubbleShape.ts` and `src/gpu/air.ts` taken out of the working tree and nothing
+  else touched, this branch reads 39 of 39 in the usual 2 min 46 s. The change walks each pocket's
+  neighbours in the air's shape (two loops, four lanes, up to sixteen more `airDiscN` a pixel by a wall);
+  whether the time goes to compiling that on software or to drawing it is not yet read. Any lab check
+  that draws the air field is likely held the same way. Not fixed here (the bubbles' shader is another
+  lane's): `docs/plan/needs/38g-2s-stillcloseup-stalls.md`.
 
 ## Notes
 - **38q-1c**: not built here; the glare-shape lines for `lenstypes` are still owed.
