@@ -300,6 +300,8 @@ final class DawnPlate: NSObject {
     var gpuGaps: [Double] = []
     /// From asking for a frame to hearing it is finished on the GPU: the paint half of paint to light.
     var turns: [Double] = []
+    /// That line's own way here from the helper (`hop`, 13-native-6a-2b).
+    var hops: [Double] = []
     var drawn = 0
     /// When the last frame was drawn (0 before the first), so a plate that stopped drawing
     /// cannot go on reading lit from the surface it last showed (13-native-1h-13).
@@ -1134,6 +1136,7 @@ final class DawnPlate: NSObject {
         keep(&turns, (CACurrentMediaTime() - at) * 1000)
         if let e = m["encodeMs"] as? Double { keep(&encodes, e) }
         if let g = m["gpuGapMs"] as? Double { keep(&gpuGaps, g) }
+        if let t = m["at"] as? Double { keep(&hops, CACurrentMediaTime() * 1000 - t) }
         asked[i] = nil
         // Not drawn at all (no engine, or its device lost): the surface may hold an older
         // frame than the wall's, so it is not put up; the wall keeps the one it has.
@@ -1396,7 +1399,7 @@ final class DawnPlate: NSObject {
     struct FrameCounts {
         var drawn = 0, kept = 0, busyWaits = 0, refreshes = 0
         var shown: Int?
-        var encodes: [Double] = [], gpuGaps: [Double] = [], turns: [Double] = []
+        var encodes: [Double] = [], gpuGaps: [Double] = [], turns: [Double] = [], hops: [Double] = []
         var refreshGaps: [Double] = [], frameGaps: [Double] = []
     }
 
@@ -1436,7 +1439,7 @@ final class DawnPlate: NSObject {
             "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
             "missedPerMinute": seconds > 0 ? repeats * 60 / seconds : 0,
-            "encodeMs": median(skip(c.encodes)), "gpuFrameMs": median(skip(c.gpuGaps)), "askedToDrawnMs": median(skip(c.turns)),
+            "encodeMs": median(skip(c.encodes)), "gpuFrameMs": median(skip(c.gpuGaps)), "askedToDrawnMs": median(skip(c.turns)), "drawnHopMs": hop(skip(c.hops)),
             "frameClock": frameClock(c, skip: skip),
             "busyWaits": c.busyWaits, "ready": ready, "errors": errors,
             "wall": wallState.filter { JSONSerialization.isValidJSONObject([$0.value]) },

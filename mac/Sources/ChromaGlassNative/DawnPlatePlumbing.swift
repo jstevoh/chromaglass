@@ -195,10 +195,28 @@ extension DawnPlate {
         if a.count > 8192 { a.removeFirst(4096) }
     }
 
+    /*
+     * How long the helper's "this frame is done" took to reach the plate (13-native-6a-2b):
+     * from the helper hearing the GPU was finished and writing the `drawn` line (its `at`,
+     * process.hrtime) to this app's `frames` queue taking it. Both clocks are the Mac's
+     * mach_absolute_time, so the two subtract. This is what a shared fence between the two
+     * programs would do away with, since the wall's command could then wait on the GPU's own
+     * event and never hear of it by pipe; `askedToDrawnMs` holds it together with the encode
+     * and the GPU's work, so it could not say whether the fence is worth its listener. The
+     * tail is reported beside the middle because it is a late line, not a usual one, that
+     * costs a refresh. What it leaves out: the time from the GPU's end to the helper's own
+     * callback, which only the GPU's timestamps would say. NSNull until a frame was drawn.
+     */
+    func hop(_ a: [Double]) -> Any {
+        guard !a.isEmpty else { return NSNull() }
+        let s = a.sorted()
+        return ["median": s[s.count / 2], "p95": s[min(s.count - 1, s.count * 95 / 100)], "longest": s[s.count - 1], "frames": s.count] as [String: Any]
+    }
+
     func counts() -> FrameCounts {
         frames.sync {
             FrameCounts(drawn: drawn, kept: kept, busyWaits: busyWaits, refreshes: refreshes, shown: shown,
-                        encodes: encodes, gpuGaps: gpuGaps, turns: turns, refreshGaps: refreshGaps, frameGaps: frameGaps)
+                        encodes: encodes, gpuGaps: gpuGaps, turns: turns, hops: hops, refreshGaps: refreshGaps, frameGaps: frameGaps)
         }
     }
 
