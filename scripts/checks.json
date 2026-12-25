@@ -416,7 +416,7 @@
     {
       "name": "The APC40 plays Decks",
       "shard": "logic",
-      "run": "npm run apcdecks -- --owed=cross,back,pad,led,dark,readout",
+      "run": "npm run apcdecks",
       "why": [
         "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
         "projector that is dark, and the APC40 can neither turn Decks on, nor play the A/B crossfade",
@@ -7044,9 +7044,9 @@
       ]
     },
     {
-      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "name": "Ferro Paint and Magnet Garden lit from the front",
       "shard": "lab48",
-      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "run": "npm run ferrofront",
       "minutes": 3,
       "timeout": 12,
       "why": [

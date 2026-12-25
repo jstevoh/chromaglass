@@ -372,6 +372,13 @@ export interface MidiMap {
    * a file that says nothing about the music; see `withLoadedMap`.
    */
   sound?: SoundBinding[];
+  /**
+   * Bindings put aside while a pad layout borrows an off-grid control such as
+   * the APC40 crossfader (PLAN 30c-5, lib/padLayouts.ts). Carried inside the
+   * map so saving, cloud sync and show kits preserve them across restarts and
+   * machines; omitted when empty.
+   */
+  stashed?: MidiBinding[];
 }
 
 export const MIDI_FORMAT = 'chromaglass-midi';
@@ -1136,13 +1143,8 @@ export function serializeMidiMap(map: MidiMap): string { return JSON.stringify(m
 */
 const fallbackId = (prefix: 'b' | 's') => `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function parseMidiMap(text: string): MidiMap {
-  let raw: unknown;
-  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
-  const o = raw as Partial<MidiMap>;
-  if (!o || typeof o !== 'object' || o.format !== MIDI_FORMAT) throw new Error('That is not a ChromaGlass MIDI map.');
-  if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
-  const bindings = o.bindings.filter((b): b is MidiBinding =>
+function parseBindings(raw: MidiBinding[]): MidiBinding[] {
+  return raw.filter((b): b is MidiBinding =>
     !!b && typeof b === 'object' && !!b.source && !!b.target &&
     (b.source.kind === 'cc' || b.source.kind === 'note' || b.source.kind === 'program' || b.source.kind === 'slot') &&
     Number.isInteger(b.source.channel) && Number.isInteger(b.source.number) &&
@@ -1197,10 +1199,24 @@ export function parseMidiMap(text: string): MidiMap {
       }
       return true;
     });
+}
+
+export function parseMidiMap(text: string): MidiMap {
+  let raw: unknown;
+  try { raw = JSON.parse(text); } catch { throw new Error('That is not a JSON file.'); }
+  const o = raw as Partial<MidiMap>;
+  if (!o || typeof o !== 'object' || o.format !== MIDI_FORMAT) throw new Error('That is not a ChromaGlass MIDI map.');
+  if (!Array.isArray(o.bindings)) throw new Error('The MIDI map has no bindings.');
+  const bindings = parseBindings(o.bindings);
   const map: MidiMap = { format: MIDI_FORMAT, version: 1, name: typeof o.name === 'string' ? o.name : 'MIDI map', device: typeof o.device === 'string' ? o.device : undefined, bindings };
   // Only when the file says something about the music: absent stays absent,
   // so an old controller file loaded over a rig leaves the rig's music alone.
   if (Array.isArray(o.sound)) map.sound = parseSoundBindings(o.sound);
+  // Stashed off-grid bindings travel with the map (PLAN 30c-5) and stay omitted when empty.
+  if (Array.isArray(o.stashed)) {
+    const stashed = parseBindings(o.stashed);
+    if (stashed.length > 0) map.stashed = stashed;
+  }
   return map;
 }
 
