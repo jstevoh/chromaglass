@@ -70,12 +70,28 @@ const FILM_PRESSURE = 4.7;
 const FILM_ROUND = 2 * 1.683;
 /** Drag coefficient of a blunt body once the liquid's inertia rules. */
 const BLUNT_DRAG = 1;
-/** Past this many capillary lengths of clear liquid between two rims the pull is under a four-hundredth. */
-const RAFT_REACH = 6;
+/**
+ * Past this many capillary lengths of clear liquid between two rims the pull
+ * is left out. It was 6, where the pull is under a four-hundredth of its near
+ * value, and at the top of the dial that is still a pull: seven bubbles a
+ * centimetre apart stood dead still for a minute at any setting, then would
+ * have started with a jerk once anything brought them inside the line. At 10
+ * (a fifty-thousandth) they gather in half a minute at the top, and a longer
+ * reach measures the same.
+ */
+const RAFT_REACH = 10;
 /** Passes over the touching pairs: a raft hands a push along one bubble a pass. */
-const CONTACT_PASSES = 4;
+const CONTACT_PASSES = 10;
+/** Times each touching bubble's drag is read again at the speed the contacts leave it. */
+const CONTACT_ROUNDS = 4;
+/** Closing speed two touching bubbles may keep, cells a second: a hair's breadth a minute. */
+const CONTACT_SLACK = 1e-3;
+/** The slowest speed a drag is read at, m/s. A film's drag per speed has no bound at rest. */
+const STILL = 1e-9;
 /** Room for every bubble the field can hold (`MAX_BUBBLES`, 128) and the few a split can add. */
 const ROOM = 256;
+/** Room for pairs in reach of touching: a packed raft has at most three a bubble, fast ones a few more. */
+const PAIRS = 2048;
 
 /** The dial's ramp: this many decades of force from its bottom to its top, nature in the middle. */
 const DIAL_DECADES = 3;
@@ -131,6 +147,18 @@ export class BubbleDriftWork {
   /** Half the gap where it sits, metres, and its weight in the raft law, newtons. */
   readonly half = new Float64Array(ROOM);
   readonly weight = new Float64Array(ROOM);
+  /** Its drag, newtons, is `(dragA + dragB·U^{−⅓} + dragC·U)·U`; `per` is that bracket at the speed in use. */
+  readonly dragA = new Float64Array(ROOM);
+  readonly dragB = new Float64Array(ROOM);
+  readonly dragC = new Float64Array(ROOM);
+  readonly per = new Float64Array(ROOM);
+  /** Pairs in reach of touching: who, which way, how much room is left (cells) and the push so far (N). */
+  readonly pairA = new Int16Array(PAIRS);
+  readonly pairB = new Int16Array(PAIRS);
+  readonly pairX = new Float64Array(PAIRS);
+  readonly pairY = new Float64Array(PAIRS);
+  readonly pairRoom = new Float64Array(PAIRS);
+  readonly push = new Float64Array(PAIRS);
   readonly ringCos = Float64Array.from({ length: 8 }, (_, k) => Math.cos((k * Math.PI) / 4));
   readonly ringSin = Float64Array.from({ length: 8 }, (_, k) => Math.sin((k * Math.PI) / 4));
   readonly here: BubbleLiquid = { mu: 0, sigma: 0, rho: 0 };
@@ -255,12 +283,14 @@ export function stepBubbleDrift(bs: readonly Bubble[], scratch: BubbleStepScratc
   for (let i = 0; i < n; i++) {
     const b = bs[i];
     const F = Math.sqrt(fx[i] * fx[i] + fy[i] * fy[i]);
-    if (b.held || !(F > 0)) { vx[i] = 0; vy[i] = 0; continue; }
     const R = b.r * m, h = half[i], flat = Math.max(0, R - h), t = R / h;
     const A = flat > 0 ? 6 * Math.PI * mu[i] * R * t : 4 * Math.PI * mu[i] * R * (1 + 0.5 * t * t);
     const B = flat > 0 ? FILM_PRESSURE * FILM_ROUND * sigma[i] * flat * Math.pow(mu[i] / sigma[i], 2 / 3) : 0;
     const front = flat > 0 ? Math.PI * h * h + 4 * h * flat : Math.PI * R * R;
     const C = 0.5 * rho[i] * BLUNT_DRAG * front;
+    // Kept even with no force on it: a neighbour may push it.
+    w.dragA[i] = A; w.dragB[i] = B; w.dragC[i] = C;
+    if (b.held || !(F > 0)) { vx[i] = 0; vy[i] = 0; continue; }
     let U = Math.min(F / A, Math.sqrt(F / C));
     if (B > 0) U = Math.min(U, Math.pow(F / B, 1.5));
     let q = Math.cbrt(U);
@@ -273,33 +303,78 @@ export function stepBubbleDrift(bs: readonly Bubble[], scratch: BubbleStepScratc
     vy[i] = fy[i] * cellsPerNewton;
   }
 
-  /*
-    Two bubbles that touch push back. Take out of each pair's closing speed
-    whatever would carry them past touching in this step, half from each (all
-    from the free one if the other is on the straw), and leave what they do
-    together: a raft drifts as one, and its bubbles neither pile up nor
-    jitter. Only the drift's own speed is limited here; bubbles the liquid
-    crowds together are `stepBubbleCrowding`'s, as before.
-  */
-  for (let pass = 0; pass < CONTACT_PASSES; pass++) {
-    let any = false;
-    for (let i = 1; i < n; i++) {
-      const a = bs[i];
-      for (let j = 0; j < i; j++) {
-        const c = bs[j];
-        const ex = c.x - a.x, ey = c.y - a.y;
-        const cells = Math.sqrt(ex * ex + ey * ey);
-        if (cells < 1e-6) continue;
-        const closing = ((vx[i] - vx[j]) * ex + (vy[i] - vy[j]) * ey) / cells;
-        const over = closing - Math.max(0, cells - a.r - c.r) / dt;
-        if (!(over > 1e-9)) continue;
-        any = true;
-        const mine = a.held ? 0 : c.held ? 1 : 0.5;
-        const theirs = c.held ? 0 : a.held ? 1 : 0.5;
-        vx[i] -= (over * mine * ex) / cells; vy[i] -= (over * mine * ey) / cells;
-        vx[j] += (over * theirs * ex) / cells; vy[j] += (over * theirs * ey) / cells;
-      }
+  settleContacts(bs, w, n, dt, m);
+}
+
+/**
+ * Two bubbles that touch push back, with a force: equal, opposite, never a
+ * pull, and just enough that this step does not carry them past touching.
+ *
+ * It has to be the force that is shared and not the speed. Taking half the
+ * closing speed from each was the first version, and a finished raft then
+ * swam: seven bubbles of three sizes, nothing pushing them from outside, went
+ * round at up to 40 cells a second for as long as they were watched. Each has
+ * its own drag, so halves of a speed are two different forces, and the
+ * difference drove the raft. With one force for both, what a raft feels adds
+ * up to what the liquid and the dish do to it and nothing more, however few
+ * passes are taken, and with nothing outside it stands still.
+ *
+ * A bubble answers a force through its own drag, which depends on its speed.
+ * So its drag per speed is held while the pushes are found, then read again at
+ * the speed that came out, half way in the logarithm each time (the films'
+ * drag alone would settle without that; the inertial one would swing for
+ * ever). One on the straw takes any push without moving.
+ *
+ * Only the drift's own speed is limited. Bubbles the liquid crowds together
+ * are `stepBubbleCrowding`'s, as before.
+ */
+function settleContacts(bs: readonly Bubble[], w: BubbleDriftWork, n: number, dt: number, m: number): void {
+  const { vx, vy, fx, fy, per, dragA, dragB, dragC, pairA, pairB, pairX, pairY, pairRoom, push } = w;
+  let pairs = 0;
+  for (let i = 1; i < n; i++) {
+    const a = bs[i];
+    const reach = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]);
+    for (let j = 0; j < i; j++) {
+      const c = bs[j];
+      if (a.held && c.held) continue;
+      const ex = c.x - a.x, ey = c.y - a.y;
+      const cells = Math.sqrt(ex * ex + ey * ey);
+      const room = cells - a.r - c.r;
+      if (cells < 1e-6 || pairs === PAIRS) continue;
+      if (room > (reach + Math.sqrt(vx[j] * vx[j] + vy[j] * vy[j])) * dt) continue;
+      pairA[pairs] = i; pairB[pairs] = j;
+      pairX[pairs] = ex / cells; pairY[pairs] = ey / cells;
+      pairRoom[pairs] = Math.max(0, room) / dt;
+      push[pairs++] = 0;
     }
-    if (!any) break;
+  }
+  if (pairs === 0) return;
+
+  for (let round = 0; round < CONTACT_ROUNDS; round++) {
+    // Drag per speed at the speed it has now, and the speed its forces so far then give it.
+    for (let i = 0; i < n; i++) {
+      if (bs[i].held || !(dragA[i] > 0)) { per[i] = Infinity; vx[i] = 0; vy[i] = 0; continue; }
+      const U = Math.max(STILL, Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]) * m);
+      const now = (dragA[i] + dragB[i] / Math.cbrt(U) + dragC[i] * U) * m;
+      per[i] = round === 0 ? now : Math.sqrt(now * per[i]);
+      vx[i] = fx[i] / per[i]; vy[i] = fy[i] / per[i];
+    }
+    for (let pass = 0; pass < CONTACT_PASSES; pass++) {
+      let worst = 0;
+      for (let k = 0; k < pairs; k++) {
+        const i = pairA[k], j = pairB[k];
+        const nx = pairX[k], ny = pairY[k];
+        const over = (vx[i] - vx[j]) * nx + (vy[i] - vy[j]) * ny - pairRoom[k];
+        const more = Math.max(-push[k], over / (1 / per[i] + 1 / per[j]));
+        if (more === 0) continue;
+        push[k] += more;
+        worst = Math.max(worst, Math.abs(over));
+        fx[i] -= more * nx; fy[i] -= more * ny;
+        fx[j] += more * nx; fy[j] += more * ny;
+        vx[i] = fx[i] / per[i]; vy[i] = fy[i] / per[i];
+        vx[j] = fx[j] / per[j]; vy[j] = fy[j] / per[j];
+      }
+      if (worst < CONTACT_SLACK) break;
+    }
   }
 }
