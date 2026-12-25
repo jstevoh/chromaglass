@@ -438,6 +438,13 @@ export const hostQuestion = `
         // The Show menu, as the menu bar holds it.
         native.setAmbient(false); await sleep(200);
         h.menu = await app('check-menu');
+        // Show mode, on settings that are a file: a check's launch never touches the Mac's own (13-native-1v).
+        const settled = (want) => until(async () => { const m = await app('check-show-mode'); return m && !m.busy && m.on === want ? m : null; }, 8000);
+        await settled(false);
+        await app('check-menu-pick', 'show-mode'); h.showModeOn = await settled(true);
+        h.menuShowMode = await app('check-menu');
+        await app('check-menu-pick', 'show-mode'); h.showModeOff = await settled(false);
+        h.menuShowModeOff = await app('check-menu');
         const ambient = []; const offA = native.onAmbientChange((on) => ambient.push(on));
         await app('check-menu-pick', 'ambient'); await sleep(200);
         h.menuAmbient = await app('check-menu');
@@ -488,6 +495,9 @@ export const hostQuestion = `
     }
 `;
 
+/** The switch and the lines under it, in the menu's order (ShowModeHost.swift). */
+const SHOW_MODE = ['show-mode', ...['quiet', 'night', 'corners', 'awake', 'wall', 'sound', 'power', 'setup'].map((id) => `show-mode-${id}`)];
+
 export function judgeHost(answer, { check, note }) {
   const h = answer.host;
   check('the app answered for its menu, its controller and its sound', !!h && !h.error, h?.error ?? (h ? '' : 'no answer'));
@@ -496,10 +506,20 @@ export function judgeHost(answer, { check, note }) {
   const by = (m, id) => flat(m).find((i) => i.id === id);
   const ids = flat(h.menu).map((i) => i.id);
   // From the repository with no sign-in asked the show is open, Pro included (desktop/main.js `isProTier`).
+  // The four NDI lines are in both apps' menus since 13.3-7 (desktop/main.js `ndi-out` to `ndi-trademark`), but this list, read only on a Mac under its lock, was never told of them.
   check('the Show menu is in the menu bar with the Electron app\'s items, lit as an open show\'s are',
-    h.menu?.inBar === true && same(ids, ['ambient', 'details', 'osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link', 'assistant-menu', 'assistant-off', 'assistant-suggest', 'assistant-play', 'assistant-full', 'pro-learn-more'])
+    h.menu?.inBar === true && same(ids, [...SHOW_MODE, 'ambient', 'details', 'osc-menu', 'osc-off', 'osc-local', 'osc-network', 'link', 'assistant-menu', 'assistant-off', 'assistant-suggest', 'assistant-play', 'assistant-full', 'ndi-out', 'ndi-status', 'ndi-about', 'ndi-trademark', 'pro-learn-more'])
     && by(h.menu, 'osc-menu').enabled && by(h.menu, 'link').enabled && by(h.menu, 'assistant-menu').enabled && by(h.menu, 'assistant-off')?.checked === true && by(h.menu, 'pro-learn-more').hidden === true && by(h.menu, 'ambient').checked === false,
     JSON.stringify(flat(h.menu).map((i) => `${i.id}:${i.hidden ? 'hidden' : i.enabled ? 'on' : 'grey'}${i.checked ? '✓' : ''}`)));
+  // The lines under the switch are there only while it is on. This folder's Mac is an empty one: no Do Not Disturb shortcut, so
+  // its line warns and Set Up is offered, and no Night Shift to read, so that line must say it could not be held and not that it is; the sound and the charger are this Mac's own and may say nothing.
+  const shown = (m) => (m?.items ?? []).filter((i) => i.id.startsWith('show-mode') && !i.hidden).map((i) => i.id);
+  const always = SHOW_MODE.filter((id) => !['show-mode-sound', 'show-mode-power'].includes(id));
+  check('Show mode picked in the menu ticks, says each thing it did and what is still missing, and picked again leaves only the switch',
+    same(shown(h.menu), ['show-mode']) && h.showModeOn?.on === true && by(h.menuShowMode, 'show-mode')?.checked === true && always.every((id) => shown(h.menuShowMode).includes(id))
+      && /NOT silenced/.test(by(h.menuShowMode, 'show-mode-quiet')?.title ?? '') && /could not be held off/.test(by(h.menuShowMode, 'show-mode-night')?.title ?? '') && /^Hot corners are off$/.test(by(h.menuShowMode, 'show-mode-corners')?.title ?? '')
+      && h.showModeOff?.on === false && by(h.menuShowModeOff, 'show-mode')?.checked === false && same(shown(h.menuShowModeOff), ['show-mode']),
+    JSON.stringify((h.menuShowMode?.items ?? []).filter((i) => i.id.startsWith('show-mode') && !i.hidden).map((i) => i.title)));
   check('Ambient picked in the menu reaches the page and ticks; switched off by the page, the tick goes', same(h.ambient, [true, false]) && by(h.menuAmbient, 'ambient')?.checked === true && by(h.menuAfter, 'ambient')?.checked === false, JSON.stringify(h.ambient));
   check('Link picked in the menu asks the page, which owns the switch', same(h.link, [true]), JSON.stringify(h.link));
   const ticked = (m) => flat(m).filter((i) => i.id.startsWith('osc-') && i.checked).map((i) => i.id);
