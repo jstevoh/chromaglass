@@ -565,6 +565,7 @@
     "holeline": "node scripts/holeline.mjs",
     "camrelief": "node scripts/camrelief.mjs",
     "bubbledye": "node scripts/bubbledye.mjs",
+    "airchord": "node scripts/airchord.mjs",
     "dyeedge": "node scripts/dyeedge.mjs",
     "gridiso": "node scripts/gridiso.mjs",
     "gridnull": "node scripts/gridnull.mjs",

@@ -3606,6 +3606,21 @@
       ]
     },
     {
+      "name": "A pocket's air in the field is its own volume",
+      "shard": "lab48",
+      "run": "npm run airchord",
+      "minutes": 1.5,
+      "why": [
+        "The solver's splat lays a bubble as deep across its disc as the pocket",
+        "is (PLAN 38h-16g, scripts/airchord.mjs): a ball's chord, a pancake's flat",
+        "core and half-round meniscus, summing to the solid's volume to 3% from",
+        "half a cell to 9.6 (main laid its share flat with a soft rim off it:",
+        "0.34 to 0.77 of the volume). A ball's middle is 1.5 times its share; a",
+        "hole laid as the whole column keeps the soft disc, the control. Lab, at",
+        "256 for two texels to a cell: about thirty steps, a minute on SwiftShader."
+      ]
+    },
+    {
       "name": "The air edge: air in at the rim, the ledger's air, and Saffman-Taylor fingers",
       "shard": "lab3",
       "run": "npm run airedge",
