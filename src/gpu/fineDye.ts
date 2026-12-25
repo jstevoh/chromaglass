@@ -14,8 +14,10 @@
  *
  * **How.** Two fields over the window (`closeupWindow.ts`), each a copy of
  * the grid's dye at about two screen pixels a texel, carried about once a
- * frame through the solver's own velocity with no diffusion (the Batchelor limit),
- * read back by a clamped Catmull-Rom that neither blurs nor rings. Where the
+ * frame through the solver's own velocity, read back by a clamped Catmull-Rom
+ * that neither blurs nor rings, then diffused by Fick's law at the dye's real
+ * molecular diffusivity (`D_MOLECULAR`, PLAN 47a-2) so filaments blur by
+ * sqrt(2 D t) instead of staying razor-sharp forever. Where the
  * flow stretches and folds, an edge the grid had a cell wide becomes a
  * thread a texel wide, as in the dish. Each field is born again from the
  * grid every `FINE_LIFE` seconds, the two half a life apart, and they are
@@ -48,7 +50,8 @@
  * comes in past the window's edge is the grid's.
  */
 
-import { FINE_LAYOUT, FINE_ADVECT_WGSL, FINE_REDUCE_WGSL, FINE_DETAIL_WGSL } from './wgsl/fineDye';
+import { FINE_LAYOUT, FINE_ADVECT_WGSL, FINE_DIFFUSE_WGSL, FINE_REDUCE_WGSL, FINE_DETAIL_WGSL } from './wgsl/fineDye';
+import { D_MOLECULAR, PLATE_METRES } from './fluid/constants';
 import { UniformPack } from './uniforms';
 import { PipelineCache, type Prep } from './kit';
 import { groupOf } from './groupCache';
@@ -79,6 +82,16 @@ export const FINE_LIFE = 3;
  * sum, which over a hundredth of a plate-second is the flow it already was.
  */
 export const FINE_TICK = 0.01;
+
+/**
+ * Largest explicit 5-point diffusion number `D * dt / dx²` per substep
+ * (inside the 2D stability limit 0.25 so the centre weight stays >= 0.2 and
+ * every update is strictly positive and variance-exact). On a 0.2 m dish at
+ * 6x a normal tick is ~0.006 (one pass); small dishes substep automatically.
+ */
+export const FINE_DIFF_LIMIT = 0.2;
+/** Cap on diffusion substeps per fine-dye tick so extreme zooms on tiny dishes cannot stall the GPU. */
+export const FINE_DIFF_MAX_SUBS = 64;
 
 /*
   The seed is the grid's dye as it is. A version born with the grid's
@@ -124,9 +137,10 @@ export class FineDye {
   /** Each field's age, seconds. */
   private a0 = 0;
   private a1 = FINE_LIFE / 2;
-  /** The steps' displacement and time not yet taken (FINE_TICK). */
+  /** The steps' displacement, solver time and real seconds not yet taken (FINE_TICK, PLAN 47a-2). */
   private sumDisp = 0;
   private sumDt = 0;
+  private sumSeconds = 0;
   private disposed = false;
 
   /**
@@ -138,6 +152,7 @@ export class FineDye {
     const cache = PipelineCache.for(device, 'fineDye');
     return [
       cache.computePrep('fine advect', FINE_ADVECT_WGSL, !open.closeup),
+      cache.computePrep('fine diffuse', FINE_DIFFUSE_WGSL, !open.closeup),
       cache.computePrep('fine reduce', FINE_REDUCE_WGSL, !open.closeup),
       cache.computePrep('fine detail', FINE_DETAIL_WGSL, !open.closeup),
     ];
@@ -197,23 +212,36 @@ export class FineDye {
   /**
    * One step, after the solver's dye has been carried by it: `dye` is the
    * grid's dye now and `vel` the velocity it rode, `disp` the uv a unit of
-   * that velocity moved it, `dt` the step's seconds.
+   * that velocity moved it, `dt` the step's solver time, `stepSeconds` the
+   * real seconds elapsed (for molecular diffusion at `D_MOLECULAR`), and
+   * `dishMetres` the plate's physical width in metres.
    */
-  step(enc: GPUCommandEncoder, dye: GPUTexture, vel: GPUTexture, grid: number, stepDisp: number, stepDt: number): void {
+  step(
+    enc: GPUCommandEncoder,
+    dye: GPUTexture,
+    vel: GPUTexture,
+    grid: number,
+    stepDisp: number,
+    stepDt: number,
+    stepSeconds = 0,
+    dishMetres = PLATE_METRES,
+  ): void {
     const w = this.want;
-    if (this.disposed || !w || !(this.amount > 0.001)) { this.held = null; this.sumDisp = this.sumDt = 0; return; }
+    if (this.disposed || !w || !(this.amount > 0.001)) { this.held = null; this.sumDisp = this.sumDt = this.sumSeconds = 0; return; }
     // Gathered to about one step a frame (FINE_TICK); a window that is new or
     // moved to a new size steps at once, so it never shows a stale texture.
     this.sumDisp += stepDisp;
     this.sumDt += Math.max(0, stepDt);
+    this.sumSeconds += Math.max(0, stepSeconds);
     const sized = this.detailTex && this.detailTex.width === w.texX && this.detailTex.height === w.texY;
     if (this.held && sized && this.sumDt < FINE_TICK) return;
-    const disp = this.sumDisp, dt = this.sumDt;
-    this.sumDisp = this.sumDt = 0;
+    const disp = this.sumDisp, dt = this.sumDt, seconds = this.sumSeconds;
+    this.sumDisp = this.sumDt = this.sumSeconds = 0;
     const advect = this.pipelines.computePipeline('fine advect', FINE_ADVECT_WGSL);
+    const diffuse = this.pipelines.computePipeline('fine diffuse', FINE_DIFFUSE_WGSL);
     const reduce = this.pipelines.computePipeline('fine reduce', FINE_REDUCE_WGSL);
     const detail = this.pipelines.computePipeline('fine detail', FINE_DETAIL_WGSL);
-    if (!advect || !reduce || !detail) { this.held = null; return; }
+    if (!advect || !diffuse || !reduce || !detail) { this.held = null; return; }
     // Fresh when there was no window, or its textures were made again: both
     // fields are born from the grid now, half a life apart in age.
     const fresh = this.ensure(w) || !this.held;
@@ -231,6 +259,17 @@ export class FineDye {
     const texel = 2 * w.hx / w.texX;
     const block = Math.max(WINDOW_MIN_CELL, Math.round(1 / grid / texel));
     const lx = Math.ceil(w.texX / block), ly = Math.ceil(w.texY / block);
+    // Real molecular diffusion number D*t/dx² over this tick in fine texels²
+    // (PLAN 47a-2). Fresh or reseeded fields keep diff = 0 on their birth step.
+    const dxMetres = texel * (dishMetres > 0 ? dishMetres : PLATE_METRES);
+    const alpha = (!fresh && seconds > 0 && dxMetres > 0)
+      ? (D_MOLECULAR * seconds) / (dxMetres * dxMetres)
+      : 0;
+    const subs = alpha > 0 ? Math.min(FINE_DIFF_MAX_SUBS, Math.max(1, Math.ceil(alpha / FINE_DIFF_LIMIT))) : 0;
+    const subAlpha = subs > 0 ? Math.min(FINE_DIFF_LIMIT, alpha / subs) : 0;
+    const diff0 = re0 ? 0 : subAlpha;
+    const diff1 = re1 ? 0 : subAlpha;
+    const runDiffuse = subs > 0 && (diff0 > 0 || diff1 > 0);
     this.pack
       .set('newWin', w.cx, w.cy, w.hx, w.hy)
       .set('newTurn', w.c, w.s, w.texX, w.texY)
@@ -244,24 +283,36 @@ export class FineDye {
       .set('lx', lx)
       .set('ly', ly)
       .set('w0', tri(this.a0))
-      .set('w1', tri(this.a1));
+      .set('w1', tri(this.a1))
+      .set('diff0', diff0)
+      .set('diff1', diff1);
     this.device.queue.writeBuffer(this.uniform, 0, this.pack.bytes);
 
-    const r = this.read, wr = 1 - r;
+    const r = this.read;
+    let cur = 1 - r;
     const f0 = this.f0!, f1 = this.f1!;
     const gx = Math.ceil(w.texX / WG), gy = Math.ceil(w.texY / WG);
     const pass = enc.beginComputePass({ label: 'fine dye' });
     pass.setPipeline(advect);
-    pass.setBindGroup(0, groupOf(this.device, advect, [this.uniform, f0[r], f1[r], dye, vel, f0[wr], f1[wr]]));
+    pass.setBindGroup(0, groupOf(this.device, advect, [this.uniform, f0[r], f1[r], dye, vel, f0[cur], f1[cur]]));
     pass.dispatchWorkgroups(gx, gy);
+    if (runDiffuse) {
+      pass.setPipeline(diffuse);
+      for (let k = 0; k < subs; k++) {
+        const nxt = 1 - cur;
+        pass.setBindGroup(0, groupOf(this.device, diffuse, [this.uniform, f0[cur], f1[cur], f0[nxt], f1[nxt]]));
+        pass.dispatchWorkgroups(gx, gy);
+        cur = nxt;
+      }
+    }
     pass.setPipeline(reduce);
-    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[wr], f1[wr], this.l0!, this.l1!, dye]));
+    pass.setBindGroup(0, groupOf(this.device, reduce, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye]));
     pass.dispatchWorkgroups(Math.ceil(lx / WG), Math.ceil(ly / WG));
     pass.setPipeline(detail);
-    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[wr], f1[wr], this.l0!, this.l1!, dye, this.detailTex!]));
+    pass.setBindGroup(0, groupOf(this.device, detail, [this.uniform, f0[cur], f1[cur], this.l0!, this.l1!, dye, this.detailTex!]));
     pass.dispatchWorkgroups(gx, gy);
     pass.end();
-    this.read = wr;
+    this.read = cur;
     this.held = w;
   }
 

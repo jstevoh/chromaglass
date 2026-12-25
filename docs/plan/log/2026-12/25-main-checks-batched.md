@@ -37,14 +37,13 @@ lab18 on five runs of seven.
   was redrawn.
 - *lab18, the breaking Faraday dishes.* Six dishes, 126 simulated seconds, in one part: 32:42 and
   34:09 on the two nights it finished, cut at the job's 35 minutes on the others. Now `--part=break2`
-  (lab18, 80 of those seconds, so about 22 minutes) and `--part=break12` (lab49, 41, about 11). Every
+  (lab18, 80 of those seconds, so about 22 minutes) and `--part=break12` (lab50, 41, about 11). Every
   line is kept. The one that compared the two drives' streaming (12× faster than 2×) needs both
   dishes, so each half is held against a fixed speed between them instead: 500 µm/s, under it at 2×
   (90 measured) and over it at 12× (2786), the same to the digit on both nights.
-  `ferrofront` (9ag), which landed in lab48 while this was open, runs in lab49 too: with `soapplate` there
-  lab48 read 19.7 minutes against the 18 a shared part may hold, and is 16.7 without it.
-  More checks landed there the same day (lab47 19.5, lab48 21.9), so `guestpad -- --glass` and `viewers`
-  have a part of their own, lab50 (14): lab47 is back at 13.5 and lab48 at 13.9.
+  `soapplate` left lab23, which its new lines filled. Both were first put in parts other checks shared,
+  and three times in one day a merge filled those past the 18 minutes a shared part may hold. So each
+  has a part of its own, lab50 (break12, 11.5) and lab51 (soapplate, 8), and nothing else moves.
 
 **The deploy job has a limit.** One of main's deploys hung for 46 minutes on its checkout (2026-12-25)
 and held every merge behind it. `Build and deploy` and `Promote to Stable` now stop at 15 minutes;
