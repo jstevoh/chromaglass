@@ -318,7 +318,12 @@ same engine runs on the page and each message is a call (Safari's worker support
   hook `useHelperLost` give a `HelperLost` (which plate, the Lost slot's item, the remote's
   sentence, when) set once at the take-back, which the desk's and the phone's Lost slot and the
   iPhone remote (`RemoteState.plateLost`) show for the rest of the launch. Checked by `npm run enginewire` and, on the built page,
-  `npm run metalpage`.
+  `npm run metalpage`. In a stepped film (`--film-step`, 13-native-film-1c) the app also steps
+  the page's own show clock: `macThread` answers the app's `stepped` (fix the clock at the
+  film's rate) and `showStep` (tick it to a frame) itself, in `components/plateMacStep.ts`
+  (`macStepLine`, `MAC_STEP_WORDS`), before any line reaches the engine's reader, and lays the
+  ride after each step through the thread's `afterStep`, so `macThread` now returns
+  `EngineThread & { counts, afterStep }`. Checked by `npm run macstep`.
 - `macFilm.ts` (13-native-6b-3b): `lookOf(f, at)` (`FilmLook`, from the film box `FilmBoxRead`, whose
   `stream` since 13-native-6b-3e names a camera by its track's label; a camera or window reads as
   paused at 0, so only a change of source and the beat send a line) and

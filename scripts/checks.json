@@ -7147,6 +7147,24 @@
       ]
     },
     {
+      "name": "A stepped film from the native app steps the page's show clock with it",
+      "shard": "logic",
+      "run": "npm run macstep",
+      "timeout": 2,
+      "why": [
+        "PLAN 13-native-film-1c and 1f: in page mode the look is the page's (Evolve's drift, the",
+        "look fades, the sequencer and the glides run on the page's show clock), so a stepped",
+        "film from the native app must step that clock too, one frame per frame the helper draws.",
+        "The real macThread on a fake door with the real show clock: `stepped` at 60 answers frame",
+        "0 and never reaches the engine's reader; 60 steps fire a 250 ms interval exactly 4 times",
+        "and the look fades' 1 s one-shot once at frame 60, each answer after its ride; a step from",
+        "60 to 120 catches up in one answer. The control, the clock given back, answers -1 and",
+        "fires nothing. The app's Swift half is read as text: the answers are its own, a stepped",
+        "refresh asks nothing itself, the stepped ask waits for the copy. The film and its speed",
+        "are the MacBook Pro's (`npm run nativefilm`, docs/plan/needs/13-native-film-1-mbp.md)."
+      ]
+    },
+    {
       "name": "The kaleidoscope never draws the picture's edge out into bars",
       "shard": "fifth",
       "run": "npm run mirrors",

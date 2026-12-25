@@ -456,8 +456,9 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     const mac = macEngineDoor(draft);
     let w: EngineThread;
+    let macW: ReturnType<typeof macThread> | null = null;
     bitmapsCross = !mac;
-    if (mac) w = macThread(mac, hear);
+    if (mac) w = macW = macThread(mac, hear);
     else {
       const real = new Worker(new URL('../engine/worker.ts', import.meta.url), { type: 'module', name: 'ChromaGlass engine' });
       real.onmessage = (e: MessageEvent<FromWorker>) => hear(e.data);
@@ -598,6 +599,10 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
     */
     riding?.close();
     const sender = riding = makeRideSender({ ride: props.ride, settings: props.settings, had: at.settings, post, now });
+    // Laid once more after each show step of a stepped film from the Mac app
+    // (plateMacStep.ts, 13-native-film-1c), so a look fade the step moved
+    // reaches the helper before its frame.
+    const layRide = () => { pictures.pump(); sender.frame(); };
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
@@ -605,6 +610,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sender.frame();
     };
     frame = requestAnimationFrame(rideFrame);
+    if (macW) macW.afterStep = layRide;
 
     /*
       The projector's and the checks' frame ask (PLAN 50d-5e-3), as the page's
@@ -708,6 +714,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       cancelAnimationFrame(frame);
       sender.close();
       if (riding === sender) riding = null;
+      if (macW) macW.afterStep = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);

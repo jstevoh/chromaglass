@@ -3,7 +3,7 @@
  * A frame-stepped film from the native Mac app (PLAN 13-native-film-1).
  *
  *   npm run nativefilm -- [--look classic] [--seed 5] [--seconds 20] [--fps 60] [--warm 2]
- *                         [--out <dir>] [--sdr] [--no-build] [--watch]
+ *                         [--out <dir>] [--sdr] [--no-build] [--watch] [--film <movie>]
  *
  * docs/filming.md sends colour, light, HDR and smoothness films to the native app on the
  * MacBook Pro, and until this there was no way to make one there but by hand: Record in the
@@ -16,8 +16,16 @@
  *   - the app tells the helper to run its engine on the fixed show clock (`{"stepped": fps}`,
  *     scripts/dawnplate-host.mjs), so each drawn frame is exactly 1/fps of show time and the
  *     solver takes exactly the steps that time owes, however long the frame took to make;
+ *   - the app tells the page the same (`stepped`) and steps the page's own show clock to each
+ *     frame before the helper draws it (`showStep`, src/components/plateMacStep.ts), so what
+ *     the page times (Evolve's drift, the look fades, the sequencer, the glides) moves on the
+ *     film's clock too (13-native-film-1c);
  *   - the app asks for one frame at a time and waits for the encoder to take each one before
- *     asking for the next, so no frame is dropped and the take's times are frame n / fps;
+ *     asking for the next, so no frame is dropped and the take's times are frame n / fps; and
+ *     it asks the next the moment the last is handed over, not on the wall's next refresh, so
+ *     a film is made as fast as the helper draws and the encoder takes (13-native-film-1f);
+ *   - with `--film <movie>`, the plate's film picture under the liquid is read frame by frame
+ *     and named by the show time of the frame it goes under (FilmStep.swift, 1e);
  *   - the first `--warm` seconds of show time are drawn and not kept (the page laying its
  *     look), then `--seconds` of it are, and the app quits when the take is whole.
  *
@@ -27,12 +35,17 @@
  * HEVC with HLG and BT.2020 tags (H.264 BT.709 with `--sdr`). `--watch` runs `npm run watch`
  * on the take afterwards for the look itself.
  *
+ * Then the page's half: it fixed its clock at the film's rate and was stepped (the frames
+ * drawn before it answered, which only the warm-up may hold, are `behind`), none refused;
+ * and how fast the film was made, frames a wall second against the wall's own refresh. With
+ * `--film`, the film's source must be the stepped reader and have named frames.
+ *
  * What a stepped film does not carry: the system's sound (a take made slower than real time
- * has no sound to keep in step with), and anything the page times by the wall's clock rather
- * than the show's (an automation played from the page, a film picture under `--film`, which
- * the app decodes at its own pace). Its cloud check is `npm run helperstep`, the helper's
- * clock and step count on software WebGPU; this is the Mac's, run under maclock on the
- * MacBook Pro (docs/plan/needs/13-native-film-1-mbp.md).
+ * has no sound to keep in step with), and what the page still reads off the wall (the
+ * desk's own film beside the plate, the music's song position; docs/filming.md). Its cloud
+ * checks are `npm run helperstep`, the helper's clock and step count on software WebGPU, and
+ * `npm run macstep`, the page's half; this is the Mac's, run under maclock on the MacBook Pro
+ * (docs/plan/needs/13-native-film-1-mbp.md).
  */
 import { build } from 'esbuild';
 import { spawnSync } from 'node:child_process';
@@ -55,10 +68,12 @@ if (process.platform !== 'darwin') {
 const look = opt('look', 'classic'), seed = opt('seed', '5');
 const seconds = Number(opt('seconds', 20)), fps = Number(opt('fps', 60)), warm = Number(opt('warm', 2));
 const sdr = flag('sdr');
+const film = opt('film', '') ? resolve(opt('film', '')) : '';
+if (film && !existsSync(film)) throw new Error(`nativefilm: no film at ${film}`);
 if (!(seconds > 0) || !(fps > 0 && fps <= 240) || !(warm >= 0)) throw new Error('nativefilm: --seconds over 0, --fps from 1 to 240, --warm 0 or more');
 const out = resolve(opt('out', join(root, 'scratch', 'nativefilm')));
 mkdirSync(out, { recursive: true });
-const stem = `${look}-seed${seed}-${fps}fps-${seconds}s${sdr ? '-sdr' : ''}`;
+const stem = `${look}-seed${seed}-${fps}fps-${seconds}s${film ? '-film' : ''}${sdr ? '-sdr' : ''}`;
 const take = join(out, `${stem}.mp4`), results = join(out, `${stem}.json`);
 
 let failed = 0;
@@ -100,11 +115,11 @@ const env = {
 };
 delete env.SHOW_KEY; delete env.PORT; delete env.CHROMAGLASS_OFFLINE;
 const appArgs = ['--dawn-plate', results, '--from-page', '--seconds', '10',
-  '--record', take, '--record-seconds', String(seconds), '--film-step', String(fps), '--film-warm', String(warm), ...(sdr ? ['--sdr'] : [])];
+  '--record', take, '--record-seconds', String(seconds), '--film-step', String(fps), '--film-warm', String(warm), ...(sdr ? ['--sdr'] : []), ...(film ? ['--film', film] : [])];
 // The app's own stall watch ends a film that stops moving (DawnPlate filmWatch: no frame for 15 s);
 // this is the backstop for an app that hangs outright. It allows a whole film at one frame a second,
-// well under the slowest wall measured (the page-mode wall on the MacBook Pro, 8.4 Hz, 3.7 frames a
-// second, 12-23), plus the build of the plate and the take's close.
+// well under the slowest film measured before 1f (asked on the page-mode wall's refresh on the
+// MacBook Pro, 8.4 Hz, 3.7 frames a second, 12-23), plus the build of the plate and the take's close.
 const capS = Math.ceil((warm + seconds) * fps) + 300;
 const t0 = Date.now();
 const r = spawnSync(join(binDir, 'ChromaGlassNative'), appArgs, { env, stdio: 'inherit', timeout: capS * 1000 });
@@ -125,6 +140,23 @@ const dropped = (drops.copiesBehind ?? 0) + (drops.encoderBehind ?? 0) + (drops.
 // the ffprobe line further down where the cause would be harder to read.
 line(t.appended === want && dropped === 0 && t.stepped === true && sf.fps === fps,
   `the take: ${t.appended} of ${want} frames appended, ${dropped} dropped (${JSON.stringify(drops)}; bar 0), stepped ${t.stepped} at ${sf.fps} fps (bar true at ${fps}), ${t.codec}`);
+// The page's half (1c). The page answers `stepped` once its plate opened, so the frames drawn
+// before (`behind`) are the first few of the warm-up; one past it is a kept frame whose look
+// lagged its liquid. `told` counts the steps asked of the page: none means the page never
+// fixed its clock and the film's look ran on the wall's.
+const pg = sf.page ?? {};
+const warmFrames = Math.round(warm * fps);
+line(pg.steps === true && pg.told > 0 && pg.answered >= pg.told - 1 && pg.refused === 0 && pg.behind <= warmFrames,
+  `the page's clock: stepped ${pg.steps}, ${pg.told} steps told, ${pg.answered} answered, ${pg.refused} refused, ${pg.behind} frames drawn ahead of it (bar stepped, told over 0, refused 0, behind at most the ${warmFrames} warm frames)`);
+// How fast it was made (1f): before it, one frame was asked a refresh of the page-mode wall. No bar
+// on the number, which is the Mac's load as much as the app's; it is the reading the plan asks for.
+const frameRate = (sf.seen ?? 0) / Math.max(1, rep.seconds ?? tookS);
+console.log(`     made at ${frameRate.toFixed(1)} frames a wall second (the wall refreshed at ${(rep.refreshHz ?? 0).toFixed(1)} Hz; ${(rep.busyWaits ?? 0)} waits for a free surface), ${((sf.seen ?? 0) / fps).toFixed(1)} s of show in ${tookS.toFixed(0)} s`);
+if (film) {
+  const src = rep.film?.source ?? {};
+  line(src.stepped === true && src.named > 0 && !src.failed,
+    `--film: the stepped reader named ${src.named} frames (${src.idle} repeats, ${src.loops} loops, ${src.width}x${src.height}; bar stepped, over 0, no failure: ${JSON.stringify(src.failed ?? null)})`);
+}
 if ((rep.errors ?? []).length) line(false, `the helper's errors: ${JSON.stringify(rep.errors).slice(0, 400)}`);
 
 const probe = spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries',
