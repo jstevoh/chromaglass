@@ -505,6 +505,30 @@ case "plateclock":
     }
     out(json(["asks": asks]))
 
+case "plateminute":
+    // What the helper's plate did since it was last asked (PLAN 54r-1n-s2; PlateMinute.swift).
+    // The harness gives what happened in order, as [what, microseconds]: "began", a "frame",
+    // a frame "fed" to a wall as well, a "read", and a "reset" (a read that starts the counts
+    // again). The answer is one [frames, fed, microseconds counted, longest gap in
+    // microseconds] for each read and reset.
+    guard args.count == 1, let events = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [[Any]] else { exit(64) }
+    var minute = PlateMinute()
+    var reads: [[Int]] = []
+    for event in events {
+        guard event.count == 2, let what = event[0] as? String, let micros = event[1] as? Int else { exit(64) }
+        let now = Double(micros) / 1_000_000
+        switch what {
+        case "began": minute.began(at: now)
+        case "frame": minute.took(at: now, fed: false)
+        case "fed": minute.took(at: now, fed: true)
+        case "read", "reset":
+            let r = minute.read(at: now, reset: what == "reset")
+            reads.append([r.frames, r.fed, Int((r.seconds * 1_000_000).rounded()), Int((r.gap * 1_000_000).rounded())])
+        default: exit(64)
+        }
+    }
+    out(json(["reads": reads]))
+
 case "platefallback":
     // What an ended helper asks of the app, and what a change of screen asks of an open
     // engine (PLAN 13-native-6b-14e, 6c-8, 6b-14b; PlateFallback.swift). The harness gives

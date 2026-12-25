@@ -1026,6 +1026,7 @@ final class DawnPlate: NSObject {
     private func begin() {
         // The wall's counts from here: the refreshes it saw while the helper built its pipelines were not missed by the plate.
         _ = wall.stateAndReset(true)
+        if !options.draft { PlateMinuteMeter.shared.began(wall: wall, helper: child.processIdentifier) } // the soak's minute report (54r-1n-s2)
         started = CACurrentMediaTime()
         if options.wallClock {
             // The wall's link thread, once a refresh: one hop onto `frames`, no main thread.
@@ -1199,6 +1200,7 @@ final class DawnPlate: NSObject {
             return
         }
         drawn += 1
+        if !options.draft { PlateMinuteMeter.shared.took(fed: feed != nil) }
         // The time the engine drew this frame at (the helper's clock): the frame clock's gaps.
         if let t = m["ts"] as? Double {
             if lastFrameTime > 0 { keep(&frameGaps, t - lastFrameTime) }
