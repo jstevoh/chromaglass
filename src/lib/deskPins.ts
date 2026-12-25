@@ -108,6 +108,7 @@ const SECTION_OF: Record<string, string> = {
   cells: 'show',
   bubbles: 'texture',
   bubbleMelt: 'texture',
+  bubbleWobble: 'texture',
   saturationBoost: 'look',
   colourBody: 'look',
   edgeRelief: 'look',
