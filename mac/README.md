@@ -277,6 +277,13 @@ window's corner for three seconds, a new size sixty times a second, and reads th
 named surfaces already gone, that the plate drew on through the drag and that it ended at the
 window's own size. The drag and the readings are `WindowedCheck.swift`, debug builds only.
 
+`CHROMAGLASS_WALL=1 npm run macshell -- --modechange` (`scripts/macshell-modechange.mjs`,
+PLAN 13-native-1h-2l) changes the outside screen's mode while the helper's plate feeds its
+wall: to another size and back, and to half the clock and back where the screen lists it. It
+holds the wall, the surfaces and the engine's canvas to the new size within five seconds, lit
+and live, and the screen to being put back as it was. No other run does this. If the app dies
+in the middle the screen stays in the other mode until the Displays pane or a log out.
+
 ## The screen's own rate
 
 WebKit holds a page's animation frames near 60 a second whatever the display does

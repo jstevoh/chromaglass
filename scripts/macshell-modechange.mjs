@@ -1,0 +1,331 @@
+/**
+ * The projector's mode changed while the Mac plate's helper feeds its wall, read in the
+ * app (13-native-1h-2l): `npm run macshell -- --modechange`, on a Mac with an outside
+ * screen and a dawn.node.
+ *
+ * Why. The wall the helper feeds is handed surfaces of the projector's own size, one
+ * pixel to one. A projector does not always keep the size it opened at: a loose cord, a
+ * switcher, a venue's own box or somebody in the Displays pane can move it from
+ * 3840 x 2160 to 1920 x 1080 in the middle of a show, and back. The rule that the wall
+ * then asks the plate for a stage of the new size went in with 13-native-1h-2 and is held
+ * by known answers in `--core`, which make up the sizes. Nobody had seen it on a screen
+ * that really changed, because the note that asked for the reading believed no script
+ * could change one. `check-projector-menu` can: it takes the mode by the same road as the
+ * app's own Projector menu, so this reading is also what the owner gets from that menu.
+ *
+ * What it does. The wall opens on the outside screen and warms up; its rate there is the
+ * bar for the rest. Then the screen is changed to another size (1920 x 1080 at 60 Hz when
+ * it lists that) and back, and, when the screen lists its own size at 30 Hz, to that and
+ * back too: the size stays and only the clock halves, which is what a too-thin cord does.
+ * After each change it asks until the wall, the surfaces and the engine's canvas have
+ * all reached the new size, then reads eight seconds.
+ *
+ * What it holds, per change: macOS took the mode; the three sizes got there within
+ * `FOLLOW_SECONDS`; the picture is lit; the wall went on at four fifths of the rate it
+ * had, or of what the new clock allows; no GPU error from the change to the end of the
+ * reading. And at the end the screen is as it was found. A change that did not happen is
+ * red on every line of its step: a wall that "kept its size" through a change macOS
+ * refused would otherwise be green.
+ *
+ * It changes a real screen's mode, so it is behind its own flag and never part of a plain
+ * run. The change lasts for the log-in session and not for the app's life: an app that
+ * dies in the middle leaves the projector in the other mode, and the red line says so.
+ *
+ * After the wall closes it also writes down what the laptop's own plate did for 45
+ * seconds (13-native-1h-2m: it had shown every other frame there for about 40). That part
+ * is a reading and not a line: no Mac has given it a bar yet, and the engine's canvas
+ * size, which is half of what 2m asks, is not something the app can be asked for once no
+ * wall is up. The plate's own report on disk has it.
+ */
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { KEPT_SHARE, LIVE_PER_SECOND, PHASE_SECONDS, wallQuestion } from './macshell-covered.mjs';
+
+/** How long the wall, the surfaces and the canvas have to reach a new size, in seconds. */
+export const FOLLOW_SECONDS = 5;
+/** How long the reading goes on asking, so that a late one is told from one that never came. */
+export const ASK_SECONDS = 20;
+/** The least of a surface the engine's canvas may be, each way: a stage over 2880 x 1620
+ * opens at three quarters (13-native-1h-2b), and the two pixels are for rounding. */
+export const CANVAS_SHARE = 0.75;
+/** How long the laptop's plate is read once the wall has closed, in seconds. */
+export const AFTER_SECONDS = 45;
+
+/**
+ * The modes to visit, from what the app says of one screen. `other` is a different size
+ * at about 60 Hz: 1920 x 1080 when it is there and is not where the screen stands, else
+ * the largest that is. `thin` is the screen's own size at about 30 Hz, or nothing. Pure,
+ * and printed into the page's question as it stands here, so the known answers below are
+ * of the code that runs.
+ */
+export function pickModes(display) {
+  const modes = (display.modes || []).map((name) => {
+    const n = (String(name).match(/\d+(\.\d+)?/g) || []).map(Number);
+    return { width: n[0], height: n[1], hz: n[2] };
+  }).filter((x) => x.width > 0 && x.height > 0 && x.hz > 0);
+  const size = (x) => x.width === display.width && x.height === display.height;
+  const near = (hz) => (x) => Math.abs(x.hz - hz) < 1.5;
+  const others = modes.filter((x) => !size(x) && near(60)(x)).sort((a, b) => b.width * b.height - a.width * a.height);
+  const other = others.find((x) => x.width === 1920 && x.height === 1080) || others[0] || null;
+  const thin = near(30)(display) ? null : modes.find((x) => size(x) && near(30)(x)) || null;
+  return { other: other, thin: thin };
+}
+
+/** The question the page runs: the covered check's wall, with the changes in its middle. */
+export const modeChangeQuestion = () => wallQuestion('plate', `
+const pickModes = ${pickModes.toString()};
+const menu = (body) => app('check-projector-menu', body || {});
+const outside = (s) => ((s && s.displays) || []).find((d) => !d.builtIn) || null;
+const brief = (d) => d && { id: d.id, width: d.width, height: d.height, hz: d.hz, scaled: !!d.scaled, mirrors: d.mirrors || null };
+const pair = (s) => (String(s || '').match(/\\d+/g) || []).slice(0, 2).map(Number);
+const whole = async () => {
+  const state = (await m.state()) || {};
+  const s = (await m.stats(false)) || {};
+  const p = s.projector || {};
+  return { open: !!state.open, byPlate: !!state.byPlate, output: state.output || null, size: pair((p.receiver || {}).size), drawn: pair((p.receiver || {}).drawn), gpuErrors: (p.wall || {}).gpuErrors || 0 };
+};
+const look = async () => { const l = ((await app('metal-projector', { op: 'look' })) || {}).look || {}; return { max: l.max || 0, lit: l.lit || 0 }; };
+const near = (a, b) => !!a && a.length === 2 && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2;
+const fits = (drawn, b) => !!drawn && drawn.length === 2 && [0, 1].every((i) => drawn[i] >= b[i] * ${CANVAS_SHARE} - 2 && drawn[i] <= b[i] + 2);
+// The screen's own way of being named a mode: as it is scaled now, or else not scaled.
+const take = async (mode) => {
+  const now = outside(await menu());
+  let made = await menu({ mode: { width: mode.width, height: mode.height, hz: mode.hz, scaled: mode.scaled === undefined ? !!(now && now.scaled) : mode.scaled } });
+  if ((!made || !made.did) && mode.scaled === undefined) made = await menu({ mode: { width: mode.width, height: mode.height, hz: mode.hz, scaled: false } });
+  return !!(made && made.did);
+};
+const stage = async (name, mode) => {
+  const step = { name: name, asked: mode, wallMs: null, surfaceMs: null, canvasMs: null, litMs: null, gpuErrors: 0 };
+  await m.stats(true);
+  const from = performance.now();
+  step.did = await take(mode);
+  step.askMs = Math.round(performance.now() - from);
+  const to = [mode.width, mode.height];
+  // Counted from the ask and not from the answer: the wait for macOS is part of what the
+  // room sees.
+  const ms = () => Math.round(performance.now() - from);
+  for (const end = from + ${ASK_SECONDS * 1000}; performance.now() < end; await sleep(100)) {
+    const w = await whole();
+    step.last = w;
+    step.gpuErrors = Math.max(step.gpuErrors, w.gpuErrors);
+    // Held to stay there: a size that arrives and leaves again starts its clock over.
+    step.wallMs = near(w.output, to) ? (step.wallMs === null ? ms() : step.wallMs) : null;
+    step.surfaceMs = near(w.size, to) ? (step.surfaceMs === null ? ms() : step.surfaceMs) : null;
+    step.canvasMs = fits(w.drawn, to) ? (step.canvasMs === null ? ms() : step.canvasMs) : null;
+    if (step.wallMs === null || step.surfaceMs === null || step.canvasMs === null) continue;
+    const l = await look();
+    if (l.max > 64 && l.lit > 0.3) { step.litMs = ms(); break; }
+  }
+  await sleep(2000);
+  const settled = await whole();
+  step.gpuErrors = Math.max(step.gpuErrors, settled.gpuErrors);
+  step.phase = await phase(${PHASE_SECONDS});
+  step.gpuErrors += step.phase.gpuErrors;
+  step.end = await whole();
+  step.look = await look();
+  step.display = brief(outside(await menu()));
+  return step;
+};
+let home = null;
+try {
+  const found = outside(await menu());
+  if (!found) throw new Error('this Mac has no outside screen to change the mode of');
+  home = brief(found);
+  out.home = home;
+  out.modes = found.modes;
+  out.picked = pickModes(found);
+  if (!out.picked.other) throw new Error('the outside screen lists no other size at 60 Hz: ' + JSON.stringify(found.modes));
+  const start = { width: home.width, height: home.height, hz: home.hz, scaled: home.scaled };
+  out.start = Object.assign(await whole(), { phase: await phase(${PHASE_SECONDS}), look: await look() });
+  out.steps = [];
+  out.steps.push(await stage('other', out.picked.other));
+  out.steps.push(await stage('back', start));
+  if (out.picked.thin) {
+    out.steps.push(await stage('thin', out.picked.thin));
+    out.steps.push(await stage('home', start));
+  }
+} catch (err) { out.error = 'the reading stopped: ' + String(err && err.message ? err.message : err); }
+// Put back whatever happened above, before anything else can go wrong.
+try {
+  if (home) {
+    const now = brief(outside(await menu()));
+    if (!now || now.width !== home.width || now.height !== home.height || Math.abs(now.hz - home.hz) > 0.02 || now.scaled !== home.scaled) { out.putBack = await take(home); await sleep(3000); }
+    out.restored = brief(outside(await menu()));
+  }
+} catch (err) { out.restoreError = String(err && err.message ? err.message : err); }
+// What the laptop's plate does once the wall is gone: a second at a time, the frames it
+// put up of the refreshes it had, and at six moments the size it draws into.
+try {
+  if (!out.error) {
+    await m.close();
+    out.after = { each: [], sizes: [] };
+    const from = performance.now();
+    await app('plate-minute', { reset: true });
+    for (let i = 1; i <= ${AFTER_SECONDS}; i++) {
+      await sleep(1000);
+      const p = ((await app('plate-minute', { reset: true })) || {}).plate || {};
+      out.after.each.push((p.presented || 0) + '/' + (p.vsyncs || 0));
+      if ([1, 4, 10, 24, 44].includes(i)) { const s = (await app('check-plate-size')) || {}; out.after.sizes.push([Math.round((performance.now() - from) / 1000), s.surface || null, s.box || null]); }
+    }
+  }
+} catch (err) { out.afterError = String(err && err.message ? err.message : err); }
+`);
+
+const LEFT = 'the projector may be left in another mode: the Displays pane puts it back, and so does a log out';
+const NAMES = { other: 'changed to another size', back: 'changed back', thin: 'its own size at half the clock', home: 'and back to the full clock' };
+const near = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 2 && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2;
+const fits = (drawn, b) => Array.isArray(drawn) && drawn.length === 2 && [0, 1].every((i) => drawn[i] >= b[i] * CANVAS_SHARE - 2 && drawn[i] <= b[i] + 2);
+const lit = (look) => (look?.max ?? 0) > 64 && (look?.lit ?? 0) > 0.3;
+const rate = (p) => (p?.seconds > 0 ? p.presented / p.seconds : 0);
+const slowest = (p) => (p?.each?.length >= PHASE_SECONDS ? Math.min(...p.each.map(([ms, shown]) => (ms > 0 ? (shown * 1000) / ms : 0))) : 0);
+const x = (a) => (Array.isArray(a) && a.length === 2 ? `${a[0]}x${a[1]}` : 'nothing');
+const at = (d) => (d ? `${d.width}x${d.height} at ${Math.round(d.hz * 100) / 100} Hz${d.scaled ? ', scaled' : ''}` : 'no screen');
+
+/** The reading's lines: [name, ok, detail] each. */
+export function judgeModeChange(got) {
+  let a = got?.answer ?? null;
+  if (typeof a === 'string') { try { a = JSON.parse(a); } catch { a = null; } }
+  const name = (what) => `mode change: ${what}`;
+  if (!a) return [[name('the app answers the reading'), false, `no answer (exit ${got?.code}): ${String(got?.said ?? '').slice(-400)}. If a change had begun, ${LEFT}`]];
+  const back = (now) => !!a.home && !!now && now.id === a.home.id && now.width === a.home.width && now.height === a.home.height && Math.abs(now.hz - a.home.hz) <= 0.02 && now.scaled === a.home.scaled;
+  const restored = [name('the screen is put back exactly as it was found'), back(a.restored), `found ${at(a.home)}, left ${at(a.restored)}${a.restoreError ? ` (${a.restoreError})` : ''}${back(a.restored) ? '' : `; ${LEFT}`}`];
+  // Stopped part way: its reason, and whether the screen came back if one was touched.
+  if (a.error) return [[name('the app answers the reading'), false, a.error], ...(a.home ? [restored] : [])];
+  const lines = [];
+  const s = a.start ?? {};
+  const own = [a.home?.width, a.home?.height];
+  const startRate = rate(s.phase);
+  lines.push([name('before it, the helper\'s wall is up on the outside screen at its own size, lit and live'),
+    s.open === true && s.byPlate === true && near(s.output, own) && near(s.size, own) && fits(s.drawn, own) && lit(s.look) && slowest(s.phase) >= LIVE_PER_SECOND && s.phase.gpuErrors === 0,
+    `screen ${at(a.home)}, wall ${x(s.output)}, surfaces ${x(s.size)}, canvas ${x(s.drawn)}, fed by the plate ${s.byPlate}, ${startRate.toFixed(1)} new frames/s, slowest second ${slowest(s.phase).toFixed(1)}, brightest ${s.look?.max}, lit ${s.look?.lit}, ${s.phase?.gpuErrors} GPU errors`]);
+  // The steps are the ones the modes picked call for, by name: a list cut short is red.
+  const want = a.picked?.thin ? ['other', 'back', 'thin', 'home'] : ['other', 'back'];
+  for (const [i, which] of want.entries()) {
+    const step = a.steps?.[i]?.name === which ? a.steps[i] : {};
+    const mode = step.asked ?? {};
+    const to = [mode.width, mode.height];
+    const d = step.display;
+    const took = step.did === true && !!d && d.width === mode.width && d.height === mode.height && Math.abs(d.hz - mode.hz) < 1;
+    lines.push([name(`${NAMES[which]}: macOS took the mode`), took, `asked ${at(mode)}, in ${step.askMs} ms, the screen says ${at(d)}`]);
+    const inTime = (ms) => typeof ms === 'number' && ms <= FOLLOW_SECONDS * 1000;
+    const e = step.end ?? {};
+    lines.push([name(`${NAMES[which]}: the wall, the surfaces and the engine's canvas are at the new size within ${FOLLOW_SECONDS} s, and stay`),
+      took && inTime(step.wallMs) && inTime(step.surfaceMs) && inTime(step.canvasMs) && e.open === true && e.byPlate === true && near(e.output, to) && near(e.size, to) && fits(e.drawn, to),
+      `wall in ${step.wallMs} ms, surfaces ${step.surfaceMs}, canvas ${step.canvasMs}; at the end wall ${x(e.output)}, surfaces ${x(e.size)}, canvas ${x(e.drawn)}, open ${e.open}, fed by the plate ${e.byPlate}`]);
+    // A slower clock allows fewer frames; a faster one is no reason to ask for more.
+    const share = a.home?.hz > 0 && mode.hz > 0 ? Math.min(1, mode.hz / a.home.hz) : 1;
+    const bar = Math.max(LIVE_PER_SECOND, startRate * share * KEPT_SHARE);
+    lines.push([name(`${NAMES[which]}: lit within ${FOLLOW_SECONDS} s and live at its rate, with no GPU error`),
+      took && inTime(step.litMs) && lit(step.look) && rate(step.phase) >= bar && slowest(step.phase) >= LIVE_PER_SECOND && step.gpuErrors === 0,
+      `lit in ${step.litMs} ms, brightest ${step.look?.max}, lit ${step.look?.lit}, ${rate(step.phase).toFixed(1)} new frames/s (at least ${bar.toFixed(1)}), slowest second ${slowest(step.phase).toFixed(1)}, ${step.gpuErrors} GPU errors`]);
+  }
+  lines.push(restored);
+  return lines;
+}
+
+/** Known answers for the judge and the pick, run by `npm run macshell -- --core` with no Mac. */
+export function modeChangeCore({ check }) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // ── The pick ──
+  const listed = ['3840 × 2160 at 60 Hz', '3840 × 2160 at 30 Hz', '2560 × 1440 at 60 Hz', '1920 × 1080 at 60 Hz', '1920 × 1080 at 50 Hz'];
+  const screen = (over = {}) => ({ width: 3840, height: 2160, hz: 60, scaled: false, modes: listed, ...over });
+  const pick = (name, d, want) => { const got = pickModes(d); check(`mode change, the pick: ${name}`, same(got, want), JSON.stringify(got)); };
+  const hd = { width: 1920, height: 1080, hz: 60 };
+  pick('a 4K screen at 60 Hz goes to 1080p at 60 and to its own size at 30', screen(), { other: hd, thin: { width: 3840, height: 2160, hz: 30 } });
+  pick('a screen already at 1080p goes to the largest other size, and to no 30 Hz it does not list', screen({ width: 1920, height: 1080 }), { other: { width: 3840, height: 2160, hz: 60 }, thin: null });
+  pick('a 4K screen at 30 Hz has no half clock to go to', screen({ hz: 30 }), { other: hd, thin: null });
+  pick('a screen with one size has nothing to change to', screen({ modes: ['3840 × 2160 at 60 Hz'] }), { other: null, thin: null });
+  pick('a fractional clock is read whole', screen({ modes: ['1920 × 1080 at 59.94 Hz'] }), { other: { ...hd, hz: 59.94 }, thin: null });
+
+  // ── The judge ──
+  const phase = ({ shown = 58, dead = -1, gpuErrors = 0, seconds = PHASE_SECONDS } = {}) => {
+    const each = Array.from({ length: seconds }, (_, i) => [1000, i === dead ? 0 : shown, shown]);
+    return { seconds, presented: each.reduce((n, e) => n + e[1], 0), gpuErrors, each };
+  };
+  const at4k = { width: 3840, height: 2160, hz: 60, scaled: false };
+  const thin = { width: 3840, height: 2160, hz: 30 };
+  const bright = { max: 240, lit: 0.9 };
+  const whole = (m, over = {}) => ({ open: true, byPlate: true, output: [m.width, m.height], size: [m.width, m.height], drawn: [m.width, m.height], gpuErrors: 0, ...over });
+  const display = (m, over = {}) => ({ id: 7, width: m.width, height: m.height, hz: m.hz, scaled: false, mirrors: null, ...over });
+  const step = (name, m, over = {}) => ({ name, asked: m, did: true, askMs: 900, wallMs: 1000, surfaceMs: 1400, canvasMs: 1500, litMs: 1700, gpuErrors: 0, phase: phase({ shown: m.hz < 40 ? 29 : 58 }), end: whole(m), look: bright, display: display(m), ...over });
+  const plan = { other: [hd, 0], back: [at4k, 1], thin: [thin, 2], home: [at4k, 3] };
+  const reading = ({ steps = {}, start = {}, ...over } = {}) => ({ code: 0, answer: JSON.stringify({
+    home: display(at4k), picked: { other: hd, thin }, start: { ...whole(at4k), phase: phase(), look: bright, ...start },
+    steps: Object.entries(plan).map(([k, [m]]) => step(k, m, steps[k])), restored: display(at4k), ...over }) });
+  const reds = (got) => judgeModeChange(got).map(([, ok], i) => (ok ? null : i)).filter((i) => i !== null);
+  const known = (name, over, want) => { const got = reds(reading(over)); check(`mode change, the judge: ${name}`, same(got, want), `red lines ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
+  // Lines: 0 before, then three a step (1-3 other, 4-6 back, 7-9 thin, 10-12 home), 13 put back.
+  check('mode change, the judge: a wall that follows every change is green on all fourteen lines', same(reds(reading()), []) && judgeModeChange(reading()).length === 14, `red lines ${JSON.stringify(reds(reading()))}`);
+  const two = JSON.parse(reading().answer);
+  two.picked.thin = null; two.steps.length = 2;
+  const short = judgeModeChange({ code: 0, answer: two });
+  check('mode change, the judge: a screen with no 30 Hz is read on two changes, eight lines, none red', short.length === 8 && short.every(([, ok]) => ok), `${short.length} lines`);
+  known('a mode macOS did not take is red on its whole step, though the wall is well', { steps: { other: { did: false, display: display(at4k), end: whole(at4k) } } }, [1, 2, 3]);
+  known('a mode said to be taken on a screen that never moved is red the same', { steps: { other: { display: display(at4k) } } }, [1, 2, 3]);
+  known('30 Hz asked and 60 Hz got is red, though the size is right', { steps: { thin: { display: display(at4k), phase: phase() } } }, [7, 8, 9]);
+  known('surfaces that stay at the old size are red', { steps: { other: { surfaceMs: null, end: whole(hd, { size: [3840, 2160] }) } } }, [2]);
+  known('a canvas that stays 4K under a 1080p wall is red: it is work nobody sees', { steps: { other: { canvasMs: null, end: whole(hd, { drawn: [3840, 2160] }) } } }, [2]);
+  known('a canvas left at 1080p on the way back is red: the picture is not whole again', { steps: { back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [5]);
+  known('a canvas at three quarters of a 4K wall is green, the size a large stage opens at', { steps: { back: { end: whole(at4k, { drawn: [2880, 1620] }) } } }, []);
+  known('a canvas a little under three quarters is red', { steps: { back: { end: whole(at4k, { drawn: [2870, 1614] }) } } }, [5]);
+  known('sizes that arrive in time and are gone by the end are red', { steps: { back: { end: whole(at4k, { size: [1920, 1080] }) } } }, [5]);
+  for (const [k, what] of [['wallMs', 'wall'], ['surfaceMs', 'surfaces'], ['canvasMs', 'canvas']]) {
+    known(`the ${what} at its new size after 5.1 s is red`, { steps: { other: { [k]: FOLLOW_SECONDS * 1000 + 100 } } }, [2]);
+    known(`the ${what} at its new size after 4.9 s is green`, { steps: { other: { [k]: FOLLOW_SECONDS * 1000 - 100 } } }, []);
+  }
+  known('a wall that closed on the change is red', { steps: { other: { end: whole(hd, { open: false }) } } }, [2]);
+  known('a wall that fell back to the page\'s plate is red', { steps: { other: { end: whole(hd, { byPlate: false }) } } }, [2]);
+  known('a wall black for longer than 5 s after the change is red, though it lights in the end', { steps: { other: { litMs: 7000 } } }, [3]);
+  known('a wall that never lights is red', { steps: { other: { litMs: null, look: { max: 0, lit: 0 } } } }, [3]);
+  known('a wall that lit and is black at the end is red', { steps: { other: { look: { max: 0, lit: 0 } } } }, [3]);
+  known('one GPU error across a change is red', { steps: { back: { gpuErrors: 1 } } }, [6]);
+  known('a wall dead after the change is red', { steps: { other: { phase: phase({ shown: 0 }) } } }, [3]);
+  known('a wall with one dead second in eight is red, though its average is 87%', { steps: { other: { phase: phase({ dead: 4 }) } } }, [3]);
+  known('a phase cut short is red', { steps: { other: { phase: phase({ seconds: 3 }) } } }, [3]);
+  known('79% of the rate it had is red', { steps: { other: { phase: phase({ shown: 58 * 0.79 }) } } }, [3]);
+  known('81% of the rate it had is green', { steps: { other: { phase: phase({ shown: 58 * 0.81 }) } } }, []);
+  known('at half the clock, 79% of half the rate is red', { steps: { thin: { phase: phase({ shown: 29 * 0.79 }) } } }, [9]);
+  known('at half the clock, 81% of half the rate is green', { steps: { thin: { phase: phase({ shown: 29 * 0.81 }) } } }, []);
+  known('back at the full clock, a wall still at half its rate is red', { steps: { home: { phase: phase({ shown: 29 }) } } }, [12]);
+  known('a wall the page fed before the change is red on the first line', { start: { byPlate: false } }, [0]);
+  known('a wall that was not on the outside screen at the start is red on the first line', { start: { output: [1512, 982], size: [1512, 982], drawn: [1512, 982] } }, [0]);
+  known('a wall dead before the change is red on the first line, and its nothing is no bar for the rest', { start: { phase: phase({ shown: 0 }) }, steps: { other: { phase: phase({ shown: 5 }) } } }, [0, 3]);
+  known('a wall dark before the change is red on the first line', { start: { look: { max: 10, lit: 0 } } }, [0]);
+  const none = JSON.parse(reading().answer); none.steps = [];
+  check('mode change, the judge: a reading with no steps in it is red on all twelve of their lines', same(reds({ code: 0, answer: none }), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]), JSON.stringify(reds({ code: 0, answer: none })));
+  known('a screen left at 1080p is red on the last line', { restored: display(hd) }, [13]);
+  known('a screen left at 30 Hz is red on the last line', { restored: display(thin) }, [13]);
+  known('a screen left scaled is red on the last line', { restored: display(at4k, { scaled: true }) }, [13]);
+  const stopped = judgeModeChange(reading({ error: 'the reading stopped: lost', restored: display(hd) }));
+  check('mode change, the judge: a reading that stopped is red with its reason, and red for the screen it left changed', stopped.length === 2 && stopped.every(([, ok]) => ok === false) && /lost/.test(stopped[0][2]) && /Displays pane/.test(stopped[1][2]), JSON.stringify(stopped));
+  const early = judgeModeChange({ code: 0, answer: JSON.stringify({ error: 'the wall did not open' }) });
+  check('mode change, the judge: one that stopped before it touched the screen is one red line', early.length === 1 && early[0][1] === false && /did not open/.test(early[0][2]), JSON.stringify(early));
+  const quit = judgeModeChange({ code: 1, answer: null, said: 'crashed' });
+  check('mode change, the judge: an app that quit is one red line that says where the projector may be', quit.length === 1 && quit[0][1] === false && /crashed/.test(quit[0][2]) && /Displays pane/.test(quit[0][2]), JSON.stringify(quit));
+  // The question is a string until a Mac runs it, so a slip in it would first show there.
+  let parses = true, why = '';
+  try { new Function(`return (async () => {${modeChangeQuestion()}})`); } catch (err) { parses = false; why = String(err); }
+  check('mode change: the question the page is asked is JavaScript that parses', parses, why);
+}
+
+/**
+ * The reading in the app, one launch. Called by macshell.mjs for `--modechange` alone,
+ * inside `withBuiltDawnNode`. It was asked for by name, so a Mac without a dawn.node is
+ * red and not a note.
+ */
+export async function modeChangeInTheApp({ ask, check, note, root }) {
+  const dawnNode = process.env.CG_DAWN_NODE ? resolve(root, process.env.CG_DAWN_NODE) : '';
+  check('mode change: there is a dawn.node for the helper to draw with', !!dawnNode && existsSync(dawnNode), dawnNode || 'CG_DAWN_NODE names none and mac/dawn/build.sh has made none');
+  if (!dawnNode || !existsSync(dawnNode)) return;
+  const { buildPlateBundle } = await import('./dawnplate-pack.mjs');
+  const bundle = join(root, 'node_modules/.cache/dawnplate/plate.mjs');
+  await buildPlateBundle(bundle);
+  // Four changes at up to thirty seconds each, a warm-up of up to two minutes, the
+  // helper's start and the 45 seconds after the wall closes.
+  const got = await ask(modeChangeQuestion(), { offline: true, timeoutMs: 540_000, extra: { CG_METAL_PLATE: '1', CHROMAGLASS_WALL: '1', CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: bundle } });
+  // The whole reading on one line, green or red, as the covered check does.
+  note(`mode change, the reading: ${typeof got.answer === 'string' ? got.answer : JSON.stringify(got.answer)}`);
+  const lines = judgeModeChange(got);
+  for (const [name, ok, detail] of lines) { check(name, ok, detail); if (ok) note(`${name}: ${detail}`); }
+  if (lines.length === 8) note('mode change: this screen lists no 30 Hz at its own size, so the half clock was not read');
+}
