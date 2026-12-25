@@ -188,7 +188,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
-  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
+  `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
   and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
   `actAt(act, at?)` holds a struck note or a note's voice on the same line, so a note and the
   gesture made with it land in one frame, in the order they were made (the acts'

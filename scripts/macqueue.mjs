@@ -157,7 +157,7 @@ for (const [when, d] of edges) {
 }
 console.log(`\nminutes with N Mac jobs running: ${Object.entries(at).map(([k, v]) => `${k}: ${min(v).trim()}`).join(', ')}`);
 
-// Mac time a PR's runs held after the PR had merged or closed: what closed.yml
+// Mac time a PR's runs held after the PR had merged or closed: what status.yml
 // cancels. Jobs still queued for a closed PR are listed as well.
 let after = 0;
 let unknown = 0;

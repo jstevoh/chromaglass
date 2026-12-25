@@ -15,6 +15,7 @@ import {
   stampHand,
   type RelayClock,
 } from '../lib/relayClock';
+import { REMOTE_LINK_METER } from '../lib/linkMeter';
 
 /**
  * 'denied' means the relay is there but this page's show key is wrong or missing.
@@ -224,12 +225,16 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
         // two to follow its drift. A server from before the relay clock never
         // answers, and every hand then lands as it arrives, as before.
         clock.reset();
+        if (role === 'controller') REMOTE_LINK_METER.reset();
         if (role === 'display' || role === 'controller') {
           let sent = 0;
           const ping = () => {
             pingTimer.current = null;
             if (socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) return;
-            socket.send(JSON.stringify({ type: 'clock-ping', t0: performance.now() } satisfies RemoteMessage));
+            const t0 = performance.now();
+            socket.send(JSON.stringify({ type: 'clock-ping', t0 } satisfies RemoteMessage));
+            // The phone's link meter counts the same pings (lib/linkMeter.ts, PLAN 54n-5).
+            if (role === 'controller' && !document.hidden) REMOTE_LINK_METER.sent(t0);
             sent++;
             pingTimer.current = setTimeout(ping, sent < RELAY_PING_BURST ? RELAY_PING_BURST_MS : RELAY_PING_MS);
           };
@@ -269,7 +274,9 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
           return;
         }
         if (message.type === 'clock-pong') {
-          clock.sample(message.t0, message.t1, performance.now());
+          const t2 = performance.now();
+          clock.sample(message.t0, message.t1, t2);
+          if (role === 'controller') REMOTE_LINK_METER.answered(message.t0, t2);
           return;
         }
         if (message.type === 'tv-key') keyRef.current = message.key;
@@ -326,7 +333,19 @@ export function useRemoteLink({ role, onMessage, onBinary, state, listening = tr
 
     connect();
 
+    /*
+      A phone that is locked, or put behind another app, stops this page's
+      timers with a ping still out, and the answer is read when the page wakes:
+      a round trip of however long the phone slept, which is the phone's nap
+      and not the network's. Left in, every wake would print a late answer for
+      a minute. So the meter starts its minute over whenever the page is hidden
+      or shown, and counts no ping sent while it is hidden (PLAN 54n-5).
+    */
+    const onVisibility = () => { if (role === 'controller') REMOTE_LINK_METER.reset(); };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       closedRef.current = true;
       retryFnRef.current = () => {};
       if (timerRef.current) clearTimeout(timerRef.current);

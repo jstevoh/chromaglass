@@ -1,0 +1,7 @@
+# 14r-13b: every Lens Type changed on the real projector wall
+Need: mac
+Mac: mbp
+Item: 14r-13b
+Run: with a projector plugged in and the laptop left alone, launch the native app from a build of main that holds 14r-13a (a plain launch draws on the projector by itself today; set `CHROMAGLASS_WALL=1` in the command once a check's launch keeps off the projector by default), send the show to the wall, and pick each Lens Type in turn in Settings, the projector's four first (Fast, Dome Fisheye, Vintage Singlet, Prism) and one of them within five seconds of the launch, then back to Classic; then the same once more after a display sleep. Read for each change the wall's presented frames a second and its lit share (the wall check's own readings), the black box for a failed pipeline, and `PipelineCache.ledger().onFrame` for a build on a frame.
+Waits: 14r-13, the owner's report of 2026-12-24 that a lens change seemed to blank the projector for a while. The bar: no lens change drops the wall below half its presented frames for more than a second or leaves it under 5% lit, and no pipeline is built on a frame after the show has prepared. A black or frozen wall here, with the black box beside it, names the cause; a clean pass leaves 14r-13c (that afternoon's logs) to say what the owner saw. Do not read a missing projector as a fault: the projector was switched off when this was filed.
+Added: 2026-12-25
