@@ -6530,7 +6530,7 @@
     {
       "name": "The ferrofluid drop's dials on the desk and the phone, owed",
       "shard": "browser4",
-      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "run": "npm run dropcontrols",
       "why": [
         "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
         "how big it is and where the light is, each in reach on the phone at 44 px and moving its",

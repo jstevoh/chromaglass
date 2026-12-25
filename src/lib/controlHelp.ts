@@ -207,6 +207,7 @@ export const CONTROL_HELP: Record<string, string> = {
   macroDepth: 'The close-up camera\'s depth of field: how fast the liquid goes soft away from the point it is focused on.',
   macroFine: 'Dye finer than the grid up close, carried without blur: stirring folds it into fine threads. 0 is the grid magnified.',
   macroRelief: 'Depth up close: focused just past the liquid, swells gather the light from beneath and hollows spread it; steep walls go dark.',
+  dropLight: 'Turns the close-up ferrofluid drop\'s key light around the plate from upper left, keeping its height. Zero is the default light.',
 
   // Mirror rig
   kaleidoscope: 'Mirrors the plate into 2 to 8 folds. Zero is off.',

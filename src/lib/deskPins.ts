@@ -292,7 +292,7 @@ const SECTION_OF: Record<string, string> = {
   moireSlide: 'moire', moireRatio: 'moire', moireDensity: 'moire', moireGap: 'moire', moireCurl: 'moire',
   stock: 'stock', stockGrain: 'stock', stockGrainSize: 'stock', stockWeave: 'stock', stockGate: 'stock',
   filmMix: 'film', filmKey: 'film',
-  macroHold: 'macro', macroAimX: 'macro', macroAimY: 'macro', macroCells: 'macro', macroCellScale: 'macro', macroLacing: 'macro', macroDepth: 'macro', macroRelief: 'macro', macroFine: 'macro',
+  macroHold: 'macro', macroAimX: 'macro', macroAimY: 'macro', macroCells: 'macro', macroCellScale: 'macro', macroLacing: 'macro', macroDepth: 'macro', macroRelief: 'macro', dropLight: 'macro', macroFine: 'macro',
   platePressure: 'squish', plateCurve: 'squish', glassGrooves: 'squish', depthDrag: 'squish', plateSpring: 'squish', rainDrip: 'squish',
   phaseAmount: 'ferro', phaseScale: 'ferro', phaseSharp: 'ferro', magnetStrength: 'ferro', magnetHeight: 'ferro', magnetX: 'ferro', magnetY: 'ferro', magnetWalk: 'ferro', ferroLabyrinth: 'ferro',
   tempoSync: 'master',
