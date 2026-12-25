@@ -424,24 +424,28 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   thinner liquid (396 at Thickness 0) or a lifted glass (its gap squared)
   grew its edges' waves every step (PLAN 53-16s). 48 has room for S 2951:
   1024² at the whole of Oil Tension with the glass lifted to three times its
-  rest gap (2414), or Thickness 0 and the oil thinned to 8 mm²/s (2229). At
-  1024²'s usual S it is 18 cells read, not 16. Splitting the step instead is
-  two tension steps at half S for a width a fifth narrower, twice every pass
-  here for what two more cells do. `npm run capbound` holds the bound.
+  rest gap (2414), or Thickness 0 and the oil thinned to 8 mm²/s (2229).
+  Splitting the step instead is two tension steps at half S for a width a
+  fifth narrower, twice every pass here for what a few more cells do. One
+  drop on the solver at S 1071 (512², the tension raised): with 16 cells its
+  fastest face went from 2 to 266 cells a step in twelve steps, now it stays
+  under 0.33. `npm run capbound` holds the bound.
 
   And how many widths it reads. A Gaussian cut at 2.5 widths ends on a step
   4% of its middle high, and a step's transform does not die away as the
-  Gaussian's does: it leaves a few parts in a thousand of the short waves
-  (k 1.3, five cells long), which λΔt, 3S·k³, multiplies. Up to S 500 that
-  is under the long waves' own 3; at S 700 it is 4.4 and at 1073 5.8, over
-  the step's 4 with a spread as wide as the bound asked. So past
-  CAP_LONG_FROM cells (S 430, only 1024² with something stiffened) it is
-  read to three widths, where the step it ends on is 1% high: 3.01 at 1073
-  and 2229, 3.24 at 2951. Below it 2.5 as it always was, to the bit.
+  Gaussian's does: it lets a little of the short waves through, which λΔt,
+  S·k³, multiplies. At S 1073 that alone is 5.8, over the step's 4 with a
+  spread as wide as the bound asked; and well under it the leak still stood
+  as teeth on a still drop's edge, waves eight cells long a quarter of a cell
+  high that never went (0.25 cells at S 103, 768², and at S 241; none at S
+  30). Read to three widths, where the step it ends on is 1% high, they are
+  0.02 to 0.03. So past CAP_LONG_FROM cells (S 49, between 512² and 768² at
+  sixty) it is read to three, 21 cells and not 18 at 1024²; under it 2.5, as
+  it always was, to the bit.
 */
 export const CAP_REACH = 48;
 /** The width, in cells, past which the spread is read to three widths and not 2.5 (CAP_REACH's account). */
-export const CAP_LONG_FROM = 8.4;
+export const CAP_LONG_FROM = 4;
 /** How far a spread of the width named `s` in the shader reads, in whole cells either way (CAP_REACH's account). */
 const capReach = (s: string): string => `min(i32(ceil(select(2.5, 3.0, ${s} > ${CAP_LONG_FROM}) * ${s})), ${CAP_REACH})`;
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */

@@ -7087,7 +7087,8 @@
         "carry face went from 0.3 to 12 cells a step. Run on 512² at 8/60 s a step (the",
         "same S, an eighth of the cost), a drop of R 120 laid with a wave of 16 round",
         "must lose it (under a quarter in eight steps), no other wave may",
-        "pass half a cell in 24 steps, the fastest face must stay under two cells a",
+        "pass a tenth of a cell in 24 steps (half until 53-16s, which hid teeth 0.22",
+        "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
       ]
@@ -7106,9 +7107,10 @@
         "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
         "is held the same from the default oil (S 241) to the stiffest settings asked (S 2229): 2.992 to 3.011",
         "(PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the step's own 4 at Oil Tension 1). It also",
-        "sums the spread as the shader does, to where the WGSL's own loops end: 3.00 to 3.31, under 3.5. Controls:",
+        "sums the spread as the shader does, to where the WGSL's own loops end: 2.99 to 3.31, under 3.5, and what",
+        "the cut end lets through of the short waves is under 0.7 (it stood as teeth on still drops). Controls:",
         "a [1 2 1] blur reads 3.07 to 4.35 (over), a [1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach",
-        "3.61 to 28.98, the sum cut at 2.5 widths 5.82 and 9.81, each failing one line. 11 lines."
+        "3.61 to 28.98, the sum cut at 2.5 widths 5.82 and 9.81, its leak 1.07 to 2.57, each failing one line. 12 lines."
       ]
     },
     {

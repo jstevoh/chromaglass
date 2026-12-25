@@ -35,7 +35,7 @@
  * first is needed; 4 is the slowed law's own (threads and films, pinch's
  * factor σ); 30 is 512² at sixty a second and 89.5 the solver's own at Oil
  * Tension 0.9 (capFace's account). 1024² at sixty (241 at 0.9) and the
- * settings that stiffen it further have lines of their own (5 to 5d, PLAN
+ * settings that stiffen it further have lines of their own (5 to 5e, PLAN
  * 53-16s), worked out from the solver's constants: there the spread also has
  * to fit in the cells it may read, CAP_REACH, and until 53-16s it did not.
  *
@@ -159,6 +159,15 @@ const short = FINE.map(([name, S]) => { const w = Math.min(capSpreadFor(S), 16 /
 check('5c. the control: the same with the reach at the 16 cells it was goes over the limit at every one of them, so 5 fails', short.every((r) => r.m > CAP_LIMIT * OVER), sayFine(short));
 const cutShort = fine.slice(-2).map((r) => asRead(r.S, r.w, Math.ceil(2.5 * r.w)));
 check('5d. the control: cut at 2.5 widths at any width, the two stiffest go over the step\'s own bound of 4, so 5b fails', cutShort.every((m) => m > 4), cutShort.map((m) => m.toFixed(3)).join(', '));
+
+// 5e. The same leak well under the bound: what the cut adds to a wave's own damped pull, (the sum − the Gaussian)·3λΔt. On the
+// solver a still drop kept teeth eight cells long and a quarter of a cell high where it was 1.1 (S 103) to 2.6 (S 396), and none
+// where it is 0.24 (S 30, 512²) or, read to three widths, up to 0.62 (S 396). So under 0.7 at every S to 396; at 2.5 widths, all over 1.
+const TEETH = [30, 103, ...FINE.slice(0, 3).map(([, S]) => S)].map((S) => ({ S, w: capSpreadFor(S) }));
+const leak = (S, w, reach) => { const g = cut(w, reach); let m = 0; for (let k = 0.005; k <= Math.PI; k += 0.005) m = Math.max(m, Math.abs(g(k) - Math.exp(-0.5 * k * k * w * w)) * 3 * S * k ** 3 * T(k)); return m; };
+const leaks = TEETH.map((r) => leak(r.S, r.w, endOf(r.w))), leaksShort = TEETH.slice(1).map((r) => leak(r.S, r.w, Math.ceil(2.5 * r.w)));
+check('5e. what the cut end lets of the short waves through stays under 0.7 from 512² to 1024², and cut at 2.5 widths it is over 1 past 512² (the control)',
+  leaks.every((m) => m < 0.7) && leaksShort.every((m) => m > 1), `${TEETH.map((r, i) => `S ${r.S.toFixed(0)}: ${leaks[i].toFixed(2)}`).join('; ')}; at 2.5 widths ${leaksShort.map((m) => m.toFixed(2)).join(', ')}`);
 
 // 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
