@@ -11,6 +11,7 @@ import type { BarNow } from '../lib/barGrid';
 import type { LookPhase, FrameDigest, VisualizerRender, SongShapeReport } from '../sim/frameTypes';
 import type { MidiEvent, MidiTarget } from '../lib/midi';
 import type { DissolvePlan } from '../lib/focusDissolve';
+import type { PresetExtras } from './messages';
 
 export interface PlateSnapshot {
   /** Release GPU copies held for the Undo window. */
@@ -64,13 +65,13 @@ export interface LiquidVisualizerHandle {
    * `phase` is the Ferrofluid (and its Scale) the look asks for, when the caller knows it: the look's settings
    * reach the plate a render after this call, so without it the ferrofluid is laid by the last look's.
    */
-  applyPreset: (presetId: string, extras?: { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }, phase?: LookPhase) => void;
+  applyPreset: (presetId: string, extras?: PresetExtras, phase?: LookPhase) => void;
   /** The dyes, injection styles and liquids in force, for saving the current look as a preset. */
   /** What is on each live layer: how full it is, and the colour of it. */
   layerReport: () => { index: number; fill: number; colour: string }[];
   /** What is left of the Dye Budget on the layer in hand, 0 to 1: the bottle's level (PLAN 35e). */
   dyeRoom: () => number;
-  describePlate: () => { contract: number[] | null; injectStyles: string[]; liquids: string[] };
+  describePlate: () => { contract: number[] | null; injectStyles: string[]; liquids: string[]; fromPreset: string | null };
   /**
    * Take on a preset's dyes, injection style and liquids without clearing the
    * plate — the sequencer's way of changing stage, and the desk's Go.
@@ -81,7 +82,7 @@ export interface LiquidVisualizerHandle {
    * changed to one of your own looks cut the plate to black; the built-ins
    * next to it did not.
    */
-  adoptPreset: (presetId: string, extras?: { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }) => void;
+  adoptPreset: (presetId: string, extras?: PresetExtras) => void;
   /** A pressed look change over `seconds`: the old dye thins while the new palette pours in. */
   /** A look fading in over `seconds`; `phase` as for applyPreset: what the incoming look asks of the ferrofluid, laid half way. */
   handoff: (seconds: number, phase?: LookPhase) => void;
@@ -110,7 +111,7 @@ export interface LiquidVisualizerHandle {
    * on it pours the look's dyes, styles and liquids while the front pours
    * its own. `extras` is a user preset's dyes, as for `adoptPreset`.
    */
-  sendBack: (presetId: string | null, look: VisualizerSettings | null, seconds: number, name?: string | null, extras?: { contract?: number[] | null; injectStyles?: string[] | null; liquids?: string[] | null }) => void;
+  sendBack: (presetId: string | null, look: VisualizerSettings | null, seconds: number, name?: string | null, extras?: PresetExtras) => void;
   /** Restrict the working palette to `size` of the contract's dyes, led by `lead`; null size = all of them. */
   setPaletteWindow: (size: number | null, lead: number) => void;
   setInjectStyle: (styles: string[]) => void;
