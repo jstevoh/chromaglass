@@ -761,7 +761,9 @@ export const FILM_MU = 0.6;
   edge touching it across the water, as a curvature, in the capillary
   force's own units (σκ∇c̃), so it scales with Oil Tension as the pull it
   answers does. The spurious pull across a film is the curvature of the
-  waist the blur reads, up to about one over a cell.
+  waist the blur reads, up to about one over a cell. On the open thin gap
+  the same number is a pressure jump at the film's edge (filmPush,
+  wgsl/fluid/capFace.ts).
 */
 export const FILM_PUSH = 1.5;
 /**

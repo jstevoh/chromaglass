@@ -6607,6 +6607,22 @@
       ]
     },
     {
+      "name": "An edge of oil keeps no steps at the solver grid's pitch",
+      "shard": "plate",
+      "run": "npm run edgesteps",
+      "timeout": 15,
+      "why": [
+        "PLAN 13-native-1h-2i: on a 4K projector every edge of oil stood in",
+        "square steps about eight pixels long, one cell of the 512² grid. The",
+        "tension was laid by two laws along one edge, and teeth grew where",
+        "they met: Classic's rims strayed 0.136 of a cell from their own",
+        "smooth line after three steps, from 0.042 as laid. Asked at 512² and",
+        "384², at most 0.05; round drops read 0.015, and the control (each",
+        "cell choosing its own law) 0.130 and must fail. About three minutes",
+        "on software WebGPU."
+      ]
+    },
+    {
       "name": "Oil threads bead at the Rayleigh–Plateau wavelength",
       "shard": "plate",
       "run": "npm run pinch",

@@ -314,6 +314,7 @@
     "carrycap": "esbuild scripts/carrycap.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/carrycap.mjs && node node_modules/.cache/carrycap.mjs",
     "beads": "node scripts/beads.mjs",
     "pinch": "node scripts/pinch.mjs",
+    "edgesteps": "node scripts/edgesteps.mjs",
     "domedrift": "node scripts/domedrift.mjs",
     "grooves": "node scripts/grooves.mjs",
     "gelpool": "node scripts/gelpool.mjs",

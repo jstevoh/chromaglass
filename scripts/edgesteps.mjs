@@ -16,8 +16,10 @@
   between them, and a jump in a pressure drives a flow: one cell is pushed
   out, the next is not, and the rim has a tooth the size of a cell. The oil's
   own tension cannot take it back, because the tooth is what its two laws
-  disagree about. One edge has one tension, so one law is asked for along it
-  now (capFace.ts, the edge vote).
+  disagree about. A film's edge, water held thin between two bodies, was a
+  third law, laid along the edge only, with Film Hold's push on the cells
+  beside it. One edge has one tension, so one law is asked for along it now
+  (capFace.ts: the edge vote, and Film Hold's push on the edge's own pull).
 
   So this lays Classic as the app lays it, steps the real solver three times
   at the two finest grids the wall runs at, and reads how far the oil's half

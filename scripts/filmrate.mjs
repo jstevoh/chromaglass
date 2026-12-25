@@ -50,6 +50,9 @@
  *     at thirty sat where the walk was cut, a lone thread's cell inside a
  *     patch of film and a film running into its drop's open edge. Since
  *     3f-d-2 the walk runs on through both: 3.80 → 7.44 (1.96).
+ *   - Since 13-native-1h-2i a film has no kind of its own: Film Hold's push
+ *     is laid at the faces on the edge's own σκ, and the edge is a body's
+ *     like any other, spread at a body's width. What that reads is below.
  *
  * Asked, on Classic's own dish (laid by the app's seedPreset, its step as
  * FluidSimulation hands the solver at each rate, as classichand lays it):
@@ -68,8 +71,9 @@
  *      is at least MOVING cells a step (a plate gone still reads any ratio).
  *   2. The control: the same run on a lab built with a film's whole pull
  *      laid as a thread's, at the thread's width (lab.mjs's plugins, the
- *      one line that gives a film its kind; the run throws if the plugin
- *      did not take it) fails ask 1, so the ask can see the fault.
+ *      line that says which law an edge is laid by, given the films back;
+ *      the run throws if the plugin did not take it) fails ask 1, so the
+ *      ask can see the fault.
  *
  * And printed, not asked (it is arithmetic on capSpreadFor): on every grid
  * from 256² to 1024² and every step rate the governor takes, the linear
@@ -177,16 +181,15 @@ const kp = app.kickPress(nu, settings.frameSway ?? 0, undefined, true);
 const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
 
 /*
-  The control's lab: capCurve's film laid as a thread is (KIND_SLOW, the
-  thread's width), its pull whole, as before #1549: the one line that gives
-  a film its own kind (47p-7c-2w-d-3f-d), and so the line the control proves
-  the check can see. Fails loudly if the line moved. Since the edge vote
-  (47p-7c-2w-d-3h (g)) the line also carries the vote's four non-film kinds
-  (slowed or whole, each read wide or thin); the control keeps them and
-  drops only the film's own, so a film still lands as KIND_SLOW.
+  The control's lab: a film's edge laid at the thread's width with its pull
+  whole, as before #1549, the fault this check was written for. A film has
+  no kind of its own since 13-native-1h-2i, so the control finds the films
+  as the kernel does, by filmPush's own answer (oil across less than
+  FILM_REACH cells of water), and hands those cells KIND_SLOW. Fails loudly
+  if the line it swaps has moved.
 */
-const FILM_LINE = 'let kind = select(select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole), ${KIND_FILM} + edgeAngle, film);';
-const FILM_AS_THREAD = 'let kind = select(select(${KIND_SLOW}, ${KIND_SLOW_BODY}, wide), select(${KIND_WIDE_THIN}, ${KIND_WIDE}, wide), whole);';
+const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
+const FILM_AS_THREAD = 'let kind = select(select(own, ownSlow, slowed), ${KIND_SLOW}, A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0);';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',

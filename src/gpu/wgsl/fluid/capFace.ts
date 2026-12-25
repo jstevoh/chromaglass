@@ -206,168 +206,75 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   long waves grew 36 to 40% over the law and kr 1.5 grew; a thread's κ is
   carried to its middle as before, which reads the law within 7 to 11%.
 
-  Nor in a film (PLAN 19ak-31), for the same reason, and a film's pull is
-  laid as a thread's is. A film is water held thin between two bodies of
-  oil: Film Hold's cells (filmSqueeze, oil past 0.55 on both sides along a
-  line within FILM_REACH), which Classic's dish is full of, cells laid
-  touching and drops of water laid between and inside them. Its two edges
-  are two or three cells apart, so the middle of one is read inside the
-  other's band, at the waist the blur draws between them; and Film Hold
-  takes back the concave part of the curvature at the cell itself (kappa),
-  which is what its share was measured against (filmhold). From 38e-2c on
-  the films were read at the middle and spread with the body's wide pull,
-  and classicdish on Metal, of the drops of water laid in cells, held 11
-  of 18 and 13 of 16 after five seconds where it had held 18 and 16 (bar
-  75%; red on main from that merge on, by a bisect over main's commits on
-  GitHub's Mac, 12-05). Now a film is not wide: its κ is the cell's,
-  carried as a thread's is, and its kind is the thread's (KIND_SLOW), so
-  its pull is spread only among threads' and films' cells, at their
-  narrower width (A.b.y), not into the body beside it: 15 of 18 and 15 of
-  16, with droplaw 14/14, pinch 6/6, beads 5/5, bodies 17/17, rimstir 8/8,
-  filmhold and foam as on main. Each half alone was measured and is not
-  enough: the cell's κ with the body's kind held 13 of 18 and 14 of 16; a
-  kind of the films' own, spread at the body's width, 13 and 13; taking
-  back the middle read instead (min(k0, 0)), 13 of 18. So what holds the
-  drops is the film's pull kept narrow and apart from the body's, which
-  is the ofLaw rule above for a thread; why the body's width is too wide
-  for a film is not yet traced (19ak-31e).
+  One edge, one law, films and all (PLAN 13-native-1h-2i). From a
+  projector at the wall's true 3840x2160 came square steps along every edge
+  of oil, about eight pixels each, which is one cell of the 512² grid.
+  Nothing drawn after the solver has a cell that size, and a drawn circle
+  read back through the plate is round: the stair was in the oil. It was
+  not in the lay either. It grew in Classic's first three steps, from a rim
+  that strayed 0.042 of a cell from its own smooth line to 0.136 (`npm run
+  edgesteps`; round drops, which have no steps, read 0.015 there).
 
-  But a film's pull is not a thread's: capPull slows a thread's and its
-  beads' by THREAD_PULL, and a film, read between two wide bodies, keeps
-  the whole σκ. Spread among the threads' cells it was right to be (that is
-  what held the drops above); spread at their width it was not. The
-  thread's width is set for the slowed pull, whose S·slow is THREAD_PULL ·
-  OIL_CELLS · the pair's mobility at every grid and rate, a fixed 0.9 cells
-  on Classic's dish; a whole pull's S goes as N³ and as the step's seconds.
-  On 256² at sixty the two were taken for one number (the slow share 0.98),
-  which is where Film Hold was set; on 512² at thirty a second the film's
-  S is 16 times the slowed one, its shortest waves past λΔt = 2 at that
-  width, and each step sent them back larger the other way (PLAN
-  47p-7c-2w-d-3f, reported on the MacBook Pro as Classic's fastest face at
-  579 cells a step, flipping sign, a few steps after the governor halved
-  the rate). #1549 gave such a film its own kind, KIND_FILM, gathered at
-  the width its whole pull needs, the body's (spreadOf(S)): `npm run
-  filmrate` (Classic at 512², 0.3 s at sixty and 0.3 s at thirty, each
-  opened by a kick) read its fastest face 3.86 cells a step → 14.84 (3.84
-  times, two steps capped) before and 3.90 → 8.24 (2.12) with it, but
-  classicdish's seed 1 at 384² held 16 of 18 water drops where it had
-  held 18, and on the lab's own Classic at 256² and sixty, whose tension
-  is higher (S 3.77, the slow share 0.36, so 1.51 cells for the film
-  where the thread's is 0.89), the plate never came to rest: from the
-  third press on the carry's fastest face climbed between presses, 0.8
-  to 13.9 cells a step, the substeps' median 3 → 7 and largest 15 → 33,
-  one step capped (`npm run substeps`, PLAN 19ak-54). That is the body's
-  width again, which 19ak-31 had measured lets go of drops: a film is two
-  edges two or three cells apart, and a spread past one cell reads one
-  edge's pull into the other's. Three other ways of keeping the width
-  were tried there and each ran away the same: each source spread at its
-  own width, films kept apart from threads, threads and films both at
-  the body's width. So the width stays the thread's, and what is changed
-  is the pull: a film's is slowed by THREAD_PULL as a thread's is (its
-  edges are as few cells apart as a thread's, the question #1549 left
-  open as 2w-d-3f-c), so the thread's width is the width its own S
-  needs, on every grid and at every rate. substeps: median 3, largest
-  13, none capped (before #1549 3 and 15); filmrate: 3.72 → 7.86 (2.11,
-  the window's end 1.98), none capped.
+  What grew it was the law changing along one edge. Three could be laid
+  here. A body's edge pulls by its whole σκ, spread as wide as its S
+  needs. A thread's and its beads' is slowed (THREAD_PULL) and spread
+  narrow. A film's, water held thin between two bodies, was its whole pull
+  walked along the edge by a third field. Each cell read for itself which
+  it was, and a rim passes from one to the next many times. Where it does
+  the laid pressure jumps, a jump in a pressure drives a flow, and the
+  flow draws one cell of the rim out past its neighbour. The tension that
+  ought to take the tooth back is the very thing its two laws disagree
+  about, so it stands. A real rim has one tension the whole way round.
 
-  But slowed so, the films let go of the water (47p-7c-2w-d-3f-c). On
-  Classic's dish at 384² (classicdish seed 1) the slow share is 0.106, a
-  tenth of the pull, and a drop of water held inside a cell is a film to
-  filmSqueeze (oil on both sides within FILM_REACH), so its own rounding
-  pull went with it: drops held 18 → 13 of 18 (bar 75%), the water between
-  the cells a mottled web (spread 5.0 → 25.7 levels, bar 10), a dark ring
-  round the cells (97.5 → 89.4%, bar 92). Main before 19ak-54 read 16, 5.0
-  and 97.5 on the same run, so all three were that one slowing. Taking
-  Film Hold's take-back out of the slowing (the slowed curvature, the
-  take-back whole) held 2 of 18: a held drop's edge is concave all round,
-  and a take-back of 0.8 of the whole pull against a tenth of it turns
-  the drop's own tension the other way.
-  The real film keeps its whole σκ; what cannot is the step. Measured,
-  capFaces' S on the lab's Classic is 3.77 at 256² and sixty, 12.7 at 384²
-  and sixty, 30.2 at 512² and sixty and 60.3 at 512² and thirty, where the
-  fault was. The linear wave's arithmetic (mostWave) says the thread's
-  0.89 cells holds a pull to S 1.35 only, yet a whole film ran at 12.7 on
-  the dish and 3.77 in substeps for weeks without a wave growing: κ is read
-  off the blurred c̃, which damps the cell-to-cell waves that arithmetic
-  counts. So a film keeps its whole pull up to FILM_S_MOST cells³ a step,
-  and past it is slowed to that S (never below a thread's share): at 32
-  filmrate read 3.86 → 10.70 (2.77, not climbing but past 2.4), at 16
-  3.77 → 7.90 (2.10, the window's end 2.16), none capped, its control
-  3.84 and capped as before. With 16: classicdish seed 1 holds 18 of 18
-  drops, the web 2.36 levels, the ring 97.3%, 13 of 13 lines; substeps
-  median 3, largest 15 (the bar 7 and 20). Past FILM_S_MOST (512² at
-  sixty and up, a raised Oil Tension) a film's pull was still a shortcut
-  for the step, not the liquid (PLAN 47p-7c-2w-d-3f-d).
+  So the films have no law of their own now. Four were tried between 19ak-31
+  and 47p-7c-2w-d-3f-d-2 (a thread's width, a body's, the pull slowed, the
+  walk), each because the one before let go of Classic's drops of water or
+  ran away at a finer grid, and all of them were for one thing: Film Hold's
+  push was laid by the cells (mixFilm, a force down each cell's own
+  gradient) while the tension it answers was laid at the faces, spread. Two
+  forces that nearly cancel, read on two footings, do not cancel, and what
+  was left over was tuned each time. The push is a pressure in the film,
+  so it is one more term of the edge's own pressure jump: filmPush reads it
+  from the edge's middle and adds it to σκ before the spread, and the two
+  meet as they do in a real film, at the one interface. The film's edge is
+  then a body's edge with a push on it, laid and spread as one.
 
-  So a film is spread along its edge only (47p-7c-2w-d-3f-d), and keeps its
-  whole pull at every S. Everything above about the width comes down to
-  this: the spread is the implicit step's answer for waves along an edge
-  (capSpreadFor's k runs along it), and the x-then-y Gaussian also reads
-  across the edge, which on a wide body is the one σκ across its band it
-  should be, and on a film is the film's other edge two or three cells
-  away: its pull, its curvature the other way, read into this one's. So
-  the film's kind (KIND_FILM) carries the angle of its edge's normal, and
-  capSpread (its third field) walks from each film cell a cell at a time each way along the
-  tangent, turning at every cell to that cell's own (FILM_WALK), as far as
-  the edge is a film's, gathering by the Gaussian of the distance walked
-  at the width the whole pull needs, the body's (A.a.w): along the edge as
-  wide as a body's, across it nothing. No ceiling and no slowing: the pull
-  is σκ whatever the grid and rate, and the step holds its waves because
-  the spread is wide enough along the only direction they run. filmrate
-  (512², sixty then thirty): 4.06 → 9.50 (2.34, the window's end 2.23),
-  none capped; its control, a film laid as a thread at the thread's width,
-  3.86 → 14.84 (3.84, two capped) as it read on #1549's main. substeps
-  median 3, largest 13; filmhold 35 → 33 bodies; pinch 6/6.
+  And which law an edge has, a body's or a thread's, is the edge's to say
+  and not the cell's: a vote (it began as PLAN 47p-7c-2w-d-3h, entry (g),
+  on 1024² where the same patches climbed past 40 cells a step). capVote
+  sums, round every cell, the edges' weight w within VOTE_REACH (a box,
+  along x there and along y in capFace), that of cells whose own read is
+  thin (a thread, a bead, a tip, a dip, a ribbon), and that of a true
+  thread's cells (oil narrower than the gap, tw.x not 0). capFace leaves
+  the answer in its field's w for the next step: 1.5 slowed, 1 whole, 1.25
+  with no edge near, which reads as whole, as a first step does. An edge is
+  slowed where VOTE_SLOW of the weight round it is thin and VOTE_THREAD of
+  it is a thread's own: pinch's thread with its beads is, and is slowed all
+  along. A tip, a dip or a small drop beside a body goes with the body.
+  Without the second share Classic's small drops, thin by their own read
+  and with no thread near, were voted slow in patches. Each cell keeps its
+  own read in its kind beside the law it was laid by, so the next vote
+  counts what the cells are and not what the last vote made of them.
 
-  Once each law's spread was read whole (47p-7c-2w-d-3g), that read 2.61:
-  the walk stopped at the first cell that was not a whole film's, and a
-  wide body's spread took no film's, so a drop's one edge was cut wherever
-  its cells changed kind, and the cells beside a cut were spread from one
-  side only. The walk now runs on along its drop's open edge and through
-  every film cell, and a wide body's spread takes the films' (FILM_WALK
-  says how): filmrate 3.80 → 7.44 (1.96, the window's end 1.75), none
-  capped; control 3.69 → 11.20 (3.04) (PLAN 47p-7c-2w-d-3f-d-2).
+  Measured at the wall's 512² after three steps, the rim's stray: 0.136
+  as it was, 0.027 with this. At 384² the push alone left 0.130 and the vote
+  brought it to 0.029, because the vote had only run past S 16 and 384²'s
+  is 12.7. It had been held off there because it cost classicdish its held
+  water (14 of 18 drops, a mottled web), which was the films' separate law
+  again: a ring of oil round a held drop voted whole beside a film walked on
+  its own. With the push on the edge the vote may run at 384².
 
-  One law to an edge, by a vote (PLAN 47p-7c-2w-d-3h, entry (g)). On
-  1024² at sixty (S 241) Classic's fastest carry face climbed past 40
-  cells a step on Dawn, capped, where 512² sits near two. Read cell by cell
-  (kind, σκ and laid P round the fastest face) the cause at every layer
-  was one law's cells inside another's edge: a few cells read thin (a
-  body's tip, a dip, a drop under two gaps across) slowed to a thread's
-  share, 0.0056 at 1024², beside cells of the same body pulling whole. A
-  patch of a law spreads only among its own cells, so a small one is
-  spread over itself alone and its P is the drive's noise (+130 to +450
-  beside the body's −10), and where the law changes half way along one
-  edge the faces there carry the jump. So past VOTE_S_LEAST the law is the
-  edge's: capVote sums, round every cell, the edges' weight w within
-  VOTE_REACH (a box, along x there and along y in capFace) and that of
-  cells whose own read is thin, and capFace leaves the vote in its field's
-  w for the next step (1.5 slowed, 1 whole, 1.25 with no edge near, where
-  the cell's own read decides, as on a first step). An edge is slowed
-  only where VOTE_SLOW of the weight round it is thin: a thread on its own
-  (pinch's) with its beads is, and its beads stay slowed; a tip, a dip or
-  a small drop beside a wide body is pulled whole with it and read as the
-  body is (curvMid, on the body's law), its kind KIND_WIDE_THIN so the
-  vote still counts it thin (a body's cell among threads, KIND_SLOW_BODY).
-  A thread's own cells (narrower than the gap, tw.x not 0) vote too: kept
-  slowed whatever the vote, a lone thread cell or two inside a wide edge
-  was where filmrate's fastest face sat at thirty on 512² (σκ −150 beside
-  the body's +80 to +120), 2.96 → 7.14 (2.42, past its 2.4); voted with
-  the edge, the probe's peak at thirty fell from 7.1 to 3.5 and 1024²'s
-  from 30 to 28. (When the vote ran at every S, threads voting whole failed
-  substeps on 256²; under VOTE_S_LEAST they no longer vote.) A film keeps what capPull
-  leaves it and its walk along its edge (the films' account above). And
-  the vote runs only past VOTE_S_LEAST: under it the thread's share is a
-  tenth or more, and there the vote cost classicdish (384², S 12.7) its
-  held water (14 of 18 and 14 of 16 drops, main 18 and 16; the water a
-  mottled web, spread 17.7 levels, main 2.3): a thin ring of oil round a
-  held drop reads as a ribbon, and voted whole with its cell lets the
-  drop go. Under it every cell's own read decides, to the bit.
-  Measured on Dawn (software Vulkan, Classic, the fastest face a step):
-  1024² 12 9.5 15 14 17 26 23 29 35, none capped (without the vote 12 23
-  23 25 39 33 31 42 49, capped from the fifth); filmrate (512²) 3.08 →
-  6.53, 2.12 times (without, on the same box, 3.60 → 8.38, 2.33). Tried: a majority in a 33-cell box,
-  15 → 45 capped (the patches grew to the box's size); 85% there, 15 → 30.
+  Not lower. At VOTE_S_LEAST and under, 256² at sixty (S 3.77), every
+  cell's own read decides. The two laws are near each other there (the
+  thread's share is a third or more) and the vote still made the plate
+  livelier: on substeps' plate over sixty steps the carry moved 23.7 grids,
+  33 cells at the fastest and one step capped, against 14.7 grids, 17 and
+  none with each cell's own read, and 18.0 and 23 before any of this. It
+  starts as single teeth where a blob's convex corner is voted whole. Why
+  a corner should mind at that S and not at 12.7 is not traced, so a 256²
+  grid keeps some of its stair (13-native-1h-2i-1). The S asked is sixty's
+  (capPaceOf), so a rate the governor changes does not change the law.
+
   Why a box and not the body itself: a body's own extent (its connected
   oil) takes a labelling of every body each step, as many passes as a
   body is long; the box is two passes, and a thread is narrow and long,
@@ -509,41 +416,32 @@ fn curvMid(q: vec2f, n: f32) -> f32 {
 
 export const CAP_FACE_KERNELS: Record<string, string> = {
   /*
-    Each cell's σκ (capPull of the edge's curvature at its middle, a thread's
-    and its beads' slowed) and its weight w = |∇c̃|², as (w·X, w·σκ, w, kind)
-    with X = 2σκ − σκ' − P' (the step above), and σκ into its own field for
-    the next step. The kind: KIND_WIDE, KIND_SLOW, KIND_NONE, or KIND_FILM plus
-    its edge's angle for a film whose pull is whole; ½ for a pull
-    the cells lay (none on the open gap), −1 past the rim.
-    A.a = (σ, the cap, σ times Film Hold for the waist, the spread's width);
-    A.b = (1 with last step's history, the slowed pull's spread, S for the vote).
+    Each cell's σκ (capPull of the edge's curvature at its middle, a slowed
+    edge's by THREAD_PULL's share, with Film Hold's push on it) and its
+    weight w = |∇c̃|², as (w·X, w·σκ, w, kind) with X = 2σκ − σκ' − P' (the
+    step above), and σκ into its own field for the next step. The kind:
+    KIND_WIDE or KIND_SLOW, a hair to either side when the cell's own read
+    is not its edge's law (the vote), KIND_NONE; ½ for a pull the cells lay
+    (none on the open gap), −1 past the rim.
+    A.a = (σ, the cap, σ times Film Hold, the whole pull's spread);
+    A.b = (1 with last step's history, the slowed pull's spread, sixty's S
+    for the vote).
 
-    The waist's pull taken back (PLAN 38e-2), here since the pull is: the
-    blur reads two drops a film apart as one body with a waist, whose
-    curvature is up to about one over a cell, and Film Hold's push (mixFilm)
-    is 0.55 at the two or three cells a film is drawn as. That pull is the
-    blur's artefact, not a force a real film feels: a held film's faces are
-    each its own drop's surface, flat or bowed into the bigger drop by the
-    smaller's 1/R, never a neck as tight as the blur's. So in a film
-    (FILM_WGSL's filmSqueeze: oil past 0.55 on both sides of the cell along
-    one of four lines within FILM_REACH, the very cells whose water the hold
-    charges for in mixMu) the concave part of κ is taken back by Film
-    Hold's share, and the push answers the drops' own Laplace pressure, as
-    a real disjoining pressure does. A lone round drop is convex everywhere
-    and reads no film, so it is untouched to the bit (\`npm run filmhold\`).
+    Film Hold's push (filmPush) is the disjoining pressure of the water held
+    between two bodies of oil. It walks from this edge's middle out through
+    the water, half a cell at a time, to where the oil begins again, and h
+    is that distance between the two half contours: the film's own
+    thickness, not how much oil a stencil sees. The pressure falls off with
+    h (FILM_DECAY) and is nothing by FILM_REACH, and once the film has
+    drained (capFilmDrain) it turns to the draw that opens the bridge. mixFilm
+    laid the same two on the cells; it still does where the cells lay the
+    tension too (the sealed bottle, the old plate).
 
-    A film's cells are its water's only (c < ½), as mixMu's charge for
-    them is (PLAN 58-3a). filmSqueeze alone reads oil past 0.55 both ways
-    along a line, and the oil's own side of any edge sees its own oil both
-    ways along the tangent: on a lone drop of twenty cells' radius the
-    tangent rises only 0.8 of a cell in FILM_REACH. So every lone drop's
-    inner edge was taken for a film, read by a thread's law (its own cell's
-    κ, not curvMid's) and gathered by the films' walk, while its outer edge
-    was read as the body's. Its concave share was nought there, which is
-    why the plate never showed it; but one edge read by two laws is not one
-    pull, and on the 25 mm dish, where the oil is 512 times as mobile against
-    its cells, a resting drop ran away under it (45.6 mm/s at its sixth step
-    with the dish's 2/h mended, against 0.04 with this too).
+    Nothing is taken back from σκ in a film any more. PLAN 38e-2 took the
+    concave part of κ away there by Film Hold's share, because a push read
+    off a cell's own oil was 0.55 where the blur's waist pulled at one over a
+    cell. Read at the middle of the edge the waist is the edge's own bow,
+    and the push is measured at the same place (\`npm run filmhold\`).
   */
   capCurve: `${HEAD}${CAPILLARY}${THREAD}${RIM_SIDE}${FILM_DRAIN_READ_WGSL}${MID_WGSL}
 @group(0) @binding(2) var soft: texture_2d<f32>;
@@ -555,6 +453,7 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
 @group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(9) var dstK: texture_storage_2d<r32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+// The oil at a point, in cells (a cell's middle at its half), read bilinearly.
 fn oilAt(q: vec2f, n: f32) -> f32 {
   let c0 = vec2i(floor(q - 0.5));
   let f = q - 0.5 - floor(q - 0.5);
@@ -562,6 +461,10 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
   let b = cc(c0 + vec2i(0, 1), n) + (cc(c0 + vec2i(1, 1), n) - cc(c0 + vec2i(0, 1), n)) * f.x;
   return a + (b - a) * f.y;
 }
+// Film Hold's push at the edge whose middle is m, into the unit normal toward its own oil: the film's pressure where
+// oil faces this edge across less than FILM_REACH cells of water, less the draw of a drained film (above capCurve).
+// The walk opens a cell inside the oil, so the edge's own half contour is measured too and h runs from contour to
+// contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
 fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
   let start = m + into * 1.0;
   var was = oilAt(start, n);
@@ -665,16 +568,10 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
   /*
     The spread along x (capFace takes it along y): a Gaussian of each law's
-    own width, A.a.w for a wide body's pull (capSpreadFor) and A.b.y for a
-    thread's and its beads', out to CAP_REACH, of w·X, w·σκ and w, each
-    law's among its own cells only (ofLaw; a film's among the wide law's,
-    onBody) and into its own field, at every cell whatever that cell's own
-    kind. The third field is a film cell's walk along its edge (FILM_WALK,
-    the films' account above CAP_REACH), which capFace takes as it is, and
-    nothing elsewhere. A wide body's cell beside a film reads the film's
-    pull, as the film's walk reads the wide cells it runs into: one edge,
-    one spread (PLAN 47p-7c-2w-d-3f-d-2). A cell with no edge of its own
-    reads the films through the wide law, at the same width as before.
+    own width, A.a.w for a whole edge's pull (capSpreadFor) and A.b.y for a
+    slowed one's, out to CAP_REACH, of w·X, w·σκ and w, each law's among its
+    own cells only (ofLaw) and into its own field, at every cell whatever
+    that cell's own kind. A cell with no edge of its own takes both.
 
     Until PLAN 47p-7c-2w-d-3g this pass summed, at each cell, only the
     sources of that cell's own kind, and capFace's pass along y took only
