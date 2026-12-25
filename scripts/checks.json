@@ -2128,7 +2128,9 @@
         "stands at frame n for frame n and its look is laid from the page's seed, both given back",
         "at the end, at a refused begin and at a close, and the governor crosses as a plain reading",
         "of all sixteen values. Two realms whose clock and seed do not follow each other are the",
-        "control. Node only, about a second."
+        "control. A GPU lost and rebuilt between two frames fails the render on the plate it",
+        "began on, and never draws or settles on the new one (50d-5e-3c). Node only, about a",
+        "second."
       ]
     },
     {
@@ -8478,6 +8480,23 @@
         "ubuntu because it needs the app's frames read back, which software",
         "WebGPU does not do. The build above is the one it serves, so this",
         "calls the script and not `npm run render-app` (which builds first)."
+      ]
+    },
+    {
+      "name": "A song rendered in the app, with the engine in its worker",
+      "shard": "show",
+      "run": "node scripts/render-app.mjs --worker",
+      "timeout": 20,
+      "why": [
+        "The same renders with ?engine=worker (PLAN 50d-5e-3c): the page asks",
+        "for each frame by message and the worker's own plate draws it, so the",
+        "frames moved back, the encoder taking them a message later, the",
+        "canvas sized by the worker, a GPU lost over there failing the render",
+        "over here, and the worker's clock and seed given back are read on a",
+        "real plate. `npm run renderwire` holds the same seam in node with a",
+        "pretend one, and sees none of a real frame, encoder or canvas. The",
+        "same lines as the entry above, plus one that says the engine measured",
+        "is the worker's, and one that it answered after every render."
       ]
     },
     {
