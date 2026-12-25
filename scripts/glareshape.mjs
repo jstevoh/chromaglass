@@ -16,9 +16,9 @@
  * with r in picture heights. The numbers are typed here and not read from the
  * shader, so a change there has to be meant. Of an untruncated law,
  * (1 + (R/r0)²)^(1 − p/2) lies beyond R: 30% past the corner. The pass keeps
- * that light inside the frame, so its halo stands about 1.44 times over g
- * everywhere and the shape is asked about its own middle; that the light is
- * all there is asked beside it.
+ * that light inside the frame, so its halo stands 1.47 times over g. The shape
+ * is asked about its own middle, and the middle against that number: a law of
+ * the right shape and half the strength is a cleaner lens, not this one.
  *
  * How it is read. The film in the gate is a slide, black but for a small lit
  * square. The film's key passes nothing under 0.18, which is no matter here:
@@ -32,6 +32,8 @@
  */
 
 const P = 2.25, R0 = 0.006, S = 0.35;
+/** The halo's stand over g, from the pyramid's own kernel summed in floats outside the shader (1.469). */
+const STAND = 1.47;
 /** Side of the pictures, px. The law's core is 3 px here. */
 export const GLARE_SIZE = 512;
 
@@ -39,17 +41,18 @@ export const GLARE_SIZE = 512;
  * The shots, run in the lab's page: each film with the bloom off and on, green
  * only (the glare is one curve for the three colours), as Float32 base64.
  *   dot   an 8 px square on the centre, Light Physical: the shape
+ *   side  the same square up and to the left of it, at 0.4 and 0.3 of the frame
  *   sq, grey   a 128 px square, white and mid-grey, under Light Classic
  */
 export const glareShots = async (H) => {
   const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  const lit = (w, g) => {
+  const lit = (w, g, x = 0.5, y = 0.5) => {
     const c = new OffscreenCanvas(H, H), k = c.getContext('2d');
     k.fillStyle = '#000'; k.fillRect(0, 0, H, H);
-    k.fillStyle = `rgb(${g},${g},${g})`; k.fillRect((H - w) / 2, (H - w) / 2, w, w);
+    k.fillStyle = `rgb(${g},${g},${g})`; k.fillRect(Math.round(x * H - w / 2), Math.round(y * H - w / 2), w, w);
     return c;
   };
-  const films = [['dot', lit(8, 255), 1], ['sq', lit(128, 255), 0], ['grey', lit(128, 128), 0]];
+  const films = [['dot', lit(8, 255), 1], ['side', lit(8, 255, 0.4, 0.3), 1], ['sq', lit(128, 255), 0], ['grey', lit(128, 128), 0]];
   const o = {};
   for (const [name, film, lightModel] of films) for (const bloom of [0, 1]) {
     await lab.render(H, {
@@ -78,18 +81,22 @@ function haloOf(shots, name, display) {
   };
   const off = read(`${name}0`), on = read(`${name}1`);
   const halo = new Float64Array(H * H);
-  let given = 0, scattered = 0;
-  for (let i = 0; i < halo.length; i++) { halo[i] = on[i] - (1 - S) * off[i]; given += off[i]; scattered += halo[i]; }
-  return { halo, given, kept: scattered / (S * given) };
+  let given = 0, scattered = 0, cx = 0, cy = 0;
+  for (let i = 0; i < halo.length; i++) {
+    halo[i] = on[i] - (1 - S) * off[i]; given += off[i]; scattered += halo[i];
+    cx += off[i] * ((i % H) + 0.5); cy += off[i] * (Math.floor(i / H) + 0.5);
+  }
+  // Where the lamp stands is read off the picture without the glare, so a veil drawn somewhere else shows.
+  return { halo, given, kept: scattered / (S * given), at: [cx / given, cy / given] };
 }
 
-/** Every pixel on the circle r (in heights) round the centre, over the law there; `sector` cuts it in eight. */
-function ring({ halo, given }, r) {
+/** Every pixel on the circle r (in heights) round the lamp, over the law there; `sector` cuts it in eight. */
+function ring({ halo, given, at }, r) {
   const per = (S * given) / (H * H), half = 0.6 / H + r * 0.02;
   let sum = 0, n = 0, lo = Infinity, hi = -Infinity;
   const sec = Array.from({ length: 8 }, () => [0, 0]);
   for (let y = 0; y < H; y++) for (let x = 0; x < H; x++) {
-    const dx = x + 0.5 - H / 2, dy = y + 0.5 - H / 2, d = Math.hypot(dx, dy) / H;
+    const dx = x + 0.5 - at[0], dy = y + 0.5 - at[1], d = Math.hypot(dx, dy) / H;
     if (Math.abs(d - r) > half) continue;
     const v = halo[y * H + x] / law(d) / per;
     sum += v; n++; lo = Math.min(lo, v); hi = Math.max(hi, v);
@@ -101,7 +108,7 @@ function ring({ halo, given }, r) {
   return { r, mean, lo: lo / mean, hi: hi / mean, eLo: Math.min(...eighths), eHi: Math.max(...eighths) };
 }
 
-/** Section 7's four lines, from `glareShots`' pictures. */
+/** Section 7's five lines, from `glareShots`' pictures. */
 export function glareChecks(shots, check) {
   const f3 = (v) => v.toFixed(3);
   const dot = haloOf(shots, 'dot', false);
@@ -116,9 +123,9 @@ export function glareChecks(shots, check) {
   const mid = rings.map((q) => q.mean).sort((a, b) => a - b)[rings.length >> 1];
   const out = [0.5, 0.6, 0.66].map((r) => ring(dot, r));
   const worst = Math.max(...rings.map((q) => Math.abs(q.mean / mid - 1)));
-  check('38q-1c: the glare round a small lamp falls as ISO 9358\'s power law (p 2.25, core 0.006 of the height), within 15% from 0.02 to 0.4 of the height, over 700 to 1 in light',
-    worst < 0.15,
-    `halo over the law, about its middle: ${rings.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}; not held, where the edge folds light back: ${out.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}`);
+  check('38q-1c: the glare round a small lamp falls as ISO 9358\'s power law (p 2.25, core 0.006 of the height), within 15% from 0.02 to 0.4 of the height, over 700 to 1 in light, at the strength the bloom asks (within 6%)',
+    worst < 0.15 && Math.abs(mid / STAND - 1) < 0.06,
+    `the middle ${f3(mid)} times the law (${STAND} asked); halo over the law, about that: ${rings.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}; not held, where the edge folds light back: ${out.map((q) => `${q.r} ${f3(q.mean / mid)}`).join(', ')}`);
   /*
     A ring's mean is blind to gaps: a sum of a few taps at each radius lights
     dots with black between them and averages right. So every pixel round each
@@ -138,6 +145,18 @@ export function glareChecks(shots, check) {
   check('38q-1c: and the same on every side: each eighth of every circle, out to the corner, within 3% of the whole, and the scattered light all there (within 6%)',
     eLo > 0.97 && eHi < 1.03 && Math.abs(dot.kept - 1) < 0.06,
     `eighths ${f3(eLo)} to ${f3(eHi)} of their circle; ${f3(dot.kept)} of the scattered light in the frame`);
+  /*
+    Round its own lamp. With the lamp on the centre a pyramid read upside down
+    or mirrored draws the same picture, and on a show it would hang every
+    lamp's veil on the far side of the frame. So: a lamp off the centre both
+    ways, by different amounts, and its veil against the law round where the
+    picture without the glare has it.
+  */
+  const side = haloOf(shots, 'side', false);
+  const near = [0.02, 0.045, 0.1, 0.15].map((r) => ring(side, r));
+  check('38q-1c: and round its own lamp: with the lamp up and to the left of the centre the veil round it is the law\'s at the same strength, within 15% from 0.02 to 0.15 of the height',
+    near.every((q) => Math.abs(q.mean / STAND - 1) < 0.15) && Math.abs(side.at[0] / H - 0.4) < 0.01 && Math.abs(Math.abs(side.at[1] / H - 0.5) - 0.2) < 0.01,
+    `${near.map((q) => `${q.r} ${f3(q.mean)}`).join(', ')} times the law (${STAND} asked), the lamp at ${side.at.map((v) => f3(v / H)).join(', ')} of the frame`);
   /*
     Light adds; display values do not. A veil is a share of the light, so per
     unit of light a grey square throws just what a white one does. Summed on

@@ -55,9 +55,10 @@
  *      under Classic's old knee still spreads; Classic's adds a third to the
  *      even field and moves nothing on the dim slide (the controls);
  *   7. where that glare goes (PLAN 38q-1c, scripts/glareshape.mjs): ISO
- *      9358's power law round a small lamp, with no gaps, the same on every
- *      side, and summed as light (a grey square veils as much per unit of
- *      light as a white one).
+ *      9358's power law round a small lamp, and as strong as the light the
+ *      lens is told to scatter, with no gaps, the same on every side, round
+ *      its own lamp when the lamp is off the middle, and summed as light (a
+ *      grey square veils as much per unit of light as a white one).
  *
  * Owed (PLAN 31f-3b): the camera types drawn by the camera pass in the lab
  * (the macro's sharp band against its depth of field, the anamorphic disc's

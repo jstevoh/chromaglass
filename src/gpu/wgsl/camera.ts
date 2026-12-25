@@ -100,6 +100,12 @@ fn sampleScene(uv: vec2f) -> vec3f {
   return tex2(scene, uv).rgb;
 }
 
+fn loadScene(uv: vec2f, dims: vec2i) -> vec3f {
+  let ip = vec2i(floor(uv * vec2f(dims)));
+  if (any(ip < vec2i(0)) || any(ip >= dims)) { return vec3f(0.0); }
+  return textureLoad(scene, ip, 0).rgb;
+}
+
 /*
   Axial colour (PLAN 52-9d, src/lib/lensAxial.ts): red, green and blue each have their own focal
   plane, so one tap is three reads at three radii. The lens holds one iris, so the tap pattern (its
@@ -346,18 +352,20 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
       let coc = widest(coc3);
       let rel = coc3 / max(coc, 1e-6);
       let r = coc / U.resolution.y;
-      if (coc < 0.35) {
-        col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
-      } else {
-        col = vec3f(0.0);
-        // Read between pixels, not at the nearest one: with axial colour a pixel sharp in green comes
-        // through here because its blue is soft, and nearest reads would put its bent and fringed
-        // edges on whole pixels, as steps.
+      // Each colour by its own blur: under a third of a pixel it is sharp, and read between pixels
+      // so its bent and fringed edges are smooth; over that it is the disc, on nearest pixels.
+      // Reading the disc between pixels widens it by up to a pixel, most of a small one (4 mm off
+      // at f/2 and the whole dish: 2.21 px against the law's 1.22, scripts/thinlens.mjs 2), and
+      // choosing for all three by the widest would change green the moment Chromatic left 0.
+      col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
+      if (coc >= 0.35) {
+        var disc = vec3f(0.0);
+        let dims = vec2i(textureDimensions(scene));
         for (var i = 0; i < 48; i++) {
           let o = DISC48[i] * r * ax;
-          col += lightIn(vec3f(sampleScene(uv + off + ca + o * rel.r).r, sampleScene(uv + off + o * rel.g).g, sampleScene(uv + off - ca + o * rel.b).b));
+          disc += lightIn(vec3f(loadScene(uv + off + ca + o * rel.r, dims).r, loadScene(uv + off + o * rel.g, dims).g, loadScene(uv + off - ca + o * rel.b, dims).b));
         }
-        col = lightOut(col / 48.0);
+        col = select(col, lightOut(disc / 48.0), coc3 >= vec3f(0.35));
       }
     } else {
       let ca = (off * 0.18 + rad * ax * 0.0035 * length(rad)) * U.chromatic;

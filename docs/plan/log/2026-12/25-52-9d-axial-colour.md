@@ -21,9 +21,13 @@ faint purple rim, one under it a green one.
 
 It draws with a camera lens picked, or with Light on Physical, when Chromatic and Aperture are both over 0.
 At 1920 px, f/2.8 and the default Chromatic of 0.3, blue's own blur is about 0.4 px: gentle. Light Classic
-with the Classic lens draws the picture it drew. One other thing moves: under Light Physical the Classic
-camera's blur now reads its picture smoothly between pixels, as the other lenses already did, where it
-took the nearest one. A dot 2 mm out of focus reads 18.25 px² for a law of 18.22; it read 17.83.
+with the Classic lens draws the picture it drew, and so does every lens at Chromatic 0.
+
+On the Classic camera under Light Physical each colour follows the rule the whole pixel followed: under a
+third of a pixel of blur it is read sharp, between pixels; over that it is the disc, on nearest pixels.
+Two easier ways were tried and measured wrong. Reading every disc between pixels drew the whole dish's
+4 mm at 2.21 px for a law of 1.22 (`npm run thinlens`, 2 of 6 red). Doing that only with Chromatic up
+moved green from 17.83 to 18.25 px² the moment the dial left 0. Green now reads 17.83 at both.
 
 **What it measured** (`npm run classiclens`, software WebGPU, 768 px; mean square radius in px², red,
 green, blue; "main" is this check against main's shaders):
@@ -32,8 +36,10 @@ green, blue; "main" is this check against main's shaders):
 |---|---|---|---|
 | Standard, in focus | -0.01 / 0.00 / 0.08 | 0.19, 0.00, 1.67 | 0.24, 0, 1.62 |
 | Standard, focus 2 mm over | 29.64 / 30.01 / 30.49 | 27.53, 30.01, 19.48 | 28.58, 30.73, 19.51 |
-| Classic under Physical, in focus | -0.01 / 0.00 / 0.07 | 0.14, 0.00, 1.13 | 0.18, 0, 1.08 |
-| Classic under Physical, 2 mm over | 17.57 / 17.83 / 18.17 | 16.70, 18.25, 11.82 | 16.96, 18.22, 11.62 |
+| Classic under Physical, in focus | -0.01 / 0.00 / 0.07 | -0.01, 0.00, 1.04 | 0, 0, 1.00 |
+| Classic under Physical, 2 mm over | 17.57 / 17.83 / 18.17 | 16.17, 17.83, 10.94 | 16.67, 18.10, 11.48 |
+| Standard, blue 2 mm over, Chromatic 0.5 | | 24.41 | 24.80 |
+| Standard, blue 2 mm over, zoom 3 | | 6.95 | 6.97 |
 | Light Classic | one depth | 18.503, 18.504, 18.505 | all alike |
 
 The glare (`npm run lenstypes`, section 7: a small lamp and squares on black, the glare alone), against
@@ -52,9 +58,20 @@ camera broken on purpose:
 Dropping a single end tap on one side does not turn the sides line red: its weight is under a hundredth,
 and the eighths read 0.998 to 1.002.
 
-**Check changes** (`The Classic Lens Is A Real One Under Physical`, `The Lens Types`): new lines only, two
-4s in `scripts/classiclens.mjs` and four `38q-1c` in `scripts/glareshape.mjs`; no bar or input that stood
-moved.
+Its strength, unit light in: the middle reads 1.468 of what the law asks per 0.35 scattered (bar 1.47
+within 6%), and a second lamp off the middle, on one side and above, reads 1.568, 1.463, 1.436 and 1.488
+round its own place, so a veil that is weak, mirrored or upside down fails.
+
+The lines added after a review, each seen red on a camera broken on purpose:
+
+@@SAB@@
+
+**Check changes** ("Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
+"The Lens Types"): new lines only, three 4s and a 5 in `scripts/classiclens.mjs` and five 38q-1c lines in
+`scripts/glareshape.mjs`; no bar or input that stood moved.
+
+Not seen by them: the glare is read on a 512 px square in green, so a halo drawn oval at 16:9 would pass;
+`classiclens` reads only 50 mm lenses, so a focal length typed into the shift would pass.
 
 ## Found
 - **38q-1d** (S, open): the glare folds back at the frame's edge. The pyramid's blur holds the edge's
