@@ -309,6 +309,8 @@ export function luckyLook(
     thinFilm: rand() < 0.4 ? rand() : 0,
     // The other projectors come out one roll in five, one at a time
     lumia: rand() < 0.2 ? 0.4 + rand() * 0.6 : 0,
+    // Its metal at its own pace: a roll starts from the settings in hand, and a dial left at 0 would deal a lumia that stands still. Not rolled, so every later draw of a seed is the one it was.
+    lumiaSpeed: 1,
     chemistry: rand() < 0.15 ? 0.5 + rand() * 0.5 : 0,
     gelWheel: rand() < 0.2 ? 0.4 + rand() * 0.6 : 0,
     gelSpeed: 0.2 + rand() * 1.5,

@@ -103,7 +103,7 @@ that stood here is what it grew from. In short:
 | page → engine | `hello` (the port's clock origin), `open`, `resize`, `close` | on an act |
 | page → engine | `settings` (a patch and the names `gone`, `source: 'ride'` for a MIDI fader, sent at once from its write), `desk` (layer, liquid, tool, amount, the room's `output`, the sound bindings) | 60 |
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
-| page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
+| page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render: `begin` with the page's `seed`, a `step` with that frame's sound, `settle`, `end`; each answered by its id, a frame as a transferred `VideoFrame`) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
 | page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still, and for the mark where the thread takes no bitmap, at most 256 by 256, PLAN 37x-12e) | 2, 20, 30 |
 | engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
@@ -135,8 +135,9 @@ pointer reach it; the handle's questions are asked by id or pushed; since 5e-1 a
 pointer is on the page and sends `hands` mapped with the `shot` the worker pushes each frame,
 and the pad's wall point is the page's pointer's map; since 5e-2 and 5e-3 the film and the poured
 video play on the page and their frames, a poured still and the mark go across as transferred
-bitmaps, and the projector's frame ask is the worker's; a song render and the governor's object
-are 50d-5e-3b, the rest 50d-5e-5..7), measured by
+bitmaps, and the projector's frame ask is the worker's; since 50d-5c-2 and 50d-5e-3b a song render
+is `render` messages answered by id and the governor's readings are pushed as plain numbers,
+`renderLane.ts` and `governorReading.ts` below; the rest 50d-5e-5..7), measured by
 `npm run engineworker`, whose lateness line is the Mac's; **5f** on by default where 50d-4 says
 the worker has WebGPU.
 
@@ -182,6 +183,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   to the ride's `news`, posts the overlay stamped with the hand's time, posts again by a timer when a write held by Input Delay comes
   due, and wraps the desk's own `settings` so React's flush cannot put a held value on the plate early. Checked by `npm run ridewire`. `heard()` (50d-5d-3): the last `ear` that
   arrived, render or not, which the frame reads at its top when its host has no ear to ask.
+  `heardOf(m)` (exported since 50d-5c-2): the sound an `ear` line or a render's `step` carries, as the
+  `AudioData` the frame reads (null when it carries no bands), so a worker's render step and a
+  live ear are read by one function.
 - `plate.ts` (50d-5d): `makePlate(state, inbox)`, the plate's own helpers, made once by the host
   (the component: `useState(() => makePlate(state, inbox))`) and handed to the mount and the
   handle, so both call the same ones (Keep Full's hand and the noise keep state); `PlateHelpers`.
@@ -224,6 +228,25 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `handle.ts` (50d-5d-1, was `components/visualizerHandle.ts`): `LiquidVisualizerHandle`, what the
   app may ask of the plate, `PlateSnapshot`, and `FilmActs` (the film's six, the page's).
   `components/LiquidVisualizer.tsx` re-exports the first two, so no importer changed.
+  `governor()` answers a `GovernorReading` (the governor's numbers, below), not the object,
+  since 50d-5e-3b: the desk reads the same fields off either plate.
+- `renderLane.ts` (50d-5c-2): `makeRenderLane(hold)` gives a `RenderLane` (`take`, `held`, `close`),
+  a worker host's end of a song render. `take(act)` runs one `RenderAct` on the plate's own
+  render API (`hold()`, the box the acts fill) and resolves to a `RenderAnswer`: the
+  `AnswerValue` and what must be transferred with it (a step's `VideoFrame`). The lane owns
+  what the page's renderer owned around the calls, because in a worker those modules are the
+  worker's own copies: the show's seed (laid from `begin`'s `seed`, given back at `end`) and
+  the fixed clock (begun at `begin`'s frame rate, ticked before every step but the first,
+  ended at `end`). Acts run one after another however fast they arrive, and a failing act
+  rejects with the engine's words, which the host posts as the answer's `error`. `close()`
+  gives the clock and the seed back when the plate closes mid-render. The page's half is
+  `components/plateWorkerRender.ts`. Checked by `npm run renderwire`.
+- `governorReading.ts` (50d-5e-3b): `governorReading(g)` copies a `QualityGovernor`'s getters into a
+  `GovernorReading`, sixteen plain fields (the ladder, the rung, its index and the opening rung,
+  the frame, pace, work, step, lag and draw times, the post level, the step rate, the two
+  counts and the two flags). A
+  live governor keeps its numbers behind getters, which a structured clone drops, so the
+  worker pushes this copy in its `reads` and the handle hands it to the desk.
 - `paletteRecolour.ts` (50d-5d, was `components/`'s): `Handoff`, `recolourHandoff`: a look
   handing over to the next, and a recolour. Here so `handoffRef` could join the state.
 - `state.ts` exports `box(current)` (since 50d-5d): `useRef`'s overloads without React.
@@ -256,8 +279,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   pointer's samples to `makeHands`), and pushes the `shot` on its own animation frame when
   it moved; `workerLane.ts`, the host's own lane beside `messages.ts` (`WorkerOpen`,
   `ToWorker`, `FromWorker`, `WorkerReads`, `PageRect`): the page's globals, its storage, the
-  canvas's box, the film's kind and the poured video's frames (`film`, `pour`, stand-ins until
-  the set has words for them, 50d-5e-2b), the projector's frame ask (`draw`, 50d-5e-3), the
+  canvas's box, the projector's frame ask (`draw`, 50d-5e-3), the
   engine's end of the ear's own port (`earPort`, 50d-5e-6), where the picture sits for the
   Mac helper's finger lane (`fingerMap`, 13-native-6b-4; a worker ignores it), the desk's film transport
   for the Mac app's own decoder (`filmPlay`, its film named by a `FilmPlaySrc`, 13-native-6b-3b: a file
@@ -266,9 +288,14 @@ same engine runs on the page and each message is a call (Safari's worker support
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
   Record button's take for the thread that draws its frames (`take`, the take's frame rate while one
   runs and null when it ends; `takeFrame` back, each image that rate keeps, which the page asks its
-  capture track for, 50c-2m, `lib/takeFrame.ts`), the screen's answers when they change (`media`),
+  capture track for, 50c-2m, `lib/takeFrame.ts`), the frame copies the pad, a TV, NDI Out and the
+  Live Show are fed from (`copies`, which of them the page wants, said when that changes; `copyFrame`
+  back after each frame drawn while any does, with the Mixer's stack as a bitmap when the Live Show
+  takes it, and `copied`, the page's answer once its copies are made, 50d-5e-8, `lib/copies`'s `carryFrameCopies` and `keepFrameCopies`),
+  the screen's answers when they change (`media`),
   when the operator's hand made a sound on the glass (`handMark`, 50d-5e-6c), whether the back plate
-  can be pinned (`WorkerReads.backFree`, 50d-5e-5), the
+  can be pinned (`WorkerReads.backFree`, 50d-5e-5), the governor's reading
+  (`WorkerReads.governor`, a `GovernorReading` or null, 50d-5e-3b), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
@@ -304,9 +331,11 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
-  and pours stay, and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
-  (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
-  IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
+  and pours stay, as do the frame copies' wants (50d-5e-8: the app copies its own Metal frames), and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  (`tilt`, `retry`; `cover` left it when the set took the cover glass's press as its own word,
+  50d-5e-1b, and `film` when the film's kind became a command, 50d-5e-2b: the app still says that one
+  as its older line, `MAC_FILM_LINE`, a `MacFilmLine`, which `wireOf` writes from the command and the
+  helper reads back into one with `filmCommand`; the film's frames come as IOSurfaces the app decoded it into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,
   13-native-6b-4). The page's half is `components/plateMac.ts` (`macEngineDoor`,
   `macThread`): in a debug Mac app started `--dawn-plate … --from-page` the page plays its
@@ -450,7 +479,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   closeup, the beads' and drops' clocks). What a render resets as it begins and ends.
   `refs` are 69 of the component's refs and its `clocks`; no getters. Never called in a frame.
 
-- `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringFade` (the plate's dimmer factor, a 0.6 s fade up from black), `ringReport` (`chromaglassDebug().ring()`, with `opened`, each layer's `openedOnCarry`, and `spareBytes`); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
+- `liquidRing.ts`: the liquid kept every few seconds and laid on a new device (PLAN 54r-4): `LiquidRing`, `makeLiquidRing()` (`?ring=<ms>`, 0 off), `keepLiquid` (the frame's, after the readback), `ringLost`, `ringLay` (the newest kept moment that is all numbers as each layer's `carry`), `ringHeld`, `ringUp` and `ringDrawn` (a new device's stage is up; the GPU has finished its first picture, which starts the fade), `ringFade` (the plate's dimmer factor: black until that picture, `HOLD_MS` at most, then a 0.6 s fade up), `ringReport` (`chromaglassDebug().ring()`, with `dark`, the last loss's dark in parts, `darkNow`, `opened`, each layer's `openedOnCarry`, and `spareBytes`); `LiquidRing.spare` holds the memory of moments fallen off a layer's end, which `keepLiquid` hands to the next keep (`readKept`'s `take`, 54r-1n-l), so a full ring makes no fresh plain memory per keep; `RING_EVERY_MS`, `RING_SIZE`, `RING_TRIES`, `FADE_MS`. The box is `liquidRingRef` in `state.ts`, handed to `start.ts`, `frame/loop.ts` and `frame/present.ts`.
+- `lossDark.ts`: how long the plate was dark after a GPU loss and where the time went (PLAN 54r-4b): `LossDark`, `makeLossDark()`, the marks `darkLost`, `darkAsked`, `darkDevice`, `darkReady`, `darkDrawn` (which returns the `DarkReading`: wait, device, pipelines, first picture) and `darkLine` (the crash log's sentence). Plain numbers, no GPU: `npm run lossdark`.
 - `gpuState.ts`: `GpuState` (with `ahead`, the show's frames on the GPU unfinished, counted by `drawFrame` and read by the draw gate, PLAN 13-native-1c, `npm run ahead`), `makeGpuState()`, `releaseGrabs(gpu)` (the pad's and NDI's GPU reads let go at teardown, PLAN 13.3-9), `failGpu(gpu, tellDevice, failure)` (records `gpu.failure` alongside the page's failure screen, PLAN 50c-6b), `DeviceWord` and `TellDevice` (`failure`, `lost`, `rebuild`: what the engine tells its host of the device, PLAN 50d-5c-1): the GPU state the frame loop owns, one plain
   object per device's life (the renderer, the stage, the camera, output, probe, pad grab,
   post chain and compositor passes, the projector sources last drawn, `cancelled`, the

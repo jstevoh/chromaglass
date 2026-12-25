@@ -974,6 +974,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   frameSway?: number;
   lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumiaSpeed: number;         // the pace the lumia's metal turns and flexes at, times its own (lib/lumia.ts LUMIA_RATE): 1 as it was built, 0 held still
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1091,6 +1092,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * whose Frame Sway already presses the glass).
    */
   kickGlass?: boolean;
+  /**
+   * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
+   * look's opening picture is set down each time it is laid, 0 to 1. The
+   * picture slides, grows or shrinks, bends and swells a little, drawn from
+   * tonight's seed. 0 is the lay as it was: the same composition every night.
+   */
+  openingVariety?: number;
+  /**
+   * Same Opening (PLAN 59-55, lib/openingSame.ts): the look opens on the same
+   * picture every time, whatever tonight's seed is. Off: each night's own.
+   */
+  openingSame?: boolean;
   /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
@@ -1554,6 +1567,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   hueJourney: 3,
   beatSqueeze: 0.0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
+  openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
+  openingSame: false,         // each night its own opening
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
@@ -1640,6 +1655,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vortexHueA: 325,          // pink and cyan, as the preview the owner approved (12-05)
   vortexHueB: 190,
   lumia: 0,
+  lumiaSpeed: 1,
   chemistry: 0,
   chemistryPattern: 0,
   chemistryWidth: 0.5,

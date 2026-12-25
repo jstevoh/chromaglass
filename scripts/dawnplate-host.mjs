@@ -643,16 +643,22 @@ async function engineIn(raw) {
   /*
    * The worker's own words (PLAN 13-native-6b-7, src/engine/macWire.ts's
    * MAC_WORKER_WORDS): the page's plate, played on this helper, sends the
-   * worker's lane, and three of its messages are the worker's and not the
-   * engine shape's (the phone's tilt, the sheet's retry, and the film's kind,
-   * 6b-3). The cover glass's press was a fourth until the shape took it as
-   * `cover` (50d-5e-1b): the reader below reads it now, and it goes to the
-   * app's engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
+   * worker's lane, and two of its messages are the worker's and not the
+   * engine shape's (the phone's tilt and the sheet's retry). The cover
+   * glass's press was another until the shape took it as `cover`
+   * (50d-5e-1b): the reader below reads it now, and it goes to the app's
+   * engine with the rest the reader passes. The app's engine serves them as a worker does, so they go to it;
    * the shape's reader would refuse them as unknown.
    */
   if (app && plate.MAC_WORKER_WORDS.includes(raw?.type)) {
     forwarded[raw.type] = (forwarded[raw.type] ?? 0) + 1;
     app.send(raw);
+    return;
+  }
+  // The film's kind (6b-3), in the app's own old form, whoever wrote it, the app or the page's wire: the command it is in the shape (50d-5e-2b, macWire.ts).
+  if (app && raw?.type === plate.MAC_FILM_LINE) {
+    forwarded.film = (forwarded.film ?? 0) + 1;
+    app.send(plate.filmCommand(raw, performance.now()));
     return;
   }
   let m = plate.readEngineIn(raw);
@@ -745,7 +751,7 @@ async function engineIn(raw) {
   } catch (e) {
     const message = String(e?.stack ?? e).slice(0, 600);
     say({ type: 'fault', kind: 'crash', message });
-    if (m.type === 'open') openFailed(message);
+    if (m.type === 'open') { closeHalfOpen(); openFailed(message); }
   }
 }
 
@@ -773,14 +779,30 @@ async function engineIn(raw) {
  * said for a resize: no `type`, so it is not the engine's wire (the page
  * never sees it, and the fault's shape, which the page and the worker share,
  * stays as it was). The app reads it in PlateFallback.openFailed and takes
- * the plate back as it does for a helper that ended (mac/README.md). The
- * engine a failed open mounted before it threw is left as it is: the app
- * retires this helper on the word, and a second open closes it first.
+ * the plate back as it does for a helper that ended (mac/README.md). An
+ * engine the open mounted before it threw is closed first (`closeHalfOpen`,
+ * below), so nothing is left running behind the word.
  * `npm run enginehelper -- --open-only` holds the word; `npm run macshell`
  * holds the app's reading of it.
  */
 function openFailed(message) {
   say({ opened: null, error: message });
+}
+
+/*
+ * An open can fail after its engine mounted: `openApp` answers, then a surface will not import
+ * (13-native-6b-29d). That engine used to stay in `app`, so a helper that had just said it could
+ * not open went on taking settings, drawing nothing anyone could see, and answered a resize as if
+ * the plate were up. It is closed as a second open closes the first. (One that `openApp` itself
+ * gave up on, after its engine started, never reaches `app`: 13-native-6b-29k.) A close that throws may not cost the app the word it is waiting for.
+ */
+function closeHalfOpen() {
+  if (!app) return;
+  const half = app;
+  app = null;
+  closedApps.push(half);
+  lives.closes++;
+  try { half.close(); } catch (e) { say({ type: 'fault', kind: 'crash', message: `closing a failed open: ${String(e?.stack ?? e).slice(0, 500)}` }); }
 }
 
 /*

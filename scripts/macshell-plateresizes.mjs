@@ -10,7 +10,7 @@
  * from a resize to its answer by one mark, and the FIRST answer took it down with more
  * resizes still in the pipe, so frames were asked of a helper about to be resized again.
  *
- * WHAT IS READ. The core's rule (mac/Sources/ChromaGlassShellCore/PlateResizes.swift) is
+ * WHAT IS READ. The core's rule (mac/Sources/ChromaGlassShellCore/ResizeTurn.swift) is
  * driven through `cgshell-probe plateresizes` with sets that are plain objects and a helper
  * that is a queue, box by box. The same drag is played first the way the app was (`loose`):
  * those lines are the control, and they must show both faults, or the drag proves nothing
@@ -94,7 +94,23 @@ export const resizesCore = ({ check, probeSays, root }) => {
   check('a resize\'s set is let go at its answer', holds.alive?.join('|') === '1|1,2|2' && after.alive?.join('|') === '1|1|1|2',
     `alive after each step: ${holds.alive?.join(' | ')}; and with the answer first: ${after.alive?.join(' | ')}`);
 
-  const bad = [play('either', ['box']), play('turn', ['nudge']), play('turn', ['answer'])].map((p) => p.status);
+  // A failed resize is tried again after a wait (13-native-6b-27h, `PlateResizes`), and that
+  // try can come round inside a rest: box 1 fails, box 2 goes when the rest is over and fails
+  // too, just before box 1's quarter second is up. The try is refused, as any resize is in a
+  // rest, and nothing else is due after it, since a failure while a try is put off asks for
+  // none of its own. The surfaces are already box 2's, so a rest whose end only looked at the
+  // fit would find nothing to do, and the plate would stand still for the rest of the show.
+  // So the rest's end asks whether the last answer was a failure (the control does not).
+  const FAILS = ['at:0', 'box', 'fail', 'box', 'at:0.1', 'rested', 'at:0.2', 'fail', 'at:0.25', 'due', 'at:0.3', 'rested'];
+  const forgets = play('plain', FAILS);
+  const minds = play('turn', [...FAILS, 'answer']);
+  check('a try put off after a failed resize that comes round inside a rest is made at the rest\'s end, and a rest that only looks at the fit leaves the plate without its size (the control)',
+    forgets.status === 0 && forgets.sent.join() === '1,2' && forgets.sized === 0 && forgets.unread.at(-1) === 0
+      && forgets.next?.join() === 'again(after: 0.25),wait'
+      && minds.status === 0 && minds.sent.join() === '1,2,2' && minds.sized === 2 && minds.next?.join() === 'again(after: 0.25),wait',
+    `the control: ${said(forgets)}; the rule: ${said(minds)}; each failure told [${minds.next}]`);
+
+  const bad = [play('either', ['box']), play('turn', ['nudge']), play('turn', ['at:x']), play('turn', ['answer'])].map((p) => p.status);
   check('the probe refuses a word it does not know and an answer to nothing', bad.every((s) => s === 64), `exits ${bad}`);
 
   // The app's half. A resize is a new set and a line; whichever way one is started, the rule
@@ -111,7 +127,7 @@ export const resizesCore = ({ check, probeSays, root }) => {
   check('in the app every resize asks the rule before it lets the last set go, and says it went before the line does',
     senders.length === 2 && senders.every(inOrder) && src.split('turn.mayAsk()').length === 3 && src.split('turn.sent(').length === 3,
     `${senders.length} functions send a resize, ${senders.filter(inOrder).length} in that order`);
-  const next = 'ifturn.answered(){DispatchQueue.main.asyncAfter(deadline:.now()+ResizeTurn.rest){[weakself]inifletself,self.under!=nil,self.turn.rested(){self.fitToPlace()}}}';
+  const next = 'ifturn.answered(){DispatchQueue.main.asyncAfter(deadline:.now()+ResizeTurn.rest){[weakself]inifletself,self.under!=nil,self.turn.rested(){self.fitToPlace(again:self.rescues.stillOwed)}}}';
   check('in the app the answer to a resize, failed or not, starts the rest, and its end fits the plate to the latest box',
     src.split(next).length === 2 && src.split('turn.answered()').length === 2 && src.split('turn.rested()').length === 2,
     src.includes(next) ? 'once, in the answer' : 'NOT FOUND in DawnPlate.swift');

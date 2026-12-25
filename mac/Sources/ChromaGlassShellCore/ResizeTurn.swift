@@ -38,7 +38,9 @@ import Foundation
 /// - `answered`: the helper answered it, whatever it said (a failed resize is answered too,
 ///   13-native-6b-27b). True starts the rest; an answer nothing here waits for is not one.
 /// - `rested`: the rest is over; true when a box came meanwhile, and the app then fits the
-///   plate to the latest one, if it still differs.
+///   plate to the latest one, if it still differs. Or if the last resize failed: a try that
+///   `PlateResizes` put off can come round during the rest and is refused here like any
+///   other, and since the surfaces already have the box's size nothing else would ask again.
 ///
 /// Why the rest. Frames are held from a resize's sending to its answer. Were the owed box
 /// sent the moment the answer came, a hand that keeps moving would have a resize on its way

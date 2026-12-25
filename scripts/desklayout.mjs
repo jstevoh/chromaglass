@@ -101,6 +101,9 @@ check('Sequence holds the set, the song shows, the sequences and the score, Live
   ['cues', 'songs', 'sequences', 'score'].every(id => whereIs(DEFAULT_TABS[1].layout, id)) && DEFAULT_TABS[1].layout.plateMode === 'live');
 check('Setup holds the room: the controller, the sound (its player and drone at the top), the wall and its mapping',
   ['midi', 'audio-input', 'projectors', 'mapping'].every(id => whereIs(DEFAULT_TABS[2].layout, id)) && openPanels(DEFAULT_TABS[2].layout).some(isStagePanel));
+// 54r-6b: the list to read at load-in was on no shipped tab, so it was found only by someone who searched for it.
+check('Setup\'s deck opens with the Ready list, at the left where the eye starts',
+  whereIs(DEFAULT_TABS[2].layout, 'ready') === 'deck' && DEFAULT_TABS[2].layout.deck[0] === 'ready', DEFAULT_TABS[2].layout.deck.join(', '));
 check('a shipped tab handed out is a copy, not the one that ships',
   (() => { const c = defaultTabs(); c[0].layout.left.push('rides'); c[0].name = 'x'; return DEFAULT_TABS[0].layout.left.length === 1 && DEFAULT_TABS[0].name === 'Perform'; })());
 

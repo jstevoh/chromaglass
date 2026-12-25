@@ -13,7 +13,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 
 - `App.tsx` owns the settings and passes them in as props, like the desk.
 - What a finger does is read in `lib/playGesture.ts`; the touch handlers on the plate are in `engine/pointer.ts`; tilt is `hooks/useDeviceTilt`.
-- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `InputLostNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
+- Imports `src/lib`, `src/types`, `../ui`, `hooks/useEscape`, `hooks/useDeskLayout`, `desk/TabStrip`, `settings/FeedbackPane` (the More sheet's Feedback, the same pane as Settings) and a few siblings (`SoundPanel`, `SystemSoundNote`, `InputLostNote`, `InputFactsNote`, `MixerPanel`, `VideoShelf`, `SongScore`, `PanelGuard`, `CrashReportButton`). Never `src/gpu`.
 - `settings/PatchesSection.tsx` reuses `BandStrip` and `AreaPicker` on the laptop.
 - Every feature ships its phone version in the same PR.
 
@@ -48,7 +48,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `PhoneOwnPanels.tsx`: `renderPhoneOwnPanel`, `PhoneOwnDeskData`, `PhoneOwnHost`, touch-sized in-place bodies for the desk's own panels (`bottles`, `dyes`, `tools`, `cues`, `rides`, `recipe`, `score`, `mixer`) inside More › Tabs, sharing desk libs and components (PLAN 8-tabs-b).
 - `PhoneStatusStrip.tsx`: `PhoneStatusStrip`, `PhoneStatusStripProps` — compact fixed status strip inside `PhoneDock` and `PhonePlay` tray mirroring the desk's five slots (PLAN 54i-11), led by `phone-slot-air` while the Live Show streams (PLAN 55-2); the ear shows its state word only.
 - `PhoneStage.tsx`: the stage. Its microscope opens the Macro Zoom (`onZoom(zoom)`, the slider's value; it was the closeup's on/off until PLAN QA-32c).
-- `PhonePads.tsx`: `PhonePads`, the APC40's three pad layouts on Motion → Pads (PLAN 30c) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's.
+- `PhonePads.tsx`: `PhonePads`, the APC40's four pad layouts on Motion → Pads (PLAN 30c, 51c-5) and the remote's Motion › Pads (`door`, `disabled`, PLAN 30c-1): liquid pads held while a finger is on them, through lib/padDoor.ts (or a passed `PadDoor`) into the same holds as the controller's; Projectors shows its Decks pad read-only (Decks and the crossfade are played on Mix).
 - `TvLink.tsx`: the `?tvlink` page: sign in, then type the code a TV shows, to link it to the account's Home or Pro (PLAN 12-tv-signin). `main.tsx` routes it before the show, like the remote; it loads no engine.
 - `GuestPad.tsx`: the `?guest=1` page (PLAN 14m-guest): a guest's phone or tablet as a hand on the plate, Drop, Blow and Stir with the palette's dyes, on the guest key alone. `main.tsx` routes it before the show, like the remote; it loads no engine. The show's own side, the remote's Guests card and kill, is `../GuestsControls.tsx`.
 

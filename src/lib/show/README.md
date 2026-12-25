@@ -5,7 +5,7 @@ folder under `src/lib` with a README of its own. `../README.md` passed the 100 K
 (`npm run sizes`) on 2026-12-25, so a new show-night module and its words go here, and
 `npm run readmes` holds this folder's exports to this file, as it does for any folder that has one.
 The older show modules (`setList` and the rest) are still in `src/lib`,
-described under **Show.** in `../README.md`, until that file is split (PLAN 54r-6g).
+described in `../README.show.md`.
 
 ## Files
 
@@ -28,7 +28,9 @@ described under **Show.** in `../README.md`, until that file is split (PLAN 54r-
 - The live readings are gathered in `src/app/readyNow.ts`; nothing there decides what is ready, and
   nothing here reads the page.
 - Drawn by `src/components/ReadyPanel.tsx` (the desk's own panel `ready`) and
-  `src/components/phone/PhoneReady.tsx` (the phone's More sheet), which hold no rule and no sentence.
+  `src/components/phone/PhoneReady.tsx` (the phone's More sheet), and by
+  `src/components/RemoteReady.tsx` on the remote controller page, which hold no rule and no sentence.
+  One drawing, `src/components/ReadyList.tsx`.
 
 ## Checks
 
