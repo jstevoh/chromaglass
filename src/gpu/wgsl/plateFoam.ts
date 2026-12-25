@@ -277,11 +277,12 @@ fn foamOver(c: vec3f, fuv: vec2f, pxUv: f32) -> vec3f {
   let spread = 2.0 * curv * pxc / (1.0 + lean * lean);
 
   // What the surface mirrors: the ring, the room's gel glow at grazing angles, and the lit foam round it.
-  var env = vec3f(foamRing(rho, phi, spread));
-  env += WASH_RADIANCE * U.ringInner * smoothstep(0.7, 1.5, rho);
+  let ringEnv = vec3f(foamRing(rho, phi, spread));
+  var env = WASH_RADIANCE * U.ringInner * smoothstep(0.7, 1.5, rho);
   let reach = min(tan(min(rho, 1.45)), 4.0) * z;
   let q = fuv + vec2f(cos(phi), sin(phi)) * reach / f32(n);
   env += foamThrough(foamAt(q, n), rv);
+  if (SPEC_OUT <= 0.5) { env += ringEnv; }
 
   // How much of it: the cap's film by its thickness, or bare water.
   var refl = vec3f(F0_WATER + (1.0 - F0_WATER) * pow(1.0 - cosI, 5.0));
@@ -293,6 +294,10 @@ fn foamOver(c: vec3f, fuv: vec2f, pxUv: f32) -> vec3f {
     refl = mix(soapLut[k].rgb, soapLut[min(k + 1u, count - 1u)].rgb, pos - f32(k));
   }
   let lin = refl * env + (vec3f(1.0) - refl) * foamThrough(a, rv);
-  return foamEncode(mix(foamLinear(c), lin, clamp(U.foamOptics, 0.0, 1.0)));
+  let wFoam = clamp(U.foamOptics, 0.0, 1.0);
+  if (SPEC_OUT > 0.5) {
+    specAdd(refl * ringEnv * wFoam * U.mixLevel.y, 1.0);
+  }
+  return foamEncode(mix(foamLinear(c), lin, wFoam));
 }
 `;
