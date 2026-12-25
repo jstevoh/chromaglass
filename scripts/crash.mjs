@@ -23,7 +23,8 @@
  *      on a phone (55-20);
  *   8. the browser's own GPU process is crashed, which takes the adapter as well
  *      as the device, and the plate comes back from it with its liquid
- *      (54r-4d). `--worker` walks the same through the worker's loss path (54r-4e).
+ *      (54r-4d). `--worker` walks the same through the worker's loss path (54r-4e),
+ *      and is red there on software WebGPU until 54r-4g: see the section.
  *
  * The comeback says how long the plate was dark and where the time went (54r-4b);
  * 3 and 8 hold that line, and `npm run lossdark` holds its arithmetic with no GPU.
@@ -632,7 +633,8 @@ try {
   // (the check-skeptic's pass on 54r-4b), so the picture itself is opened: a twentieth of its
   // pixels must be brighter than a sixth of full. Measured on the looks' own stills
   // (public/looks/*.webp, 2026-12-25): the darkest, Chemical Garden, has 6.3 % of its pixels over
-  // that, and Classic, the one on the plate here, all of them. Asked again every three seconds, since the
+  // that. (The look on the plate here is the one a first visit opens on, whatever the address asks
+  // for, and has no still of its own.) Asked again every three seconds, since the
   // first frames after a new device are laid before the liquid is. The report gives its picture
   // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
   // about three to draw one frame in a cloud session, so there the answer was null every time
@@ -815,6 +817,18 @@ try {
     Under --worker this is the only line that walks the worker's own loss path
     against a dead process: its canvas is handed over once and cannot be asked
     for again, so a surface that did not come back would show here as no picture.
+
+    And that is what it found (2026-12-25, PLAN 54r-4g). The liquid is laid, the line is logged,
+    three frames are drawn, and then the worker is given no animation frame again: watched for five
+    minutes more, with its timers and its messages still answered. It is the browser's fault and
+    not the engine's: a page with none of our code, a canvas transferred to a worker and cleared
+    to a colour every frame, stops the same way 10 to 30 frames after the crash. Frames driven by
+    a timer go on being drawn and never reach the screen, nor does a resize bring it back; a new
+    canvas handed over does, at once. A device that is only destroyed (section 3) does not do it,
+    and neither does a canvas the page draws itself. So the lines about the loop and the page
+    under --worker are red where the browser does this, and stay so until the page hands the worker
+    a new canvas; the first read of the count, before the loop was asked to turn three times
+    more, passed on the frames drawn on the way down.
   */
   await browser.close();
   crashed = await launchChromium(chromium, { headless: true });
@@ -853,8 +867,8 @@ try {
     const words = log.filter((e) => e.source === 'recovery').at(-1)?.msg ?? '';
     const { opened: openedOn } = await darkChecks(gpuPage, engGpu, 'a crashed GPU process', back ? slow : 5000);
     check('and the plate comes back from it with its liquid, taken by the new solver', kept && back && openedOn && /with its liquid/.test(words),
-      `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : '; the loop did not turn again'}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
-    check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0);
+      `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ' (54r-4g: this canvas gets no more frames in a worker after the crash)' : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
+    check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0, back ? '' : 'not read: the plate did not come back');
     await paintedLine(gpuPage, 'and the frame it then draws is painted, after the crash', back);
   } else if (mustDraw) {
     check('the plate draws in the browser whose GPU process is crashed', false, `no frame in ${drawWait / 1000} s`);
