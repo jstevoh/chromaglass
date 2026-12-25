@@ -1408,9 +1408,9 @@ export class FluidPasses extends FluidFields {
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
     // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
     // own step's (a[3]; fluid/bottle.ts, 2).
-    const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
+    const S60 = S * (a[3] > 0 || String((globalThis as { CGV?: string }).CGV ?? '').includes('pace1') ? 1 : capPaceOf(p.magnetSeconds));
     const lay = (from: number, voted: boolean, label: string) => {
-      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
+      const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 + S : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
       const last = this.capKs[from], now = this.capKs[1 - from];
       this.run2(pass, 'capCurve', now, this.capHs[1 - from], [soft, gap, oil, this.capHs[from], last, this.drainTex()], args);

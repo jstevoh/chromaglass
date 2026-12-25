@@ -440,6 +440,13 @@ fn curvMid(q: vec2f, n: f32) -> f32 {
 }
 `;
 
+// DIAGNOSTIC, not to merge: CGV names the part of the step a run puts back or alters.
+const V = String((globalThis as { CGV?: string }).CGV ?? '');
+const NOPUSH = V.includes('nopush') ? '0.0 * ' : '';
+const NODRAW = V.includes('nodraw') ? '0.0 * ' : '';
+const NOVOTE = V.includes('novote') ? 'false && ' : '';
+const FILMGAIN = V.includes('filmgain');
+const GAINALL = V.includes('gainall');
 export const CAP_FACE_KERNELS: Record<string, string> = {
   /*
     Each cell's σκ (capPull of the edge's curvature at its middle, a slowed
@@ -499,7 +506,7 @@ fn oilAt(q: vec2f, n: f32) -> f32 {
 // oil faces this edge across less than FILM_REACH cells of water, less the draw of a drained film (above capCurve).
 // The walk opens a cell inside the oil, so the edge's own half contour is measured too and h runs from contour to
 // contour: read from the cell instead, h would jump by up to a cell from one edge cell to the next, a stair again.
-fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
+fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> vec2f {
   let start = m + into * 1.0;
   var was = oilAt(start, n);
   var near = 0.0;
@@ -512,11 +519,23 @@ fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
       let h = max(at - near, 0.0);
       let rep = exp(-h / ${FILM_DECAY.toFixed(2)}) * smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2).toFixed(1)}, h);
       let draw = exp(-h / ${(FILM_DECAY + 1).toFixed(2)}) * smoothstep(${(FILM_REACH + 1).toFixed(1)}, ${(FILM_REACH - 1).toFixed(1)}, h);
-      return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
+      let push = ${NOPUSH}A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF;
+      let pull = ${NODRAW}A.a.x * ${FILM_RUPTURE_PULL.toFixed(2)} * draw * (1.0 - drainF);
+      return vec2f(push - pull, 2.0 * (push / ${FILM_DECAY.toFixed(2)} + pull / ${(FILM_DECAY + 1).toFixed(2)}));
     }
     was = c;
   }
-  return 0.0;
+  return vec2f(0.0);
+}
+// The most a step may answer by (the step's bound with the film's own stiffness sf in it): S the step's own, St the law's.
+fn stepGain(S: f32, St: f32, sf: f32, w: f32) -> f32 {
+  var m = 0.0;
+  for (var i = 1; i <= 24; i++) {
+    let k = 0.06 * f32(i);
+    let c = cos(0.5 * k);
+    m = max(m, exp(-0.5 * k * k * w * w) * (3.0 * k * (St * k * k * c * c * c * c + S * sf) + 2.0));
+  }
+  return min(1.0, ${CAP_LIMIT.toFixed(1)} / m);
 }
 fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   if (gl <= 0.004) { return filmDrainFactor(drainT, p); }
@@ -556,7 +575,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // (capFace's .w: 1.5 slowed, 1 whole, 1.25 no edge near), whole everywhere else. Under VOTE_S_LEAST the cell's own
   // read is the law, and so it is on the lay a first step makes for its vote (A.b.w 0).
   let vote = select(select(1.5, 1.0, wide), textureLoad(prevF, p, 0).w, A.b.w > 0.5 && A.b.z > ${VOTE_S_LEAST.toFixed(1)});
-  let slowed = vote > 1.4;
+  let slowed = ${NOVOTE}vote > 1.4;
   let k0 = select(curvMid(vec2f(p) + g / gl * d, n), kappa / clamp(1.0 - kappa * d, 0.5, 2.0), slowed);
   // σκ, and on a slowed edge σ(κ + 2/w − 2/h) by THREAD_PULL's share. (capPull slows what its tw reads as a thread
   // or a bead, tw.y < ½: so every cell of a slowed edge is passed as one, and every cell of a whole one as a body's.)
@@ -564,7 +583,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
   // A film's own force, Film Hold's push or a drained film's draw, on the same edge (filmPush).
-  if (A.a.z > 0.0) { k += filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
+  var sf = 0.0;
+  if (A.a.z > 0.0) { let f = filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); k += f.x; sf = f.y / max(A.a.x, 1e-12); }
   k = select(0.0, k, abs(k) < 1e30);
   // The step (above CAP_REACH): what the spread is laid on is 2σκ − σκ' − P', last step's σκ and pull at
   // this cell; with no history (A.b.x 0) σκ' is this step's and P' nothing, and with no edge here last step
@@ -572,13 +592,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let was = textureLoad(prevK, p, 0).r;
   let kPrev = select(k, was, A.b.x > 0.5 && was < ${NO_EDGE_BELOW});
   let pPrev = select(0.0, textureLoad(prevF, p, 0).x, A.b.x > 0.5);
-  let x = 2.0 * k - kPrev - pPrev;
+  let x0 = 2.0 * k - kPrev - pPrev;
+  let own0 = max(A.b.x - 1.0, 0.0);
+  var gain = 1.0;
+  if (${GAINALL} || (${FILMGAIN} && sf > 0.0)) { gain = stepGain(own0, select(own0, own0 * clamp(8.0 * abs(A.a.y) / max(A.a.x, 1e-20), 0.0, 1.0), slowed), sf, select(A.a.w, A.b.y, slowed)); }
+  let x = gain * x0;
   let w = gl * gl;
   let thread = tw.x != 0.0;
   let own = select(select(${KIND_WIDE_THIN}, ${KIND_WIDE_THREAD}, thread), ${KIND_WIDE}, wide);
   let ownSlow = select(select(${KIND_SLOW}, ${KIND_SLOW_THREAD}, thread), ${KIND_SLOW_BODY}, wide);
   let kind = select(own, ownSlow, slowed);
-  textureStore(dst, p, vec4f(w * x, w * k, w, kind));
+  textureStore(dst, p, vec4f(w * x, w * (gain * k + (1.0 - gain) * pPrev), w, kind));
   textureStore(dstK, p, vec4f(k));
 }`,
   // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells
