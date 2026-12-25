@@ -125,7 +125,7 @@ const leftWarm = (x) => (x < N / 2 ? 15 : 0);
   room.step(host, 1e-9, 0.01, WATER, M, GAP, still, null);
   check('water just full in the room is past full by Weiss\'s table at 15 K warmer', Math.abs(got - want) < 0.03 && Math.abs(room.excessAt(N / 2, N / 2)) < 1e-4,
     `${(got * 100).toFixed(1)}% past full, the table says ${(want * 100).toFixed(1)}%; in the cool ${(room.excessAt(N / 2, N / 2) * 100).toFixed(2)}%`);
-  // Oil has no table to stand against (PLAN 38h-20e), only the sign and the size.
+  // Oil has no table to stand against (PLAN 38h-21e), only the sign and the size.
   const oil = new BubbleGas(N);
   oil.step(host, 1e-9, 0.01, { ...WATER, ...OIL_CO2 }, M, GAP, still, () => 15);
   const slick = oil.excessAt(N / 2, N / 2);

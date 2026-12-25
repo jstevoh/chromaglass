@@ -1,6 +1,6 @@
 # Fizz: bubbles born from the liquid, that grow
 
-Ships: 38h-20
+Ships: 38h-21
 
 The owner, 2026-12-25: bubbles "have the most distance to go". Every bubble on the plate was put there, by
 a kick, the straw or a tap, and none grew except by swallowing another. **Fizz** charges the liquid with
@@ -48,16 +48,16 @@ gone at once; the bubbles stay if Bubbles is up and are cleared if it is 0 too, 
 fizz bubble as they meet the look's own. A shipped look was already named "Fizz" (`src/presetsKinds.ts`): it is the Bubbles dial at full and keeps this one at 0.
 
 ## Found
-- **38h-20** (L, this entry): *Bubbles are only ever put on the plate; none is born from the liquid and none grows by itself.*
-- **38h-20a** (S, open): *Fizz's gas is fed evenly over the dish.* A real tablet or a pour charges one place and the flow spreads it.
+- **38h-21** (L, this entry): *Bubbles are only ever put on the plate; none is born from the liquid and none grows by itself.*
+- **38h-21a** (S, open): *Fizz's gas is fed evenly over the dish.* A real tablet or a pour charges one place and the flow spreads it.
   Feed it from a drop the hand lays (a tablet tool) or with the pour.
-- **38h-20b** (S, open): *Every bead breaks loose at one size, 0.4 of a cell.* A real one leaves when its lift, or the flow's drag, beats
+- **38h-21b** (S, open): *Every bead breaks loose at one size, 0.4 of a cell.* A real one leaves when its lift, or the flow's drag, beats
   the surface tension round its own scratch (Fritz), so sizes differ from scratch to scratch and with the flow.
-- **38h-20c** (M, open): *The gas field is 32 cells across*, about 6 mm each, so the empty skin round one bubble is a formula and
+- **38h-21c** (M, open): *The gas field is 32 cells across*, about 6 mm each, so the empty skin round one bubble is a formula and
   not resolved. Two bubbles nearer than a cell share gas they would really compete for.
-- **38h-20d** (S, open): *The feed goes flat as bubbles cover the plate, by the dial.* That is the show's rule (the liquid must show
+- **38h-21d** (S, open): *The feed goes flat as bubbles cover the plate, by the dial.* That is the show's rule (the liquid must show
   between them), as is the cap of 24 to 110 fizz bubbles; a real dish froths over.
-- **38h-20e** (S, open): *How oil's hold on carbon dioxide falls with warmth is an estimate* (1300 K in the van 't Hoff law; water's 2400 K is
+- **38h-21e** (S, open): *How oil's hold on carbon dioxide falls with warmth is an estimate* (1300 K in the van 't Hoff law; water's 2400 K is
   published). Find a measured value for a mineral oil.
 
 ## Notes
