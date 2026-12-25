@@ -1476,6 +1476,19 @@
       ]
     },
     {
+      "name": "Ready for the show reads every fault",
+      "shard": "logic",
+      "run": "npm run showready",
+      "why": [
+        "The pre-show list (PLAN 54r-6, src/lib/showReady.ts, scripts/showready.mjs):",
+        "a good night reads ready on the web and in the app, and each of 36 faults,",
+        "planted one at a time, turns its own line and no other and names what to",
+        "press; the verdict follows the worst line; a line with no reading says so",
+        "and never reads as passed; the sound's four-read rule and the offline",
+        "copy's count are held to known answers. Node only, so `logic`."
+      ]
+    },
+    {
       "name": "The set list file",
       "shard": "logic",
       "run": "npm run setlist",

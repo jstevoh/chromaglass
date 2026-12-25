@@ -23,6 +23,7 @@ The app laid out for a thumb: the phone's stage for performing and Play for list
 - `BandStrip.tsx`: the band, dragged on a spectrum.
 - `PhonePlay.tsx`: Play.
 - `PhoneDawBridge.tsx`: `PhoneDawBridge`, the More sheet's DAW bridge switch, followed instance label and instance switcher, and slot bindings (PLAN 13.7a, 13.7b-hostfirst).
+- `PhoneReady.tsx`: `PhoneReady`, the More sheet's **Ready for the show** card (`phone-ready`, PLAN 54r-6): the desk's `ReadyPanel` in the phone's card, with 44 px controls. The same list from the same stores, so the phone and the desk cannot disagree.
 - `PhoneInkTitle.tsx`: `PhoneInkTitle`, the Title switch, Logo melt, Reveal logo, Show warning and Warn (PLAN 37x-10, 37x-11, 37x-12, 14r-7, 14r-8), on the More sheet and the remote's Controls.
 - `PhoneVideoSignal.tsx`: `PhoneVideoSignal`, Analogue Video's four machines on the Looks sheet and the remote, each one's dials only while it is up (PLAN 59-19b).
 - `PhoneVideoLoop.tsx`: `PhoneVideoLoop`, Video Feedback's dials, Trap/Release button and camera tiller on the Looks sheet and the remote, the controls past the first only while the loop is up (PLAN 59-19, 59-19c).

@@ -91,6 +91,7 @@
     "showkitapp": "npm run build && node scripts/showkitapp.mjs",
     "handover": "esbuild scripts/handover.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/handover.mjs && node node_modules/.cache/handover.mjs",
     "showkit": "esbuild scripts/showkit.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/showkit.mjs && node node_modules/.cache/showkit.mjs",
+    "showready": "esbuild scripts/showready.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/showready.mjs && node node_modules/.cache/showready.mjs",
     "setlist": "esbuild scripts/setlist.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/setlist.mjs && node node_modules/.cache/setlist.mjs",
     "compilestop": "node scripts/compilestop.mjs",
     "stillwait": "esbuild scripts/stillwait.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/stillwait.mjs && node node_modules/.cache/stillwait.mjs",
