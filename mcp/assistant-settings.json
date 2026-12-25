@@ -2452,6 +2452,14 @@
   "learnable": true,
   "help": "Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change."
  },
+ "shearThinning": {
+  "label": "Shear Thinning",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil."
+ },
  "sideLight": {
   "label": "Side Light",
   "min": 0,

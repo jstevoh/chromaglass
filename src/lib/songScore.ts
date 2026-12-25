@@ -46,6 +46,7 @@
  */
 
 import type { SongMap, SongSection } from './musicTypes';
+import type { RemoteScoreMap } from './remoteProtocol';
 import {
   aheadMoments, dueActions, sectionsAt, sectionKind, describeWhat, describeWhen,
   type ActionWhen, type FiredState, type SectionKind, type SongAheadSchedule, type SongClock, type SongShow,
@@ -332,4 +333,38 @@ export class SongPosition {
 
   /** The song went: the next one, even the same song played again, starts unnudged. */
   forget(): void { this.isrc = null; this.nudgeSec = 0; }
+}
+
+/** How many loudness samples the phone's copy of a song map carries. */
+export const REMOTE_ENERGY_SAMPLES = 160;
+
+/**
+ * The part of a song map the phone's Score draws (PLAN 28h-5, 34e): what
+ * `scoreOf` reads and the drawn automation lanes, and none of the heavy curves
+ * (`chroma`, pitch) it does not, because this goes over the show's socket. A
+ * long loudness curve is averaged down rather than sampled, so a short loud
+ * passage is not stepped over. Lanes are left out, not sent empty, when there
+ * are none.
+ *
+ * It was written inline in `useSongScore`'s memo, where no node check could
+ * reach it: a field dropped here goes missing on the phone and nowhere else.
+ */
+export function remoteScoreMapOf(m: SongMap | null | undefined): RemoteScoreMap | null {
+  if (!m) return null;
+  const n = REMOTE_ENERGY_SAMPLES;
+  const src = m.energyCurve;
+  const energyCurve = src.length <= n ? src : Array.from({ length: n }, (_, i) => {
+    const a = Math.floor((i / n) * src.length);
+    const b = Math.max(a + 1, Math.floor(((i + 1) / n) * src.length));
+    let sum = 0;
+    for (let j = a; j < b; j++) sum += src[j] ?? 0;
+    return Math.round((sum / (b - a)) * 1000) / 1000;
+  });
+  return {
+    isrc: m.isrc,
+    durationSec: m.durationSec,
+    sections: m.sections,
+    energyCurve,
+    ...(m.automationLanes?.length ? { automationLanes: m.automationLanes } : {}),
+  };
 }

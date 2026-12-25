@@ -534,9 +534,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
     `gapThickness` is the liquid's viscosity for it, 0 to 1 on a log scale
     from water (1 mm²/s) to glycerine (about 1000): it sets how long a push
     lasts. It does nothing while Thin Gap is off.
+
+    `shearThinning` makes that liquid a paint, not an oil (PLAN 53-17,
+    lib/rheology.ts): 0 to 1, how much it thins the faster it is sheared,
+    by Carreau's law with index 1 − 0.9 × this. At 0 it is the Newtonian
+    liquid every look has had, to the bit; at 1 its viscosity falls almost
+    as fast as the shear rate rises (index 0.1, a strongly thinning polymer
+    ink), down to water's and no further. It thins where it moves, so a
+    finger's tip runs ahead of its sides: fingers narrow and branch.
   */
   thinGap: number;
   gapThickness: number;
+  shearThinning: number;
   /*
     The liquid on the plate and the glass on it (PLAN 38r-5, lib/cover.ts).
     `liquidMl` is how much liquid is under the cover, in mL: 62.83 fills the
@@ -1383,6 +1392,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   layerDepth: 0,            // off: the pour film on deep water, as before (PLAN 47g)
   thinGap: 1,               // on in every look: the owner's pick (2026-10-03), see the note above
   gapThickness: 0.45,       // a light mineral oil: a push lasts about a tenth of a second
+  shearThinning: 0,         // a Newtonian liquid, as every look was built on (PLAN 53-17)
   liquidMl: 62.83185307179587,     // A·2 mm under the 0.1 m cover (lib/cover.ts COVER_FULL_ML): today's gap
   coverWeight: 157.07963267948966, // a 2 mm float glass, 5 kg/m² (COVER_GLASS_G)
   plateSpring: 0.35,        // a press takes about a second to lift

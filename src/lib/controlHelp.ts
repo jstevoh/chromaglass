@@ -298,6 +298,7 @@ export const CONTROL_HELP: Record<string, string> = {
   clearFilmDye: 'Dyes the clear film, so the lace takes a colour, deeper where it is thick, and its holes show the water.',
   thinGap: 'Treats the plate as a thin gap between two glasses, so a push coasts and viscosity matters.',
   gapThickness: 'How thick the liquid is in the thin gap, from water to glycerine. Sets how long a push lasts.',
+  shearThinning: 'How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil.',
   liquidMl: 'How much liquid is under the cover glass. More lifts the glass; past what its edge holds, the extra squeezes out over the rim.',
   coverWeight: 'How heavy the cover glass is. A heavier glass sits lower and squeezes out what its edge cannot hold.',
   dryTime: 'Seconds for the clear liquid to dry to bare glass, lowering its wet film and refractive path. Off keeps the dish wet.',

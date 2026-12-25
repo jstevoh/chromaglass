@@ -69,11 +69,24 @@ let package = Package(
                 .unsafeFlags(["-Xlinker", "-weak_framework", "-Xlinker", "MetalFX"], .when(platforms: [.macOS])),
             ]
         ),
+        // A plate surface handed to the helper as a mach port (PLAN 13-native-6a-1): the
+        // service the app answers on, and the two-process check macpack runs. Plain C;
+        // its header's client half is also compiled into dawn.node (mac/dawn/apply.mjs).
+        // libbsm reads the asker's pid out of the kernel's audit trailer.
+        .target(
+            name: "CGSurfacePorts",
+            linkerSettings: [
+                .linkedFramework("IOSurface", .when(platforms: [.macOS])),
+                .linkedFramework("CoreFoundation", .when(platforms: [.macOS])),
+                .linkedLibrary("bsm", .when(platforms: [.macOS])),
+            ]
+        ),
         .executableTarget(
             name: "ChromaGlassNative",
             dependencies: [
                 "ChromaGlassShellCore",
                 .target(name: "CGMetalWall", condition: .when(platforms: [.macOS])),
+                .target(name: "CGSurfacePorts", condition: .when(platforms: [.macOS])),
                 // The plate drawn by rays on the Metal projector (RayShow.swift, PLAN 52-13d).
                 .target(name: "ChromaGlassRay", condition: .when(platforms: [.macOS])),
             ],

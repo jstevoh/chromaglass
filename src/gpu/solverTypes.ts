@@ -103,6 +103,8 @@ export interface GpuStepParams {
   oilWeight?: number;
   /** Oil Thickness, 0..1 on the Thickness scale: the oil's own viscosity (constants.ts oilNuOf; left out, the 50 mm²/s mineral oil). PLAN 38w-31. */
   oilThickness?: number;
+  /** Shear Thinning, 0..1: the clear liquid thins as it is sheared, by Carreau's law with index 1 − 0.9 × this (lib/rheology.ts; left out or 0, a Newtonian liquid, the plate as it was). PLAN 53-17. */
+  shearThinning?: number;
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;

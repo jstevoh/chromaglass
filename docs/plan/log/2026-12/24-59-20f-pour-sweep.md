@@ -34,4 +34,4 @@ setting moves it past 1.22: that is the grid at the closeup's scale, 47a-3's wor
 
 ## Notes
 - **47a-3**: the owner's round-five note on Macro Bead ("needs more defined details, it's blurry") is this item's; five takes with depth of field off, crisp edges, grain, glitter and side light read 1.17 to 1.22.
-- **59-20f**: Macro Bead's change waits for the owner's yes (`docs/plan/needs/59-20f-macro-bead-yes.md`).
+- **59-20f**: the owner saw two takes a side of Macro Bead against this branch and said to put it live (2026-12-25).

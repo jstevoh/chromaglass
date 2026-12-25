@@ -25,6 +25,7 @@ import { normalizeOutput, type OutputConfig } from '../src/lib/outputConfig';
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { CELL_TRAVEL, advanceCellClock, stepDisplacement } from '../src/lib/detailFlow';
+import { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S } from '../src/lib/rheology';
 import { phasePour, type PhasePourShape } from '../src/lib/phasePour';
 import { clockGlassBodies, clockGlassPours, clockGlassCell, splodascopeCell, splodascopeDiscs, classicDiscs, classicCell, LAVA_BODIES, lavaLampCell, foamSeeds, foamCell, FOAM_WASH, FOAM_CELL_DYE } from '../src/lib/oilLay';
 import { PRESETS } from '../src/presets';
@@ -971,6 +972,14 @@ const api = {
   DISH_METRES,
   DISH_REST_GAP,
   DISH_GAP_METRES,
+  /**
+   * The shear-thinning liquid's law as the TypeScript states it (lib/rheology.ts,
+   * PLAN 53-17), and the gap one solver unit of gap stands for, in metres:
+   * `npm run shearthin` works each cell's shear rate in /s from the velocity
+   * and the gap it reads back, asks this for the viscosity Carreau's law gives
+   * there, and holds the kernel's own cell to it. The kernel never calls this.
+   */
+  shear: { carreau, carreauIndex, SHEAR_TIME_S, SHEAR_WALL, SHEAR_SETTLE_S, GAP_FIELD_METRES: GAP_METRES },
   /**
    * The magnet's field as the solver and the plate both include it
    * (wgsl/spikes.ts with wgsl/magnetDisc.ts), and the TypeScript the solver
