@@ -102,6 +102,7 @@ import { fileURLToPath } from 'node:url';
 import { PLATE_HELPER_FILES, stagePlateHelper } from './dawnplate-pack.mjs';
 import { forgery, opened, tryDoor, tryLoose } from './macpack-door.mjs';
 import { checkNdi, ndiSource, packNdi } from './macpack-ndi.mjs';
+import { PORTS_LINE, surfacePortsBars } from './macpack-ports.mjs';
 import { askWorkers, WORKERS_LINE } from './macpack-workers.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -459,6 +460,11 @@ async function checkPacked(app) {
   const runtime = /runtime/.test(/flags=[^\n]*/.exec(flags)?.[0] ?? '');
   const signedByTeam = !!team && team !== 'not';
   check('a Developer ID app runs with the hardened runtime (an ad hoc one has no team and goes without)', signedByTeam ? runtime : !runtime, `${signedByTeam ? `team ${team}` : 'ad hoc'}; ${/flags=[^\n]*/.exec(flags)?.[0]}`);
+  // The plate's surfaces by mach port (PLAN 13-native-6a-1): the binary plays both ends, and
+  // macpack-ports.mjs holds each number of its one line (why it is a door here: that file).
+  const ports = spawnSync(join(contents, 'MacOS', 'ChromaGlassNative'), ['--surface-ports-check'], { encoding: 'utf8', timeout: 60_000 });
+  const handed = surfacePortsBars(ports.status, ports.stdout);
+  check(PORTS_LINE, handed.ok, `${handed.detail}${handed.ok ? '' : ` ${(ports.stderr ?? '').trim().slice(-400)}`}`);
   // The packed-app lines `npm run desktop` holds the Electron app to (PLAN 13-native-4d,
   // Gate A row 6), here on the native app, read off the bundle rather than through a
   // driven window: version, icon, no debugger, entitlements. Network off is the open below.

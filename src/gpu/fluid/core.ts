@@ -20,6 +20,7 @@ import { ReadGate } from '../readGate';
 import { WebGPUParticles } from '../particles';
 import { WebGPUAir } from '../air';
 import { StandingFilm } from '../standing';
+import type { DropDye } from './dropDye';
 import { RowUploads } from '../../lib/deltaRows';
 import { carrySubstepsAt, carryShareOf, CARRY_SHARE_MOST, CARRY_PAIRS, OIL_TENSION_SIGMA, REST_GAP, MG_CYCLES, DIV_GROUPS, LIES_B0, BZ_GRID, LIES_GRID, VEL, R32, RGBA32, SIM_FLOATS, dishMetresOf, type GroupNode, type FieldStats } from './constants';
 
@@ -333,6 +334,8 @@ export class FluidCore {
   /** What the step's hsPrep reads as the velocity after the body forces: hsMid, or hsPrev when no body force ran. */
   protected hsMidNow: GPUTexture | null = null;
   protected hsMob: GPUBuffer | null = null;
+  /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
+  protected hsShear: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;
@@ -638,6 +641,8 @@ export class FluidCore {
   protected phaseBlurT: GPUTexture | null = null;
   /** The ferrofluid's own phase velocity (phaseVelocity), for phaseAdvect and phaseCompress on a thin gap. */
   protected phaseVelT: GPUTexture | null = null;
+  /** Sessile drop height solver for dye over a ferrofluid drop (PLAN §29b). */
+  protected dropDye: DropDye | null = null;
   /*
     The ferrofluid standing up under a close magnet (standing.ts, PLAN §9t):
     the film, made the first time a magnet is that close, and the window the
@@ -1099,6 +1104,7 @@ export class FluidCore {
     // The gap the ferrofluid last saw is from before the clear: the next
     // step must carry it by area until phaseGapSeen has read the new one.
     this.phaseGapPrimed = false;
+    this.dropDye?.cool();
     this.mixGapPrimed = false;
     this.wetStarted = false;
     this.wetDirty = false;
