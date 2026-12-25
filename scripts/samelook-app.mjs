@@ -76,7 +76,7 @@
  * of dice thrown that changes fails even when the picture is the same: another
  * throw means another show later, so say why. It compares one build of each
  * tree, so it is a guard on the look and not a measure of the speed
- * (`npm run stages` and `npm run perf` are those).
+ * (`npm run stages` and `npm run bench` are those).
  *
  * It is not `npm run sameapp`, which is the owner's Mac's nightly report: the
  * live app, on a real GPU, main against a branch, wide tolerances on readings
