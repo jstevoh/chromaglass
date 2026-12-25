@@ -1902,7 +1902,15 @@
         "show with no stream by the page's own watch, so the same stand-in must fail its marks:",
         "a 4 s freeze the minute's average hides (28 fps against a bar of 27), a freeze across",
         "a minute's turn, a state that cannot be read, a silent page, a level held at one value",
-        "and no level at all; music with a 10 s gap a minute must pass. Node only, a second."
+        "and no level at all; music with a 10 s gap a minute must pass. The Metal arm (`--metal`,",
+        "`--wall`, 54r-1n-s2) asks the app what the helper's plate did each minute, so the stand-in",
+        "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
+        "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
+        "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {
@@ -7234,6 +7242,24 @@
         "quarter pixel of the law's own picture, in x and y; Classic, and a camera",
         "lens picked on the projected show, the plate to the byte; the picker and",
         "lens.ts one list in the stored order. The lab, about eight minutes."
+      ]
+    },
+    {
+      "name": "A lens picked early draws Classic, never a frozen or black frame",
+      "shard": "open",
+      "run": "npm run lenspick",
+      "timeout": 8,
+      "why": [
+        "The owner changed the lens and the projector seemed to blank for a while",
+        "(PLAN 14r-13). A projector lens draws through two pipelines, its own pass",
+        "and the display that draws the picture it reads. Picked while the show",
+        "still prepares, with the second not built, the plate compiled it on the",
+        "frame (7 s, the picture frozen); with its build failed the lens ran over",
+        "a picture nothing had drawn (a black frame, mean 0.00). Now the plate",
+        "draws Classic until both are there: nothing built on the frame, the frame",
+        "Classic's byte for byte and finished (every shot has the dimmer at a half,",
+        "which only the finish applies), and the lens's own picture (9 levels from",
+        "Classic) back once it can be. The lab, half a minute."
       ]
     },
     {

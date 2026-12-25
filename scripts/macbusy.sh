@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Is the owner's Mac free of other work, before a deploy's shard runs there (PLAN.md 19ah-9)?
+# Is the owner's Mac free of other work, before a shard of the checks runs there (PLAN.md 19ah-9)?
+# (Since the dev audit of 2026-12-24 the shards come from the nightly sweep, on
+# the MacBook Pro, and no longer from a deploy; "a deploy's shard" below is the
+# history of why each rule is here.)
 #
 # What was reported: on 2026-11-08 two main deploys in a row went red on the
 # owner's Mac (runs 42427960522 and 42436205976), and the same shards passed on
@@ -88,6 +91,15 @@
 # there would reach none of those already in line. Every check still runs, and
 # the site is not held: `Build and deploy` does not wait for the shards.
 #
+# A show job or a reading goes ahead (PLAN.md 50h-10, the dev audit of
+# 2026-12-24: shards held the Air for 2 h 40 min ahead of queued readings on
+# 2026-12-23). A job queued with `maclock run --priority show|reading` stands
+# at the front of the line, and while one is next the turn above lasts up to
+# PRIORITY_TURN seconds (CG_MACBUSY_PRIORITY_TURN, 45 minutes) and lets it in
+# whatever its length; filmturn.mjs says why. The step's and the job's
+# timeouts in checks.yml are sized for that longer turn, and filmturn's
+# selftest fails if they stop fitting.
+#
 # And work begun after this step (PLAN.md 19ah-9a). Deploy 18:16Z of
 # 2026-11-08 passed this step on every shard it began, and then sessions
 # started filming the hero, `lampzero.mjs`, `renders.mjs` in Antigravity's
@@ -126,6 +138,7 @@ MARKS="${MAC_DEPLOY_MARKS:-$HOME/.chromaglass-runner}"
 AGAIN="${RUNNER_TEMP:-/tmp}/macbusy-again.txt"
 FILM_WAIT="${CG_MACBUSY_FILM_WAIT:-5400}"
 FILM_TURN="${CG_MACBUSY_FILM_TURN:-900}"
+PRIORITY_TURN="${CG_MACBUSY_PRIORITY_TURN:-2700}"
 POLL="${CG_MACBUSY_POLL:-10}"
 
 # The mark only on a runner, never in a session run by hand: a session that
@@ -352,9 +365,9 @@ limit="${1:-120}"
 if ! $again; then
   # The line is asked about before the mark comes down, so that a three-hour
   # soak at its head cannot slip in while this decides.
-  if onrunner && command -v node >/dev/null 2>&1 && node "$HERE/filmturn.mjs" --ask "$FILM_TURN" "$(basename "$(markfile)")"; then
+  if onrunner && command -v node >/dev/null 2>&1 && node "$HERE/filmturn.mjs" --ask "$FILM_TURN" "$(basename "$(markfile)")" "$PRIORITY_TURN"; then
     mark gaveup
-    node "$HERE/filmturn.mjs" --hold "$FILM_TURN" "$(basename "$(markfile)")" || true
+    node "$HERE/filmturn.mjs" --hold "$FILM_TURN" "$(basename "$(markfile)")" "$PRIORITY_TURN" || true
   fi
   mark begin
 fi

@@ -232,3 +232,43 @@ picks it up in its next build. `detectTier()` already reads Electron as the
    120 Hz and HDR (H4) in our hands, and CoreMIDI on the iPhone and iPad. Not frame
    speed: Chrome's WebGPU already runs on Metal (inferred, not measured). Start only
    when the owner wants the plate drawn inside a host. *Not started.*
+
+- **13-native-11** (M, Claude, open) the native app's page process grows while it runs: the
+  first three-hour soak on the new Mac grew 63% against a bar of 25%, about 190 MB an hour in
+  the page's process with the GPU's process flat, and a look change was measured at about 11 MB,
+  so the stream may not be its only cause. It holds the native cut for the rehearsal of 12-30.
+  Closed by a passing `npm run nativesoak` on the new Mac.
+
+- **13-native-1p** (S, open): after a display sleep the page-fed Metal wall comes back smaller and
+  stays so for at least 30 s: 960x540 from 1920x1080 on the 30 Hz link, 1440x810 on the 60 Hz one,
+  where it then presented 34 to 43 new frames a second against 59 before. The sizes are 0.5 and 0.75
+  of the old one, which reads like the page's quality steps taken while frames stalled and not taken
+  back (inferred from the sizes, not read from the code). Part of 54r-0e's show after sleep. The
+  plate-fed wall (13-native-1h, in its own pull request) reads its screen's size live; whether that
+  also cures the page-fed one is unread.
+
+- **13-native-1q** (S, open, read before 13-native-1h closes): the way back on the day, the page's
+  plate with the web view's wall, steps itself to 1920x1080 and solver 384 on the 30 Hz link and on
+  the 60 Hz one, so the link's rate is not the cause. What it is stepping down for is unread.
+
+- **13-native-1r** (S, open): in both 30 Hz launches with a black wall the app ended by itself after 39
+  to 45 s, exit 0 and nothing said; the two 60 Hz ones were still up when the kit closed them. The kit
+  ran a debug build through `--check-eval`, so read a normal launch first; and read what a second
+  normal launch draws (it may have had its own data folder).
+
+- **13-native-1s** (S, open): with the projector plugged in, the sound output stays the laptop's
+  speakers. Nothing in the app says where the sound goes or chooses it, so a show that means to play
+  through the projector needs System Settings; the show-day card should say which is wanted.
+
+- **13-native-1t** (S, open): the web view's wall has two states, about 72 paints a second and about
+  120, and which one a show gets is not known. At 30 Hz it went from 72 to 118 after a cable pull; at
+  60 Hz its page started at 50 refreshes a second with 80% of refreshes filled and ran at 60 with 99
+  to 100% after a display sleep. The canvas and solver grid were not read again after the pull.
+
+- **13-native-1u** (S, open): another app's window over the show window on the laptop froze the wall:
+  no frame in 1,201 refreshes, the last one staying on the projector (seen once, page plate with the
+  Metal wall). The same family as 13-native-6b-22, macOS starving a covered window.
+
+- **13-native-3a-4** (S, open): in one launch of a dry run on the laptop's own screen the system sound
+  tap said it was running and made no callback in about 80 s; the launch two minutes later made 6,926.
+  In the 60 Hz run the web view's arm counted 0 too, cause not read.
