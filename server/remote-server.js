@@ -1466,7 +1466,7 @@ server.listen(PORT, '0.0.0.0', () => {
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
   if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
-  if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /tilt /dye; every address: docs/osc.md)`);
+  if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {
     const bridgeSays = dawBridge.status();

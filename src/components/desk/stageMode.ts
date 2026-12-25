@@ -86,7 +86,7 @@ export function applyStageModeAttr(on: boolean): void {
  * label it carried ("Projector · live" read "Pr…", "Ear off" read "Ear o…"),
  * so the label that mattered on stage was the part lost. Every label is now
  * written state first, then ` · ` and its detail ("Live · Projector",
- * "Quiet · Mic", "Paused · Song"), and a narrow strip draws only the part
+ * "Quiet · Input", "Paused · Song"), and a narrow strip draws only the part
  * before the first ` · `, the whole label kept for hover. Splitting a string
  * the model already writes, rather than a state field beside the label, keeps
  * `StageStatus` the shape the phone already reads.
@@ -107,7 +107,7 @@ function earSummary(input: StageStatusInput): StageSlotEar {
       ? (musicTrackTitle ? (musicPlaying ? musicTrackTitle : `Paused · ${musicTrackTitle}`) : 'Music')
       : audioSource === 'system'
         ? 'System'
-        : 'Mic';
+        : 'Input';
   if (earDeaf) {
     return { label: `Quiet · ${sourceLabel}`, listening: true, deaf: true };
   }

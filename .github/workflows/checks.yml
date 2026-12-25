@@ -33,19 +33,28 @@ run-name: "${{ github.event.pull_request.title || 'Checks' }} (tests ${{ github.
 on:
   workflow_call:
     inputs:
-      # The deploy turns the Mac off when its gate found the PR's site files
-      # apart from main's newer changes (deploygate.sh rule 5); anything else
-      # that calls this workflow gets the Mac.
+      # Whether the Mac shards run at all. The deploy always passes false
+      # since the dev audit of 2026-12-24 (fix 2: the Mac shards left every
+      # deploy for one run a night); the nightly sweep passes what its `mac`
+      # probe answered, true only on a night the MacBook Pro is free to take
+      # them. A pull request has no inputs and `reach` gives it no Mac shard.
       mac:
         type: boolean
         default: true
       # The Mac shards to run on the owner's own Mac rather than GitHub's, as a
-      # JSON list of shard names (PLAN.md 19ah). Only `deploy.yml` passes one,
-      # from its `mac` probe, on a push to main or a run by hand on main; a
-      # pull request never has inputs, so its shards always run on GitHub's.
+      # JSON list of shard names (PLAN.md 19ah). Only `sweep.yml` passes one,
+      # from its `mac` probe (every shard or none); a pull request never has
+      # inputs, so a shard of its own would always run on GitHub's.
       local:
         type: string
         default: '[]'
+      # The label that picks which of the owner's Macs takes those shards. Both
+      # Macs' runners carry `owner-mac`; the MacBook Pro's also carries its own
+      # name, and the sweep's probe passes that, so a night's shards all land
+      # on the one Mac and a red means the same thing from night to night.
+      mac_label:
+        type: string
+        default: owner-mac
   pull_request:
 
 # A second push to a branch makes the first push's run pointless, and these are
@@ -87,9 +96,10 @@ jobs:
   # and of the lab and browser checks only those its diff reaches, when that is
   # a quarter of them or fewer (PLAN.md 19ak-70a); the rest wait for the
   # nightly sweep (sweep.yml), a `workflow_call` from a schedule, which runs
-  # every part. Either reaches the Mac unless its caller passed `mac: false`
-  # (deploygate.sh rule 5; the sweep always does), and the gate never trusts a
-  # run that skipped any of it.
+  # every part. Neither reaches the Mac unless its caller passed `mac: true`:
+  # the deploy never does (the dev audit of 2026-12-24, fix 2), and the sweep
+  # does on a night its probe found the MacBook Pro free (sweep.yml's `mac`
+  # job). The gate never trusts a run that skipped any of it.
   reach:
     name: What the change reaches
     runs-on: ubuntu-latest
@@ -119,9 +129,10 @@ jobs:
           echo "ESBUILD_MODULE=$RUNNER_TEMP/esb/node_modules/esbuild/lib/main.js" >> "$GITHUB_ENV"
       # A pull request runs no Mac shard and only the Measure parts the
       # manifest names under `shards.pr` (PLAN.md 19ak-20, the owner's call of
-      # 2026-11-22). Main's deploy runs the node parts, the lab and browser
-      # checks its diff reaches when they are few (PLAN.md 19ak-70a), and the
-      # Mac shards; the deploy gate never trusts a run that skipped any. The earlier
+      # 2026-11-22). Main's deploy runs the node parts and the lab and browser
+      # checks its diff reaches when they are few (PLAN.md 19ak-70a); the Mac
+      # shards run in the nightly sweep alone (50h-10). The deploy gate never
+      # trusts a run that skipped any. The earlier
       # ways of trimming a PR's Mac run (carrying one, per-shard selection,
       # a re-run skipping what passed: 19i, 19k, 19ak-2, 19ak-3a) went with it.
       - name: Which files reach a Mac shard
@@ -509,18 +520,19 @@ jobs:
     name: WebGPU (macOS) · ${{ matrix.shard }}
     needs: [reach, typecheck]
     if: ${{ needs.reach.outputs.mac == 'true' }}
-    # GitHub's Mac, or the owner's (PLAN.md 19ah) for a shard `deploy.yml`'s
+    # GitHub's Mac, or the owner's (PLAN.md 19ah) for a shard `sweep.yml`'s
     # probe named. The repository is public, so a self-hosted runner must
     # never take a pull request's job: anyone's fork can open one, and its
     # workflow is the fork's. Hence the event test as well as the input,
     # which a pull request cannot set. This line is not the guard, though: a
     # branch can edit it, or bring its own workflow asking for `owner-mac`.
-    # The runner itself refuses any job that is not deploy.yml on main from
-    # a push or a run by hand (its job-started hook, scripts/macrunner-hook.sh),
-    # and a fork's PR waits for the owner's approval (docs/mac-runner.md).
-    # Only `owner-mac` is asked for, not `macOS`, so `npm run macqueue` keeps
-    # GitHub's Macs and the owner's apart.
-    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON('["self-hosted","owner-mac"]') || 'macos-15' }}
+    # The runner itself refuses any job that is not main's nightly sweep, or
+    # main's deploy or desktop release as before (its job-started hook,
+    # scripts/macrunner-hook.sh), and a fork's PR waits for the owner's
+    # approval (docs/mac-runner.md). Only the owner's label is asked for, not
+    # `macOS`, so `npm run macqueue` keeps GitHub's Macs and the owner's
+    # apart; which of the owner's Macs is `mac_label`, above.
+    runs-on: ${{ github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard) && fromJSON(format('["self-hosted","{0}"]', inputs.mac_label || 'owner-mac')) || 'macos-15' }}
     # 25 minutes, as Measure's parts have (PLAN 19k-13). At 20, on GitHub's
     # Macs on 2026-11-07 (deploys 668-673 and #690's two runs, eleven
     # attempts), the five shards ran 14:51 to 20:21 a job, 0:39 to 3:07 of it
@@ -533,11 +545,13 @@ jobs:
     # whose checks pass 18 minutes, where 20 would have cancelled it, is a
     # warning on the run's page from scripts/checks.mjs (ROOM there), and a
     # check that hangs is stopped by its own timeout in scripts/checks.json.
-    # On the owner's Mac it is 135: the first step below may give the films in
-    # line fifteen minutes (PLAN.md 19ak-75) and then wait up to ninety for the
-    # last one to end (50h-9e), and those minutes are not the checks'
-    # (25 + 15 + 90 + the step's own looks).
-    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 135 || 25 }}
+    # On the owner's Mac it is 165: the first step below may give the films in
+    # line fifteen minutes (PLAN.md 19ak-75), or a show job or a reading that
+    # is next in line up to forty-five (50h-10), and then wait up to ninety for
+    # the last one to end (50h-9e), and those minutes are not the checks'
+    # (25 + 45 + 90 + the step's own looks). It was 135 while the turn was
+    # fifteen minutes for everyone.
+    timeout-minutes: ${{ (github.event_name != 'pull_request' && contains(fromJSON(inputs.local || '[]'), matrix.shard)) && 165 || 25 }}
     strategy:
       fail-fast: false
       # The shards `reach` selected: every one, but for a PR whose change that
@@ -548,12 +562,43 @@ jobs:
         shard: ${{ fromJSON(needs.reach.outputs.shards) }}
     steps:
       - uses: actions/checkout@v5
-      # First on the owner's Mac, before setup-node: is anything else drawing
+      # On the owner's Mac, before anything else: is this Mac still given to
+      # the shards? The nightly probe asked the hold calendar once, hours ago
+      # (sweep.yml, scripts/macrunner.mjs), and GitHub keeps a job in line for
+      # a self-hosted runner for up to a day, so a Mac whose lid shut after the
+      # probe said free would take that night's shards when it opens, on what
+      # may be a dress day; a re-run of the night's jobs reads its own commit's
+      # calendar, not a hold merged since. So the shard asks again, of main's
+      # copy when it can fetch it, for the three hours it can last
+      # (scripts/maclanes.mjs --runner, PLAN.md 50h-10). Held, it ends here in
+      # red and says so: it has not marked the Mac, waited in the film queue
+      # or drawn a frame. A green step would read as a shard that measured.
+      # node is looked for where setup-node left it on earlier nights, since
+      # this runs before setup-node as the next step does; a Mac with no node
+      # to ask with stops too, for the reason an unreadable calendar does.
+      - name: The calendar still gives this Mac to the shards
+        if: ${{ runner.environment == 'self-hosted' }}
+        timeout-minutes: 2
+        run: |
+          for d in /usr/local/bin /opt/homebrew/bin "$RUNNER_TOOL_CACHE"/node/*/*/bin; do
+            if [ -x "$d/node" ]; then PATH="$d:$PATH"; fi
+          done
+          if ! command -v node >/dev/null 2>&1; then
+            echo "::error title=This Mac has no node to read the hold calendar with::looked on PATH, in Homebrew and in $RUNNER_TOOL_CACHE/node"
+            exit 1
+          fi
+          cal="$RUNNER_TEMP/maclanes-main.json"
+          if git fetch --quiet --depth=1 origin main 2>/dev/null && git show FETCH_HEAD:scripts/maclanes.json > "$cal" 2>/dev/null; then
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME" --calendar "$cal"
+          else
+            node scripts/maclanes.mjs --runner "$RUNNER_NAME"
+          fi
+      # Next on the owner's Mac, still before setup-node: is anything else drawing
       # with its GPU (another session's harness, a build queue's checks, the
       # ChromaGlass app: a test browser or the app at 5% of a core or more)? Two deploys of 2026-11-08 ran beside them three
       # times slower than the same Mac alone and went red on timing lines and
-      # timeouts. It waits up to two minutes, then fails the shard, which a
-      # later run or the nightly sweep measures again (scripts/macbusy.sh,
+      # timeouts. It waits up to two minutes, then fails the shard, which
+      # the next night's sweep measures again (scripts/macbusy.sh,
       # PLAN.md 19ah-9; the watchdog that re-ran it on GitHub's Macs is gone
       # since 19ak-70c). A film under maclock is the exception: it ends on its
       # own and no new one starts while this shard's mark is up, so the step
@@ -561,14 +606,16 @@ jobs:
       # failing a shard that would have measured cleanly a minute later
       # (PLAN.md 50h-9e; on 2026-12-17 the films failed shards on most of the
       # day's deploys). Before that it gives the films already in line up to
-      # fifteen minutes of their own (scripts/filmturn.mjs, PLAN.md 19ak-75).
-      # The step's bound is 109 for both.
+      # fifteen minutes of their own (scripts/filmturn.mjs, PLAN.md 19ak-75),
+      # and a show job or a reading next in line up to forty-five (50h-10).
+      # The step's bound is 139 for all of it (109 before the longer turn);
+      # filmturn's selftest reads it here and fails if the waits outgrow it.
       # From its first line it also marks the Mac held for this shard
       # (~/.chromaglass-runner/deploy-<runner>.json), and harnesses a session
       # or a build queue starts meanwhile wait for it (PLAN.md 19ah-9a).
       - name: The owner's Mac is free of other work
         if: ${{ runner.environment == 'self-hosted' }}
-        timeout-minutes: 109
+        timeout-minutes: 139
         env:
           SHARD: ${{ matrix.shard }}
         run: bash scripts/macbusy.sh 120

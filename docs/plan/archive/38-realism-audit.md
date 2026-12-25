@@ -572,3 +572,51 @@ written first. Line numbers are as read on main at d07ac31.
   - 2026-12-22, #1937: `readingFade` blending, `CordState` role keying, `sanitizePatch` stripping, and the `role`/`liquid` exact-aim `id` fix are in place with `npm run desk` green. Enabling the same-role pass in `lookFade.ts` and `timbre` depth `1` in `musicCords.ts` awaits `docs/plan/needs/38x-7-desk-role-crossfade.md`.
   - 2026-12-22, #2006: `readingFade` blending, `CordState` role keying, `sanitizePatch` stripping, and the `role`/`liquid` exact-aim `id` fix are in place with `npm run desk` green. Enabling the same-role pass in `lookFade.ts` and `timbre` depth `1` in `musicCords.ts` awaits `docs/plan/needs/38x-7-desk-role-crossfade.md`.
   - 2026-12-23, #2006: `scripts/desk.mjs` passed 40 KB with the new lines; they live in   `scripts/deskRoleFade.mjs` beside it.
+
+## The top picks
+
+- **38h-16f** — **Shipped** 2026-12-24, #2110 (`docs/plan/log/2026-12/24-38h-16f-airdye.md`). (S, open): off the thin gap, `airExclude` multiplies the dye by
+  `1 − bubbleClear·air` every step, so a column a ball fills a third of drains to nothing in
+  about a second. It did the same before (with share 1); it should keep 1 − share.
+  - 2026-12-24, #2110: Moving full pocket bow-wave pileup (off thin gap): sliding a full pocket across a uniform   plate with zero diffusion piles the swept strip into the 4-cell band immediately ahead of its   leading edge (hitting the `6.0` cap in `decay` after 60 steps). The head stays empty (`0.0000`)   after clamping `lNow <= 1e-5` to `keep = 0`, and `total` drifts `+2.294%` from `macCormack`'s   residual divergence across the sharp bow wave.
+  - 2026-12-24, #2110: `src/gpu/fluid.ts` (`98,838` bytes) and `src/gpu/fluid/passes.ts` (`102,247` bytes) both remain   under the 100 KB (`102,400` byte) limit.
+  - 2026-12-24, #2110: Check owed: `38h-16f still-ball dye` (measured via throwaway `scratch/airdye.mjs`).
+
+- **38h-16k** — **Shipped** 2026-12-24, #2110 (`docs/plan/log/2026-12/24-38h-16f-airdye.md`). (S, open): the air's push clears the dye from a fresh pocket's footprint in two
+  steps in the lab (the stripes bow out round every pocket), as it should for a pocket that
+  appears; it should not keep draining a ball that sits still (see 38h-16f).
+
+- **38h-16l** — **Shipped** 2026-12-24, #2115 (`docs/plan/log/2026-12/24-38h-16l-ring-light.md`). (S, open): the trapped ring (total internal reflection at the meniscus) stays pure
+  black; in real footage the light carried along the liquid layer and scattered by the dye lights
+  it faintly. Model that light rather than a floor.
+  - 2026-12-24, #2115: shortcuts, named in `src/lib/bubbleOptics.ts`: the uniform filled guide and one   albedo (38h-16n, 38h-16o), and `GUIDE_GAPS` as the guide's loss length (38h-18c).
+  - 2026-12-24, #2115: `npm run bubbleoptics` grew by law 18's two lab renders, from 10 min 36 s to   14 min 44 s (main and the change timed on one cloud box), so its minutes in   `scripts/checks.json` went from 10.6 to 14.8, and `driftrate` moved from lab30 to lab35 so   that both parts stay under 18 (lab30 15.3, lab35 17.0).
+  - 2026-12-24, #2115: `scripts/bubbleoptics.mjs` is 44.7 KB with this, past the 40 KB warning (31.8 KB before): its   lab laws are the next to move to a module beside it, a pure move in its own PR.
+  - 2026-12-24, #2115: the before and after film on the MacBook Pro waits in `docs/plan/needs/38h-16l-ring-film.md`.
+
+- **38h-16m** — **Shipped** 2026-12-24, #2115 (`docs/plan/log/2026-12/24-38h-16l-ring-light.md`). (S, open): the plate's slopes (`plateTransmit`'s edge pass) and the satellites
+  (`satellites.ts`) still see the bulb alone; give them `lampPass` too so a steep slope greys the
+  same way.
+  - 2026-12-24, #2115: the satellites' rest part reads the band again in a lab built with the bulb alone:   2 min 46 s to 3 min 50 s on the same box, its minutes 3.1 to 4.3 (lab32 13.4).
+
+## Smaller, each worth doing when its area is open
+
+- **38r-11b** — **Shipped** 2026-12-23, #2116 (`docs/plan/log/2026-12/23-38r-11b-sheethold.md`). (S, open): replace the `38r-11` per-node load-weight shortcut (`src/lib/sheetHold.ts`)
+  with the real law — the press's load spread through the sheet's own stiffness against the
+  film's suction, so a held fingertip balances the suction across the full dent rather than
+  only inside `FINGER_SIGMA`.
+  - 2026-12-20, #1833: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+  - 2026-12-20, #1937: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+  - 2026-12-20, #2006: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+  - 2026-12-23, #2018: the build that closes `hold2`.
+  - 2026-12-20, #2097: the sprung row is where it shows: the default oil 97.48% of the stamp after nine   steps at 0.00048 (2.5% short), against 100.32% before 38r-11 skipped the whole sheet's keep.
+  - 2026-12-23, #2116: `src/lib/sheet.ts` is smaller than on `main` after moving the unheld spring branch into `applySprungSheetHold`. `src/lib/README.md` now lists `sheetHold` and its four exports (`recordHeldRems`, `sumHeldSheetModes`, `copyPlateQuadrant`, `applySprungSheetHold`).
+  - 2026-12-23, #2097: the build that closes `hold2`.
+- **38r-11c** — **Shipped** 2026-12-23, #2116 (`docs/plan/log/2026-12/23-38r-11b-sheethold.md`). (S, open): `npm run sheet` 6b asks the sprung volume to 3% while 38r-11's hold covers
+  only the fingertip's Gaussian; once 38r-11b spreads the load through the sheet, put it back to
+  the 2% §6 keeps, and tighten 8b's half (water keeps 63% of its spring share at 25 cells, the
+  subtraction of the press's own run being inexact on a cubed gap).
+  - 2026-12-22, #1937: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
+  - 2026-12-22, #2006: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
+  - 2026-12-22, #2097: Checked against `origin/main` (`001a9376e`) and PRs #1775 (`38r-11`) and #1833 (owed check lines); no open or merged PR touches `38r-11b` or `38r-11c`.   - Tracked in `docs/plan/needs/38r-11c-sheet-bars.md`.
+  - 2026-12-23, #2116: shipped here. `hold2` (6c) landed on `origin/main` in #2018 and is out of `scripts/checks.json` (`npm run sheet -- --owed=hold2` → `npm run sheet`); `scripts/sheet.mjs` 8b asks seven tenths where it asked a half, and 6b keeps its 3% against the stamp with the reason written beside it. The owed line's own machinery (`owedCheck`, `OWED_IDS`) stays in the script, as the other checks keep theirs once an id is built.

@@ -903,6 +903,21 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    * played before this existed. A room setting, like Pacing.
    */
   songFollow: number;
+  /**
+   * Closest Viewers (lib/viewers.ts): how near the nearest person sits to
+   * the picture, which is how much of their eye it fills. 0 is Far (two
+   * picture widths back or more, 28 degrees: the default, and the picture
+   * exactly as every look was tuned), 1 Middle (one width, 53 degrees), 2
+   * Close (half a width, 90 degrees). Nearer than Far, the motions that move
+   * the whole picture at once are scaled to the nearest seat's share of two
+   * widths (a half, a quarter): the beat's press of the whole glass takes a
+   * smaller footprint, Frame Sway slides the frame less, and the dish's
+   * motors turn it slower. Flow inside the liquid, and a hand, are untouched.
+   *
+   * A room setting, like Pacing: no look sets it and a look change leaves
+   * it. Optional so a show saved before it reads as Far.
+   */
+  closestViewers?: number;
   automateRate: number;
 
   // Audio visual impact (0 = silent visuals, 1 = maximum reaction)
@@ -1140,6 +1155,8 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   soapFilmRate: number;       // the film's seconds per show second: how fast it drains, swirls and is drawn again (32d)
   soapFilmAngle: number;      // degrees from straight on that the film is seen at: every band moves to a thicker film (32d)
   soapFilmTilt: number;       // the frame's tilt from flat, degrees: 90 hangs it (gravity along the film is g sin of it, 32h)
+  soapFilmLamp: number;       // the lamp on the film, in times the plate's own light: 1 is the film in the plate's light alone; past it the iris closes for the film and the plate behind dims (soapLampGains, 59-50)
+  soapFilmThin: number;       // nanometres thinner the film is drawn, 0 to 300: the first, strongest orders of colour in place of the pale high ones (freshFilm, 59-50)
   glow: number;               // the water's bioluminescence, 0 (off) to 2: blue light where a stroke shears it past a threshold, tiring as it is spent (PLAN 48c)
   glowShear: number;          // the shear stress threshold, in millipascals (0.03 Pa = 30/s in seawater): lower and a gentle stir lights, higher and only a hard stroke does, and thicker liquids stress more (48c, 48c-2)
   glowRecharge: number;       // seconds the organisms take to refill their light once they have flashed (48c)
@@ -1483,6 +1500,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   surge: 0.55,
   pacing: 0,
   songFollow: 0,
+  closestViewers: 0,        // Far: nothing is scaled, the picture as tuned (lib/viewers.ts)
   automateRate: 0.12,
   audioImpact: 0.6,
   turbulenceScale: 0.5,     // visible multi-scale ripples and filaments
@@ -1555,6 +1573,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   soapFilmRate: 1,
   soapFilmAngle: 0,
   soapFilmTilt: 90,
+  soapFilmLamp: 1,          // no lamp of its own: the film every look was made with
+  soapFilmThin: 0,          // drawn at its full thickness
   glow: 0,                  // the water is dark: every look but the ones that glow
   glowShear: 30,
   glowRecharge: 8,

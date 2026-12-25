@@ -33,7 +33,7 @@ import { OPEN_RIM, dyeDensityContrast, layerSpinDrag, type SpinDrag } from '../l
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
 import { stirOf, stirStickPsi } from '../lib/stir';
 import { CoverSlide, glassSmearVec } from '../lib/glassSlide';
-import { frameSway, rockStep } from '../lib/plateRock';
+import { roomSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
 import { seedDyes } from '../lib/pinnedDyes';
@@ -2599,7 +2599,7 @@ export class FluidSimulation {
 
   /** The slosh dish: what drives it (lib/slosh.ts SloshDrive says why). */
   private stepSlosh(settings: VisualizerSettings, p: GpuStepParams) {
-    stepPlateSlosh(this.gpu, this.thinGap, settings.slosh ?? 0, frameSway(settings.frameSway), this.extTiltX, this.extTiltY,
+    stepPlateSlosh(this.gpu, this.thinGap, settings.slosh ?? 0, roomSway(settings), this.extTiltX, this.extTiltY,
       this.swingX, this.swingY, this.dishSpin, p, this.sloshClock, this.sloshSpin, this.dishKicks, this.sloshPresses, this.sloshDrive, this.plateAngle);
   }
 

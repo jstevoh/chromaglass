@@ -42,6 +42,8 @@ export const KIND_LOOKS: readonly {
   id: string; name: string; description: string; from: string; settings: Partial<VisualizerSettings>;
   /** The music presses this one and pours nothing on it (presetsBeat.ts finishKindLooks). */
   still?: boolean;
+  /** The house look's own cords this one does without, by what they move. The music's hands are never left out (as presetsVideo.ts). */
+  without?: readonly string[];
 }[] = [
   {
     id: 'iron-mandala',
@@ -73,6 +75,13 @@ export const KIND_LOOKS: readonly {
     from: 'saffron-lace',
     settings: { kaleidoscope: 8, kaleidoSpin: -0.006, kaleidoZoom: 0.9, dishVignette: 0 },
     still: true,
+    /*
+      Saffron Lace's own palm on the kick (presetsBeat.ts, PLAN 59-38c) is left out. This look's
+      music press is already a palm on the kick on that spot (finishKindLooks), so the two would
+      push 0.6 and 0.5 together, and the mirror shows one push eight times over. A look takes a
+      palm where its own film shows it, and there is no film of this one with it.
+    */
+    without: ['areaPress'],
   },
   {
     /*
@@ -237,7 +246,9 @@ export function layKindLooks(looks: Preset[]): void {
     looks.splice(at + 1, 0, {
       id: k.id, name: k.name, description: k.description,
       ...(from.pack ? { pack: from.pack } : {}),
-      settings: { ...from.settings, ...k.settings },
+      settings: k.without
+        ? { ...from.settings, ...k.settings, sceneMappings: (from.settings.sceneMappings ?? []).filter(m => m.role || !k.without?.includes(m.setting)) }
+        : { ...from.settings, ...k.settings },
     });
   }
 }
