@@ -402,8 +402,56 @@ export function watchMarks(rows, warmup) {
   (soakmarks' rule): a run asked to be that short is said to be too short and
   passes, as the older memory mark does under an hour, and a run asked to be
   long that came back with too few readings fails.
+
+  What a reviewing pass found these marks passing on, and what each now asks
+  (2026-12-25; every one was shown by calling the mark with made rows):
+
+  A run with minutes missing. Each mark judged the rows it was given, so 45
+  rows of a 180-minute run passed all six, and one row that covered fourteen
+  minutes passed on its average. The plate mark now counts: the rows past the
+  warm-up must number at least the minutes asked less the warm-up, and a row
+  that covers more than MINUTE_SECONDS_MOST is not a minute's reading (the
+  page asks once a minute and its loop wakes every five seconds, so an honest
+  row is 55 to 70 s; a page that was held up for minutes comes back with one
+  long row, which is exactly the stall the soak is for). The wall's frames
+  hold their own row to the same length.
+
+  A wall with no plate on it. `presented` counts what the wall showed, and
+  the rays can own the wall and present sixty a second while the plate's
+  surfaces are turned away before they are counted (MetalProjector's
+  pushSurface). The frames judged are now the fewer of the wall's presents and
+  the plate's surfaces put on it, and a minute with no surface count fails.
+
+  A display that halves its refresh mid-run. With no refresh named, each
+  minute was held to the display's refresh in that minute, so a wall that fell
+  from 60 Hz to 30 and presented 29.5 passed. The bar is now the refresh
+  named, else the highest the display reported in the run (the host names the
+  one the Mac listed at launch); a minute more than HZ_SLACK under it fails.
+  The slack is one hertz because a display says 59.94 where the Mac's list
+  says 60.
+
+  A size that could not be read. A size asked for that is not a size fell
+  through to "the largest the wall reported", so a typo passed a 1080p wall:
+  it now fails, and the host refuses to start a wall with no size to hold.
+
+  Memory with holes in it. Thirty readings were enough whatever the run's
+  length, so a helper whose footprint stopped being read after minute 45 of
+  180 passed at "+0.0 MB/h": nine tenths of the minutes past the warm-up must
+  now have a reading. And a process that is replaced mid-run starts small
+  again, which a line fitted across both reads as shrinking (200 MB an hour
+  with an hourly restart fitted at +13.8): every reading now carries the
+  process ids it summed, and one that was there at the first judged reading
+  and is gone later fails the mark, since a slope across two processes says
+  nothing about either. A process that appears only adds, which the slope
+  already counts against the run.
 */
 export const WALL_FRAME_SHARE = 0.95;
+/** The longest a row may cover and still be one minute's reading, in seconds. */
+export const MINUTE_SECONDS_MOST = 90;
+/** How far under the refresh asked a display may report and still be that display (59.94 against 60). */
+export const HZ_SLACK = 1;
+/** The share of the minutes past the warm-up that must have a memory reading. */
+export const MEMORY_READINGS_SHARE = 0.9;
 /** '3840x2160' (the app's word for a size) as [3840, 2160]; null for anything else. */
 export function sizeOf(s) {
   if (Array.isArray(s)) return s.length === 2 && s.every((v) => Number.isFinite(v) && v > 0) ? [s[0], s[1]] : null;
@@ -443,12 +491,15 @@ const past = (rows, warmup) => rows.filter((r) => r.t > warmup * 60);
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const first = (bad, say) => bad.slice(0, 5).map(say).join('; ');
 
-export function metalPlateMark(rows, warmup, asked) {
+export function metalPlateMark(rows, warmup, asked, minutesAsked) {
   const judged = past(rows, warmup);
-  const helped = (r) => isNum(r.helper?.pid) && r.helper.pid > 0 && isNum(r.helper.frames) && r.helper.frames > 0;
+  const long = (r) => !(isNum(r.helper?.seconds) && r.helper.seconds > 0 && r.helper.seconds <= MINUTE_SECONDS_MOST);
+  const helped = (r) => isNum(r.helper?.pid) && r.helper.pid > 0 && isNum(r.helper.frames) && r.helper.frames > 0 && !long(r);
   const bad = judged.filter((r) => !helped(r));
-  const ok = asked === true && judged.length > 0 && bad.length === 0;
-  return { ok, why: asked !== true ? 'the run was not told to use the Metal plate' : !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes with no helper frames; ${first(bad, (r) => `${r.helper?.error ?? (isNum(r.helper?.frames) ? r.helper.frames + ' frames' : 'no reading')} at ${r.t} s`)}` : `CG_METAL_PLATE=1, and helper ${[...new Set(judged.map((r) => r.helper.pid))].join(', ')} handed over frames in all ${judged.length} minutes` };
+  // Not a number of minutes is no count to hold the rows to, and fails: the count cannot go quiet by being left out.
+  const owed = isNum(minutesAsked) ? Math.max(1, Math.round(minutesAsked) - warmup) : Infinity;
+  const ok = asked === true && judged.length >= owed && bad.length === 0;
+  return { ok, why: asked !== true ? 'the run was not told to use the Metal plate' : !judged.length ? 'no minute past the warm-up' : judged.length < owed ? `${judged.length} minutes answered of the ${Number.isFinite(owed) ? owed : 'unnamed number'} asked past the warm-up` : bad.length ? `${bad.length} of ${judged.length} minutes with no helper frames; ${first(bad, (r) => `${r.helper?.error ?? (!isNum(r.helper?.frames) || !isNum(r.helper?.pid) ? 'no reading' : long(r) ? `one reading for ${r.helper.seconds ?? 'unknown'} s` : r.helper.frames + ' frames')} at ${r.t} s`)}` : `CG_METAL_PLATE=1, and helper ${[...new Set(judged.map((r) => r.helper.pid))].join(', ')} handed over frames in all ${judged.length} minutes` };
 }
 export function metalPaceMark(rows, warmup, fps) {
   const judged = past(rows, warmup);
@@ -459,12 +510,15 @@ export function metalPaceMark(rows, warmup, fps) {
 }
 export function wallFramesMark(rows, warmup, hzAsked = null) {
   const judged = past(rows, warmup);
-  const rate = (r) => (isNum(r.wall?.presented) && isNum(r.wall?.seconds) && r.wall.seconds > 0 ? r.wall.presented / r.wall.seconds : null);
+  const minute = (r) => isNum(r.wall?.seconds) && r.wall.seconds > 0 && r.wall.seconds <= MINUTE_SECONDS_MOST;
+  // The plate's frames the wall showed: the fewer of what the wall presented and what the plate put on it.
+  const rate = (r) => (isNum(r.wall?.presented) && isNum(r.wall?.surfaces) && isNum(r.wall?.seconds) && r.wall.seconds > 0 ? Math.min(r.wall.presented, r.wall.surfaces) / r.wall.seconds : null);
   const hz = (r) => (isNum(r.wall?.hz) && r.wall.hz > 0 ? r.wall.hz : null);
-  const good = (r) => r.wall?.open === true && r.wall.byPlate === true && rate(r) !== null && hz(r) !== null
-    && (hzAsked === null || hz(r) >= hzAsked) && rate(r) >= WALL_FRAME_SHARE * Math.max(hz(r), hzAsked ?? 0);
+  const bar = isNum(hzAsked) && hzAsked > 0 ? hzAsked : judged.reduce((m, r) => Math.max(m, hz(r) ?? 0), 0);
+  const good = (r) => r.wall?.open === true && r.wall.byPlate === true && minute(r) && rate(r) !== null && hz(r) !== null
+    && hz(r) >= bar - HZ_SLACK && rate(r) >= WALL_FRAME_SHARE * Math.max(hz(r), bar);
   const bad = judged.filter((r) => !good(r));
-  const say = (r) => (!r.wall ? 'no reading' : r.wall.error ? r.wall.error : r.wall.open !== true ? 'the wall was closed' : r.wall.byPlate !== true ? 'the plate was not feeding the wall' : rate(r) === null || hz(r) === null ? 'no count' : `${rate(r).toFixed(1)} of ${hz(r)} Hz`) + ` at ${r.t} s`;
+  const say = (r) => (!r.wall ? 'no reading' : r.wall.error ? r.wall.error : r.wall.open !== true ? 'the wall was closed' : r.wall.byPlate !== true ? 'the plate was not feeding the wall' : rate(r) === null || hz(r) === null ? 'no count' : !minute(r) ? `one reading for ${r.wall.seconds} s` : hz(r) < bar - HZ_SLACK ? `the display at ${hz(r)} Hz, under ${bar}` : `${rate(r).toFixed(1)} of ${Math.max(hz(r), bar)} Hz (${r.wall.presented} presented, ${r.wall.surfaces} of the plate's surfaces)`) + ` at ${r.t} s`;
   const least = judged.reduce((m, r) => (rate(r) !== null && hz(r) !== null && rate(r) / hz(r) < (m ? rate(m) / hz(m) : Infinity) ? r : m), null);
   const ok = judged.length > 0 && bad.length === 0;
   return { ok, why: !judged.length ? 'no minute past the warm-up' : bad.length ? `${bad.length} of ${judged.length} minutes; ${first(bad, say)}` : `fewest ${rate(least).toFixed(1)} a second of ${hz(least)} Hz, at ${least.t} s` };
@@ -472,26 +526,30 @@ export function wallFramesMark(rows, warmup, hzAsked = null) {
 export function wallSizeMark(rows, warmup, sizeAsked = null) {
   const judged = past(rows, warmup);
   const outputs = judged.map((r) => sizeOf(r.wall?.output)).filter(Boolean);
-  const bar = sizeOf(sizeAsked) ?? (outputs.length ? outputs.reduce((m, o) => (o[0] * o[1] > m[0] * m[1] ? o : m)) : null);
+  // A size asked for that cannot be read is no bar at all, and fails below: it never falls through to what the wall reported.
+  const unread = sizeAsked !== null && sizeAsked !== undefined && !sizeOf(sizeAsked);
+  const bar = unread ? null : sizeOf(sizeAsked) ?? (outputs.length ? outputs.reduce((m, o) => (o[0] * o[1] > m[0] * m[1] ? o : m)) : null);
   const covers = (a, b) => !!a && !!b && a[0] >= b[0] && a[1] >= b[1];
   const good = (r) => covers(sizeOf(r.wall?.output), bar) && covers(sizeOf(r.wall?.drawnLeast), sizeOf(r.wall?.output));
   const bad = judged.filter((r) => !good(r));
   const name = (v) => { const z = sizeOf(v); return z ? z.join('x') : 'no size'; };
   const ok = judged.length > 0 && !!bar && bad.length === 0;
-  return { ok, why: !judged.length ? 'no minute past the warm-up' : !bar ? 'the wall never said its size' : bad.length ? `${bad.length} of ${judged.length} minutes under ${bar.join('x')}; ${first(bad, (r) => `drew ${name(r.wall?.drawnLeast)} for a wall of ${name(r.wall?.output)} at ${r.t} s`)}` : `never under ${bar.join('x')} in ${judged.length} minutes` };
+  return { ok, why: !judged.length ? 'no minute past the warm-up' : unread ? `the size asked for (${JSON.stringify(sizeAsked)}) is not a size` : !bar ? 'the wall never said its size' : bad.length ? `${bad.length} of ${judged.length} minutes under ${bar.join('x')}; ${first(bad, (r) => `drew ${name(r.wall?.drawnLeast)} for a wall of ${name(r.wall?.output)} at ${r.t} s`)}` : `never under ${bar.join('x')} in ${judged.length} minutes` };
 }
 /**
- * @param {{ name: string, points: { t: number, v: number }[] }[]} series  each process's megabytes, t in seconds
+ * @param {{ name: string, points: { t: number, v: number, ids: number[] }[] }[]} series  each process's megabytes, t in seconds, with the process ids the reading summed; a point with no megabytes or no id is no reading
  * @param {number} minutesAsked  how long the run was asked to be
  */
 export function processMemoryMark(series, minutesAsked) {
+  const owed = Math.max(SHORTEST_JUDGED_MINUTES, Math.ceil(MEMORY_READINGS_SHARE * (minutesAsked - WARMUP_MINUTES)));
   const fits = series.map(({ name, points }) => {
-    const kept = points.filter((p) => isNum(p.t) && isNum(p.v) && p.v > 0 && p.t >= WARMUP_MINUTES * 60);
-    return { name, n: kept.length, slope: kept.length >= SHORTEST_JUDGED_MINUTES ? slopePerHour(kept) : null };
+    const kept = points.filter((p) => isNum(p.t) && isNum(p.v) && p.v > 0 && Array.isArray(p.ids) && p.ids.length > 0 && p.t >= WARMUP_MINUTES * 60);
+    const gone = kept.find((p) => kept[0].ids.some((id) => !p.ids.includes(id))) ?? null;
+    return { name, n: kept.length, gone, was: gone ? kept[0].ids.filter((id) => !gone.ids.includes(id)) : [], slope: kept.length >= SHORTEST_JUDGED_MINUTES ? slopePerHour(kept) : null };
   });
-  const say = fits.map((f) => `${f.name} ${f.slope === null ? `not fitted (${f.n} readings past minute ${WARMUP_MINUTES})` : `${f.slope >= 0 ? '+' : ''}${f.slope.toFixed(1)} MB/h`}`).join(', ');
+  const say = fits.map((f) => `${f.name} ${f.gone ? `process ${f.was.join(', ')} was gone by ${f.gone.t} s, so no slope` : f.slope === null ? `not fitted (${f.n} readings past minute ${WARMUP_MINUTES})` : `${f.slope >= 0 ? '+' : ''}${f.slope.toFixed(1)} MB/h${f.n < owed ? ` on ${f.n} readings where ${owed} are owed` : ''}`}`).join(', ');
   if (minutesAsked < WARMUP_MINUTES + SHORTEST_JUDGED_MINUTES) return { ok: true, why: `too short to judge (${minutesAsked} minutes asked; a slope needs ${SHORTEST_JUDGED_MINUTES} past minute ${WARMUP_MINUTES}); ${say}` };
-  const ok = fits.length > 0 && fits.every((f) => f.slope !== null && f.slope <= MEMORY_MB_PER_HOUR);
+  const ok = fits.length > 0 && fits.every((f) => f.slope !== null && !f.gone && f.n >= owed && f.slope <= MEMORY_MB_PER_HOUR);
   return { ok, why: fits.length ? say : 'no process was read' };
 }
 /**
@@ -508,7 +566,7 @@ export function processMemoryMark(series, minutesAsked) {
  * @param {number} o.minutes       how long the run was asked to be
  */
 export function metalMarks({ rows, warmup, fps, asked, wall, wallSize = null, wallHz = null, memory, minutes }) {
-  const plate = metalPlateMark(rows, warmup, asked), pace = metalPaceMark(rows, warmup, fps), stall = stallMark(rows, warmup), mem = processMemoryMark(memory, minutes);
+  const plate = metalPlateMark(rows, warmup, asked, minutes), pace = metalPaceMark(rows, warmup, fps), stall = stallMark(rows, warmup), mem = processMemoryMark(memory, minutes);
   const marks = [
     ['the plate drawn was the Metal plate', plate.ok, plate.why],
     [`the Metal plate drew at least ${0.9 * fps} fps every minute`, pace.ok, pace.why],

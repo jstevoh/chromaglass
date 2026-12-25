@@ -13,11 +13,13 @@ import Foundation
 ///
 /// What is counted, and why this and not the wall's own `presented`: a frame is counted
 /// when the helper says it drew one and the app puts its surface up (`DawnPlate.tookFrame`,
-/// past the frames the helper kept back). The wall's `presented` counts the display's
-/// side of the same thing and repeats a frame it was not handed a new one for, so a
-/// helper that had stopped would still read as sixty presents a second of one picture.
-/// The soak's stall mark is about the engine having stopped, so it reads the handing
-/// over. The wall's own counters are reported beside these, for the pace.
+/// past the frames the helper kept back). The wall's `presented` counts new frames too
+/// (a refresh with no new frame is its `repeats`, and it presents nothing), but it is
+/// the display's side, it exists only while a wall is up, and it keeps no longest gap:
+/// a helper that stopped for five seconds reads there as a minute some frames short.
+/// The soak's stall mark is about the engine having stopped, with a wall or without
+/// one, so it reads the handing over. The wall's own counters are reported beside
+/// these, for the pace.
 ///
 /// The longest gap is the mark's whole reading, so two things about it are deliberate.
 /// It counts the time from the last frame to the asking: a helper that stopped forty

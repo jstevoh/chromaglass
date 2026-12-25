@@ -1882,7 +1882,10 @@
         "answers `plate-minute` and the wall's stats, and must fail its marks too: a helper that",
         "stops, one that draws under nine tenths of the frames asked, a wall that presents under",
         "95% of its display's refreshes, a wall that falls from 3840x2160 to 1920x1080, a process",
-        "that grows over 50 MB an hour, a missing process. Node only, a second."
+        "that grows over 50 MB an hour, a missing process; and, after a reviewing pass, a minute",
+        "the app does not answer, minutes that are missing, a wall presenting with none of the",
+        "plate's surfaces on it, a display that falls to 30 Hz, a size asked for that is not a",
+        "size, a process no longer read or replaced part way. Node only, a second."
       ]
     },
     {

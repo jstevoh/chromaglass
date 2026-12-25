@@ -30,7 +30,7 @@
  * few frames, links slow, draws small for twenty seconds, changes mode,
  * closes, or never opens) must fail the one mark that is about it.
  */
-import { looksSeen, metalMarks, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
+import { looksSeen, HZ_SLACK, MEMORY_READINGS_SHARE, metalMarks, metalPlateMark, MINUTE_SECONDS_MOST, pageQuestion, processMemoryMark, sizeOf, soakMode, soundMark, stallMark, STALL_SECONDS, streamMark, verdict, WALL_FRAME_SHARE, wallDisplay, metalPaceMark, wallFramesMark, wallSizeMark, watchMarks } from './nativesoakPage.mjs';
 import { macDisplays } from './display.mjs';
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
@@ -112,7 +112,10 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   frame's time across a reset. Faults: `helper.stall: [from, to]` (no frames
   between), `helper.dies: at` (none after, as when the app falls back to the
   page plate), `helper.old` (an app with no such message: the door refuses
-  the name, as ShowWindow's switch does), `helper.door: false` (no door).
+  the name, as ShowWindow's switch does), `helper.door: false` (no door),
+  `helper.deaf: [from, to]` (the app answers the message with an error for a
+  while, and so does not start its counts again: the next answer covers both
+  minutes, as PlateMinute's does).
 
   The wall is the bridge's metalProjector. It opens only by the palette: a
   keydown of Cmd K puts the input in the document (Ctrl K does nothing, as on
@@ -123,7 +126,10 @@ function standIn({ stall = null, heard = 'music', live = true, blind = null, sti
   drawn in any reading that overlaps it), `mode: [at, [w, h], 'WxH']` (the
   display changes mode: the drawable and the picture both follow),
   `closes: at`, `deaf: [from, to]` (stats refuses), `noRow`, `neverOpens`,
-  `noPlate` (the app never says the plate can feed a wall).
+  `noPlate` (the app never says the plate can feed a wall), `rays: [from, to]`
+  (the wall goes on presenting while the plate's surfaces are turned away, as
+  when the rays own it), `falls: [at, hz, rate]` (the display drops to a lower
+  refresh and the wall presents at `rate` from then on).
 */
 function metalPage({ helper = {}, wall = null, ...fault } = {}) {
   const page = standIn({ ...fault, still: true });
@@ -137,6 +143,7 @@ function metalPage({ helper = {}, wall = null, ...fault } = {}) {
     if (name !== 'plate-minute' || helper.old) throw new Error(`unknown message ${name}`);
     page.calls.minute++;
     const now = t(), st = helper.stall;
+    if (helper.deaf && now >= helper.deaf[0] && now < helper.deaf[1]) throw new Error('the app did not answer');
     let gap = 1000 / 60;
     if (st && now > st[0] && from < st[1]) gap = Math.max(gap, Math.min(now, st[1]) - st[0]);
     if (now > dies) gap = Math.max(gap, now - dies);
@@ -150,9 +157,10 @@ function metalPage({ helper = {}, wall = null, ...fault } = {}) {
   const open = () => opened && !(W.closes <= t());
   page.calls.wall = { stats: 0, close: 0, keys: [] };
   if (W) {
-    const shownBy = (ms) => W.rate * ms / 1000 - (W.slow ? (W.rate - W.slow[2]) * over(0, ms, W.slow) / 1000 : 0);
+    const shownBy = (ms) => W.rate * ms / 1000 - (W.slow ? (W.rate - W.slow[2]) * over(0, ms, W.slow) / 1000 : 0) - (W.falls ? (W.rate - W.falls[2]) * Math.max(0, ms - W.falls[0]) / 1000 : 0);
+    const hzNow = () => (W.falls && t() >= W.falls[0] ? W.falls[1] : W.hz);
     const moded = () => W.mode && t() >= W.mode[0];
-    const state = () => ({ available: true, chosen: true, open: open(), byPlate: !W.noPlate, width: 1920, height: 1080, fills: true, screenHz: W.hz, output: moded() ? W.mode[1] : W.output });
+    const state = () => ({ available: true, chosen: true, open: open(), byPlate: !W.noPlate, width: 1920, height: 1080, fills: true, screenHz: hzNow(), output: moded() ? W.mode[1] : W.output });
     page.window.__CHROMAGLASS_NATIVE__ = { metalProjector: {
       state: async () => state(),
       stats: async (reset) => {
@@ -161,8 +169,8 @@ function metalPage({ helper = {}, wall = null, ...fault } = {}) {
         if (W.deaf && now >= W.deaf[0] && now < W.deaf[1]) throw new Error('the app did not answer');
         const full = moded() ? W.mode[2] : W.output.join('x');
         const said = { state: state(), door: {}, projector: open() ? {
-          receiver: { received: 0, surfaces: Math.round((now - wallFrom) / 1000 * 60), drawn: full, drawnLeast: over(wallFrom, now, W.small) > 0 ? W.small[2] : full },
-          wall: { received: 0, presented: Math.round(shownBy(now) - shownBy(wallFrom)), gpuErrors: 0, dropped: 0, repeats: 0, vsyncs: Math.round((now - wallFrom) / 1000 * W.hz) },
+          receiver: { received: 0, surfaces: Math.round((now - wallFrom - over(wallFrom, now, W.rays)) / 1000 * 60), drawn: full, drawnLeast: over(wallFrom, now, W.small) > 0 ? W.small[2] : full },
+          wall: { received: 0, presented: Math.round(shownBy(now) - shownBy(wallFrom)), gpuErrors: 0, dropped: 0, repeats: 0, vsyncs: Math.round((now - wallFrom) / 1000 * hzNow()) },
         } : null };
         if (reset) wallFrom = now;
         return said;
@@ -350,13 +358,30 @@ const metal = (page, o = {}) => ask({ stream: false, metal: true, wall: true, pa
   check('Metal wall: not told to use the Metal plate fails the plate mark alone', failed(marksOf(out.rows, { asked: false })) === 'was the Metal plate', failed(marksOf(out.rows, { asked: false })));
   check('Metal wall: no rows, or none past the warm-up, fails every mark but a short run\'s memory', failed(marksOf([])) === WORDS.filter((w) => w !== 'memory').join(' + ') && failed(marksOf(out.rows.slice(0, 1))) === failed(marksOf([])), failed(marksOf([])));
   // The bars as numbers, so a row a hair under each fails and a row on it passes.
-  const row = (wall) => [{ t: 120, wall: { open: true, byPlate: true, hz: 60, seconds: 60, presented: 3420, output: [3840, 2160], drawnLeast: '3840x2160', ...wall } }];
+  const row = (wall) => [{ t: 120, wall: { open: true, byPlate: true, hz: 60, seconds: 60, presented: 3420, surfaces: 3600, output: [3840, 2160], drawnLeast: '3840x2160', ...wall } }];
   check(`the wall's frames: ${WALL_FRAME_SHARE} of 60 Hz is 57 a second; 57.0 passes, 56.9 fails`, WALL_FRAME_SHARE === 0.95 && wallFramesMark(row({}), W).ok === true && wallFramesMark(row({ presented: 3414 }), W).ok === false, wallFramesMark(row({ presented: 3414 }), W).why);
   // The helper's pace has a bar of its own: nine tenths of the frames the run asked for, each
   // minute, as the page plate's has. A helper that dies fails it above with two other marks,
   // which does not say where the bar is, so this puts a minute on each side of it.
   check("the helper's pace: nine tenths of 60 is 54 fps; 54 passes, 53.9 fails, a minute with no reading fails", metalPaceMark([{ t: 120, plateFps: 54 }], W, 60).ok === true && metalPaceMark([{ t: 120, plateFps: 53.9 }], W, 60).ok === false && metalPaceMark([{ t: 120 }], W, 60).ok === false, metalPaceMark([{ t: 120, plateFps: 53.9 }], W, 60).why);
   check('the wall\'s frames: a wall that links at 30 Hz and presents 29.5 passes its own display, and fails a run that asked for 60', wallFramesMark(row({ hz: 30, presented: 1770 }), W).ok === true && wallFramesMark(row({ hz: 30, presented: 1770 }), W, 60).ok === false, wallFramesMark(row({ hz: 30, presented: 1770 }), W, 60).why);
+  // What the wall's frames mark must not pass on, one row each (a reviewing pass removed each guard in turn and the test stayed green).
+  const wf = (wall, hz) => wallFramesMark(row(wall), W, hz);
+  check('the wall\'s frames: a wall the plate is not feeding, a display with no refresh, or a closed wall fails, however many it presented', wf({ byPlate: false }).ok === false && wf({ hz: null }).ok === false && wf({ open: false }).ok === false && wf({ presented: null }).ok === false, [wf({ byPlate: false }).why, wf({ hz: null }).why].join(' | '));
+  check('the wall\'s frames: the frames counted are the plate\'s surfaces on the wall, so 3600 presents of 0 surfaces, of 3414 or of an unread count fail', wf({ presented: 3600, surfaces: 0 }).ok === false && wf({ presented: 3600, surfaces: 3414 }).ok === false && wf({ presented: 3600, surfaces: null }).ok === false && wf({ presented: 3600, surfaces: 3420 }).ok === true, wf({ presented: 3600, surfaces: 0 }).why);
+  check(`the wall's frames: one reading for fourteen minutes is not a minute, though its average is 57; ${MINUTE_SECONDS_MOST} s is the longest that is`, wf({ seconds: 840, presented: 47880, surfaces: 50400 }).ok === false && wf({ seconds: MINUTE_SECONDS_MOST, presented: 57 * MINUTE_SECONDS_MOST, surfaces: 60 * MINUTE_SECONDS_MOST }).ok === true && wf({ seconds: MINUTE_SECONDS_MOST + 0.1, presented: 58 * MINUTE_SECONDS_MOST, surfaces: 60 * MINUTE_SECONDS_MOST }).ok === false, wf({ seconds: 840, presented: 47880, surfaces: 50400 }).why);
+  {
+    const two = [...row({}), { ...row({ hz: 30, presented: 1770, surfaces: 1800 })[0], t: 180 }];
+    check('the wall\'s frames: with no refresh named, a display that falls from 60 Hz to 30 mid-run fails at the highest it reported', wallFramesMark(two, W).ok === false && /30 Hz, under 60/.test(wallFramesMark(two, W).why), wallFramesMark(two, W).why);
+    check(`the wall's frames: a display that says 59.94 is the 60 asked for (${HZ_SLACK} Hz of slack), still owes the 57 a second of 60 (56.95 fails, though it is 0.95 of 59.94), and 58.9 Hz is not`, HZ_SLACK === 1 && wf({ hz: 59.94 }, 60).ok === true && wf({ hz: 59.94, presented: 3417 }, 60).ok === false && wf({ hz: 58.9 }, 60).ok === false, wf({ hz: 58.9 }, 60).why);
+  }
+  check('the wall\'s size: a size asked for that is not a size fails, and never falls back to what the wall reported', wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W, 'garbage').ok === false && wallSizeMark(row({}), W, '4K').ok === false && wallSizeMark(row({}), W, '').ok === false && /is not a size/.test(wallSizeMark(row({}), W, '4K').why), wallSizeMark(row({}), W, '4K').why);
+  // The plate mark's own guards, one row each.
+  const hr = (helper) => [{ t: 120, helper: { pid: 4242, frames: 3600, seconds: 60, ...helper } }];
+  const pm = (helper, minutes = 2) => metalPlateMark(hr(helper), W, true, minutes);
+  check('the Metal plate: a minute with no process id, no frames, no length or two minutes in one reading fails', pm({}).ok === true && pm({ pid: null }).ok === false && pm({ frames: 0 }).ok === false && pm({ seconds: null }).ok === false && pm({ seconds: 120, frames: 7200 }).ok === false && /one reading for 120 s/.test(pm({ seconds: 120, frames: 7200 }).why), pm({ seconds: 120, frames: 7200 }).why);
+  check('the Metal plate: the minutes are counted, so 45 answered of 180 asked fails, and so does a run that names no number', pm({}, 3).ok === false && /1 minutes answered of the 2 asked/.test(pm({}, 3).why) && metalPlateMark(hr({}), W, true, undefined).ok === false && metalPlateMark(hr({}), W, true, null).ok === false && metalPlateMark(Array.from({ length: 45 }, (_, i) => ({ ...hr({})[0], t: 60 * (i + 1) })), W, true, 180).ok === false && metalPlateMark(Array.from({ length: 180 }, (_, i) => ({ ...hr({})[0], t: 60 * (i + 1) })), W, true, 180).ok === true, metalPlateMark(Array.from({ length: 45 }, (_, i) => ({ ...hr({})[0], t: 60 * (i + 1) })), W, true, 180).why);
+  check('the Metal plate, counted through the marks: three of the good run\'s five rows fail the plate mark of a four-minute run, and nothing else', failed(marksOf(out.rows.slice(0, 3))) === 'was the Metal plate' && failed(marksOf(out.rows.slice(0, 4))) === 'none', failed(marksOf(out.rows.slice(0, 3))));
   check('the wall\'s size: one pixel short in either direction fails', wallSizeMark(row({}), W).ok === true && wallSizeMark(row({ drawnLeast: '3839x2160' }), W).ok === false && wallSizeMark(row({ drawnLeast: '3840x2159' }), W).ok === false, wallSizeMark(row({ drawnLeast: '3840x2159' }), W).why);
   check('the wall\'s size: a wall at 1920x1080 the whole run passes with no size asked and fails a run that asked for 3840x2160', wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W).ok === true && wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W, '3840x2160').ok === false, wallSizeMark(row({ output: [1920, 1080], drawnLeast: '1920x1080' }), W, '3840x2160').why);
 }
@@ -375,6 +400,9 @@ for (const [what, page, want, o] of [
   ['a wall that closes in the fourth minute', { wall: { closes: 200_000 } }, 'refreshes + under the wall'],
   ['a minute the app would not answer about the wall', { wall: { deaf: [170_000, 200_000] } }, 'refreshes + under the wall'],
   ['a wall at 30 Hz when 60 was asked', { wall: { hz: 30, rate: 29.8 } }, 'refreshes', { wallHz: 60 }],
+  ['a display that falls to 30 Hz in the fourth minute, with no refresh asked', { wall: { falls: [185_000, 30, 29.8] } }, 'refreshes'],
+  ['a wall that presents 59.5 a second with none of the plate\'s surfaces on it for a minute', { wall: { rays: [120_000, 180_000] } }, 'refreshes'],
+  ['a minute the app answers plate-minute with an error', { helper: { deaf: [170_000, 200_000] } }, 'was the Metal plate + fps every minute + no stall'],
   ['a wall at 1920x1080 when 3840x2160 was asked', { wall: { output: [1920, 1080] } }, 'under the wall', { wallSize: '3840x2160' }],
 ]) {
   const { out } = await metal(page);
@@ -394,14 +422,27 @@ for (const [what, page, want] of [
 }
 {
   // Memory, each process on its own line: megabytes at each minute of a 60-minute run.
-  const line = (name, perHour, minutes = 60) => ({ name, points: Array.from({ length: minutes }, (_, i) => ({ t: 60 * (i + 1), v: 400 + perHour * (i + 1) / 60 })) });
+  const line = (name, perHour, minutes = 60) => ({ name, points: Array.from({ length: minutes }, (_, i) => ({ t: 60 * (i + 1), v: 400 + perHour * (i + 1) / 60, ids: [7] })) });
   const three = (a, b, c) => processMemoryMark([line('WebContent', a), line('WebKit GPU', b), line('the helper', c)], 60);
   check('memory: three processes each under 50 MB an hour pass', three(49.9, 10, -5).ok === true, three(49.9, 10, -5).why);
   check('memory: one over the bar fails, though the three together shrank', three(-80, 51, -80).ok === false && /WebKit GPU \+51\.0 MB\/h/.test(three(-80, 51, -80).why), three(-80, 51, -80).why);
   check('memory: a long run with a process never read fails', processMemoryMark([line('WebContent', 0), { name: 'the helper', points: [] }], 60).ok === false && processMemoryMark([], 60).ok === false, processMemoryMark([line('WebContent', 0), { name: 'the helper', points: [] }], 60).why);
   check('memory: a long run that came back with twenty minutes of readings fails', processMemoryMark([line('WebContent', 0, 20)], 180).ok === false, processMemoryMark([line('WebContent', 0, 20)], 180).why);
   check('memory: a run asked for 20 minutes is too short to judge, and says so', processMemoryMark([line('WebContent', 500, 20)], 20).ok === true && /too short/.test(processMemoryMark([line('WebContent', 500, 20)], 20).why), processMemoryMark([line('WebContent', 500, 20)], 20).why);
-  check('memory: growth in the first ten minutes alone is the warm-up, not a slope', processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20 })) }], 60).ok === true, processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20 })) }], 60).why);
+  check('memory: growth in the first ten minutes alone is the warm-up, not a slope', processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20, ids: [7] })) }], 60).ok === true, processMemoryMark([{ name: 'WebContent', points: Array.from({ length: 60 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + Math.min(i + 1, 9) * 20, ids: [7] })) }], 60).why);
+  // Holes and restarts (a reviewing pass passed each of these before the mark asked for them).
+  const one = (points, minutes) => processMemoryMark([{ name: 'the helper', points }], minutes);
+  const flat = (minutes, change = (p) => p) => line('the helper', 0, minutes).points.map(change);
+  check('memory: a reading of 0 MB, or one with no process id, is no reading', one(flat(60, (p) => ({ ...p, v: 0 })), 60).ok === false && one(flat(60, (p) => ({ ...p, ids: [] })), 60).ok === false && one(flat(60, ({ t, v }) => ({ t, v })), 60).ok === false && one(flat(60), 60).ok === true, one(flat(60, (p) => ({ ...p, v: 0 })), 60).why);
+  check('memory: a helper no longer read after minute 45 of 180 fails, where its 36 readings alone fitted +0.0', one(flat(180, (p) => (p.t > 45 * 60 ? { ...p, v: null } : p)), 180).ok === false && /36 readings where 153 are owed/.test(one(flat(180, (p) => (p.t > 45 * 60 ? { ...p, v: null } : p)), 180).why), one(flat(180, (p) => (p.t > 45 * 60 ? { ...p, v: null } : p)), 180).why);
+  check(`memory: ${MEMORY_READINGS_SHARE} of the minutes past the warm-up must be read: of 170, 153 pass and 152 fail`, MEMORY_READINGS_SHARE === 0.9 && one(flat(162), 180).ok === true && one(flat(161), 180).ok === false, one(flat(161), 180).why);
+  {
+    // 200 MB an hour, with the process replaced each hour: each one starts at 400 MB again.
+    const saw = (ids) => Array.from({ length: 180 }, (_, i) => ({ t: 60 * (i + 1), v: 400 + 200 * ((i + 1) % 60) / 60, ids: ids(i + 1) }));
+    const same = one(saw(() => [7]), 180), swapped = one(saw((m) => [7 + Math.floor(m / 60)]), 180);
+    check('memory: a process replaced each hour hides 200 MB an hour from the slope, and fails because the process read first is gone', same.ok === true && swapped.ok === false && /process 7 was gone by 3600 s/.test(swapped.why), `${same.why} | ${swapped.why}`);
+    check('memory: a process that joins the ones read first is not a replacement; one of two that leaves is', one(flat(60, (p) => (p.t > 1800 ? { ...p, ids: [7, 8] } : p)), 60).ok === true && one(flat(60, (p) => ({ ...p, ids: p.t > 1800 ? [8] : [7, 8] })), 60).ok === false, one(flat(60, (p) => ({ ...p, ids: p.t > 1800 ? [8] : [7, 8] })), 60).why);
+  }
 }
 
 /*

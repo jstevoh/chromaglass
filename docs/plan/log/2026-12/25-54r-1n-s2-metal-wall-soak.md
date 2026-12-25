@@ -52,8 +52,15 @@ on a Mac: the reading is `docs/plan/needs/54r-1n-s2-wall-mbp.md`, and waits for 
   processes once a minute if that is shown not to disturb them (heap and vmmap do).
 - **54r-1n-s2e** (S, Claude, open) without `--wall-size` the size bar is the display's pixels as
   macOS reports them at the launch, so a projector that linked at 1920x1080 passes at 1920x1080;
-  and with two displays besides the laptop's the soak cannot tell which carries the wall, starts,
-  and names neither in run.json. The app's wall stats could name its screen.
+  and with two displays besides the laptop's the soak cannot tell which carries the wall, starts
+  only if `--wall-size` is given (it has no display to take a size from), and names neither in
+  run.json. The app's wall stats could name its screen.
+- **54r-1n-s2h** (S, Mac, open) the memory mark fails a process that was read first and is gone
+  later, which is right for the page's own WebContent and for the helper, but WebKit also keeps
+  spare WebContent processes and retires them, and whether one of those is among the processes
+  the soak lists past minute 10 is unread. The trial's minute rows carry `webContentIds` and
+  `webGpuIds`: read them before the three hours, and if a spare comes and goes, count only the
+  process that holds the page.
 - **54r-1n-s2f** (S, Claude, open) no check on a Mac asks `plate-minute` of the real app: the
   counting is held on known answers and the wiring by its text. `macshell`'s part that opens the
   app under the helper (`wallInTheApp`) could ask it after ten seconds and want about 600 frames.
@@ -63,6 +70,20 @@ on a Mac: the reading is `docs/plan/needs/54r-1n-s2-wall-mbp.md`, and waits for 
   open and the run stops in its first minute, saying the wall did not open.
 
 ## Notes
+
+- **54r-1n-s2** a reviewing pass, before any Mac had run the new marks, found nine ways they
+  passed while measuring nothing, and each is closed here with a known answer that fails
+  without its fix (104 lines in `npm run nativesoakpage`, 87 before; removing any one of
+  seventeen guards turns a line red): memory readings that stop at minute 45 of 180 (now
+  nine tenths of the minutes are owed); a process replaced each hour, hiding 200 MB an hour
+  (now the process read first must last); a display falling from 60 Hz to 30 with no
+  `--wall-hz` (the bar is the launch's refresh or the highest seen); minutes never counted, and
+  one fourteen-minute reading passing on its average (the minutes asked are owed, a reading
+  over 90 s is not a minute); a wall presenting with none of the plate's surfaces (the count is
+  the fewer of presented and surfaces); a size bar that vanished on an unreadable size (it
+  fails, and `--wall` refuses with no size); `--metal` without `--show` passing a silent show
+  (sound is judged in every Metal run); and `--fps` 30 letting a helper at 27 of its 60 pass
+  (60 under `--metal`).
 
 - **54r-1n-s5** the same hole stands on the Metal arm: the count is of frames the helper handed
   over, not of what is in them, so a black plate that keeps arriving passes every mark here.
