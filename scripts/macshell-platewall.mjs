@@ -220,18 +220,25 @@ export function clockCore({ check, probeSays, root }) {
   is('a 60 Hz wall fed beside a 120 Hz laptop: the wall\'s 60 refreshes ask and the laptop\'s 120 do not',
     run(second([['on', 0]], own(), fed())), { own: 0, fed: 60 });
   // The wall's link stops after its 30th refresh (k = 29, at 484,343 us). The laptop asks
-  // again from its first refresh more than 250,000 us later: j x 8,333 > 734,343, so j = 89..119, 31 refreshes.
-  is('a fed wall whose link stops: the laptop\'s refresh asks again a quarter of a second after the wall\'s last',
-    run(second([['on', 0]], own(), fed(0, 30))), { own: 31, fed: 30 });
+  // again from its first refresh more than 250,000 us later (j x 8,333 > 734,343, so j = 89),
+  // and at the wall's pace, not its own: every second refresh, j = 89, 91 .. 119, which is 16.
+  // Until 54r-0e this line wanted all 31, and a wall asleep was the laptop's 120 a second at 4K.
+  is('a fed wall whose link stops: the laptop\'s refresh asks again a quarter of a second after the wall\'s last, at the wall\'s 60 a second',
+    run(second([['on', 0]], own(), fed(0, 30))), { own: 16, fed: 30 });
+  // A whole second of a wall asleep: it ticked for one second, then nothing in the next. The
+  // laptop's refreshes from j = 120 on: the first past 984,353 + 250,000 us is j = 149, then every second one to 239, 46.
+  is('a wall asleep is never asked for faster than when it was awake',
+    run(second([['on', 0]], own(0, 240), fed())), { own: 46, fed: 60 });
   // And gives it up when the wall is heard again: the wall's link silent for k = 30..49,
-  // back at k = 50 (834,350 us). The laptop asks for j = 89..100 (j x 8,333 < 834,350
-  // up to j = 100, at 833,300), 12 refreshes, and none after; the wall asks 30 + 10.
+  // back at k = 50 (834,350 us). The laptop asks for every second refresh of j = 89..100 (j x 8,333 < 834,350
+  // up to j = 100, at 833,300), 6 refreshes, and none after; the wall asks 30 + 10.
   is('the wall\'s link heard again takes the asking back from the laptop',
-    run(second([['on', 0]], own(), fed(0, 30), fed(50, 60))), { own: 12, fed: 40 });
+    run(second([['on', 0]], own(), fed(0, 30), fed(50, 60))), { own: 6, fed: 40 });
   // A wall fed whose link never starts is silent from the moment it was fed: the laptop
-  // asks from j x 8,333 > 250,000, so j = 31..119 (30 x 8,333 is 249,990), 89 refreshes.
+  // asks from j x 8,333 > 250,000, so from j = 31 (30 x 8,333 is 249,990), and at sixty a
+  // second, what a wall that never said its pace is taken to have: j = 31, 33 .. 119, 45 refreshes.
   is('a fed wall whose link never starts: the laptop asks after the first quarter second',
-    run(second([['on', 0]], own())), { own: 89, fed: 0 });
+    run(second([['on', 0]], own())), { own: 45, fed: 0 });
   // The wall goes at 500,000 us. Before it the wall's refreshes k = 0..29 ask; after it
   // the laptop's ask at once (j = 61..119: 60 x 8,333 is 499,980, before the wall went), 59,
   // and the wall's own late refreshes k = 30..59 ask nothing.
@@ -240,6 +247,15 @@ export function clockCore({ check, probeSays, root }) {
   // A 30 Hz wall (the old cord's link): its 30 refreshes ask, 33,333 us apart, well inside the quarter second.
   is('a 30 Hz wall is asked 30 frames and the laptop stays quiet',
     run(second([['on', 0]], own(), Array.from({ length: 30 }, (_, k) => ['fed', k * 33333 + 1000]))), { own: 0, fed: 30 });
+  // The same wall gone quiet after a second and a half (its 45th refresh, k = 44, at
+  // 1,467,652 us): the laptop asks from j = 207 (1,724,931 us, the first past 1,717,652) and
+  // then every fourth refresh, j = 207, 211 .. 239, 9 of them, thirty a second as the wall had.
+  is('and a 30 Hz wall asleep is asked for 30 a second, not 60',
+    run(second([['on', 0]], own(0, 240), Array.from({ length: 45 }, (_, k) => ['fed', k * 33333 + 1000]))), { own: 9, fed: 45 });
+  // A laptop whose own screen is 60 Hz is no faster than the wall and is asked on every refresh:
+  // refresh i at i x 16,667 us, the first past 734,343 is i = 45, to 59, 15.
+  is('and a 60 Hz laptop asks on every refresh of its own beside a 60 Hz wall gone quiet',
+    run(second([['on', 0]], Array.from({ length: 60 }, (_, i) => ['own', i * 16667]), fed(0, 30))), { own: 15, fed: 30 });
 
   // As with the stage: the rule above runs in the probe, and the app's two files that
   // call it are AppKit code no probe can run, so each place is held to its text (white
