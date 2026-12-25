@@ -60,9 +60,13 @@ see the note below.
 - **19ak-85** (S, Claude, done here) Three merges within the hour each put a check in lab part `lab48`
   (#2222 `bubbleraft` 0.7 min, #2234 `bubblelevel` 3, #2233 `caustics` 2.2); each was under the 18 minute
   line by itself, together they read 18.4, so `npm run checks` went red on main and on every PR's `Measure · logic`.
-  `bubbleraft` and `caustics` moved to `lab47` (12 to 14.9 min; `lab48` 18.4 to 15.5). Before: `1 FAIL`;
-  after: `all ok`, fullest `lab36` 18. Open: the line is only read against one PR's own manifest, so two PRs
-  that pick the same part still meet on main; a part's room could be read against open PRs too.
+  `caustics` moves to `lab6` (13 to 15.2 min; `lab48` 18.4 to 16.2). Before: `1 FAIL`; after: `all ok`,
+  fullest `lab36` 18. The first try moved both `bubbleraft` and `caustics` to `lab47` (12 min then); twenty
+  minutes later #2183 put `guestpad -- --glass` (6 min) in `lab47` on main, and the merge read `lab47 20.9`.
+  `lab6` is the part two other open PRs (#2181, #2194) already move `caustics` to, so the line is the same
+  in all three and whichever lands first leaves no conflict. Open: the line is only read against one PR's
+  own manifest, so two PRs that pick the same part still meet on main (it happened twice in one hour here);
+  a part's room could be read against open PRs too.
 
 ## Notes
 
