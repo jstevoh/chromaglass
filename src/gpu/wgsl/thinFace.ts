@@ -158,11 +158,39 @@ fn hsRim(k: i32, kq: i32, n: i32) -> f32 {
 /*
   Needs `wetJump`, `mob` and `hsHarm` declared by the kernel. `mi` is the liquid
   cell's mobility (≥ 0), `mn` the other cell's, `k` and `kq` their indices.
+  Plane 2 of `wetJump` (when allocated to 3·N²) holds each liquid cell's 4-bit
+  rim-pin mask written by `wetPinUpdate` (PLAN 38r-16b): bit 0 = +x, 1 = −x,
+  2 = +y, 3 = −y. A pinned rim face is closed (no-flux) in the solve itself so
+  the matrix matches the carry's Gibbs-pinned contact line.
 */
 export const THIN_FACE_WGSL = /* wgsl */ `${thinRimWgsl('mob')}
+fn hsDirBit(d: vec2i) -> u32 {
+  if (d.x == 1) { return 1u; }
+  if (d.x == -1) { return 2u; }
+  if (d.y == 1) { return 4u; }
+  if (d.y == -1) { return 8u; }
+  return 0u;
+}
+fn hsRimBit(k: i32, kq: i32, n: i32) -> u32 {
+  let d = kq - k;
+  if (d == 1) { return 1u; }
+  if (d == -1) { return 2u; }
+  if (d == n) { return 4u; }
+  if (d == -n) { return 8u; }
+  return 0u;
+}
+fn hsRimDirPinned(k: i32, bit: u32, n: i32) -> bool {
+  let nn = n * n;
+  if (arrayLength(&wetJump) < u32(3 * nn) || k < 0 || k >= nn || bit == 0u) { return false; }
+  return (u32(wetJump[2 * nn + k]) & bit) != 0u;
+}
+fn hsRimPinned(k: i32, kq: i32, n: i32) -> bool {
+  return hsRimDirPinned(k, hsRimBit(k, kq, n), n);
+}
 fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   let nn = n * n;
   if (mn >= 0.0 || mi < 0.0) { return hsHarm(mi, abs(mn)); }
+  if (hsRimPinned(k, kq, n)) { return 0.0; }
   let rim = hsHarm(mi, abs(mn)) * hsRim(k, kq, n);
   if (arrayLength(&wetJump) < u32(2 * nn)) { return rim; }
   let a = max(wetJump[nn + k], 0.0);
@@ -172,10 +200,11 @@ fn hsEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   return mi / clamp(th, ${GHOST_THETA_MIN.toFixed(3)}, 1.0);
 }
 // The oil's own drive across the open rim, G·J (above; PLAN 18g-8e): 0 off the rim, on the air edge's
-// faces (hsEdge's other path), and on a buffer that does not hold it.
+// faces (hsEdge's other path), on a Gibbs-pinned rim face, and on a buffer that does not hold it.
 fn hsOilEdge(mi: f32, mn: f32, k: i32, kq: i32, n: i32) -> f32 {
   let nn = n * n;
   if (mn >= 0.0 || mi < 0.0 || arrayLength(&mob) < u32(3 * nn) || min(k, kq) < 0 || max(k, kq) >= nn) { return 0.0; }
+  if (hsRimPinned(k, kq, n)) { return 0.0; }
   let ra = hsPastRim(k, n);
   if (ra == hsPastRim(kq, n)) { return 0.0; }
   if (arrayLength(&wetJump) >= u32(2 * nn) && wetJump[nn + kq] <= 0.75) { return 0.0; }

@@ -22,7 +22,7 @@ import { THREAD_PULL } from '../wgsl/fluid/capillary';
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { thinSolve, type ThinRig } from './thinSolve';
+import { thinSolve, type ThinLevel, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
 import { SoapFilmPlate, SOAP_PLATE_DX } from '../soapFilmPlate';
@@ -1537,7 +1537,7 @@ export class FluidPasses extends FluidFields {
     const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     const lv = this.hsLevelsOf()[0];
     this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
-    thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);
+    this.thinSolveStep(pass, lv, cycles, openEdge, walls);
     this.hsRun(pass, 'hsGradient', this.arg('thin gradient', [REST_GAP, 0, 0, 0]),
       [this.vel.read, this.squeeze.read, this.vel.write, this.hsP!, mob, this.press, this.hsFlowStar!, this.hsFlow!, wJump]);
     this.vel.swap();
@@ -1568,10 +1568,10 @@ export class FluidPasses extends FluidFields {
    * each in `npm run encode`'s "a dispatch allocates under 192 bytes"; the
    * sweeps' arrays and their closure were 4 KB of a step's 34.
    */
-  private hsLevels: { mob: GPUBuffer; smooth: (GPUBuffer | GPUTexture)[]; restrict: (GPUBuffer | GPUTexture)[]; prolong: GPUBuffer[]; zero: GPUBuffer[]; coarsen: GPUBuffer[]; warm: (GPUBuffer | GPUTexture)[]; krylov: (GPUBuffer | GPUTexture)[] }[] = [];
+  private hsLevels: ThinLevel[] = [];
   private hsRig?: ThinRig;
 
-  private hsLevelsOf(): typeof this.hsLevels {
+  private hsLevelsOf(): ThinLevel[] {
     const mob = this.hsMob!, jump = this.wetJumpBuf(), z = this.wetJumpZero, r = this.blank('r');
     if (this.hsLevels.length === this.mg.length + 1 && this.hsLevels[0].mob === mob && this.hsLevels[0].smooth[5] === jump) return this.hsLevels;
     this.hsLevels = [];
@@ -1615,8 +1615,12 @@ export class FluidPasses extends FluidFields {
     }
   }
 
+  /** One thin solve; FluidCover pins rim faces (38r-16b). */
+  protected thinSolveStep(p: GPUComputePassEncoder, l: ThinLevel, c: number, o: number, w: boolean): void {
+    thinSolve(this.hsRig!, p, l.warm, l.krylov, this.N, c, o, w);
+  }
   /** One V-cycle of the thin gap's variable-coefficient multigrid, as `vcycle` is for the old one. */
-  private hsCycle(pass: GPUComputePassEncoder, l: number): void {
+  protected hsCycle(pass: GPUComputePassEncoder, l: number): void {
     const fold = this.foldZero && l > 0;
     if (l === this.mg.length) { this.hsSmoothLevel(pass, l, MG_COARSE_SWEEPS, fold); return; }
     this.hsSmoothLevel(pass, l, MG_SWEEPS, fold);

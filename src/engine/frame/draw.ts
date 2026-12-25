@@ -58,6 +58,7 @@ import { grabPadPicture, padPictureWanted } from '../../lib/padPicture';
 import { grabNdiFrame, ndiWanted, NDI_GPU_IN_FLIGHT } from '../../lib/ndiOut';
 import { liveFrameSize, liveFrameWanted } from '../../lib/liveFrame';
 import { frameCopiesWanted } from '../../lib/frameTaps';
+import { copyHeld } from '../../lib/copies/frameCopies';
 import { tvFeedWanted } from '../../lib/tvFeed';
 import { screenDirect, sdrHeld } from '../../lib/screenRange';
 import { cameraNeedsChain, lightAmount, physicalLight, sceneFormat } from '../../lib/lightModel';
@@ -260,8 +261,8 @@ export function makeDraw(
         (cam && !post ? 4 : 0) |
         (isDraftRef.current ? 8 : 0) |
         (liveFrameWanted('plate') ? 16 : 0) |
-        (tvFeedWanted() ? 32 : 0) |
-        (ndiWanted() ? 64 : 0) |
+        (tvFeedWanted() || copyHeld('tv') ? 32 : 0) |
+        (ndiWanted() || copyHeld('ndi') ? 64 : 0) |
         (sdrHeld() ? 128 : 0)
       );
       fillPlateUniforms(plate.pack, {
