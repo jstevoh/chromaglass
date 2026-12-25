@@ -3,7 +3,7 @@
  * The ray tracer holds to the laws (PLAN 52-13c).
  *
  *   npm run raytrace              everything (a Mac with ray tracing; under the Mac lock on the owner's)
- *   npm run raytrace -- --core    lines 0 and 0b only (with 10's page half), what a machine with no Metal can hold
+ *   npm run raytrace -- --core    lines 0 to 0i only (with 10's page half), what a machine with no Metal can hold (it needs g++)
  *   npm run raytrace -- --bench   also print each tier's milliseconds on this Mac (a report, not a bar)
  *
  * The native Mac app's ray tracer (mac/Sources/ChromaGlassRay) draws bubbles and
@@ -41,12 +41,22 @@
  *      and its very first frame, with no history to lean on, is already nearer
  *      than the raw frame it was given. A Mac with no denoiser fails this line
  *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
- *      run reads as green.
+ *      run reads as green. And what it adds up helps (52-13i, scripts/raydenoise.mjs):
+ *      32 frames are no farther from the reference than its first one (6b; they were
+ *      farther by half), they keep the edges a plain mean keeps (6c), and the frames
+ *      look through as many places in a pixel as the scaler asks for (6d).
  *   0c. (runs anywhere) The page's reader (`decodeRayFields`, PLAN 52-13n) puts
  *      an off-centre drop of oil under its own cell and not under its
  *      reflections, and the comparison line 7 uses to hold the app's reading of
  *      an oil body to the page's agrees with the page's own scene and names each
  *      of eleven wrong ones (among them the grid mirrored or transposed).
+ *   0d to 0i. (run anywhere) What the denoiser is told is right, read off the kernel's own
+ *      text compiled for this machine (scripts/raycpu.mjs, 52-13i): it compiles, and
+ *      its depth, normal, passed share and mirrored share are the geometry's and the
+ *      law's (0d, 0f), a bubble under the water among them (0e); every sample of
+ *      a frame looks where the frame says (0g); the colours of a sample share the
+ *      rays they agree on without moving a bit of the picture (0h, 52-13h); and the
+ *      two readings lines 6b, 6c and 11 lean on tell soft from noisy (0i).
  *   7. The app's own path draws the page's fields (PLAN 52-13d): a body of fields
  *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
  *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
@@ -79,6 +89,9 @@
  *      the liquid's travel is turned and scaled into pixels by the same view; a
  *      camera that panned is motion of its own; and a framed view keeps its lamps,
  *      the bright field's white and dark field's black over clear liquid.
+ *  11. The denoiser reads the motion it is told (PLAN 52-13p): bubbles moving a known
+ *      step a frame are drawn where they have got to, across and up, nearer the
+ *      reference there than when it is told no motion or the opposite one.
  *
  * What a first review found this check would have let through (2026-11-28), each
  * now closed: a NaN among Metal's answers was forgotten by the next finite one;
@@ -94,6 +107,8 @@ import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { cases, mslSource, MSL_PATH } from './opticsmsl.mjs';
 import { plateSource } from './plateSource.mjs';
+import { rayCpuLines } from './raycpu.mjs';
+import { readingLines, stillLines, walkLines, movingLines } from './raydenoise.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => { checks.push({ name, ok: !!ok }); console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ` — ${detail}` : ''}`); };
@@ -285,16 +300,21 @@ const sameScene = (report, scene) => {
     two(scene) && two(live) && !!live.finish && placed(scene) && placed(live) && sameScene(good, scene).length === 0 && sameScene(liveGood, live).length === 0 && trips.every((t) => t.length > 0) && stopped.length > 0,
     `${scene.layers.length} layers and ${scene.media.length} media, and the live body's ${live.layers.length} and ${live.media.length} after its finish; the drop ${p3(thick(scene, spot) * 1000)} mm thick at its cell and ${ghosts.map((g) => p3(Math.abs(thick(scene, g)) * 1000)).join(', ')} mm at its reflections; the page's own reports differ in ${sameScene(good, scene).length} and ${sameScene(liveGood, live).length} ways; the wrong ones in ${trips.map((t) => t.length).join(', ')} and ${stopped.length} (${trips[1][0] ?? 'the low underside went unseen'})`);
 }
-if (process.argv.includes('--core')) {
-  console.log(' note lines 1 to 10 need Metal ray tracing: run `npm run raytrace` on a Mac');
-  done();
-}
-// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
-if (process.platform !== 'darwin') { check('lines 1 to 10 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
-
+// 0d to 0i. What the denoiser is told, off the kernel's own text on this machine's processor.
 const cpu = 'node_modules/.cache/raytrace-cpu.mjs';
 await build({ stdin: { contents: "export * from './src/lib/optics.ts'; export { toneCurve } from './src/gpu/wgsl/physicalLight.ts';", resolveDir: '.', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: cpu, logLevel: 'warning' });
 const O = await import(`../${cpu}`);
+{
+  const drawn = rayCpuLines(check, O);
+  if (drawn) readingLines(check, drawn);
+}
+if (process.argv.includes('--core')) {
+  console.log(' note lines 1 to 11 need Metal ray tracing: run `npm run raytrace` on a Mac');
+  done();
+}
+// Asked for everything on a machine that cannot draw it: that is a failure and not a short green run.
+if (process.platform !== 'darwin') { check('lines 1 to 11 ran', false, 'they need Metal ray tracing and this is not a Mac; `npm run raytrace -- --core` is the part that runs anywhere'); done(); }
+
 const B = O.bands(16);
 const nOf = (c, nm) => O.cauchy(c.a, c.b, nm);
 
@@ -306,9 +326,9 @@ const probe = (...a) => {
   return JSON.parse(r.stdout);
 };
 /** Draw a scene on the reference tier, many frames averaged, and hand back its linear pixels. */
-const picture = (name, scene, { tier = 'reference', frames = 48, size = [640, 400], mean = true } = {}) => {
+const picture = (name, scene, { tier = 'reference', frames = 48, size = [640, 400], mean = true, probe: more = [] } = {}) => {
   writeFileSync(`${tmp}/${name}.json`, JSON.stringify(scene));
-  const info = probe('render', `${tmp}/${name}.json`, '--tier', tier, '--frames', String(frames), '--size', size.join('x'), '--f32', `${tmp}/${name}.f32`, '--png', `${tmp}/${name}.png`, ...(mean ? ['--mean'] : []));
+  const info = probe('render', `${tmp}/${name}.json`, '--tier', tier, '--frames', String(frames), '--size', size.join('x'), '--f32', `${tmp}/${name}.f32`, '--png', `${tmp}/${name}.png`, ...(mean ? ['--mean'] : []), ...more);
   const b = readFileSync(`${tmp}/${name}.f32`);
   return { ...info, w: info.width, h: info.height, px: new Float32Array(b.buffer, b.byteOffset, b.length / 4) };
 };
@@ -469,8 +489,7 @@ for (const nm of [150, 320]) {
   // only averages, so the denoiser's first frame is asked too: it has no history, and what it gains over the
   // raw frame is its own work. And the plain running mean of the same 32 frames (the `still` tier) is printed
   // for scale and not held to: on a plate that does not move nothing beats averaging, which is why that tier
-  // exists; the denoiser is for the plate that moves, where there is nothing to average (its check, with
-  // motion vectors, is 52-13d's).
+  // exists; the denoiser is for the plate that moves, where there is nothing to average (line 11).
   const first = picture('den-first', scene, { tier: 'low', frames: 1, mean: false });
   const plain = picture('den-mean', scene, { tier: 'still', frames: 32, mean: false });
   const rmse = (a) => { let s = 0; for (let i = 0; i < a.px.length; i++) if (i % 4 < 3) s += (Math.min(a.px[i], 4) - Math.min(ref.px[i], 4)) ** 2; return Math.sqrt(s / (a.px.length * 0.75)); };
@@ -480,6 +499,9 @@ for (const nm of [150, 320]) {
   } else {
     check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
     check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
+    stillLines(check, { ref, one, den, first, plain });
+    walkLines(check, ['low', 'high', 'max'].map((tier) => picture(`walk-${tier}`, scene, { tier, frames: 1, mean: false })));
+    movingLines(check, { picture, base, lamp: lampBelow(0.02) });
   }
   // 7. The page's fields through the app's own path (52-13d).
   {

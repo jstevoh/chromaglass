@@ -116,9 +116,7 @@ static int run(int argc, char** argv) {
     for (uint y; (y = row++) < H;) for (uint x = 0; x < W; x++)
       rayTrace({}, {}, S, nrm.data(), idx.data(), spheres.data(), texture2d<float>(h[0]), texture2d<float>(h[1]), texture2d<float>(dye),
                texture2d<float, access::write>(color), texture2d<float, access::write>(depth), texture2d<float, access::write>(normal), texture2d<float, access::write>(albedo),
-#ifndef RAY_NO_SPEC
                texture2d<float, access::write>(spec),
-#endif
                uint2(x, y));
     total += rayTraversals;
   });

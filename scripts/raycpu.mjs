@@ -7,7 +7,7 @@
  * the tracer's own work: they have right answers a page of algebra gives, and no Mac is needed
  * to ask for them. So scripts/raycpu/ compiles the kernel's own text (trace.msl after
  * optics.msl, as they ship) for this machine's processor and runs it, and each line below holds
- * one plane to the geometry. What MetalFX then makes of them is lines 6 and 13 on a Mac.
+ * one plane to the geometry. What MetalFX then makes of them is lines 6 and 11 on a Mac (scripts/raydenoise.mjs).
  *
  * The scene comes in as RayRenderer.load packs it: `packed` restates that packing (the camera's
  * three vectors, the projection, which number sits where), so a change there is a change here.
@@ -83,7 +83,7 @@ const FAULTS = [
 
 /**
  * Lines 0d to 0h of `npm run raytrace`: the planes the denoiser reads, held to the geometry, and the shared rays,
- * held to the unshared ones. `O` is src/lib/optics.ts, whose laws the shaders are the twins of.
+ * held to the unshared ones. Hands back a picture of line 0h's domes for the readings of line 0i. `O` is src/lib/optics.ts, whose laws the shaders are the twins of.
  */
 export function rayCpuLines(check, O) {
   const text = readFileSync(`${MSL}/trace.msl`, 'utf8');
@@ -93,7 +93,7 @@ export function rayCpuLines(check, O) {
   const built = ship.ok && alone.ok && bad.ok && missing.length === 0;
   check('0d. the ray tracer\'s shader text compiles on this machine, with its rays shared and not, and so does the copy with the old faults put back that the next lines must see',
     built, built ? `${FAULTS.length} faults put back` : [ship.said, alone.said, bad.said, ...missing.map((m) => `the line for "${m}" is not in trace.msl once: bring it up to date in scripts/raycpu.mjs`)].filter(Boolean).join('; '));
-  if (!built) return;
+  if (!built) return null;
 
   const nw = O.cauchy(O.CAUCHY_WATER.a, O.CAUCHY_WATER.b, 555), ng = O.cauchy(O.CAUCHY_GLASS.a, O.CAUCHY_GLASS.b, 555), size = [160, 100], jitter = [0.3, -0.2];
   const WATER = [O.CAUCHY_WATER.a, O.CAUCHY_WATER.b, 1], SURFACE = 0.002;
@@ -198,5 +198,7 @@ export function rayCpuLines(check, O) {
       said.push(`${what}: ${p3(per(a))} rays a sample for ${p3(per(b))}, ${n} values apart`);
     }
     check('0h. the colours of a sample share the rays they agree on: the same picture to the last bit, for under 0.7 of the rays', ok && tripped > 0, `${said.join('; ')}; taking a near ray's answer for its own spoils ${tripped} of 3`);
+    // Sixteen looks a pixel, spread over it, with nothing reading the guides: a picture and not a frame.
+    return { w: size[0], h: size[1], px: traceCpu(ship.exe, 'picture', scenes['domes and bubbles under a lens'], { size, samples: 16, guides: false }).color };
   }
 }

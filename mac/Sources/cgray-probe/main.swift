@@ -21,6 +21,7 @@
 import ChromaGlassRay
 import Foundation
 import Metal
+import MetalFX
 import ImageIO
 import UniformTypeIdentifiers
 import simd
@@ -92,7 +93,9 @@ do {
         emit(["compiled": true, "device": dev.name])
     case "shaders":
         let names = try RayRenderer.library(dev).functionNames.sorted()
-        emit(["functions": names, "raytracing": dev.supportsRaytracing, "device": dev.name])
+        var fx = false
+        if #available(macOS 26.0, *) { fx = MTLFXTemporalDenoisedScalerDescriptor.supportsDevice(dev) }
+        emit(["functions": names, "raytracing": dev.supportsRaytracing, "denoiser": fx, "device": dev.name])
     case "optics":
         let r = try RayRenderer(device: dev, tier: RayTier.named("still")!, width: 64, height: 64)
         emit(["out": r.optics(floats(args[2])).map { Double($0) }, "device": dev.name])
@@ -121,7 +124,7 @@ do {
         let px = r.pixels(args.contains("--traced") ? r.traced : t), pw = args.contains("--traced") ? r.tracedWidth : w, ph = args.contains("--traced") ? r.tracedHeight : h
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
-        emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "phases": tier.phases,
+        emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
               "jitter": (0..<tier.phases).map { [Double(tier.jitter($0).x), Double(tier.jitter($0).y)] }, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
