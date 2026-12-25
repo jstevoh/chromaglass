@@ -25,12 +25,17 @@
         brightest point is about as bright.
     (d) A look with areas keeps its pools on its areas, where the music acts.
     (e) The map is smooth and never folds, so a line of drops stays a line.
-    (f) The same seed lays the same opening twice, another seed another.
-    (g) Same Opening: under two seeds the look opens on the same plate, while
-        the automation's dice still differ; and the hold lasts one look.
-    (h) The wiring a device needs is in the source: the plate's lay and the
-        hand-over pass the look's variety and hold its dice, the page sends
-        both with the look, and every built-in look has a variety.
+    (f) The same seed lays the same opening twice, and the map itself is
+        another on another night: its slide, zoom, bend and swell each move.
+    (g) Same Opening, through the plate's own lay and hand-over (the engine's
+        functions, run here on a plate with no device): on a cut and on a
+        fade two nights open on the same plate, with the control that they do
+        not when the switch is off; the look after a kept one is the night's
+        again, by a cut and by a fade; a palette chosen keeps the picture's map.
+    (h) What reaches the plate: the page's `lookPhase` carries both, every
+        built-in look has a variety above nothing, Evolve does not wander it.
+
+  Bars are written here as numbers, not read from the code they judge.
 
   What a device draws from the plate is not measured here, and neither is
   how an opening looks: pictures of every look at three seeds are made by
@@ -44,11 +49,15 @@ import { setShowSeed, restartStreams, stream, streamDraws } from '../src/lib/rng
 import { PRESETS } from '../src/presets.ts';
 import { plateAreas } from '../src/lib/plateAreas.ts';
 import { plateLook } from '../src/presetPlate.ts';
-import { holdOpening, OPENING_STREAMS, OPENING_SEED } from '../src/lib/openingSame.ts';
+import { openLook, OPENING_STREAMS, OPENING_SEED } from '../src/lib/openingSame.ts';
+import { makeLay } from '../src/engine/lay.ts';
+import { makeStepHandover } from '../src/engine/frame/stepHandover.ts';
+import { recolourHandoff } from '../src/engine/paletteRecolour.ts';
+import { lookPhase } from '../src/app/lookPhase.ts';
+import { DEFAULT_SETTINGS } from '../src/types.ts';
+import { DRIFTABLE } from '../src/lib/drift.ts';
 import { OPENING_VARIETY } from '../src/presetsOpening.ts';
-import {
-  splat, drawOpening, placeBlob, smallestArea, OPENING_SLIDE, OPENING_ZOOM, OPENING_BEND, AREA_BEND, AREA_SHARE, OPENING_SWELL,
-} from '../src/sim/openingPicture.ts';
+import { splat, drawOpening, placeBlob } from '../src/sim/openingPicture.ts';
 
 let failed = 0;
 const check = (ok, name, detail) => {
@@ -62,7 +71,7 @@ const f = (x, d = 3) => Number(x).toFixed(d);
 const lay = (id, seed, variety, same = false) => {
   setShowSeed(seed);
   restartStreams(`look:${id}`, 'plate.');
-  if (same) holdOpening(`look:${id}`);
+  openLook(`look:${id}`, same);
   const sim = new FluidSimulation(S, 0, 0, 0.1);
   sim.seedPreset(id, () => 0, null, variety);
   return sim;
@@ -110,10 +119,14 @@ const moved = (a, b) => {
   setShowSeed(7);
   restartStreams('look:classic', 'plate.');
   const before = streamDraws('plate.opening.0');
-  new FluidSimulation(S, 0, 0, 0.1).seedPreset('fillmore-wash', () => 0);
+  const fluidBefore = streamDraws('plate.fluid.0');
+  const none = drawOpening(0, 0);
+  const fluidKept = streamDraws('plate.fluid.0') === fluidBefore;
+  new FluidSimulation(S, 0, 0, 0.1).seedPreset('galaxy', () => 0);
   const after = streamDraws('plate.opening.0');
-  check((before ?? 0) === 0 && (after ?? 0) === 0 && drawOpening(0, 0) === null, '(a) a lay with no variety draws nothing from the opening\'s stream',
-    `draws before ${before ?? 'no stream'}, after ${after ?? 'no stream'}`);
+  const drawn = (drawOpening(1, 0), streamDraws('plate.opening.0'));
+  check((before ?? 0) === 0 && (after ?? 0) === 0 && none === null && fluidKept && drawn > 0, '(a) a lay with no variety draws nothing from the opening\'s stream, nor from the lay\'s',
+    `draws before ${before ?? 'no stream'}, after ${after ?? 'no stream'}; the control, a map at the full dial, draws ${drawn}`);
 }
 
 // ── (b) (c) (d) every look, at the house variety and at the full dial ──
@@ -124,7 +137,7 @@ for (const p of PRESETS) {
   const row = { id: p.id, areas: !!areas, half: 0, full: 0, night: 0, fill: [1, 1], peak: [1, 1], offArea: 0, mapOk: true };
   let base0 = null;
   for (const seed of SEEDS) {
-    const still = lay(p.id, seed, 0), half = lay(p.id, seed, OPENING_VARIETY), full = lay(p.id, seed, 1);
+    const still = lay(p.id, seed, 0), half = lay(p.id, seed, p.settings.openingVariety ?? 0), full = lay(p.id, seed, 1);
     const t0 = total(still.density);
     if (!(t0 > 0)) { row.blank = true; break; }
     row.half += moved(still.density, half.density) / SEEDS.length;
@@ -158,12 +171,14 @@ for (const p of PRESETS) {
       };
       for (const a of areas) {
         const was = centre(still, a), now = centre(full, a);
+        if (was && !now) row.offArea = Infinity; // the pool is gone from its area
         if (was && now) row.offArea = Math.max(row.offArea, Math.hypot(now[0] - was[0], now[1] - was[1]) / a.r);
       }
       // And the map the plate drew for it: no slide, no zoom, a bend sized from its smallest area.
       const o = full.opening;
-      row.mapOk &&= !!o && o.slideX === 0 && o.slideY === 0 && o.zoom === 1 && o.bend <= AREA_SHARE * smallestArea(areas) + 1e-12 && o.bend > 0;
-    } else row.mapOk &&= !!full.opening && full.opening.bend === OPENING_BEND;
+      const least = Math.min(...areas.map(a => a.r)); // worked out here, not by the code's own helper
+      row.mapOk &&= !!o && o.slideX === 0 && o.slideY === 0 && o.zoom === 1 && o.bend <= 0.25 * least + 1e-12 && o.bend >= Math.min(0.03, 0.25 * least) - 1e-12;
+    } else row.mapOk &&= !!full.opening && full.opening.bend === 0.05;
   }
   rows.push(row);
 }
@@ -172,33 +187,46 @@ const moving = laid.filter(r => r.full > 0.02);
 const stillLooks = laid.filter(r => r.full <= 0.02).map(r => r.id);
 const blank = rows.filter(r => r.blank).map(r => r.id);
 const mean = (list, k) => list.reduce((t, r) => t + r[k], 0) / Math.max(1, list.length);
-check(PRESETS.length > 60, 'the looks were read', `${PRESETS.length}, ${laid.length} lay dye on the CPU's plate${blank.length ? `, ${blank.length} lay none here (${blank.join(', ')})` : ''}`);
-check(moving.length >= laid.length * 0.8, '(b) the dial moves the opening of the looks laid through blobs',
-  `${moving.length} of ${laid.length} move; dye landing elsewhere, mean ${f(mean(moving, 'half'))} at the house ${OPENING_VARIETY} and ${f(mean(moving, 'full'))} at 1`
-  + (stillLooks.length ? `; not moved (laid by other means): ${stillLooks.join(', ')}` : ''));
+/*
+  The looks the dial does not move yet, by name (PLAN 59-55a): their dye is laid by other means than
+  blobs (the plain and oil-crowd lays, a reaction's field, a pattern with no dye). A look that
+  joins either list is a look whose opening stopped varying, and fails here rather than being counted.
+*/
+const KNOWN_STILL = ['classic', 'pop-mandala', 'chemical-clock', 'clock-glass', 'splodascope', 'bead-mandala', 'foam-cells', 'moire-star', 'moire-waves', 'moire-ripple', 'cut-gels', 'broken-signal'];
+const KNOWN_BLANK = ['drifting-light', 'spark-field', 'foam-light'];
+const newStill = stillLooks.filter(id => !KNOWN_STILL.includes(id)), newBlank = blank.filter(id => !KNOWN_BLANK.includes(id));
+check(PRESETS.length > 60 && newBlank.length === 0, 'the looks were read', `${PRESETS.length}, ${laid.length} lay dye on the CPU's plate, ${blank.length} lay none here (${blank.join(', ')})${newBlank.length ? `; NEW: ${newBlank.join(', ')}` : ''}`);
+check(moving.length >= 50 && newStill.length === 0, '(b) the dial moves the opening of every look laid through blobs',
+  `${moving.length} of ${laid.length} move at the full dial (more than 0.02 of their dye lands elsewhere)`
+  + (newStill.length ? `; STOPPED MOVING: ${newStill.join(', ')}` : `; the ${stillLooks.length} known not to (59-55a): ${stillLooks.join(', ')}`));
+const houseMean = mean(moving, 'half'), fullMean = mean(moving, 'full');
+const faint = moving.filter(r => r.half < 0.01).map(r => `${r.id} ${f(r.half)}`);
+check(houseMean >= 0.10 && faint.length === 0, '(b) at the looks\' own setting the opening visibly moves',
+  faint.length ? `under 0.01: ${faint.join(', ')}` : `dye landing elsewhere, mean ${f(houseMean)} (bar 0.10) with each look laid at its own Opening Variety, least ${f(Math.min(...moving.map(r => r.half)))}; ${f(fullMean)} at 1`);
 const backwards = moving.filter(r => r.full <= r.half).map(r => r.id);
 check(backwards.length === 0, '(b) more dial, more moved, on every look it moves', backwards.length ? backwards.join(', ') : `${moving.length} of ${moving.length}`);
 const nightMean = mean(moving.filter(r => !r.areas), 'night'), nightAreas = mean(moving.filter(r => r.areas), 'night');
 console.log(`     for scale: with no variety, two nights' plates of one look differ by ${f(nightMean)} without areas (the scatter's dice; the dish's turn is the frame's and not in this number) and ${f(nightAreas)} with`);
 const fillLo = Math.min(...laid.map(r => r.fill[0])), fillHi = Math.max(...laid.map(r => r.fill[1]));
 const peakLo = Math.min(...laid.map(r => r.peak[0])), peakHi = Math.max(...laid.map(r => r.peak[1]));
-const BOUND = (1 + OPENING_ZOOM) * (1 + OPENING_SWELL);
-check(fillLo > 1 / BOUND && fillHi < BOUND, '(c) the dish keeps about its dye at any dial',
-  `the fill is ${f(fillLo, 2)} to ${f(fillHi, 2)} of the unvaried lay's over ${laid.length} looks and ${SEEDS.length} seeds (bar ${f(1 / BOUND, 2)} to ${f(BOUND, 2)}, the zoom times the swell)`);
+check(fillLo > 0.70 && fillHi < 1.40, '(c) the dish keeps about its dye at any dial',
+  `the fill is ${f(fillLo, 2)} to ${f(fillHi, 2)} of the unvaried lay's over ${laid.length} looks and ${SEEDS.length} seeds (bar 0.70 to 1.40)`);
 check(peakLo > 0.5 && peakHi < 2, '(c) the brightest point stays within a stop', `${f(peakLo, 2)} to ${f(peakHi, 2)} of the unvaried lay's`);
 const areaRows = laid.filter(r => r.areas);
-const offArea = areaRows.filter(r => r.offArea > 0.5).map(r => `${r.id} ${f(r.offArea, 2)}`);
+const offArea = areaRows.filter(r => r.offArea > 0.4).map(r => `${r.id} ${f(r.offArea, 2)}`);
 const wrongMap = laid.filter(r => !r.mapOk).map(r => r.id);
 check(areaRows.length >= 10 && offArea.length === 0 && wrongMap.length === 0, '(d) at the full dial a look with areas keeps its pools on its areas',
   offArea.length || wrongMap.length ? `moved too far: ${offArea.join(', ') || 'none'}; wrong map: ${wrongMap.join(', ') || 'none'}`
-    : `${areaRows.length} looks: the dye round an area moves at most ${f(Math.max(...areaRows.map(r => r.offArea)), 2)} of that area's radius (bar 0.50), and each is laid unslid, unzoomed, bent by no more than ${AREA_SHARE} of its smallest area`);
+    : `${areaRows.length} looks: the dye round an area moves at most ${f(Math.max(...areaRows.map(r => r.offArea)), 2)} of that area's radius (bar 0.40), and each is laid unslid, unzoomed, bent by a quarter of its smallest area or 0.03 of the plate, whichever is less`);
+const areaMoving = areaRows.filter(r => moving.includes(r));
+check(areaMoving.length >= 10 && Math.min(...areaMoving.map(r => r.full)) > 0.02, '(d) and still opens differently', `${areaMoving.length} looks with areas move, the least by ${f(Math.min(...areaMoving.map(r => r.full)))} of its dye at the full dial (bar 0.02)`);
 
 // ── (e) the map: bounded, smooth, never folded ──
 {
   setShowSeed(11);
   const out = new Float64Array(3), dx = new Float64Array(3), dy = new Float64Array(3);
   // The smallest area any look has: the look the bend has least room on.
-  const SMALLEST = Math.min(...PRESETS.map(p => smallestArea(plateAreas(plateLook(p.id)))).filter(r => r > 0));
+  const SMALLEST = Math.min(...PRESETS.flatMap(p => (plateAreas(plateLook(p.id)) ?? []).map(a => a.r)));
   let worstShift = 0, worstArea = 0, minDet = Infinity, maxStretch = 0, swLo = Infinity, swHi = 0;
   const h = 0.01 * S;
   for (let n = 0; n < 300; n++) {
@@ -217,57 +245,141 @@ check(areaRows.length >= 10 && offArea.length === 0 && wrongMap.length === 0, '(
       }
     }
   }
-  const reach = Math.hypot(OPENING_SLIDE + OPENING_ZOOM * 0.5 + OPENING_BEND, OPENING_SLIDE + OPENING_ZOOM * 0.5 + OPENING_BEND);
-  check(worstArea <= AREA_SHARE * SMALLEST * Math.SQRT2 + 1e-9 && AREA_SHARE * Math.SQRT2 < 0.5 && AREA_BEND < OPENING_BEND && worstShift <= reach + 1e-9,
+  const reach = 0.29; // a corner blob: the slide, half the zoom and the bend, on both axes, at the full dial
+  check(worstArea <= 0.4 * SMALLEST && worstArea > 0.2 * SMALLEST && worstShift <= reach && worstShift > 0.15,
     '(e) a pool moves no further than the dial allows',
-    `at 1 the look with the smallest area (radius ${f(SMALLEST)} of the plate) moves a blob at most ${f(worstArea)}, under half that radius; a look without areas ${f(worstShift)} (bar ${f(reach)})`);
-  check(minDet > 0.2 && maxStretch < 2, '(e) the map never folds and neighbours move together',
+    `at 1 the look with the smallest area (radius ${f(SMALLEST)} of the plate) moves a blob at most ${f(worstArea)} (bar 0.2 to 0.4 of that radius); a look without areas ${f(worstShift)} (bar 0.15 to ${f(reach, 2)})`);
+  check(minDet > 0.2 && maxStretch < 2 && swLo < 0.8 && swLo > 0.6 && swHi > 1.2 && swHi < 1.45, '(e) the map never folds, neighbours move together, and pools swell and shrink',
     `over 300 maps the smallest area a patch keeps is ${f(minDet, 2)} of its own (0 would be a fold), the longest stretch ${f(maxStretch, 2)}x; a pool is laid ${f(swLo, 2)} to ${f(swHi, 2)} as wide`);
 }
 
-// ── (f) (g) the dice ──
+// ── (f) the dice: one seed one opening, and the map itself another each night ──
+const IDS = ['galaxy', 'red-cabbage', 'roy', 'poster-1969', 'macro-bead'];
 {
-  const ids = ['fillmore-wash', 'galaxy', 'red-cabbage', 'roy', 'classic'].filter(id => PRESETS.some(p => p.id === id));
-  const again = ids.filter(id => !sameCells(lay(id, 5, OPENING_VARIETY), lay(id, 5, OPENING_VARIETY)));
-  const other = ids.filter(id => sameCells(lay(id, 5, OPENING_VARIETY), lay(id, 6, OPENING_VARIETY)));
-  check(ids.length >= 4 && again.length === 0 && other.length === 0, '(f) one seed lays one opening, another seed another',
-    `${ids.length} looks: ${again.length} differ on the same seed, ${other.length} are the same on two`);
+  const missing = IDS.filter(id => !PRESETS.some(p => p.id === id));
+  const again = IDS.filter(id => !sameCells(lay(id, 5, 0.5), lay(id, 5, 0.5)));
+  check(missing.length === 0 && again.length === 0, '(f) one seed lays one opening', missing.length ? `not a look: ${missing.join(', ')}` : `${IDS.length} looks laid twice on seed 5, ${again.length} differ`);
 
-  const held = ids.filter(id => !sameCells(lay(id, 5, OPENING_VARIETY, true), lay(id, 6, OPENING_VARIETY, true)));
-  const heldStill = ids.filter(id => !sameCells(lay(id, 5, 0, true), lay(id, 6, 0, true)));
-  check(held.length === 0 && heldStill.length === 0, '(g) Same Opening: two nights open on the same plate, with variety or without',
-    held.length + heldStill.length ? [...held, ...heldStill].join(', ') : `${ids.length} of ${ids.length} looks, seeds 5 and 6, laid from ${OPENING_SEED}`);
+  // The map's own parts over forty nights of one look, so the scatter's dice cannot stand in for it.
+  const out = new Float64Array(3);
+  const span = (list) => Math.max(...list) - Math.min(...list);
+  const nights = (areaR) => {
+    const maps = [], at = [];
+    for (let seed = 1; seed <= 40; seed++) {
+      setShowSeed(seed); restartStreams('look:galaxy', 'plate.');
+      const o = drawOpening(1, areaR); maps.push(o);
+      placeBlob(o, S, 0.3 * S, 0.6 * S, out); at.push([out[0] / S, out[1] / S, out[2]]);
+    }
+    return { maps, x: span(at.map(p => p[0])), y: span(at.map(p => p[1])), w: span(at.map(p => p[2])) };
+  };
+  const free = nights(0), held = nights(0.05);
+  const sx = free.maps.map(o => o.slideX), sy = free.maps.map(o => o.slideY), z = free.maps.map(o => o.zoom);
+  const phases = new Set(free.maps.flatMap(o => [o.wx.at, o.wy.at, o.ws.at]).map(v => v.toFixed(6))).size;
+  check(Math.min(...sx) < -0.06 && Math.max(...sx) > 0.06 && Math.min(...sy) < -0.06 && Math.max(...sy) > 0.06
+    && Math.min(...z) < 0.90 && Math.max(...z) > 1.10 && phases === 120 && free.x > 0.15 && free.y > 0.15 && free.w > 0.3,
+  '(f) on another night the map is another: slide, zoom, bend and swell each move',
+  `over 40 seeds at the full dial the slide runs ${f(Math.min(...sx), 2)} to ${f(Math.max(...sx), 2)} and ${f(Math.min(...sy), 2)} to ${f(Math.max(...sy), 2)} (bar past 0.06 each way), the zoom ${f(Math.min(...z), 2)} to ${f(Math.max(...z), 2)} (bar past 0.90 and 1.10), ${phases} of 120 wave phases differ; one blob lands across ${f(free.x, 2)} by ${f(free.y, 2)} of the plate (bar 0.15) and is laid over a range of ${f(free.w, 2)} in width (bar 0.3)`);
+  check(held.maps.every(o => o.slideX === 0 && o.zoom === 1) && held.x > 0.012 && held.y > 0.012 && held.x < 0.03 && held.w > 0.3,
+    '(f) and on a look with areas, within its areas', `with a smallest area of 0.05 the same blob lands across ${f(held.x, 3)} by ${f(held.y, 3)} of the plate (bar 0.012 to 0.03)`);
+}
 
-  // What the hold leaves alone, and how long it lasts.
-  const draw = (seed, same, name) => { setShowSeed(seed); restartStreams('look:classic', 'plate.'); if (same) holdOpening('look:classic'); return stream(name).float(); };
+// ── (g) Same Opening, through the engine's own lay and hand-over ──
+{
+  globalThis.window ??= {}; // doseLiquid reads a test hook off it
+  const P = (v, same) => ({ phaseAmount: 0, phaseScale: 0.4, openingVariety: v, openingSame: same });
+  // A plate as the engine holds one: the refs the lay and the hand-over read, anything else an empty ref.
+  const plate = () => {
+    const sim = new FluidSimulation(S, 0, 0, 0.1);
+    const refs = {
+      fluidsRef: { current: [sim] }, backDyesRef: { current: null }, inkTitleRef: { current: { reveal: {} } }, bubblesRef: { current: { clear() {} } },
+      rotationAnglesRef: { current: [0] }, spinVelRef: { current: [0] }, dishSpinRef: { current: [0] }, liquidSpinRef: { current: [0] }, autoSpinRef: { current: [null] },
+      paletteWindowRef: { current: { size: null, lead: 0 } }, harmonyLockRef: { current: null }, macroCamRef: { current: { reset() {} } },
+    };
+    const inbox = { settingsRef: { current: DEFAULT_SETTINGS } };
+    const state = new Proxy(refs, { get: (t, k) => (t[k] ??= { current: null }) });
+    const { layPlate } = makeLay(state, inbox, { noise2D: () => 0, layAreaLiquids() {}, harmonyFromContract: () => [0, 1, 2] });
+    const step = makeStepHandover(new Proxy(refs, {
+      get: (t, k) => (k === 'noise2D' ? () => 0 : k === 'settingsRef' ? inbox.settingsRef : k === 'isActiveRef' ? { current: true }
+        : k === 'layAreaLiquids' || k === 'pourIntoArea' ? () => {} : (t[k] ??= { current: null })),
+    }));
+    return { sim, refs, layPlate, step };
+  };
+  const cut = (id, seed, phase) => { setShowSeed(seed); const p = plate(); p.layPlate(id, false, phase); return { d: p.sim.density.slice(), angle: p.refs.rotationAnglesRef.current[0], p }; };
+  // Fades after a cut to Classic: each look comes in by the hand-over, whose seed (the incoming picture) is what is compared.
+  const fades = (seed, list, first = ['classic', P(0.5, false)]) => {
+    setShowSeed(seed);
+    const p = plate();
+    p.layPlate(first[0], false, first[1]);
+    p.refs.drainFrameRef.current = 0;
+    let last = null;
+    const capture = p.sim.captureSeed.bind(p.sim);
+    p.sim.captureSeed = (fn) => (last = capture(fn));
+    for (const [id, phase] of list) {
+      p.refs.livePresetRef.current = id;
+      const now = performance.now();
+      p.refs.handoffRef.current = { start: now, dur: 1000, last: now, poured: 0, dosed: 0, seeds: null, phase };
+      try { p.step(); } catch { /* the step goes on to parts of the frame this plate does not have; the seed is taken first */ }
+    }
+    return { seed: last?.[0] ?? new Float32Array(1), p };
+  };
+  const two = (run) => moved(run(5), run(6));
+
+  const cutOn = [cut('galaxy', 5, P(0.5, true)), cut('galaxy', 6, P(0.5, true))], cutOff = [cut('galaxy', 5, P(0.5, false)), cut('galaxy', 6, P(0.5, false))];
+  check(moved(cutOn[0].d, cutOn[1].d) === 0 && cutOn[0].angle === cutOn[1].angle && total(cutOn[0].d) > 0
+    && moved(cutOff[0].d, cutOff[1].d) > 0.05 && cutOff[0].angle !== cutOff[1].angle,
+  '(g) a cut to a look with Same Opening: two nights, one plate, one dish angle',
+  `Galaxy on seeds 5 and 6 through layPlate: ${f(moved(cutOn[0].d, cutOn[1].d), 4)} of the dye elsewhere with the switch on, ${f(moved(cutOff[0].d, cutOff[1].d), 4)} with it off (the control, bar 0.05), laid from ${OPENING_SEED}`);
+  const vary = moved(cut('galaxy', 5, P(0, false)).d, cut('galaxy', 5, P(0.5, false)).d), bySettings = (() => {
+    setShowSeed(5); const p = plate(); p.layPlate('galaxy'); return p.sim.opening;
+  })();
+  check(vary > 0.05 && bySettings === null, '(g) the plate\'s lay takes the variety that came with the look', `seed 5, Galaxy at 0 against 0.5: ${f(vary, 4)} elsewhere (bar 0.05); with no look's words it reads the plate's settings (0, no map)`);
+
+  const fadeOn = two(seed => fades(seed, [['galaxy', P(0.5, true)]]).seed), fadeOff = two(seed => fades(seed, [['galaxy', P(0.5, false)]]).seed);
+  // Not exactly nothing: the incoming picture is laid over the night's own old plate and taken back out (captureSeed), in 32-bit sums.
+  check(fadeOn < 1e-5 && fadeOff > 0.05, '(g) a fade to a look with Same Opening: two nights, one picture',
+    `through the hand-over: ${fadeOn.toExponential(1)} of the dye elsewhere with the switch on (bar 1e-5, the rounding of a picture laid over another night's plate), ${f(fadeOff, 4)} with it off (bar 0.05)`);
+  const afterFade = two(seed => fades(seed, [['roy', P(0.5, true)], ['galaxy', P(0.5, false)]]).seed);
+  const afterCut = two(seed => fades(seed, [['galaxy', P(0.5, false)]], ['roy', P(0.5, true)]).seed);
+  const afterNone = two(seed => fades(seed, [['roy', P(0.5, false)], ['galaxy', P(0.5, false)]]).seed);
+  const thenCut = moved(...[5, 6].map((seed) => { setShowSeed(seed); const p = plate(); p.layPlate('roy', false, P(0.5, true)); p.layPlate('galaxy', false, P(0.5, false)); return p.sim.density; }));
+  check(afterFade > 0.05 && afterCut > 0.05 && thenCut > 0.05 && afterNone > 0.05, '(g) the hold lasts one look: the look after a kept one is the night\'s again',
+    `Galaxy with the switch off, seeds 5 and 6: ${f(afterFade, 4)} elsewhere faded in after Roy kept by a fade, ${f(afterCut, 4)} after Roy kept by a cut, ${f(thenCut, 4)} cut to after it; ${f(afterNone, 4)} with nothing kept before it (bar 0.05 each)`);
+
+  // What the hold leaves alone.
+  const draw = (seed, same, name) => { setShowSeed(seed); restartStreams('look:classic', 'plate.'); openLook('look:classic', same); return stream(name).float(); };
   const names = ['plate.evolve', 'plate.music', 'plate.hands', 'plate.chemistry'];
   const tonight = names.filter(n => draw(5, true, n) !== draw(6, true, n));
   const kept = ['plate.fluid.0', 'plate.opening.0', 'plate.lay', 'plate.palette', 'plate.liquids', 'plate.fluid.1'];
-  const fixed = kept.filter(n => draw(5, true, n) === draw(6, true, n));
-  check(tonight.length === names.length && fixed.length === kept.length, '(g) only the opening\'s dice are held; the show after it is tonight\'s',
-    `${fixed.length} of ${kept.length} opening streams the same on two seeds (${OPENING_STREAMS.join(' ')}), ${tonight.length} of ${names.length} others still differ`);
-  const next = (seed) => { setShowSeed(seed); restartStreams('look:classic', 'plate.'); holdOpening('look:classic'); restartStreams('look:galaxy', 'plate.'); return [stream('plate.fluid.0').float(), stream('plate.fluid.2').float()]; };
-  const [a, b] = [next(5), next(6)];
-  check(a[0] !== b[0] && a[1] !== b[1], '(g) the hold lasts one look: the next look laid is tonight\'s again', 'a stream that existed and one first asked for after');
+  const fixed = kept.filter(n => draw(5, true, n) === draw(6, true, n)), loose = kept.filter(n => draw(5, false, n) !== draw(6, false, n));
+  check(tonight.length === names.length && fixed.length === kept.length && loose.length === kept.length, '(g) only the opening\'s dice are held; the show after it is tonight\'s',
+    `${fixed.length} of ${kept.length} opening streams the same on two seeds with the switch on and ${loose.length} differ with it off (${OPENING_STREAMS.join(' ')}); ${tonight.length} of ${names.length} others differ either way`);
+
+  // A palette chosen: the new colours rise through the map the picture was laid with.
+  const recolour = (during) => {
+    const { p } = fades(5, [['galaxy', P(0.5, false)]]);
+    const map = p.sim.opening, drawsBefore = streamDraws('plate.opening.0');
+    const now = performance.now();
+    const running = during ? p.refs.handoffRef.current : null;
+    p.refs.handoffRef.current = recolourHandoff(running, now, 2);
+    try { p.step(); } catch { /* as above */ }
+    return !!map && p.sim.opening === map && streamDraws('plate.opening.0') === drawsBefore;
+  };
+  check(recolour(false) && recolour(true), '(g) a palette chosen keeps the picture where it is', 'the plate\'s map is the same object and nothing more is drawn for it, after the fade and during it');
 }
 
-// ── (h) the wiring, read ──
+// ── (h) what reaches the plate ──
 {
-  const src = (p) => readFileSync(p, 'utf8'); // run from the repository's root, as `npm run` does
-  const layTs = src('src/engine/lay.ts'), hand = src('src/engine/frame/stepHandover.ts'), phase = src('src/app/lookPhase.ts'), app = src('src/App.tsx');
-  check(/const variety = phase\?\.openingVariety \?\? settingsRef\.current\.openingVariety \?\? 0;/.test(layTs)
-    && /if \(phase\?\.openingSame \?\? settingsRef\.current\.openingSame\) holdOpening\(`look:\$\{origin\}`\);/.test(layTs)
-    && /fluid\.seedPreset\(presetId, noise2D, harmonyLockRef\.current, variety\)/.test(layTs)
-    && layTs.indexOf('holdOpening(`look:') > layTs.indexOf("restartStreams(`look:${origin}`, 'plate.')"),
-    '(h) the plate\'s lay holds the dice after its own restart and lays with the look\'s variety', 'src/engine/lay.ts');
-  check(/if \(h\.phase\?\.openingSame\) holdOpening\(`look:\$\{lookOrigin\(id\)\}`\);/.test(hand)
-    && /fluid\.seedPreset\(id, noise2D, harmonyLockRef\.current, h\.phase\?\.openingVariety \?\? 0\)/.test(hand),
-    '(h) a look that fades in is laid the same way', 'src/engine/frame/stepHandover.ts');
-  check(/openingVariety: s\.openingVariety \?\? 0/.test(phase) && /openingSame: !!s\.openingSame/.test(phase) && /import \{ lookPhase \} from '\.\/app\/lookPhase'/.test(app),
-    '(h) the page sends both with the look, before its settings arrive', 'src/app/lookPhase.ts');
-  const none = PRESETS.filter(p => typeof p.settings.openingVariety !== 'number').map(p => p.id);
-  const at = PRESETS.filter(p => p.settings.openingVariety === OPENING_VARIETY).length;
-  check(none.length === 0, '(h) every built-in look has a variety', none.length ? none.join(', ') : `${at} of ${PRESETS.length} at the house ${OPENING_VARIETY}`);
+  const sent = lookPhase({ openingVariety: 0.35, openingSame: true }), bare = lookPhase({});
+  const app = readFileSync('src/App.tsx', 'utf8');
+  const calls = (app.match(/applyPreset\([^;]*lookPhase\(/g) ?? []).length;
+  check(sent.openingVariety === 0.35 && sent.openingSame === true && bare.openingVariety === 0 && bare.openingSame === false && calls >= 2,
+    '(h) the page sends both with the look, before its settings arrive', `lookPhase carries them; ${calls} of App's applyPreset calls pass it`);
+  const none = PRESETS.filter(p => !(p.settings.openingVariety > 0) && !p.settings.openingSame).map(p => p.id);
+  const at = PRESETS.filter(p => p.settings.openingVariety === 0.5).length;
+  check(none.length === 0 && at >= 60 && OPENING_VARIETY === 0.5, '(h) every built-in look has a variety above nothing', none.length ? none.join(', ') : `${at} of ${PRESETS.length} at 0.5`);
+  const old = lookPhase({ ...DEFAULT_SETTINGS });
+  check(old.openingVariety === 0 && old.openingSame === false && DEFAULT_SETTINGS.openingVariety === 0, '(h) a look saved before the dial existed opens as it did', 'a missing key is filled from the defaults: 0, off');
+  check(!DRIFTABLE.includes('openingVariety'), '(h) Evolve does not wander the dial', 'read once at the lay: a wander would change nothing on the glass and move the person\'s dial');
 }
 
 // ── pictures, for a person: every look at three seeds, unvaried over varied ──

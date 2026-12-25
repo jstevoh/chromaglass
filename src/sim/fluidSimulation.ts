@@ -1072,8 +1072,8 @@ export class FluidSimulation {
     return harmony;
   }
 
-  seedPreset(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null, variety = 0): number[] {
-    this.opening = drawOpening(variety, smallestArea(plateAreas(plateLook(look))), this.layerIndex);
+  seedPreset(look: string, noise2D: Noise2D, dyes: readonly number[] | null = null, variety: number | null = 0): number[] {
+    if (variety !== null) this.opening = drawOpening(variety, smallestArea(plateAreas(plateLook(look))), this.layerIndex);
     return this.owed.lay(!this.gpu && this.seeds.plain(), look, noise2D, () => this.layLook(look, noise2D, dyes), dyes);
   }
 

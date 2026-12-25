@@ -29,8 +29,16 @@ Measured (`npm run opening`, new, the CPU's lay, 68 looks):
   dial (14 looks). With one bend for all of them Jellyfish Bloom's bells left their areas, so the
   bend is sized from each look's smallest area.
 - The map never folds over 300 draws (a patch keeps at least 0.26 of its area, stretch at most 1.53).
-- Same Opening: seeds 5 and 6 lay the same plate; the automation's, music's, hands' and
-  chemistry's dice still differ; the look laid after it is the night's again.
+- Same Opening, through the engine's own `layPlate` and hand-over: Galaxy on seeds 5 and 6 opens
+  on the same plate at the same dish angle on a cut (0.0000 of its dye elsewhere, 0.5621 with the
+  switch off) and on the same picture on a fade (2.3e-8, 0.5507 off). The automation's, music's,
+  hands' and chemistry's dice still differ.
+- The hold lasts one look. The first version held the dice only until the next cut: Roy kept and
+  then Galaxy not kept, both by fades, opened Galaxy the same on two nights (0.0000, against
+  0.1873 with nothing kept before it). Now 0.5615 after a kept look by a fade, 0.5615 after one
+  by a cut, 0.5621 cut to after it.
+- A palette chosen, after a fade or during one, keeps the map the picture was laid through, so
+  the new colours rise where the pools are; Evolve does not wander the dial.
 
 Not measured: what a device draws from the plate, and how any opening looks on a real GPU. The
 pictures (`npm run opening -- --pics <dir>`) are the CPU's dye over white.
@@ -50,6 +58,11 @@ pictures (`npm run opening -- --pics <dir>`) are the CPU's dye over white.
   their fields. Small against moves of a few percent; a mirror of the picture waits on it.
 - **59-55d** (S, either, open) no app film of a varied opening has been judged. Film three starts
   of four looks on the MacBook Pro's app and look at them (`Need: mac`).
+
+- **59-55e** (S, Claude, open) a back plate's own look (Go to Back Plate, the back half of a
+  stack) is laid with no variety and no hold: `backDyesRef` does not carry the two settings. A
+  hold there must cover that plate's streams only, since the lay's, the palette's and the
+  liquids' are shared with the front.
 
 ## Notes
 

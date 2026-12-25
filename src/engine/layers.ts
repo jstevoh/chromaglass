@@ -55,7 +55,7 @@ export function fitLayers(state: EngineState, noise2D: PlateHelpers['noise2D'], 
       // A back plate for a look of its own is built by a Go to Back Plate on
       // a one-plate look (App keeps it staged while it has the look), whose
       // handover lays it; one a look lays itself (47b-11) is laid here.
-      else if (LAYS_BACK.has(lookOrigin(laidPresetRef.current ?? ''))) fluid.seedPreset(laidPresetRef.current!, noise2D, harmonyLockRef.current);
+      else if (LAYS_BACK.has(lookOrigin(laidPresetRef.current ?? ''))) fluid.seedPreset(laidPresetRef.current!, noise2D, harmonyLockRef.current, settings.openingVariety ?? 0);
       fluidsRef.current.push(fluid);
       rotationAnglesRef.current.push(DICE.lay.angle());
       spinVelRef.current.push(0);

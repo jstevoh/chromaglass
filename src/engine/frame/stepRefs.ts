@@ -46,7 +46,7 @@ import type { VisualizerSettings, LiquidType, CordMaster } from '../../types';
 /** What the steps read of a look's handover (`engine/paletteRecolour.ts`'s `Handoff`, by the part used: it was components/', which the engine may not import from). */
 interface StepHandoff {
   start: number; dur: number; last: number; poured: number; dosed: number;
-  seeds: (Float32Array[] | null)[] | null; plates?: number; phase?: LookPhase; dyeOnly?: boolean;
+  seeds: (Float32Array[] | null)[] | null; plates?: number; phase?: LookPhase; dyeOnly?: boolean; opened?: boolean;
 }
 
 /** What the steps read and call from the component, each under its own name there. */

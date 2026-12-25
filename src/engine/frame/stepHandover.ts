@@ -25,7 +25,7 @@
 import type { StepRefs } from './stepRefs';
 import { harmonyColor, pickHarmony } from '../../constants';
 import { plateAreas } from '../../lib/plateAreas';
-import { holdOpening } from '../../lib/openingSame';
+import { openLook } from '../../lib/openingSame';
 import { lookOrigin } from '../../lib/lookOrigin';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
@@ -87,9 +87,22 @@ export function makeStepHandover(refs: StepRefs) {
             if (!id) return null;
             if (i === 0) {
               let seeded: number[] = [];
-              // The look's opening as a cut would lay it (PLAN 59-55): the same one when it asks, through its variety's map.
-              if (h.phase?.openingSame) holdOpening(`look:${lookOrigin(id)}`);
-              const seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(id, noise2D, harmonyLockRef.current, h.phase?.openingVariety ?? 0); });
+              /*
+                The look's opening (PLAN 59-55), drawn once per look change: the
+                same one when it asks, the night's when the look before held
+                the dice, and through its variety's map. A seed taken again (a
+                palette chosen, which has no look with it or comes during a
+                Go) is laid through the map the picture on the glass was laid
+                with (null), so the new colours rise where the pools are: a
+                second map moved them by the slide and the bend.
+              */
+              let variety: number | null = null;
+              if (h.phase && !h.opened) {
+                openLook(`look:${lookOrigin(id)}`, !!h.phase.openingSame);
+                variety = h.phase.openingVariety ?? 0;
+                h.opened = true;
+              }
+              const seed = fluid.captureSeed(() => { seeded = fluid.seedPreset(id, noise2D, harmonyLockRef.current, variety); });
               if (!harmonyLockRef.current && !presetContractRef.current) harmonyRef.current = seeded;
               return seed;
             }

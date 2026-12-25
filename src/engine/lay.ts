@@ -28,7 +28,7 @@ import { restartStreams } from '../lib/rng';
 import { PRESET_CONTRACTS, PRESET_INJECT_STYLES, PRESET_LIQUIDS, phasePourShape, LAYS_BACK } from '../presetPlate';
 import { GRID_SIZE } from '../sim/constants';
 import { DICE } from '../sim/dice';
-import { holdOpening } from '../lib/openingSame';
+import { openLook } from '../lib/openingSame';
 import type { LookPhase } from '../sim/frameTypes';
 import { doseLiquid } from '../sim/tools';
 import type { EngineInbox } from './mount';
@@ -71,7 +71,7 @@ export function makeLay(state: EngineState, inbox: EngineInbox, palette: Pick<Pa
       page's patch lands, which is after this.
     */
     const variety = phase?.openingVariety ?? settingsRef.current.openingVariety ?? 0;
-    if (phase?.openingSame ?? settingsRef.current.openingSame) holdOpening(`look:${origin}`);
+    openLook(`look:${origin}`, !!(phase?.openingSame ?? settingsRef.current.openingSame));
     laidPresetRef.current = presetId;
     /*
       A back plate with a look of its own (§16a) is not the front's to lay: a

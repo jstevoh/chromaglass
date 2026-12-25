@@ -89,7 +89,8 @@ export interface Opening {
  * the radius of the look's smallest area as a share of the plate (0 for a
  * look with none, `smallestArea`), `layer` the plate. Null at 0,
  * and then nothing is drawn, so a look that does not vary takes nothing from
- * any stream. The stream is a `plate.` one, so laying a look starts it again
+ * any stream. `seedPreset` given null instead keeps the plate's last map,
+ * for a lay that repeats the picture on the glass in other dyes. The stream is a `plate.` one, so laying a look starts it again
  * from (seed, look): the same seed lays the same opening, as `npm run seed`
  * asks of everything else on the plate.
  */

@@ -9,8 +9,9 @@
  * look. Whatever of a look decides its lay is therefore sent with it.
  */
 import { DEFAULT_SETTINGS, type VisualizerSettings } from '../types';
+import type { LookPhase } from '../sim/frameTypes';
 
-export const lookPhase = (s: Partial<VisualizerSettings>) => ({
+export const lookPhase = (s: Partial<VisualizerSettings>): Required<LookPhase> => ({
   phaseAmount: s.phaseAmount ?? 0,
   phaseScale: s.phaseScale ?? DEFAULT_SETTINGS.phaseScale,
   openingVariety: s.openingVariety ?? 0,
