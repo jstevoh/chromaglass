@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -4063,6 +4063,33 @@
         "lab31 beside the reveal: that one read up to 14 minutes on main, and this arm's 9.5 s of",
         "plate beside it would pass the job's bound. Minutes 12 is a guess from the plate time",
         "(9.5 s against the reveal's two arms of 5.2 s); replace it with main's first finished run."
+      ]
+    },
+    {
+      "name": "Closest Viewers shrinks the beat's whole-picture press to the same angle at the nearest seat",
+      "shard": "lab48",
+      "run": "npm run viewers",
+      "minutes": 8,
+      "timeout": 20,
+      "why": [
+        "PLAN 59-57 (scripts/viewers.mjs, src/lib/viewers.ts), after the owner asked (2026-12-24)",
+        "whether a big plate press jars more on a bigger wall. It is the angle the picture fills at",
+        "the nearest seat that matters (28 degrees from two picture-widths back, 53 from one, 90",
+        "from half), so the room's Closest Viewers setting scales the whole-glass kick's three",
+        "discs, Frame Sway and the dish's motors by the nearest seat's distance over two widths:",
+        "1, 1/2, 1/4. Far must be today's show exactly (the same press object, the same sway).",
+        "In the lab, forty pools on a 192 plate, the whole glass kicked once through the clock",
+        "glass the app presses on a thin gap (lib/glassPress.ts, down over nine steps and back",
+        "over twenty) against the same plate left alone: the picture changes by 0.379, 0.137 and",
+        "0.041 at the default Squeeze (0.673, 0.249, 0.076 at full), the glass goes as deep at",
+        "every step and closes 0.250 and 0.064 of the gap Far's does, and a ring three-eighths",
+        "out in the press moves 6.59, 3.29 and 1.67 cells from 36, 18 and 9: the same share of",
+        "its own radius, so the same angle at the nearest seat. Each step nearer must change",
+        "less than half and more than a tenth of the step before, under a quarter of it may be",
+        "left with the glass back up, and the rings' travel must sit within a tenth of a half",
+        "and of a quarter (0.45 to 0.55, 0.225 to 0.275). Two plates left alone must read the",
+        "same picture. Its own part: the lab runs eleven plates. Minutes 8 is a guess from 5",
+        "min 55 s on a cloud session's software GPU; replace it with main's first finished run."
       ]
     },
     {
@@ -8203,7 +8230,7 @@
     },
     {
       "name": "Oil keeps clean edges and full drops on the app's 512 grid",
-      "shard": "lab35",
+      "shard": "lab42",
       "run": "npm run oilspeckle",
       "minutes": 6,
       "timeout": 20,
@@ -8216,7 +8243,8 @@
         "e^-s, and Film Hold took a round pocket's own wall for a film's two faces. Control: the ruler",
         "reads a laid checkerboard and not a clean disc. Then the look's own crowd with its first drops:",
         "0.95 of the oil or more left where oil is poured in oil, a hole where water is, and after 25",
-        "steps at sixty a second and at thirty at most 5 specks and 15 ragged cells (144 and 204 before, 220 and 441 at thirty)."
+        "steps at sixty a second and at thirty at most 5 specks and 15 ragged cells (144 and 204 before, 220 and 441 at thirty).",
+        "In lab42 (6 + 11 min): in lab35 it took that part to 23 minutes once driftrate moved there too."
       ]
     },
     {
