@@ -84,45 +84,121 @@
  * `carryShares`), and only the dye meets `airExclude` afterwards.
  */
 import { PingPong, bindGroup } from '../kit';
-import { AIR_LIFT_GROUPS, VEL } from './constants';
+import { AIR_LIFT_GROUPS, CARRY_COURANT, CARRY_SUBSTEPS, R32, VEL } from './constants';
+import { AIR_RATE_MOST } from '../wgsl/fluid/pressure';
 import { FluidAlcohol } from './alcohol';
 
 export class FluidAirCarry extends FluidAlcohol {
-  /** Behind the show: nothing runs them until a bubble is on an old plate. */
+  /**
+   * Behind the show: nothing runs them until a bubble is on an old plate.
+   * The carry is built twice: `bodyAdvectAirHalf` for a field kept in half
+   * floats (the poured liquids always, the dye and the chemistry on an
+   * adapter without float32-filterable), whose store rounds at random so
+   * the plate-wide rise is not rounded away (wgsl/fluid/airCarry.ts
+   * `airHalfStored`), and `bodyAdvectAir` for a 32-bit dye, whose store
+   * loses nothing. `pressedFaces` is named again here because the table
+   * only builds it for a look that opens with the maze or oil bodies, which
+   * a plate with a bubble need not have.
+   */
   static airBuilds(dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
       ['airExclude', [dye], false],
       ['airLiftTiles', [dye], false], ['airLiftFold', [dye], false],
-      ['macCormackAir', [dye], false],
+      ['bodyAdvectAir', dye === VEL ? [] : [dye], false], ['bodyAdvectAirHalf', [VEL], false],
+      ['airGiveKept', [R32], false], ['pressedFaces', [R32], false],
     ];
   }
 
   /**
    * The old plate's carry with no oil bodies: the dye, the poured liquids
    * and the chemistry by the flow the dye rides. With air on the plate that
-   * is pushing the flow the dye goes by `macCormackAir`; everything else,
-   * and the dye with no air, by the plain kernel (the header says why the
-   * liquids and the chemistry were not moved over).
+   * is pushing the flow, all of them cross the step's kept faces (`carryFlux`);
+   * with none, or on a frame before those kernels are built, the plain
+   * scheme, which is exact enough where nothing is being displaced.
    */
-  protected carryOpen(pass: GPUComputePassEncoder, disp: number, bubbleClear: number): void {
-    if (!!this.air?.any && this.airPush > 0 && bubbleClear > 0.001) this.carryAir(pass, this.dye, disp);
-    else this.macCormack(pass, this.dye, this.velForced, disp, 'dye');
+  protected carryOpen(pass: GPUComputePassEncoder, disp: number, bubbleClear: number, handSubs: number): void {
+    if (!!this.air?.any && this.airPush > 0 && bubbleClear > 0.001 && this.carryFlux(pass, disp, bubbleClear, handSubs)) return;
+    this.macCormack(pass, this.dye, this.velForced, disp, 'dye');
     this.carryLiquids(pass, 'mac', null, disp);
     if (this.chemLive) this.macCormack(pass, this.ensureChem(), this.velForced, disp, 'dye');
   }
 
-  /** One field by `macCormackAir` (wgsl/fluid/macCormackAir.ts): the plain scheme's two passes, then the third per unit of liquid. */
-  private carryAir(pass: GPUComputePassEncoder, field: PingPong, disp: number): void {
-    const air = this.air!;
-    const phi0 = field.read;
-    this.run(pass, 'advect', this.scratchA, [phi0, this.velForced, this.sampler], this.arg('advect forward', [disp, 0, 0, 0]));
-    this.run(pass, 'advect', this.scratchB, [this.scratchA, this.velForced, this.sampler], this.arg('advect back', [-disp, 0, 0, 0]));
-    const invDt = 1 / Math.max(this.lastDt, 1e-4);
-    // Pass 0 for the CPU cover-rate mean: pressure.ts clamps after subtracting
-    // it, which left a non-zero offset everywhere outside the bubble when
-    // a fresh pocket clamped at 40; divCentre already zeroed that mean in vel.
-    const last = this.arg('advect dye air', [disp, 1, 0, 0, this.airPush, invDt, 0, 0]);
-    this.run(pass, 'macCormackAir', field.write, [phi0, this.scratchA, this.scratchB, this.velForced, this.sampler, air.field, air.prev], last);
+  /**
+   * How many substeps the flux carry takes this step. The hand's count
+   * (fluid.ts `handSubs`) knows the stirring and the magnets but not the
+   * flow a bubble drives, which is fastest on the step it is put down or
+   * grows: all the liquid its new cover displaces leaves through its rim.
+   * The CPU has the plate's cover and its change, so the rim's speed is
+   * the source over the perimeter: a source of `|dC|/dt` (the projection
+   * clamps the rate at AIR_RATE_MOST per second, so no more than that
+   * times the cover) through a rim of `2 sqrt(pi C)`, in cells per step.
+   * Several bubbles make the one disc this assumes too large, so its rim
+   * too slow by at most the root of their number; the carry clamps each
+   * face's Courant number and stays conservative, and what it then leaves
+   * under the air is `airExclude`'s to move.
+   */
+  private airSubsteps(disp: number, handSubs: number): number {
+    const cover = Math.max(this.airCover, this.airCoverPrev);
+    if (!(cover > 0)) return handSubs;
+    const source = Math.min(Math.abs(this.airCover - this.airCoverPrev) / Math.max(this.lastDt, 1e-4), AIR_RATE_MOST * cover) * this.airPush;
+    const cells = source / (2 * Math.sqrt(Math.PI * cover)) * disp * this.N;
+    return Math.max(handSubs, Math.min(CARRY_SUBSTEPS, Math.ceil(cells / CARRY_COURANT)));
+  }
+
+  /**
+   * The carry with air pushing: in substeps, the give kernel on the step's
+   * kept faces (wgsl/fluid/airGiveKept.ts), then each field across those
+   * faces by `bodyAdvectAir`. False, having written nothing, on a frame
+   * where a kernel is still being built; the caller then carries plainly.
+   *
+   * The args are the thin gap's (wgsl/fluid.ts `airLiquid`): the fraction
+   * of the step done before this substep, the room the air takes, the
+   * displacement of one substep, and a one that `pressedFaces` multiplies
+   * its pressure term by. The kept faces are made by the first substep's
+   * `pressSlot` and reused by the rest: the flow is the step's, only the
+   * liquid's share under the air moves on between substeps.
+   */
+  private carryFlux(pass: GPUComputePassEncoder, disp: number, bubbleClear: number, handSubs: number): boolean {
+    const give = this.pipeline('airGiveKept', R32);
+    const carryDye = this.fluxPipe(this.dye.format);
+    const carryLiq = this.liquidsLive ? this.fluxPipe(VEL) : carryDye;
+    if (!give || !carryDye || !carryLiq) return false;
+    const subs = this.airSubsteps(disp, handSubs);
+    const air = this.airPair();
+    const chem = this.chemLive ? this.ensureChem() : null;
+    const w = Math.ceil(this.N / 8);
+    for (let k = 0; k < subs; k++) {
+      const args = this.arg8(`air flux ${subs} @${k}`, k / subs, bubbleClear, 0, 0, 0, disp / subs, 1, 0);
+      const kept = this.pressSlot(pass, 'bodyAdvect', this.velForced, args);
+      // Null only before pressedFaces is built, so on the first substep or never: nothing is written yet.
+      if (!kept) return false;
+      const gAt = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air give kept'), give), args), air[0]);
+      gAt.group ??= bindGroup(this.device, give, [this.sim, args, kept, air[2], air[0], air[1], air[3]]);
+      pass.setPipeline(give);
+      pass.setBindGroup(0, gAt.group);
+      pass.dispatchWorkgroups(w, w);
+      this.fluxOne(pass, carryDye, this.dye, args, kept, air, w);
+      if (this.liquidsLive) {
+        this.fluxOne(pass, carryLiq, this.liquids0, args, kept, air, w);
+        this.fluxOne(pass, carryLiq, this.liquids1, args, kept, air, w);
+      }
+      if (chem) this.fluxOne(pass, carryDye, chem, args, kept, air, w);
+    }
+    return true;
+  }
+
+  /** The carry for a field of this format: the half float's store rounds at random, the 32-bit one's does not need to. */
+  private fluxPipe(format: GPUTextureFormat): GPUComputePipeline | null {
+    return this.pipeline(format === VEL ? 'bodyAdvectAirHalf' : 'bodyAdvectAir', format);
+  }
+
+  /** One field, one substep, across the kept faces; the group is kept by what it reads and writes. */
+  private fluxOne(pass: GPUComputePassEncoder, pipe: GPUComputePipeline, field: PingPong, args: GPUBuffer, kept: GPUBuffer, air: GPUTexture[], w: number): void {
+    const at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'air flux'), pipe), args), field.read), air[0]);
+    at.group ??= bindGroup(this.device, pipe, [this.sim, args, field.read, this.velForced, field.write, kept, air[0], air[1], air[2], air[3]]);
+    pass.setPipeline(pipe);
+    pass.setBindGroup(0, at.group);
+    pass.dispatchWorkgroups(w, w);
     field.swap();
   }
 
