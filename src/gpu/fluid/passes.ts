@@ -19,7 +19,7 @@ import { capSpreadFor, capPaceOf, capWorstWave, VOTE_S_LEAST } from '../wgsl/flu
 import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
-// The spread for an S, one call for both laws so droplaw's control nulls both.
+// The spread for an S, one call for both laws: droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
 import { thinSolve, type ThinRig } from './thinSolve';
