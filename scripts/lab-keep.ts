@@ -12,7 +12,7 @@ import { KEEP_GRID, keptFinite, readKept, uploadKept, type KeptLiquid } from '..
 import { keepLiquid, makeLiquidRing, ringLay, ringReport } from '../src/engine/liquidRing';
 import type { FluidSimulation } from '../src/sim/fluidSimulation';
 
-const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown> } }).lab;
+const lab = (window as unknown as { lab: { solver: () => WebGPUFluid; create: (N: number) => Promise<unknown>; step: (n: number, params: object) => Promise<unknown> } }).lab;
 let kept: KeptLiquid | null = null;
 const sameBytes = (a?: ArrayBuffer, b?: ArrayBuffer) => {
   if (!a || !b || a.byteLength !== b.byteLength) return false;
@@ -74,23 +74,33 @@ async function handOverBuilt(at: number) {
    * keep should make anything. The control is a move's carry (`handOver(0)`),
    * which still makes its own textures every time: if it counted 0 too, the
    * count would be blind.
+   *
+   * Bind groups are counted beside them (PLAN 54r-1n-j): not GPU memory, but
+   * a proxy WebKit may keep all the same, and the bead fold's was made by
+   * every keep. `folded` says the plate had beads to fold at each keep, or
+   * the count would be of a pass that never ran. With `steps`, the solver
+   * steps once between keeps at those settings, so a field is found on either
+   * of its two ping-pong sides and both sides' groups must be the ones kept.
    */
-  async creates(n = 3) {
+  async creates(n = 3, steps: object | null = null) {
     const dev = deviceOf(lab.solver());
-    const count = { tex: 0, buf: 0 };
+    const count = { tex: 0, buf: 0, group: 0 };
+    const group = dev.createBindGroup.bind(dev);
     const tex = dev.createTexture.bind(dev);
     const buf = dev.createBuffer.bind(dev);
     dev.createTexture = (d: GPUTextureDescriptor) => { count.tex++; return tex(d); };
     dev.createBuffer = (d: GPUBufferDescriptor) => { count.buf++; return buf(d); };
+    dev.createBindGroup = (d: GPUBindGroupDescriptor) => { count.group++; return group(d); };
     try {
-      const keeps: { tex: number; buf: number; read: boolean }[] = [];
+      const keeps: { tex: number; buf: number; group: number; read: boolean; folded: boolean }[] = [];
       for (let i = 0; i < n; i++) {
-        count.tex = count.buf = 0;
+        if (steps) await lab.step(1, steps);
+        count.tex = count.buf = count.group = 0;
         const carry = await handOverBuilt(KEEP_GRID);
         const read = carry ? await readKept(carry, performance.now()) : null;
-        keeps.push({ ...count, read: !!read });
+        keeps.push({ ...count, read: !!read, folded: !!carry?.mixBeads });
       }
-      count.tex = count.buf = 0;
+      count.tex = count.buf = count.group = 0;
       const move = await handOverBuilt(0);
       const control = { ...count, given: !!move };
       move?.destroy();
@@ -98,6 +108,59 @@ async function handOverBuilt(at: number) {
     } finally {
       dev.createTexture = tex;
       dev.createBuffer = buf;
+      dev.createBindGroup = group;
+    }
+  },
+  /**
+   * A keep whose solver goes while its read is in flight (PLAN 54r-1n-k): a
+   * grid move disposes the solver it moved from, and the keep it had started
+   * must still come back whole. First a keep read alone, then the same plate
+   * kept again and, with that read's maps still pending, `how` done to it:
+   * the solver disposed, or (the control) the device destroyed, which is the
+   * one loss a keep cannot survive. Every scratch texture and read buffer
+   * the solver's keeps made is counted, and how many of them were destroyed
+   * by the end: a read allowed to finish must not leave its buffers behind.
+   * What the device itself objected to is counted too.
+   */
+  async goneMidRead(how: 'solver' | 'device') {
+    const s = lab.solver(), dev = deviceOf(s);
+    const made: { label: string; gone: boolean; mapState?: () => string }[] = [];
+    const watch = <T extends { destroy(): undefined | void; label: string }>(o: T): T => {
+      if (!o.label.startsWith('kept ')) return o;
+      const m: (typeof made)[number] = { label: o.label, gone: false };
+      if ('mapState' in o) m.mapState = () => (o as unknown as GPUBuffer).mapState;
+      made.push(m);
+      const destroy = o.destroy.bind(o);
+      (o as { destroy: () => void }).destroy = () => { m.gone = true; destroy(); };
+      return o;
+    };
+    const tex = dev.createTexture.bind(dev);
+    const buf = dev.createBuffer.bind(dev);
+    dev.createTexture = (d: GPUTextureDescriptor) => watch(tex(d));
+    dev.createBuffer = (d: GPUBufferDescriptor) => watch(buf(d));
+    let errors = 0;
+    const onError = () => { errors++; };
+    dev.addEventListener('uncapturederror', onError);
+    try {
+      const alone = await handOverBuilt(KEEP_GRID).then((c) => c && readKept(c, 1));
+      const carry = await handOverBuilt(KEEP_GRID);
+      if (!alone || !carry) return null;
+      const reading = readKept(carry, 2);
+      const pending = made.filter((m) => m.mapState?.() === 'pending').length;
+      if (how === 'solver') s.dispose(); else dev.destroy();
+      const got = await reading;
+      if (how === 'solver') await dev.queue.onSubmittedWorkDone(); else s.dispose();
+      await new Promise((r) => setTimeout(r, 50));
+      const names = Object.keys(alone.fields) as (keyof KeptLiquid['fields'])[];
+      return {
+        pending, errors, kept: !!got, fields: names.length,
+        same: got ? names.filter((f) => sameBytes(alone.fields[f]?.bytes, got.fields[f]?.bytes)).length : 0,
+        made: made.length, left: made.filter((m) => !m.gone).map((m) => m.label),
+      };
+    } finally {
+      dev.createTexture = tex;
+      dev.createBuffer = buf;
+      dev.removeEventListener('uncapturederror', onError);
     }
   },
   /**

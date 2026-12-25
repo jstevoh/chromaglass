@@ -1493,7 +1493,10 @@ export class FluidInputs extends FluidPasses {
       this.simWrite();
       const pass = enc.beginComputePass({ label: 'fold beads' });
       pass.setPipeline(beadPipe);
-      pass.setBindGroup(0, bindGroup(this.device, beadPipe, [this.sim, this.arg('bead fold', [this.mixGap.size >= 3 * this.N * this.N * 4 ? 1 : 0, 0, 0, 0]), this.mix.read, t, this.mixGap]));
+      // A keep binds the group its scratch owns (54r-1n-j), one a side of the mix; the arguments are written each time, and mixGap is made once a solver.
+      const args = this.arg('bead fold', [this.mixGap.size >= 3 * this.N * this.N * 4 ? 1 : 0, 0, 0, 0]), src = this.mix.read, beads = this.mixGap;
+      const group = () => bindGroup(this.device, beadPipe, [this.sim, args, src, t, beads]);
+      pass.setBindGroup(0, pool ? pool.group(t, src, beadPipe, group) : group());
       const w = Math.ceil(this.N / 8);
       pass.dispatchWorkgroups(w, w);
       pass.end();
