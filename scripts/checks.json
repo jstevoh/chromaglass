@@ -387,6 +387,17 @@
       ]
     },
     {
+      "name": "OSC /wall/ hands land through the wall mapping",
+      "shard": "logic",
+      "run": "npm run oscwall",
+      "why": [
+        "PLAN 8-draw-a-3 (scripts/oscwall.mjs, server/osc.js): /chromaglass/wall/blow, /wall/drop",
+        "and /wall/press carry wall: true through the real show server (including OSC_IN maps and",
+        "bundle timetags) so the display maps them through pointerOnPlate; plain /blow, /drop and",
+        "/press keep raw plate coordinates without wall."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
