@@ -60,11 +60,14 @@ so in the summary (`npm run setlist` 26 of 26).
 - **37x-12e-g** (S, check): a cloud session that starts fresh has no Vulkan driver, and the helper sessions fail with
   "no-adapter" until `apt-get update && apt-get install mesa-vulkan-drivers` is run. The
   session-start hook could do it, or the check could say so in one line instead of six NaN lines.
-- **37x-12e-h** (S, gap): `src/lib/README.md` is 99.3 KB with this PR (1.4 KB of it this PR's), 0.7 KB
-  under the 100 KB limit, and its **Show.** paragraph is one line of about 12 KB that four merges to
-  main conflicted with in one evening (this PR brought main in four times for it). The next PR that
-  adds a sentence there fails `npm run sizes`. Split the README by subject (a pure move in its own
-  PR), with **Show.** broken into one line per module so two PRs can add to it without a conflict.
+- **37x-12e-h** (S, gap): `src/lib/README.md` is 102,100 bytes with this PR (870 of them this
+  PR's), 300 under the 102,400 limit, and its **Fluid physics.** and **Show.** paragraphs are single
+  lines of 13 to 17 KB that five merges to main conflicted with in one night (this PR brought main
+  in five times for it; at the fifth, its sentences were cut down and moved out of those lines into
+  the short list above them, or the merge would have read 102,620 bytes and failed `npm run sizes`).
+  The next PR that adds a few sentences fails `npm run sizes`. Split the README by subject (a pure
+  move in its own PR), with the long paragraphs broken into one line per module so two PRs can add
+  to them without a conflict.
 
 `npm run assistant` is red on main before this change: "the relay's room keys are the page's
 RIG_KEYS and SETUP_KEYS (91 against 92)". Not this PR's; the main reds lane has it.
