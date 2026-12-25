@@ -101,7 +101,7 @@ const BEFORE = {
       }
       return { contents: src, loader: 'ts' };
     }); };
-    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer1\.ts$/, [['} else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {\n          wallB = backRingLight(near1, normal1) * filt1;\n          lit1 = wallAdd(lit1, wallB);\n        }', '}']]);
+    swap(/src[\\/]gpu[\\/]wgsl[\\/]plate[\\/]layer1\.ts$/, [['} else if (U.backRing > 0.5 && sharp1 && U.derivedOn > 0.5) {\n          wallB = backRingLight(near1, dyeNormal1) * filt1;\n          lit1 = wallAdd(lit1, wallB);\n        }', '}']]);
     swap(/src[\\/]gpu[\\/]wgsl[\\/]projectors\.ts$/, [['U.projA.w < 0.5 && U.backRing < 0.5', 'U.projA.w < 0.5']]);
     swap(/src[\\/]gpu[\\/]wgsl[\\/]focus\.ts$/, [['return U.projA.w > 0.5 || U.backRing > 0.5;', 'return U.projA.w > 0.5;']]);
     swap(/src[\\/]gpu[\\/]plate\.ts$/, [[" || this.pack.scalar('backRing') > 0.5", '']]);

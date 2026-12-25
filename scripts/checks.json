@@ -74,13 +74,14 @@
     {
       "name": "What the page hands the rays is the scene the physics has",
       "shard": "logic",
-      "run": "npm run raycontract -- --owed=oil,wall",
+      "run": "npm run raycontract -- --owed=wall",
       "why": [
         "PLAN 52-13j, 52-13n, 52-13l-2 (scripts/raycontract.mjs), in node: the foam's",
         "live satellite specks as spheres of air at their own radius; an oil layer as",
         "two surfaces with Cauchy's indices, and the live fields not sending the oil's",
-        "layer as the liquid's top; the dish's round glass wall in every body. The bubble",
-        "list's spheres held always. Each id owed until its item is built. Seconds."
+        "layer as the liquid's top (held since 52-13n's page half); the dish's round",
+        "glass wall in every body, owed until 52-13l-2 is built. The bubble list's",
+        "spheres held always. Seconds."
       ]
     },
     {
@@ -515,9 +516,9 @@
       "shard": "logic",
       "run": "npm run closedruns",
       "why": [
-        "The workflows' own wiring: closed.yml cancels a merged PR's runs by",
+        "The workflows' own wiring: status.yml cancels a merged PR's runs by",
         "joining their concurrency groups, which it spells by hand, and the",
-        "gallery runs on its label rather than on every push (PLAN.md 19a).",
+        "gallery runs on its label (labels.yml) rather than on every push (19a).",
         "A rename in one file would quietly undo either."
       ]
     },    {
@@ -1191,7 +1192,10 @@
         "(46e-5, the step carried), and 120 steps a second only on a 120 Hz screen (46e-4).",
         "And a held rung below the ladder's start (47p-7c-2x, scripts/rungs-held.mjs): a look",
         "the memo holds at 384@0.5 or 256@0.5 opens there, fresh or after a late syncLook, and",
-        "makes no move for ten minutes, while a look never held goes back to the start."
+        "makes no move for ten minutes, while a look never held goes back to the start.",
+        "And the judge of the native wall's sleep reading (54r-0e, scripts/rungs-sleep.mjs): made",
+        "readings of a wall that came back smaller, slower, blank or deaf each fail it, a whole one",
+        "passes, and a sleep by hand is told from a lid closed on a Mac that stays awake."
       ]
     },
     {
@@ -2198,6 +2202,11 @@
         "asked of the system once, never set by hand as width times the bytes",
         "of a pixel. Not covered (13-native-6b-27d): a second open sent before",
         "the first one's `ready`.",
+        "Then (scripts/macshell-wall.mjs, 13-native-1i) a projector nobody has met:",
+        "made-up displays from 720p to 4K in 16:9, 16:10 and 4:3, mirrored,",
+        "linked slowly, two at once, the desks on the wrong one or the wall's",
+        "resolution changed under the show, each read for where the show goes",
+        "and what the Projector menu and its one notice say.",
         "Then (scripts/macshell-platewall.mjs, 13-native-1h) the projector wall",
         "fed by the Metal plate: which surface the helper may draw into next when",
         "two walls show its frames, on known answers; which wall a state of the",
@@ -2366,7 +2375,9 @@
         "pictures for a plate: off is off; the relief draws the lines it is",
         "asked for and light lifts them; over a picture finer than a segment",
         "a line read at points is a sawtooth and Relief Smooth lays it flat,",
-        "at a half lays it part of the way, and leaves a wide step its lift; the colouriser sees brightness alone;",
+        "at a half lays it part of the way, and leaves a wide step its lift,",
+        "and the Scan Relief look, read off the look list, carries enough of",
+        "it to lay that sawtooth flat; the colouriser sees brightness alone;",
         "the tape smears colour and not brightness, leans at the top, rolls by",
         "the second, re-rolls its snow thirty times a second and draws the",
         "tube's lines for the same light; Lost Sync leans stretches of it",
@@ -2384,7 +2395,8 @@
         "shrinks, turns and recolours the disc as the dials say; three trips",
         "are three trips at 30, 60 and 120 frames a second; a zoomed-out",
         "screen comes back with its frame at Loop Edge 0 and as a soft oval",
-        "at 1; the half mirror",
+        "at 1, and the Mirror Loop look, read off the look list, carries",
+        "enough Loop Edge to take the frame off its screen; the half mirror",
         "folds in the other side; a frame drawn twice takes no trip; the gain",
         "at its top does not run to white and a fading trail reaches black;",
         "blur and peaking grow a maze, twice as wide for twice the blur, and",
@@ -6490,6 +6502,46 @@
       ]
     },
     {
+      "name": "Ferro Paint and Magnet Garden lit from the front, owed",
+      "shard": "lab48",
+      "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "Written before its build (scripts/ferrofront.mjs, PLAN 9ag): the two looks as they",
+        "ship, through the real solver and plate shader. Ferro Paint's middle luminance (0.177",
+        "today, bar 0.45), its lit colours not all warm (99% today, bar 85%, both sides a fifth",
+        "of the way round), Magnet Garden's ground bright round black hands (0.23, bar 0.6).",
+        "Held now: colourfulness, the black kept, and made pictures that pass and that fail.",
+        "The build takes its ids out of --owed and leaves the bars alone. Under two minutes."
+      ]
+    },
+    {
+      "name": "The Ferro Drop look, owed",
+      "shard": "logic",
+      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "why": [
+        "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
+        "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
+        "round drop and not a ring or a scatter; and the closeup's camera riding that drop when",
+        "it moves, handed it by the frame's loop. Controls: ring and scatter read as not one",
+        "drop, a made drop reads as one, and today's camera does not follow. Node only, seconds."
+      ]
+    },
+    {
+      "name": "The ferrofluid drop's dials on the desk and the phone, owed",
+      "shard": "browser4",
+      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "why": [
+        "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
+        "how big it is and where the light is, each in reach on the phone at 44 px and moving its",
+        "setting end to end; and the light's dial turning the highlight the plate shader draws",
+        "(0 today's picture exactly, 90 a quarter turn, 180 the other side). Held now: the desk's",
+        "Relief / 3D and Domain Size, the phone's Heat by the same probe, and a slider nobody",
+        "made not found. About a minute and the build."
+      ]
+    },
+    {
       "name": "The ferrofluid drop at rest on the thin gap",
       "shard": "open",
       "run": "npm run ferrorest",
@@ -8106,7 +8158,11 @@
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
         "fatal and light the button, a report from a destroyed device still",
-        "returns with no screenshot, and the log survives the reload."
+        "returns with no screenshot, and the log survives the reload.",
+        "2026-12-25 (55-20): the button, the chip and the sheet say \"stopped, then recovered\"",
+        "only when a comeback follows the stop on this load, and a GPU that stays gone through",
+        "the whole ladder ends on the mid-show page (Try again, Reload, the set is kept), not",
+        "the first-run page about browsers, on the desk and on a 360-wide phone."
       ]
     },
     {
@@ -8118,7 +8174,9 @@
         "heartbeat are carried from the worker into the page's one log, and a line the engine",
         "writes lands there marked as the worker's, with its snapshot. Before, the worker kept",
         "a second log at the same key that the report never saw, and this harness died on the",
-        "page's report copy."
+        "page's report copy.",
+        "2026-12-25 (55-20): the recovered wording and the mid-show page are read here too;",
+        "the worker's comeback line must reach the page's log for the button to change."
       ]
     },
     {
@@ -8475,6 +8533,47 @@
         "explicit spread's caps (SOAP_SPREAD, SOAP_FRONT 15 mm/s) hold it to 6.3, 6.3, 7.8 mm at 0.1,",
         "0.2, 0.4 s and the ring sits at 15.1 mm both ways. About 25 s on SwiftShader, so 0.4 x 1.65 =",
         "0.7 minutes, in lab45 (8.1 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "Air pockets pressed together share one wall",
+      "shard": "lab48",
+      "run": "npm run bubbleraft -- --owed=facet,arc,raft",
+      "minutes": 0.7,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Pressed bubbles (PLAN 38g-2, scripts/bubbleraft.mjs) drawn by the lab's plate, each pocket under",
+        "its own film so its colour says who owns a pixel. Held now: the reader's known answers on painted",
+        "pockets (walls to the law read within 0.5 px; the later circle whole, a straight chord, an",
+        "equal-depth split and an overlap cut away to bare plate are refused), a pocket alone a whole disc,",
+        "and each keeping its own radius on its",
+        "free side. Owed (facet, arc, raft): between equal pockets the straight midline within 2.5 px, between",
+        "unequal ones the arc 1/Rs − 1/Rb asks for, the middle one of seven a hexagon, each whichever was",
+        "listed first. On main the later bubble is drawn whole over the earlier: 32, 26 and 8.6 px off. About",
+        "25 s on SwiftShader, in lab48 (8 of PART_ROOM's 18)."
+      ]
+    },
+    {
+      "name": "Heat opens a hole in a film",
+      "shard": "lab48",
+      "run": "npm run heathole -- --owed=oil,soap",
+      "minutes": 1.5,
+      "timeout": 6,
+      "env": {
+        "PW_WEBGPU": "1"
+      },
+      "why": [
+        "Heat's surface tension (PLAN 25h-1, 18f-2, scripts/heathole.mjs) on the lab's solver, thin gap, a",
+        "60 K spot in an even film. Held now: a drop of soap as strong opens the oil, a film nothing pulls",
+        "on stays even, Soap Bursts at 0 leaves heat pulling nothing with a trace of alcohol on the plate,",
+        "the spot still warm when read, every total kept. Owed (oil, soap): the oil under half gone in the",
+        "middle within 0.5 s; an even film of soap thinned to where film + 1.64e-4 N/m/K x T / SOAP_DROP is",
+        "the same everywhere, within 0.02 at every cell across the spot, at Soap Bursts 1 and 0.5 alike, and",
+        "a film of 0.15 cleared. On main heat moves neither. About 54 s on SwiftShader, so 0.9 x 1.65 = 1.5",
+        "minutes, in lab48."
       ]
     }
   ]

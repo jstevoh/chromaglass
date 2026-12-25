@@ -409,11 +409,9 @@ if (METAL) {
 }
 const env = { ...process.env, CHROMAGLASS_REPO: root, CHROMAGLASS_USER_DATA: data, CHROMAGLASS_QUERY: QUERY, CHROMAGLASS_BONJOUR: '0', CG_METAL_PLATE: METAL ? '1' : '0', ...(METAL ? { CG_DAWN_NODE: dawnNode, CG_DAWNPLATE_BUNDLE: plateBundle } : {}), ...(WALL ? { CG_METAL_PROJECTOR: '1', CHROMAGLASS_WALL: '1' } : {}) };
 // A projector choice left in the shell would open a wall the run did not ask for.
-// CHROMAGLASS_WALL is read by no app on main today: the Projector menu's work (PLAN
-// 13-native-1i, not merged as this is written) keeps a launch that carries a check's
-// question off the projector unless the command sets it, and this run is such a launch
-// that wants the wall. Set now, it costs nothing and the wall run does not fail the day
-// that work lands with nobody remembering why.
+// CHROMAGLASS_WALL is the word the app's WallPermit asks for (PLAN 13-native-1i): a launch
+// that carries a check's question keeps off the projector unless the command sets it, and
+// this run is such a launch that wants the wall.
 if (!WALL) { delete env.CG_METAL_PROJECTOR; delete env.CHROMAGLASS_WALL; }
 // As macshell's ask: a show key, port or assistant from the shell would change what the app opens on.
 for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTANT', 'CHROMAGLASS_ASSISTANT_FILE']) delete env[k];
