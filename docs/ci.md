@@ -36,8 +36,8 @@ main's deploys ran every Measure part after every merge: about 255 Linux job-hou
 - **Why a merge starts it:** the cron came six hours forty late (2026-12-22 and 12-23).
   The last step of `deploy.yml`'s first job runs `scripts/sweepdue.mjs --dispatch`, and the
   sweep asks the same question as it starts, so one night is swept once: a run stands down
-  if one was created since 07:00 UTC, or the head was already swept green. A hand run
-  always sweeps. On a night with no merge after 07:00 the late cron is what is left
+  if one created since 07:00 UTC is waiting, running or ran its checks, or the head was
+  already swept green. A run that itself stood down is no sweep. A hand run always sweeps. On a night with no merge after 07:00 the late cron is what is left
   (one night in the ten counted).
 - **No watchdog** (19ak-70c): its `hosted` re-runs were every-part runs (a
   `workflow_dispatch` is not a push), about 108 Linux job-hours that week.
@@ -70,8 +70,8 @@ would much rather release shit that crashes and deal with a couple bugs here and
 Let's get shit live quicker."). `deploy.yml`'s `Build and deploy` job needs only the
 gate (`verified`, a few seconds): a merge is live in minutes, built from the tree its PR
 ran the fast checks on. The `checks` job (the Measure parts its merge reaches; no Mac shard since 50h-10) runs
-beside it on the same tree as a report; its red turns the run red and `hold.yml`'s
-`Main not held red` status red, but the site is already up, so a red there is a live
+beside it on the same tree as a report; its red turns the run red and, twice running,
+holds main (`npm run mainhold`), but the site is already up, so a red there is a live
 bug to fix. Only the deploy job holds the `firebase-hosting-live` group; the checks hold
 `main-checks-<ref>`, where a running suite finishes and GitHub keeps only the newest run
 waiting behind it (PLAN.md 50h-9d, 2026-12-17: with merges every 8 to 30 minutes and a
@@ -189,15 +189,20 @@ nothing (the build step fails first).
   job (a Mac shard, a Measure part, the build; not the two summary jobs) is red at its
   newest two results on main, counting only the deploys that ran it (cancelled ones, a
   docs-only deploy and one with no Mac shards are left out for the jobs they did not
-  run), every open PR carries a red commit status `Main not held red`, and a PR labelled
-  `fixes-main` a green one. The first deploy that runs that job green, or whose PR passed
-  its exact tree, lifts it. It is posted when a deploy finishes and when a PR is opened,
-  pushed, labelled or retargeted. `npm run mainhold` says whether main is held;
+  run), main is held. The first deploy that runs that job green, or whose PR passed
+  its exact tree, lifts it. `npm run mainhold` says whether main is held;
   `-- --history 40` replays the rule over the last 40 deploys.
-  The status is advisory (19am-2): it is not a required check, and a PR green on its own
-  checks merges while main is held (the owner's standing yes, 2026-11-22).
+  The hold is news, not a gate (19am-2): a PR green on its own checks merges while main
+  is held (the owner's standing yes, 2026-11-22), and the fix for the held check goes first.
+  Until 2026-12-24 the hold was also a commit status on every open PR, `Main not held red`,
+  red while main was held and green on a PR labelled `fixes-main`. With the Mac shards red
+  on every full deploy from 2026-12-19 it marked every open PR red for five days, whatever
+  the PR changed, and the owner had it taken off (19ak-77): nothing posts a red status now,
+  `hold.yml` no longer runs on pull requests, and there is no `fixes-main` label. After each
+  deploy `hold.yml` answers any red mark still on an open PR's head with a green one of the
+  same name (a status cannot be deleted) and prints the hold in its log.
   A 5xx from GitHub is retried four times; a deploy whose jobs still cannot be read is
-  left out with a log line, so the run posts on every PR rather than none.
+  left out with a log line.
 - Superseded PR runs are cancelled, and so are a PR's runs still queued or going
   when it merges or closes (`closed.yml`). `gallery.yml` (every preset
   photographed), `controls.yml` (every control measured), `pixels.yml` (every
@@ -205,11 +210,17 @@ nothing (the build step fails first).
   `film.yml` (every look filmed and measured against real shows: swells, calm,
   black, sync by section) run by hand; the first three also on a PR labelled
   `gallery`, `controls` or `pixels`, which a session can add.
-- A pull request's Mac app job (`desktop.yml`) that GitHub cancels because it never got
-  a Mac ("The job was not acquired by Runner of type hosted even after multiple
+- A pull request's Mac app job (`desktop.yml`, the native app) or iPhone app job
+  (`ios.yml`) that GitHub cancels because it never got a Mac ("The job was not acquired by Runner of type hosted even after multiple
   attempts", GitHub's macOS arm64 capacity, 64 of 68 such cancels on 2026-12-22) is
-  asked for again by `macretry.yml` (`scripts/macretry.mjs`, 19ak-72), up to three
+  asked for again by `macretry.yml` (`scripts/macretry.mjs`, 19ak-72; the iPhone app
+  since 19ak-77, five such cancels in the 24 hours to 2026-12-24), up to three
   attempts of the run, only while the pull request is open at that commit. A job that
   ran and failed, or was replaced by a newer push, keeps its result.
+- The Electron app (`desktop.yml`'s `build` job) is not built on a pull request since
+  19ak-77: the shows run on the native app and Electron is kept as a spare, so its
+  build spent a GitHub Mac per push and was one more job to lose to capacity. A release
+  (`workflow_dispatch`) still builds, signs and checks it; `npm run desktop` checks the
+  Electron app from a checkout.
 
 When CI is red, use the `steward` skill.

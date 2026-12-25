@@ -5,7 +5,7 @@
  *
  * The loop is a ring of its own past pictures. One trip takes Loop Delay
  * seconds, so a step reads the picture from that long ago, not the last one:
- * at a sixtieth the loop is a smear that runs, at a quarter of a second it is
+ * at a thirtieth the loop is a smear that runs, at a quarter of a second it is
  * separate copies marching in step, and zoom, turn, hue and gain are all "a
  * trip" at either. That is how the real rig behaves (its delay is the camera's
  * and the screen's, or a delay line's), and it is what keeps a look the same
@@ -16,11 +16,19 @@
  * by how often the painter runs: a frame grabbed twice, or a paused show, is
  * the same frame. The delay is the nearest whole
  * number of steps, as a real rig's is a whole number of its fields.
+ *
+ * A step also reads the newest picture, for the lag of the camera's tube
+ * (LOOP_LAG in wgsl/videoLoop.ts): without it a delay of two steps or more is
+ * that many loops which never meet, shown in turn. The tube holds a picture a
+ * step on its way, so the screen is read a step nearer than the delay and a
+ * trip still takes Loop Delay. The one thing the lag costs is the shortest
+ * trip: the newest picture is the nearest there is to read, so a delay under
+ * two steps is two steps (33 ms at sixty a second, 67 ms at thirty).
  */
 import { Disposer, PipelineCache, layoutFromWgsl, type Prep, type RenderRecipe } from './kit';
 import { groupOf, viewOf } from './groupCache';
 import { UniformPack } from './uniforms';
-import { LOOP_COPY_WGSL, LOOP_LAYOUT, LOOP_STEP_WGSL, LOOP_VIEW_WGSL } from './wgsl/videoLoop';
+import { LOOP_COPY_WGSL, LOOP_LAG, LOOP_LAYOUT, LOOP_STEP_WGSL, LOOP_VIEW_WGSL } from './wgsl/videoLoop';
 import type { VisualizerSettings } from '../types';
 
 /** The pictures kept: the longest delay at the most steps a second (0.4 s at 66), and the one being written. */
@@ -39,7 +47,7 @@ export const LOOP_LINES = 720;
 const RING_FORMAT: GPUTextureFormat = 'rgb10a2unorm';
 
 type Need = 'feedback' | 'feedbackZoom' | 'feedbackTurn' | 'feedbackShiftX' | 'feedbackShiftY' | 'feedbackDelay' | 'feedbackFocus'
-  | 'feedbackPeaking' | 'feedbackContrast' | 'feedbackGain' | 'feedbackHue' | 'feedbackKey' | 'feedbackGlass' | 'feedbackGlassTurn';
+  | 'feedbackPeaking' | 'feedbackContrast' | 'feedbackGain' | 'feedbackHue' | 'feedbackKey' | 'feedbackGlass' | 'feedbackGlassTurn' | 'feedbackEdge';
 export type LoopSettings = Partial<Pick<VisualizerSettings, Need>>;
 
 export const loopOn = (s: LoopSettings): boolean => (s.feedback ?? 0) > 0.001;
@@ -175,6 +183,7 @@ export class VideoLoop {
       .set('key', s.feedbackKey ?? 0.25)
       .set('glass', s.feedbackGlass ?? 0)
       .set('glassTurn', (s.feedbackGlassTurn ?? 0) * RAD)
+      .set('edge', Math.max(0, Math.min(1, s.feedbackEdge ?? 0)))
       .set('physical', physical ? 1 : 0)
       .set('step', this.steps >>> 0);
     this.device.queue.writeBuffer(this.ubo, 0, this.pack.bytes);
@@ -182,8 +191,17 @@ export class VideoLoop {
     if (stepping) {
       const to = (this.head + 1) % LOOP_LAYERS;
       const delay = Math.max(LOOP_DELAY_MIN, Math.min(LOOP_DELAY_MAX, s.feedbackDelay ?? LOOP_DELAY_MIN));
-      const from = this.pictureAt(time - delay, to);
-      this.pass(encoder, 'video loop step', stepPipe, this.layers[to], live, from < 0 ? viewOf(this.blank) : this.layers[from]);
+      /*
+        The tube passes half of a picture on at once, a quarter a step late, an
+        eighth two steps late (LOOP_LAG): a step late in all. Read from the
+        delay ago, every trip was a step longer than its dial, and a camera that
+        turns turned slower for it: by a third at Screen Maze's two steps, a
+        sixth at Howlround's five. So the screen is read that much nearer.
+      */
+      const held = this.head < 0 ? 0 : (time - this.madeAt[this.head]) * LOOP_LAG / (1 - LOOP_LAG);
+      const from = this.pictureAt(time - delay + held, to);
+      // The newest picture is what is left on the tube; the first step's tube is as dark as its screen.
+      this.pass(encoder, 'video loop step', stepPipe, this.layers[to], live, from < 0 ? viewOf(this.blank) : this.layers[from], this.head < 0 ? viewOf(this.blank) : this.layers[this.head]);
       this.madeAt[to] = time;
       this.head = to;
     }
@@ -191,10 +209,10 @@ export class VideoLoop {
     return true;
   }
 
-  private pass(encoder: GPUCommandEncoder, label: string, pipe: GPURenderPipeline, to: GPUTextureView, live: GPUTexture, screen: GPUTextureView): void {
+  private pass(encoder: GPUCommandEncoder, label: string, pipe: GPURenderPipeline, to: GPUTextureView, live: GPUTexture, screen: GPUTextureView, last?: GPUTextureView): void {
     const pass = encoder.beginRenderPass({ label, colorAttachments: [{ view: to, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] });
     pass.setPipeline(pipe);
-    pass.setBindGroup(0, groupOf(this.device, pipe, [this.ubo, this.samp, live, screen]));
+    pass.setBindGroup(0, groupOf(this.device, pipe, last ? [this.ubo, this.samp, live, screen, last] : [this.ubo, this.samp, live, screen]));
     pass.draw(6);
     pass.end();
   }

@@ -26,10 +26,12 @@
  *   6. `soapBlackMove`: when any black cell is present, carries black cells on
  *      the full buoyant velocity `(u, v)` with cohesive smoothing and
  *      conservative cell swaps (32g-2b).
- *   7. `soapBorderAndSpots`: the frame's Plateau border flux boundary with
- *      growing radius (`border`, 53-20a / 32f-2), optional evaporation (`evap`
- *      nm/s), and black spots on Vrij's clock settling at the DLVO equilibrium
- *      thickness while handing excess liquid to a rim (32g, 32g-2b).
+ *   7. `soapBorderAndSpots`: marginal regeneration at the frame's Plateau border
+ *      (side-border meniscus-pinch plume injection with zero interior diffusivity,
+ *      then Laplace suction with growing radius in `stats[7]`; 53-20a-b, 53-20a,
+ *      32f-2), optional evaporation (`evap` nm/s), and black spots on Vrij's
+ *      clock settling at the DLVO equilibrium thickness while handing excess
+ *      liquid to a rim (32g, 32g-2b).
  *
  * Constants are copied here under the same names as `src/lib/soapFilm.ts` rather
  * than imported from it, so the GPU solver's bundle never carries the CPU

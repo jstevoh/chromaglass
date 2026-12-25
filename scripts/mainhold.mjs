@@ -1,8 +1,9 @@
-// Main held red: while the same check is red on two main deploys running, every
-// open PR is told so (`npm run mainhold`; PLAN.md 19am). The status is advisory
-// (19am-2): the owner kept it out of the required checks, and since 2026-11-22 a PR
-// green on its own checks merges past the hold; the hold names the red check and,
-// through `fixes-main`, the PR that fixes it.
+// Main held red: while the same check is red on two main deploys running, main
+// is held, and `npm run mainhold` says so and names the check (PLAN.md 19am).
+// The hold is advisory (19am-2): since 2026-11-22 a PR green on its own checks
+// merges past it. It is a fact to read before a merge (the ship skill and
+// docs/handoff.md's merge step do), and since 19ak-77 no longer a mark on every
+// pull request ("The mark on pull requests", below).
 //
 // What was reported. The owner's rule since 2026-11-01 says that when the same
 // check is red on two deploys in a row, nothing merges but the fix until a
@@ -47,19 +48,36 @@
 // result, so a re-run of a red deploy keeps the hold until it finishes. A
 // first attempt still running is not counted yet: it may be cancelled.
 //
-// Why a commit status posted from `hold.yml`, not a step in `checks.yml`: a
-// PR's `Checks` run measures its tree once, but main turns red after that,
-// while the PR sits green. The hold has to reach PRs that already passed, so
-// every run posts on every open PR whose status differs from the verdict (read
-// in one GraphQL query, so a push to one PR costs one post and not forty). It
-// refuses a merge by itself only once the ruleset on main requires it
-// (19am-2); until then the ship skill and docs/handoff.md's merge step read it.
+// The mark on pull requests, and why it came off (19ak-77). From 2026-11-09
+// `hold.yml` posted the hold as a commit status, `Main not held red`, on every
+// open PR: red on all of them while main was held, but for the one labelled
+// `fixes-main`. It was posted from its own workflow and not from a step in
+// `checks.yml` because main turns red after a PR's `Checks` run has passed,
+// and the hold had to reach PRs that were already green. It never refused a
+// merge (the owner kept it out of the required checks, 19am-2). What it did
+// do, once every Mac shard was red on every full deploy (the standing Mac
+// reds, from 2026-12-19), was put a red cross on every open PR for five days,
+// whatever the PR changed, beside whatever the PR's own checks said. On
+// 2026-12-24 the owner asked why pull request runs fail all the time; this
+// was the one cause on all of them, and the owner chose to take the mark off
+// pull requests.
+//
+// So nothing posts a red status now, and `hold.yml` no longer runs on a pull
+// request. A status cannot be deleted, only answered by a newer one of the
+// same name, so `--post` reads every open PR (one GraphQL query: each head and
+// the mark it carries) and posts a green `Main not held red` on each head that
+// still carries the red one, saying where the hold is read now. Once those are
+// answered a run posts nothing. `hold.yml` still runs it after each deploy on
+// main, which is also what answers a PR whose branch has the old `hold.yml`:
+// that copy runs on the PR's pushes but checks out main's copy of this
+// script, which clears and never marks.
 //
 // Usage:
 //   node scripts/mainhold.mjs               the hold now (needs GITHUB_TOKEN)
 //   node scripts/mainhold.mjs --history 40  the hold after each of the last 40 deploys
 //   node scripts/mainhold.mjs --runs f.json the same, from a saved list of runs
-//   node scripts/mainhold.mjs --post        post the status on every open PR (hold.yml)
+//   node scripts/mainhold.mjs --post        answer the red mark left on open PRs, then
+//                                           print the hold (hold.yml)
 //   node scripts/mainhold.mjs --self-test   the rule against fixed histories,
 //                                           11-08's among them (Measure, logic)
 
@@ -67,7 +85,6 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export const CONTEXT = 'Main not held red';
-export const LABEL = 'fixes-main';
 const GATE = 'Already checked on its PR';
 const BUILD = 'Build and deploy';
 
@@ -102,16 +119,27 @@ export function holdFrom(runs) {
   return { held: same.length > 0, same: same.sort(), last, before, newest: counted[0] };
 }
 
-// The status a PR gets. GitHub cuts a description at 140 characters. The
-// green one does not name a deploy, so that a green deploy after a green one
-// changes no PR's status and posts nothing.
 const short = (n) => n.replace(/^Checks \/ /, '');
-export function statusFor(hold, labels) {
-  if (!hold.held) return { state: 'success', description: 'No check red on two main deploys running' };
-  const what = `${hold.same.map(short).join(', ')} red on deploys ${hold.before.number} and ${hold.last.number}`;
-  if (labels.includes(LABEL)) return { state: 'success', description: `Held (${what}); this PR is labelled ${LABEL}`.slice(0, 140) };
-  const tail = `: only a PR labelled ${LABEL} merges until it is green`;
-  return { state: 'failure', description: (what.slice(0, 140 - tail.length) + tail).slice(0, 140) };
+
+// What answers a red mark left on a PR's head ("The mark on pull requests",
+// above). GitHub cuts a description at 140 characters. It is the same on every
+// PR and names no deploy, so a head answered once is never posted on again.
+export const CLEARED = { state: 'success', description: 'The main hold no longer marks pull requests; `npm run mainhold` says whether main is held' };
+
+// The open PRs whose head still carries the red mark. `error` is taken with
+// `failure`: this script never posted one, but either is a red cross on the
+// PR. A head with no mark at all is left alone: it was pushed after the last
+// red post, or will be green by its own checks, and a status nobody needs is
+// one more line on every PR.
+export const stillMarked = (prs) => prs.filter((p) => p.state === 'failure' || p.state === 'error');
+
+// `send` is `api` except in the self-test. Returns the PRs it answered.
+export async function clearMarks(prs, send) {
+  const marked = stillMarked(prs);
+  for (const p of marked) {
+    await send(`statuses/${p.sha}`, { method: 'POST', body: JSON.stringify({ ...CLEARED, context: CONTEXT, target_url: `https://github.com/${REPO}/blob/main/scripts/mainhold.mjs` }) });
+  }
+  return marked;
 }
 
 // --- GitHub ---------------------------------------------------------------
@@ -234,41 +262,37 @@ export const enoughNow = (runs) => {
   return true;
 };
 
-// One GraphQL query: every open PR on main, its head, labels, and the status
-// this posts as it stands, so only the PRs whose status differs get a post.
-async function openPRs() {
+// One GraphQL query a page: every open PR on main, its head, and the mark on
+// that head as it stands (null when the head has none, or when the PR's last
+// commit is not its head). The self-test runs it against a stand-in that
+// answers only what the query asks for. `doCall` is `call` except there.
+export const OPEN_PRS_QUERY = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,baseRefName:"main",first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{number headRefOid commits(last:1){nodes{commit{oid status{context(name:${JSON.stringify(CONTEXT)}){state description}}}}}}}}}`;
+export async function openPRs(doCall = call) {
   const [owner, name] = REPO.split('/');
   const out = [];
   let after = null;
   for (;;) {
-    const q = `query($owner:String!,$name:String!,$after:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,baseRefName:"main",first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{number headRefOid labels(first:50){nodes{name}}commits(last:1){nodes{commit{oid status{context(name:${JSON.stringify(CONTEXT)}){state description}}}}}}}}}`;
-    const res = await call('https://api.github.com/graphql', { method: 'POST', body: JSON.stringify({ query: q, variables: { owner, name, after } }) });
+    const res = await doCall('https://api.github.com/graphql', { method: 'POST', body: JSON.stringify({ query: OPEN_PRS_QUERY, variables: { owner, name, after } }) });
     if (res.errors) throw new Error(`graphql: ${JSON.stringify(res.errors).slice(0, 200)}`);
     const prs = res.data.repository.pullRequests;
     for (const p of prs.nodes) {
       const now = p.commits.nodes[0]?.commit;
       const s = now?.oid === p.headRefOid ? now.status?.context : null;
-      out.push({ number: p.number, sha: p.headRefOid, labels: p.labels.nodes.map((l) => l.name), state: s?.state?.toLowerCase() ?? null, description: s?.description ?? null });
+      out.push({ number: p.number, sha: p.headRefOid, state: s?.state?.toLowerCase() ?? null, description: s?.description ?? null });
     }
     if (!prs.pageInfo.hasNextPage) return out;
     after = prs.pageInfo.endCursor;
   }
 }
 
+// The marks first, the hold after: if main's deploys cannot be read (GitHub
+// down on that URL past the retries), the PRs are answered all the same.
 async function post() {
-  const hold = holdFrom(await deploys(enoughNow));
-  console.log(describe(hold));
-  const target = hold.held ? hold.last.url : `https://github.com/${REPO}/blob/main/scripts/mainhold.mjs`;
-  let posted = 0;
   const prs = await openPRs();
-  for (const p of prs) {
-    const s = statusFor(hold, p.labels);
-    if (p.state === s.state && p.description === s.description) continue;
-    await api(`statuses/${p.sha}`, { method: 'POST', body: JSON.stringify({ ...s, context: CONTEXT, target_url: target }) });
-    posted++;
-    console.log(`#${p.number} ${p.sha.slice(0, 7)} ${s.state}: ${s.description}`);
-  }
-  console.log(`${posted} of ${prs.length} open PRs posted; the rest already said so`);
+  const cleared = await clearMarks(prs, api);
+  for (const p of cleared) console.log(`#${p.number} ${p.sha.slice(0, 7)} was ${p.state} (${p.description}); answered green`);
+  console.log(`${cleared.length} of ${prs.length} open PRs still carried the red mark${cleared.length ? ' and were answered' : ''}`);
+  console.log(describe(holdFrom(await deploys(enoughNow))));
 }
 
 // A saved list: { number, conclusion, jobs }, or a lookup's own shape with
@@ -280,7 +304,7 @@ const fromFile = (f) => JSON.parse(fs.readFileSync(f, 'utf8')).map((r) => ({
 
 function describe(hold) {
   if (!hold.held) return `not held${hold.newest ? ` (newest counted deploy ${hold.newest.number}: ${hold.newest.conclusion})` : ''}`;
-  return `HELD: ${hold.same.map(short).join(', ')} red on deploys ${hold.before.number} and ${hold.last.number}; only a PR labelled ${LABEL} merges`;
+  return `HELD: ${hold.same.map(short).join(', ')} red on deploys ${hold.before.number} and ${hold.last.number}; the fix for it goes first`;
 }
 
 function history(runs) {
@@ -370,16 +394,79 @@ async function selfTest() {
   check(holdFrom(late.slice(0, stopAt(late))).held, 'and does not stop on docs-only deploys before the reds behind them', `stopped after ${stopAt(late)}`);
   check(!enoughNow([docs(2), docs(1)]), 'two docs-only deploys are not enough to say main is clear');
 
-  const s1 = statusFor(h701, []);
-  check(s1.state === 'failure' && s1.description.includes('fifth') && s1.description.includes(LABEL), 'a PR without the label is refused while held', s1.description);
-  const s2 = statusFor(h701, ['review-owed', LABEL]);
-  check(s2.state === 'success' && s2.description.includes(LABEL), `a PR labelled ${LABEL} passes while held`, s2.description);
-  check(statusFor(holdFrom(real), []).state === 'success', 'every PR passes when main is not held');
-  check(statusFor(holdFrom([green(5)]), []).description === statusFor(holdFrom([green(9)]), []).description, 'the green status names no deploy, so a green deploy posts nothing new');
-  const long = 'abcdefghijklmnopqrstuvwxyz'.split('').map((c) => c.repeat(9));
-  const many = { held: true, same: long, last: { number: 9 }, before: { number: 8 } };
-  const s3 = statusFor(many, []);
-  check(s3.description.length <= 140 && s3.description.endsWith('until it is green'), 'a long list of checks still fits 140 characters and keeps what to do', `${s3.description.length} chars`);
+  // The mark on pull requests (19ak-77): nothing posts a red one, and the red
+  // ones left on open PRs are answered green. First the workflow: a
+  // `pull_request` run of hold.yml was what marked a PR as it was pushed.
+  const holdYml = fs.readFileSync(new URL('../.github/workflows/hold.yml', import.meta.url), 'utf8');
+  const events = holdYml.split(/^on:\n/m)[1]?.split(/^\S/m)[0].match(/^  \w+:/gm)?.map((e) => e.trim().slice(0, -1)) ?? [];
+  check(events.join() === 'workflow_run,workflow_dispatch', 'hold.yml runs after a deploy on main and by hand, never on a pull request', events.join());
+
+  // Then the read. A cloud session cannot send GraphQL to GitHub (its proxy
+  // refuses it), so the query is proved here against a stand-in that answers
+  // as GraphQL does: only the fields the query asks for, from a full record of
+  // seven open PRs over two pages. A query that stops asking for the status,
+  // misnames a field the reading uses or never asks for the second page leaves
+  // a red PR unanswered, which is what the lines below would then say. What it
+  // cannot prove is that GitHub's schema has these names: they are the ones
+  // this script has read on every run since 2026-11-09, less the labels.
+  const selection = (q) => {
+    const toks = q.replace(/\([^()]*\)/g, '').match(/[{}]|[A-Za-z_]\w*/g);
+    let i = 0;
+    const set = () => {
+      const out = {};
+      for (let last = null; i < toks.length; i++) {
+        if (toks[i] === '{') { i++; out[last] = set(); } else if (toks[i] === '}') return out; else out[(last = toks[i])] = true;
+      }
+      return out;
+    };
+    return set();
+  };
+  const pick = (v, sel) => {
+    if (Array.isArray(v)) return v.map((x) => pick(x, sel));
+    if (v === null || v === undefined) return null;
+    if (sel === true) { if (typeof v === 'object') throw new Error('a field with fields of its own was asked for bare'); return v; }
+    if (typeof v !== 'object') throw new Error('fields were asked of a plain value');
+    return Object.fromEntries(Object.keys(sel).map((k) => { if (!(k in v)) throw new Error(`no field ${k}`); return [k, pick(v[k], sel[k])]; }));
+  };
+  const pr = (number, state, o = {}) => ({
+    number, headRefOid: `head${number}`, title: 'not asked for', labels: { nodes: [] },
+    commits: { nodes: [{ commit: { oid: o.oid ?? `head${number}`, status: o.noStatus ? null : { state: 'FAILURE', context: state ? { state, description: `was ${state}`, targetUrl: 'x' } : null } } }] },
+  });
+  const pages = {
+    null: { pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [pr(1, 'FAILURE'), pr(2, 'SUCCESS'), pr(3, null, { noStatus: true }), pr(4, null)] },
+    c1: { pageInfo: { hasNextPage: false, endCursor: 'c2' }, nodes: [pr(5, 'ERROR'), pr(6, 'FAILURE'), pr(7, 'FAILURE', { oid: 'older' })] },
+  };
+  const asked = [];
+  const github = async (url, init) => {
+    const { query, variables } = JSON.parse(init.body);
+    asked.push(`${url} ${init.method} ${variables.owner}/${variables.name} ${variables.after}`);
+    try {
+      return { data: pick({ repository: { pullRequests: pages[variables.after] } }, selection(query).query) };
+    } catch (e) {
+      return { errors: [{ message: e.message }] };
+    }
+  };
+  const depth = [...OPEN_PRS_QUERY].reduce((d, c) => (d < 0 ? d : c === '{' ? d + 1 : c === '}' ? d - 1 : d), 0);
+  check(depth === 0, 'the open-PR query closes every brace it opens', `${depth} left open`);
+  check(OPEN_PRS_QUERY.includes('context(name:"Main not held red")'), 'and asks each head for the status by its name');
+  const read = await openPRs(github).catch((e) => e.message);
+  const seen = Array.isArray(read) ? read.map((p) => `${p.number}:${p.sha}:${p.state}`).join(' ') : read;
+  check(seen === '1:head1:failure 2:head2:success 3:head3:null 4:head4:null 5:head5:error 6:head6:failure 7:head7:null', 'it reads every open PR over both pages, each head with the mark it carries now', seen);
+  check(asked.join(' | ') === `https://api.github.com/graphql POST ${REPO} null | https://api.github.com/graphql POST ${REPO} c1`, 'asking once per page, the second from where the first ended', asked.join(' | '));
+  const refused = await openPRs(async () => ({ errors: [{ message: 'Field x does not exist' }] })).catch((e) => e.message);
+  check(typeof refused === 'string' && refused.includes('does not exist'), 'a query GitHub refuses stops the run with what it said, not with nothing to clear', String(refused).slice(0, 80));
+
+  // Then the answer: green on the heads that carry the red mark and on no other.
+  const marked = Array.isArray(read) ? stillMarked(read) : [];
+  check(marked.map((p) => p.number).join() === '1,5,6', 'the PRs still marked are the ones red on their head: not a green one, one with no mark, or a mark on an older commit', marked.map((p) => p.number).join());
+  const sent = [];
+  const cleared = Array.isArray(read) ? await clearMarks(read, async (path, init) => { sent.push({ path, method: init.method, ...JSON.parse(init.body) }); }) : [];
+  check(sent.map((x) => `${x.method} ${x.path}`).join() === 'POST statuses/head1,POST statuses/head5,POST statuses/head6' && cleared.length === 3, 'each of those heads gets one post, and no other head any', sent.map((x) => `${x.method} ${x.path}`).join());
+  check(sent.length > 0 && sent.every((x) => x.state === 'success' && x.context === CONTEXT && x.description === CLEARED.description && x.target_url?.startsWith('https://github.com/')), 'the post is green, under the same name, so it answers the red one', JSON.stringify(sent[0] ?? null));
+  check(CLEARED.description.length <= 140 && CLEARED.description.includes('npm run mainhold'), 'and says in 140 characters where the hold is read now', `${CLEARED.description.length} chars`);
+  check(!/state: 'failure'/.test(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('// --- self-test')[0]), 'nothing in this script posts a red status any more');
+  const again = await clearMarks(read.map?.((p) => ({ ...p, state: stillMarked([p]).length ? 'success' : p.state })) ?? [], async () => { throw new Error('posted'); }).catch((e) => e.message);
+  check(Array.isArray(again) && again.length === 0, 'a second run, with those answered, posts nothing', String(again));
 
   // GitHub answering 5xx (11-12: 502 on a run's jobs, twice on one PR's run).
   const answer = (status, body = '{}') => ({ status, ok: status < 400, text: async () => body, json: async () => JSON.parse(body) });

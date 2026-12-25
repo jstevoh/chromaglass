@@ -7,6 +7,7 @@
 // so past visualizations can be replayed exactly.
 
 import { COLOR_HARMONIES } from '../constants';
+import { heldStandIn } from './lavaHold';
 import { TrackEvolutionState, ListenRecord, LyricTheme, TrackIdentity } from './musicTypes';
 
 /** FNV-1a 32-bit — stable across sessions, good enough distribution for seeding. */
@@ -78,7 +79,9 @@ export function trackSeed(isrc: string): TrackSeed {
 // deterministic per ISRC (a song keeps its preset across listens) but the
 // bucket comes from the live audio profile at identification time.
 const PRESET_BUCKETS = {
-  calm:   ['classic', 'jellyfish-bloom', 'velvet-underground', 'clock-glass', 'home-movie', 'lava-lamp'],
+  // Lava Lamp is on hold (lib/lavaHold.ts, PLAN 54r-1n-n): while it is, the calm bucket skips it
+  // rather than handing a song its stand-in, which the bucket already has a look like.
+  calm:   ['classic', 'jellyfish-bloom', 'velvet-underground', 'clock-glass', 'home-movie', 'lava-lamp'].filter(id => heldStandIn(id) === id),
   // Microscopic Chaos sits in both dreamy and heavy on purpose: soft cellular
   // drift on quiet bright tracks, turbulent beads when bass drives the mix.
   dreamy: ['galaxy', 'aurora-borealis', 'fractal-dream', 'microscopic-chaos', 'soap-film'],

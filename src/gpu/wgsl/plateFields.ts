@@ -210,6 +210,7 @@ export const PLATE_FIELDS: Field[] = [
   /* The dish at rest, which the condenser is set for (PLAN 19ak-74e, wgsl/plate/derive.ts dishRestDepth): only the liquid's departure from it bends the lamp. */
   { name: 'dishCurve', type: 'f32', note: "Plate Shape, the solver's plateCurve: the rest dome's depth in the middle over the rim" },
   { name: 'dishCover', type: 'f32', note: "the lead solver's cover gap, gap units (0.03 at 2 mm): the rest dome's mean" },
+  { name: 'layerDepthM', type: 'f32', note: "the Marangoni pool layer's resting depth h₀, metres (PLAN 47g-4); 0 when inactive" },
 ];
 
 export const PLATE_LAYOUT = layOut(PLATE_FIELDS);

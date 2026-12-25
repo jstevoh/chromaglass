@@ -44,3 +44,21 @@ export function remoteVideoDials({ check, root }) {
       `${filed.length - missing.length} of ${filed.length}${asked ? '' : ', and the remote does not ask for all of them'} ${missing.join(', ')}`);
   }
 }
+
+// The patch bay's markup (PLAN 35c), moved here from panel.mjs as it stood.
+export function patchBayDrawn({ check, root, sectionSource, MASTERS, PATCH_TARGETS }) {
+  const bay = sectionSource('patches');
+  check('and the bay is drawn there, not in The Room',
+    bay.includes('data-testid="scene-map-add"') && !sectionSource('room').includes('scene-map-add')
+    && bay.includes('settingKey="shapeImpact"') && !MASTERS.filter(k => k !== 'shapeImpact').some(k => bay.includes(`settingKey="${k}"`)));
+  check('no source can ride a master',
+    !PATCH_TARGETS.some(t => MASTERS.includes(String(t.key))),
+    PATCH_TARGETS.filter(t => MASTERS.includes(String(t.key))).map(t => t.label).join(', '));
+  // A patch row's Control list is its own component (ControlSelect.tsx), so a
+  // row nobody reached holds one option, not three hundred: each look change
+  // adds rows for its fade, and the Mac app's web view kept every option built
+  // (the native leak, 2026-12-23). The groups are read where they are drawn.
+  const aimList = bay.includes('<ControlSelect')
+    ? readFileSync(join(root, 'src/components/settings/ControlSelect.tsx'), 'utf8') : bay;
+  check('and what a patch can aim at is grouped by section', /<optgroup key=\{g\.id\} label=\{g\.name\}>/.test(aimList));
+}

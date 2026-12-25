@@ -19,8 +19,8 @@
 // sessions' own; the eight workflows named never run a Mac shard's steps (the
 // gallery, controls and film workflows run on a label or by hand, the iPhone
 // and Mac apps have their own, `ready.yml` only labels a PR after
-// `Checks` has run, PLAN.md 19al, and `hold.yml` only posts a status after a
-// deploy, PLAN.md 19am); `ios/` and `desktop/` are the native
+// `Checks` has run, PLAN.md 19al, and `hold.yml` only answers an old status after a
+// deploy, PLAN.md 19am, 19ak-77); `ios/` and `desktop/` are the native
 // apps, which `npm run build` does not read and which `ios.yml` and
 // `desktop.yml` build. Four scripts about the workflows themselves
 // (`closedruns.mjs`, `macqueue.mjs`, `deploygate.sh`, `mainhold.mjs`) are run by Measure, the
