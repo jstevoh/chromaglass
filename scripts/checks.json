@@ -361,6 +361,23 @@
       ]
     },
     {
+      "name": "The APC40 plays Decks",
+      "shard": "logic",
+      "run": "npm run apcdecks -- --owed=cross,back,pad,led,dark,readout",
+      "why": [
+        "PLAN 51c-5, on 51h and 30c-5 (scripts/apcdecks.mjs): with Decks on each look goes to the",
+        "projector that is dark, and the APC40 can neither turn Decks on, nor play the A/B crossfade",
+        "(its crossfader tips the plate), nor say which projector is dark; nor does the projector bank.",
+        "The app's own MIDI hook runs in node on a made board, sent the bytes a hand sends and read by",
+        "the bytes its lights are sent. Owed, each until it is built: [cross] one more pad layout lends",
+        "the crossfader to the crossfade, end to end; [back] off that layout it is Tilt again, or what",
+        "the operator learned, also after the app was closed on it and opened; [pad] a pad turns Decks",
+        "on and off; [led] it is lit by whether Decks is on; [dark] a light follows the dark deck;",
+        "[readout] the bank says which one it is, desk and phone. Held today: the four layouts leave",
+        "the crossfader on Tilt and a learned one alone. Whoever builds a line takes its id out."
+      ]
+    },
+    {
       "name": "Inputs land at a fixed delay from when they began",
       "shard": "logic",
       "run": "npm run inputstamp",
