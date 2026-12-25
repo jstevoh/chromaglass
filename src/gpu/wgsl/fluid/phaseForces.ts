@@ -605,6 +605,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 @group(0) @binding(2) var src: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(src, clampP(p, n), 0).r; }
+fn csAt(x: vec2f, n: f32) -> f32 {
+  let q = x - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  return mix(mix(cs(i, n), cs(i + vec2i(1, 0), n), f.x), mix(cs(i + vec2i(0, 1), n), cs(i + vec2i(1, 1), n), f.x), f.y);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -612,7 +618,17 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let g = vec2f(
     4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
     4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
-  let d = (cs(p, n) - 0.5) / max(length(g), A.a.y);
+  var d = (cs(p, n) - 0.5) / max(length(g), A.a.y);
+  if (abs(d) < 2.0 * A.a.x + 1.0) {
+    let at = vec2f(p) + 0.5;
+    var x = at - d * g / max(length(g), A.a.y);
+    for (var i = 0; i < i32(A.a.z); i++) {
+      let gx = 0.5 * vec2f(csAt(x + vec2f(1.0, 0.0), n) - csAt(x - vec2f(1.0, 0.0), n), csAt(x + vec2f(0.0, 1.0), n) - csAt(x - vec2f(0.0, 1.0), n));
+      let l = max(length(gx), A.a.y);
+      x -= clamp((csAt(x, n) - 0.5) / l, -1.0, 1.0) * gx / l;
+    }
+    if (A.a.z > 0.5) { d = sign(cs(p, n) - 0.5) * length(at - x); }
+  }
   let t = clamp(0.5 + 0.5 * d / A.a.x, 0.0, 1.0);
   textureStore(dst, p, vec4f(t * t * (3.0 - 2.0 * t), 0.0, 0.0, 0.0));
 }`,
