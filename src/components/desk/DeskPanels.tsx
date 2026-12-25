@@ -10,6 +10,7 @@ import {
 } from './deskEqual';
 import { MixerPanel } from '../MixerPanel';
 import { LiveShowPanel } from '../LiveShowPanel';
+import { ReadyPanel } from '../ReadyPanel';
 import { PanelGuard } from '../PanelGuard';
 import { VideoShelf } from '../VideoShelf';
 import { ToolAmountChip, ToolAmountLearn, ToolOptions, toolUnder } from '../ToolAmount';
@@ -1366,6 +1367,7 @@ export function PanelBody({ id, p, narrow = false }: { id: string; p: DeskProps;
     case 'tools': return <ToolsBody p={p} />;
     case 'phone': return <PhoneBody p={p} />;
     case 'live': return <LiveShowPanel />;
+    case 'ready': return <ReadyPanel />;
     case 'score': return p.score ? <SongScore {...p.score} onOpenSound={p.onSound} /> : null;
     case 'songs': return p.screens.songs;
     case 'sequences': return p.screens.sequences;
