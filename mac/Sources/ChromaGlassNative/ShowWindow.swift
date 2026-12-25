@@ -585,6 +585,8 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
                 self.metal = nil
                 self.sayMetal()
             }
+            // A page whose window is in the Dock stops drawing, so the wall asks it (54n-11g).
+            made.askPage(web)
             frames.route(MetalProjector.route, on: made.queue) { [weak made] data in made?.take(data) }
             // The page hears a projector that changed size under the wall (MetalProjector.stage).
             made.stageChanged = { [weak self] in self?.sayMetal() }
