@@ -67,10 +67,10 @@ check's own page was lost here after ten minutes).
 
 ## Found
 
-- The thinnest pair of liquids (Thickness 0 and Oil Thickness 0) under a glass lifted to twice
+- **53-16s-1** (S): **the tension step under a lifted glass with the thinnest liquids.** The thinnest pair (Thickness 0 and Oil Thickness 0) under a glass lifted to twice
   its gap is S 37,900 on 1024² at sixty, still past the reach (S 11,500). No scene sets it; the
   bound there wants the step split, or the tension's seconds capped as the bottle's are.
-- A step longer than 1/60 s is spread at half its own S at least (53-3k-1), a choice measured at
+- **53-16s-2** (S): **the tension step at thirty a second with the thinnest liquids.** A step longer than 1/60 s is spread at half its own S at least (53-3k-1), a choice measured at
   S 241. It holds a drop still to S 9471 over 28 steps and does not at 18942: there an oval of
   2.7 cells grew on a drop of radius 120 in 28 steps, its fastest face under 1 cell a step. That
   is 1024² at thirty steps a second with both thickness dials at 0. Main's 6.4 cells are far
@@ -78,10 +78,13 @@ check's own page was lost here after ten minutes).
 
 ## Notes
 
-- Cost: 1024² at the default tension reads 45 cells a pass, not 33, in the two
+- **53-16s**: cost. 1024² at the default tension reads 45 cells a pass, not 33, in the two
   spread passes. The frame time on a real GPU was not read.
 - **13-native-1h-2i / 47p-7c-2w-d-3h**: this does not cure Classic's own runaway at 1024². Read
   before #2145 came in, both the old and the new spread went from 8 to about 50 cells a step
   there, so that has another cause. It was not read again after #2145.
-- `npm run capwave` in full (about twenty minutes on software) was not run on this branch; its
+- **53-16s**: `npm run capwave` in full (about twenty minutes on software) was not run on this branch; its
   own drop and step were, on Dawn: 0.22 of a cell on main after 24 steps, 0.02 here.
+- **38h-16f**: `npm run checks` was red on main. Two changes that each fitted (#2209's `halves`, 9, and
+  #2191's `marangoniburst`, 8.9) put lab49 at 20.9 of a part's 18 minutes. `bubblelevel` (3) runs in
+  lab20 now, 15 minutes there and 17.9 left in lab49.

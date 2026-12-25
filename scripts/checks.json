@@ -9067,7 +9067,7 @@
     },
     {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
-      "shard": "lab49",
+      "shard": "lab20",
       "run": "npm run bubblelevel",
       "minutes": 3,
       "timeout": 12,
