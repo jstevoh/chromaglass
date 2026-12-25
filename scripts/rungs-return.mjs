@@ -51,8 +51,18 @@
  *    rungs mean the same thing and the newest reading is the better one.
  *    The plate is made to fall on the second size by the governor's ordinary
  *    rule (a drawing too dear for the refresh), and must stay fallen when the
- *    first size comes back.
+ *    first size comes back. (What a smaller or larger wall opens on is 6.)
  * 5. A renderer started fresh forgets what was left: it may be another GPU.
+ * 6. A rung on a wall is a share of that wall's pixels, so the same rung on a
+ *    smaller wall is a smaller picture. A plate too dear for a whole 4K wall
+ *    falls to half of it, which is 1920x1080; the projector then changes to
+ *    1920x1080, and half of that is 960x540, a quarter of what the GPU was
+ *    drawing a moment before (read on a Mac, PLAN 13-native-1h-2o). It must
+ *    open on the largest share that draws no more than it was drawing, and go
+ *    back to where it was when the 4K wall comes back. Read too for a second
+ *    wall whose ladder is spelled the same as the first (2560x1440), for a
+ *    size passed through on the way, for a wall seen too briefly to have
+ *    proven anything, and for a plate that held the 4K wall whole.
  *
  * What this cannot see: why the climb back took 24 to 44 seconds on the Mac
  * and not the ten or so the climb clocks give, and the laptop's layer
@@ -318,6 +328,103 @@ console.log(`  the laptop's ladder ${laptop.rungs.map(text).join(' ')}, opens ${
   check('a renderer started fresh under the wall forgets the laptop\'s rung: it may be another GPU, and its ladder opens as a launch\'s',
     !same(back, home) && same(back, expected),
     `left on ${text(home)} before the restart, laptop opens ${text(back)}`);
+}
+
+// ── 6: a smaller wall is drawn with the pixels the last one was drawn with ──
+{
+  const HD = { width: 1920, height: 1080 };
+  const QHD = { width: 2560, height: 1440 };
+  /**
+   * A plate's price on a wall of this size. `draw` is at all of the wall's
+   * pixels, and the walls here differ in how many that is, so each plate is
+   * given its price on the 4K wall and charged by the pixel on the others.
+   */
+  const priced = (draw, size) => ({ ...wallPlate, draw: (draw * size.width * size.height) / (WALL.width * WALL.height) });
+  const DEAR = 24;
+  const pixels = (size, r) => Math.round(size.width * r.dpr) * Math.round(size.height * r.dpr);
+  const drawn = (size, r) => `${Math.round(size.width * r.dpr)}x${Math.round(size.height * r.dpr)} (${text(r)})`;
+  /** A 4K wall whose plate is too dear to draw whole, left until the governor has settled at half. */
+  const fallen = () => {
+    clock = 0;
+    store.clear();
+    const l = launch(WALL);
+    drive(l, priced(DEAR, WALL), 40, 5);
+    return l;
+  };
+  /** The largest share on this grid that draws no more than `most` pixels on this wall. */
+  const fits = (size, grid, most) => qualityLadder('local', 'strong', size, Number.POSITIVE_INFINITY).rungs
+    .filter((r) => r.grid === grid && pixels(size, r) <= most * 1.01)
+    .sort((a, b) => b.dpr - a.dpr)[0];
+
+  {
+    const l = fallen();
+    const on4k = l.rung();
+    const most = pixels(WALL, on4k);
+    const onHd = l.stageTo(HD);
+    const wanted = fits(HD, on4k.grid, most);
+    check('a plate that fell to half of a 4K wall is drawn whole when the wall changes to 1920x1080: the same pixels, not a quarter of them',
+      on4k.dpr === 0.5 && wanted.dpr === 1 && same(onHd, wanted),
+      `4K drawn at ${drawn(WALL, on4k)}, then 1920x1080 at ${drawn(HD, onHd)}, expected ${drawn(HD, wanted)}`);
+    drive(l, priced(DEAR, HD), 12, 6);
+    const held = l.rung();
+    check('and it holds there, on the same plate, for the next twelve seconds',
+      same(held, wanted), `on ${text(held)} after 12 s, opened on ${text(onHd)}`);
+    const back = l.stageTo(WALL);
+    check('and the 4K wall coming back opens on the half it was left on, not whole, which is four times the pixels',
+      same(back, on4k), `back at 4K on ${drawn(WALL, back)}, left on ${text(on4k)}`);
+  }
+  {
+    // Both walls are over the 1024² rung's limit, so their ladders are spelled the same.
+    const l = fallen();
+    const on4k = l.rung();
+    const onQhd = l.stageTo(QHD);
+    const wanted = fits(QHD, on4k.grid, pixels(WALL, on4k));
+    check('a smaller wall whose ladder is spelled the same as the last one is fitted too (4K to 2560x1440)',
+      on4k.dpr === 0.5 && wanted.dpr === 0.75 && same(onQhd, wanted),
+      `4K drawn at ${drawn(WALL, on4k)}, then 2560x1440 at ${drawn(QHD, onQhd)}, expected ${drawn(QHD, wanted)}`);
+  }
+  {
+    // A window dragged smaller announces every size on the way, each a small step from the last.
+    const l = fallen();
+    const on4k = l.rung();
+    for (let w = 3760; w > 1920; w -= 80) {
+      const size = { width: w, height: Math.round(w * 9 / 16) };
+      l.stageTo(size);
+      drive(l, priced(DEAR, size), 0.1, 7);
+    }
+    const onHd = l.stageTo(HD);
+    check('a wall that shrinks by small steps ends where one that shrinks at once does',
+      same(onHd, fits(HD, on4k.grid, pixels(WALL, on4k))), `4K on ${text(on4k)}, dragged to 1920x1080 on ${text(onHd)}`);
+  }
+  {
+    // Half is what 1920x1080 could carry; two seconds at 4K do not prove four times that.
+    clock = 0;
+    store.clear();
+    const l = launch(HD);
+    const HEAVY = 160;
+    drive(l, priced(HEAVY, HD), 60, 8);
+    const onHd = l.rung();
+    l.stageTo(WALL);
+    drive(l, priced(HEAVY, WALL), 2, 9);
+    const on4k = l.rung();
+    const back = l.stageTo(HD);
+    check('a larger wall seen for two seconds proves nothing: the smaller one comes back on what it had fallen to',
+      onHd.dpr < 1 && back.dpr <= onHd.dpr && back.grid <= onHd.grid,
+      `1920x1080 fell to ${text(onHd)}, 4K on ${text(on4k)} for 2 s, back on ${text(back)}`);
+  }
+  {
+    clock = 0;
+    store.clear();
+    const l = launch(WALL);
+    drive(l, wallPlate, 40, 10);
+    const on4k = l.rung();
+    const onHd = l.stageTo(HD);
+    drive(l, wallPlate, 12, 11);
+    const back = l.stageTo(WALL);
+    check('a plate that holds the 4K wall whole is whole on the smaller one and whole again on the way back',
+      on4k.dpr === 1 && onHd.dpr === 1 && back.dpr === 1,
+      `4K on ${text(on4k)}, 1920x1080 on ${text(onHd)}, back on ${text(back)}`);
+  }
 }
 
 // ── the wiring: a stage that comes or goes re-ladders through `govern` ──

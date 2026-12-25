@@ -466,13 +466,18 @@ same engine runs on the page and each message is a call (Safari's worker support
 - `governor.ts`: `makeGovernor(refs)`: `govern(r, fresh)` and `syncLook()`, the quality ladder for the
   canvas's target (the laptop's screen or a projector's pixels), the governor rebuilt
   when its rungs change, keeping the rung it is on when that rung is still on the new
-  ladder, and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
+  ladder (between two walls of different sizes, the rung that keeps the pixels:
+  `wallShare.ts`), and per-GPU, per-look step measurements (`StepMemo`) persisted in `localStorage`
   and dropped when `SOLVER_BUILD` changes (PLAN 47p-7c-2s). A fresh launch opens on the
   rung this GPU and look last held (`openOnHeld`), and so does a look applied in the first
   ten seconds (`LOOK_AT_LAUNCH_S`), so the second launch takes no climb and no 1024² try. Owns `ladderKey`. `refs`
   (`GovernorRefs`, `GovernorFeed`) are `governorRef`, `stageRef`, `gridCapRef`, `tier`, and
   optional `livePresetRef`, `handoffRef`. `govern` is never called in a frame; `syncLook` is a
   single string check unless the look changed.
+- `wallShare.ts`: `makeWallShare()`: `open(size, rungs, was, now)` and `settled(size, rung, now)`,
+  the rung a wall opens on after a wall of another size: the largest share that draws no more
+  pixels than the last wall carried, and back down when a wall as large returns
+  (PLAN 13-native-1h-2o). Used by `governor.ts` only.
 - `clocks.ts`: `makeClocks(refs)`: `resetStamps` (every stamp on the clock being left: the
   timers' stamps, Evolve's, the beat clock, sound learn, the song's shape, the bar, the
   melody walk, the back look let go, and `inkTitleRef` cleared so no live or earlier render's ink title/logo melt/reveal leaks across a render boundary, PLAN 37x-11a) and `resetPlateClocks` (that, and everything the frame
