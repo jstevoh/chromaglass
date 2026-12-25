@@ -45,7 +45,9 @@ the dye's three slump kernels. They now start when built:
   answered `ok: true`, `12 kernels start when built, in 3 looks`: the slump's gate opened 27 to 33 s
   after each look's first step and Classic's levelling 190 s after it.
 
-After: **76 asked (the ledger's opening lists 71), first step at 13.84 s, 12.73 s of it building**, on the same software WebGPU. `--owed=count` stays in the check's run
+After: **76 asked (the ledger's opening lists 71)**, on the same software WebGPU, read twice: first
+step at 13.84 s before main was merged in and at 15.19 s after (14.10 s of it building). One run each
+on a shared machine, so the seconds are noise here and only the count is claimed. `--owed=count` stays in the check's run
 line; only its `why` gained the new number. The bar is the owner's and was not touched.
 
 What a cloud session could not show. `npm run startup` is a Mac check: on software WebGPU its parts
