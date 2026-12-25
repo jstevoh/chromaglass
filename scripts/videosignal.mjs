@@ -2,7 +2,7 @@
 /**
  * The old video machines do to a picture what the real ones did (PLAN 59-19b).
  *
- *   npm run videosignal        (the lab, on SwiftShader or a GPU: under a minute)
+ *   npm run videosignal        (the lab, on SwiftShader or a GPU: about two minutes)
  *
  * Drawn pictures for a plate, so what comes out can be read against what went
  * in:
@@ -57,6 +57,56 @@ try {
   const [ridge] = await run({ raster: 1, rasterLines: 24, rasterHeight: 0.2 }, (u, v) => (Math.abs(v - 0.3) < 0.03 && u > 0.5 ? [255, 255, 255] : [0, 0, 0]));
   const top = peaks(ridge, 380).filter((y) => lum(px(ridge, 380, y)) > 150).map((y) => y / H);
   check('a bright bar at 0.30 of the height stands at 0.30 and what 65% of the lift adds', top.length > 0 && top.every((y) => Math.abs(y - 0.43) < 0.05), top.map((y) => f(y, 2)).join(', '));
+
+  /*
+    2b. Relief Smooth. A line is drawn in 320 segments and its lift was read at
+    one point of each, so where the liquid is finer than a segment the line
+    was a sawtooth (the Scan Relief films of 2026-12-23, a tooth a segment
+    wherever Galaxy is fine-grained). The picture here is that case with a
+    known answer: columns one pixel wide, dark and light by turns, which is
+    finer than a segment (a pixel and a half), so the points a line is read
+    at fall on a light column, between two, on a dark one and between two
+    again, and the line goes up and down by the whole lift every three
+    pixels; averaged along itself it stands flat at the mean of the two.
+    Eight lines, far enough apart that a tooth never reaches the next line,
+    and the bottom one followed across the middle of the picture: how far it
+    steps from one column to the next, as a mean, in rows, and the rows it
+    spans (the whole lift is 14.4, and a follower that had lost the bottom
+    line for the next would read 45). Flat is at row 28: the line's own
+    place, 22.5, and the lift of the mean grey less the 0.35 a line stands
+    down by. At a half the dial reaches half as far: over columns three
+    pixels wide, a wave two segments long, it lowers the wave and at 1 lays
+    it nearly flat. And it may not flatten what is wider than its reach: the
+    two flat halves of line 2 keep their lift, read four segments either side
+    of the step, where a reach a few times too long would have rounded it
+    off (at twenty times, 4 rows there for 28).
+    Relief Smooth left out is Relief Smooth at 0: that line holds the default
+    and no more. That at 0 the picture is today's is held by every line of
+    this file that was here before the dial, none of which names it.
+  */
+  const fine = (u) => { const v = Math.floor(u * 480) % 2 ? 179 : 77; return [v, v, v]; };
+  const halves = (u) => (u < 0.5 ? [77, 77, 77] : [179, 179, 179]);
+  const bottom = (p) => { const rows = []; for (let x = 60; x < 420; x++) { const at = peaks(p, x); if (!at.length) return null; rows.push(at[0]); } return rows; };
+  const rough = (rows) => rows ? mean2(rows.slice(1).map((y, i) => Math.abs(y - rows[i]))) : NaN;
+  const span = (rows) => rows ? Math.max(...rows) - Math.min(...rows) : NaN;
+  const SAW = { raster: 1, rasterLines: 8, rasterHeight: 0.1 };
+  const [saw] = await run(SAW, fine), [laid] = await run({ ...SAW, rasterSmooth: 1 }, fine), [zero] = await run({ ...SAW, rasterSmooth: 0 }, fine);
+  const sawRows = bottom(saw), flatRows = bottom(laid);
+  const level = H * (0.5 / 8 + ((77 + 179) / 2 / 255 - 0.35) * 0.1);
+  check('over a picture finer than a segment a line read at points is a sawtooth, and Relief Smooth lays it flat at the mean',
+    rough(sawRows) > 1.5 && span(sawRows) > 6 && span(sawRows) < 20 && rough(flatRows) < 0.6 && span(flatRows) <= 2 && Math.abs(mean2(flatRows ?? [NaN]) - level) < 1.5,
+    `a step of ${f(rough(sawRows), 2)} rows a column over a span of ${span(sawRows)} at 0; ${f(rough(flatRows), 2)} over ${span(flatRows)} at 1, at row ${f(mean2(flatRows ?? [NaN]), 1)} for ${f(level, 1)}`);
+  // Columns three pixels wide, two segments: wide enough that half the dial's reach does not span a light and a dark one whole, and all of it does.
+  const coarse = (u) => { const v = Math.floor(u * 160) % 2 ? 179 : 77; return [v, v, v]; };
+  const waves = [];
+  for (const smooth of [0, 0.5, 1]) { const [p] = await run({ ...SAW, rasterSmooth: smooth }, coarse); waves.push(span(bottom(p))); }
+  check('at a half it is part of the way: a wave two segments wide stands, is lowered, and is laid nearly flat', waves[0] > 10 && waves[1] < 0.8 * waves[0] && waves[1] > 0.3 * waves[0] && waves[2] < 0.3 * waves[0],
+    `the bottom line spans ${waves[0]} rows at 0, ${waves[1]} at a half, ${waves[2]} at 1`);
+  check('Relief Smooth left out is Relief Smooth at 0', same(saw, zero), `${f(changed(saw, zero) * 100, 2)}% of the picture differs`);
+  const [kept] = await run({ raster: 1, rasterLines: 24, rasterHeight: 0.2, rasterSmooth: 1 }, halves);
+  const keptLift = (peaks(kept, 380)[0] - peaks(kept, 100)[0]) / H, nearLift = (peaks(kept, 252)[0] - peaks(kept, 228)[0]) / H;
+  check('and what is wider than its reach keeps its lift, right up to four segments from a step', Math.abs(keptLift - want) < 0.006 && Math.abs(nearLift - want) < 0.006,
+    `the brighter half stands ${f(keptLift)} of the frame higher at 1, and ${f(nearLift)} twelve pixels either side of the step, for ${f(want)}`);
 
   // 3
   const ramp = (u) => { const v = 255 * u; return [v, v, v]; };

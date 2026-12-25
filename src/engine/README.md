@@ -187,9 +187,13 @@ same engine runs on the page and each message is a call (Safari's worker support
   `performGesture`, `performGestureBanked`), with `PlateGesture` (named by
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
-  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `releaseHeld`,
+  `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
   `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
   and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
+  `actAt(act, at?)` holds a struck note or a note's voice on the same line, so a note and the
+  gesture made with it land in one frame, in the order they were made (the acts'
+  `fireEnvelopes(velocity, source, at?)` and `noteVoice(event, target, at?)`, fed by the worker's
+  `command` message's `at`; PLAN 54i-2d, `npm run inputstamp`);
   the handle's `applyGesture(g, at?)` goes through it, and the worker's `gesture` message's `at`
   reaches it unchanged (the worker's clock is the page's); `frame/room.ts`
   `makeReadVideoFrame(state)`; and the stage clocks (`lib/stageClocks.ts`). Each body moved from
