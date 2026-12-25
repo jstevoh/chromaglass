@@ -18,8 +18,10 @@
  * takes the front as a clicked app does, started and ended by the app's check case
  * check-cover-app (mac/Sources/ChromaGlassNative/CoverCheck.swift).
  *
- * WHAT IS READ. Three phases of PHASE_SECONDS each: the show in the clear, the show
- * under the other app's window, the show in the clear again. In each, every stage a
+ * WHAT IS READ. Three phases: the show in the clear (PHASE_SECONDS), the show under
+ * the other app's window (COVERED_SECONDS, the long one), the show in the clear again
+ * (PHASE_SECONDS). Each is counted a second at a time, so that a wall that kept up and
+ * then stopped shows as the seconds it stopped in. In each, every stage a
  * frame passes on its way to the wall is counted, so that a frozen wall also says where
  * it froze: the page's own animation frames (what WebKit stops for a page it thinks
  * nobody sees), its timers, the engine's frames, the frames the page's tap sent (the
@@ -45,10 +47,18 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-/** Seconds a phase lasts: long enough that a wall at ten frames a second is plainly
- *  not one at sixty, short enough that three of them and the launch stay under the
- *  app question's two minutes. */
+/** Seconds a phase in the clear lasts: long enough that a wall at ten frames a second
+ *  is plainly not one at sixty. */
 export const PHASE_SECONDS = 8;
+/** Seconds under the cover. The fault was reported over 1,201 refreshes, twenty
+ *  seconds at 60 Hz, and nobody wrote down how long the cover had been up when the
+ *  wall stopped. The first version of this check held the cover for eight seconds and
+ *  judged their average: a review (2026-12-25) showed that a wall live for six of them
+ *  and dead after still passed, and that a wall that stops ten seconds in was never
+ *  looked at. So the cover stays longer than the whole report, and the last
+ *  LAST_SECONDS of it are held to the bar by themselves. */
+export const COVERED_SECONDS = 30;
+export const LAST_SECONDS = 3;
 /** The share of its rate in the clear that a covered wall must keep. Not all of it:
  *  the cover's own app draws, and the first refreshes after the front changes hands
  *  are the window server's. A wall starved by macOS is at none, or at one a second. */
@@ -61,7 +71,7 @@ export const LIVE_PER_SECOND = 10;
  *  arm only changes what it waits for before it opens the wall. */
 export const coveredQuestion = (arm) => `
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const out = { arm: ${JSON.stringify(arm)}, phaseSeconds: ${PHASE_SECONDS} };
+const out = { arm: ${JSON.stringify(arm)}, phaseSeconds: ${PHASE_SECONDS}, coveredSeconds: ${COVERED_SECONDS} };
 const wire = window.webkit.messageHandlers.chromaglass;
 const app = (name, body = null) => wire.postMessage({ name, body });
 const m = window.__CHROMAGLASS_NATIVE__ && window.__CHROMAGLASS_NATIVE__.metalProjector;
@@ -101,21 +111,31 @@ requestAnimationFrame(spin);
 const timer = setInterval(() => { ticks++; }, 50);
 const tap = () => (typeof window.__cgMetalProjector === 'function' ? window.__cgMetalProjector() : null) || {};
 const read = () => ({ t: performance.now(), raf: raf, ticks: ticks, frames: frames(), drawn: tap().drawn || 0, sent: tap().sent || 0 });
-const phase = async () => {
-  await m.stats(true);
-  const a = read();
-  await sleep(${PHASE_SECONDS * 1000});
-  const b = read();
-  const s = await m.stats(false);
-  const p = (s && s.projector) || {};
-  const r = p.receiver || {};
-  const w = p.wall || {};
-  return {
-    seconds: (b.t - a.t) / 1000, raf: b.raf - a.raf, ticks: b.ticks - a.ticks, frames: b.frames - a.frames,
-    drawn: b.drawn - a.drawn, sent: b.sent - a.sent,
-    received: r.received || 0, surfaces: r.surfaces || 0, presented: w.presented || 0, repeats: w.repeats || 0, gpuErrors: w.gpuErrors || 0,
-    visibility: document.visibilityState, focus: document.hasFocus(),
-  };
+// One phase is its seconds read one at a time and added up: the wall's counts are
+// zeroed at the start of each second and read at its end, so the sum leaves out only
+// the few milliseconds the two asks take, and \`each\` keeps, per second, its length in
+// milliseconds, the new frames the wall presented and the frames the app took in.
+const phase = async (seconds) => {
+  const sum = { seconds: 0, raf: 0, ticks: 0, frames: 0, drawn: 0, sent: 0, received: 0, surfaces: 0, presented: 0, repeats: 0, gpuErrors: 0 };
+  const each = [];
+  for (let i = 0; i < seconds; i++) {
+    await m.stats(true);
+    const a = read();
+    await sleep(1000);
+    const b = read();
+    const s = await m.stats(false);
+    const p = (s && s.projector) || {};
+    const r = p.receiver || {};
+    const w = p.wall || {};
+    const one = {
+      seconds: (b.t - a.t) / 1000, raf: b.raf - a.raf, ticks: b.ticks - a.ticks, frames: b.frames - a.frames,
+      drawn: b.drawn - a.drawn, sent: b.sent - a.sent,
+      received: r.received || 0, surfaces: r.surfaces || 0, presented: w.presented || 0, repeats: w.repeats || 0, gpuErrors: w.gpuErrors || 0,
+    };
+    for (const k in sum) sum[k] += one[k];
+    each.push([Math.round(one.seconds * 1000), one.presented, Math.max(one.received, one.surfaces)]);
+  }
+  return Object.assign(sum, { each: each, visibility: document.visibilityState, focus: document.hasFocus() });
 };
 // The clear reading is the bar the covered one is held to, so it must not start while
 // the show is still coming up: on the first reading (2026-12-25, a busy Mac) the
@@ -141,12 +161,14 @@ for (let end = performance.now() + 120000, good = 0; good < 3; ) {
   good = offer >= 10 && took >= offer * 0.8 ? good + 1 : 0;
 }
 try {
-  out.clear = await phase();
-  out.coverOn = await app('check-cover-app', { op: 'on', seconds: ${PHASE_SECONDS + 15} });
-  out.covered = await phase();
+  out.clearBefore = await app('check-cover-app', { op: 'state' });
+  out.clear = await phase(${PHASE_SECONDS});
+  out.coverOn = await app('check-cover-app', { op: 'on', seconds: ${COVERED_SECONDS + 20} });
+  out.covered = await phase(${COVERED_SECONDS});
   out.coverOff = await app('check-cover-app', { op: 'off' });
   await sleep(1000);
-  out.again = await phase();
+  out.again = await phase(${PHASE_SECONDS});
+  out.clearAfter = await app('check-cover-app', { op: 'state' });
 } catch (err) {
   out.error = 'the reading stopped: ' + String(err && err.message ? err.message : err);
   try { await app('check-cover-app', { op: 'off' }); } catch (e) {}
@@ -182,9 +204,27 @@ export function judgeCovered(got, arm) {
   const stages = (p) => `${per(p, 'presented').toFixed(1)} new frames/s on the wall (repeats ${p.repeats}), taken in ${per(p, arm === 'plate' ? 'surfaces' : 'received').toFixed(1)}/s`
     + (arm === 'page' ? `, the page sent ${per(p, 'sent').toFixed(1)}/s` : '')
     + `, the engine drew ${per(p, 'frames').toFixed(1)}/s, the page's animation frames ${per(p, 'raf').toFixed(1)}/s, its timers ${per(p, 'ticks').toFixed(1)}/s of 20, page ${p.visibility}${p.focus ? ' with' : ' without'} the focus, ${p.seconds.toFixed(1)} s`;
+  // What feeds the wall is judged beside what it shows. On the first Mac read
+  // (13-native-1u-e) the wall showed a new frame on about half its refreshes, so its
+  // feed could fall by two fifths under a cover and the new frames on the wall not
+  // move: a slowed feed is the start of the fault and must not hide behind that.
+  const fed = arm === 'plate' ? 'surfaces' : 'received';
+  // The last seconds of a phase by themselves: [milliseconds, new frames, taken in].
+  const last = (p, i) => {
+    const e = Array.isArray(p.each) ? p.each.slice(-LAST_SECONDS) : [];
+    const s = e.reduce((n, x) => n + x[0], 0) / 1000;
+    return e.length === LAST_SECONDS && s > 0 ? e.reduce((n, x) => n + x[i], 0) / s : 0;
+  };
+  const trail = (p, i) => (Array.isArray(p.each) ? p.each.map((x) => x[i]).join(' ') : 'not read');
+  // A phase "in the clear" must be one: with the terminal or any other window already
+  // over the show, the covered phase would be held to a covered one.
+  const open = (c) => !!c && c.showSeen === true && c.coverUp === false;
+  const openly = (c) => (c ? `macOS counts the show window as seen ${c.showSeen}, a cover running ${c.coverUp}, the show's app active ${c.active}` : 'the window was not asked about');
   const before = per(a.clear, 'presented');
-  say('in the clear the wall presents new frames',
-    before >= LIVE_PER_SECOND && (a.clear.gpuErrors ?? 0) === 0, stages(a.clear));
+  const feedBefore = per(a.clear, fed);
+  say('in the clear the wall is fed and presents new frames',
+    before >= LIVE_PER_SECOND && feedBefore >= LIVE_PER_SECOND && (a.clear.gpuErrors ?? 0) === 0 && open(a.clearBefore),
+    `${stages(a.clear)}; ${openly(a.clearBefore)}`);
   // The cover must have covered at both ends of the phase: an app that got the front
   // and lost it again to the show (a page that asks for it back) read nothing.
   const on = a.coverOn ?? {};
@@ -199,18 +239,26 @@ export function judgeCovered(got, arm) {
     held(on) && held(end), `at the start: ${told(on)}; at the end: ${told(end)}`);
   // The wall this reading is about is the Metal one. With a projector it is on the
   // projector's screen and no cover on the laptop touches it; without, it is a window
-  // on the show's screen that the show window was moved off (`clear`).
-  const walls = (Array.isArray(end.walls) ? end.walls : []).filter((w) => w.metal);
+  // on the show's screen that the show window was moved off (`clear`). Read at both
+  // ends, as the cover is: a wall hidden when the cover went up and back in view by
+  // its end was not in view for the reading.
+  const metal = (c) => (Array.isArray(c.walls) ? c.walls : []).filter((w) => w.metal);
+  const inView = (c) => metal(c).length > 0 && metal(c).every((w) => w.seen === true && w.hidden <= 0.05);
+  const where = (c) => (metal(c).length ? metal(c).map((w) => `wall ${w.sameScreen ? 'on the show\'s screen' : 'on a screen of its own'}: seen ${w.seen}, ${Math.round(w.hidden * 100)}% under the cover`).join('; ') : 'no Metal wall window was up');
   say('the cover left the wall itself in view (a wall nobody can see is another fault)',
-    walls.length > 0 && walls.every((w) => w.seen === true && w.hidden <= 0.05),
-    walls.length ? walls.map((w) => `wall ${w.sameScreen ? 'on the show\'s screen' : 'on another screen'}: seen ${w.seen}, ${Math.round(w.hidden * 100)}% under the cover`).join('; ') + `; the show window was moved off it: ${JSON.stringify(a.cleared)}` : 'no Metal wall window was up');
+    inView(on) && inView(end), `at the start: ${where(on)}; at the end: ${where(end)}; the show window was moved off it: ${JSON.stringify(a.cleared)}`);
   const during = per(a.covered, 'presented');
-  say(`under the cover the wall keeps presenting new frames (${Math.round(KEPT_SHARE * 100)}% of its rate in the clear or more)`,
-    before >= LIVE_PER_SECOND && during >= before * KEPT_SHARE && (a.covered.gpuErrors ?? 0) === 0,
-    `covered: ${stages(a.covered)}; in the clear before: ${before.toFixed(1)} new frames/s`);
+  const whole = a.covered.seconds >= COVERED_SECONDS * 0.9;
+  say(`under the cover the wall keeps presenting new frames (${Math.round(KEPT_SHARE * 100)}% of its rate in the clear or more, over all ${COVERED_SECONDS} s and over the last ${LAST_SECONDS} by themselves)`,
+    before >= LIVE_PER_SECOND && whole && during >= before * KEPT_SHARE && last(a.covered, 1) >= before * KEPT_SHARE && (a.covered.gpuErrors ?? 0) === 0,
+    `covered: ${stages(a.covered)}; its last ${LAST_SECONDS} s: ${last(a.covered, 1).toFixed(1)} new frames/s; second by second: ${trail(a.covered, 1)}; GPU errors ${a.covered.gpuErrors}; in the clear before: ${before.toFixed(1)} new frames/s`);
+  const feedDuring = per(a.covered, fed);
+  say(`under the cover the wall is still fed (${Math.round(KEPT_SHARE * 100)}% of what it took in in the clear or more, over all of it and over the last ${LAST_SECONDS} s)`,
+    feedBefore >= LIVE_PER_SECOND && whole && feedDuring >= feedBefore * KEPT_SHARE && last(a.covered, 2) >= feedBefore * KEPT_SHARE,
+    `covered: taken in ${feedDuring.toFixed(1)}/s, its last ${LAST_SECONDS} s ${last(a.covered, 2).toFixed(1)}/s; second by second: ${trail(a.covered, 2)}; in the clear before: ${feedBefore.toFixed(1)}/s`);
   const after = per(a.again, 'presented');
-  say('with the cover gone the wall presents as it did before it',
-    before >= LIVE_PER_SECOND && after >= before * KEPT_SHARE, `after: ${stages(a.again)}; before: ${before.toFixed(1)} new frames/s`);
+  say('with the cover gone the show window is in the clear again and the wall presents as it did before it',
+    before >= LIVE_PER_SECOND && after >= before * KEPT_SHARE && open(a.clearAfter), `after: ${stages(a.again)}; ${openly(a.clearAfter)}; before: ${before.toFixed(1)} new frames/s`);
   return lines;
 }
 
@@ -222,41 +270,59 @@ export function judgeCovered(got, arm) {
  * so a wall that "kept up" under no cover cannot pass for the fix.
  */
 export function coveredCore({ check }) {
-  const phase = (presented, over = {}) => ({ seconds: 8, raf: 480, ticks: 160, frames: 480, drawn: 480, sent: 480, received: presented, surfaces: presented, presented, repeats: 480 - presented, gpuErrors: 0, visibility: 'visible', focus: true, ...over });
-  const cover = (over = {}) => ({ active: false, showSeen: false, showKey: false, coverUp: true, coverFront: true, coverAbove: true, coverHides: 1, walls: [{ metal: true, seen: true, sameScreen: true, hidden: 0, underShow: false }], ...over });
-  const reading = (over = {}) => ({ code: 0, answer: JSON.stringify({ arm: 'page', cleared: { cleared: true }, clear: phase(470), coverOn: cover(), covered: phase(465, { focus: false }), coverOff: { atEnd: cover() }, again: phase(470), ...over }) });
+  // A phase at `shown` new frames a second on the wall and `fed` taken in, for
+  // `seconds`; both are nothing before the second `starts` and from the second `dies`.
+  const phase = ({ shown = 58, fed = shown, seconds = PHASE_SECONDS, starts = 0, dies = Infinity, ...over } = {}) => {
+    const each = Array.from({ length: seconds }, (_, i) => (i >= starts && i < dies ? [1000, shown, fed] : [1000, 0, 0]));
+    const sum = (i) => each.reduce((n, x) => n + x[i], 0);
+    return { seconds, raf: 60 * seconds, ticks: 20 * seconds, frames: 60 * seconds, drawn: 60 * seconds, sent: 60 * seconds, received: sum(2), surfaces: sum(2), presented: sum(1), repeats: 60 * seconds - sum(1), gpuErrors: 0, each, visibility: 'visible', focus: true, ...over };
+  };
+  const under = (over = {}) => phase({ shown: 57, seconds: COVERED_SECONDS, focus: false, ...over });
+  const wall = (over = {}) => ({ metal: true, seen: true, sameScreen: true, hidden: 0, underShow: false, ...over });
+  const cover = (over = {}) => ({ active: false, showSeen: false, showKey: false, coverUp: true, coverFront: true, coverAbove: true, coverHides: 1, walls: [wall()], ...over });
+  const clear = (over = {}) => ({ active: true, showSeen: true, showKey: true, coverUp: false, coverFront: false, coverAbove: false, coverHides: 0, walls: [wall()], ...over });
+  const reading = (over = {}) => ({ code: 0, answer: JSON.stringify({ arm: 'page', cleared: { cleared: true }, clearBefore: clear(), clear: phase(), coverOn: cover(), covered: under(), coverOff: { atEnd: cover() }, again: phase(), clearAfter: clear(), ...over }) });
   const reds = (got, arm = 'page') => judgeCovered(got, arm).map(([, ok], i) => (ok ? null : i)).filter((i) => i !== null);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const live = reds(reading());
-  check('covered show, the judge: a wall that keeps its rate under another app\'s window is green on all six lines', same(live, []) && judgeCovered(reading(), 'page').length === 6, `red lines ${JSON.stringify(live)}`);
+  const known = (name, over, want, arm = 'page') => { const got = reds(reading(over), arm); check(`covered show, the judge: ${name}`, same(got, want), `red lines ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`); };
+  check('covered show, the judge: a wall that keeps its rate under another app\'s window is green on all seven lines', same(reds(reading()), []) && judgeCovered(reading(), 'page').length === 7, `red lines ${JSON.stringify(reds(reading()))}`);
   // The fault as it was seen: the page's animation frames stop, nothing is sent, the
   // wall presents nothing new and repeats its last frame on every refresh.
-  const frozen = reds(reading({ covered: phase(0, { raf: 0, frames: 0, drawn: 0, sent: 0, focus: false, visibility: 'hidden' }) }));
-  check('covered show, the judge: a wall with no new frame under the cover is red on the covered line alone', same(frozen, [4]), `red lines ${JSON.stringify(frozen)}`);
-  const slow = reds(reading({ covered: phase(8, { raf: 8, frames: 8, sent: 8, focus: false }) }));
-  check('covered show, the judge: a wall cut to one frame a second under the cover is red too', same(slow, [4]), `red lines ${JSON.stringify(slow)}`);
-  const never = reds(reading({ coverOn: cover({ coverFront: false, active: true }) }));
-  check('covered show, the judge: a cover that never took the front is red, though the wall kept up', same(never, [2]), `red lines ${JSON.stringify(never)}`);
-  const through = reds(reading({ coverOn: cover({ showSeen: true }), coverOff: { atEnd: cover({ showSeen: true }) } }));
-  check('covered show, the judge: a cover macOS still sees the show window through is red, though it is over all of it and the wall kept up', same(through, [2]), `red lines ${JSON.stringify(through)}`);
-  const lost = reds(reading({ coverOff: { atEnd: cover({ coverAbove: false }) } }));
-  check('covered show, the judge: a cover the show window came back over before the end is red', same(lost, [2]), `red lines ${JSON.stringify(lost)}`);
-  const part = reds(reading({ coverOn: cover({ coverHides: 0.6 }) }));
-  check('covered show, the judge: a cover over six tenths of the show window is red', same(part, [2]), `red lines ${JSON.stringify(part)}`);
-  const hid = reds(reading({ coverOff: { atEnd: cover({ walls: [{ metal: true, seen: false, sameScreen: true, hidden: 1 }] }) } }));
-  check('covered show, the judge: a wall the cover itself hid is red on the wall-in-view line', same(hid, [3]), `red lines ${JSON.stringify(hid)}`);
-  const none = reds(reading({ coverOff: { atEnd: cover({ walls: [] }) } }));
-  check('covered show, the judge: no Metal wall window up is red on the wall-in-view line', same(none, [3]), `red lines ${JSON.stringify(none)}`);
-  const dead = reds(reading({ clear: phase(0), covered: phase(0), again: phase(0) }));
-  check('covered show, the judge: a wall dead before the cover is red before, under and after it', same(dead, [1, 4, 5]), `red lines ${JSON.stringify(dead)}`);
-  const stuck = reds(reading({ again: phase(0) }));
-  check('covered show, the judge: a wall that does not come back when the cover goes is red on the last line', same(stuck, [5]), `red lines ${JSON.stringify(stuck)}`);
+  known('a wall with no new frame under the cover is red on the two covered lines alone', { covered: under({ shown: 0, raf: 0, frames: 0, drawn: 0, sent: 0, visibility: 'hidden' }) }, [4, 5]);
+  known('a wall cut to one frame a second under the cover is red too', { covered: under({ shown: 1 }) }, [4, 5]);
+  // The two a review of the first version found green: live, then dead; shown, not fed.
+  known('a wall live for 26 of the cover\'s 30 seconds and dead for the last four is red, though its average is 87%', { covered: under({ dies: 26 }) }, [4, 5]);
+  known('a wall dead for the cover\'s first ten seconds and live again by its end is red: the whole of it is held to the bar, not its end alone', { covered: under({ starts: 10 }) }, [4, 5]);
+  known('a wall that goes on showing while nothing feeds it is red on the feed line', { covered: under({ fed: 0 }) }, [5]);
+  known('a feed cut by two fifths under the cover is red on the feed line, though the wall shows as many new frames', { covered: under({ fed: 35 }), clear: phase({ shown: 34, fed: 58 }), again: phase({ shown: 34, fed: 58 }) }, [5]);
+  known('a covered phase that ended after eight seconds is red: the cover was not held', { covered: under({ seconds: PHASE_SECONDS }) }, [4, 5]);
+  // Each bar from both sides, one field at a time.
+  known('a wall at 79% of its clear rate under the cover is red', { covered: under({ shown: 58 * 0.79, fed: 58 }) }, [4]);
+  known('a wall at 81% of its clear rate under the cover is green', { covered: under({ shown: 58 * 0.81, fed: 58 }) }, []);
+  known('a wall at nine new frames a second in the clear is no bar to hold a covered one to', { clear: phase({ shown: 9, fed: 58 }), covered: under({ shown: 9, fed: 58 }), again: phase({ shown: 9, fed: 58 }) }, [1, 4, 6]);
+  known('a GPU error under the cover is red on the covered line', { covered: under({ gpuErrors: 1 }) }, [4]);
+  known('a cover whose app never took the front is red, though the wall kept up', { coverOn: cover({ coverFront: false }) }, [2]);
+  known('a cover that was not running is red', { coverOn: cover({ coverUp: false }) }, [2]);
+  known('a show whose app stayed the active one is red', { coverOn: cover({ active: true }) }, [2]);
+  known('a cover macOS still sees the show window through is red, though it is over all of it and the wall kept up', { coverOn: cover({ showSeen: true }), coverOff: { atEnd: cover({ showSeen: true }) } }, [2]);
+  known('a cover the show window came back over before the end is red', { coverOff: { atEnd: cover({ coverAbove: false }) } }, [2]);
+  known('a cover over 94% of the show window is red', { coverOn: cover({ coverHides: 0.94 }) }, [2]);
+  known('a wall macOS no longer counts as seen at the end is red on the wall-in-view line', { coverOff: { atEnd: cover({ walls: [wall({ seen: false })] }) } }, [3]);
+  known('a wall under the cover at its start is red on the wall-in-view line, though it was clear by the end', { coverOn: cover({ walls: [wall({ hidden: 1 })] }) }, [3]);
+  known('no Metal wall window up is red on the wall-in-view line', { coverOff: { atEnd: cover({ walls: [wall({ metal: false })] }) } }, [3]);
+  known('a show window already covered before the cover is red on the clear line: covered would be held to covered', { clearBefore: clear({ showSeen: false }) }, [1]);
+  known('a cover still up after the reading is red on the last line', { clearAfter: clear({ coverUp: true }) }, [6]);
+  known('a wall dead before the cover is red before, under and after it', { clear: phase({ shown: 0 }), covered: under({ shown: 0 }), again: phase({ shown: 0 }) }, [1, 4, 5, 6]);
+  known('a wall that does not come back when the cover goes is red on the last line', { again: phase({ shown: 0 }) }, [6]);
   const error = judgeCovered({ code: 0, answer: JSON.stringify({ error: 'the wall did not open' }) }, 'page');
   check('covered show, the judge: an app that could not read is one red line with its reason', error.length === 1 && error[0][1] === false && /did not open/.test(error[0][2]), JSON.stringify(error));
   const quit = judgeCovered({ code: 1, answer: null, said: 'crashed' }, 'plate');
   check('covered show, the judge: an app that quit without an answer is one red line', quit.length === 1 && quit[0][1] === false && /crashed/.test(quit[0][2]), JSON.stringify(quit));
-  const plate = judgeCovered(reading(), 'plate');
-  check('covered show, the judge: the helper\'s arm reads the surfaces the wall was handed, by its own name', plate.every(([name]) => name.includes('the helper\'s plate')) && /taken in 58\.\d\/s/.test(plate[4][2]) && !/the page sent/.test(plate[4][2]), plate[4][2]);
+  // The helper's wall takes surfaces and no frames from the page: the same reading is
+  // green read as the helper's arm and red on both feed bars read as the page's.
+  const handed = { clear: phase({ received: 0 }), covered: under({ received: 0 }), again: phase({ received: 0 }) };
+  const plate = judgeCovered(reading(handed), 'plate');
+  check('covered show, the judge: the helper\'s arm reads the surfaces the wall was handed, by its own name', same(reds(reading(handed), 'plate'), []) && same(reds(reading(handed), 'page'), [1, 5]) && plate.every(([name]) => name.includes('the helper\'s plate')) && /taken in 57\.0\/s/.test(plate[4][2]) && !/the page sent/.test(plate[4][2]), plate[4][2]);
 }
 
 /**
@@ -272,7 +338,7 @@ export async function coveredInTheApp({ ask, check, note, root }) {
     built.status === 0 ? '' : `${built.stdout}\n${built.stderr}`.split('\n').filter((l) => /error/.test(l)).slice(0, 8).join(' | '));
   if (built.status !== 0) return;
   const run = async (arm, extra) => {
-    const got = await ask(coveredQuestion(arm), { offline: true, timeoutMs: 360_000, extra });
+    const got = await ask(coveredQuestion(arm), { offline: true, timeoutMs: 420_000, extra });
     // The whole reading on one line, green or red: this check is also how the next
     // person finds which stage stopped, and a green line prints no detail.
     note(`covered show, ${NAMES[arm]}, the reading: ${typeof got.answer === 'string' ? got.answer : JSON.stringify(got.answer)}`);
@@ -280,7 +346,10 @@ export async function coveredInTheApp({ ask, check, note, root }) {
   };
   await run('page', { CG_METAL_PLATE: '0', CG_METAL_PROJECTOR: '1' });
   const dawnNode = process.env.CG_DAWN_NODE ? resolve(root, process.env.CG_DAWN_NODE) : '';
-  if (!dawnNode || !existsSync(dawnNode)) {
+  // A dawn.node that was named and is not there is a mistake in the command, not a Mac
+  // without one: left as a note, the run was green with half of it missing.
+  if (dawnNode && !existsSync(dawnNode)) { check('covered show, the helper\'s plate: the dawn.node that CG_DAWN_NODE names is there', false, dawnNode); return; }
+  if (!dawnNode) {
     note('covered show, the helper\'s plate: left out, this Mac has no dawn.node (CG_DAWN_NODE names none). Build one with mac/dawn/build.sh and run this again for the wall the helper feeds.');
     return;
   }

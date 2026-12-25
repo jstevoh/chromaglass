@@ -19,14 +19,17 @@ fix written against a cause nobody has seen is a guess.
   same screen first, and answers what macOS says: whether the show window still counts as seen,
   which app and window are in front, how much of the show is hidden, and where each wall is.
 - `npm run macshell -- --covered` (`scripts/macshell-covered.mjs`) waits for the wall to run at a
-  steady rate, then counts it for 8 s in the clear, 8 s under the cover and 8 s after, once fed by
-  the page (the arm the freeze was seen on) and once by the helper's plate. It holds the cover to
+  steady rate, then counts it a second at a time for 8 s in the clear, 30 s under the cover and 8 s
+  after, once fed by the page (the arm the freeze was seen on) and once by the helper's plate. It holds the cover to
   have truly covered (in front, above, over 95% of the window, the show's app not active, macOS
   counting the window as not seen, at the start and at the end of the covered count), the wall to
-  have stayed in view, and the covered count to four fifths of the clear one. Its judge is put
-  through a passing reading and twelve wrong ones in `npm run macshell -- --core`.
+  have stayed in view at both ends, and under the cover both the new frames the wall shows and the
+  frames it is fed to four fifths of the clear rate, over the whole 30 s and over the last three
+  by themselves. Its judge is put through twenty-eight readings whose answer is known in
+  `npm run macshell -- --core`.
 
-The readings, all on the Air, the laptop left alone:
+The readings, all on the Air, the laptop left alone. Readings 1 to 3b were made with the check's
+first version, which held the cover for 8 s and judged only the new frames the wall showed:
 
 | Reading | The cover | The wall | Page-fed wall, new frames in 8 s: clear, covered, after | Helper-fed wall | Lines |
 |---|---|---|---|---|---|
@@ -41,7 +44,17 @@ MacBook Pro's 120 Hz screen and macOS 27.3 do (there a covered window's display 
 1 to 3 Hz, 13-native-6b-22), nor a real projector on its own cable. That reading is
 `docs/plan/needs/13-native-1u-covered-mbp.md`.
 
-Checked in the cloud: `npm run lint`, `npm run sizes`, the judge's fourteen lines through node. The
+A review of the check after reading 3b found two faults it would have passed: a wall that keeps up
+for six of the cover's eight seconds and then stops (the report was of twenty seconds, and nobody
+wrote down how long the cover had been up), and a wall that goes on showing its half of the
+refreshes while its feed falls away (13-native-1u-e). Hence the 30 s, the second-by-second count,
+the last three seconds held alone and the feed line. The same pass tightened the rest: the phases
+"in the clear" are now shown to be clear, the wall must be in view when the cover goes up as well
+as at its end, a `CG_DAWN_NODE` that names a missing file is a red line and no longer a note, and
+every bar of the judge has a known answer that turns red when the bar is dropped or moved
+(seventeen such changes tried by hand, seventeen caught; before, ten of them passed unseen).
+
+Checked in the cloud: `npm run lint`, `npm run sizes`, the judge's twenty-eight lines through node. The
 Swift compiles only on a Mac (it did, first time, on the Air) and in the Native Mac app job.
 
 ## Found
@@ -72,6 +85,16 @@ Swift compiles only on a Mac (it did, first time, on the Air) and in the Native 
   plate hands the wall 35 to 50 frames a second of 60 and drifts down over two minutes, so the
   covered check's helper arm never reaches its steady rate there and reads red at the warm-up. The
   check is right to stop (a baseline that moves judges nothing); the rate at that size is the fault.
+- **13-native-1u-g** (S, Claude, open) the covered check has never been seen red on a Mac for the
+  fault itself, only on made readings. The control to run once: a debug-only switch that leaves
+  out `KeepDrawing` for one launch, under which the page-fed arm's covered lines should go red with
+  the page's animation frames near nothing. Until then a green says the wall kept its counts, and
+  that the check can see the freeze is argued from its known answers, not shown.
+- **13-native-1u-h** (S, Claude, open) the wall's "presented" is counted when the GPU finishes the
+  frame (`native/metal/CGMetalWall.mm`, the command buffer's completed handler), not when the
+  screen showed it. A wall whose frames finish and never reach the glass would read as live in this
+  check and every other that reads the count. The reading to add: the drawable's presented handler
+  with a time above zero. Not the freeze reported (that one sent nothing), so not done here.
 
 ## Notes
 

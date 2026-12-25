@@ -238,8 +238,10 @@ own, and `check-cover-app` (`CoverCheck.swift`, debug builds only) has the app l
 the show window, a little larger than it, and answer what macOS then says: whether the
 show window still counts as seen, which window is in front, how much of it is hidden, and
 where each wall is. `npm run macshell -- --covered` (`scripts/macshell-covered.mjs`) counts
-the projector's Metal wall before, under and after the cover, once fed by the page and
-once by the helper's plate, and holds the covered count to four fifths of the clear one.
+the projector's Metal wall a second at a time: 8 s before the cover, 30 s under it (the
+freeze was reported over twenty) and 8 s after, once fed by the page and once by the
+helper's plate. Under the cover both what the wall shows and what it is fed must hold four
+fifths of the clear rate, over the whole 30 s and over the last three by themselves.
 A cover with a title bar and a shadow is not enough: macOS goes on counting the window
 under it as seen, and the reading proves nothing.
 
