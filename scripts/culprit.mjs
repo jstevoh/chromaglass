@@ -68,6 +68,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { ghCurl, redact } from './ghapi.mjs';
+import { LAB, laneBody, laneKey } from './labparts.mjs';
 
 const execFileAsync = promisify(execFile);
 const REPO = process.env.GITHUB_REPOSITORY || 'jstevoh/chromaglass';
@@ -261,7 +262,8 @@ async function readsOf(check) {
     // differs across that commit.
     ownEntry: (c) => {
       try {
-        const body = (t) => JSON.stringify(JSON.parse(t).checks.find((x) => x.name === check.name && x.shard === check.shard) ?? null);
+        // Less the number of its lab part, which is nobody's edit (labparts.mjs).
+        const body = (t) => { const x = JSON.parse(t).checks.find((y) => laneKey(y) === laneKey(check)); return x ? laneBody(x) : ''; };
         return body(git('show', `${c.sha}^:scripts/checks.json`)) !== body(git('show', `${c.sha}:scripts/checks.json`));
       } catch { return false; } // the tree isn't here (a shallow clone): not known, so not claimed
     },
@@ -270,8 +272,8 @@ async function readsOf(check) {
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
-function pickChecks(text) {
-  const man = JSON.parse(readFileSync(join(ROOT, 'scripts/checks.json'), 'utf8'));
+async function pickChecks(text) {
+  const man = (await import('./checks.mjs')).loadManifest();
   const t = text.toLowerCase();
   const exact = man.checks.filter((c) => c.name.toLowerCase() === t);
   if (exact.length) return { man, list: exact };
@@ -335,9 +337,31 @@ export async function mainRuns(back, at = null, { sweeps = 0 } = {}) {
   return windowOf(list, back, sweeps);
 }
 
+/*
+  The parts a lab check may have run in on a commit, the likeliest first. Since
+  PLAN.md 19ak-57d a lab check's part is worked out from every lab check's
+  minutes, so it can differ from one deploy to the next with no edit to the
+  check, and this tree's answer is not an older run's: read there alone, a red
+  that moved parts would look like a check that did not run, and the walk would
+  stop at the wrong merge. So the run's own manifest is asked, both ways (packed,
+  and as written, which is where a run from before the packing had it), then
+  this tree's, for a commit that is not here. `textAt` is git, or a made one.
+*/
+export function partsAt(check, textAt, parse) {
+  if (!LAB.test(check.shard)) return [check.shard];
+  const out = [];
+  let text = '';
+  try { text = textAt(); } catch { /* not in this clone */ }
+  for (const read of [parse, JSON.parse]) {
+    try { out.push(read(text).checks.find((c) => laneKey(c) === laneKey(check))?.shard); } catch { /* a manifest from before a rule it now breaks */ }
+  }
+  return [...new Set([...out, check.shard].filter(Boolean))];
+}
+
 async function walkOne(check, man, { at, back, line }) {
   const mac = man.shards.mac.includes(check.shard);
-  const jobName = `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${check.shard}`;
+  const jobName = (shard) => `Checks / ${mac ? 'WebGPU (macOS)' : 'Measure'} · ${shard}`;
+  const { parseManifest } = await import('./checks.mjs');
   // Since PLAN.md 19ak-70 a deploy runs only the lab and browser checks its
   // merge reaches, and only when they are few; the rest run in the nightly
   // sweep (sweep.yml), which calls the same checks.yml, so its jobs carry the
@@ -346,12 +370,18 @@ async function walkOne(check, man, { at, back, line }) {
   const list = await mainRuns(back, at);
   const read = await pool(list, 6, async (run) => {
     const jobs = (await api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs ?? [];
-    const job = jobs.find((j) => j.name === jobName);
+    const tried = partsAt(check, () => git('show', `${run.head_sha}:scripts/checks.json`), parseManifest)
+      .map((s) => jobs.find((j) => j.name === jobName(s))).filter((j) => j && j.conclusion !== 'skipped' && j.started_at);
+    const job = tried[0];
     const base = { id: run.id, number: run.run_number, kind: run.kind, sha: run.head_sha, when: run.created_at, runner: mac ? macOf(job?.runner_name) : null };
-    if (!job || job.conclusion === 'skipped' || !job.started_at) return { ...base, state: 'absent' };
-    let log = '';
-    try { log = await jobLog(job.id); } catch { return { ...base, state: 'unread' }; }
-    return { ...base, state: checkState(log, check.name, line) };
+    let state = 'absent';
+    for (const j of tried) {
+      let log = '';
+      try { log = await jobLog(j.id); } catch { state = 'unread'; continue; }
+      const s = checkState(log, check.name, line);
+      if (s !== 'absent') return { ...base, state: s };
+    }
+    return { ...base, state };
   });
   const walk = redStreak(read, { at: at ? Number(at) : null });
   let r = null;
@@ -423,7 +453,7 @@ export function redNames(log) {
 // (a runner, a package) that one walk will name as well as eight.
 const MAX_REDS = 8;
 async function reds(run, back) {
-  const man = JSON.parse(readFileSync(join(ROOT, 'scripts/checks.json'), 'utf8'));
+  const man = (await import('./checks.mjs')).loadManifest();
   const jobs = (await api(`actions/runs/${run}/jobs?per_page=100`)).jobs ?? [];
   const names = [];
   for (const j of jobs.filter((x) => x.conclusion === 'failure' && /^Checks \/ (Measure|WebGPU \(macOS\)) · /.test(x.name))) {
@@ -453,7 +483,7 @@ async function main() {
   }
   const text = opt('--check');
   if (!text) { console.log('usage: npm run culprit -- --check "<name or text>" [--line "<FAIL text>"] [--run <id>] [--back 40] [--json]\n       npm run culprit -- --reds <run id>   (every check that run printed red)\n       npm run culprit -- --standing [--run <id>] [--back 40]   (which of a run\'s reds are new, which stand)'); return; }
-  const { man, list } = pickChecks(text);
+  const { man, list } = await pickChecks(text);
   if (!list.length) { console.log(`no check in scripts/checks.json matches "${text}"`); return; }
   if (list.length > 4) { console.log(`"${text}" matches ${list.length} checks; narrow it:`); for (const c of list) console.log(`  ${c.name} (${c.shard})`); return; }
   const out = [];
@@ -549,6 +579,15 @@ async function selftest() {
   say(real.own('scripts/fingerprints.mjs') && !real.own('scripts/checks.json'), "a real entry's own script is its own, the shared manifest is not");
   say(real.reads('scripts/ghapi.mjs') && !real.reads('src/gpu/fluid.ts') && !real.reads('scripts/README.md') && real.reads('package-lock.json'), 'a real entry reads what it imports, not an unrelated source file or prose, and the lock file');
   say(real.ownEntry({ sha: '0000000000000000000000000000000000000000' }) === false, 'a commit whose tree is not here is not claimed to have changed the entry');
+  // A lab check's part on an older commit (19ak-57d): its own manifest's word.
+  {
+    const mf = (...cs) => JSON.stringify({ shards: { measure: ['lab'], mac: ['x'] }, checks: [...cs.map(([name, shard, minutes]) => ({ name, shard, minutes, run: 'true' })), { name: 'm', shard: 'x', run: 'true' }] });
+    const { parseManifest } = await import('./checks.mjs');
+    const c = { name: 'c', shard: 'lab9' };
+    const at = (t) => partsAt(c, () => t, parseManifest).join();
+    say(at(mf(['a', 'lab4', 12], ['c', 'lab4', 9])) === 'lab,lab4,lab9', 'a lab check is looked for where its run packed it, then where it was written, then where it is now');
+    say(partsAt(c, () => { throw new Error('no tree'); }, parseManifest).join() === 'lab9' && partsAt({ name: 'm', shard: 'x' }, () => mf(['a', 'lab', 1]), parseManifest).join() === 'x', 'control: with no tree only its part now, and a Mac check only its shard');
+  }
   say(prOf('Fix the thing (#1642)') === 1642 && prOf('Merge branch main') === null, 'the PR number is read from a squash subject, and only from one');
   const { standingSelftest } = await import('./standingreds.mjs');
   await standingSelftest(say, { macOf, pool });

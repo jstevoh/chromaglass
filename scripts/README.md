@@ -4,7 +4,8 @@ The checks, one script per check (about 265 `.mjs` files), and the helpers they 
 
 ## Start here
 
-- `checks.json`: the manifest: `shards` (Measure: `logic`, `sound`, `browser`, `lab`, `lab2`; Mac: `show`, `tools`, `plate`, `open`, `fifth`) and `checks`, each `{name, shard, run, why, always}` and sometimes `env`, `timeout`.
+- `checks.json`: the manifest: `shards` (Measure: `logic`, `sound`, `sound2`, `browser` to `browser4`, `lab`; Mac: `show`, `tools`, `plate`, `open`, `fifth`) and `checks`, each `{name, shard, run, why, always}` and sometimes `env`, `timeout`. A new lab check says `"shard": "lab"` and its `minutes`, never a number: the part it runs in is worked out when the file is read.
+- `labparts.mjs`: the lab's parts, packed by minutes under 18 each (19ak-57d): `packLab`, `laneKey` and `laneBody` (two entries compared without their part's number), `laneShards`, `partMinutes`, `PART_ROOM`. Read the manifest with `loadManifest` or `parseManifest` (`checks.mjs`), never `JSON.parse`, where a check's part matters.
 - `checks.mjs`: `runShard`, `selectShards`, `trace`, `checkReads`, `quarantined`, `loadEsbuild`: runs a shard in CI (`--ci <shard>`), says what each check reads (19ak-2) and which red lines are quarantined (19ak-1); `npm run checks` holds the rules.
 - `quick.mjs`: `npm run quick` runs the checks your diff from `origin/main` reaches, side by side; `-- --dry` says which and why.
 - `chromium.mjs`: `launchChromium`, `launchChromiumContext`, `chromiumPath`; `PW_WEBGPU=1` gives the app software WebGPU off a Mac.

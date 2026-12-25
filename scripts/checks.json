@@ -13,13 +13,15 @@
     "(PLAN.md 19ak-18), on main's deploys too. `scripts/checks.mjs` holds the rules.",
     "`minutes` (PLAN.md 19ak-57), on every check in a `lab` part, is how long it takes on",
     "GitHub's slowest runner on main's recent deploys: a new check says its own (from its",
-    "first runs), and a part of two or more checks whose minutes add past 18 fails",
-    "`npm run checks`, so a check joins a part with room or a new part of its own.",
+    "first runs). A new lab check says `\"shard\": \"lab\"`, never a number: it is given its",
+    "part from the minutes each time this file is read (`scripts/labparts.mjs`, 19ak-57d),",
+    "so that two or more checks never add past 18 in one. The numbers on older entries are",
+    "where each stays while it fits; leave them. A lab check builds what it needs itself.",
     "`shards.pr` (PLAN.md 19ak-20, the owner's call of 2026-11-22) is the Measure parts a",
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",

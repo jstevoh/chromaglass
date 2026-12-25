@@ -12,7 +12,9 @@ paths:
 - A new or changed check: run that check and `.claude/agents/check-skeptic.md` (find the ways
   a new or changed check can pass while measuring nothing; the rules in `docs/roadmap.md`). A
   new check is an entry in `scripts/checks.json` (its shard, its command, why), never a step
-  in `.github/workflows/checks.yml`.
+  in `.github/workflows/checks.yml`. A lab check says `"shard": "lab"` and its `minutes`,
+  never a part's number: `scripts/labparts.mjs` packs the parts under 18 minutes each when the
+  file is read, so two merges cannot overfill one (PLAN.md 19ak-57d).
 - A check's bar or input under `scripts/`: name each under `Check changes:` in the PR body
   (`docs/handoff.md`), or `Measure` is red.
 - The `panel` check greps the source for `npm run <name>` and fails if `<name>` is not a
