@@ -550,6 +550,36 @@ export const FerroSection = ({ c }: { c: SectionCtx }) => {
           onChange={(v: number) => onUpdate({ mazeDetail: v })}
           settingKey="mazeDetail"
         />
+        {/*
+          The gear drop (PLAN 53-22b). Two currents, as at the bench: a pair of
+          opposed coils round the dish, whose field grows outward from the
+          plate's middle, and a wire through that middle, whose field circles
+          it. The coils alone grow teeth on a ferrofluid drop there, more of
+          them the harder they are driven; the wire with them turns the teeth,
+          and its sign is the way they turn. Both are 0 on every look, and at
+          0 the solver runs no stage of it. They read on the ferrofluid only,
+          so each says so while Ferrofluid is at 0.
+        */}
+        <Slider
+          label="Gear Teeth"
+          disabled={(settings.phaseAmount ?? 0) <= 0.001 && 'needs Ferrofluid above 0'}
+          value={settings.gearCoils ?? 0}
+          min={0}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ gearCoils: v })}
+          settingKey="gearCoils"
+        />
+        <Slider
+          label="Gear Turn"
+          disabled={(settings.phaseAmount ?? 0) <= 0.001 && 'needs Ferrofluid above 0'}
+          value={settings.gearWire ?? 0}
+          min={-1}
+          max={1}
+          step={0.01}
+          onChange={(v: number) => onUpdate({ gearWire: v })}
+          settingKey="gearWire"
+        />
       </section>
       )}
     </>

@@ -559,6 +559,18 @@ export class FluidFields extends FluidCore {
     return this.scratchR;
   }
 
+  // A second one-channel scratch, for a stage that needs two at once: the gear
+  // field's edge is drawn from the blurred ferrofluid, which sits in scratch().
+  protected scratchEdge(): GPUTexture {
+    if (!this.scratchE) {
+      this.scratchE = this.disposer.track(this.device.createTexture({
+        label: 'scratch edge', size: [this.N, this.N], format: R32,
+        usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
+      }));
+    }
+    return this.scratchE;
+  }
+
   protected ensureVelScratch(): GPUTexture {
     if (!this.velScratch) {
       this.velScratch = this.disposer.track(this.device.createTexture({

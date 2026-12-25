@@ -50,6 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
+import { GEAR_EDGE_CELLS, GEAR_EDGE_NEWTON, GEAR_EDGE_SLOPE, gearAsked, writeGearField } from './fluid/gear';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
@@ -259,6 +260,8 @@ export class WebGPUFluid extends FluidAlcohol {
       ['phaseVelocity', [VEL], open.phase && open.thinGap],
       ['phaseForce', [VEL], open.phase],
       ['phaseCapillary', [VEL], open.phase && open.thinGap],
+      // Built behind the show like phaseCarry: no look opens with a coil field (why: fluid/gear.ts, GEAR_EDGE_NEWTON).
+      ['gearEdge', [R32], false],
       ['phaseMomentum', [VEL], open.phase || open.thinGap],
       ['mazeForce', [VEL], open.maze],
       // The ferrofluid pushing the dye (Pushes Dye), on the dye's own grid.
@@ -480,6 +483,8 @@ export class WebGPUFluid extends FluidAlcohol {
     // The plate's width in metres (FluidCore.dishMetres, PLAN 58-2), slot 58: S.dish, for the kernels that turn a cell into a length.
     f[58] = this.dishMetres;
     f[59] = fin(p.glassGrooves, 0);
+    // The gear drop's coil field at 60..63 (fluid/gear.ts, PLAN 53-22b): read by the thin gap's tension force, which the field brings on (thinGapOn).
+    writeGearField(f, 60, this.phaseLive, p);
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();
@@ -720,7 +725,14 @@ export class WebGPUFluid extends FluidAlcohol {
       const pass = this.stage('phase capillary');
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
-      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, smooth, this.ensureStand()],
+      // Under the gear drop's coil field the tension and the field's pull are laid on the drop's edge drawn as a line
+      // (gearEdge, and why not the blur: wgsl/fluid/phaseForces.ts); the blur still goes along, for the edge's normal.
+      let edge = smooth;
+      if (gearAsked(p)) {
+        edge = this.scratchEdge();
+        this.run(pass, 'gearEdge', edge, [this.phase.read], this.arg('gear edge', [GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, GEAR_EDGE_NEWTON, 0]));
+      }
+      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand(), smooth],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }
@@ -1653,7 +1665,7 @@ export class WebGPUFluid extends FluidAlcohol {
    * needs the multigrid's levels, which every grid the ladder builds has.
    */
   private thinGapOn(p: GpuStepParams): boolean {
-    const want = (p.thinGap ?? 0) > 0.5 && this.mg.length > 0;
+    const want = ((p.thinGap ?? 0) > 0.5 || (this.phaseLive && gearAsked(p))) && this.mg.length > 0;
     if (want && !this.hsReady) {
       /*
         Built ahead at the opening (prepare), which is every look's now: the

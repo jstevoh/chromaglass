@@ -438,6 +438,7 @@ export class FluidWet extends FluidCover {
     if (old.lies) this.lies ??= new PingPong(this.device, this.disposer, [LIES_GRID, LIES_GRID], RGBA32, 'liesegang');
     if (old.hsPrev) this.ensureThinGap();
     if (old.scratchR) this.scratch();
+    if (old.scratchE) this.scratchEdge();
     if (old.velScratch) this.ensureVelScratch();
     if (old.rimPhi) this.rimRing();
     if (old.stand) this.ensureStand();

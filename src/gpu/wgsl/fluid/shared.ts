@@ -106,6 +106,8 @@ struct Sim {
   dish: f32,
   // Grooved Glass, 0..1: how deep the channels pressed into the glass are (grooved(), PLAN 59-9). 0 is plain glass.
   groove: f32,
+  // The gear drop's coil field (fluid/gear.ts, PLAN 53-22b): √N_Br, ±√|N_Ba|, χ and the length L they are counted in, in plate widths. L of 0 is no field.
+  gear: vec4f,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 
@@ -558,6 +560,46 @@ fn phaseTopAt(gRaw: f32, st: f32) -> f32 {
 }
 fn phaseTop(p: vec2i) -> f32 {
   return phaseTopAt(max(textureLoad(sq, p, 0).r, 0.004), textureLoad(stand, p, 0).r);
+}
+`;
+
+/*
+  The gear drop's static crossed field, as the pressure it puts across the
+  ferrofluid's edge (PLAN 53-22b; the physics, the units and why it is
+  written at the edge are in fluid/gear.ts). h is the field in units where
+  |h|² is the Kelvin potential Ψ over τ/L: the coils' part √N_Br r pointing
+  outward, the wire's ±√|N_Ba| / r going round, r in L from the plate's
+  middle. Inside the wire (GEAR_WIRE of L) its field falls linearly to
+  nothing at the axis, as inside any conductor carrying a uniform current.
+
+  gearPull is the bracket of gear.ts: Ψ, plus the step in magnetisation's
+  pull χ (h·n)², n the edge's normal, read from the slope g it is handed as
+  (h·g)² / |g|² (GEAR_EDGE only keeps a flat cell, where there is no normal
+  and nothing to push, from dividing by nothing). Less `round`, what the
+  bracket is everywhere on a round drop of radius L: N_Br (1 + χ) + N_Ba.
+  A constant along the edge is a pressure and moves no liquid, so taking it
+  out changes no flow; it is taken out because phaseCapillary caps a cell's
+  force, and at the check's strong arm the constant is 75 beside the few
+  units that tell a tooth's tip from its root, so the cap cut the whole edge
+  to one size and no tooth grew (measured: the drop stayed round at N_Br 37
+  until this line went in).
+
+  Returned per cell of L (S.gear.w * n cells), so phaseCapillary multiplies
+  it by the same pull as its curvature and the two Bond numbers are ratios
+  to the tension this plate's ferrofluid has, at any grid.
+*/
+export const GEAR_WGSL = /* wgsl */ `
+const GEAR_WIRE = 0.25;
+const GEAR_EDGE = 1e-12;
+fn gearH(cell: vec2f, n: f32) -> vec2f {
+  let r = (cell - 0.5 * n) / (S.gear.w * n);
+  return S.gear.x * r + S.gear.y * vec2f(-r.y, r.x) / max(dot(r, r), GEAR_WIRE * GEAR_WIRE);
+}
+fn gearPull(cell: vec2f, n: f32, g: vec2f) -> f32 {
+  let h = gearH(cell, n);
+  let hn = dot(h, g);
+  let round = S.gear.x * S.gear.x * (1.0 + S.gear.z) + S.gear.y * S.gear.y;
+  return (dot(h, h) + S.gear.z * hn * hn / max(dot(g, g), GEAR_EDGE) - round) / (S.gear.w * n);
 }
 `;
 

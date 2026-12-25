@@ -720,6 +720,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
   ferroLabyrinth: number;
   /** How fine the Labyrinth's stripes are: 0 is the maze as it always was, 1 a third its width, as fine as the grid holds. */
   mazeDetail: number;
+  /**
+   * The gear drop's coils (PLAN 53-22b, gpu/fluid/gear.ts): a pair of opposed coils round the dish whose field grows
+   * outward from the plate's middle. A ferrofluid drop there grows teeth, more of them the harder the coils are driven
+   * (four at 0.29, seven at a half). The dial is the coils' current; 0 is no coils and every look as it was.
+   */
+  gearCoils: number;
+  /**
+   * The wire through the plate's middle that goes with the coils: its current, signed for the way it runs. With the
+   * coils on, the teeth turn, one way above 0 and the other below, faster the further from 0; alone it only gathers
+   * the ferrofluid toward the middle. 0 is no wire.
+   */
+  gearWire: number;
   /** The ferrofluid pushes the dye aside where it goes: the colour leaves where the black grows and packs along its edge. 0 leaves the dye where it was, under the black. */
   phaseDisplace: number;
   /** The dye changes colour with acidity, like red cabbage: pink in acid, purple neutral, green in base. Pour Acid or Base. */
@@ -1428,6 +1440,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   doubleDiffusion: 0,
   ferroLabyrinth: 0,
   mazeDetail: 0,            // the maze as it always was (MAZE_PERIOD)
+  gearCoils: 0,             // no coil field: no solver stage reads it, and the plate is a thin gap only where Thin Gap says (gpu/fluid/gear.ts)
+  gearWire: 0,
   phaseDisplace: 0,         // the dye stays where it was, under the black, as it always did
   phIndicator: 0,
   bzReaction: 0,

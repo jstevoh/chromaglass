@@ -8,7 +8,7 @@
  * the one table every pass is asked for by name.
  */
 
-import { BILERP_N, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
+import { BILERP_N, GEAR_WGSL, HEAD, MAGNET_WGSL, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W } from './shared';
 
 export const PHASE_FORCE_KERNELS: Record<string, string> = {
   /*
@@ -579,19 +579,107 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 }`,
 
   /*
+    The drop's edge, for the gear field (PLAN 53-22b). The gear drop of Yu and
+    Christov (Phys. Rev. E 103, 013103) is a sharp-interface problem: the
+    tension and the field's pull both act on one line, the drop's edge, and
+    the count of teeth comes from the two competing there. phaseCapillary
+    takes its edge from the blurred share of ferrofluid, which is right for a
+    drop whose share falls from one to none within a few cells, and wrong for
+    one laid with a soft shoulder (the lab's drop is a paraboloid whose share
+    falls across twenty-three cells, PLAN 53-22d): there the same total force
+    is laid across every contour of the shoulder, a nested family of weak
+    edges that only meet through the flow they share, and a ripple of k teeth
+    on one contour reaches a neighbour a distance d away weakened by
+    (r/(r + d))^k. Measured on that drop at N_Br 37, N_Ba 1: four teeth led
+    at 0.029 a step where the theory's seven should, and six grew a third as
+    fast as four. So under the gear field the edge is drawn where the drop's
+    half level is, as a level set: the signed distance to the half-share
+    contour, through a smoothstep 2 * A.a.x cells wide, and phaseCapillary
+    lays both its tension and the field's pull on that.
+
+    The distance is a true one, read from the share itself and not from its
+    blur. The first form took (c - 1/2)/|grad c| on the [1 4 6 4 1]^2 blurred
+    share, one step and no more. Two losses, both worse for more teeth. The
+    blur lowers a ripple of wavelength l cells along the edge by cos^4(pi/l):
+    on this drop (the edge fifteen cells out) 7% of a six-tooth ripple and 3%
+    of a four-tooth one, where the theory's growth tells six from five by 9%.
+    And one step along a slope that changes across the shoulder lands off
+    the contour by more where the contour bends more. With that form the
+    strong arms led five teeth (six to eight are asked). So within a band of
+    2 * A.a.x + 1 cells of the first guess the kernel walks A.a.z Newton
+    steps down the share's bilinear slope to the half level, each no longer
+    than a cell, and stores how far the cell's middle is from where it
+    arrived, signed by the cell's own side. With it the strong arm led six;
+    the reversed wire's arm still led five until the share's grid filter was
+    changed too (phaseGrid in phase.ts). Outside the band the first guess
+    stands: it is past the smoothstep's ends either way.
+
+    Because the share underneath stays smooth the contour sits at sub-cell
+    places, which a drop laid sharp on the grid does not (it locked to four,
+    eight and twelve teeth, PLAN 53-22c). A.a.y is the least slope read as an
+    edge, so a flat plateau of part-ferrofluid (no edge at all) is given none.
+  */
+  gearEdge: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(src, clampP(p, n), 0).r; }
+fn csAt(x: vec2f, n: f32) -> f32 {
+  let q = x - 0.5;
+  let i = vec2i(floor(q));
+  let f = q - floor(q);
+  return mix(mix(cs(i, n), cs(i + vec2i(1, 0), n), f.x), mix(cs(i + vec2i(0, 1), n), cs(i + vec2i(1, 1), n), f.x), f.y);
+}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let p = vec2i(id.xy);
+  let n = S.n;
+  let g = vec2f(
+    4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
+    4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
+  var d = (cs(p, n) - 0.5) / max(length(g), A.a.y);
+  if (abs(d) < 2.0 * A.a.x + 1.0) {
+    let at = vec2f(p) + 0.5;
+    var x = at - d * g / max(length(g), A.a.y);
+    for (var i = 0; i < i32(A.a.z); i++) {
+      let gx = 0.5 * vec2f(csAt(x + vec2f(1.0, 0.0), n) - csAt(x - vec2f(1.0, 0.0), n), csAt(x + vec2f(0.0, 1.0), n) - csAt(x - vec2f(0.0, 1.0), n));
+      let l = max(length(gx), A.a.y);
+      x -= clamp((csAt(x, n) - 0.5) / l, -1.0, 1.0) * gx / l;
+    }
+    if (A.a.z > 0.5) { d = sign(cs(p, n) - 0.5) * length(at - x); }
+  }
+  let t = clamp(0.5 + 0.5 * d / A.a.x, 0.0, 1.0);
+  textureStore(dst, p, vec4f(t * t * (3.0 - 2.0 * t), 0.0, 0.0, 0.0));
+}`,
+
+  /*
     Ferrofluid interfacial tension on a thin gap (PLAN 9ae) in conservative
     capillary stress-tensor form (Lafaurie et al. 1994): div(|grad c| I -
     grad c x grad c / |grad c|) = kappa * grad c, evaluated as face fluxes over
     the [1 4 6 4 1]^2 smoothed phase field from mixSmooth so the net force on
     any isolated drop vanishes identically regardless of sub-cell placement.
     Zeroed inside a standing film's domes (stand).
+
+    Under the gear field (S.gear.w > 0, PLAN 53-22b) `soft` is not the blur
+    but the edge drawn as a line (gearEdge above), so the tension acts on one
+    contour, and the field's pressure across the edge (gearPull, shared.ts)
+    is laid on the same contour: minus the pressure times the edge's slope g,
+    in the same pull as the curvature. The pull needs the edge's normal, for
+    the step in magnetisation's (M.n)^2, and that is read from `shape`, the
+    [1 4 6 4 1]^2 blur of the share, not from the line: a normal taken from
+    the line itself, or from the unblurred share, carries the grid's own
+    four-fold stair into the one term that turns the teeth, and with it the
+    forward and reversed arms both led five teeth. The blur's loss of a
+    ripple's height, which mattered for where the edge is, matters little for
+    which way it faces.
   */
-  phaseCapillary: `${HEAD}
+  phaseCapillary: `${HEAD}${GEAR_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;
 @group(0) @binding(3) var soft: texture_2d<f32>;
 @group(0) @binding(4) var stand: texture_2d<f32>;
-@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var shape: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<rgba16float, write>;
 fn cs(p: vec2i, n: f32) -> f32 { return textureLoad(soft, clampP(p, n), 0).r; }
+fn sh(p: vec2i, n: f32) -> f32 { return textureLoad(shape, clampP(p, n), 0).r; }
 fn cssFace(p: vec2i, e: vec2i, n: f32) -> vec2f {
   let q = p + e;
   let ni = i32(n);
@@ -613,6 +701,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let v = textureLoad(vel, p, 0);
   var f = A.a.x * (cssFace(p, vec2i(1, 0), n) - cssFace(p - vec2i(1, 0), vec2i(1, 0), n)
                  + cssFace(p, vec2i(0, 1), n) - cssFace(p - vec2i(0, 1), vec2i(0, 1), n));
+  if (S.gear.w > 0.0) {
+    let g = vec2f(
+      4.0 * (cs(p + vec2i(1, 0), n) - cs(p - vec2i(1, 0), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(-1, 1), n) + cs(p + vec2i(1, -1), n) - cs(p + vec2i(-1, -1), n),
+      4.0 * (cs(p + vec2i(0, 1), n) - cs(p - vec2i(0, 1), n)) + cs(p + vec2i(1, 1), n) - cs(p + vec2i(1, -1), n) + cs(p + vec2i(-1, 1), n) - cs(p + vec2i(-1, -1), n)) / 12.0;
+    let m = vec2f(
+      4.0 * (sh(p + vec2i(1, 0), n) - sh(p - vec2i(1, 0), n)) + sh(p + vec2i(1, 1), n) - sh(p + vec2i(-1, 1), n) + sh(p + vec2i(1, -1), n) - sh(p + vec2i(-1, -1), n),
+      4.0 * (sh(p + vec2i(0, 1), n) - sh(p - vec2i(0, 1), n)) + sh(p + vec2i(1, 1), n) - sh(p + vec2i(1, -1), n) + sh(p + vec2i(-1, 1), n) - sh(p + vec2i(-1, -1), n)) / 12.0;
+    f -= A.a.x * gearPull(vec2f(p) + 0.5, n, m) * g;
+  }
   let l = length(f);
   if (l > A.a.y) { f *= A.a.y / l; }
   f *= select(1.0, 0.0, phaseOut(p)) * (1.0 - textureLoad(stand, p, 0).r);

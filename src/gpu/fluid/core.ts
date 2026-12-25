@@ -631,6 +631,7 @@ export class FluidCore {
   protected blankRGBA: GPUTexture | null = null;
   /** Scratch for the vorticity and the ferrofluid's chemical potential. */
   protected scratchR: GPUTexture | null = null;
+  protected scratchE: GPUTexture | null = null;
   protected velScratch: GPUTexture | null = null;
   protected rimPhi: GPUTexture | null = null;
   /** The ferrofluid's long-range repulsion ψ (see screenJacobi), kept between steps. */

@@ -5,6 +5,7 @@ import { WebGPUFluid, DISPLACE_PUSH, DISPLACE_INSIDE, CARRY_SUBSTEPS, thinGapVis
 import { DropDye } from '../src/gpu/fluid/dropDye';
 import { FILM_DYE_DEPTH } from '../src/gpu/wgsl/filmDye';
 import { capillaryCells } from '../src/gpu/fluid/constants';
+import { gearAsked } from '../src/gpu/fluid/gear';
 import { FILM_PRECURSOR } from '../src/gpu/wgsl/film';
 import { WebGPUPlate, lastDisplayName, setLeanDisplay } from '../src/gpu/plate';
 import { DISPLAY_MAIN, plateWgsl } from '../src/gpu/wgsl/plate';
@@ -506,7 +507,7 @@ const api = {
     // opens on a thin gap); the lab builds them here, so it measures the
     // thin gap from its first step too. BASE has no thinGap: a lab check
     // runs the old plate unless it asks for the thin one (PLAN 18a).
-    if ((over.thinGap ?? 0) > 0.5) await l.solver.prepareThinGap();
+    if ((over.thinGap ?? 0) > 0.5 || gearAsked(over)) await l.solver.prepareThinGap();
     /*
       And the other way (PLAN 29c-11): a plate that ran thin and is asked
       for the old plate stays thin while the old plate's pipelines build off

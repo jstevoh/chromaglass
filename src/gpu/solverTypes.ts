@@ -56,6 +56,18 @@ export interface GpuStepParams {
   */
   phaseSharp: number;
   phaseTension: number;
+  /**
+    The gear drop's coil field (fluid/gear.ts, PLAN 53-22b): a wire through
+    the plate's middle and a pair of opposed coils, static. `gearBr` is the
+    coils' magnetic Bond number N_Br (how many teeth a ferrofluid drop
+    grows), `gearBa` the wire's, N_Ba, signed for the way its current runs
+    (which way the teeth turn; positive is toward +θ in the solver's uv),
+    `gearChi` the liquid's susceptibility χ (1 when not given). Both Bond
+    numbers 0 or absent is no field, and every plate as it was.
+  */
+  gearBr?: number;
+  gearBa?: number;
+  gearChi?: number;
   /** Where the hand is holding it, in plate coordinates, 0..1. */
   magnetX: number;
   magnetY: number;

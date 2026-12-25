@@ -855,6 +855,54 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Σc·h is kept, and no cell takes more than an eighth of a difference a
     face, as before. The gaps are phaseAdvect's at the end of this
     substep: A.a.x of the way from the gap the phase last saw to now.
+
+    What the filter leaves alone matters as much as what it removes, and
+    under the gear drop's coil field it is sixth order where
+    phaseSeparate's, and this one's own without that field, is fourth
+    (PLAN 53-22b).
+    Reported by the gear drop's check (npm run geardrop): under the coil
+    field a drop of 15 cells' radius should grow 6 to 8 teeth, 7 the
+    fastest by the linear theory and 6 a twelfth faster than 5, and it led
+    5. A tooth of six round such a drop is 16 cells long, far from the
+    checkerboard this filter is for, but the old form took the share minus
+    its [1 2 1]² mean, which falls only as the fourth power of the
+    wavenumber: an eighth a face of it, every substep of the carry, is a
+    hyperdiffusion that takes a few thousandths of a 16-cell wave a step
+    and half as much of a 19-cell one, where the instability's own growth
+    is a tenth a step and its counts differ by a few hundredths. Measured
+    on one count laid alone on the drop's edge at (N_Br 37, no current),
+    the amplitude's growth a step from step 10 to 30: with that filter 5
+    teeth 0.093, 6 teeth 0.090, 7 teeth 0.083, the order upside down;
+    at half its strength 0.098, 0.099, 0.090; with none 0.090, 0.107,
+    0.094, but then nothing removes the checkerboard, the drop's middle
+    wanders and the grid's own four and eight grow. So the low part the
+    exchange spares is the mean applied twice over the residue, 2M − M²
+    (the share less (1 − M)² of itself): at the checkerboard and at
+    one-cell stripes M is nothing and the whole difference is still
+    exchanged, exactly as before, while at long waves what is taken falls
+    as the sixth power. With it 5 teeth grow 0.100 a step, 6 teeth 0.106,
+    7 teeth 0.097, and both of the check's current arms lead 6 at the
+    first read past its bar. The bound is the old one: no face carries
+    more than an eighth of a difference, the clamped share alone is
+    meaned so an overshoot is still all residue, and the pair's two sides
+    are still one number. It costs one more stage over the tile (a halo of
+    three cells, not two). phaseSeparate, the plain plate's, keeps the
+    fourth-order form its looks were measured with (PLAN 53-22e).
+
+    And so does this exchange wherever no coil field is on (S.gear.w, the
+    field's length, is 0): the low part is then the single mean, M, the
+    same number in the same order of sums as before, so a thin-gap
+    ferrofluid look with both gear dials at 0, which is every look that
+    shipped before them, is carried exactly as it was. Found in review,
+    not by a check: the sixth-order form first ran on every thin gap, and
+    Thin Gap is on in every look, so the labyrinth, the held drop and the
+    pressed spikes would all have moved by whatever a few thousandths of
+    their long waves a step comes to, with nothing measured to say it was
+    for the better. Whether sixth order everywhere is better is its own
+    question with its own readings (PLAN 53-22g); until it is answered the
+    field that needs it is the only one that gets it. The stage over the
+    tile is still paid either way: the choice is made per cell, by a
+    select, so that the kernel stays one kernel.
   */
   phaseGrid: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -868,8 +916,9 @@ ${PHASE_MEAN3}
 fn gapAt(q: vec2i, n: i32) -> f32 {
   return mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), A.a.x);
 }
-var<workgroup> tgSrc: array<f32, 144>;
-var<workgroup> tgM3: array<f32, 100>;
+var<workgroup> tgSrc: array<f32, 196>;
+var<workgroup> tgM3: array<f32, 144>;
+var<workgroup> tgLow: array<f32, 100>;
 var<workgroup> tgGap: array<f32, 100>;
 var<workgroup> tgSt: array<f32, 100>;
 var<workgroup> tgOut: array<u32, 100>;
@@ -885,9 +934,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
   if (tid == 0u) { atomicStore(&tgHas, 0u); }
   workgroupBarrier();
   var anyNZ = false;
-  for (var k = tid; k < 144u; k += 64u) {
-    let lx = i32(k % 12u) - 2;
-    let ly = i32(k / 12u) - 2;
+  for (var k = tid; k < 196u; k += 64u) {
+    let lx = i32(k % 14u) - 3;
+    let ly = i32(k / 14u) - 3;
     let q = clamp(base + vec2i(lx, ly), vec2i(0), vec2i(n - 1));
     let v = textureLoad(src, q, 0).r;
     tgSrc[k] = v;
@@ -900,6 +949,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     if (inGrid(id)) { textureStore(dst, p, vec4f(0.0)); }
     return;
   }
+  for (var k = tid; k < 144u; k += 64u) {
+    let s0 = (i32(k / 12u) + 1) * 14 + i32(k % 12u) + 1;
+    let r0 = clamp(tgSrc[s0 - 15], 0.0, 1.0) + 2.0 * clamp(tgSrc[s0 - 14], 0.0, 1.0) + clamp(tgSrc[s0 - 13], 0.0, 1.0);
+    let r1 = clamp(tgSrc[s0 - 1], 0.0, 1.0) + 2.0 * clamp(tgSrc[s0], 0.0, 1.0) + clamp(tgSrc[s0 + 1], 0.0, 1.0);
+    let r2 = clamp(tgSrc[s0 + 13], 0.0, 1.0) + 2.0 * clamp(tgSrc[s0 + 14], 0.0, 1.0) + clamp(tgSrc[s0 + 15], 0.0, 1.0);
+    tgM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+  }
+  workgroupBarrier();
   for (var k = tid; k < 100u; k += 64u) {
     let lx = i32(k % 10u) - 1;
     let ly = i32(k / 10u) - 1;
@@ -907,33 +964,33 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation
     tgGap[k] = mix(max(gapSeen[q.x + q.y * n], 0.004), max(textureLoad(gapNow, q, 0).r, 0.004), tGap);
     tgSt[k] = textureLoad(stand, q, 0).r;
     tgOut[k] = select(0u, 1u, phaseOut(q));
-    let sc0 = (ly + 2) * 12 + (lx + 2);
-    let r0 = clamp(tgSrc[sc0 - 13], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 - 12], 0.0, 1.0) + clamp(tgSrc[sc0 - 11], 0.0, 1.0);
-    let r1 = clamp(tgSrc[sc0 - 1], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0], 0.0, 1.0) + clamp(tgSrc[sc0 + 1], 0.0, 1.0);
-    let r2 = clamp(tgSrc[sc0 + 11], 0.0, 1.0) + 2.0 * clamp(tgSrc[sc0 + 12], 0.0, 1.0) + clamp(tgSrc[sc0 + 13], 0.0, 1.0);
-    tgM3[k] = (r0 + 2.0 * r1 + r2) / 16.0;
+    let m0 = (ly + 2) * 12 + (lx + 2);
+    let b0 = tgM3[m0 - 13] + 2.0 * tgM3[m0 - 12] + tgM3[m0 - 11];
+    let b1 = tgM3[m0 - 1] + 2.0 * tgM3[m0] + tgM3[m0 + 1];
+    let b2 = tgM3[m0 + 11] + 2.0 * tgM3[m0 + 12] + tgM3[m0 + 13];
+    tgLow[k] = select(tgM3[m0], 2.0 * tgM3[m0] - (b0 + 2.0 * b1 + b2) / 16.0, S.gear.w > 0.0);
   }
   workgroupBarrier();
   if (!inGrid(id)) { return; }
   let ic = (lid.y + 1) * 10 + (lid.x + 1);
-  let sc = (lid.y + 2) * 12 + (lid.x + 2);
+  let sc = (lid.y + 3) * 14 + (lid.x + 3);
   let c = tgSrc[sc];
-  let sp = tgM3[ic];
+  let sp = tgLow[ic];
   let hp = tgGap[ic];
   let po = tgOut[ic];
   let stp = tgSt[ic];
   var d = 0.0;
   if (p.x + 1 < n && po == tgOut[ic + 1]) {
-    d += (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgM3[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
+    d += (1.0 - max(stp, tgSt[ic + 1])) * 0.125 * ((tgSrc[sc + 1] - c) - (tgLow[ic + 1] - sp)) * min(hp, tgGap[ic + 1]);
   }
   if (p.x > 0 && po == tgOut[ic - 1]) {
-    d += (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgM3[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
+    d += (1.0 - max(stp, tgSt[ic - 1])) * 0.125 * ((tgSrc[sc - 1] - c) - (tgLow[ic - 1] - sp)) * min(hp, tgGap[ic - 1]);
   }
   if (p.y + 1 < n && po == tgOut[ic + 10]) {
-    d += (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 12] - c) - (tgM3[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
+    d += (1.0 - max(stp, tgSt[ic + 10])) * 0.125 * ((tgSrc[sc + 14] - c) - (tgLow[ic + 10] - sp)) * min(hp, tgGap[ic + 10]);
   }
   if (p.y > 0 && po == tgOut[ic - 10]) {
-    d += (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 12] - c) - (tgM3[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
+    d += (1.0 - max(stp, tgSt[ic - 10])) * 0.125 * ((tgSrc[sc - 14] - c) - (tgLow[ic - 10] - sp)) * min(hp, tgGap[ic - 10]);
   }
   let outVal = c + d / hp;
   textureStore(dst, p, select(vec4f(0.0), vec4f(outVal, 0.0, 0.0, 0.0), finite1(outVal)));
