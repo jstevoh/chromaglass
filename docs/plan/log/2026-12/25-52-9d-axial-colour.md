@@ -3,7 +3,7 @@
 Ships: 52-9d, 38q-1c
 
 Domains: `src/lib` (the law, `lensAxial.ts`), `src/gpu` (one camera uniform, the camera pass's blur),
-`scripts` (`classiclens` and `lenstypes`). No setting is new: it is the other half of Chromatic, so the
+`scripts` (`classiclens`, `glareshape` and `lenstypes`). No setting is new: it is the other half of Chromatic, so the
 phone's own Chromatic draws it with no file of its own.
 
 **What was wrong.** A camera lens has two colour errors. The lateral one (blue lands further out than red)
@@ -42,6 +42,9 @@ green, blue; "main" is this check against main's shaders):
 | Standard, blue 2 mm over, zoom 3 | | 6.95 | 6.97 |
 | Light Classic | one depth | 18.503, 18.504, 18.505 | all alike |
 
+Red over green, which is what tells red's own depth apart: Standard 0.918 (law 0.917), Classic 0.907
+(law 0.910).
+
 The glare (`npm run lenstypes`, section 7: a small lamp and squares on black, the glare alone), against
 ISO 9358's `(1 + (r/r0)²)^(-p/2)` from r 0.02 to 0.4 of the height: 0.97 to 1.12 of the law; round each
 circle the darkest reads 0.91 and the brightest 1.07 of the mean; the eighths of each circle 0.992 to
@@ -64,7 +67,14 @@ round its own place, so a veil that is weak, mirrored or upside down fails.
 
 The lines added after a review, each seen red on a camera broken on purpose:
 
-@@SAB@@
+| broken camera | line that fails | reads |
+|---|---|---|
+| veil at 0.15 scattered, not 0.35 | the strength, and round its own lamp | middle 0.629 for 1.47 |
+| veil read upside down | round its own lamp | 0.002 at r 0.02 |
+| veil read mirrored | round its own lamp | 0.010 at r 0.02 |
+| red's depth halved | red over green, both cameras | Standard 0.953 (law 0.917), Classic 0.965 (law 0.910) |
+| Light Classic's disc 6% smaller | how much Light Classic blurs | 17.03 for 18.50 |
+| Chromatic squared, magnification stuck at zoom 4 | goes with Chromatic and magnification | 27.28 (law 24.80), 8.30 (law 6.97) |
 
 **Check changes** ("Under Light Physical the Classic camera's colour fringe and fall-off are its glass's",
 "The Lens Types"): new lines only, three 4s and a 5 in `scripts/classiclens.mjs` and five 38q-1c lines in
