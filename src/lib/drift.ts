@@ -171,6 +171,9 @@ const NOT_THE_LOOK = new Set([
   'pourSweep',
   // Meniscus (PLAN 47b-7): the wall's shape is the gap's, not a mood; held.
   'meniscus',
+  // Foam Coarsening (PLAN 53-21): a cell that has given its gas away is gone
+  // for good, so a wander up would eat a look's foam with nobody asking; held.
+  'foamCoarsen',
   // Satellites (PLAN 47b-8): what is in the foam, as Glitter is what is in the dish; held.
   'satellites',
   // Oil Weight (PLAN 27f-9c): a lava lamp's wax runs its cycle only while it
