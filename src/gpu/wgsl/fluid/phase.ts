@@ -8,6 +8,7 @@
  */
 
 import { HEAD, PACKED, PHASE_MEAN3, PHASE_TOP, STAND_ASIDE, W, prebuiltFaceWith, thinFaceWith } from './shared';
+import { DROP_FRAC_WGSL } from './dropDye';
 
 export const PHASE_KERNELS: Record<string, string> = {
   /*
@@ -515,18 +516,39 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
       Dye poured under a pool comes out over some seconds; the dye a growing
       finger meets never gets in, because the finger's tip is all slope.
   */
+  /*
+    Water-column exchange over a ferrofluid drop (PLAN §29b): instead of
+    treating the drop as filling the whole gap (driving dye mass m → 0),
+    each cell reads the remaining water column w = 1 − h / g from the
+    solved sessile height dropH (plus standing domes above full) and the
+    live squeeze gap sq.
+
+    The symmetric mass-conserving exchange between p and q is
+      F_{p→q} = α · (m_p · w_q − m_q · w_p) / max(w_p, w_q)
+    with α = k · |f_h − f_q| + d · min(f_h, f_q).
+    - Exact conservation: F_{p→q} = −F_{q→p}.
+    - Exact equilibrium: F_{p→q} = 0 ⇔ m_p / w_p = m_q / w_q (uniform dye
+      concentration c, thinned in proportion to the water column w = 1 − h/g).
+    - No overshoot or division by small w: w_q / max(w_p, w_q) ≤ 1 and
+      4 · max(k, d) · 1.2 = 0.864 < 1, matching the dial ceiling in
+      fluid/constants.ts.
+    - Inside a flat pool plateau (w_p = w_q), the ratio cancels to 1 so the
+      inside exchange d still walks excess dye out at the full rate.
+  */
   phaseDisplace: `${HEAD}
 @group(0) @binding(2) var dye: texture_2d<f32>;
 @group(0) @binding(3) var phase: texture_2d<f32>;
-@group(0) @binding(4) var dst: texture_storage_2d<DYE_FORMAT, write>;
-
-fn fe(q: vec2i) -> f32 { return smoothstep(0.3, 0.6, textureLoad(phase, clampP(q, S.n), 0).r); }
+@group(0) @binding(4) var dropH: texture_2d<f32>;
+@group(0) @binding(5) var sq: texture_2d<f32>;
+@group(0) @binding(6) var dst: texture_storage_2d<DYE_FORMAT, write>;
+${DROP_FRAC_WGSL}
 
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
   let here = textureLoad(dye, p, 0);
-  let fh = fe(p);
+  let fh = dropFracAt(p, phase, dropH, sq);
+  let wp = 1.0 - fh;
   let k = A.a.x;
   let d = A.a.y;
   var keep = 1.0;
@@ -534,11 +556,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let offs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
   for (var i = 0; i < 4; i++) {
     let q = clampP(p + offs[i], S.n);
-    let fq = fe(q);
+    let fq = dropFracAt(q, phase, dropH, sq);
+    let wq = 1.0 - fq;
+    let denom = max(wp, wq);
+    let alpha = k * abs(fh - fq) + d * min(fh, fq);
     let there = textureLoad(dye, q, 0);
-    // Open water is 1 - phase, so more water there is less phase there.
-    keep -= k * max(fh - fq, 0.0) + d * min(fh, fq);
-    got += there * (k * max(fq - fh, 0.0) + d * min(fh, fq));
+    keep -= alpha * (wq / denom);
+    got += there * (alpha * (wp / denom));
   }
   textureStore(dst, p, max(here * keep + got, vec4f(0.0)));
 }`,
