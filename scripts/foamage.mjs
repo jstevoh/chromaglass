@@ -127,24 +127,32 @@
  * answers, fourteen of them: see marks() at the foot.
  *
  * Measured, 2026-12-25, a cloud session's software GPU, 20 s of plate
- * (--seconds 20; each run of 20 s takes about an hour alone there, so the
- * 60 s reading is the Mac's, docs/plan/needs/53-21-foamage-mac.md): 7/9.
- * Laid 38 cells, 10 interior. With the dial at 1 four cells shrank away (the
- * control one), 38 cells became 13 against the control's 22, and the mean
- * cell ended 1.66 of the control's. By sides: four-sided -26.0 cells²/s on
- * 20 readings, five-sided +3.6 on 13, six-sided +14.4 on 12; the line 20.9
- * cells²/s per side, correlation 0.72, and 0.55 with the cell's size held
- * fixed (0.56 at the dial's 0.5), zero at 5.1 sides; the control's line
- * -0.0 on 53 readings under six sides and 10 of six. In the first five seconds, before any film has broken, the
- * line is 10.9 per side at the dial's 1 and 5.2 at 0.5 (the rate is the
- * dial's, in proportion), against the control's 0.3. Oil×gap at most 0.57%
- * off the control's; the share -0.027..1.023. Red, and item 53-21's own two
- * lines: 5 (five-sided cells hold, +3.6, where the dry law has them shrink,
- * and the laid foam has no interior cell of seven sides to read; PLAN
- * 53-21h), and 7 (the control's films go on their own from about five
- * seconds: twenty cells lost with the dial at 0 and nothing pressed, its
- * mean cell 1.66 of its start, so the coarsening run's straight line, 92%
- * explained, is not evidence of gas; PLAN 53-21i).
+ * (--seconds 20; each run of 20 s takes an hour to eighty minutes there, so
+ * the 60 s reading is the Mac's, docs/plan/needs/53-21-foamage-mac.md), on
+ * the tree with main's one-tension edge and the films' gas rising in step
+ * with their cells: 5/9. Laid 38 cells, 10 interior. With the dial at 1, 38
+ * cells became 26 against the control's 31, and the mean cell ended 1.17
+ * of the control's. By sides: three-sided -38.2 cells²/s on 3 readings,
+ * four-sided -26.7 on 40, five-sided -3.7 on 22, six-sided +11.0 on 43,
+ * seven-sided +66.1 on 5; the line 21.5 cells²/s per side, correlation
+ * 0.76, and 0.40 with the cell's size held fixed, zero at 5.3 sides; the
+ * control's line -0.1 on 69 readings under six sides and 78 of six and
+ * over. In the first five seconds, 35 of the 38 cells standing, the line
+ * is 13.5 per side against the control's -0.2. Oil×gap at most 0.66% off
+ * the control's. Red: 3 (one cell shrank away, as in the control, where
+ * the line asks three more: under the dial films go sooner than the
+ * foam's own, 16 cells lost to popped films against 9, so a small cell
+ * is merged away before it shrinks to nothing; PLAN 53-21n), 5 (the signs
+ * are the dry law's, but seven-sided cells gave five readings where the
+ * line asks six; PLAN 53-21h), 7 (the second half's slope is 2.48 of the
+ * first's, and the control's own films go from about three seconds, its
+ * mean cell 1.19 of its start, so the coarsening run's straight line, 91%
+ * explained, is not evidence of gas; PLAN 53-21i) and 9 (the share
+ * -0.101..1.092; PLAN 53-21b). Before main's one-tension edge the same
+ * check read 7/9 (38 cells to 13, the control's 22, zero at 5.1 sides, the
+ * line 10.9 per side in the first five seconds at the dial's 1 and 5.2 at
+ * 0.5); on main's edge and before the films rose in step, 3/9, every film
+ * breaking (38 cells to 3).
  */
 import fs from 'node:fs';
 

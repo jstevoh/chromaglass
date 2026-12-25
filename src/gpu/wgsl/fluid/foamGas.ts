@@ -32,9 +32,9 @@
  * dA/dt = K[(n − 6) + 6Cnr/√(3πA)] for borders of radius r on a cell of
  * area A). Our films are four grid cells across on cells of about fifty,
  * which is a wet foam, and it behaves as one: measured (`npm run foamage`)
- * four-sided cells shrink, five-sided hold and six-sided grow, the line's
- * zero at 5.1 sides. Thinner films would bring it back towards six
- * (PLAN 53-21h).
+ * three- and four-sided cells shrink fast, five-sided slowly, six-sided
+ * and seven-sided grow, the line's zero at 5.3 sides. Thinner films would
+ * bring it back towards six (PLAN 53-21h).
  *
  * What is modelled here is exactly that chain, on the solver's own fields,
  * with the solver's oil cells standing for the gas cells as they do in the
@@ -60,6 +60,38 @@
  *    step; the field is kept from step to step, and a film four cells wide
  *    settles in a few steps.
  *
+ *    Only the films carry the gas. A film is water with a cell's oil within
+ *    FOAM_GAS_FILM_WIDE grid cells both ways along one of four axes; wider
+ *    water is a Plateau border, a pocket or the open plate, and it is shut:
+ *    it holds FOAM_GAS_SHUT, no face of it passes anything, and a readback
+ *    shows it as nothing. That is the border-blocking of the papers above
+ *    (the gas crosses the thin films and next to none of the fat borders),
+ *    and it is also what the solver needs: gas let into a pocket lays oil
+ *    there as specks, each speck is an edge of oil to the film clock
+ *    (filmDrain.ts), and a pocket full of specks runs the clocks of the
+ *    films around it out.
+ *
+ *    And a film rises in step with its two cells. Since an edge of oil has
+ *    one surface tension (PLAN 53-16, capFace.ts) every cell's pressure is
+ *    above the water's by the film's push, so g in every cell climbs from
+ *    nothing to a common level over the first seconds, as the pin lets it.
+ *    A film whose g only followed its faces by Jacobi sweeps trailed that
+ *    climb, so for those seconds g fell from both cells into the film
+ *    between them, and the pass moved oil off both into the film: its edges
+ *    went soft, the film clock read the soft edges as a film draining, and
+ *    the films broke. Measured 12-25 on the laid foam at 384², 3.3 s at the
+ *    dial's top: 25 of 38 cells left and 1399 grid cells of film run out,
+ *    against 37 and 8 with the dial at nothing; with the borders shut and
+ *    the films still trailing, 25 and 333; with this, 38 and 32. So on a
+ *    step's first sweep a film cell takes, with its neighbours' mean, the
+ *    very rise its two cells take from their pressures that step (each
+ *    cell's by its nearness along the film's narrowest axis): a level
+ *    common to both cells moves the film with them and passes nothing,
+ *    as a common pressure does in a real foam, and only the difference
+ *    between the two cells is left to drive the gas. The pin of a whole
+ *    step is taken on that first sweep, where the film is found, and the
+ *    later sweeps only spread.
+ *
  *  - `foamGasPass` moves the gas: through every face with water on both
  *    sides, a volume in proportion to the fall of g across it, out of the
  *    cell on the high side and into the cell on the low. With g settled, a
@@ -71,7 +103,7 @@
  *
  * What is not real, said plainly (PLAN 53-21b): the rate. A soap froth
  * between plates takes hours to lose half its cells; the dial runs from
- * nothing to about nine thousand times that so a show can watch it (the
+ * nothing to about eleven thousand times that so a show can watch it (the
  * sum is at FOAM_GAS_RATE). And the cells are oil,
  * whose pressure is the solver's, not a gas's: the smoothing above is what
  * makes it one number per cell.
