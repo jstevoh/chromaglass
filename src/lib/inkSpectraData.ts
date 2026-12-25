@@ -1,21 +1,21 @@
 /*
-  Measured absorption and emission spectra for `src/lib/inkSpectra.ts`,
-  resampled by straight-line interpolation onto 300..780 nm in 2 nm steps
-  (241 samples per curve). Wavelengths outside a table read 0, negative
-  readings are clamped to 0, and each emission curve is scaled so its 241
-  samples sum to 1 (the quantum yield carries its magnitude; `inkSpectra.ts`
-  renormalises once on load so rounding never drifts the sum).
-
-  Sources: PhotochemCAD tables as distributed by Scott Prahl at omlc.org
-  (https://omlc.org/spectra/PhotochemCAD/data/<n>-abs.txt and <n>-ems.txt),
-  fetched 2026-12-25:
-    - H. Du, R. A. Fuh, J. Li, A. Corkan, J. S. Lindsey,
-      "PhotochemCAD: A computer-aided design and research tool in photochemistry,"
-      Photochem. Photobiol. 68, 141–142 (1998).
-    - J. M. Dixon, M. Taniguchi, J. S. Lindsey,
-      "PhotochemCAD 2. A refined program with accompanying spectral databases for
-      photochemical calculations," Photochem. Photobiol. 81, 212–213 (2005).
-*/
+ * Measured absorption and emission spectra for `src/lib/inkSpectra.ts`,
+ * resampled by straight-line interpolation onto 300..780 nm in 2 nm steps
+ * (241 samples per curve). Wavelengths outside a table read 0, negative
+ * readings are clamped to 0, and each emission curve is scaled so its 241
+ * samples sum to 1 (the quantum yield carries its magnitude; `inkSpectra.ts`
+ * renormalises once on load so rounding never drifts the sum).
+ *
+ * Sources: PhotochemCAD tables as distributed by Scott Prahl at omlc.org
+ * (https://omlc.org/spectra/PhotochemCAD/data/<n>-abs.txt and <n>-ems.txt),
+ * fetched 2026-12-25:
+ *   - H. Du, R. A. Fuh, J. Li, A. Corkan, J. S. Lindsey,
+ *     "PhotochemCAD: A computer-aided design and research tool in photochemistry,"
+ *     Photochem. Photobiol. 68, 141–142 (1998).
+ *   - J. M. Dixon, M. Taniguchi, J. S. Lindsey,
+ *     "PhotochemCAD 2. A refined program with accompanying spectral databases for
+ *     photochemical calculations," Photochem. Photobiol. 81, 212–213 (2005).
+ */
 
 export const INK_NM_START = 300;
 export const INK_NM_END = 780;
