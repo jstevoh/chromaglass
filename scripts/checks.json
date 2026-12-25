@@ -3293,7 +3293,7 @@
         "The other half of `--part=break` (above): at 12x the threshold the grown pattern is a",
         "different one four seconds later and still changing ten seconds on, the same dish with",
         "its mean flow cut settles, and its defects drive a faster stream than 2x is held under.",
-        "In lab49, a part of its own (PLAN.md 19ak-40b): 41 of the 126 simulated seconds, 11 minutes."
+        "In lab49, away from break2 (PLAN.md 19ak-40b): 41 of the 126 simulated seconds, 11 minutes."
       ]
     },
     {
@@ -6523,7 +6523,7 @@
     },
     {
       "name": "Ferro Paint and Magnet Garden lit from the front, owed",
-      "shard": "lab48",
+      "shard": "lab49",
       "run": "npm run ferrofront -- --owed=paintlight,painthue,gardenlight",
       "minutes": 3,
       "timeout": 12,
@@ -6533,7 +6533,9 @@
         "today, bar 0.45), its lit colours not all warm (99% today, bar 85%, both sides a fifth",
         "of the way round), Magnet Garden's ground bright round black hands (0.23, bar 0.6).",
         "Held now: colourfulness, the black kept, and made pictures that pass and that fail.",
-        "The build takes its ids out of --owed and leaves the bars alone. Under two minutes."
+        "The build takes its ids out of --owed and leaves the bars alone. Under two minutes.",
+        "In lab49 beside break12 (11.5 + 3 of PART_ROOM's 18): lab48 went past the room when",
+        "soapplate moved in, the same day as this check arrived there."
       ]
     },
     {
