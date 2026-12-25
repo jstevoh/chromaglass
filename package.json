@@ -288,6 +288,7 @@
     "rotationfade": "npm run build && node scripts/rotationfade.mjs",
     "wgsl": "node scripts/wgsl.mjs",
     "halves": "node scripts/wgsl.mjs --halves",
+    "halvestext": "esbuild scripts/halvestext.ts --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/halvestext.mjs && node node_modules/.cache/halvestext.mjs",
     "deploygate": "bash scripts/deploygate.sh",
     "closedruns": "node scripts/closedruns.mjs",
     "mainhold": "node scripts/mainhold.mjs",
