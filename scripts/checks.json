@@ -5763,6 +5763,19 @@
       ]
     },
     {
+      "name": "An APC40 plugged into the Mac app",
+      "shard": "browser2",
+      "run": "npm run midiautosetup",
+      "why": [
+        "The native app switches MIDI on and loads the APC40 mkII's layout",
+        "by itself (scripts/midiautosetup.mjs): the rule to known answers in",
+        "node, then the built app over mac's own midi.js with a made CoreMIDI,",
+        "at launch, on hot-plug and after a restart. MIDI switched off, a",
+        "learned mapping, another controller and a plain browser are the",
+        "controls. No GPU; same dist/."
+      ]
+    },
+    {
       "name": "The MIDI ports a performer chose, in another app",
       "shard": "browser2",
       "run": "npm run midiports",
