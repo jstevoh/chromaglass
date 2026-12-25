@@ -172,7 +172,7 @@ export function fresnelOut(sinI: number, n: number): number {
  * lampPass's whole already holds). 1 straight on, 0 at sine 1 and past it,
  * Fresnel's curve between: what does not leave is reflected back into the
  * layer. The dish is taken as one index with the liquid (glass 1.52 against
- * water 1.33 or oil 1.47 reflects under half a per cent between them).
+ * water 1.33 or oil 1.47 reflects under one per cent between them).
  */
 export function faceLeaves(sinAir: number, n: number): number {
   if (sinAir >= 1) return 0;
@@ -213,7 +213,8 @@ export function meniscusRay(s: number, n: number, ball = 1): MeniscusRay {
   const sin2 = 2 * ss * ci;
   // A shortcut left here (PLAN 19ak-59): the outer face takes back a share of this ray too before that angle, as
   // faceLeaves says for the ray that crosses the pocket below. The laws of `npm run bubbleoptics` (3, 16) hold it to
-  // the yes or no, and the step it leaves is out at the outline, where the wall is steepest and the ring is darkest.
+  // the yes or no, which leaves two steps: a small one where the trapping starts (s 0.41 in water, 0.37 in oil: 0.02 to
+  // 0.04 of the light) and a whole one just inside the outline (0.91, 0.93), the rim's own outer thread.
   const trapped = sin2 >= 1 / n;
   let lamp = 0, sinOut = 0, guided = trapped ? R : 0;
   const escaped = trapped ? 0 : R;

@@ -159,7 +159,7 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
     on changed from pixel to pixel round the circle, and the ring was drawn
     in beads, 8.8 levels of them on the clock-glass dish (npm run
     bubbleround, bar 8). A real face takes back a growing share before that
-    angle, in oil a tenth of the ray by s 0.52 and half by 0.556, so the ring
+    angle, in oil a tenth of the ray by s 0.53 and half by 0.556, so the ring
     rises along the wall instead of jumping, and the beads are 5.9. What the
     face keeps is trapped.
   */
