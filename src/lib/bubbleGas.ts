@@ -54,6 +54,8 @@ import type { VelocitySampler } from './bubbleStep';
 
 /** Coarse gas cells across the plate: 6 bubble cells, about 6 mm, each at 192. */
 export const GAS_SIDE = 32;
+/** The most of a cell that may cross one wall in a step: all four at once still leave it something of its own. No plate comes near it. */
+const WALL_MOST = 0.225;
 const CELLS = GAS_SIDE * GAS_SIDE;
 /** Scratches and specks on the glass that hold gas. */
 export const GAS_SITES = 160;
@@ -192,6 +194,8 @@ export class BubbleGas {
   /** The bead growing on each, cells of radius; 0 a scratch with nothing out of it yet. */
   private readonly bead = new Float32Array(GAS_SITES);
   private readonly vel: [number, number] = [0.5, 0.5];
+  /** What crosses each cell's upper wall in a step, as a share of a cell, for the row being carried. */
+  private readonly wallY = new Float32Array(GAS_SIDE);
   private readonly ringX = new Float64Array(8);
   private readonly ringY = new Float64Array(8);
   private readonly ringCell = new Int32Array(8);
@@ -199,7 +203,7 @@ export class BubbleGas {
   /** Gas put in by the feed since the start, and gas gone into bubbles and beads, in cells² of gap-high gas at a room's pressure. */
   supplied = 0;
   given = 0;
-  /** What the flow's own carrying added or lost (it is not an exact mover; see `carry`). */
+  /** What went up or down out of the plate's slice of the flow, or against the rim (see `carry`): gas the flow added, less what it took. */
   carried = 0;
   /** Beads let go so far. */
   born = 0;
@@ -311,12 +315,16 @@ export class BubbleGas {
   }
 
   /**
-   * The feed, the flow and the diffusion, over the coarse cells. The flow
-   * carries by the upwind difference of the value, not of a flux: the plate's
-   * velocity is a slice of a flow that has sources and sinks (a pour, a
-   * press), and a flux form would pile gas up where it converges, as if the
-   * liquid under it had been squeezed. What that costs in exactness is kept
-   * in `carried`.
+   * The feed, the flow and the diffusion, over the coarse cells. The flow is
+   * read on the walls between cells, and each cell takes from a neighbour what
+   * crosses their wall inward: liquid of the neighbour's gas in, as much of its
+   * own out. Where the flow neither gathers nor spreads, what one cell gains
+   * is what the next one loses, to the last digit. (Read at the cells' middles
+   * instead, the two sides of a wall disagreed about what crossed it, and a
+   * stirred plate made up to 4.4% of its gas from nothing.) Where it does
+   * gather, under a pour or a press, the plate's velocity is a slice of a flow
+   * that goes up or down there, and the liquid leaving that way takes its gas
+   * with it: that part, and a flow run into the rim, is kept in `carried`.
    */
   private carry(dt: number, x: number, d: number, beta: number, m: number, velocity: VelocitySampler, bs: Bubble[]): void {
     const cs = this.grid / GAS_SIDE;
@@ -335,8 +343,11 @@ export class BubbleGas {
     const spread = Math.min(0.2, (d * dt) / (cs * m * cs * m));
     const perCell = beta * cs * cs;
     let fed = 0, moved = 0;
+    const wallY = this.wallY;
+    let wallX = 0;
     for (let j = 0; j < GAS_SIDE; j++) for (let i = 0; i < GAS_SIDE; i++) {
       const c = i + j * GAS_SIDE;
+      // Off the dish a wall's flow is not read: nothing crosses into the first wet cell from there anyway.
       if (!wet[c]) continue;
       const here = g[c];
       // Nothing crosses the rim: a neighbour off the dish reads as this cell.
@@ -344,10 +355,15 @@ export class BubbleGas {
       const r = i < GAS_SIDE - 1 && wet[c + 1] ? g[c + 1] : here;
       const u = j > 0 && wet[c - GAS_SIDE] ? g[c - GAS_SIDE] : here;
       const b = j < GAS_SIDE - 1 && wet[c + GAS_SIDE] ? g[c + GAS_SIDE] : here;
-      const ret = velocity((i + 0.5) * cs, (j + 0.5) * cs, vel);
-      const cx = Math.max(-0.45, Math.min(0.45, ((ret ? ret[0] : vel[0]) * CELLS_PER_UNIT * dt) / cs));
-      const cy = Math.max(-0.45, Math.min(0.45, ((ret ? ret[1] : vel[1]) * CELLS_PER_UNIT * dt) / cs));
-      const flow = -(cx > 0 ? cx * (here - l) : cx * (r - here)) - (cy > 0 ? cy * (here - u) : cy * (b - here));
+      // This cell's right and lower walls; its left and upper ones are its neighbours', read before it.
+      let ret = velocity((i + 1) * cs, (j + 0.5) * cs, vel);
+      const right = Math.max(-WALL_MOST, Math.min(WALL_MOST, ((ret ? ret[0] : vel[0]) * CELLS_PER_UNIT * dt) / cs));
+      ret = velocity((i + 0.5) * cs, (j + 1) * cs, vel);
+      const below = Math.max(-WALL_MOST, Math.min(WALL_MOST, ((ret ? ret[1] : vel[1]) * CELLS_PER_UNIT * dt) / cs));
+      const flow = Math.max(0, wallX) * (l - here) + Math.max(0, -right) * (r - here)
+        + Math.max(0, wallY[i]) * (u - here) + Math.max(0, -below) * (b - here);
+      wallX = right;
+      wallY[i] = below;
       const add = feed * (target - here);
       out[c] = here + flow + add + spread * (l + r + u + b - 4 * here);
       fed += add;

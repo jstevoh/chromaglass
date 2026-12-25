@@ -14,18 +14,22 @@ look's value, and draws the plate that was there.
 
 One played minute at each dial, seed 7, `npm run bubblefizz`:
 
-| Fizz | first bubble | plate under bubbles | gas's books, worst error |
-|---|---|---|---|
-| 0.05 | 43.0 s | 0.0% | |
-| 0.25 | 8.1 s | 1.2% | |
-| 0.5 | 2.2 s | 8.0% | |
-| 0.75 | 0.8 s | 25.2% | |
-| 1 | 0.3 s | 35.1% (38.4% at the fullest, 111 at once) | 7e-5 of what the bubbles took |
+| Fizz | first bubble | born | most at once | plate under bubbles |
+|---|---|---|---|---|
+| 0.05 | 43.0 s | 29 | 28 | 0.0% |
+| 0.25 | 8.1 s | 60 | 46 | 2.2% |
+| 0.5 | 2.2 s | 121 | 67 | 21.2% |
+| 0.75 | 0.8 s | 181 | 89 | 29.7% |
+| 1 | 0.3 s | 248 | 110 | 37.6% (39.6% at the fullest) |
 
 The top is set against a filmed 1969 dish: 38% of it under 119 bubbles, the widest 10 to 28% of the dish, the big ones 3 to 7
-times the small. Fizz at 1 gives 35%, 111, 20% and 6.9 times. A first build stopped at 14% and read as a few dots. Going past
+times the small. Fizz at 1 gives 38%, 110, 12% and 8.1 times (the 90th percentile of radius over the 10th). A first build stopped at 14% and read as a few dots. Going past
 it took one change to the bubbles themselves: air that grew in place, or was swallowed, may now be wider than a sixth of the
 plate; a hand or a kick still may not lay one that big.
+
+The gas's books close to 7e-5 of what the bubbles took. The flow's own carrying was the leak in the first build: read at the
+middles of the gas cells it made up to 4.4% of the gas from nothing on a stirred plate, and read on the walls between them, at most 0.28%.
+A bubble takes from the liquid just the air it grows by (81.625 cells² taken, 81.626 in the bubble and the beads).
 
 Growth follows the law's straight line of radius squared against time at 1.08 and 1.10 of its slope. In still liquid with one half 15 K
 warmer, the first six seconds bear 46 bubbles on the warm half and 0 on the cool at 0.25, and 67 and 0 at 0.5.
@@ -36,7 +40,12 @@ Diffusion runs 2,500 to 200,000 times faster than nature's along the dial, as Bu
 minutes to hours to grow. That is the dial's meaning, not a gap.
 
 The fuller plate also showed an old fault: a saved plate forgot how far the film between two touching bubbles had drained, so a
-plate put back merged its pairs late (67 bubbles where the first run had 66, from the first merge on). The films are saved now.
+plate put back merged its pairs late (67 bubbles where the first run had 66, from the first merge on). The films are saved now, so after an
+Undo two touching bubbles merge as soon as they would have without it, which is sooner than before, with Fizz at 0 too.
+
+What the dial does to the rest: a sixty-second run with Fizz at 0 found the same plate as main. Turned back to 0, the gas is
+gone at once; the bubbles stay if Bubbles is up and are cleared if it is 0 too, as Bubbles does today. A drop, the hand and an evolving look now meet a
+fizz bubble as they meet the look's own. A shipped look was already named "Fizz" (`src/presetsKinds.ts`): it is the Bubbles dial at full and keeps this one at 0.
 
 ## Found
 - **38h-20** (L, this entry): *Bubbles are only ever put on the plate; none is born from the liquid and none grows by itself.*

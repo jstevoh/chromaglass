@@ -6,24 +6,27 @@
  *
  * The gas is `src/lib/bubbleGas.ts`: carbon dioxide dissolved in the liquid,
  * coming out on scratches in the glass where there is more of it than the
- * liquid can hold. Every line below is a law of that, worked out here from
- * its own constants (never the module's), so a constant changed there turns
- * a line red here:
- *   1. At nothing the dial is not there: the same plate, bubble for bubble
- *      and bit for bit, and no gas phase made. Turned back down it leaves
- *      the bubbles it made and stops.
+ * liquid can hold. The liquids' own constants are the module's, and each is
+ * held against a law or a table from outside it:
+ *   1. At nothing the dial is not there: a look saved before Fizz and one
+ *      with it at 0 are the same plate, bubble for bubble, and no gas phase
+ *      is made. Turned back down, the gas goes and the bubbles it made stay
+ *      as they are. (That is the field. On a plate whose Bubbles is at 0 too
+ *      the app then clears them, as it does when Bubbles goes to 0.)
  *   2. Warm liquid holds less. Water's CO2 at +15 K against Weiss's 1974
  *      table (the oceanographers' fit, a different form of law from the one
  *      in the module), so liquid that is just full in a cool room is past
- *      full under the lamp.
+ *      full under the lamp. Oil's falls too, and by less.
  *   3. A scratch wakes when the gas past full can push a meniscus out of its
  *      mouth, past·P0 > 2σ/r, and not before: every one of the 160 is on its
  *      own side of that line.
  *   4. A small bubble grows by diffusion (Epstein and Plesset, 1950): R²
  *      climbs in a straight line, at 2·D·(gas past full), and twice the gas
  *      past full is twice the slope.
- *   5. Gas is neither made nor lost: what was fed is in the liquid, in the
- *      bubbles, or blown off at the rim.
+ *   5. Gas is neither made nor lost: what a bubble takes is the air it
+ *      grows by, and what was fed is in the liquid, in the bubbles, or went
+ *      with liquid the flow itself made or lost, which in a flow that keeps
+ *      its volume is next to nothing.
  *   6. The first are born where the lamp warms the liquid.
  *   7. The dial climbs: sooner, more and fuller at every step up; a few at
  *      the bottom; and at the top as crowded as a filmed dish, with room
@@ -45,7 +48,7 @@ await build({
   stdin: { contents: "export * from './src/lib/bubbles'; export * from './src/lib/bubbleGas'; export * from './src/lib/rng';", resolveDir: '.', loader: 'ts' },
   bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning',
 });
-const { BubbleField, BubbleGas, fizzSpeed, fizzCharge, fizzRoom, setShowSeed, restartStreams } = await import(`../${out}`);
+const { BubbleField, BubbleGas, WATER_CO2, OIL_CO2, voidShare, fizzSpeed, fizzCharge, fizzRoom, setShowSeed, restartStreams } = await import(`../${out}`);
 setShowSeed(7);
 const { DISH_GAP_METRES: GAP } = await import('../src/lib/turntable.ts');
 
@@ -53,7 +56,7 @@ const N = 192, dt = 1 / 60;
 const M = 0.2 / N;                 // metres a cell
 const CPU = 0.05 * 190 * 60;       // solver units to cells a second (bubbles.ts)
 const P0 = 101325;
-const WATER = { mu: 1.0e-3, sigma: 0.072, beta: 0.9, B: 2400 };
+const WATER = { mu: 1.0e-3, sigma: 0.072, ...WATER_CO2 };
 const D_WATER = 1.7e-9;            // CO2 in water near 20 °C, m²/s (1.67 to 1.77 in the tables)
 const still = (_x, _y, o) => { o[0] = 0; o[1] = 0; };
 const field = (fizz, viscosity = 'medium') => {
@@ -64,11 +67,20 @@ const field = (fizz, viscosity = 'medium') => {
   return f;
 };
 const state = (f) => JSON.stringify(f.bubbles);
-/** Four cells of liquid turning over at up to 8 cells a second, their middles wandering, as a played plate's do. */
+/**
+ * Four cells of liquid turning over at up to 8 cells a second, their middles wandering, as a played plate's do.
+ * It comes from a stream function that dies at the rim, so no liquid is made or lost anywhere in it and none crosses
+ * the glass wall. The first flow written here ran straight through the wall, and the gas it seemed to bring in was
+ * up to a ninth of all that was fed: a number about the check, not the dish.
+ */
 const swirl = (clock) => (x, y, o) => {
-  const a = ((x + 20 * Math.sin(clock.t * 0.07)) / N) * 2 * Math.PI, b = ((y + 20 * Math.cos(clock.t * 0.05)) / N) * 2 * Math.PI;
-  o[0] = (8 / CPU) * Math.sin(a) * Math.cos(b);
-  o[1] = (-8 / CPU) * Math.cos(a) * Math.sin(b);
+  const k = (2 * Math.PI) / N, R = N / 2, U = 8 / CPU;
+  const dx = (x - R) / R, dy = (y - R) / R, q = dx * dx + dy * dy;
+  if (q >= 1) { o[0] = 0; o[1] = 0; return; }
+  const a = (x + 20 * Math.sin(clock.t * 0.07)) * k, b = (y + 20 * Math.cos(clock.t * 0.05)) * k;
+  const psi = (U / k) * Math.sin(a) * Math.sin(b), w = 1 - q * q;
+  o[0] = w * U * Math.sin(a) * Math.cos(b) - (psi * 4 * q * dy) / R;
+  o[1] = -w * U * Math.cos(a) * Math.sin(b) + (psi * 4 * q * dx) / R;
 };
 const leftWarm = (x) => (x < N / 2 ? 15 : 0);
 
@@ -85,17 +97,19 @@ const leftWarm = (x) => (x < N / 2 ? 15 : 0);
     return f;
   };
   const before = scene({ viscosity: 'medium' }), zero = scene({ viscosity: 'medium', bubbleFizz: 0 }), up = scene({ viscosity: 'medium', bubbleFizz: 0.5 });
-  check('Fizz at nothing is the plate as it was, bit for bit, with no gas made',
+  check('a look saved before Fizz and Fizz at nothing are the same plate, and no gas is made',
     state(before) === state(zero) && zero.gas === null && before.bubbles.length > 0 && state(up) !== state(before),
     `${zero.bubbles.length} bubbles the same after 10 s; ${up.bubbles.length} at a half`);
   const n = up.bubbles.length;
   up.liquid({ viscosity: 'medium', bubbleFizz: 0 });
   up.step(dt, still, 0, 0, 0);
-  const sizes = up.bubbles.map((b) => b.r);
+  // Two that merge in that second make one bigger, so it is all of the air there is that may not climb.
+  const air = () => up.bubbles.reduce((sum, b) => sum + voidShare(b.r, GAP / (2 * M)) * Math.PI * b.r * b.r, 0);
+  const had = air();
   for (let i = 0; i < 60; i++) up.step(dt, still, 0, 0, 0);
-  const grew = up.bubbles.length === sizes.length && up.bubbles.some((b, i) => b.r > sizes[i] * 1.001);
+  const grew = air() > had * 1.001;
   check('turned back down, the gas is gone and the bubbles it made stay', up.gas === null && up.bubbles.length > n / 2 && !grew,
-    `${n} -> ${up.bubbles.length} a second later`);
+    `${n} -> ${up.bubbles.length} a second later, their air ${(air() / had).toFixed(4)} of what it was`);
 }
 
 // ---- 2. Warm liquid holds less ----------------------------------------------
@@ -111,6 +125,11 @@ const leftWarm = (x) => (x < N / 2 ? 15 : 0);
   room.step(host, 1e-9, 0.01, WATER, M, GAP, still, null);
   check('water just full in the room is past full by Weiss\'s table at 15 K warmer', Math.abs(got - want) < 0.03 && Math.abs(room.excessAt(N / 2, N / 2)) < 1e-4,
     `${(got * 100).toFixed(1)}% past full, the table says ${(want * 100).toFixed(1)}%; in the cool ${(room.excessAt(N / 2, N / 2) * 100).toFixed(2)}%`);
+  // Oil has no table to stand against (PLAN 38h-20e), only the sign and the size.
+  const oil = new BubbleGas(N);
+  oil.step(host, 1e-9, 0.01, { ...WATER, ...OIL_CO2 }, M, GAP, still, () => 15);
+  const slick = oil.excessAt(N / 2, N / 2);
+  check('warm oil holds less too, and loses less of it than water', slick > 0.05 && slick < got, `${(slick * 100).toFixed(1)}% past full at 15 K warmer`);
 }
 
 /** A gas laid evenly over the dish at `past` past full, no bubble on it. */
@@ -170,6 +189,29 @@ const laid = (past) => {
   const want = (0.2 - over) / (0.1 - over), got = two.perSecond / one.perSecond;
   check('twice the gas past full is twice the growth, less what the skin takes', Math.abs(got / want - 1) < 0.05, `${got.toFixed(2)}×, the law ${want.toFixed(2)}×`);
 
+  // What the books say a bubble took is the air it grew by, at the pressure its skin holds it to.
+  {
+    const gas = laid(0.2), b = { x: 100, y: 100, r: 1, inject: 0, held: false, venting: false, born: true };
+    const airOf = (r) => voidShare(r, GAP / (2 * M)) * Math.PI * r * r, air = () => airOf(b.r), had = air();
+    // The beads on the scratches drink from the same liquid and stand in the same books, each
+    // a ball its skin squeezes by 2σ/r. A bead that has only just woken starts at its scratch's mouth.
+    const mouths = gas.sites.r, beadsWere = new Float64Array(mouths.length);
+    let squeezed = 0, inBeads = 0;
+    for (let i = 0; i < 600; i++) {
+      const was = air(), r = b.r;
+      beadsWere.set(gas.beads);
+      gas.step({ bubbles: [b], release: () => false }, dt, 0.05, WATER, M, GAP, still, () => 0);
+      squeezed += (air() - was) * (1 + (WATER.sigma * (2 / GAP + 1 / (r * M))) / P0);
+      for (let k = 0; k < mouths.length; k++) {
+        if (gas.beads[k] === beadsWere[k]) continue;
+        const from = beadsWere[k] || mouths[k] / M;
+        inBeads += (airOf(gas.beads[k]) - (beadsWere[k] ? airOf(from) : 0)) * (1 + (2 * WATER.sigma) / (from * M * P0));
+      }
+    }
+    check('a bubble takes from the liquid just the air it grows by', b.r > 1.05 && Math.abs(gas.given / (squeezed + inBeads) - 1) < 0.01,
+      `1 -> ${b.r.toFixed(2)} cells, ${gas.given.toFixed(3)} taken against ${squeezed.toFixed(3)} in the bubble (${(air() - had).toFixed(3)} before the skin's squeeze) and ${inBeads.toFixed(3)} in the beads`);
+  }
+
   // Air put there by hand is not fizz: in liquid with less gas than it can hold it is left as it is.
   const dry = laid(-0.3), mine = { x: 100, y: 100, r: 2, inject: 0, held: false, venting: false }, theirs = { ...mine, x: 60, born: true };
   for (let i = 0; i < 60; i++) dry.step({ bubbles: [mine, theirs], release: () => false }, dt, 0.5, WATER, M, GAP, still, () => 0);
@@ -207,20 +249,25 @@ const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
       mix += (at(0.9) / at(0.1) - mix) / looks;
     }
     const g = f.gas;
-    // Fed = dissolved + given to bubbles − let out at the rim; `carried` is what the flow took over the edge.
+    // Fed = dissolved + given to bubbles − the flow's own part: the gas of liquid a flow that gathers or spreads makes or loses.
     const off = Math.abs(g.dissolved(f.gasLiquid.beta) + g.given - g.supplied - g.carried);
     worst = Math.max(worst, off / Math.max(1, g.given));
   }
-  return { fizz, left, right, first, cover, most, fullest, worst, biggest, widest, mix, born: f.gas.born };
+  return { fizz, left, right, first, cover, most, fullest, worst, biggest, widest, mix, born: f.gas.born, carried: f.gas.carried, supplied: f.gas.supplied, given: f.gas.given };
 };
 const dial = [0.05, 0.25, 0.5, 0.75, 1];
 const cool = dial.map((v) => play(v, null)), warm = [0.25, 0.5, 1].map((v) => play(v, leftWarm));
 for (const r of [...cool, ...warm]) {
-  console.log(`      fizz ${r.fizz}${warm.includes(r) ? ' warm left' : ''}: first ${r.first.toFixed(1)} s, ${r.born} born (${r.left} left, ${r.right} right), most ${r.most}, biggest ${r.biggest.toFixed(1)} cells, cover ${(r.cover * 100).toFixed(1)}%, fullest ${(r.fullest * 100).toFixed(1)}%`);
+  console.log(`      fizz ${r.fizz}${warm.includes(r) ? ' warm left' : ''}: first ${r.first.toFixed(1)} s, ${r.born} born (${r.left} left, ${r.right} right), most ${r.most}, biggest ${r.biggest.toFixed(1)} cells, cover ${(r.cover * 100).toFixed(1)}%, fullest ${(r.fullest * 100).toFixed(1)}%; the flow's own part of the gas ${((r.carried / r.supplied) * 100).toFixed(2)}% of what was fed`);
 }
 {
   const worst = Math.max(...[...cool, ...warm].map((r) => r.worst));
   check('no gas is made or lost in a minute of play', worst < 1e-3, `at worst ${worst.toExponential(1)} of what the bubbles took, ${cool[4].born} bubbles born at the top`);
+  // The books balance whatever `carried` is, so it is held by itself. This stirring makes and loses no
+  // liquid, so it may make and lose no gas: read at the middles of the cells and not at their walls,
+  // the same flow made up to 4.4% of what was fed out of nothing.
+  const flow = Math.max(...[...cool, ...warm].map((r) => Math.abs(r.carried / r.supplied)));
+  check('and stirring by itself makes none', flow < 0.01, `at most ${(flow * 100).toFixed(2)}% of what was fed`);
   // Still, and before the cool half has filled past what a scratch needs: a stirred
   // plate carries warm-side gas over the whole dish within the minute (five seeds at a
   // half gave from 0.8 to 2.2 times as many on the warm side), and at the top both
@@ -231,7 +278,11 @@ for (const r of [...cool, ...warm]) {
   // Not how many were born: near the top the plate is full, and one is only let go as another leaves.
   check('the dial climbs at every step: sooner, more at once, more of the plate', up('most') && up('cover') && cool.every((r, i) => i === 0 || r.first < cool[i - 1].first),
     `first at ${cool.map((r) => r.first.toFixed(1)).join(', ')} s; cover ${cool.map((r) => (r.cover * 100).toFixed(1)).join(', ')}%`);
-  check('a low dial is a few bubbles and a high one a crowd', cool[0].cover < 0.01 && cool[4].cover > 0.08 && cool[4].born > 10 * cool[0].born, `${cool[0].born} born at 0.05, ${cool[4].born} at 1`);
+  // At once, and not born: a bubble at the top leaves its room to the next only as it merges or goes,
+  // so how many are born there says how fast the crowd turns over, not how big it is.
+  check('a low dial is a few small bubbles, and there are some, and a high one a crowd',
+    cool[0].born > 0 && Number.isFinite(cool[0].first) && cool[0].cover < 0.01 && cool[4].cover > 0.3 && cool[4].most > 3 * cool[0].most,
+    `at 0.05 the first in ${cool[0].first.toFixed(0)} s, ${cool[0].most} at once over ${(cool[0].cover * 100).toFixed(2)}% of the plate; at 1, ${cool[4].most} over ${(cool[4].cover * 100).toFixed(0)}%`);
   check('they grow: the biggest at a half is ten times the size it was let go', cool[2].biggest > 4, `${cool[2].biggest.toFixed(1)} cells from 0.4`);
   check('at the top there is still plate between them', [...cool, ...warm].every((r) => r.fullest < 0.5) && [...cool, ...warm].every((r) => r.most <= fizzRoom(r.fizz) + 8),
     `fullest ${(Math.max(...[...cool, ...warm].map((r) => r.fullest)) * 100).toFixed(1)}%, most ${Math.max(...[...cool, ...warm].map((r) => r.most))} at once`);
