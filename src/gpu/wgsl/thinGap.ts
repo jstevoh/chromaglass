@@ -97,6 +97,7 @@ import { FACE_STAR } from './thinFlow';
 import { halfStored } from './halfStore';
 import { CAP_FACE_FLUX } from './fluid/capFace';
 import { BOTTLE_RIM } from '../fluid/bottle';
+import { SHEAR_THIN_BINDING, SHEAR_THIN_STEP } from './thinShear';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -741,7 +742,7 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
 // (a sealed plate stood on edge, whose rim is glass: fluid/bottle.ts).
 struct RimEdge { a: vec4f, b: vec4f }
 @group(0) @binding(15) var<uniform> R: RimEdge;
-@group(0) @binding(16) var<storage, read> hsPLast: array<f32>;
+@group(0) @binding(16) var<storage, read> hsPLast: array<f32>;${SHEAR_THIN_BINDING}
 /*
   The liquid a cell's air leaves to flow in, as a share of its mobility
   (PLAN 15g-8d). Between two glasses a pocket of air spanning the gap is
@@ -882,7 +883,13 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     - (1.0 - a_w * a_w * a_w) / (6.0 * oilRelMu) + B_poiseuille * (1.0 - a_w * a_w) * 0.5
     + C_poiseuille * (1.0 - a_w);
   let filmDrag = 1.0 / max(12.0 * Q_poiseuille, 1e-4);
-  let kdt = A.a.x / (hw * hw) * A.a.y * pow(max(A.b.x, 1e-6), share) * phaseTherm * poured * pouredTherm * oilBody * oilTherm * filmDrag * fClear;
+  var kdt = A.a.x / (hw * hw) * A.a.y * pow(max(A.b.x, 1e-6), share) * phaseTherm * poured * pouredTherm * oilBody * oilTherm * filmDrag * fClear;
+  /*
+    And a clear liquid that thins as it is sheared (PLAN 53-17, thinShear.ts):
+    Carreau's law at the wall's shear rate of the last step's flow, taken
+    off the clear liquid's share of this drag and eased in. Not taken with
+    the dial off (R.b.z = 0), which leaves the line above as it always was.
+  */${SHEAR_THIN_STEP}
   var ustar = u0 + ((um - u0) * A.b.y + (uf.xy - um)) * (A.a.x / (S.cover * S.cover) * A.a.y) + A.b.zw * kdt;
   /*
     A hand in the liquid (PLAN 15b, 18a-3): a solid moving through the
