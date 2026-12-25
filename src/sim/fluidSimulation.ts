@@ -32,7 +32,7 @@ import { stepPlateSlosh, type DishKick } from './sloshStep';
 import { OPEN_RIM, dyeDensityContrast, layerSpinDrag, type SpinDrag } from '../lib/turntable';
 import { DT_FLOOR, advanceCellClock, stepDisplacement } from '../lib/detailFlow';
 import { stirOf, stirStickPsi } from '../lib/stir';
-import { glassSmearVec } from '../lib/glassSlide';
+import { CoverSlide, glassSmearVec } from '../lib/glassSlide';
 import { roomSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
@@ -43,7 +43,7 @@ import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
-import { thinNow, stepped } from './thinGapNow';
+import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { oilFilms } from './oilFilms';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
@@ -179,6 +179,7 @@ export class FluidSimulation {
   /** The rock as the frame loop set it (not a tilt), and its gain past real (rockPast,
    PLAN 38r-9). */
   rockX = 0; rockY = 0; rockGain = 1;
+  private readonly coverSlide = new CoverSlide();
   /** The cover glass's slide over the film, m/s (lib/plateRock.ts, stepCover): drags the liquid at half its speed on a thin gap. */
   coverX = 0;
   coverY = 0;
@@ -323,6 +324,7 @@ export class FluidSimulation {
     this.dishSpin = 0;
     this.liquidSpin = 0;
     this.sloshSpin.reset();
+    this.coverSlide.reset();
     this.plateAngle = angle;
     this.viewHalfW = viewHalfW;
     this.viewHalfH = viewHalfH;
@@ -2483,6 +2485,7 @@ export class FluidSimulation {
     if (this.breath && breatheHeld(this.held, this.breath, this.size, this.dtSeconds, this.airsFilm(), this.rows) > 0) this.breathLaid = true;
 
     const p = perSecond(this.deriveStep(settings, time, noise2D, this.lastStep), this.dtSeconds);
+    this.coverSlide.bound(p, settings.glassSmear, settings.glassSmearAngle ?? 0, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
     this.lastStep = p;
     // The closeup's cells ride this: as far as this step moves the dye.
     this.cellClock = advanceCellClock(this.cellClock, stepDisplacement(p.dt, p.advection, this.gpu?.N ?? this.size));
@@ -2923,7 +2926,7 @@ export class FluidSimulation {
     p.layerDepth = c01(settings.layerDepth);
     // The plate as a Hele-Shaw cell (PLAN 18a), its thickness.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
-    p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
+    gapLaw(p, settings.gapThickness, settings.shearThinning);
     p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;
     /*
       The half-life the comment above means is in seconds, and `this.dt`
@@ -3133,20 +3136,19 @@ export class FluidSimulation {
   }
 
   private setBoundary(b: number, x: Float32Array) {
-    for (let i = 1; i < this.size - 1; i++) {
-      x[i]                            = b === 2 ? -x[i + this.size]            : x[i + this.size];
-      x[i + (this.size - 1) * this.size] = b === 2 ? -x[i + (this.size - 2) * this.size] : x[i + (this.size - 2) * this.size];
+    const S = this.size;
+    for (let i = 1; i < S - 1; i++) {
+      x[i] = b === 2 ? -x[i + S] : x[i + S];
+      x[i + (S - 1) * S] = b === 2 ? -x[i + (S - 2) * S] : x[i + (S - 2) * S];
     }
-    for (let j = 1; j < this.size - 1; j++) {
-      x[j * this.size]                    = b === 1 ? -x[1 + j * this.size]            : x[1 + j * this.size];
-      x[(this.size - 1) + j * this.size]  = b === 1 ? -x[(this.size - 2) + j * this.size] : x[(this.size - 2) + j * this.size];
+    for (let j = 1; j < S - 1; j++) {
+      x[j * S] = b === 1 ? -x[1 + j * S] : x[1 + j * S];
+      x[(S - 1) + j * S] = b === 1 ? -x[(S - 2) + j * S] : x[(S - 2) + j * S];
     }
-    x[0] = 0.5 * (x[1] + x[this.size]);
-    x[(this.size - 1) * this.size] = 0.5 * (x[1 + (this.size - 1) * this.size] + x[(this.size - 2) * this.size]);
-    x[this.size - 1] = 0.5 * (x[this.size - 2] + x[this.size - 1 + this.size]);
-    x[(this.size - 1) + (this.size - 1) * this.size] = 0.5 * (
-      x[(this.size - 2) + (this.size - 1) * this.size] + x[(this.size - 1) + (this.size - 2) * this.size]
-    );
+    x[0] = 0.5 * (x[1] + x[S]);
+    x[(S - 1) * S] = 0.5 * (x[1 + (S - 1) * S] + x[(S - 2) * S]);
+    x[S - 1] = 0.5 * (x[S - 2] + x[S - 1 + S]);
+    x[(S - 1) + (S - 1) * S] = 0.5 * (x[(S - 2) + (S - 1) * S] + x[(S - 1) + (S - 2) * S]);
   }
 
   // Radial outward velocity impulse — simulates bass-frequency plate strike

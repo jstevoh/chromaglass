@@ -108,6 +108,7 @@ export class FluidAlcohol extends FluidFoamGas {
     const kVel = this.arg('marangoni vel', [effDial * SOAP_ACCEL * sp[1], sp[3], sp[2] / sp[1], rim, 0, 0, 0, 0]);
     const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], 0, rim, 0, 0, 0]);
+    const kAcid = this.arg('marangoni acid', [sp[1] / sp[6], 3, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     if (!(alc > 0)) {
       for (let s = 0; s < sp[0]; s++) {
         this.run(pass, 'marangoniVel', sv.write, [sv.read, mix!.read], kVel);
@@ -115,6 +116,7 @@ export class FluidAlcohol extends FluidFoamGas {
         for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
         this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, sv.read], kMix);
         mix!.swap();
+        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, sv.read], kAcid); mix!.swap(); }
       }
       return;
     }
@@ -131,7 +133,11 @@ export class FluidAlcohol extends FluidFoamGas {
       this.run(pass, 'marangoniVel', sv.write, [sv.read, drive], kVel);
       sv.swap();
       for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
-      if (mix) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kMix); mix.swap(); }
+      if (mix) {
+        this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kMix);
+        mix.swap();
+        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kAcid); mix.swap(); }
+      }
       for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', v.write, [v.read, sv.read], kAlc); v.swap(); }
     }
   }

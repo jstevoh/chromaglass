@@ -251,6 +251,41 @@ export class FluidCore {
    * the shares, not the sum.
    */
   stageTimings = false;
+  /** The step's encoder while each stage has its own pass (`stageTimings`), and the pass the stages encode into; null between steps. */
+  protected stageEnc: GPUCommandEncoder | null = null;
+  protected stagePass: GPUComputePassEncoder | null = null;
+
+  /**
+   * The pass a named stage of `step` encodes into: one pass, or one per stage.
+   *
+   * Off (the show), every stage goes into a single compute pass with one
+   * timestamp pair around it, the cheapest thing to submit, and this hands
+   * that pass back. On (`stageTimings`), each named stage gets its own pass
+   * and its own pair, so the profiler can say which of the hundred-odd
+   * dispatches the time is in: this ends the stage before and opens the
+   * next. The same dispatches in the same order either way; nothing but
+   * stages is encoded between the first and the step's close of the last,
+   * so a stage's pass can stay open until the next stage asks.
+   *
+   * A stage with nothing to do must not ask (the `if` round it in `step`).
+   * A pass that dispatches nothing still takes a timestamp pair, which gives
+   * no usable interval: the profiler's sanity check rejects it and leaves
+   * the label at whatever it last read. So turning dye diffusion off skipped
+   * four Jacobi passes, the solver took 14% more steps a second, and the
+   * profiler went on reporting the stage at 1.31 ms. Not opening the pass
+   * lets the entry decay to zero, which is the truth.
+   *
+   * A method and not an arrow in `step` (PLAN 46v-2): the stages were
+   * forty-three `stage('…', (pass) => …)` arrows, a new function object each
+   * every step, over a heap context holding the locals they shared.
+   * `npm run encode` holds `step` to no function made at all.
+   */
+  protected stage(label: string): GPUComputePassEncoder {
+    const enc = this.stageEnc;
+    if (!enc) return this.stagePass!;
+    this.stagePass?.end();
+    return (this.stagePass = enc.beginComputePass({ label, timestampWrites: this.profiler.pass(label) }));
+  }
   /**
    * Dye carried by particles (H1, `gpu/particles.ts`), or null until a step
    * asks for some. Built on demand and released when the amount goes back to
@@ -298,6 +333,8 @@ export class FluidCore {
   /** What the step's hsPrep reads as the velocity after the body forces: hsMid, or hsPrev when no body force ran. */
   protected hsMidNow: GPUTexture | null = null;
   protected hsMob: GPUBuffer | null = null;
+  /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
+  protected hsShear: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;

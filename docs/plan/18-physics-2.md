@@ -195,6 +195,9 @@ Part 2 of 3 of §18; it begins at 18b-9. The section starts in `18-physics.md`.
   - 2026-12-23, #2030: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
   - 2026-12-23, #2024: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
   - 2026-12-23, #2055: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
+  - 2026-12-23, #2097: the local p′-keyed Gibbs lip is now on the do-not-retry list with d-5's tries (pours   0.09 and 0.10). The net-overflow share stays until 18g-8e is decided. `npm run sealed` line 5 was   not touched (src unchanged).
+  - 2026-12-23, #2097: whatever it does to rim faces on the sealed plate, `npm run sealed` line 5 stays   green. The rim cell is the water solve's only anchor: a face shut by oil is fine (the contact   line sits there), faces shut for every cell are not.
+  - 2026-12-23, #2097: closed by this item; docs/plan/needs/18g-8b-edge-owner.md retired.
 
 - **18g-8g** (M, open): the two-edge rim's shortcuts, for speed: the water's inflow stays at p = 0
   (a pour's own meniscus is not modelled); the oil's valve reads last step's p′, one step late; the
