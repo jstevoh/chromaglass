@@ -54,6 +54,7 @@ import type { EngineIn, EngineOut, EnginePort, DeskState, OpenMsg, SettingsMsg, 
 import type { VisualizerSettings } from '../src/types';
 import type { GpuStepParams } from '../src/gpu/solverTypes';
 import { stirOf } from '../src/lib/stir';
+import { settingsAfter } from '../src/engine/inbox';
 
 export { ENGINE_WIRE_VERSION, readEngineIn };
 
@@ -137,12 +138,15 @@ export class EngineLane {
    * A `settings` patch. Merged into a new object, not the old one, because the
    * plate's draw may still hold the old one for a frame in flight: the next
    * frame takes the new settings whole. The step's liquid is recomputed from
-   * the merged look.
+   * the merged look. A setting the look no longer has (the message's `gone`,
+   * 50d-5b-2) is left out of the new object by the inbox's own rule, so the
+   * helper goes back to that setting's default as the page's plate does: a
+   * plain merge kept it, since JSON had dropped the `undefined` that said so.
    */
   patchSettings(m: SettingsMsg, now: number): EngineOut[] {
     if (!this.settings || !this.plate) return [this.beforeOpen('settings')];
     this.stamp(m.at, now);
-    this.settings = { ...this.settings, ...m.patch };
+    this.settings = settingsAfter(this.settings, m.patch, m.gone);
     this.plate.settings = this.settings;
     this.plate.over = stepOver(this.settings);
     return [];

@@ -396,6 +396,13 @@ export interface PlateSolver {
   addPhase?(x: number, y: number, radius: number, amount: number): void;
   addLiquidDrop?(x: number, y: number, radius: number, what: { soap?: number; body?: number; repel?: number; weight?: number; polarity?: number; bz?: number; viscosity?: number; tension?: number; density?: number }, amount: number, seconds?: number): void;
   clearPhase?(): void;
+  /** Whether any ferrofluid is live on the plate (PLAN 29e). */
+  readonly phaseIsLive?: boolean;
+  /** Coarse phase field read back asynchronously for Follow (PLAN 29e), or null before the first read. */
+  readonly rbPhaseView?: Float32Array | null;
+  readonly rbPhaseSize?: number;
+  /** Issue (when `ask` is true) and drain the coarse non-blocking phase readback; true when `rbPhaseView` updated. */
+  readPhaseAsync?(ask?: boolean): boolean;
   /** The liquids' own physics and chemistry (docs/physics-plan.md): pours into the mix and the reactions. */
   /** `of`, the bottle the oil came from, for its tension against water (PLAN 38e, lib/liquidProps.ts interfacialTension); the shelf's Oil without it. */
   addMix?(x: number, y: number, radius: number, what: { oil?: number; soap?: number; acid?: number; viscosity?: number; tension?: number; density?: number; of?: LiquidBehaviour }): void;

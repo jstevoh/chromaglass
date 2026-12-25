@@ -28,8 +28,12 @@
  * soft colour with a few black continents in it (the lab at 512², with Maze
  * Detail 0.55: fine fingers, still only in the ring). Poured this way, every
  * part of the plate has ferrofluid to finger out, and the maze fills it.
+ *
+ * `onedrop`: a single body near the middle (Ferro Drop, PLAN 29e), thick
+ * enough at its heart (DROP_FILL = 0.9) to stay above the solver's half-full
+ * separation threshold, with Ferrofluid Scale setting its radius.
  */
-export type PhasePourShape = 'ring' | 'scatter';
+export type PhasePourShape = 'ring' | 'scatter' | 'onedrop';
 
 export interface PhaseDrop { x: number; y: number; r: number; amount: number }
 
@@ -73,6 +77,13 @@ const SCATTER_MAX = 800;
 export function phasePour(shape: PhasePourShape, scale: number): PhaseDrop[] {
   const s = Math.max(0, Math.min(1, scale));
   const drops: PhaseDrop[] = [];
+  if (shape === 'onedrop') {
+    // Wet radius at half full is (2/3) * r with DROP_FILL = 0.9: about 0.049
+    // at Scale 0.1 up to 0.124 at Scale 0.9, so the whole dial stays a single
+    // clear drop with room to walk.
+    const r = 0.06 + s * 0.14;
+    return [{ x: 0.5, y: 0.5, r, amount: DROP_FILL }];
+  }
   if (shape === 'scatter') {
     // 0.02 to 0.086 of the plate: Ferro Paint's Scale 0.3 gives 0.04, drops
     // about a third the width of the ring's at the same Scale, which is what
