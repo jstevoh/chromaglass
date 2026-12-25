@@ -361,12 +361,12 @@ final class DawnPlate: NSObject {
     /// devicePixelRatio, whether the helper's engine is open, and a resize asked and not yet
     /// answered (no frames meanwhile).
     private var heldOpen: [String: Any]?
-    private var place: PlatePlace?
-    private var pageDpr = 2.0
+    var place: PlatePlace?
+    var pageDpr = 2.0
     private var engineOpen = false
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
-    private var resizes = 0
+    var resizes = 0
     /// One resize on its way at a time (13-native-6b-27c; the core's ResizeTurn).
     private var turn = ResizeTurn()
     /// The sets an engine's `open` has named to the helper and the helper has not answered

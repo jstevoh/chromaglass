@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updater: Updater?
     private var awake: NSObjectProtocol?
     /// The Dawn plate's measuring run, when a debug launch asks for one (DawnPlate.swift).
-    private var dawnPlate: AnyObject?
+    private(set) var dawnPlate: AnyObject?
     /// The Design desk's Preview on a second Dawn helper (PLAN 13-native-6c-2), made at the
     /// Preview's first line and kept for the launch; nil until then, and in every launch whose
     /// wall is not under the page.
