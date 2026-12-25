@@ -1,7 +1,7 @@
 /**
  * Reynolds film drainage clock for touching oil drops (PLAN 47z-3 / 28k-2).
  *
- * Kept in a layer of its own between `FluidFilmCarry` and `WebGPUFluid` so
+ * Kept in a layer of its own between `FluidOilDyeCarry` and `WebGPUFluid` so
  * `gpu/fluid.ts` stays under its 100 KB ceiling (`npm run sizes`).
  */
 
@@ -12,7 +12,7 @@ import { FILM_MU, FILM_PUSH, FILM_RUPTURE_PULL, GAP_METRES, LIQUID_DENSITY, R32,
 import { MIX_CH_MAX_M, MIX_PHASE_CH, mixAcidStep, mixCHPlan, mixPhasePlan, mixRelaxPlan } from './phase';
 import { kernel } from '../wgsl/fluid';
 import { named } from './behind';
-import { FluidFilmCarry } from './filmCarry';
+import { FluidOilDyeCarry } from './oilDyeCarry';
 import { MIX_POURS_MOST, pourHole, poursOil } from './mixPour';
 
 /**
@@ -62,7 +62,7 @@ export const FILM_BUILDS = named([['filmDrainAdvect', R32], ['filmDrainStep', R3
  */
 const POUR_BUILDS = named([['mixPour', RGBA32]]);
 
-export class FluidFilmDrain extends FluidFilmCarry {
+export class FluidFilmDrain extends FluidOilDyeCarry {
   private readonly relaxNums = new Float64Array(3);
   private oilSubBuf: GPUBuffer | null = null;
   /** Volume poured since the last step, for the oil it landed in (mixPour.ts): eight numbers each, `mixPour`'s two vectors. */
@@ -72,7 +72,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
   private readonly holeNums = new Float64Array(2);
 
   /** A pour with volume is kept for the mix's next step, once every body it lays is down (mixPour.ts). */
-  override pour(...a: Parameters<FluidFilmCarry['pour']>): void {
+  override pour(...a: Parameters<FluidOilDyeCarry['pour']>): void {
     super.pour(...a);
     const [x, y, radius, take, , volume = true, what] = a;
     if (!volume || !this.hsPour || !(radius > 0) || !(take > 0)) return;
@@ -115,10 +115,15 @@ export class FluidFilmDrain extends FluidFilmCarry {
   }
 
   /** Conservative phase-field and Film Hold chemical-potential pipelines alongside `mixUpdate`. A pour's and Film Hold's start when built (`POUR_BUILDS`, `FILM_BUILDS`). */
-  static mixBuilds(open: { mix: boolean; oil: boolean; oilPull: boolean }): [string, GPUTextureFormat[], boolean][] {
+  static mixBuilds(open: { mix: boolean; oil: boolean; oilPull: boolean; oilBodies: boolean }, dye: GPUTextureFormat): [string, GPUTextureFormat[], boolean][] {
     return [
-      ['mixUpdate', [RGBA32], open.mix || open.oil],
-      ['mixPhase', [RGBA32], open.oilPull],
+      // With Oil Bodies the mix stage runs the booked pair in their place, and
+      // the oil's dye after them (oilDyeCarry.ts): one pipeline more, not three.
+      ['mixUpdate', [RGBA32], (open.mix || open.oil) && !open.oilBodies],
+      ['mixPhase', [RGBA32], open.oilPull && !open.oilBodies],
+      ['mixUpdateBooked', [RGBA32], open.oilBodies],
+      ['mixPhaseBooked', [RGBA32], open.oilBodies],
+      ['dyeWithOil', [dye], open.oilBodies],
       ['mixPour', [RGBA32], false],
       ['mixFilmMu', [R32], false],
       ['mixMu', [RGBA32], open.oilPull && MIX_PHASE_CH > 0],
@@ -148,11 +153,12 @@ export class FluidFilmDrain extends FluidFilmCarry {
     sq: GPUTexture,
     muFilm: GPUTexture,
     sub: GPUBuffer,
+    book: GPUBuffer | null,
   ): GPUBindGroup {
     let at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(this.groupRoot, 'mixPhase'), pipe), args), src);
     at = this.groupAt(this.groupAt(this.groupAt(this.groupAt(at, dst), vel), sq), muFilm);
     at = this.groupAt(at, sub);
-    if (!at.group) at.group = bindGroup(this.device, pipe, [this.sim, args, src, dst, vel, sq, muFilm, sub]);
+    if (!at.group) at.group = bindGroup(this.device, pipe, book ? [this.sim, args, src, dst, vel, sq, muFilm, sub, book] : [this.sim, args, src, dst, vel, sq, muFilm, sub]);
     return at.group;
   }
 
@@ -220,11 +226,13 @@ export class FluidFilmDrain extends FluidFilmCarry {
     }
     // The gap the oil's shares are shares of: mixUpdate and mixPhase move volumes, c·h.
     const sq = thin ? this.squeeze.read : this.blank('r');
+    // From here on oil moves by itself, not with the flow that has just carried it and its dye: the
+    // book keeps what crosses each face, and the dye is sent after it when the oil is done.
+    const book = oil > 0 ? this.openOilBook() : null;
     const relax = mixRelaxPlan(p.magnetSeconds, this.N, this.relaxNums);
     const relaxArgs = relax[0] > 0 ? this.arg('mix relax', [0, 0, 0, 0, 0, 0, 1, relax[1]]) : null;
     for (let k = 0; k < relax[0]; k++) {
-      this.run(pass, 'mixUpdate', m.write, [m.read, sq], relaxArgs!);
-      m.swap();
+      this.runMixUpdate(pass, m, sq, relaxArgs!, book);
     }
     this.stepFilmDrain(pass, p, thin);
     const acid = mixAcidStep(p.magnetSeconds, this.N, this.dishMetres);
@@ -267,8 +275,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       for (let k = 0; k < subs; k++) {
         this.run(pass, 'mixMu', m.write, [m.read, drain], none);
         m.swap();
-        this.run(pass, 'mixUpdate', m.write, [m.read, sq], upd);
-        m.swap();
+        this.runMixUpdate(pass, m, sq, upd, book);
       }
     }
     let muFilm = this.blank('r');
@@ -276,7 +283,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
       muFilm = this.scratch();
       this.run(pass, 'mixFilmMu', muFilm, [m.read, drain], this.arg('mix mu', [FILM_MU * hold, 0, 0, 0]));
     }
-    const pipe = this.pipeline('mixPhase', m.format);
+    const pipe = this.pipeline(book ? 'mixPhaseBooked' : 'mixPhase', m.format);
     if (!pipe) return;
     const pace = mixPhasePlan(p.magnetSeconds, this.N, mixNums, this.dishMetres);
     const vel = thin ? this.ride() : this.velForced;
@@ -287,12 +294,12 @@ export class FluidFilmDrain extends FluidFilmCarry {
     const aLater = this.arg('mix phase oil', [pace[1], 0, 0, 0, 1, 0, filmStep, pace[0]]);
     const w = Math.ceil(this.N / 8);
     pass.setPipeline(pipe);
-    pass.setBindGroup(0, this.mixPhaseGroup(pipe, a0, m.read, m.write, vel, sq, muFilm, sub));
+    pass.setBindGroup(0, this.mixPhaseGroup(pipe, a0, m.read, m.write, vel, sq, muFilm, sub, book));
     pass.dispatchWorkgroups(w, w);
     m.swap();
     const pacePairs = Math.floor((Math.max(1, pace[0]) - 1) / 2);
-    const gRead = this.mixPhaseGroup(pipe, aLater, m.read, m.write, vel, sq, muFilm, sub);
-    const gWrite = this.mixPhaseGroup(pipe, aLater, m.write, m.read, vel, sq, muFilm, sub);
+    const gRead = this.mixPhaseGroup(pipe, aLater, m.read, m.write, vel, sq, muFilm, sub, book);
+    const gWrite = this.mixPhaseGroup(pipe, aLater, m.write, m.read, vel, sq, muFilm, sub, book);
     if (subThin) {
       for (let k = 0; k < this.pairsNow; k++) {
         pass.setBindGroup(0, gRead);
@@ -314,6 +321,7 @@ export class FluidFilmDrain extends FluidFilmCarry {
         m.swap();
       }
     }
+    if (book) this.dyeFollowsOil(pass, m.read, sq, p.magnetSeconds ?? 1 / 60, book);
   }
 
   /**
