@@ -67,7 +67,8 @@
 
 import { HEAD, W, FILM_DRAIN_READ_WGSL } from './shared';
 import { RIM_SIDE } from './oil';
-import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL } from './capillary';
+import { CAPILLARY, THREAD, RIM_HELD, FILM_WGSL, FILM_REACH, FILM_DECAY } from './capillary';
+import { FILM_PUSH } from '../../fluid/constants';
 
 /** capFlux(q, ax, n): the capillary flux through cell q's east (ax 0) or north (ax 1) face. Needs `mob`, `capF`; A.a.y the drive, 0 for none. */
 export const CAP_FACE_FLUX = /* wgsl */ `
@@ -610,6 +611,32 @@ export const CAP_FACE_KERNELS: Record<string, string> = {
 @group(0) @binding(8) var dst: texture_storage_2d<rgba32float, write>;
 @group(0) @binding(9) var dstK: texture_storage_2d<r32float, write>;
 fn cc(p: vec2i, n: f32) -> f32 { return textureLoad(mix, clampP(p, n), 0).r; }
+fn oilAt(q: vec2f, n: f32) -> f32 {
+  let c0 = vec2i(floor(q - 0.5));
+  let f = q - 0.5 - floor(q - 0.5);
+  let a = cc(c0, n) + (cc(c0 + vec2i(1, 0), n) - cc(c0, n)) * f.x;
+  let b = cc(c0 + vec2i(0, 1), n) + (cc(c0 + vec2i(1, 1), n) - cc(c0 + vec2i(0, 1), n)) * f.x;
+  return a + (b - a) * f.y;
+}
+fn filmPush(m: vec2f, into: vec2f, drainF: f32, n: f32) -> f32 {
+  let start = m + into * 1.0;
+  var was = oilAt(start, n);
+  var near = 0.0;
+  var out = was < 0.5;
+  for (var i = 1; i <= ${FILM_REACH * 2 + 4}; i++) {
+    let c = oilAt(start - into * 0.5 * f32(i), n);
+    let at = 0.5 * (f32(i) - 1.0 + (was - 0.5) / select(was - c, 1e-6, abs(was - c) < 1e-6));
+    if (!out) { if (c < 0.5) { out = true; near = at; } }
+    else if (c > 0.5) {
+      let h = max(at - near, 0.0);
+      let rep = exp(-h / ${FILM_DECAY.toFixed(2)}) * smoothstep(${FILM_REACH.toFixed(1)}, ${(FILM_REACH - 2).toFixed(1)}, h);
+      let draw = exp(-h / ${(FILM_DECAY + 1).toFixed(2)}) * smoothstep(${(FILM_REACH + 1).toFixed(1)}, ${(FILM_REACH - 1).toFixed(1)}, h);
+      return A.a.z * ${FILM_PUSH.toFixed(2)} * rep * drainF - A.a.x * 2.0 * draw * (1.0 - drainF);
+    }
+    was = c;
+  }
+  return 0.0;
+}
 fn capFilmDrain(p: vec2i, g: vec2f, gl: f32, n: f32) -> f32 {
   if (gl <= 0.004) { return filmDrainFactor(drainT, p); }
   let dir = -g / gl;
@@ -660,6 +687,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (film) { k -= A.a.z * drainF * min(kappa, 0.0); }
   // The dome's part of the meniscus across the gap, at the edge's middle (domeCurve; 0 on flat glasses).
   k += A.a.x * domeCurve(vec2f(p) + g / gl * d, n);
+  if (A.a.z > 0.0) { k += filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n); }
   // A film keeps the pull capPull left it (whole unless its oil reads as a thread's), spread along its edge
   // with every other film cell's and its drop's open edge's (FILM_WALK; the films' account above CAP_REACH).
   let edgeAngle = atan2(g.y, g.x) + select(0.0, 3.14159265, g.y < 0.0);
