@@ -620,6 +620,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'saturationBoost', label: 'Saturation',       min: 0, max: 3, wanderSpan: 1.5 },
   { key: 'edgeRelief',      label: 'Edge Relief',      min: 0, max: 1 },
   { key: 'crispEdges',      label: 'Crisp Edges',      min: 0, max: 1 },
+  { key: 'pourSweep',       label: 'Pour Sweep',       min: 0, max: 1 },
   { key: 'projectorFocus',  label: 'Projector Focus',  min: 0, max: 1 },
   { key: 'lacing',          label: 'Lacing',           min: 0, max: 1 },
   // The Roy look's own: the plate printed as a comic, a knob to print it by.
@@ -690,6 +691,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'slitSweep',       label: 'Slit Sweep',       min: 0, max: 1 },
   { key: 'slitTurn',        label: 'Slit Turn',        min: -1, max: 1 },
   { key: 'slitFlash',       label: 'Slit Flash',       min: 0, max: 1 },
+  { key: 'slitGel',         label: 'Slit Gel',         min: 0, max: 1 },
+  { key: 'slitShut',        label: 'Slit Shutter',     min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.
@@ -861,6 +864,9 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   // to coast and the plate loosens.
   { key: 'thinGap',         label: 'Thin Gap',         min: 0, max: 1, step: 1 },
   { key: 'gapThickness',    label: 'Thickness',        min: 0, max: 1 },
+  // How much the gap's liquid thins where it is sheared (PLAN 53-17): a
+  // fader up turns the oil into a paint, whose fingers narrow and branch.
+  { key: 'shearThinning',   label: 'Shear Thinning',   min: 0, max: 1 },
   // The water layer under a poured drop (PLAN 47g), in millimetres: a fader
   // down makes the next pour drag the water into a ring.
   { key: 'layerDepth',      label: 'Pool Depth',      min: 0, max: 1 },

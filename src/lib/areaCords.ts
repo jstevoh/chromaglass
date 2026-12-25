@@ -324,6 +324,13 @@ const gateThreshold = (m: SceneMapping): number => Math.max(0, Math.min(1, m.thr
  * attack; closed, it falls from that height to nothing over `release`. The
  * height is the most the reading reached while the gate was open, so a hard
  * kick opens it further than a soft one. An attack or release of 0 is a step.
+ *
+ * A softer hit that opens it again while a harder one is still falling lets
+ * that fall go on, at the harder hit's own pace, until it meets the softer
+ * hit's height. The envelope took the softer height as its ceiling at once
+ * before, a step down of up to the whole difference: on the projector
+ * (2026-12-24) Lava Lamp's bulb dropped 6.2% between two readings there, and
+ * 1.3 to 1.5% a picture since.
  */
 export class CordGate {
   env = 0;
@@ -331,6 +338,8 @@ export class CordGate {
   /** Times the gate opened. */
   fires = 0;
   private height = 0;
+  /** The height the envelope last stood at or climbed to: what its fall is paced by. */
+  private from = 0;
   /*
     `stepIn`'s inputs (PLAN 50c-7c-8): the reading, and the cord's threshold
     held to 0..1 and attack and release at 0 or more, written here by the
@@ -365,10 +374,12 @@ export class CordGate {
     if (!this.open && x > th) { this.open = true; this.fires++; this.height = x; }
     else if (this.open && x < th - GATE_HYSTERESIS) this.open = false;
     if (this.open) this.height = Math.max(this.height, x);
-    if (this.open) {
-      this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
+    const floor = this.open ? this.height : 0;
+    if (this.env > floor || !this.open) {
+      this.env = release > 0 ? Math.max(floor, this.env - this.from * dt / release) : floor;
     } else {
-      this.env = release > 0 ? Math.max(0, this.env - this.height * dt / release) : 0;
+      this.env = attack > 0 ? Math.min(this.height, this.env + this.height * dt / attack) : this.height;
+      this.from = this.height;
     }
   }
 }

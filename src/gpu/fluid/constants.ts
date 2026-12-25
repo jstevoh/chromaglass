@@ -114,6 +114,14 @@ export const MG_SWEEPS = 2;
 export const MG_COARSE_SWEEPS = 16;
 /** Workgroups summing the projection's right-hand side for its plate mean (divTiles). */
 export const DIV_GROUPS = 64;
+/**
+ * Workgroups summing the dye the air displaced this step over the plate
+ * (`airLiftTiles`, wgsl/fluid/gap.ts). Each writes five partial sums; the
+ * fold's three answers sit after them, so the buffer holds `AIR_LIFT_GROUPS * 5 + 3`
+ * vec4f. 64 groups of 64 threads is 4096 strides over the plate, nine cells
+ * a thread at 192 and 256 at 1024, as the projection's mean is taken.
+ */
+export const AIR_LIFT_GROUPS = 64;
 /** The Thickness a thin gap runs at when a look does not set one: a light oil (PLAN §18a). */
 export const THIN_GAP_THICKNESS = 0.45;
 /**
@@ -402,6 +410,10 @@ export const OIL_CELLS = 0.5;
   at full strength the explicit force (mixForce) sheds the interface off
   as a haze. That is a shortcut of the solver, not the wax, and PLAN
   27f-9s is to lay the capillary implicitly so the full nine can stand.
+  Since PLAN 59-37b a standing bottle (bottle.ts) does lay it at the
+  faces, with a cap on the pull a step carries, so the four stays: the
+  nine is not tried there yet. SEALED_CELLS is now the tipped plates'
+  short of a bottle (Gravity under 0.9).
 
   SEALED_CELLS: at OIL_CELLS' half a cell the cap cut the stronger force
   where it rounds a blob (nine times under it: 0.73, against 0.94); one cell is the
@@ -764,9 +776,19 @@ export const FILM_MU = 0.6;
   edge touching it across the water, as a curvature, in the capillary
   force's own units (σκ∇c̃), so it scales with Oil Tension as the pull it
   answers does. The spurious pull across a film is the curvature of the
-  waist the blur reads, up to about one over a cell.
+  waist the blur reads, up to about one over a cell. On the open thin gap
+  and in a bottle the same number is a pressure jump at the film's edge (filmPush,
+  wgsl/fluid/capFace.ts).
 */
 export const FILM_PUSH = 1.5;
+/**
+ * Post-rupture van der Waals / capillary bridge pull in units of the oil's own pull σ. While a film is intact
+ * (`drainF > 0`) Film Hold's push keeps the drops 4-6 cells apart so `mixSmooth` cannot bridge them; once the
+ * drained film ruptures, this pull brings the facing interfaces across that grid gap in ~0.3-0.5 s without
+ * depending on `filmHold`. Both are laid at the faces on the open thin gap and in a bottle (filmPush,
+ * wgsl/fluid/capFace.ts), and at the cells on a plate sealed lying down and the old plate (`mixFilm`).
+ */
+export const FILM_RUPTURE_PULL = 2.0;
 /*
   The clear film (PLAN §20b, wgsl/film.ts), on a grid of its own.
 
@@ -1415,8 +1437,9 @@ export const LIQUID_DENSITY = 1000;
   The dial is unchanged in range and is the share of the oil's own tension.
 
   The cap was 38e's second half: on the open thin gap there is none since
-  PLAN 38e-2b (OIL_CELLS says why); the sealed bottle keeps SEALED_CELLS
-  for its haze (27f-9q).
+  PLAN 38e-2b (OIL_CELLS says why); a sealed plate tipped short of a
+  bottle keeps SEALED_CELLS for its haze (27f-9q), and a standing bottle
+  has none either since PLAN 59-37b (bottle.ts).
 */
 export function oilMobility(sigma: number, plate = PLATE_METRES): number {
   return (REST_GAP_METRES ** 2 * sigma) / (12 * LIQUID_DENSITY * NU_REF) / plate ** 3;

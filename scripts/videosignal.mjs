@@ -108,6 +108,25 @@ try {
   check('and what is wider than its reach keeps its lift, right up to four segments from a step', Math.abs(keptLift - want) < 0.006 && Math.abs(nearLift - want) < 0.006,
     `the brighter half stands ${f(keptLift)} of the frame higher at 1, and ${f(nearLift)} twelve pixels either side of the step, for ${f(want)}`);
 
+  /*
+    Scan Relief, the look. Its films showed the sawtooth this dial is for
+    (59-19i), and the owner chose the look with the dial at 1 over the look
+    without it on the two films side by side. The line reads the dial off the
+    look list and draws the columns three pixels wide with it, so a look that
+    loses the dial, or has it lowered to where teeth come back, is red here.
+    The wide columns and not the fine ones: three tenths of the dial already
+    lays one-pixel columns flat (read once, a sweep of the dial in the line's
+    review), and the look's film at a half still had kinks, which is what the
+    wide columns show at a half, nine rows of the fifteen left standing. So
+    the bar is the one the dial's own line has for 1, and the controls are
+    that line's readings at 0, what the look drew before, and at a half.
+  */
+  const relief = await page.evaluate(() => window.vsig.look('scan-relief'));
+  const [looks] = await run({ ...SAW, rasterSmooth: relief.rasterSmooth }, coarse), lookSpan = span(bottom(looks));
+  check('the Scan Relief look carries enough Relief Smooth to lay a wave two segments wide nearly flat, which half the dial does not',
+    relief.rasterSmooth > 0 && lookSpan < 0.3 * waves[0] && waves[0] > 10 && waves[1] > 0.3 * waves[0],
+    `the look's Relief Smooth ${relief.rasterSmooth}: the bottom line spans ${lookSpan} rows, for ${waves[0]} without it and ${waves[1]} at a half`);
+
   // 3
   const ramp = (u) => { const v = 255 * u; return [v, v, v]; };
   const [wheel] = await run({ colorizer: 1, colorizerBands: 6 }, ramp), hues = [];

@@ -51,6 +51,7 @@
 import { build, transform } from 'esbuild';
 import { openLab } from './lab.mjs';
 import { frameLoopSource } from './frameloop-source.mjs';
+import { thinDomeLines } from './heldpresslaw.mjs';
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -73,6 +74,9 @@ const AMOUNT = 0.0035, RADIUS = 5;
 // the direction is read about both and neither may lead.
 const AT = [56, 64];
 const SETTLE = 240, WATCH = 120;
+// The Thin Gap's 0.6 dome is held on to here: its film's drain ends at step
+// 752 by Stefan's law (scripts/heldpresslaw.mjs, PLAN 38w-19d).
+const DRAIN = 900;
 /*
   And the bubbles a drop's music traps: the four the Mac found near the middle
   of a calm Classic plate (scripts/mirror.mjs, PR #238's measuring run), at
@@ -353,7 +357,7 @@ try {
     line('presstwist', 'a press squeezes the film and writes no turning: the circulation round its palm is under 1% of its flow, the hand\'s and the remote\'s alike, its squeeze reaches the solver, and the solver\'s own flow under the real squish and squeeze turns no more than that',
       nodeTwist.ok && twinOk, `${nodeTwist.detail}; ${twinSay}`, nodeTwist.mainState);
   }
-  const run = (press, trapped = false, glassOf = over) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over }) => {
+  const run = (press, trapped = false, glassOf = over, drainTo = 0) => page.evaluate(async ({ press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over, drainTo }) => {
     const thin = (over.thinGap ?? 0) > 0.5;
     await lab.create(256, 192);
     const L = 192;
@@ -388,8 +392,20 @@ try {
         await lab.step(1, over, true);
       }
     };
+    // For the drain's law (drainTo): the rest gap of every cell the press
+    // can reach, read after one step with no hand on the plate, and the
+    // film's whole closing rate over those cells at each later read.
+    const law = drainTo ? { rest: [] } : null;
+    if (law) {
+      await lab.step(1, over, true);
+      const q = await lab.squeeze();
+      law.n = q.n;
+      for (let j = 0; j < q.n; j++) for (let i = 0; i < q.n; i++) if (Math.hypot((i + 0.5) * L / q.n - (AT[0] + 0.5), (j + 0.5) * L / q.n - (AT[1] + 0.5)) < RADIUS + 1.5) law.rest.push([i, j, q.gap[i + j * q.n]]);
+    }
+    const whole = (q) => law.rest.reduce((s, [i, j]) => s + q.rate[i + j * q.n], 0);
     await hold(20);
     const closing = far(await lab.field('vel'));
+    if (law) law.all20 = whole(await lab.squeeze());
     await hold(SETTLE - 20);
     /*
       The squeeze film's own closing, read twice (PLAN 38w-19e): summed over
@@ -419,6 +435,7 @@ try {
       await hold(WATCH / SAMPLES);
       const f = far(await lab.field('vel'));
       speed += f.speed / SAMPLES; outward += f.outward / SAMPLES; fromPress += f.fromPress / SAMPLES; peak = Math.max(peak, f.speed);
+      if (law) law.speed1 = f.speed;
     }
     // Did the press reach the floor? The squeeze film's gap under it.
     const sq = await lab.squeeze();
@@ -433,8 +450,15 @@ try {
     // setBubbles that stopped landing) would leave the stillness below green
     // with nothing on the plate to be still about.
     const air = trapped ? lab.solver().airDisplacing : 0;
-    return { closing, speed, outward, fromPress, peak, gap, rate, air, film0, film1: drain(sq, film0?.idx), plate1: drain(sq) };
-  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over: glassOf });
+    const out = { closing, speed, outward, fromPress, peak, gap, rate, air, film0, film1: drain(sq, film0?.idx), plate1: drain(sq), law };
+    if (law) {
+      law.all1 = whole(sq);
+      await hold(drainTo - SETTLE - WATCH);
+      const q = await lab.squeeze(), d = drain(q);
+      law.late = { speed: far(await lab.field('vel')).speed, cells: d.cells, sum: d.sum, all: whole(q), floor: law.rest.filter(([i, j]) => q.gap[i + j * q.n] <= 0.004001).length };
+    }
+    return out;
+  }, { press, trapped, AMOUNT, RADIUS, AT, BUBBLES, SETTLE, WATCH, over: glassOf, drainTo });
 
   const still = await run(false);
   const held = await run(true);
@@ -516,11 +540,8 @@ try {
     the dome Classic had, and 0.6, Comet River's, at Classic's pressure,
     against the same bars as flat. Flat at a pressure of 0.4 as well, the
     one Classic was turned down from (0.51 of the flow left then pointed
-    out from the press). Not the Thin Gap at 0.6 yet: its film still drains
-    at the end of this hold (far speed 2.03e-3 to 1.46e-4 over six sixty
-    steps, falling, with 118 cells closing, lab), which is a squeeze film
-    being squeezed, not this fault; PLAN 38w-19d asks whether that drain
-    time is Reynolds' before a line holds it.
+    out from the press). The Thin Gap at 0.6 has its own lines below, held
+    for the 900 steps its film takes to drain (38w-19d, heldpresslaw.mjs).
   */
   const plates = [
     { name: 'on a 0.2 dome (Classic\'s, before it went flat)', glass: { ...over, plateCurve: 0.2 } },
@@ -588,11 +609,12 @@ try {
     (Math.abs(f1.sum) < 0.6 * Math.abs(f0.sum) || (Math.abs(f1.sum) < 0.01 && f1.top < 0.006));
   const steadyOf = (r) => !!r.film0 && r.film0.cells > 0 && !!r.film1 && Math.abs(r.film1.sum) >= 0.01 && Math.abs(r.film1.sum) > 0.8 * Math.abs(r.film0.sum);
   const ratio = (f0, f1) => f0 && f1 && f0.sum ? (f1.sum / f0.sum).toFixed(2) : 'n/a';
-  const thin = await run(true, false, { ...over, plateCurve: 0.6, thinGap: 1, gapThickness: 0.45 });
+  const thin = await run(true, false, { ...over, plateCurve: 0.6, thinGap: 1, gapThickness: 0.45 }, DRAIN);
   console.log(`  held press on the Thin Gap's 0.6 dome: its squeeze film still closing ${say(thin.film0)} at ${SETTLE} held steps, the same cells ${say(thin.film1)} at ${SETTLE + WATCH}`);
   check('control: the read sees a film draining as a film drains (the Thin Gap\'s under the same press on the 0.6 dome, still closing at 240 held steps, the same cells close at under 0.6 of that rate at 360; Stefan\'s law says 0.54)',
     !!thin.film0 && thin.film0.cells > 0 && slows(thin.film0, thin.film1),
     `${say(thin.film0)} then the same cells ${say(thin.film1)} (${ratio(thin.film0, thin.film1)} of it)`);
+  thinDomeLines({ r: thin, check, press: { L: 192, at: AT, radius: RADIUS, amount: AMOUNT }, curve: 0.6, spring: over.gapSpring, dt: DT, settle: SETTLE, watch: WATCH, drain: DRAIN });
   const rims = plates.map(({ name }) => [name, film[name]]);
   const steadyRim = rims.some(([, r]) => steadyOf(r));
   line('rim', 'on every plate (the 0.2 dome, the 0.6 dome, flat), the press\'s squeeze film slows as it thins (Stefan): the cells still closing at 240 held steps close at under 0.6 of their summed rate at 360, or have stopped on the floor',

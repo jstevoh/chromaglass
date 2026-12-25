@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LifeBuoy } from 'lucide-react';
 import { Button, Sheet } from './ui';
@@ -18,6 +18,15 @@ import { downloadText } from '../lib/userPresets';
  * seconds and the lit button carries on saying so, because a chip that
  * stays up sits over whatever control is under it — the preset title on a
  * phone, the recipe picker on the desk — for the rest of the show.
+ *
+ * A stop the plate came back from is said as one (55-20). The button stays
+ * lit after a recovery, rightly: the report is still worth saving. But every
+ * place the button mounts shows the chip again for a stop nobody has
+ * dismissed (More on the phone, a desk opened, clean screen left), so a
+ * performer whose plate had been drawing again for ten minutes was told "The
+ * plate stopped" as if it were down now. Whether it came back is read from
+ * the log (`crashLog.cameBackAfter`), which is where the recovery and the
+ * heartbeat write that it did; the chip never guesses from the picture.
  */
 
 const SEEN = 'chromaglass-crash-seen';
@@ -26,6 +35,10 @@ const markSeen = (t: number) => { try { localStorage.setItem(SEEN, String(t)); }
 
 const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const CHIP_MS = 12_000;
+/** What the chip, the button and the sheet say of a stop the plate came back from. */
+const STOPPED_AND_BACK = 'The plate stopped, then recovered';
+/** What they say of a stop on the load before this one, which this load's plate never had. */
+const STOPPED_LAST_TIME = 'The plate stopped last time';
 
 /** Open the report sheet from anywhere — the command palette, the desk. */
 export const OPEN_CRASH_REPORT = 'chromaglass:crash-report';
@@ -48,11 +61,20 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
   const [chip, setChip] = useState(() => fatal !== null);
   const [open, setOpen] = useState(false);
 
+  // Bumped by each line that says the plate came back, so `back` below is asked of the log again.
+  // The log is the one owner of "did it recover"; this is only the reason to look.
+  const [comebacks, setComebacks] = useState(0);
+
   useEffect(() => crashLog.subscribe((e) => {
+    if (crashLog.isComeback(e)) { setComebacks((n) => n + 1); return; }
     if (e.level !== 'fatal') return;
     setFatal(e);
     setChip(true);
   }), []);
+  // A comeback changes the words of a chip that is still up; it does not raise one that has
+  // gone. The plate drawing again is its own notice, and a chip over the controls is what the
+  // performer wants least in the second they get the show back.
+  const back = useMemo(() => fatal !== null && crashLog.cameBackAfter(fatal), [fatal, comebacks]);
   useEffect(() => {
     if (!chip) return;
     const t = setTimeout(() => setChip(false), CHIP_MS);
@@ -72,6 +94,14 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
   }, [fatal]);
 
   const lit = fatal !== null;
+  // A stop from the load before lights the button too, on purpose: a crash and a reload is
+  // the usual case, and the report is still worth saving. It has to say so, though. On the
+  // native app the page after a stopped plate said "The plate stopped" for twelve seconds
+  // over a plate drawing 119 frames a second, which reads as a second fault and, mid-show,
+  // as a reason to restart a plate that is fine (13-native-6b-27e).
+  // The chip drops the question there, which the Report button beside it already asks: with
+  // it the chip does not wrap and began 20 px off the left of a 360-wide phone.
+  const lastTime = fatal !== null && fatal.load !== crashLog.loadId;
   const chipUp = lit && chip && !open;
 
   const chipEl = chipUp && (
@@ -80,18 +110,20 @@ export const CrashReportButton = memo(function CrashReportButton({ floating = fa
       style={{ animation: 'chromaglass-menu-in 0.15s ease-out' }}
       data-testid="crash-chip"
     >
-      <span>The plate stopped — save a report?</span>
+      {/* No longer than the words it replaces: the chip does not wrap, and a longer one starts
+          off the left edge of a 360-wide phone. */}
+      <span>{lastTime ? STOPPED_LAST_TIME : back ? STOPPED_AND_BACK : 'The plate stopped — save a report?'}</span>
       <button onClick={() => { setOpen(true); setChip(false); }} className="min-h-[28px] rounded-full bg-amber-500 px-3 font-medium text-black hover:bg-amber-400">Report</button>
       <button onClick={acknowledge} className="min-h-[28px] min-w-[28px] rounded-full text-dim hover:text-white" aria-label="Dismiss">✕</button>
     </div>
   );
   const sheet = open && createPortal(
-    <ReportSheet fatal={fatal} onClose={() => setOpen(false)} onDone={acknowledge} />,
+    <ReportSheet fatal={fatal} back={back} onClose={() => setOpen(false)} onDone={acknowledge} />,
     document.body,
   );
 
   if (floating) return <>{chipEl}{sheet}</>;
-  const label = fatal ? 'The plate stopped — save a report' : 'Save a report of what the show was doing';
+  const label = fatal ? `${lastTime ? STOPPED_LAST_TIME : back ? STOPPED_AND_BACK : 'The plate stopped'} — save a report` : 'Save a report of what the show was doing';
   // Separate static layout/variant classes (`tile`) from the `lit` notice ternary so `states.mjs` reads `lit` alone.
   const layout = tile
     ? 'flex min-h-[64px] w-full flex-col items-center justify-center gap-1.5 rounded-lg border text-[13px] transition-colors active:scale-[0.97]'
@@ -174,7 +206,7 @@ export const QuickReportDot = memo(function QuickReportDot() {
   );
 });
 
-function ReportSheet({ fatal, onClose, onDone }: { fatal: crashLog.CrashEntry | null; onClose: () => void; onDone: () => void }) {
+function ReportSheet({ fatal, back, onClose, onDone }: { fatal: crashLog.CrashEntry | null; back: boolean; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
   const [withShot, setWithShot] = useState(true);
   const [withSettings, setWithSettings] = useState(true);
@@ -225,7 +257,7 @@ function ReportSheet({ fatal, onClose, onDone }: { fatal: crashLog.CrashEntry | 
       <div className="flex min-h-0 w-full flex-col gap-4 overflow-y-auto p-5">
         {fatal && (
           <p className="text-[13px] text-text-2">
-            The plate stopped{fatal.load !== crashLog.loadId ? ' on the last load' : ''}: <span className="text-text">{fatal.msg.split('\n')[0]}</span>
+            {back ? STOPPED_AND_BACK : 'The plate stopped'}{fatal.load !== crashLog.loadId ? ' on the last load' : ''}: <span className="text-text">{fatal.msg.split('\n')[0]}</span>
           </p>
         )}
         <label className="flex flex-col gap-1.5">

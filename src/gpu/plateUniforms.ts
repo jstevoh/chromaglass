@@ -321,10 +321,19 @@ function fillPlateProjectorAndFocus(
   const rackB = !two ? rackA : racks ? signedRackDz(s.projFocusB, s.projRack, shared ? shared[1] : 0) : 0;
   const lookFocus = clamp01(s.projectorFocus ?? 0.5);
   const contrast = s.boundaryContrast ?? 0.35;
-  pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
-  pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
   const backRing = backRingOn(s, fluids.length, lampGround, two, mixBlendIndex(s.backBlend) === 0);
   pack.set('backRing', backRing ? 1 : 0);
+  // The back plate's caustic plane is its head's rack alone. Under the ring
+  // the plate also has a depth of its own (lib/backDepth.ts, PLAN 47b-11),
+  // and 52-8d asked for the rack plus that depth here. It was built and
+  // measured (2026-12-25): on Foam Light, 45 mm deep, the back foam's light
+  // left the lens's law `npm run backfoam` holds (one plate plus the back's
+  // light boxed by the lamp's bar: 0.029 became 0.316), because the focus
+  // pass already spreads that light by the depth and the trace then spread
+  // it again. So the depth stays the box's alone: 52-8d is parked there (the
+  // plan log of 2026-12-25, 52-8c's entry) until the owner reopens it.
+  pack.write1(B_WALL_DZ, wallDz(lookFocus, contrast, rackA));
+  pack.write1(B_WALL_DZ_B, wallDz(lookFocus, contrast, rackB));
   if (backRing) {
     const racking = view.rack && view.rack[0] > 0 ? rackedDz(s.projFocusA, s.projRack, view.rack[0]) : 0;
     backBoxPx(focusBox, s.projFocusA, s.backDepth, width > height ? width : height, view.shot.zoom, racking);

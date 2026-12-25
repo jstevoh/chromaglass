@@ -2165,6 +2165,14 @@
   "learnable": true,
   "help": "A final soft blur that runs the shapes together. Needs Gooey Blending above 0."
  },
+ "pourSweep": {
+  "label": "Pour Sweep",
+  "min": 0,
+  "max": 1,
+  "section": "interaction",
+  "learnable": true,
+  "help": "How much of a poured colour a milk or glycerine film drags to its edge. At 1 all of it; lower keeps the middle coloured."
+ },
  "prismAngle": {
   "label": "Prism Turn",
   "min": -180,
@@ -2444,6 +2452,14 @@
   "learnable": true,
   "help": "Sharpens soft colour gradients over solver steps so edges stay crisp; already-sharp oil rims barely change."
  },
+ "shearThinning": {
+  "label": "Shear Thinning",
+  "min": 0,
+  "max": 1,
+  "section": "squish",
+  "learnable": true,
+  "help": "How much the liquid thins where it moves fast, as paints do. Up, a push runs further and fingers narrow and branch. 0 is a plain oil."
+ },
  "sideLight": {
   "label": "Side Light",
   "min": 0,
@@ -2484,6 +2500,14 @@
   "learnable": true,
   "help": "Brightens the lamp behind the slit: a hit is a bright band that runs down the tunnel. Rests at 0 for a cord to move."
  },
+ "slitGel": {
+  "label": "Slit Gel",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "Drops a pink gel over part of the slit: a hit is a band of another colour down the tunnel. Rests at 0 for a cord."
+ },
  "slitReach": {
   "label": "Slit Reach",
   "min": 0,
@@ -2499,6 +2523,14 @@
   "section": "slitscan",
   "learnable": true,
   "help": "A camera with a slit for a shutter films the liquid, and its film is shown as a tunnel. 0 is off."
+ },
+ "slitShut": {
+  "label": "Slit Shutter",
+  "min": 0,
+  "max": 1,
+  "section": "slitscan",
+  "learnable": true,
+  "help": "The shutter crosses the slit once each time this rises: a hit is one dark hairline down the tunnel. Rests at 0 for a cord."
  },
  "slitSpeed": {
   "label": "Slit Speed",

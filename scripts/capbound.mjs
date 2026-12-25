@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+/**
+ * The spread that holds the oil's capillary step is worked out for the blur
+ * the edge force reads (PLAN 53-16b).
+ *
+ *   npm run capbound
+ *
+ * What was found. The oil's edge pull reads its curvature from the oil
+ * blurred [1 4 6 4 1]² (wgsl/fluid/oil.ts, mixSmooth), and the step that
+ * carries the pull is held stable by spreading it along the edge with a
+ * Gaussian whose width capSpreadFor works out (wgsl/fluid/capFace.ts). That
+ * working-out carries the blur inside it, as one factor: a wave of k radians
+ * a cell along the edge relaxes at λΔt = S·k³·T(k) a step, where T is how
+ * much of that wave the blur lets through, and the spread w is the narrowest
+ * that keeps g·(3λΔt + 2) at CAP_LIMIT or under for every wave, g =
+ * exp(−k²w²/2). For [1 4 6 4 1] T is cos⁴(k/2), and that is written into
+ * capFace as a number, not read from the blur. 53-16 tried the obvious
+ * change, a rounder blur for the edge force, and it broke filmrate's step
+ * bound for exactly this reason: the blur had moved and the bound had not.
+ * A narrower blur ([1 2 1], T = cos²) lets more of the short waves through
+ * than the bound allows for, so the step rings; a wider one makes the spread
+ * wider than the law needs, and a thin thread's breakup, which is the
+ * shortest waves an edge has, is what a wide spread slows (pinch: the long
+ * waves 6 to 36% slow once the pull is spread past the thread).
+ *
+ * So this reads the blur's taps from mixSmooth's own WGSL, works out what
+ * they pass of a wave along an edge, and asks of capSpreadFor's answer the
+ * two things the bound promises, at the stiffnesses the solver runs: that
+ * the worst wave sits at CAP_LIMIT (not over: the step holds; not well
+ * under: nothing is spread further than it must be). No GPU and no lab:
+ * seconds, so a pull request that changes either side sees it before the
+ * lab checks that would (pinch, cellround, filmrate run on main only).
+ *
+ * The stiffnesses: S = MσΔt in cells³ a step. 0.5 and 1 are where a spread
+ * first is needed; 4 is the slowed law's own (threads and films, pinch's
+ * factor σ); 30 is 512² at sixty a second and 89.5 the solver's own at Oil
+ * Tension 0.9 (capFace's account); 241.39 is 1024² at sixty (capwave's).
+ *
+ * What it does not see: that the passes hand the edge force this blur and
+ * not another (one mixSmooth pass; fluid.ts runs it twice over for the
+ * body's reach, a different reader), and anything of the picture. pinch,
+ * cellround and filmrate hold those in the lab.
+ *
+ * The controls: the same reading with a [1 2 1] blur and with a
+ * [1 6 15 20 15 6 1] blur in mixSmooth's place must each fail it, one over
+ * the limit and one under the floor, so the check is known to see a blur
+ * changed alone, either way.
+ */
+import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
+
+let passed = 0, failed = 0;
+const check = (name, ok, detail) => { ok ? passed++ : failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
+const load = async (entry) => {
+  const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
+  return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
+};
+const { capSpreadFor, CAP_LIMIT, CAP_REACH } = await load('src/gpu/wgsl/fluid/capFace.ts');
+
+// The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
+// A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
+const oil = readFileSync('src/gpu/wgsl/fluid/oil.ts', 'utf8');
+const from = oil.indexOf('mixSmooth: `');
+const body = from < 0 ? '' : oil.slice(from, oil.indexOf('}`', from));
+const arrays = [...body.matchAll(/array<f32,\s*(\d+)>\(([^)]*)\)/g)];
+const taps = arrays.length === 1 ? arrays[0][2].split(',').map((t) => Number(t)) : [];
+const over = body.match(/textureStore\(dst, p, vec4f\(t \/ ([0-9.]+)/);
+const sum = taps.reduce((a, b) => a + b, 0);
+const whole = taps.length > 0 && taps.length % 2 === 1 && Number(arrays[0][1]) === taps.length
+  && taps.every((t, j) => t > 0 && t === taps[taps.length - 1 - j]);
+// The array alone is not the blur: the same five numbers read over three taps, at every second cell, or from the wrong end
+// of the array are other kernels with other transfer functions, and each of those passed this line when it read only the
+// array and its divisor (the skeptic's pass, 2026-12-25). So the loops' ends, the index into the taps and the cell each tap
+// reads are held to the one shape the Fourier sum below assumes: taps -h to h, a cell apart, w[i + h] on the cell i away.
+const half = (taps.length - 1) / 2;
+const laid = body.includes(`for (var j = -${half}; j <= ${half}; j++)`) && body.includes(`for (var i = -${half}; i <= ${half}; i++)`)
+  && body.includes(`w[i + ${half}] * w[j + ${half}] * tile[(ly + j) * 12 + (lx + i)]`);
+check('0. the blur is read from mixSmooth\'s own WGSL: one array of an odd count of taps, the same from either end, laid a cell apart along x and y from the middle tap out, and divided by the square of their sum',
+  whole && !!over && Number(over[1]) === sum * sum && laid,
+  whole ? `[${taps.join(' ')}]² / ${over ? over[1] : 'nothing found'}` : `${arrays.length} arrays found in mixSmooth, taps [${taps.join(' ')}]`);
+
+// What a kernel passes of a wave of k radians a cell along a straight edge: its Fourier sum over the taps. (The taps across
+// the edge only soften its profile, the same for every k.)
+const passes = (w) => (k) => { const h = (w.length - 1) / 2; let s = 0, n = 0; w.forEach((v, j) => { s += v * Math.cos((j - h) * k); n += v; }); return s / n; };
+const T = passes(taps);
+// The bound's own words (capFace: "the most of g·(3λΔt + 2) over every wave along the edge"), on a grid of k twenty times
+// finer than capFace's, so a peak between its samples is seen.
+const DK = 0.001;
+const most = (S, w, t) => { let m = 0, at = 0; for (let k = DK; k <= Math.PI; k += DK) { const v = Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * t(k) + 2); if (v > m) { m = v; at = k; } } return { m, at }; };
+
+let worst = 0;
+for (let k = 0; k <= Math.PI; k += DK) worst = Math.max(worst, Math.abs(T(k) - Math.cos(k / 2) ** 4));
+check('1. along an edge that blur passes cos⁴(k/2) of a wave, the factor capFace\'s bound is written with', taps.length > 0 && worst < 1e-9,
+  `the furthest from it at any k ${worst.toExponential(1)}`);
+
+// 2. At the solver's stiffnesses the spread is the narrowest that holds the limit. capSpreadFor rounds S to 1% and samples k
+// every 0.02, which moves the worst wave by under half a percent (2.992 to 3.013 here), so 1% over is the bar; 2% under is a
+// spread 0.7% wider than needed (the worst wave falls 3% for each 1% of width at these S), and the blurs the controls put in
+// read 4% to 36% off.
+const STIFF = [0.5, 1, 4, 30, 89.5];
+const OVER = 1.01, UNDER = 0.98;
+const reads = (t) => STIFF.map((S) => ({ S, w: capSpreadFor(S), ...most(S, capSpreadFor(S), t) }));
+const say = (rs) => rs.map((r) => `S ${r.S}: w ${r.w.toFixed(3)} cells, worst ${r.m.toFixed(3)} at k ${r.at.toFixed(2)}`).join('; ');
+const held = (rs) => rs.every((r) => r.w > 0 && r.m <= CAP_LIMIT * OVER);
+const narrow = (rs) => rs.every((r) => r.m >= CAP_LIMIT * UNDER);
+const ours = reads(T);
+check(`2. at S ${STIFF.join(', ')} the spread holds the worst wave at the limit ${CAP_LIMIT}: within 1% over`, held(ours), say(ours));
+check('3. and it is the narrowest that does: the worst wave no more than 2% under the limit at any of them', narrow(ours),
+  `the least ${Math.min(...ours.map((r) => r.m)).toFixed(3)}`);
+
+// 4. Where no wave reaches the limit unspread, nothing is spread (a soft edge keeps the pull cell by cell).
+const soft = most(0.2, 0, T);
+check('4. a soft edge (S 0.2) is not spread at all, and its worst wave is under the limit as it is', capSpreadFor(0.2) === 0 && soft.m <= CAP_LIMIT,
+  `spread ${capSpreadFor(0.2)}, worst ${soft.m.toFixed(3)}`);
+
+// 5. The reach. The spread reads CAP_REACH cells either way and is kept to 2.5 widths inside that, so past some stiffness it
+// can widen no more. At 1024² at sixty a second (S 241.39, capwave's drop) the limit's margin is already gone (the worst wave
+// 3.61 against 3) and what holds is the step's own bound, 4 (capFace: "the step's own bound is 4"); 53-16s in the plan's log
+// has where that too runs out (S 272).
+const BIG = 241.39, STEP_BOUND = 4;
+const big = most(BIG, capSpreadFor(BIG), T);
+check(`5. on 1024² at sixty (S ${BIG}) the spread is the reach's whole ${(CAP_REACH / 2.5).toFixed(1)} cells and the worst wave is under the step's own bound ${STEP_BOUND}`,
+  Math.abs(capSpreadFor(BIG) - CAP_REACH / 2.5) < 1e-6 && big.m < STEP_BOUND, `spread ${capSpreadFor(BIG).toFixed(3)}, worst ${big.m.toFixed(3)}`);
+
+// 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
+const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));
+check('6. the control: a [1 2 1] blur (cos²) under the same spread goes over the limit at every one of them, so 2 fails', thin.every((r) => r.m > CAP_LIMIT * OVER), say(thin));
+check('7. the control: a [1 6 15 20 15 6 1] blur (cos⁶) under the same spread sits under the floor, so 3 fails', !narrow(wide), say(wide));
+
+console.log(`${passed}/${passed + failed}`);
+if (failed) console.log(' The blur the edge force reads and capFace\'s bound are one law in two files: change one, change both, then run `npm run pinch`, `npm run cellround` and `npm run filmrate` in the lab.');
+process.exit(failed ? 1 : 0);
