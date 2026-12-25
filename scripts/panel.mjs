@@ -22,6 +22,7 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs';
+import { showBarRead } from './panelShowBar.mjs';
 import { join } from 'node:path';
 import { bankDrawn } from './panelBank.mjs';
 import { PINNABLE, PIN_RANGE, DEFAULT_RECIPE, DEFAULT_RIDES, MAX_PINS, onStep } from '../src/lib/deskPins.ts';
@@ -1680,20 +1681,18 @@ check('and neither starts over the limit',
   /*
     Desk v2 has one desk, and its plate actions moved from the header's slot
     to the plate's own bar, which every layout draws. So "the same on both"
-    is now: Save is in that bar once, Send to wall is Wall (Desk.tsx
-    says why), and nothing in
-    the bar depends on which layout is up. The header's slot holds Blackout,
-    which is the same on every layout for the same reason.
+    is now: Save is in that bar once, and nothing in the bar depends on which
+    layout is up. Where Blackout and Send to wall sit (moved by PLAN 55-40
+    and 55-10 on 2026-12-25) is read by scripts/panelShowBar.mjs, which says
+    what the old pins were and why each is still held at its new place. It is
+    a module beside this file because this file stands at its size ceiling.
   */
   const src = readFileSync(join(root, 'src/components/desk/Desk.tsx'), 'utf8');
   const barAt = src.indexOf('The plate bar.');
   const bar = barAt < 0 ? '' : src.slice(barAt, src.indexOf('data-testid="desk-preview"', barAt));
-  const header = trailingOf(src);
-  const inBar = ['save-look'].filter(t => (bar.match(new RegExp(`testId="${t}"`, 'g')) ?? []).length === 1
-    && (src.match(new RegExp(`testId="${t}"`, 'g')) ?? []).length === 1);
-  check('both desks put actions on the top bar at all',
-    inBar.length && /onWall=\{p\.onSendToWall\}/.test(src) && !/send-to-wall/.test(src) && header?.includes('blackout-button'),
-    `plate bar: ${inBar.join(', ') || 'none'}; header: ${header ? header.join(', ') : 'none'}`);
+  const show = showBarRead({ desk: src, bar, header: trailingOf(src),
+    strip: readFileSync(join(root, 'src/components/desk/WallPreviewStrip.tsx'), 'utf8') });
+  check('both desks put actions on the top bar at all', show.ok, show.detail);
   check('and they are the same actions on both',
     bar.length > 0 && bar.indexOf('<Segmented') >= 0 && !/layoutName ===? ?'(build|gig|loadin)' &&[^\n]*(send-to-wall|save-look)/.test(bar)
     && !/\{p\.layoutName/.test(bar.slice(bar.indexOf('<Segmented'))),
