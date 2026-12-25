@@ -263,6 +263,21 @@ jobs:
             exit 1
           fi
 
+      # Room first (PLAN.md 13-train-10, the owner, 2026-12-25). Firebase keeps
+      # the files of every release, and 62 of them filled its storage: twenty
+      # deploys were refused before a hand run of `Free hosting space` deleted 52.
+      # At a release per merge it would have been full again within a day or
+      # two, so every deploy now deletes all but the newest twenty copies
+      # before it publishes, by the same script and its rules (the copy being
+      # served always stays). A clean-up that fails is a warning, not a red
+      # deploy: the publish below is the step that knows whether there is room.
+      - name: Delete old copies of the site
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          node scripts/hostingspace.mjs --keep 20 --delete ||
+            echo "::warning title=Hosting space::old copies of the site were not deleted; see this step's log. The deploy went on."
+
       - name: Deploy to Firebase Hosting
         # Pinned to a commit (v0.11.0, the commit v0 named on 2026-10-28), not
         # the moving v0 tag: this step holds the key that publishes the site,
@@ -382,10 +397,12 @@ jobs:
         run: bash scripts/channelbuild.sh verify "$SHA" "$GITHUB_SHA"
 
   # Firebase keeps the files of every release until somebody deletes them, and
-  # once its storage is full it refuses every deploy (2026-12-25). By hand only:
-  # `free_space` = list says which old copies would go, delete deletes them, and
-  # a deleted copy cannot be brought back, so each deletion is the owner's to
-  # approve. scripts/hostingspace.mjs says what is never deleted. It is a job
+  # once its storage is full it refuses every deploy (2026-12-25). Every deploy
+  # now deletes all but the newest twenty before it publishes (its step `Delete
+  # old copies of the site`); this job is the same clean-up by hand, for a
+  # look or a deeper cut: `free_space` = list says which old copies would go,
+  # delete deletes them, and a deleted copy cannot be brought back.
+  # scripts/hostingspace.mjs says what is never deleted. It is a job
   # here, not a workflow of its own, because the deploy key is named in this
   # file and nowhere else (scripts/cisecrets.mjs).
   hosting-space:

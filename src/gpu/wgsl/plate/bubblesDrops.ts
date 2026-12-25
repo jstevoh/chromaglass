@@ -363,7 +363,9 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let wallB = 1.0 - smoothstep(1.0 - softB, 1.0, rr);
       let throughCol = airColumn(c, onGround(bgColor, liqUse, thrUse), liqUse.rgb * liqUse.a * 6.0, liqUse.a * 6.0, tB, R, rho) * fm;
       let bounceCol = camBounce(groundOf(bgColor), rimCol, rimS, rimA, tB, R, rho);
-      let wallCol = displayOf(lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW + vec3f(wall.z * softboxRadiance()));
+      let sbLin = vec3f(wall.z * softboxRadiance());
+      let wallBase = lightOf(throughCol) * throughW + lightOf(bounceCol) * bouncedW;
+      let wallCol = displayOf(select(wallBase + sbLin, wallBase, SPEC_OUT > 0.5));
       c = mixLight(throughCol, wallCol, wallB);
       let inside = smoothstep(0.0, 0.2, h);
       // The camera's bubble as it was (38h-7); under Dark Field on the lamp ground,
@@ -371,6 +373,10 @@ export const DISPLAY_BUBBLES_DROPS_WGSL = /* wgsl */ `
       let camMix = mix(opac * U.bubbleStrength * mix(0.7, 1.0, filmT), opac, U.darkField * U.lampGround);
       let camOut = mix(outColor, c, camMix);
       outColor = select(mix(cp, camOut, dropCam), camOut, dropCam >= 0.999);
+      if (SPEC_OUT > 0.5) {
+        let bubZ = 0.5 + 0.5 * min(R, rho) * sqrt(max(0.0, 1.0 - tB * tB)) / max(rho, 1e-6);
+        specAdd(sbLin * wallB * camMix * dropCam, bubZ);
+      }
       /*
         The camera pass (wgsl/camera.ts) bends the screen along this normal,
         which is the camera's dome: on the plate it would lens the window the
