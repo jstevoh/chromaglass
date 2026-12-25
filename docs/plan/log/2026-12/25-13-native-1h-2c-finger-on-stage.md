@@ -48,6 +48,10 @@ browser: Finger, Press and Blow act where the hand is, and the laying tools reac
 
 The touch screen itself is still to be read: `docs/plan/needs/13-native-1h-2c-mbp.md`.
 
+One old line of `enginehop` was a race of its own: it gave a message port a fixed 5 ms to deliver and then
+demanded the arrival. Sixteen at a time on four cores it was red in 6 of 118 runs, each with nothing arrived
+yet; it now waits for the arrival (up to a second), 0 of 113, and a reading that never comes is still red.
+
 ## Found
 
 - **13-native-1h-2c-1** (S): a first touch on a fast-turning dish. The page's copy of the camera is up

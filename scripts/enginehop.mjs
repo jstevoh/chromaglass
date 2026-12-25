@@ -259,7 +259,9 @@ const bands = { volume: 0.61, bass: 0.72, mid: 0.44, treble: 0.31, energy: 0.58,
   const ch0 = new MessageChannel();
   silent.port(ch0.port2);
   ch0.port1.postMessage({ reading: structuredClone(reading), t: 1, hops: 1 });
-  await tick();
+  // Until the reading has arrived, not for a fixed 5 ms: with ten checks on four cores a port's first message
+  // came later than that, and the line went red with nothing wrong (2026-12-25). One that never comes is still red.
+  for (let i = 0; i < 200 && silent.state().arrivals < 1; i++) await tick();
   line(sent.length === 0 && silent.state().arrivals === 1, 'a reading before the page\'s first bands is not sent (it would be heard as silence)');
   silent.close(); ch0.port1.close();
   for (let i = 0; i < 60; i++) {
