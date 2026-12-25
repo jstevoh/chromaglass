@@ -219,7 +219,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   /*
     The Mac helper's finger lane (13-native-6b-4, engine/fingerLane.ts) maps
     Swift's fingers with the page's map of its picture: sent on the helper's
-    lane whenever it changes (the window, the desk's layer or tool) and before
+    lane whenever it changes (the window, the desk's layer or tool, the
+    picture's own shape when a projector's stage comes or goes) and before
     any down, so the lane has it when Swift's next finger lands. Only on the
     Mac (`macFingers`); a worker's pointer is this page's own.
   */
@@ -406,7 +407,7 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       case 'lost': calls.lost(m.lost); return;
       case 'aim': calls.aim()?.(m.x, m.y); return;
       case 'shot': shot = m; return;
-      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; return;
+      case 'drawn': drawn = { width: m.width, height: m.height, boxed: m.boxed }; sendFingerMap(); return;
       case 'store':
         try {
           if (m.write.value === null) localStorage.removeItem(m.write.key);

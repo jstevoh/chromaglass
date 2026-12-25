@@ -75,6 +75,7 @@ import { EngineLane, stepOver, gridOf, ENGINE_WIRE_VERSION } from './dawnplate-e
 import { sizeRun, pixelsOf, sameShape, OPEN as SIZE_OPEN, TURN as SIZE_TURN } from './enginehelper-size.mjs';
 import { openFailRun, openFailBars } from './enginehelper-open.mjs';
 import { stageRun, BOX as STAGE_BOX, TURNED as STAGE_TURNED, STAGE } from './enginehelper-stage.mjs';
+import { cellsApart, SHOT_CELLS } from './dawnplate-shot.ts';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
@@ -607,6 +608,22 @@ if (!args.includes('--lane-only')) {
       && lv?.opens === 1 && lv?.resizes === 2 && c?.lane?.app?.devices === 1 && st.faults.length === 0
       && !!said;
     line(ok, `the helper drawn at a stage's pixels and back on the same engine (${((performance.now() - ts) / 1000).toFixed(0)} s): the box ${STAGE_BOX.width} × ${STAGE_BOX.height} points at ${STAGE_BOX.dpr} read ${a?.width ?? '?'} × ${a?.height ?? '?'} (bar ${p0.width} × ${p0.height}); under a stage of ${STAGE.width} × ${STAGE.height}: surfaces ${ra?.width ?? '?'} × ${ra?.height ?? '?'} (bar the stage's), engine canvas ${ra?.canvas?.width ?? '?'} × ${ra?.canvas?.height ?? '?'} (bar the stage's own pixels), ${st.drew[0]} frames drawn (bar 8), read ${b?.width ?? '?'} × ${b?.height ?? '?'}, a look ${isLook(b)}, the engine's grab ${st.grab?.width ?? '?'} × ${st.grab?.height ?? '?'} (bar the stage's own pixels) a look ${isLook(st.grab)}; lifted and turned: surfaces ${rb?.width ?? '?'} × ${rb?.height ?? '?'} (bar ${p1.width} × ${p1.height}), engine canvas ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, ${st.drew[1]} frames drawn (bar 8), read ${c?.width ?? '?'} × ${c?.height ?? '?'}, a look ${isLook(c)}; opens ${lv?.opens ?? '?'} (bar 1), resizes ${lv?.resizes ?? '?'} (bar 2), devices ${c?.lane?.app?.devices ?? '?'} (bar 1), faults ${st.faults.length} (bar 0)${st.faults.length ? ` ${JSON.stringify(st.faults).slice(0, 300)}` : ''}; control, the stage with a resize that names no pixels: ${said ? `said "${said}"` : `NOT said (${JSON.stringify(st.control).slice(0, 300)})`}`);
+    /*
+     * The page is told the picture and the camera (13-native-1h-2c). A page
+     * lands every touch by what it was last told is drawn, and the helper
+     * used to count both lines and drop them, so a staged plate took a
+     * finger as if it still filled its box. The bar: under the stage the
+     * last `drawn` names the stage's pixels and says it is boxed; with the
+     * stage lifted, the box's own and not boxed; and the camera is told at
+     * least once, as the engine has it at the end (within the quarter cell
+     * the rule allows).
+     */
+    const last = (step, type) => st.told.filter((m) => m.step === step && m.type === type).at(-1);
+    const ds = last('staged', 'drawn'), dl = last('lifted', 'drawn'), cams = st.told.filter((m) => m.type === 'shot');
+    const engineShot = c?.lane?.app?.shot, lag = cams.length && engineShot ? cellsApart(cams.at(-1), { layer1View: cams.at(-1).layer1View, ...engineShot }) : NaN; // the report's shot leaves the back layer's view out, and nothing here moves it
+    line(ds?.width === STAGE.width && ds?.height === STAGE.height && ds?.boxed === true
+      && dl?.width === rb?.canvas?.width && dl?.height === rb?.canvas?.height && dl?.boxed === false && lag <= SHOT_CELLS,
+      `the page is told the picture its touches land on: under the stage ${ds ? `${ds.width} × ${ds.height}, boxed ${ds.boxed}` : 'nothing'} (bar ${STAGE.width} × ${STAGE.height}, boxed); lifted ${dl ? `${dl.width} × ${dl.height}, boxed ${dl.boxed}` : 'nothing'} (bar ${rb?.canvas?.width ?? '?'} × ${rb?.canvas?.height ?? '?'}, not boxed); the camera told ${cams.length} times in ${st.frames} frames, ${lag.toFixed(2)} cells from the engine's own (bar ${SHOT_CELLS})`);
   }
   if (args.includes('--size-only')) { console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0); }
   await openLine();
