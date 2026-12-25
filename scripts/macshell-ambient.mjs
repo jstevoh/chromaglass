@@ -39,6 +39,16 @@
 // measured the runner instead of the app (its comment says how); the cap's arithmetic
 // itself is counted on a clock the machine cannot touch in `npm run rungs`.
 //
+// The offers have a third answer, neither drawn nor turned away by the cap: in the
+// native app the gate also holds an offer while the GPU has two of the show's frames
+// to finish (13-native-1c, src/lib/framesAhead.ts), and counts those apart. The Air
+// read 22 drawn and 30 turned away of 120 with 68 unaccounted for (54r-0c-2c), and the
+// line could not say where they went. Through the real gate, frames of 40 ms on the
+// GPU give 25 drawn, 25 turned away and 70 held, and 45 ms gives 22, 23 and 75: a cap
+// at 60 has little left to turn away once the GPU itself holds the show under about 45
+// a second. So the count held is printed beside the others. It is printed, not judged:
+// the bar of 45 turned away is the owner's to move.
+//
 // The page answers first whether it ever had a governor: a null step rate is a show
 // with no governor, which this app never is, and it fails rather than reads as "not
 // 30" with no reason given.
@@ -67,6 +77,7 @@ export const ambientQuestion = `
     const d0 = dbg(); const gate0 = (d0 && d0.drawGate) || {};
     const sum = (gate, k) => ((gate[k] && gate[k].frame) || 0) + ((gate[k] && gate[k].ask) || 0);
     const framesAt0 = (d0 && d0.frames) || 0; const drawn0 = sum(gate0, 'drawn'); const skipped0 = sum(gate0, 'skipped');
+    const held = (gate) => (gate.ahead ? gate.ahead.held : null); const held0 = held(gate0);
     const t0 = performance.now();
     let tick = 1;
     await new Promise((done) => {
@@ -83,6 +94,7 @@ export const ambientQuestion = `
       offered: tick - 1,
       stepRate: g1 ? g1.stepRate : null, rungIndex: g1 ? g1.rungIndex : null, start: g1 ? g1.start : null,
       frames: ((d1 && d1.frames) || 0) - framesAt0, drawn: sum(gate1, 'drawn') - drawn0, skipped: sum(gate1, 'skipped') - skipped0,
+      held: held0 === null || held(gate1) === null ? null : held(gate1) - held0,
       menu: ticked(await app('check-menu')),
     };
     out.governorBefore = g ? { stepRate: g.stepRate } : null;
@@ -112,7 +124,7 @@ export function judgeAmbient(a) {
     && off.ambient === false && off.menu === false && off.stepRate === 60;
   return {
     ok,
-    detail: `governor ${a.hadGovernor}, ambient before ${a.before}; on: ambient=${on.ambient}, menu tick=${on.menu}, stepRate=${on.stepRate}, rung=${on.rungIndex}/${on.start}, drawn=${on.drawn} (frames=${on.frames}, turned away ${on.skipped} of ${on.offered} offers at 120 Hz); off: ambient=${off.ambient}, menu tick=${off.menu}, stepRate=${off.stepRate}`,
+    detail: `governor ${a.hadGovernor}, ambient before ${a.before}; on: ambient=${on.ambient}, menu tick=${on.menu}, stepRate=${on.stepRate}, rung=${on.rungIndex}/${on.start}, drawn=${on.drawn} (frames=${on.frames}, turned away ${on.skipped} of ${on.offered} offers at 120 Hz, ${on.held ?? 'not read'} held for the GPU); off: ambient=${off.ambient}, menu tick=${off.menu}, stepRate=${off.stepRate}`,
   };
 }
 
@@ -166,4 +178,8 @@ export function ambientCore({ check }) {
   check('ambient TV: the native bar passes desktop.mjs\'s passing reading and fails each of 18 readings with a piece missing',
     judgeAmbient(good).ok && fooled.length === 0,
     judgeAmbient(good).ok ? (fooled.length ? `passed: ${fooled.join(', ')}` : `${Object.keys(wrong).length} of ${Object.keys(wrong).length} refused`) : judgeAmbient(good).detail);
+  // The Air's reading (54r-0c-2c): still refused, and now it says where the other offers went.
+  const air = judgeAmbient({ ...good, on: { ...good.on, frames: 22, drawn: 22, skipped: 30, held: 68 } });
+  check('ambient TV: a Mac whose GPU holds the offers is refused as before, and the line says how many it held',
+    !air.ok && air.detail.includes('68 held for the GPU'), air.detail.match(/drawn=.*?\)/)?.[0]);
 }

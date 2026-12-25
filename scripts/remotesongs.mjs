@@ -242,7 +242,7 @@ try {
     const card = controls.getByTestId('remote-ready');
     const drawn = await card.waitFor({ state: 'visible', timeout: 20_000 }).then(() => true, () => false);
     const ids = drawn ? await card.locator('[data-testid^="ready-line-"]').evaluateAll(els => els.map(e => e.dataset.testid.slice('ready-line-'.length))) : [];
-    check('the phone\'s Controls page has the Ready list, all seven lines', ids.join() === 'sound,projector,wall,awake,cache,midi,gpu', ids.join() || 'no card');
+    check('the phone\'s Controls page has the Ready list, all seven lines', ids.join() === 'sound,projector,card,awake,cache,midi,gpu', ids.join() || 'no card');
     // The display's own list, on the Setup tab, is the one the phone's has to match. Both are read
     // together until they agree, because the frame rate in the last line moves by itself.
     await display.getByRole('tab', { name: 'Setup', exact: true }).click();
@@ -252,7 +252,7 @@ try {
     check('its headline and lines are the display\'s own', pair[0] !== '' && pair[0] === pair[1], pair[0] === pair[1] ? pair[0].split('\n')[0].trim() : `display:\n${pair[0]}\nphone:\n${pair[1]}`);
     await display.getByRole('tab', { name: 'Perform', exact: true }).click();
     // A fault put up on the display is said on the phone, and taken down again.
-    const wall = () => controls.evaluate(() => document.querySelector('[data-testid="remote-ready"] [data-testid="ready-line-wall"]')?.dataset.state ?? 'none');
+    const wall = () => controls.evaluate(() => document.querySelector('[data-testid="remote-ready"] [data-testid="ready-line-card"]')?.dataset.state ?? 'none');
     const w0 = await until(wall, v => v === 'ok');
     await display.evaluate(() => window.chromaglassAction('wall-test'));
     const w1 = await until(wall, v => v !== w0);
