@@ -78,7 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard asked.chosen else { fail("The Dawn plate could not open.", "No Metal wall or no IOSurface on this Mac."); return }
                 PlateByMetalChoice.refuse("no Metal wall or no IOSurface on this Mac")
             }
-            if !asked.page { return }
+            // A measuring run with no page makes no Projector menu, which is where a check says
+            // that macOS copies it onto the projector, so it says it here (PLAN 13-native-1k).
+            if !asked.page {
+                if let copy = WallPermit.copied(ProjectorMenu.attached(), allowed: Projectors.permitted) { NSLog("ChromaGlass projector: %@", copy) }
+                return
+            }
         }
         // The Show menu, and the controller and system sound the page asks for
         // (ShowHost). In the bar before the server is up: its items are there, grey

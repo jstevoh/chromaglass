@@ -94,8 +94,9 @@ static inline bool cgWallPaused(double previousTarget, double target) {
  * refresh was skipped or the counting window was a hair short. The first
  * refresh, a target that went backwards and a pause are none skipped: a
  * minute of sleep is one pause (`cgWallPaused`), not 3,600 refreshes
- * missed. `hz` is the rate the wall was opened at; a screen running slower
- * than that reads every refresh as a skip, which `vsyncs` beside it shows. */
+ * missed. `hz` is the rate the host last told the wall (`refreshRate`); a
+ * screen running slower than that reads every refresh as a skip, which
+ * `vsyncs` beside it shows. */
 static inline int cgWallSkipped(double previousTarget, double target, double hz) {
   if (previousTarget <= 0 || hz <= 0) return 0;
   const double gap = target - previousTarget;

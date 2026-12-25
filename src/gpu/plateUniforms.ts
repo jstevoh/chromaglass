@@ -34,6 +34,7 @@ import {
   type ProjectorLensDials,
 } from '../lib/lens';
 import { backBoxPx, backDz, backRingOn } from '../lib/backDepth';
+import { closeupLensUniforms } from '../lib/closeupLens';
 import { SOAP } from '../lib/filmTable';
 import { soapLampGains } from '../lib/soapLamp';
 import { FARADAY_GAIN_MAX } from '../lib/faraday';
@@ -250,6 +251,7 @@ const B_THICK_OPTICS = plateBase('thickOptics');
 const B_SPECTRAL = plateBase('spectral');
 const B_LAMP_GROUND = plateBase('lampGround');
 const B_LENS_STOP = plateBase('lensStop');
+const B_MACRO_DEPTH = plateBase('macroDepth');
 const B_PROJ_A = plateBase('projA');
 const B_PROJ_B = plateBase('projB');
 const B_BACK_DZ = plateBase('backDz');
@@ -369,6 +371,44 @@ function fillPlateDyeAndFilmOptics(pack: UniformPack, s: VisualizerSettings): vo
   pack.write1(B_GLOW, Number.isFinite(s.glow) ? clamp(s.glow as number, 0, 2) : 0);
 }
 
+const closeLens = new Float32Array(4);
+
+/**
+ * The closeup's lens (PLAN 38q-2, lib/closeupLens.ts): each layer's defocus
+ * disc, from how far its dye sits off the plane the lens is focused on.
+ *
+ * It runs last, after the macro part has written `macroDepth`, because with a
+ * physical lens in charge it writes that uniform again as 0. `macroDepth` is
+ * read in one place in the shader, the old mask in `plate/layer0.ts` that goes
+ * soft by the pixel's distance from the middle of the screen, and a frame
+ * cannot have both that and the lens: the mask would soften the corners of a
+ * sheet the lens holds sharp from corner to corner. The setting itself is not
+ * dropped, it is read here instead, as how far the lens is opened
+ * (`closeupStop`). With Classic, or at the plate, nothing below writes anything
+ * but zeros and the mask is as it was.
+ *
+ * The stop is the explicit Lens f-number when there is one, the same dial the
+ * projector lens and the camera pass read, which reaches here as
+ * `projectorLensDials.fNumber`.
+ */
+function fillPlateCloseupLens(pack: UniformPack, ctx: PlateContext): void {
+  const { view } = ctx;
+  const s = view.settings;
+  const on = closeupLensUniforms(closeLens, {
+    lens: ctx.cameraLens,
+    cameraOn: ctx.cameraOn,
+    macroAmount: view.macroAmount,
+    zoom: view.shot.zoom,
+    depth: s.macroDepth,
+    fNumber: ctx.projectorLensDials?.fNumber,
+    focus: s.projectorFocus,
+    backDzM: backDz(s.backDepth),
+    grid: ctx.grid ?? ctx.fluids[0]?.gpu?.N ?? ctx.logicalGrid ?? LOGICAL_GRID,
+  });
+  pack.set('closeLens', closeLens[0], closeLens[1], closeLens[2], closeLens[3]);
+  if (on) pack.write1(B_MACRO_DEPTH, 0);
+}
+
 /**
  * Fill `pack` from `ctx`. Every one of the layout's fields is written, in
  * focused sections (`plateUniformsParts.ts`) so V8 can optimize and inline each
@@ -406,6 +446,7 @@ export function fillPlateUniforms(pack: UniformPack, ctx: PlateContext): void {
   pack.set('cellClock', view.cellClock);
   fillPlateAudioAndParticlesPart(pack, s, view);
   fillPlateCloseupAndFinishPart(pack, ctx);
+  fillPlateCloseupLens(pack, ctx);
 }
 
 /**

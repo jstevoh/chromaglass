@@ -181,21 +181,50 @@ public enum WallScreens {
             guard let on = attached.first(where: { $0.id == show }), !on.builtIn else { return false }
             return walls.contains { $0.builtIn }
         }
+        /// The outside screen the desks are on, when it is the only one the room could be
+        /// looking at: no other outside screen is free, so it is the projector. With a second
+        /// one free the show goes there, and the desks' own screen is a monitor.
+        var desksOnProjector: Attached? {
+            guard let on = attached.first(where: { $0.id == show }), !on.builtIn, !walls.contains(where: { !$0.builtIn }) else { return nil }
+            return on
+        }
+        /// The desks are on an outside screen and there is no other: a laptop with its lid
+        /// closed, or a Mac with one monitor.
+        public var onlyScreen: Bool { desksOnProjector != nil && walls.isEmpty }
     }
 
+    /// What a performer in a hurry reads, top down: what is so, then the line that puts it
+    /// right.
+    ///
+    /// The menu used to open on the show's screen whatever that was. With the projector as the
+    /// Mac's main screen the desks come up on it and the show on the laptop, so the menu, read
+    /// off the wall, opened on the laptop's panel by name and then offered to put the show "on
+    /// the Projector", which put it on the panel again. True of the code, and the opposite of
+    /// what the words say (PLAN 13-native-1j). It now opens on what is wrong, in the words
+    /// Show mode uses for the same fault, with the swap straight after it, and the last line
+    /// names the screen it fills. A laptop with its lid closed said "No projector found" while
+    /// showing its desks on one; that has a line of its own too.
     public static func menu(_ s: State) -> [Item] {
         var items: [Item] = []
         let mirroring = !mirrored(s.attached).isEmpty
+        let on = mirroring ? nil : s.desksOnProjector
+        let swap = Item(title: "Swap the Desks and the Show", act: .swap)
         if mirroring {
             items.append(Item(title: "The projector is showing a copy of this screen", act: .none))
             items.append(Item(title: "Stop Mirroring", act: .unmirror))
+        } else if let on, s.swapped {
+            items.append(Item(title: "The controls are on the projector", act: .none))
+            items.append(swap)
+            items.append(Item(title: "\(on.name): \(on.mode.said)", act: .none))
         } else if let wall = s.wall {
             items.append(Item(title: "\(wall.name): \(wall.mode.said)", act: .none))
+        } else if s.onlyScreen {
+            items.append(Item(title: "The controls are on the only screen", act: .none))
         } else {
             items.append(Item(title: "No projector found", act: .none))
         }
-        if s.wall != nil { items.append(Item(title: "Put the Show on the Projector", act: .fill)) }
-        if s.swapped { items.append(Item(title: "Swap the Desks and the Show", act: .swap)) }
+        if let wall = s.wall { items.append(Item(title: wall.builtIn ? "Put the Show on This Mac's Screen" : "Put the Show on the Projector", act: .fill)) }
+        if s.swapped, !items.contains(swap) { items.append(swap) }
         if let wall = s.wall {
             if let was = s.before[wall.id], was != wall.mode {
                 items.append(Item(title: "Go Back to \(was.said)", act: .back(wall.id), apart: true))
@@ -236,7 +265,7 @@ public enum WallScreens {
         if !mirrored(s.attached).isEmpty {
             if said.contains("mirror") { return nil }
             return Notice(id: "mirror", title: "The projector is showing a copy of this screen",
-                          text: "The room can see your controls. Stop mirroring to give the projector the show by itself.",
+                          text: "The room can see everything on this Mac's screen, your controls too. Stop mirroring to give the projector the show by itself.",
                           button: "Stop Mirroring", act: .unmirror)
         }
         guard let wall = s.wall, s.before[wall.id] == nil, let mode = faster(wall), !said.contains("slow \(wall.key)") else { return nil }
