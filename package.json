@@ -245,6 +245,7 @@
     "dawnplateclock": "node scripts/dawnplateclocktest.mjs",
     "dawnplategate": "esbuild scripts/dawnplategatetest.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/dawnplategatetest.mjs && node node_modules/.cache/dawnplategatetest.mjs",
     "wallqueue": "node scripts/wallqueuetest.mjs",
+    "wallshrink": "node scripts/wallshrinktest.mjs",
     "rungsreturn": "esbuild scripts/rungs-return.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rungs-return.mjs && node node_modules/.cache/rungs-return.mjs",
     "surfaceports": "node scripts/surfaceportstest.mjs",
     "gridmove": "node scripts/gridmove.mjs",

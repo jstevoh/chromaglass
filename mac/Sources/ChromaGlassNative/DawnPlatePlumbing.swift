@@ -83,11 +83,12 @@ extension DawnPlate {
     }
 
     /// A take into `url`, or why not. The surfaces' own size and format: a half-float
-    /// surface makes an HDR take. At the display's own top rate, the most frames it can see.
+    /// surface makes an HDR take. At the rate the
+    /// plate is asked for frames: the fed wall's screen's while one asks, else its own.
     func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
         guard let first = surfaces.first else { return "no surfaces" }
-        let fps = Double((window?.screen ?? NSScreen.main)?.maximumFramesPerSecond ?? 60)
+        let fps = askedRate()
         do {
             let stepped = options.filmStep > 0
             recorder = try SurfaceRecorder(url: url, width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first), half: format == "rgba16float", p3: gamut == "p3", fps: stepped ? options.filmStep : max(30, fps), stepped: stepped, withSound: withSound)
