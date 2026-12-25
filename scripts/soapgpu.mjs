@@ -82,6 +82,9 @@
  *
  * Every other bar is soapfilm.mjs's, unchanged. Each scenario prints that the
  * film moved, so two solvers that both stood still cannot pass by agreeing.
+ *   - A film with an elasticity (53-20e) is held to the model's elastic step
+ *     (src/lib/soapFilmElastic.ts) on the same bars: flows 2%, thickness 5%.
+ *
  * The pass's cost at the plate's grid (256 × 256) is printed, not judged:
  * SwiftShader's number says nothing about a Mac's, and 32c's PR reports Metal's.
  *
@@ -137,7 +140,8 @@ async function stepFilm(soapGpu, dev, count, work, s) {
   };
   for (let k = 1; k <= s.steps; k++) {
     const n0 = count.submit;
-    await film.step(s.dt, s.opts);
+    // A scenario may change its options part way (`then: { at, opts }`), as a dial turned mid-show does.
+    await film.step(s.dt, s.then && k > s.then.at ? s.then.opts : s.opts);
     steps++; if (count.submit === n0) idleSteps++;
     const keep = s.reads.includes(k), watch = s.watch && k % s.watch === 0;
     if (!keep && !watch) continue;
@@ -278,7 +282,7 @@ try {
     for (let i = 0; i < f.h.length; i++) f.ruptured[i] = f.h[i] < 30 ? 1 : 0;
     const reads = {};
     for (let k = 1; k <= s.steps; k++) {
-      stepSoapFilm(f, s.dt, s.opts);
+      stepSoapFilm(f, s.dt, s.then && k > s.then.at ? s.then.opts : s.opts);
       if (s.reads.includes(k)) reads[k] = { h: Array.from(f.h), uf: Array.from(f.uf), vf: Array.from(f.vf) };
     }
     return { reads };
@@ -567,6 +571,61 @@ try {
     const [kg, kc] = [first(Gu), first(Cu)];
     check('32g Vrij\'s clock: a uniform 40 nm film goes black on the reference\'s step (within one)', Number.isFinite(kc) && Math.abs(kg - kc) <= 1,
       `step ${kg} against the reference's ${kc} (dt 0.01 s)`);
+  }
+
+  // ── 53-20e: a film with a tension of its own (src/lib/soapFilmElastic.ts) ──
+  /*
+   * The film's surfactant pulls: where it has been stretched it is thinner in
+   * surfactant and its tension is higher, and that gradient, not a pressure
+   * that keeps every patch its size, is what holds a film up. The same films as
+   * above, stepped by the model with the Gibbs elasticity of a real soap film
+   * (0.04 N/m), a soft one and a stiff one, at a frame's step and at the plate's
+   * longest (0.25 s, a plate that was hidden or is catching up), and held to the
+   * model cell by cell on the same bars. A GPU that ignores the elasticity gives
+   * the incompressible film, and that is not close: the line that says so is
+   * printed with each (`today's film is N% off`), so a bar both would pass is
+   * seen to be no bar.
+   */
+  {
+    const f = film({ noise: 0.3, seed: 9 }), h0 = Array.from(f.h);
+    const total = (h) => h.reduce((a, x) => a + x, 0);
+    const faces = (r) => [...r.uf, ...r.vf];
+    for (const [name, elasticity, dt, steps] of [
+      ['a real film (0.04 N/m) at 1/60 s', 0.04, 1 / 60, 60],
+      ['a real film at the plate\'s longest step, 0.25 s', 0.04, 0.25, 4],
+      ['a soft film (0.005 N/m) at 0.05 s', 0.005, 0.05, 20],
+      ['a stiff film (0.4 N/m) at 0.25 s', 0.4, 0.25, 4],
+    ]) {
+      const s = scenario({ nx: 32, ny: 64, h: h0, dt, steps, reads: [1, steps], flows: true, opts: { elasticity } });
+      const plain = cpu({ ...s, opts: {} });
+      const [G, C] = [await gpu(s), cpu(s)];
+      const flowRef = rms(faces(C.reads[1])), off = (r) => rms(faces(r), faces(C.reads[1])) / flowRef;
+      check(`53-20e ${name}: the first step's face flows are the model's (within 2%)`, flowRef > 0 && off(G.reads[1]) <= 0.02 && off(plain.reads[1]) > 0.02,
+        `RMS difference ${(100 * off(G.reads[1])).toFixed(3)}% of the model's ${flowRef.toExponential(2)} m/s; a film with no elasticity is ${(100 * off(plain.reads[1])).toFixed(1)}% off`);
+      const ref = rms(diff(C.reads[steps].h, h0)), err = (r) => rms(r.reads[steps].h, C.reads[steps].h) / ref;
+      const drift = Math.abs(total(G.reads[steps].h) / total(h0) - 1);
+      check(`53-20e ${name}: after a second the thickness is the model's (within 5% of its change) and the water is kept (1e-5)`, ref > 0 && err(G) <= 0.05 && drift < 1e-5,
+        `RMS difference ${(100 * err(G)).toFixed(3)}% of the model's change, ${ref.toFixed(2)} nm; water drift ${drift.toExponential(1)}; a film with no elasticity is ${(100 * err(plain)).toFixed(1)}% off`);
+    }
+
+    // A hole: the film round it is held by its own edge, no water crosses into the black, and the border still drinks.
+    const t = film({ noise: 0.1, seed: 9 });
+    patch(t, 16, 40, 5, 8);
+    const t0 = Array.from(t.h), st = scenario({ nx: 32, ny: 64, h: t0, steps: 20, reads: [20], opts: { elasticity: 0.04, border: 0.5e-3 } });
+    const [Gt, Ct] = [await gpu(st), cpu(st)];
+    const ref = rms(diff(Ct.reads[20].h, t0)), err = rms(Gt.reads[20].h, Ct.reads[20].h) / ref;
+    const [lg, lc] = [total(t0) - total(Gt.reads[20].h), total(t0) - total(Ct.reads[20].h)];
+    check('53-20e a torn film with a border drains as the model\'s does (cell by cell within 5% of its change, the volume lost within 2%)', ref > 0 && err <= 0.05 && lc > 0 && Math.abs(lg / lc - 1) <= 0.02,
+      `RMS difference ${(100 * err).toFixed(3)}% of the model's change, ${ref.toFixed(2)} nm; lost ${(100 * lg / total(t0)).toFixed(3)}% against ${(100 * lc / total(t0)).toFixed(3)}%`);
+
+    // The dial turned back down mid-show: the next step is today's film again, from the thickness as it then lies.
+    const sb = scenario({ nx: 32, ny: 64, h: h0, steps: 20, reads: [4, 5, 20], flows: true, opts: { elasticity: 0.005 }, then: { at: 4, opts: {} } });
+    const [Gb, Cb] = [await gpu(sb), cpu(sb)];
+    const back = rms(faces(Gb.reads[5]), faces(Cb.reads[5])) / rms(faces(Cb.reads[5]));
+    const held = rms(faces(Cb.reads[4]), faces(Cb.reads[5])) / rms(faces(Cb.reads[5]));
+    const backH = rms(Gb.reads[20].h, Cb.reads[20].h) / rms(diff(Cb.reads[20].h, h0));
+    check('53-20e the elasticity turned to 0 part way gives the film without one from the next step (flows within 2%, thickness within 5%)', held > 0.02 && back <= 0.02 && backH <= 0.05,
+      `flows ${(100 * back).toFixed(3)}% off the model's on the step after, thickness ${(100 * backH).toFixed(3)}% off at a second; the elastic flow just before is ${(100 * held).toFixed(1)}% off it`);
   }
 
   const work = await getWork();

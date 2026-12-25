@@ -9,6 +9,7 @@ import { SLOSH_KERNELS } from '../src/gpu/wgsl/slosh';
 import { SPLAT_KERNELS, splatKernel } from '../src/gpu/wgsl/splat';
 import { BEAD_KERNELS } from '../src/gpu/wgsl/beadMask';
 import { SOAP_KERNELS } from '../src/gpu/wgsl/soapFilm';
+import { SOAP_ELASTIC_KERNELS } from '../src/gpu/wgsl/soapFilmElastic';
 import { SOAP_PLATE_KERNELS } from '../src/gpu/wgsl/soapFilmPlate';
 import { SOAP_AIR_KERNELS } from '../src/gpu/wgsl/soapAir';
 import { FINE_ADVECT_WGSL, FINE_REDUCE_WGSL, FINE_DETAIL_WGSL } from '../src/gpu/wgsl/fineDye';
@@ -354,6 +355,7 @@ function leanMasks(): Map<number, string> {
   for (const [name, code] of Object.entries(BEAD_KERNELS)) await check(`beads.${name}`, code);
   // The draining soap film (PLAN 32c) and what the plate adds to it (32d): stepped behind Soap Film.
   for (const [name, code] of Object.entries(SOAP_KERNELS)) await check(`soap.${name}`, code);
+  for (const [name, code] of Object.entries(SOAP_ELASTIC_KERNELS)) await check(`soapElastic.${name}`, code);
   for (const [name, code] of Object.entries(TANK_KERNELS)) await check(`tank.${name}`, code);
   await check('tank.draw', TANK_DRAW_WGSL);
   // The Vortex Rings look's rings drawn over the plate (PLAN 56-1b).
@@ -399,6 +401,6 @@ function leanMasks(): Map<number, string> {
   const reported = await checkInto(over, 'control.limit', limitCode);
   if (reported) out.push(`control.limit: the module report refused it (${over[0]}), so the pipeline was never the test`);
   else out.push(over.length && /storage/i.test(over[0]) ? `control ok: over-limit storage textures refused by the pipeline only (${over[0].slice(0, 90)})` : over.length ? `control.limit: refused, but not for the storage textures (${over[0]})` : 'control.limit: five storage textures were accepted');
-  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
+  out.push(`checked ${Object.keys(glint).length + Object.keys(KERNELS).length + 2 + Object.keys(film).length + 1 + Object.keys(DROP_KERNELS).length + Object.keys(SLOSH_KERNELS).length + Object.keys(SPLAT_KERNELS).length + Object.keys(BEAD_KERNELS).length + Object.keys(SOAP_KERNELS).length + Object.keys(SOAP_ELASTIC_KERNELS).length + Object.keys(SOAP_PLATE_KERNELS).length + Object.keys(SOAP_AIR_KERNELS).length + Object.keys(TANK_KERNELS).length + Object.keys(FARADAY_KERNELS).length + Object.keys(SURFACE_KERNELS).length + 1 + Object.keys(GLOW_KERNELS).length + 2 + Object.keys(FINE_KERNELS).length + 1 + leanCount} shaders`);
   return out;
 };
