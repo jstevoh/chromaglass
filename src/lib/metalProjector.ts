@@ -343,12 +343,15 @@ function unhook(): void {
  * document whether it fills its screen) and the size to draw at, or null when
  * the app could not (no Metal, no screen), and the web-view projector opens.
  *
- * A wall the Metal plate feeds (`byPlate`, PLAN 13-native-1h) has no size to
- * draw at and no tap: the app hands it the plate's surfaces, and the page's
- * part is only to hold the stand-in, so Send to wall, End and the chips work
- * as they do for any wall.
+ * A wall the Metal plate feeds (`byPlate`, PLAN 13-native-1h) has no tap: the
+ * app hands it the plate's surfaces, and the page's part is to hold the
+ * stand-in, so Send to wall, End and the chips work as they do for any wall,
+ * and to pass on the size to draw at. That size is the wall's every pixel
+ * (13-native-1h-2: with none, the plate drew at its box in the laptop's window
+ * and a 4K wall showed it enlarged 2.9 times), and it reaches the plate as
+ * any stage does, through `setStage`.
  */
-export async function openMetalProjector(trouble: (message: string) => void): Promise<{ wall: Window; stage: { width: number; height: number } | null } | null> {
+export async function openMetalProjector(trouble: (message: string) => void): Promise<{ wall: Window; stage: { width: number; height: number } } | null> {
   const b = bridge();
   if (!b) return null;
   let s: MetalProjectorState;
@@ -382,7 +385,7 @@ export async function openMetalProjector(trouble: (message: string) => void): Pr
   };
   metalWalls.add(wall);
   if (fed) plateWalls.add(wall);
-  return { wall: wall as unknown as Window, stage: fed ? null : { width: s.width, height: s.height } };
+  return { wall: wall as unknown as Window, stage: { width: s.width, height: s.height } };
 }
 
 const metalWalls = new WeakSet<object>();
