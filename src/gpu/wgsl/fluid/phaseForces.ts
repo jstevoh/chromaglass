@@ -593,13 +593,31 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     (r/(r + d))^k. Measured on that drop at N_Br 37, N_Ba 1: four teeth led
     at 0.029 a step where the theory's seven should, and six grew a third as
     fast as four. So under the gear field the edge is drawn where the drop's
-    half level is, as a level set: the signed distance to the half-level
-    contour, estimated to first order as (c - 1/2)/|grad c| on the blurred
-    share, through a smoothstep 2 * A.a.x cells wide. Because the share
-    underneath stays smooth the contour sits at sub-cell places, which a
-    drop laid sharp on the grid does not (it locked to four, eight and twelve
-    teeth, PLAN 53-22c). A.a.y is the least slope read as an edge, so a flat
-    plateau of part-ferrofluid (no edge at all) is given none.
+    half level is, as a level set: the signed distance to the half-share
+    contour, through a smoothstep 2 * A.a.x cells wide, and phaseCapillary
+    lays both its tension and the field's pull on that.
+
+    The distance is a true one, read from the share itself and not from its
+    blur. The first form took (c - 1/2)/|grad c| on the [1 4 6 4 1]^2 blurred
+    share, one step and no more. Two losses, both worse for more teeth. The
+    blur lowers a ripple of wavelength l cells along the edge by cos^4(pi/l):
+    on this drop (the edge fifteen cells out) 7% of a six-tooth ripple and 3%
+    of a four-tooth one, where the theory's growth tells six from five by 9%.
+    And one step along a slope that changes across the shoulder lands off
+    the contour by more where the contour bends more. With that form the
+    strong arms led five teeth (six to eight are asked). So within a band of
+    2 * A.a.x + 1 cells of the first guess the kernel walks A.a.z Newton
+    steps down the share's bilinear slope to the half level, each no longer
+    than a cell, and stores how far the cell's middle is from where it
+    arrived, signed by the cell's own side. With it the strong arm led six;
+    the reversed wire's arm still led five until the share's grid filter was
+    changed too (phaseGrid in phase.ts). Outside the band the first guess
+    stands: it is past the smoothstep's ends either way.
+
+    Because the share underneath stays smooth the contour sits at sub-cell
+    places, which a drop laid sharp on the grid does not (it locked to four,
+    eight and twelve teeth, PLAN 53-22c). A.a.y is the least slope read as an
+    edge, so a flat plateau of part-ferrofluid (no edge at all) is given none.
   */
   gearEdge: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;
@@ -640,6 +658,19 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the [1 4 6 4 1]^2 smoothed phase field from mixSmooth so the net force on
     any isolated drop vanishes identically regardless of sub-cell placement.
     Zeroed inside a standing film's domes (stand).
+
+    Under the gear field (S.gear.w > 0, PLAN 53-22b) `soft` is not the blur
+    but the edge drawn as a line (gearEdge above), so the tension acts on one
+    contour, and the field's pressure across the edge (gearPull, shared.ts)
+    is laid on the same contour: minus the pressure times the edge's slope g,
+    in the same pull as the curvature. The pull needs the edge's normal, for
+    the step in magnetisation's (M.n)^2, and that is read from `shape`, the
+    [1 4 6 4 1]^2 blur of the share, not from the line: a normal taken from
+    the line itself, or from the unblurred share, carries the grid's own
+    four-fold stair into the one term that turns the teeth, and with it the
+    forward and reversed arms both led five teeth. The blur's loss of a
+    ripple's height, which mattered for where the edge is, matters little for
+    which way it faces.
   */
   phaseCapillary: `${HEAD}${GEAR_WGSL}
 @group(0) @binding(2) var vel: texture_2d<f32>;

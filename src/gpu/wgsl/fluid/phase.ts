@@ -811,6 +811,37 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     Σc·h is kept, and no cell takes more than an eighth of a difference a
     face, as before. The gaps are phaseAdvect's at the end of this
     substep: A.a.x of the way from the gap the phase last saw to now.
+
+    What the filter leaves alone matters as much as what it removes, and
+    here it is sixth order where phaseSeparate's is fourth (PLAN 53-22b).
+    Reported by the gear drop's check (npm run geardrop): under the coil
+    field a drop of 15 cells' radius should grow 6 to 8 teeth, 7 the
+    fastest by the linear theory and 6 a twelfth faster than 5, and it led
+    5. A tooth of six round such a drop is 16 cells long, far from the
+    checkerboard this filter is for, but the old form took the share minus
+    its [1 2 1]² mean, which falls only as the fourth power of the
+    wavenumber: an eighth a face of it, every substep of the carry, is a
+    hyperdiffusion that takes a few thousandths of a 16-cell wave a step
+    and half as much of a 19-cell one, where the instability's own growth
+    is a tenth a step and its counts differ by a few hundredths. Measured
+    on one count laid alone on the drop's edge at (N_Br 37, no current),
+    the amplitude's growth a step from step 10 to 30: with that filter 5
+    teeth 0.093, 6 teeth 0.090, 7 teeth 0.083, the order upside down;
+    at half its strength 0.098, 0.099, 0.090; with none 0.090, 0.107,
+    0.094, but then nothing removes the checkerboard, the drop's middle
+    wanders and the grid's own four and eight grow. So the low part the
+    exchange spares is the mean applied twice over the residue, 2M − M²
+    (the share less (1 − M)² of itself): at the checkerboard and at
+    one-cell stripes M is nothing and the whole difference is still
+    exchanged, exactly as before, while at long waves what is taken falls
+    as the sixth power. With it 5 teeth grow 0.100 a step, 6 teeth 0.106,
+    7 teeth 0.097, and both of the check's current arms lead 6 at the
+    first read past its bar. The bound is the old one: no face carries
+    more than an eighth of a difference, the clamped share alone is
+    meaned so an overshoot is still all residue, and the pair's two sides
+    are still one number. It costs one more stage over the tile (a halo of
+    three cells, not two). phaseSeparate, the plain plate's, keeps the
+    fourth-order form its looks were measured with (PLAN 53-22e).
   */
   phaseGrid: `${HEAD}
 @group(0) @binding(2) var src: texture_2d<f32>;

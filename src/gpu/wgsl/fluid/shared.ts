@@ -564,28 +564,29 @@ fn phaseTop(p: vec2i) -> f32 {
 `;
 
 /*
-  The gear drop's static crossed field, as what it adds to the flow's
-  chemical potential (PLAN 53-22b; the physics and the units are written out
-  in fluid/gear.ts). h is the field in units where |h|² is the Kelvin
-  potential Ψ over τ/L: the coils' part √N_Br r pointing outward, the wire's
-  ±√|N_Ba| / r going round, r in L from the plate's middle. Inside the wire
-  (GEAR_WIRE of L) its field falls linearly to nothing at the axis, as inside
-  any conductor carrying a uniform current.
+  The gear drop's static crossed field, as the pressure it puts across the
+  ferrofluid's edge (PLAN 53-22b; the physics, the units and why it is
+  written at the edge are in fluid/gear.ts). h is the field in units where
+  |h|² is the Kelvin potential Ψ over τ/L: the coils' part √N_Br r pointing
+  outward, the wire's ±√|N_Ba| / r going round, r in L from the plate's
+  middle. Inside the wire (GEAR_WIRE of L) its field falls linearly to
+  nothing at the axis, as inside any conductor carrying a uniform current.
 
-  The edge's pull is χ (h·n)², n the edge's normal, read from the phase's own
-  gradient g: (h·g)² / |g|². It only means anything where there is an edge,
-  and the flow's force is −c ∇μ, so a μ of −(h·n)² that stands across the
-  edge's width and falls to nothing on both sides pushes the full side out by
-  what it rises and the empty side in by nothing: the surface force
-  (h·n)² n δ of the sharp edge, up to a gradient the projection removes.
-  GEAR_EDGE is where it falls: at |g|² of 1e-5 a 10–90% edge of slope 0.35 a
-  cell keeps the pull from 1% to 99% full, so less than 2% of it is lost to
-  the two shoulders, and the noise in a full or empty cell (slopes under
-  1e-3) gets under a tenth of it, with nothing to push.
+  gearPull is the bracket of gear.ts: Ψ, plus the step in magnetisation's
+  pull χ (h·n)², n the edge's normal, read from the slope g it is handed as
+  (h·g)² / |g|² (GEAR_EDGE only keeps a flat cell, where there is no normal
+  and nothing to push, from dividing by nothing). Less `round`, what the
+  bracket is everywhere on a round drop of radius L: N_Br (1 + χ) + N_Ba.
+  A constant along the edge is a pressure and moves no liquid, so taking it
+  out changes no flow; it is taken out because phaseCapillary caps a cell's
+  force, and at the check's strong arm the constant is 75 beside the few
+  units that tell a tooth's tip from its root, so the cap cut the whole edge
+  to one size and no tooth grew (measured: the drop stayed round at N_Br 37
+  until this line went in).
 
-  Returned in μ's own units: times the Cahn–Hilliard edge's tension, √(2W)/6
-  a cell, over L in cells, so the two Bond numbers are ratios to the tension
-  this plate's ferrofluid has, at any grid and any Phase Edge.
+  Returned per cell of L (S.gear.w * n cells), so phaseCapillary multiplies
+  it by the same pull as its curvature and the two Bond numbers are ratios
+  to the tension this plate's ferrofluid has, at any grid.
 */
 export const GEAR_WGSL = /* wgsl */ `
 const GEAR_WIRE = 0.25;

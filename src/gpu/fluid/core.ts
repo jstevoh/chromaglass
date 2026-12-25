@@ -636,8 +636,6 @@ export class FluidCore {
   protected mixGap: GPUBuffer | null = null;
   protected mixGapPrimed = false;
   protected mazeReady = false;
-  /** The gear drop's coil field is on this step (fluid/gear.ts): the maze's flow and its last potential pass run for it too. */
-  protected gearOn = false;
   /** The air edge's wet fraction (PLAN 38r-16): 1 liquid, 0 air, lazy until air enters under the cover. */
   protected wet: PingPong | null = null;
   protected wetSoft: GPUTexture | null = null;

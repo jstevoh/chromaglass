@@ -39,31 +39,61 @@
  * the turning reversed. That is the whole effect and it is all that is
  * built: nothing here draws a tooth or sets an angle.
  *
- * In the solver's units. With lengths in L and pressures in τ/L,
+ * In the solver's units. A liquid that cannot be squeezed answers a body
+ * force −c ∇Ψ exactly as it answers a force Ψ ∇c written on its edge: the
+ * two differ by the gradient of cΨ, which the pressure solve removes. So
+ * the whole field can be written at the edge, as the jump in pressure across
+ * it (their Eq. 6). With lengths in L and pressures in τ/L that jump is
  *
- *   Ψ L/τ = N_Br r² + N_Ba / r²,
- *   (μ0/2)(M·n)² L/τ = χ (√N_Br r (e_r·n) + √N_Ba (e_θ·n)/r)²,
+ *   κ − [ N_Br r² + N_Ba/r² + χ (√N_Br r (e_r·n) + √N_Ba (e_θ·n)/r)² ],
  *
- * so the kernel is handed the two square roots (the wire's signed, for the
- * way the current runs), χ and L, and makes one vector h from them whose
- * square is Ψ and whose part along the edge's normal, squared, times χ, is
- * the edge's pull (gearMu in wgsl/fluid/shared.ts). The ferrofluid's own
- * tension is the Cahn–Hilliard edge's, √(2W)/6 a cell (the energy of a
- * W c²(1−c)² + |∇c|²/2 profile across the edge), so both are multiplied by
- * that over L in cells and go into μ beside the double well and the
- * Laplacian whose flow is that tension: N_Br and N_Ba are then true ratios
- * to the tension the plate has, at any grid and any Phase Edge.
+ * κ the edge's curvature. The kernel is handed the two square roots (the
+ * wire's signed, for the way the current runs), χ and L, and makes one
+ * vector h from them whose square is the bracket's first two terms and whose
+ * part along the edge's normal, squared, times χ, is its third (gearPull in
+ * wgsl/fluid/shared.ts).
  *
- * Into the flow's μ only (phaseMu's .r), never the separation's (.g). The
- * Bond numbers here are tens: at N_Br 37 the potential at the drop's edge
- * is 0.57 in μ's units, half the double well's height, and constant-mobility
- * Cahn–Hilliard given that as a diffusion potential would answer by raising
- * the "empty" plate round the drop to about a quarter full (c ≈ Ψ/2W), a
- * grey vapour no real ferrofluid makes: it is carried, it does not dissolve
- * toward a field. The same reason the hand's push went to the flow in
- * PLAN §9i. So with the field on, the maze's flow (mazeForce) runs on a plate
- * with no Labyrinth and no magnet, moving the liquid by −c ∇μ before the
- * projection, tension and field together.
+ * Where it goes: into the thin gap's own tension force (phaseCapillary in
+ * wgsl/fluid/phaseForces.ts), beside κ and times the same pull, so N_Br and
+ * N_Ba are true ratios to the tension this plate's ferrofluid has, at any
+ * grid, gap and plate width. Yu and Christov's drop is a Hele-Shaw one: its
+ * flow is Darcy's, the velocity proportional to the pressure's slope, and
+ * both the count of teeth and their turning are results of that law. The
+ * solver has that flow already, the thin gap (PLAN §18a, wgsl/thinGap.ts),
+ * so the field brings it on by itself (gearAsked, read by thinGapOn in
+ * fluid.ts and by the lab's opening): a plate that asks for the coils is a
+ * plate between two sheets of glass, whatever its Thin Gap says. The first
+ * build (the 12-25 log entry "53-22b-geardrop-measured") wrote the field
+ * into the plain plate's Cahn–Hilliard potential instead and read 4 of 6 on
+ * `npm run geardrop`: that plate's flow has inertia, the weak arm stayed
+ * round, and the turning missed its ratios (no wire 0.30 of the forward
+ * rate where under 0.15 is asked, the wire reversed −0.65 where −0.75 to
+ * −1.33 is).
+ *
+ * Three things the thin gap needed before the check read 6 of 6, each
+ * measured and each written where it lives:
+ *
+ *  - The edge is read as a line, not as a soft shoulder (gearEdge in
+ *    wgsl/fluid/phaseForces.ts): the theory's tension and pull meet on one
+ *    contour, and laid across twenty cells of shoulder they led four teeth
+ *    where seven are due.
+ *  - The round drop's own pressure is taken out (gearPull's `round`). On a
+ *    circle of radius L the bracket is N_Br(1+χ) + N_Ba, 75 at the check's
+ *    strong arm, beside a κ of 1 and beside the few units by which a tooth's
+ *    tip differs from its root, which do all the work. A constant along the
+ *    edge moves nothing, but phaseCapillary caps the force a cell may be
+ *    given, and with the constant left in, the cap cut every cell of the
+ *    edge to one size, tips and roots alike: no teeth at any N_Br.
+ *  - The share's grid filter under the thin gap is of sixth order
+ *    (phaseGrid in wgsl/fluid/phase.ts): the fourth-order one took enough
+ *    of a six-tooth ripple each step to hand the lead to five.
+ *
+ * Never into the separation's potential. The Bond numbers here are tens,
+ * and constant-mobility Cahn–Hilliard given the field as a diffusion
+ * potential would answer by raising the "empty" plate round the drop to
+ * about a quarter full, a grey vapour no real ferrofluid makes: it is
+ * carried, it does not dissolve toward a field. The same reason the hand's
+ * push went to the flow in PLAN §9i.
  *
  * What is chosen and not measured from an apparatus: L, the length the two
  * numbers are counted in, is 0.08 of the plate (the check lays its drop's
@@ -93,16 +123,21 @@ const fin = (x: number | undefined, most: number, least = 0) => {
 };
 
 /**
+ * Whether a step's settings ask for the coil field at all (the coils' or the
+ * wire's). The solver reads it to run the plate as a thin gap and to draw
+ * the edge (fluid.ts); the lab reads it to build the thin gap's kernels
+ * before the first step.
+ */
+export function gearAsked(p: Partial<GpuStepParams>): boolean {
+  return fin(p.gearBr, GEAR_BR_MOST) > 1e-6 || Math.abs(fin(p.gearBa, GEAR_BA_MOST, -GEAR_BA_MOST)) > 1e-6;
+}
+
+/**
  * Writes the coil field into the Sim buffer's four floats from `at` (S.gear:
  * √N_Br, ±√|N_Ba|, χ, L) and says whether it is on. Off writes zeros, and a
  * kernel reads L > 0 as "on", so a plate without the field pays one compare.
  * On needs a plate with ferrofluid and a field: the coils' or the wire's.
  */
-/** Whether a step's settings ask for the coil field at all (the coils' or the wire's). */
-export function gearAsked(p: Partial<GpuStepParams>): boolean {
-  return fin(p.gearBr, GEAR_BR_MOST) > 1e-6 || Math.abs(fin(p.gearBa, GEAR_BA_MOST, -GEAR_BA_MOST)) > 1e-6;
-}
-
 export function writeGearField(f: Float32Array, at: number, phaseLive: boolean, p: GpuStepParams): boolean {
   const br = fin(p.gearBr, GEAR_BR_MOST);
   const ba = fin(p.gearBa, GEAR_BA_MOST, -GEAR_BA_MOST);

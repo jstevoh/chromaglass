@@ -481,8 +481,8 @@ export class WebGPUFluid extends FluidAlcohol {
     // The plate's width in metres (FluidCore.dishMetres, PLAN 58-2), slot 58: S.dish, for the kernels that turn a cell into a length.
     f[58] = this.dishMetres;
     f[59] = fin(p.glassGrooves, 0);
-    // The gear drop's coil field at 60..63 (fluid/gear.ts, PLAN 53-22b): with it on the maze's flow runs, Labyrinth or not.
-    this.gearOn = writeGearField(f, 60, this.phaseLive, p);
+    // The gear drop's coil field at 60..63 (fluid/gear.ts, PLAN 53-22b): read by the thin gap's tension force, which the field brings on (thinGapOn).
+    writeGearField(f, 60, this.phaseLive, p);
     // A lab check's own numbers on top, in the step's one write (PLAN 46r-1, simWrite).
     p.rawSim?.(f);
     this.simWrite();
@@ -719,12 +719,12 @@ export class WebGPUFluid extends FluidAlcohol {
     stage('phase capillary', (pass) => {
       const smooth = this.scratch();
       this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
+      // Under the gear drop's coil field the tension and the field's pull are laid on the drop's edge drawn as a line
+      // (gearEdge, and why not the blur: wgsl/fluid/phaseForces.ts); the blur still goes along, for the edge's normal.
       let edge = smooth;
-      let edgeCells = 0;
       if (gearAsked(p)) {
         edge = this.scratchEdge();
-        edgeCells = GEAR_EDGE_CELLS;
-        this.run(pass, 'gearEdge', edge, [this.phase.read], this.arg('gear edge', [edgeCells, GEAR_EDGE_SLOPE, GEAR_EDGE_NEWTON, 0]));
+        this.run(pass, 'gearEdge', edge, [this.phase.read], this.arg('gear edge', [GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, GEAR_EDGE_NEWTON, 0]));
       }
       this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand(), smooth],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
