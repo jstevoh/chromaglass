@@ -577,6 +577,7 @@
     "cellround": "node scripts/cellround.mjs",
     "soap": "PW_WEBGPU=1 node scripts/soap.mjs",
     "soapheap": "PW_WEBGPU=1 node scripts/soapheap.mjs",
+    "acidheaps": "PW_WEBGPU=1 node scripts/acidheaps.mjs",
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",
     "alcohol": "PW_WEBGPU=1 node scripts/alcohol.mjs",
     "layerpull": "PW_WEBGPU=1 node scripts/layerpull.mjs",
