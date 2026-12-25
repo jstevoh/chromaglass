@@ -140,7 +140,11 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
   // wakes first afterwards; it reads up to half a second long, never short. Its heard counts the looks,
   // how many found the level changed from the look before (music moves it at every look; a paused
   // track, a dead ear or a stuck analyser hold it), the peak, and the looks that found no level at all.
-  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, level: null, frames: lastFrames, at: performance.now() };
+  // road is the loudest sample those looks found on the song's own node, before the stream that carries
+  // it to the ear (src/app/soundDoor.ts), and null while no look finds such a node with its context running: with the ear silent it
+  // says on which side of that stream the sound was lost (54r-1n-s6).
+  const soundState = () => { try { return window.chromaglassSound ? window.chromaglassSound() : null; } catch (e) { return { error: String(e) }; } };
+  const watch = { on: true, stall: 0, reads: 0, moved: 0, peak: 0, deaf: 0, road: null, level: null, frames: lastFrames, at: performance.now() };
   (async () => {
     while (watch.on) {
       await sleep(500);
@@ -154,6 +158,8 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       if (v === null) watch.deaf++;
       else { if (watch.level !== null && v !== watch.level) watch.moved++; if (v > watch.peak) watch.peak = v; }
       watch.level = v;
+      const s = soundState();
+      if (s && s.road && s.road.peak !== null && s.road.peak >= (watch.road || 0)) watch.road = s.road.peak;
     }
   })();
   // Ninety seconds past the soak: the host counts its minutes from the first publish (or, with no stream, from the launch), and its last minute must land while the set still plays.
@@ -183,6 +189,10 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       gpuN: d && d.gpuN, gridMoves: d && d.gridMoves, rung: d && d.rung,
       stall: Math.round(watch.stall) / 1000,
       heard: { reads: watch.reads, moved: watch.moved, peak: Math.round(watch.peak * 1000) / 1000, deaf: watch.deaf },
+      // Each stage of the song's road as it stands at the minute, so a silent minute names the stage that
+      // stopped: the three-hour soak of 12-24 had only a moving clock and a level of 0, and its clock ran
+      // to 10,864 s on a song of 386 s, which the length beside it would have shown on the seventh row.
+      sound: soundState(), road: watch.road === null ? null : Math.round(watch.road * 1e4) / 1e4,
     };
     lastFrames = frames;
     if (METAL) {
@@ -218,7 +228,7 @@ export function pageQuestion({ minutes, lookMinutes, looks, songs, stream, key =
       }
     }
     // The minute's counts start again; the frame last seen and its time stay, so a stall across the turn of a minute is still one stall.
-    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0;
+    watch.stall = 0; watch.reads = 0; watch.moved = 0; watch.peak = 0; watch.deaf = 0; watch.road = null;
     if (!STREAM) { out.rows.push(shown); continue; }
     const st = await live.state().catch((e) => ({ error: e.message }));
     if (!st) { out.rows.push({ ...shown, error: 'state() said nothing is live' }); continue; }
