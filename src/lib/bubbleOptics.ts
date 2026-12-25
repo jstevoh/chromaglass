@@ -105,6 +105,11 @@
  *   edge pass ask the same lampPass (PLAN 38h-16m); the slope loss the live
  *   projector path draws (oplPupilLoss) is still a painted ramp, not this
  *   overlap (PLAN 38h-16u).
+ * - What the dish's outer face takes back before its critical angle
+ *   (faceLeaves, PLAN 19ak-59) is counted as trapped whole, though a ray
+ *   that steep loses a little again at each later face; and only the ray
+ *   that crosses the pocket is asked, the wall's mirrored one still taking a
+ *   yes or no at that angle (PLAN 19ak-59's log, Found).
  * - The layer's carried light is a filled, uniform guide: the dye at the
  *   pocket stands for the dye all round it, its scatter goes equally every
  *   way, and one albedo serves every colourant (layerLight, PLAN 38h-16l).
@@ -160,6 +165,20 @@ export function fresnelOut(sinI: number, n: number): number {
   return 0.5 * (rs * rs + rp * rp);
 }
 
+/**
+ * The share of a ray inside the liquid that leaves through the dish's outer
+ * face, at the sine `sinAir` it would have in the air outside, against the
+ * share a ray going straight out leaves (the level plate's own loss, which
+ * lampPass's whole already holds). 1 straight on, 0 at sine 1 and past it,
+ * Fresnel's curve between: what does not leave is reflected back into the
+ * layer. The dish is taken as one index with the liquid (glass 1.52 against
+ * water 1.33 or oil 1.47 reflects under one per cent between them).
+ */
+export function faceLeaves(sinAir: number, n: number): number {
+  if (sinAir >= 1) return 0;
+  return Math.min(1, (1 - fresnelOut(sinAir / n, n)) / (1 - fresnelOut(0, n)));
+}
+
 export interface MeniscusRay {
   /** The share of the ray that crosses the pocket and leaves the dish downward, toward the lamp. */
   lamp: number;
@@ -192,8 +211,13 @@ export function meniscusRay(s: number, n: number, ball = 1): MeniscusRay {
   const R = fresnelOut(ss, n);
   // The reflected ray turned 2φ from straight down: trapped if flatter than the critical angle.
   const sin2 = 2 * ss * ci;
+  // A shortcut left here (PLAN 19ak-59): the outer face takes back a share of this ray too before that angle, as
+  // faceLeaves says for the ray that crosses the pocket below. The laws of `npm run bubbleoptics` (3, 16) hold it to
+  // the yes or no, which leaves two steps: a small one where the trapping starts (s 0.41 in water, 0.37 in oil: 0.02 to
+  // 0.04 of the light) and a whole one just inside the outline (0.91, 0.93), the rim's own outer thread.
   const trapped = sin2 >= 1 / n;
-  let lamp = 0, sinOut = 0, guided = trapped ? R : 0, escaped = trapped ? 0 : R;
+  let lamp = 0, sinOut = 0, guided = trapped ? R : 0;
+  const escaped = trapped ? 0 : R;
   /*
     Past 45° of tilt (ss > ci) the reflected ray heads down and outward, so
     what escapes of it leaves through the bottom glass, back toward the lamp,
@@ -210,7 +234,9 @@ export function meniscusRay(s: number, n: number, ball = 1): MeniscusRay {
     const T = (1 - R) * (1 - R);
     const delta = 2 * (Math.asin(n * ss) - Math.asin(ss));
     sinOut = n * Math.sin(delta);
-    if (sinOut < 1) lamp = T; else guided += T;
+    const leaves = faceLeaves(sinOut, n);
+    lamp = T * leaves;
+    guided += T * (1 - leaves);
   }
   return { lamp, sinOut, guided, escaped, down, sinDown, downPath, share };
 }
