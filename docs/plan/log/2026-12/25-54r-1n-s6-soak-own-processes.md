@@ -1,0 +1,31 @@
+# 54r-1n-s6: the native soak's memory marks read only the app it launched
+
+Ships: 54r-1n-s6
+
+The 12-24 show soak failed one mark, memory, with +191% from minute 60. The app had held: its
+WebContent footprint fitted -8.5 MB an hour, WebKit Malloc +24, the GPU process +9. The soak summed
+every WebKit process that had appeared since the app started, and a debug build left running on the
+same Mac came up halfway through with a GPU process of about 3.65 GB.
+
+The owner approved changing what the mark reads (the bar is unchanged). A WebKit process is now the
+app's when its parent is under the app, or when launchd lists it in the domain of one of the app's
+processes (`launchctl print pid/N`, the `services` block). The request also allowed the "responsible
+pid"; it was measured on macOS 27.2.1 and does not tell two apps apart: two apps started under one
+launcher, one orphaned, and all six of their WebKit helpers reported the launcher's pid. The launchd
+listings held each app's own three helpers and none of the other's.
+
+Apple says that listing is not for programs to read, so it could change and leave the soak adding up
+an app without its page. A new mark holds it: every minute judged found the app's WebContent and GPU
+processes.
+
+Checked in the cloud: `npm run nativesoakpage`, with 7 new lines in `scripts/nativesoakowntest.mjs`:
+a stray app's three WebKit processes beside the soak's own are left out; over an hour in which the
+stray grows, the 50 MB an hour mark passes on the app's own WebContent (+0.0) and fails on the sum of
+every WebKit process (+1822.3); an unreadable listing fails the run.
+
+## Found
+
+- **54r-1n-s6** The native soak's memory marks summed every WebKit process that appeared after the app
+  started, so another app on the same Mac could fail a soak. Found by the 12-24 show soak; fixed here.
+- **54r-1n-s7** The Metal wall soak (54r-1n-s2) and the show soak have not yet run with this filter
+  on a Mac for longer than a short trial: read the new mark's line in the first long run.

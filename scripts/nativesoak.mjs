@@ -150,6 +150,7 @@ import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
 import { looksSeen, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
+import { appWebKit, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
@@ -365,19 +366,17 @@ function look(dir) {
 }
 
 /*
-  The app's memory and CPU: the app and everything under it, and WebKit's own
-  processes (the page runs in one, which macOS starts under launchd, not under
-  the app). Only WebKit processes that were not running before the app
-  started are counted, so Safari or Mail open on the Mac do not join the sum.
+  The app's memory and CPU: the app and everything under it, and the WebKit
+  processes that are its own (the page runs in one, which macOS starts under
+  launchd, not under the app). Another app's, running on the Mac beside the
+  soak, are left out: see appWebKit in nativesoakOwn.mjs for how the two are
+  told apart and why.
 */
 const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,rss=,pcpu=,comm='], { encoding: 'utf8' }).stdout || '').trim().split('\n').map((l) => { const m = l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/); return m && { pid: +m[1], ppid: +m[2], rssMB: +m[3] / 1024, cpu: +m[4], comm: m[5] }; }).filter(Boolean);
-const webkitBefore = new Set(psRows().filter((p) => /com\.apple\.WebKit\./.test(p.comm)).map((p) => p.pid));
+const domainText = (pid) => spawnSync('launchctl', ['print', `pid/${pid}`], { encoding: 'utf8', timeout: 10_000 }).stdout || '';
 function processes(appPid) {
   const rows = psRows();
-  const tree = new Set([appPid]);
-  for (let grew = true; grew;) { grew = false; for (const p of rows) if (!tree.has(p.pid) && tree.has(p.ppid)) { tree.add(p.pid); grew = true; } }
-  const app = rows.filter((p) => tree.has(p.pid));
-  const webkit = rows.filter((p) => /com\.apple\.WebKit\./.test(p.comm) && !webkitBefore.has(p.pid));
+  const { app, webkit } = appWebKit(rows, appPid, domainText);
   const total = (ps) => ({ rssMB: Math.round(ps.reduce((a, p) => a + p.rssMB, 0)), cpu: Math.round(ps.reduce((a, p) => a + p.cpu, 0)) });
   // WebKit's two processes on their own (the Metal arm's memory mark fits a slope to each): null when there is none, so a minute without one is a missing reading and not a zero.
   const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
@@ -511,6 +510,7 @@ const memory = [
 ];
 const watch = METAL ? showMarks.filter(([what]) => !/^no stall/.test(what)) : showMarks;
 const metal = METAL ? metalMarks({ rows: page?.rows ?? [], warmup: WARMUP, fps: FPS, asked: env.CG_METAL_PLATE === '1', wall: WALL, wallSize, wallHz, memory, minutes: MINUTES }) : [];
+const own = ownProcessMark(judged);
 const marks = [
   ['the app ran the whole soak and answered', !!page && !page.error && !page.startError && minutes.length >= MINUTES, page?.error ?? page?.startError ?? (page ? `${minutes.length} of ${MINUTES} minutes` : `no answer; exit ${JSON.stringify(exited)}; the app said: ${output.split('\n').slice(-4).join(' | ')}`)],
   ...(METAL ? [] : [['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0']]),
@@ -524,6 +524,8 @@ const marks = [
   // The sound is judged in every run the Metal plate draws, --show or not: that arm has no stream to hear it by, so without this a silent show passed.
   ...(SHOW || METAL ? watch : []),
   ...metal,
+  // Without this the two memory marks would pass over a sum that had lost the page: see ownProcessMark.
+  ['the app\'s own WebKit page and GPU processes were found every minute', own.ok, own.why],
   ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);
