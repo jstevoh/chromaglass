@@ -108,6 +108,23 @@ fn ballSeen(s: f32, n: f32, ball: f32) -> f32 {
   return sin(e) + 0.5 * below * tan(2.0 * (ta - th));
 }
 /*
+  The share of a ray inside the liquid that leaves through the dish's outer
+  face at the sine sinAir (its angle in the air outside), against what a ray
+  going straight out leaves: lib faceLeaves. What does not leave is reflected
+  back into the layer. It falls from 1 to nothing on Fresnel's curve as the
+  ray leaves ever flatter: in oil 0.93 at sine 0.9, 0.69 at 0.98, 0 at 1 and
+  past it.
+*/
+fn faceLeaves(sinAir: vec3f, n: vec3f) -> vec3f {
+  let co = sqrt(max(vec3f(0.0), vec3f(1.0) - sinAir * sinAir));
+  let ci = sqrt(max(vec3f(0.0), vec3f(1.0) - (sinAir * sinAir) / (n * n)));
+  let rs = (n * ci - co) / (n * ci + co);
+  let rp = (ci - n * co) / (ci + n * co);
+  let r0 = (n - vec3f(1.0)) / (n + vec3f(1.0));
+  let leaves = (vec3f(1.0) - 0.5 * (rs * rs + rp * rp)) / (vec3f(1.0) - r0 * r0);
+  return select(vec3f(0.0), min(leaves, vec3f(1.0)), sinAir < vec3f(1.0));
+}
+/*
   The light the lens takes from a point of a pocket's meniscus.
   s: the sine of the meniscus's tilt there (dropBand: 0 on the flat middle,
   1 at the outline); ball: R/ρ for a pocket narrower than the gap, 1 for a
@@ -131,12 +148,26 @@ fn bubbleLight(s: f32, ball: f32, liq: vec4f, through: vec3f, bg: vec3f, lampC: 
   // Crossing the pocket: bent twice the same way, δ in the liquid, n sin δ under the dish.
   let delta = 2.0 * (asin(min(st, vec3f(1.0))) - asin(ss));
   let sinOut = n * sin(delta);
-  let out = refr & (sinOut < vec3f(1.0));
   let T = (vec3f(1.0) - Rf) * (vec3f(1.0) - Rf);
-  let lampW = select(vec3f(0.0), T, out);
-  // Reflected flatter than the glass's critical angle, or crossed and left too flat to leave: trapped.
+  /*
+    Then the dish's own outer face, which is glass to air and reflects like
+    any other (PLAN 19ak-59, 19ak-74d). It was a yes or no: a ray left whole
+    until it ran flatter than the critical angle and from there was trapped
+    whole, so the wall went from the thin dye's glow to the trapped ring's in
+    one step, no width at all, at sine 1 (s 0.56 in oil, 0.70 in water). The
+    pixels cannot hold a step: which side of it a pixel's eight points fell
+    on changed from pixel to pixel round the circle, and the ring was drawn
+    in beads, 8.8 levels of them on the clock-glass dish (npm run
+    bubbleround, bar 8). A real face takes back a growing share before that
+    angle, in oil a tenth of the ray by s 0.53 and half by 0.556, so the ring
+    rises along the wall instead of jumping, and the beads are 5.9. What the
+    face keeps is trapped.
+  */
+  let leaves = faceLeaves(sinOut, n);
+  let lampW = select(vec3f(0.0), T * leaves, refr);
+  // The wall's own reflection still takes the yes or no at the critical angle (the shortcut lib meniscusRay names).
   let trapped = vec3f(2.0 * ss * ci) >= vec3f(1.0) / n;
-  let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T, refr & !out);
+  let guided = select(vec3f(0.0), Rf, trapped) + select(vec3f(0.0), T * (vec3f(1.0) - leaves), refr);
   /*
     Under the lamp: the bulb's disc and the condenser's glow slid off the
     aperture by the bend (lampPass), or the ring's light under Dark Field.
