@@ -59,6 +59,13 @@
  * took the small one's colour across; hence the guess by colour that this
  * replaces.) It acts only in cells that are water by DISSOLVED: in the body
  * the dye is moved by the oil and by its own diffusion, and nothing else.
+ * And it stops where Jain and Mani's does, at the dye standing in proportion
+ * to the oil: the trace of oil in a water cell keeps the dye that much oil
+ * holds at the strength next door, and only what is over that is astray
+ * (`astray`). Sending all of it home took the colour out of every body's
+ * thin edge and piled it on the cells inside, 2.5% too strong at the root
+ * mean square and 8.7% at the worst, where the oil's flux alone keeps the
+ * strength to 0.3%.
  *
  * The kernels with a book are the plain ones with the summing written in
  * (`booked`, which refuses to build if the text it hangs on has moved), so a
@@ -186,6 +193,19 @@ fn homeward(p: vec2i, n: i32) -> vec4f {
   let open = vec4f(f32(p.x + 1 < n), f32(p.y + 1 < n), f32(p.x > 0), f32(p.y > 0)); // nothing leaves the plate's edge
   return A.a.y * (1.0 - smoothstep(DISSOLVED, 2.0 * DISSOLVED, c)) * max(vec4f(way, -way), vec4f(0.0)) * open;
 }
+// What of the oil dye in p is astray, seen from its neighbour q up the slope: all but what p's own trace of oil holds at q's strength,
+// q holding oil enough to have one: from DISSOLVED up. Under a fifth of it q is water, its own dye may be astray, and all of p's goes on.
+fn astray(p: vec2i, q: vec2i) -> vec4f {
+  let cp = max(textureLoad(mixT, p, 0).r, 0.0);
+  let cq = textureLoad(mixT, q, 0).r;
+  let own = smoothstep(0.2 * DISSOLVED, DISSOLVED, cq) * share(q) * (gapAt(p) * cp) / (gapAt(q) * max(cq, NO_OIL));
+  return max(share(p) - own, vec4f(0.0));
+}
+// What goes from p up into its neighbour q, part the share of p's stray that this face takes.
+fn home(p: vec2i, q: vec2i, part: f32) -> vec4f {
+  if (part <= 0.0) { return vec4f(0.0); }
+  return part * astray(p, q);
+}
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);
@@ -195,8 +215,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let t = textureLoad(dye, p, 0);
   let o = share(p);
   let E = p + vec2i(1, 0); let N = p + vec2i(0, 1); let O = p - vec2i(1, 0); let U = p - vec2i(0, 1);
-  let homes = homeward(E, n).z * share(E) + homeward(N, n).w * share(N) + homeward(O, n).x * share(O) + homeward(U, n).y * share(U)
-            - dot(homeward(p, n), vec4f(1.0)) * o;
+  let mine = homeward(p, n);
+  let homes = home(E, p, homeward(E, n).z) + home(N, p, homeward(N, n).w) + home(O, p, homeward(O, n).x) + home(U, p, homeward(U, n).y)
+            - home(p, E, mine.x) - home(p, N, mine.y) - home(p, O, mine.z) - home(p, U, mine.w);
   let d = homes + crossing(p, E, g.x, n) + crossing(p, N, g.y, n) + crossing(p, O, g.z, n) + crossing(p, U, g.w, n);
   let no = max(o + d, vec4f(0.0));
   let nt = max(t + d, no);
