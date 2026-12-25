@@ -148,6 +148,23 @@ fn airWallEdge(edge: f32, r: f32, uRay: vec2f, ci: vec2f, R: f32, j: i32) -> f32
 }
 
 /*
+  ONE CALL SITE EACH, BY LOOPS (PLAN 38g-2s). A shader compiler pastes a
+  function's body in at every place that calls it, and the places multiply
+  down the chain. The shared walls landed as a chain of short, unrolled calls:
+  the wall solve twice in a packed word, the word eight times in a disc, the
+  disc three times in airHere, and airHere at five places in the plate. That
+  is 240 copies of the wall solve, for a plate that may hold no bubble at all.
+  SwiftShader (the cloud's software GPU) compiled every copy, and was as slow
+  to draw it with no bubble on the plate: the closeup's first picture went
+  from 6.2 s to 75.7 s and each 384 px draw after it from 1.3 s to 11 s, and
+  the still-closeup check ran out its eight minutes without a line. Written as
+  loops with one airWallEdge in airDiscN and one airDiscN in airHere, there is
+  one copy a call of airHere, and a pocket that touches nothing goes round the
+  inner loop no times: 6.3 s and 1.3 to 1.6 s, and the picture is the same to
+  the byte (ten pictures of pressed pockets, up to fourteen round one). So do
+  not unroll these again to save a branch: the copies cost more than the loop.
+*/
+/*
   The neighbour in a touching list's slot (two to a word, four words to a
   vec4f), or -1 past the list's end.
 */
