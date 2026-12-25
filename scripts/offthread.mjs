@@ -60,6 +60,9 @@
  * `--app` reads the built app instead of the probe, the plate on the page and
  * then in its worker under a set's own loads (PLAN 53-13-4): see
  * `scripts/offthread-app.mjs`. `--sim N` is its solver grid (default 512).
+ * `--gaps` with it says what each long gap between two plate frames was made
+ * of, a busy thread, refreshes asked and not drawn, or refreshes never asked
+ * (PLAN 53-13-4a): see `scripts/offthread-gaps.mjs`.
  */
 import { chromium } from 'playwright';
 import { launchChromium } from './chromium.mjs';
@@ -275,7 +278,7 @@ const fmt = (r) => `${r.frames} frames at ${r.fps.toFixed(0)}/s, started late by
 */
 if (process.argv.includes('--app')) {
   const { readApp } = await import('./offthread-app.mjs');
-  process.exit(await readApp({ seconds: SECONDS, tries: TRIES, json: JSON_OUT, hosted: HOSTED_VM, sim: Number(arg('sim', 512)) }) ? 1 : 0);
+  process.exit(await readApp({ seconds: SECONDS, tries: TRIES, json: JSON_OUT, hosted: HOSTED_VM, sim: Number(arg('sim', 512)), gaps: process.argv.includes('--gaps') }) ? 1 : 0);
 }
 
 let failed = 0;

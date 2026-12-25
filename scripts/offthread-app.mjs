@@ -71,6 +71,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { launchChromium, port, untilServing } from './chromium.mjs';
+import { BEAT_MS, BEAT_STALL_MS, gapSummary, gapWords, longGaps, madeGaps } from './offthread-gaps.mjs';
 
 const PORT = port(4399);
 const SETTLE_MS = 3000;
@@ -95,10 +96,19 @@ const SETUP = ({ source, map }) => {
   Object.defineProperty(navigator, 'requestMIDIAccess', { value: async () => access, configurable: true });
 };
 
-/** In either global: record the animation frames that submit GPU work, until READ takes them. */
-const WATCH = () => {
+/**
+ * In either global: record the animation frames that submit GPU work, until
+ * READ takes them. With `gaps` (PLAN.md 53-13-4a, `offthread-gaps.mjs` says why)
+ * it also keeps the callbacks that submitted nothing, runs a timer whose missed
+ * ticks say when the thread was not free, and in a worker times the door's
+ * message handler by message type. The handler is wrapped where it stands
+ * (`self.onmessage`, set by `src/engine/worker.ts` before anything else), so
+ * what is timed is the whole of what a message costs the thread: the engine's
+ * own `take` and everything it calls.
+ */
+const WATCH = ({ gaps, beat, stall }) => {
   if (globalThis.__plate) return;
-  const rec = globalThis.__plate = { on: false, frames: [], other: 0, seen: {} };
+  const rec = globalThis.__plate = { on: false, frames: [], other: 0, seen: {}, calls: [], stalls: [], tasks: [], beats: 0 };
   // What the plate itself drew with, in whichever thread it is: the engine's own settings object, this frame's.
   const KEYS = ['dimmer', 'gapThickness', 'automateRate', 'plateRock', 'beatSqueeze'];
   const see = () => {
@@ -114,12 +124,31 @@ const WATCH = () => {
     const before = submits, began = performance.now();
     try { cb(t); } finally {
       if (submits > before) { rec.frames.push([t, began, performance.now()]); see(); }
-      else rec.other++;
+      else { rec.other++; if (gaps) rec.calls.push([t, began, performance.now()]); }
     }
   });
+  if (!gaps) return;
+  let last = 0;
+  setInterval(() => {
+    const now = performance.now();
+    if (rec.on) { rec.beats++; if (last && now - last > stall) rec.stalls.push([last, now]); }
+    last = now;
+  }, beat);
+  if (typeof WorkerGlobalScope !== 'undefined' && typeof self.onmessage === 'function') {
+    const take = self.onmessage;
+    self.onmessage = function (e) {
+      if (!rec.on) return take.call(this, e);
+      const began = performance.now();
+      try { return take.call(this, e); } finally { rec.tasks.push([began, performance.now(), String(e.data?.type)]); }
+    };
+  }
 };
-const START = () => { globalThis.__plate.frames = []; globalThis.__plate.other = 0; globalThis.__plate.seen = {}; globalThis.__plate.on = true; };
-const READ = () => { globalThis.__plate.on = false; return { frames: globalThis.__plate.frames, other: globalThis.__plate.other, seen: Object.fromEntries(Object.entries(globalThis.__plate.seen).map(([k, v]) => [k, v.size])) }; };
+const START = () => { Object.assign(globalThis.__plate, { frames: [], other: 0, seen: {}, calls: [], stalls: [], tasks: [], beats: 0, on: true }); };
+const READ = () => {
+  const rec = globalThis.__plate;
+  rec.on = false;
+  return { frames: rec.frames, other: rec.other, calls: rec.calls, stalls: rec.stalls, tasks: rec.tasks, beats: rec.beats, seen: Object.fromEntries(Object.entries(rec.seen).map(([k, v]) => [k, v.size])) };
+};
 
 /** What the engine's own global says of itself; `chromaglassDebug` is where the engine is. */
 const ENGINE = () => {
@@ -130,6 +159,8 @@ const ENGINE = () => {
   return {
     label: String(status?.label ?? ''), software: status?.gpu === 'software', renderer: status?.renderer ?? '', grid: d.gpuN ?? 0, dpr: status?.dpr ?? 0, stepRate: s?.stepRate ?? 0, stepsPerSec: s?.stepsPerSec ?? 0,
     frames: d.frames, laid: d.riding?.laid ?? 0, fresh: d.hearing?.fresh ?? 0,
+    // The draw gate's own answers (lib/drawGate.ts): offers it turned down by rule, and offers held because frames were still in flight.
+    skipped: Object.values(d.drawGate?.skipped ?? {}).reduce((n, x) => n + x, 0), held: d.drawGate?.ahead?.held ?? 0,
   };
 };
 const APP = () => ({ renders: window.chromaglassCastState?.()?.appRenders ?? 0 });
@@ -202,12 +233,13 @@ async function window_(page, where, inWorker, refresh, seconds) {
   const a1 = await page.evaluate(APP), e1 = await where().evaluate(ENGINE);
   return {
     ...stats(own.frames, refresh, spent), others: own.other, pageFrames, faded: moved(own.seen), dimmed: own.seen.dimmer ?? 0,
+    gaps: longGaps(own, refresh), beats: own.beats / spent, gate: { skipped: e1.skipped - e0.skipped, held: e1.held - e0.held },
     renders: (a1.renders - a0.renders) / spent, laid: e1.laid - e0.laid, fresh: e1.fresh - e0.fresh,
     grid: e1.grid, dpr: e1.dpr, stepRate: e1.stepRate, stepsPerSec: e1.stepsPerSec, engine: e1.label, software: e1.software, renderer: e1.renderer,
   };
 }
 
-async function openApp(browser, { source, inWorker, query }) {
+async function openApp(browser, { source, inWorker, query, gaps }) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', (e) => console.log(`  page error: ${e.message}`));
   let worker = null;
@@ -222,8 +254,9 @@ async function openApp(browser, { source, inWorker, query }) {
     if (performance.now() > until) throw new Error(`the plate did not draw in ${BOOT_MS / 1000} s (${inWorker ? (worker ? 'its worker started' : 'no worker started') : 'on the page'})`);
     await sleep(200);
   }
-  await page.evaluate(WATCH);
-  if (inWorker) await worker.evaluate(WATCH);
+  const watch = { gaps: !!gaps, beat: BEAT_MS, stall: BEAT_STALL_MS };
+  await page.evaluate(WATCH, watch);
+  if (inWorker) await worker.evaluate(WATCH, watch);
   await sleep(SETTLE_MS);
   return { page, where };
 }
@@ -245,13 +278,13 @@ async function pressGo(page) {
 }
 
 async function arm(browser, inWorker, opts) {
-  const { seconds, refresh, query, said } = opts;
+  const { seconds, refresh, query, said, gaps } = opts;
   const out = {};
   const keep = (id, s) => { out[id] = s; said(inWorker ? 'worker' : 'page', id, s); };
-  const quiet = await openApp(browser, { source: 'none', inWorker, query });
+  const quiet = await openApp(browser, { source: 'none', inWorker, query, gaps });
   keep('quiet', await window_(quiet.page, quiet.where, inWorker, refresh, seconds));
   await quiet.page.close();
-  const { page, where } = await openApp(browser, { source: 'simulated', inWorker, query });
+  const { page, where } = await openApp(browser, { source: 'simulated', inWorker, query, gaps });
   const read = () => window_(page, where, inWorker, refresh, seconds);
   keep('band', await read());
   await page.evaluate(FADER_ON);
@@ -268,7 +301,7 @@ async function arm(browser, inWorker, opts) {
 const LOADS = [['quiet', 'quiet'], ['band', 'band'], ['fader', 'band + fader'], ['go', 'band + Go fade']];
 const ms = (x) => (Number.isFinite(x) ? x.toFixed(1) : '–');
 
-export async function readApp({ seconds, tries, json, hosted, sim }) {
+export async function readApp({ seconds, tries, json, hosted, sim, gaps }) {
   if (!existsSync('dist/index.html')) {
     console.log(' FAIL there is a build to read — no dist/; run `npm run build` first');
     return 1;
@@ -292,7 +325,7 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
     const said = (a, id, s) => console.log(`  read ${a}, ${id}: ${s.frames} plate frames, late ${ms(s.late95)} ms at the 95th`);
     for (let k = 0; k < tries; k++) {
       const pair = {};
-      for (const inWorker of k % 2 ? [true, false] : [false, true]) pair[inWorker ? 'worker' : 'page'] = await arm(browser, inWorker, { seconds, refresh, query, said });
+      for (const inWorker of k % 2 ? [true, false] : [false, true]) pair[inWorker ? 'worker' : 'page'] = await arm(browser, inWorker, { seconds, refresh, query, said, gaps });
       runs.push(pair);
     }
     const engine = runs[0].page.band.engine;
@@ -313,6 +346,21 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
       const share = (x) => `${(x * 100).toFixed(0)}%`;
       console.log(`  ${name.padEnd(15)} late in the middle ${both('late50')}, at the 95th ${both('late95')}, at worst ${both('lateWorst')} ms, of ${both('frames', String)} frames; missed ${both('missed', share)}; refreshes empty ${both('empty', share)}; the middle try: ${pair('fps')} frames/s, longest gap ${pair('gapWorst')} ms, ${pair('stepsPerSec', (x) => x.toFixed(0))} steps/s`);
     }
+    if (gaps) {
+      console.log(`\n  what the long gaps were made of (a timer of ${BEAT_MS} ms ticks in each thread; see scripts/offthread-gaps.mjs)`);
+      runs.forEach((r, k) => {
+        for (const [id, name] of LOADS) for (const a of ['page', 'worker']) {
+          const s = r[a][id];
+          console.log(`  try ${k + 1}, ${name.padEnd(15)}${a.padEnd(7)} ${gapWords(gapSummary(s.gaps), s.gate)}`);
+        }
+      });
+      console.log(`\n  the ${tries} tr${tries === 1 ? 'y' : 'ies'} together, long gaps by cause, page → worker`);
+      for (const [id, name] of LOADS) {
+        const whole = Object.fromEntries(['page', 'worker'].map((a) => [a, gapSummary(runs.flatMap((r) => r[a][id].gaps))]));
+        const both = (key) => `${whole.page[key]} → ${whole.worker[key]}`;
+        console.log(`  ${name.padEnd(15)} ${both('n')} long gaps: busy ${both('busy')}, asked and not drawn ${both('undrawn')}, not asked ${both('unasked')}`);
+      }
+    }
     console.log('');
 
     const all = (f) => runs.every((r) => f(r));
@@ -332,6 +380,14 @@ export async function readApp({ seconds, tries, json, hosted, sim }) {
       each((r) => `${r.page.go.renders.toFixed(1)} and ${r.worker.go.renders.toFixed(1)} App renders/s, ${r.page.band.renders.toFixed(1)} and ${r.worker.band.renders.toFixed(1)} on the band alone; one setting drawn at ${r.page.go.faded} and ${r.worker.go.faded} values, ${r.page.band.faded} and ${r.worker.band.faded} on the band alone`));
     line(all((r) => cells(r).every((s) => s.earliest > -1 && s.earliest < refresh)), "every frame's lateness is on the clock its stamp is on",
       each((r) => `the earliest frame of a load ${ms(Math.min(...cells(r).map((s) => s.earliest)))} to ${ms(Math.max(...cells(r).map((s) => s.earliest)))} ms after its stamp`));
+    if (gaps) {
+      const made = madeGaps();
+      line(made.ok, 'made gaps are told apart: a busy thread, refreshes asked and not drawn, refreshes never asked', made.detail);
+      // A timer that never ran would call every gap "not asked" or "not drawn" and none "busy": the stretches without a tick are only stretches if there were ticks.
+      const beats = cells(runs[0]).length ? Math.min(...runs.flatMap((r) => cells(r).map((s) => s.beats))) : 0;
+      if (software) console.log(` owed the timer ticked through every load — a software GPU holds the thread for seconds (fewest ${beats.toFixed(0)} ticks/s); read it on a Mac`);
+      else line(beats >= 0.4 * 1000 / BEAT_MS, "the timer ticked in the plate's thread through every load", `fewest ${beats.toFixed(0)} ticks a second of ${(1000 / BEAT_MS).toFixed(0)}`);
+    }
     if (software) console.log(' owed enough frames for a 95th percentile — a software GPU; read it on a Mac');
     else {
       const drawn = ['page', 'worker'].flatMap((a) => LOADS.map(([id]) => pooled(runs.map((r) => r[a][id])).frames));
