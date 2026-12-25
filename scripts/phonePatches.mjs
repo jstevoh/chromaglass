@@ -41,7 +41,8 @@
 const LOOKS = [['bass-drop', 'Bass Drop', 18], ['classic', 'Classic', 8]];
 const HANDS = new Set(['areaHeat', 'areaStir', 'areaPour', 'areaHue', 'areaPress']);
 
-const closeSheet = async (page) => {
+/** Close whatever phone sheet is open, by its scrim, near the corner: the sheet covers the scrim's middle. */
+export const closeSheet = async (page) => {
   await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
   await page.waitForTimeout(250);
 };
@@ -182,4 +183,68 @@ export async function settingsPatchLines(page, tap, visible, box, check) {
     `${patchesBefore} patches before; ${featureFits ? 'the select fits' : 'the select is off the screen or missing'}; the show's patch says ${featurePicked.join(', ') || 'nothing'}; ${patchesAfter} patches after`);
   check('and a hit is patched from the phone too: the Hits source, Kick hit, lands in the show\'s patch as both',
     hitPicked === 'hits:kickHit', `the show's patch says ${hitPicked ?? 'nothing'}`);
+}
+
+/*
+  The remote's "the laptop lost its Metal plate" line, in a browser (PLAN
+  13-native-6b-14o). `remotedelta` holds that the word crosses the link; this
+  holds that the phone's page draws it. It lives here with phone.mjs's other
+  overflow, since that file may not grow.
+
+  The laptop is a stand-in: the page's socket is answered here and reaches no
+  server, so what it is told is exactly what is written below. The word is
+  given, then taken back, on one open page. That order matters: "no line" read
+  before anything arrived would pass with the link dead, so the absence is
+  asked last, after the same wire has been seen to put the line up. The
+  sentence is the wall's (components/plateMac.ts), the longer of the two, so
+  a narrow screen has the most to fit; held upright and on its side.
+*/
+const LOST = { plate: 'wall', item: 'Metal plate', words: 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.' };
+
+export async function plateLostLines(browser, origin, check) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+  const page = await ctx.newPage();
+  let wire = null;
+  let plateLost = { ...LOST, at: Date.now() };
+  const tell = () => wire.send(JSON.stringify({ type: 'state', state: { plateLost } }));
+  await page.routeWebSocket(/\/remote-ws/, (ws) => {
+    wire = ws;
+    ws.onMessage((m) => { if (JSON.parse(String(m)).type === 'hello') tell(); });
+  });
+  await page.goto(`${origin}/?remote=1&key=stand-in`, { waitUntil: 'load' });
+  // The phone opens on Draw; the line is in the header of Controls alone.
+  await page.getByTestId('draw-controls').tap({ timeout: 30_000 }).catch(() => {});
+  const line = page.getByTestId('remote-plate-lost');
+  await line.waitFor({ timeout: 10_000 }).catch(() => {});
+  // Whole: its words as sent, inside the screen, none cut off, and the thing
+  // a finger or an eye meets at its middle is the line, not something over it.
+  const read = () => line.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const text = el.querySelector('span');
+    return {
+      words: el.textContent, plate: el.dataset.plate, left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+      cut: text.scrollWidth > text.clientWidth + 1 || text.scrollHeight > text.clientHeight + 1,
+      onTop: el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
+      w: window.innerWidth, h: window.innerHeight,
+    };
+  }, null, { timeout: 2000 }).catch(() => null);
+  let seen = false;
+  for (const [held, size] of [['upright', { width: 390, height: 844 }], ['on its side', { width: 844, height: 390 }]]) {
+    await page.setViewportSize(size);
+    await page.waitForTimeout(250);
+    const g = await read();
+    seen ||= !!g;
+    check(`the remote's Controls say the laptop lost its Metal plate, whole and on screen, held ${held}`,
+      !!g && g.words === LOST.words && g.plate === 'wall' && !g.cut && g.onTop && g.left >= 0 && g.right <= g.w && g.top >= 0 && g.bottom <= g.h,
+      JSON.stringify(g));
+  }
+  plateLost = null;
+  if (wire) tell();
+  await line.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+  const left = await line.count();
+  // A page that had crashed, or gone to another view, would have no line
+  // either: the header the line sits in has to still be there.
+  const header = await page.getByTestId('remote-section-jumper').count();
+  check('and takes the line down when the laptop\'s word is that nothing is lost', seen && header === 1 && left === 0, `${seen ? 'it was up' : 'it was never up'}, ${left} line(s) left, ${header} header`);
+  await ctx.close();
 }
