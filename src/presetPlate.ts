@@ -88,7 +88,7 @@ export const PRESET_CONTRACTS: Record<string, number[]> = {
   // Ferroin's red and blue fronts turn the plate as the waves sweep across it.
   'chemical-clock':     [16, 20, 19, 8, 3],   // teal, magenta, emerald, ultramarine and red indicator pools under the ferroin waves
   'magnet-garden':      [17, 1, 0],           // one warm family: a bright gold for the dark ferrofluid to stand on
-  'ferro-paint':        [0, 17, 21, 2, 20],   // yellow, amber, coral, hot pink, magenta: neighbours, so no mud (28i-7: amber over teal was brown-green)
+  'ferro-paint':        [0, 1, 21, 7, 9],     // yellow, orange, coral, icy blue, cobalt: warm and cool kept in separate cells (PLAN 9ag; 28i-7 took cool out because alternating warm/cool cells went brown)
   'ferro-drop':         [7, 23, 20],          // icy blue, lavender, magenta: bright neighbours for one black drop (PLAN 29e)
   'lava-lamp':          [4, 1, 20, 17, 21, 11],  // the wax: crimson, orange, magenta, amber, coral, raspberry
   'roy':                [3, 0, 9],            // red, yellow, cobalt: the three a comic was printed in (the print snaps to them anyway)
