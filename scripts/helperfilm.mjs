@@ -58,6 +58,7 @@ import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { drawsLine } from './helperdraws.mjs';
 import { ENGINE_WIRE_VERSION } from './dawnplate-engine.ts';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
@@ -164,10 +165,11 @@ function run(capSecs = 300) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: '?lockstep=1&debug&seed=5' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
-    const grabs = {}, marks = {}, faults = [];
+    const grabs = {}, marks = {}, faults = [], got = [];
     let buf = '', at = 0, frame = 0, newDrawn = 0, waited = 0, lostAt = 0, ended = false;
     const guard = setTimeout(() => { faults.push({ timeout: capSecs }); child.kill(); }, capSecs * 1000);
-    const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
+    // The word is asked before the close, for what the draw gate made of the run's draws (19ak-77c, scripts/helperdraws.mjs).
+    const end = () => { if (!ended) { ended = true; send({ lane: true }); send({ type: 'close' }); child.stdin.end(); } };
     // Send the steps that wait for nothing, then the one that does.
     const next = () => {
       while (at < steps.length) {
@@ -189,6 +191,7 @@ function run(capSecs = 300) {
         let m;
         try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
         if (m.type === 'fault' || m.gpuError || m.error) faults.push(m);
+        if (m.drawn !== undefined || m.lane !== undefined) got.push(m);
         if (ended) continue;
         const s = steps[at];
         if (m.type === 'ready') next();
@@ -204,12 +207,19 @@ function run(capSecs = 300) {
             else setTimeout(() => { if (!ended) { send(picture(7)); send({ draw: frame++ % 2 }); } }, PACE_MS);
           } else next();
         } else if (m.grab !== undefined) {
-          grabs[steps[at - 1].tag] = m;
+          const tag = steps[at - 1].tag;
+          grabs[tag] = m;
+          // The steady film is the stretch whose count is the bar, so its draws are
+          // set apart from the run's: the place in the answers where it began and
+          // ended, and the helper's word asked at its end, before the device is
+          // lost and a fresh engine starts its counts again (19ak-77c).
+          if (tag === 'steady0') marks.steadyFrom = got.length;
+          if (tag === 'steady1') { marks.steadyTo = got.length; send({ lane: true }); }
           if (!m.grab) end(); else next();
         }
       }
     });
-    child.on('exit', (code) => { clearTimeout(guard); done({ code, grabs, marks, faults, frames: frame }); });
+    child.on('exit', (code) => { clearTimeout(guard); done({ code, grabs, marks, faults, frames: frame, draws: drawsLine(got, got.findLast((m) => m.lane !== undefined)?.lane), steady: drawsLine(got.slice(marks.steadyFrom ?? 0, marks.steadyTo ?? 0), got.slice(marks.steadyTo ?? got.length).find((m) => m.lane !== undefined)?.lane) }); });
     send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
     send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N, filmBlend: 'key', filmMix: 1, filmKey: 0 }, desk });
   });
@@ -256,5 +266,8 @@ const bad = r.faults.filter((m) => !(m.type === 'fault' && m.kind === 'deviceLos
 line(r.code === 0 && fa && bad.length === 0 && !fa.lastError && fa.blitFailed === 0 && fa.refused === 0,
   `no fault but the loss asked for: ${bad.length}${bad.length ? `: ${JSON.stringify(bad.slice(0, 2))}` : ''}; the helper's exit ${r.code} (bar 0); the opener's last error: ${fa ? fa.lastError ?? 'none' : 'no report'}; ${fa?.blitFailed ?? '?'} blits failed, ${fa?.refused ?? '?'} refused (bar 0 each)`);
 console.log(`\n${r.frames} frames in ${secs} s; the film's counts at the end: ${JSON.stringify(fa ?? null)}`);
+// A film frame is dropped when its draw is not made, so a dropped count over the bar reads against this (not a bar itself).
+console.log(`the steady film's draws: ${r.steady}`);
+console.log(`the run's draws: ${r.draws}`);
 console.log(failed ? `\n${failed} failed` : '\nall ok');
 process.exit(failed ? 1 : 0);
