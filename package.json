@@ -394,6 +394,7 @@
     "ferrodye": "node scripts/ferrodye.mjs",
     "dropdye": "node scripts/dropdye.mjs",
     "ferrodrop": "node scripts/ferrodrop.mjs",
+    "ferrofilter": "node scripts/ferrofilter.mjs",
     "ferrofront": "node scripts/ferrofront.mjs",
     "ferrodroplook": "node scripts/ferrodroplook.mjs",
     "dropcontrols": "npm run build && node scripts/dropcontrols.mjs",
