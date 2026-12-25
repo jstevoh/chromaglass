@@ -21,8 +21,20 @@ const GAP_TOP = DISH_GAP_RANGE[1];
   What `airLiftTiles` and `airExclude` must agree on to the bit, or the sums
   the one takes are not of what the other stores: the liquid's share of a
   cell's column with `a` of it air, how much of the cell's dye stays when
-  that share goes from `lWas` to `lNow` (the comment on `airLiftTiles`), and
-  the dye as both read it, never negative and never non-finite.
+  that share goes from `lWas` to `lNow` (the comment on `airLiftTiles`),
+  the dye as both read it, never negative and never non-finite, and
+  `airRing`, the dye a full column of the liquid beside a cell holds: what
+  flows into the cell when air leaves it and nothing was displaced to take
+  its place (a pop). A cell that was more than half liquid (the column
+  under a ball that did not span the gap, a pancake's soft edge) answers for
+  itself. A cell that was air looks outward along eight rays for the first
+  cell that was liquid before this step, and weighs the eight by one over
+  their distance, so each side of a hole brings its own colour and a hole
+  between two colours fills as a blend, nearest side strongest. The rays
+  step a cell at a time near the cell and an eighth of the way gone further
+  out (about fifty loads to cross a 1024 plate), so the reach is the plate
+  and the cost stays that of a bubble's footprint on the one step it pops.
+  It reads `dye` and `airPrev`, which both kernels bind under those names.
 */
 const AIR_SHARE = /* wgsl */ `
 fn airLiquid(a: f32, clear: f32) -> f32 { return 1.0 - clear * clamp(a, 0.0, 1.0); }
@@ -30,6 +42,31 @@ fn airKeep(lNow: f32, lWas: f32) -> f32 {
   return select(select(1.0, lNow / lWas, lNow < lWas && lWas > 1e-6), 0.0, lNow <= 1e-5);
 }
 fn airDye(raw: vec4f) -> vec4f { return select(vec4f(0.0), max(raw, vec4f(0.0)), finite4(raw)); }
+fn airRing(p: vec2i, n: i32, clear: f32, here: vec4f, lWas: f32) -> vec4f {
+  if (lWas > 0.5) { return here / lWas; }
+  var rays = array<vec2i, 8>(vec2i(1, 0), vec2i(1, 1), vec2i(0, 1), vec2i(-1, 1),
+                             vec2i(-1, 0), vec2i(-1, -1), vec2i(0, -1), vec2i(1, -1));
+  var sum = vec4f(0.0);
+  var weight = 0.0;
+  for (var r = 0; r < 8; r++) {
+    let ray = rays[r];
+    let len = length(vec2f(ray));
+    var k = 1;
+    loop {
+      let q = p + ray * k;
+      if (q.x < 0 || q.y < 0 || q.x >= n || q.y >= n) { break; }
+      let l = airLiquid(textureLoad(airPrev, q, 0).r, clear);
+      if (l > 0.5) {
+        let w = 1.0 / (f32(k) * len);
+        sum += w * airDye(textureLoad(dye, q, 0)) / l;
+        weight += w;
+        break;
+      }
+      k += max(1, k / 8);
+    }
+  }
+  return select(vec4f(0.0), sum / max(weight, 1e-9), weight > 0.0);
+}
 `;
 
 export const GAP_KERNELS: Record<string, string> = {
@@ -457,6 +494,7 @@ var<workgroup> tMoved: array<vec4f, 64>;
 var<workgroup> tLeak: array<vec4f, 64>;
 var<workgroup> tStayed: array<vec4f, 64>;
 var<workgroup> tShare: array<vec4f, 64>;
+var<workgroup> tPop: array<vec4f, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id) lid: vec3u,
         @builtin(workgroup_id) wid: vec3u, @builtin(num_workgroups) groups: vec3u) {
@@ -468,6 +506,7 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
   var leak = vec4f(0.0);
   var stayed = vec4f(0.0);
   var share = vec4f(0.0);
+  var pop = vec4f(0.0);
   var i = gid.x;
   loop {
     if (i >= total) { break; }
@@ -479,12 +518,14 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
     stayed += stay;
     if (lNow < lWas) { moved += here - stay; } else { leak += here - stay; }
     share += vec4f(max(lWas - lNow, 0.0), max(lNow - lWas, 0.0), 0.0, 0.0);
+    if (lNow > lWas) { pop += airRing(p, i32(n), clear, here, lWas) * (lNow - lWas); }
     i += stride;
   }
   tMoved[lid.x] = moved;
   tLeak[lid.x] = leak;
   tStayed[lid.x] = stayed;
   tShare[lid.x] = share;
+  tPop[lid.x] = pop;
   workgroupBarrier();
   var s = TILE / 2u;
   loop {
@@ -494,16 +535,18 @@ fn main(@builtin(global_invocation_id) gid: vec3u, @builtin(local_invocation_id)
       tLeak[lid.x] += tLeak[lid.x + s];
       tStayed[lid.x] += tStayed[lid.x + s];
       tShare[lid.x] += tShare[lid.x + s];
+      tPop[lid.x] += tPop[lid.x + s];
     }
     workgroupBarrier();
     s = s / 2u;
   }
   if (lid.x == 0u) {
-    let at = wid.x * 4u;
+    let at = wid.x * 5u;
     lift[at] = tMoved[0];
     lift[at + 1u] = tLeak[0];
     lift[at + 2u] = tStayed[0];
     lift[at + 3u] = tShare[0];
+    lift[at + 4u] = tPop[0];
   }
 }`,
 
@@ -521,6 +564,7 @@ var<workgroup> tMoved: array<vec4f, 64>;
 var<workgroup> tLeak: array<vec4f, 64>;
 var<workgroup> tStayed: array<vec4f, 64>;
 var<workgroup> tShare: array<vec4f, 64>;
+var<workgroup> tPop: array<vec4f, 64>;
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_id) lid: vec3u) {
   let count = u32(A.a.x);
@@ -528,19 +572,22 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
   var leak = vec4f(0.0);
   var stayed = vec4f(0.0);
   var share = vec4f(0.0);
+  var pop = vec4f(0.0);
   var i = lid.x;
   loop {
     if (i >= count) { break; }
-    moved += lift[i * 4u];
-    leak += lift[i * 4u + 1u];
-    stayed += lift[i * 4u + 2u];
-    share += lift[i * 4u + 3u];
+    moved += lift[i * 5u];
+    leak += lift[i * 5u + 1u];
+    stayed += lift[i * 5u + 2u];
+    share += lift[i * 5u + 3u];
+    pop += lift[i * 5u + 4u];
     i += TILE;
   }
   tMoved[lid.x] = moved;
   tLeak[lid.x] = leak;
   tStayed[lid.x] = stayed;
   tShare[lid.x] = share;
+  tPop[lid.x] = pop;
   workgroupBarrier();
   var s = TILE / 2u;
   loop {
@@ -550,6 +597,7 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
       tLeak[lid.x] += tLeak[lid.x + s];
       tStayed[lid.x] += tStayed[lid.x + s];
       tShare[lid.x] += tShare[lid.x + s];
+      tPop[lid.x] += tPop[lid.x + s];
     }
     workgroupBarrier();
     s = s / 2u;
@@ -560,10 +608,14 @@ fn main(@builtin(local_invocation_id) lid: vec3u) {
     let most = max(lost, gained);
     let some = most > 1e-9 * S.n * S.n;
     let back = select(0.0, gained / most, some);
+    let short = select(0.0, 1.0 - lost / gained, some && gained > lost);
     let owed = tMoved[0] * (1.0 - back) + tLeak[0];
-    let has = tStayed[0] > vec4f(1e-6);
-    lift[count * 4u] = select(vec4f(0.0), min(owed / max(tStayed[0], vec4f(1e-6)), vec4f(1.0)), has);
-    lift[count * 4u + 1u] = select(vec4f(0.0), tMoved[0] / most, some);
+    let drawn = tPop[0] * short;
+    let pool = tStayed[0] + drawn;
+    let level = select(vec4f(1.0), min((tStayed[0] + owed) / max(pool, vec4f(1e-6)), vec4f(2.0)), pool > vec4f(1e-6));
+    lift[count * 5u] = level - vec4f(1.0);
+    lift[count * 5u + 1u] = select(vec4f(0.0), tMoved[0] / most, some);
+    lift[count * 5u + 2u] = level * short;
   }
 }`,
 
@@ -584,9 +636,14 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let lWas = airLiquid(textureLoad(airPrev, p, 0).r, clear);
   let here = airDye(textureLoad(dye, p, 0));
   let stay = here * airKeep(lNow, lWas);
-  let rise = lift[${AIR_LIFT_GROUPS * 4}];
-  let fill = lift[${AIR_LIFT_GROUPS * 4 + 1}];
-  var out = stay + stay * rise + fill * max(lNow - lWas, 0.0);
+  let rise = lift[${AIR_LIFT_GROUPS * 5}];
+  let fill = lift[${AIR_LIFT_GROUPS * 5 + 1}];
+  let hole = lift[${AIR_LIFT_GROUPS * 5 + 2}];
+  let gain = max(lNow - lWas, 0.0);
+  var out = stay + stay * rise + fill * gain;
+  if (gain > 0.0 && max(max(hole.x, hole.y), max(hole.z, hole.w)) > 0.0) {
+    out += airRing(p, i32(S.n), clear, here, lWas) * gain * hole;
+  }
   if (A.a.y > 0.5) {
     let seed = bitcast<u32>(S.time);
     for (var c = 0u; c < 4u; c++) {

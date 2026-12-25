@@ -1779,7 +1779,7 @@ export class FluidPasses extends FluidFields {
     const exc = this.pipeline('airExclude', dye.format);
     if (!sum || !fold || !exc) return;
     const buf = this.airLiftBuf ??= this.disposer.track(this.device.createBuffer({
-      label: 'air lift', size: (AIR_LIFT_GROUPS * 4 + 2) * 16, usage: GPUBufferUsage.STORAGE,
+      label: 'air lift', size: (AIR_LIFT_GROUPS * 5 + 3) * 16, usage: GPUBufferUsage.STORAGE,
     }));
     const args = this.arg('air clear', [bubbleClear, dye.format === VEL ? 1 : 0, 0, 0]);
     const count = this.arg('air lift fold', [AIR_LIFT_GROUPS, 0, 0, 0]);

@@ -1182,7 +1182,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     stage('air exclude', (pass) => {
       this.runAirExclude(pass, p.bubbleClear ?? 1);
-    }, !thin && !!this.air?.any && (p.bubbleClear ?? 1) > 0.001);
+    }, !thin && !!(this.air?.any || this.air?.leaving) && (p.bubbleClear ?? 1) > 0.001);
 
     /*
       The second phase, carried and kept sharp (H7).

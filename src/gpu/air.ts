@@ -238,6 +238,16 @@ export class WebGPUAir {
   /** Whether anything would be drawn — the caller skips the exclusion without it. */
   get any(): boolean { return this.live > 0 || this.boilTex !== null; }
 
+  /**
+   * Whether this step is the one the last of the air left on: nothing is
+   * live, and `splat` has cleared the current field but not yet the one
+   * before it. That step still has liquid to put back where the air was
+   * (`airExclude`, wgsl/fluid/gap.ts), which `any` alone would skip: the
+   * last bubble on the plate would pop and leave its hole empty. Read after
+   * `splat`, as the solver's stages are.
+   */
+  get leaving(): boolean { return !this.any && this.clearLeft === 1; }
+
   /** Whether `splat` must run this step (active air, or clearing both targets after the last bubble popped). */
   get needsSplat(): boolean { return this.any || this.clearLeft > 0; }
 
