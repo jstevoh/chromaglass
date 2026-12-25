@@ -5,6 +5,8 @@
  * `DISPLAY_MAIN` in `../plate.ts`).
  */
 
+import { DISH_GAP_METRES } from '../../../lib/turntable';
+
 export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
 @fragment fn fs(in: VsOut) -> FsOut {
   var uv = in.uv;
@@ -143,7 +145,17 @@ export const DISPLAY_LAYER0_WGSL = /* wgsl */ `
     this). Read as the rest gap, as the surface's own gapOf does (plateSurface.ts).
   */
   let gapRatio = select(max(view.gap / 0.03, 1e-4), 1.0, view.gap <= 0.001);
-  gapScale = select(pow(gapRatio, clamp(U.thickOptics, 1.0, 3.0)), gapRatio, U.thickOptics <= 1.001);
+  var depthRatio = gapRatio;
+  if (U.layerDepthM > 0.0) {
+    if (surfOn()) {
+      depthRatio = max(surfaceHere(0, fuvSurf).top.liquid / U.layerDepthM, 1e-4);
+    } else if (U.derivedOn > 0.5) {
+      let nLayer = 1.333 + view.oil * 0.137 + view.film * 0.087;
+      let h0Rest = U.layerDepthM / ${DISH_GAP_METRES};
+      depthRatio = max(tex2(derived0, fuvBase).w / max(h0Rest * (nLayer - 1.0), 1e-6), 1e-4);
+    }
+  }
+  gapScale = select(pow(depthRatio, clamp(U.thickOptics, 1.0, 3.0)), depthRatio, U.thickOptics <= 1.001);
   /*
     The clear film (§20b, 18b-6): the water's dye has the gap less the film,
     and the film's own dye (20b-13) the film's path. 1 with no film.

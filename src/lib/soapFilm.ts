@@ -192,17 +192,28 @@ const HAMAKER = 3.7e-20; // J
 // Plateau border cross-section per unit length for a film meeting a flat frame
 // wall on both sides in quarter-circle menisci of radius r: A = 2(1 - pi/4) r^2.
 const PLATEAU_AREA_FACTOR = 2 - Math.PI / 2;
-// Marginal regeneration at the Plateau border (PLAN 53-20a, 32f-2; Monier et al.
-// 2024, Lalli and Giusti 2024). The border's Laplace suction pressure sigma / r
-// pulls thick film out at the edge with effective speed
-//   v_b = BORDER_SUCTION_COEF * (sigma / r) / zeta
-// (dimensionally Pa / (Pa s / m) = m/s; at 1 mm and 800 nm, about 0.05 mm/s,
-// slow enough that the film's buoyant convection of ~1-2 mm/s keeps sorting
-// thin film upward and thick film downward into one self-similar shape).
-// BORDER_DIFFUSIVITY (m^2/s) carries that suction smoothly across the film as
-// a conservative flux boundary instead of draining only a one-cell rim to black.
-const BORDER_SUCTION_COEF = 2.8e-6;
-const BORDER_DIFFUSIVITY = 5e-7; // m^2/s
+// Marginal regeneration at the Plateau border (PLAN 53-20a-b, 53-20a, 32f-2;
+// Lalli and Giusti 2024; Monier et al. 2024; Mysels, Shinoda and Frankel 1959).
+// The border's Laplace suction pressure sigma / r pulls thick film out at the
+// side and bottom edges (never the top wire against gravity) at speed
+//   v_b = MENISCUS_SUCTION_COEF * (sigma / r) / zeta
+// (matching Gros, Bussonniere, Nath and Cantat 2021's Poiseuille pinch speed
+// (sigma / 12 mu) (h / r)^(3/2) = 4.7e-5 m/s at h = 800 nm, r = 1 mm, while
+// keeping the linear Darcy (sigma / r) / zeta scaling pinned by soapfilm.mjs C8
+// until C8 moves to the nonlinear pinch law; see docs/plan/log/).
+//
+// Interior coupling no longer uses an artificial bulk diffusivity
+// (BORDER_DIFFUSIVITY = 5e-7 m^2/s, which smeared thickness even at g = 0 and
+// across interior jumps far from the frame). Instead, marginalRegeneration()
+// models the meniscus pinch beside the side borders directly: when capillary
+// suction thins an edge cell below the film behind it (within one capillary-
+// gravity wavelength lambda_c = 2 pi sqrt(sigma / (rho |g|))), the pinch sheds
+// thin film inward and draws an equal area of thicker interior film outward to
+// feed the border, conserving liquid volume exactly with zero vertical flux and
+// zero interior diffusion. The Darcy buoyancy solver then lifts those shed
+// thin patches upward as plumes through the film.
+const MENISCUS_SUCTION_COEF = 3.0e-6;
+const PINCH_PLUME_RATE = 0.14;
 
 const minmod = (a: number, b: number): number => {
   if (a * b <= 0) return 0;
@@ -757,7 +768,13 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
     }
   }
 
-  if (border > 0) drainToBorder(f, dt, border, g, zeta, sigma, hamaker);
+  if (border > 0) {
+    // Run pinch-driven exchange on the existing thickness field before border
+    // suction so an even film starts with zero interior disturbance on step 1
+    // (the meniscus only sheds thin patches once suction has pinched the edge).
+    marginalRegeneration(f, dt, g, zeta, sigma);
+    drainToBorder(f, dt, border, g, zeta, sigma, hamaker);
+  }
 
   // Evaporation, a real loss to the air, the same everywhere on a film in
   // still air; it no longer stands in for the frame's suction (that is
@@ -774,101 +791,129 @@ export function stepSoapFilm(f: SoapFilm, dt: number, opts: SoapFilmStepOptions 
 }
 
 /*
-  Marginal regeneration at the frame's Plateau border as a flux boundary
-  (PLAN 53-20a and 32f-2, replacing the one-cell hydrostatic ring that drained
-  as a front from the top).
+  Marginal regeneration meniscus-pinch plume injection (PLAN 53-20a-b; Lalli and
+  Giusti 2024; Mysels, Shinoda and Frankel 1959).
 
-  A vertical film in a frame meets a Plateau border whose low Laplace pressure
-  sigma / r sucks thick film out at the edges while thin film is pulled in its
-  place (marginal regeneration; Monier et al., Phys. Rev. Fluids 9, 124001,
-  2024; the edge as a flux boundary, Lalli and Giusti 2024). The earlier model
-  set r(z) from static hydrostatics (1/r0 + rho g z / sigma), shrinking the top
-  border to 38 um on a 64 mm film regardless of r0, and took liquid only from
-  the single edge cell at ZETA's buoyant rate; that slammed the upper edge to
-  black and drove a sharp front down from the top while a 3 mm border drained
-  0.97 of a 1 mm one.
+  Along the side Plateau borders, Laplace suction pinches the edge cell thinner
+  than the film immediately behind it. Because the surfactant monolayer makes
+  the film nearly inextensible in its plane, that thin pinched parcel cannot
+  stay pinned in a one-cell wall jet forever: within one capillary-gravity
+  wavelength lambda_c = 2 pi sqrt(sigma / (rho |g|)), the pinch sheds thin film
+  inward and draws an equal area of thicker interior film outward to feed the
+  border.
 
-  Here the frame's wet border has radius r starting at the `border` option r0
-  and growing from the liquid it takes, A = (2 - pi/2) r^2 per unit length over
-  the bottom border's width W = nx * dx (f.borderRadius, conserved with
-  f.drained). Its Laplace suction sigma / r drives an outflow velocity
-  v_b = BORDER_SUCTION_COEF * (sigma / r) / zeta along the side and bottom
-  borders (never the top wire against gravity; bottom flips when g < 0), and
-  conservative lateral/vertical exchange flux (BORDER_DIFFUSIVITY) couples that
-  boundary suction into the interior so the film thins everywhere at once
-  without collapsing a one-cell rim to black. Buoyancy sorting (rho g (h - hbar)
-  / zeta) naturally sweeps the thinner film upward and thicker film downward,
-  producing one self-similar shape thinner at the top.
+  Every exchange is strictly one-way (from a thinner border cell into a thicker
+  interior cell, never backward and never between two interior cells), strictly
+  horizontal (zero vertical flux), and conserves liquid volume identically. At
+  g = 0 nothing sheds into the interior; reversing g leaves |g| unchanged so the
+  vertical mirror symmetry holds. Once injected into the interior, the existing
+  incompressible Darcy buoyancy flow lifts the thin patches upward as plumes.
+*/
+function marginalRegeneration(f: SoapFilm, dt: number, g: number, zeta: number, sigma: number): void {
+  if (g === 0 || f.nx < 4) return;
+  const { nx, ny, dx, h, ruptured } = f;
+  const absG = Math.abs(g);
+  const lambdaC = 2 * Math.PI * Math.sqrt(sigma / (RHO_WATER * absG));
+  const halfX = nx >> 1;
+  const maxK = Math.min(halfX, Math.max(1, Math.round(lambdaC / dx)));
+  const rate = (PINCH_PLUME_RATE * RHO_WATER * absG * 1e-9) / zeta;
 
-  Every interior face flux is equal and opposite across its two cells, no flux
-  crosses into or out of a ruptured cell (so a black cell never refills), and
-  every nanometre leaving the border goes into f.drained.
+  for (let j = 0; j < ny; j++) {
+    const row = j * nx;
+    const cL0 = row;
+    if (!ruptured[cL0]) {
+      for (let k = 1; k <= maxK; k++) {
+        const cIn = row + k;
+        if (ruptured[cIn]) break;
+        const dh = h[cIn] - h[cL0];
+        if (dh > 0) {
+          const frac = Math.min(0.45, (rate * dh * dt) / (k * dx));
+          const ex = dh * frac;
+          h[cL0] += ex;
+          h[cIn] -= ex;
+        }
+      }
+    }
+    const cR0 = row + nx - 1;
+    if (!ruptured[cR0]) {
+      for (let k = 1; k <= maxK; k++) {
+        const cIn = row + nx - 1 - k;
+        if (ruptured[cIn]) break;
+        const dh = h[cIn] - h[cR0];
+        if (dh > 0) {
+          const frac = Math.min(0.45, (rate * dh * dt) / (k * dx));
+          const ex = dh * frac;
+          h[cR0] += ex;
+          h[cIn] -= ex;
+        }
+      }
+    }
+  }
+}
+
+/*
+  Plateau border capillary suction (PLAN 53-20a, 53-20a-b and 32f-2).
+
+  The frame's wet border has radius r starting at the `border` option r0 and
+  growing from the liquid it takes, A = (2 - pi/2) r^2 per unit length over the
+  bottom border's width W = nx * dx (f.borderRadius, conserved with f.drained).
+  Its Laplace suction sigma / r drives outflow along the side and bottom borders
+  (never the top wire against gravity; bottom flips when g < 0). Coupling into
+  the interior comes from flow (buoyancy and marginalRegeneration's pinch-shed
+  thin patches), not from an interior diffusivity.
+
+  No flux crosses into or out of a ruptured cell (so a black cell never
+  refills), and every nanometre leaving the border goes into f.drained.
 */
 function drainToBorder(f: SoapFilm, dt: number, r0: number, g: number, zeta: number, sigma: number, hamaker: number): void {
-  const { nx, ny, dx, h, ruptured, fx, fy } = f;
+  const { nx, ny, dx, h, ruptured } = f;
   const areaCoef = PLATEAU_AREA_FACTOR * nx;
   const r = Math.max(f.borderRadius, Math.sqrt(r0 * r0 + (f.drained * 1e-9 * dx) / areaCoef));
   f.borderRadius = r;
   const hBlack = dlvoBlackThicknessNm(sigma, r, hamaker);
 
-  const vb = (BORDER_SUCTION_COEF * (sigma / r)) / zeta;
-  const dSteps = Math.max(
-    1,
-    Math.ceil(Math.max((BORDER_DIFFUSIVITY * dt) / (0.2 * dx * dx), (vb * dt) / (0.2 * dx))),
-  );
+  const vb = (MENISCUS_SUCTION_COEF * (sigma / r)) / zeta;
+  const dSteps = Math.max(1, Math.ceil((vb * dt) / (0.2 * dx)));
   const subDt = dt / dSteps;
-  const dCoef = (BORDER_DIFFUSIVITY * subDt) / (dx * dx);
   const fOut = 1 - Math.exp((-vb * subDt) / dx);
   const bottomAtMaxY = g >= 0;
   let stepDrained = 0;
 
   for (let s = 0; s < dSteps; s++) {
-    fx.fill(0);
-    fy.fill(0);
     for (let j = 0; j < ny; j++) {
       const row = j * nx;
-      const uRow = j * (nx + 1);
-      for (let i = 1; i < nx; i++) {
-        const cL = row + i - 1;
-        const cR = row + i;
-        if (ruptured[cL] || ruptured[cR]) continue;
-        fx[uRow + i] = -dCoef * (h[cR] - h[cL]);
-      }
       const cW = row;
       const cE = row + nx - 1;
-      if (!ruptured[cW] && h[cW] > hBlack) fx[uRow] = -(h[cW] - hBlack) * fOut;
-      if (!ruptured[cE] && h[cE] > hBlack) fx[uRow + nx] = (h[cE] - hBlack) * fOut;
-    }
-    for (let i = 0; i < nx; i++) {
-      for (let j = 1; j < ny; j++) {
-        const cN = (j - 1) * nx + i;
-        const cS = j * nx + i;
-        if (ruptured[cN] || ruptured[cS]) continue;
-        fy[j * nx + i] = -dCoef * (h[cS] - h[cN]);
+      if (!ruptured[cW] && h[cW] > hBlack) {
+        const out = (h[cW] - hBlack) * fOut;
+        h[cW] -= out;
+        stepDrained += out;
       }
-      if (bottomAtMaxY) {
-        const cB = (ny - 1) * nx + i;
-        if (!ruptured[cB] && h[cB] > hBlack) fy[ny * nx + i] = (h[cB] - hBlack) * fOut;
-      } else {
-        const cT = i;
-        if (!ruptured[cT] && h[cT] > hBlack) fy[i] = -(h[cT] - hBlack) * fOut;
+      if (!ruptured[cE] && h[cE] > hBlack) {
+        const out = (h[cE] - hBlack) * fOut;
+        h[cE] -= out;
+        stepDrained += out;
       }
     }
-    for (let j = 0; j < ny; j++) {
-      const row = j * nx;
-      const uRow = j * (nx + 1);
+    if (bottomAtMaxY) {
+      const row = (ny - 1) * nx;
       for (let i = 0; i < nx; i++) {
-        const c = row + i;
-        if (ruptured[c]) continue;
-        h[c] -= (fx[uRow + i + 1] - fx[uRow + i]) + (fy[(j + 1) * nx + i] - fy[row + i]);
+        const cB = row + i;
+        if (!ruptured[cB] && h[cB] > hBlack) {
+          const out = (h[cB] - hBlack) * fOut;
+          h[cB] -= out;
+          stepDrained += out;
+        }
       }
-    }
-    for (let j = 0; j < ny; j++) {
-      const uRow = j * (nx + 1);
-      stepDrained += -fx[uRow] + fx[uRow + nx];
-    }
-    for (let i = 0; i < nx; i++) {
-      stepDrained += -fy[i] + fy[ny * nx + i];
+    } else {
+      for (let i = 0; i < nx; i++) {
+        const cT = i;
+        if (!ruptured[cT] && h[cT] > hBlack) {
+          const out = (h[cT] - hBlack) * fOut;
+          h[cT] -= out;
+          stepDrained += out;
+        }
+      }
     }
   }
 

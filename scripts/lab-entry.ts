@@ -882,6 +882,10 @@ const api = {
     lab!.solver.setSurfaceHeight(new Float32Array(data), props);
   },
   surfaceLevelling(on: boolean) { lab!.solver.setSurfaceLevelling(on); },
+  /** Marangoni pool layer thickness H = h / h₀ and resting depth in mm (PLAN 47g-4). */
+  setLayer(data: number[] | number, depthMm: number) {
+    lab!.solver.setLayer(Array.isArray(data) ? new Float32Array(data) : data, depthMm);
+  },
   /** Hold the plate's surface pass off under Physical (PLAN 52-4), on the kept plate and every fresh one: a check of Light's tone path then sees Classic's geometry on both sides. */
   holdSurface(on: boolean) { surfaceHeld = on; if (lab!.kept) (lab!.kept as unknown as { surfaceHeld: boolean }).surfaceHeld = on; },
   /** The oil's share of the dye, pour by pour (Oil Bodies' budget). */
@@ -1271,8 +1275,8 @@ const api = {
     // and hold nothing, which a check of the flat dye beside a hole would take for the
     // mask not being there. Say so instead.
     if (cam.airField && !(l.solver as unknown as { air?: { field: GPUTexture } }).air?.field) throw new Error('lab.render: the air field asked for, but the solver has no air');
-    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, surfaceHeight: l.solver.fields.surfaceHeight, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
-    const layers = cam.backPlate ? [layer, { ...layer, air: null }] : [layer];
+    const layer = { dye: l.solver.fields.dye, velForced: l.solver['velForced'], grain: cam.grain ? l.solver.grainTexture : null, particles: l.solver.fineDetail, air: (cam.bubbles ?? 0) > 0 || cam.airField ? (l.solver as unknown as { air?: { field: GPUTexture } }).air?.field ?? null : null, airGeo: (l.solver as unknown as { air?: { geo: AirGeo } }).air?.geo ?? null, view: cam.view === false ? null : l.solver.fields.view, species: l.solver.fields.species, soapFilm: l.solver.fields.soapFilm, faraday: l.solver.fields.faraday, glow: l.solver.fields.glow, surfaceHeight: l.solver.fields.surfaceHeight, wet: l.solver.fields.wet, layer: l.solver.fields.layer, layerMetres: l.solver.fields.layerMetres, oilDye: l.solver.fields.oilDye, mix: l.solver.fields.mix };
+    const layers = cam.backPlate ? [layer, { ...layer, air: null, layer: null, layerMetres: 0 }] : [layer];
     /*
       With sources, the wall goes to a texture as the app's does when a
       projector is on (the output pass reads it), and a texture's rows run the
