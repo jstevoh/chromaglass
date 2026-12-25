@@ -208,6 +208,14 @@
   "learnable": true,
   "help": "How strongly edges show with Projector Focus off 50%, from half way up on one layer, and the back plate's rim with 2 Layers."
  },
+ "bubbleGlow": {
+  "label": "Bubble Glow",
+  "min": 0,
+  "max": 1,
+  "section": "look",
+  "learnable": true,
+  "help": "How far past the bubbles the lens focuses, so each rim bends lamplight onto the dye beside it. Past half, wider than a real lens."
+ },
  "bubbleMelt": {
   "label": "Bubble Melt",
   "min": 0,
