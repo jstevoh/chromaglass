@@ -100,6 +100,14 @@ export const CARRY_PER_TARGET = 4;
 /** WebGPU's default `maxColorAttachments`: no cut may carry more than this many targets' worth. */
 export const CARRY_TARGETS_MAX = 8;
 /**
+ * WebGPU's default `maxSampledTexturesPerShaderStage`, and what every adapter seen so far
+ * grants. The second half spends one of them on the carry, so a cut whose second half still
+ * reads all sixteen of the display's own is refused by the device however few floats it
+ * carries. Foam Light is the look that found it (2026-12-25): its evenest cut under eight
+ * targets is before statement 48 of 103, and that second half names seventeen.
+ */
+export const TEXTURES_MAX = 16;
+/**
  * What stands in the second half where a carried value's float was not sent, because
  * displayReads.ts says nothing there reads it. A loud number and not a nought: had the reads
  * been worked out wrongly, a nought would pass for the real value wherever that was nought or
@@ -135,6 +143,8 @@ export interface DisplayCut {
   replayed: number;
   /** Second-half `let`s the first half works out instead, because their answer is fewer floats than what they read (displayCarry.ts). */
   early: number;
+  /** Sampled textures the second half names, the carry's own among them: over `TEXTURES_MAX` no device builds it. */
+  secondTextures: number;
   /** The first 60 characters of the statement the second half starts with. */
   head: string;
 }
@@ -476,6 +486,8 @@ export interface Facts {
   types: Types;
   /** Per function, everything it reaches (itself included): bytes of text, privates named, privates assigned, whether it is pure. */
   reach: Map<string, Set<string>>;
+  /** Per function, every name its body uses. */
+  fnIds: Map<string, Set<string>>;
   pure: Map<string, boolean>;
   /** Per statement: functions reached, top-level locals it assigns, whether it could be replayed for its text alone. */
   stmtFns: Set<string>[];
@@ -551,7 +563,7 @@ function facts(m: Model): Facts {
     }
     return r;
   };
-  return { m, types: new Types(m), reach, pure, stmtFns, stmtWrites, stmtPure, locals, reads };
+  return { m, types: new Types(m), reach, fnIds: idsOfFn, pure, stmtFns, stmtWrites, stmtPure, locals, reads };
 }
 
 function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
@@ -567,6 +579,14 @@ function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
     for (const x of fns) { const fn = m.fns.get(x)!; n += fn.end - fn.start; }
     return n;
   };
+  // Counted by name over the statements the half runs and the functions they reach, before
+  // anything dead is stripped: at worst one too many, never one too few.
+  const textures = new Set<string>();
+  for (const i of [...plan.replay, ...plan.second]) {
+    for (const ids of [m.stmts[i].ids, ...[...f.stmtFns[i]].map((x) => f.fnIds.get(x)!)]) {
+      for (const w of ids) if (m.moduleVars.get(w)?.startsWith('texture_')) textures.add(w);
+    }
+  }
   const floats = plan.carried.reduce((a, c) => a + c.floats, 0);
   return {
     cut,
@@ -577,6 +597,7 @@ function describe(f: Facts, cut: number): DisplayCut & { plan: Plan } {
     targets: Math.ceil(floats / CARRY_PER_TARGET),
     replayed: plan.replay.length,
     early: plan.first.length - cut,
+    secondTextures: textures.size + 1,
     head: m.stmts[cut].text.trim().replace(/\s+/g, ' ').slice(0, 60),
     plan,
   };
@@ -601,12 +622,13 @@ export function displayCuts(code: string): DisplayCut[] {
 
 /**
  * The cut to use: the one whose LARGER half is smallest, among those that carry no more
- * than `maxTargets` colour targets. The larger half sets the compile time when the two are
- * built side by side, which is the whole point of splitting.
+ * than `maxTargets` colour targets and whose second half has a texture to spare for them
+ * (`TEXTURES_MAX`). The larger half sets the compile time when the two are built side by
+ * side, which is the whole point of splitting.
  */
 export function chooseCut(cuts: DisplayCut[], maxTargets = CARRY_TARGETS_MAX): DisplayCut {
-  const fit = cuts.filter((c) => c.targets <= maxTargets);
-  if (!fit.length) throw new Error(`displaySplit: no cut carries ${maxTargets} targets or fewer`);
+  const fit = cuts.filter((c) => c.targets <= maxTargets && c.secondTextures <= TEXTURES_MAX);
+  if (!fit.length) throw new Error(`displaySplit: no cut carries ${maxTargets} targets or fewer and leaves the second half a texture for them`);
   return fit.reduce((a, b) => (Math.max(b.firstBytes, b.secondBytes) < Math.max(a.firstBytes, a.secondBytes) ? b : a));
 }
 
@@ -631,6 +653,7 @@ export function splitDisplayWgsl(code: string, cut?: number, maxTargets = CARRY_
   const { plan, ...row } = describe(f, at);
   if (!row.floats) throw new Error(`displaySplit: nothing crosses a cut before statement ${at}`);
   if (row.targets > maxTargets && !fold) throw new Error(`displaySplit: a cut before statement ${at} carries ${row.floats} floats, ${row.targets} targets, over the ${maxTargets} allowed`);
+  if (row.secondTextures > TEXTURES_MAX) throw new Error(`displaySplit: the second half of a cut before statement ${at} samples ${row.secondTextures} textures with the carry's own, over the ${TEXTURES_MAX} a stage has`);
 
   // Each value's floats as the first half writes them, and which of them are carried.
   const packed = plan.carried.map((c) => {
