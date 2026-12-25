@@ -166,6 +166,7 @@
     "plate": "esbuild scripts/plate.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/plate.mjs && node node_modules/.cache/plate.mjs",
     "savedcopy": "esbuild scripts/savedcopy.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/savedcopy.mjs && node node_modules/.cache/savedcopy.mjs",
     "lookbuild": "esbuild scripts/lookbuild.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lookbuild.mjs && node node_modules/.cache/lookbuild.mjs",
+    "opening": "esbuild scripts/opening.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/opening.mjs && node node_modules/.cache/opening.mjs",
     "wall": "npm run build && node --experimental-strip-types scripts/wall.mjs",
     "ears": "npm run build && node --experimental-strip-types scripts/ears.mjs",
     "renders": "npm run build && node scripts/renders.mjs",

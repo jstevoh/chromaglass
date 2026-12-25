@@ -2044,6 +2044,14 @@
   "learnable": true,
   "help": "How heavy the oil is against the water. Right, it sinks like a lava lamp's wax and the lamp lifts it. Needs Gravity."
  },
+ "openingVariety": {
+  "label": "Opening Variety",
+  "min": 0,
+  "max": 1,
+  "section": "show",
+  "learnable": true,
+  "help": "How differently the look's first picture is set down each time it opens. At zero the pools go where the look has them."
+ },
  "pacing": {
   "label": "Pacing",
   "min": 0,

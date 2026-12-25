@@ -1093,6 +1093,18 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   kickGlass?: boolean;
   /**
+   * Opening Variety (PLAN 59-55, sim/openingPicture.ts): how differently the
+   * look's opening picture is set down each time it is laid, 0 to 1. The
+   * picture slides, grows or shrinks, bends and swells a little, drawn from
+   * tonight's seed. 0 is the lay as it was: the same composition every night.
+   */
+  openingVariety?: number;
+  /**
+   * Same Opening (PLAN 59-55, lib/openingSame.ts): the look opens on the same
+   * picture every time, whatever tonight's seed is. Off: each night's own.
+   */
+  openingSame?: boolean;
+  /**
    * Kick Bloom: how far each kick throws a ring of dye outward from the bass
    * spot, and the little push on each droplet. 1 is the ring every look has
    * always had; 0 is none. It is the kick's visible outward pulse, apart from
@@ -1555,6 +1567,8 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   hueJourney: 3,
   beatSqueeze: 0.0,
   kickGlass: false,           // the kick a fingertip on the rhythm sheet, as every look had it
+  openingVariety: 0,          // the opening laid where the code has it; a built-in look takes OPENING_VARIETY (presetsOpening.ts)
+  openingSame: false,         // each night its own opening
   kickBloom: 1,               // the ring each kick has always thrown
   melodyWalk: 0,              // off: no note lays a drop, as every look had it
   beatAccent: 0,            // off: every kick pressed alike, as every look had it
