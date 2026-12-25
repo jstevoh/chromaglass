@@ -7,7 +7,7 @@
  *
  * Not a check, but for one line: with `--bar` it judges the opening's count
  * (below, PLAN.md 46a) and sits in Measure's browser2 part: a count is the
- * same on software WebGPU (main: 66 asked of WebGPU, the ledger's 65). It is the instrument
+ * same on software WebGPU (2026-12-25: 52 asked of WebGPU, the ledger's 51). It is the instrument
  * for choosing how the opening builds its pipelines, which `npm run startup`
  * cannot be: startup opens the show once as it ships (and once the old way,
  * as its control), on whatever the runner gives it that minute, and a cold
@@ -76,6 +76,7 @@ const VARIANTS = BAR ? [''] : arg('variants', ',lanes=2,lanes=6').split(',');
 
   `--owed=count` excuses the line while main waits for more, and is red the
   day it passes with the id still listed (the convention of rungs-owed.mjs).
+  The line was met on 2026-12-25 (53-12d-4), so its run line excuses nothing.
 */
 const OPENING_MOST = 52;
 const OWED = (process.argv.find((a) => a.startsWith('--owed='))?.slice(7) ?? arg('owed', '')).split(',').filter(Boolean);
