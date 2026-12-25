@@ -8,7 +8,7 @@ Ships: 46-0c-d
 
 Read on a cloud session with no GPU, 13 minutes a run:
 
-- An honest edit (the solver's advection and the dish's turn each passed through 32-bit rounding, two different apps): @HONEST@
+- An honest edit (the solver's advection and the dish's turn each passed through 32-bit rounding, two different apps): green, though every one of the ten pictures of each look differs in its bytes, so the edit does reach the plate. No more than 0.01 % of pixels past 2 (Roy; none in Classic or Oil and Water), 62 numbers and 435 settings in step.
 - Two faults planted together (the solver stepped with half its advection in `step.ts`, after the frame's settings are written down, so that only the pictures can tell; the dish turned 3 % slow in `house.ts`): red in all three looks. Classic 1.12 % of pixels past 2 by the seventh frame and 0.155 % past 24 by the ninth, Oil and Water 4.49 % past 2 by the sixth, Roy 1.27 % at the first and 7.48 % by the fourth; and Oil and Water's `angle` named, 3.1 % slow.
 - The controls: a second browser and the same page again draw the same bytes. The advection a ten-thousandth off reaches the loop and passes. The flow at half speed fails on that one setting and on the pictures (Classic 1.65 % of pixels past 2 at the fifth frame, Roy 1.27 % at the first and 7.25 % at the fourth, bars 0.5 % and 2 %). The picture at half its pixels fails (35 %). The loop at half its pace moves 19 of 19 numbers, and 29 frames a second for 30 moves 15.
 
