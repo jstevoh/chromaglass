@@ -119,13 +119,17 @@ do {
             for k in q.spheres.indices { q.spheres[k].center += SIMD3(step[0], step[1], 0) * Float(i - (n - 1)) }
             return q
         }
-        var t: MTLTexture! = nil, trace: [Double] = [], finish: [Double] = []
-        for i in 0..<n { if step.count == 2 { r.load(at(i)) }; t = r.draw(mean: args.contains("--mean"), reset: i == 0); trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!) }
+        var t: MTLTexture! = nil, trace: [Double] = [], finish: [Double] = [], looked: [[Double]] = []
+        for i in 0..<n {
+            if step.count == 2 { r.load(at(i)) }
+            t = r.draw(mean: args.contains("--mean"), reset: i == 0)
+            trace.append(r.ms["trace"]!); finish.append(r.ms["finish"]!); looked.append([Double(r.jitterUsed.x), Double(r.jitterUsed.y)])
+        }
         let px = r.pixels(args.contains("--traced") ? r.traced : t), pw = args.contains("--traced") ? r.tracedWidth : w, ph = args.contains("--traced") ? r.tracedHeight : h
         if let p = opt("--f32") { try px.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: p)) }
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
-              "jitter": (0..<tier.phases).map { [Double(tier.jitter($0).x), Double(tier.jitter($0).y)] }, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
+              "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the

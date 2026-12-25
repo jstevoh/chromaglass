@@ -13,10 +13,13 @@
  * three vectors, the projection, which number sits where), so a change there is a change here.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 
 const MSL = 'mac/Sources/ChromaGlassRay/Resources';
-const TMP = 'node_modules/.cache/raycpu';
+// A folder of its own for each run, gone when the run is: two runs at once over one folder each read whichever kernel
+// the other had compiled last, and went red (or worse, green) on a shader that was not theirs.
+const TMP = `node_modules/.cache/raycpu-${process.pid}`;
+process.on('exit', () => rmSync(TMP, { recursive: true, force: true }));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sub = (a, b) => a.map((v, i) => v - b[i]);
@@ -69,8 +72,8 @@ export function traceCpu(exe, name, s, how) {
   return { ...JSON.parse(r.stdout), color, depth, normal, albedo, spec, camera, eye: s.eye };
 }
 
-// What the shipped kernel must not become again. Each is a fault the tracer had (the first five) or could have had
-// (the last), put back into its text by hand, and every line below is asked for its own: a line that stays green on
+// What the shipped kernel must not become again. Each is a fault the tracer had (the first five) or could have
+// had (the last two), put back into its text by hand, and every line below is asked for its own: a line that stays green on
 // it reads nothing. One compile holds them all, because each spoils a plane or a scene the others do not look at.
 const FAULTS = [
   ['the depth of a slanting ray is its length laid along the camera\'s axis', 'float4(gP, 1.0);', 'float4(S.eye.xyz + S.fwd.xyz * length(gP - S.eye.xyz), 1.0);'],
@@ -79,6 +82,7 @@ const FAULTS = [
   ['the passed share is told as all of it', 'oAlbedo.write(float4(pass, 1.0), g);', 'oAlbedo.write(float4(1.0), g);'],
   ['only the first sample looks where the frame says it does', '(s == 0 || S.misc.w > 0 ?', '(s == 0 ?'],
   ['a path takes the answer of a ray that is only near its own', 'known = all(met.d == d) && all(met.o == o);', 'known = length(met.d - d) < 0.05 && length(met.o - o) < 0.0002;'],
+  ['every liquid is told as level, however it stands', '{ gP = face.p; gN = face.n; }', '{ gP = face.p; gN = ball ? face.n : float3(0, 0, 1); }'],
 ];
 
 /**
@@ -114,51 +118,79 @@ export function rayCpuLines(check, O) {
   const metres = (z) => (10 * 0.001) / (10 - z * (10 - 0.001));
   const pixels = [...Array(size[0] * size[1]).keys()];
 
-  // 0d, 0f. a leaning look at dyed water: the depth, the normal and the two shares
+  // 0d, 0f. a leaning look at dyed water: the depth, the normal and the two shares. Twice: level water, whose edge and
+  // floor are in the picture, and water that stands on a slope. Level water alone cannot ask for a normal: straight up
+  // is what the guide starts from, so a kernel that never wrote one would be told right.
   {
-    const read = (exe) => {
-      const im = traceCpu(exe, 'leaning', leaning, { size, jitter });
+    const side = 33, slope = [0.08, -0.05], up = unit([-slope[0], -slope[1], 1]);
+    // A height is read between the middles of its picture's points, so points laid on a plane give the plane back,
+    // but for half a point round the edge where the picture has run out: the slope is asked for inside that.
+    const plane = [...Array(side * side).keys()].map((i) => SURFACE + 0.02 * (slope[0] * ((i % side + 0.5) / side - 0.5) + slope[1] * ((Math.floor(i / side) + 0.5) / side - 0.5)));
+    const sloping = { ...leaning, layers: [{ side, heights: plane, above: 0, below: 1 }] };
+    const read = (exe, scene, n) => {
+      const im = traceCpu(exe, 'leaning', scene, { size, jitter }), level = n[2] === 1;
       let far = 0, tilt = 0, passed = 0, mirrored = 0, water = 0, floor = 0;
       for (const i of pixels) {
-        const d = rayOf(im, i), p = along(im.eye, d, (SURFACE - im.eye[2]) / d[2]), out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - 0.01;
-        if (Math.abs(out) < 2e-5) continue;   // the pixel looks at the liquid's very edge
+        const d = rayOf(im, i), p = along(im.eye, d, dot(sub([0, 0, SURFACE], im.eye), n) / dot(d, n)), out = Math.max(Math.abs(p[0]), Math.abs(p[1])) - 0.01;
+        if (level ? Math.abs(out) < 2e-5 : out > -0.001) continue;   // the pixel looks at the liquid's very edge
         const on = out < 0, spot = on ? p : along(im.eye, d, -im.eye[2] / d[2]);
         far = Math.max(far, Math.abs(metres(at(im.depth, i, 0)) - dot(sub(spot, im.eye), im.camera.f)));
-        tilt = Math.max(tilt, ...[0, 0, 1].map((v, c) => Math.abs(at(im.normal, i, c) - v)));
+        tilt = Math.max(tilt, ...(on ? n : [0, 0, 1]).map((v, c) => Math.abs(at(im.normal, i, c) - v)));
         if (on) water++; else { floor++; continue; }
-        const F = O.fresnel(-d[2], 1, nw), w = O.refract(d, [0, 0, 1], 1, nw), g = O.refract(d, [0, 0, 1], 1, ng);
+        const F = O.fresnel(-dot(d, n), 1, nw), w = O.refract(d, n, 1, nw), g = O.refract(w, [0, 0, 1], nw, ng);
         const left = (1 - F) * (1 - O.fresnel(-w[2], nw, ng)) * (1 - O.fresnel(-g[2], ng, 1));
-        leaning.dye.forEach((s, c) => { passed = Math.max(passed, Math.abs(at(im.albedo, i, c) - left * O.beer(s, SURFACE / -w[2]))); mirrored = Math.max(mirrored, Math.abs(at(im.spec, i, c) - F)); });
+        leaning.dye.forEach((s, c) => { passed = Math.max(passed, Math.abs(at(im.albedo, i, c) - left * O.beer(s, p[2] / -w[2]))); mirrored = Math.max(mirrored, Math.abs(at(im.spec, i, c) - F)); });
       }
       return { far, tilt, passed, mirrored, water, floor };
     };
-    const a = read(ship.exe), b = read(bad.exe);
-    check('0d. the denoiser is told how far off the water and the floor are, at every pixel of a leaning camera, to a micron', a.water > 5000 && a.floor > 1000 && a.far < 1e-6 && a.tilt < 1e-6 && b.far > 1e-4,
-      `farthest out ${p3(a.far * 1e6)} µm over ${a.water} pixels of water and ${a.floor} of floor, its normal level to ${p3(a.tilt)}; with the ray's length laid along the axis, as it was, ${p3(b.far * 1e6)} µm`);
-    check('0f. the denoiser is told the share of the light the water passes (Fresnel at three faces, the dye by Beer) and the share it mirrors', a.passed < 1e-5 && a.mirrored < 1e-5 && b.passed > 0.1 && b.mirrored > 0.1,
-      `farthest out ${p3(a.passed)} and ${p3(a.mirrored)} of 1 (bar 1e-5); told as 1 and 1, ${p3(b.passed)} and ${p3(b.mirrored)}`);
+    const flat = [0, 0, 1], a = read(ship.exe, leaning, flat), b = read(bad.exe, leaning, flat), as = read(ship.exe, sloping, up), bs = read(bad.exe, sloping, up);
+    check('0d. the denoiser is told how far off the water and the floor are, at every pixel of a leaning camera, to a micron, and which way the water faces, level or on a slope',
+      a.water > 5000 && a.floor > 1000 && as.water > 5000 && a.far < 1e-6 && as.far < 1e-6 && a.tilt < 1e-6 && as.tilt < 1e-4 && b.far > 1e-4 && bs.tilt > 0.05,
+      `farthest out ${p3(a.far * 1e6)} µm over ${a.water} pixels of water and ${a.floor} of floor, its normal level to ${p3(a.tilt)}; on a slope ${p3(as.far * 1e6)} µm over ${as.water} and the normal to ${p3(as.tilt)}; with the ray's length laid along the axis, as it was, ${p3(b.far * 1e6)} µm, and with every liquid told level ${p3(bs.tilt)}`);
+    const passed = Math.max(a.passed, as.passed), mirrored = Math.max(a.mirrored, as.mirrored);
+    check('0f. the denoiser is told the share of the light the water passes (Fresnel at three faces, the dye by Beer) and the share it mirrors, level or on a slope', passed < 1e-5 && mirrored < 1e-5 && b.passed > 0.1 && b.mirrored > 0.1,
+      `farthest out level ${p3(a.passed)} and ${p3(a.mirrored)} of 1, on a slope ${p3(as.passed)} and ${p3(as.mirrored)}; told as 1 and 1, ${p3(b.passed)} and ${p3(b.mirrored)}`);
   }
-  // 0e. a bubble lying under level water: what is in front of the camera is the bubble, where Snell puts it
+  // 0e. a bubble under level water, and one whose dome stands out of it: what is in front of the camera is the
+  // bubble, where Snell puts it. A dome is met first and straight, and mirrors by Airy's law at the thickness its
+  // film has there, 700 nm at the water and 150 at the crown; round its foot the rest of it is seen through the water.
   {
-    const c = [0.0004, -0.0003, 0.001], R = 0.0008, scene = { ...base, eye: [0.004, -0.006, 0.03], fovY: 0.12, spheres: [[...c, R, 150, 700, 1.33, 0]] };
-    const read = (exe) => {
-      const im = traceCpu(exe, 'under', scene, { size, jitter });
-      let ball = 0, wrong = 0, worst = 0, far = 0;
+    const film = [150, 700, 1.33], under = { c: [0.0004, -0.0003, 0.001], R: 0.0008 }, dome = { c: [-0.0003, 0.0004, 0.0021], R: 0.0009 };
+    const read = (exe, { c, R }) => {
+      const im = traceCpu(exe, 'ball', { ...base, eye: [0.004, -0.006, 0.03], fovY: 0.12, spheres: [[...c, R, ...film, 0]] }, { size, jitter });
+      const meet = (o, d) => { const oc = sub(o, c), tc = -dot(oc, d), miss = Math.hypot(...along(oc, d, tc)); return { miss, p: miss < R ? along(o, d, tc - Math.sqrt(R * R - miss * miss)) : null }; };
+      let ball = 0, out = 0, wrong = 0, worst = 0, far = 0, mirrored = 0, passed = 0, lost = 0;
       for (const i of pixels) {
-        const d = rayOf(im, i), p = along(im.eye, d, (SURFACE - im.eye[2]) / d[2]), w = O.refract(d, [0, 0, 1], 1, nw);
-        const oc = sub(p, c), tc = -dot(oc, w), miss = Math.hypot(...along(oc, w, tc));
-        if (Math.abs(miss - R) < 0.01 * R) continue;   // the outline itself, where the normal turns faster than a float can say
-        const spot = miss < R ? along(p, w, tc - Math.sqrt(R * R - miss * miss)) : p, n = miss < R ? sub(spot, c).map((v) => v / R) : [0, 0, 1];
-        if (miss < R) ball++;
+        const d = rayOf(im, i), p = along(im.eye, d, (SURFACE - im.eye[2]) / d[2]), w = O.refract(d, [0, 0, 1], 1, nw), over = meet(im.eye, d), stands = over.p !== null && over.p[2] > SURFACE;
+        const under = meet(p, w), seen = stands ? over : under;
+        // The outlines themselves, where the normal turns faster than a float can say, and the line the water meets the dome on.
+        if ((c[2] + R > SURFACE && Math.abs(over.miss - R) < 0.01 * R) || Math.abs(under.miss - R) < 0.01 * R || (over.p && Math.abs(over.p[2] - SURFACE) < 2e-6)) continue;
+        const spot = seen.p ?? p, n = seen.p ? sub(spot, c).map((v) => v / R) : [0, 0, 1];
+        if (seen.p) ball++; if (stands) out++;
         const off = Math.max(...n.map((v, k) => Math.abs(at(im.normal, i, k) - v)));
-        worst = Math.max(worst, off); if (off > 0.01) wrong++;
+        worst = Math.max(worst, off); if (!(off < 0.01)) wrong++;
         far = Math.max(far, Math.abs(metres(at(im.depth, i, 0)) - dot(sub(spot, im.eye), im.camera.f)));
+        // A ray the gas has bent can come down on the floor past the critical angle (sine over 1 / 1.33), and then
+        // none of it leaves: its passed share is 0, and is asked to be 0 there and nowhere else.
+        let turned = false;
+        if (seen.p && !stands) {
+          const gas = O.refract(w, n, nw, 1), leave = gas && along(spot, gas, -2 * R * dot(gas, n)), wet = gas && leave[2] < SURFACE && O.refract(gas, sub(c, leave).map((v) => v / R), 1, nw);
+          turned = Boolean(wet) && wet[2] < 0 && nw * Math.hypot(wet[0], wet[1]) > 1;
+          if (turned) lost++;
+        }
+        const crown = c[2] + R - SURFACE, F = stands ? O.filmRgb(film[1] + (film[0] - film[1]) * (spot[2] - SURFACE) / crown, -dot(d, n), 1, film[2], 1) : [0, 0, 0].fill(O.fresnel(-d[2], 1, nw));
+        F.forEach((v, k) => {
+          mirrored = Math.max(mirrored, Math.abs(at(im.spec, i, k) - v));
+          const left = at(im.albedo, i, k); if (!(turned ? left === 0 : left > 0 && left <= 1 - v + 1e-5)) passed++;
+        });
       }
-      return { ball, wrong, worst, far };
+      return { ball, out, wrong, worst, far, mirrored, passed, lost };
     };
-    const a = read(ship.exe), b = read(bad.exe);
-    check('0e. the denoiser is told of a bubble lying under the water: its own round normal and depth, inside the outline Snell\'s law draws and nowhere else', a.ball > 500 && a.wrong === 0 && a.far < 2e-6 && b.wrong > 0.9 * a.ball,
-      `${a.ball} pixels of bubble, ${a.wrong} of the picture's normals wrong (worst ${p3(a.worst)}, bar 0.01), the depth out by ${p3(a.far * 1e6)} µm at most; stopped at the first face, as it was, ${b.wrong} are wrong`);
+    // NaN is caught by the measures themselves: Math.max hands it on, and no bar below is met by it.
+    const a = read(ship.exe, under), b = read(bad.exe, under), s = read(ship.exe, dome), t = read(bad.exe, dome), good = (q) => q.wrong === 0 && q.worst < 0.01 && q.far < 2e-6 && q.mirrored < 1e-3 && q.passed === 0;
+    check('0e. the denoiser is told of a bubble, under the water or standing out of it: its own round normal and depth, inside the outline Snell\'s law draws and nowhere else, and the share its film mirrors by Airy\'s',
+      a.ball > 500 && a.out === 0 && a.lost > 100 && s.out > 500 && good(a) && good(s) && b.wrong > 0.9 * a.ball && t.mirrored > 0.5,
+      `under it ${a.ball} pixels of bubble, ${a.wrong} normals wrong (worst ${p3(a.worst)}, bar 0.01), the depth out by ${p3(a.far * 1e6)} µm at most, no light through where the floor turns it all back (${a.lost} pixels); standing out ${s.out} of ${s.ball} are dome, ${s.wrong} wrong (worst ${p3(s.worst)}), ${p3(s.far * 1e6)} µm, its mirrored share out by ${p3(s.mirrored)} of 1 (told as 1, ${p3(t.mirrored)}) and ${s.passed + a.passed} passed shares more than what is left; stopped at the first face, as it was, ${b.wrong} are wrong`);
   }
   // 0g. a hard-edged lamp behind the bare floor and nothing else: a pixel whose stated place looks past the lamp's rim
   // is black, unless some sample looked elsewhere. (Read outside the rim and not within it: the floor sends some
@@ -171,7 +203,7 @@ export function rayCpuLines(check, O) {
       for (const i of pixels) {
         const d = rayOf(im, i), p = along(im.eye, d, (-0.1 - im.eye[2]) / d[2]), r = Math.hypot(p[0], p[1]), v = at(im.color, i, 1);
         if (Math.abs(r - RIM) < 1e-5) continue;
-        if (r < RIM) { lit++; if (v === 0) dark++; } else if (v !== 0) leaked++;
+        if (r < RIM) { lit++; if (!(v > 0)) dark++; } else if (v !== 0) leaked++;
       }
       return { leaked, dark, lit };
     };
@@ -194,10 +226,10 @@ export function rayCpuLines(check, O) {
     for (const [what, scene] of Object.entries(scenes)) {
       const how = { size, samples: 2, jitter, guides: false }, a = traceCpu(ship.exe, 'shared', scene, how), b = traceCpu(alone.exe, 'unshared', scene, how), c = traceCpu(bad.exe, 'loose', scene, how);
       const n = apart(a.color, b.color), per = (im) => im.traversals / (pixels.length * 2);
-      ok &&= n === 0 && per(a) < 0.7 * per(b) && b.color.some((v) => v > 0.5); tripped += apart(c.color, b.color) > 0 ? 1 : 0;
+      ok &&= n === 0 && per(a) < 0.7 * per(b) && b.color.every(Number.isFinite) && b.color.some((v, i) => i % 4 < 3 && v > 0.5); tripped += apart(c.color, b.color) > 0 ? 1 : 0;
       said.push(`${what}: ${p3(per(a))} rays a sample for ${p3(per(b))}, ${n} values apart`);
     }
-    check('0h. the colours of a sample share the rays they agree on: the same picture to the last bit, for under 0.7 of the rays', ok && tripped > 0, `${said.join('; ')}; taking a near ray's answer for its own spoils ${tripped} of 3`);
+    check('0h. the colours of a sample share the rays they agree on: the same picture to the last bit, for under 0.7 of the rays', ok && tripped === 3, `${said.join('; ')}; taking a near ray's answer for its own spoils ${tripped} of 3`);
     // Sixteen looks a pixel, spread over it, with nothing reading the guides: a picture and not a frame.
     return { w: size[0], h: size[1], px: traceCpu(ship.exe, 'picture', scenes['domes and bubbles under a lens'], { size, samples: 16, guides: false }).color };
   }

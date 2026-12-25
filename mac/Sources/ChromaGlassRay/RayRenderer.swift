@@ -336,6 +336,10 @@ public final class RayRenderer {
         ms["mesh"] = gpuMs(cb)
     }
 
+    /// Where in its traced pixels the last frame looked, as the kernel was told: the walk itself, for a check to
+    /// read, since `tier.jitter` says only what the walk was meant to be.
+    public private(set) var jitterUsed = SIMD2<Float>(0, 0)
+
     /// One frame. `mean` true keeps a running mean of every frame since `reset` (the reference); false is the tier's own finish.
     @discardableResult public func draw(mean: Bool = false, reset: Bool = false) -> MTLTexture {
         if reset { frame = 0 }
@@ -344,6 +348,7 @@ public final class RayRenderer {
         // With the denoiser on, every sample of a pixel looks through the one place the denoiser is told of, and the
         // guides are drawn; an average has no use for either, and takes the rest of its samples all over the pixel.
         gpu.misc.x = jx; gpu.misc.y = jy; gpu.misc.w = denoising && !mean ? 1 : 0
+        jitterUsed = SIMD2(gpu.misc.x, gpu.misc.y)
         let cb = queue.makeCommandBuffer()!, e = cb.makeComputeCommandEncoder()!
         e.setComputePipelineState(tracePSO)
         e.setAccelerationStructure(accel, bufferIndex: 0); e.setIntersectionFunctionTable(table, bufferIndex: 1)

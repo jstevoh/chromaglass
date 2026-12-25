@@ -11,7 +11,7 @@
  * whether it reads our motion the way we write it was never asked: a sign turned round looks like a little more
  * smear. Line 11 moves the scene's bubbles a known step a frame and holds the last frame to the reference of where
  * they have got to, one direction at a time (told both at once, one sign right and one wrong still beats none),
- * and tells the denoiser the motion, none of it, and its opposite.
+ * and tells the denoiser the motion, none of it, half of it, half as much again, and its opposite.
  */
 const p3 = (v) => v.toPrecision(3);
 const CLIP = 4, light = (im, x, y) => { const i = (y * im.w + x) * 4; return Math.min(im.px[i], CLIP) + Math.min(im.px[i + 1], CLIP) + Math.min(im.px[i + 2], CLIP); };
@@ -54,25 +54,33 @@ export function readingLines(check, ref) {
     `edges kept: itself ${p3(e[0])}, averaged five pixels square ${p3(e[1])}, noise of 0.2 either way ${p3(e[2])}, moved three pixels ${p3(e[3])}; apart ${d.map(p3).join(', ')}`);
 }
 
-/** Lines 6b to 6d: line 6's four pictures of a plate that stands still. */
+/**
+ * Lines 6b and 6c: line 6's pictures of a plate that stands still. `plain` is what the app draws with no denoiser:
+ * a running average that keeps nine tenths of what it had each frame, so about its last nineteen frames count.
+ */
 export function stillLines(check, { ref, one, den, first, plain }) {
   const r = (q) => p3(apart(q, ref)), e = (q) => edgesKept(q, ref);
-  check('6b. 32 frames through the denoiser are no farther from the reference than its first frame: what it adds up helps (PLAN 52-13i)', apart(den, ref) <= apart(first, ref),
-    `32 frames ${r(den)}, the first ${r(first)}, one raw frame ${r(one)}, a plain mean of the 32 ${r(plain)}; it was 0.063 and 0.041 when the guides and the walk were wrong`);
-  // The mean of the same half-size frames drawn up to size is the softest thing this could honestly be: it never
-  // had the pixels between. A scaler that was handed 32 frames laid in different places has.
-  check('6c. and they keep at least the edges a plain mean of the same frames keeps', e(den) >= e(plain),
-    `of the reference's edges, 32 frames keep ${p3(e(den))}, the first ${p3(e(first))}, the plain mean ${p3(e(plain))}`);
+  // By a tenth: frames it threw away, each drawn as if it were the first, would land a hair to either side of the first.
+  check('6b. 32 frames through the denoiser are nearer the reference than its first frame, by a tenth: what it adds up helps (PLAN 52-13i)', apart(den, ref) < 0.9 * apart(first, ref),
+    `32 frames ${r(den)}, the first ${r(first)}, one raw frame ${r(one)}, the running average of the 32 ${r(plain)}; it was 0.063 and 0.041 when the guides and the walk were wrong`);
+  // The average of the same half-size frames drawn up to size is the softest thing this could honestly be: it never
+  // had the pixels between. A scaler handed 32 frames laid in different places has. Kept edges alone say nothing of
+  // the denoising (noise has none to lose, line 0i), so this line stands beside 6b and never instead of it.
+  check('6c. and they keep at least the edges the running average of as many frames keeps', e(den) >= e(plain),
+    `of the reference's edges, 32 frames keep ${p3(e(den))}, the first ${p3(e(first))}, the running average ${p3(e(plain))}`);
 }
 
-/** Line 6d: the places the frames look from, as the app hands them to the scaler: a one-frame picture of each denoised tier, which says its walk. */
+/**
+ * Line 6d: the places the frames looked from, one for each frame drawn, as the kernel was told them. Drawn past the
+ * end of the walk, so that a renderer that stopped walking, or walked another walk than its tier's, is heard.
+ */
 export function walkLines(check, tiers) {
-  const said = tiers.map(({ tier: name, scale, phases, jitter }) => {
-    const want = placesWanted(scale), inside = jitter.every(([x, y]) => Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5);
+  const said = tiers.map(({ tier: name, scale, phases, jitter: looked }) => {
+    const want = placesWanted(scale), jitter = looked.slice(0, want), round = looked.length > want && looked.every((j, i) => j.join() === looked[i % want].join()), inside = jitter.every(([x, y]) => Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5);
     // Each of the shown pixels a traced one covers has to be looked through: a cell of a grid as fine as the shown picture.
     const n = Math.ceil(1 / scale), cells = new Set(jitter.map(([x, y]) => `${Math.floor((x + 0.5) * n)},${Math.floor((y + 0.5) * n)}`)).size;
     const apartAll = new Set(jitter.map((j) => j.join())).size;
-    return { ok: phases === want && jitter.length === want && apartAll === want && inside && cells === n * n, text: `${name} at ${p3(scale)}: ${phases} places for ${want}, ${cells} of ${n * n} shown pixels looked through` };
+    return { ok: phases === want && jitter.length === want && apartAll === want && round && inside && cells === n * n, text: `${name} at ${p3(scale)}: ${phases} places for ${want}, ${cells} of ${n * n} shown pixels looked through, ${looked.length} frames drawn${round ? '' : ' and the walk not gone round again'}` };
   });
   check('6d. the frames look through as many places in a traced pixel as the scaler asks for, each its own, and all over it', said.length > 0 && said.every((s) => s.ok), said.map((s) => s.text).join('; '));
 }
@@ -93,12 +101,14 @@ export function movingLines(check, { picture, base, lamp }) {
   const of = (q) => apart(q, ref);
   for (const [way, dx, dy] of [['across', step, 0], ['up', 0, step]]) {
     const move = ['--move', `${dx},${dy}`];
-    const [told, none, turned] = [1, 0, -1].map((k) => draw(`${way}-${k}`, 'low', frames, [...move, '--motion', String(k)]));
-    const smear = draw(`${way}-mean`, 'still', frames, move), best = Math.min(of(none), of(turned));
-    // By a tenth, and not by a hair: the three differ in nothing but what the denoiser was told, so a scaler that
+    const [told, none, turned, half, over] = [1, 0, -1, 0.5, 1.5].map((k) => draw(`${way}-${k}`, 'low', frames, [...move, '--motion', String(k)]));
+    const smear = draw(`${way}-mean`, 'still', frames, move), best = Math.min(...[none, turned, half, over].map(of));
+    // Half the motion and half as much again are asked too: a scale that is wrong by a factor (traced pixels for
+    // shown ones is a factor of two) still beats being told nothing.
+    // By a tenth, and not by a hair: they differ in nothing but what the denoiser was told, so a scaler that
     // paid the motion no heed would put them side by side.
-    check(`11. a plate moving ${way} is drawn where it has got to when the denoiser is told its motion, and not when it is told none or the opposite (PLAN 52-13p)`,
+    check(`11. a plate moving ${way} is drawn where it has got to when the denoiser is told its motion, and not when it is told none, half, half as much again or the opposite (PLAN 52-13p)`,
       told.denoiser && of(told) < 0.9 * best && of(told) < of(raw),
-      `from the reference of the last frame's place, told its motion ${p3(of(told))}, told none ${p3(of(none))}, told the opposite ${p3(of(turned))} (bar: under 0.9 of the nearer), one raw frame ${p3(of(raw))}; edges kept ${[told, none, turned].map((q) => p3(edgesKept(q, ref))).join(', ')}; for scale, standing still ${p3(of(still))}, a running mean's smear ${p3(of(smear))}; ${frames} frames of 1.5 traced pixels`);
+      `from the reference of the last frame's place, told its motion ${p3(of(told))}, told none ${p3(of(none))}, half ${p3(of(half))}, half as much again ${p3(of(over))}, the opposite ${p3(of(turned))} (bar: under 0.9 of the nearest), one raw frame ${p3(of(raw))}; edges kept ${[told, none, turned].map((q) => p3(edgesKept(q, ref))).join(', ')}; for scale, standing still ${p3(of(still))}, a running mean's smear ${p3(of(smear))}; ${frames} frames of 1.5 traced pixels`);
   }
 }

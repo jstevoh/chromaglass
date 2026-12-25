@@ -487,9 +487,9 @@ for (const nm of [150, 320]) {
   const den = picture('den-low', scene, { tier: 'low', frames: 32, mean: false });
   // Two more pictures say what the first line cannot. 32 frames against one would be passed by anything that
   // only averages, so the denoiser's first frame is asked too: it has no history, and what it gains over the
-  // raw frame is its own work. And the plain running mean of the same 32 frames (the `still` tier) is printed
-  // for scale and not held to: on a plate that does not move nothing beats averaging, which is why that tier
-  // exists; the denoiser is for the plate that moves, where there is nothing to average (line 11).
+  // raw frame is its own work. And the `still` tier's running average of 32 frames, which keeps nine
+  // tenths of what it had each frame, is printed for scale and not held to: on a plate that does not move
+  // nothing beats averaging, which is why that tier exists; the denoiser is for the plate that moves, where there is nothing to average (line 11).
   const first = picture('den-first', scene, { tier: 'low', frames: 1, mean: false });
   const plain = picture('den-mean', scene, { tier: 'still', frames: 32, mean: false });
   const rmse = (a) => { let s = 0; for (let i = 0; i < a.px.length; i++) if (i % 4 < 3) s += (Math.min(a.px[i], 4) - Math.min(ref.px[i], 4)) ** 2; return Math.sqrt(s / (a.px.length * 0.75)); };
@@ -497,10 +497,10 @@ for (const nm of [150, 320]) {
     if (process.argv.includes('--no-denoiser')) console.log(` note 6. not run, as asked: ${den.device} has no MetalFX denoiser`);
     else check('6. the denoiser ran', false, `${den.device} has no MetalFX denoiser (macOS 26 and Apple silicon): say so with -- --no-denoiser to run the rest without it`);
   } else {
-    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, a plain running mean of the same 32 frames ${p3(rmse(plain))})`);
+    check('6. 32 frames of one path a pixel through the denoiser are nearer the reference than one raw frame, by half', rmse(den) < 0.5 * rmse(one), `denoised ${p3(rmse(den))}, one raw frame ${p3(rmse(one))} (root mean square from 256 averaged reference frames; for scale, the still tier's running average of 32 frames ${p3(rmse(plain))})`);
     check('6. the denoiser\'s first frame, with no history, is nearer the reference than the raw frame', first.denoiser && rmse(first) < rmse(one), `first denoised frame ${p3(rmse(first))}, raw ${p3(rmse(one))}`);
     stillLines(check, { ref, one, den, first, plain });
-    walkLines(check, ['low', 'high', 'max'].map((tier) => picture(`walk-${tier}`, scene, { tier, frames: 1, mean: false })));
+    walkLines(check, ['low', 'high', 'max'].map((tier) => picture(`walk-${tier}`, scene, { tier, frames: 40, size: [160, 100], mean: false })));
     movingLines(check, { picture, base, lamp: lampBelow(0.02) });
   }
   // 7. The page's fields through the app's own path (52-13d).
