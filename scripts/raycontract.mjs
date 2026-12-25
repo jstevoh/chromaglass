@@ -132,10 +132,52 @@
  *      line above, owed with the build)
  * And held always: RayRenderer.swift's maxSpheres is read (line 2's bar).
  *
+ * (D) Foam cells as clipped spheres, PLAN 52-13g: lines 9 to 13b, written and
+ * argued in scripts/raycontractCells.mjs (this file is near the size where
+ * new code goes beside it), run from here on this check's own helpers.
+ *
+ *   9. the control, held always: pressed bubbles reach the body as whole
+ *      spheres that cross (the old path the cells replace), where they were
+ *      written; a bubble apart crosses none; the raft's seven cross as twelve
+ *      pairs and six threes
+ *  9b. the control for 11b and 13: three unequal bubbles in mutual touch sit
+ *      at three heights and cross as three pairs and one three, no wall half
+ *      way between its centres, the line the three walls share leaning and
+ *      inside all three; a bubble wholly inside another crosses nothing
+ *  9c. the control for 12b and 13b: the raft's bytes with one sphere moved
+ *      0.6 mm in them read back moved, still crossing as before, its wall
+ *      with the middle somewhere else
+ *  10. [cells] two pressed pairs (equal, and a 4 mm bubble against a 1.6 mm
+ *      one at another height) and a bubble apart: each pressed sphere carries
+ *      exactly one plane, its normal along the line of centres to 1e-5, its
+ *      offset the meeting circle's to 2e-7 m, the same film from both sides;
+ *      the bubble apart carries none
+ *  11. [cells] a raft, one bubble with six equal neighbours 1.5 radii away:
+ *      the middle carries six planes each half the spacing out, each outer one
+ *      three, twenty-four in all, to the same bars
+ *  11b. [cells] the unequal three: two planes on each, on its own meeting
+ *      circles (a plane half way between the centres is off by up to 1.3 mm);
+ *      the bubble inside another and the one round it carry none
+ *  12. [cells] the live path: `raysFrame` handed the pressed pairs as its
+ *      view's bubbles sends the same walls. Held always: it sends their five
+ *      spheres
+ *  12b. [cells] the walls cross in the bytes: read from line 9c's moved
+ *      bytes, the walls are still the raft's as it was encoded. A reader that
+ *      works the walls out from the spheres it reads puts them where the moved
+ *      sphere asks (0.3 mm and 6° off), and the Mac's tracer, which reads only
+ *      the bytes, would have been sent none
+ *  13. [borders] the raft has six borders and the unequal three one, one per
+ *      three cells in mutual touch, each on the line its three walls share (to
+ *      2e-7 m), along it (to 1e-6), its point inside all three cells, with a
+ *      radius above nothing and under its cells'; the pairs have none
+ *  13b. [borders] and the borders cross in the bytes, as 12b's walls do
+ * Lines 9 to 13b print before 7 and 8, which sum up every body read.
+ *
  * Owed lines print as owed while what they ask for is measured absent: no
  * speck reaches the body (A); the live fields send the oil's layer as the
  * liquid's top, or the page has no reader that returns two layers (B); the
- * page's reader returns no wall (C). The PR that builds one takes its id out
+ * page's reader returns no wall (C); no sphere the reader returns carries a
+ * plane, or no scene a border (D). The PR that builds one takes its id out
  * of --owed in scripts/checks.json and never edits a line or a bar.
  *
  * Numbers typed here from the laws, not read from the files under test:
@@ -147,8 +189,9 @@
  */
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
+import { cellLines } from './raycontractCells.mjs';
 
-const IDS = ['specks', 'oil', 'wall'];
+const IDS = ['specks', 'oil', 'wall', 'cells', 'borders'];
 const checks = [];
 const check = (name, ok, detail = '') => {
   checks.push(!!ok);
@@ -159,7 +202,7 @@ const owed = new Set(flag ? flag.slice('--owed='.length).split(',').filter(Boole
 const unknown = [...owed].filter((id) => !IDS.includes(id));
 if (unknown.length) check('every id in --owed is a line of this check', false, `unknown: ${unknown.join(', ')} (known: ${IDS.join(', ')})`);
 /* Each id's absence is measured below, from what the bytes carry, before its lines are judged. */
-const absent = { specks: false, oil: false, wall: false };
+const absent = { specks: false, oil: false, wall: false, cells: false, borders: false };
 const owedCheck = (id, name, ok, detail) => {
   if (!owed.has(id)) return check(name, ok, detail);
   if (ok) return check(name, false, `${detail}; it passes, so it is no longer owed: take "${id}" out of --owed`);
@@ -401,6 +444,9 @@ const tryDecode = (bytes, what) => {
   check('6. the need, held: under Dish Spread the view the page sends is taller than the dish, so the stage round its wall is in the picture',
     tall > 1.2, `the picture ${p3(tall)} dishes tall (span), the dish 1`);
 }
+
+/* ── 9–13b. foam cells as clipped spheres (52-13g), in raycontractCells.mjs ── */
+await cellLines({ L, F, SIDE, DISH, check, owedCheck, absent, decode, decodeErrs, lastDecodeErr: () => decodeErr, encode, readBody, tryDecode, bubbles, sphereOk, near, p3 });
 
 if (decode) {
   check('7. held: the page\'s reader reads every body handed it, and its dish, depth and spheres are this check\'s own reading of the same bytes',

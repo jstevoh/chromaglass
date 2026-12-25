@@ -18,8 +18,9 @@
  *     licence changing, and the readings the component's
  *     props hold in refs (the room's and the film's `scene`, the `tempo`),
  *     read twenty times a second and sent when they change. A fader's ride is
- *     the page's function: it is laid here on every page frame and what it
- *     changes goes as a `settings` with `source: 'ride'`.
+ *     the page's object: it is laid on the page and what it changes goes as
+ *     a `settings` with `source: 'ride'`, sent as each write is made
+ *     (plateRide.ts).
  *   - `handle`: the plate's handle as the app calls it, each act a `command`
  *     and each question answered at once from what the worker last said (the
  *     pushed `reads`, or the last answer to an `ask` this sent the time
@@ -65,7 +66,8 @@ import type { ToWorker, FromWorker, WorkerOpen, WorkerReads, PageRect } from '..
 import { attachPagePointer, type PagePointer, type PointerView, type PointerSink, type PointerBoxes } from '../engine/pointer';
 import type { HandSample, ShotMsg } from '../engine/messages';
 import type { DeskState } from '../engine/messages';
-import { settingsPatch } from '../engine/inbox';
+import { makeRideSender, type RideSender } from './plateRide';
+import type { RideLay } from '../lib/ride';
 import { rackClock, startRack, startDeckRack } from '../lib/focusDissolve';
 import { showNow } from '../lib/showClock';
 import { workerEngineAsked } from '../lib/engineAddress';
@@ -106,7 +108,7 @@ export function engineInWorker(draft: boolean): boolean {
 /** What the page reads, each time, of the props it keeps in refs. */
 interface WorkerProps {
   settings: () => VisualizerSettings;
-  ride: () => ((base: VisualizerSettings) => VisualizerSettings) | undefined;
+  ride: () => RideLay<VisualizerSettings> | undefined;
   scene: () => SceneReading | null | undefined;
   film: () => SceneReading | null | undefined;
   tempo: () => TempoSource | null | undefined;
@@ -183,6 +185,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       sendFingerMap();
       return true;
     }
+    // The desk's settings go through the ride's sender, which keeps the overlay right on both sides of them (plateRide.ts, 50d-5b-1).
+    if (m.type === 'settings' && riding) { riding.desk(() => post(m as ToWorker)); return true; }
     post(m as ToWorker);
     return true;
   };
@@ -194,14 +198,14 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
   let toolNow = 'dropper';
   /** Whether `layerNow` and `toolNow` follow the desk yet: from the first open on, `send` keeps them current. */
   let deskKnown = false;
-  /** The fader's ride as last sent (see `open`), laid over the props' settings for the pointer. */
-  let ridden: Partial<VisualizerSettings> = {};
+  /** The fader's ride as it is sent (see `open` and plateRide.ts); what it last sent is laid over the props' settings for the pointer. */
+  let riding: RideSender | null = null;
   let pointer: PagePointer | null = null;
   const view: PointerView = {
     shot: () => shot,
     turn: (layer) => shot.turns[layer] || 0,
     layer1View: () => shot.layer1View,
-    settings: () => { const base = props.settings(); for (const _ in ridden) return { ...base, ...ridden }; return base; },
+    settings: () => { const base = props.settings(); const ridden = riding?.ridden(); for (const _ in ridden) return { ...base, ...ridden }; return base; },
     layer: () => layerNow,
     tool: () => toolNow,
     size: () => drawn,
@@ -564,18 +568,23 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       }
     }, 50);
 
-    // The fader's ride, laid on every page frame; what it changes goes as `source: 'ride'`.
-    ridden = {};
+    /*
+      The fader's ride (PLAN 50d-5b-1). It is the page's object, so the page
+      lays it and sends what it changes as `source: 'ride'`. The sender hears
+      each write from the ride itself and posts inside that call, stamped
+      where the fader moved; it used to wait here for the page's next frame
+      (about 8 ms on average at 60 Hz, and for ever on a page whose frames
+      have stopped). The frame still asks, for what moves the overlay without
+      a write: the settings under it, a blackout's fade, a new ride function.
+      A new engine starts with nothing laid, so each open makes a new sender.
+    */
+    riding?.close();
+    const sender = riding = makeRideSender({ ride: props.ride, settings: props.settings, had: at.settings, post, now });
     let frame = 0;
     const rideFrame = () => {
       frame = requestAnimationFrame(rideFrame);
       pictures.pump();
-      const lay = props.ride();
-      const base = props.settings();
-      const over = lay ? settingsPatch(base, lay(base)) : {};
-      if (Object.keys(settingsPatch(ridden as VisualizerSettings, over as VisualizerSettings)).length === 0) return;
-      ridden = over;
-      post({ type: 'settings', at: now(), source: 'ride', patch: over });
+      sender.frame();
     };
     frame = requestAnimationFrame(rideFrame);
 
@@ -678,6 +687,8 @@ export function makeWorkerPlate(props: WorkerProps, calls: WorkerCalls, film: Wo
       mine.detach();
       if (pointer === mine) pointer = null;
       cancelAnimationFrame(frame);
+      sender.close();
+      if (riding === sender) riding = null;
       clearInterval(readings);
       sized.disconnect();
       for (const [t, type, fn] of listeners) t.removeEventListener(type, fn);
