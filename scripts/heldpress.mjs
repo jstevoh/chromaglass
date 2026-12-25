@@ -167,12 +167,19 @@ const line = (id, name, ok, detail, mainState) => {
   care how strong the twist is. If the press moves into a helper, the helper
   goes in src/lib/pressRing.ts (whose exports are in scope here); a name the
   paths use that is not in scope fails the line by name.
+
+  `viewerShare` is in scope too since PLAN 59-57b: both paths now lay the
+  palm at the room's share of its width (Closest Viewers), and the stand-in
+  settings below name no room, which is Far, a share of exactly 1, so the
+  palm these lines press is the 30 and the 20 + 12 × amount cells it was.
+  What the share does to the palm is `npm run viewers`' to hold, not this
+  check's.
 */
 let nodeTwist = null;
 {
   const fs = await import('node:fs');
   const out = 'node_modules/.cache/heldpress-press.mjs';
-  await build({ stdin: { contents: "export * from './src/lib/pressRing.ts'; export { handPress } from './src/sim/pressLay.ts';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
+  await build({ stdin: { contents: "export * from './src/lib/pressRing.ts'; export { handPress } from './src/sim/pressLay.ts'; export { viewerShare } from './src/lib/viewers.ts';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'warning' });
   const M = await import(`../${out}`);
   const lv = frameLoopSource();   // the hand's press is in src/engine/frame/step.ts since PLAN 50c-7b
   const between = (from, to) => {

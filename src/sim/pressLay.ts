@@ -76,19 +76,38 @@ export interface PressHand {
   squeezeOut(cx: number, cy: number, radius: number, amount: number): void;
 }
 
+/** The palm's three bowls, cells of the 128 grid, widest first: what `handPress` lays at Far. */
+export const PALM_RADII: readonly [number, number, number] = [30, 18, 8];
+
 /**
  * The Press tool's hand on the glass for one step of `dtSeconds`, at Amount
  * `k` (squared already) and Fingering `fingering`: three bowls, 30, 18 and 8
  * cells of the 128 grid, and the old plate's carry. Moved out of the
  * frame loop (LiquidVisualizer) so `npm run pressclock` and `npm run
  * heldpress` press with the very lay the hand does.
+ *
+ * `share` is the room's (Closest Viewers, lib/viewers.ts `viewerShare`: 1 at
+ * Far, a half at Middle, a quarter at Close), and it is the palm's width
+ * that takes it, not its weight. What was found (PLAN 59-57b): the beat's
+ * whole-glass press came down to the room's share of its footprint and the
+ * hand's did not, so at Close a held Press ran the liquid outward over a
+ * palm 60 cells across, which from half a picture width away fills more of
+ * the eye than the whole-glass kick does from two widths back. The rule is
+ * the kick's and for the kick's reason: under a closing glass the film runs
+ * outward at u(R) = R·(dh/dt)/(2h), so the same load on a palm of `share`
+ * the width, seen from `share` the distance, is the same flow on the eye.
+ * The rate laid (`pa`) is untouched, so the film closes to the same depth
+ * in the same time (pressclock, heldpress), under a smaller palm; nothing
+ * is faded or painted over. At a share of 1 every radius is the number it
+ * was (30 × 1 is 30 to the bit), which is how the two checks above, which
+ * hand in no share, press as they always have.
  */
-export function handPress(af: PressHand, x: number, y: number, k: number, fingering: number, dtSeconds: number, gridScale: number): void {
+export function handPress(af: PressHand, x: number, y: number, k: number, fingering: number, dtSeconds: number, gridScale: number, share = 1): void {
   const pa = pressOverStep(0.004 * k, dtSeconds);
-  af.applySquish(x, y, 30, pa, fingering, true);
-  af.applySquish(x, y, 18, pa, fingering);
-  af.applySquish(x, y, 8, pa, fingering);
-  af.squeezeOut(x, y, 30 * gridScale, pa);
+  af.applySquish(x, y, PALM_RADII[0] * share, pa, fingering, true);
+  af.applySquish(x, y, PALM_RADII[1] * share, pa, fingering);
+  af.applySquish(x, y, PALM_RADII[2] * share, pa, fingering);
+  af.squeezeOut(x, y, PALM_RADII[0] * share * gridScale, pa);
 }
 
 /** A bubble's standing squeeze on its footprint for one step (speciesPoll), a rate as the hand's is. */
