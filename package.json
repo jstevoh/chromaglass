@@ -239,6 +239,7 @@
     "jittermarks": "node scripts/jittermarkstest.mjs",
     "macbars": "node scripts/macbars.mjs --selftest",
     "framecost": "node scripts/framecost.mjs",
+    "lossdark": "esbuild scripts/lossdark.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/lossdark.mjs && node node_modules/.cache/lossdark.mjs",
     "ahead": "esbuild scripts/ahead.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ahead.mjs && node node_modules/.cache/ahead.mjs",
     "displayname": "node scripts/displaytest.mjs",
     "dawnplateclock": "node scripts/dawnplateclocktest.mjs",
