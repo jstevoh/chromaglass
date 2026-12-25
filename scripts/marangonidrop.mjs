@@ -18,7 +18,9 @@
  *
  * What the solver does (src/gpu/wgsl/fluid/layer.ts, src/gpu/fluid/layer.ts):
  * the layer's thickness H = h / h₀ is moved face by face by the lubrication
- * flux T = (h₀ dt / 2μ dx²) H² ΔΠ + (ρ g h₀³ dt / 3μ dx²) H³ ΔH, the dye (a
+ * flux T = (h₀ dt / 2μ dx²) H² ΔΠ + (ρ g h₀³ dt / 3μ dx²) H³ ΔP, where
+ * P = H − (σ / ρ g dx²) ∇²H is the layer's pressure head (its weight and its
+ * surface's curvature, PLAN 47g-2) solved for the end of the step; the dye (a
  * column amount) goes with the water that carries it, and the film with the
  * surface, which moves at 3/2 the layer's mean speed.
  *
@@ -63,6 +65,41 @@
  *                Depth 0 no film is laid and no layer is made. Before
  *                47g-9 the open dish laid no film and readLayer stayed
  *                null.
+ *  6.  levels    The layer levels at the rate its weight and its surface
+ *                tension set together (PLAN 47g-2). A ripple one part in
+ *                fifty high, laid with no film on the plate, has a known
+ *                answer: the step is implicit, so a ripple of grid
+ *                eigenvalue λ = 4 sin²(π / wavelength) keeps
+ *                1 / (1 + kG λ (1 + ℓ² λ)) of its height each step, with
+ *                kG = ρ g h₀³ dt / 3μ dx² and ℓ² = σ / ρ g dx² (3.0 cells²
+ *                at 128: the capillary length, 2.7 mm, is 1.7 cells). At
+ *                eight cells' wavelength the curvature term is 1.76 times
+ *                the weight's, at thirty-two it is a ninth of it, so the two
+ *                wavelengths weigh the two terms apart. Bar: every step's
+ *                kept share within 2% of that answer at 1 mm and at 0.3 mm.
+ *                Before 47g-2 the layer had no curvature term (and its
+ *                gravity, explicit, had its face conductance capped at
+ *                0.06 a sub-step): an
+ *                eight-cell ripple kept 0.452 of its height a step at 1 mm
+ *                where the answer is 0.316 (43% off), and 0.979 at 0.3 mm
+ *                where it is 0.945. The thirty-two-cell ripple is the
+ *                weight's own line (0.9457 against 0.9510 by weight alone):
+ *                it holds the gravity term while the eight-cell ones hold
+ *                the curvature's.
+ *  7.  moves     The layer goes with the plate across a regrid (PLAN
+ *                47g-3). Two crossed ripples at 1 mm, sixteen cells one way
+ *                and sixty-four the other, are moved from 128 to 192 and
+ *                back. The known answers: the new grid's H is the old one's
+ *                area mean, cell by cell (worked here on the CPU with the
+ *                overlap weights written out), so the water's volume does
+ *                not move; and the carried layer goes on levelling at the
+ *                new grid's own rate, the same formula as line 6 with 192's
+ *                kG and ℓ² (0.7692 a step for the sixteen-cell ripple).
+ *                Bars: 1e-5 on the area mean and on the mean H both ways,
+ *                2% on the rate, the carried ripple at least a quarter of
+ *                what was laid, and a regrid with nothing handed over
+ *                leaves no layer. Before 47g-3 a move started the new grid
+ *                at rest: this line read "the new grid has no layer".
  *
  *   npm run marangonidrop
  *
@@ -264,6 +301,161 @@ try {
       ? `milk at 8 s: min H ${tM.h.toFixed(3)}, rim H ${rM.peak.toFixed(3)} at r ${rM.r.toFixed(3)}; glycerine rim at r ${rG.r.toFixed(3)} (H ${rG.peak.toFixed(3)})`
       : `readLayer after milk ${made(milk) ? 'made' : 'null'}, after glycerine ${made(gly) ? 'made' : 'null'}: the app's pour laid no film on the open dish`)
       + `; ${dryText} (bars min < 0.9, rim > 1.03 at r ≥ ${edge.toFixed(3)}, glycerine's rim inside milk's; at 0 no film, no layer, centre ≥ 0.95)`);
+
+  /* Levelling against its known answer (PLAN 47g-2). No film, no dye: only
+     the layer's own weight and surface tension act on a ripple H = 1 + a
+     cos(2π x / wavelength), which the grid's closed walls carry exactly (a
+     whole number of waves across, cell centres at half steps, so the slope
+     at each wall is zero). The numbers the answer is made from are written
+     here and not read from the solver, so a wrong constant there fails:
+     water's density and tension, g, the lab plate's 200 mm across N cells,
+     and the layer's viscosity floor of 0.05 Pa·s (src/gpu/fluid/layer.ts:
+     the pool's own thinGapViscosity is under it at the lab's gap). The
+     ripple is read back by its own Fourier sum, so harmonics the H³
+     conductance makes (second order in a) are not counted as height; what
+     is left of H − 1 after the ripple is taken out is printed, and must
+     stay under a tenth of the ripple laid. */
+  const AMP = 0.02, LEVEL_STEPS = 4;
+  const level = (depth, cells) => page.evaluate(async ([N, STEP, depth, cells, AMP, steps]) => {
+    await lab.create(N, N);
+    const wave = (i) => Math.cos((2 * Math.PI * (i + 0.5)) / cells);
+    const laid = new Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) laid[j * N + i] = 1 + AMP * wave(i);
+    lab.setLayer(laid, depth);
+    const amps = [AMP];
+    let drift = 0, rest = 0;
+    for (let s = 0; s < steps; s++) {
+      await lab.step(1, { magnetSeconds: STEP, layerDepth: depth });
+      const layer = await lab.solver().readLayer();
+      if (!layer) return null;
+      let a = 0, sum = 0;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = layer.data[j * N + i]; a += (h - 1) * wave(i); sum += h; }
+      a *= 2 / (N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) rest = Math.max(rest, Math.abs(layer.data[j * N + i] - 1 - a * wave(i)));
+      drift = Math.max(drift, Math.abs(sum / (N * N) - 1));
+      amps.push(a);
+    }
+    return { amps, drift, rest };
+  }, [N, STEP, depth, cells, AMP, LEVEL_STEPS]);
+  const DX = 0.2 / N;
+  const kept = (depthMm, cells) => {
+    const kG = (1000 * 9.81 * (depthMm / 1000) ** 3 * STEP) / (3 * 0.05 * DX * DX);
+    const l2 = 0.072 / (1000 * 9.81 * DX * DX);
+    const lam = 4 * Math.sin(Math.PI / cells) ** 2;
+    return { all: 1 / (1 + kG * lam * (1 + l2 * lam)), weight: 1 / (1 + kG * lam) };
+  };
+  const levels = [];
+  for (const [depth, cells] of [[1, 8], [1, 32], [0.3, 8]]) {
+    const got = await level(depth, cells);
+    const want = kept(depth, cells);
+    const shares = got ? got.amps.slice(1).map((a, i) => a / got.amps[i]) : [];
+    const off = shares.length ? Math.max(...shares.map((s) => Math.abs(s / want.all - 1))) : Infinity;
+    levels.push({ depth, cells, want, shares, off, drift: got ? got.drift : Infinity, rest: got ? got.rest : Infinity });
+  }
+  check('6. a ripple levels at the rate its weight and its surface tension set together',
+    levels.every((l) => l.off <= 0.02 && l.drift <= 1e-5 && l.rest <= 0.1 * AMP),
+    levels.map((l) => `${l.depth} mm, ${l.cells} cells: kept a step ${l.shares.map((s) => s.toFixed(4)).join(', ')} (answer ${l.want.all.toFixed(4)}; by weight alone ${l.want.weight.toFixed(4)}), off ≤ ${(l.off * 100).toFixed(2)}%, mean H off 1 by ≤ ${l.drift.toExponential(1)}, off the ripple ≤ ${l.rest.toExponential(1)}`).join('; ')
+      + ` (bars 2%, 1e-5, ${(0.1 * AMP).toExponential(0)})`);
+
+  /* 7. The layer goes with the plate across a regrid (PLAN 47g-3). The lab's
+     regrid is the app's move: the old solver hands over, a new one at the
+     other size takes it. The layer laid is two ripples, sixteen cells long
+     across and sixty-four down, so a carry that turned or mirrored the plate
+     would read wrong, and it is stepped twice first so what moves is a layer
+     the solver has worked on. Three known answers. (a) Straight after the
+     move, before any step, every new cell is the area mean of the old cells
+     under it: worked out here from the old readback with the overlap
+     weights written out, 128 to 192 (each new cell two thirds of an old one,
+     so most straddle two) and back down. (b) The water's volume, mean H,
+     is the same on both grids. (c) The carried layer goes on levelling at
+     the new grid's own rate: the across ripple is twenty-four cells long at
+     192, and line 6's formula with that grid's kG and ℓ² says what share
+     it keeps a step. (d) What the steps after the move cannot tell, because
+     every step is handed the depth again: straight after the move, before
+     any step, the depth the plate is handed is the old solver's millimetre
+     and the settle clock reads the old solver's remainder to the bit (a
+     clock that has run two steps down from its 120 s, so neither a fresh
+     layer's 120 nor an unset 0 passes for it). The control is the move with
+     nothing handed over, which must leave no layer, so (a) cannot pass on a
+     layer the new solver made for itself. */
+  const MOVE_TO = 192, ACROSS = 16, DOWN = 64;
+  const moved = await page.evaluate(async ([N, M, STEP, AMP, ACROSS, DOWN]) => {
+    const pattern = (n, i, j) => 1 + AMP * Math.cos((2 * Math.PI * (i + 0.5) * N) / (ACROSS * n)) + 0.5 * AMP * Math.cos((2 * Math.PI * (j + 0.5) * N) / (DOWN * n));
+    /* The area mean, in units of 1 / (from × to) of the plate: old cell x spans
+       [x·to, (x+1)·to), new cell i spans [i·from, (i+1)·from). */
+    const area = (data, from, to) => {
+      const out = new Float64Array(to * to);
+      const span = (i) => { const a = i * from, b = a + from, list = []; for (let x = Math.floor(a / to); x * to < b; x++) list.push([x, Math.min(b, (x + 1) * to) - Math.max(a, x * to)]); return list; };
+      const spans = Array.from({ length: to }, (_, i) => span(i));
+      for (let j = 0; j < to; j++) for (let i = 0; i < to; i++) {
+        let sum = 0;
+        for (const [y, wy] of spans[j]) for (const [x, wx] of spans[i]) sum += wx * wy * data[y * from + x];
+        out[j * to + i] = sum / (from * from);
+      }
+      return out;
+    };
+    const mean = (d) => { let s = 0; for (let k = 0; k < d.length; k++) s += d[k]; return s / d.length; };
+    const worst = (got, want) => { let w = 0; for (let k = 0; k < want.length; k++) w = Math.max(w, Math.abs(got[k] - want[k])); return w; };
+    const ripple = (d, n) => { let a = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a += (d[j * n + i] - 1) * Math.cos((2 * Math.PI * (i + 0.5) * N) / (ACROSS * n)); return (2 * a) / (n * n); };
+    const lay = async () => {
+      await lab.create(N, N);
+      const laid = new Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) laid[j * N + i] = pattern(N, i, j);
+      lab.setLayer(laid, 1);
+      await lab.step(2, { magnetSeconds: STEP, layerDepth: 1 });
+      return (await lab.solver().readLayer()).data;
+    };
+    await lay();
+    await lab.regrid(M, false);
+    const bare = await lab.solver().readLayer();
+    const before = await lay();
+    const clock = lab.solver().layerSettle;
+    const up = await lab.regrid(M);
+    const depth = lab.solver().fields.layerMetres, clockAt = lab.solver().layerSettle;
+    const at = await lab.solver().readLayer();
+    if (!at) return { taken: up.taken, bare: !!bare, layer: false };
+    const amps = [ripple(at.data, M)];
+    for (let s = 0; s < 3; s++) {
+      await lab.step(1, { magnetSeconds: STEP, layerDepth: 1 });
+      amps.push(ripple((await lab.solver().readLayer()).data, M));
+    }
+    const fine = (await lab.solver().readLayer()).data;
+    await lab.regrid(N);
+    const back = await lab.solver().readLayer();
+    /* Pool Depth turned to 0 while the layer is still settling: the plate is
+       handed no layer on that step, and a move after it carries none. */
+    await lay();
+    await lab.step(1, { magnetSeconds: STEP, layerDepth: 0 });
+    const offDepth = lab.solver().fields.layerMetres;
+    await lab.regrid(M);
+    const off = await lab.solver().readLayer();
+    return {
+      taken: up.taken, bare: !!bare, layer: true, n: at.n,
+      up: worst(at.data, area(before, N, M)), upMean: Math.abs(mean(at.data) - mean(before)),
+      swing: worst(at.data, new Float32Array(M * M).fill(1)),
+      amps, depth, clock, clockAt, offDepth, off: !!off,
+      down: back ? worst(back.data, area(fine, M, N)) : Infinity, downMean: back ? Math.abs(mean(back.data) - mean(fine)) : Infinity,
+    };
+  }, [N, MOVE_TO, STEP, AMP, ACROSS, DOWN]);
+  const DXM = 0.2 / MOVE_TO;
+  const kGm = (1000 * 9.81 * 1e-9 * STEP) / (3 * 0.05 * DXM * DXM);
+  const l2m = 0.072 / (1000 * 9.81 * DXM * DXM);
+  const lamM = 4 * Math.sin((Math.PI * N) / (ACROSS * MOVE_TO)) ** 2;
+  const wantM = 1 / (1 + kGm * lamM * (1 + l2m * lamM));
+  const sharesM = moved.layer ? moved.amps.slice(1).map((a, i) => a / moved.amps[i]) : [];
+  const offM = sharesM.length ? Math.max(...sharesM.map((s) => Math.abs(s / wantM - 1))) : Infinity;
+  check('7. the layer goes with the plate across a regrid, and goes on levelling at the new grid\'s rate',
+    moved.taken && !moved.bare && moved.layer && moved.n === MOVE_TO && moved.swing >= 0.25 * AMP
+      && moved.up <= 1e-5 && moved.upMean <= 1e-5 && moved.down <= 1e-5 && moved.downMean <= 1e-5 && offM <= 0.02
+      && Math.abs(moved.depth - 0.001) <= 1e-9 && moved.clock > 0 && moved.clock < 120 && moved.clockAt === moved.clock
+      && moved.offDepth === 0 && !moved.off,
+    !moved.layer
+      ? `${N} to ${MOVE_TO}: the new grid has no layer (taken ${moved.taken}; with nothing handed over ${moved.bare ? 'a layer' : 'none'})`
+      : `${N} to ${MOVE_TO}: off the old layer's area mean by ≤ ${moved.up.toExponential(1)}, mean H moved ${moved.upMean.toExponential(1)}, the carried layer stands ≤ ${moved.swing.toFixed(4)} off rest;`
+        + ` then kept a step ${sharesM.map((s) => s.toFixed(4)).join(', ')} (answer at ${MOVE_TO} ${wantM.toFixed(4)}), off ≤ ${(offM * 100).toFixed(2)}%;`
+        + ` ${MOVE_TO} back to ${N}: off by ≤ ${moved.down.toExponential(1)}, mean H moved ${moved.downMean.toExponential(1)};`
+        + ` the plate is handed ${(moved.depth * 1000).toFixed(3)} mm before any step and the settle clock reads ${Number(moved.clockAt).toFixed(2)} s (the old solver's ${Number(moved.clock).toFixed(2)});`
+        + ` with nothing handed over ${moved.bare ? 'a layer' : 'no layer'}; with Pool Depth turned to 0 the plate is handed ${(moved.offDepth * 1000).toFixed(3)} mm and a move carries ${moved.off ? 'a layer' : 'no layer'} (bars 1e-5, 2%)`);
 } finally {
   await close();
 }
