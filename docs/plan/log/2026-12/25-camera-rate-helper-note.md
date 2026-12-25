@@ -35,8 +35,8 @@ The check is `npm run macshell -- --core`, two new parts of it. `scripts/macshel
 the real `plateMac.ts` on a stand-in window under the app's own two scripts, so the two spellings
 of the mark cannot part; `scripts/macshell-camerarate.mjs` holds 23 known cameras and 63
 made ones, and the app's own half statement by statement: of 22 faults planted in the camera's
-rule and code and eight in the note's, all turn a line red (12 and 5 were green in the first
-cut, which held only the order of the statements).
+rule and code and eight in the note's, all turn a line red. The first cut
+held only the order of the statements, which a review of the checks found too weak.
 
 Phone: nothing new to build. The phone's word for the loss has been there since 14j, and it is
 now the word, not the second one.
