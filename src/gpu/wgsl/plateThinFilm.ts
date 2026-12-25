@@ -168,6 +168,12 @@ fn thinFilmOver(c: vec3f, film0: f32, bare0: f32, t: texture_2d<f32>, fuv: vec2f
   Where the film is black (8 nm) it reflects next to nothing and the plate
   behind shows, which is the black lace. The table's sRGB is the plate's: the
   reference picture is soapFilmRgb's, encoded, over a dark ground.
+
+  Film Lamp (PLAN 59-50, lib/soapLamp.ts says why): a lamp on the film
+  brighter than the plate's light, and the iris closed for it. The film's
+  light is drawn at U.soapLamp and the plate behind at U.soapIris, both 1
+  with no lamp. What the film lets through stays 1 - R of the real film: a
+  brighter lamp in front does not make the film any less clear.
 */
 @group(0) @binding(18) var<storage, read> soapH: array<f32>;
 @group(0) @binding(19) var<uniform> soapLut: array<vec4f, ${Math.round(SOAP_LUT_MAX_NM / SOAP_LUT_STEP_NM) + 1}>;
@@ -226,7 +232,7 @@ fn soapFilmOver(c: vec3f, fuv: vec2f) -> vec3f {
   let w = clamp(U.soapFilm, 0.0, 1.0);
   let lin = mix(soapLut[k].rgb, soapLut[min(k + 1u, count - 1u)].rgb, pos - f32(k)) * SOAP_GAIN * w;
   let r = clamp(lin, vec3f(0.0), vec3f(1.0));
-  return soapEncode(soapDecode(c) * (vec3f(1.0) - r) + lin);
+  return soapEncode(soapDecode(c) * U.soapIris * (vec3f(1.0) - r) + lin * U.soapLamp);
 }
 
 /*
