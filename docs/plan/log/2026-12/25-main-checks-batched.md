@@ -1,0 +1,55 @@
+# Main's checks are a run of their own, one per batch of merges, and every nightly part ends
+
+Ships: 19ak-83, 19ak-40b, 19ak-70e
+
+In the week to 2026-12-24 main's deploy workflow ran 399 times and no run was green as a whole: 293
+cancelled, 104 failed. The nightly sweep never finished in seven nights. Publishing itself was fine:
+the page that says whether main is good was the part that said nothing.
+
+**Why the deploys read cancelled.** The checks were a job of the deploy, one suite at a time. GitHub
+keeps one run waiting in such a group and cancels the one that waited before it. A suite takes the
+best part of an hour and merges come every 8 to 30 minutes, so nearly every deploy had its checks
+thrown out of the queue.
+
+**What it is now.** `deploy.yml` builds and publishes, and its colour means that. The checks are
+`mainchecks.yml`. A merge asks `scripts/mainchecksdue.mjs`, which starts a suite when none is running
+or waiting, main has moved by more than documents, and five merges have gathered or 30 minutes have
+passed since the last one started. A suite asks again as it ends. None waits in a queue, so none is
+cancelled, and nothing sleeps on a runner. `reach.mjs` still decides what a suite measures, from the
+last suite that answered. The tools that read main (`culprit`, `standingreds`, `fingerprints`,
+`flakes`, `mainhold`) read these runs. Replayed on a made day of merges in the self-test: every
+suite runs to its end and no merge outside documents goes unmeasured.
+
+**Why the sweep never finished.** Of its parts, two were cut at their bound every night.
+
+- *lab23, the soap film.* Not a slow check: a fault in the app. A film that has drained and is drawn
+  again kept the pressure solved for the old film as the first guess for the new, thick one. The
+  thick film's push came out hundreds of times too fast, and the solver cut its step to suit: 5,922
+  sub-steps for one frame's step, 36 s on the software renderer, over and over. The same step from a
+  cold start needs 15 to 22. The redraw now starts the pressure from nothing, and the sub-steps are
+  capped at 256 (no real film came near it) with the speed held to what the cap can carry.
+  `npm run soapplate`: past 34 minutes and cut before, 31 of 31 in 6m49s after, with a new line on
+  the sub-steps each redraw asks for and one that pushes the film a thousandfold too hard. On a Mac
+  the Soap Film look could stall the same way when a film drained and was redrawn.
+- *lab18, the breaking Faraday dishes.* Four dishes, 111 simulated seconds, in one part. Now
+  `--part=break2` (lab18) and `--part=break12` (lab49), FARADAY_TIMES
+  Every line is kept. The one that compared the two drives' streaming (12× faster than 2×) needs both
+  dishes, so each half is held against a fixed speed between them instead: FARADAY_FLOW
+
+A part that is red still ends the sweep red: finishing means every part answers, not that reds hide.
+
+## Found
+- **19ak-83** (M, done here): main's deploy runs read cancelled because their checks queue; give the
+  checks a run of their own per batch of merges, left to finish.
+- **19ak-40b** (S, done here): faraday's breaking dishes never finish on CI; they are two parts now.
+- **19ak-83b** (S, open): `scripts/deploygate.sh` still works out whether a merge's checks may be
+  skipped, and nothing asks it that any more. Retire that half once a week of batched runs is read.
+- **19ak-83c** (S, open): the last merges of a burst, fewer than five and inside 30 minutes of a
+  suite's start, wait for the next merge or the nightly sweep. If a week's record shows a red found
+  only at night because of it, ask again on a schedule.
+
+## Notes
+- **19ak-70d**: the node parts now run once per batch, not once per merge, so most of the hours it
+  counts are already saved; re-measure before building it.
+- **19ak-57**: a-3's lone parts at the bound: faraday's `break` is two parts and `soapplate` (which
+  shared lab23) was a hang, fixed. See log 2026-12/25-main-checks-batched.md.
