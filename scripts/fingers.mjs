@@ -251,11 +251,13 @@ try {
   };
 
   // Every dark place on a circle and how much ferrofluid is in it, for `rings.json`
-  // only. The count above needs a place to be dark and to hold ferrofluid, and the
-  // glass between the case's sixteen dye patches is dark with nothing on it, so a
-  // thin film of ferrofluid over that glass counts as a finger the plate does not
-  // show. The angle is in degrees from the right, turning up; `counted` is how many
-  // of the place's samples passed the count's own test.
+  // only: no bar reads it. The count above says how many runs of samples passed, not
+  // which dark spot they came from or how far over the 0.2 they were, and both
+  // decide what a count means. Five "fingers" under the onset turned out to be the
+  // edges of two of the pool's own lobes at 0.23 and 0.28, each split wherever the
+  // ferrofluid dipped back under 0.2, while the dark glass between the dye patches
+  // held 0.15 at most and never counted. The angle is in degrees from the right,
+  // turning up; `counted` is how many of the place's samples passed the count's test.
   const placesOf = (at) => {
     const M = at.length, start = at.findIndex(q => q.L >= 0.2), places = [];
     let run = [];
