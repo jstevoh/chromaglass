@@ -92,8 +92,19 @@ final class WallCard {
     /// the frame it drew, which lies under this, so they cannot say whether the card is up.
     /// `showing` is the layer uncovered with a decoded picture in it, and `seconds` is where the
     /// clip is, which a reader takes twice to see it run. `reason` is why there is no card.
+    /// The rest is where it is, because a card showing in a layer of no size, under the plate's
+    /// or on no window would say `showing` all the same: `covers` is the layer uncovered, and
+    /// `wall`, `card` and `picture` are the sizes of the wall, of the black over it and of the
+    /// clip's own picture in that black, as the system laid it out, in points.
     func state() -> [String: Any] {
-        var out: [String: Any] = ["on": on, "showing": !layer.isHidden && screen.isReadyForDisplay]
+        var out: [String: Any] = ["on": on, "showing": !layer.isHidden && screen.isReadyForDisplay, "covers": !layer.isHidden]
+        if let wall = layer.superlayer {
+            func box(_ r: CGRect) -> [Double] { [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)] }
+            out["wall"] = box(wall.bounds)
+            out["card"] = box(layer.frame)
+            out["picture"] = box(screen.convert(screen.videoRect, to: wall))
+            out["top"] = wall.sublayers?.last === layer
+        }
         if let player {
             let at = player.currentTime().seconds
             out["seconds"] = at.isFinite ? at : 0

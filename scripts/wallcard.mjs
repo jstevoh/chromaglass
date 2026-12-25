@@ -12,9 +12,16 @@
  *   web wall   `CastDisplay`, bundled from its own source, as a receiver (a
  *              TV, a cast tab) and as the mirror (the projector's window):
  *              no card before the message, the card on it, the plate back on
- *              the next one, and the card up in a window that joins late.
- *              What is on the glass is read from a photograph: the whole clip,
- *              4:3, centred, on black, none of the show showing round it.
+ *              the next one, twice over. What is on the glass is read from a
+ *              photograph: the whole clip, 4:3, centred, on black, none of the
+ *              show showing round it, and no notice over it ("the show window
+ *              was closed", "gone quiet") once the show behind it goes.
+ *   the press  the show's own sender (`useCastFeed` and `useCastSender`, as
+ *              App() joins them) in a page that opens its projector window
+ *              the way Send to wall does: `setStandby` there, the photograph
+ *              here. A window opened while the card is up comes up with the
+ *              card, a cast tab that joins then does too, and a network
+ *              display is sent the same over the relay.
  *   silent     the wall's copy of the clip makes no sound in the room.
  *   no clip    a clip that cannot play leaves the plate up, not a black wall.
  *   Metal      `metalProjector.ts` over a stand-in for the Mac app's bridge:
@@ -74,10 +81,41 @@ const before = { name: 'before-54r-0c-2', setup(b) {
   b.onLoad({ filter: /CastDisplay\.tsx$/ }, () => ({ contents: castSrc.split('<StandbyLayer on={standby} />').join(''), loader: 'tsx', resolveDir: 'src/components' }));
 } };
 const castEntry = "import { createElement } from 'react'; import { createRoot } from 'react-dom/client'; import CastDisplay from './src/components/CastDisplay'; createRoot(document.getElementById('root')).render(createElement(CastDisplay));";
+// The show's side: the two hooks App() joins to feed a wall, joined the same way, with nothing else of the app.
+const deskEntry = `
+  import { createElement, useRef, useState } from 'react';
+  import { createRoot } from 'react-dom/client';
+  import { useCastFeed } from './src/app/useCastFeed';
+  import { useCastSender } from './src/hooks/useCastSession';
+  import { setStandby } from './src/lib/liveStandby';
+  import { DEFAULT_SETTINGS } from './src/types';
+  const same = (s) => s;
+  const ride = { desk: same, wall: same, cast: same };
+  const ear = { view: { get: () => null, subscribe: () => () => {} }, onReading: () => () => {}, debug: () => null };
+  const nothing = () => null;
+  const engines = () => [];
+  const relayed = [];
+  function Desk() {
+    const ready = useRef(() => {}), nudge = useRef(() => {}), toast = useRef(() => {});
+    const stage = useRef(null), mark = useRef(null), settings = useRef(DEFAULT_SETTINGS), render = useRef(null);
+    const [mirrors, setMirrors] = useState(0);
+    const cast = useCastSender(() => ready.current(), (size) => { stage.current = size; });
+    const feed = useCastFeed({
+      wallLook: null, wallSettings: DEFAULT_SETTINGS, effectiveSettings: DEFAULT_SETTINGS, isActive: true, isAutomated: false,
+      activeLayer: 0, seedCount: 0, clearTrigger: 0, drainTrigger: 0, activePresetId: null, presetSeq: 0, paletteLock: null,
+      shownOutput: undefined, castSend: cast.send, mirrorCount: mirrors, ridePlate: ride, markUrlRef: mark, bothEngines: engines,
+      setToastRef: toast, castReadyRef: ready, castNudgeRef: nudge, isCasting: cast.isCasting, ear, hear: nothing, songChange: null,
+      stageRef: stage, settingsRef: settings, renderAudioRef: render, renderAudio: null,
+    });
+    feed.relaySendRef.current = (m) => { relayed.push(m); };
+    window.desk = { cast, setMirrors, setStandby, relayed };
+    return null;
+  }
+  createRoot(document.getElementById('root')).render(createElement(Desk));`;
 const metalEntry = "import * as metal from './src/lib/metalProjector'; import { setStandby, standbyOn } from './src/lib/liveStandby'; window.lib = { ...metal, setStandby, standbyOn };";
 const offerEntry = "export { standbyOffer } from './src/components/StandbyPill'; export { CAST_CHANNEL } from './src/lib/castProtocol';";
-const [castJs, oldJs, metalJs, offerJs] = await Promise.all([
-  bundled(castEntry, [noPlate]), bundled(castEntry, [noPlate, before]), bundled(metalEntry), bundled(offerEntry),
+const [castJs, oldJs, metalJs, offerJs, deskJs] = await Promise.all([
+  bundled(castEntry, [noPlate]), bundled(castEntry, [noPlate, before]), bundled(metalEntry), bundled(offerEntry), bundled(deskEntry),
 ]);
 const { standbyOffer, CAST_CHANNEL } = await import(`data:text/javascript;base64,${Buffer.from(offerJs).toString('base64')}`);
 
@@ -100,23 +138,26 @@ const { standbyOffer, CAST_CHANNEL } = await import(`data:text/javascript;base64
 
 // ── the browser ──
 let clip = null;
-// The layer's classes, as Tailwind would write them; the probe also reads that the layer still has them.
+// The layer's classes, as Tailwind would write them; the probe also reads that the layer still has them. The
+// notices' too, with the level and the box they have on the site, so one laid over the card is in the photograph.
 const css = 'html,body{margin:0;height:100%}'
-  + '.fixed{position:fixed}.inset-0{inset:0}.relative{position:relative}.overflow-hidden{overflow:hidden}.h-screen{height:100vh}.w-full{width:100%}.h-full{height:100%}.bg-black{background:#000}.z-40{z-index:40}.object-contain{object-fit:contain}[data-testid=wall-show-warning]{visibility:hidden}';
+  + '.fixed{position:fixed}.inset-0{inset:0}.relative{position:relative}.overflow-hidden{overflow:hidden}.h-screen{height:100vh}.w-full{width:100%}.h-full{height:100%}.bg-black{background:#000}.z-40{z-index:40}.z-50{z-index:50}.absolute{position:absolute}.flex{display:flex}.items-center{align-items:center}.justify-center{justify-content:center}.px-6{padding-left:24px;padding-right:24px}.py-4{padding-top:16px;padding-bottom:16px}.text-center{text-align:center;color:#fff}.bg-black\\/70{background:rgba(0,0,0,.7)}.bg-black\\/80{background:rgba(0,0,0,.8)}.object-contain{object-fit:contain}[data-testid=wall-show-warning]{visibility:hidden}';
 const html = (js, body = '') => `<!doctype html><meta charset="utf-8"><style>${css}</style><body>${body}<div id="root"></div>${js ? `<script type="module" src="${js}"></script>` : ''}</body>`;
-const text = {
-  '/cast.js': castJs, '/old.js': oldJs, '/metal.js': metalJs,
-  '/cast.html': html('/cast.js'), '/old.html': html('/old.js'), '/metal.html': html('/metal.js'), '/send.html': html(null),
-  '/show.html': html(null, `<canvas id="liquid-canvas" width="320" height="180"></canvas><script>
+const canvas = `<canvas id="liquid-canvas" width="320" height="180"></canvas><script>
     window.__chromaglassFrame = () => {
       const c = document.getElementById('liquid-canvas'), g = c.getContext('2d');
       g.fillStyle = '#0a0'; g.fillRect(0, 0, c.width, c.height);
       window.__chromaglassMirror?.(c);
     };
-  </script>`),
+  </script>`;
+const text = {
+  '/cast.js': castJs, '/old.js': oldJs, '/metal.js': metalJs,
+  '/cast.html': html('/cast.js'), '/old.html': html('/old.js'), '/metal.html': html('/metal.js'), '/send.html': html(null),
+  '/show.html': html(null, canvas), '/desk.js': deskJs, '/desk': html('/desk.js', canvas),
 };
 const server = createServer((req, res) => {
-  const p = req.url.split('?')[0];
+  // As on the site, the projector's window is the show's own address with ?cast=true.
+  const p = req.url.includes('cast=true') ? '/cast.html' : req.url.split('?')[0];
   if (text[p]) { res.writeHead(200, { 'content-type': p.endsWith('.js') ? 'text/javascript' : 'text/html' }); res.end(text[p]); return; }
   if (p === '/live/standby.mp4' && clip) { res.writeHead(200, { 'content-type': 'video/webm', 'content-length': clip.length }); res.end(clip); return; }
   res.writeHead(404); res.end();
@@ -168,8 +209,13 @@ try {
   const whole = (g) => Math.abs(g.card - 0.75) < 0.01 && Math.abs(g.black - 0.25) < 0.01 && Math.abs(g.box[0] - 160) <= 2 && Math.abs(g.box[2] - 1120) <= 2 && g.box[1] <= 1 && g.box[3] >= 719;
   const plate = (g) => g.show > 0.99;
 
+  // A receiver says it is waiting until it hears from the show, and again four seconds after it last did.
+  const heard = () => send({ type: 'state', state: { presetSeq: 0, isActive: true } });
+
   const run = async (page) => {
     await ready(page);
+    await heard();
+    await page.waitForTimeout(150);
     const quiet = await glass(page);
     await send({ type: 'standby', on: true });
     const said = await upAt(page);
@@ -191,6 +237,8 @@ try {
     await page.waitForTimeout(300);
     const again = await glass(page);
     await send({ type: 'standby', on: false });
+    await page.waitForTimeout(300);
+    const last = await glass(page);
     const bad = [];
     if (!plate(quiet)) bad.push(`the show was ${pct(quiet.show)} of the glass before any press`);
     if (!said || !whole(up)) bad.push(`pressed, the card is ${pct(up.card)} of the glass in ${up.box}, black ${pct(up.black)}, the show ${pct(up.show)}`);
@@ -199,13 +247,14 @@ try {
     if (!clipState?.loop || !clipState?.moved) bad.push('its clip does not run on');
     if (!plate(down)) bad.push(`let go, the show is ${pct(down.show)} of the glass`);
     if (!whole(again)) bad.push(`pressed again, the card is ${pct(again.card)} of the glass`);
+    if (!plate(last)) bad.push(`let go again, the show is ${pct(last.show)} of the glass`);
     return { bad, line: `card ${pct(up.card)} of the glass in ${up.box}, black ${pct(up.black)}, show ${pct(up.show)}; let go, show ${pct(down.show)}` };
   };
   const mirrorOf = async (path) => {
     const show = await ctx.newPage();
     await show.goto(`${origin}/show.html`);
     const [w] = await Promise.all([ctx.waitForEvent('page'), show.evaluate((p) => { window.open(p, '_blank'); }, path)]);
-    return w;
+    return Object.assign(w, { show });
   };
   const receiverOf = async (path) => { const p = await ctx.newPage(); await p.goto(`${origin}${path}`); return p; };
 
@@ -213,6 +262,7 @@ try {
   {
     const page = await receiverOf('/cast.html');
     await ready(page);
+    await heard();
     await send({ type: 'standby', on: true });
     await page.waitForTimeout(1500);
     const g = await glass(page);
@@ -232,12 +282,85 @@ try {
     check(`${name}: the show, then on a press the whole card on black and silent, then the show again`, r.bad.length === 0, r.bad.join('; ') || r.line);
   }
 
-  // A window that opens while the card is up is told so by the show's answer to its hello (useCastFeed's
-  // sendNow with the mark, useCastSession's mirror hello), which is the same message, sent once it can hear.
+  // The show goes while the card is up: its window closed under the mirror, its messages stopped to the receiver.
   {
-    const src = [['src/app/useCastFeed.ts', "send({ type: 'standby', on: standbyOn() })"], ['src/app/useCastFeed.ts', "message: { type: 'standby', on: standbyOn() }"], ['src/hooks/useCastSession.ts', "bc.postMessage({ type: 'standby', on: standbyOn() }"]];
-    const missing = src.filter(([f, s]) => !readFileSync(f, 'utf8').includes(s)).map(([f, s]) => `${f}: ${s}`);
-    check('read in the source: a window that joins with the card up is sent the message, on all three ways a wall is reached', missing.length === 0, missing.join('; ') || 'the cast channel, the relay, the mirror\'s hello');
+    const [[, tv], [, wall]] = walls;
+    const bad = [];
+    for (const [name, page, go, says] of [
+      ['the projector\'s window', wall, () => wall.show.close(), 'The show window was closed'],
+      ['the receiver', tv, () => tv.waitForTimeout(4500), 'The show window has gone quiet'],
+    ]) {
+      await page.bringToFront();
+      await send({ type: 'standby', on: true });
+      await upAt(page);
+      await go();
+      const told = await page.getByText(says).waitFor({ state: 'attached', timeout: 5000 }).then(() => true, () => false);
+      await page.waitForTimeout(300);
+      const g = await glass(page);
+      if (!told) bad.push(`${name} never said "${says}"`);
+      if (!whole(g)) bad.push(`${name}: the card is ${pct(g.card)} of the glass, black ${pct(g.black)}`);
+    }
+    check('the show gone behind the card, the room still sees the whole card and no notice over it', bad.length === 0, bad.join('; ') || 'the mirror with its show window closed, the receiver with its link quiet');
+  }
+  for (const [, page] of walls) await page.close();
+
+  // The show's own press, through the show's own hooks, to a window the show opened. A context to itself: a message
+  // on the channel reaches every page of one.
+  {
+    const own = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const show = await own.newPage();
+    await show.goto(`${origin}/desk`);
+    await show.waitForFunction(() => !!window.desk);
+    const press = (on) => show.evaluate((on) => window.desk.setStandby(on), on);
+    const wallUp = async () => {
+      const [w] = await Promise.all([own.waitForEvent('page'), show.evaluate(() => { void window.desk.cast.startCast('window'); })]);
+      await w.setViewportSize({ width: 1280, height: 720 });
+      await ready(w);
+      return w;
+    };
+    const see = async (page, on) => { await page.bringToFront(); if (on) await upAt(page); await page.waitForTimeout(400); return glass(page); };
+    const seen = [];
+    const want = (name, g, ok) => { if (!ok) seen.push(`${name}: card ${pct(g.card)}, show ${pct(g.show)}`); };
+    let wall = await wallUp();
+    let g = await see(wall, false); want('opened, no press', g, plate(g));
+    if (await wall.locator('#stage-canvas').count() !== 1) seen.push('the window it opened is not the mirror');
+    await press(true); g = await see(wall, true); want('pressed', g, whole(g));
+    await press(false); g = await see(wall, false); want('let go', g, plate(g));
+    check('Stand by pressed in the show puts the card on the window it opened, and takes it off', seen.length === 0, seen.join('; ') || 'the plate, the card, the plate');
+
+    seen.length = 0;
+    await show.evaluate(() => window.desk.cast.stopCast());
+    await show.waitForFunction(() => !window.desk.cast.isCasting);
+    await press(true);
+    wall = await wallUp();
+    g = await see(wall, true); want('the projector\'s window opened with the card up', g, whole(g));
+    const tab = await own.newPage();
+    await tab.goto(`${origin}/cast.html`);
+    await ready(tab);
+    g = await see(tab, true); want('a cast tab that joined with the card up', g, whole(g));
+    await press(false);
+    g = await see(tab, false); want('the cast tab, let go', g, plate(g));
+    await press(true);
+    g = await see(wall, true); want('the window, pressed again', g, whole(g));
+    // The show reloaded has no card up; the window that outlived it is told so when it is taken back.
+    await show.reload();
+    await show.waitForFunction(() => window.desk?.cast.isCasting, null, { timeout: 8000 }).catch(() => seen.push('the reloaded show never took its window back'));
+    g = await see(wall, false); want('the window, its show reloaded', g, plate(g));
+    check('a wall that joins with the card up shows it, and one whose show reloaded lets it go', seen.length === 0, seen.join('; ') || 'the window and a cast tab; the window after a reload');
+
+    // A network display hears the relay and not the channel: what is handed to the relay, in order.
+    const relay = await show.evaluate(async () => {
+      const { desk } = window;
+      const rest = () => new Promise((r) => setTimeout(r, 150));
+      const cards = () => desk.relayed.splice(0).filter((m) => m.type === 'cast' && m.message.type === 'standby').map((m) => (m.message.on ? 'up' : 'down'));
+      const out = {};
+      await desk.setStandby(true); await rest(); out.none = cards();
+      desk.setMirrors(1); await rest(); out.joined = cards();
+      await desk.setStandby(false); await rest(); await desk.setStandby(true); await rest(); out.pressed = cards();
+      return out;
+    });
+    check('a network display is sent the card as it joins and on each press, and nothing is sent with none there', relay.none.length === 0 && relay.joined.join() === 'up' && relay.pressed.join() === 'down,up', JSON.stringify(relay));
+    await own.close();
   }
 
   for (const [name, page] of [['receiver', await receiverOf('/old.html')], ['mirror', await mirrorOf('/old.html')]]) {

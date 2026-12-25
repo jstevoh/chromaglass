@@ -352,15 +352,22 @@ function StageMirror({ source }: { source: HTMLCanvasElement }) {
       data-testid="cast-display"
     >
       <canvas ref={canvasRef} className="w-full h-full" id="stage-canvas" />
-      <StandbyLayer on={standby} />
-      <ShowWarningLayer />
+      {/*
+        The notices to whoever runs the show sit under the stand-by card, here and on the
+        receiver below (one level, and drawn before it): the card is up because something is
+        being put right, a show window reloaded or a link gone quiet is what that looks like
+        from here, and the room is to read the card and not the fault (PLAN 54r-0c-2). A card
+        that has no picture covers nothing, so then they still show.
+      */}
       {gone && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
+        <div className="fixed inset-0 flex items-center justify-center z-40 pointer-events-none">
           <div className="bg-black/80 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
             <p className="text-white/60 text-sm">The show window was closed</p>
           </div>
         </div>
       )}
+      <StandbyLayer on={standby} />
+      <ShowWarningLayer />
       <CastHint isFullscreen={isFullscreen} />
     </div>
   );
@@ -515,7 +522,7 @@ function CastReceiver() {
       />
 
       {(!linked || stale) && (
-        <div className="fixed inset-0 flex items-center justify-center z-50 pointer-events-none">
+        <div className="fixed inset-0 flex items-center justify-center z-40 pointer-events-none">
           <div className="bg-black/70 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-4 text-center">
             <img src={LOCKUP_URL} alt="ChromaGlass" className="mx-auto block h-9 w-auto" draggable={false} />
             <p className="text-white/80 text-sm font-medium mt-2">Cast Display</p>
@@ -602,7 +609,7 @@ function BlackoutCaption({ on }: { on: boolean }) {
   }, [on]);
   if (!show) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center" data-testid="wall-blackout">
+    <div className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center" data-testid="wall-blackout">
       <span className="font-mono text-[11px] tracking-widest" style={{ color: '#3F3F46' }}>blackout</span>
     </div>
   );

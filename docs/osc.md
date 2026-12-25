@@ -67,7 +67,7 @@ them is played, in order.
 | `performance-toggle` | Record a performance: what is painted, with the song |
 | `mix-fade-led`, `mix-fade-gel`, `mix-fade-lumia`, `mix-fade-front`, `mix-fade-back`, `mix-fade-film`, `mix-fade-mark` | A Mixer row's take button: out over its fade, or back in |
 | `live-stop` | End the Mac app's live stream (going live is only from the desk) |
-| `standby-on`, `standby-off` | The stand-by card on the Mac app's live stream in place of the show, or the show back (both ways, unlike going live: the next press undoes it) |
+| `standby-on`, `standby-off` | The stand-by card on every wall (the projector window, network displays, the Mac app's projector) and on the Mac app's live stream if one is up, in place of the show, or the show back (both ways, unlike going live: the next press undoes it) |
 | `ndi-on`, `ndi-off` | NDI® Out on or off (Mac app, Pro; the same switch as *Show → NDI® Out* and the phone's Controls row) |
 | `wall-test` | Toggle the projector's alignment test pattern on the wall |
 
