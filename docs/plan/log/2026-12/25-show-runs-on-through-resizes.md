@@ -31,7 +31,20 @@ frame it asks on its own refreshes, and it stops as soon as the page draws by it
 `PageAsk`, wired in `PageAsker.swift`). A show nobody has minimised is never asked. The helper's
 plate on the wall did not have the fault: 57 to 58 a second throughout.
 
-@@AIR@@
+The whole reading again with both fixes in, twice, on the same Mac (its two screens mirror each
+other): 591 of 591 both times, where the drag's fix alone had left the two minimised lines red
+(519 of 521). New frames a second on the wall:
+
+| | before | 30 s in the Dock | its last 3 s | after |
+|---|---|---|---|---|
+| page's plate, without the fix | 38.4, 37.2 | 0.0, 0.0 | 0.0, 0.0 | 37 |
+| page's plate, run 1 | 37.6 | 30.5 | 31.0 | 37.3 |
+| page's plate, run 2 | 34.6 | 31.3 | 31.6 | 35.7 |
+| helper's plate, run 1 | 58.7 | 58.9 | | 58.8 |
+| helper's plate, run 2 | 55.8 | 57.3 | | 58.8 |
+
+The page drew nothing by itself while hidden (0 animation frames), so all of the 30 came from the
+wall's asks. Run 1 is 81% of the rate before it, against a bar of 80%.
 
 **The box line.** With a wall up the app tells the helper its window's box in a line of its own, and
 the helper handed it to the reader of engine settings, which knows no such line and refused it. So
@@ -51,6 +64,15 @@ No phone version: the change is inside the Mac app and its helper, and no contro
   wall's asks waiting, not two, because an ask still owed after a quarter of a second is counted as
   declined. The room then sees a moment about half a second old. Seen in made timings only
   (`cgshell-probe pageask`), not on a Mac, and not held by a check.
+- **13-native-6b-27j** (S, N, open): the same drag read slower once main was merged into this
+  branch: 23.4 and 34.0 frames a second with longest gaps of 155 and 339 ms, against 44.8 and 41.9
+  with 74 and 204 before the merge. Resizes were the same (27 and 28), nothing was refused, and it is
+  still above the 13.6 of the unfixed app and inside the check's 500 ms bar. What this branch added
+  after the first pair does not run in that drag (no wall is up), which leaves the newer main or a Mac
+  busy with other work; neither was isolated. Next: the same drag at both commits, turn about.
+- **54n-11m** (XS, N, open): the page's plate in the Dock holds about 30 to 31 a second whatever it
+  ran at before, so the check's 80% of the rate before can go red on a good day (81% in one run).
+  Why it settles at 30 was not read.
 
 ## Notes
 - **13-native-6b-27c**: done here.
