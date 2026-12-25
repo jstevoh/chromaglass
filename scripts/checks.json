@@ -2513,7 +2513,7 @@
       "name": "A projected bubble's light is its meniscus traced",
       "shard": "lab30",
       "run": "npm run bubbleoptics",
-      "minutes": 10.6,
+      "minutes": 14.8,
       "why": [
         "The owner, 2026-12-10: the bubbles are 'two colour grey white things that",
         "are pixelated' (PLAN 38h-18, scripts/bubbleoptics.mjs). The projected bubble",
@@ -2524,7 +2524,11 @@
         "the same inside the rim at any Bubbles strength and any lag of the hole, the",
         "dye ground's rim profile, the lamp ground's window. One lab on SwiftShader.",
         "In lab30 since 19ak-57 (2026-12-14), out of lab13: lab13 had grown to 38 minutes of checks, cut",
-        "at 25 on every deploy."
+        "at 25 on every deploy.",
+        "38h-16l (2026-12-24): law 18's lab pair (the dyed layer's ring, and its control built without",
+        "the dye's scatter in a lab of its own) took this check from 10 min 36 s to 14 min 44 s on one",
+        "cloud box, so its 10.6 minutes here became 14.8; driftrate left for lab35 to keep the part",
+        "under 18."
       ]
     },
     {
@@ -3362,7 +3366,7 @@
       "name": "Satellite bubbles: A's laws, B, the cell and the pocket taking specks, D and E",
       "shard": "lab32",
       "run": "npm run satellites -- --part=rest",
-      "minutes": 3.1,
+      "minutes": 4.3,
       "timeout": 8,
       "why": [
         "PLAN 47b-8 (lib/satellites.ts, gpu/satellites.ts, gpu/wgsl/satellites.ts), after the owner's",
@@ -3375,7 +3379,10 @@
         "In 2 entries since 19ak-57 (2026-12-14): whole it ran 21.6 to 24.8 minutes alone and was cut at",
         "the job's 25 on three of six deploys from 12-09 to 12-14; C's population and its control without",
         "the push are 18 of its 21 minutes in the cloud. `--part=rest` here runs A's laws, B, the cell",
-        "and the pocket taking specks, D and E."
+        "and the pocket taking specks, D and E.",
+        "38h-16m (2026-12-24): the bright field's band is read again in a lab built with the bulb alone",
+        "(the control of the stray glow's line), which took this part from 2 min 46 s to 3 min 50 s on",
+        "one cloud box: its 3.1 minutes here became 4.3."
       ]
     },
     {
@@ -6789,7 +6796,7 @@
     },
     {
       "name": "The glass's slide asks the carries the same a second at thirty as at sixty",
-      "shard": "lab30",
+      "shard": "lab35",
       "run": "npm run driftrate",
       "minutes": 6,
       "timeout": 12,
@@ -6805,7 +6812,9 @@
         "on the lab at 256² with the glass at 11.4 cells a sixtieth the whole",
         "drift is taken out and the fastest face asks less than the control (the",
         "most eight cells on every grid) by at least half the excess it left in",
-        "the carries."
+        "the carries.",
+        "In lab35 since 38h-16l (2026-12-24), out of lab30: bubbleoptics there grew to 14.8 minutes and",
+        "the part's three checks would have added to 21.3 of its 18; lab35 had 11 and is 17 with this."
       ]
     },
     {
