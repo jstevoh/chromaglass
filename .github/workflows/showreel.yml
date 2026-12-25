@@ -29,8 +29,8 @@ on:
         description: 'Settings laid over every look, as JSON (e.g. {"plateRock":0}; blank for none)'
         required: false
         default: ''
-  pull_request:
-    types: [labeled]
+  # Called by labels.yml, which is what listens for the label.
+  workflow_call:
 
 concurrency:
   group: showreel-${{ github.ref }}-${{ github.event.label.name || github.run_id }}

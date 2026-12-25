@@ -58,28 +58,62 @@ const check = (name, ok, detail = '') => {
 
 const S = 192;
 
-/** Who drew, and every look on the pools plate, at its own settings with
- *  Lamp Ground 0: [id, its own Lamp Ground, pixels at 0, pixels as shipped
- *  (only when that is not 0)]. */
-const everyLook = (lab) => lab.page.evaluate(async ([pools, S]) => {
-  await lab.create(128);
-  for (const p of pools) lab.dye(...p);
-  lab.flush(); await lab.step(2);
-  const out = [];
-  for (const id of lab.lookIds()) {
-    const s = lab.look(id).settings;
-    const back = (s.layerCount ?? 1) > 1;
-    const cam = { backPlate: back, backRotation: back ? 1.1 : 0 };
-    const lg = s.lampGround ?? 0;
-    // A look that ships on the lamp under the moiré sheets is drawn twice more with the sheets
-    // lifted off (Moiré ink 0), at 0 and as shipped, so the line below can read what the sheets
-    // pass. See there.
-    const sheeted = lg > 0 && (s.moireAmount ?? 0) > 0;
-    out.push([id, lg, await lab.render(S, { ...s, lampGround: 0 }, cam), lg > 0 ? await lab.render(S, s, cam) : null,
-      sheeted ? [await lab.render(S, { ...s, lampGround: 0, moireAmount: 0 }, cam), await lab.render(S, { ...s, moireAmount: 0 }, cam)] : null]);
+/**
+ * Who drew, and every look on the pools plate, at its own settings with Lamp
+ * Ground 0: [id, its own Lamp Ground, pixels at 0, pixels as shipped (only
+ * when that is not 0), the pair with the moiré sheets lifted (only under them)].
+ *
+ * Reported (53-16g): the check never reached its first line in a cloud
+ * session. Four to six minutes in, Playwright said "Execution context was
+ * destroyed" and the page was taken for lost. It was not: asked over the
+ * browser's own protocol, the page was alive with its state whole, and the
+ * answer had been "Object is too large to be returned by value". One
+ * evaluate drew every look and handed all the pictures back together as
+ * arrays of numbers, and the protocol refuses an answer somewhere between
+ * eight and ten million of them (measured: 8 pictures of 512 x 512 come back
+ * in 2 s, 10 are refused; here it is 66 looks at 147,456 numbers a
+ * picture, and more than one picture for a look on the lamp). It grew past
+ * the limit as looks were added, so it worked when it was written.
+ *
+ * So the pixels cross as base64, one string a picture, and one look to an
+ * evaluate: the most that is ever in one answer is four pictures, whatever
+ * the number of looks. The plate is made once, before the first look, and
+ * the looks are drawn on it in the same order as before, so the bytes asked
+ * about are the same ones.
+ */
+const everyLook = async (lab) => {
+  const ids = await lab.page.evaluate(async (pools) => {
+    await lab.create(128);
+    for (const p of pools) lab.dye(...p);
+    lab.flush(); await lab.step(2);
+    return lab.lookIds();
+  }, POOLS);
+  const looks = [];
+  for (const id of ids) {
+    const [lg, ...pictures] = await lab.page.evaluate(async ([id, S]) => {
+      const b64 = (px) => {
+        const bytes = Uint8Array.from(px);
+        let t = '';
+        for (let i = 0; i < bytes.length; i += 8192) t += String.fromCharCode(...bytes.subarray(i, i + 8192));
+        return btoa(t);
+      };
+      const s = lab.look(id).settings;
+      const back = (s.layerCount ?? 1) > 1;
+      const cam = { backPlate: back, backRotation: back ? 1.1 : 0 };
+      const lg = s.lampGround ?? 0;
+      const draw = async (set) => b64(await lab.render(S, { ...s, ...set }, cam));
+      // A look that ships on the lamp under the moiré sheets is drawn twice more with the sheets
+      // lifted off (Moiré ink 0), at 0 and as shipped, so the line below can read what the sheets
+      // pass. See there.
+      const sheeted = lg > 0 && (s.moireAmount ?? 0) > 0;
+      return [lg, await draw({ lampGround: 0 }), lg > 0 ? await draw({}) : null,
+        sheeted ? await draw({ lampGround: 0, moireAmount: 0 }) : null, sheeted ? await draw({ moireAmount: 0 }) : null];
+    }, [id, S]);
+    const [zero, own, bareZero, bareOwn] = pictures.map((t) => (t === null ? null : Buffer.from(t, 'base64')));
+    looks.push([id, lg, zero, own, bareZero && [bareZero, bareOwn]]);
   }
-  return { drew: lab.adapter(), looks: out };
-}, [POOLS, S]);
+  return { drew: await lab.page.evaluate(() => lab.adapter()), looks };
+};
 
 const now = await openLab({ software: true });
 let drewNow, looksNow;

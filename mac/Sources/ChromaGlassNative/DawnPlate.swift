@@ -462,7 +462,8 @@ final class DawnPlate: NSObject {
     init?(options: Options, node: [String], repository: URL, finished: @escaping (Int32) -> Void) {
         self.options = options
         self.finished = finished
-        let screen = NSScreen.main
+        // A measuring run keeps to the laptop's own panel (WallPermit), also when the main screen is the projector.
+        let screen = Projectors.home ?? NSScreen.main
         if options.under {
             // Until the page's first box, a drawable of the square's size on a layer of no
             // size: nothing shows, and the wall never asks for a drawable of zero pixels.
@@ -473,7 +474,7 @@ final class DawnPlate: NSObject {
             // `--upscale` (6b-21): the window and drawable larger than the frames, so the wall enlarges.
             let shownPixels = CGFloat(options.size) * CGFloat(options.upscale)
             let points = shownPixels / scale
-            let own = NSWindow(contentRect: NSRect(x: 80, y: 80, width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            let own = NSWindow(contentRect: NSRect(x: 80 + (Projectors.home?.frame.minX ?? 0), y: 80 + (Projectors.home?.frame.minY ?? 0), width: points, height: points), styleMask: [.titled, .closable], backing: .buffered, defer: false)
             own.title = options.page ? "The page's plate drawn by Dawn (13-native-6b-7)" : "Plate drawn by Dawn (13-native-6a)"
             own.contentView = DawnPlateView(layer: layer, pixels: shownPixels)
             window = own
