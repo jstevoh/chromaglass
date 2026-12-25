@@ -13,10 +13,11 @@ three fails are of the lamp before that change.
 
 ## Found
 
-- `scripts/maclock.mjs` run from a checkout, with the disk under its 60 GB floor, prunes
-  worktrees under the scratch folder before the job starts. It removed one clean, fully pushed
-  worktree of 2026-12-22 (142 MB; that run's logs are untouched). `CG_DISK_PRUNE=0` stops it.
-- The Air had no `~/cg-scratch/bin/maclock.mjs`, the path the plan run's step 3g names.
+- **50h-18** (S, open): `scripts/maclock.mjs` run from a checkout, with the disk under its 60 GB
+  floor, prunes worktrees under the scratch folder before the job starts. It removed one clean,
+  fully pushed worktree of 2026-12-22 (142 MB; that run's logs are untouched). `CG_DISK_PRUNE=0`
+  stops it. The Air also had no `~/cg-scratch/bin/maclock.mjs`, the path the plan run's step 3g
+  names, until this run copied it there.
 
 ## Notes
 
