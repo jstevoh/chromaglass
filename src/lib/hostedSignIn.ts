@@ -1,5 +1,5 @@
 /**
- * The hosted half of the Mac app's one-tab sign-in (PLAN.md 23.17g; the whole
+ * The hosted half of the Mac app's one-tab sign-in (PLAN.md 23.17f-4; the whole
  * path, and why there is a hosted half at all, is at the top of
  * lib/oneTabSignIn.ts). It runs on the project's auth domain, twice in the same
  * tab: once to send the tab on to Google or Apple, and once to take what they

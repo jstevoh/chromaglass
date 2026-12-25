@@ -1,5 +1,5 @@
 /**
- * The Mac app's sign-in in one browser tab (PLAN.md 23.17g).
+ * The Mac app's sign-in in one browser tab (PLAN.md 23.17f-4).
  *
  * Reported by the owner, 2026-12-25: the sign-in "opens up multiple login
  * pages one after another", and "feels cheap and insecure". Counted, it was

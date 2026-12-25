@@ -130,7 +130,7 @@ export const SignInForm: React.FC<SignInScreenProps> = ({ onSignedIn, compact = 
       } else if (state === 'failed') {
         // An email that already has an account made another way is not a fault
         // of the browser's sign-in, and the way in it needs is this form: say so
-        // here, where the browser tab used to (PLAN.md 23.17g). The credential
+        // here, where the browser tab used to (PLAN.md 23.17f-4). The credential
         // is kept, and joins the account when the person gets in.
         if (detail === 'auth/account-exists-with-different-credential') {
           setInBrowser(null);

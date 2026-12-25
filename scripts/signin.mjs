@@ -146,7 +146,7 @@ const BOOT_MS = 90_000;
 const EMAIL = 'check@example.com';
 
 const LIC_PORT = port(5283);
-// The hosted page the Mac app's browser tab goes through (23.17g): live it is
+// The hosted page the Mac app's browser tab goes through (23.17f-4): live it is
 // the site at its auth domain, a different origin from the app's own server, so
 // here the same build is served a second time on a port of its own.
 const HOSTED_PORT = port(5284);
@@ -802,7 +802,7 @@ try {
 
     /**
      * The browser's side of a sign-in from the Mac app, walked as a person
-     * walks it, and what they met on the way (23.17g; the owner, 2026-12-25:
+     * walks it, and what they met on the way (23.17f-4; the owner, 2026-12-25:
      * "It opens up multiple login pages one after another"): how many windows
      * the browser opened, whether ChromaGlass asked for the button to be
      * pressed a second time, every address the tab was at, and what it said of
@@ -1224,7 +1224,7 @@ try {
         req.on('error', () => ok(0));
         req.end();
       });
-      check('25. a Google sign-in from the Mac app: the button keeps its name, the browser tab says the Mac\'s key was found, signs in, sees the app take it and closes itself, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
+      check('25. a Google sign-in from the Mac app: the button keeps its name, one browser tab does all of it (Google\'s page in that tab, no second form of ours, no popup), says the Mac\'s key was found, signs in, sees the app take it and closes itself, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
         signinShown && label.trim() === 'Continue with Google' && waiting === 'waiting' && !!code && !!met && oneStep(met) && sealed && keyFound === 'Pro' && browserDone === 'signed-in' && took === 'yes' && tabClosed && front >= 1 && up && named && spent && crossSite === 403 && crossPost === 403 && rebound === 403 && wired,
         `sign-in ${signinShown}, button "${label.trim()}", window ${waiting ?? 'no waiting line'}, code ${code ? 'in the address' : 'none'}, ${met ? stepSaid(met) : 'no tab'}, the credential ${sealed ? 'sealed' : 'READABLE or absent'} in the addresses, tab says ${keyFound ? `the ${keyFound} key was found` : 'nothing of the key'}, browser ${browserDone ?? 'never finished'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window brought forward ${front}×, show ${up}, sheet names the account ${named}, spent ${spent}, cross-site GET ${crossSite} POST ${crossPost}, rebound ${rebound}, show server wired ${wired}`);
       await brCtx.close();
@@ -1266,11 +1266,44 @@ try {
       const { took = null, closed: tabClosed = false, show: tabShow = false, stopped = null } = met ?? {};
       const inAfter = await waitFor(async () => { const st = await statusOf(); return !!st && st.startsWith('signed-in') && st.includes(E); }, 20_000);
       const front = await a.evaluate(() => window.__cgFront ?? 0).catch(() => 0);
-      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: the browser tab signs in without opening a show, sees the app take it and closes itself, and the window comes forward with the sheet naming the account',
+      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: one browser tab signs in (no second form, no popup, and Back from Google\'s page offers it again) without opening a show, sees the app take it and closes itself, and the window comes forward with the sheet naming the account',
         showUp && outFirst && offered && !!met && oneStep(met) && stopped === 'cancelled' && !tabShow && took === 'yes' && tabClosed && front >= 1 && inAfter,
         `show ${showUp}, sheet signed out first ${outFirst}, Google offered ${offered}, browser ${openedUrl ? 'opened with a code' : 'never opened'}, ${met ? stepSaid(met) : 'no tab'}, after Back it said ${stopped ?? 'nothing'}, tab ${tabShow ? 'OPENED A SHOW' : 'no show'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window forward ${front}×, sheet names the account ${inAfter}`);
       await brCtx.close();
       await appCtx.close();
+    }
+
+    // ── 26: the hosted page answers this Mac and nobody else ──────────────
+    // The page on the site that 25's tab passes through ends by sending a
+    // credential to the address it was given. Sealed or not, an address that
+    // is not this Mac's own is somebody else's page asking a person to sign in
+    // for it, so the page must refuse it before it goes anywhere near Google
+    // (PLAN.md 23.17f-4). The first row is the one it must accept, or a page
+    // that refused everything would pass.
+    {
+      const k = Buffer.from(await crypto.subtle.exportKey('raw', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey)).toString('base64url');
+      const asks = [
+        ['this Mac', `p=google.com&k=${k}&r=${encodeURIComponent(ORIGIN.replace(/\/$/, ''))}`, true],
+        ['another site', `p=google.com&k=${k}&r=${encodeURIComponent('https://evil.example')}`, false],
+        ['a name that starts like it', `p=google.com&k=${k}&r=${encodeURIComponent('http://localhost.evil.example:5283')}`, false],
+        ['a name in the user part', `p=google.com&k=${k}&r=${encodeURIComponent('http://localhost@evil.example')}`, false],
+        ['a script address', `p=google.com&k=${k}&r=${encodeURIComponent('javascript:alert(1)//localhost')}`, false],
+        ['no key to seal to', `p=google.com&r=${encodeURIComponent(ORIGIN.replace(/\/$/, ''))}`, false],
+      ];
+      const said = [];
+      for (const [who, q, yes] of asks) {
+        const ctx = await browser.newContext();
+        const p = await ctx.newPage();
+        const went = [];
+        p.on('framenavigated', (f) => { if (f === p.mainFrame()) went.push(f.url()); });
+        await p.goto(`http://127.0.0.1:${HOSTED_PORT}/?signInFor=mac&${q}`).catch(() => {});
+        const page = await p.waitForSelector('[data-cg-hosted-sign-in="none"]', { timeout: yes ? 4000 : 15_000 }).then(() => 'refused', () => 'not refused');
+        const left = await waitFor(() => went.some((u) => u.includes('/emulator/auth/handler')), yes ? 20_000 : 1500);
+        said.push([who, yes ? page === 'not refused' && !!left : page === 'refused' && !left, `${who} ${page}, ${left ? 'sent to Google' : 'stayed'}`]);
+        await ctx.close();
+      }
+      check('26. the page the Mac app\'s sign-in passes through takes only an address on this Mac to answer to: another site\'s, one dressed as this Mac\'s, and an ask with no key are refused before Google is opened',
+        said.every((r) => r[1]), said.map((r) => r[2]).join('; '));
     }
   }
 } catch (e) {

@@ -131,7 +131,7 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
   // key was found (the owner, 2026-11-10: "perhaps we acknowledge that a
   // license key was detected?").
   const [handoff] = useState(() => tabHandoff());
-  // Where this tab is in that (PLAN.md 23.17g). 'going': on its way to the
+  // Where this tab is in that (PLAN.md 23.17f-4). 'going': on its way to the
   // provider's page, or just back from it. The button was pressed in the app,
   // so the tab does not ask for it again: until 2026-12-25 it showed the whole
   // form a second time, and that press opened a popup, which the owner called

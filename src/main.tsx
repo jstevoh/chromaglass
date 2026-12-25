@@ -63,7 +63,7 @@ const Root = tv
     : params.has('tvlink')
       ? lazy(() => import('./components/phone/TvLink'))
       // What the Mac app's sign-in tab passes through on its way to Google or
-      // Apple (PLAN.md 23.17g). The name is HOSTED_SIGN_IN_PARAM's, spelled out
+      // Apple (PLAN.md 23.17f-4). The name is HOSTED_SIGN_IN_PARAM's, spelled out
       // so the first look at the address pulls no sign-in code in.
       : import.meta.env.VITE_FIREBASE_API_KEY && params.has('signInFor')
         ? lazy(() => import('./components/HostedSignIn'))

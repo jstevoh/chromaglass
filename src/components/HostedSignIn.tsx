@@ -1,6 +1,6 @@
 /**
  * The page the Mac app's sign-in passes through on its way to Google or Apple
- * and back (PLAN.md 23.17g, lib/oneTabSignIn.ts). There is nothing to press on
+ * and back (PLAN.md 23.17f-4, lib/oneTabSignIn.ts). There is nothing to press on
  * it: the button was pressed in the app. It is seen for a second, so it looks
  * like the tab before and after it, and says where it is going.
  */

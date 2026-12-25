@@ -211,7 +211,7 @@ export async function signInWithHandedCredential(json: object): Promise<User> {
     return res.user;
   } catch (err) {
     // An email with an account made another way: the tab no longer signs itself
-    // in, so this window is the first to hear of it (PLAN.md 23.17g), and it
+    // in, so this window is the first to hear of it (PLAN.md 23.17f-4), and it
     // keeps the credential for the sign-in that follows, as a popup's does.
     if ((err as { code?: string })?.code === 'auth/account-exists-with-different-credential') {
       const email = (err as { customData?: { email?: string } })?.customData?.email;

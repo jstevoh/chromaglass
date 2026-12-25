@@ -1,6 +1,6 @@
 /**
  * "Taking you to Google…": what a sign-in tab shows while it is on its way
- * (PLAN.md 23.17g). One piece for both pages it passes through, the app's own
+ * (PLAN.md 23.17f-4). One piece for both pages it passes through, the app's own
  * server and ours, so the tab does not seem to change hands between them.
  */
 import React from 'react';
