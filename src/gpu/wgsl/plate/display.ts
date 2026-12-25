@@ -85,7 +85,7 @@ export const DISPLAY_MAIN = /* wgsl */ `${MIRRORS_WGSL}${WAX_WGSL}${DISPLAY_MIXE
   var result: FsOut;
   result.color = pictureOut(sceneOf(outColor), U.finishInMain, uvScreen, fragGl, markTex);
   result.aux = vec4f(clamp(auxN, vec2f(-1.0), vec2f(1.0)) * 0.5 + 0.5, auxH, auxB);
-  result.share = vec4f(wallShare, 1.0);
+  result.share = select(vec4f(wallShare, 1.0), specOut, SPEC_OUT > 0.5);
   return result;
 }
 `;

@@ -9422,7 +9422,7 @@
     {
       "name": "Under the critical share a drop of alcohol and water sits on the oil",
       "shard": "lab49",
-      "run": "npm run marangoniburst -- --owed=threshold",
+      "run": "npm run marangoniburst",
       "minutes": 8.9,
       "timeout": 20,
       "env": {
