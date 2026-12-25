@@ -148,9 +148,16 @@ const stage = async (name, mode) => {
     // The rate the wall runs its own clock at. At the same size under another clock it is
     // the only one of these that has anything to follow.
     step.clockMs = Math.abs(w.hz - mode.hz) < 1.5 ? (step.clockMs === null ? ms() : step.clockMs) : null;
-    if (step.wallMs === null || step.surfaceMs === null || step.canvasMs === null || step.clockMs === null) continue;
-    const l = await look();
-    if (l.max > 64 && l.lit >= ${LIT_KEPT} * out.start.look.lit && near(l.size, to)) { step.litMs = ms(); break; }
+    // The light is timed once the wall, the surfaces and the clock are there, and does not
+    // wait for the canvas. The first real screen this ran on held its canvas at half the
+    // wall in every state, and with the canvas waited for, a picture that was fully lit read
+    // as "lit in null ms" four times over. A canvas that did not follow is red on its own line.
+    if (step.wallMs === null || step.surfaceMs === null || step.clockMs === null) { step.litMs = null; continue; }
+    if (step.litMs === null) {
+      const l = await look();
+      if (l.max > 64 && l.lit >= ${LIT_KEPT} * out.start.look.lit && near(l.size, to)) step.litMs = ms();
+    }
+    if (step.litMs !== null && step.canvasMs !== null) break;
   }
   await sleep(2000);
   const settled = await whole();
@@ -315,6 +322,7 @@ export function modeChangeCore({ check }) {
   known('surfaces that stay at the old size are red', { steps: { other: { surfaceMs: null, end: whole(hd, { size: [3840, 2160] }) } } }, [2]);
   known('a canvas that stays 4K under a 1080p wall is red: it is work nobody sees', { steps: { other: { canvasMs: null, end: whole(hd, { drawn: [3840, 2160] }) } } }, [2]);
   known('a canvas left at 1080p on the way back is red: the picture is not whole again', { steps: { back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [5]);
+  known('a canvas held at half the wall through every state, as the first real screen had it, is red on the size lines and not on the light', { start: { drawn: [1920, 1080] }, steps: { other: { canvasMs: null, end: whole(hd, { drawn: [960, 540] }) }, back: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) }, thin: { canvasMs: null, end: whole(thin, { drawn: [1920, 1080] }) }, home: { canvasMs: null, end: whole(at4k, { drawn: [1920, 1080] }) } } }, [0, 2, 5, 8, 11]);
   known('a canvas at three quarters of a 4K wall is green, the size a large stage opens at', { steps: { back: { end: whole(at4k, { drawn: [2880, 1620] }) } } }, []);
   known('a canvas a little under three quarters is red', { steps: { back: { end: whole(at4k, { drawn: [2870, 1614] }) } } }, [5]);
   const qhd = { width: 2560, height: 1440, hz: 60 };
