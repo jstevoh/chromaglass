@@ -6002,6 +6002,8 @@
         "back, and stay put if the operator picked another source meanwhile.",
         "In the Mac app (14g-1) an input missing at launch is named and waited",
         "for, and one back under a new id is known by its name.",
+        "Runs in full Chromium: the headless shell renames the inputs on every",
+        "page load, so a relaunch there never finds the one it was closed on.",
         "The projector's screen list is edited under a live window opened by the",
         "palette: screenschange moves it back and sizes it to the projector, and",
         "does nothing with the screen gone or the window closed. The decode part",
