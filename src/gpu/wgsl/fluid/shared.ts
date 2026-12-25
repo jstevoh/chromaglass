@@ -106,6 +106,8 @@ struct Sim {
   dish: f32,
   // Grooved Glass, 0..1: how deep the channels pressed into the glass are (grooved(), PLAN 59-9). 0 is plain glass.
   groove: f32,
+  // The gear drop's coil field (fluid/gear.ts, PLAN 53-22b): √N_Br, ±√|N_Ba|, χ and the length L they are counted in, in plate widths. L of 0 is no field.
+  gear: vec4f,
 };
 @group(0) @binding(0) var<uniform> S: Sim;
 
@@ -558,6 +560,44 @@ fn phaseTopAt(gRaw: f32, st: f32) -> f32 {
 }
 fn phaseTop(p: vec2i) -> f32 {
   return phaseTopAt(max(textureLoad(sq, p, 0).r, 0.004), textureLoad(stand, p, 0).r);
+}
+`;
+
+/*
+  The gear drop's static crossed field, as what it adds to the flow's
+  chemical potential (PLAN 53-22b; the physics and the units are written out
+  in fluid/gear.ts). h is the field in units where |h|² is the Kelvin
+  potential Ψ over τ/L: the coils' part √N_Br r pointing outward, the wire's
+  ±√|N_Ba| / r going round, r in L from the plate's middle. Inside the wire
+  (GEAR_WIRE of L) its field falls linearly to nothing at the axis, as inside
+  any conductor carrying a uniform current.
+
+  The edge's pull is χ (h·n)², n the edge's normal, read from the phase's own
+  gradient g: (h·g)² / |g|². It only means anything where there is an edge,
+  and the flow's force is −c ∇μ, so a μ of −(h·n)² that stands across the
+  edge's width and falls to nothing on both sides pushes the full side out by
+  what it rises and the empty side in by nothing: the surface force
+  (h·n)² n δ of the sharp edge, up to a gradient the projection removes.
+  GEAR_EDGE is where it falls: at |g|² of 1e-5 a 10–90% edge of slope 0.35 a
+  cell keeps the pull from 1% to 99% full, so less than 2% of it is lost to
+  the two shoulders, and the noise in a full or empty cell (slopes under
+  1e-3) gets under a tenth of it, with nothing to push.
+
+  Returned in μ's own units: times the Cahn–Hilliard edge's tension, √(2W)/6
+  a cell, over L in cells, so the two Bond numbers are ratios to the tension
+  this plate's ferrofluid has, at any grid and any Phase Edge.
+*/
+export const GEAR_WGSL = /* wgsl */ `
+const GEAR_WIRE = 0.25;
+const GEAR_EDGE = 1e-5;
+fn gearH(cell: vec2f, n: f32) -> vec2f {
+  let r = (cell - 0.5 * n) / (S.gear.w * n);
+  return S.gear.x * r + S.gear.y * vec2f(-r.y, r.x) / max(dot(r, r), GEAR_WIRE * GEAR_WIRE);
+}
+fn gearMu(cell: vec2f, n: f32, g: vec2f, well: f32) -> f32 {
+  let h = gearH(cell, n);
+  let hn = dot(h, g);
+  return -sqrt(2.0 * well) / (6.0 * S.gear.w * n) * (dot(h, h) + S.gear.z * hn * hn / (dot(g, g) + GEAR_EDGE));
 }
 `;
 
