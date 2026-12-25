@@ -1075,6 +1075,10 @@ export const PRESETS: Preset[] = [
     name: 'Macro Bead',
     description: 'The camera chases one travelling bead — teal, amber and coral on a deep sea-green ground — the beads domed and wet, with razor edges, filling the frame.',
     settings: {
+      // The milk pours' films carry three tenths of the colour out with them (Pour Sweep): with the whole of
+      // it the frame opened as thin threads on dark once the film stopped ringing on the app's grid (PLAN
+      // 59-20f; `npm run poursweep`).
+      pourSweep: 0.3,
       macroMode: true,
       macroCamera: 'auto',       // 28i-2: cuts across contrasting beads every few seconds so the closeup walks ≥2 hues and ≥6 colour changes/min
       macroZoom: 2,              // 28i-2: fully in the closeup (>=2x) while wide enough to frame contrasting neighbour beads (>=2 hues/frame)
