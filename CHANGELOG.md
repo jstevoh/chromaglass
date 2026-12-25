@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Build a Look: pickers for a look's dyes, pours, liquids, areas and opening picture (PLAN 59-54)
+
+- **Build a Look** (Settings → Look, the phone's Looks sheet and the remote): what a built-in look is made of besides its dials can now be picked. **Dyes** from the palette; **Pour styles** (Drop, Pour, Streak, Spray, Splat); the **Liquids on the dish** (tap one again for more of it); the **Areas of the dish**, put, dragged and sized on a drawing of the dish, each with its liquid, its part of the music and up to three of the look's dyes; the **Opening picture**, any built-in's, laid in this look's dyes; and the two **Paper** colours. Each shows what the look has now, and "Its own" puts back what it came with. They are five settings (`lookDyes`, `lookPours`, `lookLiquids`, `lookAreas`, `lookOpening`), empty by default, so every look made before plays as it did, and they are saved, sequenced, sent to the wall and undone as any setting is. **Lay the plate now** lays the look again to see its picture and pools.
+- **New** now starts a blank look: a fresh palette, drops, no liquids and no areas. It used to keep the last look's dyes, pour styles and liquids.
 ### Added — a look's opening varies, or stays the same (PLAN 59-55)
 
 - **Opening Variety** (Settings → Look → Show, the phone's look controls, the remote, MIDI, the desks): how differently a look's opening picture is set down each time it is laid. The picture is slid, zoomed, bent and its pools swelled a little, as one smooth move, so the look opens fresh each time. The built-in looks run at 0.5; 0 is the lay as it was, and a look saved before opens as it did.

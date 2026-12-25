@@ -26,7 +26,7 @@ import type { StepRefs } from './stepRefs';
 import { harmonyColor, pickHarmony } from '../../constants';
 import { plateAreas } from '../../lib/plateAreas';
 import { openLook } from '../../lib/openingSame';
-import { lookOrigin } from '../../lib/lookOrigin';
+import { lookOpening } from '../../lib/lookOrigin';
 import { showNow } from '../../lib/showClock';
 import { GRID_SIZE } from '../../sim/constants';
 import { DICE } from '../../sim/dice';
@@ -98,7 +98,7 @@ export function makeStepHandover(refs: StepRefs) {
               */
               let variety: number | null = null;
               if (h.phase && !h.opened) {
-                openLook(`look:${lookOrigin(id)}`, !!h.phase.openingSame);
+                openLook(`look:${lookOpening(id)}`, !!h.phase.openingSame); // the dice a cut lays it on (lay.ts)
                 variety = h.phase.openingVariety ?? 0;
                 h.opened = true;
               }

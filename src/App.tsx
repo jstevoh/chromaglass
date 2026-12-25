@@ -33,6 +33,7 @@ import { sanitizePatch } from './lib/sanitizeSettings';
 import { loadCustomLiquids, saveCustomLiquids, isCustomLiquid } from './lib/liquidFile';
 import { clampAmount } from './lib/toolAmount';
 import { PRESETS, findPreset, NEW_LOOK } from './presets';
+import { lookPhase } from './lib/lookBuild';
 import { useCastSender } from './hooks/useCastSession';
 import { formatTimecode } from './lib/timecode';
 import { BenchOverlay } from './components/BenchOverlay';
@@ -40,7 +41,6 @@ import { RunLocallyCard } from './components/RunLocallyCard';
 import { ProjectorChips } from './components/ProjectorChips';
 import { PhoneStage } from './components/phone/PhoneStage';
 import { useLookLists } from './app/useLookLists';
-import { lookPhase } from './app/lookPhase';
 import { useLookThumbCapture } from './app/useLookThumbCapture';
 import { PhonePlay } from './components/phone/PhonePlay';
 import { PHONE_OFF_KEY } from './lib/phone';
@@ -784,7 +784,7 @@ export default function App() {
 
   const updateSettingsRef = useRef<(patch: Partial<VisualizerSettings>) => void>(() => {});
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
-  updateSettingsRef.current = (patch: Partial<VisualizerSettings>) => {
+  updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -926,6 +926,7 @@ export default function App() {
     setSettings({ ...NEW_LOOK });
     setClearTrigger(v => v + 1);
     visualizerRef.current?.setHarmonyLock(null);
+    visualizerRef.current?.adoptPreset('default');
     setPinnedPresetId(null);
     setDocId(null);
     setDocDirty(false);
@@ -1390,7 +1391,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({
@@ -1672,7 +1673,7 @@ export default function App() {
   const {
     remoteLink, tv, dawStatus, sendDawNames,
   } = useRemote({
-    settings, activePresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
+    settings, activePresetId, pinnedPresetId, isActive, isAutomated, overlaysVisible, musicIntel, sequencer,
     allPresets, blackout, recorder, cued, fadeSeconds, filmSource, markLoaded, rowFading,
     updateSettings, wallRef, setMirrorCount, setPhoneCount, relaySendRef, castState, cuePreset,
     cueLook, setCued, updateLiquidColor, selectedLiquidId, liquidTypes, setSelectedLiquidId, dawTapRef,
@@ -1909,7 +1910,7 @@ export default function App() {
       phone={phone}
       mixTakes={mixTakes}
       backLook={backLookName}
-      lookId={activePresetId}
+      lookId={pinnedPresetId ?? activePresetId}
       songDetection={musicSettings.enabled}
       onSongDetection={(on) => updateMusicSettings({ enabled: on })}
       settings={settings}
@@ -1917,6 +1918,7 @@ export default function App() {
       earView={earView}
       onRecalibrate={() => setCalibrateNonce(n => n + 1)}
       onFlickPlate={flickPlate}
+      onLayLook={() => visualizerRef.current?.applyPreset(pinnedPresetId ?? 'default')}
       engineStatus={engineStatus}
       getLiveEngineStatus={getLiveEngineStatus}
       audioSource={audioSource}
@@ -1966,7 +1968,7 @@ export default function App() {
   const sectionPanel = (id: string) => settingsPanel({ embed: id, focusSection: null, onGoTo: openSettingsAt, onClose: () => {} });
 
   const dh = useDeskHandlers({
-    deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
+    pinnedPresetId, deskTabs, deskTab, setDeskTab, deskLayout, onDeskLayout, songsScreen, sequencesScreen, sectionPanel,
     setShowSongs, setShowSequencer, setShowTrackPanel, setShowStage, setShowSettings, setShowHelp, setHelpFocus,
     setShowPalette, setShowShortcuts, setShowRecordPanel, setAddingToSet, setSettingsSection, setBench,
     openSettingsAt, openAllSettings, openAccount, sendToWallRef, saveLook, replaceLook,

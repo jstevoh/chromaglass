@@ -51,9 +51,10 @@ import { plateAreas } from '../src/lib/plateAreas.ts';
 import { plateLook } from '../src/presetPlate.ts';
 import { openLook, OPENING_STREAMS, OPENING_SEED } from '../src/lib/openingSame.ts';
 import { makeLay } from '../src/engine/lay.ts';
+import { makeBuild } from '../src/engine/build.ts';
 import { makeStepHandover } from '../src/engine/frame/stepHandover.ts';
 import { recolourHandoff } from '../src/engine/paletteRecolour.ts';
-import { lookPhase } from '../src/app/lookPhase.ts';
+import { lookPhase } from '../src/lib/lookBuild.ts';
 import { DEFAULT_SETTINGS } from '../src/types.ts';
 import { DRIFTABLE } from '../src/lib/drift.ts';
 import { OPENING_VARIETY } from '../src/presetsOpening.ts';
@@ -297,7 +298,8 @@ const IDS = ['galaxy', 'red-cabbage', 'roy', 'poster-1969', 'macro-bead'];
     };
     const inbox = { settingsRef: { current: DEFAULT_SETTINGS } };
     const state = new Proxy(refs, { get: (t, k) => (t[k] ??= { current: null }) });
-    const { layPlate } = makeLay(state, inbox, { noise2D: () => 0, layAreaLiquids() {}, harmonyFromContract: () => [0, 1, 2] });
+    const harmonyFromContract = () => [0, 1, 2];
+    const { layPlate } = makeLay(state, inbox, { noise2D: () => 0, layAreaLiquids() {}, harmonyFromContract }, makeBuild(state, inbox, harmonyFromContract));
     const step = makeStepHandover(new Proxy(refs, {
       get: (t, k) => (k === 'noise2D' ? () => 0 : k === 'settingsRef' ? inbox.settingsRef : k === 'isActiveRef' ? { current: true }
         : k === 'layAreaLiquids' || k === 'pourIntoArea' ? () => {} : (t[k] ??= { current: null })),
@@ -373,7 +375,7 @@ const IDS = ['galaxy', 'red-cabbage', 'roy', 'poster-1969', 'macro-bead'];
   const app = readFileSync('src/App.tsx', 'utf8');
   const calls = (app.match(/applyPreset\([^;]*lookPhase\(/g) ?? []).length;
   check(sent.openingVariety === 0.35 && sent.openingSame === true && bare.openingVariety === 0 && bare.openingSame === false && calls >= 2,
-    '(h) the page sends both with the look, before its settings arrive', `lookPhase carries them; ${calls} of App's applyPreset calls pass it`);
+    '(h) the page sends both with the look, before its settings arrive', `lookPhase (lib/lookBuild.ts) carries them; ${calls} of App's applyPreset calls pass it`);
   const none = PRESETS.filter(p => !(p.settings.openingVariety > 0) && !p.settings.openingSame).map(p => p.id);
   const at = PRESETS.filter(p => p.settings.openingVariety === 0.5).length;
   check(none.length === 0 && at >= 60 && OPENING_VARIETY === 0.5, '(h) every built-in look has a variety above nothing', none.length ? none.join(', ') : `${at} of ${PRESETS.length} at 0.5`);

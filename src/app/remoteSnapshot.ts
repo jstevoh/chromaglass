@@ -30,6 +30,7 @@ type LiveState = ReturnType<typeof useLiveShow>;
 export interface RemoteSnapshotDeps {
   settings: VisualizerSettings;
   activePresetId: string | null;
+  pinnedPresetId: string | null;
   isActive: boolean;
   isAutomated: boolean;
   overlaysVisible: boolean;
@@ -400,6 +401,7 @@ export function createRemoteSnapshotBuilder() {
     return {
       settings: deps.settings,
       activePresetId: deps.activePresetId,
+      plateLookId: deps.pinnedPresetId ?? deps.activePresetId,
       isActive: deps.isActive,
       isAutomated: deps.isAutomated,
       overlaysVisible: deps.overlaysVisible,
@@ -416,6 +418,7 @@ export function createRemoteSnapshotBuilder() {
       markLoaded: deps.markLoaded,
       rowFading: cachedRowFading,
       live: getLive(deps.liveShow),
+      standby: readStandby().on,
       liveSetup: readLiveSetup(),
       sound: readSound(),
       bench: getBench(deps.liquidTypes, deps.selectedLiquidId),

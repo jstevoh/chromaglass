@@ -21,6 +21,7 @@ import { type BarNow } from '../lib/barGrid';
 import { type CarryReading } from '../lib/carryWatch';
 import { type FluidSimulation } from './fluidSimulation';
 import type { BeadField } from '../lib/beads';
+import type { LookBuildSettings } from '../lib/lookBuild';
 
 /*
   How wide a tool lays the bottle: its own reach, but never wider than the
@@ -34,9 +35,11 @@ import type { BeadField } from '../lib/beads';
  * What a look asks of its lay, sent with the look because the plate's settings
  * are still the last look's when it is laid: how much ferrofluid is drawn
  * (Ferrofluid) and the size it is poured at (Scale), and how its opening
- * picture is set down (Opening Variety and Same Opening, PLAN 59-55).
+ * picture is set down (Opening Variety and Same Opening, PLAN 59-55), and
+ * the parts of the look picked by hand (lib/lookBuild.ts, PLAN 59-54), which
+ * the lay needs as early as the ferrofluid.
  */
-export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVariety?: number; openingSame?: boolean };
+export type LookPhase = { phaseAmount?: number; phaseScale?: number; openingVariety?: number; openingSame?: boolean } & Partial<LookBuildSettings>;
 
 /**
  * What a rendered frame was drawn from, apart from its pixels: for
