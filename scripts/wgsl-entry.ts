@@ -282,7 +282,7 @@ Object.assign(window, {
     // spread). A pair that stops being enough is an error of the run and not a silence: `unshown` in `choose` (wgsl-split-run.ts).
     const gateOf = (test: string) => {
       const i = displayGateTests().indexOf(test);
-      if (i < 0) throw new Error(`npm run halves: no gate of the display reads \`${test}\` now`);
+      if (i < 0) throw new Error(`the halves run: no gate of the display reads \`${test}\` now`);
       return gateBit(i);
     };
     const camera = gateOf('U.cameraOn > 1'), second = gateOf('U.layerCount > 1'), spread = gateOf('U.dishSpread > 0.001');

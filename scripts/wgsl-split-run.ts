@@ -84,7 +84,7 @@ const SHUT: Record<string, string> = { milkGap: MILK_GAP, 'dyeThrough.x': DYE_TH
  */
 const GAP_READ = 'hi.z * 0.06,';
 export function exactGap(whole: string): string {
-  if (whole.split(GAP_READ).length !== 2) throw new Error(`npm run halves: the display no longer reads the gap once as \`${GAP_READ}\` (view.ts)`);
+  if (whole.split(GAP_READ).length !== 2) throw new Error(`the halves run: the display no longer reads the gap once as \`${GAP_READ}\` (view.ts)`);
   return whole.replace(GAP_READ, 'hi.z * 0.0625,');
 }
 
