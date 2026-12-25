@@ -16,15 +16,16 @@ import { WebGPUParticles } from '../particles';
 import { PRESSURE_SWEEPS, MG_CYCLES, MG_SWEEPS, MG_COARSE_SWEEPS, DIV_GROUPS, THIN_GAP_THICKNESS, FERRO_NU, oilLightnessOf, oilNuOf, driftMostOf, DRIFT_LEAST, BZ_GRID, LIES_GRID, CURRENT_ITERS, SPIN_OIL_LIGHT, LIFT_SWEEPS, SEAL_KERNEL_NAMES, STIR_KERNEL_NAMES, REST_GAP, REST_GAP_METRES, GAP_METRES, NU_REF, DYE_LAYER, thinGapViscosity, R32, RG32, VEL, AIR_DISP_LEAST, HOLD_APART_FINE, HOLD_APART_WIDER, OIL_CELLS, oilBodyLn } from './constants';
 import { FluidFields } from './fields';
 import { capSpreadFor, capPaceOf, VOTE_S_LEAST } from '../wgsl/fluid/capFace';
+import { bottleAt } from './bottle';
 import { THREAD_PULL } from '../wgsl/fluid/capillary';
 
 // The spread for an S (capSpreadFor), one call for both laws so droplaw's control nulls both.
 function spreadOf(S: number): number { return capSpreadFor(S); }
 import type { SlumpPlan } from './slump';
-import { GARDEN_CYCLES, thinSolve, type ThinRig } from './thinSolve';
+import { thinSolve, type ThinRig } from './thinSolve';
 import { PLATE_BOIL_WGSL } from '../wgsl/lampBoil';
 import { HAND_RADIUS, seedBoilSites } from '../lampBoil';
-import { SoapFilmPlate, SOAP_PLATE_DX, soapLean } from '../soapFilmPlate';
+import { SoapFilmPlate, SOAP_PLATE_DX } from '../soapFilmPlate';
 import { TankPlate } from '../tankPlate';
 import { FaradayPlate } from '../faraday';
 import { GlowPlate, GLOW_SHEAR, GLOW_RECHARGE } from '../glow';
@@ -416,9 +417,7 @@ export class FluidPasses extends FluidFields {
       if (this.soapPlate) { this.soapPlate.dispose(); this.soapPlate = null; }
       return;
     }
-    const lean = soapLean(p.soapFilmTilt);
-    if (!this.soapPlate) this.soapPlate = new SoapFilmPlate(this.device, undefined, lean);
-    this.soapPlate.lean = lean;
+    this.soapPlate = SoapFilmPlate.held(this.device, this.soapPlate, p);
     const rate = Math.max(0, p.soapFilmRate ?? 1);
     // The uv a unit of velocity moves the dye this step (lib/detailFlow.ts stepDisplacement), in the frame's metres.
     const travel = p.dt * p.advection * ((this.N - 2) / this.N) * this.soapPlate.field.nx * SOAP_PLATE_DX / SOAP_FRAME_SPAN;
@@ -1382,7 +1381,7 @@ export class FluidPasses extends FluidFields {
   }
 
   /** The open rim's oil edge for hsPrep (`FluidCover` fills it; PLAN 18g-8e): here none, the oil's share shut. */
-  protected rimEdge(_p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, 0, 0]); }
+  protected rimEdge(p: GpuStepParams, _disp: number, sealed: boolean): GPUBuffer { return this.arg('thin rim edge', [1, -1e30, 0, 1, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]); }
 
   /** Hook overridden by `FluidCover` to stamp air cells, curvature and rim jump before divergence. */
   protected wetPrepPass(_pass: GPUComputePassEncoder, _p: GpuStepParams, _disp: number): void {}
@@ -1392,7 +1391,7 @@ export class FluidPasses extends FluidFields {
    * semi-implicit step since 47z-2d and 38e-2c): each cell's σκ, its blur
    * and the rim's held pressure, which hsDivergence lays through every face
    * with the pressure's own weights, unclipped (wgsl/fluid/capFace.ts says why). `reads` are the blur, the gap, the
-   * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 0).
+   * rim's ring and the oil; `a` is (σ, the thread's cap, σ times Film Hold for its push at the faces, 1 in a bottle).
    */
   protected capFaces(pass: GPUComputePassEncoder, p: GpuStepParams, [soft, gap, rim, oil]: GPUTexture[], a: number[]): void {
     // The faces' fields, two so last step's is this step's history (capFace's step), each written by capCurve and
@@ -1404,13 +1403,12 @@ export class FluidPasses extends FluidFields {
       this.capV = this.capField('capillary vote');
     }
     // S for the spreads (capSpreadFor, which says how it is made): MσΔt in cells³ a step, at the pair's mobility.
-    const nu = thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS);
-    const pair = NU_REF / nu / (1 + Math.exp(this.oilBodyLnEffective(nu, p.oilThickness, p.oilWeight)));
-    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * pair;
+    const S = Math.max(0, a[0]) * OIL_CELLS / Math.max(Math.abs(a[1]), 1e-12) * this.capPair(p);
     // A thread's and beads' pull slowed by THREAD_PULL (capPull) and spread at the slowed S's width.
     const slow = Math.min(1, THREAD_PULL * Math.abs(a[1]) / Math.max(a[0], 1e-20));
-    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST).
-    const S60 = S * capPaceOf(p.magnetSeconds);
+    // S at sixty's step, whatever the step: the body's width, and whether the edges vote (VOTE_S_LEAST). A bottle's is its
+    // own step's (a[3]; fluid/bottle.ts, 2).
+    const S60 = S * (a[3] > 0 ? 1 : capPaceOf(p.magnetSeconds));
     const lay = (from: number, voted: boolean, label: string) => {
       const args = this.arg(label, [a[0], a[1], a[2], spreadOf(S60), this.capHist ? 1 : 0, spreadOf(S * slow), S60, voted ? 1 : 0]);
       // capCurve reads last step's σκ and pull (last step's faces) and writes this step's σκ beside what is spread.
@@ -1535,8 +1533,8 @@ export class FluidPasses extends FluidFields {
     if (Math.abs(this.airCover - this.airCoverPrev) > AIR_SETTLE_COVER) this.airSettle = 2;
     const settle = this.airSettle > 0 && this.airPush > 0;
     if (this.airSettle > 0) this.airSettle--;
-    const walls = !!(this.gardenLive && this.garden);
-    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0) + (walls ? GARDEN_CYCLES : 0);
+    const walls = !!(this.gardenLive && this.garden) || (p.glassGrooves ?? 0) > 0;
+    const cycles = this.hsCycles + (this.wetDirty ? 4 : settle ? this.hsCycles : this.airPush > 0 ? 1 : 0);
     const lv = this.hsLevelsOf()[0];
     this.hsRig ??= { run: (q, k, a, r, c) => this.hsRun(q, k, a, r, c), cycle: (q) => this.hsCycle(q, 0), arg: (k, x, y, z) => this.arg4(k, x, y, z) };
     thinSolve(this.hsRig, pass, lv.warm, lv.krylov, this.N, cycles, openEdge, walls);

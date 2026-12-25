@@ -440,7 +440,8 @@ fn domeCurve(q: vec2f, n: f32) -> f32 {
 // its whole pull slowed by THREAD_PULL's one factor before the clip, so the
 // clip does not flatten Rayleigh–Plateau (PLAN 47k).
 // On the open thin gap (A.a.y < 0) every pull is laid at the solve's faces, unclipped: a wide body's since
-// PLAN 38e-2b, a thread's and its beads' since 38e-2c (capFace). The sealed bottle's and the old plate's at the cells.
+// PLAN 38e-2b, a thread's and its beads' since 38e-2c (capFace), and a bottle's since 59-37b (fluid/bottle.ts).
+// A tipped plate's and the old plate's at the cells.
 fn atFaces(tw: vec2f) -> bool { return A.a.y < 0.0; }
 // σ(κ + t) at a cell, the pull per unit of ∇c̃, a thread's slowed by THREAD_PULL caps (|A.a.y|): on the
 // open thin gap every cell that is not a wide body's (tw.y, WIDE_ACROSS), a thread's beads too (PLAN 38e-2c).
@@ -449,7 +450,7 @@ fn capPull(tw: vec2f, kappa: f32) -> f32 {
   if (tw.x != 0.0 || (A.a.y < 0.0 && tw.y < 0.5)) { k *= min(1.0, ${THREAD_PULL.toFixed(2)} * abs(A.a.y) / max(A.a.x, 1e-20)); }
   return k;
 }
-// The force at a cell, clipped at |A.a.y| (the old plate's OIL_CELLS, the sealed bottle's SEALED_CELLS) but
+// The force at a cell, clipped at |A.a.y| (the old plate's OIL_CELLS, a tipped plate's SEALED_CELLS) but
 // where the faces lay it (atFaces, the open thin gap): there it is the unclipped force, or nothing for
 // \`own\`, mixForce's ask for what the cell lays itself (rimLaplace's line integral takes the whole force).
 fn capillaryAt(p: vec2i, n: f32, own: bool) -> vec2f {
@@ -685,8 +686,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     this step's c̃. Inside a body and across water c̃ does not change and
     nothing is summed, so the water's zero and a body's flat inside are as
     before; across an edge the sum rises by the very P the faces push with.
-    The cells' raw pull is still the ring's on the old plate's sealed bottle
-    and on a step with no faces' history.
+    The cells' raw pull is still the ring's on a tipped plate, sealed and
+    clipped at its cells, and on a step with no faces' history.
 
     Which pressure (PLAN 19ak-63 d, 2026-12-22). The faces' integral still
     read a lens against the rim's middle low, even five cells in: φ(π) 0.295
@@ -946,8 +947,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   // holds p = 0 there): a body straddling the rim must not feed an unopposed
   // trough capillary force into hsDivergence, which raised pressure inside the
   // rim and pumped an unpoured lens out over it (PLAN 19ak-24d). On the open
-  // thin gap Φ's gradient is taken off at the faces (capFace); the sealed
-  // bottle's, whose cap is positive, here.
+  // thin gap and in a bottle Φ's gradient is taken off at the faces (capFace);
+  // a tipped plate's, whose cap is positive, here.
   if (S.thinGap > 0.5) {
     if (rimSide(p, n)) {
       capillary = vec2f(0.0);
@@ -1024,9 +1025,15 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     since σ falls with temperature (−dσ/dT > 0), the lower surface tension on the hot side
     produces an unbalanced tangential thermocapillary stress γ_T (I − n̂n̂)∇T |∇c̃| driving the
     drop toward the hot side. Zero wherever ∇T = 0.
+
+    On a standing plate (A.a.z > 0) the pull is read off A.a.x, the oil's σ, whose slot the lamp's
+    reach has; and a standing thin plate is sealed (fluid.ts), its σ SEALED_TENSION times the oil's
+    own, which dσ/dT is not. The cap's sign told a sealed plate until a bottle's went to the faces
+    (fluid/bottle.ts), so it is the thin gap that tells it now: for the steps before the seal's
+    kernels are built the plate is not sealed and this pull is a quarter of its own.
   */
   var thermo = vec2f(0.0);
-  let thermoPull = select(A.a.w, A.a.x * ${(OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA).toFixed(6)} / select(1.0, ${SEALED_TENSION.toFixed(6)}, S.thinGap > 0.5 && A.a.y > 0.0), A.a.z > 0.0);
+  let thermoPull = select(A.a.w, A.a.x * ${(OIL_THERMAL_DSIGMA / OIL_TENSION_SIGMA).toFixed(6)} / select(1.0, ${SEALED_TENSION.toFixed(6)}, S.thinGap > 0.5), A.a.z > 0.0);
   if (A.a.x > 0.0 && thermoPull > 0.0 && !(S.thinGap > 0.5 && rimSide(p, n))) {
     let g = grad(p, n);
     let gl = length(g);

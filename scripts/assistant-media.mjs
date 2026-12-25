@@ -41,6 +41,8 @@ const BYTES = Buffer.from(Array.from({ length: 48 }, (_, i) => (i * 11 + 5) & 25
 const CAMERAS = ['FaceTime HD Camera', 'Elgato Cam Link 4K'];
 
 export const mediaDir = (dir) => join(dir, 'media');
+/** The media folder each link's Full lines filled, for a later module's lines in the same scenario (scenarios run side by side, so by link). */
+export const mediaFolderOf = new WeakMap();
 
 /**
  * The display's film, pour, room camera and mark, as app/mediaNow.ts reports
@@ -96,6 +98,7 @@ export async function mediaPlayLines({ mcp, display, check }) {
 export async function mediaFullLines({ mcp, display, check, phone, port, dir }) {
   const media = mediaDir(realpathSync(dir));
   const music = musicDir(realpathSync(dir));
+  mediaFolderOf.set(mcp, media);
   mkdirSync(media, { recursive: true });
   mkdirSync(music, { recursive: true });
   for (const f of ['Oil Wheel.mp4', 'Logo.png', 'Drawing.svg', 'notes.txt']) writeFileSync(join(media, f), BYTES);

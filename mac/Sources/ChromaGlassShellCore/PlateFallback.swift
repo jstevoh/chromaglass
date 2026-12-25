@@ -45,6 +45,22 @@ import Foundation
 ///   `preventDefault` is the answer "taken", and only then is the clearing style (its id
 ///   `clearStyleId`, set by the app's clear script) taken off. A page from before this item
 ///   has no listener, answers `false`, and the app reloads it as before.
+/// - `openFailed` and `openFailedStatus` (13-native-6b-29): a helper that is alive and cannot
+///   open the plate. Reported 2026-12-24: the stage stood on "Starting the graphics" for
+///   good, because the open had thrown in the helper (a surface the app named was not there
+///   to import), the helper said a fault and lived on, and everything above waits for a
+///   helper to end. The fault alone cannot be the rule. Its kind is `crash`, which a message
+///   of a type the helper does not know says too, and a look sent before any open, and one
+///   frame that threw; a lost device says a fault and the helper mounts again by itself; and
+///   "before the first `ready`" is wrong both ways, since those harmless faults come before
+///   it and a page that rebuilt its engine can fail its second open an hour in. What makes
+///   it final is that an `open` came in and will not be answered with `ready`, which only
+///   the helper knows; so it says so, in a line of its own after the fault
+///   (`{ "opened": null, "error": … }`, scripts/dawnplate-host.mjs), and `openFailed` is the
+///   app's reading of that line: the reason when the line is that word, nil for every other
+///   line the helper writes. The app then does what it does for a helper that ended, with
+///   `openFailedStatus` as the status: `step` gives a chosen wall's plate back to the page,
+///   tells a Preview's, and leaves a measuring run reported.
 public enum PlateFallback {
     public enum Plate: String { case wall, draft }
     public enum Step: String { case nothing, takeBack, previewDown }
@@ -55,6 +71,26 @@ public enum PlateFallback {
         case .wall: return chosen ? .takeBack : .nothing
         case .draft: return .previewDown
         }
+    }
+
+    /// The status the app gives `step` for a helper that said it could not open the plate.
+    /// Not 0, which is a helper let go; and negative, which no process ends with (an exit is
+    /// 0 to 255, a signal its number), so the results tell a failed open from a helper's end.
+    public static let openFailedStatus: Int32 = -29
+
+    /// The reason, when `line` (one line of the helper's, parsed) is its word for an open it
+    /// could not finish; nil for any other line. The word carries `opened` and no `type`: a
+    /// line with a `type` is the engine's wire, the page's to read, whatever else it holds.
+    /// `opened` holding anything but an object is the failure, as `resized` is read: null is
+    /// what the helper writes, and an object is left for an answer that carries something.
+    /// The reason is the first line of its `error` (the rest is a stack, for the results, not
+    /// for a refusal's one sentence), at most 200 characters, and never empty.
+    public static func openFailed(_ line: [String: Any]) -> String? {
+        guard line["type"] == nil, let opened = line["opened"], !(opened is [String: Any]) else { return nil }
+        let first = (line["error"] as? String)?
+            .split(whereSeparator: \.isNewline).first
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        return first.isEmpty ? "no reason given" : String(first.prefix(200))
     }
 
     /// Indices of `sources` that stay: every one not in `plates`, in their order. By source,

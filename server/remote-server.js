@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createSocket } from 'node:dgram';
 import { startLink } from './abletonLink.js';
-import { encodeBundle, encodeOsc, feedMessages, oscHandAt, oscLeadOf, OSC_HELD_MAX, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
+import { encodeBundle, encodeOsc, feedMessages, makeOscLine, oscHandAt, oscLeadOf, oscOutTarget, oscToMessage, parseOscInMap, readOsc } from './osc.js';
 import { startDawBridge } from './dawBridge.js';
 import { ARTNET_PORT, artnetConfig, artnetInUniverse, buildUniverse, decodeArtDmx, encodeArtDmx, parseInMap, patchFromUniverse } from './artnet.js';
 import { ACCOUNT_SHOWS_PATH, createAccountShowsHandler } from './account-shows.js';
@@ -1094,10 +1094,10 @@ let oscSocket = null;
  * app's menu change who can drive the show without dropping the phones that
  * are already connected to it. Resolves to `oscState()` once the socket has bound or failed.
  */
-/** OSC messages waiting for their time tag (PLAN 54i-2e), counted against OSC_HELD_MAX. */
-let oscHeld = 0;
 /** One OSC message, read and stamped, to the display. */
 const passOsc = (out) => { guard.onPerformer(out); broadcastTo('display', JSON.stringify(out)); };
+/** The OSC messages waiting for their time tag, in its order (PLAN 54i-2e; server/osc.js makeOscLine). */
+const oscLine = makeOscLine(passOsc);
 export function setOsc(port, host = '127.0.0.1') {
   const old = oscSocket;
   oscSocket = null;
@@ -1128,15 +1128,13 @@ export function setOsc(port, host = '127.0.0.1') {
       // (PLAN 54i-2e, server/osc.js oscLeadOf): the message waits here for its
       // lead and its hand is stamped with the moment it was due, which is
       // when it goes. Every message is held, settings and cues too, so a
-      // bundle that sets a colour and then drops keeps its order. Past
-      // OSC_HELD_MAX held at once a message goes at arrival, as before.
-      const lead = oscHeld < OSC_HELD_MAX ? oscLeadOf(m.time, unixNow) : 0;
+      // bundle that sets a colour and then drops keeps its order. A full
+      // line takes no more, and the message goes at arrival, as before.
+      const lead = oscLeadOf(m.time, unixNow);
       const hand = out.type === 'blow' || out.type === 'drop' || out.type === 'press';
       if (lead > 0) {
         if (hand) out.at = receivedAt + lead;
-        oscHeld++;
-        setTimeout(() => { oscHeld--; passOsc(out); }, Math.max(0, receivedAt + lead - performance.now())).unref?.();
-        continue;
+        if (oscLine.hold(m.time, receivedAt + lead, out)) continue;
       }
       if (hand) out.at = oscHandAt(m.time, receivedAt, unixNow);
       passOsc(out);
@@ -1466,7 +1464,7 @@ server.listen(PORT, '0.0.0.0', () => {
   if (oscOut) console.log(`  OSC out:            ${oscOutSays}  (/chromaglass/out/colour, /sound, /band, /bpm, /beat; docs/osc.md)`);
   if (artnet) console.log(`  Art-Net out:        ${artnetStatus}  (${artnet.count} x ${artnet.order} from channel ${artnet.start}, ${artnet.rate} fps)`);
   if (ARTNET_IN.size > 0) console.log(`  Art-Net in:         udp port ${ARTNET_PORT}${ARTNET_IN_UNIVERSE === null ? '' : ` universe ${ARTNET_IN_UNIVERSE}`}  (${[...ARTNET_IN].map(([c, m]) => `${c}->${m.key}`).join(', ')})`);
-  if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /tilt /dye; every address: docs/osc.md)`);
+  if (OSC_PORT > 0) console.log(`  OSC in:             udp port ${OSC_PORT}${OSC_BIND === '0.0.0.0' ? '' : ` on ${OSC_BIND}`}  (/chromaglass/setting/<key> <n>, /chromaglass/action/<name>, /chromaglass/preset <id>, /blow /drop /press /wall/blow /wall/drop /wall/press /tilt /dye; every address: docs/osc.md)`);
   if (OSC_IN.size > 0) console.log(`  OSC in map:         ${[...OSC_IN].map(([from, m]) => `${from}->${m.to}${m.range ? ` (${m.range.inLo}..${m.range.inHi}->${m.range.outLo}..${m.range.outHi})` : ''}`).join(', ')}`);
   if (DAW_BRIDGE_PORT > 0) {
     const bridgeSays = dawBridge.status();
