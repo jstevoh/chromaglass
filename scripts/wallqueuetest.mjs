@@ -1,0 +1,241 @@
+#!/usr/bin/env node
+/**
+ * The Metal wall's waiting frames (`native/metal/CGWallQueue.h`, PLAN
+ * 13-native-1h-2n), against answers worked by hand, in node:
+ *
+ *   npm run wallqueue
+ *
+ * What was read. On the owner's MacBook Pro with the 4K projector, the wall
+ * held 3840x2160 at 57.9 presented frames a second of 60 for 90 seconds, with
+ * 93 refreshes that showed the last frame again and 93 frames thrown away
+ * unseen: the same number, to the frame. A frame that lands a hair after its
+ * refresh costs the wall twice. That refresh finds nothing and repeats, and
+ * then that frame and the next one both arrive before the following refresh,
+ * where the wall's one waiting slot keeps the newer and throws the older
+ * away. One late frame, two faults a viewer can see: a held picture, then a
+ * jump.
+ *
+ * What changed. The waiting slot is a queue, first in, first out, two deep
+ * for a wall whose own refresh asks its producer for frames (`onRefresh` is
+ * set) and one deep, newest wins, as before, for a producer that runs free.
+ * The rule is plain C++ in its own header so the wall and this check run the
+ * same lines: this script compiles `scripts/wallqueuetest.cc` against the
+ * header, runs it, and holds every line it prints to the answer worked out
+ * below. The wall itself is Objective-C++ and compiles only on a Mac, so the
+ * last part here reads its source for the calls that put the rule to use,
+ * and `npm run macshell` builds it. Whether the projector then shows every
+ * refresh is a reading on the real wall (`docs/plan/needs/13-native-1h-2n-mbp.md`):
+ * nothing here claims it.
+ *
+ * The made-up producer in the driver. Time is counted in thousandths of a
+ * refresh. A frame costs 720 (the reading's 9 ms of GPU and 3 of engine in a
+ * 16.7 ms refresh) unless a case names another cost. Each refresh, in the
+ * wall's order: the frames that finished since the last refresh are pushed,
+ * the refresh asks for one more unless two are still out (the app's own
+ * limit), and the oldest waiting frame is taken, or the refresh is a repeat.
+ *
+ *   steady    No late frame, 60 refreshes. The first refresh has nothing to
+ *             show and the frame asked at the last is not back in time, so
+ *             59 are presented, with no repeat and no drop, at either depth:
+ *             the queue costs nothing when nothing is late.
+ *   late      Frame 30 costs 1080, so it lands after refresh 31 began.
+ *             One deep (the control, the wall before this change): refresh
+ *             31 repeats, frames 30 and 31 both land before refresh 32, and
+ *             the slot throws 30 away. One repeat and one drop: the reading's
+ *             pair. Two deep: refresh 31 still repeats (nothing can show a
+ *             frame that does not exist yet), but 30 and 31 both wait, 30 is
+ *             shown at 32 and from then on one frame stays in hand. One
+ *             repeat, no drop.
+ *   twice     A second late frame at 45. One deep pays again: two repeats,
+ *             two drops. Two deep pays nothing: the frame in hand is shown
+ *             while the late one arrives.
+ *   reading   One late frame a second for 90 seconds at 60 Hz, 5,400
+ *             refreshes. One deep gives 90 repeats and 90 drops, which is
+ *             the shape of the 93 and 93 that were read. Two deep gives one
+ *             repeat and no drop in the whole run.
+ *   long      Frame 45 takes 2.3 refreshes. No queue hides a frame that
+ *             long: refresh 47 cannot even ask, because two are out. Two
+ *             deep still loses no frame; it repeats twice instead of three
+ *             times.
+ *
+ * In every run three things must hold: frames are shown in the order they
+ * were made (`ordered`), every frame made was shown, thrown away or is still
+ * waiting (`conserved`), and the queue never held more than its depth
+ * (`bounded`).
+ *
+ * The cost, said plainly, because the queue is not free: from the first late
+ * frame on, a clocked wall shows each frame one refresh later than before
+ * (16.7 ms at 60 Hz), and stays there. `held=1` in the two-deep lines is that
+ * frame in hand, and the wall's `latencyMsMean` shows it on the real thing.
+ */
+import { spawnSync } from 'node:child_process';
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+let failed = 0;
+const line = (ok, what, got) => {
+  if (!ok) failed++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${got !== undefined ? ` (${got})` : ''}`);
+};
+
+/* A compiler. CI's Linux and both Macs carry one; a machine without one is
+ * a red line, never a skipped check, because a check that skips is green on
+ * the day the rule breaks. */
+const compilers = [process.env.CXX, 'c++', 'clang++', 'g++'].filter(Boolean);
+const compiler = compilers.find(c => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);
+line(!!compiler, 'a C++ compiler is here to build the rule', compiler || `tried ${compilers.join(', ')}`);
+if (!compiler) process.exit(1);
+
+/* Built twice. Once as C++17 with every warning an error, which is how the
+ * Electron wall is built (`desktop/native/metal/build.mjs`). Once as C++11,
+ * syntax only: the Mac app's SwiftPM target names no standard, the wall
+ * already needs C++11 and nothing newer, and the rule must not be the file
+ * that raises that. */
+const folder = mkdtempSync(join(tmpdir(), 'wallqueue-'));
+const binary = join(folder, process.platform === 'win32' ? 'wallqueue.exe' : 'wallqueue');
+const source = join(root, 'scripts/wallqueuetest.cc');
+const include = `-I${join(root, 'native/metal')}`;
+let printed = '';
+try {
+  const build = spawnSync(compiler, ['-std=c++17', '-O1', '-Wall', '-Wextra', '-Werror', include, source, '-o', binary], { encoding: 'utf8' });
+  line(build.status === 0, 'the rule and its driver compile as C++17 with no warning', build.status === 0 ? undefined : (build.stderr || '').trim().split('\n').slice(0, 6).join(' | '));
+  const old = spawnSync(compiler, ['-std=c++11', '-Wall', '-Wextra', '-Werror', '-fsyntax-only', include, source], { encoding: 'utf8' });
+  line(old.status === 0, 'and as C++11, the oldest standard the wall itself already needs', old.status === 0 ? undefined : (old.stderr || '').trim().split('\n').slice(0, 6).join(' | '));
+  if (build.status === 0) {
+    const ran = spawnSync(binary, [], { encoding: 'utf8' });
+    line(ran.status === 0, 'the driver runs to its end', ran.status === 0 ? undefined : `status ${ran.status} ${ran.signal || ''} ${(ran.stderr || '').trim()}`);
+    printed = ran.stdout || '';
+  }
+} finally {
+  rmSync(folder, { recursive: true, force: true });
+}
+
+/* The driver's lines by their first two words ("run late-2") or their first
+ * word ("burst"). A line that is missing reads as `undefined` and fails its
+ * comparison, so a driver that printed nothing cannot pass. */
+const got = new Map();
+for (const text of printed.split('\n')) {
+  const words = text.trim().split(' ');
+  if (!words[0]) continue;
+  const key = words[0] === 'run' ? `run ${words[1]}` : words[0];
+  got.set(key, words.slice(words[0] === 'run' ? 2 : 1).join(' '));
+}
+const holds = (key, want, what) => line(got.get(key) === want, what, got.get(key) === want ? want : `got "${got.get(key)}", want "${want}"`);
+const sound = 'ordered=1 conserved=1 bounded=1';
+
+// Nothing late: the queue is free.
+holds('run steady-1', `presented=59 repeats=0 drops=0 held=0 high=1 unasked=0 ${sound}`,
+  'steady, one deep: 59 of 60 shown (the first refresh has nothing yet), no repeat, no drop');
+holds('run steady-2', `presented=59 repeats=0 drops=0 held=0 high=1 unasked=0 ${sound}`,
+  'steady, two deep: the same, and the queue never holds a second frame');
+
+// One late frame: the fault that was read, and what two slots make of it.
+holds('run late-1', `presented=58 repeats=1 drops=1 held=0 high=1 unasked=0 ${sound}`,
+  'late, one deep (the wall before): one late frame costs a repeat and a thrown frame, the pair that was read');
+holds('run late-2', `presented=58 repeats=1 drops=0 held=1 high=2 unasked=0 ${sound}`,
+  'late, two deep: the same frame costs one repeat and nothing is thrown away; one frame stays in hand');
+
+// A second late frame: paid again by one slot, absorbed by two.
+holds('run twice-1', `presented=57 repeats=2 drops=2 held=0 high=1 unasked=0 ${sound}`,
+  'twice, one deep: every late frame is paid for again');
+holds('run twice-2', `presented=58 repeats=1 drops=0 held=1 high=2 unasked=0 ${sound}`,
+  'twice, two deep: the second late frame costs nothing');
+
+// The reading's shape: one late frame a second for ninety seconds.
+holds('run reading-1', `presented=5309 repeats=90 drops=90 held=0 high=1 unasked=0 ${sound}`,
+  'ninety seconds with a late frame each second, one deep: 90 repeats and 90 drops (read on the wall: 93 and 93)');
+holds('run reading-2', `presented=5398 repeats=1 drops=0 held=1 high=2 unasked=0 ${sound}`,
+  'the same ninety seconds, two deep: one repeat and no drop in 5,400 refreshes');
+
+// A frame longer than two refreshes: what the queue does not claim.
+holds('run long-1', `presented=56 repeats=3 drops=2 held=0 high=1 unasked=1 ${sound}`,
+  'a frame 2.3 refreshes long, one deep: three repeats, two drops, one refresh that could not ask');
+holds('run long-2', `presented=57 repeats=2 drops=0 held=1 high=2 unasked=1 ${sound}`,
+  'the same, two deep: still two repeats (no queue hides a frame that long), but no frame is lost');
+
+/* Two deep must be better than one deep by the measure the owner sees, and
+ * the comparison is made from the numbers, so a driver whose two depths ran
+ * the same code would fail here even if both lines matched by accident. */
+const count = (key, name) => Number((got.get(key) || '').match(new RegExp(`${name}=(\\d+)`))?.[1] ?? NaN);
+line(count('run reading-1', 'repeats') + count('run reading-1', 'drops') === 180 && count('run reading-2', 'repeats') + count('run reading-2', 'drops') === 1,
+  'faults a viewer can see in the ninety seconds fall from 180 to 1',
+  `${count('run reading-1', 'repeats') + count('run reading-1', 'drops')} to ${count('run reading-2', 'repeats') + count('run reading-2', 'drops')}`);
+
+// The queue by itself.
+holds('burst', 'thrown=0,0,1 first=11 size=2 holds=011 at=12,13 high=2',
+  'a third frame onto a full queue throws the oldest (11) and keeps 12 then 13, in order');
+holds('narrow', 'thrown=2 order=12,13 size=1 at=14',
+  'a wall whose producer stops being clocked keeps one: both waiting frames go, oldest first, and the new one stays');
+holds('take', 'took=1 seq=14 again=0 size=0',
+  'a take hands over the oldest frame, and an empty queue says so');
+holds('edges', 'zero=1,1 nine=1,2 first=12 at=13,14',
+  'a depth of 0 is held to one and a depth of 9 to two, so a slip cannot write past the slots');
+holds('drain', 'left=2 order=13,14 size=0 holds=0',
+  'closing drains what is left, oldest first, for the wall to release');
+holds('high', 'reset=0', 'the high-water mark starts again from what is waiting');
+holds('keeps', 'clocked=2 free=1',
+  'a wall that asks its producer keeps two; a free-running producer keeps one, newest wins, as before');
+
+/* The counts the reading needs. `skipped` is refreshes the display link did
+ * not call for, from the gap between two target times: none for the first
+ * refresh or a gap of one, one for a gap of two, two for three; a gap of 1.4
+ * rounds to one refresh (none skipped) and 1.6 to two (one skipped); half a
+ * refresh, a target that runs backwards and a rate of zero count nothing; a
+ * 60 Hz gap on a wall that believes it is at 120 counts one (13-native-1h-2l:
+ * the wall's rate is read once, so the count is wrong after a mode change,
+ * and this line holds that known wrongness in view); and a gap over a quarter
+ * second is a pause (the display slept), counted as one pause, not thousands
+ * of skips. */
+holds('skipped', 'first=0 one=0 two=1 three=2 early=0 late=1 half=0 back=0 fast=1 pause=0 nohz=0',
+  'refreshes the link never called are counted from the gap between targets');
+holds('paused', 'short=0 edge=0 long=1 first=0',
+  'a gap over a quarter second is a pause, counted apart from skips');
+
+/* The wall's source. It compiles only on a Mac, so here its text is held to
+ * the calls that put the rule to use: a wall that kept its own one slot
+ * beside an unused header would pass everything above. */
+const squeeze = text => text.replace(/\s+/g, '');
+const wall = squeeze(readFileSync(join(root, 'native/metal/CGMetalWall.mm'), 'utf8'));
+const pins = [
+  ['#include"CGWallQueue.h"', 'the wall includes the rule'],
+  ['CGWallQueue<WallFrame>_waiting;', 'its waiting frames are the queue'],
+  ['constintkeeps=cgWallKeeps(self.onRefresh!=nil);', 'the depth is asked on every push, from whether its refresh clocks the producer'],
+  ['out=_waiting.push(next,keeps,thrown);', 'a pushed surface goes to the back of the queue'],
+  ['_dropped+=(uint64_t)out;', 'every frame the queue throws away is counted as dropped'],
+  ['for(inti=0;i<out;i++)CFRelease(thrown[i].surface);', 'and its surface is released'],
+  ['if(_waiting.take(&frame)){', 'a refresh takes the oldest waiting frame'],
+  ['_waiting.holds(p.seq)', 'a pool surface still waiting is not written again'],
+  ['waiting=_waiting.drain(left);', 'closing drains the queue'],
+  ['cgWallSkipped(_previousTarget,refreshAt,_hz)', 'skipped refreshes are counted with the rule'],
+  ['cgWallPaused(_previousTarget,refreshAt)', 'and pauses'],
+  ['@"skipped":@(_skipped)', 'the wall reports skipped'],
+  ['@"pauses":@(_pauses)', 'the wall reports pauses'],
+  ['@"noDrawable":@(_noDrawable)', 'the wall reports refreshes with no drawable'],
+  ['@"queueHigh":@(_waiting.high())', 'the wall reports the most frames that waited'],
+  ['@"queueKeeps":@(cgWallKeeps(self.onRefresh!=nil))', 'the wall reports the depth in force'],
+];
+for (const [text, what] of pins) line(wall.includes(text), `CGMetalWall.mm: ${what}`, wall.includes(text) ? undefined : `missing ${text}`);
+line(!wall.includes('_pending'), 'CGMetalWall.mm: the one waiting slot is gone', wall.includes('_pending') ? 'still names _pending' : undefined);
+
+/* The Mac app builds the wall through symbolic links (mac/Sources/CGMetalWall),
+ * so the header has to be reachable beside the linked .mm or the app's build
+ * fails on the include. */
+{
+  const link = join(root, 'mac/Sources/CGMetalWall/CGWallQueue.h');
+  let lands = '';
+  let isLink = false;
+  try {
+    isLink = lstatSync(link).isSymbolicLink();
+    lands = realpathSync(link);
+  } catch (error) {
+    lands = String(error.code || error);
+  }
+  line(isLink && lands === realpathSync(join(root, 'native/metal/CGWallQueue.h')),
+    'the Mac app reaches the rule by a symbolic link beside the wall', isLink ? lands.replace(root, '.') : `not a link: ${lands}`);
+}
+
+process.exit(failed ? 1 : 0);
