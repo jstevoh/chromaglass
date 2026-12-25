@@ -317,7 +317,6 @@ export class WebGPUFluid extends FluidAirCarry {
       for (const k of ['bodyAdvectSplitSub', 'bodyAdvectSplitOnSub', 'splitJoin']) add(`${k}:${dye}`, kernel(k, dye), open.oilBodies);
       add(`bodyAdvectSplitSubAir:${dye}`, kernel('bodyAdvectSplitSubAir', dye), false);
       add(`bodyAdvectSplitOnSubAir:${dye}`, kernel('bodyAdvectSplitOnSubAir', dye), false);
-      add(`airShedSplit:${dye}`, kernel('airShedSplit', dye), false);
       // The split carried apart (38w-29's way), built behind: only `npm run splitcarry` runs it.
       add(`bodyAdvectSharpSub:${dye}`, kernel('bodyAdvectSharpSub', dye), false);
       add(`bodyAdvectSharpSubAir:${dye}`, kernel('bodyAdvectSharpSubAir', dye), false);

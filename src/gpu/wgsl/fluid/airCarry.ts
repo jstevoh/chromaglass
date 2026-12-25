@@ -20,9 +20,8 @@
  * meniscus, trailing the pocket. The air does not take the water's colour
  * and leave the oil it is dissolved in; both are the liquid, and the liquid
  * goes. So the oil's share rides the same donor rule: a cell with air in it
- * hands on its oil per unit of its liquid, mixed with the least that comes
- * in, and its dry core's leftover goes to the liquid at its rim (airShed),
- * as the colour's does.
+ * hands on its oil per unit of its liquid, mixed with what comes in
+ * (airDonor.ts), as the colour's does.
  */
 
 /*

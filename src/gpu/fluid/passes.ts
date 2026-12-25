@@ -1213,18 +1213,6 @@ export class FluidPasses extends FluidAirDonor {
     }
     // The joined dye once, from the shares the last substep left (splitJoin, PLAN 52-13a-3).
     if (split) { this.run(pass, 'splitJoin', field.write, [on.read, also!.read], args); field.swap(); }
-    // What a dry core still holds above its film, to the liquid at its rim (airShed in wgsl/fluid.ts).
-    if (gives && this.air && split) {
-      // Each share its own (airShedSplit, PLAN 38w-33): the shed floors what a dry cell keeps.
-      this.run2(pass, 'airShedSplit', field.write, also!.write, [field.read, also!.read, this.air.prev, this.air.field], a0);
-      field.swap();
-      also!.swap();
-    } else if (gives && this.air) {
-      for (const f of also ? [field, also] : [field]) {
-        this.run(pass, 'airShed', f.write, [f.read, this.air.prev, this.air.field], ga[0]);
-        f.swap();
-      }
-    }
     // And the rest of the way with the glass's drift.
     if (split) { this.shiftShares(pass, field, also!); return; }
     this.shiftCarried(pass, field, mixed ? (this.mixGapPrimed ? 'mixVol' : 'mix') : 'amount');
@@ -1262,8 +1250,8 @@ export class FluidPasses extends FluidAirDonor {
     this.sharesThin = thin;
     this.sharesArgs = args;
     this.sharesAt = argsAt;
-    // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds); the shed's with air, built behind as the air's carries are.
-    if (this.fuseSplit && (!argsAt || this.pipeline('airShedSplit', f))) {
+    // The drift's per-share kernel is asked only while riding, which waits for it (driftBuilds).
+    if (this.fuseSplit) {
       this.lastShareCarry = 'one pass';
       if (thin && this.pipeline(argsAt ? 'bodyAdvectSplitSubAir' : 'bodyAdvectSplitSub', f) && this.pipeline(argsAt ? 'bodyAdvectSplitOnSubAir' : 'bodyAdvectSplitOnSub', f) && this.pipeline('splitJoin', f)) {
         this.carrySubsteps(pass, 'bodyAdvectSplit', this.dye, args, od, argsAt);
@@ -1759,8 +1747,8 @@ export class FluidPasses extends FluidAirDonor {
    * dispatches each) or two substepped carries (a dispatch a substep and the
    * glass's drift) of fields that are zero. Every one of those kernels is a
    * carry, a sum of the field's own values times weights (fluxes, a
-   * bilinear backtrace and its correction clamped to the neighbours' range,
-   * airShed's gather of what dry cells hold), so a field of zeros comes out
+   * bilinear backtrace and its correction clamped to the neighbours' range),
+   * so a field of zeros comes out
    * zeros, and skipping it leaves the same zeros in whichever half of the
    * pair is read. Nothing else reads the carry's side effects: airGive's
    * shares are worked out again, from the air, before every carry that takes
