@@ -22,7 +22,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { engineSide, workerQuery } from './engineside.mjs';
-import { probeGrid, paceOf, paceVerdict } from './probepace.mjs';
+import { probeGrid, paceRun } from './probepace.mjs';
 const opt = (k, d) => { const a = process.argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const RENDER = opt('mode', 'render') === 'render', SECONDS = Number(opt('seconds', 480)), SIM = probeGrid({ live: !RENDER, asked: opt('sim') }), EVOLVE = opt('evolve', '1') === '1';
 const OUT = path.resolve(opt('out', `scratch/cgprobe-${Date.now()}`)), PORT = Number(opt('port', 4377));
@@ -415,16 +415,14 @@ const readEngine = () => eng.evaluate(async () => {
     biggest: sizes.slice(0, 4), edge, courant: car && +car.courant.toFixed(2), capped: car?.capped, clamped: car?.clamped, rung: d.rung, dye, ledger, stepsPerSec: d.solver?.()?.stepsPerSec, stepRate: d.solver?.()?.stepRate, simMs: d.solver?.()?.simMs };
 });
 const t0 = Date.now();
-// Each reading's pace, kept for the run's last word on its own speed. Live only: a render steps its plate
-// once per film frame, so its steps a second are how long the film takes to make and say nothing of the liquid.
-const paces = [];
-const paced = (x) => { if (RENDER) return x; const pace = paceOf(x); paces.push(pace); return { ...x, pace }; };
-try { say({ wall: 0, ...paced(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
+// Each reading's pace, kept for the run's last word on its own speed (scripts/probepace.mjs).
+const pace = paceRun({ live: !RENDER, grid: SIM, lockstep: new URL(ADDRESS).searchParams.has('lockstep') });
+try { say({ wall: 0, ...await pace.take(read) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); }
 // `reading` is the reading under way. A reading of a slow plate takes seconds, and one still out when the
 // probe closed its browser ended the ledger with "Target page, context or browser has been closed", which
 // reads like a crash of the page and was the probe's own doing (50c-2i): the end waits for it.
 let reading = Promise.resolve();
-const readNow = async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...paced(await read()) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } };
+const readNow = async () => { try { say({ wall: +((Date.now() - t0) / 60000).toFixed(2), mb: +(written / 1e6).toFixed(1), ...await pace.take(read) }); } catch (e) { say({ readErr: String(e).slice(0, 200) }); } };
 const ticker = setInterval(() => { reading = Promise.all([reading, readNow()]); }, 20000);
 // A picture the browser could not take in its thirty seconds (a plate drawing one frame in five on a software
 // GPU) is a line in the ledger, not the end of the probe and of every reading after it.
@@ -446,7 +444,8 @@ if (RENDER) {
 }
 clearInterval(ticker);
 await Promise.race([reading, new Promise((r) => setTimeout(r, 60000))]);
-if (!RENDER) { const v = paceVerdict(paces, SIM); say({ pace: v.pace, slow: v.slow, why: v.word }); if (v.slow !== false) console.error(`dyeprobe: ${v.word}`); }
+const last = pace.end();
+if (last) { say(last); if (last.slow !== false) console.error(`dyeprobe: ${last.why}`); }
 say({ done: r ?? 'live', minutes: +((Date.now() - t0) / 60000).toFixed(1), mb: +(written / 1e6).toFixed(1), closed });
 // The contact sheet is of what this mode makes: a render's film, one frame a minute, or a live run's pictures,
 // one a minute. Each mode used to try both and swallow both failures, so a live run was read as "no film.mp4"

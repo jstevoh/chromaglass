@@ -25,8 +25,17 @@ export const RENDER_GRID = 768;
 /** The grid the governor picks on the slowest Mac these readings are taken on, and the largest that held its rate there. */
 export const LIVE_GRID = 384;
 
-/** The grid to ask the plate for: `asked` (`--sim=`) when given, else the mode's own. */
-export const probeGrid = ({ live, asked = null }) => (asked == null || asked === '' ? (live ? LIVE_GRID : RENDER_GRID) : Number(asked));
+/**
+ * The grid to ask the plate for: `asked` (`--sim=`) when given, else the mode's
+ * own. A word that is not a size stops the probe: `sim=NaN` in the address is
+ * one the app drops, and the run would be of whatever grid it chose instead.
+ */
+export function probeGrid({ live, asked = null }) {
+  if (asked == null || asked === '') return live ? LIVE_GRID : RENDER_GRID;
+  const grid = Number(asked);
+  if (!Number.isInteger(grid) || grid <= 0) throw new Error(`--sim=${asked} is not a grid size`);
+  return grid;
+}
 
 /**
  * Below this share of the steps it was asked for, a live reading is of a plate
@@ -37,24 +46,64 @@ export const probeGrid = ({ live, asked = null }) => (asked == null || asked ===
  */
 export const SLOW_PACE = 0.8;
 
-/** Steps made over steps asked for, 1 being real time; null when either was not read. */
+/** Steps made over steps asked for, 1 being real time; null when either was not read. Not rounded: 0.7996 is under the bar. */
 export const paceOf = ({ stepsPerSec, stepRate } = {}) =>
-  (Number.isFinite(stepsPerSec) && Number.isFinite(stepRate) && stepRate > 0 ? +(stepsPerSec / stepRate).toFixed(3) : null);
+  (Number.isFinite(stepsPerSec) && Number.isFinite(stepRate) && stepRate > 0 ? stepsPerSec / stepRate : null);
+
+const unknown = (why) => ({ pace: null, slow: null, why: `${why}: do not take these readings for a plate in real time` });
+const round = (v) => (v == null ? null : +v.toFixed(3));
 
 /**
  * The run's own verdict on its speed, from every reading's pace: the median,
  * so one reading that landed on a stall does not speak for the run, and
  * without the first, which is taken while the plate is still starting.
- * `slow` is null when no pace was read at all: not known is not fine, and the
- * word says so.
+ * `slow` is null when that is not known, which is not fine, and `why` says so:
+ * when fewer than half the readings gave a pace, because the readings a very
+ * slow plate loses are the slow ones, and the few it kept would speak for it.
  */
 export function paceVerdict(paces, grid) {
-  const read = paces.slice(1).filter((p) => p != null).sort((a, b) => a - b);
-  if (!read.length) return { pace: null, slow: null, word: 'how fast the plate moved was never read: do not take these readings for a plate in real time' };
+  const after = paces.slice(1), read = after.filter((p) => p != null).sort((a, b) => a - b);
+  if (!read.length) return unknown('how fast the plate moved was never read');
+  if (read.length * 2 < after.length) return unknown(`how fast the plate moved was read ${read.length} times in ${after.length}`);
   const mid = read.length >> 1;
-  const pace = +(read.length % 2 ? read[mid] : (read[mid - 1] + read[mid]) / 2).toFixed(3);
+  const pace = read.length % 2 ? read[mid] : (read[mid - 1] + read[mid]) / 2;
   const slow = pace < SLOW_PACE;
-  return { pace, slow, word: slow
-    ? `the plate ran at ${pace} of real time on a grid of ${grid}: these readings are of liquid in slow motion, and a minute of them is ${Math.round(pace * 60)} s of it. Ask for a smaller --sim`
-    : `the plate ran at ${pace} of real time on a grid of ${grid}` };
+  return { pace: round(pace), slow, why: slow
+    ? `the plate ran at ${round(pace)} of real time on a grid of ${grid}: these readings are of liquid in slow motion, and a minute of them is ${Math.round(pace * 60)} s of it. Ask for a smaller --sim`
+    : `the plate ran at ${round(pace)} of real time on a grid of ${grid}` };
+}
+
+/**
+ * One run's pace, from its first reading to its last word. `take(read)` makes
+ * a reading and gives it back with its `pace`; a reading that throws still
+ * throws, and is counted as one whose pace is not known. `end()` is the last
+ * word, null for a render, whose steps a second are how long the film takes to
+ * make and say nothing of the liquid.
+ *
+ * Two runs cannot be judged however good their paces look. In lockstep (the
+ * address `PW_WEBGPU=1` makes) the engine hands every frame one step's worth of
+ * time whatever the wall clock did, so a plate a hundred times too slow reads
+ * 1. And a plate on another grid than the one asked for (`n`, read from the
+ * solver) is not the plate the last word names.
+ */
+export function paceRun({ live, grid, lockstep = false }) {
+  const paces = [], grids = new Set();
+  return {
+    async take(read) {
+      if (!live) return read();
+      let x;
+      try { x = await read(); } catch (e) { paces.push(null); throw e; }
+      const pace = lockstep ? null : paceOf(x);
+      paces.push(pace);
+      grids.add(x?.n);
+      return { ...x, pace: round(pace) };
+    },
+    end() {
+      if (!live) return null;
+      if (lockstep) return unknown('the engine ran in lockstep, which counts steps by its own clock and not the wall\'s');
+      const other = [...grids].filter((n) => n !== grid);
+      if (other.length) return unknown(`the plate was read on a grid of ${other.map((n) => n ?? 'no known size').join(' and ')}, not the ${grid} asked for`);
+      return paceVerdict(paces, grid);
+    },
+  };
 }
