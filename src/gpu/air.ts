@@ -183,7 +183,7 @@ export class WebGPUAir {
     this.cap = cap;
     // First 2 * cap vec4fs are interleaved [disc, rim] pairs; the tail holds
     // AIR_GEO_NBR_VEC4S * cap vec4fs of touching-neighbour indices (PLAN 38g-2)
-    // and after them cap vec4fs of stretch (PLAN 38h-16al),
+    // and after them cap vec4fs of stretch (PLAN 38h-16av),
     // so plateSurface.ts still indexes discs and rims untouched and the display
     // never loops over all 512 bubbles per pixel.
     this.geoCpu = new Float32Array(cap * AIR_GEO_VEC4S * 4);

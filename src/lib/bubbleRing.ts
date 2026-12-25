@@ -1,5 +1,5 @@
 /**
- * How a pocket's outline rounds, with the liquid's inertia in it (PLAN 38h-16al).
+ * How a pocket's outline rounds, with the liquid's inertia in it (PLAN 38h-16av).
  *
  * What was here before was the creeping law alone: the rim's tension pulls
  * the outline round, the film between the glasses drags on the liquid it has

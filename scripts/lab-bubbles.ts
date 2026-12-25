@@ -1,6 +1,6 @@
 /**
- * The lab, with what `npm run bubblewobble` needs beside it (PLAN 38h-16al,
- * 38h-16am): the plate's own `BubbleField` stepped at the show's 1/60 s and
+ * The lab, with what `npm run bubblewobble` needs beside it (PLAN 38h-16av,
+ * 38h-16aw): the plate's own `BubbleField` stepped at the show's 1/60 s and
  * handed to the solver as the app hands it (sim/speciesPoll.ts
  * `syncBubblesGpu`, and the piles through the sheet's channel as
  * sim/fluidSimulation.ts `liftStep` lays them), with the flow beside the
@@ -14,6 +14,8 @@ import { BubbleField, MAX_BUBBLES } from '../src/lib/bubbles';
 import { PopPiles } from '../src/lib/bubbleClose';
 import { stepDisplacement } from '../src/lib/detailFlow';
 import { makeRng } from '../src/lib/rng';
+import { plateRest } from '../src/lib/sheet';
+import { DISH_GAP_FIELD_METRES } from '../src/lib/turntable';
 
 const lab = (window as unknown as { lab: {
   solver: () => WebGPUFluid;
@@ -123,6 +125,6 @@ interface Row { ring: number; out: number; fast: number; s: number; r: number; h
       const b = f.bubbles[0];
       rows.push({ ring, out, fast, s: b ? Math.hypot(b.sx, b.sy) * Math.cos(2 * (Math.atan2(b.sy, b.sx) - phi)) : 0, r: b?.r ?? 0, holes: f.closing.length, pile: piles.highest });
     }
-    return { rows, farthest, cell };
+    return { rows, farthest, cell, gap: plateRest(cx / N, cy / N, s.restCurve) * DISH_GAP_FIELD_METRES * 1000 };
   },
 };

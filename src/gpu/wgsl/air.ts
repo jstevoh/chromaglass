@@ -98,7 +98,7 @@ fn rimAt(theta: f32, rim: vec4f) -> f32 {
 
   This was worked out on the CPU, handed to the plate, and read by no shader:
   two pockets that met were two discs in one frame and one round disc in the
-  next, and the pocket that a flow draws out was drawn round (38h-16al). It
+  next, and the pocket that a flow draws out was drawn round (38h-16av). It
   is a factor on the rim and not a change to the point for a reason. The
   field, the plate's lens and the walls between pockets all read a point as
   its offset over the rim at its own angle, so a rim that stands further out
