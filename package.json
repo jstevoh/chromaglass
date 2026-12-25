@@ -601,6 +601,7 @@
     "pourstreaks": "PW_WEBGPU=1 node scripts/pourstreaks.mjs",
     "pourover": "PW_WEBGPU=1 node scripts/pourover.mjs",
     "filmgrid": "PW_WEBGPU=1 node scripts/filmgrid.mjs",
+    "poursweep": "PW_WEBGPU=1 node scripts/poursweep.mjs",
     "oilspeckle": "PW_WEBGPU=1 node scripts/oilspeckle.mjs",
     "dropsalive": "PW_WEBGPU=1 node scripts/dropsalive.mjs",
     "marangonidrop": "PW_WEBGPU=1 node scripts/marangonidrop.mjs",
