@@ -6734,6 +6734,19 @@
       ]
     },
     {
+      "name": "Oil stays at or below full in grooved glass channels",
+      "shard": "plate",
+      "run": "npm run oilpack",
+      "timeout": 15,
+      "why": [
+        "PLAN 59-14: oil over full-depth grooved glass packed past 1.8 at 128² and",
+        "7.98 at 512² because the plain V-cycles diverged on the 105× conductance",
+        "jump across the channel walls. With FCG(1) Krylov enabled for grooved",
+        "glass (matching the chemical garden's walls), max fraction stays <= 1.01",
+        "at both 128² and 512² with total oil kept within 0.5%."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",

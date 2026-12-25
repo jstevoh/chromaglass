@@ -324,6 +324,7 @@
     "pinch": "node scripts/pinch.mjs",
     "domedrift": "node scripts/domedrift.mjs",
     "grooves": "node scripts/grooves.mjs",
+    "oilpack": "node scripts/oilpack.mjs",
     "gelpool": "node scripts/gelpool.mjs",
     "droplaw": "node scripts/droplaw.mjs",
     "stircount": "node scripts/stircount.mjs",
