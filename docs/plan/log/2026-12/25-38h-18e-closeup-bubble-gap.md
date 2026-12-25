@@ -28,14 +28,15 @@ projector's view (`closeupdepth` line 4: the projected plate, 0 moved).
 | --- | --- | --- |
 | `closeupdepth`, old sizes | 5 of 5 | 0 of 5 |
 | `closeupdepth`, the same pancake and ball in half gaps | 0 of 5 | 5 of 5 |
-| `airlens` closeup line, restated | FAIL, wall 0.000 of the middle | ok, 0.916 (the law 0.916) |
+| `airlens` closeup line, restated | FAIL, wall 0.000 of the middle | ok, 0.917 (the law 0.916) |
 
 `closeupdepth` keeps every bar: the bubble's size in cells and the zoom both move by 3.125, so it
 asks the same of the same picture in pixels. `airlens` line 9 asked the wall for the light of the
 liquid beside the bubble (0.85 to 1.05), and had been red on main at 1.07 to 1.58. It asks now for
-what the law leaves at that tilt, within 0.02, of a pancake and of a new 0.8-cell ball (0.925, the
-law 0.928), and that the ball's ring past the critical tilt, where the light is trapped, is dark.
-Without that second half a plate with no bubble drawn on it passes, on the solver's hole alone.
+what the law leaves at that tilt, within 0.02, of a pancake and of a new 0.8-cell ball (0.917, the
+law 0.928), and that the ball's ring past the critical tilt, where the light is trapped, is dark
+(0.041, asked under 0.3). A plate with no bubble drawn on it passes the first half, on the solver's
+hole alone (0.926 and 0.930), and fails the second (0.785).
 
 ## Found
 - **38h-18h** (S, open): the camera's bubble is laid over the plate at the Bubbles dial's strength
