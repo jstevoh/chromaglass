@@ -16,10 +16,15 @@ What stopped being waited for:
   for a second, and what was left in the opening on purpose.
 - **Kernels no look of that kind asks for**: the thin solve's better first guess, unless there are walls
   in the gap, and the bubbles' splat, unless the look opens with bubbles (`src/gpu/opening.ts`).
-- **The check's own five.** It counted up to the 50 ms poll that saw the first step, so the first builds
-  of the list behind the show were in the 76. It now tells the two apart by how they were asked: a
-  synchronous build up to that poll always counts, because it holds a frame; an asynchronous one counts
-  if no step had begun.
+- **The check's own two.** It counted up to the 50 ms poll that saw the first step, so the first
+  builds of the list behind the show were in the 76. It now keeps each ask with the step it came at and
+  whether it held the frame: one that holds a frame always counts up to that poll, one asked for in the
+  background counts if no step had begun. Counted this way main reads 74, so like for like it is 74 → 51.
+
+The new counting was tried on faults. Six kernels the first step needs, taken off the opening's list: the
+list falls to 45 and the count stays 51, "6 of them holding a frame". Main under it: 74, red. An opening
+cut by its time cap before all of its list compiled is red on a control of its own, as is a counter that
+sees fewer asks than there were compiles.
 
 The film goes first behind the show with the oil's pull (`holdsFirst`), because drops that run together
 before their film can hold them do not come apart again. Poured oil is held until its kernel is in and
@@ -36,6 +41,10 @@ of about 7,100; the same run twice differs in none):
 
 So a late start leaves the oil's edge behind by what it missed and the difference then shrinks; it does
 not grow. Sixty steps is a second of show. How long the wait is on Metal is not measured.
+
+A plate whose pipelines are all built, as every lab's is, moves as it did: Classic's and Splodascope's
+liquids over 70 steps at 128² with the oil's pull, Film Hold, warm dye spreading, milk and a pour, on
+main and here, give the same dye, velocity, oil colour and mix to the last bit.
 
 On software WebGPU the first step did not come sooner: 31.3 s here and on main, both at the opening's own
 cap of 30 s. One render pipeline (the lean display) compiles for 17.5 to 20 s of it there. The seconds
@@ -59,3 +68,6 @@ this saves are a Mac's to read.
 - **53-12d-4**: the Mac reading in `docs/plan/needs/53-12d-4-opening-mac.md` now covers these parts too,
   with a film of an oil look's first two seconds.
 - The phone runs the same engine and the same opening, so it has this with no code of its own.
+- Checks a cloud session finished: `capbound` (8 ok), `carryheld` (163 ok), the bar. `filmhold`, `rimhold`,
+  `capwave`, `pinch`, `droplaw` and `thingap` were each stopped at nine minutes there with no line printed;
+  they run on a Mac in the sweep.
