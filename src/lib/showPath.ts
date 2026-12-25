@@ -38,12 +38,12 @@ export const showHref = (): string => at(SHOW_PATH);
 /**
  * Query words that address the app itself, so for a visitor who need not
  * sign in a `/` with one of them goes straight to it rather than to the
- * webpage (one who must sign in meets the webpage first anyway, main.tsx): the remote and a cast, a shared
+ * webpage (one who must sign in meets the webpage first anyway, main.tsx): the remote, a guest's pad and a cast, a shared
  * look, a forced layout or screen, the profile and unsubscribe links, the
  * Mac app's sign-in. Anything else (`?debug`, a campaign's `utm_` words) is a
  * visit to the webpage.
  */
-export const APP_WORDS = ['remote', 'cast', 'key', 'look', 'phone', 'play', 'profile', 'unsubscribe', 'requireSignIn'];
+export const APP_WORDS = ['remote', 'guest', 'cast', 'key', 'look', 'phone', 'play', 'profile', 'unsubscribe', 'requireSignIn'];
 
 /** Does this address show the webpage, the way chromaglass.art itself does? */
 export function isLandingAddress(path: string, search: string): boolean {

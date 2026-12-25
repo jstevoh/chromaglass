@@ -43,6 +43,7 @@
  * to the middle and to the anywhere-at-all it always used, and draws its dice
  * in the same order.
  */
+import { lookOrigin, registerSavedPresetOrigin } from './lookOrigin';
 import type { Rng } from './rng';
 import { MOIRE_LOOKS } from '../presetsMoire';
 import { STACK_BASE } from '../presetsStacked';
@@ -244,26 +245,14 @@ for (const [id, front] of [...STACK_BASE, ...VIDEO_BASE, ...KIND_BASE]) if (PRES
  */
 export const OWN_SEED_AREAS: ReadonlySet<string> = new Set(['jellyfish-bloom', 'milk-marble', 'chemical-clock']);
 
-/**
- * Built-in look id each saved preset came from (`userPresets.ts`), so
- * `plateAreas` falls back to that built-in's areas without copying them into
- * every saved file (PLAN 25h-5). Old saved looks with no origin stay absent.
- */
-const SAVED_PRESET_ORIGINS = new Map<string, string>();
-
-/** Record (or clear when null/empty) the built-in look a saved preset came from. */
-export function registerSavedPresetOrigin(presetId: string | null | undefined, fromPreset: string | null | undefined): void {
-  if (!presetId) return;
-  const origin = typeof fromPreset === 'string' ? fromPreset.trim() : '';
-  if (origin && !origin.startsWith('user-')) SAVED_PRESET_ORIGINS.set(presetId, origin);
-  else SAVED_PRESET_ORIGINS.delete(presetId);
-}
+// The registry of the built-in each saved look came from is lib/lookOrigin.ts (PLAN 59-53).
+export { registerSavedPresetOrigin };
 
 /** The areas of a look (falling back to the built-in a saved look came from), or null for a look built the old way. */
 export const plateAreas = (presetId: string | null | undefined, fromPreset?: string | null): PlateArea[] | null => {
   if (!presetId) return null;
   if (PRESET_AREAS[presetId]?.length) return PRESET_AREAS[presetId];
-  const origin = (fromPreset && !fromPreset.startsWith('user-') ? fromPreset : null) ?? SAVED_PRESET_ORIGINS.get(presetId);
+  const origin = (fromPreset && !fromPreset.startsWith('user-') ? fromPreset : null) ?? lookOrigin(presetId);
   return origin && PRESET_AREAS[origin]?.length ? PRESET_AREAS[origin] : null;
 };
 

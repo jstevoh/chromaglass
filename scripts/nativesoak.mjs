@@ -6,6 +6,7 @@
  *   npm run nativesoak -- --minutes 180 --out ~/cg-scratch/release-train/<ver>
  *   npm run nativesoak -- --show --metal --wall --wall-size 3840x2160 --wall-hz 60     (the show as played: see "The Metal plate and the wall")
  *   node scripts/nativesoak.mjs --minutes 2 --no-build      (a trial: the plumbing only)
+ *   npm run nativesoak -- --help                            (this text, and nothing started)
  *
  * Why a new script and not `npm run soak`: soak.mjs drives the Electron app
  * through Playwright, which can ask the page a question whenever it likes. The
@@ -140,19 +141,71 @@
  * Writes to --out: minutes.jsonl (a row a minute, as it goes), page.json (the
  * page's own rows, at the end), report.json (the verdict) and `done`.
  * Exit 0 only when the verdict passes.
+ *
+ * Memory probes (PLAN 54r-1n-e). `heap` and `vmmap` suspend the process they
+ * read while they walk its memory. Aimed at the app or its WebContent they
+ * hold the page for three to six seconds: nothing is drawn, the stream gets
+ * no frames, and this soak used to count a short minute and a gap in the
+ * picture, a FAIL the app had not earned (minutes 75, 90 and 178 of the three
+ * hours of 2026-12-23, each one a probe from a leak hunt in another terminal).
+ * The soak never runs a probe itself. It now looks for one once a second
+ * (scripts/nativesoakProbe.mjs: heap, vmmap, leaks, stringdups or
+ * malloc_history aimed at the app, a process under it, or a WebKit page or
+ * GPU process that began after the soak did), stamps each minute with the
+ * seconds a probe was alive in it (`probe` in minutes.jsonl and on the
+ * page's rows), and
+ * judges the frames a minute, the gap in the picture, the plate's pace and
+ * show mode's stall on the seconds no probe held. It writes what it saw to
+ * probes.json, and the verdict has a mark for it.
+ *
+ * What that costs, so still do not probe a soak that is meant to pass:
+ *   - the allowance is the probe's whole life, not its pause (the soak cannot
+ *     see the pause), so a real stall while a probe is alive is not seen;
+ *   - a minute's stall is one number, its longest, so a real stall in the
+ *     same minute as a longer one a probe made is not seen;
+ *   - the sound and picture reads and the reconnect count get no allowance: a
+ *     probe that lands on a minute's sound or picture read can still fail it;
+ *   - a probe that starts and ends between two looks is never seen, and its
+ *     pause FAILs as before;
+ *   - probes that held more than a twentieth of the judged minutes FAIL the
+ *     run on their own mark: past that it measured the probes, not the app;
+ *   - so does any one hold longer than twenty seconds, the warm-up included
+ *     (two probes run back to back are one hold): that is room for a freeze,
+ *     not for a probe's pause;
+ *   - the Metal arm's marks take no allowance yet (`--metal`, `--wall`): the
+ *     helper's pace and stall and the wall's frames are judged whole, because
+ *     the app's answer does not say when its longest gap was, so a probe on
+ *     the helper or the page FAILs a Metal soak as it used to fail this one
+ *     (PLAN 54r-1n-e5). The probe is still seen, stamped and written down.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { framesShort, gapsRead, plateSlow, probeMark, probeReport, probeWatcher, stampMinutes, stampPageRows } from './nativesoakProbe.mjs';
 import { startRtmpListener } from './rtmpListener.mjs';
 import { describeTag, flvFile } from '../desktop/rtmp.js';
 import { readMacDisplays } from './display.mjs';
 import { looksSeen, metalMarks, pageQuestion, sizeOf, soakMode, streamMark, verdict, wallDisplay, watchMarks } from './nativesoakPage.mjs';
+import { appWebKit, domainListing, ownProcessMark } from './nativesoakOwn.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'mac');
+/*
+  --help prints the text at the top of this file and starts nothing. Until 54r-1n-e the soak had
+  no help to ask for: every flag was read by position, so `npm run nativesoak -- --help` on a Mac
+  took the Mac's lock and began three hours of show, and what a memory probe does to a run was
+  written where only a reader of the source would find it. The header is the help, printed as it
+  stands, so there is one text to keep true; it is asked for before the Mac-only stop below, so
+  any machine can read it.
+*/
+if (process.argv.includes('--help')) {
+  const text = readFileSync(fileURLToPath(import.meta.url), 'utf8');
+  const from = text.indexOf('/**'), to = text.indexOf('\n */', from);
+  console.log(text.slice(from + 3, to).split('\n').map((l) => l.replace(/^ \* ?/, '')).join('\n').trim());
+  process.exit(0);
+}
 const arg = (name, d) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : d; };
 const MINUTES = Number(arg('--minutes', 180));
 const OUT = resolve(arg('--out', join(homedir(), 'cg-scratch', 'nativesoak', new Date().toISOString().replace(/[:.]/g, '-'))));
@@ -277,6 +330,8 @@ if (!NO_LOCK) {
 const listener = STREAM ? await startRtmpListener({ keep: false }) : null;
 const KEY = 'nativesoak';
 const s = { publishes: 0, firstPublishAt: null, ends: 0, video: 0, keyframes: 0, audio: 0, mVideo: 0, mAudio: 0, mKeys: 0, mGapMs: 0, lastTs: null, longestGapMs: 0, gapsOver2s: 0 };
+// Each gap over two seconds, with when the frame that ended it landed here, so the verdict can tell a gap that lay inside a memory probe's hold from one the app made (54r-1n-e). The count above is of every such gap; this list stops at a thousand, and a gap it does not hold is never let off.
+const gaps = [];
 let aHeader = null, vHeader = null, lastKey = null, aCodec = null;
 const recentAudio = [];
 listener?.on('publish', (c) => { if (c.key !== KEY) return; s.publishes++; s.firstPublishAt ??= Date.now(); });
@@ -308,7 +363,7 @@ listener?.on('tag', (conn, tag) => {
       const g = tag.timestamp - s.lastTs;
       if (g > s.mGapMs) s.mGapMs = g;
       if (g > s.longestGapMs) s.longestGapMs = g;
-      if (g > 2000) s.gapsOver2s++;
+      if (g > 2000) { s.gapsOver2s++; if (gaps.length < 1000) gaps.push({ at: kept.at, ms: g }); }
     }
     s.lastTs = tag.timestamp;
   }
@@ -365,19 +420,23 @@ function look(dir) {
 }
 
 /*
-  The app's memory and CPU: the app and everything under it, and WebKit's own
-  processes (the page runs in one, which macOS starts under launchd, not under
-  the app). Only WebKit processes that were not running before the app
-  started are counted, so Safari or Mail open on the Mac do not join the sum.
+  The app's memory and CPU: the app and everything under it, and the WebKit
+  processes that are its own (the page runs in one, which macOS starts under
+  launchd, not under the app). Another app's, running on the Mac beside the
+  soak, are left out: see appWebKit in nativesoakOwn.mjs for how the two are
+  told apart and why.
 */
 const psRows = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,rss=,pcpu=,comm='], { encoding: 'utf8' }).stdout || '').trim().split('\n').map((l) => { const m = l.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*)$/); return m && { pid: +m[1], ppid: +m[2], rssMB: +m[3] / 1024, cpu: +m[4], comm: m[5] }; }).filter(Boolean);
-const webkitBefore = new Set(psRows().filter((p) => /com\.apple\.WebKit\./.test(p.comm)).map((p) => p.pid));
+const launchctl = (pid) => spawnSync('launchctl', ['print', `pid/${pid}`], { encoding: 'utf8', timeout: 5_000 });
+// Only the app's own listing's failure is kept: a process under it can exit between `ps` and `launchctl`.
+let listingError = '';
 function processes(appPid) {
   const rows = psRows();
-  const tree = new Set([appPid]);
-  for (let grew = true; grew;) { grew = false; for (const p of rows) if (!tree.has(p.pid) && tree.has(p.ppid)) { tree.add(p.pid); grew = true; } }
-  const app = rows.filter((p) => tree.has(p.pid));
-  const webkit = rows.filter((p) => /com\.apple\.WebKit\./.test(p.comm) && !webkitBefore.has(p.pid));
+  const { app, webkit } = appWebKit(rows, appPid, (pid) => {
+    const { text, error } = domainListing(launchctl, pid);
+    if (error && pid === appPid) listingError = error;
+    return text;
+  });
   const total = (ps) => ({ rssMB: Math.round(ps.reduce((a, p) => a + p.rssMB, 0)), cpu: Math.round(ps.reduce((a, p) => a + p.cpu, 0)) });
   // WebKit's two processes on their own (the Metal arm's memory mark fits a slope to each): null when there is none, so a minute without one is a missing reading and not a zero.
   const one = (re) => { const ps = webkit.filter((p) => re.test(p.comm)); return ps.length ? Math.round(ps.reduce((a, p) => a + p.rssMB, 0) * 10) / 10 : null; };
@@ -418,6 +477,16 @@ for (const k of ['SHOW_KEY', 'PORT', 'CHROMAGLASS_OFFLINE', 'CHROMAGLASS_ASSISTA
 // Online, unlike macshell's offline stream: the soak is the show as played, and the songs load from the app's own server either way.
 writeFileSync(join(OUT, 'run.json'), JSON.stringify({ sha, minutes: MINUTES, size: `${WIDTH}x${HEIGHT}`, fps: FPS, looks: LOOKS, mode: MODE, show: SHOW, stream: STREAM, recorder: 'never started by the soak', plate: METAL ? 'Metal (CG_METAL_PLATE=1, the Dawn helper)' : 'page (CG_METAL_PLATE=0)', wall: WALL ? { display: wallAt.display?.name ?? null, pixels: wallAt.display?.pixels ?? null, hz: wallAt.display?.hz ?? null, found: wallAt.why, sizeBar: wallSize, hzBar: wallHz ?? 'the highest refresh the display reports in the run' } : null, started: new Date().toISOString() }, null, 2));
 
+/*
+  The WebKit processes already on the Mac, for the probe watcher below and
+  nothing else. The memory marks no longer go by this (they ask launchd whose
+  each process is, in processes() above), but the watcher still takes a WebKit
+  process that began after the soak as one a heap or a vmmap could be holding
+  (54r-1n-e). Read here, before the app is started, so none of the app's own
+  is in it.
+*/
+const webkitBefore = new Set(psRows().filter((p) => /com\.apple\.WebKit\./.test(p.comm)).map((p) => p.pid));
+
 const t0 = Date.now();
 let output = '';
 // Under caffeinate -dimsu, so the Mac neither sleeps nor dims nor locks its display for three hours; it exits with the app.
@@ -439,11 +508,14 @@ const deadline = t0 + (MINUTES * 60 + 900) * 1000;
 */
 while (STREAM && !exited && !s.publishes && Date.now() - t0 < 300_000) await sleep(500);
 const tStream = STREAM ? (s.firstPublishAt ?? Date.now()) : t0;
+// The watch for somebody else's heap or vmmap on the app (see "Memory probes" at the top). `child` is caffeinate, and the app is under it.
+const probes = probeWatcher({ appPid: child.pid, webkitBefore, appBin });
 console.log(` min  video  keys  audio  gap ms  sound                    picture          app MB  cpu  webkit MB`);
 const minutes = [];
 let minute = 0;
 while (!exited && Date.now() < deadline) {
   await sleep(1000);
+  probes.look();
   if (Date.now() - tStream < (minute + 1) * 60_000) continue;
   minute++;
   const sound = !STREAM ? { ok: null, why: 'no stream' } : s.publishes ? listen(data) : { ok: false, why: 'not publishing' };
@@ -451,10 +523,13 @@ while (!exited && Date.now() < deadline) {
   const procs = processes(child.pid);
   const r = { minute, at: new Date().toISOString(), video: s.mVideo, keyframes: s.mKeys, audio: s.mAudio, gapMs: s.mGapMs, codec: aCodec, sound, picture, ...procs };
   s.mVideo = 0; s.mAudio = 0; s.mKeys = 0; s.mGapMs = 0;
+  // The stamp written here is what was known as the minute turned; the look in flight may still find a probe in its last second, so the verdict stamps every minute again from the finished list, and probes.json holds that.
+  stampMinutes([...minutes, r], probes.spans(), tStream);
   minutes.push(r); row(r);
   const snd = sound.ok === null ? 'no stream' : sound.ok ? `${sound.dbfs} dBFS ${sound.rate}/${sound.channels}` : `FAIL ${sound.why}`;
   const pic = picture ? (picture.ok ? `lit ${picture.lit} max ${picture.max}` : `FAIL ${picture.why ?? `lit ${picture.lit} max ${picture.max}`}`) : '';
   console.log(`${String(minute).padStart(4)} ${String(r.video).padStart(6)} ${String(r.keyframes).padStart(5)} ${String(r.audio).padStart(6)} ${String(r.gapMs).padStart(7)}  ${snd.slice(0, 24).padEnd(24)} ${pic.slice(0, 16).padEnd(16)} ${String(procs.app.rssMB).padStart(7)} ${String(procs.app.cpu).padStart(4)} ${String(procs.webkit.rssMB).padStart(10)}`);
+  if (r.probe) console.log(`       ${r.probe.tools.join(', ')} on the app was alive for ${r.probe.seconds} s of minute ${minute}: the minute is judged on the rest`);
 }
 if (!exited) { child.kill('SIGKILL'); await sleep(1000); }
 await listener?.close();
@@ -462,13 +537,19 @@ await listener?.close();
 const line = output.split('\n').find((l) => l.startsWith('RESULT '));
 let page = null;
 try { page = line ? JSON.parse(line.slice(7)) : null; } catch { page = null; }
+// Every probe seen, now that the last look has answered: the minutes are stamped again from the whole list, and the page's rows (which only arrive now) for the first time, before page.json is written, so the file shows what each row was judged with.
+await probes.settled();
+const probeSpans = probes.spans();
+stampMinutes(minutes, probeSpans, tStream);
+stampPageRows(page?.rows, probeSpans);
 writeFileSync(join(OUT, 'page.json'), JSON.stringify(page ?? { said: output.split('\n').slice(-40) }, null, 2));
 rmSync(data, { recursive: true, force: true });
 
 // ── The verdict ─────────────────────────────────────────────────────────
 const judged = minutes.filter((m) => m.minute > WARMUP && m.minute <= MINUTES);
 const need = 0.9 * FPS * 60;
-const short = judged.filter((m) => m.video < need);
+const short = judged.filter((m) => framesShort(m, FPS));
+const gapRead = gapsRead(gaps, probeSpans, s.gapsOver2s);
 const unheard = judged.filter((m) => !m.sound.ok);
 const dark = judged.filter((m) => m.picture && !m.picture.ok);
 const mem = (from, to) => { const xs = judged.filter((m) => m.minute > from && m.minute <= to).map((m) => m.app.rssMB + m.webkit.rssMB); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; };
@@ -477,7 +558,7 @@ const growth = early && late ? Math.round(((late - early) / early) * 100) : null
 const reconnects = page?.rows?.at(-1)?.reconnects;
 // The page plate's own pace, every minute after the first: the stream can carry a steady 30 while the plate behind it drops to 20 and the encoder repeats frames.
 const pageRows = (page?.rows ?? []).filter((r) => r.t > WARMUP * 60);
-const slowPlate = pageRows.filter((r) => !(r.plateFps >= 0.9 * FPS));
+const slowPlate = pageRows.filter((r) => plateSlow(r, FPS));
 const stateless = pageRows.filter((r) => r.error);
 // Each look the soak went to, read back off the glass before the next one: a Go that did nothing would otherwise leave six looks played as one.
 const looks = looksSeen(page?.looks ?? [], pageRows);
@@ -511,11 +592,13 @@ const memory = [
 ];
 const watch = METAL ? showMarks.filter(([what]) => !/^no stall/.test(what)) : showMarks;
 const metal = METAL ? metalMarks({ rows: page?.rows ?? [], warmup: WARMUP, fps: FPS, asked: env.CG_METAL_PLATE === '1', wall: WALL, wallSize, wallHz, memory, minutes: MINUTES }) : [];
+const own = ownProcessMark(judged, listingError);
 const marks = [
   ['the app ran the whole soak and answered', !!page && !page.error && !page.startError && minutes.length >= MINUTES, page?.error ?? page?.startError ?? (page ? `${minutes.length} of ${MINUTES} minutes` : `no answer; exit ${JSON.stringify(exited)}; the app said: ${output.split('\n').slice(-4).join(' | ')}`)],
   ...(METAL ? [] : [['the plate drawn was the page plate', env.CG_METAL_PLATE === '0', 'CG_METAL_PLATE=0']]),
   [`every minute brought at least ${need} frames`, stream(judged.length > 0 && short.length === 0), `${short.length} of ${judged.length} short${short.length ? `, first at minute ${short[0].minute} (${short[0].video})` : ''}`],
-  ['no gap in the picture longer than 2 s', stream(s.gapsOver2s === 0), `longest ${s.longestGapMs} ms, ${s.gapsOver2s} over 2 s`],
+  ['no gap in the picture longer than 2 s', stream(gapRead.left === 0), `longest ${s.longestGapMs} ms, ${s.gapsOver2s} over 2 s${gapRead.excused.length ? `, ${gapRead.excused.length} of them inside a memory probe's hold` : ''}`],
+  probeMark(judged, probes.state, gapRead, probeSpans),
   [`every minute's sound opened, decoded and was louder than ${SILENT_DBFS} dBFS`, stream(judged.length > 0 && unheard.length === 0), `${unheard.length} of ${judged.length} failed${unheard.length ? `, first at minute ${unheard[0].minute}: ${unheard[0].sound.why}` : ''}`],
   ['the picture was a lit plate', stream(dark.length === 0 && judged.some((m) => m.picture?.ok)), `${dark.length} dark of ${judged.filter((m) => m.picture).length} looked at`],
   ...(METAL ? [] : [[`the page plate drew at least ${0.9 * FPS} fps every minute`, pageRows.length > 0 && slowPlate.length === 0 && stateless.length === 0, `${slowPlate.length} slow, ${stateless.length} without a state, of ${pageRows.length}${slowPlate.length ? `, first at ${slowPlate[0].t} s (${slowPlate[0].plateFps})` : ''}`]]),
@@ -524,11 +607,14 @@ const marks = [
   // The sound is judged in every run the Metal plate draws, --show or not: that arm has no stream to hear it by, so without this a silent show passed.
   ...(SHOW || METAL ? watch : []),
   ...metal,
+  // Without this the two memory marks would pass over a sum that had lost the page: see ownProcessMark.
+  ['the app\'s own WebKit page and GPU processes were found every minute', own.ok, own.why],
   ['memory held (last 30 min within 25% of minutes 10–40)', MINUTES < 60 || (growth !== null && growth <= 25), growth === null ? 'too short to judge' : `${early} → ${late} MB (${growth}%)`],
 ];
 for (const [what, ok, why] of marks) console.log(`${ok === null ? '--  ' : ok ? 'ok  ' : 'FAIL'}  ${what}: ${ok === null ? 'not judged: no stream' : why}`);
 if (!SHOW) for (const [what, ok, why] of watch) console.log(`--    ${what}: ${ok ? 'would pass' : 'would FAIL'}, read but judged only with --show: ${why}`);
 const pass = verdict(marks, STREAM);
+writeFileSync(join(OUT, 'probes.json'), JSON.stringify(probeReport(probes.state, probeSpans, minutes, page?.rows, gapRead), null, 2));
 const dbfs = judged.filter((m) => m.sound.ok).map((m) => m.sound.dbfs).sort((a, b) => a - b);
 writeFileSync(join(OUT, 'report.json'), JSON.stringify({
   pass, sha, minutes: minutes.length, mode: MODE, show: SHOW, stream: STREAM, metal: METAL, wall: WALL, recorder: 'never started by the soak', marks: marks.map(([what, ok, why]) => ({ what, ok, why: ok === null ? 'not judged: no stream' : why })),

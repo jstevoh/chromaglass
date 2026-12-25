@@ -116,7 +116,18 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
         */
         let tilt = 2.4 * exp(-max(dc, 0.0) / 0.9);
         let Nd = normalize(vec3f(outward * tilt, 1.0));
-        let key = normalize(vec3f(-0.55, 0.45, 0.7));   // upper left: uv's y is up
+        // Drop Light turns this corner key around the screen's axis while
+        // keeping its height, before rotating into the plate's frame. Leaving
+        // the literal untouched at 0 keeps existing looks bit-identical on
+        // every adapter regardless of how sin(0)/cos(0) are evaluated.
+        var keyDir = vec3f(-0.55, 0.45, 0.7);   // upper left: uv's y is up
+        if (U.dropLight != 0.0) {
+          let kl = U.dropLight * ${Math.PI / 180};
+          let ck = cos(kl);
+          let sk = sin(kl);
+          keyDir = vec3f(keyDir.x * ck - keyDir.y * sk, keyDir.x * sk + keyDir.y * ck, keyDir.z);
+        }
+        let key = normalize(keyDir);
         let keyPlate = vec3f(c0 * key.x - s0 * key.y, s0 * key.x + c0 * key.y, key.z);
         let H = normalize(keyPlate + vec3f(0.0, 0.0, 1.0));
         let glint = pow(max(dot(Nd, H), 0.0), 220.0);

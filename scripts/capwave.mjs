@@ -34,11 +34,19 @@
  * Classic's tension (Oil Tension 0.9, the lab's gap) a drop of R 120 laid
  * with a wave of 16 round, two cells high, must lose the wave (λ 0.57 a
  * step: under a tenth of it left after eight steps, the bar a quarter), no
- * other wave may grow past half a cell, and the fastest carry face must stay
+ * other wave may grow past a tenth of a cell, and the fastest carry face must stay
  * under two cells a step in every step: the wave's own flow is a few tenths.
  * On Dawn the fix read the fastest face 0.34 falling to 0.05, the wave
  * 0.68 → 0.011 and no other wave past 0.05; the cut read 0.38 growing to
  * 10.5 a step, with waves of 14 and 18 round at 1.5 cells.
+ *
+ * That bar was half a cell, and hid a smaller fault: the Gaussian read out
+ * to 2.5 widths lets a little of the short waves through, and 96 teeth round
+ * this drop stood 0.22 of a cell high by the last step. Read as far as the
+ * leak asks (capFace.ts, CAP_ENDS, PLAN 53-16s) the tallest is 0.02 (Dawn).
+ * No run here puts 2.5 widths back, which would be a third lab and ten more
+ * minutes: capbound's 5e holds that leak in node, and the control below still
+ * has to break the half-cell bar it was written for.
  *
  * The control: the spread cut as it was (the pass along y reading only
  * cells of the cell's own kind) must fail on the same drop, so the check
@@ -156,7 +164,7 @@ check('no GPU pass failed validation (a pull that never ran would read as an edg
 check('the edge was read all round on every step (no ray lost the drop)', a.lost === 0 && b.lost === 0, `${a.lost} and ${b.lost} rays lost`);
 check(`1. the laid wave (${WAVE} round, ${HIGH} cells high, R ${R}, S 241) dies away: under a quarter of it after eight steps, and it does not come back past a quarter cell`,
   a.wave8 < 0.25 && a.waveMost < 0.25, `${a.wave8.toFixed(3)} of it after eight steps, at most ${a.waveMost.toFixed(2)} cells after`);
-check('2. no other wave grows past half a cell in 24 steps', a.other < 0.5, `the tallest ${a.other.toFixed(2)} cells`);
+check('2. no other wave grows past a tenth of a cell in 24 steps', a.other < 0.1, `the tallest ${a.other.toFixed(2)} cells`);
 check('3. the fastest carry face stays under two cells a step in every step', a.fastest < 2, `${a.fastest.toFixed(2)} cells a step at most`);
 check('4. the control: with the spread cut on slanted edges as before 2w-d-3g, 2 or 3 fails on the same drop',
   !(b.other < 0.5) || !(b.fastest < 2), `the tallest other wave ${b.other.toFixed(2)} cells, the fastest face ${b.fastest.toFixed(2)} cells a step`);

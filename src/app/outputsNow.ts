@@ -24,6 +24,8 @@ export type { MidiNow, OscOutNow, OutputsNow };
 type Device = { id: string; name: string };
 let now: OutputsNow = { oscOut: null, midi: null };
 let midiDevices: { inputs: Device[]; outputs: Device[] } = { inputs: [], outputs: [] };
+/** A controller was chosen by id and no plugged-in input has that id. See `midiChosenGone`. */
+let chosenGone = false;
 const listeners = new Set<() => void>();
 const take = (next: OutputsNow) => { if (JSON.stringify(next) === JSON.stringify(now)) return; now = next; for (const l of listeners) l(); };
 
@@ -41,6 +43,7 @@ export function publishMidi(m: {
   ports: { input: string; output: string }; clocked: boolean; map: { name: string; bindings: unknown[] };
 }): void {
   midiDevices = { inputs: m.inputs.map((d) => ({ id: d.id, name: d.name })), outputs: m.outputs.map((d) => ({ id: d.id, name: d.name })) };
+  chosenGone = m.ports.input !== 'all' && !m.inputs.some((d) => d.id === m.ports.input);
   const named = (id: string, list: Device[], words: string[], fallback: string) => (words.includes(id) ? id : list.find((d) => d.id === id)?.name ?? fallback);
   take({ ...now, midi: {
     supported: m.supported, on: m.enabled, open: m.open, error: m.error,
@@ -131,4 +134,13 @@ export function midiDoorOf(read: () => { enabled: boolean; open: boolean; error:
 export const subscribeOutputs = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 /** The copy the state carries, for the check. */
 export const readOutputs = (): OutputsNow => now;
+/**
+ * Whether the controller chosen in Settings is missing from the ones plugged in (PLAN 54r-6). `MidiNow.input`
+ * cannot say it: a choice that is not in the list is published as `all`, so the remote's menu never shows an id.
+ * But the hook wires only the chosen port (hooks/useMidi.ts `wireInputs`), so with the chosen one unplugged and
+ * another plugged in the app hears no controller while the store reads "all, one input": the Ready list would
+ * have said "Hears" over a dead desk. Read beside `useOutputsNow().midi`: the list of inputs changes when a
+ * controller comes or goes, so the store has already told its listeners by the time this answer changes.
+ */
+export const midiChosenGone = (): boolean => chosenGone;
 export const useOutputsNow = () => useSyncExternalStore(subscribeOutputs, () => now, () => now);

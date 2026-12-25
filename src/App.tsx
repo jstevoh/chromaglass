@@ -54,7 +54,7 @@ import { type SimulatedMusic } from './lib/simulatedMusic';
 import { useWakeLock } from './hooks/useWakeLock';
 import type { MidiAction, MidiMap } from './lib/midi';
 import { useUserPresets, asPreset } from './hooks/useUserPresets';
-import { downloadText, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
+import { downloadText, extrasOf, parsePresetFile, sequenceFileName, serializeSequence, isUserPresetId, type UserPreset } from './lib/userPresets';
 import type { ShowSequence } from './lib/sequencer';
 import { sameSong, songRefFromTrack, songLabel, type SongRef } from './lib/songRef';
 import { useShowSequencer } from './hooks/useShowSequencer';
@@ -854,7 +854,7 @@ export default function App() {
     setDocId(p.id);
     setDocDirty(false);
     setPresetSeq(n => n + 1);
-    visualizerRef.current?.applyPreset(p.id, { contract: p.contract ?? null, injectStyles: p.injectStyles ?? null, liquids: p.liquids ?? null },
+    visualizerRef.current?.applyPreset(p.id, extrasOf(p),
       lookPhase(targetLook(settingsRef.current, p.settings)));
     stackOnLay(p.id, p.settings);
   };
@@ -943,9 +943,7 @@ export default function App() {
     // so they are handed over here. This used to go through `applyPreset`
     // to register them — which clears the plate, so a sequence changing to
     // one of your own looks cut to black where a built-in did not.
-    visualizerRef.current?.adoptPreset(presetId, up
-      ? { contract: up.contract ?? null, injectStyles: up.injectStyles ?? null, liquids: up.liquids ?? null }
-      : undefined);
+    visualizerRef.current?.adoptPreset(presetId, up ? extrasOf(up) : undefined);
   }, [userPresets.presets]);
 
   // ── Show sequencer ────────────────────────────────────────────────
@@ -2011,7 +2009,7 @@ export default function App() {
       <LiquidVisualizer
         ref={wallEngineRef}
         onBackLookCleared={backLookCleared}
-        audioData={null} hear={hear} heardNews={earOwn.subscribe} earPorts={ear.earPorts}
+        audioData={null} hear={hear} heardNews={ear.news} earPorts={ear.earPorts}
         settings={walled ? wallSettings : effectiveSettings} ride={ridePlate.wall}
         seedCount={wallLook ? wallLook.seedCount : seedCount} spinFlick={wallLook ? wallLook.spinFlick : spinFlick}
         selectedLiquid={selectedLiquid} activeLayer={activeLayer}
@@ -2056,7 +2054,7 @@ export default function App() {
           key="draft"
           ref={visualizerRef}
           draft
-          audioData={null} hear={hear} heardNews={earOwn.subscribe} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
+          audioData={null} hear={hear} heardNews={ear.news} settings={effectiveSettings} ride={ridePlate.desk} seedCount={seedCount} spinFlick={spinFlick}
           selectedLiquid={selectedLiquid} activeLayer={activeLayer} clearTrigger={clearTrigger}
           onAim={aimMacro}
           toolAmount={toolAmount}
@@ -2767,8 +2765,8 @@ export default function App() {
         onCloseHelp={dh.handlers.onCloseHelp}
       />
 
-      {/* ── Background Glow ────────────────────────────────────── */}
-      <div className="fixed inset-0 pointer-events-none z-0">
+      {/* Background glow; the Mac app's clear style hides it by name (13-native-1h-13) */}
+      <div className="fixed inset-0 pointer-events-none z-0" data-glow>
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-blue-500/5 blur-[120px] rounded-full" />
         <div className="absolute top-1/4 left-1/4 w-[40vw] h-[40vh] bg-purple-500/5 blur-[100px] rounded-full" />
       </div>

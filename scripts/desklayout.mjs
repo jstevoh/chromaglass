@@ -273,7 +273,14 @@ check('every panel, the desk\'s own included, is in one of them', offGroup.lengt
 const wrongMarkup = SETTINGS_SECTIONS.filter(s => !new RegExp(`data-group=\\{groupOf\\('${s.id}'\\)\\} data-section="${s.id}"`).test(panelSrc));
 check('and a section\'s markup takes its data-group from the map, not a word of its own', wrongMarkup.length === 0 && groupOf('film') === 'feed',
   wrongMarkup.map(s => s.id).join(', ') || `${SETTINGS_SECTIONS.length} sections`);
-const STAGE_NOW = ['layers', 'mapping', 'mark', 'phone', 'projectors', 'simulation'];
+/*
+  `ready` joined them on 2026-12-25 (PLAN 54r-6): the "Ready for the show" list
+  is a new panel of the room and the machine, read at load-in beside Wall and
+  Sound, so it is a Stage panel by what it is. Nothing was regrouped to make
+  room: the six that were here are the six that are here, which is still what
+  this line holds.
+*/
+const STAGE_NOW = ['layers', 'mapping', 'mark', 'phone', 'projectors', 'ready', 'simulation'];
 check('and Stage is the same panels as before (the Stage sheet\'s)',
   PANELS.filter(p => isStagePanel(p.id)).map(p => p.id).sort().join() === STAGE_NOW.join(),
   PANELS.filter(p => isStagePanel(p.id)).map(p => p.id).sort().join());

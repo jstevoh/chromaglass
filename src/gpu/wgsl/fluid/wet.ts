@@ -179,9 +179,12 @@ fn spreadFace(a: vec2i, e: vec2i, n: i32) -> Moved {
   let fa = filmAt(a, n); let fb = filmAt(b, n);
   let v = clamp(filmHold(A.a.x, ${FILM_FACE_SHARE}, fa, fb) * (fa.x - fb.x), -0.22, 0.22);
   let donor = select(b, a, v >= 0.0);
-  return Moved(v * max(textureLoad(src, donor, 0), vec4f(0.0)), v * max(textureLoad(covT, donor, 0), vec4f(0.0)));
+  // The colour's share of the film's flux (Pour Sweep, FluidWet's A.a.y; the film itself crosses whole).
+  // A film drags only the liquid's surface: under it the pressure it builds drives a return flow, so a
+  // colour mixed through the depth of a pour moves less than the film does, and 1 is the colour all on top.
+  return Moved(v * A.a.y * max(textureLoad(src, donor, 0), vec4f(0.0)), v * max(textureLoad(covT, donor, 0), vec4f(0.0)));
 }
-// The colour and the film cross the same faces in one pass: A.a.x the mobility, A.a.z what the film keeps (0: all).
+// The colour and the film cross the same faces in one pass: A.a.x the mobility, A.a.y the colour's share, A.a.z what the film keeps (0: all).
 ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   if (!inGrid(id)) { return; }
   let p = vec2i(id.xy);

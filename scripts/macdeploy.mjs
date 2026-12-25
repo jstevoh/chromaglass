@@ -183,7 +183,17 @@ function selftest() {
   // macbusy.sh's own marks, read back here: the two halves agree on the file.
   const dir = mkdtempSync(join(tmpdir(), 'macdeploy-'));
   const tmp = mkdtempSync(join(tmpdir(), 'macdeploy-t-'));
-  const env = { ...process.env, MAC_DEPLOY_MARKS: dir, RUNNER_TEMP: tmp, GITHUB_ACTIONS: 'true', RUNNER_NAME: 'owner-mac-test', SHARD: 'open', GITHUB_RUN_ID: '7' };
+  // The lock these steps read is a made-up one in the same folder, as in
+  // filmturn's selftest and macbusy's own. Without it they read the Mac's real
+  // film.lock and its line, and this selftest then waited on whatever the Mac
+  // was doing: run by hand on the Air on 2026-12-25 with two readings in line
+  // it sat in `filmturn --hold` (a turn of 15 to 45 minutes), and run as a
+  // check inside a `maclock run` turn (a Measure part on the Mac, 50h-4b) it
+  // waited for the lock its own turn held, up to macbusy's 90 minutes, while
+  // the readings waited behind it. On GitHub's machines there is no such file,
+  // so nothing showed there.
+  const lock = join(tmp, 'film.lock');
+  const env = { ...process.env, MAC_DEPLOY_MARKS: dir, RUNNER_TEMP: tmp, CG_FILM_LOCK: lock, GITHUB_ACTIONS: 'true', RUNNER_NAME: 'owner-mac-test', SHARD: 'open', GITHUB_RUN_ID: '7' };
   const sh = (args, e = env) => spawnSync('bash', [join(import.meta.dirname, 'macbusy.sh'), ...args], { env: e, encoding: 'utf8' });
   try {
     ok(holder(Date.now() / 1000, dir) === null, 'an empty folder holds nothing');
@@ -199,7 +209,7 @@ function selftest() {
     const again = sh(['--again', '5']);
     ok(again.status === 0 && again.stdout.trim() === '', `a look again with nothing else at work says nothing and passes (exit ${again.status})`);
     const byHand = mkdtempSync(join(tmpdir(), 'macdeploy-h-'));
-    const hand = sh(['5'], { ...process.env, MAC_DEPLOY_MARKS: byHand, GITHUB_ACTIONS: '' });
+    const hand = sh(['5'], { ...process.env, MAC_DEPLOY_MARKS: byHand, CG_FILM_LOCK: lock, GITHUB_ACTIONS: '' });
     ok(hand.status === 0 && !existsSync(join(byHand, 'deploy-.json')) && readdirSync(byHand).length === 0, 'run by hand in a session, it writes no mark (it would hold every other session)');
     rmSync(byHand, { recursive: true, force: true });
   } finally {

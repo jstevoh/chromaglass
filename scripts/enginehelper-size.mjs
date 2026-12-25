@@ -27,20 +27,46 @@
  *  - `drewAfter`: frames drawn after the resize, before the second read;
  *  - `grab`: the engine's own picture after it (`grabFrame`), whose size is
  *    the engine canvas's, so its shape says the engine took the new box;
- *  - `faults`: every fault, error or GPU error on the way.
+ *  - `faults`: every fault, error or GPU error up to that grab.
+ *
+ * Then a resize that fails (13-native-6b-27b): the same box with a surface
+ * number nothing answers to, so the import throws after the engine has taken
+ * the box; a draw into each of two surfaces (the helper has none of this size
+ * until a resize works, however many frames are asked); the box again with no
+ * numbers, which the helper answers with textures of its own; a draw. `bad`
+ * holds the answers as they came (`failed`, `failedDraw`, `failedDraw2`,
+ * `good`, `goodDraw`), `asked` the surface each draw named (the app frees its
+ * frame in flight by that number), and `lateFaults` every fault or error after
+ * the grab other than the failed resize's own answer.
  */
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 export const OPEN = { width: 320, height: 200, dpr: 1.5 };
 export const TURN = { width: 200, height: 320, dpr: 1.5 };
+/** A surface number no process holds: the import of it throws, on a Mac and off one. */
+const NO_SURFACE = 999999;
 
 export function sizeRun({ root, cache, index, query, wire, open, again = 8, capSecs = 150 }) {
   return new Promise((done) => {
     const child = spawn(process.execPath, [join(root, 'scripts/dawnplate-host.mjs'), join(cache, 'plate.mjs')], { env: { ...process.env, CG_DAWN_NPM: index, CG_HELPER_QUERY: query, CG_HELPER_SURFACES: '' }, stdio: ['pipe', 'pipe', 'pipe'] });
     const send = (o) => child.stdin.write(`${JSON.stringify(o)}\n`);
     const got = [], reads = [];
-    let buf = '', frame = 0, phase = 'first', drewAfter = 0, resized = null, grab = null, ended = false;
+    let buf = '', frame = 0, phase = 'first', drewAfter = 0, resized = null, grab = null, mark = null, ended = false;
+    // The failed resize and what follows it, one answer at a time: each step takes the helper's answer
+    // or its bare `error` line, so a helper that answers wrongly is read to the end rather than waited for.
+    const bad = {}, asked = {}, steps = ['failed', 'failedDraw', 'failedDraw2', 'good', 'goodDraw'];
+    let step = -1;
+    const badStep = (m) => {
+      if (m.type === 'fault' && m.kind === 'crash') return end();
+      const answers = steps[step].includes('Draw') ? m.drawn !== undefined : m.resized !== undefined;
+      if (!answers && !m.error) return;
+      bad[steps[step]] = m;
+      step++;
+      if (steps[step] === 'good') send({ resize: { ...TURN, surfaces: [] } });
+      else if (step < steps.length) send({ draw: (asked[steps[step]] = frame++ % 2) });
+      else end();
+    };
     const end = () => { if (!ended) { ended = true; send({ type: 'close' }); child.stdin.end(); } };
     const guard = setTimeout(() => child.kill(), capSecs * 1000);
     child.stderr.on('data', (d) => { const s = String(d); if (!/artificially reduced/.test(s)) process.stderr.write(s); });
@@ -53,6 +79,7 @@ export function sizeRun({ root, cache, index, query, wire, open, again = 8, capS
         try { m = JSON.parse(text); } catch { process.stderr.write(`helper stdout: ${text}\n`); continue; }
         got.push(m);
         if (ended) continue;
+        if (step >= 0) { badStep(m); continue; }
         if (m.type === 'ready' || m.drawn !== undefined) {
           if (phase === 'after' && m.drew) drewAfter++;
           if (phase === 'first' ? frame >= open.frames : drewAfter >= again) send({ read: (frame - 1) % 2 });
@@ -65,13 +92,18 @@ export function sizeRun({ root, cache, index, query, wire, open, again = 8, capS
         } else if (m.resized !== undefined) {
           resized = m.resized;
           if (!resized) end(); else send({ draw: frame++ % 2 });
-        } else if (m.grab !== undefined) { grab = m.grab; end(); }
+        } else if (m.grab !== undefined) {
+          grab = m.grab; mark = got.length; step = 0;
+          send({ resize: { ...TURN, surfaces: [NO_SURFACE] } });
+        }
         else if (m.error || (m.type === 'fault' && m.kind === 'crash')) end();
       }
     });
     child.on('exit', (code) => {
       clearTimeout(guard);
-      done({ code, got, reads, resized, drewAfter, grab, frames: frame, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      const wrong = (m) => m.type === 'fault' || m.error || m.gpuError;
+      const early = got.slice(0, mark ?? got.length), late = mark === null ? [] : got.slice(mark);
+      done({ code, got, reads, resized, drewAfter, grab, bad, asked, frames: frame, faults: early.filter(wrong), lateFaults: late.filter((m) => wrong(m) && m !== bad.failed) });
     });
     send({ type: 'hello', port: 'page', version: wire, origin: performance.timeOrigin });
     send({ type: 'open', width: OPEN.width, height: OPEN.height, dpr: OPEN.dpr, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: open.settings, desk: open.desk });

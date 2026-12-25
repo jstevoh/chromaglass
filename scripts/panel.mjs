@@ -22,6 +22,7 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs';
+import { showBarRead } from './panelShowBar.mjs';
 import { join } from 'node:path';
 import { bankDrawn } from './panelBank.mjs';
 import { PINNABLE, PIN_RANGE, DEFAULT_RECIPE, DEFAULT_RIDES, MAX_PINS, onStep } from '../src/lib/deskPins.ts';
@@ -77,6 +78,7 @@ const panel0 = (await import('./frameloop-source.mjs')).frameLoopSource();
 const plateSrc = (await import('./plateSource.mjs')).plateSource(f => readFileSync(join(root, f), 'utf8'));
 const panel0app = appSource();
 const sim = readFileSync(join(root, 'src/sim/fluidSimulation.ts'), 'utf8');
+const { solverReads } = await import('./solverReads.mjs');
 
 const checks = [];
 const check = (name, ok, detail = '') => {
@@ -495,26 +497,11 @@ check('and every factory map has a pattern that finds it',
 // dropdown offering a choice that does nothing is worse than one that does not
 // offer it.
 //
-// `PER_LAYER` is a written list, because it decides what a dropdown shows. This
-// is what stops it becoming a lie: the solver's own source is read and every
-// name on the list has to appear in it.
-// The class runs to the end of its own file (src/sim/, PLAN 19ai-3).
-const cls = sim.indexOf('class FluidSimulation {');
-const solver = cls < 0 ? '' : sim.slice(cls);
+// `PER_LAYER` is a written list, because it decides what a dropdown shows. This is what stops it becoming
+// a lie: the solver's own source is read (solverReads.mjs) and every name on the list has to appear in it.
+const { solver, readsInSolver, readsBeside } = solverReads(sim, panel0, readFileSync(join(root, 'src/gpu/besidePlate.ts'), 'utf8'));
 check('the solver can be found to read', solver.length > 2000, `${solver.length} characters`);
-
-/*
-  And the plate's own dish. The frame turns each plate's dish from that
-  plate's settings, `patch.layer(l).rotationSpeed`, and outside the solver's
-  class: since PLAN 22j the solver has no use for the motor at all (it used to
-  stir the current with it). One plate's motor is still that plate's, so a
-  key the frame reads per plate counts as the solver's would.
-*/
-const readsInSolver = new Set([
-  ...[...solver.matchAll(/settings\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-  ...[...panel0.matchAll(/patch\.layer\(l\)\.([A-Za-z0-9_]+)/g)].map(m => m[1]),
-]);
-const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k));
+const phantom = [...PER_LAYER].filter(k => !readsInSolver.has(k) && !readsBeside.has(k));
 check('every per-plate setting is one the solver actually reads', phantom.length === 0,
   phantom.length
     ? `${phantom.join(', ')} — the panel offers a plate for these and the solver never looks at them`
@@ -1680,20 +1667,18 @@ check('and neither starts over the limit',
   /*
     Desk v2 has one desk, and its plate actions moved from the header's slot
     to the plate's own bar, which every layout draws. So "the same on both"
-    is now: Save is in that bar once, Send to wall is Wall (Desk.tsx
-    says why), and nothing in
-    the bar depends on which layout is up. The header's slot holds Blackout,
-    which is the same on every layout for the same reason.
+    is now: Save is in that bar once, and nothing in the bar depends on which
+    layout is up. Where Blackout and Send to wall sit (moved by PLAN 55-40
+    and 55-10 on 2026-12-25) is read by scripts/panelShowBar.mjs, which says
+    what the old pins were and why each is still held at its new place. It is
+    a module beside this file because this file stands at its size ceiling.
   */
   const src = readFileSync(join(root, 'src/components/desk/Desk.tsx'), 'utf8');
   const barAt = src.indexOf('The plate bar.');
   const bar = barAt < 0 ? '' : src.slice(barAt, src.indexOf('data-testid="desk-preview"', barAt));
-  const header = trailingOf(src);
-  const inBar = ['save-look'].filter(t => (bar.match(new RegExp(`testId="${t}"`, 'g')) ?? []).length === 1
-    && (src.match(new RegExp(`testId="${t}"`, 'g')) ?? []).length === 1);
-  check('both desks put actions on the top bar at all',
-    inBar.length && /onWall=\{p\.onSendToWall\}/.test(src) && !/send-to-wall/.test(src) && header?.includes('blackout-button'),
-    `plate bar: ${inBar.join(', ') || 'none'}; header: ${header ? header.join(', ') : 'none'}`);
+  const show = showBarRead({ desk: src, bar, header: trailingOf(src),
+    strip: readFileSync(join(root, 'src/components/desk/WallPreviewStrip.tsx'), 'utf8') });
+  check('both desks put actions on the top bar at all', show.ok, show.detail);
   check('and they are the same actions on both',
     bar.length > 0 && bar.indexOf('<Segmented') >= 0 && !/layoutName ===? ?'(build|gig|loadin)' &&[^\n]*(send-to-wall|save-look)/.test(bar)
     && !/\{p\.layoutName/.test(bar.slice(bar.indexOf('<Segmented'))),

@@ -27,6 +27,7 @@ import { harmonyColor, PALETTE_RGB, pickHarmony } from '../constants';
 import { dyeRoomOf, lookTarget as dyeLookTarget } from '../lib/dyeTarget';
 import { queueInkTitle } from '../lib/inkTitleRun';
 import { rgbToHex } from '../lib/layerSwatch';
+import { lookOrigin, registerSavedPresetOrigin } from '../lib/lookOrigin';
 import { melodyLine, type MelodyLine } from '../lib/melodyWalk';
 import { plateAreas, type PlateArea } from '../lib/plateAreas';
 import { clockIsFixed, showNow } from '../lib/showClock';
@@ -70,6 +71,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
+  const backFree = () => !(stageRef.current || backLookRef.current.active);
   return {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
@@ -189,6 +191,8 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       else if (extras && !extras.contract) delete PRESET_CONTRACTS[presetId];
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
+      // Before the lay: the lay asks what this id is a copy of.
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       layPlateRef.current(presetId, false, phase);
     },
     /*
@@ -227,6 +231,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       contract: presetContractRef.current ? [...presetContractRef.current] : null,
       injectStyles: [...injectStyleRef.current],
       liquids: [...plateLiquidsRef.current],
+      fromPreset: lookOrigin(livePresetRef.current ?? '') !== (livePresetRef.current ?? '') ? lookOrigin(livePresetRef.current ?? '') : null,
     }),
     adoptPreset: (presetId: string, extras) => {
       // The sequencer changing stage: the plate keeps what is on it, and the
@@ -234,6 +239,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       // that is live, so a rebuild after a lost context puts this one back and
       // not the one that was clear-seeded three songs ago.
       livePresetRef.current = presetId;
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;
@@ -258,8 +264,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     },
     rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
     deck: (seconds, to) => rackDeck(clocks, seconds, to),
+    // Said on its own as well, because a page whose engine is a worker answers
+    // `pinBack` before the engine has heard it (`plateWorker.ts`), by this.
+    backFree,
     pinBack: (id, name) => {
-      if (stageRef.current || backLookRef.current.active) return false;
+      if (!backFree()) return false;
       backDyesRef.current = { id, contract: presetContractRef.current, harmony: harmonyRef.current.slice(), styles: injectStyleRef.current, liquids: plateLiquidsRef.current };
       backLookRef.current.send({ ...settingsRef.current }, settingsRef.current, showNow(), 0, id, name);
       return true;
@@ -278,6 +287,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
       }
       // A user preset's dyes, registered as `adoptPreset` does, without
       // touching the front's refs.
+      if (extras && 'fromPreset' in extras) registerSavedPresetOrigin(presetId, extras.fromPreset);
       if (extras?.contract && extras.contract.length) PRESET_CONTRACTS[presetId] = extras.contract;
       if (extras?.injectStyles && extras.injectStyles.length) PRESET_INJECT_STYLES[presetId] = extras.injectStyles;
       if (extras?.liquids) PRESET_LIQUIDS[presetId] = extras.liquids;

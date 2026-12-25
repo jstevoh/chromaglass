@@ -71,6 +71,7 @@ import { lookOf, makeFilmFollow } from '../src/engine/macFilm.ts';
 import { macThread, macEngineDoor, hearMacTake } from '../src/components/plateMac.ts';
 import { isTakeAnswer, recordLine, STILL_LINE, MAC_TAKE_ANSWERS, fileName } from '../src/engine/macTake.ts';
 import { makePagePictures } from '../src/components/plateWorkerPictures.ts';
+import { makeInbox, settingsAfter, settingsChange, settingsPatch } from '../src/engine/inbox.ts';
 import { filmFrameIsNew, makeWorkerPictures } from '../src/engine/workerPictures.ts';
 
 const checks = [];
@@ -392,6 +393,8 @@ const worker = {
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
+  media: { type: 'media', media: { '(dynamic-range: high)': true, '(color-gamut: p3)': true, '(pointer: coarse)': false, '(any-pointer: fine)': true } },
+  handMark: { type: 'handMark', at: 81.234 },
   take: { type: 'take', fps: 60 },
 };
 const toWorker = { ...IN, ...worker };
@@ -435,7 +438,10 @@ earChannel.port1.close();
 // (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
 // tells a web worker that the page's take asks its capture track for each image, which only
 // a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take'];
+// `media` and `handMark` joined it with 50d-5e-5 and 50d-5e-6c: the helper has no page to answer
+// a media query for (the app asks the system what its screen can show, and tells it), and the
+// Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),
@@ -604,6 +610,76 @@ check('6b-7: the worker\'s own types that cross are exactly the words the helper
     thread.counts.kept.draw === 2 && thread.counts.kept.rect === undefined && thread.counts.kept.resize === 1 && logs.length === 2, `${JSON.stringify(thread.counts.kept)}; ${logs.length} log lines`);
   check('6b-7: it hears the helper\'s typed lines and counts the unreadable ones',
     got.length === 1 && got[0].type === 'ready' && thread.counts.heard === 1 && thread.counts.unread === 2, `heard ${thread.counts.heard}, unread ${thread.counts.unread}`);
+}
+
+/*
+ * 50d-5b-2: a setting taken away crosses as a name. A look laid without one of
+ * the optional settings (here `heat`, then `clearFilm` left `undefined`, the two
+ * ways a look can lack one) was sent as a patch with the key `undefined`, which
+ * a worker's structured clone keeps and JSON drops, so the Mac helper, whose
+ * every line is JSON, went on drawing the old value. Three things are held: the
+ * sender names the keys (`gone`) and leaves no `undefined` in the patch, so the
+ * message is the same thing after JSON; both receivers, the engine's real inbox
+ * and the rule the Mac lane applies (`settingsAfter`, read from its source
+ * since the lane itself is `npm run enginehelper`'s), end without the key and
+ * with every other setting; and the old form as the control: the same change
+ * said by `undefined` alone is, after JSON, an empty patch that changes nothing.
+ */
+{
+  const before = { ...DEFAULT_SETTINGS, heat: 0.8, clearFilm: 0.4, dishSpread: 0.2 };
+  const { heat: _heat, ...less } = before;
+  const after = { ...less, clearFilm: undefined, dishSpread: 0.5 };
+  const change = settingsChange(before, after);
+  const msg = { type: 'settings', at: 1, source: 'desk', ...change };
+  const err = roundTrips(msg);
+  check('50d-5b-2: a look that drops two settings names them, and the message survives JSON unchanged',
+    !err && same([...(change.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(change.patch), ['dishSpread']),
+    err ?? `gone ${JSON.stringify(change.gone)}, patch ${JSON.stringify(change.patch)}`);
+  const quiet = settingsChange(before, { ...before, dishSpread: 0.5 });
+  check('50d-5b-2: a change that takes nothing away carries no list (the common message is the bytes it was)',
+    !('gone' in quiet) && JSON.stringify(quiet) === '{"patch":{"dishSpread":0.5}}', JSON.stringify(quiet));
+
+  const inboxOn = (settings) => makeInbox({ settings, desk: { activeLayer: 0, activeTool: 'pour', toolAmount: 1, isAutomated: false, isActive: true }, counts: { seeds: 0, clears: 0, drains: 0 } },
+    { spinVelRef: { current: [] }, renderingRef: { current: null } });
+  const inbox = inboxOn(before);
+  const base = inbox.settingsRef.current;
+  inbox.take(JSON.parse(JSON.stringify(msg)));
+  const got = inbox.settingsRef.current;
+  const want = Object.fromEntries(Object.entries(after).filter(([, v]) => v !== undefined));
+  const differs = (a, b) => { try { deepStrictEqual(a, b); return ''; } catch (e) { return String(e.message).split('\n')[0]; } };
+  const wrong = differs(got, want);
+  check('50d-5b-2: after JSON the engine\'s inbox draws the look without them, every other setting as sent',
+    !wrong && !('heat' in got) && !('clearFilm' in got) && got.dishSpread === 0.5 && got !== base && base.heat === 0.8,
+    wrong || `${Object.keys(got).length} settings (was ${Object.keys(before).length}), heat ${got.heat}, clearFilm ${got.clearFilm}`);
+  const lane = settingsAfter(before, JSON.parse(JSON.stringify(msg)).patch, JSON.parse(JSON.stringify(msg)).gone);
+  const laneSrc = readFileSync('scripts/dawnplate-engine.ts', 'utf8');
+  check('50d-5b-2: the Mac lane applies the same rule (its source calls it with the message\'s list) and ends the same',
+    /this\.settings = settingsAfter\(this\.settings, m\.patch, m\.gone\)/.test(laneSrc) && !differs(lane, want), differs(lane, want) || `${Object.keys(lane).length} settings`);
+
+  // The control: the form before, the diff with its `undefined` marks as the patch, through the same JSON and the same inbox.
+  const old = { type: 'settings', at: 1, source: 'desk', patch: settingsPatch(before, after) };
+  const oldWire = JSON.parse(JSON.stringify(old));
+  const ctl = inboxOn(before);
+  ctl.take(oldWire);
+  const kept = ctl.settingsRef.current;
+  check('control: the same change said by `undefined` alone loses both after JSON (the inbox keeps heat 0.8, Clear Film 0.4)',
+    roundTrips(old) !== null && !('heat' in oldWire.patch) && kept.heat === 0.8 && kept.clearFilm === 0.4 && kept.dishSpread === 0.5,
+    `heat ${kept.heat}, clearFilm ${kept.clearFilm}`);
+  // And on one thread (no codec) the old marks still work, so a sender that has not learned the list is not broken by it.
+  const sameThread = inboxOn(before);
+  sameThread.take(old);
+  check('50d-5b-2: with no codec between (the page\'s own plate) an `undefined` in the patch still takes the key away',
+    !('heat' in sameThread.settingsRef.current) && !('clearFilm' in sameThread.settingsRef.current));
+
+  // Over the Mac's door: the line the page posts carries the list.
+  const posted = [];
+  const thread = macThread({ post: (line) => { posted.push(line); return true; }, listen: () => {} }, () => {}, () => {});
+  thread.postMessage(msg);
+  const sent = posted.length === 1 ? JSON.parse(posted[0]) : null;
+  check('50d-5b-2: the line posted on the Mac\'s door names them', !!sent && same([...(sent.gone ?? [])].sort(), ['clearFilm', 'heat']) && same(Object.keys(sent.patch), ['dishSpread']),
+    posted[0]?.slice(0, 120) ?? 'nothing posted');
+  const senderSrc = readFileSync('src/components/plateInbox.ts', 'utf8');
+  check('50d-5b-2: the desk\'s sender builds its settings message from settingsChange', /settingsChange\(sentSettingsRef\.current, settings\)/.test(senderSrc) && !/settingsPatch/.test(senderSrc));
 }
 
 /*
