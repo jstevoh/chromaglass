@@ -14,6 +14,7 @@
  * so bubble trajectories are unchanged.
  */
 import { hypot } from './hypot';
+import { ringPull, ringDrag } from './bubbleRing';
 import { liquidAtCell, type BubbleLiquid, type PouredLiquid, type SpeciesSnapshot } from './bubbleLiquid';
 import type { Bubble, BubbleEvent } from './bubbles';
 
@@ -380,12 +381,11 @@ export function stepBubbleMotions(
       const th = 0.5 * Math.atan2(exy, half);
       const s = stretchOf(D0);
       tx = Math.cos(th) * s; ty = Math.sin(th) * s;
-      // An ellipse is the same either way along its axis: relax toward the nearer.
-      if (tx * b.sx + ty * b.sy < 0) { tx = -tx; ty = -ty; }
     }
-    const kRelax = 1 - Math.exp(-dt / Math.max(1e-6, tau2));
-    b.sx += (tx - b.sx) * kRelax;
-    b.sy += (ty - b.sy) * kRelax;
+    // What the flow asks of the outline, and its liquid's pull and drag: `stepBubbleRings` moves it (lib/bubbleRing.ts).
+    b.ringX = tx; b.ringY = ty;
+    b.ringPull = ringPull(R, sigma, lq.rho);
+    b.ringDrag = ringDrag(R, gap, mu, lq.rho);
 
     // Dissolving at Henry's law rate scaled by `dissolve`, and venting at OPEN_RIM (PLAN 18g-1).
     const dp = sigma * (2 / gap + 1 / Math.max(R, 1e-5)) / ATMOSPHERE;
@@ -508,6 +508,9 @@ export function stepBubbleMerges(
       a.age = Math.min(a.age, c.age);
       a.sx = ex * s;
       a.sy = ey * s;
+      // It starts from rest: the neck has just opened, and the liquid at the two ends has yet to move.
+      a.ringVX = 0;
+      a.ringVY = 0;
       // Reuse a pooled event object and shift in place (PLAN 46j-4d): avoids the
       // fresh event object and the 1-element array `splice(j, 1)` throws away,
       // while keeping `bs` in the exact same order for later loop passes and readers.

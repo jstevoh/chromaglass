@@ -35,6 +35,7 @@ import {
   type BubbleStepHost,
   type VelocitySampler,
 } from './bubbleStep';
+import { stepBubbleRings } from './bubbleRing';
 
 export { DISH_METRES, DISH_REST_GAP };
 
@@ -69,6 +70,15 @@ export interface Bubble {
   straw?: boolean;
   /** On the end of the straw this step: held there and growing. */
   held?: boolean;
+  /** The stretch the flow would hold it at, as (sx, sy); `stepBubbleMotions` writes it, `stepBubbleRings` moves (sx, sy) toward it. */
+  ringX: number;
+  ringY: number;
+  /** Its liquid's pull and drag on the outline, 1/s² and 1/s (lib/bubbleRing.ts); 0 until its first step. */
+  ringPull: number;
+  ringDrag: number;
+  /** How fast the outline is changing, per second, in lib/bubbleRing.ts's doubled-angle pair. */
+  ringVX: number;
+  ringVY: number;
 }
 
 export const MAX_BUBBLES = 128;
@@ -236,6 +246,12 @@ export class BubbleField {
    * underneath changing: the Bubble Melt dial, by `meltFactor` (PLAN 38b-2).
    */
   dissolve = 1;
+  /**
+   * How much of its own weight the liquid round a bubble is felt to have
+   * when the outline moves: 1 is nature, 0 the weightless creeping law, and
+   * the Bubble Wobble dial goes past 1 (`wobbleFactor`, lib/bubbleRing.ts).
+   */
+  wobble = 1;
 
   private snap: SpeciesSnapshot | null = null;
   private poured: PouredLiquid | null = null;
@@ -315,6 +331,7 @@ export class BubbleField {
       liquidRho: this.liquidRho,
       liquidOstwald: this.liquidOstwald,
       dissolve: this.dissolve,
+      wobble: this.wobble,
     };
   }
 
@@ -333,6 +350,7 @@ export class BubbleField {
     this.liquidRho = s.liquidRho;
     this.liquidOstwald = s.liquidOstwald;
     this.dissolve = s.dissolve;
+    this.wobble = s.wobble;
   }
 
   /**
@@ -381,6 +399,7 @@ export class BubbleField {
       x, y, r, age: 0, inject: 0,
       sx: 0, sy: 0, film: 0,
       fing: 0, lobes: 8 + this.rng.int(7), fph: this.rng.angle(),
+      ringX: 0, ringY: 0, ringPull: 0, ringDrag: 0, ringVX: 0, ringVY: 0,
     };
   }
 
@@ -618,6 +637,7 @@ export class BubbleField {
     for (let i = 0; i < bs.length; i++) if (bs[i].held) held.push(bs[i]);
 
     stepBubbleMotions(this.stepHost, scratch, velocity, MAX_BUBBLES);
+    stepBubbleRings(bs, dt, this.wobble);
     stepBubbleMerges(this.stepHost, scratch, DRAINAGE_FILM_FACTOR);
     stepBubbleCrowding(this.stepHost, scratch);
     held.length = 0;
