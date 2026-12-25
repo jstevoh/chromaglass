@@ -84,6 +84,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { port } from './ports.mjs';
 
 /**
  * A silence is printed from three missed beats and a half of the page's
@@ -300,7 +301,11 @@ async function main() {
   const { BASE_ARGS, launchChromium } = await import('./chromium.mjs');
   const { engineQuery } = await import('./frame.mjs');
 
-  const PORT = 4391;
+  // Asked of ports.mjs and not written as a bare number, so on a Mac with
+  // two runners each run's preview moves with its runner's block and the two
+  // never meet on one port (`npm run ports` is red on a fixed one, and was on
+  // this file's first push). 4471 is clear of seed.mjs, which tries 4390-4395.
+  const PORT = port(4471);
   const query = flag('query') ?? '';
   const delay = flag('delay');
   const reload = argv.includes('--reload');

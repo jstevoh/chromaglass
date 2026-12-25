@@ -64,6 +64,10 @@ answers (19aa-7b-open-four-reds.md: "close it or take a reading and write a chec
   when it mounts with nothing to show. It cost nothing that could be measured in the trace
   (`CanvasRenderingContext2D::FinalizeFrame` 0 ms), so this is tidiness, not the hold: lay the
   canvas only when there is a caption.
+- **19aa-7g** (S, Claude, open): `npm run quick` read 8 of 8 green on this PR's first push while
+  `npm run ports` was red on it (the new tool had a bare port, now asked of `scripts/ports.mjs`).
+  The ports check is marked `always` in `scripts/checks.json` and runs on every diff in CI, and
+  `quick` does not run the `always` checks: it should run the ones a cloud session can.
 
 ## Notes
 - **19aa-7b**: cause found (above): Chromium's delayed teardown of the previous page's compositor,
