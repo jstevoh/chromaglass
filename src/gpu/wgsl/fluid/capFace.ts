@@ -261,6 +261,18 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   own read in its kind beside the law it was laid by, so the next vote
   counts what the cells are and not what the last vote made of them.
 
+  The one thing it does take from the last vote is a parted bead. Counted
+  by its width a bead is only thin (wider than the gap, so no thread), and
+  the step it came away the vote found no thread round it and handed it the
+  whole pull at once, several times the one that had drawn it: pinch's
+  snapped ends flared into flat fronts and shed one-cell specks (35 bodies
+  at step 105 from a thread that parts into some 20). The liquid has one
+  tension before the neck goes and after, so a bead laid slowed counts as
+  its thread's, and keeps that law until a wide body takes it in: the four
+  noisy threads then part just as they do by each cell's own read (26, 20,
+  15 and 18 beads at step 105, every one the same size to the cell). A drop
+  that was never a thread's has no such law to keep, and is whole as before.
+
   Measured at the wall's 512² after three steps, the rim's stray: 0.136
   as it was, 0.027 with this. At 384² the push alone left 0.130 and the vote
   brought it to 0.029, because the vote had only run past S 16 and 384²'s
@@ -397,7 +409,7 @@ export const VOTE_REACH = 1 / 32;
 const VOTE_CELLS = `max(2, i32(round(S.n * ${VOTE_REACH.toFixed(6)})))`;
 /** The share of the edges' weight round a cell, of cells whose own read is thin, past which its law is slowed. */
 export const VOTE_SLOW = 0.85;
-/** The least share of it that must be a thread's own (oil narrower than the gap) for that law to be slowed at all. */
+/** The least share of it that must be a thread's own (oil narrower than the gap, or its beads) for that law to be slowed at all. */
 export const VOTE_THREAD = 0.2;
 /** The least S at sixty's step (cells³, A.b.z) the vote runs at: under it each cell's own read decides (the vote's account). */
 export const VOTE_S_LEAST = 8;
@@ -565,7 +577,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   textureStore(dstK, p, vec4f(k));
 }`,
   // The vote's sums along x (capFace takes them along y): the edges' weight w within VOTE_REACH, and that of cells
-  // whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law they were laid on.
+  // whose own read is thin (a thread's, a bead's, a ribbon's, a tip's), whatever law they were laid on. The third is
+  // the threads' own and their beads' (thin, and laid slowed by a vote). On the lay made only for its vote (A.b.w 0)
+  // every thin cell is laid slowed by its own read, which says nothing of a thread, so there the beads are left out.
   capVote: `${HEAD}${ON_FACES}
 @group(0) @binding(2) var curve: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba32float, write>;
@@ -578,8 +592,9 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     let c = textureLoad(curve, clampP(p + vec2i(i, 0), S.n), 0);
     if (!onFaces(c.w)) { continue; }
     let thread = abs(c.w - ${KIND_SLOW_THREAD}) < 0.002 || abs(c.w - ${KIND_WIDE_THREAD}) < 0.002;
-    let thin = thread || abs(c.w - ${KIND_SLOW}) < 0.002 || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
-    v += vec3f(select(0.0, c.z, thin), c.z, select(0.0, c.z, thread));
+    let bead = abs(c.w - ${KIND_SLOW}) < 0.002;
+    let thin = thread || bead || abs(c.w - ${KIND_WIDE_THIN}) < 0.002;
+    v += vec3f(select(0.0, c.z, thin), c.z, select(0.0, c.z, thread || (bead && A.b.w > 0.5)));
   }
   textureStore(dst, p, vec4f(v, 0.0));
 }`,

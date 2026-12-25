@@ -22,8 +22,16 @@ last step's, and a first step has none: `npm run pinch` caught it (4 of 6), beca
 took the whole pull, threads too, and one such step drove eight thin threads' waves at five steps from
 0.16-0.23 of their radius to 0.04-0.46. So a first step lays its tension twice, the first only to be voted
 on, and the threads read what they read before the change to the fourth place. Letting the first step's
-cells each choose for themselves was tried first and brought the stair back (0.164 / 0.397 at 512²). The
-films' own kind, its walk along the edge and the constants that tuned them are gone.
+cells each choose for themselves was tried first and brought the stair back (0.164 / 0.397 at 512²).
+
+`pinch` caught a second thing (5 of 6). A bead that came away from its thread was counted by its width,
+found no thread round it, and was handed the whole pull in one step, so a snapped end flared and shed
+one-cell specks: 35 bodies at step 105 from a thread that parts into 20. The liquid's tension is the same
+before the neck goes and after, so a bead laid with its thread keeps its thread's law until a wide body
+takes it in. The four noisy threads then part exactly as they did before this change: 26, 20, 15 and 18
+beads at step 105, every one the same size to the cell.
+
+The films' own kind, its walk along the edge and the constants that tuned them are gone.
 No control changed, so the phone and the desks have nothing new.
 
 `npm run edgesteps` (new) lays Classic's plate, takes three steps and measures how far the rim strays
