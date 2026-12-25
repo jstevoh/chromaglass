@@ -373,12 +373,13 @@ fn mm(a: vec3f, b: vec3f) -> vec3f {
   match the oil's, lost the oil's colour to the water four times as fast
   (the oil's own colour from 9200 to 5300 in 43 s, against 10,070 to 9250
   with minmod), and so did carrying the whole dye with superbee as well
-  (10,530 to 6560). The colour does not follow Cahn–Hilliard's flux, which
-  moves the oil and not what is dissolved in it, so a sharper colour edge
-  is left further from where CH puts the oil's, and bodyPartition hands
-  what it finds astray to the water. The colour riding the oil's own fluxes
-  (its concentration times the oil's flux, through the carry and CH alike)
-  is the real fix, and PLAN 38w-29 holds it.
+  (10,530 to 6560). The colour did not follow Cahn–Hilliard's flux then,
+  which moved the oil and not what is dissolved in it, so a sharper colour
+  edge was left further from where CH put the oil's, and bodyPartition
+  handed what it found astray to the water. The colour rides the oil's own
+  fluxes now, through the carry (split.ts) and Cahn–Hilliard alike
+  (oilDyeCarry.ts, PLAN 47z-1d-carry); this kernel's limiter was measured
+  before that.
 */
 fn sb(a: f32, b: f32) -> f32 {
   if (a * b <= 0.0) { return 0.0; }
