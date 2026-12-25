@@ -38,7 +38,12 @@ would not have run, minutes written finer than a tenth (two of 9.04 read as 18.0
 control that leaned on one live entry, and `lab1`, which is another name for `lab`. Three of these were
 put back by hand afterwards and `npm run checks` went red on the line meant for each.
 
+## Found
+
+- **19ak-57d. Two merges that each fit overfill a lab part between them** (main red twice on
+  2026-12-25, `lab48` 18.4 and `lab49` 20.9 min). Shipped here: the parts pack themselves.
+
 ## Notes
 
-- 19ak-57: a part is still held to 18 minutes by the minutes each check states. A check that says too
+- **19ak-57** a part is still held to 18 minutes by the minutes each check states. A check that says too
   few still overruns its part, as before.
