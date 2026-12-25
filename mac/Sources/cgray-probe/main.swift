@@ -30,6 +30,11 @@ import simd
 func fail(_ s: String) -> Never { FileHandle.standardError.write((s + "\n").data(using: .utf8)!); exit(1) }
 func emit(_ o: Any) { print(String(data: try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]), encoding: .utf8)!) }
 let args = CommandLine.arguments
+/// The rows the kernel is handed for the foam (`--cells`), as numbers JSON can carry; empty when not asked for.
+func cellsOut(_ r: RayRenderer, _ spheres: Int) -> [[Double]] {
+    guard args.contains("--cells") else { return [] }
+    return r.cellRows(spheres: spheres).map { row in row.map { Double($0) } }
+}
 func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 func floats(_ path: String) -> [Float] {
     guard let d = FileManager.default.contents(atPath: path) else { fail("cannot read \(path)") }
@@ -140,7 +145,7 @@ do {
         if let p = opt("--png") { png(px, pw, ph, p, exposure: Float(opt("--exposure") ?? "1") ?? 1) }
         emit(["tier": tier.name, "width": pw, "height": ph, "frames": n, "denoiser": r.denoising, "scale": Double(tier.scale), "phases": tier.phases,
               "jitter": looked, "meshMs": r.ms["mesh"]!, "traceMs": median(trace), "finishMs": median(finish), "device": dev.name,
-              "cells": args.contains("--cells") ? r.cellRows(spheres: s.spheres.count).map { $0.map(Double.init) } : []])
+              "cells": cellsOut(r, s.spheres.count)])
     case "live":
         // The app's own path for one body of fields (PLAN 52-13d, RayShow.swift): read as the app reads
         // them, laid out and lit as the app lays them out, drawn with their motion, and finished by the
@@ -189,13 +194,24 @@ do {
             for (c, k) in [(0, 2), (1, 1), (2, 0)] { rgba[(y * w + x) * 4 + c] = b[o + k] }
         } }
         if let p = opt("--png") { pngBytes(&rgba, w, h, p) }
+        // Every sum is worked out under a name and a type of its own before the dictionary is written. Written inside
+        // it, they are all one expression to Swift, whose time to type grows with each key: the foam's two more keys
+        // put it past the compiler's limit and the app did not build.
+        let pixels = Double(w * h)
+        let meanR: Double = red / pixels, meanB: Double = blue / pixels, mean: Double = sum / (pixels * 3), litShare: Double = Double(lit) / pixels
+        let middle: [Double] = mid.map { $0 / Double(max(1, midN)) }
+        let halvesR: [Double] = halves.map { $0 / Double(w * h / 2) }
+        let view: [Double] = [Double(fields.view.cx), Double(fields.view.cy), Double(fields.view.span), Double(fields.view.turn)]
+        let finish: [String: Any] = ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter,
+                                     "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail]
+        let cells = cellsOut(r, scene.spheres.count)
         emit(["tier": tier.name, "lamp": "\(fields.lamp)", "spheres": fields.spheres.count, "planes": fields.planes.count, "borders": fields.borders.count, "heights": fields.heights?.side ?? 0, "dye": fields.dye.side,
               "motionPixels": moving, "centreMotion": centre, "traced": [r.tracedWidth, r.tracedHeight],
-              "meanR": red / Double(w * h), "meanB": blue / Double(w * h), "middle": mid.map { $0 / Double(max(1, midN)) },
-              "halvesR": halves.map { $0 / Double(w * h / 2) }, "view": [fields.view.cx, fields.view.cy, fields.view.span, fields.view.turn].map { Double($0) },
-              "finish": ["dimmer": fields.dimmer, "knee": fields.knee, "meter": fields.finish.meter, "sentDimmer": sent.dimmer, "sentKnee": sent.knee, "tail": sent.tail], "lit": Double(lit) / Double(w * h), "mean": sum / Double(w * h * 3), "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
+              "meanR": meanR, "meanB": meanB, "middle": middle,
+              "halvesR": halvesR, "view": view,
+              "finish": finish, "lit": litShare, "mean": mean, "denoiser": r.denoising, "toneMs": toneMs, "device": dev.name,
               "layers": layers, "media": media,
-              "cells": args.contains("--cells") ? r.cellRows(spheres: scene.spheres.count).map { $0.map(Double.init) } : []])
+              "cells": cells])
     case "livefilm":
         // A film of the app's own path (PLAN 52-13d): every body of fields in a folder, in name order, drawn by
         // one renderer as the app's RayShow draws them (one load, the motion handed over, the history kept from
