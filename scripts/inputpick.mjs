@@ -35,6 +35,16 @@
  * for the same ask is read on the hardware
  * (docs/plan/needs/14g-1-interface-mac.md).
  *
+ * And at its full level (PLAN 14g-1a). The app took the mean of the two sides,
+ * so a feed on one input was heard at half (this tone, 0.354 RMS as played, read
+ * 0.177), and two sides of opposite polarity, a balanced lead split across the
+ * pair, cancelled to nothing. The tone is played on one side, on both alike (the
+ * control: that one is at 0.354 by the mean already, and must stay there) and on
+ * both with the right turned over, and is asked for at its full level from both
+ * of the app's ears: the analyser's samples, and the bass and note levels in
+ * decibels that the worklet posts, which would still be 6 dB down, or silent, if
+ * only the analyser had been put right.
+ *
  * "As loudly" is read from the samples the app's analyser hands it, not from
  * the volume it plays by: that one goes through an auto gain that follows the
  * last minute's loudness, and the same tone read 8, 28 and 51 on it depending
@@ -113,6 +123,18 @@ try {
       for (const v of block) sum += ((v - 128) / 128) ** 2;
       window.__heardRms = Math.sqrt(sum / block.length);
     };
+    // And what its other ear, the worklet, says of the same sound: the loudest
+    // of its sources, in dBFS, in the last reading it posted.
+    const Node = window.AudioWorkletNode;
+    window.AudioWorkletNode = class extends Node {
+      constructor(...a) {
+        super(...a);
+        this.port.addEventListener('message', (e) => {
+          const db = e.data?.reading?.db;
+          if (db) window.__workletDb = Math.max(...db);
+        });
+      }
+    };
     window.__oneSided = async (side, channels) => {
       const ctx = new AudioContext();
       await ctx.resume();
@@ -120,7 +142,9 @@ try {
       const level = new GainNode(ctx, { gain: 0.5 });
       const inputs = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
       tone.connect(level);
-      if (side !== 'silent') level.connect(inputs, 0, side === 'left' ? 0 : 1);
+      if (side === 'left' || side === 'both' || side === 'opposite') level.connect(inputs, 0, 0);
+      if (side === 'right' || side === 'both') level.connect(inputs, 0, 1);
+      if (side === 'opposite') level.connect(new GainNode(ctx, { gain: -1 })).connect(inputs, 0, 1);
       const out = new MediaStreamAudioDestinationNode(ctx, { channelCount: channels === 1 ? 1 : 2, channelCountMode: 'explicit' });
       if (channels === 1) inputs.connect(new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })).connect(out, 0);
       else inputs.connect(out);
@@ -193,24 +217,37 @@ try {
     await page.evaluate((s) => { window.__side = s; }, side);
     await picker.selectOption(input.id);
     await page.waitForTimeout(2500);   // past the last input's own fade out of the smoothed level
-    let volume = 0, rms = 0;
+    let volume = 0, rms = 0, db = -Infinity;
     for (let i = 0; i < 15; i++) {
-      const now = await page.evaluate(() => ({ volume: window.chromaglassCastState?.().audio?.volume ?? 0, rms: window.__heardRms ?? 0 }));
+      const now = await page.evaluate(() => ({ volume: window.chromaglassCastState?.().audio?.volume ?? 0, rms: window.__heardRms ?? 0, db: window.__workletDb ?? -Infinity }));
       volume = Math.max(volume, now.volume);
       rms = Math.max(rms, now.rms);
+      db = Math.max(db, now.db);
       await page.waitForTimeout(100);
     }
-    return { volume, rms, said: `volume ${volume.toFixed(1)}, samples ${rms.toFixed(3)} RMS` };
+    return { volume, rms, db, said: `volume ${volume.toFixed(1)}, samples ${rms.toFixed(3)} RMS, worklet ${db.toFixed(1)} dB` };
   };
   const silent = await loudest('silent', one);
   const left = await loudest('left', two);
   const right = await loudest('right', one);
+  const both = await loudest('both', two);
+  const opposite = await loudest('opposite', one);
   const heard = (x) => x.volume > 5 && x.volume > 5 * silent.volume;
   check('control: the stand-in with nothing on either input reads as silence', silent.volume < 1 && silent.rms < 0.01, silent.said);
   check('sound on input 1 alone is heard', heard(left), left.said);
   check('sound on input 2 alone is heard', heard(right), right.said);
   check('and as loudly as on input 1, before the auto gain', left.rms > 0.05 && Math.abs(right.rms - left.rms) <= 0.1 * left.rms,
     `${right.rms.toFixed(3)} RMS against ${left.rms.toFixed(3)}`);
+  // The tone as played: a sine of peak 0.5.
+  const FULL = 0.5 / Math.SQRT2;
+  const full = (x) => Math.abs(x.rms - FULL) <= 0.05 * FULL;
+  const agree = (x) => Math.abs(x.db - both.db) <= 0.5;
+  check('control: the tone on both inputs alike is heard at the level it is played', full(both) && both.db > -60, `${both.said}; played at ${FULL.toFixed(3)}`);
+  check('on input 1 alone it is heard at that level too, not half', full(left), left.said);
+  check('on input 2 alone as well', full(right), right.said);
+  check('two sides of opposite polarity do not cancel', full(opposite), opposite.said);
+  check('and the worklet, the ear that finds the hits, hears all three as it hears both sides alike', agree(left) && agree(right) && agree(opposite),
+    `${[left, right, opposite].map((x) => x.db.toFixed(1)).join(', ')} dB against ${both.db.toFixed(1)}`);
 } catch (err) {
   check('the run completed', false, String(err).split('\n')[0]);
 } finally {

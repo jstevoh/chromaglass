@@ -111,6 +111,7 @@
     "stripdraw": "npm run build && node scripts/stripdraw.mjs",
     "platekick": "node --experimental-strip-types scripts/platekick.mjs",
     "servefiles": "node scripts/servefiles.mjs",
+    "earsides": "esbuild scripts/earsides.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/earsides.mjs && node node_modules/.cache/earsides.mjs",
     "taplead": "node --experimental-strip-types scripts/taplead.mjs",
     "cameras": "npm run build && node scripts/cameras.mjs",
     "showcursor": "npm run build && node scripts/showcursor.mjs",
