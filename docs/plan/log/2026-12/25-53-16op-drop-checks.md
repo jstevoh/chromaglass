@@ -15,15 +15,13 @@ A check that passes by where its drops sit, or by one kick, hides faults and inv
   spread and standard error printed. The first kick is the old one. The 2.4 bar is unmoved. A single kick
   over it no longer fails by itself, unless it caps.
 
-## Found
-
-- On main (SwiftShader, 512²) the one kick `filmrate` weighed already read its last four steps at 2.47
-  against 2.4, so line 1 was red there before this. Whether that is the plate or the kick is what the mean is
-  for.
-- A lab plate with no dish still has a round glass: large drops laid about 0.48 of the plate from the middle
-  lost 5.8% of the oil in the first quarter second. A check that lays drops near a corner should keep inside it.
-
 ## Notes
 
+- **53-16o** Before this change, on main (SwiftShader, 512²), the one kick `filmrate` weighed already read its
+  last four steps at 2.47 against 2.4, so line 1 was red there. Whether that is the plate or the kick is what
+  the mean is for.
 - **53-16o** `docs/checks-map.md` still calls `filmwait`'s drops "two held pairs"; they are eight. Left, as an
   open PR edits that line.
+- **53-16p** A lab plate with no dish still has a round glass: large drops laid about 0.48 of the plate from
+  the middle lost 5.8% of the oil in the first quarter second. A check that lays drops near a corner should
+  keep inside it.
