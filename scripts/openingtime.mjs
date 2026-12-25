@@ -7,7 +7,7 @@
  *
  * Not a check, but for one line: with `--bar` it judges the opening's count
  * (below, PLAN.md 46a) and sits in Measure's browser2 part: a count is the
- * same on software WebGPU (2026-12-25: 52 asked of WebGPU, the ledger's 51). It is the instrument
+ * same on software WebGPU (2026-12-25: 51 asked of WebGPU, the ledger's 51). It is the instrument
  * for choosing how the opening builds its pipelines, which `npm run startup`
  * cannot be: startup opens the show once as it ships (and once the old way,
  * as its control), on whatever the runner gives it that minute, and a cold
@@ -157,7 +157,7 @@ async function openOnce(variant) {
       let p = null, openings = [];
       while (performance.now() - t0 < 90000) {
         const all = window.chromaglassDebug?.()?.pipelines?.()?.prepares?.filter((x) => x.stage === 'opening') ?? [];
-        if (all.length >= openings.length) openings = all.map((x) => ({ asked: x.asked }));
+        if (all.length >= openings.length) openings = all.map((x) => ({ asked: x.asked, timedOut: x.timedOut }));
         p ??= all[0] ?? null;
         if (first === null && step() > 0) first = performance.now();
         if (first !== null && performance.now() > first + 2000) break;
@@ -201,6 +201,7 @@ async function openOnce(variant) {
         ledger: openings.reduce((n, x) => n + (x.asked ?? 0), 0),
         created: first == null ? null : (window.__otPipes ?? []).filter(([t]) => t <= cut).length,
         cut,
+        capped: openings.some((x) => x.timedOut), useWait: p?.useWait ?? null,
         raw: (p?.raw ?? []).map(([k, at, c]) => [k, at, c]),
       };
     }, cache);
@@ -228,7 +229,7 @@ for (let run = 0; run < RUNS; run++) {
     let inFlight = 0, most = 0;
     for (const [, d] of edges) most = Math.max(most, inFlight += d);
     console.log(`run ${run + 1} [${v || 'as shipped'}] (cache ${r.cache}): device ${s(r.device)}; built ahead ${s(r.from)}–${s(r.to)} (${r.asked}, at most ${most} at once, median compile ${s(median(compiles))}, all told ${s(compiles.reduce((a, b) => a + b, 0))}); first step ${s(r.first)}; longest frame wait ${s(r.gap)} from ${s(r.gapAt)}; held still ${r.still.map(([a, b]) => `${s(a)}–${s(b)}`).join(', ') || 'never'}`);
-    console.log(`    slowest: ${slow}`);
+    console.log(`    slowest: ${slow}; ${compiles.length} of ${r.ledger} compiled, first uses paid in ${s(r.useWait)}${r.capped ? "; CUT SHORT by the opening's own time cap" : ''}`);
   }
 }
 console.log('\nmedians over the runs:');
@@ -256,10 +257,18 @@ if (BAR) {
     boot, anything else). A build moved out of the ledger's list, or the
     opening split into two lists, counts the same here. The ledger's own sum
     is printed beside it.
+
+    The opening gives up at thirty seconds (`PREPARE_TIMEOUT_MS`) whether or
+    not its list is done, and a slow software GPU reaches that: then what was
+    asked for by the first step is only what there was time for, and a long
+    list would pass by being cut. The ledger's entry keeps the whole list's
+    length whatever was asked, so the greater of the two is judged. Measured
+    on 25 December: the cap fell on the first uses, with all 51 of 51
+    compiled, and on `main` the same day with 71 of 71.
   */
-  const created = Math.max(...rs.map((r) => r.created ?? Infinity));
+  const created = Math.max(...rs.map((r) => Math.max(r.created ?? Infinity, r.ledger)));
   line('count', `Classic's opening asks WebGPU for at most ${OPENING_MOST} pipelines before its first step`, seen.length > 0 && created <= OPENING_MOST,
-    `${created} (the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
+    `${created} (WebGPU was asked for ${Math.max(...rs.map((r) => r.created ?? Infinity))}, the ledger's opening lists ${Math.max(...rs.map((r) => r.ledger))}; first step ${s(median(rs.map((r) => r.first)))}, building ${s(median(rs.map((r) => (r.to != null && r.from != null ? r.to - r.from : null))))})`);
   process.exit(failed ? 1 : 0);
 }
 process.exit(0);
