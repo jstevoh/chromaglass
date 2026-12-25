@@ -43,7 +43,7 @@ import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
-import { thinNow, stepped } from './thinGapNow';
+import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
@@ -2923,7 +2923,7 @@ export class FluidSimulation {
     p.layerDepth = c01(settings.layerDepth);
     // The plate as a Hele-Shaw cell (PLAN 18a), its thickness.
     p.thinGap = (settings.thinGap ?? 1) > 0.5 ? 1 : 0;
-    p.gapThickness = c01(settings.gapThickness ?? THIN_GAP_THICKNESS);
+    gapLaw(p, settings.gapThickness, settings.shearThinning);
     p.liquidMl = settings.liquidMl; p.coverGrams = settings.coverWeight; p.coverHand = this.coverHand;
     /*
       The half-life the comment above means is in seconds, and `this.dt`

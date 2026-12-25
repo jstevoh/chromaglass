@@ -298,6 +298,8 @@ export class FluidCore {
   /** What the step's hsPrep reads as the velocity after the body forces: hsMid, or hsPrev when no body force ran. */
   protected hsMidNow: GPUTexture | null = null;
   protected hsMob: GPUBuffer | null = null;
+  /** The share of each cell's viscosity the shear has taken (PLAN 53-17, wgsl/thinShear.ts): N² floats, 0 at rest. */
+  protected hsShear: GPUBuffer | null = null;
   protected hsLiftSrc: GPUBuffer | null = null;
   protected hsLiftPsi: GPUBuffer | null = null;
   protected hsLiftB: GPUBuffer | null = null;

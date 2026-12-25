@@ -6145,6 +6145,22 @@
       ]
     },
     {
+      "name": "A liquid thins the faster it is sheared",
+      "shard": "plate",
+      "run": "npm run shearthin",
+      "timeout": 15,
+      "why": [
+        "Shear-thinning liquids (PLAN 53-17): with Shear Thinning up each",
+        "thin-gap cell's stored thinning follows Carreau's law at its wall",
+        "shear rate, eased one step, and the drag the pressure solve is",
+        "given is the Newtonian drag times what is left of it (read back",
+        "per cell); glycerine under the knee stays Newtonian, a pool gains",
+        "more under a harder push where a thinner Newtonian liquid does not,",
+        "the lagged update holds at full dial with no cell flipping, and at",
+        "0 the plate is a build with the thinning cut out, bit for bit."
+      ]
+    },
+    {
       "name": "The liquids on the GPU plate",
       "shard": "plate",
       "run": "npm run liquidsgpu",
