@@ -3916,7 +3916,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill",
+      "run": "npm run bubbleair -- --owed=species,maze,donor,press,refill",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -3926,9 +3926,10 @@
         "and fills its hole evenly without airShed, and the app lays no press",
         "under a bubble while the flow round it stays the same; and (38h-16b,",
         "id refill) a bubble shrinking in water and in an oil body leaves its",
-        "freed ring the pool's colour. Since 2026-12-25 oldplate is owed for the",
-        "drifting bubble alone (0.120% against 0.1%, PLAN 38h-16w); its other four",
-        "lines were built with airExclude's levelling and are plain lines. Each owed id",
+        "freed ring the pool's colour. Since 2026-12-25 oldplate is built and out",
+        "of --owed: four lines with airExclude's levelling, then the drifting bubble",
+        "(0.120% against 0.1% before, 0.010% since the carry moves the colour per",
+        "unit of liquid, PLAN 38h-16w). Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
