@@ -9,8 +9,8 @@ white, 1.1 stops, 0% black, two hues (red 52%, rose 35%), hue spread 0.09; the s
 65% black, hue spread 0.61.
 
 Why it was pale. Since 32d-6 the film's reflection is the real one, at most 7.7% of the light on
-it, so the picture was the warm dye of the two glasses behind the frame, softened by the blur,
-the gooey edge and the smear, with the film a sheen on top. And the film was laid at 350 to
+it, so the picture was the warm dye of the two glasses behind the frame, softened by the blur
+and the gooey edge, with the film a sheen on top. And the film was laid at 350 to
 750 nm, the third order and up, where every thickness is a pale pink or a pale green.
 
 What changed, after 54 takes in the Mac app on the MacBook Pro:
@@ -21,7 +21,7 @@ What changed, after 54 takes in the Mac app on the MacBook Pro:
 - **Thinner Film** (`soapFilmThin`, 0 to 300 nm, default 0, `freshFilm` in
   `src/gpu/soapFilmPlate.ts`): the film drawn that much thinner, as a slower pull does. Soap Film
   wears 200: 150 to 550 nm, the first two orders.
-- The look: Frame Tilt 12 to 30, blur 0.2 to 0, Gooey 0.3 to 0, Smear 0.35 to 0.1, and both
+- The look: Frame Tilt 12 to 30, blur 0.2 to 0, Gooey 0.3 to 0, and both
   glasses pour what the music's hands pour (the front was 2.5 times the dye in pools 1.6 times as
   wide; the back 6, now 3).
 - Both settings are on the panel, the phone, MIDI, the sequencer and the desks' pins; at their

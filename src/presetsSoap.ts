@@ -16,8 +16,8 @@ import type { Preset } from './presets';
  * is a bit washed out and muddy", and a second judge gave it 2 of 5. Measured
  * (reelreader, the take he judged): two hues, red and rose, over 87% of the
  * picture, between 0.28 and 0.56 of white. What he was looking at was the
- * warm dye of the two glasses, softened three ways (the blur, the gooey
- * edge, the smear), with the film a sheen on top of it. Fifty-four takes in
+ * warm dye of the two glasses, softened by the blur and the gooey edge,
+ * with the film a sheen on top of it. Fifty-four takes in
  * the Mac app later, the look is the film: lit by a lamp of its own with the
  * iris closed for it (Film Lamp, lib/soapLamp.ts), drawn 200 nm thinner so it
  * stands in its first orders (Thinner Film, gpu/soapFilmPlate.ts), tilted far
@@ -75,7 +75,7 @@ export const SOAP_FILM: Preset = {
     heatDecay: 0.99,
     automateRate: 0.2,           // tears often — this is the one preset that wants soap
     platePressure: 0.2,
-    glassSmear: 0.1,             // 59-50: 0.35 dragged the bands into a haze
+    glassSmear: 0.35,
     rainDrip: 0.0,
     viscosity: 'thin',
     evaporationRate: 0.004,      // a film that is always thinning is always about to go (0.006 left 78% black, 28i-7)
