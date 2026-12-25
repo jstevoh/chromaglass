@@ -84,6 +84,8 @@ export const GEAR_CHI_MOST = 4;
 // and the least slope of the ferrofluid's share (a cell) read as an edge.
 export const GEAR_EDGE_CELLS = 2;
 export const GEAR_EDGE_SLOPE = 0.01;
+// Newton steps the edge read takes to the half-share contour (gearEdge, and why two).
+export const GEAR_EDGE_NEWTON = 2;
 
 const fin = (x: number | undefined, most: number, least = 0) => {
   const v = typeof x === 'number' && Number.isFinite(x) ? x : 0;

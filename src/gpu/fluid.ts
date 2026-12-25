@@ -50,7 +50,7 @@ import { hypot } from '../lib/hypot.ts';
 import { WebGPUAir } from './air';
 import { StandingFilm, filmBuilds } from './standing';
 import { COIL_TESLA, mazeFelt } from './fluid/mazeBond';
-import { GEAR_EDGE_CELLS, GEAR_EDGE_SLOPE, gearAsked, writeGearField } from './fluid/gear';
+import { GEAR_EDGE_CELLS, GEAR_EDGE_NEWTON, GEAR_EDGE_SLOPE, gearAsked, writeGearField } from './fluid/gear';
 import { holdApartPull, HOLD_APART_CELLS, AIR_CAPACITY, AIR_DISP_LEAST, THIN_GAP_THICKNESS, FERRO_NU, THIN_GAP_KERNELS, THIN_GAP_LATER_KERNELS, CARRY_COURANT, PHASE_RELAX, PHASE_COMPRESS, oilTensionOf, OIL_CELLS, SEALED_TENSION, SEALED_CELLS, DYE_WEIGHT, HEAT_LIFT, heatSlots, LAMP_HEAT, lampCoolOf, CONFINE, FILM_MU, FILM_MAX, FILM_RATE, FILM_DT, FILM_SUBSTEPS, FILM_HP, MAZE_FINEST, MAZE_GAIN, MAZE_UNIFORM, SPIKE_PULL, SPIKE_FLOW, HAND_SCREEN, BZ_GRID, BZ_PER_SECOND, LIES_GRID, VISC_ITERS, GRID_DAMP, MAX_SPEED, REST_GAP, REST_GAP_METRES, GAP_METRES, D_MOLECULAR, NU_REF, dripOf, dripWeightOf, AIR_SHEAR, ROCK_FALL, LIFT_SWEEPS, LIFT_KERNELS, SEAL_KERNEL_NAMES, OIL_LIFT, LIQUID_FALL, OIL_EXPAND, oilRhoOf, oilLightnessOf, DYE_LAYER, LIQUID_DENSITY, thinGapViscosity, oilBodyLn, MAGNET_GAIN, MAGNET_CAP, MAGNET_CELLS, DISPLACE_PUSH, BODY_EVEN, BODY_HAND, bodyInside, BODY_PASSES, BODY_DRIFT, BODY_REACH_BLURS, DISPLACE_INSIDE, DISPLACE_ITERS, PHASE_SUBSTEPS, GRAIN_PERIOD, VEL, R32, RG32, RGBA32 } from './fluid/constants';
 import { airEdgeBuilds } from './fluid/cover';
 import { TAKE_OVER_KEYS, moveWay } from './fluid/move';
@@ -723,10 +723,10 @@ export class WebGPUFluid extends FluidAlcohol {
       let edgeCells = 0;
       if (gearAsked(p)) {
         edge = this.scratchEdge();
-        edgeCells = (p as { gearEdge?: number }).gearEdge ?? GEAR_EDGE_CELLS;
-        this.run(pass, 'gearEdge', edge, [(p as { gearRaw?: number }).gearRaw ? this.phase.read : smooth], this.arg('gear edge', [edgeCells, GEAR_EDGE_SLOPE, (p as { gearNewton?: number }).gearNewton ?? 0, 0]));
+        edgeCells = GEAR_EDGE_CELLS;
+        this.run(pass, 'gearEdge', edge, [this.phase.read], this.arg('gear edge', [edgeCells, GEAR_EDGE_SLOPE, GEAR_EDGE_NEWTON, 0]));
       }
-      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand(), ((p as { gearRaw?: number }).gearRaw ?? 0) > 1 ? this.phase.read : smooth],
+      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, edge, this.ensureStand(), smooth],
         this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
       this.vel.swap();
     }, phaseCapOn);
@@ -1263,20 +1263,17 @@ export class WebGPUFluid extends FluidAlcohol {
         press drew the ferrofluid into the middle), the filter moving volume
         too (phaseGrid, and why).
       */
-      const DBG = (p as { dbg?: number }).dbg ?? 0;
-      if (DBG & 16) { /* no carry */ }
-      else if (volume) this.runPhasePlanned(pass, subs, disp, stand);
+      if (volume) this.runPhasePlanned(pass, subs, disp, stand);
       else for (let k = 0; k < subs; k++) {
         this.runPhaseAdvect(pass, adv(k));
         this.phase.swap();
-        if (DBG & 1) continue;
         this.run(pass, 'phaseSeparate', this.phase.write, [this.phase.read, stand], grid);
         this.phase.swap();
       }
       // The rest of the way with the glass's drift (driftCells), as the colour went.
       this.shiftCarried(pass, this.phase, volume ? 'volume' : 'amount');
       this.runPhaseGapSeen(pass);
-      for (let k = 0; k < ((DBG & 2) ? 0 : PHASE_RELAX); k++) {
+      for (let k = 0; k < PHASE_RELAX; k++) {
         this.run(pass, 'phaseRelax', this.phase.write, [this.phase.read, stand, this.squeeze.read], none);
         this.phase.swap();
       }
@@ -1293,7 +1290,7 @@ export class WebGPUFluid extends FluidAlcohol {
         fingers 3/4 on the Mac, 2026-10-17); what the limiter's deficit,
         given back, does to them is not measured yet (PLAN 29c-1).
       */
-      if (thin && !(DBG & 4)) {
+      if (thin) {
         if (!this.phaseBlurT) {
           this.phaseBlurT = this.disposer.track(this.device.createTexture({
             label: 'phase blur', size: [this.N, this.N], format: R32,
@@ -1343,7 +1340,7 @@ export class WebGPUFluid extends FluidAlcohol {
       const ch = phaseCHPlan(phaseSharpForHand(p.phaseSharp ?? 0.35, maze, spikeAmt), p.magnetSeconds, N, this.phaseNums);
       const args = this.arg('phase ch', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
         ch[1], field > 0.001 ? 0.5 + 0.5 * field : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
-      for (let k = 0; k < ((DBG & 8) ? 0 : ch[0]); k++) {
+      for (let k = 0; k < ch[0]; k++) {
         this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
         // Carried as a volume, Cahn–Hilliard moves volume too (phaseCHVolume, and why).
         if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, [this.phase.read, mu, this.squeeze.read, stand], args);
