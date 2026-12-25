@@ -42,9 +42,10 @@
  * The shortcuts, each a line in the plan's log for this piece: the tablet's
  * gas is fed evenly over the dish rather than from a tablet; the gas field is
  * 32 cells across, so the depleted skin on one bubble is a formula, not
- * resolved; every bead breaks loose at one size; and past a sixth of the
- * plate under air the feed is let go flat, which is the show's rule (keep the
- * liquid showing, `BubbleField.spawn`) and not the dish's.
+ * resolved; every bead breaks loose at one size; and past a share of the
+ * plate under air that goes with the dial (`COVER_FULL`) the feed is let go
+ * flat, so that the liquid shows between the bubbles. A real dish keeps
+ * fizzing until it froths over.
  */
 import { stream, type Rng } from './rng';
 import { OPEN_RIM } from './turntable';
@@ -71,11 +72,21 @@ export const BEAD_CELLS = 0.4;
 const P0 = 101325;
 /**
  * Most bubbles on the plate while beads are still let go: the rest of the
- * field's 128 stays free for the music and the straw.
+ * field's 128 stays free for the music and the straw. A filmed light-show
+ * dish of 1969 has 119 bodies and up on it at once, so this is the most the
+ * field can spare.
  */
-export const FIZZ_BUBBLES = 96;
-/** The share of the plate under air at which the feed is gone at the top of the dial (the same sixth `spawn` keeps). */
-export const COVER_FULL = 0.16;
+export const FIZZ_BUBBLES = 110;
+/**
+ * The share of the grid under air at which the feed is gone at the top of
+ * the dial. It was `spawn`'s sixth, which left a dish at full fizz with 14%
+ * of its disc under bubbles. Measured from film, the bodies of a real 1969
+ * light-show dish cover 38% of it, the largest spans 10 to 28% of its width
+ * and the 90th percentile is 3 to 7 times as wide as the 10th. At 0.42 the
+ * top of the dial settles at 35 to 37% with that mix of sizes, and the
+ * middle, which its slower feed holds well under this, moves little.
+ */
+export const COVER_FULL = 0.42;
 /** How far out from its rim a bubble reads the liquid it draws on, cells. */
 const REACH = 2;
 
@@ -133,7 +144,7 @@ export const fizzSpeed = (v: number | undefined): number => {
 /**
  * The most bubbles on the plate at this Fizz while beads are still let go.
  * With one ceiling for the whole dial the plate filled to it at every
- * setting, and a low dial was 96 specks sharing what little gas there was.
+ * setting, and a low dial was a hundred specks sharing what little gas there was.
  * Fewer of them each get more of it and grow. In a real dish that number is
  * how many scratches are awake; holding it by a count is a shortcut.
  */
@@ -313,7 +324,7 @@ export class BubbleGas {
     let air = 0;
     for (let i = 0; i < bs.length; i++) air += bs[i].r * bs[i].r + bs[i].inject;
     const share = (Math.PI * air) / (this.grid * this.grid);
-    // How much air the plate may carry goes with the dial. With a sixth of it
+    // How much air the plate may carry goes with the dial. With the same share
     // at every setting, three quarters and full came to the same plate.
     const full = COVER_FULL * (0.25 + 0.75 * x);
     const open = Math.max(0, Math.min(1, (full - share) / (0.4 * full)));

@@ -341,6 +341,10 @@ export class BubbleField {
       liquidRho: this.liquidRho,
       liquidOstwald: this.liquidOstwald,
       dissolve: this.dissolve,
+      // How far the film between each touching pair has drained. Left out, a
+      // plate put back started every film again and its pairs merged late:
+      // from the first one on it was a different plate.
+      films: this.scratch.drain.save(),
       gas: this.gas ? this.gas.snapshot() : null,
     };
   }
@@ -351,7 +355,7 @@ export class BubbleField {
     this.events.length = 0;
     this.strawBubble = null;
     this.scratch.mergeEventsUsed = 0;
-    this.scratch.drain.clear();
+    this.scratch.drain.load(s.films ?? []);
     this.nextId = s.nextId;
     this.areaGap = s.areaGap;
     this.gapMetres = s.gapMetres;
@@ -453,14 +457,14 @@ export class BubbleField {
   /**
    * A bead that has grown on the glass lets go (lib/bubbleGas.ts): the same
    * pocket at the same size, now the plate's to move. It is not inflated as
-   * a `spawn` is, because it has already grown to this. Held to the same
-   * sixth of the plate, so fizz leaves the liquid showing.
+   * a `spawn` is, because it has already grown to this. It is not held to
+   * `spawn`'s sixth of the plate either: how much air fizz may make is the
+   * dial's to say (`COVER_FULL`), and the gas that made this bead has already
+   * been let into the dish. Refused here at a sixth, the few large bubbles at
+   * the top of the dial took all the gas and no small ones were left between
+   * them (17 on the plate at thirty seconds where there was room for 96).
    */
   private letGo(x: number, y: number, r: number): boolean {
-    const N = this.grid;
-    let under = r * r;
-    for (let i = 0; i < this.bubbles.length; i++) under += this.bubbles[i].r * this.bubbles[i].r + this.bubbles[i].inject;
-    if (Math.PI * under > N * N * 0.16) return false;
     const b = this.make(x, y, r);
     b.born = true;
     return this.push(b);
@@ -500,10 +504,12 @@ export class BubbleField {
         air the look is the bubbles rather than the liquid they sit in, so a
         spawn that would take it further is skipped (a blow through the
         straw is not a spawn and is not held to it). The air still to come
-        counts: it is on its way.
+        counts: it is on its way. The air that came out of the liquid does
+        not: that is asked for on its own dial, and counted here a dish turned
+        well up would leave the music no bubbles at all.
       */
       let under = 0;
-      for (const b of this.bubbles) under += b.r * b.r + b.inject;
+      for (const b of this.bubbles) if (!b.born) under += b.r * b.r + b.inject;
       if (Math.PI * (under + size * size) > N * N * 0.16) return;
       const a = this.rng.angle();
       const d = this.rng.float() * spread;

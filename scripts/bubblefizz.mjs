@@ -26,7 +26,8 @@
  *      bubbles, or blown off at the rim.
  *   6. The first are born where the lamp warms the liquid.
  *   7. The dial climbs: sooner, more and fuller at every step up; a few at
- *      the bottom; and at the top still a plate with room on it.
+ *      the bottom; and at the top as crowded as a filmed dish, with room
+ *      still showing between.
  *   8. A render that puts the plate back gets the same bubbles again.
  * All on the CPU field, as the app steps it, at sixty steps a second.
  */
@@ -181,7 +182,7 @@ const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
   const f = field(fizz), clock = { t: 0 }, flow = stirred ? swirl(clock) : still;
   f.warmth = warmth;
   const seen = new Set();
-  let left = 0, right = 0, first = Infinity, cover = 0, most = 0, fullest = 0, worst = 0, biggest = 0;
+  let left = 0, right = 0, first = Infinity, cover = 0, most = 0, fullest = 0, worst = 0, biggest = 0, widest = 0, mix = 0, looks = 0;
   for (let i = 1; i <= 60 * seconds; i++) {
     clock.t = i * dt;
     f.step(dt, flow, 0, 0, 0);
@@ -198,12 +199,19 @@ const play = (fizz, warmth, seconds = SECONDS, stirred = true) => {
     fullest = Math.max(fullest, share);
     if (clock.t > seconds / 2) cover += share / (30 * seconds);
     most = Math.max(most, f.bubbles.length);
+    // The mix of sizes, twice a second over the second half: one frame's largest is a chance.
+    if (clock.t > seconds / 2 && i % 30 === 0 && f.bubbles.length > 9) {
+      const w = f.bubbles.map((b) => b.r).sort((a, b) => a - b), at = (p) => w[Math.floor(p * (w.length - 1))];
+      looks++;
+      widest += ((2 * w[w.length - 1]) / N - widest) / looks;
+      mix += (at(0.9) / at(0.1) - mix) / looks;
+    }
     const g = f.gas;
     // Fed = dissolved + given to bubbles − let out at the rim; `carried` is what the flow took over the edge.
     const off = Math.abs(g.dissolved(f.gasLiquid.beta) + g.given - g.supplied - g.carried);
     worst = Math.max(worst, off / Math.max(1, g.given));
   }
-  return { fizz, left, right, first, cover, most, fullest, worst, biggest, born: f.gas.born };
+  return { fizz, left, right, first, cover, most, fullest, worst, biggest, widest, mix, born: f.gas.born };
 };
 const dial = [0.05, 0.25, 0.5, 0.75, 1];
 const cool = dial.map((v) => play(v, null)), warm = [0.25, 0.5, 1].map((v) => play(v, leftWarm));
@@ -225,8 +233,14 @@ for (const r of [...cool, ...warm]) {
     `first at ${cool.map((r) => r.first.toFixed(1)).join(', ')} s; cover ${cool.map((r) => (r.cover * 100).toFixed(1)).join(', ')}%`);
   check('a low dial is a few bubbles and a high one a crowd', cool[0].cover < 0.01 && cool[4].cover > 0.08 && cool[4].born > 10 * cool[0].born, `${cool[0].born} born at 0.05, ${cool[4].born} at 1`);
   check('they grow: the biggest at a half is ten times the size it was let go', cool[2].biggest > 4, `${cool[2].biggest.toFixed(1)} cells from 0.4`);
-  check('at the top there is still plate between them', [...cool, ...warm].every((r) => r.fullest < 0.2) && [...cool, ...warm].every((r) => r.most <= fizzRoom(r.fizz) + 8),
+  check('at the top there is still plate between them', [...cool, ...warm].every((r) => r.fullest < 0.5) && [...cool, ...warm].every((r) => r.most <= fizzRoom(r.fizz) + 8),
     `fullest ${(Math.max(...[...cool, ...warm].map((r) => r.fullest)) * 100).toFixed(1)}%, most ${Math.max(...[...cool, ...warm].map((r) => r.most))} at once`);
+  // A light-show dish filmed in 1969, measured frame by frame: 38% of it under bodies, 119 of them
+  // and up, the largest 10 to 28% of its width, the 90th percentile 3 to 7 times the 10th. A crowd
+  // that covers as much with a few big discs, or with a sheet of one size, is not that dish.
+  const top = cool[4];
+  check('the top of the dial is as crowded as a filmed 1969 dish, big and small together', Math.abs(top.cover - 0.38) < 0.08 && top.most >= 100 && top.widest > 0.1 && top.widest < 0.28 && top.mix > 3,
+    `${(top.cover * 100).toFixed(1)}% covered against 38%, ${top.most} bubbles against 119, the largest ${(top.widest * 100).toFixed(0)}% of the width against 10 to 28, the 90th percentile ${top.mix.toFixed(1)}× the 10th against 3 to 7`);
   check('the dial\'s own curves are nothing at nothing', fizzSpeed(0) === 0 && fizzCharge(0) === 0 && fizzSpeed(undefined) === 0);
 }
 
@@ -241,7 +255,7 @@ for (const r of [...cool, ...warm]) {
   const once = state(f), gasOnce = Array.from(f.gas.beads).join();
   f.restore(kept);
   run(5);
-  check('a plate put back has the same bubbles again', state(f) === once && Array.from(f.gas.beads).join() === gasOnce && f.bubbles.length > 5, `${f.bubbles.length} bubbles, ten seconds in`);
+  check('a plate put back has the same bubbles again', state(f) === once && Array.from(f.gas.beads).join() === gasOnce && f.bubbles.length > 5, `${f.bubbles.length} bubbles, ten seconds in, ${kept.films.length / 3} films draining when it was saved`);
 }
 
 const failed = checks.filter((c) => !c.ok);
