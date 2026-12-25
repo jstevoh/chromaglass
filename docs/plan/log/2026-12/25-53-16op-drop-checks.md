@@ -14,6 +14,9 @@ A check that passes by where its drops sit, or by one kick, hides faults and inv
   a hundred thousand. Each side is now five kicks on five fresh plates, held by the mean ratio, with the
   spread and standard error printed. The first kick is the old one. The 2.4 bar is unmoved. A single kick
   over it no longer fails by itself, unless it caps.
+  Read on SwiftShader, 512²: line 1 passes on a mean of 2.23 times (2.01 to 2.66, ± 0.13; last four steps
+  2.29), no step capped. The control's first three kicks read 2.45, 2.83 and 2.78 times with 8 or 9 steps
+  capped each, so line 2 sees the fault. Ten kicks take over two hours here; the Mac's time is in needs.
 
 ## Notes
 
