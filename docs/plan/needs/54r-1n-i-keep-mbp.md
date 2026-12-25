@@ -19,3 +19,10 @@ FAIL, 170 to 489 MB, about 24.5 MB a look (a third less than 36), with the proje
 (plate 74 fps, not 115). 54r-1n-l (the keep's plain memory reused) followed. The next reading is
 the same arm at the PR's new head, with the projector either unplugged or plugged in on both
 sides of any comparison.
+
+Second reading, 2026-12-24 12:20-12:56 PM PT at ba8e22293 (~/cg-scratch/leak-looks/keep2/ and
+keep2-ringoff/): both FAIL, 151 to 382 MB (17.8 MB a look) with the ring, 182 to 452 MB (20.8 MB a
+look) with `&ring=0`. Then ten minutes of Lava Lamp alone stayed flat (134 to 137 MB), so the rest is
+per switch into or out of the look. Parked 2026-12-25: the look is on hold (54r-1n-n,
+src/lib/lavaHold.ts), so this arm waits until it comes back, and then runs first on the reworked look
+(#2056, #2085) at current main, since every reading above ran the look before its rework.

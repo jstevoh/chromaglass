@@ -64,8 +64,8 @@ const FPS = Number(arg('--fps', 30));
 const LOOK_MINUTES = Number(arg('--look-minutes', 6));
 const NO_BUILD = process.argv.includes('--no-build');
 const NO_LOCK = process.argv.includes('--no-lock');
-// The same six looks soak.mjs plays, one for each kind of solver the show leans on.
-const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,lava-lamp,ferro-paint').split(',');
+// The same five looks soak.mjs plays, one for each kind of solver the show leans on (Lava Lamp, the sixth, is on hold).
+const LOOKS = arg('--looks', 'classic,soap-film,oil-and-water,chemical-clock,ferro-paint').split(',');
 const SONGS = ['/music/ambisphere-c.mp3', '/music/rainy-days.mp3', '/music/ambisphere-d.mp3', '/music/ambisphere-e.mp3'];
 const QUERY = '?debug&look=classic';
 /*
@@ -88,6 +88,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const presets = readdirSync(join(root, 'src')).filter((f) => /^presets\w*\.ts$/.test(f)).map((f) => readFileSync(join(root, 'src', f), 'utf8')).join('\n');
 const unknown = LOOKS.filter((l) => !presets.includes(`id: '${l}'`));
 if (unknown.length) { console.error(`FAIL  no such look in src/presets*.ts: ${unknown.join(', ')}`); process.exit(1); }
+/*
+  Lava Lamp and the looks made from it are on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n): a
+  show cannot reach them, and asked for by name the app plays a stand-in. So a soak asked to
+  play one would read hours of the stand-in under the held look's name; it stops here instead,
+  and the default cycle above plays the five looks a show can reach. The held ids are read
+  from the file's own table, so a look put on or taken off hold needs no edit here.
+*/
+const holdText = readFileSync(join(root, 'src', 'lib', 'lavaHold.ts'), 'utf8');
+const holdTable = holdText.match(/LAVA_HELD[^{]*\{([^}]*)\}/)?.[1] ?? '';
+const held = [...holdTable.matchAll(/'([\w-]+)':/g)].map((m) => m[1]);
+const onHold = !/export const LAVA_ON_HOLD = false\b/.test(holdText);
+if (!held.length) { console.error('FAIL  no held looks read from src/lib/lavaHold.ts: its table moved, so this check reads nothing'); process.exit(1); }
+const heldAsked = onHold ? LOOKS.filter((l) => held.includes(l)) : [];
+if (heldAsked.length) { console.error(`FAIL  on hold, a show cannot play: ${heldAsked.join(', ')} (src/lib/lavaHold.ts)`); process.exit(1); }
 if (process.platform !== 'darwin') { console.error('FAIL  the native app runs on a Mac only'); process.exit(1); }
 mkdirSync(OUT, { recursive: true });
 const row = (o) => appendFileSync(join(OUT, 'minutes.jsonl'), JSON.stringify(o) + '\n');

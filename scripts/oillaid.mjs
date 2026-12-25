@@ -244,7 +244,10 @@ if (!nodeOnly) {
     const page = await ctx.newPage();
     page.setDefaultTimeout(120_000);
     const eng = engineSide(page);
-    await page.goto(`http://localhost:${PORT}/?debug&${engineQuery()}${workerQuery()}&look=${look}&seed=1`, { waitUntil: 'load' });
+    // `hold=0`: Lava Lamp is on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n), so a
+    // page asked for it would open Oil and Water; this check is about Lava
+    // Lamp's own bodies, so it lifts the hold for its page, as tippad does.
+    await page.goto(`http://localhost:${PORT}/?debug&${engineQuery()}${workerQuery()}&look=${look}&seed=1&hold=0`, { waitUntil: 'load' });
     await eng.ready(120_000);
     // A few steps in, so what is read is what the solver is running on, not a splat still waiting for its first step.
     await stepped(eng, 4);

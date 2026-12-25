@@ -1,5 +1,6 @@
 import { VisualizerSettings } from './types';
 import { layLooks } from './presetsLay';
+import { heldStandIn, HELD_PRESETS } from './lib/lavaHold';
 import { FOAM_CELLS, FOAM_LIGHT } from './presetsFoam';
 import { SOAP_FILM } from './presetsSoap';
 export { NEW_LOOK } from './lib/musicCords';
@@ -2328,12 +2329,13 @@ export const RETIRED_PRESETS: Readonly<Record<string, string>> = {
   'lumia': 'velvet-underground',
 };
 
-/** A retired id's replacement, followed to the end; any other id unchanged. */
+/** A retired id's replacement, followed to the end, or a held look's stand-in; any other id unchanged. */
 export function livePresetId(id: string): string {
   let at = id;
   // Bounded, so a mistake that maps two ids onto each other cannot hang a cue.
   for (let i = 0; i < 8 && RETIRED_PRESETS[at] !== undefined; i++) at = RETIRED_PRESETS[at];
-  return at;
+  // A look on hold (lib/lavaHold.ts) plays its stand-in the same way, while it is held.
+  return heldStandIn(at);
 }
 
 /** The built-in look an id names, through a retirement if it was retired. */
@@ -2341,4 +2343,16 @@ export function findPreset(id: string | null | undefined): Preset | undefined {
   if (!id) return undefined;
   const live = livePresetId(id);
   return PRESETS.find(p => p.id === live);
+}
+
+/**
+ * A look by its own id even while it is on hold (lib/lavaHold.ts), for the solver's own
+ * per-look numbers only (how much dye a look seeds with), never for what a show plays: a
+ * show reaches looks through findPreset, which gives a held look's stand-in. The lab opens
+ * a held look by name to measure it, and the solver must seed it as that look and not as
+ * its stand-in, or every Lava Lamp check would measure Oil and Water's dye budget.
+ */
+export function ownPreset(id: string | null | undefined): Preset | undefined {
+  if (!id) return undefined;
+  return HELD_PRESETS.find(p => p.id === id) ?? findPreset(id);
 }
