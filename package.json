@@ -629,6 +629,7 @@
     "soapdrain": "node scripts/soapdrain.mjs",
     "regen": "node scripts/regen.mjs",
     "soapfront": "PW_WEBGPU=1 node scripts/soapfront.mjs",
+    "marangoniburst": "PW_WEBGPU=1 node scripts/marangoniburst.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs"
   },
   "dependencies": {
