@@ -272,9 +272,11 @@ export function makeHouse(refs: HouseRefs) {
           nearest eye no faster than it did from two picture widths
           back. It is the motor that is asked for less, so the flywheel,
           the drag and the liquid's lag behind the glass are the same
-          physics at a lower speed. A flick and a hand on the dish are
-          not the motor and are not scaled. At Far, the default, the
-          share is 1 and this is the arithmetic it was.
+          physics at a lower speed. A flick's push takes the same share
+          where it is given (inbox.ts `flickSpin`, PLAN 59-57b); a hand
+          holding the dish on the Spin tool is not the motor and is not
+          scaled. At Far, the default, the share is 1 and this is the
+          arithmetic it was.
         */
         const roomShare = viewerShare(currentSettings.closestViewers);
         const motor = lookMotor(motorRate, motorWay, musicSpeed, dirMod);

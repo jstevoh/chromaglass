@@ -245,6 +245,7 @@
     "dawnplateclock": "node scripts/dawnplateclocktest.mjs",
     "dawnplategate": "esbuild scripts/dawnplategatetest.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/dawnplategatetest.mjs && node node_modules/.cache/dawnplategatetest.mjs",
     "wallqueue": "node scripts/wallqueuetest.mjs",
+    "wallshrink": "node scripts/wallshrinktest.mjs",
     "rungsreturn": "esbuild scripts/rungs-return.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/rungs-return.mjs && node node_modules/.cache/rungs-return.mjs",
     "surfaceports": "node scripts/surfaceportstest.mjs",
     "gridmove": "node scripts/gridmove.mjs",
@@ -467,6 +468,7 @@
     "rides": "node scripts/rides.mjs",
     "viewers": "node scripts/viewers.mjs",
     "sheet": "node scripts/sheet.mjs",
+    "sheetgap": "node scripts/sheetgap.mjs",
     "oillift": "node scripts/oillift.mjs",
     "stefan": "node scripts/stefan.mjs",
     "rimhold": "node scripts/rimhold.mjs",
@@ -685,7 +687,8 @@
     "blacklight": "node scripts/blacklight.mjs",
     "soaptension": "node scripts/soaptension.mjs",
     "liveappvideo": "node scripts/liveappvideo.mjs",
-    "narrowing": "npm run build && node scripts/narrowing.mjs"
+    "narrowing": "npm run build && node scripts/narrowing.mjs",
+    "thickwalls": "node scripts/thickwalls.mjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

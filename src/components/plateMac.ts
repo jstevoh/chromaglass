@@ -38,6 +38,8 @@ declare global {
     __cgMacEngine?: MacEngineDoor;
     /** The same app's door for the Design desk's Preview (the draft plate), which has a helper of its own in the app (PLAN 13-native-6c-2). */
     __cgMacEngineDraft?: MacEngineDoor;
+    /** True once this page has said the lost Metal helper itself, so the app leaves its own note off the picture (`PlateFallback.pageKnowsMark`, PLAN 13-native-6b-14n). */
+    __cgPageKnowsHelperLost?: boolean;
   }
 }
 
@@ -101,14 +103,14 @@ function hearTakeBack(e: Event): void {
   // clearing style and does not reload. A page from before this item has no
   // listener, the event goes uncancelled, and the app reloads as it did.
   e.preventDefault();
-  publishHelperLost(had.wall ? 'wall' : 'draft');
+  publishHelperLost(had.wall ? 'wall' : 'draft', (e as CustomEvent<{ words?: unknown } | null>).detail?.words);
   for (const s of [...takenBack]) if (s.draft ? had.draft : had.wall) s.fn();
 }
 
 /*
  * The page's own word that the Metal helper was lost (PLAN 13-native-6b-14j).
  *
- * Until this item the only sign of a take-back was the app's: a note it lays
+ * Until this item the only sign of a take-back was the app's: a note it laid
  * over the top of the page for about eight seconds (`PlateFallback.noteScript`
  * in `mac/Sources/ChromaGlassShellCore`). That note is the app's, not the
  * page's, so it sits where the app puts it, over whatever the desk has at the
@@ -135,17 +137,26 @@ function hearTakeBack(e: Event): void {
  * or with no plate mounted to take back, and there the app's reload and its
  * note are the whole account, as before this item.
  *
- * Why the app's own note stays: a page from before this item has no word of
- * its own, and the app cannot tell which page it has until it asks; the note
- * costs nothing and is gone in eight seconds. Dropping it once every page in
- * the field has this is PLAN 13-native-6b-14n.
+ * What becomes of the app's own note (13-native-6b-14n): it lies over the
+ * picture, in the window the room sees, so a page that has said the loss
+ * itself is better off without it. The app cannot tell such a page from one
+ * from before this item unless it is told, so the page marks its window
+ * (`__cgPageKnowsHelperLost`) here, in the same breath as the word. The app
+ * reads the mark after the event has been answered, and dispatch is
+ * synchronous, so the mark is always there by then. It is set when the word is
+ * said and not when the module loads: a page that never heard the event has
+ * said nothing, and its note must still come.
  *
  * `plate` says which plate went: 'wall' when the wall's door was there (the
  * take-back shuts every door, the Preview's with it), 'draft' when only the
  * Preview's was (a page under an app whose wall plate was never on Metal).
  * `item` is the few words a strip's Lost slot shows beside "Ear quiet" and
  * "Film camera"; `words` the sentence the phone shows, in the app note's
- * terms, so the owner reads one account of it wherever they look.
+ * terms, so the owner reads one account of it wherever they look. The app sends
+ * its own sentence with the event (`detail.words`, 13-native-6b-29b), because it
+ * alone knows whether the plate could not open, could not follow the window's
+ * size, stopped answering or stopped; the sentence here is for an app from
+ * before that. The app only ever sends the wall's, so the Preview keeps its own.
  */
 export interface HelperLost {
   plate: 'wall' | 'draft';
@@ -158,11 +169,12 @@ export interface HelperLost {
 let helperLost: HelperLost | null = null;
 const lostListeners = new Set<() => void>();
 
-function publishHelperLost(plate: 'wall' | 'draft'): void {
+function publishHelperLost(plate: 'wall' | 'draft', said?: unknown): void {
   if (helperLost) return;
   helperLost = plate === 'wall'
-    ? { plate, item: 'Metal plate', words: 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.', at: Date.now() }
+    ? { plate, item: 'Metal plate', words: typeof said === 'string' && said ? said : 'The Metal plate stopped, so the page is drawing the plate itself for the rest of this launch.', at: Date.now() }
     : { plate, item: 'Metal Preview', words: 'The Preview\'s Metal plate stopped, so the page is drawing the Preview itself for the rest of this launch.', at: Date.now() };
+  window.__cgPageKnowsHelperLost = true;
   for (const fn of [...lostListeners]) fn();
 }
 

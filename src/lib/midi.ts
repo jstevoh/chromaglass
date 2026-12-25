@@ -58,6 +58,8 @@ export type MidiAction =
   | 'blackout-toggle'
   /** Toggle the projector's wall test pattern on and off (PLAN 8e-1). */
   | 'wall-test'
+  /** The stand-by card on every wall in place of the show, or the show back (PLAN 54r-0c-2a): the press for the minute something is wrong on stage, on a pad instead of three taps into a phone. */
+  | 'standby-toggle'
   /** Record the show to a video file / stop recording. */
   | 'record-toggle'
   /** Start or stop recording a performance (what is painted, with the song playing). */
@@ -278,7 +280,7 @@ export interface SoundBinding {
 const NOT_ON_A_BEAT: ReadonlySet<MidiAction> = new Set<MidiAction>([
   // Toggles: every one in the action list.
   'record-toggle', 'performance-toggle', 'scene-toggle', 'play-toggle', 'overlays-toggle',
-  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test', 'plate-scale-toggle',
+  'blackout-toggle', 'automate-toggle', 'seq-play-pause', 'wall-test', 'standby-toggle', 'plate-scale-toggle',
   // Not toggles, and still not a drum's to press.
   'tap-tempo', 'tempo-clear', 'bank-next', 'bank-prev',
   // The mixer's order: on a kick it would reshuffle the stack every beat.
@@ -530,7 +532,7 @@ export const ACTION_LABELS: Record<MidiAction, string> = {
   'play-toggle': 'Play / Pause', 'automate-toggle': 'Evolve', 'overlays-toggle': 'Clean Screen',
   'seq-play-pause': 'Sequencer Play / Pause', 'seq-next': 'Sequencer Next', 'seq-prev': 'Sequencer Previous', 'seq-stop': 'Sequencer Stop',
   'preset-next': 'Next Look', 'preset-prev': 'Previous Look',
-  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
+  'blackout-toggle': 'Blackout', 'wall-test': 'Test Pattern', 'standby-toggle': 'Stand By', 'record-toggle': 'Record', 'performance-toggle': 'Record a Take',
   'scene-toggle': 'Watch the Room',
   'cue-next': 'Cue Next Look', 'cue-prev': 'Cue Previous Look', 'go': 'Go', 'revert': 'Back',
   'go-back-plate': 'Go to Back Plate', 'back-follows-front': 'Back Plate Follows Front',
@@ -672,6 +674,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'backgroundLoop',  label: 'Background Loop',  min: 0, max: 1.4, wanderSpan: 1 },
   { key: 'dishVignette',    label: 'Round Dish',       min: 0, max: 1 },
   { key: 'lumia',           label: 'Lumia',            min: 0, max: 1 },
+  { key: 'lumiaSpeed',      label: 'Lumia Speed',      min: 0, max: 8 },
   { key: 'chemistry',       label: 'Chemistry',        min: 0, max: 1 },
   // The reaction's own (PLAN §26): Pearson's map, the stripe's width, and the print.
   { key: 'chemistryPattern', label: 'Pattern (Spots to Labyrinth)', min: 0, max: 1 },

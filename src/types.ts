@@ -974,6 +974,7 @@ export interface VisualizerSettings extends CutSettings, SlitSettings, VideoSign
    */
   frameSway?: number;
   lumia: number;              // a Wilfred lumia layer: lamps thrown off slowly turning bent metal (lib/lumia.ts), under the dye (or over it, by the Mixer's order), no beat, no dye
+  lumiaSpeed: number;         // the pace the lumia's metal turns and flexes at, times its own (lib/lumia.ts LUMIA_RATE): 1 as it was built, 0 held still
   chemistry: number;          // a reaction-diffusion field grows patterns that deposit dye — Boyle's bench, not a clock face
   chemistryPattern: number;
   chemistryWidth: number;
@@ -1640,6 +1641,7 @@ export const DEFAULT_SETTINGS: VisualizerSettings = {
   vortexHueA: 325,          // pink and cyan, as the preview the owner approved (12-05)
   vortexHueB: 190,
   lumia: 0,
+  lumiaSpeed: 1,
   chemistry: 0,
   chemistryPattern: 0,
   chemistryWidth: 0.5,

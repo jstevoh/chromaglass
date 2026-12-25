@@ -30,7 +30,7 @@ import { PALETTE_RGB } from '../../constants';
 import { thinGapViscosity, THIN_GAP_THICKNESS } from '../../gpu/fluid';
 import { stepHandTilt, tipPlate } from '../../lib/handTilt';
 import { areaForBand } from '../../lib/plateAreas';
-import { softenPress } from '../../lib/viewers';
+import { softenPress, viewerShare } from '../../lib/viewers';
 import { kickRock, stepRock, rockSwing, swayAt, rockPast, HOLD_TILT, stepCover, plateSin, coverDrag, coverRoom, roomSway } from '../../lib/plateRock';
 import { showNow } from '../../lib/showClock';
 import { kickPress, kickDepth } from '../../lib/squish';
@@ -127,7 +127,7 @@ export function makeStepDish(refs: StepRefs) {
         }
       }
       stepRock(rock, simStepS);
-      const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, time));
+      const [swingX, swingY] = rockSwing(rock, R, ...swayAt(noise2D, time), viewerShare(currentSettings.closestViewers));
       /*
         The plate takes the swing itself (±1–2 at full), scaled by the
         slider, and a hand's tip joins it: the phone's and the Tilt
