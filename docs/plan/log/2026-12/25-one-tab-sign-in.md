@@ -36,6 +36,10 @@ there as the fallback.
 | the answer in the address can be read | yes | no (sealed) |
 | the app is signed in and comes forward | yes | yes |
 
+The finished tab used to have to close itself (23.17f-3). A browser refuses that once the tab has been to
+another site's page, so the owner was asked and chose (2026-12-25) that it may stay open on "Done": lines 25
+and 25b now ask that the tab says so, with the app in front, instead of that it is gone. 31 of 31 pass.
+
 New line 26: the site's page refuses four look-alike return addresses and a missing key, and takes this
 Mac's own. Line 1a caught this work putting the sign-in service's code into the build that has no
 accounts; that build carries none again.

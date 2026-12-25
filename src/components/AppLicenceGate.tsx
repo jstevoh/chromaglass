@@ -148,9 +148,10 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
   const [handedToApp, setHandedToApp] = useState<boolean | null>(null);
   const [keyFound, setKeyFound] = useState<string | null>(null);
   // Whether the app's window took that sign-in from its server: 'waiting' while
-  // the tab asks, then 'yes' (the tab closes itself) or 'no' (the window was not
+  // the tab asks, then 'yes' (the tab says "Done") or 'no' (the window was not
   // watching). The owner, 2026-11-11: after the web sign-in "it should just
-  // close the login window and go back to the app" (PLAN.md 23.17f-3).
+  // close the login window and go back to the app" (PLAN.md 23.17f-3); on
+  // 2026-12-25 the owner settled that a finished tab may stay open on "Done".
   const [appTook, setAppTook] = useState<'waiting' | 'yes' | 'no' | null>(null);
 
   const open = useCallback(() => {
@@ -227,8 +228,8 @@ export const AppLicenceGate: React.FC<{ onUnlocked: () => void }> = ({ onUnlocke
       setAppTook(took ? 'yes' : 'no');
       // A browser lets a tab the system opened close itself while its history
       // holds one page. This one has been to the provider's page and back, so
-      // some browsers refuse; the app is in front by then, and the line below
-      // says the tab is done with.
+      // most browsers refuse, and the tab stays on "Done" behind the app, which
+      // the owner chose over a second window (2026-12-25, 23.17f-4).
       if (took) setTimeout(() => { try { window.close(); } catch { /* the line stays */ } }, 1500);
     });
   }, [step, handoff, handedToApp]);

@@ -812,7 +812,7 @@ try {
      * from the provider's page, then the tab's own "Try Google again".
      */
     async function browserTab(c, openedUrl, email, { back = false } = {}) {
-      const met = { windows: 0, forms: 0, addresses: [], keyFound: null, took: null, done: null, closed: false, show: false, stopped: null, provider: false };
+      const met = { windows: 0, forms: 0, addresses: [], keyFound: null, took: null, done: null, said: '', closed: false, show: false, stopped: null, provider: false };
       c.on('page', () => { met.windows++; });
       await c.exposeBinding('__cgMet', (_, what, value) => {
         if (what === 'form') met.forms++;
@@ -825,6 +825,9 @@ try {
           const shown = !!document.querySelector('[data-cg-signin-provider="google.com"]');
           if (shown && !form) window.__cgMet('form', '1');
           form = shown;
+          // The words on the tab once the app has it: read as they appear, since a
+          // browser that lets the tab close itself takes them away 1.5 s later.
+          if (at('data-cg-app-took') === 'yes') window.__cgMet('said', document.querySelector('[data-cg-app-took]')?.textContent ?? '');
           for (const [what, name] of [['keyFound', 'data-cg-app-licence-found'], ['took', 'data-cg-app-took'], ['done', 'data-cg-app-licence-done'], ['stopped', 'data-cg-one-tab-stopped']]) {
             const v = at(name);
             if (v && window[`__cgLast_${what}`] !== v) { window[`__cgLast_${what}`] = v; window.__cgMet(what, v); }
@@ -873,6 +876,14 @@ try {
       met.closed = await waitFor(() => b.isClosed(), 10_000);
       return met;
     }
+    /**
+     * The tab's last word: that it is done and can be left, or it is gone. It
+     * used to have to close itself. A browser refuses that once the tab has been
+     * to the provider's page, which is where one tab for the whole sign-in must
+     * go, and the owner settled it (2026-12-25): a finished tab may stay open on
+     * "Done". What it may not do is stay open saying anything else.
+     */
+    const saysDone = (m) => /^Done\..*signed in.*You can close this tab\./.test(m.said);
     /** One step: one window, no form of ours asking again, the provider's page in that same window. */
     const oneStep = (m) => m.windows === 1 && m.forms === 0 && m.provider;
     const stepSaid = (m) => `${m.windows} browser window(s), ChromaGlass asked again ${m.forms} time(s), Google's page ${m.provider ? 'in the same tab' : 'NOT in the tab'}`;
@@ -1181,10 +1192,10 @@ try {
       const brCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
       await brCtx.addInitScript(LICENSE_PUBLIC_INIT + 'window.__CHROMAGLASS_NATIVE__ = { requireSignIn: true };' +
         `try { localStorage.setItem('chromaglass:license-key', ${JSON.stringify(heldKey)}); } catch {}`);
-      // And then the tab does not stay up over the app (PLAN.md 23.17f-3; the
+      // And then the tab does not stay in front of the app (PLAN.md 23.17f-3; the
       // owner, 2026-11-11: "it should just close the login window and go back
-      // to the app"): it waits for the window to take the sign-in, says so,
-      // and closes itself.
+      // to the app"): it waits for the window to take the sign-in, says "Done",
+      // and the app comes forward over it (see saysDone).
       const met = openedUrl ? await browserTab(brCtx, openedUrl, E) : null;
       const { keyFound = null, done: browserDone = null, took = null, closed: tabClosed = false } = met ?? {};
       // The provider's token comes back through addresses, which a browser
@@ -1224,9 +1235,9 @@ try {
         req.on('error', () => ok(0));
         req.end();
       });
-      check('25. a Google sign-in from the Mac app: the button keeps its name, one browser tab does all of it (Google\'s page in that tab, no second form of ours, no popup), says the Mac\'s key was found, signs in, sees the app take it and closes itself, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
-        signinShown && label.trim() === 'Continue with Google' && waiting === 'waiting' && !!code && !!met && oneStep(met) && sealed && keyFound === 'Pro' && browserDone === 'signed-in' && took === 'yes' && tabClosed && front >= 1 && up && named && spent && crossSite === 403 && crossPost === 403 && rebound === 403 && wired,
-        `sign-in ${signinShown}, button "${label.trim()}", window ${waiting ?? 'no waiting line'}, code ${code ? 'in the address' : 'none'}, ${met ? stepSaid(met) : 'no tab'}, the credential ${sealed ? 'sealed' : 'READABLE or absent'} in the addresses, tab says ${keyFound ? `the ${keyFound} key was found` : 'nothing of the key'}, browser ${browserDone ?? 'never finished'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window brought forward ${front}×, show ${up}, sheet names the account ${named}, spent ${spent}, cross-site GET ${crossSite} POST ${crossPost}, rebound ${rebound}, show server wired ${wired}`);
+      check('25. a Google sign-in from the Mac app: the button keeps its name, one browser tab does all of it (Google\'s page in that tab, no second form of ours, no popup), says the Mac\'s key was found, signs in, sees the app take it and says Done, and the app\'s window comes forward and signs in as the same account (its sheet names it), the code spent and the route closed to other sites and names',
+        signinShown && label.trim() === 'Continue with Google' && waiting === 'waiting' && !!code && !!met && oneStep(met) && sealed && keyFound === 'Pro' && browserDone === 'signed-in' && took === 'yes' && saysDone(met) && front >= 1 && up && named && spent && crossSite === 403 && crossPost === 403 && rebound === 403 && wired,
+        `sign-in ${signinShown}, button "${label.trim()}", window ${waiting ?? 'no waiting line'}, code ${code ? 'in the address' : 'none'}, ${met ? stepSaid(met) : 'no tab'}, the credential ${sealed ? 'sealed' : 'READABLE or absent'} in the addresses, tab says ${keyFound ? `the ${keyFound} key was found` : 'nothing of the key'}, browser ${browserDone ?? 'never finished'}, the app took it ${took ?? 'unsaid'}, tab said "${met?.said || 'nothing'}" and ${tabClosed ? 'closed itself' : 'stayed open on it'}, window brought forward ${front}×, show ${up}, sheet names the account ${named}, spent ${spent}, cross-site GET ${crossSite} POST ${crossPost}, rebound ${rebound}, show server wired ${wired}`);
       await brCtx.close();
       await appCtx.close();
     }
@@ -1237,7 +1248,7 @@ try {
     // the app"): the Mac holds a Pro key, so the show is up, signed out, and
     // the sign-in is the Account sheet's. 25 starts at the door instead. The
     // window's wait must outlive nothing here, but the sheet's form is the one
-    // pressed, and the tab must still close itself once the window has it.
+    // pressed, and the tab must still say it is done once the window has it.
     {
       const E = 'mac-sheet@example.com';
       await deleteAccount(E);
@@ -1266,9 +1277,9 @@ try {
       const { took = null, closed: tabClosed = false, show: tabShow = false, stopped = null } = met ?? {};
       const inAfter = await waitFor(async () => { const st = await statusOf(); return !!st && st.startsWith('signed-in') && st.includes(E); }, 20_000);
       const front = await a.evaluate(() => window.__cgFront ?? 0).catch(() => 0);
-      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: one browser tab signs in (no second form, no popup, and Back from Google\'s page offers it again) without opening a show, sees the app take it and closes itself, and the window comes forward with the sheet naming the account',
-        showUp && outFirst && offered && !!met && oneStep(met) && stopped === 'cancelled' && !tabShow && took === 'yes' && tabClosed && front >= 1 && inAfter,
-        `show ${showUp}, sheet signed out first ${outFirst}, Google offered ${offered}, browser ${openedUrl ? 'opened with a code' : 'never opened'}, ${met ? stepSaid(met) : 'no tab'}, after Back it said ${stopped ?? 'nothing'}, tab ${tabShow ? 'OPENED A SHOW' : 'no show'}, the app took it ${took ?? 'unsaid'}, tab ${tabClosed ? 'closed itself' : 'stayed open'}, window forward ${front}×, sheet names the account ${inAfter}`);
+      check('25b. on a Mac already holding a Pro key, Continue with Google in the Account sheet: one browser tab signs in (no second form, no popup, and Back from Google\'s page offers it again) without opening a show, sees the app take it and says Done, and the window comes forward with the sheet naming the account',
+        showUp && outFirst && offered && !!met && oneStep(met) && stopped === 'cancelled' && !tabShow && took === 'yes' && saysDone(met) && front >= 1 && inAfter,
+        `show ${showUp}, sheet signed out first ${outFirst}, Google offered ${offered}, browser ${openedUrl ? 'opened with a code' : 'never opened'}, ${met ? stepSaid(met) : 'no tab'}, after Back it said ${stopped ?? 'nothing'}, tab ${tabShow ? 'OPENED A SHOW' : 'no show'}, the app took it ${took ?? 'unsaid'}, tab said "${met?.said || 'nothing'}" and ${tabClosed ? 'closed itself' : 'stayed open on it'}, window forward ${front}×, sheet names the account ${inAfter}`);
       await brCtx.close();
       await appCtx.close();
     }

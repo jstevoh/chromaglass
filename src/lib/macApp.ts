@@ -188,7 +188,7 @@ export async function bringAppToFront(): Promise<boolean> {
  * The browser tab's end of the hand-off, after it filed its sign-in: did the
  * app's window take it? Asked of the app's server (`?status=1`, which answers
  * yes or no and never shows the credential) until it says yes or `ms` pass. Only
- * a yes lets the tab say "done" and close itself; a no means the window was not
+ * a yes lets the tab say "Done" (and close, where the browser allows it); a no means the window was not
  * watching (closed, or restarted since the button was pressed), and the tab
  * says so rather than "go back to the app" over an app still signed out.
  */
