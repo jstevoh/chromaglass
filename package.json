@@ -218,6 +218,7 @@
     "stutter": "npm run build && node scripts/stutter.mjs",
     "offthread": "node scripts/offthread.mjs",
     "engineworker": "npm run build && node scripts/engineworker.mjs",
+    "padlanding": "npm run build && node scripts/padlanding.mjs",
     "workertake": "npm run build && node scripts/workertake.mjs",
     "metalpage": "npm run build && node scripts/metalpage.mjs",
     "golookdom": "npm run build && node scripts/golookdom.mjs",

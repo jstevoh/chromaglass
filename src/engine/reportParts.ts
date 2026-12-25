@@ -99,6 +99,7 @@ export const REPORT_PARTS = {
   active: 'read',
   pointer: 'read',
   gesture: 'act',
+  landed: 'read',
   tool: 'read',
   magnets: 'read',
   hands: 'read',
