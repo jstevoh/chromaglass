@@ -54,7 +54,7 @@ import { phoneZoomIn } from './phoneZoom.mjs';
 import { dyeSheetLines } from './phoneDye.mjs';
 import { lookControlsLines } from './phoneLookControls.mjs';
 import { analyzerSheetLines } from './phoneAnalyzer.mjs';
-import { patchListLines, settingsPatchLines } from './phonePatches.mjs';
+import { closeSheet, patchListLines, plateLostLines, settingsPatchLines } from './phonePatches.mjs';
 import { deskBrightnessLines } from './phoneDeskBrightness.mjs';
 import { cleanScreenLines } from './phoneClean.mjs';
 import { TOOLS, heldRings } from './phoneTools.mjs';
@@ -632,8 +632,7 @@ try {
       const back = await rowsOf();
       check('portrait: and back up again with the other arrow', back === before, back);
       await analyzerSheetLines(page, tap, check);
-      await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
-      await page.waitForTimeout(250);
+      await closeSheet(page);
 
       await dyeSheetLines(page, tap, check);
       await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
@@ -912,8 +911,7 @@ try {
         const flipped = await platesOf();
         await pressIf(plates === 1 ? 'phone-remove-layer' : 'phone-add-layer');
         const back = await platesOf();
-        await page.getByTestId('phone-sheet-scrim').tap({ position: { x: 20, y: 20 } });
-        await page.waitForTimeout(250);
+        await closeSheet(page);
         const one = (st) => !st.two && st.add && !st.off && st.solvers === 1;
         const two = (st) => st.two && !st.add && st.off && st.solvers === 2;
         const [a, b] = plates === 1 ? [one, two] : [two, one];
@@ -989,7 +987,8 @@ try {
         `${chips} chips; Wall drawn ${wallDrawn}, off ${wallGone}, back ${wallBack}, stored ${!!stored}; ${bt.detail}`);
       await tabPanelLines(ctx, page, check);
 
-      // "Full layout" is the laptop's, for the visit.
+      // "Full layout" is the laptop's, for the visit. More › Tabs is still open over its button.
+      await closeSheet(page);
       await tap(page, 'phone-open-more');
       await tap(page, 'phone-full-layout');
       await page.waitForTimeout(500);
@@ -997,6 +996,8 @@ try {
     }
     await ctx.close();
   }
+
+  await plateLostLines(browser, `http://localhost:${PORT}`, check);
 
   // ── Play: the screen a phone opens on (PhonePlay.tsx) ────────────
   /*

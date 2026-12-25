@@ -28,7 +28,8 @@ export interface PhoneLookControlsProps {
  * The Looks sheet's folded "Look controls" section (PLAN 55-3): stays
  * collapsed when the sheet opens so the looks themselves appear on the first
  * screen, and expands on tap to expose Lamp Ground, Moiré, Two Projectors,
- * Projector Focus, Lens Type, Dye Index Boost, Heat, Ben-Day Dots and Reaction.
+ * Projector Focus, Lens Type, Dye Index Boost, Relief / 3D, Domain Size,
+ * Drop Light, Heat, Ben-Day Dots and Reaction.
  */
 export function PhoneLookControls(p: PhoneLookControlsProps) {
   const [open, setOpen] = useState(false);
@@ -88,6 +89,23 @@ export function PhoneLookControls(p: PhoneLookControlsProps) {
             <Slider label="Dye Index Boost" value={p.mixer.settings.dyeIndexBoost ?? 1} {...pinSlider('dyeIndexBoost', p.mixer.settings.dyeIndexBoost ?? 1)} step={1} onChange={(v) => p.mixer.onSetting({ dyeIndexBoost: v })}
               touch testId="phone-dye-index-boost" />
             <p className="-mt-3 text-[12px] leading-snug text-dim">How much the dye bends light: ×1 is real dye, too faint to see. Turn it up for the bright and dark lines at a dye&apos;s edge.</p>
+          </div>
+          {/* The ferrofluid drop's three dials (PLAN 29f): how much it beads up,
+              the size it pours at, and where its corner light sits. */}
+          <div className="mt-3">
+            <Slider label="Relief / 3D" value={p.mixer.settings.macroRelief ?? 0.7} {...pinSlider('macroRelief', p.mixer.settings.macroRelief ?? 0.7)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ macroRelief: v })} touch testId="phone-drop-bead" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">How much the ferrofluid drop beads up in the close-up, from flat to domed.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Domain Size" value={p.mixer.settings.phaseScale ?? 0.4} {...pinSlider('phaseScale', p.mixer.settings.phaseScale ?? 0.4)} step={0.05}
+              onChange={(v) => p.mixer.onSetting({ phaseScale: v })} touch testId="phone-drop-size" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">The size ferrofluid drops pour at on the plate.</p>
+          </div>
+          <div className="mt-3">
+            <Slider label="Drop Light" value={p.mixer.settings.dropLight ?? 0} {...pinSlider('dropLight', p.mixer.settings.dropLight ?? 0)} step={1}
+              onChange={(v) => p.mixer.onSetting({ dropLight: v })} touch testId="phone-drop-light" />
+            <p className="-mt-3 text-[12px] leading-snug text-dim">Turns the light around the close-up drop from upper left, keeping its height.</p>
           </div>
           <div className="mt-3">
             <Slider label="Heat" value={p.mixer.settings.heat ?? 0} {...pinSlider('heat', p.mixer.settings.heat ?? 0)} step={0.05} onChange={(v) => p.mixer.onSetting({ heat: v })}

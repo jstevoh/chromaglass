@@ -20,7 +20,7 @@ import { layBreath, holdBreath, breatheHeld, breathDimple, type HeldBreath } fro
 import { fingerCarry, blowCarry, carryDyeAlong, blowDye, blowOil, BLOW_STRENGTH } from '../lib/handCarry';
 import { VisualizerSettings } from '../types';
 import { lookTarget as dyeLookTarget } from '../lib/dyeTarget';
-import { ownPreset } from '../presets';
+import { seedBudgetOf } from './seedBudget';
 import { plateLook } from '../presetPlate';
 import { layLavaLamp, layOilShare, layFoamCells } from '../lib/oilLay';
 import { plateAreas, areaFamily, OWN_SEED_AREAS, type PlateArea } from '../lib/plateAreas';
@@ -37,7 +37,6 @@ import { roomSway, rockStep } from '../lib/plateRock';
 import type { GpuStepParams, PlateSolver, SolverCarry } from '../gpu/solverTypes';
 import { pourPictureCpu } from '../lib/videoFlow';
 import { seedDyes } from '../lib/pinnedDyes';
-import { depositRim, fillHole, type DyeTarget } from '../lib/bubbleDye';
 import { DeltaRows, packRows, restRows } from '../lib/deltaRows';
 import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
@@ -301,11 +300,6 @@ export class FluidSimulation {
    *   - `plateAngle` and the dish's spin, set by the frame only after the
    *     solver steps, so the render's first steps read the live plate's
    *     angle (gravity's direction) and spin, not the look's just laid;
-   *   - the bubbles' bookkeeping (`prevPacked`, `coverPacked`, the holes
-   *     still filling, the mirror's sequence the rim deposit keys on): the
-   *     bubbles are cleared with the look, and last frame's list, kept, reads
-   *     as all of them popping at once, their holes then filled from the
-   *     render's plate at the live bubbles' places;
    *   - the mean density the dye regulator reads before the render's first
    *     readback lands, a press's step counter, the last step's
    *     parameters and the species poll's count (speciesPoll.ts);
@@ -330,11 +324,9 @@ export class FluidSimulation {
     this.tiltX = this.tiltY = this.rockX = this.rockY = this.coverX = this.coverY = this.swingX = this.swingY = 0;
     this.phrase = { drive: 1, gust: 0, drift: 0.5 };
     this.tempoMul = this.paceMul = 1;
-    this.stepIndex = this.meanDensity = this.cellClock = this.rbSeq = this.prevCount = this.coverCount = 0;
+    this.stepIndex = this.meanDensity = this.cellClock = this.rbSeq = 0;
     this.meanColor = [0, 0, 0];
     this.lastSettings = this.lastStep = null;
-    this.rimSeq = -1;
-    this.fillingHoles = [];
     this.speciesPoll.clear();
     this.sloshClock.stop();
     this.dishKicks.length = 0;
@@ -412,7 +404,6 @@ export class FluidSimulation {
   private dyeMoved(): void {
     if (this.gpu) this.dyeMovePending = true;
   }
-  private rimSeq = -1;
   /*
     Whether the attached solver has handed anything back yet, and what it was
     seeded with (docs/stability-plan.md, S3).
@@ -439,18 +430,6 @@ export class FluidSimulation {
    * the plate's ferrofluid, or none because there was none.
    */
   get openedOnCarry(): boolean { return this.carried; }
-  /** Last frame's bubbles, for spotting the ones that have popped. */
-  private prevPacked = new Float32Array(0);
-  private prevCount = 0;
-  /**
-   * The bubbles as they stood at the last rim deposit, live ones only: a
-   * cell a bubble already covered then has had its dye moved to the rim
-   * once, and is not counted again.
-   */
-  private coverPacked = new Float32Array(0);
-  private coverCount = 0;
-  /** Holes still closing: carried so the fill converges instead of running once. */
-  private fillingHoles: { at: Float32Array; left: number }[] = [];
   readonly rbDensity: Float32Array;  // downsampled readback
   readonly rbVx: Float32Array;
   readonly rbVy: Float32Array;
@@ -864,202 +843,9 @@ export class FluidSimulation {
     this.dirty = true;
   }
 
-  /**
-   * The dye a bubble displaces, put back as a ring around it (H6 · A).
-   *
-   * The exclusion on the GPU is a multiply, because it is the only operator
-   * that reaches the middle of a bubble — every gradient-driven one is zero
-   * where the air is uniform, which is measured in `bubbles-plan.md`. A
-   * multiply destroys what it removes, and that was measured too: the plate
-   * drained to 83% of its dye in twenty seconds with one bubble on it, and a
-   * popped bubble refilled to 20% of what had been there and stopped. A
-   * permanent scar is worse than the shading H6 exists to replace.
-   *
-   * So the mass goes back, as a ring just outside the rim, which is where a
-   * bubble in a thin layer really does push it. Two things make this cheap
-   * rather than the three blur passes it first looked like:
-   *
-   * The mirror is a frame behind, and that is exactly right. On the frame a
-   * bubble arrives the mirror still holds the dye the GPU is removing this
-   * frame, so the disc total *is* the mass to redeposit. A frame later the
-   * mirror shows the emptied disc and there is nothing to move, which is
-   * also right — the bubble has already taken what was under it.
-   *
-   * And both halves read the same mirror, so it conserves by construction
-   * rather than by a servo. A servo was tried: the plate's dye-budget loop
-   * made symmetric, which never engaged, because the deficit term is
-   * quadratic and a 10% shortfall contributes 0.0001.
-   */
-  depositBubbleRims(packed: Float32Array, count: number): void {
-    if (!this.gpu) return;
-    // Once per mirror, not once per frame: see `rbSeq`.
-    if (this.rbSeq === this.rimSeq) return;
-    this.rimSeq = this.rbSeq;
-    // A cleared list is not nothing to do: every bubble that was there has
-    // popped, and each one's hole has to be filled back in.
-    if (count <= 0 && this.prevCount <= 0) return;
-    const dye = this.gpu.rbDyeView;
-    const N = this.size;
-    // A thin gap's carries keep a bubble's colour, so no ring and no fill, only the lists (PLAN 15g-8b).
-    const thin = this.gpu.thinGapLive;
-    if (thin) this.fillingHoles = [];
-    for (let k = 0; k < count && !thin; k++) {
-      // The packed block, because it carries the fade as its opacity and the
-      // Bubble record does not — a bubble part-way in has taken part of the
-      // dye, and the ring has to match or the plate gains colour.
-      const o = k * 4;
-      const b = { x: packed[o] * N, y: packed[o + 1] * N, r: packed[o + 2] * N, opacity: packed[o + 3] };
-      // The bubble list is in logical cells already, which is the grid the
-      // mirror and the deltas are both on, so nothing is mapped.
-      const R = b.r;
-      if (!(R > 0.7) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
-      const clear = c01(b.opacity);
-      if (clear < 0.02) continue;
-      /*
-        Only cells it did not already cover at the last deposit.
-
-        The mirror is a few frames behind the GPU, which has already taken the
-        dye out from under the bubble as it stood then. A bubble sitting still
-        or drifting shows that as nothing under it; a bubble growing fast (the
-        straw's) covers, deposit after deposit, cells the mirror still shows
-        full, and the same dye went to the rim once per deposit: the Blow's
-        bubble turned 36 of dye into 358 in the tools check. Each cell's dye
-        now goes to the rim once, the first time the bubble covers it.
-
-        And what a bubble covers by growing goes to the rim not at all: its
-        own flow has already taken it there. The air arriving is a source in
-        the projection (the divergence pass, wgsl/fluid.ts), so a growing
-        bubble pushes the liquid and its dye out ahead of its edge, and the
-        multiply finds next to nothing left to remove. Measured in the lab
-        with the straw's own growth (bubbles.ts, blow: to 0.047 of the plate
-        in 1.5 s, fingers and all) on a pool of 834 and no deposit at all,
-        the plate kept its dye: 834 -> 827. The same growth with this deposit
-        emulated as the app runs it made 50 to 74 more (+7 to +10%), all of
-        it laid round the bubble, and more the staler the mirror: the Blow's
-        "pushes it out to the rim rather than making more" read 494 -> 920
-        on CI's Mac. A bubble that appears where it was not, or moves onto
-        dye, is not the same: the multiply takes what is under it before
-        any flow has moved it (the lab: -12.6% for a bubble put down whole,
-        -10.4% for one drifting across a pool, with no deposit), and that is
-        what the ring is for. So a bubble that was here at the last deposit
-        counts only the cells it has moved onto at the size it was then; the
-        ring it has grown into is the flow's.
-      */
-      let was: { x: number; y: number; r: number } | null = null;
-      for (let j = 0; j < this.coverCount; j++) {
-        const q = j * 4;
-        const px = this.coverPacked[q] * N, py = this.coverPacked[q + 1] * N, pr = this.coverPacked[q + 2] * N;
-        if (hypot(px - b.x, py - b.y) < Math.max(2, R * 0.5) && (!was || pr > was.r)) was = { x: px, y: py, r: pr };
-      }
-      const reach = was ? Math.min(R, was.r) : R;
-      let mass = 0, aR = 0, aG = 0, aB = 0;
-      const lo = Math.max(0, Math.floor(b.y - R)), hi = Math.min(N - 1, Math.ceil(b.y + R));
-      const xl = Math.max(0, Math.floor(b.x - R)), xh = Math.min(N - 1, Math.ceil(b.x + R));
-      for (let y = lo; y <= hi; y++) {
-        for (let x = xl; x <= xh; x++) {
-          const dx = x - b.x, dy = y - b.y;
-          if (dx * dx + dy * dy > reach * reach) continue;
-          if (was && (x - was.x) * (x - was.x) + (y - was.y) * (y - was.y) <= was.r * was.r) continue;
-          const i4 = (x + y * N) * 4;
-          const d = dye[i4 + 3];
-          if (!(d > 1e-5)) continue;
-          mass += d * clear;
-          aR += dye[i4] * clear; aG += dye[i4 + 1] * clear; aB += dye[i4 + 2] * clear;
-        }
-      }
-      if (!(mass > 1e-4)) continue;
-      // Into the ring just outside the rim (bubbleDye.ts), in the mirror's
-      // own log-space rather than through `addDensity`, which takes a colour
-      // and takes its log: going out to a colour and back would lose the mix.
-      if (depositRim(this.dyeTarget(), N, b.x, b.y, R, mass, aR, aG, aB)) this.rows.rim(b.y, R);
-    }
-    if (!thin) this.fillPoppedHoles(packed, count, dye, N);
-    if (this.coverPacked.length < count * 4) this.coverPacked = new Float32Array(Math.max(4, count * 4));
-    this.coverPacked.set(packed.subarray(0, count * 4));
-    this.coverCount = count;
-    /*
-      Next frame's list to diff against: this frame's bubbles, *plus* the
-      ones still filling.
-
-      Without the second part the fill runs exactly once per popped bubble —
-      the single frame it leaves the list — and moves 0.35 of the deficit and
-      then never again. It reached 43-53% of the surroundings and sat there,
-      right on the gate, for that reason and not for any physical one. A hole
-      is carried for a few more frames so the fill converges, and it drops
-      out when it has nothing left to move.
-    */
-    const keep = this.fillingHoles.filter(h => h.left > 0);
-    const total = count + keep.length;
-    if (this.prevPacked.length < total * 4) this.prevPacked = new Float32Array(total * 4);
-    this.prevPacked.set(packed.subarray(0, count * 4));
-    for (let i = 0; i < keep.length; i++) this.prevPacked.set(keep[i].at, (count + i) * 4);
-    this.prevCount = total;
-    this.fillingHoles = keep;
-  }
-
-  /**
-   * A popped bubble's hole, filled back in from the ring around it (H6 · A).
-   *
-   * This is the half that was missing, and it was the whole reason the
-   * exclusion could not ship. The dye a bubble displaces is conserved — the
-   * plate holds 99.6–105.1% of a no-bubble control — but once the air is gone
-   * nothing points inward, so the hole stayed open: 0.123 against 2.410
-   * twenty-four seconds after a pop, a clear scar drifting around the plate
-   * as a ghost.
-   *
-   * Two solver-side attempts did not reach it. A leaky trail, so the
-   * divergence's sink outlives the pop by a second rather than one clamped
-   * frame, moved the refill from 0.003 to 0.032–0.060. Making that same
-   * source zero-mean — a real fault, since a Neumann problem whose source
-   * does not average to zero has no solution to find — reached 0.061. Both
-   * are twenty times better than nothing and two orders short of enough.
-   *
-   * So it is done here instead, where it is exact. And it needs no ledger of
-   * what each bubble took, which is what made the earlier designs awkward: a
-   * collapsing ring falls inward until the level evens out, so the hole is
-   * simply filled from its own annulus until the two concentrations match.
-   * That conserves by construction, stops itself at the right moment, and
-   * needs nothing remembered but where the bubbles were last frame.
-   */
-  private dyeTarget(): DyeTarget {
+  /** The CPU arrays a writer on this side lays dye into (the breath, a carried plate). */
+  private dyeTarget() {
     return { density: this.density, densityR: this.densityR, densityG: this.densityG, densityB: this.densityB, mul: this.mul };
-  }
-
-  private fillPoppedHoles(packed: Float32Array, count: number, dye: Float32Array, N: number): void {
-    if (this.prevCount <= 0) return;
-    for (let k = 0; k < this.prevCount; k++) {
-      const o = k * 4;
-      const x = this.prevPacked[o] * N, y = this.prevPacked[o + 1] * N, R = this.prevPacked[o + 2] * N;
-      if (!(R > 0.7) || !Number.isFinite(x) || !Number.isFinite(y)) continue;
-      /*
-        Still there? Bubbles have no identity across frames, so they are
-        matched by where they are: they drift with the liquid, a frame apart,
-        so anything within half a radius is the same bubble. A cleared list
-        matches nothing, which is exactly right — all of them popped at once.
-      */
-      let alive = false;
-      for (let j = 0; j < count && !alive; j++) {
-        const q = j * 4;
-        if (hypot(packed[q] * N - x, packed[q + 1] * N - y) < Math.max(2, R * 0.5)) alive = true;
-      }
-      if (alive) continue;
-
-      // One pass of the ring falling back in (bubbleDye.ts).
-      if (!(fillHole(this.dyeTarget(), dye, N, x, y, R) > 0)) continue;
-      this.rows.rim(y, R, true);
-      /*
-        And keep this hole on the books while it is still worth filling. The
-        deficit shrinks every pass, so this drops out on its own — the count
-        is a ceiling for a hole that never closes, not the schedule.
-      */
-      if (!this.fillingHoles.some(h => hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5))) {
-        this.fillingHoles.push({ at: this.prevPacked.slice(o, o + 4), left: 45 });
-      } else {
-        for (const h of this.fillingHoles) {
-          if (hypot(h.at[0] * N - x, h.at[1] * N - y) < Math.max(2, R * 0.5)) h.left--;
-        }
-      }
-    }
   }
 
   /** Call before a hand lays anything this frame; `bankHand` after reads what it laid. */
@@ -1356,7 +1142,7 @@ export class FluidSimulation {
         }
       }
       this.seedMean = Math.max(0, dishSum() - beforeMean);
-      this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+      this.seedBudget = seedBudgetOf(look);
       return harmony;
     }
 
@@ -1931,7 +1717,7 @@ export class FluidSimulation {
     }
 
     this.seedMean = Math.max(0, dishSum() - beforeMean + this.seeds.took());
-    this.seedBudget = ownPreset(look)?.settings.dyeBudget ?? 0.85;
+    this.seedBudget = seedBudgetOf(look);
     return harmony;
   }
 
@@ -2783,7 +2569,9 @@ export class FluidSimulation {
       multiply destroyed, and it never engaged: the deficit term is
       quadratic, so a plate 10% under its budget gave 0.0001. A bubble's dye
       goes where its liquid goes in the thin carries now (PLAN 15g-8b), and
-      off a thin gap back to its rim (`depositBubbleRims`).
+      off a thin gap the solver keeps it on the plate itself (`airExclude`,
+      gpu/wgsl/fluid/gap.ts): the CPU's ring round each bubble, which read a
+      mirror some frames old, is gone.
     */
     /*
       Per second of the plate's own time, not per step.

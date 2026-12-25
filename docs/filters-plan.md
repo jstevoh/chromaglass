@@ -376,7 +376,7 @@ cousin of Douglas Trumbull's slit-scan Stargate in *2001* (1968).
 whole pictures ten seconds deep would be 2.2 GB, and a slit only ever sees one line, so its
 film is 16 MB. `src/gpu/slitScan.ts` says what it is. The settings below are the first plan's;
 the ones built are `slitScan`, `slitShape` (ring, two lines, one line), `slitSpeed`,
-`slitReach`, `slitAt`, `slitSweep`, `slitTurn` and `slitFlash`. Its tunnel is the liquid on
+`slitReach`, `slitAt`, `slitSweep`, `slitTurn`, `slitFlash`, `slitGel` and `slitShut`. Its tunnel is the liquid on
 film, which the owner chose (2026-12-23) over a drawn one.
 
 **Settings:**

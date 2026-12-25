@@ -78,8 +78,13 @@ try {
   // `?.()?.`: on the worker path the page's first report is null, until the worker's first answer is in.
   await page.waitForFunction(() => !!window.chromaglassDebug?.()?.crash, null, { timeout: 30_000 });
   await eng.ready(60_000);
-  const frames = () => eng.evaluate(() => window.chromaglassDebug().webgpu?.frames ?? 0);
-  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.frames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
+  /*
+    Every "the plate draws" here reads `paintedFrames` (55-20d): `frames`
+    counts submits, and a painter that declines still submits, so a black
+    plate advances it at full rate.
+  */
+  const paintedFrames = () => eng.evaluate(() => window.chromaglassDebug().webgpu?.paintedFrames ?? 0);
+  const drawing = await eng.waitFor(() => window.chromaglassDebug().webgpu?.paintedFrames > 30, null, { timeout: 20_000 }).then(() => true).catch(() => false);
   /*
     On a Mac (where both this and its `-- --worker` entry in checks.json run),
     a plate that does not draw is a failure, not a reason to skip: else the
@@ -87,9 +92,17 @@ try {
     Elsewhere a headless browser has no WebGPU that presents, whichever thread
     the engine is in (measured in a cloud session: the worker's solver steps,
     but its stage counts no frames), so there they skip with a note.
+    A stage that submits and mostly paints nothing is the other case: WebGPU
+    presents there and the plate is black, so that fails on every platform
+    rather than skipping as if there were no GPU.
   */
-  if (!drawing && process.platform === 'darwin') check('the plate draws', false, 'no frames in 20 s');
-  else if (!drawing) console.log('note  no WebGPU that presents here: the device checks skip');
+  if (!drawing) {
+    const submitted = await eng.evaluate(() => window.chromaglassDebug().webgpu?.frames ?? 0);
+    const shown = await paintedFrames();
+    const black = submitted > 30 && shown * 2 < submitted;
+    if (black || process.platform === 'darwin') check('the plate draws', false, `in 20 s: ${submitted} frames submitted, ${shown} of them painted`);
+    else console.log(`note  no WebGPU that presents here (${submitted} frames submitted, ${shown} painted): the device checks skip`);
+  }
 
   // ── 1. Lines land ─────────────────────────────────────────────────
   const lines = await page.evaluate(async () => {
@@ -142,18 +155,18 @@ try {
     panels: window.chromaglassPanels?.() ?? [],
     fatals: window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length,
   }));
-  before1b.frames = await frames();
+  before1b.frames = await paintedFrames();
   check('the panel to fault is mounted inside a guard', before1b.panels.includes(PANEL), before1b.panels.join(', ') || 'no guards mounted');
   await page.evaluate((n) => window.chromaglassPanelFault(n), PANEL);
   const card = await page.locator(`[data-testid="panel-failed"][data-panel="${PANEL}"]`).waitFor({ state: 'visible', timeout: 5000 }).then(() => true).catch(() => false);
-  if (drawing) await eng.waitFor((f) => (window.chromaglassDebug().webgpu?.frames ?? 0) >= f + 20, before1b.frames, { timeout: 10_000 }).catch(() => {});
+  if (drawing) await eng.waitFor((f) => (window.chromaglassDebug().webgpu?.paintedFrames ?? 0) >= f + 20, before1b.frames, { timeout: 10_000 }).catch(() => {});
   const after1b = await page.evaluate((n) => ({
     line: window.chromaglassDebug?.().crash.thisLoad().find((e) => e.source === 'panel' && e.msg.startsWith(`${n} stopped`))?.msg ?? '',
     fatals: window.chromaglassDebug?.().crash.thisLoad().filter((e) => e.level === 'fatal').length ?? -1,
     canvas: document.querySelectorAll('canvas').length,
     button: document.querySelectorAll('[data-testid="crash-report-button"]').length,
   }), PANEL);
-  after1b.frames = await frames();
+  after1b.frames = await paintedFrames();
   check('a panel that throws draws its card, with the button gone', card && after1b.button === 0, `card ${card ? 'up' : 'not up'}, ${after1b.button} buttons`);
   check('and writes its line to the box', !!after1b.line, after1b.line.split('\n')[0] || 'no panel line');
   check('and is not a fatal: the plate is still mounted', after1b.fatals === before1b.fatals && after1b.canvas > 0,
@@ -354,11 +367,11 @@ try {
     await settleFrames();
 
     // S17: a pipeline that fails to build is skipped, not fatal.
-    const pipeFramesBefore = await frames();
+    const pipeFramesBefore = await paintedFrames();
     const fatalsBefore = await page.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length);
     await eng.evaluate(() => window.chromaglassFailPipeline('forcesB'));
     const pipeAdvanced = await eng.waitFor(
-      (fb) => (window.chromaglassDebug().webgpu?.frames ?? 0) >= fb + 15,
+      (fb) => (window.chromaglassDebug().webgpu?.paintedFrames ?? 0) >= fb + 15,
       pipeFramesBefore,
       { timeout: 10_000 },
     ).then(() => true).catch(() => false);
@@ -366,7 +379,7 @@ try {
     const fatalsAfter = await page.evaluate(() => window.chromaglassDebug().crash.thisLoad().filter((e) => e.level === 'fatal').length);
     const newFatal = fatalsAfter > fatalsBefore;
     check('a pipeline that fails to build is skipped and logged, not fatal', pipeAdvanced && !newFatal && !!pipeLine,
-      `${pipeAdvanced ? 'frames advanced' : 'frames stalled'}; ${pipeLine?.msg?.slice(0, 100) ?? 'no pipeline error'}${newFatal ? '; new fatal recorded' : ''}`);
+      `${pipeAdvanced ? 'painted frames advanced' : 'painted frames stalled'}; ${pipeLine?.msg?.slice(0, 100) ?? 'no pipeline error'}${newFatal ? '; new fatal recorded' : ''}`);
     await eng.evaluate(() => window.chromaglassResetFailures());
     await settleFrames();
 
@@ -405,6 +418,9 @@ try {
     check('a fatal lights the button', lit === 1);
   }
 
+  // Read off the button, not the chip: the chip has gone by itself after 12 s.
+  const nowWords = await page.locator('[data-testid="crash-report-button"]').getAttribute('title');
+  check('a stop on this load is worded as now', /^The plate stopped — /.test(nowWords ?? ''), nowWords ?? 'no words');
   // ── 4b. What the button and the chip say once the plate is back (55-20) ──
   /*
     The chip said "The plate stopped" for twelve seconds whether or not the
@@ -485,6 +501,9 @@ try {
   // No pagehide: a tab that dies does not get one either.
   await page.evaluate(() => localStorage.removeItem('chromaglass-crash-seen'));
   const page2 = await context.newPage();
+  // Kept for the phone below: once page2 loads, it is page2 that is the load before. Read
+  // by hand, because context.storageState() opens a page of its own, which is a load too.
+  const stopped = await page.evaluate(() => ({ origin: location.origin, localStorage: Object.entries(localStorage).map(([name, value]) => ({ name, value })) }));
   // Asked before it loads, as the first page's was: section 6 loses this page's device where its engine is.
   const eng2 = engineSide(page2);
   await page.close({ runBeforeUnload: false });
@@ -497,6 +516,23 @@ try {
   check('crash.last() is the line before the reload', across.last?.load === beforeReload && /the line before the reload/.test(across.last?.msg ?? ''), across.last?.msg ?? 'none');
   check('the previous load\'s tail is kept', across.previous > 0, `${across.previous} lines`);
   check('the button is still lit for the previous load\'s fatal', await page2.locator('[data-testid="crash-report-button"][data-lit="true"]').count() === 1);
+  // Both the chip and the button, because the chip is what is read at a show and
+  // the button is what is left after it. A stop from the load before was worded as
+  // if this plate had stopped, over one drawing 119 frames a second (13-native-6b-27e).
+  const oldChip = await page2.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 5000 }).catch(() => null);
+  const oldLabel = await page2.locator('[data-testid="crash-report-button"]').getAttribute('title');
+  check('and says it was last time, on the chip and the button', /stopped last time/.test(oldChip ?? '') && /stopped last time/.test(oldLabel ?? ''),
+    `chip "${oldChip ?? 'not up'}", button "${oldLabel ?? 'no words'}"`);
+  // The chip does not wrap, so longer words can run off a phone's left edge. The same
+  // stop, carried to the narrowest phone still sold, in the phone's own layout.
+  const oldPhone = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, storageState: { cookies: [], origins: [stopped] } });
+  const small = await oldPhone.newPage();
+  await small.goto(URL_BASE, { waitUntil: 'load' });
+  const oldBox = await small.locator('[data-testid="crash-chip"]').first().boundingBox({ timeout: 30_000 }).catch(() => null);
+  const onPhone = await small.locator('[data-testid="crash-chip"] span').first().innerText({ timeout: 2000 }).catch(() => '');
+  check('and on a 360-wide phone the whole chip is on the screen', !!oldBox && oldBox.x >= 0 && oldBox.x + oldBox.width <= 360 && /stopped last time/.test(onPhone),
+    oldBox ? `x ${oldBox.x.toFixed(0)} to ${(oldBox.x + oldBox.width).toFixed(0)} of 360, "${onPhone}"` : 'no chip');
+  await oldPhone.close();
   // The stop the button is lit for here happened on the load before, and that load's last hand-written
   // lines were a stop and then a comeback (section 4b). "Recovered" is a word about the plate on
   // the screen now: this load's plate never stopped, so nothing came back, and the words must not
