@@ -7334,7 +7334,8 @@
         "carry face went from 0.3 to 12 cells a step. Run on 512² at 8/60 s a step (the",
         "same S, an eighth of the cost), a drop of R 120 laid with a wave of 16 round",
         "must lose it (under a quarter in eight steps), no other wave may",
-        "pass half a cell in 24 steps, the fastest face must stay under two cells a",
+        "pass a tenth of a cell in 24 steps (half until 53-16s, which hid teeth 0.22",
+        "high from the spread's cut end), the fastest face must stay under two cells a",
         "step, and the spread cut as before must fail. About twenty minutes on",
         "software WebGPU, seconds on Metal."
       ]
@@ -7351,8 +7352,13 @@
         "This reads the taps from mixSmooth's own WGSL, works out what they pass, and asks that the worst",
         "wave at capSpreadFor's width sits at the limit at S 0.5, 1, 4, 30 and 89.5 (2.992 to 3.013 against",
         "3: held, and no wider than needed), that a soft edge is not spread, and that 1024 squared at sixty",
-        "(S 241.39, the reach's 6.4 cells) is under the step's own 4 (3.61). Controls: a [1 2 1] blur reads",
-        "3.07 to 4.35 (over) and a [1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), each failing one line. 8 lines."
+        "is held the same from the default oil (S 241) to every dial at its stiffest with the glass at rest (S 9471)",
+        "and at 1975 S between: 2.989 to 3.028 (PLAN 53-16s; the reach's 16 cells let it to 3.61 and past the",
+        "step's own 4 from S 273). It also sums the spread as the shader does, to where the WGSL's own loops end:",
+        "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
+        "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
+        "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
+        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
       ]
     },
     {
@@ -9080,7 +9086,7 @@
     },
     {
       "name": "Off the thin gap a bubble's dye goes into the liquid's level, and a popped hole fills",
-      "shard": "lab49",
+      "shard": "lab20",
       "run": "npm run bubblelevel",
       "minutes": 3,
       "timeout": 12,
