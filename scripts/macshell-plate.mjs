@@ -443,6 +443,38 @@ export function fallbackCore({ check, probeSays, root }) {
     said && acted, `helper says it ${said}, plate acts on it ${acted}`);
 }
 
+// Swift with every comment taken out and then every space: `//` to the end of its line and
+// `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
+// URL). A string is followed from quote to quote with `\` taking the next character with
+// it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
+// rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
+// are read as shorter strings, which is safe here because nothing these checks look for
+// stands inside one. Shared with `macshell-plateseen.mjs` (13-native-1h-13).
+export const bare = (text) => {
+  let out = '';
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length;) {
+    const two = text.slice(i, i + 2);
+    if (depth > 0) {
+      if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
+    } else if (inString) {
+      if (text[i] === '\\') { out += two; i += 2; continue; }
+      if (text[i] === '"' || text[i] === '\n') inString = false;
+      out += text[i++];
+    } else if (two === '//') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (two === '/*') {
+      depth = 1;
+      i += 2;
+    } else {
+      if (text[i] === '"') inString = true;
+      out += text[i++];
+    }
+  }
+  return out.replace(/\s+/g, '');
+};
+
 // What keeps a set of surfaces there for the helper that was told its numbers, and what row
 // each surface is given (PLAN 13-native-6b-27 and 13-native-6b-25). Two faults, both read on
 // the owner's Macs with the plate under the page.
@@ -539,37 +571,6 @@ export function surfacesCore({ check, probeSays, root }) {
   const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
   check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
 
-  // Swift with every comment taken out and then every space: `//` to the end of its line and
-  // `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
-  // URL). A string is followed from quote to quote with `\` taking the next character with
-  // it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
-  // rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
-  // are read as shorter strings, which is safe here because nothing this check looks for
-  // stands inside one.
-  const bare = (text) => {
-    let out = '';
-    let depth = 0;
-    let inString = false;
-    for (let i = 0; i < text.length;) {
-      const two = text.slice(i, i + 2);
-      if (depth > 0) {
-        if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
-      } else if (inString) {
-        if (text[i] === '\\') { out += two; i += 2; continue; }
-        if (text[i] === '"' || text[i] === '\n') inString = false;
-        out += text[i++];
-      } else if (two === '//') {
-        while (i < text.length && text[i] !== '\n') i++;
-      } else if (two === '/*') {
-        depth = 1;
-        i += 2;
-      } else {
-        if (text[i] === '"') inString = true;
-        out += text[i++];
-      }
-    }
-    return out.replace(/\s+/g, '');
-  };
   const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
   const count = (text, part) => text.split(part).length - 1;
   const kept = bare('let a = "cg://x" // named.answered()\n/* b /* c */ named.ended() */ let d = 1 // e');

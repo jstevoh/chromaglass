@@ -18,6 +18,10 @@
  *       solve's conserved face velocity (carryFaces, 52-13a-2b), 120 steps at 128^2;
  *       a control lab with the old path (the thin branch never taken) must move the
  *       oil differently, or the run could not tell the two apart.
+ *   (e) While levelling waits for its kernels (PLAN 53-12d-4: in the show they are
+ *       built behind it, and the surface's step starts when they are), a poured oil's
+ *       surface stays on its oil as the flow carries the oil; with the wait over,
+ *       levelling takes it up, or the wait was not what held it.
  */
 import { performance } from 'node:perf_hooks';
 import { openLab } from './lab.mjs';
@@ -311,6 +315,79 @@ check(`the thin run carried the oil with the pushes: centroid ${thinNow.move >= 
   thinNow.move > 0.04 && thinOld.move > 0.04 && dMove < 0.005, 'a carry that reads carryFaces and drops them moves it +0.002');
 check(`the thin run moved the oil by the solve's faces, not the old path's: L1 difference ${(l1 * 100).toFixed(3)}% of h, between ${(THIN_FLOOR * 100).toFixed(2)}% and 2%`,
   l1 > THIN_FLOOR && l1 < 0.02, 'a thin carry that stopped reading carryFaces would match the control; one that carried elsewhere would be far from it');
+
+/*
+  (e) The surface while levelling waits (PLAN 53-12d-4).
+
+  In the show the nine kernels of the surface's step are built behind it, and
+  the step starts when they are (`startsBuilt`, src/gpu/kit.ts). Until then the
+  oil is carried by the flow and the surface is not, so a surface left as it
+  was poured sits where the oil was. The first version of that change laid the
+  surface again from the oil only for a look that lays its oil whole
+  (`layOil`: the two foam looks), and a review found that Classic, whose oil is
+  poured (`addMix`), kept a surface the oil had flowed out from under. A lab
+  never waits, since it builds a kernel on the frame that first asks for it,
+  so this part puts the lab in the show's state (`lab.behind`) on a page of
+  its own, where no kernel of the step has been built, and reads both fields.
+
+  What is measured is the L1 distance between the surface and what the oil
+  would be laid as at that moment (the seed height times the mix's oil, cell
+  for cell), over the total of the latter. Right after the pour it is zero by
+  construction, which also catches a seed height that moved from the constant
+  below. After 60 steps of the pushes part (c) uses, with the oil's centre
+  moved by more than 0.005 of the plate (or nothing was carried and the
+  measure says nothing), it must still be under 0.1%. Measured 2026-12-25 on
+  the CPU rasteriser: 13.764% of the oil's total with the surface left as
+  poured, 0.000% with it laid again each step. Then the wait is ended and
+  20 more steps run: levelling and the surface's own carry move it off the
+  laid oil (9.049%), which a step that still waited would leave at zero.
+*/
+const SEED = 0.0015; // SURFACE_OIL_SEED_METRES, src/gpu/surfaceHeight.ts
+const waitLab = await openLab();
+let wait;
+try {
+  wait = await waitLab.page.evaluate(async (SEED) => {
+    const over = { dt: 0.012, advection: 1, magnetSeconds: 1 / 60, oilTension: 0.5, thinGap: 0 };
+    await lab.create(128);
+    lab.behind(true);
+    lab.solver().addMix(0.45, 0.5, 0.14, { oil: 1 });
+    await lab.render(64);
+    const read = async () => {
+      const h = await lab.surfaceHeight();
+      const mix = await lab.chemistry('mix');
+      if (!h || !mix || h.n !== mix.n) return { off: NaN, cx: NaN, total: 0 };
+      let off = 0, total = 0, cx = 0;
+      for (let k = 0; k < h.n * h.n; k++) {
+        const laid = SEED * Math.min(1, Math.max(0, mix.data[4 * k]));
+        off += Math.abs(h.data[k] - laid);
+        total += laid;
+        cx += laid * (((k % h.n) + 0.5) / h.n);
+      }
+      return { off: off / Math.max(total, 1e-12), cx: cx / Math.max(total, 1e-12), total };
+    };
+    const push = async (steps) => {
+      lab.vel(0.42, 0.48, 0.24, [2.0, 0.6, 0, 0]);
+      lab.vel(0.58, 0.52, 0.24, [1.2, -0.4, 0, 0]);
+      lab.flush();
+      await lab.step(steps, over);
+    };
+    const poured = await read();
+    for (let block = 0; block < 3; block++) await push(20);
+    const waited = await read();
+    lab.behind(false);
+    await push(20);
+    const opened = await read();
+    return { poured, waited, opened };
+  }, SEED);
+} finally { await waitLab.close(); }
+const pc = (v) => `${(v * 100).toFixed(3)}%`;
+check('a poured oil\'s surface is the oil laid at the seed height',
+  wait.poured.total > 0 && wait.poured.off < 1e-5, `off by ${pc(wait.poured.off)} of the oil's total right after the pour`);
+check('while levelling waits for its kernels the surface stays on its oil (under 0.1% off after 60 steps, the oil carried over 0.005 of the plate)',
+  wait.waited.off < 0.001 && Math.abs(wait.waited.cx - wait.poured.cx) > 0.005,
+  `off by ${pc(wait.waited.off)} of the oil's total, the oil's centre moved ${(wait.waited.cx - wait.poured.cx).toFixed(4)} of the plate`);
+check('control: with the wait over, levelling takes the surface off the laid oil (over 0.5% after 20 steps)',
+  wait.opened.off > 0.005, `off by ${pc(wait.opened.off)}; a step that still waited would read what the line above reads`);
 
 const pass = checks.filter((c) => c.ok).length;
 console.log(`\nsurfaceheight: ${pass}/${checks.length} checks passed (levelOn=${levelOn})`);

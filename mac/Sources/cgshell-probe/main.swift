@@ -679,6 +679,64 @@ case "platesurfaces":
     // plate's own is: a set kept only in a name nothing reads again may be let go early.
     let current = seen.firstIndex { $0.it != nil && $0.it === newest }
     out(json(["alive": alive, "held": holds, "owed": owed, "current": current.map { $0 as Any } ?? NSNull()]))
+case "plateseen":
+    // What the plate's own surface holds, and the text asked of the page over it (PLAN
+    // 13-native-1h-13; PlateSeen.swift). A capture of the laptop's window read black on a
+    // plate the owner saw lit, so the checks read the surface's bytes instead, and this is
+    // that reading held to buffers made here, whose answers are known before it runs:
+    //   script                                       the page's cover script, as the core has it
+    //   <bgra|half> <width> <height> <row> <pattern> [level]
+    // A buffer of `height` rows of `row` bytes is made, every byte 0xff (so the bytes past a
+    // row's pixels are the brightest there is in 8 bits and not a number in half-floats: a
+    // reading that takes a row to be its width of pixels and no more reads them and is
+    // caught), and the pixels are then set by the pattern: `black`; `all` (every pixel at the
+    // level in red, green and blue); `left` (the left half at the level, the right black);
+    // `red`, `green`, `blue` (one channel at the level, which tells the two byte orders apart
+    // by the luma that comes back); `exact` (as `all`, the buffer ending with the last row's
+    // last pixel, which is all a surface must hold) and `short` (one byte less than that,
+    // which must be no reading and not a dark one). The level is a byte in tens (255 when
+    // left out) for bgra, and a half-float's sixteen bits in hex (3c00, which is 1, when left
+    // out) for half.
+    if args.first == "script" {
+        guard args.count == 1 else { exit(64) }
+        out(json(["script": PlateSeen.coverScript, "bar": PlateSeen.bar, "grid": PlateSeen.grid]))
+    } else {
+        guard args.count == 5 || args.count == 6, args[0] == "bgra" || args[0] == "half",
+              let width = Int(args[1]), let height = Int(args[2]), let row = Int(args[3]),
+              width > 0, height > 0, row > 0, row * height <= 1 << 26,
+              ["black", "all", "left", "red", "green", "blue", "exact", "short"].contains(args[4]) else { exit(64) }
+        let isHalf = args[0] == "half", pixel = isHalf ? 8 : 4, pattern = args[4]
+        var level = isHalf ? 0x3c00 : 255
+        if args.count == 6 {
+            guard let given = Int(args[5], radix: isHalf ? 16 : 10), given >= 0, given <= (isHalf ? 0xffff : 255) else { exit(64) }
+            level = given
+        }
+        var buffer = [UInt8](repeating: 0xff, count: row * height)
+        if row >= width * pixel {
+            for y in 0..<height {
+                for x in 0..<width {
+                    let on = pattern != "black" && (pattern != "left" || x < width / 2)
+                    let r = on && pattern != "green" && pattern != "blue" ? level : 0
+                    let g = on && pattern != "red" && pattern != "blue" ? level : 0
+                    let b = on && pattern != "red" && pattern != "green" ? level : 0
+                    let at = y * row + x * pixel
+                    if isHalf {
+                        for (k, v) in [r, g, b, 0x3c00].enumerated() {
+                            buffer[at + k * 2] = UInt8(v & 0xff)
+                            buffer[at + k * 2 + 1] = UInt8(v >> 8)
+                        }
+                    } else {
+                        buffer[at] = UInt8(b); buffer[at + 1] = UInt8(g); buffer[at + 2] = UInt8(r); buffer[at + 3] = 255
+                    }
+                }
+            }
+            let needed = row * (height - 1) + width * pixel
+            if pattern == "exact" { buffer = Array(buffer.prefix(needed)) }
+            if pattern == "short" { buffer = Array(buffer.prefix(needed - 1)) }
+        }
+        let read = buffer.withUnsafeBytes { PlateSeen.lit($0, width: width, height: height, row: row, half: isHalf) }
+        out(json(["mean": read.mean, "share": read.share, "peak": read.peak, "samples": read.samples, "bytes": buffer.count]))
+    }
 case "underpage":
     // (Not "place": that word is the projector's, in the screens case above, and the first
     // case of a switch wins, so a second "place" here was never reached.)

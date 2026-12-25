@@ -301,6 +301,9 @@ final class DawnPlate: NSObject {
     /// From asking for a frame to hearing it is finished on the GPU: the paint half of paint to light.
     var turns: [Double] = []
     var drawn = 0
+    /// When the last frame was drawn (0 before the first), so a plate that stopped drawing
+    /// cannot go on reading lit from the surface it last showed (13-native-1h-13).
+    var drewLast = 0.0
     /// The surface the wall was last handed, for the closing picture.
     var shown: Int?
     /// The Preview's first frame since its engine opened is still to come: when it lands,
@@ -1103,6 +1106,7 @@ final class DawnPlate: NSObject {
             kept += 1
             return
         }
+        drewLast = CACurrentMediaTime()
         drawn += 1
         if !options.draft { PlateMinuteMeter.shared.took(fed: feed != nil) }
         // The time the engine drew this frame at (the helper's clock): the frame clock's gaps.
@@ -1337,7 +1341,10 @@ final class DawnPlate: NSObject {
         let surfacePixels: [Int] = surfaces.first.map { [IOSurfaceGetWidth($0), IOSurfaceGetHeight($0)] } ?? []
         let drawablePixels: [Double] = under?.drawableSize ?? []
         let headroomScreen = window?.screen ?? under?.container.window?.screen ?? NSScreen.main
+        // What the surface on screen holds, read from its own pixels (13-native-1h-13).
+        let lit: Any = c.shown.map { seen(surfaces[$0]) as Any } ?? NSNull()
         var out: [String: Any] = [
+            "lit": lit,
             "grid": options.grid, "size": options.size, "steps": options.steps, "inFlight": options.inFlight, "seconds": seconds,
             "frames": c.drawn, "framesPerSecond": seconds > 0 ? Double(c.drawn) / seconds : 0,
             "refreshHz": vsyncs > 0 && seconds > 0 ? vsyncs / seconds : 0,
@@ -1387,8 +1394,27 @@ final class DawnPlate: NSObject {
         out["windows"] = PlateWindows.now(plate: window)
         out["appActive"] = NSApp.isActive
         out["refreshArrivals"] = frames.sync { () -> [String: Any] in arrivals.report }
+        // What keeps the reading honest (13-native-1h-13). `lit` is read from the surface last
+        // shown, and that surface stays lit after the helper has died or stopped drawing, and
+        // this file stays in the temp folder after the app has quit. So the report says whose
+        // it is, whether its helper has ended, and how long ago the last frame was drawn (-1
+        // before the first): `npm run plateseen` refuses each of those by name.
+        out["pid"] = Int(ProcessInfo.processInfo.processIdentifier)
+        out["helperEnded"] = helperEnded
+        out["frameAge"] = frames.sync { drewLast > 0 ? CACurrentMediaTime() - drewLast : -1 }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
+        }
+        // Then the page is asked what it paints over the box, and the report is written
+        // again with its answer (13-native-1h-13). Twice, a few milliseconds apart: a page
+        // that never answers still leaves the report above, and a reader that finds no
+        // `cover` reads the file once more.
+        under?.cover { [out, to = options.out] cover in
+            var covered = out
+            covered["cover"] = cover
+            if let data = try? JSONSerialization.data(withJSONObject: covered, options: [.prettyPrinted, .sortedKeys]) {
+                try? data.write(to: to)
+            }
         }
         if let url = options.png, let i = c.shown { writePNG(surfaces[i], to: url) }
         // The next report carries this grab's answer (the helper answers between frames).
