@@ -81,6 +81,9 @@ inline float4 mix(const float4& a, const float4& b, float t) { return a + (b - a
 inline float3 exp(const float3& v) { return float3(exp(v.x), exp(v.y), exp(v.z)); }
 inline float3 pow(const float3& v, const float3& e) { return float3(pow(v.x, e.x), pow(v.y, e.y), pow(v.z, e.z)); }
 inline float dot(const float2& a, const float2& b) { return a.x * b.x + a.y * b.y; }
+struct bool3 { bool x, y, z; };
+inline bool3 operator==(const float3& a, const float3& b) { return { a.x == b.x, a.y == b.y, a.z == b.z }; }
+inline bool all(bool3 v) { return v.x && v.y && v.z; }
 inline float dot(const float3& a, const float3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline float length(const float3& v) { return sqrt(dot(v, v)); }
 inline float3 normalize(const float3& v) { return v / length(v); }
