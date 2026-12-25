@@ -189,6 +189,16 @@
       ]
     },
     {
+      "name": "A saved copy behaves like its look",
+      "shard": "logic",
+      "run": "npm run savedcopy",
+      "why": [
+        "A copy of a built-in opened on five plain pools and lost the pump,",
+        "the melody's line and the rest keyed by the built-in's id (PLAN.md",
+        "59-53). Every look's copy lays its original's plate, cell for cell."
+      ]
+    },
+    {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
       "run": "npm run areacords -- --node",
@@ -712,7 +722,15 @@
         "as on the Air on 2026-12-10); a red check's leftover is stopped under --ci and",
         "left without it (control); a leftover listening from this checkout is stopped",
         "while one from another folder is left, live, with lsof as the Air reads it; and",
-        "a look that cannot see is an error, never \"nothing left\"."
+        "a look that cannot see is an error, never \"nothing left\".",
+        "And 50h-4b (scripts/homeparts.mjs): which Measure parts the sweep sends to the",
+        "owner's Macs. A part goes to a Mac only when one runner carries its label, online",
+        "and not held by the calendar; the shared label, a label two runners carry, an",
+        "offline or held Mac, a part that draws, one that is not a part and one asked of",
+        "both Macs all stay on GitHub's, each with its reason; the switch unset, empty,",
+        "{} or not an object of lists is off. And the workflows' own text: a part goes",
+        "home only off a pull request, only in the Mac's lock at a film's priority, and",
+        "sweep.yml asks only on main with the switch on."
       ]
     },
     {
@@ -2405,6 +2423,12 @@
         "from its source. The real",
         "page's answer is `npm run metalpage`'s line 8c; the real surface's is a",
         "Mac's.",
+        "Then (scripts/macshell-showmode.mjs, 13-native-1v) Show mode: made-up",
+        "settings kept in a file, turned to a show's and put back by the",
+        "switch, by the second process after the app is killed outright, and",
+        "by the next launch after a power cut, each half-way state included;",
+        "a hand's change during the show and another copy's show left alone;",
+        "and what the menu says of each thing that is not ready.",
         "Before any of it (54n-8), every usage sentence",
         "Electron's build declares (the microphone, a camera, the system's sound,",
         "the local network) must be in the native Info.plist naming ChromaGlass,",
@@ -6199,6 +6223,21 @@
       ]
     },
     {
+      "name": "The lamp can be seen under the moiré sheets' ink",
+      "shard": "lab43",
+      "run": "npm run lampink",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
+        "pass, so at full ink Zoom Tunnel passed it with its lamp all but gone. This reads the",
+        "difference undivided: each of the seven looks must differ from itself on the black ground",
+        "by over 3% of the picture, the top of the band lampjudge's judged gallery gave to looks",
+        "whose ground does not show. Zoom Tunnel at full ink is drawn too and must fall under it",
+        "(2.7%, 6.7% as shipped). Also why Song Groove's sheets pass more on black: the second plate."
+      ]
+    },
+    {
       "name": "Chemical Garden's pump left running keeps the liquid",
       "shard": "lab44",
       "run": "npm run gardenpump",
@@ -6822,7 +6861,7 @@
     {
       "name": "The Ferro Drop look, owed",
       "shard": "logic",
-      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "run": "npm run ferrodroplook",
       "why": [
         "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
         "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
@@ -6834,7 +6873,7 @@
     {
       "name": "The ferrofluid drop's dials on the desk and the phone, owed",
       "shard": "browser4",
-      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "run": "npm run dropcontrols",
       "why": [
         "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
         "how big it is and where the light is, each in reach on the phone at 44 px and moving its",

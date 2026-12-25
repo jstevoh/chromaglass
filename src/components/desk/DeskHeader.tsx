@@ -1,4 +1,4 @@
-import { isValidElement, memo, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Search as SearchIcon } from 'lucide-react';
 import { StatusDot } from '../ui';
 import { OnAirPill } from './OnAirPill';
@@ -61,13 +61,6 @@ type DeskHeaderProps = {
   */
   onSound?: () => void;
   onVideo?: () => void;
-  onWall?: () => void;
-  /**
-   * Wall sends the preview: the plate is on Preview with a wall up, so the
-   * desk is building on a copy the room does not see (PLAN.md 8b). Otherwise
-   * it opens the projector, or brings it forward.
-   */
-  wallSends?: boolean;
   /** The controller panel. The dot is the only thing on either desk that names MIDI. */
   onMidi?: () => void;
   onPhone?: () => void;
@@ -76,10 +69,10 @@ type DeskHeaderProps = {
   /** Open the Live Show panel when the "On air" pill is clicked. */
   onLiveShow?: () => void;
   onSearch: () => void;
-  /** Before the dots: the desk's + Panel. */
+  /** Grouped beside the tab pencil as the desk's edit group (`+ Panel`, PLAN 55-40). */
+  editAction?: ReactNode;
+  /** Before the dots: transient controls such as Reopen the windows. */
   leading?: ReactNode;
-  /** After the search chip: Blackout, the one action the header carries in every layout. */
-  trailing?: ReactNode;
 };
 
 /** Quantize `AudioData.volume` (0..100) to 5% steps in 0..1 so a steady room skips re-renders. */
@@ -103,21 +96,15 @@ function SoundStatusDot({ on, ...props }: Omit<ComponentProps<typeof StatusDot>,
 
 function deskHeaderEqual(a: DeskHeaderProps, b: DeskHeaderProps): boolean {
   for (const key of Object.keys(a) as (keyof DeskHeaderProps)[]) {
-    if (key === 'trailing') continue;
     if (!Object.is(a[key], b[key])) return false;
   }
   for (const key of Object.keys(b) as (keyof DeskHeaderProps)[]) {
-    if (key !== 'trailing' && !(key in a)) return false;
+    if (!(key in a)) return false;
   }
-  if (Object.is(a.trailing, b.trailing)) return true;
-  if (!isValidElement(a.trailing) || !isValidElement(b.trailing)) return false;
-  if (a.trailing.type !== b.trailing.type) return false;
-  const ap = a.trailing.props as { pressed?: boolean; onClick?: unknown };
-  const bp = b.trailing.props as { pressed?: boolean; onClick?: unknown };
-  return ap.pressed === bp.pressed && ap.onClick === bp.onClick;
+  return true;
 }
 
-export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onTabEditingChange, onAddPanel, dots, midiName, onSound, onVideo, onWall, wallSends, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading, trailing }: DeskHeaderProps) {
+export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTab, onTabEdit, onTabEditingChange, onAddPanel, editAction, dots, midiName, onSound, onVideo, onMidi, onPhone, onRecord, onLiveShow, onSearch, leading }: DeskHeaderProps) {
   /*
     Whether the status dots' words fit, measured rather than guessed.
 
@@ -224,7 +211,8 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   */
   const soundOn = !!(dots.sound ?? dots.mic);
   const soundKey = soundOn ? soundShort ?? '' : '';
-  const dotSet = `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
+  const wallOn = !!dots.wall;
+  const dotSet = `${soundOn}|${soundKey}|${wallOn}|${!!onPhone}|${!!dots.rec}|${midiName ?? ''}`;
   const lastSet = useRef(dotSet);
   const lastRec = useRef(!!dots.rec);
   const levelRef = useRef(level);
@@ -232,7 +220,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
   useLayoutEffect(() => {
     if (lastSet.current === dotSet) return;
     const onlyRecAdded = !lastRec.current && !!dots.rec
-      && lastSet.current === `${soundOn}|${soundKey}|${!!onWall}|${!!onPhone}|false|${midiName ?? ''}`;
+      && lastSet.current === `${soundOn}|${soundKey}|${wallOn}|${!!onPhone}|false|${midiName ?? ''}`;
     lastSet.current = dotSet;
     lastRec.current = !!dots.rec;
     saved.current = [0, 0, 0];
@@ -306,17 +294,17 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
         title={dots.video ? 'A video is on the plate. Click for the Video panel.' : 'No video coming in. Click for the Video panel: a file, a camera or a window, shown on the plate, as the lamp, on the LED ring, or poured.'}
         testId="dot-video"
       />
-      {onWall && (
-        <StatusDot
-          on={!!dots.wall}
-          label="Wall" tight={t}
-          onClick={onWall}
-          title={wallSends
-            ? 'The wall is showing its own look while you preview. Click (or ⌘⏎) to send the preview to the wall.'
-            : dots.wall ? 'On a wall — click to bring the projector window forward' : 'Not on a wall. Click to open the projector window.'}
-          testId="dot-wall"
-        />
-      )}
+      {/*
+        Status only (PLAN 55-10): sending the preview moved to the labelled
+        "Send to wall ⌘⏎" button beside the live wall thumbnail above the plate,
+        so this pill simply reports whether a wall is connected.
+      */}
+      <StatusDot
+        on={wallOn}
+        label="Wall" tight={t}
+        title={wallOn ? 'Showing on a wall' : 'Not on a wall'}
+        testId="dot-wall"
+      />
       <StatusDot
         on={dots.midi}
         label={midiName ?? 'MIDI'} short="MIDI" tight={t}
@@ -429,7 +417,7 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
             own here; they are panels now (Songs, Sequences; Music & Drone is the top of Sound),
             on Sequence and Setup as they ship.
           */}
-          <TabStrip tabs={tabs} tab={tab} onTab={onTab} onEdit={onTabEdit} onAddPanel={onAddPanel} onEditingChange={onTabEditingChange} />
+          <TabStrip tabs={tabs} tab={tab} onTab={onTab} onEdit={onTabEdit} onAddPanel={onAddPanel} editGroupLead={editAction} onEditingChange={onTabEditingChange} />
         </div>
       </div>
       <div ref={clusterRef} className={`ml-auto flex shrink-0 items-center whitespace-nowrap md:ml-0 ${tight ? (soundOn ? 'gap-1.5' : 'gap-1') : 'gap-3'}`} data-testid="header-cluster" data-fold={level}>
@@ -487,7 +475,6 @@ export const DeskHeader = memo(function DeskHeader({ breadcrumb, tabs, tab, onTa
         <PanelGuard name="The crash report">
           <CrashReportButton />
         </PanelGuard>
-        {trailing}
       </div>
     </header>
   );

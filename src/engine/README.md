@@ -540,7 +540,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   picked, plus the canvas and the exposure's histogram) returns `(currentSettings,
   currentAudioData, realDt) => MacroView`: after the housekeeping, before what the frame is.
   How far in the camera is from the Macro Zoom alone, a fresh subject on the way in, the
-  camera's move on the active layer while the plate is live, the shot pulled to the middle
+  camera's move on the active layer while the plate is live (in Follow with ferrofluid,
+  polling coarse phase readbacks through `readPhaseAsync` a few times a second, locating
+  the drop with `ferroDropAt`, easing between reads and passing `drop`), the shot pulled to the middle
   over the travel in; then the film's exposure from the plate's density histogram, held
   under the patch in view and slewed. `MacroView` (`macroOn`, `macroAmount`, `shot`) is one
   object made once and refilled. 12 KB.

@@ -79,7 +79,7 @@ The built-in looks by id: `classic`, `comet`, `galaxy`, `cyberpunk`, `acid-trip`
 `stardust-collapse`, `turing-print`, `poster-1969`, `macro-bead`,
 `cell-bloom`, `lace-run`, `crowd-plate`, `milk-marble`, `soap-film`,
 `oil-and-water`, `red-cabbage`, `chemical-clock`, `magnet-garden`, `home-movie`,
-`clock-glass`, `splodascope`, `foam-cells`, `foam-light`, `ferro-paint`, `roy`,
+`clock-glass`, `splodascope`, `foam-cells`, `foam-light`, `ferro-paint`, `ferro-drop`, `roy`,
 `lava-lamp`, `saffron-lace`. A look you saved yourself has an id starting
 `user-`.
 

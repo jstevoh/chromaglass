@@ -145,19 +145,58 @@ jobs:
           GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
         run: node scripts/macrunner.mjs
 
+  # Which Measure parts run on the owner's Macs tonight rather than GitHub's
+  # Linux (scripts/homeparts.mjs, which has the reasons at length; PLAN.md
+  # 50h-4b). The switch is the repository variable HOME_PARTS, a JSON object of
+  # runner label to part names, and with it unset, empty or `{}` this job does
+  # not start and every part runs on GitHub's as before: `gh variable set
+  # HOME_PARTS --body '{}'` is the whole of turning it off. The probe gives a
+  # Mac a part only when exactly one runner carries the label, it is online
+  # and the hold calendar does not keep it; anything else, and anything that
+  # goes wrong asking, answers `{}` with a warning, so a probe that broke
+  # costs nothing but the Macs' help. Only node parts: one that draws is
+  # measured on Linux's software renderer and stays there.
+  #
+  # Only on main, like the probe above and for its reason, and for a second
+  # one: while the repository is public nothing but main's own tree runs on
+  # the owner's machines. A hand run on main asks too, which is how a change
+  # to the switch is proved without waiting for the night.
+  home:
+    name: Which Measure parts the owner's Macs take
+    needs: fresh
+    if: >-
+      ${{ needs.fresh.outputs.sweep == 'true' &&
+          github.ref == 'refs/heads/main' && vars.HOME_PARTS != '' && vars.HOME_PARTS != '{}' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: mac-runner
+    permissions:
+      contents: read
+    outputs:
+      map: ${{ steps.probe.outputs.map }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: probe
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.MAC_RUNNER_PROBE }}
+          HOME_PARTS: ${{ vars.HOME_PARTS }}
+        run: node scripts/homeparts.mjs
+
   checks:
     name: Checks
     # Written out with `!cancelled()` because `mac` is skipped on a hand run
     # that did not ask for the Mac, and a job whose need was skipped is skipped
     # with it unless its condition says otherwise. `fresh` must still have said
     # to sweep: a `fresh` that failed has no output, which is not 'true'.
-    needs: [fresh, mac]
+    needs: [fresh, mac, home]
     if: ${{ !cancelled() && needs.fresh.outputs.sweep == 'true' }}
     uses: ./.github/workflows/checks.yml
     with:
       mac: ${{ needs.mac.outputs.shards != '' && needs.mac.outputs.shards != '[]' }}
       local: ${{ needs.mac.outputs.shards || '[]' }}
       mac_label: ${{ needs.mac.outputs.label || 'owner-mac' }}
+      home: ${{ needs.home.outputs.map || '{}' }}
 
   culprit:
     name: Which merge turned it red

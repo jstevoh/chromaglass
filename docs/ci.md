@@ -173,6 +173,16 @@ nothing (the build step fails first).
   refuses all but main's `sweep.yml` (and main's `deploy.yml`, which no longer asks). A
   hand run of `sweep.yml` takes the Mac only with `mac` ticked. Setup, pausing it for a
   show, the calendar and what a job there can reach: `docs/mac-runner.md` (PLAN.md 19ah).
+- **Some Measure parts can run on the owner's Macs, at night, behind a switch** (PLAN.md
+  50h-4b). The repository variable `HOME_PARTS` (a runner's own label to a list of parts;
+  unset, the default, is off) is read only by main's `sweep.yml`: its job `Which Measure
+  parts the owner's Macs take` (`scripts/homeparts.mjs`) gives a part to a Mac when exactly
+  one runner carries the label, online, and the calendar does not hold that Mac, and
+  `checks.yml`'s `home` input routes it there. Only `logic`, `sound` and `sound2` qualify
+  (no page, no install); a pull request's and a deploy's parts are always GitHub's. On the
+  Mac the part runs inside `maclock run --priority film`, behind readings and shows.
+  `gh variable set HOME_PARTS --body '{}'` turns it off. The rest: `docs/mac-runner.md`,
+  "Measure parts on a Mac".
 - **Readings and show jobs go ahead of shards** (50h-10): `maclock run --priority
   show|reading` (or `CG_FILM_PRIORITY`) puts a job ahead of every waiting film and of the
   shard's next turn, never ahead of whoever holds the lock now. A shard gives a show job
