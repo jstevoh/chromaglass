@@ -133,7 +133,7 @@ export const PHONE_STAGE_SETTING_KEYS: readonly (keyof VisualizerSettings)[] = A
   'cutGels', 'cutKind', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
   'slitScan', 'slitShape', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   'feedback', 'feedbackZoom', 'feedbackTurn', 'feedbackKey',
-  'dyeIndexBoost', 'heat',
+  'dyeIndexBoost', 'heat', 'macroRelief', 'phaseScale', 'dropLight',
   'faradayHz', 'faraday', 'faradayRock', 'faradayGain', 'faraday2', 'faradayHz2',
   'glow', 'glowShear', 'glowRecharge',
   'glassSmear', 'glassSmearAngle',

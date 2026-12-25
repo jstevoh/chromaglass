@@ -2393,6 +2393,12 @@
         "from its source. The real",
         "page's answer is `npm run metalpage`'s line 8c; the real surface's is a",
         "Mac's.",
+        "Then (scripts/macshell-showmode.mjs, 13-native-1v) Show mode: made-up",
+        "settings kept in a file, turned to a show's and put back by the",
+        "switch, by the second process after the app is killed outright, and",
+        "by the next launch after a power cut, each half-way state included;",
+        "a hand's change during the show and another copy's show left alone;",
+        "and what the menu says of each thing that is not ready.",
         "Before any of it (54n-8), every usage sentence",
         "Electron's build declares (the microphone, a camera, the system's sound,",
         "the local network) must be in the native Info.plist naming ChromaGlass,",
@@ -6803,7 +6809,7 @@
     {
       "name": "The Ferro Drop look, owed",
       "shard": "logic",
-      "run": "npm run ferrodroplook -- --owed=look,onedrop,follow",
+      "run": "npm run ferrodroplook",
       "why": [
         "Written before its build (scripts/ferrodroplook.mjs, PLAN 29e): a shipped look with one",
         "drop among three dyes, its magnet walking calmly and its cells off; a pour that lays one",
@@ -6815,7 +6821,7 @@
     {
       "name": "The ferrofluid drop's dials on the desk and the phone, owed",
       "shard": "browser4",
-      "run": "npm run dropcontrols -- --owed=bead,light,size",
+      "run": "npm run dropcontrols",
       "why": [
         "Written before its build (scripts/dropcontrols.mjs, PLAN 29f): how much the drop beads,",
         "how big it is and where the light is, each in reach on the phone at 44 px and moving its",

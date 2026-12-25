@@ -403,6 +403,40 @@ case "wallpick":
         if word == "auto" { kept.set(nil) } else if word.hasPrefix("=") { kept.set(String(word.dropFirst())) } else { exit(64) }
     }
     out(json(["key": kept.key() ?? NSNull()]))
+case ShowMode.watchWord:
+    // The process that puts the Mac back after a crash, as the app starts it (main.swift).
+    guard args.count >= 3, let parent = Int32(args[0]), args[2] == "pretend" else { exit(64) }
+    let folder = URL(fileURLWithPath: args[1])
+    ShowMode.watch(parent: parent, keeper: ShowMode.Keeper(dataDir: folder, settings: PretendSettings(dataDir: folder)), every: 0.1)
+case "showmode":
+    // Show mode (ShowMode.swift) on made-up settings in a throwaway folder (args[0]). The
+    // words after it are done in turn: "on" (with the watcher) and "on-alone" (without) print
+    // the report, "quiet-again" is the one-time step done during the show, "off" whether all is back, "recover" whether to turn it on again, "leave"
+    // is a quit, and "wait" sits there until this process is killed.
+    guard let dir = args.first else { exit(64) }
+    let folder = URL(fileURLWithPath: dir)
+    let keeper = ShowMode.Keeper(dataDir: folder, settings: PretendSettings(dataDir: folder))
+    for word in args.dropFirst() {
+        switch word {
+        case "on": out(json(keeper.begin { _ = ShowMode.startWatcher(Bundle.main.executableURL!, dataDir: folder, pretend: true) }.json))
+        case "on-alone": out(json(keeper.begin {}.json))
+        case "quiet-again": out(json(["quiet": keeper.quietAgain().rawValue]))
+        case "off": out(json(["back": keeper.end()]))
+        case "recover": out(json(["again": keeper.recover()]))
+        case "leave": keeper.leaving()
+        case "wait": while true { sleep(60) }
+        default: exit(64)
+        }
+    }
+case "showmodelines":
+    // What the menu says under the switch: {report: {quiet, night, corners}, attached, show, sound, battery}.
+    guard let d = args.first.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+          let r = d["report"] as? [String: Any], let quiet = (r["quiet"] as? String).flatMap(ShowMode.Quiet.init(rawValue:)), let corners = r["corners"] as? Bool,
+          let list = d["attached"] as? [Any] else { exit(64) }
+    let there = list.compactMap { WallScreens.Attached(json: $0) }
+    guard there.count == list.count else { exit(64) }
+    out(json(["lines": ShowMode.lines(ShowMode.Report(quiet: quiet, night: r["night"] as? Bool, corners: corners), wall: there, show: (d["show"] as? NSNumber)?.uint32Value, pick: nil,
+                                      around: ShowMode.Around(soundOnScreen: d["sound"] as? String, onBattery: d["battery"] as? Bool)).map(\.json)]))
 case "fingers":
     // The touch screen's region as the app reads it (FingerRegion.swift): args[0] is the
     // body the page posts, each later "x,y" a finger asked about; prints the rectangles kept,
