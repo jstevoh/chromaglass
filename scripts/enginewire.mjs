@@ -392,6 +392,7 @@ const worker = {
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
+  take: { type: 'take', fps: 60 },
 };
 const toWorker = { ...IN, ...worker };
 const ownTypes = toW?.own ?? [];
@@ -431,8 +432,10 @@ earChannel.port1.close();
 // reader that refuses it. A new crossing or a new staying type changes this list on purpose.
 // `film` left the list in 13-native-6b-3 (its frames cross as IOSurfaces) and `rect` in 13-native-6b-14: the canvas's box on the page crosses for the
 // Mac app, which places its Metal layer under it and sizes the helper's surfaces from it
-// (and never sends it on to the helper, checked below).
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license'];
+// (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
+// tells a web worker that the page's take asks its capture track for each image, which only
+// a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),

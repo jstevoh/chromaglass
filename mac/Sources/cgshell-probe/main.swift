@@ -536,6 +536,7 @@ case "platefallback":
     //   step <wall|draft> <status> <0|1 chosen>   open <line>   keep <plates JSON> <sources JSON>
     //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
     //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
+    //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -567,6 +568,11 @@ case "platefallback":
         out(json(["script": PlateFallback.noteScript(rest[0])]))
     case ("takeback", 0):
         out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
+    case ("openfailed", 1):
+        // One line of the helper's, as it wrote it. A line that is not a JSON object is no
+        // word of the helper's at all, so it reads as "not a failed open", never as an error.
+        let m = (try? JSONSerialization.jsonObject(with: Data(rest[0].utf8))) as? [String: Any] ?? [:]
+        out(json(["failed": PlateFallback.openFailed(m).map { $0 as Any } ?? NSNull(), "status": Int(PlateFallback.openFailedStatus)]))
     default:
         exit(64)
     }

@@ -387,6 +387,17 @@
       ]
     },
     {
+      "name": "OSC /wall/ hands land through the wall mapping",
+      "shard": "logic",
+      "run": "npm run oscwall",
+      "why": [
+        "PLAN 8-draw-a-3 (scripts/oscwall.mjs, server/osc.js): /chromaglass/wall/blow, /wall/drop",
+        "and /wall/press carry wall: true through the real show server (including OSC_IN maps and",
+        "bundle timetags) so the display maps them through pointerOnPlate; plain /blow, /drop and",
+        "/press keep raw plate coordinates without wall."
+      ]
+    },
+    {
       "name": "The spun dish",
       "shard": "logic",
       "run": "npm run spinslosh",
@@ -945,6 +956,20 @@
         "smoothing, the control) and its fastest frame, the squeeze film's push, is",
         "at least twice the old one's; the stroke as deep and let up as before",
         "within 25%. Arithmetic only, about ten seconds."
+      ]
+    },
+    {
+      "name": "Plate Rock rides the bar at real hand tilt",
+      "shard": "sound",
+      "run": "npm run rockbeat",
+      "why": [
+        "Plate Rock on the beat (PLAN 57-7): the ear, beat clock, bar grid and",
+        "lib/plateRock.ts driving thin-gap Darcy flow u = (h²/12μ) Δρ g sinθ on",
+        "club 128 bpm, the built-in band 122 bpm and rock 110 bpm. Plate Rock 3",
+        "reaches a real hand tilt (≥ 45°, |sinθ| < 1), locks clearly above main's",
+        "0.06 across tracks (pred 0 and default pred 0.5), paces across 90 and",
+        "140 bpm with alternating drift cancellation and zero whole-frame motion",
+        "at Frame Sway 0. Arithmetic only, about five seconds."
       ]
     },
     {
@@ -6717,6 +6742,19 @@
       ]
     },
     {
+      "name": "Oil stays at or below full in grooved glass channels",
+      "shard": "plate",
+      "run": "npm run oilpack",
+      "timeout": 15,
+      "why": [
+        "PLAN 59-14: oil over full-depth grooved glass packed past 1.8 at 128² and",
+        "7.98 at 512² because the plain V-cycles diverged on the 105× conductance",
+        "jump across the channel walls. With FCG(1) Krylov enabled for grooved",
+        "glass (matching the chemical garden's walls), max fraction stays <= 1.01",
+        "at both 128² and 512² with total oil kept within 0.5%."
+      ]
+    },
+    {
       "name": "Oil drops on a curved glass go to its deep middle",
       "shard": "plate",
       "run": "npm run domedrift",
@@ -7838,6 +7876,29 @@
         "late. The lateness needs a real GPU (a cloud session draws a frame",
         "every half minute on software WebGPU and prints it owed), and a",
         "worker's canvas needs a display, so it is the Mac's."
+      ]
+    },
+    {
+      "name": "A take recorded from the engine's worker",
+      "shard": "show",
+      "run": "npm run workertake",
+      "timeout": 15,
+      "why": [
+        "The Record button with ?engine=worker (PLAN 50c-2m,",
+        "scripts/workertake.mjs): a take asks its capture for a picture from",
+        "the frame task, and with the engine in its worker that task is the",
+        "worker's while the capture is the page's, so nobody asked and every",
+        "worker film was one frame (film read it as 0.3 s of 120 and silent).",
+        "Two takes by the palette's Record command, one on the page as the",
+        "control and one in the worker: the asks counted on the capture's",
+        "track, the frames counted where the engine is, and the saved file",
+        "read by ffprobe and ffmpeg for its pictures, its length and its",
+        "sound. A real GPU holds every bar, so it is the Mac's; a cloud",
+        "session holds the asks, more than one picture and the sound, and",
+        "prints the length as a note. The bars are in",
+        "scripts/workertake-bars.mjs, held to made takes by `rungs` on the",
+        "pull request; the asked capture itself is src/lib/takeFrame.ts.",
+        "Its timeout covers the build and a slow first start on the Mac."
       ]
     },
     {

@@ -57,6 +57,11 @@
  *   desk's film reaches the Metal plate as the app's IOSurfaces. The helper
  *   never sees it: its frames are the app's `picture` lines.
  * - `license` stays: the helper reads no page storage.
+ * - `take` stays (PLAN 50c-2m): it tells a web worker that the page's take
+ *   is asking its capture track for each image, which only a Chromium page
+ *   does (`lib/takeFrame.ts`, `canAskFrames`). The app's page is WebKit and
+ *   holds no such take, and the plate's page never posts the word under the
+ *   door (`plateWorker.ts`), so the drop here is the backstop.
  * - Everything else goes as it is, the engine's `cover` (its word since
  *   50d-5e-1b, read by the helper's reader like any engine message) and the
  *   worker's own `tilt`, `retry` and `film` with it (`MAC_WORKER_WORDS`),
@@ -107,6 +112,7 @@ export function wireOf(m: ToWorker): MacWire {
     case 'picture':
       return m.picture.kind === 'bitmap' ? { drop: 'a bitmap cannot cross; pictures are the IOSurface lane (13-native-6b-3)' } : { line: m };
     case 'license': return { drop: 'the helper reads no page storage' };
+    case 'take': return { drop: 'only a Chromium page asks a take\'s frames; the app\'s page holds no such take' };
     case 'tilt': case 'retry': case 'film': case 'fingerMap': case 'filmPlay':
     case 'hello': case 'settings': case 'desk': case 'hands': case 'cover': case 'gesture': case 'command':
     case 'ear': case 'tempo': case 'scene': case 'render': case 'ask': case 'clock': case 'close':
