@@ -28,6 +28,7 @@ the same switch, and its pinch stays inside the mode's range.*
   does, which is what `npm run dishsize` measures). A check that a kernel's own metres follow
   `S.dish` (say the air edge's curvature on a 25 mm solver) is owed with 58-3.
   - 2026-12-23, #1988: The kernel-level check of `S.dish` stays open.
+  - 2026-12-23, #2097: The kernel-level check of `S.dish` stays open.
 - **58-3** *(L, Claude; the hardest job of the section)* Macro's own solver. A second, small solver
   over about 25 mm at about eight times finer cells, aimed where the camera aims. Two ways to
   measure before choosing: a nested patch driven at its edges by the whole plate under the aim (the
@@ -44,6 +45,10 @@ the same switch, and its pinch stays inside the mode's range.*
   - 2026-12-23, #2006: Measured, not shipped: the check `npm run macrodish` above, and the engine cut split   into 58-3a (first) and 58-3b. Plain dye stirred by a vortex is barely finer on the small dish   (detail finer than the plate's grid 1.07 against 1.03 on the 200 mm plate at 8x), so the pass   mark's 2.2 to 3.1 has to come from the oil's own physics at those cells (menisci, necks,   satellites), which needs 58-3a.
   - 2026-12-23, #2006: The nested patch (driven at its edges by the plate) was not built: every kernel would   need open edges, and the independent dish showed the blocker without it. Decide between them   again once 58-3a holds.
   - 2026-12-23, #1988: What a drop's "amount" means in a 25 mm dish (a pipette's volume, or the same share   of the plate) is a design choice; `dropImpact.ts` keeps the plate's share for now. The   standing film's patch in cells and `MAGNET_RADIUS` (plate units) are left as they are until   Macro shows what it needs.
+  - 2026-12-22, #2097: builds on this: make a second solver with `dishMetres: 0.025` and the physics is at   that scale wherever 58-2 reached; 58-2b lists where it did not. phase.ts's `phaseCHPlan`   reads `PLATE_METRES` twice but only as a ratio (`dxRef / dx = n / PHASE_CH_GRID`), so the   dish cancels out of it and it is right at any size.
+  - 2026-12-23, #2097: Measured, not shipped: the check `npm run macrodish` above, and the engine cut split   into 58-3a (first) and 58-3b. Plain dye stirred by a vortex is barely finer on the small dish   (detail finer than the plate's grid 1.07 against 1.03 on the 200 mm plate at 8x), so the pass   mark's 2.2 to 3.1 has to come from the oil's own physics at those cells (menisci, necks,   satellites), which needs 58-3a.
+  - 2026-12-23, #2097: The nested patch (driven at its edges by the plate) was not built: every kernel would   need open edges, and the independent dish showed the blocker without it. Decide between them   again once 58-3a holds.
+  - 2026-12-23, #2097: What a drop's "amount" means in a 25 mm dish (a pipette's volume, or the same share   of the plate) is a design choice; `dropImpact.ts` keeps the plate's share for now. The   standing film's patch in cells and `MAGNET_RADIUS` (plate units) are left as they are until   Macro shows what it needs.
 
 - **58-3a-2** *(S, Claude)* Whether a stirred or pinching drop at Macro's cells still needs an
   implicit capillary step: only the resting drop was measured. 58-3b's cut should stir the clock
@@ -60,6 +65,7 @@ the same switch, and its pinch stays inside the mode's range.*
   viscosity changed nothing on the 25 mm dish, since the thin gap's drag dominates) but wrong in
   units; make it the dish's when 58-3a touches the step.
   - 2026-12-23, #2006: still open; the viscosity's scale was not touched.
+  - 2026-12-23, #2097: still open; the viscosity's scale was not touched.
 - **58-4** *(S, Claude check, then Antigravity)* The closeup's exposure. Macro reads darker and
   harder than the whole plate. A lab check first (mean light and contrast of the same look in
   Regular and in Macro, red on main), then the fix in the closeup's light, never a gain painted on
@@ -68,6 +74,7 @@ the same switch, and its pinch stays inside the mode's range.*
   `macroZoom = 8z` retired. The phone and desks need no change.
   - 2026-12-23, #1992: waits on 58-3b as before.
   - 2026-12-23, #2006: waits on 58-3b as before.
+  - 2026-12-23, #2097: waits on 58-3b as before.
 
 - **58-2d** The plate's display shaders still bake the dish: glint, satellites, the
   caustic's CausticParams, plateSurface (FERRO_LC_M, DISH_M, SURF_DISH_M), plateLamp, phaseChem,

@@ -54,14 +54,23 @@ import Foundation
 //       <ms>` is the offset to the wall the app would have read.
 //   cgshell-probe screensjs
 //       Print the Window Management shim exactly as the app injects it.
-//   cgshell-probe screens <json displays> [--current <id>]
+//   cgshell-probe screens <json displays> [--current <id>] [--pick <id>]
 //       What a page on that display is told (`Screens.details`), as JSON. Each display
 //       is `{id, label, frame, visible, scale, builtIn}` in AppKit's coordinates, the
-//       main screen first, as the app reads NSScreen.
+//       main screen first, as the app reads NSScreen. `--pick` is the screen chosen for
+//       the show in the Projector menu.
 //   cgshell-probe opens <json displays> <left> <top> <width> <height>
 //       Where a window the page opens at that place goes: the display and the frame.
-//   cgshell-probe place <json displays> <on id|none> <show id|none>
-//       Where a projector window goes when the screens become these.
+//   cgshell-probe place <json displays> <on id|none> <show id|none> [--pick <id>] [--frame <json rect>]
+//       Where a projector window goes when the screens become these. `--frame` is where the
+//       window is now, so a wall that changed its size or its place is told from one that did not.
+//   cgshell-probe wall <json {attached, show, pick, before, said}>
+//       The Projector menu, the wall and the notice for made-up displays (WallScreens.swift).
+//       Each of `attached` is `{id, key, label, builtIn, mirrors, mode, modes}`, a mode
+//       `{width, height, hz, scaled}`; `before` is `[{id, mode}]`, `said` the notices already given.
+//   cgshell-probe wallpick <data dir> [=<key>|auto]...
+//       The screen picked for the show, kept in that folder's show.json: the steps done in
+//       order, then what is kept.
 //   cgshell-probe underpage <rect line> [scale] [container height]
 //       Where the Metal layer goes under the page's canvas, and its surfaces' pixels.
 //   cgshell-probe platechoice name [version=…] [number=…] [stamp=…]
@@ -339,12 +348,14 @@ case "screensjs":
     do { out(try Bridge.screensScript()) } catch { out("screens.js failed: \(error)"); exit(1) }
 case "screens", "opens", "place":
     let current = option("--current").flatMap { UInt32($0) }
+    let pick = option("--pick").flatMap { UInt32($0) }
+    let at = option("--frame").flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) }
     guard let text = args.first, let data = text.data(using: .utf8),
           let list = (try? JSONSerialization.jsonObject(with: data)) as? [Any] else { exit(64) }
     let displays = list.compactMap { Screens.Display(json: $0) }
     guard displays.count == list.count else { out("a display could not be read"); exit(64) }
     if mode == "screens" {
-        out(json(Screens.details(displays, current: current)))
+        out(json(Screens.details(displays, current: current, pick: pick)))
     } else if mode == "opens" {
         let n = args.dropFirst().compactMap { Double($0) }
         guard n.count == 4 else { exit(64) }
@@ -353,12 +364,45 @@ case "screens", "opens", "place":
     } else {
         guard args.count >= 3 else { exit(64) }
         let id = { (s: String) in UInt32(s) }
-        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2])) {
+        switch Screens.placement(on: id(args[1]), displays: displays, show: id(args[2]), pick: pick, frame: Screens.Rect(json: at)) {
         case .fill(let to): out(json(["fill": Int(to)]))
         case .park: out(json(["park": Screens.parked(on: displays.first { $0.id == id(args[2]) }?.visible ?? displays[0].visible).json]))
         case .stay: out(json(["stay": true]))
         }
     }
+case "wallpermit":
+    // May a launch draw on an outside screen (WallPermit.swift): the displays, CHROMAGLASS_WALL's
+    // value or "unset", then the app's arguments. Prints the answer and the displays as marked.
+    guard args.count >= 2, let list = (try? JSONSerialization.jsonObject(with: Data(args[0].utf8))) as? [Any] else { exit(64) }
+    let displays = list.compactMap { Screens.Display(json: $0) }
+    guard displays.count == list.count else { out("a display could not be read"); exit(64) }
+    let allowed = WallPermit.allowed(environment: args[1] == "unset" ? [:] : ["CHROMAGLASS_WALL": args[1]], arguments: Array(args.dropFirst(2)))
+    out(json(["allowed": allowed, "off": WallPermit.mark(displays, allowed: allowed).filter(\.off).map { Int($0.id) }]))
+case "wall":
+    // The Projector menu and its notices on made-up displays (WallScreens.swift): args[0] is
+    // {attached, show, pick, before: [{id, mode}], said}.
+    guard let d = args.first.flatMap({ try? JSONSerialization.jsonObject(with: Data($0.utf8)) }) as? [String: Any],
+          let list = d["attached"] as? [Any] else { exit(64) }
+    let attached = list.compactMap { WallScreens.Attached(json: $0) }
+    guard attached.count == list.count else { out("a display could not be read"); exit(64) }
+    var before: [UInt32: WallScreens.Mode] = [:]
+    for was in (d["before"] as? [[String: Any]]) ?? [] {
+        if let id = (was["id"] as? NSNumber)?.uint32Value, let mode = WallScreens.Mode(json: was["mode"]) { before[id] = mode }
+    }
+    let state = WallScreens.State(attached: attached, show: (d["show"] as? NSNumber)?.uint32Value, pick: d["pick"] as? String, before: before)
+    let told = Set((d["said"] as? [String]) ?? [])
+    let notice = WallScreens.notice(state, said: told)
+    out(json(["menu": WallScreens.menu(state).map(\.json), "wall": state.wall.map { Int($0.id) } ?? NSNull(), "swapped": state.swapped,
+              "mirrored": WallScreens.mirrored(attached).map { Int($0) }, "spent": WallScreens.spent(told, state).sorted(),
+              "notice": notice.map { ["id": $0.id, "title": $0.title, "text": $0.text, "button": $0.button] } ?? NSNull()]))
+case "wallpick":
+    // The kept pick on a throwaway data folder: "=<key>" picks, "auto" clears; prints what is kept.
+    guard let dir = args.first else { exit(64) }
+    let kept = WallScreens.Pick(store: ShowStore(dataDir: URL(fileURLWithPath: dir)))
+    for word in args.dropFirst() {
+        if word == "auto" { kept.set(nil) } else if word.hasPrefix("=") { kept.set(String(word.dropFirst())) } else { exit(64) }
+    }
+    out(json(["key": kept.key() ?? NSNull()]))
 case "fingers":
     // The touch screen's region as the app reads it (FingerRegion.swift): args[0] is the
     // body the page posts, each later "x,y" a finger asked about; prints the rectangles kept,

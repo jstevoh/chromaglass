@@ -226,7 +226,7 @@ export async function tryLoose({ contents, forged, offline, listening, check }) 
  */
 async function runLoose({ at, bin, res, logs, forged, offline, listening }) {
   const child = spawn('sandbox-exec', ['-p', offline, bin], {
-    env: { ...opened(), ...forged.env, CHROMAGLASS_REPO: res, CHROMAGLASS_SERVER_ROOT: join(res, 'server'), CHROMAGLASS_NODE: join(res, 'node'), CHROMAGLASS_USER_DATA: join(at, 'data'), CHROMAGLASS_LOG_DIR: logs, CHROMAGLASS_NO_UPDATES: '1' },
+    env: { ...opened(), ...forged.env, CHROMAGLASS_REPO: res, CHROMAGLASS_SERVER_ROOT: join(res, 'server'), CHROMAGLASS_NODE: join(res, 'node'), CHROMAGLASS_USER_DATA: join(at, 'data'), CHROMAGLASS_LOG_DIR: logs, CHROMAGLASS_WALL: '0', CHROMAGLASS_NO_UPDATES: '1' },
     stdio: 'ignore',
   });
   let ended = null;

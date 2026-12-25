@@ -1345,6 +1345,9 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.thinGap ?? 1) > 0.5 && (
               <Slider label="Thickness" field="gapThickness" step={0.05} value={value('gapThickness') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {(settings?.thinGap ?? 1) > 0.5 && (
+              <Slider label="Shear Thinning" field="shearThinning" step={0.05} value={value('shearThinning') as number | undefined} {...sliderProps} connected={connected} />
+            )}
             <Slider label="Liquid" field="liquidMl" step={1} value={value('liquidMl') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Cover Weight" field="coverWeight" step={5} value={value('coverWeight') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Dry Time" field="dryTime" step={5} value={value('dryTime') as number | undefined} {...sliderProps} connected={connected} />
@@ -1356,6 +1359,8 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {(settings?.clearFilm ?? 0) > 0.001 && (
               <Slider label="Film Dye" field="clearFilmDye" step={0.05} value={value('clearFilmDye') as number | undefined} {...sliderProps} connected={connected} />
             )}
+            {/* A milk or glycerine pour's film: how much of the colour it drags to its rim. */}
+            <Slider label="Pour Sweep" field="pourSweep" step={0.05} value={(value('pourSweep') ?? 1) as number} {...sliderProps} connected={connected} />
             {(settings?.oilTension ?? 0) > 0.001 && (
               <>
                 <Slider label="Oil Bodies" field="oilBodies" step={0.05} value={value('oilBodies') as number | undefined} {...sliderProps} connected={connected} />

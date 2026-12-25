@@ -4,7 +4,7 @@
 //
 // Every push to a PR used to queue the four Mac shards, about forty-five
 // runner-minutes behind a queue that averaged twenty to thirty minutes on
-// 2026-10-03, whatever the push changed. #237 changed closed.yml, the
+// 2026-10-03, whatever the push changed. #237 changed closed.yml (now in status.yml), the
 // Measure script that checks it (closedruns.mjs) and PLAN.md; it waited for
 // the Mac like a solver change, and went red there on "a drop lands only where
 // it is dropped", a line it could not have moved. A change that only touches
@@ -16,11 +16,11 @@
 // can: a new directory, a new kind of file, a file that is read at run time
 // by a harness, all run the Mac. Markdown is read by people (the harnesses
 // that mention a `.md` write one or name one in a comment); `.claude/` is the
-// sessions' own; the eight workflows named never run a Mac shard's steps (the
+// sessions' own; the seven workflows named never run a Mac shard's steps (the
 // gallery, controls and film workflows run on a label or by hand, the iPhone
-// and Mac apps have their own, `ready.yml` only labels a PR after
-// `Checks` has run, PLAN.md 19al, and `hold.yml` only answers an old status after a
-// deploy, PLAN.md 19am, 19ak-77); `ios/` and `desktop/` are the native
+// and Mac apps have their own, `status.yml` only labels a PR, stops a
+// closed one's runs and answers an old status, PLAN.md 19al, 19am, 19ak-77;
+// `labels.yml` only calls the labelled ones); `ios/` and `desktop/` are the native
 // apps, which `npm run build` does not read and which `ios.yml` and
 // `desktop.yml` build. Four scripts about the workflows themselves
 // (`closedruns.mjs`, `macqueue.mjs`, `deploygate.sh`, `mainhold.mjs`) are run by Measure, the
@@ -69,7 +69,7 @@ const NOT_MAC = [
   /^[^/]+\.md$/,
   /^docs\/.*\.md$/,
   /^\.claude\//,
-  /^\.github\/workflows\/(closed|gallery|controls|film|ios|desktop|ready|hold)\.yml$/,
+  /^\.github\/workflows\/(status|labels|gallery|controls|film|ios|desktop)\.yml$/,
   /^ios\//,
   /^desktop\//,
   /^LICENSE[^/]*$/,
@@ -157,11 +157,10 @@ async function selftest() {
     ['docs/judging.md', false],
     ['.claude/skills/steward/SKILL.md', false],
     ['.claude/agents/check-skeptic.md', false],
-    ['.github/workflows/closed.yml', false],
+    ['.github/workflows/status.yml', false],
     ['.github/workflows/gallery.yml', false],
-    ['.github/workflows/ready.yml', false],
-    ['.github/workflows/ready.yml.orig', true],
-    ['.github/workflows/hold.yml', false],
+    ['.github/workflows/labels.yml', false],
+    ['.github/workflows/status.yml.orig', true],
     ['ios/App/App/AppDelegate.swift', false],
     ['desktop/main.js', false],
     ['LICENSE', false],
@@ -225,10 +224,10 @@ async function selftest() {
   // A PR of only files that reach nothing has to be told so, and one file
   // that does reach has to bring the whole Mac back.
   // #237's own files, 2026-10-03.
-  const docsOnly = ['PLAN.md', '.github/workflows/closed.yml', 'scripts/closedruns.mjs'];
+  const docsOnly = ['PLAN.md', '.github/workflows/status.yml', 'scripts/closedruns.mjs'];
   const one = [...docsOnly, 'src/App.tsx'];
   const verdicts = [
-    [docsOnly.some(reachesMac), false, '#237 (PLAN.md, closed.yml and closedruns.mjs) skips the Mac'],
+    [docsOnly.some(reachesMac), false, '#237 (PLAN.md, the closed-PR workflow and closedruns.mjs) skips the Mac'],
     [one.some(reachesMac), true, 'the same PR with one source file runs it'],
     [[].some(reachesMac), false, 'an empty diff skips it (nothing changed to prove)'],
   ];

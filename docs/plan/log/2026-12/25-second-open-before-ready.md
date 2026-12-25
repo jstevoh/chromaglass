@@ -70,3 +70,8 @@ The Swift of the plate itself compiles only on a Mac: the pull request's `Native
   (the three the split made room for), and #2117, #2125 and #2128 the probe. This one changes two
   lines of `took` and adds one case to the probe's `platesurfaces`; whichever merges second brings
   `main` in if git asks.
+- **52-8c**: its check (`npm run caustics`, 2.2 minutes) moves from `lab48` to `lab6` here. Two
+  merges eleven minutes apart on 2026-12-25 each put a check in `lab48` (2.2 and 3 minutes), which
+  then added to 18.4 where a part may hold 18, so "The manifest of checks" read red on main and on
+  every pull request that took main. After the move `lab48` holds 16.2 minutes and `lab6` 15.2.
+  Nothing the check runs or asks has changed.
