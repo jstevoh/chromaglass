@@ -51,6 +51,7 @@ import type { LiquidType, VisualizerSettings } from '../../types';
 import { MixerPanel } from '../MixerPanel';
 import { MidiPanel, type MidiPanelProps } from '../MidiPanel';
 import { PhoneInkTitle } from './PhoneInkTitle';
+import { PhoneReady } from './PhoneReady';
 import { PhoneBackup } from './PhoneBackup';
 import { PhoneSaveForm, type ExistingLook } from './PhoneSaveForm';
 import { PhoneTabsBody, type PhoneTabs, type PhoneSheetKey } from './PhoneTabsBody';
@@ -597,19 +598,31 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
 
       {/* ── The tool's Amount, when its button is tapped again ── */}
       {amountOpen && (
-        <div className="pointer-events-auto mx-3 mb-2 rounded-xl border border-border-strong bg-surface/90 px-4 pt-3 backdrop-blur-xl" data-testid="phone-amount">
-          <Slider
-            label={`${TOOLS.find(t => t.id === p.tool)?.label ?? ''} · ${TOOL_AMOUNT_MEANS[p.tool] ?? 'amount'}`}
-            value={p.amount}
-            min={TOOL_AMOUNT.min}
-            max={TOOL_AMOUNT.max}
-            step={TOOL_AMOUNT.step}
-            onChange={p.onAmount}
-            display={`${p.amount.toFixed(1)}×`}
-            touch
-            testId="phone-amount-slider"
-          />
-          {p.midiProps && <ToolAmountLearn tool={p.tool} midi={toolMidiOf(p.midiProps.midi, !!p.midiProps.dawStatus?.on)} row testId="phone-amount-learn" />}
+        <div
+          className="pointer-events-auto mx-3 mb-2 min-h-0 overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-surface/90 px-4 pt-3 backdrop-blur-xl landscape:mb-1 landscape:py-1 landscape:[&_[data-slider]]:mb-0 landscape:[&_[data-slider]>.mb-2]:mb-0"
+          data-testid="phone-amount"
+        >
+          {/* Side by side with MIDI Learn in landscape so the Amount panel never pushes the dock off a 390 px screen (8-tabs-b-2). */}
+          <div className={`flex flex-col landscape:flex-row landscape:items-center landscape:gap-4 ${p.tool === 'press' || p.tool === 'magnet' ? 'landscape:mb-2' : ''}`}>
+            <div className="min-w-0 flex-1">
+              <Slider
+                label={`${TOOLS.find(t => t.id === p.tool)?.label ?? ''} · ${TOOL_AMOUNT_MEANS[p.tool] ?? 'amount'}`}
+                value={p.amount}
+                min={TOOL_AMOUNT.min}
+                max={TOOL_AMOUNT.max}
+                step={TOOL_AMOUNT.step}
+                onChange={p.onAmount}
+                display={`${p.amount.toFixed(1)}×`}
+                touch
+                testId="phone-amount-slider"
+              />
+            </div>
+            {p.midiProps && (
+              <div className="shrink-0 landscape:[&>div]:mt-0">
+                <ToolAmountLearn tool={p.tool} midi={toolMidiOf(p.midiProps.midi, !!p.midiProps.dawStatus?.on)} row testId="phone-amount-learn" />
+              </div>
+            )}
+          </div>
           {/*
             The Press's three under its Amount: one under another in portrait,
             side by side in landscape, where four rows pushed the dock off the
@@ -1606,6 +1619,8 @@ export const PhoneStage = memo(function PhoneStage(p: PhoneStageProps) {
               <PhoneInkTitle settings={p.mixer.settings} onSetting={p.mixer.onSetting} hasMark={p.mixer.hasMark} />
             </>
           )}
+          <SectionLabel>Ready for the show</SectionLabel>
+          <PhoneReady />
           <SectionLabel>Show &amp; Tools</SectionLabel>
           <div className="grid grid-cols-3 gap-1.5">
             <Tile
@@ -1715,7 +1730,7 @@ const PhoneHeader = memo(function PhoneHeader(p: {
   const { signedOut } = p;
   const inputLost = useInputLost();
   return (
-    <div className="pointer-events-none flex flex-col gap-1.5 px-3 landscape:gap-1 landscape:pt-1" style={{ paddingTop: 'max(10px, env(safe-area-inset-top))' }}>
+    <div className="pointer-events-none flex shrink-0 flex-col gap-1.5 px-3 pt-[max(10px,env(safe-area-inset-top))] landscape:gap-1 landscape:pt-[max(4px,env(safe-area-inset-top))]">
       <div className="pointer-events-none flex items-start justify-between gap-2">
         <button
           onClick={p.onOpenLooks}
@@ -1836,7 +1851,7 @@ const PhoneDock = memo(function PhoneDock(p: {
   const { sheet } = p;
   return (
     <div
-      className="pointer-events-auto flex flex-col gap-1 border-t border-border bg-black/55 px-2 pt-1 landscape:gap-0.5 landscape:pt-0.5 backdrop-blur-xl"
+      className="pointer-events-auto flex shrink-0 flex-col gap-1 border-t border-border bg-black/55 px-2 pt-1 landscape:gap-0.5 landscape:pt-0.5 backdrop-blur-xl"
       style={{ paddingBottom: 'max(4px, env(safe-area-inset-bottom))' }}
       data-testid="phone-dock"
     >
@@ -1854,7 +1869,7 @@ const PhoneDock = memo(function PhoneDock(p: {
               aria-checked={on}
               aria-label={on ? `${label}, in hand. Tap again for its amount` : label}
               data-testid={`phone-tool-${id}`}
-              className={`relative flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${
+              className={`relative flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[12px] ${
                 on ? `${LIT} translate-y-[2px]` : 'border-transparent text-text-2 active:bg-active'
               }`}
             >
@@ -1872,7 +1887,7 @@ const PhoneDock = memo(function PhoneDock(p: {
           aria-pressed={sheet === 'dye'}
           aria-label={`Dye: ${p.liquidName ?? 'none'}. Choose a bottle and its colour`}
           data-testid="phone-open-dye"
-          className={`flex h-[52px] min-w-0 flex-col landscape:h-12 items-center justify-center gap-0.5 rounded-lg border text-[12px] ${sheet === 'dye' ? LIT : 'border-transparent text-text-2 active:bg-active'}`}
+          className={`flex h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[12px] ${sheet === 'dye' ? LIT : 'border-transparent text-text-2 active:bg-active'}`}
         >
           {/* The bottle in hand, filled to what is left of the Dye Budget (PLAN 35e); it leans while its sheet is open. */}
           <LiveBottle colour={p.liquidColour} read={p.dyeRoom} height={20} tipped={sheet === 'dye'} testId="phone-dye-bottle" />

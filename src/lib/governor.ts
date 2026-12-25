@@ -2,6 +2,16 @@ import { isGlobalAmbientMode } from './ambient.ts';
 import type { QualityRung } from './platform';
 import { Cadence } from './stepClock';
 import { CarryWatch, type CarryReading } from './carryWatch';
+import {
+  CarriedLadders,
+  carryLadderMemory,
+  GovernorMemo,
+  HELD_AFTER_S,
+  rungKey,
+  type StepMemo,
+} from './governorMemo';
+
+export type { StepMemo } from './governorMemo';
 import { StepRates } from './stepRates';
 
 /**
@@ -264,18 +274,10 @@ const LAG_OUTSIDE_K = 0.002;
  * ms quiet and recording (1.03 of the budget) and stays, the Clock's 1024²
  * (6.8 ms quiet, 1.52; 14.4 recording) does not.
  *
- * A step measured on another plate is not this one's. A look's layers are
- * the step, so when the step on the grid the plate is on stays more than
- * `MEMO_DRIFT` from what was kept for it for `MEMO_DRIFT_S`, the plate has
- * changed (a new look, a layer on, a GPU gone hot) and every grid's
- * measurement is let go: Lava's 768² step is about 7.8 ms and the Clock's
- * 4.0, so a change of look is seen. Held for seconds, because the average
- * is noisy: on one plate the Mac's read 3.6 to 5.0 ms at 512² over a minute
- * (up to 17% from its mean), and one hitch of 25 ms in the GPU's timing
- * moves it 25% for a few frames (the check-skeptic: a jump of one frame
- * cleared the memory, and the Clock went back to a 1024² it had measured
- * over). Five seconds, not three: starting the recorder on the Mac slows
- * every pass for about three (long frames of 100 to 140 ms, 12-08 run2).
+ * A step measured on another plate is not this one's (Lava's 768² step is
+ * about 7.8 ms and the Clock's 4.0): if a grid stays far from what was kept
+ * for it, every grid's measurement is let go (`MEMO_DRIFT`, `MEMO_DRIFT_S` in
+ * `governorMemo.ts`).
  *
  * And only one rung of curiosity, from the rung the plate opened on. Past
  * that the cells say nothing either way:
@@ -298,8 +300,6 @@ const LAG_OUTSIDE_K = 0.002;
 const EXPLORE_UNDER = 0.9;
 const EXPLORE_OVER = 2;
 const LEAVE_OVER = 1.2;
-const MEMO_DRIFT = 0.35;
-const MEMO_DRIFT_S = 5;
 /**
  * A measured grid this plate has left is taken again only where it prices
  * under `RETAKE` of the budget, and the one rung above the opening one is
@@ -320,40 +320,6 @@ const MEMO_DRIFT_S = 5;
  */
 const RETAKE = 0.85;
 const SUSPECT_OVER = 2;
-/**
- * A rung's drawing, measured, instead of guessed from its pixels (PLAN
- * 47p-7c-2w-e, `drawAt`, `rungKey`).
- *
- * What was reported: on the owner's 120 Hz MacBook Pro Galaxy never drew at
- * two pixels to the point (`npm run toprung`, 12-12: 0% of its time, every
- * way), and the owner's eye reads one pixel on a Retina panel as "pixelated
- * and shitty". The governor priced the two-pixel rung as the one-pixel
- * drawing times its pixels, four: Galaxy's 2.8 ms at 512² and one pixel came
- * to 11.2, with a 3.4 ms step 14.6 against 11, and the rung was never tried.
- * What the Mac measured, pinned on each (`npm run framecost -- --display
- * native --query rung=1|2`, 12-12, origin/main 31c021e): the drawing 2.75 ms
- * at one pixel and 4.98 at two, 1.8 times for four times the pixels, the
- * whole frame 8.4 ms of GPU work and not one refresh of 120.5 Hz missed in
- * 24 s. The plate pass went 1.96 → 4.16 (2.1 times), and the particle splat
- * (0.8 ms) is drawn on the solver's grid at any pixels. So the four is a
- * ceiling, not an estimate: some of a drawing is the grid's and some is the
- * pass's own starting, as the step is mostly the cost of starting its passes
- * at 512² on that GPU (`stepAt`).
- *
- * So the drawing is kept per rung, grid and pixels, as the step is per grid,
- * and a rung that has been drawn on is priced at what it cost. The one rung
- * above the opening one that only adds pixels is tried by the same rules as
- * an untried grid (`EXPLORE_UNDER`, `EXPLORE_OVER`): Galaxy's opening rung
- * prices 6.1 of 11 and its pixels by four 14.6, under 22, so it goes, holds
- * at 8.4 and stays. A look whose drawing really is four times goes, settles
- * over `LEAVE_OVER` and comes back, its measured drawing then pricing it out
- * for as long as the look plays; and its grid is not counted left
- * (`leftAt`), since the grid held: only pixels went (`pixelsLeftAt`). One
- * left more than `SUSPECT_OVER` over is tried again as untried when its
- * retry clock runs out, as a grid is: a recorder starting, or another app
- * taking the GPU for a few seconds, is not what the pixels cost.
- */
-const rungKey = (r: QualityRung): string => `${r.grid}@${r.dpr}`;
 /**
  * A missed step: a frame interval that owes a step and a half or more, or a
  * frame that drew two steps (one the audience never saw). Either way the
@@ -466,25 +432,6 @@ const RETRY_DOUBLINGS = 4;
  * (the check-skeptic's model of the first version; `npm run rungs`).
  */
 const FORGIVE_AFTER_S = 600;
-/**
- * How long the plate must hold one rung, with no move of any kind, before
- * that rung is kept as the one this GPU and look settle on (`held` in
- * `StepMemo`, PLAN 47p-7c-2s), the rung the next launch opens on.
- *
- * Why a hold and not the last rung measured: the memo outlives the session,
- * and the session can end anywhere. Chemical Clock on the Air tries 1024²
- * for under five seconds before it gives it back (`npm run rungs`, the
- * 47p-7c-2r lines), and retries it every 90 s and more; a launch that
- * opened on whatever rung the app was closed on would open on 1024² about
- * one close in twenty, and spend the first seconds of a show on a grid the
- * GPU cannot hold. Thirty seconds is six of those tries long and four
- * `UP_AFTER_S` windows: a climb that is going to be undone is undone well
- * inside it, and a show that has held its rung that long has found it.
- * Shorter than `FORGIVE_AFTER_S`'s ten minutes on purpose: that clock
- * forgives failures, which is a stronger claim than naming a rung to open on,
- * and a launch that is closed after five minutes should still teach the next.
- */
-const HELD_AFTER_S = 30;
 
 /**
  * How many solver steps a second to ask for (H2b, docs/roadmap.md).
@@ -571,20 +518,6 @@ export interface GovernorMove {
   predictedMs: number | null;
 }
 
-/** Per-grid GPU step measurements kept across sessions for one GPU, look and solver build (PLAN 47p-7c-2s). */
-export interface StepMemo {
-  /** Grid size → measured solver step time (ms). */
-  stepAt: Record<number, number>;
-  /** Grid size → work/budget ratio when a climb to it was undone (`over` or `LAG_BEHIND`). */
-  leftAt: Record<number, number>;
-  /**
-   * The rung the plate last held for `HELD_AFTER_S` with no move: what the
-   * next launch on this GPU and look opens on (`openOnHeld`). Absent until a
-   * rung has been held that long; dropped with the steps when they drift.
-   */
-  held?: { grid: number; dpr: number };
-}
-
 export class QualityGovernor {
   private index: number;
   private start: number;
@@ -592,10 +525,8 @@ export class QualityGovernor {
   private readonly failed = new Map<number, number>();
   /** How many times each rung, post level and step rate has failed with no tool held: the doubling's count. */
   private readonly failCounts = { rung: new Map<number, number>(), post: new Map<number, number>(), steps: new Map<number, number>() };
-  /** Timed rung failures remembered per ladder across `carry` rebuilds when a wall comes and goes (14c-governor). */
-  private readonly carriedLadders = new Map<string, { failed: Map<number, number>; counts: Map<number, number>; steps: number; steppedDownStart?: number }>();
-  /** Grids that could not be built (`failRung`, `Infinity`), remembered by grid across ladders (14c-governor). */
-  private readonly carriedFailedGrids = new Set<number>();
+  /** Ladder-scoped failure memory carried across `carry` rebuilds (14c-governor, `governorMemo.ts`). */
+  private readonly carried = new CarriedLadders();
   private emaFrame = 16.7;
   /*
     The frame interval as the step clock's catch-up reads it (`paceMs`):
@@ -648,24 +579,12 @@ export class QualityGovernor {
   private emaDraw = 0;
   /** The rung those two were measured on: a move scales them to the new one before it measures again. */
   private costRung: QualityRung;
-  /** Each grid's step as measured once the plate had settled on it (ms, PLAN 47p-7c-2r, `MEMO_DRIFT`). */
-  private readonly stepAt = new Map<number, number>();
-  /** Each rung's drawing as measured when its step was kept (ms, `rungKey`, PLAN 47p-7c-2w-e); this look's only. */
-  private readonly drawAt = new Map<string, number>();
-  /** How far over the budget each pixel rung was when it was left (`rungKey`, `SUSPECT_OVER`): `leftAt`'s, for pixels. */
-  private readonly pixelsLeftAt = new Map<string, number>();
+  /** Per-grid step and drawing measurements, leave ratios, held rung and handover state (`governorMemo.ts`). */
+  private readonly stepMemo = new GovernorMemo();
+  /** Exposed for `scripts/rungs-pixels.mjs`, which reads `g.drawAt.size`. */
+  private get drawAt(): Map<string, number> { return this.stepMemo.drawAt; }
   /** Since when a rung above the opening one has cost more than `LEAVE_OVER` of the budget. */
   private overSince: number | null = null;
-  /** Since when the step on this grid has been more than `MEMO_DRIFT` from the one kept for it. */
-  private driftSince: number | null = null;
-  /** How far over the budget each grid was when a climb to it was undone (`SUSPECT_OVER`). */
-  private readonly leftAt = new Map<number, number>();
-  /** The rung held `HELD_AFTER_S` with no move, kept for the next launch (`StepMemo.held`, PLAN 47p-7c-2s). */
-  private held: { grid: number; dpr: number } | null = null;
-  /** This governor opened on a held rung (`openOnHeld`) and has not moved since: the opening is still the memo's, not a verdict of its own. */
-  private openedOnHeld = false;
-  /** True while a look crossfade is handing over, so partial transition steps do not clear the incoming look's memo. */
-  private handover = false;
   /** Called only when `stepAt` or `leftAt` changes, so `engine/governor.ts` can persist it without per-frame work. */
   onMemo: ((memo: StepMemo) => void) | null = null;
   /** The share of recent frames that missed a step (`MISS_STEPS`): owed a step and a half, or drew two. */
@@ -744,68 +663,34 @@ export class QualityGovernor {
     if (!from) return next;
     // The GPU's pace is the GPU's, whatever ladder it is now on: a carried rebuild keeps it (19ak-66i).
     next.emaPace = from.emaPace;
-    const ladderKey = (rs: QualityRung[]) => rs.map((x) => `${x.grid}@${x.dpr}`).join(' ');
-    for (const [k, v] of from.carriedLadders) {
-      next.carriedLadders.set(k, {
-        failed: new Map(v.failed),
-        counts: new Map(v.counts),
-        steps: v.steps,
-        steppedDownStart: v.steppedDownStart,
-      });
-    }
-    for (const g of from.carriedFailedGrids) next.carriedFailedGrids.add(g);
-    const fromKey = ladderKey(from.rungs);
-    const fromMem = next.carriedLadders.get(fromKey) ?? {
-      failed: new Map<number, number>(),
-      counts: new Map<number, number>(),
-      steps: from.steps,
-      steppedDownStart: from.everSteppedDown ? from.start : undefined,
-    };
-    fromMem.steps = from.steps;
-    if (from.everSteppedDown) {
-      fromMem.steppedDownStart = fromMem.steppedDownStart !== undefined
-        ? Math.min(fromMem.steppedDownStart, from.start)
-        : from.start;
-    }
-    from.rungs.forEach((r, i) => {
-      const failedAt = from.failed.get(i);
-      const count = from.failCounts.rung.get(i) ?? 0;
-      if (failedAt === Number.POSITIVE_INFINITY) next.carriedFailedGrids.add(r.grid);
-      if (failedAt !== undefined) {
-        const prev = fromMem.failed.get(i) ?? -Infinity;
-        fromMem.failed.set(i, Math.max(failedAt, prev));
-      }
-      if (count > 0) {
-        const prev = fromMem.counts.get(i) ?? 0;
-        fromMem.counts.set(i, Math.max(count, prev));
-      }
-    });
-    next.carriedLadders.set(fromKey, fromMem);
-
-    const nextKey = ladderKey(next.rungs);
-    const mem = next.carriedLadders.get(nextKey);
-    if (mem) {
-      for (const [i, t] of mem.failed) next.failed.set(i, t);
-      for (const [i, c] of mem.counts) next.failCounts.rung.set(i, c);
-      if (mem.steppedDownStart !== undefined && mem.steppedDownStart < next.start) {
-        next.start = mem.steppedDownStart;
-        next.everSteppedDown = true;
-      }
-    }
-    next.rungs.forEach((r, i) => {
-      if (next.carriedFailedGrids.has(r.grid)) next.failed.set(i, Number.POSITIVE_INFINITY);
-    });
-    if (!pin) {
-      while (next.index < next.rungs.length - 1 && next.failed.get(next.index) === Number.POSITIVE_INFINITY) {
-        next.index += 1;
-        next.everSteppedDown = true;
-      }
-      next.costRung = next.rung;
-    }
-    const ladderRungWaiting = mem !== undefined && [...mem.failed.entries()].some(
-      ([i, t]) => Number.isFinite(t) && now - t < next.retryAfter('rung', i),
+    const carried = carryLadderMemory(
+      {
+        carried: from.carried,
+        rungs: from.rungs,
+        failed: from.failed,
+        failCountsRung: from.failCounts.rung,
+        steps: from.steps,
+        everSteppedDown: from.everSteppedDown,
+        start: from.start,
+      },
+      {
+        carried: next.carried,
+        rungs: next.rungs,
+        failed: next.failed,
+        failCountsRung: next.failCounts.rung,
+        start: next.start,
+        index: next.index,
+        everSteppedDown: next.everSteppedDown,
+        retryAfterRung: (i) => next.retryAfter('rung', i),
+      },
+      now,
+      pin,
     );
-    next.steps = ladderRungWaiting ? Math.max(from.steps, mem.steps) : from.steps;
+    next.start = carried.start;
+    next.index = carried.index;
+    next.steps = carried.steps;
+    next.everSteppedDown = carried.everSteppedDown;
+    if (!pin) next.costRung = next.rung;
     for (const [k, t] of from.stepsFailed) next.stepsFailed.set(k, t);
     for (const [k, c] of from.failCounts.steps) next.failCounts.steps.set(k, c);
     next.heavyPost = from.heavyPost;
@@ -814,13 +699,9 @@ export class QualityGovernor {
     next.ambientResetPending = from.ambientResetPending;
     // What the carries said is the plate's, not the ladder's (PLAN 53-2): a wall coming does not make a press slower.
     next.carries.copyFrom(from.carries);
-    // What each grid's step cost is the plate's too (PLAN 47p-7c-2r): a wall coming does not make a grid cheaper.
-    for (const [grid, ms] of from.stepAt) next.stepAt.set(grid, ms);
-    for (const [grid, ratio] of from.leftAt) next.leftAt.set(grid, ratio);
-    next.held = from.held;
+    next.stepMemo.copyFrom(from.stepMemo);
     // The lag outside the plate is the machine's (a projector's window, the compositor), not the look's: a new look does not test it again.
     next.lagOutside = from.lagOutside;
-    next.handover = from.handover;
     next.onMemo = from.onMemo;
     return next;
   }
@@ -1376,17 +1257,17 @@ export class QualityGovernor {
           : price;
         // Or the same grid at more pixels, never drawn on by this look (PLAN 47p-7c-2w-e, `drawAt`).
         const newGrid = above >= 0 && this.rungs[above].grid !== this.costRung.grid
-          && (!this.stepAt.has(this.rungs[above].grid) || (this.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER);
+          && (!this.stepMemo.stepAt.has(this.rungs[above].grid) || (this.stepMemo.leftAt.get(this.rungs[above].grid) ?? 0) > SUSPECT_OVER);
         // Only where each drawing is an image (`oneDrawAnImage`): drawn faster than its steps, a plate pays its pixels on every
         // refresh and the average's line (`lineAt`) is what prices them, which `LEAVE_OVER` was never fitted to.
         const newPixels = above >= 0 && this.rungs[above].grid === this.costRung.grid && this.rungs[above].dpr > this.costRung.dpr
-          && (!this.drawAt.has(rungKey(this.rungs[above])) || (this.pixelsLeftAt.get(rungKey(this.rungs[above])) ?? 0) > SUSPECT_OVER)
+          && (!this.drawAt.has(rungKey(this.rungs[above])) || (this.stepMemo.pixelsLeftAt.get(rungKey(this.rungs[above])) ?? 0) > SUSPECT_OVER)
           && this.oneDrawAnImage();
         const untried = above >= 0 && above === this.start - 1 && (newGrid || newPixels)
           && here < EXPLORE_UNDER * budget && byCells < EXPLORE_OVER * budget;
         // A grid previously left (`failedAt` this session, or `leftAt` kept across sessions, PLAN 47p-7c-2s)
         // is retaken only well under budget (`RETAKE`), unless `untried` says its reading was a transient.
-        const left = failedAt !== undefined || (above >= 0 && this.leftAt.has(this.rungs[above].grid));
+        const left = failedAt !== undefined || (above >= 0 && this.stepMemo.leftAt.has(this.rungs[above].grid));
         const rungFree = above >= 0 && (failedAt === undefined || now - failedAt >= this.retryAfter('rung', above))
           && (price < (left ? RETAKE : 1) * budget || untried) && this.carries.fits(this.rungs[above].grid, this.stepRate);
         if (rungFree && this.index > this.start) {
@@ -1446,7 +1327,7 @@ export class QualityGovernor {
         }
         this.fastSince = now;   // nothing to climb to; keep the clock fresh
         // Why not, for the debug page (`trail`): on the 120 Hz Mac the plate sat at its opening rung with every frame on time, and nothing said which gate held it.
-        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${price.toFixed(2)} of ${budget.toFixed(2)} ms (${this.stepAt.has(this.rungs[above].grid) ? 'measured' : 'by its cells'}), carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms, priced ${work.toFixed(2)}`;
+        if (above >= 0) this.climbNote = `${now.toFixed(1)}s held ${this.rung.grid}²: ${this.rungs[above].grid}² would cost ${price.toFixed(2)} of ${budget.toFixed(2)} ms (${this.stepMemo.stepAt.has(this.rungs[above].grid) ? 'measured' : 'by its cells'}), carries ${this.carries.fits(this.rungs[above].grid, this.stepRate) ? 'fit' : 'would cap'}, ${failedAt === undefined ? 'never failed' : `failed ${(now - failedAt).toFixed(0)} s ago`}; step ${this.emaStep.toFixed(2)} draw ${this.emaDraw.toFixed(2)} work ${this.emaWork.toFixed(2)} ms, priced ${work.toFixed(2)}`;
       }
       return false;
     }
@@ -1524,8 +1405,7 @@ export class QualityGovernor {
    * (`pixelsLeftAt`, PLAN 47p-7c-2w-e): the grid held.
    */
   private leaving(to: number, work: number): void {
-    if (this.rungs[to]?.grid === this.rung.grid) this.pixelsLeftAt.set(rungKey(this.rung), work / WORK_BUDGET_MS);
-    else this.leftAt.set(this.rung.grid, work / WORK_BUDGET_MS);
+    this.stepMemo.leaving(this.rung, this.rungs[to], work, WORK_BUDGET_MS);
   }
 
   /** The plate's screen refresh in ms (`screenS`), a 60 Hz one until it is judged. */
@@ -1588,7 +1468,7 @@ export class QualityGovernor {
     // with timings has landed since the last move, and the last one until then.
     // A grid measured once settled is priced at what it cost (PLAN 47p-7c-2r, `stepAt`); the cells are the guess for one never run.
     const from = this.costRung;
-    const step = rung.grid === from.grid ? this.emaStep : this.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
+    const step = rung.grid === from.grid ? this.emaStep : this.stepMemo.stepAt.get(rung.grid) ?? this.emaStep * (rung.grid / from.grid) ** 2;
     // A rung drawn on is priced at its drawing (`drawAt`, PLAN 47p-7c-2w-e); one never drawn on by its pixels, a ceiling.
     const same = rung.grid === from.grid && rung.dpr === from.dpr;
     const draw = same ? this.emaDraw : this.drawAt.get(rungKey(rung)) ?? this.emaDraw * (rung.dpr / from.dpr) ** 2;
@@ -1603,7 +1483,7 @@ export class QualityGovernor {
     const cur = this.rung;
     if (cur !== this.costRung) {
       // Carried over at what the new grid was measured to cost, where it has been, else by its cells.
-      this.emaStep = cur.grid === this.costRung.grid ? this.emaStep : this.stepAt.get(cur.grid) ?? this.emaStep * (cur.grid / this.costRung.grid) ** 2;
+      this.emaStep = cur.grid === this.costRung.grid ? this.emaStep : this.stepMemo.stepAt.get(cur.grid) ?? this.emaStep * (cur.grid / this.costRung.grid) ** 2;
       this.emaDraw = this.drawAt.get(rungKey(cur)) ?? this.emaDraw * (cur.dpr / this.costRung.dpr) ** 2;
       this.costRung = cur;
     }
@@ -1619,104 +1499,27 @@ export class QualityGovernor {
 
   /** Snapshot of the per-grid step measurements kept by this governor (PLAN 47p-7c-2s). */
   memo(): StepMemo {
-    const stepAt: Record<number, number> = {};
-    const leftAt: Record<number, number> = {};
-    for (const [g, ms] of this.stepAt) if (Number.isFinite(ms) && ms > 0) stepAt[g] = ms;
-    for (const [g, ratio] of this.leftAt) if (Number.isFinite(ratio) && ratio > 0) leftAt[g] = ratio;
-    return this.held ? { stepAt, leftAt, held: { ...this.held } } : { stepAt, leftAt };
+    return this.stepMemo.snapshot();
   }
 
   /** Replace per-grid measurements from a persisted memo for this GPU, look and solver build (PLAN 47p-7c-2s). */
   loadMemo(memo: StepMemo | null | undefined): void {
-    this.stepAt.clear();
-    this.leftAt.clear();
-    this.drawAt.clear();
-    this.pixelsLeftAt.clear();
-    this.driftSince = null;
-    this.held = null;
-    if (!memo) return;
-    for (const [k, v] of Object.entries(memo.stepAt ?? {})) {
-      const g = Number(k);
-      if (Number.isFinite(g) && g > 0 && typeof v === 'number' && Number.isFinite(v) && v > 0) this.stepAt.set(g, v);
-    }
-    for (const [k, v] of Object.entries(memo.leftAt ?? {})) {
-      const g = Number(k);
-      if (Number.isFinite(g) && g > 0 && typeof v === 'number' && Number.isFinite(v) && v > 0) this.leftAt.set(g, v);
-    }
-    const h = memo.held;
-    if (h && typeof h.grid === 'number' && typeof h.dpr === 'number' && h.grid > 0 && h.dpr > 0 && Number.isFinite(h.grid) && Number.isFinite(h.dpr)) {
-      this.held = { grid: h.grid, dpr: h.dpr };
-    }
+    this.stepMemo.load(memo);
   }
 
-  /**
-   * Open on the rung this GPU and look last held (`StepMemo.held`, PLAN
-   * 47p-7c-2s, 47p-7c-2x), in place of the ladder's opening rung, above or
-   * below it. True when it moved.
-   *
-   * What was wrong: the steps of every grid were kept across launches, but a
-   * launch still opened on the ladder's start (512² on a laptop). Above it,
-   * Chemical Clock on the Air spent its first ten seconds climbing to 768²
-   * every time. Below it, `openOnHeld` originally searched only
-   * `i < this.start`, so on the 2026-12-18 Air reading (47p-7c-2x) a second
-   * launch whose memo held 384² (Chemical Clock) or 256² (Lava Lamp) still
-   * opened at 512² and spent eight seconds walking 512 → 384 → 256 (200/229
-   * samples over 11 ms, worst 102 ms for Clock; 93/232, worst 182 ms for Lava
-   * Lamp). A climb or step-down is how a governor learns what it does not
-   * know; at launch, on a GPU and look it has watched for half a minute or
-   * more on this solver build, it knows.
-   *
-   * Why the held rung and not the measured steps priced against the budget:
-   * a price needs the drawing's cost, the step rate and the screen's
-   * refresh, none of which a launch has measured yet (`drawAt` is this
-   * look's only and not kept), and a price wrong by a tenth opens on a grid
-   * one rung off. The held rung is the verdict all of those reached together
-   * on this machine. A wrong one corrects itself either way: above start,
-   * `LEAVE_OVER` and the slow/lag verdicts take it back within `DOWN_AFTER_S`
-   * of the settling and count it in `leftAt`; below start, a faster launch
-   * trips `MEMO_DRIFT` and climbs back to `start` once it clears.
-   *
-   * What it leaves alone: `start` stays the ladder's, so renders
-   * (`openingRung`), ambient mode (which never sits above the opening rung)
-   * and "stepped down" keep their meaning; a pinned or ambient governor, one
-   * that has already moved, a rung that could not be built (`failRung`), and
-   * a held rung equal to `start` are not opened on. An exact rung, grid and
-   * pixels: the same grid at other pixels is another rung, priced by
-   * `drawAt`, which a launch has not measured.
-   */
+  /** Open on the rung this GPU and look last held (`StepMemo.held`, PLAN 47p-7c-2s, 47p-7c-2x). */
   openOnHeld(): boolean {
-    if (this.pinned || this.ambient) return false;
-    // A look that replaces the launch's first one within the window (the
-    // engine's `LOOK_AT_LAUNCH_S`) re-opens. When the first look's held rung
-    // was opened on and nothing has moved since, that opening was its memo's,
-    // not this plate's verdict: undo it, so a look never held opens at the
-    // ladder's start rather than on the last look's grid (a review found a
-    // held 768² carried to a look this GPU had never played).
-    const undo = this.openedOnHeld && this.index !== this.start;
-    if (this.index !== this.start && !undo) return false;
+    const next = this.stepMemo.openOnHeld(this.rungs, this.start, this.index, this.failed, this.pinned, this.ambient);
+    if (next === null) return false;
     const was = this.index;
-    this.index = this.start;
-    this.openedOnHeld = false;
-    if (this.held) {
-      const { grid, dpr } = this.held;
-      for (let i = 0; i < this.rungs.length; i++) {
-        if (i === this.start) continue;
-        const r = this.rungs[i];
-        if (r.grid !== grid || r.dpr !== dpr) continue;
-        if (this.failed.get(i) === Number.POSITIVE_INFINITY) break;
-        this.index = i;
-        this.openedOnHeld = true;
-        break;
-      }
-    }
+    this.index = next;
     this.costRung = this.rung;
     return this.index !== was;
   }
 
   /** Pause `MEMO_DRIFT` while a look crossfade is blending two looks so the outgoing look does not wipe the incoming look's memo. */
   setHandover(on: boolean): void {
-    this.handover = on;
-    if (on) this.driftSince = null;
+    this.stepMemo.setHandover(on);
   }
 
   private emitMemo(): void {
@@ -1725,45 +1528,17 @@ export class QualityGovernor {
 
   /** Keep the rung the plate has held `HELD_AFTER_S` (`StepMemo.held`), told only when it changes. */
   private keepHeld(): void {
-    // Ambient holds the opening rung by rule, not because the GPU found it: no verdict on the next launch.
-    if (this.handover || this.pinned || this.ambient) return;
-    const r = this.rung;
-    if (this.held && this.held.grid === r.grid && this.held.dpr === r.dpr) return;
-    this.held = { grid: r.grid, dpr: r.dpr };
-    this.emitMemo();
+    if (this.stepMemo.keepHeld(this.rung, this.pinned, this.ambient)) this.emitMemo();
   }
 
-  /**
-   * Keep the step of the grid the plate has settled on (`stepAt`, PLAN
-   * 47p-7c-2r). Kept once a visit, when the settling ends, and again as it
-   * leaves (`moved`), and not every frame: a value that followed the step
-   * frame by frame could never be seen to change. Measured against it, a
-   * step that has stayed more than `MEMO_DRIFT` away for `MEMO_DRIFT_S` is a
-   * different plate, and every grid's measurement goes with the one that
-   * changed. Leaving, the step is kept as it stands, with no verdict on it.
-   */
+  /** Keep the step of the grid the plate has settled on (`stepAt`, PLAN 47p-7c-2r). */
   private remember(now: number, leaving = false): void {
-    // `costRung` is the rung the step was last measured on: the one being left, in `moved`, its index already changed.
-    if (!(this.emaStep > 0) || (!leaving && (this.handover || this.costRung !== this.rung))) return;
-    const grid = this.costRung.grid;
-    if (leaving) { this.stepAt.set(grid, this.emaStep); this.drawAt.set(rungKey(this.costRung), this.emaDraw); this.emitMemo(); return; }
-    if (!this.drawAt.has(rungKey(this.costRung))) this.drawAt.set(rungKey(this.costRung), this.emaDraw);
-    // A rate change is not a different plate (stepRates.ts).
-    this.rates.settle(this.stepAt, this.stepRate, grid, this.emaStep);
-    const kept = this.stepAt.get(grid);
-    if (kept === undefined) { this.stepAt.set(grid, this.emaStep); this.emitMemo(); return; }
-    if (Math.abs(this.emaStep / kept - 1) <= MEMO_DRIFT) { this.driftSince = null; return; }
-    this.driftSince ??= now;
-    if (now - this.driftSince < MEMO_DRIFT_S) return;
-    this.stepAt.clear();
-    this.leftAt.clear();
-    this.drawAt.clear();
-    this.pixelsLeftAt.clear();
-    this.held = null;
-    this.stepAt.set(grid, this.emaStep);
-    this.drawAt.set(rungKey(this.costRung), this.emaDraw);
-    this.driftSince = null;
-    this.emitMemo();
+    // A rate change is not a different plate (stepRates.ts): the kept costs are brought to this rate before the memo
+    // judges them, under the memo's own guard (a settled rung, no crossfade), or MEMO_DRIFT would wipe them (53-2b).
+    if (!leaving && this.emaStep > 0 && !this.stepMemo.handover && this.costRung === this.rung) {
+      this.rates.settle(this.stepMemo.stepAt, this.stepRate, this.costRung.grid, this.emaStep);
+    }
+    if (this.stepMemo.remember(now, this.rung, this.costRung, this.emaStep, this.emaDraw, leaving)) this.emitMemo();
   }
 
   /** The first rung below of a smaller grid, or -1 (PLAN 53-2): one that only drops pixels leaves the carries where they were. */
@@ -1857,8 +1632,7 @@ export class QualityGovernor {
   private moved(now: number, why: GovernorMove['why'], predictedMs: number | null = null): boolean {
     // What the rung it leaves cost, settled (`stepAt`): measured on it since the last move and past that move's settling.
     if (now >= this.settleUntil) this.remember(now, true);
-    this.driftSince = null;
-    this.openedOnHeld = false;
+    this.stepMemo.onMoved();
     // Any other move ends a row of moves made on the lag: what it changes is not the lag's test.
     if (!this.lagPending) this.lagTest = null;
     this.moveLog.push({ at: now, why, rung: this.index, stepRate: STEP_RATES[this.steps], post: this.post, workMs: this.emaWork, predictedMs });

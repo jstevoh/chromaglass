@@ -8,7 +8,8 @@
  *
  * Read in the code on 2026-10-24 (14ab): with the GPU solver attached, the
  * plate's CPU arrays are what the CPU's writers added since the last step (a
- * bubble's rim, a hand, a breath, a tool's few cells), and `flushDeltas`
+ * hand, a breath, a tool's few cells; a bubble's rim too, until the solver
+ * took the displaced dye over and that writer was removed), and `flushDeltas`
  * copied all 192² cells into two interleaved arrays and uploaded the dye,
  * flow and multiplier grids whole every step: 1.3 MB, and 590 KB more for a
  * hand's grid and again for a breath's, for a ring of a few hundred cells.
@@ -108,12 +109,6 @@ function writtenRows(sim) {
 const allRest = (sim) => writtenRows(sim).length === 0 && sim.dyeAdd.every((v) => v === 0) && sim.velAdd.every((v) => v === 0);
 
 /*
-  The bubbles' rim and fill run only with Thin Gap off now (PLAN 15g-8b): on
-  a thin gap the carries keep a bubble's colour and the CPU stands down, so
-  their frames are laid on the old plate, the one place they still write,
-  and one more check below asks that on a thin gap they write nothing.
-*/
-/*
   The old plate is asked by the solver's own flag, and since PLAN 19ak-32
   (thinGapNow.ts, #1234) that flag is the answer only once the solver has
   stepped: one just attached is answered with what the look asks, which with
@@ -132,27 +127,8 @@ const frames = [
   // Radii in the 128-cell units the tools are given in (LiquidVisualizer's hand: 7).
   ['a hand in the liquid', (s) => s.fingerDrag(100, 120, 7, 0.05, 0.6, 0.2)],
   ['a breath on the film', (s) => s.blowWind(60, 150, 10, 1, 0.5, 0.5)],
-  ['a bubble\'s rim', oldPlate((s) => { s.rbSeq++; s.depositBubbleRims(new Float32Array([0.5, 0.3, 0.04, 1]), 1); })],
-  ['the bubble popped, its hole filled', oldPlate((s) => {
-    // The mirror shows the hole the bubble left, so there is something to fill.
-    const v = s.gpu.rbDyeView, R = 0.04 * L;
-    for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) if (Math.hypot(x - 0.5 * L, y - 0.3 * L) < R) v.fill(0, (x + y * L) * 4, (x + y * L) * 4 + 4);
-    s.rbSeq++; s.depositBubbleRims(new Float32Array(4), 0);
-  })],
   ['a hand elsewhere, two flushes after the last', (s) => s.fingerDrag(30, 20, 5, 0.05, -0.4, 0.3)],
   ['a breath elsewhere, its grid by rows', (s) => s.blowWind(120, 60, 10, 1, -0.5, 0.3)],
-  /*
-    A bubble far bigger than the app makes (bubbles.ts caps them at 0.07 of
-    the plate): its hole is filled from a wider ring than its rim's, and
-    marking the rim's rows for the fill left rows unsent past R = 22 cells
-    (the review of 14ab-4).
-  */
-  ['a big bubble\'s rim', oldPlate((s) => { s.rbSeq++; s.depositBubbleRims(new Float32Array([0.5, 0.5, 0.2, 1]), 1); })],
-  ['the big bubble popped, its hole filled', oldPlate((s) => {
-    const v = s.gpu.rbDyeView, R = 0.2 * L;
-    for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) if (Math.hypot(x - 0.5 * L, y - 0.5 * L) < R) v.fill(0, (x + y * L) * 4, (x + y * L) * 4 + 4);
-    s.rbSeq++; s.depositBubbleRims(new Float32Array(4), 0);
-  })],
   ['a tool\'s few cells again', (s) => s.addDensity(150, 170, 0.2)],
   ['and the next step', (s) => s.addDensity(150, 171, 0.2)],
   /*
@@ -248,20 +224,6 @@ check('a bubble\'s press, a kick\'s press and release on the old plate and the b
   squishers.map(({ f, all }) => `${f.name}: ${f.span ? `${saidRows(f)} rows said` : 'whole'}, ${MB(all)} → ${MB(f.bytes)}`).join('; '));
 const sum = (r) => r.reduce((a, f) => a + f.bytes, 0);
 console.log(`  over the ${frames.length} frames: ${MB(sum(wholeRun))} → ${MB(sum(rowsRun))}`);
-
-// On a thin gap a bubble, put down and popped, writes nothing: the carries keep its colour (PLAN 15g-8b).
-const thinSim = new FluidSimulation(L, 0, 0, 0.1);
-thinSim.attachGpu(keeper());
-thinSim.flushDeltas(0.01);
-thinSim.rbSeq++; thinSim.depositBubbleRims(new Float32Array([0.5, 0.3, 0.04, 1]), 1);
-const thinRim = writtenRows(thinSim).length;
-{ // the mirror shows the hole, as on the old plate, so there is something a fill would take
-  const v = thinSim.gpu.rbDyeView, R = 0.04 * L;
-  for (let y = 0; y < L; y++) for (let x = 0; x < L; x++) if (Math.hypot(x - 0.5 * L, y - 0.3 * L) < R) v.fill(0, (x + y * L) * 4, (x + y * L) * 4 + 4);
-}
-thinSim.rbSeq++; thinSim.depositBubbleRims(new Float32Array(4), 0);
-const thinFill = writtenRows(thinSim).length;
-check('on a thin gap a bubble\'s rim and its popped hole write nothing', thinRim === 0 && thinFill === 0, `rows ${thinRim} for the rim, ${thinFill} after the pop`);
 
 /*
   The liquids' step with the GPU holding the liquids (14ab-11). Its CPU side

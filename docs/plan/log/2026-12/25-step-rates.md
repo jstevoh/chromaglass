@@ -27,6 +27,15 @@ given up. `governor.ts` had 96 bytes of room under the 102,400 limit, so the eig
 stamped a failure and then counted it were folded into `counted(which, at, now, held)`; the file is
 102,395 bytes.
 
+The governor's split (47p-7c-2s-a) merged while this change waited on its checks, and moved the
+body of `remember()` into `src/lib/governorMemo.ts`. On the merged tree the `settle` call stays
+in the governor's own `remember()`, in front of `GovernorMemo.remember` and under the memo's own
+guard (a settled rung, no crossfade), `governor.ts` is 89,045 bytes, and `npm run rungs` reads
+290 of 290 (284 of 290 with that one call taken out: the six replays above). `src/lib/README.md`
+was 189 bytes under the size limit on main by then, so the passage this change adds to it was cut
+from 401 bytes to 185; the file is 4 bytes under the limit and its split is already filed
+(54r-6g, 13-native-1h-13h).
+
 **What it measured.** `scripts/rungs-rates.mjs` (new, run by `npm run rungs`) replays made machines
 whose step costs k times as much at thirty as at sixty, and four table lines on `StepRates` alone.
 
@@ -79,15 +88,13 @@ machine, not assumed.
   from a Mac. 53-2b-1 learns the same ratio by making the move once.
 - **53-2b-4** (S, open): the memo saved while at thirty holds thirty's step costs, and a launch
   opens at sixty, so it reads them as a different plate after five seconds, as before this change.
-  Save the rate with the memo. Left until the governor is split (47p-7c-2s-a), which moves the
-  memo's code.
+  Save the rate with the memo, in `src/lib/governorMemo.ts`, where the split (47p-7c-2s-a) put
+  the memo's code.
 - **53-2b-5** (S, open): read the real ratio on the Air: Classic's step at thirty over its step at
   sixty, on the same grid. The replays use 1.45 to 2. `docs/plan/needs/53-2b-5-step-ratio-air.md`.
 - **53-2b-6** (S, idea): a drop to thirty that bought nothing (the ratio near two and the frame no
   shorter) could be undone at once, as a lag drop that bought nothing is (47p-7c-2n-b), instead
   of waiting out the retry. Goes with 53-2b-2.
-- **53-2b-7** (S, open): `src/lib/governor.ts` is 5 bytes under the size limit. The next change to
-  it cannot add a line until the split (47p-7c-2s-a) lands.
 
 ## Notes
 - **53-2b** 2026-12-25: a part shipped as 53-2b-1 (above). Still open: the rate-first order
@@ -107,5 +114,6 @@ machine, not assumed.
   `docs/plan/needs/48q-5-splodascope-pace-mac.md`.
 - **53-3k-2** 2026-12-25: stays an idea. A narrower spread at sixty needs the stabler,
   pressure-coupled tension step first and is judged on looks; nothing to build in this lane.
-- **47p-7c-2s-a** 2026-12-25: the split now has one more module to keep beside the governor
-  (`src/lib/stepRates.ts`), and `governor.ts` is 5 bytes under the limit until it lands.
+- **47p-7c-2s-a** 2026-12-25: the split merged while this change waited. `src/lib/stepRates.ts`
+  stays a module beside the governor, and its one call into the memo's costs was carried to the
+  governor's `remember()`, in front of `GovernorMemo.remember`.

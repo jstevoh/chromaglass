@@ -22,6 +22,8 @@
  * unstepped without anyone having to remember to say so when it is attached.
  */
 import type { VisualizerSettings } from '../types';
+import type { GpuStepParams } from '../gpu/solverTypes';
+import { THIN_GAP_THICKNESS } from '../gpu/fluid';
 
 const ran = new WeakSet<object>();
 
@@ -42,4 +44,31 @@ export function thinNow(solver: { readonly thinGapLive?: boolean } | null, setti
     it is one.
   */
   return (settings?.thinGap ?? 1) > 0.5;
+}
+
+const c01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/**
+ * The gap liquid's law, as a step is told it: how thick the liquid is at rest
+ * (Thickness, PLAN 18a) and how much it thins where it is sheared (Shear
+ * Thinning, PLAN 53-17; 0 is the Newtonian plate, and the solver then skips
+ * the thinning whole, `gpu/wgsl/thinShear.ts`). The two are one liquid's
+ * rheology, the rest viscosity and Carreau's index, so they are handed over
+ * together, each held to 0..1.
+ *
+ * The solver's class reads the two settings itself and hands them here as
+ * numbers, and that is on purpose. `npm run panel` reads the class's own
+ * source for every setting a plate may hold of its own ("every per-plate
+ * setting is one the solver actually reads"), so a read moved out of the class
+ * reads there as a setting nobody looks at; the first cut of this took the
+ * whole settings and the panel went red on both names. What is here is the
+ * arithmetic, which fluidSimulation.ts has no room for: it is over its size
+ * budget and may not grow (`npm run sizes`), and the call is shorter than the
+ * Thickness line it replaced. It lives beside `thinNow` because both answer
+ * what the thin gap is for a step, ahead of the solver, and a module of its
+ * own would cost the class an import line it has not the bytes for.
+ */
+export function gapLaw(p: GpuStepParams, thickness: number | undefined, thinning: number | undefined): void {
+  p.gapThickness = c01(thickness ?? THIN_GAP_THICKNESS);
+  p.shearThinning = c01(thinning ?? 0);
 }
