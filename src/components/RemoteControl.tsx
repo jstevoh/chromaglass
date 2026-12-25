@@ -24,6 +24,7 @@ import { useGuests } from '../lib/guests';
 import { RemotePourText } from './RemotePourText';
 import { PhoneInkTitle } from './phone/PhoneInkTitle';
 import { PhoneCutGels } from './phone/PhoneCutGels';
+import { PhoneKaleidoscope } from './phone/PhoneKaleidoscope';
 import { PhoneLookBuild } from './phone/PhoneLookBuild';
 import { PhoneSlitScan } from './phone/PhoneSlitScan';
 import { PhoneVideoLoop } from './phone/PhoneVideoLoop';
@@ -1031,6 +1032,7 @@ function RemoteControl({ inApp }: { inApp: boolean }) {
             {settings && <PhoneSlitScan settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoLoop settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
             {settings && <PhoneVideoSignal settings={settings as VisualizerSettings} onSetting={patchThrottled} all />}
+            {settings && <PhoneKaleidoscope settings={settings as VisualizerSettings} onSetting={patchThrottled} />}
             <Slider label="Meniscus" field="meniscus" step={0.05} value={value('meniscus') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Satellites" field="satellites" step={0.05} value={value('satellites') as number | undefined} {...sliderProps} connected={connected} />
             <Slider label="Foam Coarsening" field="foamCoarsen" step={0.05} value={value('foamCoarsen') as number | undefined} {...sliderProps} connected={connected} />
