@@ -77,10 +77,13 @@ software GPU), so it is judged on main's Mac shard.
   the held writes could be sent at once with their due time and released by the engine.
 - **50d-5b-1e** *(S, V1)*: no check can move a fader on a real worker page (the browser checks
   have no hook for a ride's write), so `npm run engineworker` has no line for the ride.
-- **50d-5b-1f** *(S, V1)*: `src/lib/README.md` is 102,390 bytes, ten under the 102,400 limit
-  `npm run sizes` holds a file to (main's was 102,148 before this PR's line for `news`, which
-  was cut from 300 bytes to 242 to fit beside the link meter's). The next export written there
-  fails the check: split the README by its headings as a pure move in its own PR.
+- **50d-5b-1f** *(S, V1)*: `src/lib/README.md` is 102,378 bytes on main, 22 under the 102,400
+  limit `npm run sizes` holds a file to, so this PR's sentence for the ride's `news`, `RideNews`
+  and `RideLay` (242 bytes) could not go in it and is in `src/app/README.md`'s `ridePlate` line
+  and `ride.ts`'s own comments instead. Nothing more can be written in the lib README until it
+  is split: `readmedrift.mjs` reads one `README.md` per folder, so the split is either the
+  check learning a folder's second file or `src/lib` gaining subfolders with READMEs of their
+  own, as a pure move in its own PR, and it then takes the sentence for `news`.
 
 ## Notes
 - **50d-5c-1** read, not started: `setGpuFailure`, `setGlLost`, `setGlEpoch` and `setStaged`
