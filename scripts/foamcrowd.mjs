@@ -41,6 +41,12 @@
  *   6. one at a time: no STEP of the clock takes more than BURST drops. The first
  *      version failed this, seven bodies to one inside a second: a pop's open rim
  *      read as a thin film to the films beside it and ran through the crowd
+ *
+ * Read on 2026-12-25 on a software adapter, three minutes: at 2 s 1.86 contacts a
+ * drop at rest and 3.00 with the films sticky, 0.234 and 0.428 of the edges
+ * facing, seven bodies in both; the pop arm lost its first drop at 1.75 s and
+ * stood at 3 of 7 after 4 s, never more than one in a step. The oil's volume was
+ * 3149 in every reading.
  */
 import { openLab } from './lab.mjs';
 

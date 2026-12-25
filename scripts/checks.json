@@ -9590,6 +9590,23 @@
         "kept, in the dye the plate draws and in the oil's share of it. About 3 min on SwiftShader here",
         "beside other checks, so 3 x 1.65 = 5 minutes."
       ]
+    },
+    {
+      "name": "A crowd of drops packs itself, and its films drain and pop one at a time",
+      "shard": "lab53",
+      "run": "npm run foamcrowd",
+      "minutes": 6,
+      "timeout": 20,
+      "why": [
+        "PLAN 47z-6 and 47z-7 (scripts/foamcrowd.mjs): seven round drops with five cells of water",
+        "between them, three browsers side by side. With Sticky Films at 1 the crowd packs in two",
+        "seconds (1.86 to 3.00 contacts a drop, 0.234 to 0.428 of the edges facing, against the same",
+        "crowd at 0) and none of the seven merge, on the same volume of oil within 1%. With Film",
+        "Popping at 0.5 the crowd loses drops (3 of 7 left at 4 s, 7 of 7 at 0), never more than two",
+        "in a quarter second: the first version ran seven to one inside a second, a pop's open rim",
+        "read as a thin film by the films beside it. 3 min on SwiftShader here, so 6 with room for",
+        "a hosted runner's two fewer cores, in a part of its own."
+      ]
     }
   ]
 }
