@@ -9,13 +9,13 @@ name: Nightly sweep
 # 2,055 Linux job-hours, and it bought little: 46% of those lab jobs were
 # cancelled before they answered (a newer merge, or the watchdog's re-run),
 # and 102 of the 184 deploy runs carried a lab red that an earlier run had
-# already reported. A deploy now runs only the lab and browser checks its
-# merge reaches, and only when they are few (a quarter of them or fewer:
-# `selectMain` in scripts/checks.mjs); every other merge leaves them here.
+# already reported. Main's own checks (mainchecks.yml, once per batch of
+# merges) now run only the lab and browser checks those merges reach, and only when they are few (a quarter of them or fewer:
+# `selectMain` in scripts/checks.mjs); everything wider is left to this run.
 #
-# What it runs: checks.yml as the deploy calls it, so its jobs carry the same
-# names ("Checks / Measure · lab12") and `npm run culprit` walks sweeps and
-# deploys as one history. checks.yml's reach job runs every part on an event
+# What it runs: checks.yml as mainchecks.yml calls it, so its jobs carry the
+# same names ("Checks / Measure · lab12") and `npm run culprit` walks both, and
+# the deploys that ran them until 2026-12-25, as one history. checks.yml's reach job runs every part on an event
 # that is neither a push nor a pull request.
 #
 # The Mac shards run here too, once a night, on the MacBook Pro alone (the dev

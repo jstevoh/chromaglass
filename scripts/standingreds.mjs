@@ -32,7 +32,7 @@
 // A check's state on a run is its own ✓/✗/⚠ line in its job's log, as in
 // culprit's checkState. A job that was skipped, never started, or whose log
 // could not be read says nothing, and is stepped over rather than read as
-// green. A deploy runs only the lab and browser checks its merge reaches
+// green. Main's checks run only the lab and browser checks their merges reach
 // (19ak-70), so a check missing from a run is common. A ⚠ line (red only on
 // quarantined lines) is neither red nor green: it is the quarantine working.
 //
@@ -41,8 +41,8 @@
 // seven that ran them, and 8 runs held two. Reading 40 takes about 13 s, its
 // job logs cached in culprit's cache.
 //
-// The deploy runs this on a red `checks` job and writes it to the run's
-// summary page (deploy.yml, job "Which reds are new").
+// Main's checks run this on a red `checks` job and write it to the run's
+// summary page (mainchecks.yml, job "Which reds are new").
 
 const STAMP = /^\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
 
@@ -92,7 +92,7 @@ export function sortReds(runs, at = null) {
 
 export function printSorted(s, say = console.log) {
   const at = (r) => `${r.kind ?? 'deploy'} ${r.number} ${String(r.sha).slice(0, 7)} ${String(r.when).slice(0, 16).replace('T', ' ')}Z`;
-  if (!s) { say('that run is not among the deploys and sweeps read'); return; }
+  if (!s) { say('that run is not among the runs of main read'); return; }
   const n = s.fresh.length + s.standing.length;
   say(`${at(s.run)}: ${n} red (${s.fresh.length} new, ${s.standing.length} standing), ${s.cleared.length} gone green, from ${s.read} runs of main read`);
   if (s.fresh.length) {

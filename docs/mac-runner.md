@@ -107,7 +107,8 @@ another; from 2026-12-10 a second Mac shared the label.
   about to end, and sent the newest tree to GitHub's Macs (three times on the evening of
   2026-12-07). When every runner is busy, the probe reads the jobs of older deploys still
   running on main with the run's own token; a runner busy with one of those counts as free.
-- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d). Merges land every 8 to
+- **Main's checks finish; they are not cancelled** (PLAN.md 50h-9d; since 2026-12-25 they are
+  `mainchecks.yml`'s, one run per batch of merges, `docs/ci.md`; what follows is history). Merges land every 8 to
   30 minutes and a suite takes about an hour, so cancelling the older suite meant almost
   none finished: in the 24 hours to 2026-12-17, 40 deploys, 28 cancelled, none green, about
   half of the job-minutes spent on jobs later cancelled, and `npm run culprit` had no green
