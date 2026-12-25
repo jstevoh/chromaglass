@@ -89,7 +89,7 @@ export function engineExamples(reading: AudioReading, scene: SceneReading) {
     macroCentre: { what: 'macroCentre', centre: { x: 0.51, y: 0.49 } },
     layerReport: { what: 'layerReport', layers: [{ index: 0, fill: 0.62, colour: '#ff8800' }, { index: 1, fill: 0.2, colour: '#2233ff' }] },
     dyeRoom: { what: 'dyeRoom', room: 0.37 },
-    describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'] },
+    describePlate: { what: 'describePlate', contract: null, injectStyles: ['swirl'], liquids: ['water'], fromPreset: 'lava-lamp' },
     plateReading: { what: 'plateReading', reading: { wetness: 0.7, colour: [0.9, 0.4, 0.1], cells: [1, 2, 3, 4], flow: 0.3, swirl: 0.1 } },
     digest: { what: 'digest', digest: { frame: 123456, grid: 512, look: 'classic', flipped: false, back: null } },
     debug: { what: 'debug', value: { rung: 3, ladder: [256, 384, 512, 768] } },

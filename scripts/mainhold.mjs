@@ -1,4 +1,4 @@
-// Main held red: while the same check is red on two main deploys running, main
+// Main held red: while the same check is red on two of main's check runs in a row, main
 // is held, and `npm run mainhold` says so and names the check (PLAN.md 19am).
 // The hold is advisory (19am-2): since 2026-11-22 a PR green on its own checks
 // merges past it. It is a fact to read before a merge (the ship skill and
@@ -199,7 +199,13 @@ const api = (path, init) => call(`https://api.github.com/repos/${REPO}/${path}`,
 
 const jobMap = (jobs) => Object.fromEntries(jobs.map((j) => [j.name, j.conclusion]));
 
-// Main's deploys, newest first, with their jobs. `enough(runs)` says when to
+// Main's runs of its checks, newest first, with their jobs. They were jobs of
+// the deploy until 2026-12-25 and are mainchecks.yml's now, one run per batch
+// of merges, so that is the workflow read; "deploy" in this file means such a
+// run. deploy.yml must not be read as well: it still has the gate and the
+// build and no check, which is what `verified` takes for "its PR passed this
+// tree", so every merge would count green for every check and lift the hold.
+// `enough(runs)` says when to
 // stop reading: for the hold now, when every check red at its newest result
 // has a second result or ten finished deploys have been read.
 //
@@ -215,7 +221,7 @@ const jobMap = (jobs) => Object.fromEntries(jobs.map((j) => [j.name, j.conclusio
 async function deploys(enough, most = 400, get = api) {
   const out = [];
   for (let page = 1; out.length < most; page++) {
-    const { workflow_runs: runs } = await get(`actions/workflows/deploy.yml/runs?branch=main&per_page=100&page=${page}`);
+    const { workflow_runs: runs } = await get(`actions/workflows/mainchecks.yml/runs?branch=main&per_page=100&page=${page}`);
     for (const r of runs) {
       const run = { number: r.run_number, conclusion: r.status === 'completed' ? r.conclusion : null, url: r.html_url, jobs: {} };
       if (run.conclusion !== 'cancelled' && (run.conclusion !== null || r.run_attempt > 1)) {

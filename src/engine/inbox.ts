@@ -28,11 +28,12 @@
  * stamps are read, and it is not this slice.
  *
  * What stays out, and why.
- * - The fader's ride (`rideRef`) is still a function the page hands over and
- *   the frame calls at its top (`fold.ts`): it lays App's riding faders over
- *   the settings without a copy when nothing rides, and turning it into
- *   `settings` messages with `source: 'ride'` needs App's MIDI handler to
- *   send to the engine directly, which is the worker's entry (50d-5e).
+ * - The fader's ride (`rideRef`) is a function the frame calls at its top
+ *   (`fold.ts`). On the page it is App's own, which lays the riding faders
+ *   over the settings without a copy when nothing rides. In a worker or the
+ *   Mac helper it is the host's: the page sends the ride's overlay as
+ *   `settings` messages with `source: 'ride'` from the fader's own write
+ *   (`components/plateRide.ts`, 50d-5b-1), and the host lays the last one.
  * - The desk's preview hole (`frame`) and the closeup's hands (`onAim`,
  *   `onPinchZoom`) are the page's: only the pointer reads them, and the
  *   pointer stays on the page in a worker (it sends `hands`).
@@ -118,9 +119,11 @@ function heardOf(m: EarMsg): AudioData | null {
 const amountOf = (v: number | undefined) => Math.max(0.1, Math.min(3, typeof v === 'number' && Number.isFinite(v) ? v : 1));
 
 /**
- * The patch that turns `prev` into `next`: the keys whose values differ,
+ * The difference that turns `prev` into `next`: the keys whose values differ,
  * and, as `undefined`, a key `next` no longer has (a look laid without one of
- * the optional settings). The page's half of a `settings` message.
+ * the optional settings). The comparison two overlays of the fader's ride are
+ * told apart by (`components/plateRide.ts`); a `settings` message is made from
+ * it by `settingsChange`, which says the keys taken away by name.
  */
 export function settingsPatch(prev: VisualizerSettings, next: VisualizerSettings): Partial<VisualizerSettings> {
   const patch: Record<string, unknown> = {};
@@ -132,20 +135,47 @@ export function settingsPatch(prev: VisualizerSettings, next: VisualizerSettings
 }
 
 /**
- * The engine's settings after a patch: a new object, so the fader's ride
- * (`lib/ride.ts`, which keeps what it laid for the base it was handed) sees
+ * The page's half of a `settings` message: what changed from `prev` to `next`
+ * as the message carries it (PLAN 50d-5b-2). `patch` holds the keys with a
+ * new value, and `gone` names the keys `next` no longer has a value for,
+ * whether the key was left out or left `undefined`: both read as the
+ * setting's default wherever the engine reads it, and neither survives as an
+ * `undefined` in a patch once the message is JSON (the Mac helper's lines).
+ * `gone` is absent when nothing was taken away, which is nearly every
+ * message, so the common message is the bytes it was.
+ */
+export function settingsChange(prev: VisualizerSettings, next: VisualizerSettings): Pick<SettingsMsg, 'patch' | 'gone'> {
+  const diff = settingsPatch(prev, next) as Record<string, unknown>;
+  let gone: (keyof VisualizerSettings)[] | undefined;
+  for (const k in diff) {
+    if (diff[k] !== undefined) continue;
+    (gone ??= []).push(k as keyof VisualizerSettings);
+    delete diff[k];
+  }
+  return gone ? { patch: diff as Partial<VisualizerSettings>, gone } : { patch: diff as Partial<VisualizerSettings> };
+}
+
+/**
+ * The engine's settings after a `settings` message: a new object, so the
+ * fader's ride (which keeps its last overlay by the base's identity) sees
  * a new base, and the old one is left as whoever holds it saw it. No `delete`
- * on the common path: a key taken away (rare, see `settingsPatch`) makes the
+ * on the common path: a key taken away (rare, see `settingsChange`) makes the
  * object again without it, rather than turning the one the frame reads
  * several hundred times a frame into a slow dictionary.
+ *
+ * A key is taken away by the message's `gone` list, and by an `undefined`
+ * left in the patch, which is how a sender on the same thread or across a
+ * structured clone may still say it. Exported for the Mac helper's lane
+ * (`scripts/dawnplate-engine.ts`), which merged the patch and so kept a key
+ * the look had dropped: one copy of the rule for both engines.
  */
-function patched(prev: VisualizerSettings, patch: Partial<VisualizerSettings>): VisualizerSettings {
-  let gone = false;
-  for (const k in patch) if ((patch as Record<string, unknown>)[k] === undefined) { gone = true; break; }
+export function settingsAfter(prev: VisualizerSettings, patch: Partial<VisualizerSettings>, gone?: readonly (keyof VisualizerSettings)[]): VisualizerSettings {
+  let less = !!gone && gone.length > 0;
+  if (!less) for (const k in patch) if ((patch as Record<string, unknown>)[k] === undefined) { less = true; break; }
   const next = { ...prev, ...patch } as Record<string, unknown>;
-  if (!gone) return next as unknown as VisualizerSettings;
+  if (!less) return next as unknown as VisualizerSettings;
   const kept: Record<string, unknown> = {};
-  for (const k in next) if (next[k] !== undefined) kept[k] = next[k];
+  for (const k in next) if (next[k] !== undefined && !(gone && gone.includes(k as keyof VisualizerSettings))) kept[k] = next[k];
   return kept as unknown as VisualizerSettings;
 }
 
@@ -161,7 +191,7 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
   const settingsPropRef: Box<VisualizerSettings> = { current: open.settings };
   /** What the plate draws: `settingsPropRef` as of this frame's ride. Every reader in the loop reads this one. */
   const settingsRef: Box<VisualizerSettings> = { current: open.settings };
-  /** The page's fader ride, laid at the top of the frame (`fold.ts`); see the top of this file for why it is still a function. */
+  /** The fader's ride, laid at the top of the frame (`fold.ts`): the page's own function on the page, the host's over the last `source: 'ride'` overlay in a worker (see the top of this file). */
   const rideRef: Box<((base: VisualizerSettings) => VisualizerSettings) | undefined> = { current: undefined };
   const selectedLiquidRef: Box<LiquidType | undefined> = { current: d.selectedLiquid };
   const activeLayerRef: Box<number> = { current: d.activeLayer };
@@ -239,7 +269,7 @@ export function makeInbox(open: { settings: VisualizerSettings; desk: DeskState;
         const p = msg.patch;
         let any = false;
         for (const _ in p) { any = true; break; }
-        if (any) settingsPropRef.current = patched(settingsPropRef.current, p);
+        if (any || (msg.gone && msg.gone.length > 0)) settingsPropRef.current = settingsAfter(settingsPropRef.current, p, msg.gone);
         // Laid at once as well as at the top of the frame, as the copy was:
         // the handle's acts and the pointer read `settingsRef` between frames.
         const lay = rideRef.current;
