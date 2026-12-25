@@ -17,6 +17,7 @@ import { bottleAt } from './bottle';
 import { DISH_REST_GAP, DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../lib/turntable';
 import { CONTACT_ANGLE, COVER_AREA, COVER_FULL_ML, COVER_GLASS_G, HAND_PA, weightPressure, carrierTension, coverNew, coverAdd, coverStep, type CoverState } from '../../lib/cover';
 import { carrierDensity } from '../../lib/liquidProps';
+import { shearPower, shearScale } from '../../lib/rheology';
 
 /**
  * The air edge's kernels as [pipeline key, code] (PLAN 38r-16), for fluid.ts
@@ -392,7 +393,70 @@ export class FluidCover extends FluidReads {
     const grams = Number.isFinite(p.coverGrams) ? p.coverGrams! : COVER_GLASS_G;
     const hand = Math.max(-1, Math.min(1, p.coverHand ?? 0));
     const sigma = Math.max(0, Math.min(1, p.oilTension ?? 0)) * this.oilSigma;
+    this.shearLaw = this.arg('thin shear', [shearPower(p.shearThinning ?? 0), shearScale(this.dishMetres, disp, GAP_METRES)]);
     return this.arg('thin rim edge', [paToSol, weightPressure(grams) + hand * HAND_PA, 2 * sigma * Math.sin(CONTACT_ANGLE), DISH_GAP_FIELD_METRES, sealed ? 1 : 0, this.hsPrimed ? 1 : 0, sealed && bottleAt(p.plateUpright) ? 1 : 0, 0]);
+  }
+
+  /*
+    hsPrep's last two bindings are the shear-thinning liquid's (PLAN 53-17,
+    wgsl/thinShear.ts): the share of each cell's viscosity the shear has
+    taken, and the law's two numbers, Carreau's exponent and the scale that
+    turns a solver velocity over a gap into the liquid's time times the
+    wall's shear rate (lib/rheology.ts). They join the kernel's resources
+    here and not at the call in thinProject: passes.ts is held at its size
+    ceiling (npm run sizes fails it for one more byte), and this class
+    already owns what the cover tells that kernel. The two numbers have a
+    uniform of their own, filled in rimEdge above, where the step's
+    displacement is in hand: they were first laid in that uniform's last two
+    places, and the bottle's glass rim took one of those the same night
+    (fluid/bottle.ts), which leaves one place for two numbers. The list is
+    the call's own fresh array, so pushing onto it allocates nothing more in
+    the frame, and `arg` writes its buffer only when a number changed.
+  */
+  private shearLaw: GPUBuffer | null = null;
+  protected override hsRun(pass: GPUComputePassEncoder, name: string, args: GPUBuffer, resources: (GPUBuffer | GPUTexture)[], count?: number): void {
+    if (name === 'hsPrep') resources.push(this.hsShear!, this.shearLaw!);
+    super.hsRun(pass, name, args, resources, count);
+  }
+
+  /**
+   * The share of each cell's viscosity the shear has taken (PLAN 53-17), as
+   * hsPrep last left it: for a check (npm run shearthin sets each cell
+   * against Carreau's law worked from the velocity it read). Null before a
+   * thin gap has a buffer. Cells the kernel leaves early (air, glass) keep
+   * what they last held.
+   */
+  async readShearTaken(): Promise<{ n: number; data: Float32Array } | null> {
+    return this.readCells(this.hsShear, 'read shear thinning');
+  }
+
+  /**
+   * Each cell's mobility as hsPrep last wrote it, the thin gap's
+   * 1 / (1 + drag) with the gap's and the standing liquid's factors on it:
+   * the drag the pressure solve really used. For a check (npm run shearthin
+   * divides one step's mobility at the dial by the same step's at dial 0,
+   * which leaves the Carreau factor alone, and sets that against the stored
+   * share: a share that is right while the drag it scales is wrong shows
+   * here and nowhere else). Only the first plane of hsMob, the cell's own
+   * number; the planes after it are the faces'.
+   */
+  async readGapMobility(): Promise<{ n: number; data: Float32Array } | null> {
+    return this.readCells(this.hsMob, 'read thin gap mobility');
+  }
+
+  /** One float per cell out of a per-cell buffer's first plane, for the two reads above. */
+  private async readCells(from: GPUBuffer | null, label: string): Promise<{ n: number; data: Float32Array } | null> {
+    const n = this.N, size = n * n * 4;
+    if (!from || from.size < size) return null;
+    const buf = this.device.createBuffer({ label, size, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    const enc = this.device.createCommandEncoder({ label });
+    enc.copyBufferToBuffer(from, 0, buf, 0, size);
+    this.submitRead(enc);
+    await buf.mapAsync(GPUMapMode.READ);
+    const data = new Float32Array(buf.getMappedRange().slice(0));
+    buf.unmap();
+    buf.destroy();
+    return { n, data };
   }
 
   /** Mark air cells in hsMob and write capillary curvature + rim roughness jumps into wetJump. */

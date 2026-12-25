@@ -2,12 +2,21 @@
  * The three edits mac/dawn/build.sh makes to node-webgpu's Dawn (PLAN
  * 13-native-6a). Each finds one line Dawn's sources have had for years and
  * refuses loudly if it is gone, rather than build a dawn.node without the
- * import. Running it twice changes nothing.
+ * import. Running it twice changes nothing, and running it on a checkout an
+ * older copy of this script edited adds only what is new (each edit looks for
+ * its own text).
+ *
+ * PLAN 13-native-6a-1 added a second export, `importIOSurfaceByPort`, in the
+ * same file, and the header it asks the app through: CGSurfacePorts.h is the
+ * Swift package's own (mac/Sources/CGSurfacePorts/include), copied beside the
+ * .cpp here and never kept twice in the repository, so the app that answers
+ * and the add-on that asks are built from one description of the message.
  *
  *   node mac/dawn/apply.mjs <node-webgpu checkout> <DawnIOSurface.cpp>
  */
 import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const [src, cpp] = process.argv.slice(2);
 const node = join(src, 'third_party', 'dawn', 'src', 'dawn', 'node');
@@ -24,6 +33,7 @@ function edit(file, anchor, insert, where = 'after') {
 }
 
 copyFileSync(cpp, join(node, 'DawnIOSurface.cpp'));
+copyFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'Sources', 'CGSurfacePorts', 'include', 'CGSurfacePorts.h'), join(node, 'CGSurfacePorts.h'));
 
 edit('CMakeLists.txt', '    "Module.cpp"', `    "DawnIOSurface.cpp"  # ${MARK}`);
 // On Apple only: the file includes IOSurface's header, and the framework is linked with it.
@@ -32,6 +42,10 @@ edit('CMakeLists.txt', 'common_compile_options(dawn_node)', `if (APPLE)  # ${MAR
 edit('Module.cpp', 'namespace {', `Napi::Value ImportIOSurface(const Napi::CallbackInfo& info);  // ${MARK}, DawnIOSurface.cpp\n`, 'before');
 edit('Module.cpp', '    exports.Set(Napi::String::New(env, "create"), Napi::Function::New<CreateGPU>(env));',
   `    // ${MARK}: an IOSurface as a GPUTexture (DawnIOSurface.cpp).\n    exports.Set(Napi::String::New(env, "importIOSurface"), Napi::Function::New<ImportIOSurface>(env));`);
+// PLAN 13-native-6a-1: the same import for a surface the app hands as a mach port.
+edit('Module.cpp', 'namespace {', `Napi::Value ImportIOSurfaceByPort(const Napi::CallbackInfo& info);  // ${MARK}-1, DawnIOSurface.cpp\n`, 'before');
+edit('Module.cpp', '    exports.Set(Napi::String::New(env, "create"), Napi::Function::New<CreateGPU>(env));',
+  `    // ${MARK}-1: the surface asked of the app by port (DawnIOSurface.cpp).\n    exports.Set(Napi::String::New(env, "importIOSurfaceByPort"), Napi::Function::New<ImportIOSurfaceByPort>(env));`);
 
 // The wgpu::Device behind a JavaScript GPUDevice: the binding keeps it private, so one accessor beside ForceLoss.
 edit('binding/GPUDevice.h', '    void ForceLoss(wgpu::DeviceLostReason reason, const char* message);',

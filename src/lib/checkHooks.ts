@@ -111,6 +111,12 @@ declare global {
     chromaglassToolAmount?: (tool: string, v: number) => void;
     /** Play a track from the shelf (the first when no `src` is given); returns the track. No grid. */
     chromaglassMusic?: (src?: string) => unknown;
+    /** Where the song is on its road to the ear: the element, its audio graph, the ear (`app/soundDoor.ts`). No grid. */
+    chromaglassSound?: () => {
+      element: { t: number; d: number | 'endless' | null; paused: boolean; ended: boolean; muted: boolean; volume: number; error: number | null; ready: number } | null;
+      road: { state: string; t: number; track: string | null; peak: number | null } | null;
+      ear: { stream: string | null; same: boolean | null; context: { state: string; t: number } | null };
+    };
     /** The song shows the show knows. No grid. */
     chromaglassSongs?: () => unknown;
     /** Start a song's show; returns its status. No grid. */

@@ -474,8 +474,24 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
   let shots = 0;
   const dropped: Record<string, number> = {};
   let failure: string | null = null;
+  /*
+   * 13-native-1h-13: the engine's word that its first frame is drawn
+   * (`plateFrame`, src/engine/messages.ts) takes the page's opening picture
+   * off the plate. Here the engine's first frames are the warm ones below,
+   * drawn on a texture nobody sees while the pipelines build, before `ready`
+   * and before any of the app's surfaces is imported: the first run of the
+   * check (`npm run enginehelper`, 2026-12-25) read the word two lines ahead
+   * of `ready`, eighteen seconds ahead of a picture on software Vulkan. A
+   * page that believed it would lift its sheet off an empty layer. So the
+   * word is held until a frame has drawn into a surface the app shows
+   * (`frame`, below), and goes out inside that frame, ahead of its answer;
+   * an engine that says it later than that (it steps nothing in the warm
+   * frames) is passed straight on.
+   */
+  let firstWord: FromWorker | null = null, surfaced = false;
   const post = (o: FromWorker) => {
     if (closed) { lateOne(o.type); return; }
+    if (o.type === 'event' && o.event.event === 'plateFrame' && !surfaced) { firstWord = o; return; }
     switch (o.type) {
       case 'shot': lastShot = o; shots++; return;
       case 'failure':
@@ -603,6 +619,7 @@ export async function openApp(m: OpenMsg, say: (o: unknown) => void, waitMs = 24
       const threw = flush(ts);
       const encodeMs = performance.now() - t0;
       current = null;
+      if (draws > before && !surfaced) { surfaced = true; if (firstWord) { say(firstWord); firstWord = null; } }
       return { drew: draws > before, threw, encodeMs, display: lastDisplayName(), canvas: [Number(canvas.width), Number(canvas.height)] };
     },
     shot: () => lastShot,
