@@ -7,3 +7,5 @@ Waits: on Metal with a cold shader cache: that no look is leaky and nothing is b
 Added: 2026-12-25
 
 A cloud session counted the pipelines (88 → 76 asked before Classic's first step, software WebGPU), timed the two parts' starts there and ran the labs. It cannot see a Mac's compile seconds or a pop on the plate. Plan log `docs/plan/log/2026-12/25-53-12d-4-levelling-slump-start-built.md`.
+
+Read in part on the Air 2026-12-25 (plan log `docs/plan/log/2026-12/25-air-launch-readings.md`): first step 9.50 s, part 3 green, parts 2 and 5 red. Still owed: the `ledger.gated` start times, the frame gap after levelling starts, and the Lava Pop film.

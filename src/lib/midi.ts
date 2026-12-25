@@ -672,6 +672,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'backgroundLoop',  label: 'Background Loop',  min: 0, max: 1.4, wanderSpan: 1 },
   { key: 'dishVignette',    label: 'Round Dish',       min: 0, max: 1 },
   { key: 'lumia',           label: 'Lumia',            min: 0, max: 1 },
+  { key: 'lumiaSpeed',      label: 'Lumia Speed',      min: 0, max: 8 },
   { key: 'chemistry',       label: 'Chemistry',        min: 0, max: 1 },
   // The reaction's own (PLAN §26): Pearson's map, the stripe's width, and the print.
   { key: 'chemistryPattern', label: 'Pattern (Spots to Labyrinth)', min: 0, max: 1 },
