@@ -96,6 +96,15 @@ When macOS asks *What do you want to show on the projector?*, choose **Extended 
 
 Mirroring and a slow link the app points out by itself, on the laptop only. Every change to the displays ends when you log out. A picture that spills past the screen or leans is put right in **Settings → Stage → Wall** (corners, masks and the test pattern). An HDMI projector may also take the Mac's sound: choose the output in the Mac's Control Centre.
 
+**Show mode** (the native Mac app). One switch, **Show → Show Mode**, that makes the Mac fit to be on a wall and puts it back when the show is over:
+
+- Turns on Do Not Disturb, so no message slides over the picture. macOS lets no app do this by itself, so it takes one step once per Mac: **Set Up Do Not Disturb…** in the same menu opens a small shortcut, and you press **Add Shortcut**. Until then the menu says notifications are not silenced, and everything else still works. If you have another Focus on, such as Personal or Work, Do Not Disturb takes its place, since those can let messages through. The menu says so, and if yours has not come back by the end of the show it asks you to turn it on again. If your Focus is shared across devices, your phone goes quiet too.
+- Holds Night Shift off, so the picture does not turn orange at sunset.
+- Turns off the hot corners a mouse thrown aside would set off.
+- Says in the menu how the rest stands: whether the projector is a second screen or a copy of this one, the size and rate it runs at, whether the sound is about to come out of it, and whether the Mac is on its charger.
+
+Turn it off, or quit the app, and every setting goes back to what it was, only the ones it changed. That holds if the app crashes too: a small second process puts them back within seconds. After a power cut it happens at the next launch. Open the app again within ten minutes of a crash and Show mode comes back on, since it is the same show. It cannot reach the projector's own menu, and it does not stop macOS installing an update: turn off automatic updates on the Mac (its Software Update page) before a show.
+
 The app also notices the cable itself. With the window-management permission granted (opening the second screen, or the chip below, asks for it once), the app sees every screen and hears one being plugged in; a screen that is not built in is the projector. **Settings → Stage → Wall → Second Screen** chooses what happens then:
 
 - **Ask** (the default): a chip names the projector and offers to send the show there in one click.
