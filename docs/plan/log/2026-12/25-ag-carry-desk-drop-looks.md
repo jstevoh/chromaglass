@@ -1,19 +1,19 @@
-# Five Antigravity PRs carried as one: thick walls, Ferro Drop, the show controls, drop dye, drop dials
+# Four Antigravity PRs carried as one: thick walls, Ferro Drop, the show controls, drop dials
 
 Ships: none
 
-The items themselves are shipped by the five entries carried with this one (`25-9h-thickwalls.md`,
-`25-29e-ferro-drop-look.md`, `25-55-40-55-10-showcontrols.md`, `25-29b-dropdye.md`,
-`25-29f-drop-dials.md`). This entry is the record of what the carry had to change so that the five
-could land together, and of what it found on the way.
+The items themselves are shipped by the four entries carried with this one (`25-9h-thickwalls.md`,
+`25-29e-ferro-drop-look.md`, `25-55-40-55-10-showcontrols.md`, `25-29f-drop-dials.md`). This entry
+is the record of what the carry had to change so that the four could land together, and of what it
+found on the way.
 
 **What was wrong.** Thirteen Antigravity pull requests stood open against the feed's limit of ten,
-so the feed held every waiting brief. Four merged as they were (#2187 after its check review,
-#2198, #2217, #2220). Five could not: #2200, #2224, #2223 and #2225 each appended to the same
+so the feed held every waiting brief. Five merged as they were (#2187 after its check review,
+#2198, #2217, #2220, #2223). Four could not: #2200, #2224 and #2225 each appended to the same
 `package.json` script lines and the same one-line README paragraphs, so each went `dirty` as soon
 as another merged, and #2216 was red on a pinned check that only this lane may move.
 
-**What changed, beyond the five diffs.**
+**What changed, beyond the four diffs.**
 
 - `scripts/panel.mjs` pinned Blackout to the header's trailing slot and Send to wall to the
   header's Wall dot (`onWall={p.onSendToWall}`, no `send-to-wall` in `Desk.tsx`). 55-40 and 55-10
@@ -45,7 +45,7 @@ as another merged, and #2216 was red on a pinned check that only this lane may m
   cannot see a wrong type being sent: changing the streak send to `type: 'finger'` stayed
   `all ok`, on `main` before #2187 and after it. Match the types inside the `send(...)` calls only,
   and plant that mutation in `--break`.
-- **19ak-83** (S, Claude, open) `thickwalls`, `dropdye` and `carryskip` are in `package.json`
+- **19ak-83** (S, Claude, open) `thickwalls`, `dropdye` (#2223) and `carryskip` (#2220) are in `package.json`
   but not in `scripts/checks.json`, so nothing runs them after this merge. Register the three and
   add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
 
