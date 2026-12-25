@@ -468,9 +468,10 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   /*
     The Mac app's lost Metal helper, the page's own word (13-native-6b-14j).
     Read here, where the one stage status the desk's strip and the phone's
-    both show is built, so the two say it together. The app's own note over
-    the page is gone in eight seconds; this stays for the rest of the launch,
-    as the plate stays on the page's engine for the rest of it.
+    both show is built, so the two say it together. The app leaves its own
+    note off the picture because this says it (6b-14n), and this stays for
+    the rest of the launch, as the plate stays on the page's engine for the
+    rest of it.
   */
   const helperLost = useHelperLost()?.item ?? null;
   const stageStatus = useMemo(() => buildStageStatus({

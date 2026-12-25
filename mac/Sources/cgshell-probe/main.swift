@@ -620,6 +620,7 @@ case "platefallback":
     //   dpr <page> <from> <to>   resize <rect line> <dpr> <width> <height>   note <wall|draft>
     //   takeback (the in-place take-back's event, the clear style's id and the script, 6b-14i)
     //   openfailed <line> (the helper's word for an open it could not finish, 6b-29)
+    //   known <text> (the page's mark for a loss it has said itself, and the note's script that asks it, 6b-14n)
     guard let what = args.first else { exit(64) }
     let rest = Array(args.dropFirst())
     func plate(_ word: String) -> PlateFallback.Plate { guard let p = PlateFallback.Plate(rawValue: word) else { exit(64) }; return p }
@@ -651,6 +652,8 @@ case "platefallback":
         out(json(["script": PlateFallback.noteScript(rest[0])]))
     case ("takeback", 0):
         out(json(["event": PlateFallback.takenBackEvent, "styleId": PlateFallback.clearStyleId, "script": PlateFallback.takeBackScript]))
+    case ("known", 1):
+        out(json(["mark": PlateFallback.pageKnowsMark, "script": PlateFallback.noteUnlessKnownScript(rest[0])]))
     case ("openfailed", 1):
         // One line of the helper's, as it wrote it. A line that is not a JSON object is no
         // word of the helper's at all, so it reads as "not a failed open", never as an error.
@@ -659,6 +662,14 @@ case "platefallback":
     default:
         exit(64)
     }
+case "camerarate":
+    // The rate a camera on the plate is asked for (PLAN 13-native-6b-3k; CameraRate.swift),
+    // for ranges the harness gives, each `[slowest, fastest]` frames a second:
+    //   <plate> <now, or -> <ranges JSON>
+    guard args.count == 3, let plate = Double(args[0]), args[1] == "-" || Double(args[1]) != nil,
+          let given = (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [[Double]], given.allSatisfy({ $0.count == 2 }) else { exit(64) }
+    let ask = CameraRate.ask(plate: plate, ranges: given.map { .init(slowest: $0[0], fastest: $0[1]) }, now: Double(args[1]))
+    out(json(["ask": ask.map { ["range": $0.range, "duration": $0.duration.rawValue, "rate": $0.rate] as [String: Any] as Any } ?? NSNull()]))
 case "platesurfaces":
     // Which sets of surfaces are still there while an open is named and answered (PLAN
     // 13-native-6b-27; PlateSurfaces.swift). The plate keeps one set, its newest, and a new
