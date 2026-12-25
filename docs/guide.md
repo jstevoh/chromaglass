@@ -85,6 +85,17 @@ In System Settings → Displays, give the projector its native resolution and ke
 
 When macOS asks *What do you want to show on the projector?*, choose **Extended Display** (not Mirror): the projector becomes a second screen the show window can move to, and the menus stay on the laptop.
 
+**A projector you have not met** (the native Mac app). Plug it in, before or after opening the app, and the show takes the shape and pixels of whatever screen it finds, up to 4K. What macOS gets wrong is in the menu bar under **Projector**:
+
+- The first line says what the cable agreed on, such as *1920 × 1080 at 60 Hz*.
+- **Put the Show on the Projector** opens the show there, or lays it over the screen again if the picture looks wrong.
+- **Stop Mirroring** when the room can see your desks.
+- **Swap the Desks and the Show** when they came up the wrong way round.
+- With two outside screens, both are listed by name: choose the one that is the wall, and it is remembered. **Choose the Projector Automatically** forgets it.
+- **Use … (smoother)**, for a projector linked slowly (4K at 30 Hz is common on an older cable or adapter; 1080p at 60 Hz moves more smoothly). The app asks whether the projector is showing a picture and goes back by itself in 15 seconds if nobody answers.
+
+Mirroring and a slow link the app points out by itself, on the laptop only. Every change to the displays ends when you log out. A picture that spills past the screen or leans is put right in **Settings → Stage → Wall** (corners, masks and the test pattern). An HDMI projector may also take the Mac's sound: choose the output in the Mac's Control Centre.
+
 The app also notices the cable itself. With the window-management permission granted (opening the second screen, or the chip below, asks for it once), the app sees every screen and hears one being plugged in; a screen that is not built in is the projector. **Settings → Stage → Wall → Second Screen** chooses what happens then:
 
 - **Ask** (the default): a chip names the projector and offers to send the show there in one click.
