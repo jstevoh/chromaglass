@@ -96,6 +96,7 @@ import { thinCoarseKernels } from './thinCoarse';
 import { FACE_STAR } from './thinFlow';
 import { halfStored } from './halfStore';
 import { CAP_FACE_FLUX } from './fluid/capFace';
+import { BOTTLE_RIM } from '../fluid/bottle';
 
 /**
  * The kernels, built on the solver's own head (the Sim and Args structs) and
@@ -736,7 +737,8 @@ fn face(q: vec2i, b: f32, m: i32) -> f32 {
 @group(0) @binding(13) var airPrev: texture_2d<f32>;
 @group(0) @binding(14) var mixT: texture_2d<f32>;
 // The open rim's oil edge (thinFace.ts; PLAN 18g-8e): a = (Pa to the solve's units, the glass's weight
-// and hand in Pa, 2σ_o·sinθ in N/m, the gap's metres per gap unit), b.x = 1 on a sealed bottle.
+// and hand in Pa, 2σ_o·sinθ in N/m, the gap's metres per gap unit), b.x = 1 on a sealed plate, b.z = 1 on a bottle
+// (a sealed plate stood on edge, whose rim is glass: fluid/bottle.ts).
 struct RimEdge { a: vec4f, b: vec4f }
 @group(0) @binding(15) var<uniform> R: RimEdge;
 @group(0) @binding(16) var<storage, read> hsPLast: array<f32>;
@@ -923,12 +925,12 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     the plate's middle (lab, full rock), the fastest faces on the plate,
     so they and not the film's drift set the carries' substeps (fluid.ts,
     driftCells; PLAN 27a-1).
+
+    A bottle's rim is glass (R.b.z; fluid/bottle.ts, 1): the same faces at
+    BOTTLE_RIM of their mobility, so the tension's pressure inside the wax
+    drives next to nothing out past the circle and in again.
   */
-  let sealed = R.b.x > 0.5;
-  // On a sealed bottle with oil, its unclipped face capillary pressure must not drain wax through the glass
-  // wall (PLAN 34a-9f): keep a 1/1000 Dirichlet anchor past the rim so the matrix stays positive definite while
-  // blocking wall flux. Oil-free sealed plates keep the open anchor so presses still vent (scripts/sealed.mjs).
-  if (pastOpenRim(q)) { mo = select(-mo, -mo * 0.001, sealed && mixDims.x > 1); }
+  if (pastOpenRim(q)) { mo = -mo * select(1.0, ${BOTTLE_RIM.toFixed(6)}, R.b.z > 0.5); }
   mob[q.x + q.y * n] = mo;
   /*
     The oil's sub-face of the cell's rim face (thinFace.ts; PLAN 18g-8e): its edge pressure
@@ -952,6 +954,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let kq = q.x + q.y * n;
   let eo = (R.a.z / max(max(g, 0.004) * R.a.w, 1e-9) - R.a.y) * R.a.x;
   let lastP = select(0.0, hsPLast[hsPacked(q.x, q.y, n)], arrayLength(&hsPLast) >= u32(nn) && R.b.y > 0.5);
+  let sealed = R.b.x > 0.5;
   let oilOpen = !sealed && rimC > 0.0 && lastP > eo;
   var shut = select(rimC, 0.0, oilOpen || (sealed && rimC >= 0.5));
   var drive = select(0.0, rimC * eo, oilOpen);

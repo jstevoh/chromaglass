@@ -163,7 +163,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
   const {
     clocks, handPoursFerro, noise2D, harmonyOf, stylesOf, liquidsOf, areasOf, areaDyeOf, areaColor, layAreaLiquids,
     pourIntoArea, layMelodyDrop, doseArea, keepFullRef, harmonyFromContract, layOptsRef, musicSink, readVideoFrame,
-    spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef, releaseHeld,
+    spinHandOf, floodPour, performGesture, performGestureBanked, layPhaseRef, layPlateRef, releaseHeld, landed,
   } = plate;
   const {
     sceneRef, filmSenseRef, tempoRef, setGpuFailure, setGlLost, setGlEpoch, isDraftRef,
@@ -397,7 +397,7 @@ export function mountEngine(canvas: HTMLCanvasElement, state: EngineState, inbox
     filmRef, rotationAnglesRef, spinVelRef, dishSpinRef, liquidSpinRef, outputCfgRef, markRef, macroShotRef,
     aimProbeRef, harmonyRef, presetContractRef, paletteWindowRef, journeyRef, lampRef, settingsRef,
     livePresetRef, autoEventsRef, flashRef,
-    tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, flickSpin,
+    tier, drawGate, PALETTE_RGB, performGesture, performGestureBanked, landed, flickSpin,
     // Declared below this line in the effect, so it is reached when a hook calls it, as the report's closure reached it.
     outOfMemory: (grid, detail) => outOfMemory(grid, detail),
   }, {

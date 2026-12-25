@@ -32,6 +32,7 @@ import { macroAmountOf } from '../sim/constants';
 import { closeupFine } from './closeupWindow';
 import { WHOLE_DISPLAY, displayMayMask } from './displayLean';
 import { COVER_FULL_ML, coverNew } from '../lib/cover';
+import { bottleAt } from './fluid/bottle';
 import { DISH_GAP_FIELD_METRES, carrierViscosity, dishFollow, dragSeconds, liquidFollow, lookMotorRate } from '../lib/turntable';
 import { magnetDepth, magnetRadiusAt } from '../lib/magnetSize';
 import { SPIKE_ONSET, fieldOnAxis } from './wgsl/spikes';
@@ -232,8 +233,9 @@ export interface Opening {
   oilPull: boolean;
   /**
    * That pull laid at the faces of the open thin gap (PLAN 38e-2b: capCurve,
-   * capSpread, capFace), where the old plate and the sealed bottle keep the
-   * clipped force in mixForce and never run the three.
+   * capSpread, capFace) and of a standing bottle (PLAN 59-37b, fluid/bottle.ts),
+   * where the old plate and a tipped plate short of a bottle keep the clipped
+   * force in mixForce and never run the three.
    */
   capFaces: boolean;
   /** Oil Bodies: each body's colour kept to it (partition, unspread, land, lay), which runs only over oil that pulls. */
@@ -321,7 +323,9 @@ export function openingOf(s: Partial<VisualizerSettings>, oilWaiting = false): O
     display: LEAN_OFF ? WHOLE_DISPLAY : displayMayMask(s),
     oil: oilWaiting,
     oilPull,
-    capFaces: oilPull && thin,
+    // A bottle (fluid/bottle.ts) lays its pull at the faces too, from its first step: without it here Lava Lamp's
+    // opening did not wait for capCurve, capSpread, capVote and capFace, and they compiled on a frame.
+    capFaces: oilPull && thin && (!on(s.plateUpright) || bottleAt(s.plateUpright ?? 0)),
     oilBodies: oilPull && on(s.oilBodies),
     filmHold: on(s.filmHold) && on(s.oilTension) && (oilWaiting || gravity),
     oilLift: oilPull && thin && on(s.plateRock ?? DEFAULT_SETTINGS.plateRock),

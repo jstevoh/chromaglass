@@ -48,7 +48,8 @@ export function PhoneDawBridge({ audioSource, onAudioSource, dawStatus, midi, pr
           <Radio size={16} />
           <span>{dawOn ? 'DAW on' : 'DAW'}</span>
         </button>
-        <span className="min-w-0 flex-1 truncate text-[13px] text-muted" data-testid="phone-daw-status">
+        {/* Wrap cleanly beside the 48 px DAW button instead of truncating at 259 px on a 390 px phone (PLAN 55-13c). */}
+        <span className="min-w-0 flex-1 text-[13px] leading-snug text-muted" data-testid="phone-daw-status">
           {dawLocked
             ? 'Part of Home'
             : dawStatus?.error
@@ -134,7 +135,7 @@ export function PhoneDawBridge({ audioSource, onAudioSource, dawStatus, midi, pr
                   className="flex min-h-[48px] items-center justify-between gap-2 rounded-lg border border-border bg-elevated pl-3 pr-1 text-[13px]"
                 >
                   <span className="shrink-0 font-mono text-muted">{sourceLabel(b.source)}</span>
-                  <span className="min-w-0 flex-1 truncate text-text">{targetLabel(b.target, presetName)}</span>
+                  <span className="min-w-0 flex-1 leading-snug text-text">{targetLabel(b.target, presetName)}</span>
                   <button
                     type="button"
                     onClick={() => midi.removeBinding(b.id)}

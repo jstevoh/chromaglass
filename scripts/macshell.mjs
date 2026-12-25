@@ -65,6 +65,7 @@ import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
+import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
@@ -703,6 +704,7 @@ try {
   wallsCore({ check, probeSays });
   stageCore({ check, probeSays, root });
   clockCore({ check, probeSays, root });
+  minuteCore({ check, probeSays, root });
   await pageCore({ check, root, scratch });
 } catch (err) {
   check('the plate walls part ran to its end', false, String(err?.stack ?? err));

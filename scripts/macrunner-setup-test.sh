@@ -16,6 +16,18 @@
 #   diag     GitHub's list does not answer and _diag says deleted: the same
 #   offline  GitHub's list does not answer, _diag silent: left registered
 #   dry      --dry on the gone + stopped Mac: says what it would do, changes nothing
+#
+# And the label of its own a second Mac's runner carries, which the nightly
+# sweep asks for so that its shards land on that Mac and no other (the dev
+# audit of 2026-12-24, fix 2; the setup script's header says why):
+#   own      owner-mac-b, registered before with the shared label only: its
+#            name is added as a label through the API, the registration is
+#            left alone
+#   has      it carries the label already: nothing is posted
+#   first    the first Mac's runner (named by the shared label): never asked
+#            about, never changed (the control: the fixture can tell the two)
+#   new      owner-mac-b gone from GitHub: registered again with both labels
+#   own dry  --dry on the Mac missing the label: says so, posts nothing
 set -uo pipefail
 src="$(cd "$(dirname "$0")" && pwd)"
 fails=0
@@ -28,6 +40,9 @@ mac() { # a fresh pretend Mac in $T: $1 = GitHub's runner list ("" = the API fai
   cp "$src/macrunner-setup.sh" "$src/macrunner-hook.sh" "$T/tree/scripts/"
   echo 'console.log("macrunner --dry stand-in")' > "$T/tree/scripts/macrunner.mjs"
   printf '%s' "$1" > "$T/runners"
+  # The labels GitHub holds for the runner, as a setup from before the label
+  # of its own left them.
+  printf 'self-hosted\nmacOS\nARM64\nowner-mac\n' > "$T/labels"
   [ -n "$1" ] || touch "$T/api-down"
   : > "$T/launchctl" ; : > "$T/calls"
   cat > "$T/bin/uname" <<'S'
@@ -46,6 +61,8 @@ case "\$*" in
   "auth status"*) exit 0 ;;
   "auth token") echo t ;;
   *"actions/runners?"*) [ ! -e "$T/api-down" ] || exit 1; cat "$T/runners" ;;
+  *"-X POST"*"actions/runners/"*"/labels"*) [ ! -e "$T/api-down" ] || exit 1; for a in "\$@"; do case "\$a" in "labels[]="*) echo "\${a#labels[]=}" >> "$T/labels" ;; esac; done ;;
+  *"actions/runners/"*"/labels"*) [ ! -e "$T/api-down" ] || exit 1; cat "$T/labels" ;;
   *fork-pr-contributor-approval*) echo all_external_contributors ;;
   *deployment-branch-policies*) echo main ;;
   "secret list"*) printf 'MAC_RUNNER_PROBE\t2026-12-01\n' ;;
@@ -127,4 +144,34 @@ else
   bad "dry"; cat "$T/out"; cat "$T/calls"
 fi
 
-[ "$fails" = 0 ] && echo "ok macsetup: 7 of 7" || { echo "FAIL macsetup: $fails wrong"; exit 1; }
+# own
+mac '7 owner-mac-b online'
+run owner-mac-b && grep -q "^gh api -X POST repos/jstevoh/chromaglass/actions/runners/7/labels -f labels\[\]=owner-mac-b" "$T/calls" &&
+  grep -qx owner-mac-b "$T/labels" && ! grep -q '^config.sh' "$T/calls" && grep -q 'added its own label owner-mac-b' "$T/out" &&
+  ok "own: owner-mac-b is given its name as a label, its registration left alone" || { bad "own"; tail -5 "$T/out"; cat "$T/calls"; }
+
+# has
+mac '7 owner-mac-b online'
+echo owner-mac-b >> "$T/labels"
+run owner-mac-b && ! grep -q 'gh api -X POST.*labels' "$T/calls" && grep -q 'carries its own label owner-mac-b' "$T/out" &&
+  ok "has: a runner that carries its label is not given it twice" || { bad "has"; tail -5 "$T/out"; cat "$T/calls"; }
+
+# first
+mac "$listed"
+run && ! grep -q '/labels' "$T/calls" && ! grep -q 'own label' "$T/out" &&
+  ok "first: the runner named by the shared label is never asked about one of its own" || { bad "first"; tail -5 "$T/out"; cat "$T/calls"; }
+
+# new
+mac '9 owner-mac-2 offline'
+run owner-mac-b && grep -q '^config.sh --unattended.*--name owner-mac-b --labels owner-mac,owner-mac-b ' "$T/calls" &&
+  ok "new: a runner registered now carries both labels from the start" || { bad "new"; tail -5 "$T/out"; cat "$T/calls"; }
+
+# own dry
+mac '7 owner-mac-b online'
+before=$(cat "$T/labels" | cksum)
+run --dry owner-mac-b
+after=$(cat "$T/labels" | cksum)
+[ "$before" = "$after" ] && ! grep -qE 'gh api -X (PUT|POST)' "$T/calls" && grep -q 'would add its own label owner-mac-b' "$T/out" &&
+  ok "own dry: says it would add the label, posts nothing" || { bad "own dry"; cat "$T/out"; cat "$T/calls"; }
+
+[ "$fails" = 0 ] && echo "ok macsetup: 12 of 12" || { echo "FAIL macsetup: $fails wrong"; exit 1; }

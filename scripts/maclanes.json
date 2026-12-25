@@ -1,0 +1,15 @@
+{
+  "about": "The days each of the owner's Macs is kept for a rehearsal or a show, as CI reads them (scripts/maclanes.mjs, docs/mac-runner.md 'The hold calendar'). The plan runs keep the same calendar in the project's shared files (workflow/feeder/mac-lanes.json), which CI cannot reach: change both in one go, and `node scripts/maclanes.mjs --lanes <that file>` says where they differ.",
+  "lanes": {
+    "air": {
+      "githubRunner": "owner-mac",
+      "held": false,
+      "holdDates": ["2026-12-26"]
+    },
+    "mbp": {
+      "githubRunner": "owner-mac-b",
+      "held": false,
+      "holdDates": ["2026-12-23", "2026-12-28", "2026-12-29", "2026-12-30"]
+    }
+  }
+}

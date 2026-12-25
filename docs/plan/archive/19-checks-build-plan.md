@@ -144,3 +144,18 @@ Old reds, red on every finished Mac read back to the dates given (not new at 177
   foamoptics read the same light (foamlight lights 83% of the dish under Dark Field; flat 41%;
   foamoptics with the fix: centre 13 px off against 3, optics-off azure 41.0% against 20%).
   Shipped as the condenser focused through the dish, above.
+- **19ak-75** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-19ak-75-film-turn.md`). (S, claude): `npm run phone` stops on main (7047bbc) in the cloud: after
+  phone.mjs:988 picks a bottle in More › Tabs, the half-height Tabs sheet stays up and
+  covers the dock, so the tap on `phone-open-more` at phone.mjs:994 waits 60 s and throws.
+  With the sheet closed first (a local trial only, not shipped) the run goes on to 192 ok
+  lines and stops again at phone.mjs:310, landscape, where `phone-tool-magnet` never
+  settles after its Amount opens. Decide whether a picked bottle should close the sheet
+  or the check should close it, then fix the landscape stall. The portrait plate share
+  (66% of 67%) is red on main too.
+
+- **19ak-76** — **Shipped** 2026-12-24, #2097 (`docs/plan/log/2026-12/24-19ak-76-outwait-the-batch.md`). (S, shipped here): a batch over 30 minutes in the film lock costs a deploy its shard.
+
+- **19ak-77** — **Shipped** 2026-12-24, #2105 (`docs/plan/log/2026-12/24-19ak-77-pr-reds.md`). (S, shipped here): pull requests carried reds that were not theirs: the main hold's mark, the iPhone app with no Mac, the Electron build.
+
+- **19ak-78** — **Shipped** 2026-12-24, #2086 (`docs/plan/log/2026-12/24-19ak-78-sweep-on-time.md`). (S, shipped here): GitHub starts the nightly sweep's cron hours late.
+  - 2026-12-24, #2106: a stood-down run no longer counts as tonight's sweep.

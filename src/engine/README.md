@@ -188,7 +188,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
-  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
+  `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
   and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
   `actAt(act, at?)` holds a struck note or a note's voice on the same line, so a note and the
   gesture made with it land in one frame, in the order they were made (the acts'
@@ -245,6 +246,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   by name and size, a URL, and since 13-native-6b-3e a camera by its track's label or the app's own
   picked window by its kind; a worker ignores it), the worker's crash log carried
   to the page's one ring (`crashLog`, a `CrashCarry`, 50c-2c), the
+  Record button's take for the thread that draws its frames (`take`, the take's frame rate while one
+  runs and null when it ends; `takeFrame` back, each image that rate keeps, which the page asks its
+  capture track for, 50c-2m, `lib/takeFrame.ts`), the
   drawing buffer's size and letterbox (`drawn`), the setters the mount was
   lent, and the reads pushed ten times a second (and `FilmKind`); `workerPictures.ts`,
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
@@ -272,7 +276,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   (`p3` when that half-float wall's layer is extended Display P3, so the helper's engine draws in
   P3's primaries as the page's does, 13-native-6b-19), and the page's press counts (`counts`, 50d-5b-5), so a helper
   opened mid-show starts where the page stands; resize, the page canvas's box, frame asks, ports, bitmaps
-  and pours stay), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
+  and pours stay, and since 50c-2m the take's rate (`take`), which only a Chromium page's take sends and the app's page is not one), and `MAC_WORKER_WORDS`, the worker's own words the helper acts on
   (`tilt`, `retry`, and since 13-native-6b-3 `film`; `cover` left it when the set took the cover glass's press as its own word, 50d-5e-1b, whose frames the app sends as
   IOSurfaces it decoded the film into), `MAC_APP_WORDS`, the worker's words the Mac app itself acts on (`rect`, the page canvas's box in CSS px, which the app turns into the Metal layer's frame under the page and the surfaces' size, 13-native-6b-14; `filmPlay`, 13-native-6b-3b, the desk's film transport, which the app's own decoder follows in `mac/Sources/ChromaGlassNative/FilmFollow.swift`, and the helper never hears), and
   `MAC_HELPER_WORDS`, the words the helper keeps for itself and never hands its engine (`fingerMap`,

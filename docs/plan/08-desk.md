@@ -42,9 +42,6 @@
       state, so a tablet left on Controls as the Gig remote is sent 100–400 kB/s it does
       not paint. A relay that routes `picture` only to sockets that sent `pad-picture`
       in the last 3 s would stop that. *Measure:* bytes to a Controls remote.
-    - **8-draw-a-3** (S) OSC's `/blow`, `/drop`, `/press` still take the plate's point,
-      not the wall's, so a TouchOSC pad has the old pad's fault (only its middle lands
-      under the finger). A `/wall/...` form, or a flag argument, as the remote's `wall`.
     - **8-draw-a-5** (S) `drawwall --app` reads the pad at whatever rate the runner
       draws, so the real plate's slow trip is tested only when a runner happens to be
       starved (the stand-in's held reads cover the sender). A phase that slows the
@@ -80,6 +77,7 @@
   - **8-draw-d** (S) The wall's real shape: the frame now takes the laptop's picture's
     shape (8-draw-a), so a 4:3 wall is a 4:3 frame; before the first picture, and with
     an older laptop, it is still 16:9. A dome is another frame. And the design's dashed "+" (an image as dye) has no message yet.
+    - 2026-12-24, #2135: Stays open (`Ships: none`) because the dashed "+" (an image as dye) message is still absent (`server/remote-server.js` caps frames and Workers/protocol changes are left to Claude Code), and browser/Playwright checks (`npm run wallshape`, `npm run draw`, `npm run drawwall`, `npm run edgepour`, `npm run phone`, `npm run desk`) waited >15 min on the owner's Mac deploy lock (`run 51648363519 on owner-mac`) and remain owed on CI or once the lock clears. Phone version: `src/components/DrawScreen.tsx` is the phone/iPad Draw pad itself (both layouts updated), and `PhoneStage.tsx` renders the live plate through `src/engine/pointer.ts` with no fork. Native finger lane (`src/engine/fingerLane.ts`) was left unchanged to avoid altering an export outside this scope.
 - ~~**8b** A true Preview: with a wall up, the desk builds on a copy the wall does not
   see until Send to wall~~ (shipped; story in `docs/plan-shipped.md` §8; check
   `npm run draftwall`). Found along the way:
@@ -132,10 +130,3 @@
     Master and Manual Interaction sit on it. Kaleidoscope was split out of Show on
     purpose (`settingsMap.ts`); the other two are the owner's call if three still reads
     as too thin on a deck.
-
-- ~~**8j** What a knob is called, and what it does~~ (the owner, 2026-10-22: the names on
-  the deck's knobs were cut to the knob's width, and a drag swapped the name for the value
-  under a chip laid over the row above, so a hand could not tell which knob it had). Story
-  in `docs/plan-shipped.md` §8j (moved 2026-10-29, 19m).
-  - **8j-1** (S) The remote page (`RemoteControl.tsx`) has its own sliders and no card;
-    its names are whole, but the line would help there too.
