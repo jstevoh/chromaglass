@@ -3071,6 +3071,18 @@
       ]
     },
     {
+      "name": "The look guard knows which tree's program each lab ran",
+      "shard": "logic",
+      "run": "npm run samelookprograms",
+      "why": [
+        "samelook's first control on trees whose answer is known (scripts/samelookprograms.mjs, PLAN.md",
+        "46-0c-c), no browser, a few seconds: copies of the lab's sources with src/lib/plateAreas.ts",
+        "edited, bundled as the lab bundles them. It used to ask that two bundles differ exactly when",
+        "their files do, and read FAIL on an export the lab never reaches. Now a dropped edit passes,",
+        "and a lab that ran the other tree's program, in either direction, fails."
+      ]
+    },
+    {
       "name": "The look kept, against the pull request's base",
       "shard": "lab5",
       "run": "node scripts/samelook.mjs",
