@@ -160,11 +160,14 @@ const FINGER_BAR = 0.1;
   grids start from the same liquid. WIDTH_HOLDS is a ratio either way: a width
   the grid sets moves by 2 when the cells are halved (measured 1.69 between
   0.195 and 0.098 mm, with noise laid per cell), and one the liquid sets by 1.
+  WIDTH_RIM is how far out the rim may stand, in heap radii: it reads 18.5 mm
+  at 100 s (2.3 radii), and past 2.5 the ring found is the wall's, not the drop's.
 */
-const KNOTS_MM = 0.4;
-const FINE_KNOTS_MM = 0.2;
+const KNOTS_MM = 0.2;
+const FINE_KNOTS_MM = 0.1;
 const WIDTH_HOLDS = 1.25;
 const WIDTH_GROWS = 2;
+const WIDTH_RIM = 2.5;
 const FINGER_CELL_MM = 0.1;
 const FINGER_CELLS = 6;
 const HEAP_MOVED = 0.001;
@@ -289,7 +292,7 @@ try {
     `grid` and printed beside the ripple, so a finger that happens to come at
     20 or 24 round the ring shows in the line instead of vanishing from it.
   */
-  const heap = (cover, times, cells = HEAP_N, knotsMm = 0) => page.evaluate(async ([n, step, H, cover, times, knotsMm]) => {
+  const heap = (cover, times, { cells = HEAP_N, stepOf = cells, knotsMm = 0, wideCells = 4 } = {}) => page.evaluate(async ([n, step, H, cover, times, knotsMm, wideCells]) => {
     await lab.create(n, n, true, H.DISH);
     const params = { magnetSeconds: step, layerDepth: H.DROP_MM };
     lab.dyeDisc(0.5, 0.5, 1, [1, 1, 1], 1);
@@ -327,7 +330,7 @@ try {
         mean += v[k];
       }
       mean /= M;
-      let pow = 0, powM = 0, grid = 0, top = 0, topM = 0;
+      let pow = 0, powM = 0, wide = 0, wideM = 0, grid = 0, top = 0, topM = 0;
       const mMax = Math.floor((Math.PI * rc) / 2);
       // One turn of the cosine, looked up (sin a = cos(a − a quarter turn)): a 768 grid has some ten million of these a ring.
       const cos = Float64Array.from({ length: M }, (_, k) => Math.cos((2 * Math.PI * k) / M));
@@ -338,9 +341,11 @@ try {
         if (m % 4 === 0) { grid += (amp * amp) / 2; continue; }
         pow += (amp * amp) / 2;
         powM += (m * amp * amp) / 2;
+        // The same two sums over crests `wideCells` or more apart, the band two grids of different cell can both hold (line 5).
+        if (m * wideCells <= 2 * Math.PI * rc) { wide += (amp * amp) / 2; wideM += (m * amp * amp) / 2; }
         if (amp > top) { top = amp; topM = m; }
       }
-      return { rc, mean, ripple: Math.sqrt(pow), grid: Math.sqrt(grid), topM, pow, powM };
+      return { rc, mean, ripple: Math.sqrt(pow), grid: Math.sqrt(grid), topM, pow, powM, wide, wideM };
     };
     const read = async (t) => {
       const layer = await lab.solver().readLayer();
@@ -361,7 +366,7 @@ try {
       reads.push(await read(t));
     }
     return reads;
-  }, [cells, STEP * (128 / cells) ** 2, HEAP, cover, times, knotsMm]);
+  }, [cells, STEP * (128 / stepOf) ** 2, HEAP, cover, times, knotsMm, wideCells]);
 
   const cellMm = (1000 * HEAP.DISH) / HEAP_N;
   const edgeMm = 1000 * HEAP.DISH * HEAP.R;
@@ -461,58 +466,83 @@ try {
     grids can.
 
     The width is the mean wavenumber of the ripple, weighted by its power over
-    every ring from the drop's edge to the rim, turned into millimetres. The
-    strongest single mode is held to the same bar beside it: the mean alone
-    could sit still while the peak moved, and the peak alone is one draw.
+    every ring from the drop's edge out to one radius, the nearest rim of the
+    three runs, turned into millimetres. One radius for all, because a mode
+    that keeps its count round the ring is wider the further out it is read,
+    and a rim that moved would move the width by itself. The strongest single
+    mode is printed and not held to the bar: it is one draw from a broad
+    spectrum, and two draws from the SAME spectrum differ by over 1.25 about a
+    third of the time (a spread of 0.3 of its centre), so a width the liquid
+    sets would go on missing by luck.
 
-    Two ways this could pass on nothing are closed. Both grids start from one
-    field of noise, so a ripple that never grew would keep that field's own
-    spacing and "hold": every run has to grow to twice its start, and to twice
-    the no-oil heap's. And noise that grows by the same amount at every width
-    also keeps the field's spacing, so the finer grid is run again from noise
-    on knots half as far apart: a width that follows the knots is the
-    noise's. Both fields are flat over anything wider than 0.8 mm, so
-    a real finger of a millimetre or more reads the same from either.
+    The ways this could pass, or be excused, on nothing:
 
-    Each grid counts ripples down to four of its own cells, so bare noise reads
-    narrower on the finer one (2.97 against 1.89 mm at the start, 128 against
-    256). That is left in, not trimmed to a shared band: a finger that shrank
-    below the coarse grid's reach is the very fault this looks for, and by
-    twice its start the ripple carries four times the noise's power.
+    - The grids start from one field of noise, so a ripple that never grew
+      would keep that field's spacing and "hold". Every run has to grow to
+      twice its start over the same rings, and to twice what the no-oil heap
+      on its own grid shows.
+    - Noise that grows by the same amount at every width also keeps the
+      field's spacing, so the finer grid is run again from knots half as far
+      apart: a width that follows the knots is the noise's. The knots are fine
+      ones, 0.2 and 0.1 mm, because noise read between knots is already weak
+      well above their spacing (from 0.4 mm knots a 1 mm wave starts with a
+      third of a long wave's power, and a 0.8 mm finger set by the liquid
+      would have read 1.35 times apart).
+    - A wavy foot, all of it in the lowest modes counted, reads the same on
+      any grid. So the width has to be under half that of the lowest mode
+      counted (six round the drop's edge).
+    - The coarse grid takes the fine grid's step, or what moved could be the
+      step's and not the cell's (its own would be four times as long).
+    - It is owed for the grid setting the width, so it is excused only while
+      the finer grid's fingers are the narrower ones by more than the bar.
+
+    Each grid counts crests down to four of its own cells. That is left in,
+    because a finger that shrank below the coarse grid's reach is the very
+    fault this looks for, and the width over the band both grids hold is
+    printed beside it, so a miss can be told from the cut's own effect (under
+    1.05 for a finger of a millimetre, up to 1.2 at 0.6 mm).
   */
   if (WIDTH) {
     const half = HEAP_N / 2;
     const to = [FINGER_SECONDS];
+    const mmOf = (cells) => (1000 * HEAP.DISH) / cells;
+    const asked = [[half, KNOTS_MM], [HEAP_N, KNOTS_MM], [HEAP_N, FINE_KNOTS_MM]];
+    const with5 = (cells, knotsMm) => ({ cells, knotsMm, stepOf: HEAP_N, wideCells: (4 * cells) / half });
     const runs = [];
-    for (const [cells, knots] of [[half, KNOTS_MM], [HEAP_N, KNOTS_MM], [HEAP_N, FINE_KNOTS_MM]]) {
-      const reads = await heap(HEAP.COVER, to, cells, knots);
-      const name = `${cells} cells of ${((1000 * HEAP.DISH) / cells).toFixed(3)} mm, noise on ${knots} mm knots`;
-      if (!reads.every((q) => q.rings && Number.isFinite(q.sum) && q.rings.every((g) => Number.isFinite(g.pow)))) { runs.push({ name, bad: true }); continue; }
-      const start = shape(reads[0], null, cells), end = shape(reads[1], null, cells);
-      const mm = (1000 * HEAP.DISH) / cells;
-      const width = (read, last) => {
-        // Σ power over Σ power × wavenumber, each ring's mode m being m / (2π r) crests a millimetre.
-        const band = read.rings.filter((q) => q.rc > HEAP.R * cells && q.rc <= last);
-        const p = band.reduce((a, q) => a + q.pow, 0), k = band.reduce((a, q) => a + q.powM / (2 * Math.PI * q.rc * mm), 0);
-        return k > 0 ? p / k : 0;
-      };
-      runs.push({ name, start, end, was: width(reads[0], end.rimRc), is: width(reads[1], end.rimRc) });
-    }
-    const still = await heap(0, to, half, KNOTS_MM);
-    if (runs.some((q) => q.bad) || !still.every((q) => q.rings)) {
-      check('5. width: every run has a layer to read', false, runs.filter((q) => q.bad).map((q) => q.name).join('; ') || 'the no-oil heap gave nothing');
+    for (const [cells, knots] of asked) runs.push({ cells, name: `${cells} cells of ${mmOf(cells).toFixed(3)} mm, noise on ${knots} mm knots`, reads: await heap(HEAP.COVER, to, with5(cells, knots)) });
+    const still = { [half]: await heap(0, to, with5(half, KNOTS_MM)), [HEAP_N]: await heap(0, to, with5(HEAP_N, KNOTS_MM)) };
+    const sound = (reads) => reads.every((q) => q.rings && Number.isFinite(q.sum) && q.rings.every((g) => Number.isFinite(g.mean) && Number.isFinite(g.pow)));
+    const bad = [...runs.map((q) => [q.name, q.reads]), ...Object.entries(still).map(([cells, reads]) => [`${cells} cells, no oil`, reads])].filter(([, reads]) => !sound(reads));
+    if (bad.length) {
+      check('5. width: every run has a layer to read', false, bad.map(([name]) => name).join('; '));
     } else {
+      const toMm = Math.min(...runs.map((q) => shape(q.reads[1], null, q.cells).rimMm));
+      const width = (read, cells, p, m) => {
+        // Σ power over Σ power × wavenumber, each ring's mode m being m / (2π r) crests a millimetre.
+        const band = read.rings.filter((q) => q.rc > HEAP.R * cells && q.rc * mmOf(cells) <= toMm);
+        const k = band.reduce((a, q) => a + q[m] / (2 * Math.PI * q.rc * mmOf(cells)), 0);
+        return k > 0 ? band.reduce((a, q) => a + q[p], 0) / k : 0;
+      };
+      for (const q of runs) {
+        const upTo = toMm / mmOf(q.cells);
+        q.rimMm = shape(q.reads[1], null, q.cells).rimMm;
+        q.start = shape(q.reads[0], upTo, q.cells);
+        q.end = shape(q.reads[1], upTo, q.cells);
+        q.bare = shape(still[q.cells][1], upTo, q.cells).ripple;
+        [q.was, q.is] = q.reads.map((read) => width(read, q.cells, 'pow', 'powM'));
+        q.wide = width(q.reads[1], q.cells, 'wide', 'wideM');
+        console.log(`      ${q.name}: ripple ${q.start.ripple.toFixed(4)} → ${q.end.ripple.toFixed(4)} (no oil ${q.bare.toFixed(4)}), width ${q.was.toFixed(2)} → ${q.is.toFixed(2)} mm (${q.wide.toFixed(2)} over crests ${(4 * mmOf(half)).toFixed(2)} mm or more apart), strongest ${q.end.spacingMm.toFixed(2)} mm (mode ${q.end.topM} at ${q.end.rippleMm.toFixed(1)} mm); ${said(shape(q.reads[1], null, q.cells))}`);
+      }
       const [coarse, fine, other] = runs;
-      const bareRipple = shape(still[1], coarse.end.rimRc, half).ripple;
-      for (const q of runs) console.log(`      ${q.name}: ripple ${q.start.ripple.toFixed(4)} → ${q.end.ripple.toFixed(4)}, width ${q.was.toFixed(2)} → ${q.is.toFixed(2)} mm, strongest ${q.end.spacingMm.toFixed(2)} mm (mode ${q.end.topM} at ${q.end.rippleMm.toFixed(1)} mm); ${said(q.end)}`);
       const apart = (a, b) => (a > 0 && b > 0 ? Math.max(a / b, b / a) : Infinity);
-      const grid = apart(coarse.is, fine.is), gridTop = apart(coarse.end.spacingMm, fine.end.spacingMm);
-      const seed = apart(other.is, fine.is), seedTop = apart(other.end.spacingMm, fine.end.spacingMm);
-      const grew = runs.every((q) => q.end.ripple >= WIDTH_GROWS * q.start.ripple && q.end.ripple >= WIDTH_GROWS * bareRipple);
-      line('width', `5. width: a finger is as wide in millimetres when the cells are halved, and when the noise it grew from is`,
-        grew && [grid, gridTop, seed, seedTop].every((q) => q <= WIDTH_HOLDS),
-        `t ${FINGER_SECONDS} s: cells halved, the width moves by ${grid.toFixed(2)} times and the strongest mode by ${gridTop.toFixed(2)}; knots halved, by ${seed.toFixed(2)} and ${seedTop.toFixed(2)} (bar ≤ ${WIDTH_HOLDS} each); the ripple grew to ${runs.map((q) => (q.end.ripple / q.start.ripple).toFixed(1)).join(', ')} times its start (bar ≥ ${WIDTH_GROWS}, and ≥ ${WIDTH_GROWS} times the no-oil heap's ${bareRipple.toFixed(4)}: ${grew ? 'met' : 'MISSED'})`,
-        grew);
+      const grid = apart(coarse.is, fine.is), seed = apart(other.is, fine.is);
+      const grew = runs.every((q) => q.end.ripple >= WIDTH_GROWS * q.start.ripple && q.end.ripple >= WIDTH_GROWS * q.bare);
+      const lowMm = (2 * Math.PI * edgeMm) / 6;
+      const finger = runs.every((q) => q.is > 0 && q.is <= lowMm / 2) && runs.every((q) => q.rimMm <= WIDTH_RIM * edgeMm);
+      line('width', '5. width: a finger is as wide in millimetres when the cells are halved, and when the noise it grew from is',
+        grew && finger && grid <= WIDTH_HOLDS && seed <= WIDTH_HOLDS,
+        `t ${FINGER_SECONDS} s, rings from ${edgeMm.toFixed(0)} to ${toMm.toFixed(1)} mm: cells halved, the width goes ${coarse.is.toFixed(2)} → ${fine.is.toFixed(2)} mm, ${grid.toFixed(2)} times apart (${apart(coarse.wide, fine.wide).toFixed(2)} over the band both hold); knots halved, ${fine.is.toFixed(2)} → ${other.is.toFixed(2)} mm, ${seed.toFixed(2)} times (bar ≤ ${WIDTH_HOLDS} each); the ripple is ${runs.map((q) => (q.end.ripple / q.start.ripple).toFixed(1)).join(', ')} times its start and ${runs.map((q) => (q.end.ripple / q.bare).toFixed(1)).join(', ')} times the no-oil heap's (bar ≥ ${WIDTH_GROWS} each); every width under ${(lowMm / 2).toFixed(1)} mm and rim within ${(WIDTH_RIM * edgeMm).toFixed(0)} mm: ${finger ? 'met' : 'MISSED'}`,
+        grew && finger && coarse.is / fine.is > WIDTH_HOLDS);
     }
   }
 } finally {
