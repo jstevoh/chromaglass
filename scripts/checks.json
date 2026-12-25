@@ -6162,6 +6162,21 @@
       ]
     },
     {
+      "name": "The lamp can be seen under the moiré sheets' ink",
+      "shard": "lab43",
+      "run": "npm run lampink",
+      "minutes": 3,
+      "timeout": 12,
+      "why": [
+        "PLAN 45a-15: ink dense enough hides the lamp, and lampzero divides by what the sheets",
+        "pass, so at full ink Zoom Tunnel passed it with its lamp all but gone. This reads the",
+        "difference undivided: each of the seven looks must differ from itself on the black ground",
+        "by over 3% of the picture, the top of the band lampjudge's judged gallery gave to looks",
+        "whose ground does not show. Zoom Tunnel at full ink is drawn too and must fall under it",
+        "(2.7%, 6.7% as shipped). Also why Song Groove's sheets pass more on black: the second plate."
+      ]
+    },
+    {
       "name": "Chemical Garden's pump left running keeps the liquid",
       "shard": "lab44",
       "run": "npm run gardenpump",

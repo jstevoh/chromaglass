@@ -1,10 +1,22 @@
-# 45a-15: owner-judged bar for lamp visibility under moiré ink
+# 45a-15: how much of the lamp should show under a moiré sheet's ink
 Need: owner
 Item: 45a-15
-Run: none
-Waits: a visual judgement of rendered moiré looks across ink levels to set the bar for "the lamp can be seen under the ink" (as `npm run lampjudge`'s 6% bar was set)
+Run: `npm run lampink`
+Waits: the owner's eye on the seven moiré looks at 0.6 and at full ink, to say whether the bar should sit above the floor, somewhere from 3% to 6.7%
 Added: 2026-12-22
 
-`docs/plan/45-moire-pack.md` (`45a-15`) explicitly asks for a separate line holding a moiré sheet's ink to lamp visibility "with a bar someone looked at (a picture judged, as lampjudge's 6% was), not one read off a look that happened to pass."
+The line exists since 2026-12-25 (`scripts/lampink.mjs`): each sheeted look must differ from itself at Lamp Ground 0 by over 3% of the picture. That is a floor, where the lamp is lost, and not a mark for a good picture. It comes from two judged things: the looks `npm run lampjudge`'s gallery judged as not showing their ground differ by 1 to 3%, and in Zoom Tunnel's own frames the blue drop has gone at 2.7% (full ink) and is plain at 6.7% (0.6 ink, as shipped).
 
-On `origin/main` (`9d19e4d03`), `scripts/lampzero.mjs` divides each sheeted look's difference from `lampGround: 0` by what its sheets pass, so at full ink Zoom Tunnel passes `lampzero` with the lamp at `2.26%` of the picture. Judging frames of the seven moiré looks (including Quasicrystal Garden and Zoom Tunnel at `0.6` vs `1.0` ink) sets the bar that the new check line should enforce.
+What the looks read, shipped first, then with the other ink, on software WebGPU:
+
+| look | ships at | shipped | at 0.6 ink | at full ink |
+| --- | --- | --- | --- | --- |
+| Zoom Tunnel | 0.6 | 6.7% | 6.7% | 2.7% |
+| Moiré Star | 1 | 11.4% | 23.6% | 11.4% |
+| Colour Press | 1 | 12.5% | not read | 12.5% |
+| Moiré Ripple | 1 | 13.3% | 24.2% | 13.3% |
+| Moiré Waves | 1 | 13.5% | 24.4% | 13.5% |
+| Quasicrystal Garden | 0.6 | 20.4% | 20.4% | not read |
+| Song Groove | 1 | 22.7% | 26.0% | 22.7% |
+
+Zoom Tunnel is the only look near the floor, so the answer is really about it: leave it, or ask for less ink. If the owner names a higher bar, raise `FLOOR` in the script; never lower it to fit a look.
