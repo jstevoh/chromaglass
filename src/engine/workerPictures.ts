@@ -17,14 +17,11 @@
  *
  *   - the film's frame (`picture` with `use: 'film'`) into `filmRef`'s
  *     `frame`, copied up once into each plate by the draw. Whether a film is on,
- *     and which kind, comes on the host's lane (`film`, `workerLane.ts`): the
- *     message set has no word for it, the page's film is a `<video>` the
- *     engine reads and its kind a field of the engine's own box;
- *   - the poured video's frame (the lane's `pour`) into `pourFrameRef`, poured
- *     every frame until the next arrives or the page takes it back (null) when
- *     its video pauses, as the page's pour reads its video only while it
- *     plays. The set's `PictureMsg` names a film, a still and a mark, not the
- *     pour's frames: a stand-in on the lane until it does (50d-5e-2b);
+ *     and which kind, comes as the `film` command (50d-5e-2b);
+ *   - the poured video's frame (`use: 'pour'`) into `pourFrameRef`, poured
+ *     every frame until the next arrives or the page takes it back (a null
+ *     picture) when its video pauses, as the page's pour reads its video only
+ *     while it plays;
  *   - a still (`use: 'image'`) drawn into a scratch canvas and read back as
  *     the `ImageData` the handle's `injectImage` takes (the CPU's pour of a
  *     picture, `lib/videoFlow.ts` `pourPictureCpu`). A 2D canvas keeps colour
@@ -53,10 +50,9 @@
  * the GPU (`WebGPUPlate.setSourceTexture`): no pixel of the film reaches the
  * CPU. A web worker is given no `surface` and drops such a message, as before.
  */
-import { bytesFromB64, type PictureMsg } from './messages';
+import { bytesFromB64, type FilmKind, type PictureMsg } from './messages';
 import type { FilmFrame, HostPicture } from '../sim/frameTypes';
 import type { EngineState } from './state';
-import type { FilmKind } from './workerLane';
 
 /** What the worker keeps of the pictures it was sent, for the checks (`__cgVideo` in the worker's global). */
 /*
@@ -154,6 +150,13 @@ export function makeWorkerPictures(
     seen,
     /** A `picture` message. Only bitmaps reach a web worker; a film's surface is the Mac helper's (13-native-6b-3, the header). */
     picture(m: PictureMsg) {
+      if (m.use === 'pour') {
+        // A pour's surface would need the CPU's read the pour takes of its
+        // picture, and no host sends one yet: dropped, as a still's is below.
+        if (!m.picture) this.pour(null);
+        else if (m.picture.kind === 'bitmap') this.pour({ bitmap: m.picture.bitmap as ImageBitmap, source: m.source });
+        return;
+      }
       const p = m.picture;
       if (p.kind === 'surface') {
         // Only the film comes as a surface: a still and the mark are read
@@ -200,7 +203,7 @@ export function makeWorkerPictures(
       seen.image = { width: data.width, height: data.height, bytes: data.width * data.height <= 4096 ? Array.from(data.data) : null };
       acts.injectImage(data);
     },
-    /** The film on or off, and which kind (the lane's `film`): off drops the frame it held. */
+    /** The film on or off, and which kind (the `film` command): off drops the frame it held. */
     film(kind: FilmKind) {
       const f = filmRef.current;
       f.kind = kind;

@@ -10,7 +10,7 @@
 
 import { HEAD, W } from './shared';
 import { halfStored } from '../halfStore';
-import { PLIC_DISTANCE_WGSL } from '../thinFace';
+import { PLIC_DISTANCE_WGSL, thinRimWgsl } from '../thinFace';
 import { EDGE_CURVATURE_WGSL } from './edgeCurvature';
 import { AIR_LOOK_BOIL } from '../air';
 import { DISH_GAP_FIELD_METRES, OPEN_RIM } from '../../../lib/turntable';
@@ -140,6 +140,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let w = textureLoad(wet, q, 0).r;
   let v = textureLoad(vel, q, 0);
   let isRim = length(uvOf(id) - vec2f(0.5)) >= ${OPEN_RIM.toFixed(2)};
+  // Clear the previous step's complementarity rim-pin mask (PLAN 38r-16b); each step starts with all rim faces open.
+  if (arrayLength(&wetJump) >= u32(3 * n * n)) { wetJump[idx + 2 * n * n] = 0.0; }
   // The cell's signed distance to the liquid's edge for the solve's faces (wgsl/thinFace.ts), 1 on the rim (old faces).
   wetJump[idx + n * n] = select(plicDistance(w, outNrm(q, n)), 1.0, isRim);
   let rimAir = A.a.w > 0.5;
@@ -180,6 +182,92 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
     rimOffNoise = 1.20 * A.b.y * whiteRim(q, seed + 17u);
   }
   wetJump[idx] = (pGammaPa + rimOffNoise) * A.a.z;
+}`,
+
+/** Save the open-rim RHS `div` before the complementarity loop rewrites it (PLAN 38r-16b). */
+  wetDivSave: `${HEAD}
+@group(0) @binding(2) var src: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<r32float, write>;
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let q = vec2i(id.xy);
+  textureStore(dst, q, textureLoad(src, q, 0));
+}`,
+
+  /**
+   * Gibbs-pinned rim complementarity step (PLAN 38r-16b): after solving the
+   * pressure with the current rim-pin mask, test every face from a liquid cell
+   * to a rim air cell (wetJump[nn + knb] > 0.75). Where the unpinned solve asks
+   * for outward liquid flow (fluxOut > 0, i.e. rim roughness outweighed suction
+   * while the meniscus still sits below its advancing release angle), close
+   * that face in wetJump[2*nn + k] and subtract its open-rim contribution from
+   * the saved base RHS (`baseDiv`) so the next solve enforces u_n = 0 exactly
+   * instead of stacking refused liquid in the rim cells.
+   *
+   * A.a.x > 0.5 makes closure monotone (keep previously closed faces shut).
+   */
+  wetPinUpdate: `${HEAD}
+@group(0) @binding(2) var baseDiv: texture_2d<f32>;
+@group(0) @binding(3) var dstDiv: texture_storage_2d<r32float, write>;
+@group(0) @binding(4) var<storage, read> pr: array<f32>;
+@group(0) @binding(5) var<storage, read> mob: array<f32>;
+@group(0) @binding(6) var<storage, read> flowStar: array<vec2f>;
+@group(0) @binding(7) var<storage, read_write> wetJump: array<f32>;
+fn hsPacked(x: i32, y: i32, n: i32) -> i32 { let half = n / 2; return ((x + y) & 1) * n * half + y * half + (x >> 1); }
+fn hsHarm(a: f32, b: f32) -> f32 { return 2.0 * a * b / max(a + b, 1e-20); }
+fn hsIn(x: i32, y: i32, n: i32) -> bool { return x >= 0 && y >= 0 && x < n && y < n; }
+${thinRimWgsl('mob')}
+${W} fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (!inGrid(id)) { return; }
+  let q = vec2i(id.xy);
+  let n = i32(S.n);
+  let nn = n * n;
+  let k = q.x + q.y * n;
+  var b = textureLoad(baseDiv, q, 0).r;
+  let mi = mob[k];
+  if (mi <= 0.0 || arrayLength(&wetJump) < u32(3 * nn)) {
+    textureStore(dstDiv, q, vec4f(b, 0.0, 0.0, 0.0));
+    return;
+  }
+  let p = pr[hsPacked(q.x, q.y, n)];
+  let oldMask = u32(wetJump[2 * nn + k]);
+  var newMask = 0u;
+  let dirs = array<vec2i, 4>(vec2i(1, 0), vec2i(-1, 0), vec2i(0, 1), vec2i(0, -1));
+  let hasOil = arrayLength(&mob) >= u32(3 * nn);
+  for (var fk = 0; fk < 4; fk++) {
+    let nb = q + dirs[fk];
+    let bit = 1u << u32(fk);
+    if (!hsIn(nb.x, nb.y, n)) {
+      let fc = hsHarm(mi, 55.0 * mi);
+      let jump = wetJump[k];
+      let fluxOut = S.n * fc * (p - jump);
+      let pin = fluxOut > 0.0 || (A.a.x > 0.5 && (oldMask & bit) != 0u);
+      if (pin) {
+        newMask = newMask | bit;
+        b -= fc * jump;
+      }
+      continue;
+    }
+    let knb = nb.x + nb.y * n;
+    let mn = mob[knb];
+    if (mn >= 0.0 || wetJump[nn + knb] <= 0.75) { continue; }
+    let fc = hsHarm(mi, abs(mn)) * hsRim(k, knb, n);
+    let jump = wetJump[k] + wetJump[knb];
+    let oil = select(0.0, hsHarm(mi, abs(mn)) * mob[2 * nn + k], hasOil);
+    let starOut = select(
+      select(-flowStar[knb].y, flowStar[k].y, fk == 2),
+      select(-flowStar[knb].x, flowStar[k].x, fk == 0),
+      fk < 2,
+    );
+    let fluxOut = starOut + S.n * (fc * (p - jump) - oil);
+    let pin = fluxOut > 0.0 || (A.a.x > 0.5 && (oldMask & bit) != 0u);
+    if (pin) {
+      newMask = newMask | bit;
+      b -= -starOut / S.n + fc * jump + oil;
+    }
+  }
+  wetJump[2 * nn + k] = f32(newMask);
+  textureStore(dstDiv, q, vec4f(b, 0.0, 0.0, 0.0));
 }`,
 
   /** Peak Courant number across interior & rim air-liquid faces for wet advection substeps. */
@@ -333,7 +421,8 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
     let mIn = mob[b.x + b.y * n];
     if (mIn < 0.0 || arrayLength(&wetJump) < u32(n * n)) { return 0.0; }
     let gHarm = 2.0 * mIn * (55.0 * mIn) / max(56.0 * mIn, 1e-20);
-    face = -f32(n) * gHarm * (wetJump[b.x + b.y * n] - flow[b.x + b.y * n].z);
+    // Match hsDivergence's sign for the open grid-edge face (inflow into b is positive when wetJump[b] > p[b]).
+    face = f32(n) * gHarm * (wetJump[b.x + b.y * n] - flow[b.x + b.y * n].z);
   } else if (aIn && !bIn) {
     let mIn = mob[a.x + a.y * n];
     if (mIn < 0.0) { return 0.0; }
@@ -374,7 +463,7 @@ fn volumeFlux(a: vec2i, e: vec2i, n: i32, t0: f32, tH: f32, share: f32) -> f32 {
     plate, rimBoundary) is untouched, and so is a plate with no air at the
     rim, which floods it.
   */
-  if (A.a.w > 0.5 && ((c > 0.0 && onRimC(b)) || (c < 0.0 && onRimC(a)))) { c = 0.0; }
+  if (A.a.w > 0.5 && ((c > 0.0 && (!inside(b, n) || onRimC(b))) || (c < 0.0 && (!inside(a, n) || onRimC(a))))) { c = 0.0; }
   var val = 0.0;
   if (c >= 0.0) {
     val = wAt(a, n, t0, share) + 0.5 * (1.0 - c) * mc(wAt(a, n, t0, share) - wAt(a - e, n, t0, share), wAt(b, n, t0, share) - wAt(a, n, t0, share));
