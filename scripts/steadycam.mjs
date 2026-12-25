@@ -258,7 +258,11 @@ check('every shipped look and show stage at Frame Sway 0, in Hold, Follow and Au
   // The macro camera's call, in src/engine/frame/macro.ts since PLAN 50c-7d-8 (the component's text before).
   const show = readFileSync(new URL('../src/engine/frame/macro.ts', import.meta.url), 'utf8');
   const cam = readFileSync(new URL('../src/lib/macroCamera.ts', import.meta.url), 'utf8');
-  check('the frame loop hands the camera Frame Sway as its `sway`', /sway:\s*frameSway\(currentSettings\.frameSway\)/.test(show));
+  // Since PLAN 59-57 the dial reaches the camera through roomSway(settings):
+  // Frame Sway times the share the room's Closest Viewers allows, which is 1
+  // at Far, the default, so the camera is handed the number it was. The
+  // pattern was the bare dial's and follows the call.
+  check('the frame loop hands the camera Frame Sway as its `sway`', /sway:\s*roomSway\(currentSettings\)/.test(show));
   check('the camera\'s punch, push and tremor carry it: `move = sync * sway`, the punch by `move`, the tremor by `move`, the push by `sway` or `move`',
     /const move = sync \* sway;/.test(cam)
     && (cam.match(/\((m\.)?bass - 0\.6\) \* 2\.5 \* (m\.)?move/g) ?? []).length === 2

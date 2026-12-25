@@ -159,6 +159,7 @@ const B_GRAIN_SCALE = plateBase('grainScale');
 const B_LIGHT_MODEL = plateBase('lightModel');
 const B_DISH_CURVE = plateBase('dishCurve');
 const B_DISH_COVER = plateBase('dishCover');
+const B_LAYER_DEPTH_M = plateBase('layerDepthM');
 
 const BLEND_MODE_MAP: Record<string, number> = {
   screen: 0, lighter: 1, exclusion: 2, multiply: 3, overlay: 4, filter: 5,
@@ -524,6 +525,8 @@ export function fillPlateCloseupAndFinishPart(pack: UniformPack, ctx: PlateConte
   const lead = fluids[0]?.gpu;
   pack.write1(B_DISH_CURVE, lead?.restCurve ?? (Number.isFinite(s.plateCurve) ? s.plateCurve : 0));
   pack.write1(B_DISH_COVER, lead?.restCover ?? DISH_REST_GAP);
+  // Default to 0 here; WebGPUPlate.draw overwrites with fields[0].layerMetres when Pool Depth > 0 (PLAN 47g-4).
+  pack.write1(B_LAYER_DEPTH_M, 0);
   pack.write1(B_GRANULATION, gran);
   pack.write1(B_GRAIN_SCALE, clamp(s.grainScale ?? 320, 20, 1200));
 

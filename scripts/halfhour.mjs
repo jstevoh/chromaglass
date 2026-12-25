@@ -8,7 +8,7 @@
  *   npm run halfhour -- --read=<file|url>      one film read; --from=<s> where its warm-up ends (60),
  *                                              --keys to read its keyframes alone, --against=<file|url> a reference
  *   npm run halfhour                           render and read every launch look, both ways (a Mac, under maclock)
- *   npm run halfhour -- --looks=lava-lamp --modes=silent
+ *   npm run halfhour -- --looks=ferro-paint --modes=silent
  *
  * Why (the owner asked what to learn from the TV loop remakes, 2026-12-14):
  * four of the six TV looks went wrong only after minutes 2 to 10 of a half
@@ -50,7 +50,8 @@ import { readSamples, minutesOf, marks, describe, LINES, W, H } from './halfhour
 const argv = process.argv.slice(2);
 const opt = (name) => { const a = argv.find((x) => x === `--${name}` || x.startsWith(`--${name}=`)); return a === undefined ? undefined : a.includes('=') ? a.slice(a.indexOf('=') + 1) : true; };
 const LAUNCH_LOOKS = ['classic', 'soap-film', 'oil-and-water', 'chemical-clock', 'lava-lamp', 'ferro-paint', 'clock-glass', 'aurora-borealis', 'jellyfish-bloom', 'velvet-underground'];
-const LOOKS = typeof opt('looks') === 'string' ? opt('looks').split(',') : LAUNCH_LOOKS;
+// Lava Lamp is on hold (src/lib/lavaHold.ts, PLAN 54r-1n-n): a show cannot reach it, and the app opened on it plays its stand-in, so the default no longer names it. It stays in LAUNCH_LOOKS so every other look keeps its seed (1201 + its place).
+const LOOKS = typeof opt('looks') === 'string' ? opt('looks').split(',') : LAUNCH_LOOKS.filter((l) => l !== 'lava-lamp');
 const MODES = typeof opt('modes') === 'string' ? opt('modes').split(',') : ['silent', 'music'];
 const WARM_S = 60, READ_S = 30 * 60, FPS = 30, FW = 960, FH = 540;
 const OUT = path.resolve(process.env.HALFHOUR_OUT ?? 'scratch/halfhour');

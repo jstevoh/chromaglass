@@ -87,7 +87,7 @@ const f = (v: number) => v.toPrecision(9);
 const FERRO_LC_M = DISH_METRES * SPIKE_PITCH / (2 * Math.PI);
 
 export const SURFACE_KERNEL = /* wgsl */ `
-struct SurfaceArgs { n: u32, layer: u32, beads: f32, bubbles: f32 };
+struct SurfaceArgs { n: u32, layer: u32, beads: f32, bubbles: f32, layerDepthM: f32, pad0: f32, pad1: f32, pad2: f32 };
 struct BeadSurfArgs { S: u32, tiles: u32, wide: u32, amount: f32 };
 ${AIR_RIM_WGSL}
 ${BEAD_STRUCT_WGSL}
@@ -114,6 +114,8 @@ const BEAD_TILE_PX: f32 = ${BEAD_TILE}.0;
 @group(0) @binding(11) var<storage, read> beadTiles: array<u32>;
 // The beads' rasterised mask (for beadDrops > 0 with walls/ovals, or a canvas mask).
 @group(0) @binding(12) var beadTex: texture_2d<f32>;
+// Marangoni pool layer thickness H = h / h₀ (r32float, PLAN 47g, 47g-4); 1×1 blank when Pool Depth is 0.
+@group(0) @binding(13) var layerSrc: texture_2d<f32>;
 
 const N_CLEAR: f32 = 1.333;
 const DISH_M: f32 = ${f(DISH_METRES)};
@@ -177,13 +179,17 @@ fn soapAt(uv: vec2f) -> f32 {
   return soapSrc[c.y * n + c.x];
 }
 
-// The top interface above the floor, metres, at a cell's centre: the top glass where the gap holds it, the domes and the wave on it.
+fn layerOn() -> bool { return A.layer == 0u && A.layerDepthM > 0.0 && textureDimensions(layerSrc).x > 1u; }
+fn layerThickness(uv: vec2f) -> f32 { return max(loadBilin(layerSrc, uv), 0.0) * A.layerDepthM; }
+
+// The top interface above the floor, metres, at a cell's centre: the top glass where the gap holds it,
+// or the Marangoni pool's h₀·H when Pool Depth > 0, plus the domes and the wave on it.
 fn heightAt(c: vec2i) -> f32 {
   let n = i32(A.n);
   let cc = clamp(c, vec2i(0), vec2i(n - 1));
   let uv = (vec2f(cc) + 0.5) / f32(n);
   let q = viewQ(uv);
-  var h = gapOf(q).x;
+  var h = select(gapOf(q).x, layerThickness(uv), layerOn());
   // The ferrofluid's domes: the layer stood up past full (PLAN §9t, plate.ts's rise).
   h += max(unpack2x16unorm(q.x).x * ${PHASE_VIEW_TOP}.0 - 1.0, 0.0) * FERRO_RISE_M;
   if (A.layer == 0u) { h += etaAt(uv); }
@@ -200,8 +206,7 @@ fn heightAt(c: vec2i) -> f32 {
   underside stands nearly upright, which is the meniscus wall a ray is
   bent by at every drop's rim.
 */
-fn oilAt(uv: vec2f, q: vec4u) -> f32 {
-  let gap = gapOf(q).x;
+fn oilAt(uv: vec2f, q: vec4u, gap: f32) -> f32 {
   if (textureDimensions(heightSrc).x > 1u) { return clamp(loadBilin(heightSrc, uv), 0.0, gap); }
   return unpack2x16unorm(q.x).y * gap;
 }
@@ -369,25 +374,33 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
 
   let uv = (vec2f(c) + 0.5) / f32(n);
   let q = viewQ(uv);
-  let gap = gapOf(q).x;
+  let hasLayer = layerOn();
+  let hLayer = select(0.0, layerThickness(uv), hasLayer);
+  let gap = select(gapOf(q).x, hLayer, hasLayer);
   let airM = airThickness(uv, h[4]);
   let liquid = max(0.0, h[4] - airM);
-  let baseOil = oilAt(uv, q);
+  let baseOil = oilAt(uv, q, gap);
   let beadOil = beadThickness(uv, gap);
   let oil = min(liquid, max(baseOil, beadOil));
   /*
     The derive pass's path is the column's mean index times its rest gaps
-    (calcOpl, with surfacePath's oil): the mean over the gap is the path over
-    them, and the water's own index is that mean with the oil's share taken
-    out (a mixture's index is linear in its volume shares, the Arago–Biot
-    rule calcOpl already uses). Only baseOil entered derivedSrc.w, so phi
-    here uses baseOil rather than beadOil to keep the water's index intact
-    at a bead's rim. Where the gap is nearly all base oil it is clear water's.
+    (calcOpl, with surfacePath's oil), or (n - 1)·h when a Marangoni pool
+    layer is active (PLAN 47g-4): the mean over the column gives the water's
+    own index with the oil's share taken out (Arago–Biot). Only baseOil
+    entered derivedSrc.w, so phi here uses baseOil rather than beadOil to
+    keep the water's index intact at a bead's rim. Where the gap is nearly
+    all base oil it is clear water's.
   */
-  let path = textureLoad(derivedSrc, texelOf(textureDimensions(derivedSrc), uv), 0).w + N_CLEAR;
-  let mean = path / gapOf(q).y;
+  let rawPath = textureLoad(derivedSrc, texelOf(textureDimensions(derivedSrc), uv), 0).w;
   let phi = baseOil / max(gap, 1e-6);
-  let ior = select(N_CLEAR, (mean - phi * OIL_N) / max(1.0 - phi, 1e-3), phi < 0.98);
+  var ior = N_CLEAR;
+  if (hasLayer) {
+    let hRest = hLayer / REST_GAP_M;
+    ior = select(N_CLEAR, (rawPath - phi * (OIL_N - 1.0) * hRest) / max((1.0 - phi) * hRest, 1e-5) + 1.0, phi < 0.98 && hRest > 1e-5);
+  } else {
+    let mean = (rawPath + N_CLEAR) / gapOf(q).y;
+    ior = select(N_CLEAR, (mean - phi * OIL_N) / max(1.0 - phi, 1e-3), phi < 0.98);
+  }
   if (A.layer == 0u && id.x == 0u && id.y == 0u) { surf[0] = vec4u(bitcast<u32>(${SURFACE_TAG.toExponential()}), n, 0u, 0u); }
   surf[1u + A.layer * n * n + id.y * n + id.x] = vec4u(
     pack2x16float(vec2f(sx, sy)),

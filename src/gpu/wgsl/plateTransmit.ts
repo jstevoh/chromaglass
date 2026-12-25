@@ -1,6 +1,5 @@
 import { DISH_REST_GAP } from '../../lib/turntable';
 import { DARK_FIELD_WGSL } from './plateDarkField';
-import { BULB_FILL } from './lampField';
 import { MOIRE_WGSL } from './plateMoire';
 /**
  * What the plate does with the lamp's light where it once painted light of
@@ -336,10 +335,33 @@ const N_AIR: f32 = 1.0;
 const CAMERA_FILL: f32 = 2.6;
 /** How much steeper than the field Glossiness (the plate) and Macro Relief (the closeup) may make the surface: 1 to 1 + this times. */
 const RELIEF_GAIN: f32 = ${RELIEF_GAIN.toFixed(1)};
+/*
+  The projector's lamp is not the bulb alone. The condenser sends a stray
+  glow round the bulb's image, 8% of the light spread over a disc of radius
+  2.36 aperture radii (lampPass, bubbleOptics.ts, where it is written
+  out: PLAN 38h-16j), and a slope steep enough to carry the bulb's whole
+  image past the rim still finds that glow. With the bulb alone such a
+  slope was pure black, beside a bubble's wall at the same bend that has
+  greyed to the drops' floor (0.15 on the screen) since 38h-16j: one plate
+  under two lamps. So the projector's branch reads the same lamp (PLAN
+  38h-16m). lampPass is a share of the light and meniscus() multiplies a
+  colour on the screen's curve, so the share goes through displayOf first,
+  as the bubble's does: 1 on a level plate, the floor past the bulb,
+  nothing past the glow at 3.36 radii.
+
+  No path draws the projector's branch while the derived field is on, which
+  it always is (plateUniformsParts.ts sets derivedOn from a flag every
+  caller raises): the projector's slopes are then darkened by oplPupilLoss
+  further down, a painted ramp, not this overlap (PLAN 38h-16u asks for
+  that ramp to become this law). The branch is kept true so the day a path
+  draws it, it is the lamp the bubbles and the satellites see.
+
+  The camera's branch is as it was: the light box's share against its share
+  on a level plate (1/fill², the lens being smaller than its cone).
+*/
 fn edgePass(bend: f32, cam: f32) -> f32 {
-  let p = pupilPass(vec3f(bend, bend, 0.0), vec3f(${BULB_FILL.toFixed(6)}, CAMERA_FILL, CAMERA_FILL));
-  // p.z is the light box's share on a level plate (1/fill², the lens being smaller than its cone).
-  return mix(p.x, p.y / p.z, cam);
+  let p = pupilPass(vec3f(bend, 0.0, 0.0), vec3f(CAMERA_FILL));
+  return mix(displayOf(lampPass(vec3f(bend))).x, p.x / p.y, cam);
 }
 /*
   What gives the closeup its depth (Relief / 3D, PLAN 38h-2): the camera
