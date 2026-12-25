@@ -24,6 +24,7 @@ the display's own clock at 120 Hz, and HDR out.
 | The core | `Sources/ChromaGlassShellCore/` | Everything that is not a window. Foundation only, so it builds on Linux, where its check runs |
 | The show server as a helper | `ShowServer.swift`, `Resources/serve.mjs` | Runs `server/remote-server.js`, unchanged, as a child process. Picks the port (3000 or the next free of twenty), brings the helper back on the same port when it dies, and the helper stops when the app does, however the app goes |
 | The kept key | `ShowStore.swift` | `show.json`, the Electron app's file and shape, so the day this app takes over that one's identity a linked phone stays linked |
+| How often the app has started | `StartCount.swift` | `starts` in this launch's own `show.json`, handed to the page as the bridge's `startsBefore`, so the how-to-press hints stop after a person's first three starts even when the web view's storage is empty (src/lib/startHints.ts). A check's or measuring launch (`--check-eval`, `--dawn-plate`) is told 1000 and writes nothing. `cgshell-probe starts` drives it for `npm run macshell -- --core` (`scripts/macshell-starts.mjs`) |
 | Where the projector choice is kept | `ProjectorChoice.swift` | PLAN 13-native-6g-3: View → Projector Drawn by Metal (`MetalProjectorChoice`, the app's) is kept under `projectorByMetal` (`{"word": Bool}`) in this launch's own `show.json`, off by default (`onByDefault`), not in the defaults every copy shares; `forced(environment:)` reads `CG_METAL_PROJECTOR` (`1` or `0`, one run, never written); `chosen(forced:)` is what this launch draws; `adopt(old:)` carries the old defaults key (`oldKey`) once when no word is kept, and the app does that only on its own folder (no `CHROMAGLASS_USER_DATA`), then takes the key out. `cgshell-probe projectorchoice` drives it for `npm run macshell -- --core` (`scripts/macshell-projector.mjs`) |
 | Which plate a launch plays | `PlateChoice.swift` | PLAN 13-native-6g: the Metal helper's plate unless told otherwise (`onByDefault`). The performer's word (View → Plate Drawn by Metal) and a refusal are kept under `plateByMetal` in this launch's own `show.json`, so a copy pointed at its own folder cannot touch the performer's (13-native-6b-14g); a refusal names the build that failed (`build(version:number:stamp:)`) and holds for that build only; `forced(environment:)` reads `CG_METAL_PLATE`; `plays(forced:check:)` is what this launch does, `next` what the menu item ticks. `cgshell-probe platechoice` drives it for `npm run macshell -- --core` (`scripts/macshell-plate.mjs`) |
 | The pixels a plate is drawn at under a stage | `PlateStage.swift` | PLAN 13-native-1h-2: while a projector wall is fed by the plate, the plate is drawn at the wall's size, not at its box's. `PlateStage.word` reads a line the page sends its engine and says whether it is the engine's stage command (set, with a size, or lifted) or anything else; `pixels` is the size the surfaces are made at (the stage's when one is set, held to a longest side of 8192; the stage's shape inside the box for the Preview plate, never enlarged; the box's own with none); `wall` is the stage a wall of some points and scale names. The app's half is in `ChromaGlassNative/DawnPlate.swift` (`staged`, `fitToPlace`: one resize naming `pixels` beside the box) and `MetalProjector.swift` (`stage`). `cgshell-probe platestage word\|pixels\|wall` drives it for the check (`stageCore` in `scripts/macshell-platewall.mjs`) |
@@ -75,7 +76,7 @@ holds its pictures to the physics.
 | `RayLight` | The shared optics' `OpticsLight`, field for field: a disc or a ring |
 | `RayTier` | `still`, `low`, `high`, `max` and the judge, `reference`: the same physics at fewer pixels, paths and bounces |
 | `RayRenderer` | `load(scene)` then `draw()`: the frame as a Metal texture in linear, unclipped light; `ms` its GPU cost by part; `setMotion(px)` the denoiser's motion; `tone(texture, finish:, into:, bytesPerRow:)` the frame as BGRA bytes for a screen, by the plate's own finish (52-13q: metered exposure, the plate's tone curve, its encode and dimmer) |
-| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp and framed on the plate's own view (`scene(aspect:)`, `lights(_:halfDiagonal:scale:at:)`, `view`, a `RayView`: the plate uv at the picture's middle, the span its height covers, the turntable's turn, `plate(_:)`, `picture(_:)`, `cut(from:)`; 52-13l), with the finish it asks for (`finish`, a `RayFinish`: the exposure, metered in bright field, and the plate's dimmer and Light knee from the body's `CGT1` tail, `dimmer`, `knee`, `finishSent`) and the denoiser's motion in traced pixels (`motionPixels(width:height:previous:)`, the liquid's travel and the camera's own move from the last fields' view) |
+| `RayFields` | The page's fields (52-13d) read from their bytes (`init?(Data)`), as a scene lit by the chosen lamp and framed on the plate's own view (`scene(aspect:)`, `lights(_:halfDiagonal:scale:at:)`, `view`, a `RayView`: the plate uv at the picture's middle, the span its height covers, the turntable's turn, `plate(_:)`, `picture(_:)`, `cut(from:)`; 52-13l), with the finish it asks for (`finish`, a `RayFinish`: the exposure, metered in bright field, and the plate's dimmer and Light knee from the body's `CGT1` tail, `dimmer`, `knee`, `finishSent`), the oil lying on the water from its `CGO1` tail (`oil`: its thickness in metres and its Cauchy index; `scene` makes of it a second surface, oil over water; 52-13n) and the denoiser's motion in traced pixels (`motionPixels(width:height:previous:)`, the liquid's travel and the camera's own move from the last fields' view) |
 | `RayFinish` | How a traced frame becomes a picture (52-13q): `exposure`, `knee` (the tone curve's, a share of the lamp), `dimmer`, `meter` (divide by what clear liquid passes, so the lamp through it is the white) |
 
 Its laws of light are not written here. `Resources/optics.msl` is
@@ -185,6 +186,11 @@ under the bridge:
   and output, and `stop`/`videoStop` drop what waits). `state()` carries the app's counts
   under `appVideo`, and `cgshell-probe appconfig|appvideo|appmedia|appwire|plan|crop|over`
   drives the core for `npm run liveappvideo` and `scripts/macshell-live.mjs`.
+- **The stand-by card on the Metal wall** (`WallCard.swift`, PLAN 54r-0c-2): the wall has no page
+  in it, so the app plays `live/standby.mp4` itself, muted, in an `AVPlayerLayer` above the
+  wall's layer; the plate goes on being presented under it. The bridge's
+  `metalProjector.standby(on)`, and `state().standby` as `{ on, showing, seconds, reason }`,
+  `showing` being the layer uncovered with a decoded picture. Read by `npm run macshell`.
 
 `npm run macshell` proves the core in the cloud (`scripts/macshell-live.mjs`: known packets
 byte for byte at an RTMP server of its own, the wire's refusals, the helper killed on air,
@@ -198,7 +204,9 @@ The Mac's web engine has no Web MIDI, so the app provides the browser's own door
 `navigator.requestMIDIAccess`, over CoreMIDI (`Resources/midi.js`, `MidiHost.swift`).
 `src/hooks/useMidi.ts` does not change and the Electron app, whose engine has Web
 MIDI, needs nothing. A port's id is CoreMIDI's unique id, which the Mac keeps across
-unplugging. System exclusive is refused, as a browser refuses it unasked.
+unplugging. System exclusive is refused, as a browser refuses it unasked. Because no
+prompt stands in the way, the page switches MIDI on by itself in this app and lays out an
+APC40 mkII that is plugged in (`src/app/useMidiAutoSetup.ts`, `npm run midiautosetup`).
 
 ## The screens and the projector
 

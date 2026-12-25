@@ -62,6 +62,7 @@ import { heatViscPlan, mixForceArgs } from './fluid/heat';
 import { bottleAt, bottleMost } from './fluid/bottle';
 import { soapPlan, soapStrength } from './fluid/soap';
 import { slumpBuilds, slumpPlan } from './fluid/slump';
+import { list0, list1, list2, list3, list4, list5, list6, list7, list8, dsts3, nums4, visc4, ZERO } from './fluid/lists';
 import { OPEN_RIM } from '../lib/turntable';
 
 // What this file exported before its constants moved (PLAN 19ai-7); importers still import them from here.
@@ -586,7 +587,7 @@ export class WebGPUFluid extends FluidAlcohol {
     this.stageEnc = this.stageTimings ? enc : null;
     this.stagePass = this.stageEnc ? null : enc.beginComputePass({ label: 'step', timestampWrites: this.profiler.pass('solver step') });
 
-    const none = this.arg('none', [0, 0, 0, 0]);
+    const none = this.arg8('none', 0, 0, 0, 0);
 
     // 1. Hele-Shaw squeeze-film flow
     // Only open the pass when at least one dispatch runs (47p-7c-2g-2): on a thin
@@ -599,7 +600,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.primeMixGap(pass, thin);
       if (!deltasApplied) {
         // A.a.y the thin gap, for the glass's suction on its way up (PLAN 38l), as the delta's update has it.
-        this.run(pass, 'squeezeUpdate', this.squeeze.write, [this.squeeze.read, this.deltaVelTex, this.blank('r')], this.arg('squeeze no delta', [0, this.thinLive ? 1 : 0, 0, 0]));
+        this.run(pass, 'squeezeUpdate', this.squeeze.write, list3(this.squeeze.read, this.deltaVelTex, this.blank('r')), this.arg8('squeeze no delta', 0, this.thinLive ? 1 : 0, 0, 0));
         this.squeeze.swap();
       }
       /*
@@ -623,7 +624,7 @@ export class WebGPUFluid extends FluidAlcohol {
     const doubleDiff = Math.max(0, Math.min(2, p.doubleDiffusion ?? 0));
     const hp = heatViscPlan(this.boilLive, n2, doubleDiff, p.magnetSeconds, this.heatSeconds, this.heatNums, this.dishMetres);
     this.heatSeconds = hp[0];
-    const visc: [number, number, number, number] = [p.dt * p.nu * n2, p.dt * p.nu * n2, hp[1], 0];
+    const visc = visc4(p.dt * p.nu * n2, p.dt * p.nu * n2, hp[1], 0);
     if (visc[0] > 0 || visc[2] > 0) {
       const pass = this.stage('viscosity');
       this.jacobi(pass, this.vel, visc, VISC_ITERS, 'vel');
@@ -639,7 +640,7 @@ export class WebGPUFluid extends FluidAlcohol {
     */
     if (thin) {
       const pass = this.stage('thin gap keep');
-      this.run(pass, 'scaleDye', this.ensureThinGap(), [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
+      this.run(pass, 'scaleDye', this.ensureThinGap(), list1(this.vel.read), this.arg8('scale one', 1, 0, 0, 0));
     }
 
     // 4. Project, 5. advect velocity by itself, 6. project again
@@ -655,9 +656,9 @@ export class WebGPUFluid extends FluidAlcohol {
         const pass = this.stage('magnet');
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
         const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
-        this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, this.ensureStand()],
-          this.arg('magnet force', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * magnetPull,
-            Math.min(MAGNET_CAP * perStep, this.phaseNums[6] / Math.max(disp * N, 1e-9)), nuRatio, 0]));
+        this.run(pass, 'phaseForce', this.vel.write, list3(this.vel.read, this.phase.read, this.ensureStand()),
+          this.arg8('magnet force', p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength, MAGNET_GAIN * perStep * magnetPull,
+            Math.min(MAGNET_CAP * perStep, this.phaseNums[6] / Math.max(disp * N, 1e-9)), nuRatio, 0));
         this.vel.swap();
       }
     }
@@ -667,8 +668,8 @@ export class WebGPUFluid extends FluidAlcohol {
       {
         const pass = this.stage('maze force');
         const perStep = (p.magnetSeconds ?? 0) / Math.max(disp, 1e-7);
-        this.run(pass, 'mazeForce', this.vel.write, [this.vel.read, this.phase.read, this.phaseMuT!, this.ensureStand()],
-          this.arg('maze force', [MAZE_GAIN * (1 + (SPIKE_FLOW - 1) * spikeAmt) * (N / 256) * perStep, MAGNET_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
+        this.run(pass, 'mazeForce', this.vel.write, list4(this.vel.read, this.phase.read, this.phaseMuT!, this.ensureStand()),
+          this.arg8('maze force', MAZE_GAIN * (1 + (SPIKE_FLOW - 1) * spikeAmt) * (N / 256) * perStep, MAGNET_CELLS / Math.max(disp * N, 1e-9), 0, 0));
         this.vel.swap();
       }
     }
@@ -719,9 +720,9 @@ export class WebGPUFluid extends FluidAlcohol {
     if (phaseCapOn) {
       const pass = this.stage('phase capillary');
       const smooth = this.scratch();
-      this.run(pass, 'mixSmooth', smooth, [this.phase.read], none);
-      this.run(pass, 'phaseCapillary', this.vel.write, [this.vel.read, smooth, this.ensureStand()],
-        this.arg('phase cap', [phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0]));
+      this.run(pass, 'mixSmooth', smooth, list1(this.phase.read), none);
+      this.run(pass, 'phaseCapillary', this.vel.write, list3(this.vel.read, smooth, this.ensureStand()),
+        this.arg8('phase cap', phaseCapillaryPull(this.coverH2, perSecond, N, this.dishMetres), OIL_CELLS / Math.max(disp * N, 1e-9), 0, 0));
       this.vel.swap();
     }
     const oilCarrier = !!mix && this.mixLive && oil > 0.001;
@@ -730,8 +731,8 @@ export class WebGPUFluid extends FluidAlcohol {
       const pass = this.stage('phase tilt');
       const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / (p.ferroViscosity ?? FERRO_NU) : 1;
       const cap = Math.min(MAGNET_CAP * perSecond, MAGNET_CELLS / Math.max(disp * N, 1e-9));
-      this.run(pass, 'phaseForce', this.vel.write, [this.vel.read, this.phase.read, oilCarrier ? mix!.read : this.blank('rgba')],
-        this.arg('phase tilt', [this.phaseNums[2], this.phaseNums[3], this.phaseNums[4], -1, this.phaseNums[5], cap, nuRatio, 0]));
+      this.run(pass, 'phaseForce', this.vel.write, list3(this.vel.read, this.phase.read, oilCarrier ? mix!.read : this.blank('rgba')),
+        this.arg8('phase tilt', this.phaseNums[2], this.phaseNums[3], this.phaseNums[4], -1, this.phaseNums[5], cap, nuRatio, 0));
       this.vel.swap();
     }
     if (!!mix && ((this.mixLive && oil > 0.001) || buoy > 0.001)) {
@@ -748,16 +749,16 @@ export class WebGPUFluid extends FluidAlcohol {
         and the cold glass above cools it till it sinks (27f-9e).
       */
       const smooth = this.scratch();
-      this.run(pass, 'mixSmooth', smooth, [mix!.read], none);
+      this.run(pass, 'mixSmooth', smooth, list1(mix!.read), none);
       const raw = mixForceArgs(p, pull, cells, upright, sealed, buoy, oil, thin, this.coverH2, perSecond, N, this.dishMetres);
       const args = this.arg('mix force', raw);
       // The rim held at the oil's own pressure (PLAN 18g-6, CAPILLARY): φ round the ring from this step's oil (zero with none),
       // the faces' own pull where last step laid it there (38e-2d), one workgroup.
       const rim = this.rimRing();
-      if (thin) this.run(pass, 'rimLaplace', rim, [smooth, this.squeeze.read, this.capPrevious()], args, 1);
+      if (thin) this.run(pass, 'rimLaplace', rim, list3(smooth, this.squeeze.read, this.capPrevious()), args, 1);
       const hold = Math.max(0, Math.min(1, p.filmHold ?? 0)), film = hold > 0.001 && oil > 0.001;
-      if (cells < 0 && pull > 0) this.capFaces(pass, p, [smooth, this.squeeze.read, rim, mix!.read], [pull, cells, film ? pull * hold : 0, bottle ? 1 : 0]);
-      this.run(pass, 'mixForce', this.vel.write, [this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read], args);
+      if (cells < 0 && pull > 0) this.capFaces(pass, p, list4(smooth, this.squeeze.read, rim, mix!.read), nums4(pull, cells, film ? pull * hold : 0, bottle ? 1 : 0));
+      this.run(pass, 'mixForce', this.vel.write, list6(this.vel.read, mix!.read, this.dye.read, smooth, rim, this.squeeze.read), args);
       this.vel.swap();
       if (sealed) this.sealWeight(pass, p, mix!.read, upright, raw[4], raw[5], buoy * DYE_WEIGHT * perSecond, buoy * HEAT_LIFT * perSecond);
       // Film Hold's push between two drops (and post-rupture bridge pull once drained), at the cells only where the
@@ -815,41 +816,41 @@ export class WebGPUFluid extends FluidAlcohol {
         const liq0 = liqOn ? this.liquids0.read : this.blank('rgba');
         const liq1 = liqOn ? this.liquids1.read : this.blank('rgba');
         const ph = liqOn && this.phaseLive ? this.phase.read : this.blankPhase();
-        let closed = [0, 0];
+        let closedB = 0, closedK = 0;
         if (lifting) {
           if (this.liftReady('hsLiftRelaxOil')) {
             const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
             // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
             const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
-            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
-              [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
+            this.hsRun(pass, 'hsLiftSource', this.arg8('lift source', m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK),
+              list8(mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph), m * m);
             const omega = 2 / (1 + Math.sin(Math.PI / m));
             for (let k = 0; k < LIFT_SWEEPS; k++) {
-              for (const parity of [0, 1]) {
-                this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
-                  [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
+              for (let parity = 0; parity < 2; parity++) {
+                this.hsRun(pass, 'hsLiftRelaxOil', this.arg8(`lift relax ${parity}`, m, parity, omega, 0),
+                  list3(this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!), m * (m / 2));
               }
             }
-            closed = [lnB, 1];
+            closedB = lnB; closedK = 1;
           }
         } else if (closing) {
           if (this.liftReady('hsLiftRelax')) {
             const m = this.liftN, blank = this.blank('rgba');
-            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
-              [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph], m * m);
+            this.hsRun(pass, 'hsLiftSource', this.arg8('lift source', m, 0, 0, liqK),
+              list8(blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph), m * m);
             const omega = 2 / (1 + Math.sin(Math.PI / m));
             for (let k = 0; k < LIFT_SWEEPS; k++) {
-              for (const parity of [0, 1]) {
-                this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+              for (let parity = 0; parity < 2; parity++) {
+                this.hsRun(pass, 'hsLiftRelax', this.arg8(`weight relax ${parity}`, m, parity, omega, 0), list2(this.hsLiftSrc!, this.hsLiftPsi!), m * (m / 2));
               }
             }
-            closed = [0, 2];
+            closedB = 0; closedK = 2;
           }
         }
         this.hsRun(pass, 'hsBody',
-          this.arg('thin body', [dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
-            rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockY : 0, ...closed]),
-          [this.vel.read, this.dye.read, this.squeeze.read, this.vel.write, breathTex, mixTex, this.hsLiftPsi!]);
+          this.arg8('thin body', dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
+            rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockX : 0, rockOn ? ROCK_FALL * this.coverH2 * rockGain * p.rockY : 0, closedB, closedK),
+          list7(this.vel.read, this.dye.read, this.squeeze.read, this.vel.write, breathTex, mixTex, this.hsLiftPsi!));
         this.vel.swap();
       }
     }
@@ -859,7 +860,7 @@ export class WebGPUFluid extends FluidAlcohol {
       this.hsMidNow = body ? this.hsMid! : prev;
       if (body) {
         const pass = this.stage('thin gap mid');
-        this.run(pass, 'scaleDye', this.hsMid!, [this.vel.read], this.arg('scale one', [1, 0, 0, 0]));
+        this.run(pass, 'scaleDye', this.hsMid!, list1(this.vel.read), this.arg8('scale one', 1, 0, 0, 0));
       }
     }
     // Vorticity confinement, a look option (see `curl` in wgsl/fluid.ts).
@@ -868,8 +869,8 @@ export class WebGPUFluid extends FluidAlcohol {
       const w = this.scratch();
       // The spin of the flow the plate actually moved by last step: the
       // velocity carried between steps is capped small (decayVel).
-      this.run(pass, 'curl', w, [this.velForced], none);
-      this.run(pass, 'confine', this.vel.write, [this.vel.read, w], this.arg('confine', [Math.min(2, p.vorticity ?? 0) * CONFINE, 0, 0, 0]));
+      this.run(pass, 'curl', w, list1(this.velForced), none);
+      this.run(pass, 'confine', this.vel.write, list2(this.vel.read, w), this.arg8('confine', Math.min(2, p.vorticity ?? 0) * CONFINE, 0, 0, 0));
       this.vel.swap();
     }
     /*
@@ -894,7 +895,7 @@ export class WebGPUFluid extends FluidAlcohol {
     if (swirlOn || this.swirlLive) {
       const pass = this.stage('swirl');
       if (swirlOn) this.stepSwirl(pass, p, thin);
-      else for (const t of [this.swirl.a, this.swirl.b, this.swirlP.a, this.swirlP.b]) this.fill(pass, t, [0, 0, 0, 0], this.M);
+      else { this.fill(pass, this.swirl.a, ZERO, this.M); this.fill(pass, this.swirl.b, ZERO, this.M); this.fill(pass, this.swirlP.a, ZERO, this.M); this.fill(pass, this.swirlP.b, ZERO, this.M); }
     }
     this.swirlLive = swirlOn;
     const swirlScale = swirlOn ? perSecond : 0;
@@ -916,7 +917,7 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       {
         const pass = this.stage('forces');
-        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)], this.arg('current grid thin', [this.boilLive ? 2 : 1, this.M, 0, swirlScale]));
+        this.run2(pass, 'forcesB', this.vel.write, this.velForced, list6(this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)), this.arg8('current grid thin', this.boilLive ? 2 : 1, this.M, 0, swirlScale));
         this.vel.swap();
         this.applyFaradayForce(pass, p, perSecond, true);
         this.stirClosed(pass, p);
@@ -932,7 +933,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this.riding = (wx !== 0 || wy !== 0 || fx !== 0 || fy !== 0) && this.driftIsReady();
         if (this.riding) {
           const toVel = 1 / Math.max(disp * N, 1e-9);
-          this.run(pass, 'driftOff', this.velRide, [this.velForced], this.arg('drift off', [(wx + fx) * toVel, (wy + fy) * toVel, 0, 0]));
+          this.run(pass, 'driftOff', this.velRide, list1(this.velForced), this.arg8('drift off', (wx + fx) * toVel, (wy + fy) * toVel, 0, 0));
         }
       }
       if (this.wetDirty) this.stepWet(this.stage('wet'), disp);
@@ -943,7 +944,7 @@ export class WebGPUFluid extends FluidAlcohol {
       // momentum diffusion while leaving dye and liquid carries second-order.
       {
         const pass = this.stage('advect velocity');
-        this.run(pass, 'advect', this.vel.write, [this.vel.read, this.vel.read, this.sampler], this.arg4('advect forward', disp));
+        this.run(pass, 'advect', this.vel.write, list3(this.vel.read, this.vel.read, this.sampler), this.arg4('advect forward', disp));
         this.vel.swap();
       }
       this.project(this.stage('project 2'));
@@ -957,8 +958,8 @@ export class WebGPUFluid extends FluidAlcohol {
         const pass = this.stage('forces');
         // The gap rides along: the plate's depth is a mobility on the flow that
         // carries the dye (F), fused into forcesB for velForced.
-        this.run2(pass, 'forcesB', this.vel.write, this.velForced, [this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)],
-          this.arg('add current', [0, this.M, p.depthDrag, swirlScale]));
+        this.run2(pass, 'forcesB', this.vel.write, this.velForced, list6(this.vel.read, this.dye.read, this.cur.read, this.squeeze.read, this.swirl.read, this.holdSoftStep(pass, p)),
+          this.arg8('add current', 0, this.M, p.depthDrag, swirlScale));
         this.vel.swap();
         this.applyFaradayForce(pass, p, perSecond, false);
       }
@@ -1081,12 +1082,12 @@ export class WebGPUFluid extends FluidAlcohol {
       else this.pressedStale = true;
       if (!bodiesOn && mazeFlow) {
         // The maze's sixths, or as many as a hand in the liquid needs (handSubs), as the ferrofluid takes.
-        const flux = this.arg(`dye flux ${handSubs}`, [0, 0, 0, 0, 0, disp / handSubs, 1, thin ? REST_GAP : 0]);
+        const flux = this.arg8(`dye flux ${handSubs}`, 0, 0, 0, 0, 0, disp / handSubs, 1, thin ? REST_GAP : 0);
         for (let k = 0; k < handSubs; k++) {
           // With air on a thin gap each sixth knows how much of the step is done before it (airLiquid).
-          const sixth = this.airCarry ? this.arg(`dye flux ${handSubs} @${k}`, [k / handSubs, airRoom, 0, 0, 0, disp / handSubs, 1, REST_GAP]) : flux;
+          const sixth = this.airCarry ? this.arg8(`dye flux ${handSubs} @${k}`, k / handSubs, airRoom, 0, 0, 0, disp / handSubs, 1, REST_GAP) : flux;
           if (thin) this.runThinFaced(pass, 'bodyAdvectThin', this.dye.write, this.dye.read, sixth);
-          else this.runPressed(pass, 'bodyAdvect', this.dye.write, [this.dye.read, this.velForced], flux);
+          else this.runPressed(pass, 'bodyAdvect', this.dye.write, list2(this.dye.read, this.velForced), flux);
           this.dye.swap();
           /*
             The reaction rides with the colour it lays (stepChemistry, and
@@ -1097,7 +1098,7 @@ export class WebGPUFluid extends FluidAlcohol {
           if (this.chemLive) {
             const chem = this.ensureChem();
             if (thin) this.runThinFaced(pass, 'bodyAdvectThin', chem.write, chem.read, sixth);
-            else this.runPressed(pass, 'bodyAdvect', chem.write, [chem.read, this.velForced], flux);
+            else this.runPressed(pass, 'bodyAdvect', chem.write, list2(chem.read, this.velForced), flux);
             chem.swap();
           }
         }
@@ -1106,7 +1107,7 @@ export class WebGPUFluid extends FluidAlcohol {
         break carried;
       }
       if (!bodiesOn && thin) {
-        const thinAdv = this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
+        const thinAdv = this.arg8('body advect thin', 0, 0, 0, 0, 0, disp, 1, REST_GAP);
         this.carrySubsteps(pass, 'bodyAdvect', this.dye, thinAdv, rider, thinAt);
         speciesCarried = !!rider;
         this.carryLiquids(pass, 'thin', thinAdv, 0, thinAt);
@@ -1138,12 +1139,12 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const od = this.oilDye!;
       if (bodiesFresh) {
-        for (const t of [od.a, od.b]) this.fill(pass, t, [0, 0, 0, 0], this.N);
-        this.run(pass, 'bodyLand', od.write, [od.read, this.dye.read, this.deltaMulTex, mix!.read], this.arg('body start', [0, 0, 0, 0]));
+        { this.fill(pass, od.a, ZERO, this.N); this.fill(pass, od.b, ZERO, this.N); }
+        this.run(pass, 'bodyLand', od.write, list4(od.read, this.dye.read, this.deltaMulTex, mix!.read), this.arg8('body start', 0, 0, 0, 0));
         od.swap();
       }
       if (thin) {
-        const thinAdv = this.arg('body advect thin', [0, 0, 0, 0, 0, disp, 1, REST_GAP]);
+        const thinAdv = this.arg8('body advect thin', 0, 0, 0, 0, 0, disp, 1, REST_GAP);
         /*
           The oil's colour is carried as the oil is (PLAN 38w-29): the dye as
           the water's share and the oil's, each through the faces with its
@@ -1157,13 +1158,13 @@ export class WebGPUFluid extends FluidAlcohol {
         this.carrySolvent(pass, thinAdv, thinAt);
         break carried;
       }
-      const adv = this.arg('body advect', [0, 0, 0, 0, 0, disp, 1, 0]);
+      const adv = this.arg8('body advect', 0, 0, 0, 0, 0, disp, 1, 0);
       // The old plate's the same way (PLAN 38w-32): its oil rides mixAdvect's superbee too.
       this.carryShares(pass, od, false, adv);
       this.carryLiquids(pass, 'pressed', adv);
       if (this.chemLive) {
         const chem = this.ensureChem();
-        this.runPressed(pass, 'bodyAdvect', chem.write, [chem.read, this.velForced], adv);
+        this.runPressed(pass, 'bodyAdvect', chem.write, list2(chem.read, this.velForced), adv);
         chem.swap();
       }
     }
@@ -1233,7 +1234,7 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       const stand = this.ensureStand();
       if (filmOn) this.layer!.window(pass, filmMags, stand);
-      else if (this.standOn) this.run(pass, 'fill', stand, [], this.arg('stand clear', [0, 0, 0, 0, N, N, 0, 0]));
+      else if (this.standOn) this.run(pass, 'fill', stand, list0(), this.arg8('stand clear', 0, 0, 0, 0, N, N, 0, 0));
       this.standOn = filmOn;
       // With a magnet on, the flow near it can carry the ferrofluid further
       // than one flux step may (0.45 of a cell): so in substeps.
@@ -1256,7 +1257,7 @@ export class WebGPUFluid extends FluidAlcohol {
         this takes what remains, which a maze's sharp forces otherwise drew
         as lines every other cell through the black.
       */
-      const grid = this.arg('phase grid', [0, 0, 0, 0]);
+      const grid = this.arg8('phase grid', 0, 0, 0, 0);
       /*
         Two-phase carry on the thin gap (phaseVelocity in wgsl/fluid.ts,
         PLAN 29c-8): reconstructs the coherent drop's ferrofluid velocity
@@ -1272,7 +1273,7 @@ export class WebGPUFluid extends FluidAlcohol {
           }));
         }
         const cohere = !this.filmHeld ? Math.max(0, 1 - 2 * maze) * (1 - spikeAmt) : 0;
-        this.run(pass, 'phaseVelocity', this.phaseVelT, [this.ride(), this.phase.read], this.arg('phase vel', [cohere, 0, 0, 0]));
+        this.run(pass, 'phaseVelocity', this.phaseVelT, list2(this.ride(), this.phase.read), this.arg8('phase vel', cohere, 0, 0, 0));
       }
       /*
         Carried as a volume, in as many substeps as the step's flow needs,
@@ -1282,16 +1283,16 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       if (volume) this.runPhasePlanned(pass, subs, disp, stand);
       else for (let k = 0; k < subs; k++) {
-        this.runPhaseAdvect(pass, this.arg(`phase advect ${k}`, [volume, k / subs, (k + 1) / subs, REST_GAP, 0, disp / subs, 1, 0]));
+        this.runPhaseAdvect(pass, this.arg8(`phase advect ${k}`, volume, k / subs, (k + 1) / subs, REST_GAP, 0, disp / subs, 1, 0));
         this.phase.swap();
-        this.run(pass, 'phaseSeparate', this.phase.write, [this.phase.read, stand], grid);
+        this.run(pass, 'phaseSeparate', this.phase.write, list2(this.phase.read, stand), grid);
         this.phase.swap();
       }
       // The rest of the way with the glass's drift (driftCells), as the colour went.
       this.shiftCarried(pass, this.phase, volume ? 'volume' : 'amount');
       this.runPhaseGapSeen(pass);
       for (let k = 0; k < PHASE_RELAX; k++) {
-        this.run(pass, 'phaseRelax', this.phase.write, [this.phase.read, stand, this.squeeze.read], none);
+        this.run(pass, 'phaseRelax', this.phase.write, list3(this.phase.read, stand, this.squeeze.read), none);
         this.phase.swap();
       }
       /*
@@ -1314,10 +1315,10 @@ export class WebGPUFluid extends FluidAlcohol {
             usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING,
           }));
         }
-        this.run(pass, 'phaseBlur', this.phaseBlurT, [this.phase.read], none);
+        this.run(pass, 'phaseBlur', this.phaseBlurT, list1(this.phase.read), none);
         // The faces' Courant numbers are the flux step's: the mixture's velocity,
         // which carries the share, over the substeps the carry ran (runPhaseCompress).
-        this.runPhaseCompress(pass, stand, this.arg('phase compress', [PHASE_COMPRESS * (p.phaseCompress ?? 1), disp, volume, subs]));
+        this.runPhaseCompress(pass, stand, this.arg8('phase compress', PHASE_COMPRESS * (p.phaseCompress ?? 1), disp, volume, subs));
         this.phase.swap();
       }
 
@@ -1345,23 +1346,23 @@ export class WebGPUFluid extends FluidAlcohol {
       const psi = this.psi, mu = this.phaseMuT, mazeKT = this.mazeKT;
       if (field > 0.001) {
         const m2f = 0.16 + (HAND_SCREEN - 0.16) * spikeAmt;
-        const mazeArgs = this.arg('maze period', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
-          maze > 0.001 ? this.mazeMean * COIL_TESLA : 0, mazeDetailScale, m2f, 0]);
-        this.run(pass, 'mazePeriod', mazeKT, [this.squeeze.read], mazeArgs);
+        const mazeArgs = this.arg8('maze period', p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
+          maze > 0.001 ? this.mazeMean * COIL_TESLA : 0, mazeDetailScale, m2f, 0);
+        this.run(pass, 'mazePeriod', mazeKT, list1(this.squeeze.read), mazeArgs);
         for (let k = 0; k < 16; k++) {
-          this.run(pass, 'screenJacobi', psi.write, [psi.read, this.phase.read, mazeKT], none);
+          this.run(pass, 'screenJacobi', psi.write, list3(psi.read, this.phase.read, mazeKT), none);
           psi.swap();
         }
       }
       // Paced in real seconds and grid spacing (phaseCHPlan, PLAN 9ae).
       const ch = phaseCHPlan(phaseSharpForHand(p.phaseSharp ?? 0.35, maze, spikeAmt), p.magnetSeconds, N, this.phaseNums);
-      const args = this.arg('phase ch', [p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
-        ch[1], field > 0.001 ? 0.5 + 0.5 * field : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0]);
+      const args = this.arg8('phase ch', p.magnetX, p.magnetY, p.magnetHeight, p.magnetStrength,
+        ch[1], field > 0.001 ? 0.5 + 0.5 * field : 0, MAZE_UNIFORM * maze / Math.max(field, 1e-6), p.time ?? 0);
       for (let k = 0; k < ch[0]; k++) {
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
+        this.run(pass, 'phaseMu', mu, list3(this.phase.read, psi.read, mazeKT), args);
         // Carried as a volume, Cahn–Hilliard moves volume too (phaseCHVolume, and why).
-        if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, [this.phase.read, mu, this.squeeze.read, stand], args);
-        else this.run(pass, 'phaseCH', this.phase.write, [this.phase.read, mu, stand], args);
+        if (volume) this.run(pass, 'phaseCHVolume', this.phase.write, list4(this.phase.read, mu, this.squeeze.read, stand), args);
+        else this.run(pass, 'phaseCH', this.phase.write, list3(this.phase.read, mu, stand), args);
         this.phase.swap();
       }
       /*
@@ -1378,7 +1379,7 @@ export class WebGPUFluid extends FluidAlcohol {
       }
       if (maze > 0.001 || spikes) {
         // Once more on where the phase ended, for the next step's force.
-        this.run(pass, 'phaseMu', mu, [this.phase.read, psi.read, mazeKT], args);
+        this.run(pass, 'phaseMu', mu, list3(this.phase.read, psi.read, mazeKT), args);
         this.mazeReady = true;
       }
     }
@@ -1405,12 +1406,12 @@ export class WebGPUFluid extends FluidAlcohol {
       });
       const hTex = this.dropDye.solve(pass, this.phase.read, this.squeeze.read);
       const nuRatio = thin ? thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS) / this.ferroNuFor(p) : 1;
-      const slipArgs = this.arg('drop dye slip', [disp, Math.min(1, displace), nuRatio, 0]);
-      this.run(pass, 'dropDyeSlip', this.dye.write, [this.dye.read, this.ride(), this.phase.read, hTex, this.squeeze.read], slipArgs);
+      const slipArgs = this.arg8('drop dye slip', disp, Math.min(1, displace), nuRatio, 0);
+      this.run(pass, 'dropDyeSlip', this.dye.write, list5(this.dye.read, this.ride(), this.phase.read, hTex, this.squeeze.read), slipArgs);
       this.dye.swap();
-      const args = this.arg('phase displace', [DISPLACE_PUSH * displace, DISPLACE_INSIDE * displace, 0, 0]);
+      const args = this.arg8('phase displace', DISPLACE_PUSH * displace, DISPLACE_INSIDE * displace, 0, 0);
       for (let k = 0; k < DISPLACE_ITERS; k++) {
-        this.run(pass, 'phaseDisplace', this.dye.write, [this.dye.read, this.phase.read, hTex, this.squeeze.read], args);
+        this.run(pass, 'phaseDisplace', this.dye.write, list4(this.dye.read, this.phase.read, hTex, this.squeeze.read), args);
         this.dye.swap();
       }
     }
@@ -1480,21 +1481,21 @@ export class WebGPUFluid extends FluidAlcohol {
       */
       if (this.filmLaid <= 0) {
         const h = Math.max(FILM_HP, FILM_MAX * filmWant);
-        for (const t of [f.a, f.b]) this.fill(pass, t, [h, 0, 0, 0], n);
+        { const laid = nums4(h, 0, 0, 0); this.fill(pass, f.a, laid, n); this.fill(pass, f.b, laid, n); }
         this.filmLaid = h / FILM_MAX;
       } else if (Math.abs(filmWant - this.filmLaid) > 1e-4) {
-        this.run(pass, 'filmSplat', f.write, [f.read], this.arg('film level', [0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0]), n);
+        this.run(pass, 'filmSplat', f.write, list1(f.read), this.arg8('film level', 0, 0, 0, 1, FILM_MAX * (filmWant - this.filmLaid), 0, 0, 0), n);
         f.swap();
         this.filmLaid = filmWant;
       }
       this.carryFilm(pass, f, disp * n, n);   // in the colour's planned substeps (fluid/filmCarry.ts)
       const span = FILM_RATE * Math.max(0, p.magnetSeconds ?? 1 / 60);
       const subs = Math.max(1, Math.min(FILM_SUBSTEPS, Math.ceil(span / FILM_DT)));
-      const dust = this.arg('film dust', [Math.max(0, p.filmDust ?? 1), 0, 0, 0]);
-      const step = this.arg('film step', [Math.min(FILM_DT, span / subs), 0, 0, 0]);
+      const dust = this.arg8('film dust', Math.max(0, p.filmDust ?? 1), 0, 0, 0);
+      const step = this.arg8('film step', Math.min(FILM_DT, span / subs), 0, 0, 0);
       for (let k = 0; k < subs; k++) {
-        this.run(pass, 'filmMu', this.filmP!, [f.read], dust, n);
-        this.run(pass, 'filmUpdate', f.write, [f.read, this.filmP!], step, n);
+        this.run(pass, 'filmMu', this.filmP!, list1(f.read), dust, n);
+        this.run(pass, 'filmUpdate', f.write, list2(f.read, this.filmP!), step, n);
         f.swap();
       }
     }
@@ -1515,18 +1516,18 @@ export class WebGPUFluid extends FluidAlcohol {
       const reach = this.ensureReach();
       // The oil blurred wide (four 5×5 binomials: a reach of eight cells),
       // for colour astray from its liquid to find the way back.
-      this.run(pass, 'mixSmooth', reach.write, [mix!.read], none);
+      this.run(pass, 'mixSmooth', reach.write, list1(mix!.read), none);
       reach.swap();
       for (let k = 1; k < BODY_REACH_BLURS; k++) {
-        this.run(pass, 'mixSmooth', reach.write, [reach.read], none);
+        this.run(pass, 'mixSmooth', reach.write, list1(reach.read), none);
         reach.swap();
       }
       const inside = (p.bodyInside ?? bodyInside(p.dt, n2, this.dishMetres)) * bodies;
-      const tint = this.arg('bodies dye', [BODY_EVEN * bodies, BODY_HAND * bodies, inside, 0, BODY_DRIFT * bodies]);
-      const share = this.arg('bodies oil', [BODY_EVEN * bodies, BODY_HAND * bodies, inside, 1, BODY_DRIFT * bodies]);
+      const tint = this.arg8('bodies dye', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 0, BODY_DRIFT * bodies);
+      const share = this.arg8('bodies oil', BODY_EVEN * bodies, BODY_HAND * bodies, inside, 1, BODY_DRIFT * bodies);
       for (let k = 0; k < BODY_PASSES; k++) {
-        this.run(pass, 'bodyPartition', this.dye.write, [this.dye.read, od.read, mix!.read, reach.read], tint);
-        this.run(pass, 'bodyPartition', od.write, [this.dye.read, od.read, mix!.read, reach.read], share);
+        this.run(pass, 'bodyPartition', this.dye.write, list4(this.dye.read, od.read, mix!.read, reach.read), tint);
+        this.run(pass, 'bodyPartition', od.write, list4(this.dye.read, od.read, mix!.read, reach.read), share);
         this.dye.swap();
         od.swap();
       }
@@ -1551,9 +1552,9 @@ export class WebGPUFluid extends FluidAlcohol {
       // that shows the reaction also sped it up twelvefold.
       const units = BZ_PER_SECOND * Math.max(0, Math.min(0.1, p.magnetSeconds ?? 1 / 60));
       const steps = Math.max(1, Math.ceil(units / 0.01));
-      const args = this.arg('bz step', [units / steps, 0, BZ_GRID, 1.0]);
+      const args = this.arg8('bz step', units / steps, 0, BZ_GRID, 1.0);
       for (let k = 0; k < steps; k++) {
-        this.run(pass, 'rxnStep', r.write, [r.read], args, BZ_GRID);
+        this.run(pass, 'rxnStep', r.write, list1(r.read), args, BZ_GRID);
         r.swap();
       }
     }
@@ -1561,10 +1562,10 @@ export class WebGPUFluid extends FluidAlcohol {
     if (!!gel && this.liesLive && lies > 0.001) {
       const pass = this.stage('liesegang');
       const l = gel!;
-      const args = this.arg('lies step', [0.01, 0, LIES_GRID, 0]);
+      const args = this.arg8('lies step', 0.01, 0, LIES_GRID, 0);
       const steps = Math.max(1, Math.round(24 * lies));
       for (let k = 0; k < steps; k++) {
-        this.run(pass, 'liesStep', l.write, [l.read], args, LIES_GRID);
+        this.run(pass, 'liesStep', l.write, list1(l.read), args, LIES_GRID);
         l.swap();
       }
     }
@@ -1573,7 +1574,7 @@ export class WebGPUFluid extends FluidAlcohol {
     if (p.sharpness > 0.0001) {
       {
         const pass = this.stage('sharpen');
-        this.run(pass, 'sharpenDye', this.dye.write, [this.dye.read], none);
+        this.run(pass, 'sharpenDye', this.dye.write, list1(this.dye.read), none);
         this.dye.swap();
       }
     }
@@ -1582,7 +1583,7 @@ export class WebGPUFluid extends FluidAlcohol {
     if (this.grain) {
       {
         const pass = this.stage('grain');
-        this.run(pass, 'advect', this.grain!.write, [this.grain!.read, this.velForced, this.sampler], this.arg('advect grain', [disp, 0, 0, 0]));
+        this.run(pass, 'advect', this.grain!.write, list3(this.grain!.read, this.velForced, this.sampler), this.arg8('advect grain', disp, 0, 0, 0));
         this.grain!.swap();
         const before = this.grainAge;
         this.grainAge = (this.grainAge + p.dt) % GRAIN_PERIOD;
@@ -1590,7 +1591,7 @@ export class WebGPUFluid extends FluidAlcohol {
         const keepA = ((before < 0 && this.grainAge >= 0) || this.grainAge < before) && this.grainAge < GRAIN_PERIOD * 0.5 ? 0 : 1;
         const keepB = before < GRAIN_PERIOD * 0.5 && this.grainAge >= GRAIN_PERIOD * 0.5 ? 0 : 1;
         if (keepA === 0 || keepB === 0) {
-          this.run(pass, 'seedGrain', this.grain!.write, [this.grain!.read], this.arg('grain keep', [keepA, keepB, 0, 0]));
+          this.run(pass, 'seedGrain', this.grain!.write, list1(this.grain!.read), this.arg8('grain keep', keepA, keepB, 0, 0));
           this.grain!.swap();
         }
       }
@@ -1611,10 +1612,10 @@ export class WebGPUFluid extends FluidAlcohol {
       const pass = this.stage('decay');
       const od = bodiesOn && this.oilDye && this.pipeline('decayBodies', this.oilDye.read.format) ? this.oilDye : null;
       const air = this.air?.any;
-      const a = this.arg('decay', [this.boilLive ? 1 : 0, air ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0, 0, 0]);
-      const rd = [this.dye.read, this.vel.read, this.squeeze.read, air ? this.air!.field : this.blank('rgba')];
-      if (od) this.runTo(pass, 'decayBodies', [this.dye.write, this.vel.write, od.write], [...rd, od.read], a);
-      else this.run2(pass, 'decay', this.dye.write, this.vel.write, rd, a);
+      const a = this.arg8('decay', this.boilLive ? 1 : 0, air ? Math.max(0, Math.min(1, p.bubbleClear ?? 1)) : 0, 0, 0);
+      const airField = air ? this.air!.field : this.blank('rgba');
+      if (od) this.runTo(pass, 'decayBodies', dsts3(this.dye.write, this.vel.write, od.write), list5(this.dye.read, this.vel.read, this.squeeze.read, airField, od.read), a);
+      else this.run2(pass, 'decay', this.dye.write, this.vel.write, list4(this.dye.read, this.vel.read, this.squeeze.read, airField), a);
       this.dye.swap(); this.vel.swap(); od?.swap();
     }
 

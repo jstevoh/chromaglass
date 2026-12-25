@@ -42,7 +42,9 @@
  * - What cannot cross as JSON stays: `earPort` (a `MessagePort`; the ear
  *   reaches the helper as `ear` messages instead: since 6b-15 the page reads
  *   the worklet's lent port itself, `macEar.ts`, and sends each new reading,
- *   sixty a second and on every hit) and a `picture` by bitmap. A pour's
+ *   sixty a second and on every hit) and a `picture` by bitmap. A picture
+ *   by its pixels is text and crosses: the mark goes that way (PLAN 37x-12e),
+ *   once when a logo is loaded, so Reveal logo has a logo to pour. A pour's
  *   frames are still bitmaps the page reads off its `<video>`, so `pour`
  *   stays too: its kind without its frames would leave the engine waiting on
  *   a picture that never comes.

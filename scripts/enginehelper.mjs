@@ -6,6 +6,7 @@
  *   npm run enginehelper -- --grab-only   the lane's logic, then only the three grab/HDR/P3 helpers (6b-10, 6b-9, 6b-19; about a minute and a half)
  *   npm run enginehelper -- --size-only   the lane's logic, then only the page-sized helper, its resize (6b-14) and its stage (1h-2; about two minutes)
  *   npm run enginehelper -- --lose-only   the lane's logic, then only the lost-device helper and its control (6b-11, 6b-17b; about a minute)
+ *   npm run enginehelper -- --reveal-only the lane's logic, then only the Reveal logo helpers and their controls (37x-12e)
  *   npm run enginehelper -- --intro-only  the lane's logic, then only the two-engine helper's first-frame word (1h-13; about a minute)
  *
  * What it asks. 6a's helper drew one look and nothing reached it once it was
@@ -79,6 +80,7 @@ import { settingsAfter } from '../src/engine/inbox';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { P3_FROM_SRGB } from '../src/lib/screenRange';
+import { bytesToB64 } from '../src/engine/messages';
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -428,6 +430,98 @@ if (!args.includes('--lane-only')) {
   }
   if (args.includes('--lose-only')) {
     loseLines(await life('lose'), await life('lose', 8, 90, { CG_HELPER_CANVAS: 'null' }));
+    console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
+  }
+
+  /*
+   * Reveal logo on the helper (PLAN 37x-12e). In the Mac app the button did
+   * nothing, for three reasons one after the other: the press was a note in
+   * the page's own memory that the helper's engine never read, the logo's
+   * picture was a bitmap and no bitmap crosses the pipe, and the helper has
+   * no 2D canvas to split the logo's inks on. The parts are each checked
+   * where they are cheap (`npm run enginewire` for the line and the split
+   * with no canvas, `npm run logoreveal` for the split against the canvas's
+   * own); this asks the whole of it of the helper itself, with the two lines
+   * the page now sends: the logo as its pixels, then the press as a command.
+   *
+   * The logo is a made one with a known answer: twice as wide as tall, its
+   * top half the red of a stage gel and its bottom half white, every pixel
+   * solid. The reveal pours it in the middle of the dish at 0.56 of the
+   * dish's width (LOGO_REVEAL_WIDTH) in the frame after the press and then
+   * holds it for beats before anything stirs, so the six frames a session
+   * draws after its messages end on the poured logo. The session's frame is
+   * the dish's middle, so the logo is most of the picture: read on software
+   * Vulkan, of the helper's 16×16 thumbnail it fills rows 5 to 10 and
+   * columns 2 to 13, with rows 4 and 11 and columns 1 and 14 its edge, and
+   * rows 3 and 12 are the bare run's to the level. The first line asks that
+   * the frame moved well inside that (rows 6 to 9, columns 4 to 11: 49.37
+   * levels when it was written, against 0.00 for the controls, so the bar
+   * is 20), and moved there far more than in the frame's top and bottom
+   * rows (0 to 2 and 13 to 15: 0.41), which the pour does not reach. A
+   * change that only reached the whole frame (a setting, a display) would
+   * move both and fail the second half.
+   *
+   * That much any blot in the middle would pass, so the second line asks
+   * for the logo's own two halves, the right way up. Classic's liquid is
+   * red with a little green and blue in it. The red ink takes all of that
+   * green and blue out (the upper three rows read 96/0/0 or so), the white
+   * ink dims the plate evenly and leaves some (the lower three read about
+   * 75/10/14). So the measure is the green and blue left under each half,
+   * and its control is the same logo sent upside down, where the two must
+   * change places: a split that lost the logo's shape, or one that poured
+   * one ink for both, shows the same number under both halves.
+   *
+   * Two more controls, because either half of the path alone is what was
+   * broken: the press with no logo sent must pour nothing (the engine has
+   * no logo to pour), and the logo with no press must pour nothing (a logo
+   * that arrives is kept, not shown: its watermark is not drawn from
+   * pixels). Both must match the bare run's frame as the six-frame control
+   * does.
+   */
+  const LOGO_W = 128, LOGO_H = 64, REVEAL_BAR = 20, HALVES_BAR = 4;
+  const logoOf = (redOnTop) => {
+    const bytes = new Uint8Array(LOGO_W * LOGO_H * 4);
+    for (let y = 0; y < LOGO_H; y++) for (let x = 0; x < LOGO_W; x++) bytes.set((y < LOGO_H / 2) === redOnTop ? [216, 30, 40, 255] : [255, 255, 255, 255], (y * LOGO_W + x) * 4);
+    return bytesToB64(bytes);
+  };
+  const logoMark = (at, redOnTop = true) => ({ type: 'picture', at: at(), use: 'mark', picture: { kind: 'pixels', width: LOGO_W, height: LOGO_H, rgba: logoOf(redOnTop) } });
+  const logoPress = (at) => ({ type: 'command', at: at(), source: 'desk', command: { op: 'logoReveal' } });
+  const revealRuns = async () => ({
+    logo: await session((at) => [logoMark(at), logoPress(at)]),
+    logoFlipped: await session((at) => [logoMark(at, false), logoPress(at)]),
+    logoPress: await session((at) => [logoPress(at)]),
+    logoMark: await session((at) => [logoMark(at)]),
+  });
+  // Mean difference of two thumbnails over the blocks `inside` picks, in levels.
+  const diffIn = (a, b, inside) => {
+    if (!a || !b) return NaN;
+    let s = 0, n = 0;
+    for (let k = 0; k < a.thumb.length; k++) { const blk = Math.floor(k / 3); if (inside(Math.floor(blk / 16), blk % 16)) { s += Math.abs(a.thumb[k] - b.thumb[k]); n++; } }
+    return s / n;
+  };
+  const inLogo = (row, col) => row >= 6 && row <= 9 && col >= 4 && col <= 11;
+  const atRim = (row) => row <= 2 || row >= 13;
+  // The green and blue left on the plate, in levels, over three of the thumbnail's rows well inside the logo.
+  const greenBlue = (read, from) => {
+    if (!read) return NaN;
+    let s = 0, n = 0;
+    for (let row = from; row < from + 3; row++) for (let col = 3; col <= 12; col++) { s += read.thumb[(row * 16 + col) * 3 + 1] + read.thumb[(row * 16 + col) * 3 + 2]; n += 2; }
+    return s / n;
+  };
+  function revealLines(bare, r) {
+    const mid = diffIn(r.logo.read, bare.read, inLogo), rim = diffIn(r.logo.read, bare.read, atRim);
+    const mp = most(r.logoPress.read, bare.read), mm = most(r.logoMark.read, bare.read);
+    line(isLook(r.logo.read) && mid > REVEAL_BAR && mid > 4 * rim && r.logo.faults.length === 0,
+      `37x-12e: the logo sent as its pixels and then a Reveal logo press pour the logo on the helper's plate: where the logo lies the frame is ${mid.toFixed(2)} levels from the bare run's (bar > ${REVEAL_BAR}), at the rim ${rim.toFixed(2)} (bar: under a quarter of that)`);
+    const up = [greenBlue(r.logo.read, 5), greenBlue(r.logo.read, 8)], down = [greenBlue(r.logoFlipped.read, 5), greenBlue(r.logoFlipped.read, 8)];
+    line(up[1] - up[0] > HALVES_BAR && down[0] - down[1] > HALVES_BAR && r.logoFlipped.faults.length === 0,
+      `the poured logo is the one sent, the right way up: the green and blue left under its red upper half is ${up[0].toFixed(2)} levels and under its white lower half ${up[1].toFixed(2)} (bar: the white leaves more than ${HALVES_BAR} more); control, the same logo sent upside down: ${down[0].toFixed(2)} above and ${down[1].toFixed(2)} below, the two changed places (bar: the same, the other way)`);
+    // A bare run that drew nothing would make both controls read 0 too, so the bare frame must be a look.
+    line(isLook(bare.read) && mp <= 0.5 && mm <= 0.5 && r.logoPress.faults.length === 0 && r.logoMark.faults.length === 0,
+      `control: the press with no logo sent, and the logo with no press, pour nothing: no block more than ${mp.toFixed(2)} and ${mm.toFixed(2)} levels from the bare run's (bar ≤ 0.5 each)`);
+  }
+  if (args.includes('--reveal-only')) {
+    revealLines(await session(() => []), await revealRuns());
     console.log(failed ? `\n${failed} failed` : '\nall ok'); process.exit(failed ? 1 : 0);
   }
 
@@ -793,6 +887,8 @@ if (!args.includes('--lane-only')) {
     { type: 'desk', at: at(), patch: { activeLayer: 1 } },
     { type: 'clock', port: 'page', sent: at() },
   ]);
+  // The Reveal logo sessions (37x-12e), among the runs so that the clean line below covers them.
+  Object.assign(runs, await revealRuns());
   /*
    * Lamp Warmth is past the opening's lean display (displayLean.ts: the lean
    * display Classic opens on has the lamp's test written false), and the app
@@ -864,6 +960,7 @@ if (!args.includes('--lane-only')) {
   const same = runs.control.read?.hash === runs.bare.read?.hash;
   line(mc <= 0.5 && ctl?.desk?.activeLayer === 1 && ctl?.lags?.length === 2 && !!reply,
     `control (Lamp Warmth set to its own value, a desk patch, a clock ping): the frame matches the bare run's, no block more than ${mc.toFixed(2)} levels apart (bar ≤ 0.5; every pixel the same: ${same ? 'yes' : 'no'}), desk taken, clock answered`);
+  revealLines(runs.bare, runs);
   /*
    * What each run last drew with (see the lamp run above): the lamp run the
    * whole display, the twin the same display with only a lean mask added,

@@ -852,7 +852,7 @@ export class FluidPasses extends FluidFields {
       disp: stepDisplacement(p.dt, p.advection, this.N),
       dt: p.dt,
       seed: 0x9e3779b9,
-    }, this.stageTimings ? (label) => this.profiler.pass(label) : undefined);
+    }, this.stageTimings ? this.particleTiming : undefined);
   }
 
   /** Step free-surface and oil-layer height h in metres (PLAN 31s-1). */
