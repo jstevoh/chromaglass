@@ -136,6 +136,61 @@ export function sumHeldSheetModes(
 }
 
 /**
+ * Compute per-cell non-sheet gap closure (`other = max(0, rest − plateGap − held)`)
+ * on the app's `L × L` grid so the rhythm sheet's suction reads the plate's own
+ * film thickness instead of `rest − w/G` alone (PLAN 38l-3).
+ *
+ * When a hand press, bass press, or bubble narrows the same cells a kick's sheet
+ * occupies, the GPU's `squeezeUpdate` computes Stefan's suction keep at the
+ * plate's thinner gap. Passing `plateGap` (paired with `gapHeld`, the sheet dent
+ * in gap units when `plateGap` was captured — or defaulting to `heldMetres / G`
+ * when synchronous) lets both `RhythmSheet.step` and `applySprungSheetHold`
+ * take that exact gap. Negative differences are clamped to zero so a floor-held
+ * dome (`owed > 0`) never invents a phantom opening above rest.
+ *
+ * Returns `true` when at least one cell holds positive non-sheet closure; when
+ * `false`, callers skip bilinear sampling onto the sheet's own grid.
+ */
+export function computeOtherDent(
+  L: number,
+  restL: Float64Array,
+  plateGap: Float32Array,
+  gapHeld: Float32Array | null,
+  heldMetres: Float64Array,
+  gapMetres: number,
+  out: Float64Array,
+): boolean {
+  const len = L * L;
+  const invG = 1 / gapMetres;
+  let any = false;
+  for (let i = 0; i < len; i++) {
+    const g = plateGap[i];
+    if (!Number.isFinite(g)) { out[i] = 0; continue; }
+    const h = gapHeld ? gapHeld[i] : heldMetres[i] * invG;
+    const d = restL[i] - g - h;
+    if (d > 0) { out[i] = d; any = true; }
+    else out[i] = 0;
+  }
+  return any;
+}
+
+/** Bilinear sample of `otherL` (`L × L`, cell centres at `(i + 0.5) / L`) at plate fraction `(u, v)`. */
+function sampleOther(otherL: Float64Array, L: number, u: number, v: number): number {
+  const fx = Math.max(0, Math.min(L - 1, u * L - 0.5));
+  const fy = Math.max(0, Math.min(L - 1, v * L - 0.5));
+  const i0 = Math.floor(fx);
+  const j0 = Math.floor(fy);
+  const i1 = i0 + 1 < L ? i0 + 1 : i0;
+  const j1 = j0 + 1 < L ? j0 + 1 : j0;
+  const tx = fx - i0;
+  const ty = fy - j0;
+  const r0 = j0 * L;
+  const r1 = j1 * L;
+  return (1 - ty) * ((1 - tx) * otherL[i0 + r0] + tx * otherL[i1 + r0])
+    + ty * ((1 - tx) * otherL[i0 + r1] + tx * otherL[i1 + r1]);
+}
+
+/**
  * Apply the film's Stefan suction keep to the unheld deflection
  * `w_free = w − w_held` across the plate quadrant and mirror it with odd
  * symmetry onto the other three quadrants, writing the result back into `w`.
@@ -148,6 +203,8 @@ export function sumHeldSheetModes(
  * is a convex combination of `w` and `w_held`: it preserves odd rim symmetry,
  * keeps a lone held press unchanged (zero net volume drift), and lets any
  * overlapping released dent keep relaxing at the local gap's suction rate.
+ * When `otherL` (`L × L`) is supplied, each node subtracts the bilinearly
+ * sampled non-sheet closure so suction reads the plate's own gap (PLAN 38l-3).
  */
 export function applySprungSheetHold(
   w: Float64Array,
@@ -161,19 +218,25 @@ export function applySprungSheetHold(
   gapFloor: number,
   stefanFilm: number,
   expNear0: (z: number) => number,
+  otherL: Float64Array | null = null,
+  L = 0,
 ): void {
   const h = n / 2;
   const stride = h + 1;
   const maxX = 2 / stefanFilm;
+  const useOther = !!otherL && L > 0;
+  const invH = 1 / h;
 
   if (!wHeld) {
     for (let jj = 0; jj <= h; jj++) {
       const mj = (n - jj) % n;
       const row = jj * n;
+      const v = jj * invH;
       for (let ii = 0; ii <= h; ii++) {
         const q = ii + row;
         const mi = (n - ii) % n;
-        const x = Math.min(maxX, Math.max(gapFloor, restN[q] - w[q] / gapMetres) * invN[q]);
+        const other = useOther ? sampleOther(otherL!, L, ii * invH, v) : 0;
+        const x = Math.min(maxX, Math.max(gapFloor, restN[q] - other - w[q] / gapMetres) * invN[q]);
         const keep = expNear0(lnFree * x * x * x);
         // The node and its three images (on the plate's edges and middle lines some are the node itself, which is zero there).
         w[q] *= keep;
@@ -191,12 +254,14 @@ export function applySprungSheetHold(
     const mj = (n - jj) % n;
     const pRow = jj * stride;
     const row = jj * n;
+    const v = jj * invH;
     for (let ii = 0; ii <= h; ii++) {
       const q = ii + row;
       const mi = (n - ii) % n;
       const wq = wPlate[ii + pRow];
       const wh = wHeld[q];
-      const x = Math.min(maxX, Math.max(gapFloor, restN[q] - wq / gapMetres) * invN[q]);
+      const other = useOther ? sampleOther(otherL!, L, ii * invH, v) : 0;
+      const x = Math.min(maxX, Math.max(gapFloor, restN[q] - other - wq / gapMetres) * invN[q]);
       const keep = expNear0(lnFree * x * x * x);
       const kept = wh + keep * (wq - wh);
       w[q] = kept;

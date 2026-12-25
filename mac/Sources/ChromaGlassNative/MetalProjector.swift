@@ -103,6 +103,8 @@ final class MetalProjector: NSObject {
     let card: WallCard
     private let layer: CAMetalLayer
     private let wall: CGMetalWall
+    /// Tells the wall its screen's rate again when the window or the screen's mode changes.
+    private var rate: WallRate?
     private let projectors: Projectors
     private var stats = Stats() // on `queue`
     private var shut = false
@@ -165,6 +167,7 @@ final class MetalProjector: NSObject {
         }
         self.wall = wall
         super.init()
+        rate = WallRate(window: window, wall: wall)
         window.isOpaque = true
         window.hidesOnDeactivate = false
         let first = stage
@@ -326,7 +329,8 @@ final class MetalProjector: NSObject {
             clock: { [weak self] refresh in
                 guard let self else { return }
                 if let refresh { self.wall.onRefresh = { target, _ in refresh(target) } } else { self.wall.onRefresh = nil }
-            })
+            },
+            rate: { [weak self] in self?.wall.refreshRate ?? 0 })
     }
 
     /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
@@ -414,12 +418,14 @@ final class MetalProjector: NSObject {
 /// frames queue. `clock` hands the wall something to call once on each of its own
 /// refreshes with the refresh's target time, on the wall's link thread, or nil to stop
 /// (13-native-1h-2h: while it feeds a wall the plate asks its frames on that wall's
-/// refresh, not the laptop's; `PlateClock` in the core says why and holds the rule).
+/// refresh, not the laptop's; `PlateClock` in the core says why and holds the rule). `rate` is
+/// how many of those refreshes a second the wall's screen makes, from any thread.
 struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
     let drew: (Int, Int) -> Void
     let clock: (((CFTimeInterval) -> Void)?) -> Void
+    let rate: () -> Double
 }
 
 /// The projector window's view: the wall's CAMetalLayer, its drawable kept the size of

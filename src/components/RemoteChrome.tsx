@@ -306,9 +306,9 @@ export function RemoteSectionJumper({
 
 /**
  * The laptop's Mac app lost its Metal helper, said on the phone in the
- * performer's hand (PLAN 13-native-6b-14j). The app's own note is laid over
- * the laptop's screen for eight seconds, which the performer across the room
- * with the phone never sees; the desk's Lost slot holds it for the launch, and
+ * performer's hand (PLAN 13-native-6b-14j). Whatever the laptop's own
+ * screen says of it, the performer across the room with the phone never sees;
+ * the desk's Lost slot holds it for the launch, and
  * this line holds it here for as long as the link carries it. Warn-toned like
  * the link banner when the link is down, because it is the same kind of news:
  * the show goes on, on a slower road. Nothing is drawn while the helper is up.

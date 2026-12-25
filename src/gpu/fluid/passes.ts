@@ -595,6 +595,7 @@ export class FluidPasses extends FluidFields {
     this.vel.swap();
     this.boilAlpha.swap();
     this.boilLive = true;
+    this.heatLive = true;
     this.airQuietSeconds = 0;
     this.ensureAir().setBoilAlpha(this.boilAlpha.read);
   }
