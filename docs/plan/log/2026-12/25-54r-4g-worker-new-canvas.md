@@ -33,7 +33,8 @@ place as before.
 | comes back with its liquid and goes on drawing | no, the loop never turned again | yes, 1 layer at 256², 5 fields |
 | without the "GPU stopped" page | not read, it never came back | yes |
 | a press on the plate reaches the engine | not read | yes |
-| lines | 4 of 7 | 7 of 7, and one skip |
+| on a new canvas the page gave it | line not written yet | yes |
+| lines | 4 of 7 | 8 of 8, and one skip |
 
 The press is a new line: the new element has none of the old one's listeners, so a plate could come
 back and take no hand. The skip is "painted": this bench's report carries no picture while the plate
@@ -41,12 +42,21 @@ is drawing. A screenshot taken there shows the plate lit, and the Mac reads the 
 (`docs/plan/needs/54r-4b-dark-seconds-mac.md`). With the engine on the page the section stays green.
 `npm run seamwords` holds each link of the ask in the source, `npm run enginewire` the new word.
 
+**A hand on the glass at that moment.** Review found that the listeners moving to the new canvas left
+a held chord's tool behind: three fingers down lend Blow, and with the listeners gone the lift gave
+nothing back, so the desk stayed on Blow. A five-finger grab kept its turn and its tip the same way.
+`src/engine/pointer.ts` gives both back as it lets go of a canvas. `npm run nativefingers`: three of
+its new lines red before, all green after.
+
+`npm run engineworker` needs a real GPU and was not read here.
+
 The phone draws the same engine through the same component, so it has the same recovery, touch
 included; nothing on its desk changes.
 
 ## Found
 
 - **54r-4h** A recording made on the page with the engine in its worker holds the canvas it started on (`src/app/useRecording.ts` takes `#liquid-canvas` once, for its capture track). After a crash the plate moves to a new canvas and the take goes on filming the old one, still. It was frozen before this too, with the plate. Give the recorder the new canvas's track, or end the take and say so.
+- **54r-4i** While the plate is dark after a crash in worker mode, the output panel's small preview takes the new canvas's unset size and reads 2:1 until the first frame (`OutputPanel.tsx`). Cosmetic.
 
 ## Notes
 

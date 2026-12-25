@@ -894,6 +894,7 @@ try {
     const swapped = await gpuPage.evaluate(() => document.getElementById('liquid-canvas') !== window.__plateThen).catch(() => null);
     check('and the plate comes back from it with its liquid, taken by the new solver', kept && back && openedOn && /with its liquid/.test(words),
       `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : `; the loop did not turn again${engGpu.worker ? ` (54r-4g: a worker's canvas gets no more frames after the crash, and the page ${swapped ? 'did give it a new one' : 'never gave it a new one'})` : ''}`}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
+    if (engGpu.worker) check('on a new canvas the page gave the engine for it (54r-4g)', swapped === true, swapped === null ? 'not read' : swapped ? '' : 'the element is the one from before the crash');
     check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0, back ? '' : 'not read: the plate did not come back');
     await paintedLine(gpuPage, 'and the frame it then draws is painted, after the crash', back);
     // The canvas that replaced the one the worker lost is a new element (54r-4g), with none of the old one's listeners,

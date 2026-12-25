@@ -124,11 +124,12 @@ console.log('\n1. what became of the plate\'s device, said in one word');
   check('the worker\'s host takes `rebuild` itself, asking for a new canvas after a loss, and posts the other two', host.length === 0, host.join(' | ') || 'all there');
   const taken = /case 'canvas': canvas = m\.canvas;.*?return;/.exec(code(HOST))?.[0] ?? '';
   const renewed = [
-    ...missing('src/components/plateWorker.ts', "case 'canvasAsk': if (live) calls.canvas(); return;", "post({ type: 'canvas', canvas: across, rect: lastRect }, [across]);"),
-    ...missing('src/components/LiquidVisualizer.tsx', 'key={canvasKey}', 'workerPlate?.renew(canvasRef.current)'),
+    ...missing('src/components/plateWorker.ts', "case 'canvasAsk': if (live) calls.canvas(); return;", "post({ type: 'canvas', canvas: across, rect: lastRect }, [across]);",
+      'if (next && live && live.canvas !== next) live.renew(next);', 'mine.detach(); canvas = opened.canvas = next; mine = pointer = attachPagePointer(next, view, sink, boxes); sized.observe(next);'),
+    ...missing('src/components/LiquidVisualizer.tsx', 'key={canvasKey}', 'canvas: () => setCanvasKey((k) => k + 1)', 'workerPlate?.renew(canvasRef.current)'),
     ...(taken.includes('remount();') ? [] : ["the host's `canvas` mounts nothing"]),
   ];
-  check('the page answers that ask with a canvas of its own making, and the host mounts on it', renewed.length === 0, renewed.join(' | ') || 'all there');
+  check('the page answers that ask with a canvas of its own making, its hands and its box moved to it, and the host mounts on it', renewed.length === 0, renewed.join(' | ') || 'all there');
   check('the page\'s plate hands a posted word to the same reader', code('src/components/plateWorker.ts').includes("case 'failure': case 'lost': calls.device(m); return;"));
 }
 
