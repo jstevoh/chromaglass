@@ -34,7 +34,10 @@
  * The stiffnesses: S = MσΔt in cells³ a step. 0.5 and 1 are where a spread
  * first is needed; 4 is the slowed law's own (threads and films, pinch's
  * factor σ); 30 is 512² at sixty a second and 89.5 the solver's own at Oil
- * Tension 0.9 (capFace's account); 241.39 is 1024² at sixty (capwave's).
+ * Tension 0.9 (capFace's account). 1024² at sixty (241 at 0.9) and the
+ * settings that stiffen it further have lines of their own (5 to 5d, PLAN
+ * 53-16s), worked out from the solver's constants: there the spread also has
+ * to fit in the cells it may read, CAP_REACH, and until 53-16s it did not.
  *
  * What it does not see: that the passes hand the edge force this blur and
  * not another (one mixSmooth pass; fluid.ts runs it twice over for the
@@ -55,7 +58,7 @@ const load = async (entry) => {
   const out = await build({ entryPoints: [entry], bundle: true, format: 'esm', platform: 'neutral', write: false, logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 };
-const { capSpreadFor, CAP_LIMIT, CAP_REACH } = await load('src/gpu/wgsl/fluid/capFace.ts');
+const { capSpreadFor, CAP_LIMIT, CAP_REACH, CAP_LONG_FROM, CAP_FACE_KERNELS } = await load('src/gpu/wgsl/fluid/capFace.ts');
 
 // The blur, from the shader the GPU compiles: the taps of mixSmooth's one array and the number its sum is divided by.
 // A second array or none means the kernel has changed shape, and this reading with it: said, not guessed at.
@@ -113,14 +116,49 @@ const soft = most(0.2, 0, T);
 check('4. a soft edge (S 0.2) is not spread at all, and its worst wave is under the limit as it is', capSpreadFor(0.2) === 0 && soft.m <= CAP_LIMIT,
   `spread ${capSpreadFor(0.2)}, worst ${soft.m.toFixed(3)}`);
 
-// 5. The reach. The spread reads CAP_REACH cells either way and is kept to 2.5 widths inside that, so past some stiffness it
-// can widen no more. At 1024² at sixty a second (S 241.39, capwave's drop) the limit's margin is already gone (the worst wave
-// 3.61 against 3) and what holds is the step's own bound, 4 (capFace: "the step's own bound is 4"); 53-16s in the plan's log
-// has where that too runs out (S 272).
-const BIG = 241.39, STEP_BOUND = 4;
-const big = most(BIG, capSpreadFor(BIG), T);
-check(`5. on 1024² at sixty (S ${BIG}) the spread is the reach's whole ${(CAP_REACH / 2.5).toFixed(1)} cells and the worst wave is under the step's own bound ${STEP_BOUND}`,
-  Math.abs(capSpreadFor(BIG) - CAP_REACH / 2.5) < 1e-6 && big.m < STEP_BOUND, `spread ${capSpreadFor(BIG).toFixed(3)}, worst ${big.m.toFixed(3)}`);
+// 5. The reach, on the finest grid. The spread reads CAP_REACH cells either way at most and is kept to three widths inside that, so past
+// some stiffness it can widen no more and the bound goes. At 16 cells that was S 193, and 1024² at sixty is past it: the worst
+// wave was 3.608 at Oil Tension 0.9 and over the step's own bound of 4 from S 273 (PLAN 53-16s). So the same two promises are
+// asked there, at the S the solver itself works out (fluid.ts's pull and fields.ts's capPair: oilTensionOf, Δt, N³ and the
+// pair's mobility) for the default oil, for all the tension the dial has, and for what stiffens it further: the thinnest
+// liquid, a thinned oil with it, and the glass lifted to twice its rest gap (the pull goes as the gap squared).
+const c = await load('src/gpu/fluid/constants.ts');
+const stiff = (N, tension, thickness = c.THIN_GAP_THICKNESS, oilThickness = undefined, lift = 1) => {
+  const nu = c.thinGapViscosity(thickness);
+  return tension * c.oilTensionOf(c.OIL_TENSION_SIGMA, true) * lift * lift / 60 * N ** 3 * c.NU_REF / nu / (1 + Math.exp(c.oilBodyLn(nu, oilThickness)));
+};
+const FINE = [['Oil Tension 0.9', stiff(1024, 0.9)], ['1', stiff(1024, 1)], ['1, Thickness 0', stiff(1024, 1, 0)],
+  ['1, glass lifted to twice', stiff(1024, 1, undefined, undefined, 2)], ['1, Thickness 0, oil thinned to 0.3', stiff(1024, 1, 0, 0.3)]];
+const fine = FINE.map(([name, S]) => ({ name, S, w: capSpreadFor(S), ...most(S, capSpreadFor(S), T) }));
+const sayFine = (rs) => rs.map((r) => `${r.name} (S ${r.S.toFixed(0)}): w ${r.w.toFixed(2)}, worst ${r.m.toFixed(3)}`).join('; ');
+check('5. on 1024² at sixty the spread still holds the worst wave at the limit, within 1% over and 2% under, from the default oil to the stiffest settings asked',
+  Math.abs(fine[0].S - 241.39) < 0.5 && held(fine) && narrow(fine), sayFine(fine));
+
+// 5b. What the shader adds up is not the whole Gaussian but whole cells of it out to an end, and the step it is cut on lets a
+// little of the short waves through, which a stiff edge multiplies: cut at 2.5 widths everywhere, the spread 5 passes is
+// 5.8 at S 1073, over the step's own bound of 4 (this line, written for the reach alone, is what found it). So the worst wave
+// is read under the shader's own sum, its end worked out from the WGSL the kernels carry (2.5 widths, three past
+// CAP_LONG_FROM, CAP_REACH at most), at every S above. The bar is 3.5, midway from the limit to the step's own bound.
+const text = Object.values(CAP_FACE_KERNELS).join('\n');
+const ENDS = /min\(i32\(ceil\(select\(([\d.]+), ([\d.]+), (\w+) > ([\d.]+)\) \* \3\)\), (\d+)\)/g;
+const ends = [...text.matchAll(ENDS)].map((m) => [m[1], m[2], m[4], m[5]].map(Number));
+const loose = (text.replace(ENDS, '').match(/i32\(ceil\(/g) ?? []).length;
+const [near, far, from5b, cap] = ends[0] ?? [0, 0, 0, 0];
+const endOf = (w) => Math.min(Math.ceil((w > from5b ? far : near) * w), cap);
+const cut = (w, reach) => (k) => { let s = 0, n = 0; for (let j = -reach; j <= reach; j++) { const g = Math.exp(-0.5 * j * j / (w * w)); s += g * Math.cos(j * k); n += g; } return s / n; };
+const asRead = (S, w, reach) => { const g = cut(w, reach); let m = 0; for (let k = 0.005; k <= Math.PI; k += 0.005) m = Math.max(m, Math.abs(g(k)) * (3 * S * k ** 3 * T(k) + 2)); return m; };
+const all = [...STIFF.map((S) => ({ S, w: capSpreadFor(S) })), ...fine];
+const summed = all.map((r) => asRead(r.S, r.w, endOf(r.w)));
+check('5b. and as the shader sums it, whole cells out to where its loops end, the worst wave is under 3.5 at every S above',
+  ends.length > 0 && loose === 0 && ends.every((e) => e.join() === ends[0].join()) && cap === CAP_REACH && from5b === CAP_LONG_FROM && summed.every((m) => m < 3.5),
+  `${ends.length} loops, all to ${near} widths, ${far} past ${from5b} cells, ${cap} cells at most; ${all.map((r, i) => `S ${r.S.toFixed(0)}: ${endOf(r.w)} cells, ${summed[i].toFixed(3)}`).join('; ')}`);
+
+// 5c, 5d. The controls: the sixteen cells the reach was, whose widest spread is 6.4, fail 5 at every one of them; and the
+// spread cut at 2.5 widths however wide it is fails 5b at the two stiffest.
+const short = FINE.map(([name, S]) => { const w = Math.min(capSpreadFor(S), 16 / 2.5); return { name, S, w, ...most(S, w, T) }; });
+check('5c. the control: the same with the reach at the 16 cells it was goes over the limit at every one of them, so 5 fails', short.every((r) => r.m > CAP_LIMIT * OVER), sayFine(short));
+const cutShort = fine.slice(-2).map((r) => asRead(r.S, r.w, Math.ceil(2.5 * r.w)));
+check('5d. the control: cut at 2.5 widths at any width, the two stiffest go over the step\'s own bound of 4, so 5b fails', cutShort.every((m) => m > 4), cutShort.map((m) => m.toFixed(3)).join(', '));
 
 // 6, 7. The controls: another blur in mixSmooth's place, the bound left as it is.
 const thin = reads(passes([1, 2, 1])), wide = reads(passes([1, 6, 15, 20, 15, 6, 1]));

@@ -412,8 +412,38 @@ fn capFlux(q: vec2i, ax: i32, n: i32) -> f32 {
   step's, and P' as what the spread laid there from the edges near it, so a
   drop moving into new cells meets its own pull there.
 */
-/** The furthest the spread reads, in cells, either way (a lifted cover's tension on 1024² still within 2.5 widths). */
-export const CAP_REACH = 16;
+/*
+  The furthest the spread reads, in cells, either way. A ceiling on what a
+  step can cost, not a width: every loop runs to its own widths' end
+  (capReach) and stops there, so a higher one costs a softer edge nothing.
+  The width an edge needs goes as S^⅓, which is as the grid (one millimetre
+  at twice the cells), and this was 16, room for S 193 and no more. 1024² at
+  sixty has S 241 at Oil Tension 0.9 and 268 at 1, so there the spread
+  stopped at 6.4 cells where the bound asks for 6.9, the worst wave reached
+  3.61 against CAP_LIMIT's 3, and past S 273 the step's own 4 broke: a
+  thinner liquid (396 at Thickness 0) or a lifted glass (its gap squared)
+  grew its edges' waves every step (PLAN 53-16s). 48 has room for S 2951:
+  1024² at the whole of Oil Tension with the glass lifted to three times its
+  rest gap (2414), or Thickness 0 and the oil thinned to 8 mm²/s (2229). At
+  1024²'s usual S it is 18 cells read, not 16. Splitting the step instead is
+  two tension steps at half S for a width a fifth narrower, twice every pass
+  here for what two more cells do. `npm run capbound` holds the bound.
+
+  And how many widths it reads. A Gaussian cut at 2.5 widths ends on a step
+  4% of its middle high, and a step's transform does not die away as the
+  Gaussian's does: it leaves a few parts in a thousand of the short waves
+  (k 1.3, five cells long), which λΔt, 3S·k³, multiplies. Up to S 500 that
+  is under the long waves' own 3; at S 700 it is 4.4 and at 1073 5.8, over
+  the step's 4 with a spread as wide as the bound asked. So past
+  CAP_LONG_FROM cells (S 430, only 1024² with something stiffened) it is
+  read to three widths, where the step it ends on is 1% high: 3.01 at 1073
+  and 2229, 3.24 at 2951. Below it 2.5 as it always was, to the bit.
+*/
+export const CAP_REACH = 48;
+/** The width, in cells, past which the spread is read to three widths and not 2.5 (CAP_REACH's account). */
+export const CAP_LONG_FROM = 8.4;
+/** How far a spread of the width named `s` in the shader reads, in whole cells either way (CAP_REACH's account). */
+const capReach = (s: string): string => `min(i32(ceil(select(2.5, 3.0, ${s} > ${CAP_LONG_FROM}) * ${s})), ${CAP_REACH})`;
 /** The most g·(3λΔt + 2) any edge wave may have once spread (capSpreadFor): the step's own bound is 4 (the step above). */
 export const CAP_LIMIT = 3;
 /** The step rate whose spread every step takes (capPaceOf, the pace account above): sixty a second, today's look. */
@@ -436,8 +466,10 @@ const spreadIs = [0, 0];
 let spreadNext = 0;
 // The most of g·(3λΔt + 2) over every wave along the edge, for S and a spread w (capSpreadFor, the step's own bound).
 function mostWave(S: number, w: number): number {
+  // The worst wave sits near √3/w and its peak is as narrow, so a wide spread is sampled finer; 0.02 up to ten cells.
+  const dk = Math.min(0.02, 0.2 / Math.max(w, 1e-6));
   let m = 0;
-  for (let k = 0.02; k <= Math.PI; k += 0.02) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
+  for (let k = dk; k <= Math.PI; k += dk) m = Math.max(m, Math.exp(-0.5 * k * k * w * w) * (3 * S * k ** 3 * Math.cos(k / 2) ** 4 + 2));
   return m;
 }
 /**
@@ -452,7 +484,7 @@ export function capSpreadFor(S0: number): number {
   const S = S0 > 0 ? Math.exp(Math.round(Math.log(S0) * 100) / 100) : 0;
   if (S === spreadAsked[0]) return spreadIs[0];
   if (S === spreadAsked[1]) return spreadIs[1];
-  let lo = 0, hi = CAP_REACH / 2.5;
+  let lo = 0, hi = CAP_REACH / 3;
   if (!(S > 0) || mostWave(S, 0) <= CAP_LIMIT) hi = 0;
   else for (let i = 0; i < 24; i++) { const w = (lo + hi) / 2; if (mostWave(S, w) > CAP_LIMIT) lo = w; else hi = w; }
   spreadAsked[spreadNext] = S;
@@ -586,7 +618,7 @@ fn filmTangent(kind: f32) -> vec2f { let a = kind - ${KIND_FILM}; return vec2f(-
 /*
   A film's spread, along its edge only (filmWalk; the films' account above CAP_REACH, 47p-7c-2w-d-3f-d): from p
   a cell at a time each way along the tangent, turned at every cell to that cell's own tangent (so the walk
-  bends with a drop's edge), as far as the edge stays a body's, out to 2.5 widths. Each place is read between
+  bends with a drop's edge), as far as the edge stays a body's, out to where every spread ends (capReach). Each place is read between
   its four cells, a body's edge's only (onBody), by the Gaussian of the distance walked: the edge's waves are
   what the spread is for (capSpreadFor's k is along the edge), and the film's other edge, two or three cells
   across, is never read.
@@ -616,7 +648,7 @@ fn filmRead(q: vec2f, n: f32) -> vec3f {
   return t;
 }
 fn filmWalk(p: vec2i, here: vec4f, s: f32, n: f32) -> vec3f {
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  let reach = ${capReach('s')};
   var t = here.xyz;
   for (var side = -1.0; side <= 1.0; side += 2.0) {
     var q = vec2f(p);
@@ -846,8 +878,8 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
   let here = textureLoad(curve, p, 0);
   let sw = max(A.a.w, 0.05);
   let ss = max(A.b.y, 0.05);
-  let rw = min(i32(ceil(2.5 * sw)), ${CAP_REACH});
-  let rs = min(i32(ceil(2.5 * ss)), ${CAP_REACH});
+  let rw = ${capReach('sw')};
+  let rs = ${capReach('ss')};
   let reach = max(rw, rs);
   var tw = vec3f(0.0);
   var ts = vec3f(0.0);
@@ -875,7 +907,7 @@ ${W} fn main(@builtin(global_invocation_id) id: vec3u) {
 // One law's sums along x (capSpread), taken along y at width s: every cell's, whatever its own kind (here's
 // is kind, which only the capwave check's control reads, to put back the cut the account above capSpread tells).
 fn alongY(t: texture_2d<f32>, p: vec2i, s: f32, n: f32, kind: f32) -> vec3f {
-  let reach = min(i32(ceil(2.5 * s)), ${CAP_REACH});
+  let reach = ${capReach('s')};
   var sum = vec3f(0.0);
   for (var j = -reach; j <= reach; j++) {
     let c = textureLoad(t, clampP(p + vec2i(0, j), n), 0);
