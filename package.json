@@ -371,6 +371,7 @@
     "filmhold": "node scripts/filmhold.mjs",
     "dropcolour": "node scripts/dropcolour.mjs",
     "compounddrop": "node scripts/compounddrop.mjs",
+    "oildyecarry": "node scripts/oildyecarry.mjs",
     "dropwindow": "node scripts/dropwindow.mjs",
     "foam": "node scripts/foam.mjs",
     "microscope": "node scripts/microscope.mjs",
