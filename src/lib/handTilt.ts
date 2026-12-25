@@ -200,12 +200,10 @@ export interface TippedPlate {
  * right; a limit on the length is the same at every angle. With the knobs
  * at 0 nothing here reaches the limit, so the phone's tip keeps its length.
  *
- * The slosh's held tilt (`extTiltX`, lib/slosh.ts sloshAccel) stays within
- * the phone's reach, √2: the dish's slop is a named shortcut that holds its
- * Courant limit only up to the Slosh dial's own lean, a unit an axis
- * (sloshAccel clamps there), so past the phone's tip the dish slops no
- * further and the thin gap's slide, the oil and the cover take the rest.
- * Scaled by length for the same reason as above.
+ * The slosh's held tilt (`extTiltX`/`extTiltY`, lib/slosh.ts sloshAccel) goes
+ * the whole way to the knobs' corner with the rock and hold: the dish now
+ * substeps past SLOSH_LEAN (`sloshSteps`, `sloshAccelFast`, PLAN 18a-13o), so a
+ * steep hand slops the dish as far as it tips it.
  */
 const KNOB_CORNER = KNOB_REACH * Math.SQRT2;
 export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY: number): void {
@@ -213,13 +211,12 @@ export function tipPlate(p: TippedPlate, h: Float64Array, swingX: number, swingY
   const c = Number.isFinite(a) ? Math.cos(a) : 1, s = Number.isFinite(a) ? Math.sin(a) : 0;
   const hx = h[PHONE_X] + h[REST_X] + h[0], hy = h[PHONE_Y] + h[REST_Y] + h[2];
   let x = hx * c + hy * s, y = -hx * s + hy * c;
-  let l = hypot(x, y);
-  if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; l = KNOB_CORNER; }
+  const l = hypot(x, y);
+  if (l > KNOB_CORNER) { x *= KNOB_CORNER / l; y *= KNOB_CORNER / l; }
   const rx = swingX * c + swingY * s, ry = -swingX * s + swingY * c;
   p.tiltX = rx * HOLD_TILT + x * 0.0045; p.tiltY = ry * HOLD_TILT + y * 0.0045;
   p.rockX = rx + x * PHONE_ROCK; p.rockY = ry + y * PHONE_ROCK;
-  const e = l > Math.SQRT2 ? Math.SQRT2 / l : 1;
-  p.extTiltX = x * e; p.extTiltY = y * e;
+  p.extTiltX = x; p.extTiltY = y;
 }
 
 /** Back to level at once (a new show, a look loaded cold): the knobs' ease forgets where it was. */

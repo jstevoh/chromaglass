@@ -232,25 +232,73 @@ const SLOSH_THIN = 1e-5;
 /**
  * How many steps `seconds` takes, and so how long each is: the step never
  * longer than SLOSH_DT, and shorter while the dish spins fast (`spin`, rad/s;
- * PLAN 22n). Spun, the liquid can run at up to the dish's own rim speed against
- * it (|Ω| R, the moment a hand starts or stops the glass) and heaps against the
- * rim to a depth h₀ + Ω²R²/2g, whose waves are faster than the rest depth's; at
- * the hand's top speed (a turn and a half a second) that is ten plate widths a
- * second against the resting dish's 1.2, and SLOSH_DT's Courant number would be
- * past five. So the step is cut to keep the worst of those under
- * SLOSH_SPIN_COURANT. Below about 1.3 rad/s it is SLOSH_DT, so a dish that does
- * not spin, or spins slowly, steps exactly as it did. The GPU's dish takes the
- * same count (gpu/slosh.ts), so the two stay value for value (`npm run sloshgpu`).
+ * PLAN 22n) or tips steeper than the dial's own lean (`accel`, plate widths/s²;
+ * PLAN 18a-13o). Spun, the liquid can run at up to the dish's own rim speed
+ * against it (|Ω| R, the moment a hand starts or stops the glass) and heaps
+ * against the rim to a depth h₀ + Ω²R²/2g, whose waves are faster than the rest
+ * depth's; at the hand's top speed (a turn and a half a second) that is ten
+ * plate widths a second against the resting dish's 1.2, and SLOSH_DT's Courant
+ * number would be past five. Tipped past SLOSH_LEAN (the Tilt knobs reaching
+ * Plate Rock's strong swing, or the knobs plus Gravity), the resonant slosh
+ * grows faster and deeper (~√(aR) flow speed, pile height up to 2aR/g). So the
+ * step is cut to keep the worst of those under SLOSH_SPIN_COURANT. Below about
+ * 1.3 rad/s and at or below SLOSH_G * SLOSH_LEAN it is SLOSH_DT, so a dish that
+ * does not spin fast or tip past the dial's lean steps exactly as it did. The
+ * GPU's dish takes the same count (gpu/slosh.ts), so the two stay value for
+ * value (`npm run sloshgpu`).
  */
-export function sloshSteps(seconds: number, spin = 0): number {
+export function sloshSteps(seconds: number, spin = 0, accel = 0): number {
   const w = Number.isFinite(spin) ? Math.abs(spin) : 0;
+  const a = Number.isFinite(accel) ? Math.abs(accel) : 0;
   let dt = SLOSH_DT;
-  if (w > 0) {
-    const speed = SLOSH_SPIN_RUN * w * SLOSH_RADIUS + Math.sqrt(SLOSH_G * (SLOSH_REST_DEPTH + (w * w * SLOSH_RADIUS * SLOSH_RADIUS) / (2 * SLOSH_G)));
+  const spinFast = w > 0;
+  const leanFast = a > SLOSH_G * SLOSH_LEAN;
+  if (spinFast || leanFast) {
+    const ar = leanFast ? a * SLOSH_RADIUS : 0;
+    const u = (spinFast ? SLOSH_SPIN_RUN * w * SLOSH_RADIUS : 0) + (leanFast ? SLOSH_LEAN_RUN * Math.sqrt(ar) : 0);
+    const h = SLOSH_REST_DEPTH
+      + (spinFast ? (w * w * SLOSH_RADIUS * SLOSH_RADIUS) / (2 * SLOSH_G) : 0)
+      + (leanFast ? (2 * ar) / SLOSH_G : 0);
+    const speed = u + Math.sqrt(SLOSH_G * h);
     dt = Math.min(dt, SLOSH_SPIN_COURANT / (2 * speed * SLOSH_N));
   }
   return Math.max(1, Math.ceil(seconds / dt - 1e-9));
 }
+
+/**
+ * The tilt acceleration to size the step for (sloshSteps), plate widths/s²:
+ * the current forcing, or what a steep tilt just released may still leave
+ * sloshing across the dish. Released suddenly on water, the steep wave rings
+ * on at its high speed and depth for seconds, decaying at the drag rate r
+ * (capped at SLOSH_LEAN_FADE, matching sloshSpinFast). Drops to zero once it
+ * falls back to or below the dial's own lean, SLOSH_G * SLOSH_LEAN, where
+ * SLOSH_DT already holds the Courant limit. The GPU's dish keeps the same
+ * envelope (gpu/slosh.ts), so the two step alike.
+ */
+export function sloshAccelFast(was: number, accel: number, r: number, seconds: number): number {
+  const a = Number.isFinite(accel) ? Math.abs(accel) : 0;
+  const k = Number.isFinite(r) && r > 0 ? Math.min(r, SLOSH_LEAN_FADE) : 0;
+  const s = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  const held = (Number.isFinite(was) ? was : 0) * Math.exp(-k * s);
+  return Math.max(a, held <= SLOSH_G * SLOSH_LEAN ? 0 : held);
+}
+
+/**
+ * The fastest the steep-tilt envelope lets go, 1/s (sloshAccelFast), matching
+ * SLOSH_SPIN_FADE so the surge left behind a released steep tilt keeps extra
+ * substeps while it falls back across the dish.
+ */
+export const SLOSH_LEAN_FADE = 1;
+
+/**
+ * How many times √(aR) the steep-tilt flow speed is sized for (sloshSteps,
+ * PLAN 18a-13o). Measured on water under resonant rocking (half-period 0.6 s):
+ * peak flow speed rises from 0.96 (1.94√(aR)) at 1× SLOSH_LEAN to 1.46 (2.19)
+ * at a full knob (1.82×), 1.81 (2.28) at the knobs' corner (2.57×), 2.29 (2.45)
+ * at corner plus Gravity (3.57×) and 2.76 (2.49) at 5×; 2.5 keeps every one
+ * of those under SLOSH_SPIN_COURANT (0.7) with room.
+ */
+export const SLOSH_LEAN_RUN = 2.5;
 
 /**
  * The spin to size the step for (sloshSteps), rad/s: the glass's own, or, once
@@ -381,14 +429,17 @@ export function sloshNu(r: number, restDepth = SLOSH_REST_DEPTH): number {
  * The acceleration a dish is given by a tilt, plate widths per second squared,
  * along the plate's own axes: g × the dial's lean × the tilt. The tilt is how
  * far the plate stands up times the direction downhill (a unit vector,
- * `downhill()` in the visualizer), plus the held phone's own, in -1..1 on each
- * axis (the remote's, faded out by the visualizer a couple of seconds after the
- * last reading), which is a tilt of the same size at full.
+ * `downhill()` in the visualizer), plus the hand's own tip in the phone's
+ * units (`extTiltX`/`extTiltY` from `tipPlate`: the remote's, faded out a
+ * couple of seconds after the last reading, Evolve's resting tip, and the Tilt
+ * knobs up to `KNOB_CORNER`). Past `SLOSH_LEAN` the dish substeps (`sloshSteps`,
+ * `sloshAccelFast`, PLAN 18a-13o) so the steeper hand slops the dish as far as
+ * it tips it without crossing its Courant limit.
  */
 export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: number, extX = 0, extY = 0, out?: [number, number]): [number, number] {
   const k = SLOSH_G * SLOSH_LEAN * clamp01(slosh);
   const u = clamp01(upright);
-  const tx = u * fin(dirX) + clampUnit(extX), ty = u * fin(dirY) + clampUnit(extY);
+  const tx = u * fin(dirX) + fin(extX), ty = u * fin(dirY) + fin(extY);
   const ax = k * tx, ay = k * ty;
   if (out) { out[0] = ax; out[1] = ay; return out; }
   return [ax, ay];
@@ -406,12 +457,12 @@ export function sloshAccel(slosh: number, upright: number, dirX: number, dirY: n
  *
  * A shortcut, named: the thin gap takes the same swing as a tilt of CUR_ROCK
  * (a fifth: sinθ up to 0.2, the glass tipped eleven degrees), and the dish takes
- * it at SLOSH_LEAN (a hundredth). The dish's step stays inside its Courant
- * limit up to the dial's own lean, rocked at resonance; at twice it the flow
- * reaches 1.5 plate widths/s and the step runs past the limit, where `npm run
- * slosh` asks only that it holds (the resonance table). And a real 3 cm dish tipped eleven degrees would empty itself over the rim,
- * which no projectionist does. So the rock tips the dish as far as the hand's
- * own dial can, and no further.
+ * it at SLOSH_LEAN (a hundredth). For a hand's tip (`extTiltX`/`extTiltY` in
+ * `sloshAccel`), `sloshSteps` now substeps past SLOSH_LEAN (PLAN 18a-13o); Plate
+ * Rock itself stays at SLOSH_LEAN per unit swing, because a real 3 cm dish
+ * tipped eleven degrees would empty itself over the rim, which no projectionist
+ * does. So the rock tips the dish as far as the hand's own dial can, and no
+ * further.
  * And turned into the dish's fluid frame by `plateAngle` (like `downhill()`
  * and `tipPlate`), clamping in screen axes first so the rotated vector keeps
  * its direction and length on a turning dish.
@@ -851,6 +902,8 @@ export class SloshDish {
   spinRate = 0;
   /** The spin the step count is sized for (sloshSpinFast): the glass's, or what the liquid may still carry from it. */
   private spinFast = 0;
+  /** The tilt acceleration the step count is sized for (sloshAccelFast): current or decaying after a steep tip. */
+  private accelFast = 0;
 
   // The RK stages' copies, and each stage's rates.
   private readonly s0: Float32Array[];
@@ -988,6 +1041,7 @@ export class SloshDish {
     this.qx.fill(0); this.qy.fill(0); this.ox.fill(0); this.oy.fill(0);
     this.presses.length = 0;
     this.spinFast = 0;
+    this.accelFast = 0;
   }
 
   /** Set the water's depth at cell k (a check's starting state): stored as its departure from rest, as the step stores it. */
@@ -1099,7 +1153,8 @@ export class SloshDish {
     if (this.resting && ax === 0 && ay === 0 && !this.pressing() && !this.spun()) return false;
     this.resting = false;
     this.spinFast = sloshSpinFast(this.spinFast, this.spin, r, seconds);
-    const subs = sloshSteps(seconds, this.spinFast);
+    this.accelFast = sloshAccelFast(this.accelFast, hypot(ax, ay), r, seconds);
+    const subs = sloshSteps(seconds, this.spinFast, this.accelFast);
     const dt = seconds / subs;
     const nu = sloshNu(r, this.restDepth);
     for (let s = 0; s < subs; s++) this.substep(dt, ax, ay, nu);

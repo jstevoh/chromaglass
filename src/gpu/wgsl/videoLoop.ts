@@ -25,6 +25,18 @@
  * rather than a readback, so there is nothing to wait for and a frame drawn
  * twice is the same frame.
  *
+ * The camera has a tube, and a tube has lag: its beam does not wipe the target
+ * clean in one scan, so part of the last field is still in this one (LOOP_LAG).
+ * It is the comet that follows anything bright across old video, and here it is
+ * also what makes the loop one picture and not several. A trip takes Loop Delay,
+ * so at a delay of two steps a picture is made from the one two steps back and
+ * never from the one before it: two loops that do not meet. Each grew a maze of
+ * its own and the wall showed them in turn, thirty times a second (the Screen
+ * Maze films of 2026-12-23; in the lab a pixel changed by 112 of 255 to the
+ * next frame and by 2 to the one after). At eight steps it was eight pictures
+ * in a ring. The lag ties every step to the one before it, whatever the delay,
+ * and the pictures of one trip become one picture that moves.
+ *
  * (No backticks inside the WGSL: one ends the template literal holding it.)
  */
 import { layOut, wgslStruct, type Field } from '../uniforms';
@@ -55,6 +67,17 @@ export const LOOP_AGC_MEAN = 0.34;
 export const LOOP_NOISE = 0.012;
 /** Light lost each trip whatever the gain: a trail ends in black, never in a grey the ten bits cannot leave. */
 export const LOOP_FLOOR = 0.006;
+/**
+ * The share of the last step's picture still on the camera's tube at this one.
+ * A share a scan and not a second: the beam reads the target once a step. A
+ * vidicon keeps about a fifth after three fields, 0.58 a field, and a Plumbicon
+ * 0.3. Measured on the loops that showed their pictures in turn (a still camera,
+ * peaking, gain and contrast at their tops, the change of a pixel to the next
+ * frame over its change to the one after): at 0.2 the dials' tops still
+ * alternated, at a third 1.5 over 0.4, at a half 0.2 over 0.3, which is the
+ * noise.
+ */
+export const LOOP_LAG = 0.5;
 
 const HEAD = /* wgsl */ `
 ${wgslStruct('Loop', LOOP_LAYOUT)}
@@ -93,6 +116,7 @@ fn keyOf(c: vec3f) -> f32 {
 `;
 
 export const LOOP_STEP_WGSL = `${HEAD}
+@group(0) @binding(4) var last: texture_2d<f32>;
 @vertex fn vs(@builtin(vertex_index) i: u32) -> VsOut {
   let xy = corner(i);
   var out: VsOut;
@@ -183,6 +207,11 @@ fn film(uv: vec2f, turn: f32, mirror: f32) -> vec3f {
   let n = pcg(cell.x ^ pcg(cell.y ^ pcg(U.step)));
   let noise = f32(n & 1023u) / 1023.0 - 0.5;
   c = c - ${LOOP_FLOOR} + noise * ${LOOP_NOISE * 2};
+  /* The tube's lag, after the screen's knobs: what is left on the target is the
+     picture as it was shown, and a hue turned or a gain taken each step, and
+     not each trip, would be a different dial. A still picture is the same
+     picture with it; one that moves trails a short comet. */
+  c = mix(c, textureSampleLevel(last, samp, in.uv, 0.0).rgb, ${LOOP_LAG});
   let l = liveAt(in.uv);
   return vec4f(clamp(mix(c, l, keyOf(l)), vec3f(0.0), vec3f(1.0)), 1.0);
 }

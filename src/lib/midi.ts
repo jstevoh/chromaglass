@@ -21,6 +21,7 @@ import { cleanPadTarget, PAD_TOOLS, padTargetLabel, type PadFamilyTarget } from 
 import { MIX_CONTROLS } from './mixer.ts';
 import { FADE_CONTROLS } from './mixFade.ts';
 import { LENS_TYPE_MAX } from './lensUi.ts';
+import { PANEL_LEARNABLE } from './panelLearnable.ts';
 
 /** Where a message comes from: a controller, a note, a program change on a channel (0–15), or a DAW bridge slot (0–31). */
 export interface MidiSource {
@@ -442,10 +443,13 @@ export const curveOf = (key: keyof VisualizerSettings): number =>
  * gives the gentle end its travel back and leaves every stored value alone.
  * Kept here rather than in `deskPins.ts`, which reads this file, so that every
  * surface asks `curveOf` and nobody has two tables to keep together.
+ *
+ * Since PLAN 35c-9 Bass Boost is the only dial left here. The other eight this
+ * table held, Gel Speed among them, are learnable now and carry their curve in
+ * their own row (`panelLearnable.ts`), where `curveOf` reads it first.
  */
 export const PANEL_CURVES: Partial<Record<keyof VisualizerSettings, number>> = {
-  gelSpeed: 2, stockGrain: 2, stockGrainSize: 2, stockWeave: 2, grainScale: 2,
-  macroHold: 2, bassBoost: 2, evaporationRate: 3, spinImpulse: 1.5,
+  bassBoost: 2,
 };
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -892,6 +896,15 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'env2Attack',      label: 'Envelope 2 Attack', min: 0.001, max: 1 },
   { key: 'env2Decay',       label: 'Envelope 2 Decay',  min: 0.02, max: 4 },
   { key: 'env2On',          label: 'Envelope 2 Trigger', min: 0, max: 4, step: 1 },
+  /*
+    The panel's sliders a hand rides (lib/panelLearnable.ts, PLAN 35c-9):
+    Exposure, Lamp Warmth, Film Stock, Plate Pressure, Gravity, Ferrofluid,
+    Magnet Strength and eighty more, which a desk could pin and no knob
+    could learn. They are written in their own file because this one is
+    close to the size `npm run sizes` allows a file; that file says which
+    nine of the panel's sliders were left out, and why.
+  */
+  ...PANEL_LEARNABLE,
   /*
     The mixer (lib/mixer.ts): each source's level and its four grade controls.
     Learnable because they are what a video mixer's channel strip is, and a

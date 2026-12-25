@@ -281,19 +281,43 @@ check('its banner says OSC, Art-Net out and Art-Net in are on',
     const doc = text('docs/osc.md');
     const section = (title) => doc.split(/^#+ /m).find((s) => s.startsWith(title)) ?? '';
     const ticked = (s) => [...s.matchAll(/`([a-zA-Z0-9-]+)`/g)].map((m) => m[1]);
-    const presetIds = [...text('src/presets.ts').matchAll(/^ {4}id: '([^']+)'/gm)].map((m) => m[1]);
+    // What this line sees, and what it does not. It reads the presets as source text:
+    // those written inline in src/presets.ts (`id:` at four spaces) and those written in a
+    // sibling `presets…` file whose constant src/presets.ts imports and `PRESETS` lists on
+    // a line of its own (there the preset is the top-level object, its `id:` at two
+    // spaces). Read from src/presets.ts alone, as it was, the block counted 32, called the
+    // page's `soap-film` "not in the app" and stood red on main from the day Soap Film
+    // moved to src/presetsSoap.ts (PLAN 59-15), and it said nothing of the two foam looks
+    // (`FOAM_CELLS`, `FOAM_LIGHT` in src/presetsFoam.ts) that the page did not name at all.
+    // So an import is followed whether it brings one name or several, and a file is
+    // followed when the list names any constant it gives; every preset in that file then
+    // counts (today the list names every preset those two files hold).
+    // What it still does not see is a look that code adds to the list as the module
+    // loads (`layLooks(PRESETS)`, src/presetsLay.ts): 34 of the app's 69 on 2026-12-24,
+    // counted by loading `PRESETS` itself, none of them on the page. Reading the list by
+    // value and then finishing the page is PLAN 35c-10; until then "every one" below
+    // means every preset written where this block reads.
+    const presetsSrc = text('src/presets.ts');
+    const presetSideFiles = [...new Set([...presetsSrc.matchAll(/^import \{ ([A-Z_, ]+) \} from '\.\/(presets[A-Za-z]+)';$/gm)]
+      .filter((m) => m[1].split(',').some((name) => new RegExp(`^  ${name.trim()},$`, 'm').test(presetsSrc))).map((m) => `src/${m[2]}.ts`))];
+    const presetIds = [...presetsSrc.matchAll(/^ {4}id: '([^']+)'/gm), ...presetSideFiles.flatMap((f) => [...text(f).matchAll(/^ {2}id: '([^']+)'/gm)])].map((m) => m[1]);
     const actions = (text('src/lib/remoteProtocol.ts').match(/export type RemoteAction =([\s\S]*?\|[^\n]*;)\n/)?.[1] ?? '').split('\n').filter((l) => /^\s*\|/.test(l)).flatMap((l) => [...l.matchAll(/'([a-z-]+)'/g)].map((m) => m[1]));
-    const learnable = [...text('src/lib/midi.ts').matchAll(/\{ key: '([a-zA-Z0-9]+)',\s+label:/g)].map((m) => m[1]);
+    // Both files: the panel's sliders a hand rides are learnable rows written in a file
+    // of their own (PLAN 35c-9) and spread into the list, so read from `midi.ts` alone
+    // the page could not name Exposure or Lamp Warmth without this line calling them
+    // unlearnable. The mixer's rows, which `midi.ts` builds with a map, are still not
+    // seen here; the page names none of them.
+    const learnable = [...(text('src/lib/midi.ts') + text('src/lib/panelLearnable.ts')).matchAll(/\{ key: '([a-zA-Z0-9]+)',\s+label:/g)].map((m) => m[1]);
     const docPresets = ticked(section('Presets')).filter((id) => id !== 'user-');
     const docActions = section('Actions').split('\n').filter((l) => l.startsWith('| `')).flatMap((l) => ticked(l.split('|')[1]));
     const docSettings = [...section('Settings worth a fader').matchAll(/^\| `([a-zA-Z0-9]+)`/gm), ...section('Settings worth a fader').matchAll(/`(globalSpeed|macroZoom|hueJourney)`/g)].map((m) => m[1]);
     const missing = (want, have) => want.filter((x) => !have.includes(x));
-    // Every `id:` in the file is a preset's own (its dyes and patches carry none), so a
-    // preset written at another indent, which the line above would miss, shows as a gap.
-    const allIds = text('src/presets.ts').match(/^\s+id: '/gm)?.length ?? 0;
+    // Every `id:` in those files is a preset's own (its dyes and patches carry none), so a
+    // preset written at another indent, which the lines above would miss, shows as a gap.
+    const allIds = ['src/presets.ts', ...presetSideFiles].reduce((n, f) => n + (text(f).match(/^\s+id: '/gm)?.length ?? 0), 0);
     check('docs/osc.md: its presets are the app\'s built-in presets, every one and no other',
       presetIds.length > 20 && presetIds.length === allIds && !missing(presetIds, docPresets).length && !missing(docPresets, presetIds).length,
-      `${presetIds.length} in src/presets.ts (${allIds} ids in the file); not on the page: ${missing(presetIds, docPresets).join(' ') || 'none'}; not in the app: ${missing(docPresets, presetIds).join(' ') || 'none'}`);
+      `${presetIds.length} in ${['src/presets.ts', ...presetSideFiles].join(' and ')} (${allIds} ids in ${presetSideFiles.length ? 'them' : 'the file'}); not on the page: ${missing(presetIds, docPresets).join(' ') || 'none'}; not in the app: ${missing(docPresets, presetIds).join(' ') || 'none'}`);
     check('docs/osc.md: its actions are the protocol\'s actions, every one and no other',
       actions.length > 20 && !missing(actions, docActions).length && !missing(docActions, actions).length,
       `${actions.length} in RemoteAction; not on the page: ${missing(actions, docActions).join(' ') || 'none'}; not in the app: ${missing(docActions, actions).join(' ') || 'none'}`);

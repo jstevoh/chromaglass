@@ -274,6 +274,10 @@ final class DawnPlate: NSObject {
     private var surfaces: [IOSurfaceRef] = []
     /// The wall's number for the frame each surface last carried (0: none yet).
     private var carried: [UInt32] = []
+    /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
+    /// own number for the frame each surface last carried. Both on `frames`.
+    private var feed: PlateFeed?
+    private var fedCarried: [UInt32] = []
     private let child = Process()
     private let toChild = Pipe()
     private let fromChild = Pipe()
@@ -382,6 +386,10 @@ final class DawnPlate: NSObject {
     /// `frames`' own (tick reads it), set from here through `frames.sync`.
     private var resizing = false
     private var resizes = 0
+    /// The sets an engine's `open` has named to the helper and the helper has not answered
+    /// for yet, kept alive here (13-native-6b-27; the rule and its reasons are the core's
+    /// NamedSets). The main thread's own, as `opened` and `heldOpen` are.
+    private var named = NamedSets<[IOSurfaceRef]>()
     /// `--film`'s player (13-native-6b-3), the helper's film counts from its last grab answer,
     /// and the page's own `film` lines held back while it plays (the page's desk has no film
     /// on, and its `kind: none` would close every frame this sends).
@@ -490,9 +498,28 @@ final class DawnPlate: NSObject {
         // Global, so the helper can find each by its number (IOSurfaceLookup). Apple calls
         // the flag deprecated in favour of passing mach ports, which needs a channel this
         // first version has not built (PLAN 13-native-6a-1).
+        // The row is the one the system says a surface of this width takes, not the width
+        // times the bytes of a pixel (PLAN.md 13-native-6b-25). What was reported: with the
+        // page's canvas 1326 pixels wide the helper ended at once with "IOSurface bytesPerRow
+        // (5304) must be aligned to 16 bytes", and the page took the plate back. 1326 × 4 is
+        // 5304, which is 8 bytes short of a multiple of 16 (5312). A surface is made with the
+        // row its maker writes, whatever that row is, so the unrounded product went through
+        // here unnoticed and was refused on the helper's side, where the surface becomes a
+        // texture. The product is a whole row only where the width is a multiple of 4 (of 2 in
+        // half float, at 8 bytes a pixel), and a window dragged by hand lands on any width:
+        // three widths in four are not whole rows in 8-bit, and every odd one in half float.
+        // That is also why 1326 itself passes on a display that takes half float (10608 is
+        // 663 × 16) and fails on one that does not.
+        //
+        // The size is asked for rather than rounded up to 16 here, because how far a row is
+        // rounded is the system's rule and not this file's: a second copy of the number 16
+        // would be right until the day it changes. Nothing else needs to follow: the helper is
+        // told a surface by its number and its pixels, never its row, and the app's readers
+        // (the grab below, the report) ask the surface for the row it has.
+        let row = IOSurfaceAlignProperty(kIOSurfaceBytesPerRow, width * (half ? 8 : 4))
         let props: [CFString: Any] = [
             kIOSurfaceWidth: width, kIOSurfaceHeight: height,
-            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: width * (half ? 8 : 4),
+            kIOSurfaceBytesPerElement: half ? 8 : 4, kIOSurfaceBytesPerRow: row,
             kIOSurfacePixelFormat: half ? 0x5247_6841 : 0x4247_5241, // 'RGhA' (RGBA half) or 'BGRA'
             kIOSurfaceIsGlobal: true,
         ]
@@ -507,6 +534,7 @@ final class DawnPlate: NSObject {
         frames.sync {
             surfaces = made
             carried = Array(repeating: 0, count: made.count)
+            fedCarried = carried
             // A frame asked into an old surface is answered into nothing: its `drawn` finds no
             // ask and is let go (tookFrame).
             asked = [:]
@@ -554,8 +582,25 @@ final class DawnPlate: NSObject {
     /// pixels, frames held until the helper's `resized`.
     private func rescaled(from: Double, to: Double) {
         pageDpr = PlateFallback.dpr(page: pageDpr, from: from, to: to)
-        guard engineOpen, !helperEnded, let p = place, let first = surfaces.first,
+        guard engineOpen, engineReady, !helperEnded, let p = place, let first = surfaces.first,
               let px = PlateFallback.resize(place: p, dpr: pageDpr, surface: (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))) else { return }
+        guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
+        frames.sync { resizing = true }
+        send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
+    }
+
+    /// One resize to the canvas's latest box when the helper answers an open
+    /// (13-native-6b-27). While an open is unanswered the app sends no resize (`placed`,
+    /// `rescaled`): the helper is starting its engine and takes no line until that is done,
+    /// so every box the page reports in that time would be a set made here and a resize
+    /// queued behind the open, and all but the last would name surfaces already let go. The
+    /// box is only kept, and this brings the helper to it once: a new set, `resizing` up
+    /// before the first frame is asked, and frames again from the helper's `resized`. A box
+    /// the surfaces still fit costs nothing.
+    private func fitToPlace() {
+        guard options.under, engineOpen, engineReady, !helperEnded, let p = place else { return }
+        let px = p.pixels(scale: pageDpr)
+        guard !fits(px) else { return }
         guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
         frames.sync { resizing = true }
         send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -569,6 +614,8 @@ final class DawnPlate: NSObject {
         stopAsking()
         if recorder != nil { endTake { _ in } }
         if !helperEnded { send(["quit": true]) }
+        named.ended()
+        feedWall(nil)
         under?.retire()
         under = nil
         toPage = nil
@@ -725,6 +772,10 @@ final class DawnPlate: NSObject {
             m["dpr"] = pageDpr
             engineOpen = true
             frames.sync { resizing = false }
+            // The open names this set, and the helper looks its ids up only seconds from now,
+            // after its engine has started: the set is held until that open is answered,
+            // whatever is put in its place meanwhile (13-native-6b-27).
+            named.name(surfaces)
             send(m)
             // The Preview comes up with its engine: its layer in place so its clock runs,
             // under a black sheet until this engine's first frame is on it.
@@ -732,7 +783,12 @@ final class DawnPlate: NSObject {
                 frames.sync { unveilOwed = true }
                 under?.show(true)
             }
-        } else if moved, engineOpen, !fits(px) {
+        } else if moved, engineOpen, engineReady, !fits(px) {
+            // Only once the helper has answered the open (13-native-6b-27). Until then it is
+            // starting its engine and takes no line, so a box of another size is kept in
+            // `place` and nothing more: a set made now would be a resize queued behind the
+            // open, and every one but the last would name surfaces already let go. The
+            // helper's `ready` brings it to the latest box with one resize (`fitToPlace`).
             guard makeSurfaces(width: px.width, height: px.height) else { errors.append("no surfaces of \(px.width)×\(px.height)"); return }
             frames.sync { resizing = true }
             send(["resize": ["width": p.width, "height": p.height, "dpr": pageDpr, "surfaces": surfaces.map { IOSurfaceGetID($0) }]])
@@ -935,11 +991,20 @@ final class DawnPlate: NSObject {
 
     private func took(_ m: [String: Any], line: Data) {
         if let type = m["type"] as? String {
+            // Every `ready` answers one open, the oldest unanswered: the helper has looked that
+            // open's surfaces up and holds them itself now (13-native-6b-27). Said here and
+            // not under the guard below, because a second open's `ready` arrives with
+            // `engineReady` already set by the first's.
+            if type == "ready" { named.answered() }
             // The engine's own voice (page mode): the page hears every typed line as the
             // helper wrote it. Its `ready` starts the frames, and lets the waiting lines go;
             // a later engine's `ready` (a second open) lets its own lines go, on the same link.
             if type == "ready", !engineReady {
                 engineReady = true
+                // The canvas's box may have changed size while the open was unanswered, when no
+                // resize was sent (`placed`): one resize now, to the latest box, before any frame
+                // is asked (13-native-6b-27).
+                fitToPlace()
                 ready = m
                 followShown = false
                 for w in waiting { sendLine(w) }
@@ -1009,6 +1074,9 @@ final class DawnPlate: NSObject {
         // In the order asked: the helper's queue finishes frames in the order submitted.
         // The surface's own size: the square, or the page's canvas under the page.
         carried[i] = wall.push(surfaces[i], visibleWidth: Int32(IOSurfaceGetWidth(surfaces[i])), visibleHeight: Int32(IOSurfaceGetHeight(surfaces[i])))
+        // The projector's wall takes the same surface (13-native-1h): no copy, and its number
+        // is kept beside this wall's, so the surface is not drawn into while either shows it.
+        if let feed, i < fedCarried.count { fedCarried[i] = feed.push(surfaces[i]) }
         shown = i
         if unveilOwed {
             unveilOwed = false
@@ -1065,6 +1133,20 @@ final class DawnPlate: NSObject {
         }
     }
 
+    /// A second wall for this plate's frames (PLAN 13-native-1h): the projector drawn by
+    /// Metal, which until now only showed what the page read back from its own canvas, and
+    /// under this plate the page draws nothing, so the wall stayed black (read on the show
+    /// Mac, 2026-12-24). The wall is handed each finished surface as this plate's own layer
+    /// is: the same IOSurface, no copy, at the plate's own pixels. Nil stops it. Set from
+    /// the main thread and waited for, so a wall that is closing is never handed a frame
+    /// after this returns; `frames` waits on nothing of the main thread's, so the wait is short.
+    func feedWall(_ to: PlateFeed?) {
+        frames.sync {
+            feed = to
+            fedCarried = Array(repeating: 0, count: carried.count)
+        }
+    }
+
     /// The stream's encoder for this plate's frames (13-native-9c): the show window's
     /// `LiveHost.streamer`, or nil to stop handing frames. Told on `frames`, where the handler reads it.
     func streamTo(_ s: SurfaceStreamer?) {
@@ -1107,10 +1189,14 @@ final class DawnPlate: NSObject {
         // A stepped film asks its next frame only once the take has copied the last: each frame
         // is a step of show time, and one drawn while the recorder is behind would be lost to it.
         if options.filmStep > 0, !holding.isEmpty { busyWaits += 1; return }
-        let busy = Set(wall.busy().map { $0.uint32Value })
-        // The oldest surface first, so the one the wall shows now is the last one reused.
-        let order = carried.indices.sorted { carried[$0] < carried[$1] }
-        guard let free = order.first(where: { asked[$0] == nil && !holding.contains($0) && !streamHeld.contains($0) && (carried[$0] == 0 || !busy.contains(carried[$0])) }) else { busyWaits += 1; return }
+        // The oldest surface first, so the one the wall shows now is the last one reused, and
+        // never one that a wall still has on its way to the glass. With a second wall fed
+        // (13-native-1h) the rule reads each wall's numbers against that wall's own busy
+        // list: `PlateWalls.free` in the core, where `npm run macshell` holds its known answers.
+        var numbers = [carried], busy = [Set(wall.busy().map { $0.uint32Value })]
+        if let feed { numbers.append(fedCarried); busy.append(feed.busy()) }
+        let taken = Set(asked.keys).union(holding).union(streamHeld)
+        guard let free = PlateWalls.free(carried: numbers, busy: busy, taken: taken) else { busyWaits += 1; return }
         let now = CACurrentMediaTime()
         asked[free] = now
         send(stamped ? ["draw": free, "vsync": target * 1000, "sent": now * 1000] : ["draw": free])
@@ -1221,6 +1307,9 @@ final class DawnPlate: NSObject {
             "draft": options.draft, "showing": under?.showing ?? false,
             "canvasRect": canvasRect, "layerFrame": layerFrame,
             "surfacePixels": surfacePixels, "drawablePixels": drawablePixels,
+            // The bytes in one row of a surface, read from the surface (13-native-6b-25), so a
+            // reading on a Mac can show the row is a whole one at whatever width the window has.
+            "surfaceRow": surfaces.first.map { IOSurfaceGetBytesPerRow($0) } ?? 0,
             "takes": takes.filter { JSONSerialization.isValidJSONObject($0) }, "recording": recorder != nil,
             // The stepped film (`--film-step`), or null for a take at the screen's pace.
             "steppedFilm": options.filmStep > 0 ? filmCounts as Any : NSNull(),
@@ -1273,6 +1362,7 @@ final class DawnPlate: NSObject {
         if options.page {
             // The show plays on without its plate; the results say when and why.
             helperEnded = true
+            named.ended()
             errors.append("the helper ended (\(status)) after \(counts().drawn) frames")
             report()
             // The Preview's helper went with its plate up: its layer is put away and the sheet
