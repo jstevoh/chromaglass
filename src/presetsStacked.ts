@@ -1,5 +1,6 @@
 import type { Preset } from './presets';
 import type { VisualizerSettings } from './types';
+import { lookOrigin } from './lib/lookOrigin';
 
 /**
  * Stacked looks: two house looks on the two plates of the dish at once, one
@@ -58,6 +59,14 @@ export const STACK_BASE: ReadonlyMap<string, string> = new Map(STACKED_LOOKS.map
 
 /** The look a Go of `id` sends to the back plate, if `id` is a stacked look. */
 export const stackBackOf = (id: string): string | undefined => STACKED_LOOKS.find(s => s.id === id)?.back;
+
+/**
+ * The same for any look, a saved one included (PLAN 59-53): a saved copy of a
+ * stack sends its origin's back look while it still has two plates, and one
+ * whose second plate was taken off before saving sends none.
+ */
+export const stackBackFor = (id: string, settings: Partial<VisualizerSettings>): string | undefined =>
+  lookOrigin(id) === id || (settings.layerCount ?? 1) >= 2 ? stackBackOf(lookOrigin(id)) : undefined;
 
 /** Lay the stacked looks, each after its front look, from that look as laid. */
 export function layStackedLooks(looks: Preset[]): void {

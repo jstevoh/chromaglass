@@ -49,10 +49,11 @@
  * And the controls, every run, on Classic and Roy (Roy's dots are a threshold
  * at the pixel, where one rounding can flip a pixel whole): the same tree
  * twice must be identical, or the lab is not deterministic and the comparison
- * means nothing; the two trees must have run different programs exactly when
- * the lab's own bundled inputs differ (esbuild's metafile, compared by file
- * bytes, the `lampzero` pattern), or the comparison was of one program with
- * itself; a change the size of a rounding
+ * means nothing; each lab must have run its own tree's program, the bundle the
+ * guard builds from that tree itself, or the comparison was of one program
+ * with itself (scripts/samelook-programs.mjs says why it is not enough to ask
+ * whether the bundles differ when the files do, and `npm run samelookprograms`
+ * holds it); a change the size of a rounding
  * (the advection one part in ten thousand off) must pass every bar, or the
  * bars would fail an honest change; and changes a person can see, each a
  * shortcut a speed hunt would be tempted by, must each fail one: a coarser
@@ -85,6 +86,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ownProgram, ranTheirOwn } from './samelook-programs.mjs';
 
 const ROOT = resolve(new URL('..', import.meta.url).pathname);
 const arg = (name, fallback) => {
@@ -281,7 +283,7 @@ const changed = (paths) => git('diff', '--name-only', ref, '--', ...paths).split
   ruler it is measured with. Such a change goes in a pull request of its own
   that does not ask for this guard.
 */
-const INSTRUMENT = ['scripts/lab.mjs', 'scripts/lab-entry.ts', 'scripts/samelook.mjs', 'scripts/samelook-scenes.mjs', 'scripts/chromium.mjs'];
+const INSTRUMENT = ['scripts/lab.mjs', 'scripts/lab-entry.ts', 'scripts/samelook.mjs', 'scripts/samelook-scenes.mjs', 'scripts/samelook-programs.mjs', 'scripts/chromium.mjs'];
 const srcChanged = changed(['src']).length > 0;
 console.log(`samelook: this tree (${head}${git('status', '--porcelain', '--untracked-files=no') ? ', with changes' : ''}) against ${ref.slice(0, 9)}, ${LOOKS.length} looks, ${GRID}² stepped, drawn at ${RENDER}; src/ ${srcChanged ? 'differs' : 'the same'}`);
 if (asked.ci) {
@@ -293,6 +295,7 @@ const dir = mkdtempSync(join(tmpdir(), 'samelook-ref-'));
 try {
   git('worktree', 'add', '--quiet', '--detach', dir, ref);
   if (!existsSync(join(dir, 'node_modules'))) symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+  const [ownThen, ownNow] = await Promise.all([ownProgram(dir), ownProgram(ROOT)]);
   const looks = ['--looks', LOOKS.join(',')], few = ['--looks', CONTROL_LOOKS.join(',')];
   /*
     The two trees side by side, then the controls together: each lab is a
@@ -312,18 +315,9 @@ try {
   const own = { shots: now.shots.filter((s) => CONTROL_LOOKS.includes(s.look)) };
   const say = (rows) => rows.map((r) => `${r.look} ${r.steps} ${r.cam}: ${r.text}${r.ok ? '' : ' ✗'}`).join('; ');
 
-  const thenInputs = then.meta.inputs ?? {};
-  const nowInputs = now.meta.inputs ?? {};
-  const thenCount = Object.keys(thenInputs).length;
-  const nowCount = Object.keys(nowInputs).length;
-  const allInputs = new Set([...Object.keys(thenInputs), ...Object.keys(nowInputs)]);
-  const changedInputs = [...allInputs].filter((f) => thenInputs[f] !== nowInputs[f]).sort();
-  const inputsChanged = changedInputs.length > 0;
-
   // The controls first: a comparison is only as good as what it can tell apart.
-  check('control: the two trees ran their own programs (the lab\'s bundles differ exactly when the lab\'s inputs do)',
-    thenCount > 0 && nowCount > 0 && (then.meta.bundle !== now.meta.bundle) === inputsChanged,
-    `base ${then.meta.bundle} (${thenCount} inputs), this ${now.meta.bundle} (${nowCount} inputs), ${changedInputs.length} changed${changedInputs.length ? ` (${changedInputs.slice(0, 5).join(', ')})` : ''}`);
+  const ran = ranTheirOwn({ then: then.meta, now: now.meta, ownThen, ownNow });
+  check('control: the two trees ran their own programs (each lab\'s bundle is the one its own tree builds)', ran.ok, ran.text);
   const same = judge(own, again);
   check('control: this tree drawn twice is the same picture, byte for byte',
     same.length > 0 && same.every((r) => (r.kind === 'pixels' ? r.share === 0 && r.far === 0 : r.mean === 0 && r.hist === 0 && r.detail === 0)), say(same));
@@ -355,6 +349,12 @@ try {
     const d = now.shots.filter((x) => x.look === look && x.steps === 60).map((x) => stats(px(x), x.size).detail);
     check(`${look}: and it is a picture in this tree (detail above 0.5 in every view)`, d.length > 0 && d.every((v) => v > 0.5), d.map((v) => v.toFixed(2)).join(', '));
   }
+  /*
+    When both trees build one program the lines above hold by arithmetic: they
+    are green and say nothing of the change, which reaches the app by a road
+    the lab does not take. Said here, last, where a reader looks for the verdict.
+  */
+  if (ran.oneProgram) console.log('  (both trees build the same lab program, so the looks above are one program against itself: the lab cannot see this change)');
   console.log(`  (the lab: ${then.meta.seconds.toFixed(0)} s for the other tree, ${now.meta.seconds.toFixed(0)} s for this one)`);
 } finally {
   try { git('worktree', 'remove', '--force', dir); } catch { rmSync(dir, { recursive: true, force: true }); }
