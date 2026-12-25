@@ -2,7 +2,7 @@
 // (PLAN 19ai, the size ratchet) so the file need not be read to learn what the app may
 // ask of it, and from components/ into the engine with the acts that answer it (PLAN
 // 50d-5d-1, `acts.ts`). LiquidVisualizer.tsx re-exports it, so no importer changed.
-import type { QualityGovernor } from '../lib/governor';
+import type { GovernorReading } from './governorReading';
 import type { VisualizerSettings } from '../types';
 import type { PaceSample } from '../lib/scenePacing';
 import type { LogoArt } from '../lib/logoMelt';
@@ -25,8 +25,13 @@ import type { PlateGesture } from './gesture';
 export interface LiquidVisualizerHandle {
   /** A song render's hold on the plate; see `VisualizerRender`. Null until the stage is up. */
   render: () => VisualizerRender | null;
-  /** The quality governor running the show. */
-  governor: () => QualityGovernor | null;
+  /**
+   * The quality governor's readings. On the engine's own thread this is the
+   * live governor, read as it moves; from a worker it is the last reading
+   * pushed, at most a tenth of a second old (`governorReading.ts`, PLAN
+   * 50d-5e-3b). Null before the plate is up, and on the Mac's door.
+   */
+  governor: () => GovernorReading | null;
   injectImage: (imageData: ImageData) => void;
   pourVideo: (video: HTMLVideoElement) => void;
   stopPourVideo: () => void;

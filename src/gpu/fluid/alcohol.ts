@@ -103,18 +103,22 @@ export class FluidAlcohol extends FluidFilmDrain {
     }
     const sv = this.surfVel;
     const effDial = alc > 0 ? 1 : Math.max(0, soap);
-    const kVel = this.arg('marangoni vel', [effDial * SOAP_ACCEL * sp[1], sp[3], sp[2] / sp[1], rim, 0, 0, 0, 0]);
+    // Alcohol puts soap's dial inside tensionDrive and leaves effDial at 1; without it effDial already carries soap.
+    const heatShare = alc > 0 ? Math.max(0, soap) : 1;
+    const kVel = this.arg('marangoni vel', [effDial * SOAP_ACCEL * sp[1], sp[3], sp[2] / sp[1], rim, heatShare, 0, 0, 0]);
     const k = this.arg('marangoni', [sp[1] / sp[6], 0, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     const kMix = this.arg('marangoni mix', [sp[1], 1, sp[2], 0, rim, 0, 0, 0]);
     const kAcid = this.arg('marangoni acid', [sp[1] / sp[6], 3, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     if (!(alc > 0)) {
       for (let s = 0; s < sp[0]; s++) {
-        this.run(pass, 'marangoniVel', sv.write, [sv.read, mix!.read], kVel);
+        this.run(pass, 'marangoniVel', sv.write, [sv.read, mix ? mix.read : this.blank('rgba'), this.vel.read], kVel);
         sv.swap();
         for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
-        this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, sv.read], kMix);
-        mix!.swap();
-        for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', mix!.write, [mix!.read, sv.read], kAcid); mix!.swap(); }
+        if (mix) {
+          this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kMix);
+          mix.swap();
+          for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', mix.write, [mix.read, sv.read], kAcid); mix.swap(); }
+        }
       }
       return;
     }
@@ -128,7 +132,7 @@ export class FluidAlcohol extends FluidFilmDrain {
     const kAlc = this.arg('marangoni alcohol', [sp[1] / sp[6], 2, sp[2] / sp[6], 0, rim, sp[7], 0, 0]);
     for (let s = 0; s < sp[0]; s++) {
       this.run(pass, 'tensionDrive', drive, [mix ? mix.read : this.blank('rgba'), v.read, this.squeeze.read], kDrive);
-      this.run(pass, 'marangoniVel', sv.write, [sv.read, drive], kVel);
+      this.run(pass, 'marangoniVel', sv.write, [sv.read, drive, this.vel.read], kVel);
       sv.swap();
       for (let d = 0; d < sp[6]; d++) { this.run(pass, 'marangoniFlux', this.dye.write, [this.dye.read, sv.read], k); this.dye.swap(); }
       if (mix) {
