@@ -66,11 +66,16 @@ public enum CameraRate {
         let running = now.flatMap { $0.isFinite && $0 > 0 ? $0 : nil } ?? top
         guard running > plate * (1 + NEAR) else { return nil }
         func near(_ rate: Double) -> Bool { abs(rate - plate) <= plate * NEAR }
-        // The plate's own rate, at a range's end before inside one: the end's duration is the
-        // device's own number and cannot fall outside.
-        if let r = good.first(where: { near($0.element.fastest) }) { return Ask(range: r.offset, duration: .fastest, rate: r.element.fastest) }
-        if let r = good.first(where: { near($0.element.slowest) }) { return Ask(range: r.offset, duration: .slowest, rate: r.element.slowest) }
-        if let r = good.first(where: { $0.element.slowest < plate && plate < $0.element.fastest }) { return Ask(range: r.offset, duration: .plate, rate: plate) }
+        // The plate's own rate, the nearest to it of all that are offered (a camera with both
+        // 59.94 and 60 is asked for 60). A range holds it inside only when it is clear of both
+        // ends; near one, that end stands for it, since the end's duration is the device's own
+        // number and cannot fall outside. `min` keeps the first of equals, so an end that is
+        // the plate's rate exactly goes before the inside of another range.
+        let ends = good.filter { near($0.element.fastest) }.map { Ask(range: $0.offset, duration: .fastest, rate: $0.element.fastest) }
+            + good.filter { near($0.element.slowest) }.map { Ask(range: $0.offset, duration: .slowest, rate: $0.element.slowest) }
+        let inside = good.filter { $0.element.slowest < plate && plate < $0.element.fastest && !near($0.element.slowest) && !near($0.element.fastest) }
+            .map { Ask(range: $0.offset, duration: .plate, rate: plate) }
+        if let nearest = (ends + inside).min(by: { abs($0.rate - plate) < abs($1.rate - plate) }) { return nearest }
         // None holds it: the slowest one above, when that is slower than what it runs at.
         guard let r = good.filter({ $0.element.slowest > plate }).min(by: { $0.element.slowest < $1.element.slowest }),
               r.element.slowest < running * (1 - NEAR) else { return nil }

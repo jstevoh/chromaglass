@@ -12,8 +12,9 @@
 //   - the answer is always inside a range the camera offers. AVFoundation raises an exception
 //     Swift cannot catch for a duration outside them, so this one is a crash in a show, and it
 //     is held over a few thousand made cameras as well as the known ones;
-//   - the app asks after the session has chosen the format and before it runs, under the
-//     device's lock, with the range's own duration at its ends, and lets go at the close.
+//   - the app asks after the session has chosen the format, holding the device's lock from
+//     before it reads the ranges until the session runs, with the range's own duration at its
+//     ends, and lets go at the close.
 // Whether a real 120 Hz camera then delivers sixty is a Mac's reading
 // (docs/plan/needs/13-native-6b-3k-mbp.md).
 
@@ -37,6 +38,13 @@ export function cameraRateCore({ check, probeSays, root }) {
     ['single rates 30, 60, 120', 120, one(30, 60, 120), '1 fastest 60'],
     ['broadcast rates, 59.94 and 119.88', 119.88, one(29.97, 59.94, 119.88), '1 fastest 59.94'],
     ['1 to 60 beside 1 to 120: the end of a range before the inside of one', 120, [[1, 120], [1, 60]], '1 fastest 60'],
+    ['59.94 beside a single 60: the nearer of two that would do', 120, one(59.94, 60, 120), '1 fastest 60'],
+    ['up to 59.5 beside 1 to 120: 60 itself is offered', 120, [[1, 59.5], [1, 120]], '1 plate 60'],
+    ['59.5 alone under 120: near enough to be the plate\'s', 120, one(59.5, 120), '0 fastest 59.5'],
+    ['59.3 alone under 120: not near enough', 120, one(59.3, 120), 'left alone'],
+    ['60.5: near enough', 120, one(60.5, 120), '0 fastest 60.5'],
+    ['60.7: the next one above', 120, one(60.7, 120), '0 slowest 60.7'],
+    ['one the wrong way round before the good ones: the place is the list\'s own', 120, [[120, 1], [30, 30], [60, 60], [120, 120]], '2 fastest 60'],
     ['60 to 240', 240, [[60, 240]], '0 slowest 60'],
     ['no 60, a 90', 120, one(30, 90, 120), '1 slowest 90'],
     ['90 to 120', 120, [[90, 120]], '0 slowest 90'],
@@ -87,17 +95,41 @@ export function cameraRateCore({ check, probeSays, root }) {
   // ── the app's half, from its source, comments out ──
   const film = bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative/FilmCapture.swift'), 'utf8')).replace(/\s+/g, '');
   const body = (from, to) => { const i = film.indexOf(from); const j = film.indexOf(to, i + from.length); return i < 0 || j < 0 ? '' : film.slice(i, j); };
-  const open = body('funcopenCamera(', 'funckeepToThePlate(');
-  const keep = body('funckeepToThePlate(', 'funcrate(');
+  const open = body('session.beginConfiguration()', 'returnfilm');
+  const start = body('privatefuncstartAtThePlatesRate(', 'privatestaticfuncrate(');
+  const rate = body('privatestaticfuncrate(', 'funccloseCamera(');
   const shut = body('funcshutCamera(', 'cameraName=nil');
   const inOrder = (text, ...parts) => parts.every((p) => text.split(p).length === 2) && parts.every((p, i) => i === 0 || text.indexOf(p) > text.indexOf(parts[i - 1]));
-  const when = inOrder(open, 'session.addInput(input)', 'session.commitConfiguration()', 'self.keepToThePlate(device)', 'session.startRunning()', 'self.cameraRate?["held"]=');
-  const how = inOrder(keep, 'CameraRate.ask(plate:Double(Self.FPS),ranges:', 'case.fastest:duration=ranges[ask.range].minFrameDuration', 'case.slowest:duration=ranges[ask.range].maxFrameDuration',
-    'case.plate:duration=CMTime(value:1,timescale:Self.FPS)', 'trydevice.lockForConfiguration()', '{device.activeVideoMaxFrameDuration=duration}', 'device.activeVideoMinFrameDuration=duration', 'device.unlockForConfiguration()', 'cameraHeld=device');
+  // These three are held whole, not by the order of their parts: held by order, the camera's
+  // two rates could be swapped, its ranges taken from another format (the crash) or the answer
+  // thrown away, and the line stayed green. A change here is a change to what a show's camera
+  // is told, so it is written twice on purpose.
+  const when = open === 'session.beginConfiguration()ifsession.canAddInput(input){session.addInput(input)}ifsession.canAddOutput(output){session.addOutput(output)}session.commitConfiguration()'
+    + 'self.startAtThePlatesRate(session,device)self.camera=session}';
+  const how = start === [
+    'privatefuncstartAtThePlatesRate(_session:AVCaptureSession,_device:AVCaptureDevice){',
+    // No lock: it runs at its own rate, and says so.
+    'do{trydevice.lockForConfiguration()}catch{letwhy=error.localizedDescription',
+    'DispatchQueue.main.async{self.fault("camera:itsratecouldnotbeset:\\(why)")}session.startRunning()',
+    'letown:Any=Self.rate(device.activeVideoMinFrameDuration)??NSNull()cameraRate=["was":own,"asked":NSNull(),"held":own]return}',
+    // Under it: read, choose, set.
+    'letranges=device.activeFormat.videoSupportedFrameRateRangesletwas=Self.rate(device.activeVideoMinFrameDuration)',
+    'letask=CameraRate.ask(plate:Double(Self.FPS),ranges:ranges.map{.init(slowest:$0.minFrameRate,fastest:$0.maxFrameRate)},now:was)',
+    'ifletask{letduration:CMTimeswitchask.duration{case.fastest:duration=ranges[ask.range].minFrameDuration',
+    'case.slowest:duration=ranges[ask.range].maxFrameDurationcase.plate:duration=CMTime(value:1,timescale:Self.FPS)}',
+    'ifdevice.activeVideoMaxFrameDuration.isNumeric,device.activeVideoMaxFrameDuration<duration{device.activeVideoMaxFrameDuration=duration}',
+    'device.activeVideoMinFrameDuration=durationcameraHeld=device}',
+    // Running before the lock goes, then read back and said.
+    'session.startRunning()device.unlockForConfiguration()letheld=Self.rate(device.activeVideoMinFrameDuration)',
+    'cameraRate=["was":was??NSNull(),"asked":ask?.rate??NSNull(),"held":held??NSNull()]',
+    'ifletask,letheld,held>ask.rate*1.01{DispatchQueue.main.async{self.fault("camera:askedfor\\(ask.rate)framesasecond,itkept\\(held)")}}}',
+  ].join('');
+  const reads = rate === 'privatestaticfuncrate(_shortest:CMTime)->Double?{shortest.isNumeric&&shortest.seconds>0?1/shortest.seconds:nil}'
+    && /letFPS:Int32=60(?!\d)/.test(film);
   const letGo = inOrder(shut, 'camera?.stopRunning()', 'held.lockForConfiguration()', 'held.activeVideoMinFrameDuration=.invalid', 'held.activeVideoMaxFrameDuration=.invalid', 'held.unlockForConfiguration()', 'cameraHeld=nil');
   // Nowhere else, or a rate could be set without the lock and the rule both.
   const sets = film.split(/activeVideo(?:Min|Max)FrameDuration=(?!=)/).length - 1;
   const told = body('funcstate(', 'funccontentSharingPicker(').includes('"cameraRate":rate');
-  check('the app asks the camera once its format is chosen and before it runs, under the device\'s lock and with the range\'s own duration, lets go at the close, and reports the rate asked and held',
-    when && how && letGo && sets === 4 && told, `when ${when}, how ${how}, let go ${letGo}, set in ${sets} places (4), in the state ${told}`);
+  check('the app asks the camera once its format is chosen, holds the device\'s lock from reading its ranges until it runs, hands back the range\'s own duration, lets go at the close, and reports the rate asked and held',
+    when && how && reads && letGo && sets === 4 && told, `when ${when}, how ${how}, its rate read ${reads}, let go ${letGo}, set in ${sets} places (4), in the state ${told}`);
 }

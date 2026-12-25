@@ -669,7 +669,7 @@ case "camerarate":
     guard args.count == 3, let plate = Double(args[0]), args[1] == "-" || Double(args[1]) != nil,
           let given = (try? JSONSerialization.jsonObject(with: Data(args[2].utf8))) as? [[Double]], given.allSatisfy({ $0.count == 2 }) else { exit(64) }
     let ask = CameraRate.ask(plate: plate, ranges: given.map { .init(slowest: $0[0], fastest: $0[1]) }, now: Double(args[1]))
-    out(json(["ask": ask.map { ["range": $0.range, "duration": $0.duration.rawValue, "rate": $0.rate] as Any } ?? NSNull()]))
+    out(json(["ask": ask.map { ["range": $0.range, "duration": $0.duration.rawValue, "rate": $0.rate] as [String: Any] as Any } ?? NSNull()]))
 case "platesurfaces":
     // Which sets of surfaces are still there while an open is named and answered (PLAN
     // 13-native-6b-27; PlateSurfaces.swift). The plate keeps one set, its newest, and a new

@@ -394,7 +394,7 @@ export function fallbackCore({ check, probeSays, root }) {
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
   const app = tight('mac/Sources/ChromaGlassNative/AppDelegate.swift');
   const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
-  const under = tight('mac/Sources/ChromaGlassNative/PlateUnderPage.swift');
+  const under = bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative/PlateUnderPage.swift'), 'utf8'));
   const show = tight('mac/Sources/ChromaGlassNative/ShowWindow.swift');
   const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
     && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
@@ -403,8 +403,11 @@ export function fallbackCore({ check, probeSays, root }) {
   // (13-native-6b-14i): on true the note straight away, and only through the script
   // that asks the page's mark (6b-14n, whose own lines are macshell-lost.mjs's); the reload
   // and the plain note after it otherwise, and the clear style carries the id the script removes.
+  const takenBack = under.slice(under.indexOf('functakePlateBack('), under.indexOf('funcnote(_text:String)'));
   const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()')
-    && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{((?:(?!self\.note\()[^])*?)return\}(?:(?!self\.note\()[^])*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.exec(under)?.[1].includes('self.web.evaluateJavaScript(PlateFallback.noteUnlessKnownScript(note))') === true
+    && /^functakePlateBack\(note:String\)\{[^]*web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{\[weakself\]value,_inguardletselfelse\{return\}if\(valueas\?Bool\)==true\{AppLog\.say\("metal","[^"]*"\)self\.web\.evaluateJavaScript\(PlateFallback\.noteUnlessKnownScript\(note\)\)\{laid,errorin[^]*\}return\}AppLog\.say\("metal","[^"]*"\)self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}$/.test(takenBack)
+    // Said once on each way and by nothing else in it: a second note would be over the picture.
+    && takenBack.split('note(note)').length === 2 && takenBack.split('noteUnlessKnownScript(').length === 2 && !takenBack.includes('noteScript(')
     && under.includes("s.id='\\(PlateFallback.clearStyleId)'") && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
     && app.includes('show?.note(PlateFallback.note(.draft))');
