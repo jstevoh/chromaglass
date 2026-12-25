@@ -42,6 +42,7 @@ import { LiquidPhase } from '../lib/liquidPhase';
 import { RhythmSheet } from '../lib/sheet';
 import { SheetGapSync } from './sheetGapSync';
 import { GlassPress } from '../lib/glassPress';
+import { PopPiles, type PopSource } from '../lib/bubbleClose';
 import { layKick } from './kickLay';
 import { thinNow, stepped, gapLaw } from './thinGapNow';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
@@ -270,6 +271,13 @@ export class FluidSimulation {
   readonly sheet = new RhythmSheet();
   /** The clock glass pressed whole on a kick, on a thin gap (lib/glassPress.ts, sim/kickLay.ts). */
   readonly glassPress = new GlassPress();
+  /**
+   * The liquid heaped where a pocket has just shut (lib/bubbleClose.ts), and the
+   * bubbles it is read from. The lead plate's field hands itself over each step
+   * (sim/speciesPoll.ts); a plate with no bubbles of its own has none.
+   */
+  readonly popPiles = new PopPiles();
+  popsFrom: PopSource | null = null;
   /** The sheet's change this step on the plate's grid, and whether anything is in it. */
   private sheetGap: Float32Array | null = null;
   private sheetLaid = false;
@@ -281,7 +289,7 @@ export class FluidSimulation {
   /** The last lift this plate laid: where, and how many cells it touched. */
   lastLift: { x: number; y: number; cells: number } | null = null;
   /** Forget the last press, as a fresh plate has none: a song render starts here, on its own clock. */
-  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
+  forgetPress(): void { this.squishSteps = 0; this.squishLastAt = 0; this.squishLastStep = -1; this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.bassPress.forget(); this.boilHolds = []; this.lastLift = null; }
   /**
    * Forget everything this plate carries from one frame to the next that is
    * not the liquid itself: a song render starts here (VisualizerRender.begin),
@@ -997,7 +1005,7 @@ export class FluidSimulation {
     if (this.breathLaid) { this.breath!.fill(0); this.breathLaid = false; }
     // A lift still running would go on laying the old plate's spokes into
     // the cleared one for up to a second, at the old look's Fingering.
-    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.bassPress.forget(); this.lastLift = null;
+    this.pressLift.forget(); this.kickRelease.forget(); this.sheet.forget(); this.sheetGapSync.reset(); this.glassPress.forget(); this.popPiles.forget(); this.bassPress.forget(); this.lastLift = null;
     if (this.sheetLaid) { this.sheetGap!.fill(0); this.sheetLaid = false; }
     this.rbDensity.fill(0); this.rbVx.fill(0); this.rbVy.fill(0);
     this.dirty = false;
@@ -1753,6 +1761,12 @@ export class FluidSimulation {
     if (this.glassPress.live) {
       if (!this.gpu || !this.thinGap) this.glassPress.forget();
       else if (this.glassPress.step(this.size, this.dtSeconds, this.lastStep?.gapSpring ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size), this.lastStep?.plateCurve ?? 0) > 0) this.sheetLaid = this.dirty = true;
+    }
+    // The piles where pockets shut, through the same channel. Either plate has a gap to open.
+    const pops = this.popsFrom;
+    if (pops && (this.popPiles.live || pops.closing.length > 0)) {
+      if (!this.gpu) this.popPiles.forget();
+      else if (this.popPiles.step(this.size, pops, this.lastStep?.gapSpring ?? 0, this.thinGap, this.lastStep?.plateCurve ?? 0, this.sheetGap ??= new Float32Array(this.size * this.size)) > 0) this.sheetLaid = this.dirty = true;
     }
     if (this.sheet.live) {
       if (!this.gpu || !this.thinGap) { this.sheet.forget(); this.sheetGapSync.reset(); return; }

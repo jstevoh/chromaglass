@@ -187,14 +187,17 @@ export function stepPlateBubbles(
     A pop used to push the liquid in as well (`popBubble`): an inward kick
     over the pocket's disc plus a swirl whose sign came from the parity of
     its cell, "an annular vortex ring". Between two glasses neither is
-    there. The pocket's air going is a sink with no curl, and the liquid
-    closes in because the squeeze each pocket holds on its footprint (the
-    loop above) stops and the gap the solver sees opens back up to the
-    liquid; the thin gap's own pressure then fills the hole. A swirl that
+    there. The pocket's air going is a sink with no curl. It shuts as fast
+    as its surface can pull the liquid in, and the liquid, still coming when
+    it meets, piles up where the pocket was and comes back down
+    (lib/bubbleClose.ts). The hole reaches the solve as air that shrinks and
+    the pile as the gap it opens (`popsFrom`, the simulation's liftStep), so
+    the projection makes the flow and nothing here kicks it. A swirl that
     turns one way or the other by which cell the pop fell in is no flow a
     pop makes (PLAN 15g-17). The pop events stay on `bubbles.events` for
     the checks that count them; nothing turns them into velocity.
   */
+  if (lead) lead.popsFrom = bubbles;
 }
 
 /**
@@ -205,7 +208,7 @@ export function stepPlateBubbles(
 export function syncBubblesGpu(lead: FluidSimulation | undefined, bubbles: BubbleField): void {
   const gpu = lead?.gpu;
   if (!(gpu instanceof WebGPUFluid)) return;
-  if (bubbles.bubbles.length <= 0 && !gpu.airLive) return;
+  if (bubbles.bubbles.length <= 0 && bubbles.closing.length <= 0 && !gpu.airLive) return;
   const live = Math.min(bubbles.pack(), MAX_BUBBLES);
   gpu.setBubbles(bubbles.packed, live, 0.25, bubbles.packedFinger, bubbles.packedShape);
 }

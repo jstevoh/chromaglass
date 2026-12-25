@@ -208,6 +208,8 @@ export interface BubbleStepHost {
   readonly bubbles: Bubble[];
   readonly events: BubbleEvent[];
   splitAt(index: number, b: Bubble, sMag: number): void;
+  /** A bubble open to the air has emptied, its liquid still coming in at `rate` (m² of plate a second). */
+  vented(b: Bubble, rate: number): void;
   adoptStraw(into: Bubble, from: Bubble): void;
 }
 
@@ -396,10 +398,16 @@ export function stepBubbleMotions(
     const rx = b.x - cx0, ry = b.y - cy0;
     if (!b.venting && Math.sqrt(rx * rx + ry * ry) + b.r >= rimR) {
       b.venting = true;
+      b.popR = b.r;
       events.push({ kind: 'pop', x: b.x, y: b.y, r: b.r });
     }
     if (b.venting) b.r = Math.sqrt(Math.max(0, b.r * b.r - ((gap * sigma) / (3 * mu)) / (m * m) * dt));
-    if (b.r < 0.3 && b.inject <= 0) { bs.splice(i, 1); continue; }
+    if (b.r < 0.3 && b.inject <= 0) {
+      // Emptied by the pop, not melted: what was drawing in goes on arriving (lib/bubbleClose.ts).
+      if (b.venting) host.vented(b, (Math.PI * gap * sigma) / (3 * mu));
+      bs.splice(i, 1);
+      continue;
+    }
 
     const sMag = Math.sqrt(b.sx * b.sx + b.sy * b.sy);
     if (D0 >= SPLIT_D && sMag >= 0.9 * SPLIT_STRETCH && bs.length < maxBubbles) {
