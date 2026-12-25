@@ -1693,6 +1693,14 @@
   "learnable": true,
   "help": "Colour strength of the lumia on its own strip, before it is mixed in."
  },
+ "lumiaSpeed": {
+  "label": "Lumia Speed",
+  "min": 0,
+  "max": 8,
+  "section": "lamp",
+  "learnable": true,
+  "help": "How fast the lumia's metal turns: 1 is its own slow pace, higher drifts the folds of light sooner, 0 holds them. Needs Lumia above 0."
+ },
  "macroAimX": {
   "label": "Macro Aim Across",
   "min": 0,
