@@ -22,6 +22,7 @@ line, "18 rows, the show plays 18 cords; 13 with Size, 11 with Volume", and Clas
 
 ## Found
 - **19ak-81** (S, open): seven harnesses these items brought are in `package.json` and in no manifest, so nothing runs them after today: `bassdrop2`, `pulsedstir`, `luckyfades`, `acidheaps` (node or the lab) and `jellyflat`, `lavalive`, `narrowing` (the app on a GPU). Register each in `scripts/checks.json` and `docs/checks-map.md` with its shard, the last three on the Mac only, each after one `check-skeptic` pass. Read here on the merged tree: `bassdrop2` 7/7, `pulsedstir` 4/4, `luckyfades` 27/27.
+- **19ak-82** (S, open): the phone check's Sound sheet line (`scripts/phonePatches.mjs`) counts rows and cords but not that each row is a different cord, so a sheet with one row missing and another shown twice would read ok. Found by the skeptic pass on the count's move to 18; today's sheet cannot draw that (`PhonePatches.tsx` maps the cords once each). Ask also that the rows' indices are all different.
 
 ## Notes
 - **34a-9i-6**: on main without its after-run. The bounded cover slide and the gated kick stir change what Acid Trip and Cyberpunk Neon do, and the reading that says whether the narrowing is cured needs a GPU: `docs/plan/needs/34a-9i-6-narrowing-mac.md`.
