@@ -102,6 +102,8 @@ export interface LiquidVisualizerHandle {
    * False when it already has one, or a render holds the plates.
    */
   pinBack: (id: string, name: string) => boolean;
+  /** Whether `pinBack` would take now: a plate in a worker is told this with its other readings, and answers `pinBack` by it (`plateWorker.ts`). */
+  backFree: () => boolean;
   /**
    * Send a look to the back plate alone (PLAN.md §16a), or `null` to have it
    * follow the front again. Over `seconds`: its solver settings fade the way
