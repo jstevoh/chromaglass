@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Foam Coarsening, a foam that ages as a real one does (PLAN 53-21)
+
+- **Foam Coarsening** (Settings → Chemistry → Oil & Soap under Film Hold, the remote, the phone's look controls, MIDI): gas seeps through the films from the cells at higher pressure to the cells at lower, so a cell of fewer than six sides shrinks away, a cell of more than six grows, and the foam's mean cell grows steadily (von Neumann's law). Nothing is made or lost; the cells only trade. The dial is how leaky the films are: a real soap froth between glasses takes hours to lose a cell, and the top of the dial does it in seconds
+- 0 by default and in every look, so a foam that ships keeps its cells as it did; it needs Oil Tension and a laid foam (Foam Cells, Foam Light)
+
+### Changed — Foam Light's cells are dark glass, as the reference film's are (PLAN 53-21)
+
+- The clear part of a foam cell under **Foam Optics** showed the lamp's azure ground at about a tenth of white: a lit blue pane. Measured on the owner's reference film the middle of a cell is about a fiftieth of white. The ground is now a quarter as bright (the middle of a cell at 0.027 of white where it was 0.10), so the borders and the ring's reflections stand against dark glass. This changes how **Foam Light** looks on its own settings, on purpose; no setting moved
+
 ### Added — Closest Viewers, for a front row that sits near a big picture (PLAN 59-57)
 
 - **Closest Viewers** (Settings → Play → Master, the remote, the phone's look controls, MIDI) says how near the nearest person sits: **Far** (two picture-widths back or more), **Middle** (one width) or **Close** (half a width). What makes a movement of the whole picture jarring is the angle the picture fills in the eye, about 28°, 53° and 90° from those seats, not the size of the wall. At Middle and Close the beat's press of the whole glass bears on half and a quarter of the radius, Frame Sway moves the frame half and a quarter as far and the dish's motor and Auto Spin turn half and a quarter as fast, so the nearest seat sees the movement a seat two widths back sees today. The liquid's own flow and a hand's press are left alone. Far is the default and changes nothing. It belongs to the room: a look change, Evolve and the sound never move it.

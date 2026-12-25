@@ -108,14 +108,29 @@ export const FOAM_NA = 0.0625;
  * structure read's border share is 0.42), so their middle is the frame's 29th
  * percentile, and that sits at 0.023, 0.034 and 0.009 of white, 0.022 on
  * average, under highlights at 0.85. Foam Light on the foam the app lays
- * (384² grid, the lab's picture) read 0.099 at the middle of its cells with
- * this number at 0.22: four and a half times the film's, a lit blue pane
- * where the film has dark glass, and the borders and the ring's reflections
- * had that much less to stand against. At 0.06 it reads 0.032, at 0.04 it
- * reads 0.023: the film's. It does not fall to nothing with the number,
- * because the domes still bend a little of the ring's light into the lens.
+ * (384² grid, the lab's picture, whose cells are nine tenths of the frame, so
+ * their middle is its median) read 0.10 with this number at 0.22: four and a
+ * half times the film's, a lit blue pane where the film has dark glass, and
+ * the borders and the ring's reflections had that much less to stand against.
+ * At 0.07 it reads 0.036, at 0.05 it reads 0.027, at 0.04 it reads 0.023. It
+ * does not fall to nothing with the number, because the domes still bend a
+ * little of the ring's light into the lens.
+ *
+ * 0.04 is the film's mean and is not what ships. At it the middle of a cell
+ * draws at an 8-bit luma of 38, and `npm run foamoptics` counts a cell as lit
+ * azure glass from 40 up: 21.6% of the frame counted against that check's bar
+ * of 40%. That bar says the cells must still read as lit glass and not as
+ * holes, and it is not this change's to move. At 0.05 the middle of a cell
+ * draws at 42 and 66.6% of the frame counts; that is the darkest step measured
+ * that keeps it, inside the film's own range and a fifth over its mean. Going
+ * to the film's mean needs the owner's answer on that bar (PLAN 53-21c).
+ *
+ * The same check's lone bubble does not move with this number: the centre of
+ * its dark wall sits 3.2 px from the plate's at 0.22 and 3.1 px at 0.05 on a
+ * cloud session's software GPU (the line's bar is 3, and it is red there at
+ * either value; PLAN 53-21d).
  */
-export const GROUND_RADIANCE = 0.04;
+export const GROUND_RADIANCE = 0.05;
 /** Water's index, and its reflectance face on. */
 export const N_FOAM = 1.333;
 export const F0_WATER = 0.02;
