@@ -18,7 +18,15 @@
  *     `matchMedia`'s answers) is read from that, everything else (timers,
  *     listeners, `requestAnimationFrame`, the checks' hooks written as
  *     `window.__x = …`) is the worker's global itself, its functions bound
- *     so `window.setInterval(…)` is not an illegal invocation.
+ *     so `window.setInterval(…)` is not an illegal invocation. The answers
+ *     `matchMedia` gives are live, as the page's are: the window dragged from
+ *     a laptop's HDR panel to a projector changes `(dynamic-range: high)`
+ *     under a running plate, `gpu/stage.ts` reads its query's `matches`
+ *     every frame to know whether the canvas may write past white, and an
+ *     answer frozen at `open` kept the extended range on a wall that clips
+ *     it (or never turned it on, for a plate opened on the wall first). The
+ *     page watches its own queries (`watchMedia`) and sends all four answers
+ *     at any change (`media`, `workerLane.ts`).
  *   - `localStorage` is a copy of the page's, taken when the worker opens;
  *     every write goes back to the page (`store`), which writes its own, so
  *     the governor's memory of a look's steps outlives the tab as it did.
@@ -70,12 +78,34 @@ export function pageGlobals(): PageGlobals {
       if (k !== null) storage[k] = localStorage.getItem(k) ?? '';
     }
   } catch { /* private browsing: the worker starts with none, as the page did */ }
-  const media: Record<string, boolean> = {};
-  for (const q of ENGINE_MEDIA) { try { media[q] = window.matchMedia(q).matches; } catch { media[q] = false; } }
   return {
     href: location.href, origin: performance.timeOrigin, innerWidth, innerHeight, devicePixelRatio,
-    storage, media, visibility: document.visibilityState,
+    storage, media: mediaAnswers(), visibility: document.visibilityState,
   };
+}
+
+/** The page's answers now. A browser with no such query, or no `matchMedia`, answers no. */
+const mediaAnswers = (): Record<string, boolean> => {
+  const media: Record<string, boolean> = {};
+  for (const q of ENGINE_MEDIA) { try { media[q] = window.matchMedia(q).matches; } catch { media[q] = false; } }
+  return media;
+};
+
+/**
+ * The page's side while the worker runs: `tell` hears every answer whenever
+ * one changes. All four each time, read at that moment, and not the changed
+ * one alone: a window that moves to another screen changes its range and its
+ * gamut in two events, and a word that carries the whole state cannot leave
+ * the worker with one screen's range and the other's gamut if a word is lost
+ * to a worker that was not yet up. Returns what stops the watch.
+ */
+export function watchMedia(tell: (media: Record<string, boolean>) => void): () => void {
+  const lists: MediaQueryList[] = [];
+  const changed = () => tell(mediaAnswers());
+  for (const q of ENGINE_MEDIA) {
+    try { const l = window.matchMedia(q); l.addEventListener('change', changed); lists.push(l); } catch { /* no such query here: its answer stays no */ }
+  }
+  return () => { for (const l of lists) l.removeEventListener('change', changed); };
 }
 
 /** What the worker writes back to the page's storage: a value, or `null` for a key removed. */
@@ -86,15 +116,27 @@ type Mutable = Record<string, unknown>;
 /** The worker's side: installs the page's globals. Returns what keeps them current. */
 export function installPageGlobals(p: PageGlobals, store: (w: StoreWrite) => void) {
   const g = globalThis as unknown as Mutable;
+  let answers = p.media;
+  const lists = new Map<string, EventTarget & Mutable>();
+  // One list a query, kept, so a listener put on it by one reader is there when the answer changes.
+  const matchMedia = (q: string) => {
+    let l = lists.get(q);
+    if (!l) {
+      const made = new EventTarget() as EventTarget & Mutable;
+      Object.defineProperty(made, 'matches', { get: () => answers[q] ?? false });
+      made.media = q;
+      made.addListener = (f: EventListener) => made.addEventListener('change', f);
+      made.removeListener = (f: EventListener) => made.removeEventListener('change', f);
+      lists.set(q, l = made);
+    }
+    return l;
+  };
   const page: Mutable = {
     location: new URL(p.href),
     innerWidth: p.innerWidth,
     innerHeight: p.innerHeight,
     devicePixelRatio: p.devicePixelRatio,
-    matchMedia: (q: string) => ({
-      matches: p.media[q] ?? false, media: q,
-      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
-    }),
+    matchMedia,
   };
   for (const k of ['innerWidth', 'innerHeight', 'devicePixelRatio', 'matchMedia']) g[k] = page[k];
 
@@ -144,6 +186,12 @@ export function installPageGlobals(p: PageGlobals, store: (w: StoreWrite) => voi
       page.innerWidth = g.innerWidth = width;
       page.innerHeight = g.innerHeight = height;
       page.devicePixelRatio = g.devicePixelRatio = dpr;
+    },
+    /** The page's answers changed (`watchMedia`): every list reads the new ones before any listener hears of it. */
+    media(next: Record<string, boolean>) {
+      const was = answers;
+      answers = next;
+      for (const [q, l] of lists) if ((was[q] ?? false) !== (next[q] ?? false)) l.dispatchEvent(new Event('change'));
     },
     /** The tab shown or covered: the engine pauses as it does on the page. */
     visibility(v: DocumentVisibilityState) {

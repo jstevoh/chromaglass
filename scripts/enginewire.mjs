@@ -393,6 +393,8 @@ const worker = {
   retry: { type: 'retry' },
   fingerMap: { type: 'fingerMap', map: { left: 0, top: 40, width: 1440, height: 860, layer: 0, spread: 0, reach: false } },
   filmPlay: { type: 'filmPlay', src: { kind: 'file', name: 'drift.mov', size: 123456 }, paused: false, time: 12.345, rate: 1 },
+  media: { type: 'media', media: { '(dynamic-range: high)': true, '(color-gamut: p3)': true, '(pointer: coarse)': false, '(any-pointer: fine)': true } },
+  handMark: { type: 'handMark', at: 81.234 },
   take: { type: 'take', fps: 60 },
 };
 const toWorker = { ...IN, ...worker };
@@ -436,7 +438,10 @@ earChannel.port1.close();
 // (and never sends it on to the helper, checked below). `take` joined it in 50c-2m: the word
 // tells a web worker that the page's take asks its capture track for each image, which only
 // a Chromium page does (lib/takeFrame.ts `canAskFrames`), and the app's page is WebKit.
-const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'take'];
+// `media` and `handMark` joined it with 50d-5e-5 and 50d-5e-6c: the helper has no page to answer
+// a media query for (the app asks the system what its screen can show, and tells it), and the
+// Mac's ear is read on the page itself (engine/macEar.ts), beside the marks of the hands.
+const STAYS = ['resize', 'pour', 'draw', 'earPort', 'frame', 'calls', 'visibility', 'license', 'media', 'handMark', 'take'];
 check('6b-7: exactly the page\'s own business stays on the page', same(stayed, STAYS),
   `stays ${stayed.join(', ')}; expected ${STAYS.join(', ')}`);
 check('6b-7: every engine message but resize crosses (resize: the helper\'s plate is the app\'s square)', ENGINE_IN_TYPES.every((t) => t === 'resize' || crossed.includes(t)) && stayed.includes('resize'),

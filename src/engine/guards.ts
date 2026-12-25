@@ -46,8 +46,7 @@ import type { FluidSimulation } from '../sim/fluidSimulation';
 import type { PlateRenderer } from '../sim/frameTypes';
 import type { QualityGovernor } from '../lib/governor';
 import * as crashLog from '../lib/crashLog';
-import type { GpuFailure } from '../gpu/device';
-import { failGpu, type GpuState } from './gpuState';
+import { failGpu, type GpuState, type TellDevice } from './gpuState';
 
 /** The boxes the guards read and write, each the component's ref of the same name, and the two calls they make out. */
 export interface GuardRefs {
@@ -57,8 +56,8 @@ export interface GuardRefs {
   governorRef: Box<QualityGovernor | null>;
   stageRef: Box<{ width: number; height: number } | null>;
   fluidsRef: Box<FluidSimulation[]>;
-  /** The component's state setter for the failure screen. */
-  setGpuFailure: (failure: GpuFailure | null) => void;
+  /** The host's ear for what became of the device: here, the failure screen's reason (`gpuState.ts`, PLAN 50d-5c-1). */
+  tellDevice: TellDevice;
   /** The governor's feed (`govern` in the effect): rebuild the ladder under the new cap. */
   govern: (r: PlateRenderer, fresh: boolean) => void;
 }
@@ -73,7 +72,7 @@ export interface Guards {
 }
 
 export function makeGuards(refs: GuardRefs, gpu: GpuState): Guards {
-  const { selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, setGpuFailure, govern } = refs;
+  const { selfHealsRef, glLostRef, gridCapRef, governorRef, stageRef, fluidsRef, tellDevice, govern } = refs;
 
   /**
    * Rebuild the stage from nothing: destroy the device, and the loss
@@ -127,7 +126,7 @@ export function makeGuards(refs: GuardRefs, gpu: GpuState): Guards {
     }
     if (governor && governor.failRung(performance.now() * 0.001)) return;
     if (!healStage(`out of GPU memory at the smallest grid (${grid}²)`)) {
-      failGpu(gpu, setGpuFailure, { failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
+      failGpu(gpu, tellDevice, { failure: 'no-adapter', detail: `out of GPU memory even at ${grid}²` });
     }
   };
 
