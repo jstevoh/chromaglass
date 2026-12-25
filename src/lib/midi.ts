@@ -703,6 +703,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'feedbackKey', label: 'Loop Key', min: -1, max: 1 },
   { key: 'feedbackGlass', label: 'Half Mirror', min: 0, max: 1 },
   { key: 'feedbackGlassTurn', label: 'Mirror Turn', min: -180, max: 180, wanderSpan: 40 },
+  { key: 'feedbackEdge', label: 'Loop Edge', min: 0, max: 1 },
   // Analogue video (PLAN 59-19b): the tape, the lost sync, the colouriser and the scan processor.
   { key: 'tape', label: 'Worn Tape', min: 0, max: 1 },
   { key: 'tapeTear', label: 'Tape Tear', min: 0, max: 1 },
@@ -717,6 +718,7 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'raster', label: 'Scan Relief', min: 0, max: 1 },
   { key: 'rasterLines', label: 'Relief Lines', min: 24, max: 240, step: 1, wanderSpan: 60 },
   { key: 'rasterHeight', label: 'Relief Height', min: 0, max: 0.6 },
+  { key: 'rasterSmooth', label: 'Relief Smooth', min: 0, max: 1 },
   // The mirror rig, which is the one optical trick people reach for mid-song.
   // Folds is a stepped choice and rides a fader as one: the sheet's five
   // buttons, Off, 2, 4, 6 and 8, each a fifth of the travel.

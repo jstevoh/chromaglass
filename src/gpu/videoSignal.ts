@@ -17,7 +17,7 @@ import { BLANKING, RASTER_LINES_MAX, RASTER_SEGMENTS, RASTER_WGSL, SIGNAL_LAYOUT
 import type { SceneMapping, VisualizerSettings } from '../types';
 
 type Need = 'tape' | 'tapeTear' | 'tapeRoll' | 'tapeSmear' | 'tapeSnow' | 'tapeLines' | 'glitch'
-  | 'colorizer' | 'colorizerBands' | 'colorizerTurn' | 'raster' | 'rasterLines' | 'rasterHeight';
+  | 'colorizer' | 'colorizerBands' | 'colorizerTurn' | 'raster' | 'rasterLines' | 'rasterHeight' | 'rasterSmooth';
 export type SignalSettings = Partial<Pick<VisualizerSettings, Need>>;
 
 const up = (v: number | undefined): boolean => (v ?? 0) > 0.001;
@@ -99,6 +99,7 @@ export class VideoSignal {
       .set('raster', Math.min(1, s.raster ?? 0))
       .set('rasterLines', lines)
       .set('rasterHeight', s.rasterHeight ?? 0.2)
+      .set('rasterSmooth', Math.max(0, Math.min(1, s.rasterSmooth ?? 0)))
       .set('glitch', s.glitch ?? 0)
       .set('colorizer', s.colorizer ?? 0)
       .set('bands', Math.max(2, Math.round(s.colorizerBands ?? 6)))

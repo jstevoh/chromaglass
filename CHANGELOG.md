@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Loop Edge and Relief Smooth, two dials that are off until turned (PLAN 59-19o, 59-19p)
+
+- **Loop Edge** (Settings → Effects → Video Feedback, the phone and remote, MIDI): a lens that vignettes. Above 0 the screen comes back round the loop as an oval that falls away to black, softer the further up, so a loop zoomed out no longer shows its own straight frame inside itself. At 0 nothing changes
+- **Relief Smooth** (Settings → Effects → Analogue Video, the phone and remote, MIDI): Scan Relief's lines average their lift along the line. Over a fine-grained liquid the lines were a sawtooth; with the dial up they are smooth ridges, and anything wide keeps its height. At 0 nothing changes
+- No look uses either yet: Mirror Loop and Scan Relief are as they were
+
 ### Fixed — Screen Maze is a maze again over its liquid (PLAN 59-19l)
 
 - **Screen Maze** since the flicker fix grew dots and short dashes in the app, and its dark parts stayed empty for about eleven seconds. The loop's camera has an automatic gain, as a video camera does: it closes down when the wall as a whole is bright, and over this look the liquid alone was bright enough to close it, before any maze had grown. The screen's gain is now at the top of its dial (Loop Gain 1.5, where it had 1.05) and less of the liquid is let into the loop (Loop Key 0.75, where it had 0.65), so the lines join up and the wall fills in the first few seconds. For a maze of your own over a bright liquid: Loop Gain up, and Loop Key high enough that the liquid covers a quarter of the wall or less
