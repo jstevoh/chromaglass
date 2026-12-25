@@ -38,9 +38,11 @@ import Foundation
 /// platerung`; that the helper's engine agrees with it is `npm run enginehelper`'s.
 public struct PlateRung {
     /// How many frames in a row a smaller canvas must be drawn before the surfaces follow
-    /// it: two seconds at a 60 Hz projector's rate, just longer than the governor's wait
-    /// between two steps down. Counted in frames and not in seconds, so a plate that is not
-    /// drawing (a covered window, a wall between two modes) does not age into a new set.
+    /// it: two seconds at a 60 Hz projector's rate, just longer than the governor's wait of
+    /// 1.5 seconds between two steps down. On a 120 Hz wall it is one second, shorter than
+    /// that wait, so there a fall of two steps makes two sets: an allocation more, and never
+    /// a wrong size. Counted in frames and not in seconds, so a plate that is not drawing (a
+    /// covered window, a wall between two modes) does not age into a new set.
     public static let holds = 120
 
     /// The surfaces' pixels while a lowered rung is held, nil for the whole stage.

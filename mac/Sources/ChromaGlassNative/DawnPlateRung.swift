@@ -19,16 +19,22 @@ extension DawnPlate {
     /// device) says nothing about a rung.
     func tookRung(_ m: [String: Any]) {
         guard let c = m["canvas"] as? [Int], c.count == 2 else { return }
+        // The wall is told of a frame it did not get. Everything else it knows comes with a
+        // frame it did, so a wall left standing on small surfaces would report itself well.
+        if m["outgrew"] as? Bool == true { feed?.outgrew() }
         let refit = m["outgrew"] as? Bool == true ? rung.outgrew(c[0], c[1]) : m["kept"] as? Bool != true && rung.drew(c[0], c[1])
         if refit { DispatchQueue.main.async { [weak self] in self?.fitToPlace() } }
     }
 
-    /// The pixels a take is made at: the surfaces' own, or the whole stage's while a rung is
-    /// held. A take outlives a rung, and one begun during a hard moment would otherwise film
-    /// the rest of the show at half the wall's size. Nil with no surfaces. On the main thread.
+    /// The pixels a take is made at: the stage's whole size while the plate is drawn for one,
+    /// and otherwise the surfaces' own. A take outlives a rung, and one begun during a hard
+    /// moment would otherwise film the rest of the show at half the wall's size. The rung is
+    /// not asked: a climb to the top forgets it a few frames before the larger surfaces are
+    /// made, and a take begun between the two would be the small ones' size. The Preview's
+    /// plate is a box of its own. Nil with no surfaces. On the main thread.
     func takeSize() -> (width: Int, height: Int)? {
         guard let first = surfaces.first else { return nil }
-        if let stage, frames.sync(execute: { rung.size }) != nil { return stage }
-        return (IOSurfaceGetWidth(first), IOSurfaceGetHeight(first))
+        let own = (width: IOSurfaceGetWidth(first), height: IOSurfaceGetHeight(first))
+        return options.draft ? own : PlateStage.pixels(stage: stage, box: own, inside: false)
     }
 }

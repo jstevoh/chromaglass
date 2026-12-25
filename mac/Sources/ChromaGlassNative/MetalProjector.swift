@@ -134,6 +134,10 @@ final class MetalProjector: NSObject {
         /// holding a picture drawn at half that, and `size` would never say.
         var drawn = "", drawnLeast = ""
         var drawnLeastArea = 0
+        /// Frames the plate could not draw because its canvas had climbed past the surfaces
+        /// (13-native-1h-2d). A few at each climb; a count that goes on is a wall standing on
+        /// its last picture while the larger surfaces never come.
+        var outgrown = 0
     }
 
     /// What this Mac can do: Metal and a display link at least. MetalFX is the wall's to fall back from.
@@ -248,7 +252,7 @@ final class MetalProjector: NSObject {
             if reset { stats = Stats(); stats.lastFrame = s.lastFrame }
             let n = Double(max(1, s.received))
             return ["received": s.received, "refused": s.refused, "bad": s.bad, "gaps": s.gaps, "size": s.size, "yielded": s.yielded,
-                    "drawn": s.drawn, "drawnLeast": s.drawnLeast,
+                    "drawn": s.drawn, "drawnLeast": s.drawnLeast, "outgrown": s.outgrown,
                     "surfaces": s.surfaces,
                     "copyMsMean": s.copyMs / n, "latencyMsMean": s.latencyMs / n, "latencyMsMax": s.latencyMax]
         }
@@ -342,11 +346,17 @@ final class MetalProjector: NSObject {
             push: { [weak self] surface in self?.pushSurface(surface) ?? 0 },
             busy: { [weak self] in Set(self?.wall.busy().map { $0.uint32Value } ?? []) },
             drew: { [weak self] width, height in self?.plateDrew(width, height) },
+            outgrew: { [weak self] in self?.plateOutgrew() },
             clock: { [weak self] refresh in
                 guard let self else { return }
                 if let refresh { self.wall.onRefresh = { target, _ in refresh(target) } } else { self.wall.onRefresh = nil }
             },
             rate: { [weak self] in self?.wall.refreshRate ?? 0 })
+    }
+
+    /// A frame that never came (`Stats.outgrown`). On the plate's frames queue.
+    private func plateOutgrew() {
+        queue.sync { stats.outgrown += 1 }
     }
 
     /// The engine's canvas on the frame about to be pushed (`Stats.drawn`). On the plate's frames queue.
@@ -443,6 +453,7 @@ struct PlateFeed {
     let push: (IOSurfaceRef) -> UInt32
     let busy: () -> Set<UInt32>
     let drew: (Int, Int) -> Void
+    let outgrew: () -> Void
     let clock: (((CFTimeInterval) -> Void)?) -> Void
     let rate: () -> Double
 }

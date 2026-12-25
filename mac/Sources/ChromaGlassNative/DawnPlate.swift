@@ -241,7 +241,7 @@ final class DawnPlate: NSObject {
     private var carried: [UInt32] = []
     /// A second wall shown the same frames (PLAN 13-native-1h, `feedWall`), and that wall's
     /// own number for the frame each surface last carried. Both on `frames`.
-    private var feed: PlateFeed?
+    var feed: PlateFeed?
     private var fedCarried: [UInt32] = []
     /// Which link's refresh asks for a frame (13-native-1h-2h; the core's `PlateClock`). Only `frames` touches it.
     private var clock = PlateClock()

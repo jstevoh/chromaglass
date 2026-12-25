@@ -10,8 +10,8 @@ the page-fed wall has always had) was handed a full-size surface and had nothing
 softest at exactly the moments the plate was working hardest.
 
 Now the surfaces follow. A lowered size held for 120 frames in a row (two seconds at 60 Hz, just past the
-governor's 1.5-second wait between two steps down, so a size passed through on the way lower does not buy
-its own set) makes the surfaces that size, the engine draws into them one to one, and the wall's scaler does
+governor's 1.5-second wait between two steps down, so at 60 Hz a size passed through on the way lower does
+not buy its own set; at 120 Hz it is one second, and may) makes the surfaces that size, the engine draws into them one to one, and the wall's scaler does
 the enlarging. When the governor climbs again the canvas is larger than its surfaces: the helper answers
 those frames as kept, leaves the surface alone, and the larger set is made at once, so the wall holds its
 last good frame for a few refreshes and never shows a cropped or squeezed one. Another wall, another mode,
@@ -19,12 +19,16 @@ no wall, or an engine that opens forgets the size and starts from the whole stag
 a plate with no wall never follow it.
 
 A film being recorded keeps one size from its first frame to its last, so each surface is now drawn over the
-whole of the film's frame, and a film begun while the size is lowered is made at the stage's full size.
+whole of the film's frame, and a film begun while the size is lowered, or just as it climbs back, is made at the stage's full size.
+
+The wall also counts the frames it never got because the canvas had climbed past the surfaces (`outgrown` in
+its report). Everything else it reports comes with a frame it did get, so a wall left standing on small
+surfaces would otherwise have read as a good one; its judge allows half a second of them.
 
 Measured, all without a projector:
 
-- `npm run macshell -- --core`: the rule on known answers (13 lines), five pins on the app's wiring, and the
-  wall's judge on two good walls and twenty-two wrong ones.
+- `npm run macshell -- --core`: the rule on known answers (17 lines), six pins on the app's wiring, and the
+  wall's judge on two good walls and twenty-four wrong ones.
 - `npm run enginehelper -- --size-only`, the real helper on software Vulkan, surfaces read back: before the
   surfaces follow, a 320 x 180 canvas is drawn up into a 640 x 360 surface; after, surface and canvas are both
   320 x 180, a quarter of the pixels, with the picture still lit. With the canvas climbed past them, 6 frames

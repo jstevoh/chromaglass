@@ -82,8 +82,8 @@ extension DawnPlate {
         savedFolder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
     }
 
-    /// A take into `url`, or why not. The surfaces' own size (`takeSize`) and format: a half-float
-    /// surface makes an HDR take. At the rate the
+    /// A take into `url`, or why not. The stage's size, or the surfaces' own with no stage
+    /// (`takeSize`), and their format: a half-float surface makes an HDR take. At the rate the
     /// plate is asked for frames: the fed wall's screen's while one asks, else its own.
     func startTake(to url: URL, withSound: Bool = true) -> String? {
         guard recorder == nil else { return "a take is already being made" }
