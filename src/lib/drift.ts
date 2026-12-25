@@ -273,7 +273,7 @@ const NOT_THE_LOOK = new Set([
     the music's.
   */
   'cutGels', 'cutSpeed', 'cutCount', 'cutSize', 'cutHue', 'cutSpread', 'cutLiquid', 'cutLift', 'cutKick', 'cutSnare', 'cutHats',
-  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash',
+  'slitScan', 'slitSpeed', 'slitReach', 'slitAt', 'slitSweep', 'slitTurn', 'slitFlash', 'slitGel', 'slitShut',
   /*
     Vortex Rings (PLAN 56-1b): whether there are rings and whether they are
     held are the performer's; Evolve wandering Edge or the rings' speed would

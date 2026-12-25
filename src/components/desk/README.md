@@ -10,6 +10,7 @@ The desk: the laptop's control surface around the plate. Perform and Design are 
 - `DeskPanels.tsx` (54 KB, grep it): `PanelBody`, `panelMeta`: what each panel draws.
 - `DeskHeader.tsx`: `DeskHeader`, `DeskDots`, the top bar and status pills (`SoundStatusDot` subscribes to `earView` through `app/earNow.ts` while sound is on to pass a 0..1 `level` bar to `StatusDot`, and the "No sound · pick a source" chip uses `StatusDot`'s warn attention tone and glyph while Silent, PLAN 55-4, 55-15b).
 - `DeskPlateHint.tsx`: `DeskPlateHint`, `DESK_HINT_KEY`, the one-time three-line first-visit hint over the plate, gone at the first stroke (PLAN 55-4).
+- `QrCodeImage.tsx`: `QrCodeImage`, an address as a QR code (moved out of `DeskPanels.tsx` so the remote's Guests card can draw one). The Phone · iPad panel's Guests rows and the header's `N guests · Put out` are `../GuestsControls.tsx` (`GuestsControls`, `GuestsRemoteCard`, `GuestsKill`), shared with the remote (PLAN 14m-guest).
 - `TabStrip.tsx`: `TabStrip`, the tabs (draggable along the strip to reorder, PLAN 8-tabs-c) and their editor.
 - `HomeGhost.tsx`: `HomeGhost`, `HomeGhostItem`, `HOME_GHOST_SNAP_PX`, `findHomeGhostHit`, `interleaveGhosts`: dashed Perform home-spot ghosts in edit mode and while dragging, clicking or dropping on/near one snaps the panel back to its Perform place (PLAN 55-44).
 

@@ -691,6 +691,8 @@ export const LEARNABLE_SETTINGS: { key: keyof VisualizerSettings; label: string;
   { key: 'slitSweep',       label: 'Slit Sweep',       min: 0, max: 1 },
   { key: 'slitTurn',        label: 'Slit Turn',        min: -1, max: 1 },
   { key: 'slitFlash',       label: 'Slit Flash',       min: 0, max: 1 },
+  { key: 'slitGel',         label: 'Slit Gel',         min: 0, max: 1 },
+  { key: 'slitShut',        label: 'Slit Shutter',     min: 0, max: 1 },
   { key: 'gelWheel',        label: 'Gel Wheel',        min: 0, max: 1 },
   // The moiré pack's sheets (PLAN 45a): the ink, and the upper sheet's turn
   // and spin, the three a hand on the real stage plays.
