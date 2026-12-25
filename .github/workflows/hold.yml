@@ -1,39 +1,34 @@
 name: Main hold
 
-# While the same check is red on two main deploys running, every open PR gets a
-# red commit status, `Main not held red`, except the one labelled `fixes-main`;
-# the first green deploy turns them all green again (PLAN.md 19am; the rule and
-# why are at the top of scripts/mainhold.mjs).
+# Says whether main is held (the same check red on two main deploys running;
+# PLAN.md 19am, the rule and why are at the top of scripts/mainhold.mjs), and
+# answers the red commit status this workflow used to leave on pull requests.
 #
-# When it runs. Each time a deploy on main finishes, because that is when main
-# turns red or green under PRs that already passed their own `Checks`; on a
-# PR's opening, push, label or retargeting, so a new head or a label added or
-# taken off reads the hold at once; and by hand. Every run posts on every open
-# PR whose status differs from the verdict (one GraphQL read, so a push to one
-# PR costs one post), so runs are queued one at a time in one group, and a
-# pending run that a newer one replaces loses nothing: the newer one covers
-# every PR. Without the group a slow run that read "held" could post after a
-# later run posted green, and leave a PR red until the next event.
+# What it was. From 2026-11-09 it posted the hold on every open PR as a commit
+# status, `Main not held red`: red on all of them while main was held, green on
+# the one labelled `fixes-main`. The status was advisory (19am-2 declined) and
+# never stopped a merge. From 2026-12-19, with every Mac shard red on every full
+# deploy, it put a red cross on every open PR for five days, whatever the PR
+# changed, and on 2026-12-24 the owner chose to take the mark off pull requests
+# (19ak-77). Nothing posts a red status now.
 #
-# Why `pull_request`, and not `pull_request_target`. This ran on
-# `pull_request_target` from #772, so a fork's PR could get a status (a plain
-# `pull_request` run from a fork has a read-only token). From 2026-12-04 every
-# `pull_request_target` run of this file ended `startup_failure`, with no job and
-# no log, and so did a bare `echo` workflow on the same event (probes, #1559):
-# the event itself is refused for this repository, something a cloud session
-# cannot read (the proxy refuses `actions/permissions`), and a label never
-# cleared a red hold until a run by hand. Every PR here is a branch of this
-# repository (sessions and Antigravity push branches; no fork has ever opened
-# one), and a same-repository `pull_request` run gets the job's `statuses: write`,
-# as `ready.yml` and `closed.yml` already rely on. The cost: the run uses the
-# PR's copy of this file, so a PR can change its own hold, which is harmless for a
-# status that is advisory (19am-2 declined), and a change to this file is proved on
-# its own PR. It still checks out `main`'s `scripts/mainhold.mjs` by name and
-# never installs or runs the PR's code; nothing of the event reaches the step.
+# What it does. A status cannot be deleted, only answered by a newer one of the
+# same name, so `mainhold.mjs --post` posts a green `Main not held red` on each
+# open PR's head that still carries the red one (one GraphQL read of the open
+# PRs), then prints the hold, which is where a session reads it from this run's
+# log as it would from `npm run mainhold`.
+#
+# When it runs. Each time a deploy on main finishes, and by hand. No longer on a
+# pull request: a `pull_request` run was what marked a new head, and with no red
+# status to post there is nothing for one to do. An open PR whose branch still
+# carries the older copy of this file does run it on its pushes; that copy
+# checks out `main`'s `scripts/mainhold.mjs` by name, which only answers, and
+# the PR loses the trigger when it next takes main in. Runs are queued one at a
+# time in one group, and a pending run that a newer one replaces loses nothing:
+# the newer one reads every PR.
 #
 # The job is not named like the status. A job named `Main not held red` would
-# show a green check run of that name on the PR whatever it posted, and a
-# required check by that name would take the green run for a pass.
+# show a check run of that name on a commit beside the status.
 #
 # It never runs a Mac shard, so `scripts/reach.mjs` lists it with the other
 # workflows that do not reach one.
@@ -43,13 +38,10 @@ on:
     workflows: [Deploy to Firebase Hosting]
     types: [completed]
     branches: [main]
-  pull_request:
-    types: [opened, reopened, synchronize, labeled, unlabeled, edited]
-    branches: [main]
   workflow_dispatch:
 
 # Read-only at the top (`npm run cisecrets`); the job asks for the one write it
-# needs, a commit status.
+# needs, a commit status (the green answer).
 permissions:
   contents: read
 
@@ -59,7 +51,7 @@ concurrency:
 
 jobs:
   post:
-    name: Post the main hold
+    name: Answer the old mark, print the hold
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -77,7 +69,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Post the status
+      - name: Answer the red marks left on open PRs, then print the hold
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/mainhold.mjs --post

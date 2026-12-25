@@ -350,8 +350,8 @@ export const THEMES: readonly { name: string; keys: Readonly<Record<string, 1 | 
     { name: 'chemistry', keys: { chemistry: 1, chemistryPattern: 1, chemistryWidth: 1, phIndicator: 1, bzReaction: 1, liesegang: 1 } },
     { name: 'ferrofluid', keys: { phaseAmount: 1, phaseScale: 1, phaseSharp: 1, magnetStrength: 1, magnetHeight: -1, magnetWalk: 1, ferroLabyrinth: 1, mazeDetail: 1, phaseDisplace: 1, gapThickness: 1, filmPhysics: 1 } },
     { name: 'film', keys: { stock: 1, stockGrain: 1, stockGrainSize: 1, stockGate: 1 } },
-    { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1 } },
-    { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1 } },
+    { name: 'signal', keys: { tape: 1, tapeTear: 1, tapeSmear: 1, tapeSnow: 1, tapeLines: 1, glitch: 1, colorizer: 1, colorizerBands: 1, colorizerTurn: 1, raster: 1, rasterSmooth: 1 } },
+    { name: 'video', keys: { feedback: 1, feedbackDelay: 1, feedbackFocus: 1, feedbackPeaking: 1, feedbackContrast: 1, feedbackGain: 1, feedbackHue: 1, feedbackKey: 1, feedbackGlass: 1, feedbackEdge: 1 } },
   ];
   const ok = new Set(DRIFTABLE);
   for (const t of named) for (const k of Object.keys(t.keys)) if (!ok.has(k)) delete t.keys[k];

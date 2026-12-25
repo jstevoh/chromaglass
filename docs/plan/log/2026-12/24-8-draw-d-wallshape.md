@@ -1,0 +1,12 @@
+# 8-draw-d: invert projector lens warp and show dome frames on Draw
+
+Ships: none
+
+Mapped wall and canvas points through the active projector head lens's spatial inverse (`unwarpProjectorUv` in `src/lib/pointerPlate.ts`, wired through `src/engine/pointer.ts` using `lensToProjectorUniforms` so the pointer and GPU pass share one source of truth), suppressed `REACH_BAND` when a distorting projector lens pulls the plate border inward so visible edge drops land under the finger instead of jumping off the picture, and updated `src/components/DrawScreen.tsx` to mark dome frames (`data-shape="dome"`, `wall <ratio> · dome`, rounded frame on a `1:1` domemaster when the entire equidistant plate fits inside `r <= 0.5`, and a dashed `draw-dome-guide` ring on non-square dome frames). Added `scripts/wallshape.mjs` (`npm run wallshape`, with `--node` for pure CPU checks).
+
+Measured before fix (`node --experimental-strip-types scripts/wallshape.mjs --node` on `origin/main`, `4/8 checks passed`): default 16:9 Classic `0.0000%`, 4:3 Classic `0.0000%`, 16:9 dome FAIL `11.15%`, 4:3 dome FAIL `14.55%`, 1:1 dome FAIL `24.26%`, own equidistant projector lens (`lensOwn`) FAIL `15.06%`, vintage singlet `0.38%`, non-projector controls `0.00%`.
+
+Measured after fix (`node --experimental-strip-types scripts/wallshape.mjs --node`, `8/8 checks passed`): 16:9 Classic `0.0000%`, 4:3 Classic `0.0000%`, 16:9 dome `0.00%`, 4:3 dome `0.00%`, 1:1 dome `0.00%`, own equidistant projector lens `0.00%`, vintage singlet `0.00%`, non-projector controls `0.00%`. Disabling `REACH_BAND` under distorting projector lenses cleared a `3.26%` (`16:9 dome` at `0.85, 0.5`) and `2.31%` (`1:1 dome` at `0.8, 0.8`) `plateAt` jump where the unwarped pixel fell inside `REACH_BAND` (`0.84..1.0`).
+
+## Notes
+- **8-draw-d**: Stays open (`Ships: none`) because the dashed "+" (an image as dye) message is still absent (`server/remote-server.js` caps frames and Workers/protocol changes are left to Claude Code), and browser/Playwright checks (`npm run wallshape`, `npm run draw`, `npm run drawwall`, `npm run edgepour`, `npm run phone`, `npm run desk`) waited >15 min on the owner's Mac deploy lock (`run 51648363519 on owner-mac`) and remain owed on CI or once the lock clears. Phone version: `src/components/DrawScreen.tsx` is the phone/iPad Draw pad itself (both layouts updated), and `PhoneStage.tsx` renders the live plate through `src/engine/pointer.ts` with no fork. Native finger lane (`src/engine/fingerLane.ts`) was left unchanged to avoid altering an export outside this scope.

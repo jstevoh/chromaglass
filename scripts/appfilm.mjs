@@ -5,7 +5,10 @@
  *   npm run appfilm -- --jobs films.json --songs <dir> --out <dir>
  *                      [--size 2560x1440] [--fps 60] [--only a,b] [--no-build]
  *
- * films.json is a list of `{ "id", "look", "song", "seed"? }`; `song` is a file in --songs. Each
+ * films.json is a list of `{ "id", "look", "song", "seed"?, "set"?, "cords"?, "pull"? }`; `song` is a
+ * file in --songs. The last three film a look as it might be, before anyone writes it: `set` is
+ * settings laid over it, `pull` cords taken out ("kickHit>platePressure") and `cords` cords added.
+ * They are laid as a hand on the desk would lay them, before the film's clock starts. Each
  * film is the whole song file, played by its look, with the song in it. A film already in --out
  * is kept, so a run that was stopped carries on where it was.
  *
@@ -64,6 +67,25 @@ const question = (j) => `
   let d = null;
   for (let i = 0; i < 480; i++) { d = dbg(); if (d && window.chromaglassRender && ((d.webgpu && d.webgpu.frames) || 0) > 60) break; await sleep(250); }
   if (!d || !window.chromaglassRender) return JSON.stringify({ error: 'the plate never drew, or the render hook is missing' });
+  const change = ${JSON.stringify({ set: j.set ?? {}, cords: j.cords ?? [], pull: j.pull ?? [] })};
+  if (Object.keys(change.set).length || change.cords.length || change.pull.length) {
+    const had = window.chromaglassSettings().sceneMappings || [], left = had.filter((m) => !change.pull.includes(m.feature + '>' + m.setting));
+    // Each cord asked out must be on the look, each by its own name: a count would let one name that matches two cords cover for one that matches none.
+    const missing = change.pull.filter((name) => !had.some((m) => m.feature + '>' + m.setting === name));
+    if (missing.length) return JSON.stringify({ error: 'a cord to pull is not on the look: ' + missing.join(', ') });
+    window.chromaglassSettings({ ...change.set, sceneMappings: [...left, ...change.cords] });
+    await sleep(500);
+    /*
+      The look now holds what was left and what was added, each added cord by its source, what it
+      reads, what it moves and how deep. Looking only for the setting passed a film whose cord
+      never landed, because nearly every look already carries a cord on that setting (the bass's
+      Press, where the clap's was the one being tried): its after would have been a second before.
+    */
+    const now = window.chromaglassSettings().sceneMappings || [];
+    const same = (a, b) => a.source === b.source && a.feature === b.feature && a.setting === b.setting && a.depth === b.depth;
+    if (now.length !== left.length + change.cords.length) return JSON.stringify({ error: 'the look holds ' + now.length + ' cords, not the ' + (left.length + change.cords.length) + ' asked' });
+    for (const m of change.cords) if (now.filter((n) => same(n, m)).length < change.cords.filter((n) => same(n, m)).length + left.filter((n) => same(n, m)).length) return JSON.stringify({ error: 'a cord did not take: ' + m.feature + ' on ' + m.setting });
+  }
   const res = await fetch('/appfilm-songs/${basename(j.song)}');
   const song = await res.arrayBuffer();
   if (!res.ok || song.byteLength < 1000) return JSON.stringify({ error: 'the song was not served: ' + res.status + ', ' + song.byteLength + ' bytes' });

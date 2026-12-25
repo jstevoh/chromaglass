@@ -113,6 +113,41 @@ export async function presetChecks({ page, clickOn, settle, check, firstVisible 
  * first one for itself. Here rather than in qa.mjs, which is held at its size
  * ceiling (`npm run sizes`). Returns { offered, named, checked } for the line.
  */
+// The patch bay's step, moved here from qa.mjs (which may not grow) when a
+// patch row's Control list began holding one option until it is reached.
+export async function patchBayChecks({ page, clickOn, settle, check, firstVisible }) {
+  // The patch bay has a section of its own now, after the sources it reads,
+  // so adding a room patch is one more row on the rail — and back again to
+  // switch the camera off, because a control in a hidden section cannot be
+  // clicked.
+  await clickOn('settings-nav-patches');
+  await settle(500);
+  const mapAdd = firstVisible('scene-map-add');
+  if (await mapAdd.count()) {
+    // Counted rather than assumed: a preset can arrive with mappings of its
+    // own, and Crowd Plate — applied earlier in this run — ships with three.
+    // Counted by test id, not by the label. The label used to say "Room
+    // feature" and a patch now names its own source, so the label changed and
+    // this counted zero of zero — a check that passes nothing and fails loudly,
+    // which is the good version of that mistake.
+    const before = await page.locator('[data-testid^="patch-feature-"]').count();
+    await clickOn(mapAdd);
+    await settle(700);
+    const rows = await page.locator('[data-testid^="patch-feature-"]').count();
+    check('a room mapping can be added and targeted', rows === before + 1, `${before} → ${rows}`);
+    if (rows) {
+      await page.locator('[data-testid^="patch-feature-"]').first().selectOption('crowd');
+      // A Control list holds only its own option until someone reaches it
+      // (settings/ControlSelect.tsx), as a person does by clicking it or by
+      // tabbing to it, so the check reaches it the same way first.
+      await page.locator('select[aria-label="Control"]').first().focus();
+      await page.locator('select[aria-label="Control"]').first().selectOption('dyeBudget');
+      await settle(600);
+      check('and choosing a feature and a control does not throw', true);
+    }
+  }
+}
+
 export async function pinToRides(page, clickOn, settle, key) {
   const pin = page.getByTestId(`pin-menu-${key}`);
   const chip = page.getByTestId(`pin-perform-${key}`);

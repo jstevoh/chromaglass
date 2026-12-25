@@ -63,6 +63,22 @@ export const HAND_MESSAGES: ReadonlySet<string> = new Set([
   'blow', 'drop', 'spray', 'splatter', 'pour', 'streak', 'press', 'finger', 'magnet', 'spin', 'stirbar', 'rings', 'pad-hold',
 ]);
 
+/**
+ * The messages that are a ride: a value over time, not a hand (PLAN 54i-2d).
+ * The phone's faders, its xy pads and its tiles all send `patch`, and until
+ * 54i-2d a patch carried no time, so a fader ride landed whenever its packets
+ * happened to arrive: over Wi-Fi the same uneven lag the hands had before
+ * 54i-2b. A patch is stamped at the same door as a hand (`stampHand`) and
+ * mapped back by the same function (`handAtOf`), so the display can hold a
+ * ride to its stamp plus the Input Delay (lib/ride.ts, `rideOfPatch`). It is a
+ * set of its own and not one more name in `HAND_MESSAGES` because the two are
+ * held differently: a hand goes through `applyGesture` and the plate's held
+ * line, a ride never does, and code that asks "is this a hand?" must go on
+ * hearing no for a patch. Tilt stays out of both, a held pose that lands as it
+ * arrives.
+ */
+export const RIDE_MESSAGES: ReadonlySet<string> = new Set(['patch']);
+
 export interface RelayClock {
   /** One ping's answer: `t0` sent and `t2` received on this page's clock, `t1` the server's. */
   sample(t0: number, t1: number, t2: number): void;
@@ -153,7 +169,9 @@ export function eventTime(timeStamp: number | undefined, now: number): number {
  * hand before the first trusted pong, goes out as it came, and lands on arrival
  * as it did before 54i-2b. A function of its own rather than lines inside the
  * hook so that `npm run remotestamp` and `npm run touchtime` drive this code,
- * not a copy of it.
+ * not a copy of it. A ride (`RIDE_MESSAGES`, a settings patch) is stamped the
+ * same way, by the same rules; the function keeps the name it had when the
+ * hands were all it stamped (PLAN 54i-2d).
  */
 export function stampHand<M extends { type: string }>(
   message: M,
@@ -162,7 +180,7 @@ export function stampHand<M extends { type: string }>(
   now: number,
   touchAt?: number,
 ): M {
-  if (role !== 'controller' || !HAND_MESSAGES.has(message.type) || 'at' in message) return message;
+  if (role !== 'controller' || !(HAND_MESSAGES.has(message.type) || RIDE_MESSAGES.has(message.type)) || 'at' in message) return message;
   const at = clock.toRelay(eventTime(touchAt, now));
   return at === undefined ? message : { ...message, at };
 }
