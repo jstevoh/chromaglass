@@ -192,7 +192,7 @@ const kickA = app.kickDepth(settings.beatSqueeze ?? 0, 0.8, 1) * kp.share;
   only the law changes. Fails loudly if the line it swaps has moved.
 */
 const FILM_LINE = 'let kind = select(own, ownSlow, slowed);';
-const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n) != 0.0));';
+const FILM_AS_THREAD = 'let kind = select(own, ownSlow, slowed || (A.a.z > 0.0 && filmPush(vec2f(p) + 0.5 + g / gl * d, g / gl, drainF, n).x != 0.0));';
 let controlTook = false;
 const asThread = {
   name: 'films-as-threads',

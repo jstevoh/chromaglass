@@ -7358,7 +7358,9 @@
         "at most 3.32, under 3.5, and what the cut end lets through of the short waves is at most 0.61, under 0.7",
         "(it stood as teeth on still drops). Controls: a [1 2 1] blur reads 3.07 to 4.35 (over), a",
         "[1 6 15 20 15 6 1] blur 2.57 to 2.96 (under), the old reach 3.61 to 121.7, the sum cut at 2.5 widths",
-        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. 12 lines."
+        "5.79 to 26.7, its leak 1.65 to 26.7 and at three widths 1.27 to 6.4, each failing one line. Lines 8 to 8e (PLAN 53-16r): with the share of a",
+        "step an edge answers by (stepGain), tension and a film's push together stay at 3.02 or under from 120 to",
+        "5 steps a second; answered whole, a thirty is at 5.1 to 5.5, past the step's own 4. 17 lines."
       ]
     },
     {
@@ -7844,6 +7846,21 @@
         "bodies; no oil made or lost, and a lone drop untouched. Two 192²",
         "plates of six seconds and two small ones; in the fifth shard, beside",
         "the rim's oil."
+      ]
+    },
+    {
+      "name": "Classic and Splodascope keep their drops whole at thirty steps a second",
+      "shard": "fifth",
+      "run": "npm run dropsalive -- --thirty",
+      "minutes": 3,
+      "timeout": 10,
+      "why": [
+        "PLAN 53-16r (scripts/dropsalive.mjs): at thirty steps a second a step is twice as long, and an",
+        "edge of oil answered the whole of it harder than the step can hold: on 512² Classic and",
+        "Splodascope were in specks some seconds in, after the 25 steps oilspeckle reads. Both looks",
+        "left alone for ten seconds at thirty, with few specks at any reading and their drops still",
+        "drops; the control answers a whole step and must break. In the fifth shard, beside the oil's",
+        "other checks: half a minute on Metal, an hour on software WebGPU."
       ]
     },
     {

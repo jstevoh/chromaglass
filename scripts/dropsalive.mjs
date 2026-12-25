@@ -4,14 +4,15 @@
  *
  *   npm run dropsalive                          (Splodascope, 512², sixty steps a second, thirty seconds)
  *   LOOK=classic RATE=30 npm run dropsalive     (HOLD=0: the same plate with Film Hold off; N and SECONDS too)
+ *   npm run dropsalive -- --thirty              (the check: both looks at thirty steps a second, ten seconds, with bars)
  *
- * A report, not a check: one line a run and no bar. It is the count PLAN 53-6 first took by hand. On 512²
+ * A report but for `--thirty`: one line a run and no bar. It is the count PLAN 53-6 first took by hand. On 512²
  * Splodascope's 35 drops were 132 bodies after thirty seconds at sixty steps a second, 151 when left still and
  * 21 with Film Hold off, and at thirty steps a second the still plate's fastest face ran to 22 cells a step,
  * capped and clamped, by the fifth step: Film Hold shattered the drops it was there to keep. That found 53-16a,
  * and that row asks for the count again once the hold is mended. Thirty seconds at 512² is a minute on Metal
- * and hours on SwiftShader, so no shard runs this; `npm run oilspeckle` holds the first 25 steps of the same
- * crowd in CI.
+ * and hours on SwiftShader, so no shard runs the whole of it; `npm run oilspeckle` holds the first 25
+ * steps of the same crowd in CI, and `--thirty` ten seconds of it on the Mac.
  *
  * The plate is the look's oil as the app lays it (LOOK splodascope, its crowd as `npm run filmhold` lays it, or
  * classic, its dish as `npm run classicdish`'s classicDiscs), with the look's own liquid settings and Film Hold
@@ -24,15 +25,24 @@
  * left at the end, and the carries' Courant number: the fastest face in cells a step, the solver's fastest yet
  * and the last step's, with how many steps the carries were capped or clamped on. Shattering reads as more
  * bodies than were laid and specks by the hundred; merging as fewer bodies and no specks.
+ *
+ * `--thirty` (PLAN 53-16r). The first 25 steps came clean and the plate still broke: at thirty steps a second a step
+ * is twice as long, and Classic and Splodascope were in pieces some seconds later. An edge cell now answers a step by
+ * the share of it that it can hold (stepGain, src/gpu/wgsl/fluid/capFace.ts), so both looks are run ten seconds at
+ * thirty and asked that no reading has specks and that the drops are still there. The control is the same Classic
+ * with the share put out (always a whole step), which must break.
  */
+import { readFileSync } from 'node:fs';
 import { openLab } from './lab.mjs';
 
 const N = Number(process.env.N) || 512, RATE = Number(process.env.RATE) || 60, SECONDS = Number(process.env.SECONDS) || 30;
 const HOLD = process.env.HOLD === undefined ? 'look' : Number(process.env.HOLD), LOOK = process.env.LOOK || 'splodascope';
-const { page, close } = await openLab();
-let r;
+
+/** One plate, left alone for SECONDS: the counts every five of them, and the carry's. */
+const alive = async ({ LOOK, RATE, SECONDS }, opts = {}) => {
+const { page, close } = await openLab(opts);
 try {
-  r = await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK }) => {
+  return await page.evaluate(async ({ N, RATE, SECONDS, HOLD, LOOK }) => {
     await lab.create(N, N);
     const { settings: s, dyes } = lab.look(LOOK);
     const over = { thinGap: 1, advection: s.advection, plateCurve: s.plateCurve, depthDrag: s.depthDrag,
@@ -68,7 +78,38 @@ try {
       carry: carry && { now: carry.courant, n: carry.n, capped: carry.capped, clamped: carry.clamped, peak: carry.peak && carry.peak.courant, step: carry.peak && carry.peak.step } };
   }, { N, RATE, SECONDS, HOLD, LOOK });
 } finally { await close(); }
-const a = r.rows[0], z = r.rows[r.rows.length - 1];
-const c = r.carry;
-console.log(`alive ${LOOK} ${N}² at ${RATE}/s, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
-process.exit(0);
+};
+const say = (r, { LOOK, RATE }) => {
+  const a = r.rows[0], z = r.rows[r.rows.length - 1], c = r.carry;
+  console.log(`alive ${LOOK} ${N}² at ${RATE}/s, Film Hold ${r.hold}, ${r.laid} discs laid: bodies ${r.rows.map((x) => x.bodies).join(' ')} (every 5 s); specks of oil ${r.rows.map((x) => x.specks).join(' ')}; specks of water ${r.rows.map((x) => x.holes).join(' ')}; oil area left ${(100 * z.oil / a.oil).toFixed(2)}%; ${c ? `fastest face ${Number(c.peak).toFixed(2)} cells a step (at step ${c.step}; ${Number(c.now).toFixed(2)} on the last, in ${c.n} substeps), carries capped on ${c.capped} steps and clamped on ${c.clamped}` : 'no carry reading'}`);
+};
+if (!process.argv.includes('--thirty')) {
+  say(await alive({ LOOK, RATE, SECONDS }), { LOOK, RATE });
+  process.exit(0);
+}
+
+let passed = 0, failed = 0;
+const check = (name, ok, detail) => { ok ? passed++ : failed++; console.log(` ${ok ? 'ok  ' : 'FAIL'} ${name} — ${detail}`); };
+/** The share of a step put out: every edge cell answers by the whole of it, as it did. Loud if the line has moved. */
+const whole = {
+  name: 'whole-step', setup(b) {
+    b.onLoad({ filter: /gpu[\\/]wgsl[\\/]fluid[\\/]capFace\.ts$/ }, (a) => {
+      const src = readFileSync(a.path, 'utf8'), at = 'let gain = stepGain(slowed, film.y / max(A.a.x, 1e-12));';
+      if (src.split(at).length !== 2) throw new Error('dropsalive control: the share of a step is not where the control expects it');
+      return { contents: src.replace(at, 'let gain = 1.0;'), loader: 'ts' };
+    });
+  },
+};
+const run = async (LOOK, opts) => { const at = { LOOK, RATE: 30, SECONDS: 10 }, r = await alive(at, opts); say(r, at); return r; };
+const most = (r) => Math.max(...r.rows.map((x) => x.specks + x.holes));
+const left = (r) => r.rows[r.rows.length - 1].bodies / r.rows[0].bodies;
+const BARS = { splodascope: { specks: 10, left: 0.8 }, classic: { specks: 10, left: 0.5 } };
+for (const [look, bar] of Object.entries(BARS)) {
+  const r = await run(look);
+  check(`${look} at thirty steps a second keeps its drops whole for ten seconds`, r.rows.length === 3 && r.rows[0].bodies >= 30 && most(r) <= bar.specks && left(r) >= bar.left,
+    `at most ${most(r)} specks at a reading (bar ${bar.specks}), ${(100 * left(r)).toFixed(0)}% of its drops still drops (bar ${100 * bar.left}%)`);
+}
+const broken = await run('classic', { plugins: [whole], tag: 'dropsalive-whole' });
+check('the control: with every edge answering a whole step, as it did, Classic breaks up', most(broken) > 4 * BARS.classic.specks, `at most ${most(broken)} specks at a reading (over ${4 * BARS.classic.specks})`);
+console.log(`${passed}/${passed + failed}`);
+process.exit(failed ? 1 : 0);

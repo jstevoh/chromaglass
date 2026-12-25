@@ -149,8 +149,12 @@ const unspread = {
     b.onLoad({ filter: /gpu[\\/]fluid[\\/]passes\.ts$/ }, (a) => {
       const src = readFileSync(a.path, 'utf8');
       const at = 'capSpreadFor(';
-      if (src.split(at).length !== 2) throw new Error('droplaw control: the edge\'s spread is not where the control expects it');
-      return { contents: src.replace(at, '0 * capSpreadFor('), loader: 'ts' };
+      // And the share of a step an edge answers by (capFace's stepGain, PLAN 53-16r) taken out with it: it is worked out for
+      // whatever spread it is handed, so with that one gone it would hold the edge by itself, and the control would no longer
+      // show what the spread is for. Tension's worst wave read as 1 is a share of 1 everywhere (no film here).
+      const worst = 'capWorstWave(';
+      if (src.split(at).length !== 2 || src.split(worst).length !== 3) throw new Error('droplaw control: the edge\'s spread is not where the control expects it');
+      return { contents: src.replace(at, '0 * capSpreadFor(').replaceAll(worst, '1 + 0 * capWorstWave('), loader: 'ts' };
     });
   },
 };
