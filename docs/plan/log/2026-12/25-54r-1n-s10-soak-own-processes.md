@@ -1,6 +1,6 @@
-# 54r-1n-s6: the native soak's memory marks read only the app it launched
+# 54r-1n-s10: the native soak's memory marks read only the app it launched
 
-Ships: 54r-1n-s6
+Ships: 54r-1n-s10
 
 The 12-24 show soak failed one mark, memory, with +191% from minute 60. The app had held: its
 WebContent footprint fitted -8.5 MB an hour, WebKit Malloc +24, the GPU process +9. The soak summed
@@ -25,11 +25,11 @@ every WebKit process (+1822.3); an unreadable listing fails the run.
 
 ## Found
 
-- **54r-1n-s6** The native soak's memory marks summed every WebKit process that appeared after the app
+- **54r-1n-s10** The native soak's memory marks summed every WebKit process that appeared after the app
   started, so another app on the same Mac could fail a soak. Found by the 12-24 show soak; fixed here.
-- **54r-1n-s7** The Metal wall soak (54r-1n-s2) and the show soak have not yet run with this filter
+- **54r-1n-s11** The Metal wall soak (54r-1n-s2) and the show soak have not yet run with this filter
   on a Mac for longer than a short trial: read the new mark's line in the first long run.
-- **54r-1n-s8** The 25% memory mark of the page-plate soak adds up whatever processes it finds each
+- **54r-1n-s12** The 25% memory mark of the page-plate soak adds up whatever processes it finds each
   minute, so a WebKit process replaced halfway takes its growth with it (a made run: a GPU process
   leaking 900 MB/h, replaced at minute 100, reads +5%). The Metal arm's mark fails on a replaced
   process. Making this one as strict waits on seeing whether WebKit retires processes in a long run.
