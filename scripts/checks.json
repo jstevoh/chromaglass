@@ -189,6 +189,16 @@
       ]
     },
     {
+      "name": "A saved copy behaves like its look",
+      "shard": "logic",
+      "run": "npm run savedcopy",
+      "why": [
+        "A copy of a built-in opened on five plain pools and lost the pump,",
+        "the melody's line and the rest keyed by the built-in's id (PLAN.md",
+        "59-53). Every look's copy lays its original's plate, cell for cell."
+      ]
+    },
+    {
       "name": "Area cords (the gate and the tables)",
       "shard": "logic",
       "run": "npm run areacords -- --node",
