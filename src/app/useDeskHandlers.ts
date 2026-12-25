@@ -27,6 +27,7 @@ import { toolMidiOf } from '../components/ToolAmount';
 import type { TempoLabel } from '../lib/tempo';
 import type { OscOutLabel } from '../lib/oscOut';
 import type { HandTool } from './useHand';
+import { publishReadyFeed } from './readyNow';
 
 /**
  * Stable handlers and memoised prop slices for the desk and the phone (PLAN 46h).
@@ -246,6 +247,17 @@ export function useDeskHandlers(d: DeskHandlersDeps) {
   useEffect(() => {
     applyStageModeAttr(stageModeOn);
   }, [stageModeOn]);
+
+  // The Ready list (PLAN 54r-6) is drawn with no props, on the desk and on the phone, and these three
+  // readings are only App()'s. They are handed to its holder here because this hook is already given them
+  // and is called on every layout; App() itself may not grow. `wakeLock` is typed unknown in these deps
+  // (the stage status only passes it on), so its two fields are read by name.
+  const wake = d.wakeLock as { supported?: boolean; held?: boolean } | null | undefined;
+  const wakeSupported = wake ? !!wake.supported : null;
+  const wakeHeld = !!wake?.held;
+  useEffect(() => {
+    publishReadyFeed({ engine: d.engineStatus, deaf: d.earDeaf, wake: wakeSupported === null ? null : { supported: wakeSupported, held: wakeHeld } });
+  }, [d.engineStatus, d.earDeaf, wakeSupported, wakeHeld]);
 
   const handlers = useRef({
     onResetDeskGuard: () => { const c = latest.current; c.deskTabs.reset(c.deskTab); },

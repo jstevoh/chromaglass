@@ -443,6 +443,38 @@ export function fallbackCore({ check, probeSays, root }) {
     said && acted, `helper says it ${said}, plate acts on it ${acted}`);
 }
 
+// Swift with every comment taken out and then every space: `//` to the end of its line and
+// `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
+// URL). A string is followed from quote to quote with `\` taking the next character with
+// it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
+// rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
+// are read as shorter strings, which is safe here because nothing these checks look for
+// stands inside one. Shared with `macshell-plateseen.mjs` (13-native-1h-13).
+export const bare = (text) => {
+  let out = '';
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length;) {
+    const two = text.slice(i, i + 2);
+    if (depth > 0) {
+      if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
+    } else if (inString) {
+      if (text[i] === '\\') { out += two; i += 2; continue; }
+      if (text[i] === '"' || text[i] === '\n') inString = false;
+      out += text[i++];
+    } else if (two === '//') {
+      while (i < text.length && text[i] !== '\n') i++;
+    } else if (two === '/*') {
+      depth = 1;
+      i += 2;
+    } else {
+      if (text[i] === '"') inString = true;
+      out += text[i++];
+    }
+  }
+  return out.replace(/\s+/g, '');
+};
+
 // What keeps a set of surfaces there for the helper that was told its numbers, and what row
 // each surface is given (PLAN 13-native-6b-27 and 13-native-6b-25). Two faults, both read on
 // the owner's Macs with the plate under the page.
@@ -512,41 +544,33 @@ export function surfacesCore({ check, probeSays, root }) {
   check('in that same order held by the core: the open\'s set outlives the second box until the open is answered, and the box\'s set, which no open named, is never held and never let go',
     same(boxed.alive, [[0], [0, 1], [1]]) && same(boxed.held, [1, 1, 0]) && boxed.current === 1, read(boxed));
 
+  // Which `ready` ends the wait (13-native-6b-27d). The plate sends no resize and asks for
+  // no frame until its open is answered, and it took the first `ready` it heard for that
+  // answer. A page that rebuilds its plate while the helper is still starting sends a second
+  // open before the first one's `ready`: that `ready` is the first engine's, which the
+  // helper closes next, and taking it for the second's let every new box make a set and send
+  // a resize behind the second open, each but the last naming surfaces gone by the time the
+  // helper reached it. `owed` is the core's answer after each step: is an open still to be
+  // answered, counting one the plate keeps back for its canvas's box (`keep`, sent at the
+  // next `name`)? A `ready` ends the wait only where it reads false.
+  const waits = (r) => `an open still owed after each step ${JSON.stringify(r.owed)}`;
+  check('one open, one `ready`: that `ready` ends the wait, as it always did',
+    same(says('held', 'name', 'answered').owed, [true, false]), waits(says('held', 'name', 'answered')));
+  check('a second open sent before the first one\'s `ready`: the first `ready` leaves the second open owed, so the wait goes on, and the second `ready` ends it',
+    same(held.owed, [true, true, true, false]), waits(held));
+  const keptBack = says('held', 'name', 'keep', 'answered', 'name', 'answered');
+  check('a second open still kept back for its canvas\'s box when the first `ready` comes: owed though nothing is named, and still owed once sent, until its own `ready`',
+    same(keptBack.owed, [true, true, true, true, false]) && same(keptBack.held, [1, 1, 0, 1, 0]), `${waits(keptBack)}, held ${JSON.stringify(keptBack.held)}`);
+  check('an open sent after the last one was answered waits for its own `ready` and no other',
+    same(turn.owed, [true, false, true, false]), waits(turn));
+  const twiceKept = says('held', 'keep', 'keep', 'name', 'answered');
+  check('an open kept back and replaced by a newer one before either was sent is one open to the helper: one `ready` ends the wait',
+    same(twiceKept.owed, [true, true, true, false]), waits(twiceKept));
+
   const badHow = probeSays('platesurfaces', 'kept', 'name').status;
   const badStep = probeSays('platesurfaces', 'held', 'name', 'forgotten').status;
   check('a way of holding or a step this probe does not know is refused, not guessed', badHow === 64 && badStep === 64, `status ${badHow} and ${badStep}`);
 
-  // Swift with every comment taken out and then every space: `//` to the end of its line and
-  // `/* */` blocks (which nest in Swift), but never inside a string, where `//` is text (a
-  // URL). A string is followed from quote to quote with `\` taking the next character with
-  // it, and ends at its line's end at the latest, so one unpaired quote cannot swallow the
-  // rest of the file. Not a Swift lexer: a quote inside an interpolation and a `"""` block
-  // are read as shorter strings, which is safe here because nothing this check looks for
-  // stands inside one.
-  const bare = (text) => {
-    let out = '';
-    let depth = 0;
-    let inString = false;
-    for (let i = 0; i < text.length;) {
-      const two = text.slice(i, i + 2);
-      if (depth > 0) {
-        if (two === '/*') { depth++; i += 2; } else if (two === '*/') { depth--; i += 2; } else i++;
-      } else if (inString) {
-        if (text[i] === '\\') { out += two; i += 2; continue; }
-        if (text[i] === '"' || text[i] === '\n') inString = false;
-        out += text[i++];
-      } else if (two === '//') {
-        while (i < text.length && text[i] !== '\n') i++;
-      } else if (two === '/*') {
-        depth = 1;
-        i += 2;
-      } else {
-        if (text[i] === '"') inString = true;
-        out += text[i++];
-      }
-    }
-    return out.replace(/\s+/g, '');
-  };
   const code = (path) => bare(readFileSync(join(root, path), 'utf8'));
   const count = (text, part) => text.split(part).length - 1;
   const kept = bare('let a = "cg://x" // named.answered()\n/* b /* c */ named.ended() */ let d = 1 // e');
@@ -563,10 +587,26 @@ export function surfacesCore({ check, probeSays, root }) {
   // to take), one answer (a second, at a fault say, would let go a set no `ready` took),
   // and four uses in all, the naming, the answer and the two ends.
   const endsStand = plate.includes('helperEnded=truenamed.ended()') && plate.includes('if!helperEnded{send(["quit":true])}named.ended()');
+  // The fifth use reads the hold and changes nothing in it: `noneOwed`, below (6b-27d).
   const touched = [count(plate, 'named='), count(plate, 'named.answered()'), count(plate, 'named.name('), count(plate, 'named.')];
   check('the app holds an open\'s set from before the open is sent until a `ready` answers it, lets every set go when the helper ends and when the plate is let go, and touches the hold nowhere else',
-    atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 4]),
-    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 4)`);
+    atOpen && atReady && atEnd === 2 && endsStand && plate.includes('privatevarnamed=NamedSets<[IOSurfaceRef]>()') && same(touched, [1, 1, 1, 5]),
+    `held before the open is sent ${atOpen}, let go at ready ${atReady}, let go at an end in ${atEnd} places (2), each end where it belongs ${endsStand}; declared, answered, named, used ${touched.join(', ')} times (1, 1, 1, 5)`);
+
+  // The wait ends in one place, and only on the core's word (13-native-6b-27d): the `ready`
+  // is counted first, whatever the guard then says, and the guard asks whether any open is
+  // still owed, the one kept back for its box included. Every `DawnPlate*.swift` is read for
+  // a second place that sets it: the class is one, its files several (13-native-6b-22c). And
+  // each way an open is kept back or let go is counted, so a new one is a red line here
+  // until this check is taught what it owes the wait.
+  const plateFiles = readdirSync(join(root, 'mac/Sources/ChromaGlassNative')).filter((f) => /^DawnPlate.*\.swift$/.test(f)).sort();
+  const everyPlate = plateFiles.map((f) => code(`mac/Sources/ChromaGlassNative/${f}`)).join('');
+  const waitEnds = plate.includes('iftype=="ready"{named.answered()}iftype=="ready",!engineReady,named.noneOwed(kept:heldOpen!=nil){engineReady=true');
+  const setsReady = count(everyPlate, 'engineReady=true');
+  const keeps = [count(everyPlate, 'heldOpen=m'), count(everyPlate, 'heldOpen=nil'), count(everyPlate, 'heldOpen=')];
+  check('the app ends its wait only at a `ready` that leaves no open owed, sent or kept back, and nowhere else',
+    waitEnds && setsReady === 1 && plateFiles.includes('DawnPlate.swift') && same(keeps, [1, 2, 3]),
+    `the guard reads the core's answer after the count ${waitEnds}; the wait is ended in ${setsReady} place (1) across ${plateFiles.join(', ')}; an open is kept back, let go, either ${keeps.join(', ')} times (1, 2, 3)`);
 
   // Since PLAN 13-native-1h-2 the plate has a second size to be, the stage (a projector's
   // wall, 3840 by 2160 say), and one function fits it to either: a new box asks
@@ -578,7 +618,7 @@ export function surfacesCore({ check, probeSays, root }) {
   const noResize = plate.includes('}elseifmoved,engineOpen,engineReady,!fits(px){fitToPlace()}elseifmoved,engineOpen,engineReady,stage!=nil{send(["type":"rect",');
   const noRescale = plate.includes('guardengineOpen,engineReady,!helperEnded,letp=place,letfirst=surfaces.first,') && plate.includes(',stage==nilelse{ifstage!=nil{fitToPlace()};return}');
   const noStage = plate.includes('privatefuncstaged(_to:(width:Int,height:Int)?,byline:[String:Any]?){stage=toifletline{stageLine=line}fitToPlace()}');
-  const oneFit = plate.includes('iftype=="ready",!engineReady{engineReady=truefitToPlace()')
+  const oneFit = plate.includes('iftype=="ready",!engineReady,named.noneOwed(kept:heldOpen!=nil){engineReady=truefitToPlace()')
     && plate.includes('privatefuncfitToPlace(){guardoptions.under,engineOpen,engineReady,!helperEnded,letp=placeelse{return}'
       + 'letpx=PlateStage.pixels(stage:stage,box:p.pixels(scale:pageDpr),inside:options.draft)guard!fits(px)else{ifletline=stageOwed(px){send(line)};return}'
       + 'guardmakeSurfaces(width:px.width,height:px.height)else{errors.append("nosurfacesof\\(px.width)×\\(px.height)");return}'

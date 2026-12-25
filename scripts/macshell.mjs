@@ -68,6 +68,7 @@ import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macsh
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
 import { projectorCore } from './macshell-projector.mjs';
+import { plateSeenCore } from './macshell-plateseen.mjs';
 import { wallCore, projectorInTheApp } from './macshell-wall.mjs';
 import { ambientCore, ambientInTheApp } from './macshell-ambient.mjs';
 import { ndiCore } from './macshell-ndi.mjs';
@@ -179,7 +180,10 @@ const info = (port) => fetch(`http://127.0.0.1:${port}/remote-info.json`, { cach
 // library the Electron app's binding wraps too. A copy put there in place of a link
 // would build, and drift: the next fix to native/metal would reach one app and not the
 // other. So each must be a link, and must land on native/metal's own file.
-for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h']]) {
+// CGWallQueue.h (PLAN 13-native-1h-2n) is the wall's waiting-frame rule, which the .mm
+// includes by name: it sits beside the .mm in the target, not under include/, because
+// Swift has no use for it and a C++ template in the public headers would not import.
+for (const [inApp, library] of [['Sources/CGMetalWall/CGMetalWall.mm', 'native/metal/CGMetalWall.mm'], ['Sources/CGMetalWall/include/CGMetalWall.h', 'native/metal/CGMetalWall.h'], ['Sources/CGMetalWall/CGWallQueue.h', 'native/metal/CGWallQueue.h']]) {
   const at = join(pkg, inApp);
   let link = false, lands = '';
   try { link = lstatSync(at).isSymbolicLink(); lands = realpathSync(at); } catch { /* not there */ }
@@ -708,6 +712,15 @@ try {
   plateCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints
+// over it, and the one word a release check goes by, each on made inputs with known answers
+// (scripts/macshell-plateseen.mjs, PLAN 13-native-1h-13) ──
+try {
+  plateSeenCore({ check, probeSays, root });
+} catch (err) {
+  check('the plate reading part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2i. which surface the helper draws into next when its frames go to two walls (scripts/macshell-platewall.mjs, PLAN 13-native-1h) ──

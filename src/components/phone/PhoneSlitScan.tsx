@@ -12,6 +12,8 @@ const DIALS = [
   { key: 'slitSweep', label: 'Slit Sweep', rest: 0.5, step: 0.05, more: false },
   { key: 'slitTurn', label: 'Slit Turn', rest: 0, step: 0.05, more: false },
   { key: 'slitFlash', label: 'Slit Flash', rest: 0, step: 0.05, more: true },
+  { key: 'slitGel', label: 'Slit Gel', rest: 0, step: 0.05, more: true },
+  { key: 'slitShut', label: 'Slit Shutter', rest: 0, step: 0.05, more: true },
 ] as const;
 
 /**
@@ -43,7 +45,7 @@ export function PhoneSlitScan({ settings, onSetting, all = false }: {
         const v = settings[d.key] ?? d.rest;
         return <Slider key={d.key} label={d.label} value={v} {...pinSlider(d.key, v)} step={d.step} onChange={n => onSetting({ [d.key]: n })} touch testId={`phone-${d.key}`} />;
       })}
-      <p className="-mt-3 text-[12px] leading-snug text-dim">A camera films the liquid through a slit, and its film runs toward you as a tunnel.</p>
+      <p className="-mt-3 text-[12px] leading-snug text-dim">A camera films the liquid through a slit, and its film runs away from you as a tunnel.</p>
     </div>
   );
 }
