@@ -6326,8 +6326,9 @@
         "Classic's fastest face went 2.75 times sixty's, capped, 579 cells a step on",
         "the MacBook Pro. A step twice as long must carry about twice as far (2.4 at",
         "most, the window's end too), nothing capped, and a control lab with a film's",
-        "pull whole at the thread's width must fail (19ak-54: a film's pull is slowed",
-        "as a thread's is). About 15 minutes on SwiftShader at 512²."
+        "pull whole at the thread's width must move as much and grow too fast. Since",
+        "13-native-1h-2i a film's edge is laid as a body's, with Film Hold's push on",
+        "it. About 15 minutes on SwiftShader at 512²."
       ]
     },
     {
@@ -7088,6 +7089,23 @@
         "Shape 0.6 goes in, on -0.6 out, between flat glasses it stays put; two",
         "drops on one radius close; no oil made or lost. 600 steps on the Mac;",
         "about twenty minutes on software WebGPU at its least, 150."
+      ]
+    },
+    {
+      "name": "An edge of oil keeps no steps at the solver grid's pitch",
+      "shard": "plate",
+      "run": "npm run edgesteps",
+      "timeout": 15,
+      "why": [
+        "PLAN 13-native-1h-2i: on a 4K projector every edge of oil stood in",
+        "square steps about eight pixels long, one cell of the 512² grid. The",
+        "tension was laid by two laws along one edge, and teeth grew where",
+        "they met: Classic's rims strayed 0.136 of a cell from their own",
+        "smooth line after three steps, from 0.042 as laid. Asked at 512² and",
+        "384², at most 0.05 (0.10 at the 95th percentile) and smoother than",
+        "the lay; round drops read 0.015, a drop with teeth 0.121, and the",
+        "control (each cell choosing its own law) 0.130 and must fail. About",
+        "three minutes on software WebGPU."
       ]
     },
     {
