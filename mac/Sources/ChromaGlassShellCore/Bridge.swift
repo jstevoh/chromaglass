@@ -40,11 +40,12 @@ public enum Bridge {
     }
 
     /// bridge.js with what the app knows at launch in place of `__CG_BOOT__`: the
-    /// licence the Mac holds and whether the app is asking for a sign-in. JSON is
+    /// licence the Mac holds, whether the app is asking for a sign-in, and how often the
+    /// app had started before (StartCount.swift). JSON is
     /// JavaScript, so the object is written into the source as it stands.
-    public static func script(license: [String: Any], requireSignIn: Bool) throws -> String {
+    public static func script(license: [String: Any], requireSignIn: Bool, startsBefore: Int = 0) throws -> String {
         let source = try String(contentsOf: resource("bridge", "js"), encoding: .utf8)
-        let boot: [String: Any] = ["license": license, "requireSignIn": requireSignIn]
+        let boot: [String: Any] = ["license": license, "requireSignIn": requireSignIn, "startsBefore": startsBefore]
         guard JSONSerialization.isValidJSONObject(boot),
               let data = try? JSONSerialization.data(withJSONObject: boot, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8) else { throw Failure.notJSON }

@@ -79,11 +79,33 @@ export interface SetList {
   emptied?: boolean;
 }
 
+/**
+ * What a set list file may say about the room it is played in (PLAN 37x-12e).
+ *
+ * A look's settings travel with the look; the room's do not (`RIG_KEYS` in
+ * lookFade.ts), and that is right for a dimmer or a projector's trim, which
+ * belong to the venue. Logo keep is the room's too, but it is also part of how
+ * one show is played: the owner's first client show wanted its logo held on a
+ * press until the next Go swept it, for every set of that show, and nothing in
+ * the show's files could say so. The owner would have had to remember a switch
+ * in Settings at the venue. So the file may carry a block of its own, beside
+ * the items, with the room's switches a show can ask for, and the app puts
+ * what it finds there in the room when the file is imported.
+ *
+ * It is a short list on purpose, and switches only: a file that could set the
+ * dimmer or the grid would be a file that could spoil a rig it knows nothing
+ * of. A new key is added here when a show needs one, with its reason.
+ */
+export interface SetListShow { logoRevealKeep?: boolean }
+const SHOW_SWITCHES = ['logoRevealKeep'] as const;
+
 export interface SetListFile {
   list: SetList;
   presets: UserPreset[];
   sequences: ShowSequence[];
   warnings: string[];
+  /** What the file says of the room, only when it says something (see `SetListShow`); a file without the block leaves the room alone. */
+  show?: SetListShow;
 }
 
 /** Settings a set item may not carry: the room's, not the look's. */
@@ -191,6 +213,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
   const sequences: ShowSequence[] = [];
   let name = 'Imported set';
   let rawItems: unknown[] = [];
+  let rawShow: unknown;
 
   if (Array.isArray(raw)) rawItems = raw;
   else if (isObj(raw) && raw.format === PRESET_FORMAT) {
@@ -210,6 +233,7 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
     if (raw.format === SETLIST_FORMAT && Number(raw.version) > SETLIST_VERSION) {
       warnings.push(`written by a newer version (${raw.version}); what this one knows is read`);
     }
+    rawShow = raw.show;
     name = str(raw.name) ?? name;
     rawItems = Array.isArray(raw.items) ? raw.items : [];
     if (Array.isArray(raw.presets)) {
@@ -236,7 +260,23 @@ export function readSetListFile(text: string, known: (key: string) => boolean): 
     if (item) items.push(item);
   });
   if (!items.length) throw new Error(warnings[0] ? `Nothing in it could be used: ${warnings[0]}.` : 'There are no items in it.');
-  return { list: { name, items }, presets, sequences, warnings };
+  // Read after the items, so a set with nothing usable still names an item as its reason, not the room.
+  const show = readShow(rawShow, warnings);
+  return { list: { name, items }, presets, sequences, warnings, ...(show ? { show } : {}) };
+}
+
+/** The file's show block, held to the switches a set list may carry for the room; each thing left out is named. */
+function readShow(raw: unknown, warnings: string[]): SetListShow | null {
+  if (raw === undefined) return null;
+  if (!isObj(raw)) { warnings.push('the show block is not a block of settings, and is left out'); return null; }
+  const show: SetListShow = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const key = SHOW_SWITCHES.find((s) => s === k);
+    if (!key) warnings.push(`the show block's "${k}" is not a setting a set list carries for the room, and is left out`);
+    else if (typeof v !== 'boolean') warnings.push(`the show block's "${k}" is neither on nor off, and is left out`);
+    else show[key] = v;
+  }
+  return Object.keys(show).length ? show : null;
 }
 
 /** The file for a set, carrying the saved looks and sequences it uses so it travels. */

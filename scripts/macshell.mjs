@@ -64,6 +64,7 @@ import { rigInTheApp } from './macshell-rig.mjs';
 import { gateCore, gateInTheApp } from './macshell-gate.mjs';
 import { handoverCore } from './macshell-handover.mjs';
 import { plateCore } from './macshell-plate.mjs';
+import { startsCore } from './macshell-starts.mjs';
 import { wallsCore, stageCore, clockCore, pageCore, wallInTheApp } from './macshell-platewall.mjs';
 import { coveredCore, coveredInTheApp } from './macshell-covered.mjs';
 import { minuteCore } from './macshell-plateminute.mjs';
@@ -122,6 +123,8 @@ const NATIVE_ONLY = {
   'live.video': '13-native-9c: the app encodes the Metal plate\'s own picture for the stream',
   'live.videoStop': '13-native-9c: ends the app\'s encode',
   'live.overlay': '13-native-9c: the caption, warnings and stand-by card laid over that picture',
+  // A count and not a door: Electron is fixes-only, and its page counts in its own storage.
+  startsBefore: '55-4: how often this app had started, so the how-to-press hints stop after three (StartCount.swift)',
 };
 const pathIn = (o, path) => path.split('.').reduce((v, k) => (v && typeof v === 'object' && k in v ? v[k] : undefined), o);
 const withoutNativeOnly = (o) => {
@@ -715,6 +718,13 @@ try {
   plateCore({ check, probeSays, scratch, root });
 } catch (err) {
   check('the plate choice part ran to its end', false, String(err?.stack ?? err));
+}
+
+// ── 2h-2. how often the app has started, for the page's how-to-press hints (scripts/macshell-starts.mjs) ──
+try {
+  startsCore({ check, probeSays, scratch, root });
+} catch (err) {
+  check('the start count part ran to its end', false, String(err?.stack ?? err));
 }
 
 // ── 2h-2. the plate's own reading: the light in the surface on screen, what the page paints

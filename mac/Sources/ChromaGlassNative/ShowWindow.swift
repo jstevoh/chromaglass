@@ -108,7 +108,15 @@ final class ShowWindow: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         config.mediaTypesRequiringUserActionForPlayback = []
         config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.preferences.isElementFullscreenEnabled = true
-        let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn)
+        // Counted here, once a launch, from this launch's own folder. A measuring launch is
+        // one with no one at it, by the same two words PlateByMetalChoice goes by, and
+        // only a debug build has either door.
+        var unattended = false
+        #if DEBUG
+        unattended = launch.checkFile != nil || CommandLine.arguments.contains("--dawn-plate")
+        #endif
+        let startsBefore = StartCount(store: ShowStore(dataDir: launch.dataDir)).take(check: unattended)
+        let bridge = try Bridge.script(license: license, requireSignIn: launch.requireSignIn, startsBefore: startsBefore)
         config.userContentController.addUserScript(WKUserScript(source: bridge, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         // Web MIDI, which this web engine lacks, over CoreMIDI (Resources/midi.js).
         // Before the page's first line, as the bridge is: `useMidi.ts` asks whether

@@ -783,7 +783,7 @@ export default function App() {
 
   const updateSettingsRef = useRef<(patch: Partial<VisualizerSettings>) => void>(() => {});
   const updateSettings = useCallback((patch: Partial<VisualizerSettings>) => updateSettingsRef.current(patch), []);
-  updateSettingsRef.current = (patch: Partial<VisualizerSettings>) => {
+  updateSettingsRef.current = (patch) => {
     const clean = sanitizePatch(patch);
     if (Object.keys(clean).length === 0) return;
     flushRide();
@@ -1391,7 +1391,7 @@ export default function App() {
     bindSequenceToSong, importSequenceFile,
   } = useSetActions({
     changeSet, userPresets, sequencer, changeSaved, setListRef, setLiveItemId, userPresetsRef,
-    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef,
+    sequencerRef, setShowSongs, currentSong, rideKeys, settingsRef, updateSettings,
   });
 
   const { triggerLucky } = useLucky({

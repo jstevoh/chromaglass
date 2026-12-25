@@ -1564,6 +1564,18 @@
       ]
     },
     {
+      "name": "The how-to-press hints stop after three starts",
+      "shard": "logic",
+      "run": "npm run starthints",
+      "why": [
+        "The hints that teach the hand (the phone's gesture lines, the desk's three over",
+        "the preview) are drawn on a person's first three starts and never again",
+        "(src/lib/startHints.ts, scripts/starthints.mjs), including in the native app when",
+        "the web view's storage is empty at every launch. The owner reported them at every",
+        "start (2026-12-24). The app's half is in `npm run macshell`. Node only, so `logic`."
+      ]
+    },
+    {
       "name": "Ready for the show reads every fault",
       "shard": "logic",
       "run": "npm run showready",
@@ -3950,6 +3962,21 @@
         "and emptying, and the hole filling back. Lab, so SwiftShader runs it,",
         "in lab2 then, lab12 since 19ak-40: under two minutes on a 128 grid (at 256 it ran nine and pushed",
         "lab2 past its 25-minute bound)."
+      ]
+    },
+    {
+      "name": "A pocket's air in the field is its own volume",
+      "shard": "lab48",
+      "run": "npm run airchord",
+      "minutes": 1.5,
+      "why": [
+        "The solver's splat lays a bubble as deep across its disc as the pocket",
+        "is (PLAN 38h-16g, scripts/airchord.mjs): a ball's chord, a pancake's flat",
+        "core and half-round meniscus, summing to the solid's volume to 3% from",
+        "half a cell to 9.6 (main laid its share flat with a soft rim off it:",
+        "0.34 to 0.77 of the volume). A ball's middle is 1.5 times its share; a",
+        "hole laid as the whole column keeps the soft disc, the control. Lab, at",
+        "256 for two texels to a cell: about thirty steps, a minute on SwiftShader."
       ]
     },
     {

@@ -423,6 +423,10 @@
     platform: 'darwin',
     updates,
     requireSignIn: Boolean(boot && boot.requireSignIn === true),
+    // How often the app had started before this launch (StartCount.swift): the page draws
+    // its how-to-press hints only on a person's first starts, and its own storage alone
+    // cannot be trusted to remember them here (src/lib/startHints.ts).
+    startsBefore: Math.max(0, Number(boot && boot.startsBefore) || 0),
     license: Object.freeze(license),
     onSystemAudioPcm,
     // What the tap on the system's sound has heard so far (PLAN.md 13-native-3a):
