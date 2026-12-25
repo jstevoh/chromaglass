@@ -9249,7 +9249,7 @@
     {
       "name": "Heat opens a hole in a film",
       "shard": "lab48",
-      "run": "npm run heathole -- --owed=oil,soap",
+      "run": "npm run heathole",
       "minutes": 1.5,
       "timeout": 6,
       "env": {
