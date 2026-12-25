@@ -646,7 +646,7 @@ export const liveQuestion = (url, seconds) => `
   if (!live) return JSON.stringify({ error: 'no __cgLive on the page' });
   // The plate must be drawing before anything is recorded or streamed from it: a plate
   // nobody drew would be measured as a black stream. How far it got is judged first.
-  for (let i = 0; i < 240; i++) { const d = window.chromaglassDebug && window.chromaglassDebug(); out.plateFrames = (d && d.webgpu && d.webgpu.frames) || 0; if (out.plateFrames > 60) break; await sleep(250); }
+  for (let i = 0; i < 240; i++) { const d = window.chromaglassDebug && window.chromaglassDebug(); out.plateFrames = (d && d.webgpu && d.webgpu.paintedFrames) || 0; if (out.plateFrames > 60) break; await sleep(250); }
 
   // 54n-3: every encoder the page makes, made here the page's own way, must put frames out.
   // At the stream's own two sizes (the landscape and the portrait encode below).

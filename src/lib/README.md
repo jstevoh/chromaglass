@@ -53,10 +53,11 @@ barGrid: strong beats (`tell` takes Link's bar).
 beatClock: beats ahead (and `plate`, the kick it decided held for the plate's next step).
 plateKick: a kick held until the plate steps (`PlateKick`: `decide`, `take` once a frame, `meant` the beat it falls on for the accent, `counts` taken/let go/stalls; `KICK_OWED_MS`, PLAN 30a-3; `npm run platekick`).
 chroma: note classes.
-earClock: hidden-window ear. earHop, earHopReader, earWorklet, earWorkletNode, earWorkletReadings: the ear on the audio clock (PLAN 54i-3): `earHop` the 5 ms hop and lag, `EarHopReader` the worklet's loop (samples in, a reading every hop), `earWorklet` the AudioWorkletProcessor (a Vite `?worker&url` bundle, never imported by the page), `EarWorklet.start` / `live` / `stop` the node and `lend(port)`, a second port the worklet posts each reading to as well (PLAN 50d-5e-6: an engine in a worker), `EarWorkletReadings` the page's clock offset and the hits between reads (`receive`, `takeOrHold`, `toPage`; `npm run onsettime`; the worker runs the same on its port). `earHop` also has `EarWorkletOrder` (what the page tells the worklet: stop, lend, room), `EarWorkletMessage.room` and `EAR_WORKLET_STALE_S` (re-exported by `earWorkletNode`).
-evolution: per-track seed, and `manualIdentity` (a song named by hand, the only naming since automatic song identification was retired 2026-11-27; it is in `archive/song-id/`).
+earClock: hidden-window ear.
+earSides: a stereo input as both ears hear it, the mean or the louder side (`SideBalance`, `connectSides(ctx, source)` with one-channel `output` and `listen(dt)`, `EarSides`; PLAN 14g-1a; `npm run earsides`). earHop, earHopReader, earWorklet, earWorkletNode, earWorkletReadings: the ear on the audio clock (PLAN 54i-3): `earHop` the 5 ms hop and lag, `EarHopReader` the worklet's loop (a reading every hop), `earWorklet` the AudioWorkletProcessor (a Vite `?worker&url` bundle), `EarWorklet.start` / `live` / `stop` the node and `lend(port)`, a second port the worklet posts each reading to (PLAN 50d-5e-6: an engine in a worker), `EarWorkletReadings` the page's clock offset and the hits between reads (`receive`, `takeOrHold`, `toPage`; `npm run onsettime`; the worker runs the same on its port). `earHop` also has `EarWorkletOrder` (stop, lend, room), `EarWorkletMessage.room` and `EAR_WORKLET_STALE_S` (re-exported by `earWorkletNode`).
+evolution: per-track seed, and `manualIdentity` (a song named by hand; automatic naming is in `archive/song-id/`).
 fft: FFT.
-followedPlace: place in song (`showSure(follow, map)`, whether a song show's section cues may fire: the follower's own `sure` when it follows, held while a followable map waits for its first lock, free on a map with no harmony; PLAN 28g-7a; `npm run songs`).
+followedPlace: place in song (`showSure(follow, map)`, whether a song show's section cues may fire: the follower's `sure`, held until its first lock, free on a map with no harmony; PLAN 28g-7a; `npm run songs`).
 handSounds: operator's clicks.
 harmony: timbre and harmony as 0..1 cord sources (`HarmonyEar`, `timbreFromHz`, `chordChromaFromDb`, `majorMinorOf`, `TIMBRE_LOW_HZ`, `TIMBRE_HIGH_HZ`, PLAN 48r). hearAhead, hearAheadWorker: analyse a song ahead (hits, beat grid, sections, BS.1770 loudness, tags, set position).
 hitSource: hits, pitch, note class, timbre and harmony for patches (`HitSource`, `HIT_FEATURES`, `HIT_FEATURE_LABELS`, PLAN 28f, 25i, 48r).
@@ -73,17 +74,17 @@ plateDrone: plate as band.
 simulatedMusic: fake band.
 songBoundary: song ends.
 songFollow: live follow. songMap, songMapAnalysis, songMapWorker: song maps (`generateSongMap` takes the recording's lead into the song).
-songMapLead: a first listen's map moved to the song's seconds (`songSecAt`, `shiftSongMap`; PLAN 28h-9; `shiftFingerprintFrames` went to `archive/song-id/`).
+songMapLead: a first listen's map moved to the song's seconds (`songSecAt`, `shiftSongMap`; PLAN 28h-9).
 songRef: song match.
 songScore: timeline (`scoreStages`, `ScoreStage` for a sequence's stages against the sections, PLAN 28h-4).
 songShape: builds, drops.
 songTrack: render's ear.
 soundLevels: levels.
-systemTap: Mac System audio (`NativePcmTap`'s listener takes a third argument, `channels`: 2 means left and right in turn, so a take made in the native app plays in stereo; PLAN 13-native-3b; and a fourth, `PcmStamp` `{host, wall}`, when the Mac's tap heard the packet's first frame, PLAN 54i-13a; re-exports `tapTimeOf`, PLAN 54i-16b).
+systemTap: Mac System audio (`NativePcmTap`'s listener takes a third argument, `channels`: 2 means left and right in turn, so a take made in the native app plays in stereo; PLAN 13-native-3b; and a fourth, `PcmStamp` `{host, wall}`, when the tap heard its first frame, PLAN 54i-13a; re-exports `tapTimeOf`, PLAN 54i-16b).
 tapClock: when the tap heard what the context plays (`makeHeardClock`, `HeardClock` `scheduled`/`heardAt`, `scheduled` taking the packet's playback rate as a fourth argument, PLAN 54i-13e, `TAP_CLOCK_PIECES`, `bindHeardClock`, `heardClockOf`, `EarPortMaker`; PLAN 54i-13a; `npm run enginehop -- --lane-only`).
 tapLead: how far ahead the tap's play queue is kept (`makeTapLead`, `TapLead` `place`/`nextTime`/`stats`, `TapLeadStats` (with `clockStep`, the context clock's step seen), `TapLeadPlacement`, `LEAD_FLOOR_S`, `LEAD_WINDOW_S`, `LEAD_FIRST_WINDOW_S`, `LEAD_START_S`, `LEAD_DROP_MARGIN_S`, `LEAD_DEADBAND_S`, `LEAD_SQUEEZE`; systemTap's stats carry `lead`; PLAN 54i-13e; `npm run taplead`).
-tapTime: maps the Mac tap's host clock (ns) to the page's AudioContext clock (s) using `PcmStamp`, arrival time and `ctx.getOutputTimestamp()` (`makeTapTime`, `TapTime`, `TapTimeFit`, `TapTimeOptions`, `TAP_TIME_REFIT_MS`, `TAP_TIME_WINDOW_MS`, `bindTapTime`, `tapTimeOf`; PLAN 54i-16b; `npm run taptime`).
-systemHeard: what the native Mac app's tap of the system's sound has delivered, and the notice when that is nothing but silence (`readSystemHeard`, `systemHeardNotice`, `systemHeardWords`, `SILENT_AFTER_SEC`; PLAN 13-native-3a; `npm run systemheard`).
+tapTime: the Mac tap's host clock (ns) on the AudioContext's (s), from `PcmStamp`, arrival time and `ctx.getOutputTimestamp()` (`makeTapTime`, `TapTime`, `TapTimeFit`, `TapTimeOptions`, `TAP_TIME_REFIT_MS`, `TAP_TIME_WINDOW_MS`, `bindTapTime`, `tapTimeOf`; PLAN 54i-16b; `npm run taptime`).
+systemHeard: what the Mac app's system tap has delivered, and the notice when it is only silence (`readSystemHeard`, `systemHeardNotice`, `systemHeardWords`, `SILENT_AFTER_SEC`; PLAN 13-native-3a; `npm run systemheard`).
 tempo: tempo sources.
 tempoPace: speed to tempo.
 
