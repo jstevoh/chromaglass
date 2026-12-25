@@ -370,14 +370,14 @@ export function fallbackCore({ check, probeSays, root }) {
   // the clear style off, the second must answer false and leave it, so the app reloads.
   // The event's name is read from the page's own source too, so the two spellings of the
   // contract cannot drift apart without this line going red.
-  const back = says('takeback');
+  const back = says('takeback', 'The Metal plate stopped.');
   const takeBack = (takes) => {
     const heard = [];
     let removed = 0;
-    class Event { constructor(type, init) { this.type = type; this.cancelable = !!init?.cancelable; this.defaultPrevented = false; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } }
+    class CustomEvent { constructor(type, init) { this.type = type; this.cancelable = !!init?.cancelable; this.defaultPrevented = false; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } }
     const window = { dispatchEvent(e) { heard.push(e.type); if (takes && e.type === back.event) e.preventDefault(); return !e.defaultPrevented; } };
     const document = { getElementById: (id) => (id === back.styleId ? { remove() { removed++; } } : null) };
-    const value = runInNewContext(back.script, { window, document, Event });
+    const value = runInNewContext(back.script, { window, document, CustomEvent });
     return { value, heard, removed };
   };
   const took = takeBack(true);
@@ -394,16 +394,20 @@ export function fallbackCore({ check, probeSays, root }) {
   const tight = (path) => readFileSync(join(root, path), 'utf8').replace(/\s+/g, '');
   const app = tight('mac/Sources/ChromaGlassNative/AppDelegate.swift');
   const plate = tight('mac/Sources/ChromaGlassNative/DawnPlate.swift');
-  const under = tight('mac/Sources/ChromaGlassNative/PlateUnderPage.swift');
+  const under = bare(readFileSync(join(root, 'mac/Sources/ChromaGlassNative/PlateUnderPage.swift'), 'utf8'));
   const show = tight('mac/Sources/ChromaGlassNative/ShowWindow.swift');
   const wired = app.includes('PlateFallback.step(plate:.wall,status:status,chosen:wall.chosen)==.takeBackelse{return}')
     && app.includes('show.engine=nil') && app.includes('show.engineDraft=nil') && app.includes('wall.retire()')
     && app.includes('show.takePlateBack(note:PlateFallback.note(.wall,status:status))');
   // The page is asked first and reloaded only when it did not take the plate in place
-  // (13-native-6b-14i): the note straight away on true, the reload and the note after it
-  // otherwise, and the clear style carries the id the script removes.
+  // (13-native-6b-14i): on true the note straight away, and only through the script
+  // that asks the page's mark (6b-14n, whose own lines are macshell-lost.mjs's); the reload
+  // and the plain note after it otherwise, and the clear style carries the id the script removes.
+  const takenBack = under.slice(under.indexOf('functakePlateBack('), under.indexOf('funcnote(_text:String)'));
   const told = plate.includes('onEnded?(status)') && under.includes('scripts.removeAllUserScripts()')
-    && /web\.evaluateJavaScript\(PlateFallback\.takeBackScript\)\{[^]*?if\(valueas\?Bool\)==true\{[^}]*?self\.note\(note\)return\}[^}]*?self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}/.test(under)
+    && /^functakePlateBack\(note:String\)\{[^]*web\.evaluateJavaScript\(PlateFallback\.takeBackScript\(note\)\)\{\[weakself\]value,_inguardletselfelse\{return\}if\(valueas\?Bool\)==true\{AppLog\.say\("metal","[^"]*"\)self\.web\.evaluateJavaScript\(PlateFallback\.noteUnlessKnownScript\(note\)\)\{laid,errorin[^]*\}return\}AppLog\.say\("metal","[^"]*"\)self\.afterLoad=\{\[weakself\]inself\?\.note\(note\)\}self\.web\.reload\(\)\}\}$/.test(takenBack)
+    // Said once on each way and by nothing else in it: a second note would be over the picture.
+    && takenBack.split('note(note)').length === 2 && takenBack.split('noteUnlessKnownScript(').length === 2 && !takenBack.includes('noteScript(')
     && under.includes("s.id='\\(PlateFallback.clearStyleId)'") && show.includes('afterLoad?();afterLoad=nil');
   const remade = app.includes('guardPlateFallback.isOpen(line)else{returnnil}') && app.includes('self.draft(of:plate,show:show,line:line)?.fromPage(line)')
     && app.includes('show?.note(PlateFallback.note(.draft,status:status))');

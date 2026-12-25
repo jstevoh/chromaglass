@@ -163,13 +163,34 @@ public enum PlateFallback {
     /// and `false` when nothing did, in which case the clear style is left on and the app
     /// falls back to the reload. The style comes off only on `true`: a page that keeps drawing
     /// nothing of its own must not turn opaque black over a layer the reload will clear anyway.
-    public static let takeBackScript = """
-    (() => {
-      const taken = !window.dispatchEvent(new Event('\(takenBackEvent)', { cancelable: true }));
-      if (taken) document.getElementById('\(clearStyleId)')?.remove();
-      return taken;
-    })();
-    """
+    ///
+    /// `words` is the note's sentence, and it goes with the event as its `detail.words`
+    /// (13-native-6b-29b). The page that takes the plate back says the loss itself, and then
+    /// the note is left off (`noteUnlessKnownScript`), so the sentence has to reach the page's
+    /// own account or nobody at the show learns which of the four things went wrong. A page
+    /// from before this reads the event's name only and says "stopped", as it did.
+    public static func takeBackScript(_ words: String) -> String {
+        """
+        (() => {
+          const detail = { words: \(quoted(words))[0] };
+          const taken = !window.dispatchEvent(new CustomEvent('\(takenBackEvent)', { cancelable: true, detail }));
+          if (taken) document.getElementById('\(clearStyleId)')?.remove();
+          return taken;
+        })();
+        """
+    }
+
+    /// `text` as the source of a JavaScript array of one string. JSON's own escaping leaves
+    /// `<` and the two line separators as they are; written out here so the source holds no
+    /// `</script>` and no character JavaScript reads as a break.
+    static func quoted(_ text: String) -> String {
+        let json = (try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes]))
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+        return json
+            .replacingOccurrences(of: "<", with: "\\u003c")
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+    }
 
     /// The JavaScript that shows `text` on the page for about eight seconds: a box of its own,
     /// fixed at the top of the window, that takes no pointer (a hand on the plate goes through
@@ -178,17 +199,9 @@ public enum PlateFallback {
     /// make an element. It says nothing back (the expression is `undefined`), so the web view
     /// has no value to carry home.
     public static func noteScript(_ text: String) -> String {
-        let quoted = (try? JSONSerialization.data(withJSONObject: [text], options: [.withoutEscapingSlashes]))
-            .flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
-        // JSON's own escaping leaves `<` and the two line separators as they are; written out
-        // here so the source holds no `</script>` and no character JavaScript reads as a break.
-        let safe = quoted
-            .replacingOccurrences(of: "<", with: "\\u003c")
-            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
-            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
         return """
         (() => {
-          const text = \(safe)[0];
+          const text = \(quoted(text))[0];
           const n = document.createElement('div');
           n.setAttribute('role', 'status');
           n.textContent = text;
@@ -196,6 +209,33 @@ public enum PlateFallback {
           (document.body || document.documentElement).appendChild(n);
           setTimeout(() => { n.style.opacity = '0'; }, 8000);
           setTimeout(() => { n.remove(); }, 8800);
+        })();
+        """
+    }
+
+    /// The page's mark that it has said the loss itself (PLAN 13-native-6b-14n): `true` on the
+    /// window from the moment the page takes the plate back in place and puts the word on the
+    /// desk's status strip, the phone's and the remote's (6b-14j, `publishHelperLost` in
+    /// `src/components/plateMac.ts`). `scripts/macshell-lost.mjs` drives that module and
+    /// this script on one window, so the two spellings cannot part.
+    public static let pageKnowsMark = "__cgPageKnowsHelperLost"
+
+    /// The note, for a page that took the plate back in place: laid only when the page has not
+    /// said it itself. Its value is `true` when the note went up and `false` when the page's
+    /// own word stands.
+    ///
+    /// The note sits over the picture for eight seconds, in the window the room sees, and it
+    /// is about the machine, not the show; the desk and the phone are where the performer
+    /// looks and where the word stays. It was kept until now because the app could not tell a
+    /// page with a word of its own from an older one (the app updates by itself, and a show
+    /// may be played from an older page). Exactly `true` counts and nothing else, so an older
+    /// page, which has no such mark, gets the note as before.
+    public static func noteUnlessKnownScript(_ text: String) -> String {
+        """
+        (() => {
+          if (window.\(pageKnowsMark) === true) return false;
+          \(noteScript(text))
+          return true;
         })();
         """
     }
