@@ -49,6 +49,14 @@ see the note below.
 - **19ak-83** (S, Claude, open) `dropdye` (#2223) and `carryskip` (#2220) are in `package.json`
   but not in `scripts/checks.json`, so nothing runs them on `main`. Register the two (and
   `thickwalls` when 9h lands) and add their rows to `docs/checks-map.md` (19ak-81 lists last night's seven in the same state).
+- **19ak-84** (S, Claude, done here) `src/lib/README.md` carried its Fluid physics paragraph twice
+  since #2091 (two copies of one 17 KB line, each with additions the other lacked), and #2208
+  took the file to 102,440 bytes, 40 over the 100 KB limit with no ceiling, so `npm run sizes`
+  was red on every pull request that touched it. The two copies are folded into one that keeps
+  every word of both (`beadFlow`, `sheetHold` and the `sampleBeadFlow` re-export from the older
+  copy; the Faraday cubic and streaming names and the thermal viscosity ratios from the newer):
+  102,536 bytes on this branch before, 85,660 after; `npm run readmes` 0 exports unmatched.
+  Open: a line in `readmes` that fails on a paragraph heading that appears twice in one README.
 
 ## Notes
 
