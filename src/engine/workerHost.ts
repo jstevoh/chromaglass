@@ -15,7 +15,9 @@
  *     that moves the layer count fits the layers after it, as the effect did.
  *     A fader's ride (`source: 'ride'`) is the page's `ride` applied there:
  *     the values it lays over the look, kept here and laid by the frame at its
- *     top through the inbox's ride box, as the page's function is.
+ *     top through the inbox's ride box, as the page's function is. The page
+ *     sends one from the fader's own write and when a held write comes due
+ *     (`components/plateRide.ts`, 50d-5b-1), so this side only keeps the last.
  *   - the handle's acts as `command`s, one `op` each (`runCommand`); its
  *     questions as `ask`s, answered by id (`answerAsk`), the three a page asks
  *     on every move pushed as `reads` instead (`workerLane.ts`).
