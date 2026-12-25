@@ -25,10 +25,13 @@ four parts, so a report from a show says what the room saw. It is `gpu` and `inf
 
 **The GPU process, crashed.** Section 8 of `scripts/crash.mjs`, page and `--worker`, in a browser of
 its own: CDP `Browser.crashGpuProcess`, with the process ids before and after as the control. On
-software WebGPU both came back with their liquid (1 layer at 256², 5 fields), taken by the new
+software WebGPU both came back with their liquid (1 layer at 256²), taken by the new
 solver, and with no "GPU stopped" page:
 
-RUNTABLE
+| engine | dark | waiting to ask | device | its pipelines | first picture |
+|---|---|---|---|---|---|
+| on the page | 134.4 s | 0.01 s | 0.97 s | 30.0 s | 103.4 s |
+| in its worker | 145.2 s | 0.01 s | 1.11 s | 30.0 s | 114.0 s |
 
 Those seconds are a cloud CPU compiling and drawing; asking and getting a device was about a second
 of them. A Mac's are owed (`docs/plan/needs/54r-4b-dark-seconds-mac.md`), and shortening them is 54r-3.
