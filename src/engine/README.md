@@ -492,6 +492,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   (one in flight; PLAN 52-13d, 52-13j), with the plate's dimmer (52-13q) and its view of the lead
   layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's
   uniforms, 52-13l); `rayStats`.
+- `frame/shutter.ts`: `shutterFrame(plate, view, velocity, light)`, what the camera's shutter pass needs of this
+  frame (the plate's turn, the camera, the mirrors, the flow's texture and scale), or null when there is
+  no exposure to draw (PLAN 52-9b).
 - `frame/step.ts`: `makeStep(refs)` (`StepRefs`, re-exported from `frame/stepRefs.ts`): the
   solver's steps for one frame, the loop `renderFrame` ran once per step. Made once per
   effect run; returns the arrow the frame calls with its own fourteen values (the step count

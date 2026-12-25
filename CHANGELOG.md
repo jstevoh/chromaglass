@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Shutter: motion blur from the camera's shutter time (PLAN 52-9b)
+
+- **Shutter** (Settings → Look → Lens, the phone's Looks sheet, the remote and MIDI): how long the camera's shutter stays open, 0 to 2 seconds. The turning plate, the camera's own moves, the mirrors and the moving liquid streak by as far as they really travel in that time. 0, the default, is every look as it was.
+
 ### Added — Build a Look: pickers for a look's dyes, pours, liquids, areas and opening picture (PLAN 59-54)
 
 - **Build a Look** (Settings → Look, the phone's Looks sheet and the remote): what a built-in look is made of besides its dials can now be picked. **Dyes** from the palette; **Pour styles** (Drop, Pour, Streak, Spray, Splat); the **Liquids on the dish** (tap one again for more of it); the **Areas of the dish**, put, dragged and sized on a drawing of the dish, each with its liquid, its part of the music and up to three of the look's dyes; the **Opening picture**, any built-in's, laid in this look's dyes; and the two **Paper** colours. Each shows what the look has now, and "Its own" puts back what it came with. They are five settings (`lookDyes`, `lookPours`, `lookLiquids`, `lookAreas`, `lookOpening`), empty by default, so every look made before plays as it did, and they are saved, sequenced, sent to the wall and undone as any setting is. **Lay the plate now** lays the look again to see its picture and pools.

@@ -55,6 +55,26 @@ const TAPS = ${SHUTTER_TAPS};
 /* The picture holds light on Physical and display values on Classic (physicalLight.ts). A shutter adds light, so it is light that is averaged: display values would lose most of a small highlight's streak. */
 fn toLight(c: vec3f) -> vec3f { return select(pow(max(c, vec3f(0.0)), vec3f(2.2)), max(c, vec3f(0.0)), S.light > 0.5); }
 fn fromLight(l: vec3f) -> vec3f { return select(pow(max(l, vec3f(0.0)), vec3f(1.0 / 2.2)), l, S.light > 0.5); }
+/*
+  The picture's light between its pixels. The sampler can only weigh what is
+  stored, and on Classic that is display values: a power of a mean is less than
+  the mean of the powers, so every tap on the edge of something bright lost some
+  of its light, in both passes, and dots two pixels across came out 7% dimmer
+  than they went in (npm run shutter, (g)). So there the four pixels are made
+  light first and weighed after; Physical's are light already.
+*/
+fn lightAt(uv: vec2f) -> vec3f {
+  if (S.light > 0.5) { return max(textureSampleLevel(picture, samp, uv, 0.0).rgb, vec3f(0.0)); }
+  let last = vec2i(i32(S.width), i32(S.height)) - 1;
+  let at = uv * vec2f(S.width, S.height) - 0.5;
+  let p = vec2i(floor(at));
+  let f = at - floor(at);
+  let a = toLight(textureLoad(picture, clamp(p, vec2i(0), last), 0).rgb);
+  let b = toLight(textureLoad(picture, clamp(p + vec2i(1, 0), vec2i(0), last), 0).rgb);
+  let c = toLight(textureLoad(picture, clamp(p + vec2i(0, 1), vec2i(0), last), 0).rgb);
+  let d = toLight(textureLoad(picture, clamp(p + vec2i(1, 1), vec2i(0), last), 0).rgb);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
 
 /* Screen heights a second, at a place on the picture under the mirrors. */
 fn plateSpeed(uv: vec2f, aspect: f32) -> vec2f {
@@ -113,7 +133,7 @@ fn speedAt(uv: vec2f, aspect: f32) -> vec2f {
     // walk that is on the picture speaks for all of it. Clamping instead would
     // draw the frame's last row of pixels as a comb along its edge.
     if (all(uv >= vec2f(0.0)) && all(uv <= vec2f(1.0))) {
-      sum += toLight(textureSampleLevel(picture, samp, uv, 0.0).rgb);
+      sum += lightAt(uv);
       seen += 1.0;
     }
     // Second order for one speed a tap (Adams and Bashforth): a plain step

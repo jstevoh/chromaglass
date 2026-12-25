@@ -39,6 +39,14 @@ export const SHUTTER_FLOATS = 20;
 const VIEW_MEMORY = 0.04;
 /** And the flow's: several solver steps, however the screen's rate deals them out. */
 const FLOW_MEMORY = 0.12;
+/**
+ * Seconds between two frames past which the show was away (a hidden tab, a
+ * stall, a new clock), and the next frame starts afresh. The rates are ratios
+ * of fading sums, so one gap of eight seconds with nothing seen in it outweighed
+ * every frame after it: the liquid moved and the shutter saw a still plate for
+ * its whole next exposure (npm run shutter, (e), left 1.000 of the streak).
+ */
+const LONGEST_GAP = 0.25;
 /** A view that changes by more than this in one frame was cut, not moved: a cut has no speed. In screen heights, in e-foldings of zoom, in radians. */
 const CUT_PAN = 0.25;
 const CUT_ZOOM = 0.2;
@@ -118,7 +126,7 @@ export class ShutterClock {
   step(view: RayView, cellClock: number, mirrors: ShutterMirrors, seconds: number): ShutterMotion {
     const m = this.motion;
     const dt = seconds - this.at;
-    if (this.seen && dt > 0) {
+    if (this.seen && dt > 0 && dt <= LONGEST_GAP) {
       const dTurn = turnBy(this.wasTurn, view.turn), dZoom = Math.log(view.span / this.wasSpan);
       const dx = view.cx - this.wasCx, dy = view.cy - this.wasCy;
       if (Math.hypot(dx, dy) > CUT_PAN * view.span || Math.abs(dZoom) > CUT_ZOOM || Math.abs(dTurn) > CUT_TURN) this.stillView();
