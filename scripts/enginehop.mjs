@@ -96,6 +96,7 @@ import { attachPagePointer } from '../src/engine/pointer.ts';
 import { GRID_SIZE } from '../src/sim/constants.ts';
 import { AnalyserEmulator, AudioFeatures } from '../src/lib/audioFeatures.ts';
 import { renderBand } from './band.mjs';
+import { drawsLine, helperQuery } from './helperdraws.mjs';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -347,7 +348,7 @@ if (!existsSync(index)) {
   if (r.status !== 0) throw new Error('npm could not install webgpu');
 }
 const N = 256, size = 256, before = 4, after = 12;
-const QUERY = '?lockstep=1&debug&seed=5';
+const QUERY = helperQuery();
 /*
  * Classic, with the camera in and off the middle (the closeup's zoom, held
  * where it is aimed): Classic's own camera is the whole plate, square on,
@@ -410,7 +411,7 @@ function session(each, env = {}, cost = null) {
     // `said` is its first alone, the run's own; the fill's and the timed asks' answers are counted, and the last kept, in `timed`.
     child.on('exit', (code) => {
       const said = got.filter((m) => m.lane !== undefined && m.read === undefined).map((m) => m.lane);
-      done({ code, lines, wait, read: got.find((m) => m.read !== undefined), said: cost ? said.slice(0, 1) : said, timed: cost ? { trips, answers: said.length, last: said[said.length - 1] } : null, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
+      done({ code, draws: drawsLine(got, said[said.length - 1]), lines, wait, read: got.find((m) => m.read !== undefined), said: cost ? said.slice(0, 1) : said, timed: cost ? { trips, answers: said.length, last: said[said.length - 1] } : null, faults: got.filter((m) => m.type === 'fault' || m.error || m.gpuError) });
     });
     send({ type: 'hello', port: 'page', version: ENGINE_WIRE_VERSION, origin: performance.timeOrigin });
     send({ type: 'open', width: size, height: size, dpr: 1, target: { kind: 'surfaces', ids: [] }, role: 'show', settings: { ...classic, simResolution: N }, desk });
@@ -496,6 +497,9 @@ const asApp = await session(earLines(true), { CG_HELPER_SURFACES: 'import' }, {
 const clean = Object.values(runs).every((r) => r.code === 0 && r.read && !r.faults.length);
 line(clean, `${Object.keys(runs).length} helpers opened, drew and read back with no fault${clean ? '' : `: ${JSON.stringify(Object.values(runs).flatMap((r) => r.faults).slice(0, 2))}`}`);
 const lane = (k) => runs[k].read?.lane;
+// What the draw gate made of each run's draws (19ak-77c, scripts/helperdraws.mjs): the two bare runs must end on one picture,
+// and they do not when one of them had a draw turned down and so, under lockstep, a step not taken. Numbers beside the bars, not a bar.
+for (const k of Object.keys(runs)) console.log(`     ${k}: ${runs[k].draws}`);
 const diff = (a, b) => (a && b ? a.thumb.reduce((s, v, i) => s + Math.abs(v - b.thumb[i]), 0) / a.thumb.length : NaN);
 
 // Fingers.
