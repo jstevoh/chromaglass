@@ -57,14 +57,15 @@ see the note below.
   copy; the Faraday cubic and streaming names and the thermal viscosity ratios from the newer):
   102,536 bytes on this branch before, 85,660 after; `npm run readmes` 0 exports unmatched.
   Open: a line in `readmes` that fails on a paragraph heading that appears twice in one README.
-- **19ak-85** (S, Claude, done here) Three merges within the hour each put a check in lab part `lab48`
+- **19ak-85** (S, Claude, landed by #2181) Three merges within the hour each put a check in lab part `lab48`
   (#2222 `bubbleraft` 0.7 min, #2234 `bubblelevel` 3, #2233 `caustics` 2.2); each was under the 18 minute
   line by itself, together they read 18.4, so `npm run checks` went red on main and on every PR's `Measure · logic`.
   `caustics` moves to `lab6` (13 to 15.2 min; `lab48` 18.4 to 16.2). Before: `1 FAIL`; after: `all ok`,
   fullest `lab36` 18. The first try moved both `bubbleraft` and `caustics` to `lab47` (12 min then); twenty
   minutes later #2183 put `guestpad -- --glass` (6 min) in `lab47` on main, and the merge read `lab47 20.9`.
-  `lab6` is the part two other open PRs (#2181, #2194) already move `caustics` to, so the line is the same
-  in all three and whichever lands first leaves no conflict. Open: the line is only read against one PR's
+  `lab6` is the part two other open PRs (#2181, #2194) already moved `caustics` to, so the line was the same
+  in all three; #2181 landed first, the merge of main took its line with no conflict, and this PR now changes
+  no part at all. Open: the line is only read against one PR's
   own manifest, so two PRs that pick the same part still meet on main (it happened twice in one hour here);
   a part's room could be read against open PRs too.
 
