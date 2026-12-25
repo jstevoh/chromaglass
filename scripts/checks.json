@@ -3433,7 +3433,7 @@
     },
     {
       "name": "The lamp's light is traced through the liquid to the wall (SwiftShader)",
-      "shard": "lab48",
+      "shard": "lab6",
       "run": "npm run caustics",
       "minutes": 2.2,
       "why": [

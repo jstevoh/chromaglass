@@ -36,3 +36,9 @@ every WebKit process (+1822.3); an unreadable listing fails the run.
 - **54r-1n-s13** The probe watcher (54r-1n-e) still takes any WebKit process that began after the soak
   as the soak's, so a heap or vmmap aimed at another app's page would have this soak's seconds excused.
   The memory marks no longer go by that list; the watcher could ask launchd the same way they do.
+
+## Notes
+
+- **54r-1n-s10** Main went red on 12-25 at the lab parts' 18-minute room (lab48 18.4 min, two merges each adding a
+  check to it). This change moves `caustics` to lab6 (13 to 15.2 min; lab48 to 16.2), the same
+  move PRs 2181 and 2194 carry. No check or bar changes.
