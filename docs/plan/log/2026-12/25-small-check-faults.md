@@ -24,14 +24,19 @@ when `esbuild` is not installed (no `npm ci`), and printed only the wrong shard 
 now says `esbuild loads` first. Without `esbuild`: 90 ok, 3 FAIL, the first naming the cause. With
 it: 92 ok.
 
-**19ak-82, the phone patch list.** `patchListLines` counted rows and matched each row's text to the
-cord its own index named, so one cord drawn twice and another not at all passed. It now asks that
-every row is a different cord. On a made sheet with one cord drawn twice the old lines read ok and
-the new ones FAIL (18 rows of 17 different cords).
+**19ak-82, the phone patch list.** `patchListLines` counted rows and looked each one up by its
+own index, without reading what it drew beyond the label's arrow, so one cord drawn twice and
+another not at all passed. It now asks three things more: every row's index is different, its
+Depth number is its own cord's, and two cords that differ in source or target never wear the same
+label. On a made sheet the old lines read ok with a row drawn twice. The new ones FAIL it (18 rows
+of 17 different cords), and FAIL a row drawing its neighbour's label, its neighbour's Depth, or
+both, while the good sheet reads ok.
 
 **55-20d, a black plate read as drawing.** The stage now counts `paintedFrames`, the frames whose
-painter drew the plate, beside `frames`, which counts submits. `crash.mjs`'s "the plate draws" and
-the Mac app's "the plate draws" line before the stream and the take read the new count.
+painter drew the plate, beside `frames`, which counts submits. Every "the plate draws" in
+`crash.mjs` and the Mac app's line before the stream and the take read the new count. In
+`crash.mjs`, a stage that submits more than 30 frames in 20 s and paints under half of them now
+fails on every platform, where off the Mac it would have skipped as "no WebGPU here".
 `npm run devicecalls` drives a painted frame, a declined one and one with no painter, and reads
 frames/painted 1/1, 1/0, 1/0; with the guard taken out the line fails (1/1, 1/1, 1/1). In the
 running app on software WebGPU: 4 frames, 4 painted.

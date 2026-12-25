@@ -23,8 +23,12 @@
      have is as wrong as a row without one, so both are counted.
      And no two rows are the same cord (19ak-82): as many rows as cords is
      also what a sheet reads with one cord left out and another drawn twice,
-     so the rows' indices have to be all different. Each index must also find
-     a cord in the show's list, so the two together are every cord, once.
+     so the rows' indices have to be all different, and each index must find a
+     cord in the show's list. The index is only the row's place in the list,
+     so what the row draws is read as well: its Depth number is its own cord's,
+     and two cords that differ in where they listen or what they move never
+     wear the same label. A row that draws its neighbour's cord passes the
+     first half and fails the second.
   3. Each row lies inside the screen's width: a list that runs off the
      right edge is a list whose sliders cannot be reached.
   4. Depth turned on the phone is the desk's Depth: the phone's slider is
@@ -79,11 +83,13 @@ export async function patchListLines(page, tap, visible, check) {
           i, inside: r.width > 0 && r.left >= 0 && r.right <= W + 0.5,
           label: e.querySelector(`[data-testid="phone-patch-label-${i}"]`)?.textContent?.trim() ?? '',
           depth: has('depth'), size: has('size'), volume: has('volume'),
+          depthSays: e.querySelector(`[data-testid="phone-patch-depth-${i}"]`)?.innerText ?? '',
         };
       }), W);
     await closeSheet(page);
     const wrong = [];
     const seen = new Set();
+    const labelOf = new Map();
     for (const r of rows) {
       if (seen.has(r.i)) wrong.push(`row ${r.i} is drawn twice`);
       seen.add(r.i);
@@ -97,6 +103,16 @@ export async function patchListLines(page, tap, visible, check) {
       if (r.volume !== volume) says.push(r.volume ? 'a Volume it has no use for' : 'no Volume');
       if (!r.inside) says.push('off the screen');
       if (!/ → /.test(r.label)) says.push(`label "${r.label}"`);
+      // The number beside the slider, as a whole word: "0.50" is inside "-0.50".
+      if (r.depth && !r.depthSays.split(/\s+/).includes(m.depth?.toFixed(2))) {
+        says.push(`Depth reads "${r.depthSays.replace(/\s+/g, ' ').trim()}", the cord's is ${m.depth?.toFixed(2)}`);
+      }
+      // What the label is made of. A second plate's hand is not named apart
+      // from the first's (targetLabel), so the layer counts only off a hand.
+      const what = JSON.stringify([m.source ?? 'room', m.band ?? null, m.feature ?? null, m.setting,
+        m.area ?? null, HANDS.has(m.setting) ? null : m.layer ?? null]);
+      if (labelOf.has(r.label) && labelOf.get(r.label) !== what) says.push(`the label of another cord, "${r.label}"`);
+      labelOf.set(r.label, what);
       if (says.length) wrong.push(`${r.i} (${m.setting}): ${says.join(', ')}`);
     }
     const sizes = rows.filter((r) => r.size).length;
