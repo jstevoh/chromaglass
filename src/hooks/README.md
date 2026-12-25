@@ -9,7 +9,7 @@ React hooks that own a device, a browser API or a clock (microphone, MIDI, camer
 - `useMusicIntelligence.ts` (33 KB, grep it): the song named by hand (`manualTag`; automatic song ID, `listenNow`, `identifying` and `fingerprintEnabled` were retired 2026-11-27 to `archive/song-id/`), song maps, performances. Its second argument is the ear's `live` ref, read on the hook's own timers (it was the ear's state, PLAN 46f). `positionNow()` reads the song's position at the call (`state.positionSec` is set every 500 ms). `state.heardMap` keeps the map a first listen made after its song ends (Listen, PLAN 28h-8).
 - `useShowSequencer.ts`: transport over a `ShowSequence`'s stages (`SequencerSongSource`, `setSongSource`, `startAt` with `forSong` to follow the song's clock, nudge and sections, and named section targets, PLAN 28h-4). `upsertSequence` and `removeSequence` change the owner's list through its own updater (several in one go all land: a set list file's sequences), and `putSequences` replaces it whole (the assistant's edits and their Undo, `app/editNow.ts`, PLAN 44k-16a).
 - `useOwnLenses.ts`: `useOwnLenses()` returns `[shelf, setShelf]`: the owner's own Lens Types (`lib/lensFile.ts` `loadCustomLenses`), re-read when `setShelf` stores a shelf and fires `cg-own-lenses-changed` or another tab writes the key, so every picker lists the same lenses (PLAN 31f-5).
-- `useProjector.ts`: `useProjector`, `pickProjector`, `ProjectorMode`.
+- `useProjector.ts`: `useProjector`, `pickProjector` (the screen the Mac app's Projector menu marks `isWall`, else the first that is not built in), `ProjectorMode`.
 
 ## Contracts
 
