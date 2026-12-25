@@ -490,6 +490,28 @@ export class WebGPUFluid extends FluidAlcohol {
     return this.pipelines.hasCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
   }
 
+  private readonly liftAsked = new Set<string>();
+  /**
+   * Whether a lift kernel is built, asking for it once off the frame if not
+   * (as sealReady and stirReady do), unless the behind-the-show queue is
+   * already building it. Checked before hsRun so a thin opening never compiles
+   * hsLiftSource or hsLiftRelax synchronously on a frame (53-12d-6).
+   */
+  private liftKernelReady(name: string): boolean {
+    if (this.liftBuilt(name)) return true;
+    if (!this.pipelines.isBehind && !this.liftAsked.has(name)) {
+      this.liftAsked.add(name);
+      void this.pipelines.prepareCompute(`${name}:thin`, WebGPUFluid.liftCode(name));
+    }
+    return false;
+  }
+
+  private liftReady(relax: string): boolean {
+    const src = this.liftKernelReady('hsLiftSource');
+    const rel = this.liftKernelReady(relax);
+    return src && rel;
+  }
+
   /** One solver step. Call applyDeltas first when there is anything to add. */
   step(p: GpuStepParams, deltasApplied: boolean): void {
     const N = this.N;
@@ -795,30 +817,34 @@ export class WebGPUFluid extends FluidAlcohol {
         const ph = liqOn && this.phaseLive ? this.phase.read : this.blankPhase();
         let closed = [0, 0];
         if (lifting) {
-          const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
-          // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
-          const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
-          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
-            [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
-          const omega = 2 / (1 + Math.sin(Math.PI / m));
-          for (let k = 0; k < LIFT_SWEEPS; k++) {
-            for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
-                [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
+          if (this.liftReady('hsLiftRelaxOil')) {
+            const m = this.liftN, lnB = this.oilBodyLnEffective(thinGapViscosity(p.gapThickness ?? THIN_GAP_THICKNESS), p.oilThickness, p.oilWeight);
+            // Signed by the oil's own weight (Oil Weight, PLAN 27f-9c): a wax heavier than the water falls down the tipped plate.
+            const kappa = -OIL_LIFT * oilLightnessOf(p.oilWeight) * seconds / (this.dishMetres * Math.max(disp, 1e-9) * ROCK_FALL);
+            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, lnB, this.liftKappaFor(p, kappa, seconds, disp), liqK]),
+              [mixTex, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, oilDyeTex, liq0, liq1, ph], m * m);
+            const omega = 2 / (1 + Math.sin(Math.PI / m));
+            for (let k = 0; k < LIFT_SWEEPS; k++) {
+              for (const parity of [0, 1]) {
+                this.hsRun(pass, 'hsLiftRelaxOil', this.arg(`lift relax ${parity}`, [m, parity, omega, 0]),
+                  [this.hsLiftSrc!, this.hsLiftPsi!, this.hsLiftB!], m * (m / 2));
+              }
             }
+            closed = [lnB, 1];
           }
-          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelaxOil')) closed = [lnB, 1];
         } else if (closing) {
-          const m = this.liftN, blank = this.blank('rgba');
-          this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
-            [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph], m * m);
-          const omega = 2 / (1 + Math.sin(Math.PI / m));
-          for (let k = 0; k < LIFT_SWEEPS; k++) {
-            for (const parity of [0, 1]) {
-              this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+          if (this.liftReady('hsLiftRelax')) {
+            const m = this.liftN, blank = this.blank('rgba');
+            this.hsRun(pass, 'hsLiftSource', this.arg('lift source', [m, 0, 0, liqK]),
+              [blank, this.hsLiftSrc!, this.hsLiftB!, this.dye.read, blank, liq0, liq1, ph], m * m);
+            const omega = 2 / (1 + Math.sin(Math.PI / m));
+            for (let k = 0; k < LIFT_SWEEPS; k++) {
+              for (const parity of [0, 1]) {
+                this.hsRun(pass, 'hsLiftRelax', this.arg(`weight relax ${parity}`, [m, parity, omega, 0]), [this.hsLiftSrc!, this.hsLiftPsi!], m * (m / 2));
+              }
             }
+            closed = [0, 2];
           }
-          if (this.liftBuilt('hsLiftSource') && this.liftBuilt('hsLiftRelax')) closed = [0, 2];
         }
         this.hsRun(pass, 'hsBody',
           this.arg('thin body', [dripWeightOf(p), AIR_SHEAR, REST_GAP, breathScale,
@@ -1693,6 +1719,8 @@ export class WebGPUFluid extends FluidAlcohol {
         for (const [key, code] of WebGPUFluid.driftBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         for (const [key, code] of airEdgeBuilds(this.dyeFormat)) await this.pipelines.prepareCompute(key, code);
         await this.buildStir();
+        await this.pipelines.prepareCompute('hsLiftSource:thin', WebGPUFluid.liftCode('hsLiftSource'));
+        await this.pipelines.prepareCompute('hsLiftRelaxOil:thin', WebGPUFluid.liftCode('hsLiftRelaxOil'));
       })();
     }
     return this.hsBuilding;
