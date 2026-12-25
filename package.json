@@ -310,6 +310,7 @@
     "holdtrace": "node scripts/holdtrace.mjs",
     "sweepdue": "node scripts/sweepdue.mjs",
     "mainchecksdue": "node scripts/mainchecksdue.mjs",
+    "hostingspace": "node scripts/hostingspace.mjs",
     "lasting": "node scripts/lasting.mjs",
     "scorecard": "node scripts/scorecard.mjs",
     "ghapi": "node scripts/ghapi.mjs --selftest",
