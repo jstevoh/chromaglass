@@ -27,10 +27,12 @@ from its own smooth line, in cells: the rms over every rim, and the 95th percent
 | | before | after |
 | --- | --- | --- |
 | 512², the wall's grid | 0.136 / 0.310 | 0.027 / 0.057 |
+| 512², the vote off | 0.155 / 0.383 | |
 | 384² | 0.130 / 0.295 (the vote off) | 0.029 / 0.062 |
 | round drops, which have no steps | 0.015 | 0.015 |
 
-@@GUARDS@@
+The vote off is `edgesteps`' own control, at both grids. The solver's other checks (drops, films, flow and
+pace) were read on the same code; their readings are in the pull request.
 
 ## Found
 - **13-native-1h-2i-1** (S, open): under S 8 (256² at sixty steps a second) each cell still reads its own

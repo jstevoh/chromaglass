@@ -95,10 +95,10 @@ import { openLab } from './lab.mjs';
 const N = Number(process.env.N) || 512, GRID = 192;
 const SETTLE = 15, WINDOW = 0.3, LAST = 4;
 /*
-  A step twice as long carries twice as far: 2. This PR's films read 2.12
-  (3.90 → 8.24 cells a step), its window's last four steps 2.26; main's
-  (the control) 3.84 and 4.79, still climbing when the carry capped two
-  steps. 2.4 leaves the doubling a fifth for which faces the kicks land
+  A step twice as long carries twice as far: 2. #1549's films read 2.12
+  (3.90 → 8.24 cells a step), its window's last four steps 2.26; the
+  main it was cut from 3.84 and 4.79, still climbing when the carry capped
+  two steps. 2.4 leaves the doubling a fifth for which faces the kicks land
   near. 19ak-54's films, slowed as threads at the thread's width, read 2.11
   (3.72 → 7.86), the window's end 1.98; 3f-c's, whole up to FILM_S_MOST 16,
   2.10 (3.77 → 7.90), the window's end 2.16. 3f-d's walk cut at every

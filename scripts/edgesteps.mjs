@@ -34,9 +34,11 @@
        (10 to 16 cells apart reads as a round drop).
     2. at 512² the rims stray by at most RIM_MOST after three steps.
     3. so do they at 384², where the wall steps down to under load.
-    4. the control: at 384² with every cell picking its own law again, they
-       must stray by more than STAIR_LEAST. Without it a solver that never
-       moved the oil would pass 2 and 3.
+    4. the control: at both grids, with every cell picking its own law again,
+       they must stray by more than STAIR_LEAST. Without it a solver that
+       never moved the oil would pass 2 and 3, and a control at one grid says
+       nothing of the other: the surface number the vote turns on is 30 at
+       512² and 13 at 384².
 
   Three steps and not thirty, because it is the first steps that make the
   teeth, and later ones carry the rims into each other's way, where a contour
@@ -51,8 +53,8 @@ import { openLab } from './lab.mjs';
 const GRID = 192, STEPS = 3;
 /*
   In cells, rms over every rim at least LEAST_LENGTH long. The drops below
-  read 0.0147. Before: 0.1365 at 512² (p95 0.311) and 0.131 at 384² with the
-  cells picking. One law an edge: 0.027 at 512², 0.029 at 384². 0.05 is a
+  read 0.0147. Before: 0.1365 at 512² (p95 0.311) and, with the
+  cells picking, 0.155 at 512² (p95 0.383) and 0.130 at 384². One law an edge: 0.027 at 512², 0.029 at 384². 0.05 is a
   twentieth of a cell, a third of a pixel on a 4K wall, and leaves both room
   for other rounding on another machine; the stair is well over twice it.
 */
@@ -265,12 +267,14 @@ async function run(n, plugins, tag) {
 }
 
 const t0 = Date.now();
-const [wall, less, ctl] = await Promise.all([run(512, [], 'edgesteps-512'), run(384, [], 'edgesteps-384'), run(384, [cellsPick], 'edgesteps-control')]);
+const [wall, less, ctlWall, ctlLess] = await Promise.all([run(512, [], 'edgesteps-512'), run(384, [], 'edgesteps-384'), run(512, [cellsPick], 'edgesteps-control-512'), run(384, [cellsPick], 'edgesteps-control-384')]);
 const smooth = (r, n) => r.rms <= RIM_MOST && r.p95 <= TOOTH_MOST && r.rms <= SMOOTHED * r.laid && r.length >= RIM_LEAST[n];
 const bars = (r, n) => `at most ${RIM_MOST} and ${TOOTH_MOST}, under ${SMOOTHED} of the lay's own ${r.laid.toFixed(4)}, over at least ${RIM_LEAST[n]} cells`;
 line(smooth(wall, 512), `2. Classic at 512² after ${STEPS} steps: the oil's rims stray ${say(wall)} (${bars(wall, 512)})`);
 line(smooth(less, 384), `3. Classic at 384²: ${say(less)} (${bars(less, 384)})`);
 if (!controlTook) throw new Error('edgesteps: the control lab was not built on the vote\'s line');
-line(ctl.rms >= STAIR_LEAST && ctl.length >= RIM_LEAST[384], `4. control, each cell picking its own law at 384²: ${say(ctl)} (must be at least ${STAIR_LEAST}, over at least ${RIM_LEAST[384]} cells)`);
+for (const [n, ctl] of [[512, ctlWall], [384, ctlLess]]) {
+  line(ctl.rms >= STAIR_LEAST && ctl.length >= RIM_LEAST[n], `4. control, each cell picking its own law at ${n}²: ${say(ctl)} (must be at least ${STAIR_LEAST}, over at least ${RIM_LEAST[n]} cells)`);
+}
 console.log(`(${((Date.now() - t0) / 60000).toFixed(1)} min)`);
 if (failed) { console.log(`${failed} FAIL`); process.exit(1); }
