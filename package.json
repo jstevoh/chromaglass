@@ -569,6 +569,7 @@
     "soapbreak": "PW_WEBGPU=1 node scripts/soapbreak.mjs",
     "alcohol": "PW_WEBGPU=1 node scripts/alcohol.mjs",
     "layerpull": "PW_WEBGPU=1 node scripts/layerpull.mjs",
+    "layerdepth": "node scripts/layerdepth.mjs",
     "pourstreaks": "PW_WEBGPU=1 node scripts/pourstreaks.mjs",
     "pourover": "PW_WEBGPU=1 node scripts/pourover.mjs",
     "filmgrid": "PW_WEBGPU=1 node scripts/filmgrid.mjs",
