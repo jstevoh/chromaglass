@@ -8,6 +8,8 @@
  *   npm run dawnplate -- --app --web --webview --grid 512 --size 1024 --seconds 20 --out <dir>
  *   npm run dawnplate -- --app --in-flight 1  the app asking for one frame at a time, as before 13-native-6a-2 (the control)
  *   npm run dawnplate -- --app --clock view   the app asking from a view display link, unstamped, as before 13-native-7 (the control)
+ *   npm run dawnplate -- --app --page         then the app in page mode, its engine's draw gate read through the lane and graded (13-native-7b; `--no-build` keeps dist/)
+ *   npm run dawnplate -- --app --page --sim 512   the same with the show's grid pinned (the page's `?sim=`), and the engine's steps a second printed beside it (13-native-120d)
  *
  * One file of frames (scripts/dawnplate-entry.ts) runs on every host, so the
  * rows differ only in where the WGSL runs and how the frame reaches the
@@ -28,7 +30,7 @@
  */
 import { build } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +88,9 @@ function runHost(env, extra, { host = join(root, 'scripts/dawnplate-host.mjs'), 
 const rows = {};
 await bundles();
 
+// `--page`, `--sim` and `--clock` belong to the app's run: without `--app` they were read by nothing, and the run printed its other lines as if the gate had been graded (a check-skeptic finding).
+for (const f of ['page', 'sim']) if (flag(f) && !flag('app')) throw new Error(`--${f} is part of the app's run: npm run dawnplate -- --app --page${f === 'sim' ? ' --sim <edge>' : ''}`);
+if (flag('sim') && !flag('page')) throw new Error('--sim pins the grid of the page-mode run: npm run dawnplate -- --app --page --sim <edge>');
 if (!flag('app') && !flag('web') && !flag('webview')) {
   const N = Number(opt('grid', 256)), px = Number(opt('size', 256));
   const env = { CG_DAWN_NPM: npmDawn() };
@@ -149,9 +154,9 @@ if (flag('app')) {
    * its refresh's, so the gaps between the times the helper handed its engine
    * (`ts` in each `drawn`) are whole refreshes of the link's own target times
    * (within 0.5 ms), and none is under half of one. This grades the helper's
-   * clock end to end, on the real pipe and the real link; it is not yet the
-   * engine's own reading of those times (its draw gate's refresh and counts,
-   * 13-native-7b). Frames a refresh is printed, never a bar: the app asks at
+   * clock end to end, on the real pipe and the real link; the engine's own
+   * reading of those times (its draw gate's refresh and counts, 13-native-7b)
+   * is the `--page` run further down. Frames a refresh is printed, never a bar: the app asks at
    * most once a refresh, so it cannot pass one by construction (a skeptic's
    * finding). The view clock is the control and must fail the grid bar: its
    * times are each ask's arrival, off the grid by the pipe's jitter.
@@ -191,6 +196,112 @@ if (flag('app')) {
     && typeof app.laneAge === 'number' && app.laneAge >= 0 && app.laneAge < 6
     && app.laneAnswers >= laneLeast && app.laneAnswers <= laneMost,
     `the app's results carry the helper's lane, asked every five seconds: ${laneKeys.length ? laneKeys.join(', ') : 'no lane'}; the latest answer ${typeof app.laneAge === 'number' ? app.laneAge.toFixed(2) + ' s' : '?'} old (bar: under 6), ${app.laneAnswers ?? '?'} answers in ${seconds} s (bar: ${laneLeast} to ${laneMost})`);
+
+  /*
+   * The engine's own reading of those times (13-native-7b). The lines above
+   * grade what the helper hands its engine against the link's targets: a
+   * helper that handed whole refreshes to an engine that then drew twice in
+   * one of them, or took its refresh from some other clock, would pass every
+   * one. What the engine makes of the times is its draw gate
+   * (src/lib/drawGate.ts): the refresh it works out from the frames offered,
+   * and how many it drew and turned down. The run above is the fixed look
+   * with no engine app in the helper, so it has no gate; the page's plate
+   * has, so `--page` opens the app a second time in page mode (the show's
+   * own page driving the helper, `--from-page`), with `debug` in the
+   * helper's query so the lane's `read` carries `app.report()`.
+   *
+   * The app writes only the lane's latest answer, and rewrites its results
+   * every `--seconds`, so this reads the file as it changes and keeps each
+   * new reading of the gate (told apart by its counts) until it has
+   * GATE_READS of them, then stops the app it started: a page-mode run does
+   * not quit by itself. Why several readings and not the last one is in
+   * scripts/dawnplate-gate.mjs, with the two bars (the gate's refresh within
+   * 1% of the link's, none turned down as a second frame in one refresh) and
+   * what the second bar cannot see; `npm run dawnplategate` is those bars on
+   * made frames, with the controls that fail each. Here the wall clock must
+   * pass both. The view clock is the control: its times are each ask's
+   * arrival, so the gate's refresh is off the link's, and that run must fail
+   * the refresh bar (or the gate must refuse to call the screen once an
+   * image, which the grade prints).
+   *
+   * `--sim <edge>` pins the show's grid for this run through the page's own
+   * `?sim=` (src/App.tsx reads it into the settings the page hands the
+   * helper, so the helper's engine steps that grid with its governor off),
+   * and the run then prints the engine's own steps a second
+   * at each reading beside the step rate the gate was told. It is a reading
+   * and not a bar. 13-native-120d was one hand run at 512², of the page's
+   * plate in the web view before the show moved to the helper: thirty steps
+   * a second against Chromium's sixty-one, at about twice the GPU time a
+   * step, and a first row that never drew its frames. What that run asks is
+   * whether the governor sits lower in the app than in a browser; the show's
+   * engine is now the helper's, so the honest repeat is this run, and until
+   * a Mac has made it there is no number to hold a bar to
+   * (docs/plan/needs/13-native-120d-mbp.md says what to compare it with).
+   */
+  if (flag('page')) {
+    const { gateGrade, GATE_READS } = await import('./dawnplate-gate.mjs');
+    if (!flag('no-build')) { const d = spawnSync('npm', ['run', 'build'], { cwd: root, stdio: 'inherit' }); if (d.status !== 0) throw new Error('npm run build failed'); }
+    await build({ entryPoints: [join(root, 'scripts/dawnplate-entry.ts')], bundle: true, format: 'iife', platform: 'browser', outfile: join(cache, 'plate-page.js'), logLevel: 'warning', absWorkingDir: root, logOverride: { 'empty-import-meta': 'silent' } });
+    const pageFile = join(out, 'page.json');
+    rmSync(pageFile, { force: true });
+    const period = 5;
+    // A whole number of cells or nothing: a pin the page cannot read would leave the grid to the governor and print a rate under the wrong name.
+    const pinned = flag('sim') ? Number(opt('sim', '')) : 0;
+    if (flag('sim') && !(Number.isInteger(pinned) && pinned >= 64 && pinned <= 4096)) throw new Error(`--sim takes the grid's edge in cells (64 to 4096), not "${opt('sim', '')}"`);
+    const pageEnv = { ...env, CHROMAGLASS_USER_DATA: mkdtempSync(join(tmpdir(), 'cg-dawnplate-page-')), CG_HELPER_QUERY: '?debug', CHROMAGLASS_QUERY: `?look=${encodeURIComponent(opt('look', 'classic'))}&seed=5${pinned ? `&sim=${pinned}` : ''}`, CHROMAGLASS_BONJOUR: '0', CHROMAGLASS_CHECK_ON_TOP: '1' };
+    delete pageEnv.SHOW_KEY; delete pageEnv.PORT; delete pageEnv.CHROMAGLASS_OFFLINE;
+    const child = spawn(join(binDir, 'ChromaGlassNative'), ['--dawn-plate', pageFile, '--from-page', '--seconds', String(period), '--clock', clockOf], { env: pageEnv, stdio: 'inherit' });
+    let gone = null;
+    child.on('exit', (code, signal) => { gone = code ?? signal ?? 'gone'; });
+    const reads = [];
+    const rates = [];
+    let page = {};
+    const sum = (g) => g.drawn.frame + g.drawn.ask + g.skipped.frame + g.skipped.ask;
+    // Two periods a reading and three minutes for the show to open: an app that never draws ends here, as "not graded".
+    const until = Date.now() + (GATE_READS * period * 2 + 180) * 1000;
+    while (reads.length < GATE_READS && gone === null && Date.now() < until) {
+      await new Promise((done) => setTimeout(done, 500));
+      // The file is read while the app may be writing it: a half-written one is not JSON, and the next look reads it whole.
+      try { page = JSON.parse(readFileSync(pageFile, 'utf8')); } catch { continue; }
+      const g = page.lane?.app?.drawGate;
+      // A reading counts once the gate has drawn a frame: before that its `lastDraw` is minus infinity, which the lane's JSON carries as null, and the grade would call the whole run "missing a field" for a reading taken while the show was still opening.
+      const whole = g && [g.drawn?.frame, g.drawn?.ask, g.skipped?.frame, g.skipped?.ask, g.lastDraw].every(Number.isFinite);
+      if (whole && (!reads.length || sum(g) !== sum(reads.at(-1)))) {
+        reads.push(g);
+        // The solver's own count of steps a second at the same moment, kept only where the engine gave a number.
+        const rate = page.lane?.app?.stepsPerSec;
+        if (Number.isFinite(rate)) rates.push({ rate, ...(page.lane.app.solver ?? {}) });
+      }
+    }
+    // Only the app this run started, by its own handle; asked to quit first, ended if it has not in ten seconds.
+    const early = gone;
+    if (gone === null) {
+      child.kill('SIGTERM');
+      for (let i = 0; i < 100 && gone === null; i++) await new Promise((done) => setTimeout(done, 100));
+      if (gone === null) child.kill('SIGKILL');
+    }
+    rows.page = { ...page, gateReads: reads };
+    const hz = page.frameClock?.displayHz ?? 0;
+    const grade = gateGrade({ reads, displayHz: hz, stepRate: reads.at(-1)?.stepRate });
+    rows.page.gateGrade = grade;
+    rows.page.stepsPerSec = rates;
+    rows.page.sim = pinned || null;
+    line(early === null && page.page === true && reads.length === GATE_READS && (page.errors ?? []).length === 0,
+      `the page's plate ran on the helper and its lane carried the engine's draw gate: ${reads.length} of ${GATE_READS} readings, page mode ${page.page ?? '?'}${early !== null ? `, the app ended by itself (${early})` : ''}${page.errors?.length ? `; ${page.errors[0]}` : ''}`);
+    if (clockOf === 'wall') line(grade.ok && grade.windowed, `the engine's draw gate reads the link's refresh and turns no second frame down, ${hz.toFixed(1)} Hz: ${grade.text} (bar: refresh within 1%, none turned down over the rule's count, the gate's own word agreeing with the rule in half its readings or more, and no more offers than the link made refreshes between the first reading and the last)`);
+    else {
+      // On a 120 or 240 Hz screen scattered times can also break the gate's own test for such a screen, so it draws every refresh: `once` counts the readings where it still called the screen once an image.
+      line(grade.graded && (!grade.refreshOk || !grade.ruleOk), `control, the gate fed times of arrival from the view's link, ${hz.toFixed(1)} Hz: ${grade.text} (bar: the refresh bar fails, or the gate's own word on once an image is against the rule in most readings: ${grade.once ?? '?'} of ${reads.length} said once an image)`);
+    }
+    if (pinned) {
+      // The first reading is the show still opening (the solver's rate reads 60 before the governor exists), so it is left out of the middle where there are others.
+      const settled = rates.length > 2 ? rates.slice(1) : rates;
+      const mid = (key) => { const v = settled.map((r) => r[key]).filter(Number.isFinite).sort((x, y) => x - y); return v.length ? v[v.length >> 1] : null; };
+      const say = (v, digits) => (v === null ? '?' : v.toFixed(digits));
+      const grid = mid('grid');
+      console.log(`  (grid pinned at ${pinned}², not barred, the middle of ${settled.length} readings: the engine stepped ${say(mid('rate'), 1)} a second against the ${say(mid('stepRate'), 0)} it was asking, on a ${say(grid, 0)}² grid at ${say(mid('dpr'), 2)}x, ${say(mid('simMs'), 2)} ms a step by the solver's own count, on a ${hz.toFixed(1)} Hz link${grid !== null && grid !== pinned ? `. THE PIN DID NOT HOLD: the engine's status says ${grid}², so these are not ${pinned}²'s numbers` : ''}. 13-native-120d read 30 a second in the web view against Chromium's 61.)`);
+    }
+  }
 }
 
 const pageArgs = `${grid}, ${size}, ${seconds}, ${steps}`;
