@@ -44,6 +44,7 @@ import { RhythmSheet } from '../lib/sheet';
 import { GlassPress } from '../lib/glassPress';
 import { layKick } from './kickLay';
 import { thinNow, stepped } from './thinGapNow';
+import { oilFilms } from './oilFilms';
 import { glassSpring, PressLifts, KickRelease, BassPress, type BowlLay, type Presser, type Stroke } from '../lib/squish';
 import { type Phrase } from '../lib/phrasing';
 import { stream, type Rng } from '../lib/rng';
@@ -2901,11 +2902,10 @@ export class FluidSimulation {
     p.extraMagnets = this.extraMagnets; p.magnetRadius = this.magnetRadius;
     p.magnetSeconds = Math.max(0, Math.min(0.1, this.dtSeconds));
     p.vorticity = c01(settings.vorticityConfinement, 2);
-    p.oilTension = c01(settings.oilTension); p.oilBodies = c01(settings.oilBodies);
     // Oil weight (27f-9c; −0.05 left out), thickness (38w-31).
     p.oilThickness = settings.oilThickness;
     p.oilWeight = Math.max(-1, Math.min(1, Number.isFinite(settings.oilWeight) ? settings.oilWeight : -0.05));
-    p.filmHold = c01(settings.filmHold); p.meniscus = c01(settings.meniscus);
+    oilFilms(p, settings.oilTension, settings.oilBodies, settings.filmHold, settings.meniscus, settings.foamCoarsen);
     p.surfactantFlow = c01(settings.surfactantFlow); p.soapBreakdown = c01(settings.soapBreakdown);
     p.alcoholBurst = settings.alcoholBurst;
     // The front plate only (solverTypes.ts says why).

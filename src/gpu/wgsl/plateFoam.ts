@@ -101,8 +101,21 @@ export const FOAM_NA = 0.0625;
  * colour; structure-reads/ref-foam.json). So the
  * aperture's centre carries the inner gel at this radiance, against the
  * lamp's white, falling to nothing as the bend leaves it for the ring.
+ *
+ * How dim is measured, not chosen (PLAN 53-21, "darker cells"; the owner's
+ * judging note 165 named it as still missing). Three frames of the owner's
+ * film, in linear light: its cells are the dark 58% of the frame (the
+ * structure read's border share is 0.42), so their middle is the frame's 29th
+ * percentile, and that sits at 0.023, 0.034 and 0.009 of white, 0.022 on
+ * average, under highlights at 0.85. Foam Light on the foam the app lays
+ * (384² grid, the lab's picture) read 0.099 at the middle of its cells with
+ * this number at 0.22: four and a half times the film's, a lit blue pane
+ * where the film has dark glass, and the borders and the ring's reflections
+ * had that much less to stand against. At 0.06 it reads 0.032, at 0.04 it
+ * reads 0.023: the film's. It does not fall to nothing with the number,
+ * because the domes still bend a little of the ring's light into the lens.
  */
-export const GROUND_RADIANCE = 0.22;
+export const GROUND_RADIANCE = 0.04;
 /** Water's index, and its reflectance face on. */
 export const N_FOAM = 1.333;
 export const F0_WATER = 0.02;
