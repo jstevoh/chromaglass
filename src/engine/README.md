@@ -446,7 +446,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   and the flash probe's luminance (its return).
 - `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing, specks?)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
-  reads the solver's dye, velocity and heights, and (via `specks`, `plate.glint.readSatellites`)
+  reads the solver's dye, velocity and oil layer (SurfaceHeight, sent as the oil's thickness
+  under a level top and never as the liquid's top, PLAN 52-13n), and (via `specks`, `plate.glint.readSatellites`)
   the glint pass's satellite buffer, and POSTs them to `cgframe://frame/fields`
   (one in flight; PLAN 52-13d, 52-13j), with the plate's dimmer (52-13q) and its view of the lead
   layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's

@@ -874,13 +874,7 @@ export default function App() {
     saveLook for why); Replace writes over the document when there is one; and
     New is an empty plate.
   */
-  /**
-   * A line that fades, for the moves whose whole result is invisible.
-   *
-   * Saving over a document changes nothing you can see — that is the point of
-   * it — so without a word it is indistinguishable from the button not
-   * working. Same for an empty plate, which looks like a plate that failed.
-   */
+  /** A notice that fades, for moves whose result is invisible (save-over, empty plate). */
   /**
    * What is on each layer, for the tabs.
    *
@@ -1403,8 +1397,8 @@ export default function App() {
   });
 
   const { triggerLucky } = useLucky({
-    settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels, setSettings,
-    setPinnedPresetId, visualizerRef, setSeedCount,
+    settings, liquidTypes, previousLook, pinnedPresetId, settingsRef, lookTakesLevels,
+    setPinnedPresetId, visualizerRef, setSeedCount, fadeSettingsTo, fadeSeconds, backFollowsFront,
   });
   const { undoNotice, clearPlate, drainPlate, luckyPlate, newPlate, randomLookPlate, restorePlateUndo, showPanelClosedUndo } = usePlateUndo({
     visualizerRef, settingsRef, pinnedPresetId, docId, docDirty, cued, liveItemId,

@@ -61,7 +61,7 @@ so neither needs the screen-recording permission, an unlocked screen or a displa
 What it measured. The Mac core check `npm run macshell -- --core` 336 lines before, 348 after, all
 ok (the surface reading on made surfaces, 8-bit and half-float; the cover script on fifteen made
 pages; the verdict on thirty-eight made reports, nineteen before the skeptic's read; eleven
-lines of the app's source it rests on, six before; 362 of 362 on today's main). `npm run metalpage` 25 lines before, 28 after, all ok:
+lines of the app's source it rests on, six before; 362 of 362 on the main of that hour, 377 of 377 once main's wall lines came in with the merge). `npm run metalpage` 25 lines before, 28 after, all ok:
 8b the splash, 8c the app's cover reading on the built page (5 of 5 points covered with the splash
 up, 0 of 5 once it has left, 5 of 5 with the clear style taken out, the control; the same three
 answers through the verdict read covered, lit, covered, the box 548 by 190 in a view 1280 by 720), 8d the picture
