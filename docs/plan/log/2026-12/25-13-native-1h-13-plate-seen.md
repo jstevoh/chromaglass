@@ -61,7 +61,7 @@ so neither needs the screen-recording permission, an unlocked screen or a displa
 What it measured. The Mac core check `npm run macshell -- --core` 336 lines before, 348 after, all
 ok (the surface reading on made surfaces, 8-bit and half-float; the cover script on fifteen made
 pages; the verdict on thirty-eight made reports, nineteen before the skeptic's read; eleven
-lines of the app's source it rests on, six before; 362 of 362 on the main of that hour, 377 of 377 once main's wall lines came in with the merge). `npm run metalpage` 25 lines before, 28 after, all ok:
+lines of the app's source it rests on, six before; 362 of 362 on the main of that hour, 377 of 377 once main's wall lines came in with the merge, 405 of 405 after the second). `npm run metalpage` 25 lines before, 28 after, all ok:
 8b the splash, 8c the app's cover reading on the built page (5 of 5 points covered with the splash
 up, 0 of 5 once it has left, 5 of 5 with the clear style taken out, the control; the same three
 answers through the verdict read covered, lit, covered, the box 548 by 190 in a view 1280 by 720), 8d the picture
@@ -72,19 +72,54 @@ all ok with the new line.
 The phone has no desk and no Metal plate under the page, so nothing changes there: the two
 attributes the desk gained are read only by the Mac app's style.
 
-Not read here: the app on the show Mac before and after. The Swift that joins the reading to the
-report compiles only in the pull request's Mac job, and the picture in the real window needs the
-Mac (13-native-1h-13a).
+Read in the app on the show Mac on 2026-12-25, in one locked job of three and a half minutes: two
+plain launches from the repo with the Metal plate on, no projector, the screen unlocked, the window
+1440 by 858 points and the plate's box 663 by 342 points (1326 by 684 pixels). Before is main at
+0ea4fc0; after is this branch at c2e9ee1, which also holds main up to 02d5bbf, so the pair is not
+the fix alone. The plate's box in a screen capture, as mean luma of 255, brightest, and share of
+pixels with a channel over 40:
+
+- before, 50 s: 33.8, 255, 51.3% (the opening splash still up, "Starting the graphics");
+- before, 70 s: 10.0, 50, 0.0% (flat near black while the desk says the look is live at 60 frames
+  a second);
+- after, 50 s: 51.3, 239, 99.6%;
+- after, 70 s: 48.6, 255, 99.3% (the lit plate, no splash).
+
+A capture of the window alone gives the same numbers. The after launch's own report, 62 s in: under
+the page, showing, 7137 frames (118.9 a second), the helper alive, lit mean 0.203, peak 0.584,
+share 1 of 2304 samples, cover 0 of 5 points with nothing named and nothing unread. `npm run
+plateseen` on it says `lit` once `--max-age` is raised: the copy was read 117 s after it was
+written, and as briefed the answer was `stale`, the right word for a file that old. The desk
+outside the box is the same in both (0.15% of sampled pixels differ, all in the status bar's
+text). So the dark captures told the truth: the page painted over a lit plate, first the splash and
+then the desk, and the fix takes both away.
+
+Not read: the before launch's own report. The app writes one fixed file in the system's temporary
+folder whatever `TMPDIR` says, so the after launch wrote over it (13-native-1h-13g); the before
+build's report has no `cover` and no `lit` to judge in any case, so the capture is its reading.
+Still not read: the laptop's plate beside a lit wall, which needs the projector (13-native-1h-13a).
 
 ## Found
 
-- **13-native-1h-13a** (S, open, before the show): the fix read in the app on the show Mac. One
-  launch from the repo on the commit before and one on this one, the Metal plate on, a desk up:
-  the plate's report and `npm run plateseen` for each, and one screen capture of each for the
-  plate's box. Expected: before, `covered` by the desk and a box mean of about 11; after, `lit` and
-  a box with the plate's picture in it. The same sitting should say how the owner saw the plate lit
-  on the release build while the capture read black (a different view of the app, or a moment
-  before the desk came up): not known. `docs/plan/needs/13-native-1h-13a-mbp.md`.
+- **13-native-1h-13a** (S, open, before the show): the laptop's plate beside the lit wall. With a
+  projector plugged in and the show sent to the wall: the time from launch to the laptop's plate
+  showing, by the plate's report (`npm run plateseen -- --pid`) and by eye, a few seconds and not a
+  minute; and the plate lit on the laptop while the wall is lit. The capture of 2026-12-24 that
+  read 11.3 was taken with a wall up, and the owner saw the laptop's plate lit on the release build
+  that day while a capture read black: the reading above had no projector, so which of the two was
+  so with a wall up is still not known. `docs/plan/needs/13-native-1h-13a-mbp.md`.
+- **13-native-1h-13g** (S, open): the plate's report is one fixed file. The app writes
+  `chromaglass-plate.json` in the system's temporary folder and does not follow `TMPDIR`, so two
+  launches, one after the other or side by side, write the same file and the later report replaces
+  the earlier: on the show Mac the before launch's report was lost that way. `--pid` keeps a reader
+  from taking another launch's report for its own, and cannot bring the lost one back. A name that
+  carries the pid, or a folder the launch is told, would let both be read.
+- **13-native-1h-13h** (S, open): `src/lib/README.md` sits at the size limit to the byte. Main's
+  copy was 102,440 bytes when it was brought in here the second time, 40 over the 102,400 a file
+  may be, so `npm run sizes` was red on main itself and on every branch that took it. This entry
+  brought it to 102,400 by shortening the intro's own line (the loading line's stages are no longer
+  listed there; they are in `intro.ts`), which leaves no room for the next export. The file wants a
+  split, as a pure move in its own pull request.
 - **13-native-1h-13b** (S, open): the cover reading's limits. It tests five points (the box's
   middle and the middles of its quarters), so a cover smaller than a quarter that misses them is not
   seen (the hint card over 13.3% of the box is one); it does not clip by an ancestor's
