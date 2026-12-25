@@ -90,7 +90,9 @@ const check = (name, ok, detail) => {
   seconds over a frame at 256 and 4.5 at 192.
 */
 const FPS = 30, FRAMES = 10, GRID = 128, RENDER = 192;
-const AT = [{ frame: 3, steps: FIRST }, { frame: 10, steps: MID }];
+/** The frame a short render ends on: six steps in, held to the bar for five. Every later one is held to the bar for twenty. */
+const OPENS = 3;
+const AT = Array.from({ length: FRAMES }, (_, i) => ({ frame: i + 1, steps: i < OPENS ? FIRST : MID }));
 
 /*
   The numbers' bar: one percent of how far a number travels over the render,
@@ -99,70 +101,100 @@ const AT = [{ frame: 3, steps: FIRST }, { frame: 10, steps: MID }];
   part in a hundred thousand off its own size.
 */
 const DRIFT = 0.01;
-/** What the plate answers, not what it was asked; and the settings' hash, which a new setting moves by existing. */
+/** Two numbers closer than this are the same one: what is left of a sum that should be nought has no size to be a percent of. */
+const NOUGHT = 1e-9;
+/** What the plate answers, not what it was asked; and the settings' hash, which a new setting moves by existing (`handed` reads the settings themselves). */
 const ANSWERS = /^(meanDensity|rb[A-Z]\w*|settings)$/;
 /** Fewer numbers than this in common is a digest that was gutted, not a comparison. */
 const ENOUGH = 20;
 
-/** A digest's fields, with a list written as text ("0.5,0.5,1") taken apart, so each part has its own bar. */
-const flat = (d) => Object.fromEntries(Object.entries(d ?? {}).filter(([k]) => !ANSWERS.test(k)).flatMap(([k, v]) => {
-  if (typeof v !== 'string' || !v.includes(',')) return [[k, v]];
-  return v.split(',').map((p, i) => [`${k}.${i}`, p !== '' && Number.isFinite(Number(p)) ? Number(p) : p]);
-}));
+/** The names a frame's record holds, an object inside it (a map of settings) taken as more names. */
+const named = (d, under = '') => Object.entries(d ?? {}).flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v)
+  ? named(v, `${under}${k}.`) : [[`${under}${k}`, v]]));
+/** A value's parts, so each has its own bar: a list, or a list the digest wrote as text ("0.5,0.5,1"). */
+const parts = (v) => {
+  if (Array.isArray(v)) return v.flatMap((x) => parts(x && typeof x === 'object' && !Array.isArray(x) ? JSON.stringify(x) : x));
+  if (typeof v !== 'string' || !v.includes(',') || v.startsWith('{')) return [v];
+  return v.split(',').map((p) => (p !== '' && Number.isFinite(Number(p)) ? Number(p) : p));
+};
+/** Whether two values are written alike: as many parts, and a list in both or in neither. A magnet's place that became 'none' is not. */
+const alike = (v, w) => parts(v).length === parts(w).length
+  && (Array.isArray(v) || (typeof v === 'string' && v.includes(','))) === (Array.isArray(w) || (typeof w === 'string' && w.includes(',')));
 
-/** Every number of `b`'s frames against its twin in `a`'s. */
-export function follow(a, b) {
-  const A = (a ?? []).map(flat), B = (b ?? []).map(flat);
-  if (!A.length || A.length !== B.length) return { ok: false, off: [], text: `${A.length} frames of numbers against ${B.length}` };
-  const names = (l) => new Set(l.flatMap((d) => Object.keys(d)));
-  const na = names(A), nb = names(B), both = [...na].filter((k) => nb.has(k));
-  const alone = [...[...na].filter((k) => !nb.has(k)), ...[...nb].filter((k) => !na.has(k))];
-  const off = [], moving = [];
-  for (const k of both) {
-    const va = A.map((d) => d[k]), vb = B.map((d) => d[k]);
-    let worst = 0, at = -1;
-    if ([...va, ...vb].every((v) => typeof v === 'number' && Number.isFinite(v))) {
-      const size = Math.max(...va.map(Math.abs), ...vb.map(Math.abs));
-      const went = Math.max(Math.max(...va) - Math.min(...va), Math.max(...vb) - Math.min(...vb));
-      // A number that moved by less than a millionth of itself stood still, and is held to its size.
-      const scale = went > size * 1e-6 ? went : size;
-      if (scale === went && went) moving.push(k);
-      va.forEach((v, i) => { const d = scale ? Math.abs(v - vb[i]) / scale : 0; if (d > worst) worst = d; if (d > DRIFT && at < 0) at = i; });
-    } else {
-      at = va.findIndex((v, i) => !Object.is(v, vb[i]));
-      if (at >= 0) worst = Infinity;
+/**
+ * Every number of `b`'s frames against its twin in `a`'s, `a` the tree that is
+ * the reference. A name `b` lost fails: nothing says any more what it did. A
+ * name only `b` has is a new one, and is said but not judged.
+ */
+export function follow(a, b, { leave = ANSWERS, enough = ENOUGH, what = 'numbers' } = {}) {
+  const [A, B] = [a, b].map((l) => (l ?? []).map((d) => new Map(named(d).filter(([k]) => !leave.test(k)))));
+  if (!A.length || A.length !== B.length) return { ok: false, off: [], moving: [], still: [], text: `${A.length} frames of ${what} against ${B.length}` };
+  const names = (l) => [...new Set(l.flatMap((d) => [...d.keys()]))];
+  const na = names(A), nb = names(B), added = nb.filter((k) => !na.includes(k));
+  const off = [], moving = [], still = [];
+  let both = 0;
+  for (const k of na) {
+    if (!nb.includes(k)) { off.push({ k, at: 0, worst: Infinity, was: A[0].get(k), is: 'gone' }); continue; }
+    both++;
+    const reform = A.findIndex((d, i) => d.has(k) !== B[i].has(k) || !alike(d.get(k), B[i].get(k)));
+    if (reform >= 0) { off.push({ k, at: reform, worst: Infinity, was: A[reform].get(k), is: B[reform].get(k) }); continue; }
+    const pa = A.map((d) => parts(d.get(k))), pb = B.map((d) => parts(d.get(k)));
+    // A list that grows and shrinks over the frames, alike in both trees, is compared as far as each frame has it.
+    const wide = Math.max(...pa.map((l) => l.length));
+    let moved = false;
+    for (let c = 0; c < wide; c++) {
+      const va = pa.map((l) => l[c]), vb = pb.map((l) => l[c]);
+      let worst = 0, at = -1;
+      if ([...va, ...vb].every((v) => typeof v === 'number' && Number.isFinite(v))) {
+        const size = Math.max(...va.map(Math.abs), ...vb.map(Math.abs));
+        const went = Math.max(Math.max(...va) - Math.min(...va), Math.max(...vb) - Math.min(...vb));
+        // A number that moved by less than a millionth of itself stood still, and is held to its size.
+        const scale = went > size * 1e-6 ? went : size;
+        if (scale === went && went > NOUGHT) moved = true;
+        va.forEach((v, i) => { const d = Math.abs(v - vb[i]), part = d > NOUGHT ? d / scale : 0; if (part > worst) worst = part; if (part > DRIFT && at < 0) at = i; });
+      } else {
+        at = va.findIndex((v, i) => !Object.is(v, vb[i]));
+        if (at >= 0) worst = Infinity;
+        if (va.some((v) => !Object.is(v, va[0]))) moved = true;
+      }
+      if (at >= 0) off.push({ k: wide > 1 ? `${k}.${c}` : k, at, worst, was: va[at], is: vb[at] });
     }
-    if (at >= 0) off.push({ k, at, worst, was: va[at], is: vb[at] });
+    (moved ? moving : still).push(k);
   }
   off.sort((x, y) => x.at - y.at || y.worst - x.worst);
-  const ok = off.length === 0 && both.length >= ENOUGH;
-  return { ok, off, moving, text: `${both.length} numbers over ${A.length} frames, ${moving.length} of them moving${off.length
+  const ok = off.length === 0 && both >= enough;
+  return { ok, off, moving, still, text: `${both} ${what} over ${A.length} frames, ${moving.length} of them moving${off.length
     ? `, ${off.length} apart: ${off.slice(0, 5).map((o) => `${o.k} at frame ${o.at + 1} ${o.was} / ${o.is}${Number.isFinite(o.worst) ? ` (${(o.worst * 100).toFixed(1)} % at worst)` : ''}`).join('; ')}${off.length > 5 ? '; …' : ''}`
-    : `, all within ${DRIFT * 100} %`}${both.length < ENOUGH ? `, fewer than the ${ENOUGH} it takes` : ''}${alone.length ? ` (in one tree only: ${alone.slice(0, 5).join(', ')}${alone.length > 5 ? ', …' : ''})` : ''}` };
+    : `, all within ${DRIFT * 100} %`}${both < enough ? `, fewer than the ${enough} it takes` : ''}${added.length ? ` (new in this tree, not judged: ${added.slice(0, 5).join(', ')}${added.length > 5 ? ', …' : ''})` : ''}` };
 }
+/** The settings the loop had by the time it drew each frame, after its own mapping, the same way. A frame whose settings were not read is short of all of them. */
+const handed = (a, b) => follow(a.settings, b.settings, { leave: /^$/, what: 'settings' });
 
-/** The pictures of `b` against `a`'s, by samelook's bars. */
+/** The pictures of `b` against `a`'s, by samelook's bars; and as many different ones, so a frame drawn twice is seen however little a frame moves. */
 export function pictures(a, b) {
   const rows = AT.map(({ frame, steps }) => {
     const [p, q] = [a, b].map((r) => r.shots.find((s) => s.frame === frame));
-    if (!p || !q) return { ok: false, share: NaN, far: NaN, text: `frame ${frame}: not drawn` };
+    if (!p || !q) return { frame, ok: false, share: NaN, far: NaN, text: `frame ${frame}: not drawn` };
     const c = compare({ ...p, steps }, { ...q, steps });
-    return { ...c, text: `frame ${frame}: ${c.text}` };
+    return { ...c, frame, text: `frame ${frame}: ${c.text}` };
   });
-  return { ok: rows.every((r) => r.ok), measured: rows.every((r) => r.kind), text: rows.map((r) => `${r.text}${r.ok ? '' : ' ✗'}`).join('; ') };
+  const [ka, kb] = [a, b].map((r) => new Set(r.shots.map((s) => s.rgba)).size);
+  const said = rows.filter((r) => !r.ok).slice(0, 4), shown = said.length ? said : rows.filter((r) => r.frame === OPENS || r.frame === FRAMES);
+  return { ok: rows.every((r) => r.ok) && ka === kb, measured: rows.every((r) => r.kind),
+    text: `${shown.map((r) => `${r.text}${r.ok ? '' : ' ✗'}`).join('; ')}${rows.filter((r) => !r.ok).length > 4 ? '; …' : ''}; ${ka === kb ? ka : `${ka} against ${kb} ✗`} different of ${FRAMES}` };
 }
 
-/** Byte for byte the same, pictures and numbers, over the first `n` of the frames that are judged. */
-const identical = (a, b, n = AT.length) => a.shots.length === n && b.shots.length === n
-  && a.shots.every((s, i) => s.rgba === b.shots[i].rgba) && a.digests.length === AT[n - 1].frame && JSON.stringify(a.digests) === JSON.stringify(b.digests);
-/** A render as far as the first frame that is judged, to hold a short one against. */
-const opening = (r) => ({ shots: r.shots.slice(0, 1), digests: r.digests.slice(0, AT[0].frame) });
+/** Byte for byte the same, pictures and numbers and settings, over the first `n` frames. */
+const identical = (a, b, n = FRAMES) => [a, b].every((r) => r.shots.length === n && r.digests.length === n && r.settings.length === n)
+  && a.shots.every((s, i) => s.rgba === b.shots[i].rgba) && JSON.stringify([a.digests, a.settings]) === JSON.stringify([b.digests, b.settings]);
+/** A render as far as a short one goes, to hold one against. */
+const opening = (r) => ({ shots: r.shots.slice(0, OPENS), digests: r.digests.slice(0, OPENS), settings: r.settings.slice(0, OPENS) });
 
 /** Both verdicts on answers that are known, in node: what a pull request's CI runs. */
 function selftest() {
   const run = (edit = {}, extra = 24) => Array.from({ length: FRAMES }, (_, i) => ({
     ...Object.fromEntries(Array.from({ length: extra }, (_, k) => [`steady${k}`, k])),
-    showNow: 5000 + i / 30, angle: i * 0.002, canvas: '256x256', shot: `0.5,0.5,${1 + i * 0.01}`, magnetHand: 'none',
+    showNow: 5000 + i / 30, angle: i * 0.002, canvas: '256x256', shot: `0.5,0.5,${1 + i * 0.01}`, magnetHand: 'none', harmony: '0.1,0.2,0.3', residue: i * 1e-17,
     meanDensity: 0.4 + i * 0.01, rbA: 0.2, settings: 'abc', ...Object.fromEntries(Object.entries(edit).map(([k, f]) => [k, f(i)])),
   }));
   const base = run();
@@ -180,8 +212,28 @@ function selftest() {
   says('a camera on another zoom', { shot: (i) => `0.5,0.5,${1 + i * 0.012}` }, false, ['shot.2']);
   says('a magnet that appeared', { magnetHand: (i) => (i > 4 ? '0.5,0.5,2' : 'none') }, false, ['magnetHand']);
   says('a number that became nothing', { angle: () => null }, false, ['angle']);
-  const gone = follow(base, run().map(({ steady3: _, ...d }) => d));
-  check('the numbers: one that only one tree keeps is named and does not fail', gone.ok && /in one tree only: steady3/.test(gone.text), gone.text);
+  says('a magnet there all along', { magnetHand: () => '0.5,0.5,2' }, false, ['magnetHand']);
+  says('a chord that emptied', { harmony: () => '' }, false, ['harmony']);
+  says('a chord with a note more', { harmony: () => '0.1,0.2,0.3,0.4' }, false, ['harmony']);
+  says('the last digit of a sum that should be nought', { residue: (i) => i * -3e-17 }, true);
+  says('a nought that became a thousandth', { residue: () => 0.001 }, false, ['residue']);
+  const back = follow(run({ magnetHand: () => '0.5,0.5,2' }), base);
+  check('the numbers: a magnet that is gone fail', !back.ok && back.off.length === 1 && back.off[0].k === 'magnetHand', back.text);
+  const without = (key) => run().map((d) => { const { [key]: _, ...rest } = d; return rest; });
+  for (const key of ['steady3', 'angle']) {
+    const lost = follow(base, without(key)), won = follow(without(key), base);
+    check(`the numbers: ${key} lost by this tree fails`, !lost.ok && lost.off.length === 1 && lost.off[0].k === key, lost.text);
+    check(`the numbers: ${key} new in this tree is named and passes`, won.ok && won.text.includes(`new in this tree, not judged: ${key}`), won.text);
+  }
+  const set = (edit = {}) => ({ settings: Array.from({ length: FRAMES }, (_, i) => ({ ...Object.fromEntries(Array.from({ length: 24 }, (_, k) => [`s${k}`, k])),
+    advection: 0.45, zoom: 1 + i * 0.01, inks: ['#ff0000', '#00ff00'], drive: { bass: 0.5 }, on: true, ...edit })) });
+  for (const [name, edit, ok, key] of [['the same ones', {}, true], ['a rounding apart', { advection: 0.45004 }, true], ['a new one', { fresh: 1 }, true],
+    ['the flow three percent slower', { advection: 0.4365 }, false, 'advection'], ['one ink another', { inks: ['#ff0000', '#00ff01'] }, false, 'inks.1'],
+    ['an ink more', { inks: ['#ff0000', '#00ff00', '#0000ff'] }, false, 'inks'], ['a switch thrown', { on: false }, false, 'on'], ['one inside another', { drive: { bass: 0.52 } }, false, 'drive.bass']]) {
+    const r = handed(set(), set(edit));
+    check(`the settings: ${name} ${ok ? 'pass' : 'fail'}`, r.ok === ok && (ok ? r.off.length === 0 : r.off.length === 1 && r.off[0].k === key), r.text);
+  }
+  check('the settings: never read fail', !handed(set(), { settings: Array(FRAMES).fill(null) }).ok && !handed({ settings: [] }, { settings: [] }).ok);
   const gutted = run().map(({ angle, showNow }) => ({ angle, showNow }));
   check('the numbers: a digest with almost none left fails', !follow(base, gutted).ok && !follow(gutted, gutted).ok, follow(base, gutted).text.slice(0, 120));
   check('the numbers: none at all, or a frame short, fail', !follow([], []).ok && !follow(base, base.slice(1)).ok && !follow(undefined, undefined).ok);
@@ -189,7 +241,8 @@ function selftest() {
   const N = 64;
   const drawn = (f = (v) => v, size = N) => ({ shots: AT.map(({ frame }) => {
     const b = Buffer.alloc(size * size * 4, 255);
-    for (let i = 0; i < size * size; i++) { const v = f(Math.round(127 + 90 * Math.sin((i % size) / size * 40) * Math.cos(Math.floor(i / size) / size * 28)), i); b[i * 4] = v; b[i * 4 + 1] = v; b[i * 4 + 2] = 255 - v; }
+    // A corner that counts the frames, so no two are the same picture.
+    for (let i = 0; i < size * size; i++) { const v = i === 0 ? 100 + frame : f(Math.round(127 + 90 * Math.sin((i % size) / size * 40) * Math.cos(Math.floor(i / size) / size * 28)), i); b[i * 4] = v; b[i * 4 + 1] = v; b[i * 4 + 2] = 255 - v; }
     return { frame, size, rgba: b.toString('base64') };
   }) });
   const one = drawn();
@@ -200,6 +253,8 @@ function selftest() {
   sees('one pixel in a thousand turned over', drawn((v, i) => (i % 1000 === 7 ? 255 - v : v)), false);
   sees('drawn at half the pixels', drawn(undefined, N / 2), false);
   sees('one never drawn', { shots: one.shots.slice(0, 1) }, false);
+  sees('one between them turned over', { shots: one.shots.map((s) => (s.frame === 6 ? { ...s, rgba: drawn((v) => 255 - v).shots[5].rgba } : s)) }, false);
+  sees('one drawn twice, too alike for the bars', { shots: one.shots.map((s) => (s.frame === 7 ? { ...s, rgba: one.shots[5].rgba } : s)) }, false);
 }
 
 if (process.argv.includes('--selftest')) {
@@ -213,6 +268,7 @@ if (process.argv.includes('--selftest')) {
 process.env.PW_WEBGPU ??= '1';
 process.env.PW_PRESENT ??= '1';
 const { chromium } = await import('playwright');
+const { build: esbuild } = await import('esbuild');
 const { launchChromium, port, untilServing } = await import('./chromium.mjs');
 const PORT_THEN = port(4957), PORT_NOW = port(4958);
 
@@ -222,7 +278,16 @@ const PORT_THEN = port(4957), PORT_NOW = port(4958);
   first). Three and not samelook's six: what is asked here is the loop's work,
   which every look shares, and a look costs two minutes.
 */
-const LOOKS = arg('looks', 'classic,oil-and-water,roy').split(',');
+const LOOKS = arg('looks', 'classic,oil-and-water,roy').split(',').map((l) => l.trim()).filter(Boolean);
+/** Numbers that must be seen to move somewhere in the three looks above: one that stands still in both trees is guarded by nothing. */
+const MOVERS = ['simTime']; // TODO from run;
+
+/** The looks a tree has. The page lays an id it does not know by doing nothing, and would be compared on the look before it. */
+async function looksOf(tree) {
+  const { outputFiles } = await esbuild({ entryPoints: [join(tree, 'src/presets.ts')], bundle: true, format: 'esm', write: false, logLevel: 'error' });
+  const { PRESETS } = await import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString('base64')}`);
+  return PRESETS.map((p) => p.id);
+}
 
 const started = Date.now();
 const at = () => `${((Date.now() - started) / 1000).toFixed(0)} s`;
@@ -256,7 +321,7 @@ async function open(name, at) {
   const served = {}, errors = [], reading = [];
   page.on('response', (r) => {
     const f = /\/assets\/([^/?]+\.js)$/.exec(new URL(r.url()).pathname)?.[1];
-    if (f) reading.push(r.body().then((b) => { served[f] = sha(b); }, () => {}));
+    if (f) reading.push(r.body().then((b) => { served[f] = sha(b); }, () => { served[f] = 'unread'; }));
   });
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript((wanted) => {
@@ -280,6 +345,24 @@ async function open(name, at) {
       }
       return encode.call(this, frame, ...rest);
     };
+    /*
+      The digest carries its settings as a hash: enough to say they differ, not
+      which nor by how much, and a tree with one setting more has another hash.
+      The loop writes them out to take it (src/engine/frame/present.ts), so the
+      writing is overheard here and each frame's hash finds its own text again.
+      Only a render's are kept.
+    */
+    const write = JSON.stringify;
+    window.__cgSettings = null;
+    JSON.stringify = function (what, ...rest) {
+      const text = write.call(JSON, what, ...rest);
+      if (window.__cgSettings && !rest.length && typeof what?.advection === 'number' && typeof what.simResolution === 'number') {
+        let h = 0x811c9dc5;
+        for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+        window.__cgSettings.set((h >>> 0).toString(16), text);
+      }
+      return text;
+    };
   }, AT.map((a) => a.frame));
   // A step is a sixtieth of a second and a frame is exactly its steps (scripts/frame.mjs, `engineQuery`); the rung is
   // held, so the governor of a slow page never lowers the quality it is about to be compared at. The grid is asked for in
@@ -302,21 +385,25 @@ async function inTime(tab, frames, fps, render) {
   try { return await Promise.race([render, alarm]); } finally { clearTimeout(late); }
 }
 
-/** The app's first `frames` frames of the check's song, a kick every half second. */
+/** Seconds between the song's kicks. The render draws a third of a second, and a kick at nought has no rise before it to be heard by: half a second apart, the loop would draw all ten frames without one. */
+const KICK = 0.12;
+/** The app's first `frames` frames of the check's song. */
 async function render(tab, { frames = FRAMES, fps = FPS, size = RENDER } = {}) {
-  const r = await inTime(tab, frames, fps, tab.page.evaluate(async ({ frames, fps, size }) => {
+  const r = await inTime(tab, frames, fps, tab.page.evaluate(async ({ frames, fps, size, KICK }) => {
     const rate = 48000, n = rate * 2, song = new ArrayBuffer(44 + n * 4), v = new DataView(song);
     const s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
     s(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
     v.setUint32(24, rate, true); v.setUint32(28, rate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 4, true);
     for (let i = 0; i < n; i++) {
-      const b = (i / rate) % 0.5, q = Math.round(26000 * Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-b * 30)) * b) * Math.exp(-b * 9));
+      const b = (i / rate) % KICK, q = Math.round(26000 * Math.sin(2 * Math.PI * (55 + 90 * Math.exp(-b * 30)) * b) * Math.exp(-b * 9));
       v.setInt16(44 + i * 4, q, true); v.setInt16(46 + i * 4, q, true);
     }
-    window.__cgSameLook.count = 0; window.__cgSameLook.kept = [];
+    window.__cgSameLook.count = 0; window.__cgSameLook.kept = []; window.__cgSettings = new Map();
     const r = await window.chromaglassRender({ song, width: size, height: size, fps, seed: 7, maxFrames: frames });
-    return { phase: r.phase, message: r.message, digests: r.frameDigests ?? [], drawn: window.__cgSameLook.count, shots: await Promise.all(window.__cgSameLook.kept) };
-  }, { frames, fps, size }));
+    const digests = r.frameDigests ?? [], settings = digests.map((d) => JSON.parse(window.__cgSettings.get(d.settings) ?? 'null'));
+    window.__cgSettings = null;
+    return { phase: r.phase, message: r.message, digests, settings, drawn: window.__cgSameLook.count, shots: await Promise.all(window.__cgSameLook.kept) };
+  }, { frames, fps, size, KICK }));
   if (r.drawn !== frames || !r.shots.every((x) => x.square && x.size === size)) {
     throw new Error(`${tab.name}: asked for ${frames} frames at ${size}², the encoder was handed ${r.drawn} (${r.phase} ${r.message ?? ''}) ${tab.errors.slice(0, 2).join('; ')}`);
   }
@@ -351,6 +438,7 @@ async function turned(tab, change) {
   return r;
 }
 
+if (!LOOKS.length) throw new Error('--looks names no look');
 const ref = git('rev-parse', arg('ref', null) ?? git('merge-base', 'HEAD', 'origin/main'));
 console.log(`samelookapp: this tree's app (${git('rev-parse', '--short', 'HEAD')}${git('status', '--porcelain', '--untracked-files=no') ? ', with changes' : ''}) against ${ref.slice(0, 9)}, ${LOOKS.join(', ')}, ${FRAMES} frames of a song at ${FPS} a second, ${GRID}² stepped, drawn at ${RENDER}`);
 /** The servers and the other tree's checkout go however the run ends: a stopped one leaves neither behind. */
@@ -366,12 +454,27 @@ function tidy() {
 process.on('exit', tidy);
 for (const how of ['SIGINT', 'SIGTERM']) process.on(how, () => process.exit(1));
 
+let oneProgram = false;
+/** The exit of a run that had nothing to compare: neither green nor a look that changed. */
+const NOTHING = 3;
 const work = mkdtempSync(join(tmpdir(), 'samelook-app-')), dir = join(work, 'ref'), outThen = join(work, 'then'), outNow = join(work, 'now');
 try {
   git('worktree', 'add', '--quiet', '--detach', dir, ref);
   if (!existsSync(join(dir, 'node_modules'))) symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'));
+  for (const [tree, ids] of [['the other tree', await looksOf(dir)], ['this tree', await looksOf(ROOT)]]) {
+    const lost = LOOKS.filter((l) => !ids.includes(l));
+    if (lost.length) throw new Error(`${tree} has no look called ${lost.join(', ')}; it has ${ids.join(', ')}`);
+  }
   const [builtThen, builtNow] = await Promise.all([build(dir, outThen), build(ROOT, outNow)]);
-  const oneProgram = JSON.stringify(builtThen) === JSON.stringify(builtNow);
+  /*
+    One program, and nothing to compare: said before a quarter of an hour is
+    spent, and answered with its own exit, so it is never read as a look that
+    held. (An edit under `src/gpu` never lands here, not even a comment's: the
+    app carries a hash of that folder's text, vite.config.ts.) `--self` draws
+    it anyway, for whoever wants the controls.
+  */
+  oneProgram = JSON.stringify(builtThen) === JSON.stringify(builtNow);
+  if (oneProgram && !process.argv.includes('--self')) throw Object.assign(new Error('both trees build the same app: nothing that changed reaches it, and nothing was compared (`-- --self` runs the controls all the same)'), { nothing: true });
   await Promise.all([serve(dir, outThen, PORT_THEN), serve(ROOT, outNow, PORT_NOW)]);
 
   // The two apps side by side, the same looks in the same order: a look keeps a little of the one before it.
@@ -407,9 +510,9 @@ try {
     round: () => turned(tabNow, roundOff),
     slow: () => turned(tabNow, { advection: 0.5 }),
     // The clocks part on the second frame, and the page is back or not by the third: no need of ten.
-    pace: () => render(tabNow, { frames: AT[0].frame, fps: FPS * 2 }),
-    three: () => render(tabNow, { frames: AT[0].frame, fps: FPS - 1 }),
-    back: () => render(tabNow, { frames: AT[0].frame }),
+    pace: () => render(tabNow, { frames: OPENS, fps: FPS * 2 }),
+    three: () => render(tabNow, { frames: OPENS, fps: FPS - 1 }),
+    back: () => render(tabNow, { frames: OPENS }),
   });
   const served = await Promise.all([tabThen.served(), tabNow.served()]);
   await tabNow.page.context().browser().close();
@@ -424,18 +527,30 @@ try {
 
   // The controls first: a comparison is only as good as what it can tell apart.
   const [servedThen, servedNow] = served;
-  const strays = (served, built) => Object.keys(served).filter((f) => served[f] !== built[f]);
-  const wrong = [...strays(servedThen, builtThen).map((f) => `the other tree's page ran ${f}`), ...strays(servedNow, builtNow).map((f) => `this tree's page ran ${f}`)];
+  const servedSecond = await second.served();
+  /** A page's scripts that are not its tree's, or could not be read; and the page's own first script, if it was never served. */
+  const strays = (whose, served, built, out) => [
+    ...Object.keys(served).filter((f) => served[f] !== built[f]).map((f) => `${whose} ran ${f}${served[f] === 'unread' ? ', which could not be read' : ''}`),
+    ...[...readFileSync(join(out, 'index.html'), 'utf8').matchAll(/<script[^>]+src="[^"]*\/assets\/([^"]+\.js)"/g)].map((m) => m[1]).concat([null])
+      .filter((f, i, all) => (f ? !served[f] : all.length === 1)).map((f) => (f ? `${whose} never loaded ${f}` : `${whose} names no script of its own`)),
+  ];
+  const wrong = [...strays('the other tree\'s page', servedThen, builtThen, outThen), ...strays('this tree\'s page', servedNow, builtNow, outNow), ...strays('the second browser', servedSecond, builtNow, outNow)];
   const apart = Object.keys(servedNow).filter((f) => builtThen[f] !== servedNow[f]);
   check('control: each page ran its own tree\'s app (every script it was served is the one that tree builds)',
-    wrong.length === 0 && Object.keys(servedThen).length > 0 && Object.keys(servedNow).length > 0,
-    wrong.join('; ') || `${Object.keys(servedThen).length} and ${Object.keys(servedNow).length} scripts, ${apart.length} of them not the other tree's`);
+    wrong.length === 0, wrong.join('; ') || `${Object.keys(servedThen).length}, ${Object.keys(servedNow).length} and ${Object.keys(servedSecond).length} scripts, ${apart.length} of them not the other tree's`);
   const N = now[first], L = now[last];
   check(`control: ${first} in a second browser is the same, byte for byte, pictures and numbers`, identical(N, c1.again), `${pictures(N, c1.again).text}; ${follow(N.digests, c1.again.digests).text}`);
-  check(`control: ${last} again in the same page is the same, byte for byte, and so are its first frames after the controls below`, identical(L, c2.again) && identical(opening(L), c2.back, 1), `${pictures(L, c2.again).text}; after, ${follow(opening(L).digests, c2.back.digests).text}`);
+  check(`control: ${last} again in the same page is the same, byte for byte, and so are its first frames after the controls below`, identical(L, c2.again) && identical(opening(L), c2.back, OPENS), `${pictures(L, c2.again).text}; after, ${follow(opening(L).digests, c2.back.digests).text}`);
   for (const [look, was, r] of [[first, N, c1.round], [last, L, c2.round]]) {
-    const p = pictures(was, r), n = follow(was.digests, r.digests);
-    check(`control: a change the size of a rounding (the advection one part in ten thousand off) passes both on ${look}`, p.ok && n.ok, `${p.text}; ${n.text}`);
+    const p = pictures(was, r), n = follow(was.digests, r.digests), h = handed(was, r);
+    // And it has to have been there: a turn that never reached the loop passes for a rounding too.
+    const by = r.settings[0]?.advection / was.settings[0]?.advection - 1;
+    check(`control: a change the size of a rounding (the advection one part in ten thousand off) reaches the loop and passes all three on ${look}`,
+      Math.abs(by - 1e-4) < 1e-6 && p.ok && n.ok && h.ok, `advection ${was.settings[0]?.advection} to ${r.settings[0]?.advection}; ${p.text}; ${n.text}; ${h.text}`);
+  }
+  for (const [look, was, r] of [[first, N, c1.slow], [last, L, c2.slow]]) {
+    const h = handed(was, r);
+    check(`control: the flow half as fast fails on the settings, and on that one alone (${look})`, h.off.length === 1 && h.off[0].k === 'advection', h.text);
   }
   // A control is caught only by a verdict that was measured: a render that came back short fails its bars too.
   for (const [name, was, r] of [[`the flow half as fast (${first})`, N, c1.slow], [`the flow half as fast (${last})`, L, c2.slow], [`the picture at half its pixels, scaled up (${first})`, N, c1.half]]) {
@@ -448,24 +563,37 @@ try {
   }
 
   // Then the change.
+  const stirred = new Set(), stood = new Set();
   for (const look of LOOKS) {
-    const p = pictures(then[look], now[look]), n = follow(then[look].digests, now[look].digests);
-    check(`${look}: the same pictures after six and twenty steps (past 2 of 255 at most ${BAR.share[FIRST] * 100} % and ${BAR.share[MID] * 100} %, past 24 at most ${BAR.far * 100} %)`, p.ok, p.text);
+    const p = pictures(then[look], now[look]), n = follow(then[look].digests, now[look].digests), h = handed(then[look], now[look]);
+    n.moving.forEach((k) => stirred.add(k)); n.still.forEach((k) => stood.add(k));
+    check(`${look}: the same ten pictures (past 2 of 255 at most ${BAR.share[FIRST] * 100} % and ${BAR.share[MID] * 100} % from the fourth, past 24 at most ${BAR.far * 100} %)`, p.ok, p.text);
     check(`${look}: and drawn from the same numbers (each within ${DRIFT * 100} % of how far it goes)`, n.ok, n.text);
+    check(`${look}: and handed the same settings, frame by frame`, h.ok, h.text);
     /* A look drawn blank, or a loop that stands still, in both trees would pass the two above. */
     const detail = now[look].shots.map((s) => stats(px(s), s.size).detail), d = now[look].digests;
-    const moved = compare({ ...now[look].shots[0], steps: FIRST }, { ...now[look].shots[1], steps: FIRST });
-    check(`${look}: and it is a picture that moves, on the grid that was asked (detail above 0.5, some pixels moved)`,
-      detail.every((v) => v > 0.5) && moved.share > 0 && d.every((f) => f.grid === GRID) && d.at(-1).solverSteps - d[0].solverSteps === 2 * (FRAMES - 1),
-      `detail ${detail.map((v) => v.toFixed(2)).join(', ')}; ${(moved.share * 100).toFixed(1)} % of pixels moved between them; grid ${d[0]?.grid}, ${d.at(-1).solverSteps - d[0].solverSteps} steps from the first frame to the last; the numbers that moved: ${n.moving.join(', ')}`);
+    const moved = compare({ ...now[look].shots[OPENS - 1], steps: FIRST }, { ...now[look].shots.at(-1), steps: FIRST });
+    check(`${look}: and it is a picture that moves, on the grid that was asked, and hears the song (detail above 0.5, some pixels moved, a kick counted)`,
+      detail.every((v) => v > 0.5) && moved.share > 0 && d.every((f) => f.grid === GRID) && d.at(-1).solverSteps - d[0].solverSteps === 2 * (FRAMES - 1) && d.at(-1).kicks > d[0].kicks,
+      `detail ${Math.min(...detail).toFixed(2)} and up; ${(moved.share * 100).toFixed(1)} % of pixels moved from the third frame to the last; ${d.at(-1).kicks - d[0].kicks} kicks; grid ${d[0]?.grid}, ${d.at(-1).solverSteps - d[0].solverSteps} steps from the first frame to the last; the numbers that moved: ${n.moving.join(', ')}`);
   }
-  const errors = [...tabNow.errors];
+  const still = [...stood].filter((k) => !stirred.has(k)).sort();
+  if (!process.argv.includes('--looks')) {
+    const stuck = MOVERS.filter((k) => !stirred.has(k));
+    check('the clocks, the dish, the lamp, the gel and the phrase each move in one of these looks, so their pace is guarded', stuck.length === 0, stuck.length ? `still in every one: ${stuck.join(', ')}` : MOVERS.join(', '));
+  }
+  console.log(`  (still in every look here, so held to their size and not their pace: ${still.join(', ')})`);
+  const errors = [...tabNow.errors, ...second.errors];
   check('nothing was thrown in this tree\'s page', errors.length === 0, errors.slice(0, 3).join('; '));
-  if (oneProgram) console.log('  (both trees build the same app, so the looks above are one program against itself: nothing that changed reaches it)');
   console.log(`  (${at()} in all)`);
+} catch (e) {
+  if (!e.nothing) throw e;
+  console.log(`\nnothing was compared: ${e.message}`);
+  process.exitCode = NOTHING;
 } finally {
   await Promise.allSettled(browsers.map((b) => b.close()));
   tidy();
 }
-console.log(failed ? `\n${failed} checks failed` : '\nall checks passed');
+if (process.exitCode === NOTHING) process.exit(NOTHING);
+console.log(failed ? `\n${failed} checks failed` : `\nall checks passed${oneProgram ? ', on one app against itself: this says nothing about any change' : ''}`);
 process.exit(failed ? 1 : 0);
