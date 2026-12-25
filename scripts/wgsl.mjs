@@ -49,30 +49,21 @@ const open = async () => {
   hosted runner has, and each holds a display's compile in memory.
 */
 const LANES_MOST = 4;
-const inLanes = async (share) => {
+const inLanes = async () => {
   const lanes = Math.max(1, Math.min(LANES_MOST, availableParallelism()));
   const pages = await Promise.all(Array.from({ length: lanes }, open));
-  const got = await Promise.all(pages.map((page, lane) => page.evaluate(([l, n, s]) => window.runHalves(l, n, s), [lane, lanes, share])));
+  const got = await Promise.all(pages.map((page, lane) => page.evaluate(([l, n]) => window.runHalves(l, n), [lane, lanes])));
   const refused = got.map((g) => g.part).filter((p) => typeof p === 'string');
   if (refused.length) return refused;
-  return [got[0].said, ...await pages[0].evaluate(([parts, s]) => window.sumHalves(parts, s), [got.map((g) => g.part), share])];
+  return [got[0].said, ...await pages[0].evaluate((parts) => window.sumHalves(parts), got.map((g) => g.part))];
 };
-/*
-  `--part 1/2`, `--part 2/2`: half of the run, each half a check of its own (scripts/checks.json), because the whole outlasts the 20
-  minutes a hosted runner gives it (scripts/wgsl-split-run.ts says what each part answers for). Two parts and no other number: the
-  names a picture must open are shared between two. A `--part` that reads as anything else stops the run rather than running it all.
-*/
-const partAt = process.argv.indexOf('--part');
-const partSaid = partAt < 0 ? null : /^([12])\/2$/.exec(process.argv[partAt + 1] ?? '');
-if (partAt >= 0 && !partSaid) { console.error(`--part is 1/2 or 2/2, not ${process.argv[partAt + 1]}`); process.exit(2); }
-const share = partSaid ? { at: +partSaid[1] - 1, of: 2 } : { at: 0, of: 1 };
 let failed = true;
 try {
   // `--time`: what the lean display's strip saves a compile (PLAN 50e-3), printed, judged by nobody.
   const time = process.argv.includes('--time');
   // `--halves` (`npm run halves`): the display cut in two passes and nothing else (PLAN 50e-7, scripts/wgsl-split.ts), a check of its own.
   const halves = process.argv.includes('--halves');
-  const lines = halves ? await inLanes(share) : await (await open()).evaluate((t) => window.runWgsl(t), time);
+  const lines = halves ? await inLanes() : await (await open()).evaluate((t) => window.runWgsl(t), time);
   for (const l of lines) console.log(l);
   // A pass is the count, the lean displays' bytes, the pipelines built and the red controls' "control ok:" lines, and nothing else: any other line is a compile or pipeline error.
   const said = (l) => l.startsWith('checked') || l.startsWith('lean displays:') || l.startsWith('display halves:') || l.startsWith('pipelines:') || l.startsWith('control ok:');
@@ -88,14 +79,14 @@ try {
       one", so a change that folded every display onto one would have dropped the pictures to one with the check green. A
       change that honestly lowers the count lowers this number and says why.
     */
-    const PICTURES_MIN = Math.floor(17 / share.of);
+    const PICTURES_MIN = 18;
     const lean = /^lean displays: (\d+) to cut/.exec(lines.find((l) => l.startsWith('lean displays:')) ?? '');
     const cut = /^display halves: (\d+) of (\d+) displays cut in two/.exec(lines.find((l) => /^display halves: \d+ of \d+ displays cut/.test(l)) ?? '');
     const pictures = /^display halves: (\d+) of (\d+) pictures the same/.exec(lines.find((l) => /^display halves: \d+ of \d+ pictures/.test(l)) ?? '');
     const echoed = /^display halves: (\d+) of (\d+) carried floats came back/.exec(lines.find((l) => /^display halves: \d+ of \d+ carried floats/.test(l)) ?? '');
     const restored = /^display halves: (\d+) of (\d+) displays' restores/.exec(lines.find((l) => /^display halves: \d+ of \d+ displays' restores/.test(l)) ?? '');
     const reach = /^display halves: (\d+) of (\d+) names a cut carries/.exec(lines.find((l) => /^display halves: \d+ of \d+ names/.test(l)) ?? '');
-    const whole = lean && cut && pictures && echoed && +cut[1] === +cut[2] && +cut[1] >= Math.floor((+lean[1] + 1) / share.of) && +pictures[1] === +pictures[2] && +pictures[1] >= PICTURES_MIN && +echoed[1] === +echoed[2] && +echoed[1] >= 1
+    const whole = lean && cut && pictures && echoed && +cut[1] === +cut[2] && +cut[1] >= +lean[1] + 1 && +pictures[1] === +pictures[2] && +pictures[1] >= PICTURES_MIN && +echoed[1] === +echoed[2] && +echoed[1] >= 1
       && restored && +restored[1] === +cut[2] && +restored[2] === +cut[2] && reach && +reach[1] === +reach[2] && +reach[1] >= 1;
     failed = !lines.every(said) || !whole || controls !== 2;
   } else {

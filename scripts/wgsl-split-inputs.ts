@@ -36,7 +36,7 @@ const OPEN = {
   lampGround: 0.7, exposure: 0.8, derivedOn: 1, layerCount: 2, projA: [0.9, 0.7, 0.8, 1], twoProjectors: 0,
   filmOn: 1, filmRing: 0, filmMix: 0.7, filmKey: 0.1, mixLevel: [0.8, 0.9, 0.7, 0.8], mixBlend: [0, 0, 0, 0],
   markRect: [0.5, 0.5, 0.4, 0.4], markOn: 1, bubbleStrength: 0.8, camZoom: 1,
-  blendMode: 0, backBlend: 0, darkField: 1, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
+  moireAmount: 0.8, moireSheetA: 1, moireSheetB: 2, moireDensity: 12, moireGap: 6, blendMode: 0, backBlend: 0, darkField: 1, ringInner: [1, 0.6, 0.2], ringOuter: [0.2, 0.5, 1], logicalGrid: 4,
 };
 
 /**
@@ -98,8 +98,9 @@ export function layoutEntry(b: Bound): GPUBindGroupLayoutEntry {
  * display loops to counts it reads from them (bubbles, layers, a tile's beads) and a loop to four billion would never come back; a
  * struct's array (the beads' list) is zeros for the same reason, its counts being fields of it. The one texture of integers is the
  * exception and gets whole random words: its texels are packed fractions (`view0`, unpacked by `viewTexel`), and in words of 0 to 2
- * every fraction came out as nothing, so the reaction's clock never ran and one carried value (`view.phase`) reached no picture. The plate's own uniform is filled by
- * its layout, `PLATE_LAYOUT`, so an integer field is an integer whatever is added to it later, and `resolution` is the target's.
+ * every fraction came out as nothing, so the reaction's clock never ran and one carried value (`view.phase`) reached no picture.
+ * The plate's own uniform is filled by its layout, `PLATE_LAYOUT`, so an integer field is an integer whatever is added to it later,
+ * and `resolution` is the target's.
  */
 export class Inputs {
   private made = new Map<string, GPUBindingResource>();

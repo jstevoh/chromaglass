@@ -10,7 +10,8 @@
  * takes floats off without rewording a line of the shader:
  *
  *  1. Of a value that crosses, only the floats something in the second half reads
- *     (displayReads.ts).
+ *     (displayReads.ts). A value read there only to be written back to itself (`lit *= 0.5` with
+ *     nothing after that looks at `lit`) is not read: nothing in the picture hangs on it.
  *
  *  2. A value the second half can work out again for nothing is REPLAYED there. A
  *     statement is replayable when it samples no texture, takes no screen derivative and
