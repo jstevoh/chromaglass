@@ -10,7 +10,8 @@ The cloud checks use a stand-in for the interface, so they prove what the app as
 does with the answer. Only the hardware can say what WebKit gives it.
 
 1. **Both inputs.** A signal in input 1 alone, then input 2 alone. Wanted: the plate moves for
-   both. In the Web Inspector, the open track's `getSettings()`: `channelCount`, `sampleRate`.
+   both, and as strongly for either as with both plugged in (14g-1a: since then one input alone is
+   heard at full level, a second or two after its sound starts). In the Web Inspector, the open track's `getSettings()`: `channelCount`, `sampleRate`.
 2. **A restart.** Quit on the interface and open again. Wanted: Source on Audio input, listening on
    the interface, with no question asked by the app or by macOS.
 3. **The cable.** Pull it and put it back in the same socket, then in another. Wanted: Input lost

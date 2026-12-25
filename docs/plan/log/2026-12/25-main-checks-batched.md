@@ -43,7 +43,8 @@ lab18 on five runs of seven.
   (90 measured) and over it at 12× (2786), the same to the digit on both nights.
   `soapplate` left lab23, which its new lines filled. Both were first put in parts other checks shared,
   and three times in one day a merge filled those past the 18 minutes a shared part may hold. So each
-  has a part of its own, lab50 (break12, 11.5) and lab51 (soapplate, 8), and nothing else moves.
+  has a part of its own, lab50 (break12, 11.5) and lab51 (soapplate, 8). A fourth such
+  merge left lab49 at 20.9 minutes on main itself, so `halves` (9) moves to a lab52 and lab49 is 11.9.
 
 **The deploy job has a limit.** One of main's deploys hung for 46 minutes on its checkout (2026-12-25)
 and held every merge behind it. `Build and deploy` and `Promote to Stable` now stop at 15 minutes;

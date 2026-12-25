@@ -40,8 +40,9 @@ export class EarHopReader {
     const c = channels.length;
     const n = c ? channels[0].length : 0;
     if (n === 0) return null;
-    // The analyser hears its input down-mixed to mono (the spec's "speakers"
-    // rule for one channel is the mean of the channels), so this does too.
+    // The app hands both ears one channel, already settled between the two
+    // sides (earSides.ts, PLAN 14g-1a). Given more, this takes their mean, as
+    // the analyser's own down-mix does.
     const ring = this.ring, size = ring.length;
     for (let i = 0; i < n; i++) {
       let v = 0;

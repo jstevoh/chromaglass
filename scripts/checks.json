@@ -19,7 +19,7 @@
     "pull request runs: the node checks, typecheck and the build. Every other Measure part",
     "and every Mac shard runs on main's deploy only, which no PR's run stands in for."
   ],
-  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49","lab50","lab51"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
+  "shards": { "measure": ["logic","sound","sound2","browser","browser2","browser3","browser4","lab","lab2","lab3","lab4","lab5","lab6","lab7","lab8","lab9","lab10","lab11","lab12","lab13","lab14","lab15","lab16","lab17","lab18","lab19","lab20","lab21","lab22","lab23","lab24","lab25","lab26","lab27","lab28","lab29","lab30","lab31","lab32","lab33","lab34","lab35","lab36","lab37","lab38","lab39","lab40","lab41","lab42","lab43","lab44","lab45","lab46","lab47","lab48","lab49","lab50","lab51","lab52"], "mac": ["show","tools","plate","open","fifth"], "pr": ["logic","sound","sound2"] },
   "checks": [
     {
       "name": "Typecheck",
@@ -651,6 +651,19 @@
         "green for the line asked; quarantined is not red), the walk skips deploys that did not",
         "run it, says a runner change and a flake (one tree both ways), and the merges between",
         "are ranked by what the check reads, with no merge named when none touched it."
+      ]
+    },
+    {
+      "name": "The opening's held stretch is read from the browser's trace: the silence, what ran under it, the teardown and its task",
+      "shard": "logic",
+      "run": "npm run holdtrace -- --selftest",
+      "why": [
+        "PLAN.md 19aa-7b (scripts/holdtrace.mjs): the tool that says what held the page's thread as",
+        "the show opened reads a Chromium trace, and a tool that misreads one names the wrong cause.",
+        "On a made opening: the one silence of the page's timer is found and a late or short one is",
+        "not, the slices under it are the long ones that overlap it, the compositor's teardown on the",
+        "page's thread is found with the task that posted it and its delay, another renderer's is",
+        "not the page's, and the flag that moves Chromium's delay keeps the features already on."
       ]
     },
     {
@@ -1627,7 +1640,11 @@
         "context frames, a dropout written as zeros in its place, stop) and its clock",
         "against a made mapping (exact at the anchor, ±3 ms jitter not passed on, a",
         "100 ppm card followed over an hour, an arrival anchor walked in, never a stamp",
-        "behind the last), with a control for each. Node, under a second."
+        "behind the last), and the resampler between the reader's rate and the encoder's",
+        "(13-native-9c-sound-d: a start that rounded under 1 made a NaN about one chunk in",
+        "130 and Apple's AAC went silent): no non-finite sample in 20,000 ragged chunks at",
+        "four rate pairs, a 1 kHz sine on the true sine, chunk edges seamless, with a",
+        "control for each. Node, under a second."
       ]
     },
     {
@@ -1893,6 +1910,18 @@
         "120 Hz screen, none dropped by a slow frame, one let go only by a stall,",
         "and the engine's step loop reading the hold. Until it, 16 of 41 kicks",
         "pressed in the squeeze check's window on the Mac runner."
+      ]
+    },
+    {
+      "name": "The ear hears one input at full level",
+      "shard": "logic",
+      "run": "npm run earsides",
+      "why": [
+        "14g-1a: the ear was the mean of a feed's two sides, so one cable in one input was heard at half its",
+        "level and two sides of opposite polarity not at all. lib/earSides.ts leans to the louder side in those",
+        "two cases. Known answers on made windows and the show's own band: each input alone, hiss or DC on the",
+        "empty one, opposite sides, a rest, a cable moved; the exact mean kept for ordinary stereo and mono; and",
+        "the lean itself never heard as a hit, against the same rise in one step, which is."
       ]
     },
     {
@@ -2889,6 +2918,25 @@
       ]
     },
     {
+      "name": "The engine's draw gate graded against the display link",
+      "shard": "logic",
+      "run": "npm run dawnplategate",
+      "why": [
+        "PLAN 13-native-7b: the Mac line graded the times the helper hands its engine, not what the engine makes of",
+        "them. scripts/dawnplate-gate.mjs grades the engine's own draw gate, read through the lane: the gate's refresh",
+        "within 1% of the link's on the median of nine readings, none turned down as a second frame in one refresh",
+        "(counted against what the once-an-image rule allows), the gate's own word on that rule agreeing with it in",
+        "half the readings or more, and no more offers than the link made refreshes between the first reading and the",
+        "last. Here the real DrawGate is fed the frame clock's times for made refreshes at 60, 120 and 240 Hz, twenty",
+        "seeds each: the grid passes every bar, one reading alone misreads the refresh where the median does not,",
+        "arrival times fail the refresh bar, a time handed 4 ms early at 120 Hz fails the skip bar alone, a refresh",
+        "handed twice at 60 Hz (drawn, not turned down) fails the count alone, an app passing four refreshes in ten",
+        "by still passes the skip bar, a gate at 120 steps passes, and a reading with nothing in it, a stalled show's",
+        "among them, is not graded. A pass says how many second frames the rule's count had room to hide",
+        "(13-native-7b-2). The Mac's own reading is `npm run dawnplate -- --app --page`, the Mac's."
+      ]
+    },
+    {
       "name": "The Metal wall keeps two frames waiting when its refresh asks for them",
       "shard": "logic",
       "run": "npm run wallqueue",
@@ -3076,6 +3124,18 @@
         "first-order velocity on the open plate (one MacCormack correction and one",
         "carry fewer) and H2c-8's air only where there are bubbles (no air pass and",
         "no air texture on a plate that never had one), with a bubble as the control."
+      ]
+    },
+    {
+      "name": "The look guard knows which tree's program each lab ran",
+      "shard": "logic",
+      "run": "npm run samelookprograms",
+      "why": [
+        "samelook's first control on trees whose answer is known (scripts/samelookprograms.mjs, PLAN.md",
+        "46-0c-c), no browser, a few seconds: copies of the lab's sources with src/lib/plateAreas.ts",
+        "edited, bundled as the lab bundles them. It used to ask that two bundles differ exactly when",
+        "their files do, and read FAIL on an export the lab never reaches. Now a dropped edit passes,",
+        "and a lab that ran the other tree's program, in either direction, fails."
       ]
     },
     {
@@ -3414,17 +3474,22 @@
     {
       "name": "A drop inside another drop keeps the water ring between them on a still plate",
       "shard": "lab39",
-      "run": "npm run compounddrop -- --owed=dark",
-      "minutes": 13,
+      "run": "npm run compounddrop",
+      "minutes": 17,
       "timeout": 25,
       "why": [
         "PLAN 47z-1d (scripts/compounddrop.mjs): a compound drop as the Splodascope lays one",
         "(a drop of one oil in a hole of water in a drop of another) on a still 192-square thin",
         "gap under the look's Film Hold: nothing presses the two together, so the ring of water",
-        "stays open to 40 s and where the oils meet is no darker than the darkest liquid. Film",
-        "Hold 0 closes it within 4 s (the control). Both lines owed until 47z-1d is built: main",
-        "closes the ring at about 28 s, and the water in it reads darker than the open water (0.22 of",
-        "white to 0.55) while it is still open. About thirteen minutes on SwiftShader; its own part."
+        "stays open to 40 s, where the oils meet is no darker than the darkest liquid, and each",
+        "drop keeps its own dye: under 0.02 of the inner drop's found on the wrong side of the ring",
+        "at 10 s and 40 s (0.24 at 10 s before 47z-1d was built, 2.5% a second through the ring's",
+        "open water), and no halo of it drawn over the host (0.68 of the host's luminance before).",
+        "Neither drop's dye is left in water either (under 0.02 in cells under a tenth oil), and",
+        "none is lost. With this lay the darkness line would catch the water's colour handed over",
+        "twice, not an edge drawn through water and oil together (0.92 by Beer's law, PLAN 47z-1d-dark).",
+        "Film Hold 0 closes the ring within 4 s, and dye moved in the reading is told (the controls).",
+        "About seventeen minutes on SwiftShader; its own part."
       ]
     },
     {
@@ -3889,7 +3954,7 @@
     {
       "name": "The rest of a bubble's air, owed until its builds",
       "shard": "lab8",
-      "run": "npm run bubbleair -- --owed=oldplate,species,maze,donor,press,refill",
+      "run": "npm run bubbleair -- --owed=species,maze,donor,press,refill",
       "minutes": 6.1,
       "why": [
         "Written before the builds (PLAN.md 15g-8c, 15g-8e, 15g-8f, 15g-8g;",
@@ -3899,9 +3964,10 @@
         "and fills its hole evenly without airShed, and the app lays no press",
         "under a bubble while the flow round it stays the same; and (38h-16b,",
         "id refill) a bubble shrinking in water and in an oil body leaves its",
-        "freed ring the pool's colour. Since 2026-12-25 oldplate is owed for the",
-        "drifting bubble alone (0.120% against 0.1%, PLAN 38h-16w); its other four",
-        "lines were built with airExclude's levelling and are plain lines. Each owed id",
+        "freed ring the pool's colour. Since 2026-12-25 oldplate is built and out",
+        "of --owed: four lines with airExclude's levelling, then the drifting bubble",
+        "(0.120% against 0.1% before, 0.010% since the carry moves the colour per",
+        "unit of liquid, PLAN 38h-16w). Each owed id",
         "comes out of --owed in the PR that builds it. Lab, so SwiftShader runs",
         "it: about three and a half minutes, in lab8 (PLAN 19k-11c moved it from lab4)."
       ]
@@ -4413,6 +4479,37 @@
         "and of a quarter (0.45 to 0.55, 0.225 to 0.275). Two plates left alone must read the",
         "same picture. Its own part: the lab runs eleven plates. Minutes 8 is a guess from 5",
         "min 55 s on a cloud session's software GPU; replace it with main's first finished run."
+      ]
+    },
+    {
+      "name": "The display cut into two passes draws the one display's picture",
+      "shard": "lab52",
+      "run": "npm run halves",
+      "minutes": 9,
+      "timeout": 20,
+      "why": [
+        "PLAN 50e-7 (src/gpu/displaySplit.ts, scripts/wgsl-split.ts): the plate's display cut",
+        "between two statements of its fragment function, the first half writing what the second",
+        "still reads into float colour targets. The whole display and every lean one (74) are",
+        "cut and both halves built as pipelines; one lean display for each distinct list of",
+        "carried values (16) is drawn in one pass and in two over the same noise, four seeds, and",
+        "compared value for value (786,432 values, 0 may differ); and every carried float those",
+        "pictures hold (441) is turned alone and sent through the second half's restores and the",
+        "first half's writes, and must come back as sent, because the pictures alone never read",
+        "13 of Classic's 29 (covers, the film mix, bubbles and milk are shut on made-up inputs).",
+        "Controls: a second half over a carry nobody wrote must draw another picture (34% of the",
+        "values change, bar 10%), and a restore that reads two channels crossed must be caught",
+        "(2,048 values wrong). The colour and aux outputs vary; wall share is one value on these",
+        "inputs and the check says so (50e-7f). A check of its own, not a part of `npm run wgsl`:",
+        "inside it the shader check went from 4 min 13 s to 10 min 23 s in a nightly part that",
+        "runs 19 to 25 of its 35 minutes, and the Mac's copy would have asked Metal for a",
+        "float-for-float picture nobody has read there (needs 50e-7d). Not a lab check: its own",
+        "part, because no part had nine minutes to spare under PART_ROOM's 18 (lab48 had ten",
+        "until two checks joined it on main while this was written; the emptiest now has six",
+        "and a half). 6 min 37 s in a cloud session; the 9 is that with a slower runner's",
+        "margin until main's first run reads it. The plate",
+        "does not draw in halves (the cut a device can carry fails 50e-7's 0.6 bar), so this",
+        "keeps the splitter true while 50e-7 is open and goes with it if the row closes."
       ]
     },
     {
@@ -5543,7 +5640,9 @@
         "Input 2 picked in the settings, each opened by its id and the earlier",
         "ones closed. Then a stereo feed (14g-1): both channels asked for, and",
         "a tone on input 2 alone heard as loudly as on input 1, from a stand-in",
-        "that gives an ask for one channel input 1 only.",
+        "that gives an ask for one channel input 1 only. And at full level",
+        "(14g-1a): one side alone reads what the same tone on both reads, as do",
+        "two sides of opposite polarity, in the analyser and in the worklet.",
         "Media, not the plate, so no GPU; on the same dist/."
       ]
     },

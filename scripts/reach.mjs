@@ -432,6 +432,17 @@ async function selftest() {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   };
+  // Two of the lines below need esbuild: `--diff` on main reads what each check
+  // imports with it, and without it the script rightly widens to every lab and
+  // browser check and leaves them to the nightly sweep. In a clone with no
+  // `npm install` those two then read as a fault in the selection, which is how
+  // they were reported (19ak-81: both failed in a fresh cloud session, and both
+  // passed after the install, with nothing else changed). So say what is missing
+  // on a line of its own. The two stay red: what they hold was not measured.
+  if (!(await loadEsbuild())) {
+    bad++;
+    console.log(' FAIL esbuild loads, to read what each check imports (npm ci): the two `--diff on main` lines that pick some lab checks cannot hold without it');
+  }
   const SWEEP = 'parts=["logic","lab3"] only=["L","C1"]';
   for (const [mut, env, want, what] of [
     [touch('src/a.ts'), {}, 'parts=["logic","lab","lab3","browser"] only=["L","A","W","V","C1"]', 'a source file runs the lab check importing it and the app\'s checks (three of twelve), not the other lab checks'],
