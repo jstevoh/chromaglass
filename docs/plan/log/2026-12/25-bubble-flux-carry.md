@@ -74,3 +74,6 @@ carries in `25-bubble-carry-totals.md`.
 - **38h-16aj**: still open, untouched: with Oil Bodies on the fields already crossed faces.
 - **46j-4b**: the dye the Mac still reads under its bubbles (1.25 against 0.99) is on the thin gap and is
   not this fault. The reading is in its needs file.
+- **38h-16b**: `npm run bubbleair`'s line for a bubble shrinking in the oil was red on main for passing
+  (0.983 to 0.996 of the pool, bar 0.98 to 1.02) while listed as owed; this change does not move it.
+  It is held now. The same bubble in water still reads 0.940 to 0.980 and stays owed.

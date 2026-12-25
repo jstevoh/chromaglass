@@ -178,6 +178,8 @@
  * (128², main: water 0.955 to 0.981, oil 0.939 to 0.973). Owed
  * while airShed, the donor's patch, is in the source (15g-8f builds the
  * donor that takes it out); a donor built that still misses here is red.
+ * Since 2026-12-25 that is the water's ring alone: the oil's reads 0.983 to
+ * 0.996, inside the bar, and is held.
  *
  * ## press (15g-8g)
  *
@@ -435,7 +437,13 @@ try {
     const where = inOil ? 'in the oil (Oil Bodies)' : 'in water';
     console.log(`refill ${where}: the freed ring ${f3(r.lo)} to ${f3(r.hi)} of the pool, mean ${f3(r.mean)} (${r.n} cells)`);
     if (!(r.n > 50)) check(`refill ${where}: the freed ring has cells to read`, false, `${r.n}`);
-    line('refill', `38h-16b: a bubble shrinking ${where} leaves its freed ring ${REFILL_LOW} to ${REFILL_HIGH} of the pool`, r.lo >= REFILL_LOW && r.hi <= REFILL_HIGH, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
+    // Held in the oil, owed in water, as the small bubble is held among the donor's lines: the oil's
+    // ring reads 0.983 to 0.996 on main and here alike (2026-12-25), so under one id it was red for
+    // passing, and taking `refill` out of --owed would turn the water's 0.940 red instead.
+    const fills = `38h-16b: a bubble shrinking ${where} leaves its freed ring ${REFILL_LOW} to ${REFILL_HIGH} of the pool`;
+    const inBar = r.lo >= REFILL_LOW && r.hi <= REFILL_HIGH;
+    if (inOil) check(fills, inBar, `${f3(r.lo)} to ${f3(r.hi)}`);
+    else line('refill', fills, inBar, `${f3(r.lo)} to ${f3(r.hi)}`, shedKernel);
   }
 
   // ── donor (15g-8f), in a lab without airShed ──
