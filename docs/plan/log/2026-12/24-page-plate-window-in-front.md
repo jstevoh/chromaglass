@@ -98,6 +98,15 @@ only logs a fault, and this helper faults and lives, so the show sits on the int
   engine's first `ready` should take the plate back the way a helper exit does, so the page draws
   the plate itself, and say so on the page.
 
+- **13-native-6b-22c** (S, open): `DawnPlate.swift` is at the repository's limit for one file.
+  Main's own additions had brought it to 96,831 bytes by 2026-12-24, and with this PR's readings
+  written inside it the merged file was 105,808, over the 100 KB (102,400 bytes) that
+  `npm run sizes` allows. The readings' types moved to `DawnPlateReadings.swift` beside it, which
+  leaves the file at 101,795 bytes: 605 bytes of room. The next PR that adds to it turns sizes
+  red unless its new code goes in a file beside it. Split the file as a pure move in its own PR
+  (the helper's process and its messages, the wall, the film and the report are parts a session
+  reads apart).
+
 ## Notes
 
 - **13-native-6b-22**: cause found and fixed in the debug arrangement; the rate is kept by
@@ -123,3 +132,9 @@ only logs a fault, and this helper faults and lives, so the show sits on the int
   alignment). Whether they share a cause is that thread's to find. One lead, not verified: the page
   sends a second rectangle before the helper has read `open`, so the surfaces are made again and
   the first set released.
+- **13-native-6b-22**: after main was brought in, `DawnPlate.swift` was 105,808 bytes (main's
+  own was 96,831), over the 100 KB limit of `npm run sizes`. What this PR added and could stand
+  alone (the start's stages, the refresh arrivals, the windows' state) is now three free types in
+  `DawnPlateReadings.swift` (6,143 bytes), handed what they read the way `PackedPlateHelper` is.
+  `DawnPlate.swift` is 101,795 bytes and keeps where each is touched; nothing of main's changed,
+  and enginewire's two seams read the same text as before the move (138 of 138).

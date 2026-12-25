@@ -374,30 +374,12 @@ final class DawnPlate: NSObject {
     private var closes = 0
     private var dropped = 0
     private var helperEnded = false
-    /// How far this run's start has come, in seconds since `start()`, by the first time each
-    /// stage was reached (13-native-6b-14l): `helper` (the process is running), `pageOpen` and
-    /// `pageRect` (the page's open and its canvas box came through the door), `engineOpen` (the
-    /// open went on to the helper), `ready` or `fault` (the engine's answer) and `begun` (the
-    /// frames started). Touched on the main thread only, as every caller of `stage` is. A page
-    /// run reported nothing at all until its engine said `ready`, so a run that stuck before it
-    /// left no word of where: on the MacBook Pro the run under the page wrote no file, and the
-    /// cause (the helper could not import the box's surfaces) was read from another run's
-    /// leftovers. `reportWaiting` writes these while the wait lasts, and the report keeps them.
-    private var stages: [String: Double] = [:]
-    private var launchedAt = CACurrentMediaTime()
-    /// When the wall's refreshes arrived, as counts (13-native-6b-22), on `frames`: the gaps
-    /// between one callback of its display link and the next, sorted into four widths (under
-    /// 12 ms, which only a 120 Hz screen's pace fits; 12 to 25 ms, a 60 Hz screen's; 25 to
-    /// 50 ms; over 50 ms), the seconds the over-50s took between them, and the longest gap.
-    /// `refreshHz` is only callbacks over seconds, so a link that ticks evenly at 7 Hz and one
-    /// that runs at the screen's pace in short bursts between long stalls read the same there,
-    /// and they have different causes: the first is a link the system slowed, the second a
-    /// link held up by its own presents (it has no drawable to offer until one that was
-    /// presented comes back).
-    private var lastArrival = 0.0
-    private var arrivalWidths = [0, 0, 0, 0]
-    private var arrivalStallSeconds = 0.0
-    private var arrivalLongest = 0.0
+    /// How far this run's start has come and how the wall's refreshes arrived, which a slow or
+    /// stuck run is read by (13-native-6b-22, 13-native-6b-14l). Both are types of
+    /// DawnPlateReadings.swift, where what each holds and why is written: `launch` is touched on
+    /// the main thread only, as every caller of `stage` is, and `arrivals` on `frames`.
+    private var launch = PlateLaunch()
+    private var arrivals = RefreshArrivals()
     /// The stepped film is closed and the app on its way out (filmEnd), page mode included.
     private var filmDone = false
     /// The surfaces' format (13-native-6b-9): rgba16float on a display with headroom in page
@@ -784,7 +766,7 @@ final class DawnPlate: NSObject {
         // the same plate without the page reads 119 at 120 Hz. `--plate-behind` leaves the
         // window where it was, for the "before" of that reading. Under the page there is no
         // window of the plate's own: the show's window holds the layer.
-        launchedAt = CACurrentMediaTime()
+        launch.started()
         if let window {
             if !(options.page && options.behind) { window.level = .floating }
             window.makeKeyAndOrderFront(nil)
@@ -1081,7 +1063,7 @@ final class DawnPlate: NSObject {
             // (arrived) are the link's and not this queue's.
             wall.onRefresh = { [weak self] target, _ in
                 let now = CACurrentMediaTime()
-                self?.frames.async { self?.arrived(at: now); self?.tick(target: target, stamped: true) }
+                self?.frames.async { self?.arrivals.arrived(at: now); self?.tick(target: target, stamped: true) }
             }
         } else {
             // The display link of whichever view holds the layer; under the page, none until the
@@ -1424,35 +1406,8 @@ final class DawnPlate: NSObject {
     }
 
     /// The first time a stage of this run's start is reached, in seconds since `start()`
-    /// (`stages`). Main thread.
-    private func stage(_ name: String) {
-        if stages[name] == nil { stages[name] = ((CACurrentMediaTime() - launchedAt) * 1000).rounded() / 1000 }
-    }
-
-    /// One refresh of the wall's link arrived at `now`, a time read on the link's own thread:
-    /// its gap from the one before goes into the counts (`arrivalWidths`). On `frames`.
-    private func arrived(at now: Double) {
-        if lastArrival > 0 {
-            let gap = now - lastArrival
-            arrivalWidths[gap < 0.012 ? 0 : gap < 0.025 ? 1 : gap <= 0.05 ? 2 : 3] += 1
-            if gap > 0.05 { arrivalStallSeconds += gap }
-            arrivalLongest = max(arrivalLongest, gap)
-        }
-        lastArrival = now
-    }
-
-    /// What a page run that has not begun is waiting for, in words, from the stages it has
-    /// reached (main thread). The order is the order a start goes in: the helper runs, the
-    /// page sends its open, under the page it then sends its canvas box, the open goes on to
-    /// the helper with surfaces of that box, and the helper's engine answers `ready`.
-    private func waitingFor() -> String {
-        if helperEnded { return "nothing: the helper ended" }
-        if stages["fault"] != nil { return "nothing: the helper's engine faulted (see errors)" }
-        if stages["pageOpen"] == nil { return "the page's open" }
-        if options.under, stages["pageRect"] == nil { return "the page's canvas box (rect)" }
-        if stages["engineOpen"] == nil { return "the open sent on to the helper" }
-        return "the engine's ready"
-    }
+    /// (`launch`, a `PlateLaunch`). Main thread.
+    private func stage(_ name: String) { launch.reach(name) }
 
     /// A page run whose engine has not said `ready` writes where it stands, every `--seconds`,
     /// to `<out>-waiting.json` beside the report (13-native-6b-14l). The report itself is
@@ -1468,31 +1423,16 @@ final class DawnPlate: NSObject {
         var wallState: [String: Any] = [:]
         for (k, v) in wall.stateAndReset(false) { wallState[k] = v }
         let out: [String: Any] = [
-            "waiting": true, "waitingFor": waitingFor(), "seconds": CACurrentMediaTime() - launchedAt,
-            "launch": stages, "under": options.under, "errors": errors,
+            "waiting": true, "waitingFor": launch.waitingFor(helperEnded: helperEnded, under: options.under),
+            "seconds": launch.seconds, "launch": launch.stages, "under": options.under, "errors": errors,
             "fromPage": fromPageCounts, "toPage": toPageCounts, "held": waiting.count, "dropped": dropped,
-            "wall": wallState, "windows": windowsNow(), "appActive": NSApp.isActive,
+            "wall": wallState, "windows": PlateWindows.now(plate: window), "appActive": NSApp.isActive,
         ]
         let name = options.out.deletingPathExtension().lastPathComponent + "-waiting.json"
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out.deletingLastPathComponent().appendingPathComponent(name))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + options.seconds) { [weak self] in self?.reportWaiting() }
-    }
-
-    /// The app's windows as the screen has them now (main thread): which is the plate's own,
-    /// where each sits, its level, and whether the system counts any of it as visible. A
-    /// plate drawn into a window that another covers whole is presented at whatever pace the
-    /// system gives a window nobody can see (13-native-6b-22), so a report says which it was.
-    private func windowsNow() -> [[String: Any]] {
-        NSApp.windows.map { w -> [String: Any] in
-            let f = w.frame
-            let frame: [Double] = [f.origin.x, f.origin.y, f.width, f.height].map { Double($0).rounded() }
-            return [
-                "title": w.title, "frame": frame, "level": w.level.rawValue, "visible": w.isVisible,
-                "occluded": !w.occlusionState.contains(.visible), "key": w.isKeyWindow, "plate": w === window,
-            ]
-        }
     }
 
     /// What `frames` counted, read once for a report (main thread).
@@ -1611,15 +1551,11 @@ final class DawnPlate: NSObject {
         ]
         // What tells a slow wall's causes apart (13-native-6b-22): how the start went, which
         // window the plate was in and whether the screen was showing it, and how the wall's
-        // refreshes arrived (evenly, or in bursts between stalls; see `arrivalWidths`).
-        out["launch"] = stages
-        out["windows"] = windowsNow()
+        // refreshes arrived (evenly, or in bursts between stalls; see `RefreshArrivals`).
+        out["launch"] = launch.stages
+        out["windows"] = PlateWindows.now(plate: window)
         out["appActive"] = NSApp.isActive
-        out["refreshArrivals"] = frames.sync { () -> [String: Any] in
-            ["gaps": arrivalWidths.reduce(0, +), "under12ms": arrivalWidths[0], "from12to25ms": arrivalWidths[1],
-             "from25to50ms": arrivalWidths[2], "over50ms": arrivalWidths[3],
-             "over50msSeconds": (arrivalStallSeconds * 1000).rounded() / 1000, "longestMs": (arrivalLongest * 1000).rounded()]
-        }
+        out["refreshArrivals"] = frames.sync { () -> [String: Any] in arrivals.report }
         if let data = try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: options.out)
         }
