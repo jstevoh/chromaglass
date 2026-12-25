@@ -17,8 +17,10 @@ import WebKit
 /// view in front of it, transparent. The page draws nothing on its canvas in this mode (its
 /// plate runs on the helper, so the canvas never gets a context and stays clear), and the
 /// style below takes the black off the page and off every box that holds the canvas, so the
-/// plate shows through exactly where the canvas is, and the desks, which are beside the
-/// canvas and not around it, keep their own backgrounds over the rest. A press on the
+/// plate shows through exactly where the canvas is. The desk is NOT beside the canvas: its
+/// root lies across the whole window with the canvas's box laid over a hole in it, so its
+/// background is taken off too and painted again from that hole outward (see `clearScript`,
+/// PLAN 13-native-1h-13), and the desk keeps its own look over the rest. A press on the
 /// canvas is the web view's, as it always was, so the page's hands, menus and focus are
 /// untouched; what changed is only what lies under the glass.
 ///
@@ -45,11 +47,35 @@ final class PlateUnderPage {
     /// The Preview's canvas (`#liquid-canvas-draft`, 13-native-6c-2) is named beside the
     /// wall's: its box is a rounded black card over the plate, and its plate lies under the
     /// glass as the wall's does, so the card has to be as clear as the wall's box.
+    ///
+    /// The desk (PLAN 13-native-1h-13). The lines above were written believing the desks lie
+    /// beside the canvas. They do not: the desk's root is one box across the whole window
+    /// (`[data-desk]`, src/components/desk/Desk.tsx) with its own near-black background, and
+    /// the canvas's box is a sibling laid OVER a hole in it (`[data-plate-hole]`). In a
+    /// browser the canvas paints over that background, so nobody saw it; here the canvas is
+    /// clear, so the desk's background was what the glass showed where the plate should be.
+    /// Reported: the release check of 1.3.3397 captured a black box on the laptop while the
+    /// projector's wall, which has no page over it, was lit. Measured: the capture's box
+    /// read a mean of 11, and the desk's background is rgb(10, 10, 11); `npm run metalpage`
+    /// line 8c, which runs this script on the built page, read 5 of 5 points of the plate's
+    /// box covered by the desk with the opening splash already gone.
+    ///
+    /// Why not simply take the desk's background off: its columns and bars have none of
+    /// their own and would turn into whatever lies under the glass. So the background is
+    /// painted again as the hole's own shadow, a spread with no blur wide enough to cover any
+    /// window, which by CSS's own rule paints outside the box and never inside it, in the
+    /// desk's own colour (`--color-bg`, so a theme still decides it). The hole goes one step
+    /// under the desk's other parts (`z-index: -1` inside the desk's own stacking context),
+    /// so the shadow lies exactly where the background lay: over nothing the desk draws.
+    /// `:has` keeps the rule off a desk drawn without the hole, which keeps its background.
+    /// The page's soft glow (`[data-glow]`, behind the desk, never seen in a browser) would
+    /// tint the plate through the hole by up to a twentieth, so it is not drawn here.
+    /// The phone's layout has no desk and no plate under the page; nothing here reaches it.
     static let clearScript = """
     (() => {
       const s = document.createElement('style');
       s.id = '\(PlateFallback.clearStyleId)';
-      s.textContent = 'html, body, *:has(#liquid-canvas), #liquid-canvas, *:has(#liquid-canvas-draft), #liquid-canvas-draft { background: transparent !important; }';
+      s.textContent = 'html, body, *:has(#liquid-canvas), #liquid-canvas, *:has(#liquid-canvas-draft), #liquid-canvas-draft, [data-desk]:has([data-plate-hole]) { background: transparent !important; } [data-plate-hole] { position: relative; z-index: -1; box-shadow: 0 0 0 200vmax var(--color-bg); } [data-glow] { display: none !important; }';
       (document.head || document.documentElement).appendChild(s);
     })();
     """

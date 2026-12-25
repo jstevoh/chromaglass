@@ -102,8 +102,16 @@
  *      (`PlateSeen.coverScript`, out of the Swift source), run here on the
  *      built page with the app's clear style in: the splash covers the plate
  *      while it stands and is named, nothing covers it once the splash has
- *      left, and with the clear style taken out the page's own black does,
- *      the control (13-native-1h-13);
+ *      left (the desk's own background included, which lay across the
+ *      plate's box until this item), and with the clear style taken out the
+ *      page's own black does, the control (13-native-1h-13);
+ *  8d. door: the picture, which shares nothing with that reading. The page is
+ *      photographed with no backdrop under it, so what it leaves clear comes
+ *      back with no alpha, which is where the app's Metal plate shows: with
+ *      the app's clear style in, the plate's box is clear and the desk around
+ *      it is drawn as it is without the style; with the style as it was before
+ *      this item the box is painted, and with the desk's background simply
+ *      taken off the desk itself is clear, the two controls (13-native-1h-13);
  *   9. preview control: with the wall's door alone, the Preview's plate is
  *      the page's own engine, and mounting it asks for a GPU adapter the
  *      page had not asked for before (the ask 13-native-6c-2 removes, seen
@@ -211,6 +219,24 @@ const ASKS = 3;
  * stalled after its first frame would leave.
  */
 const FRAMES_MIN = 6;
+/*
+  The picture's bars (line 8d, 13-native-1h-13), each beside what it measured
+  on the built page at 1280 x 720, the plate's box 548 x 190. The box is not
+  wholly clear on a first start, and should not be: the hint card ("Drag on the
+  plate to pour") stands over its middle, 13.3% of it, as it does over the
+  page's own plate. So "clear" is four fifths of the box (measured 86.69% with
+  the app's style in, 86.73% with the desk's background simply off), and
+  "painted" is under a hundredth of it clear (measured 0.00% with the style as
+  it was, and with none). The desk outside the box may differ from the desk
+  without the style in half a percent of its pixels (measured 0.01%: a meter
+  that moved between two pictures), and the control that takes the desk's
+  background off without painting it back must leave over a tenth of the
+  outside clear (measured 25.65%).
+*/
+const GLASS_CLEAR = 0.8;
+const GLASS_PAINTED = 0.01;
+const GLASS_CHANGED = 0.005;
+const GLASS_BARE = 0.1;
 
 const results = [];
 const line = (name, ok, detail) => { results.push(ok); console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`); };
@@ -426,13 +452,80 @@ async function phase(browser, door) {
       return read();
     }, read.toString());
     const coverGone = await cover();
-    const styled = await page.evaluate((id) => {
-      const style = document.getElementById(id);
-      style?.remove();
-      return !!style;
-    }, CLEAR.id);
+    /*
+      The picture, a second witness that shares nothing with the cover reading
+      (13-native-1h-13). The reading walks the page's boxes and their styles;
+      this asks the browser for what it actually painted, with no backdrop under
+      the page (`omitBackground`), so a pixel the page left clear comes back with
+      no alpha, which is exactly where the app's Metal plate would show. Four
+      pictures of the same page a moment apart: the app's clear style in; the
+      style as it was before this item (the desk's rule struck out); the obvious
+      fix (the desk's background simply taken off, nothing painted back); and no
+      style at all, which is the desk as a browser draws it. Two questions: is
+      the plate's box clear, and is everything outside it what the desk drew
+      without the style. The struck-out styles are made from the app's own text,
+      and a rule that is not found throws: a control that quietly ran the real
+      style would agree with it and prove nothing.
+    */
+    const restyle = (script) => page.evaluate(({ id, script }) => {
+      document.getElementById(id)?.remove();
+      if (script) eval(script);
+      return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(!!document.getElementById(id)))));
+    }, { id: CLEAR.id, script });
+    const strike = (text, part) => {
+      if (!text.includes(part)) throw new Error(`metalpage: the app's clear style has no "${part}" to strike out for the control`);
+      return text.replace(part, '');
+    };
+    const HOLE = ' [data-plate-hole] { position: relative; z-index: -1; box-shadow: 0 0 0 200vmax var(--color-bg); }';
+    const naive = strike(CLEAR.script, HOLE);
+    const before13 = strike(naive, ', [data-desk]:has([data-plate-hole])');
+    const shot = async () => (await page.screenshot({ omitBackground: true, type: 'png' })).toString('base64');
+    const styledIn = await page.evaluate((id) => !!document.getElementById(id), CLEAR.id);
+    const shotIn = await shot();
+    await restyle(before13);
+    const shotOld = await shot();
+    await restyle(naive);
+    const shotNaive = await shot();
+    const styled = styledIn && (await restyle(null)) === false;
     const coverBare = await cover();
-    out.splash = { ...first, after, styled, coverUp, coverGone, coverBare };
+    const shotBare = await shot();
+    const probe = await browser.newPage();
+    const versus = (a, b) => probe.evaluate(async ({ a, b, box, wide }) => {
+      const pixels = async (b64) => {
+        const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' });
+        const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
+        const cv = new OffscreenCanvas(bmp.width, bmp.height);
+        const cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(bmp, 0, 0);
+        return cx.getImageData(0, 0, bmp.width, bmp.height);
+      };
+      const [A, B] = [await pixels(a), await pixels(b)];
+      if (A.width !== B.width || A.height !== B.height) return null;
+      const k = A.width / wide;
+      const [x0, y0, x1, y1] = [box[0] * k, box[1] * k, (box[0] + box[2]) * k, (box[1] + box[3]) * k];
+      let inside = 0, clear = 0, outside = 0, changed = 0, bare = 0;
+      for (let y = 0; y < A.height; y++) {
+        for (let x = 0; x < A.width; x++) {
+          const i = (y * A.width + x) * 4;
+          // Four pixels of margin either way: the hole's hairline and the rounded corners
+          // belong to neither question.
+          if (x >= x0 && x < x1 && y >= y0 && y < y1) {
+            inside++;
+            if (A.data[i + 3] < 13) clear++;
+          } else if (x < x0 - 4 || x >= x1 + 4 || y < y0 - 4 || y >= y1 + 4) {
+            outside++;
+            if (A.data[i + 3] < 13) bare++;
+            if (Math.max(Math.abs(A.data[i] - B.data[i]), Math.abs(A.data[i + 1] - B.data[i + 1]), Math.abs(A.data[i + 2] - B.data[i + 2]), Math.abs(A.data[i + 3] - B.data[i + 3])) > 2) changed++;
+          }
+        }
+      }
+      return { clear: clear / inside, changed: changed / outside, bare: bare / outside, inside, outside };
+    }, { a, b, box: coverGone.box, wide: 1280 });
+    const glass = coverGone?.box?.length === 4
+      ? { fixed: await versus(shotIn, shotBare), old: await versus(shotOld, shotBare), naive: await versus(shotNaive, shotBare), still: await versus(shotBare, shotBare) }
+      : null;
+    await probe.close();
+    out.splash = { ...first, after, styled, coverUp, coverGone, coverBare, glass };
   }
   /*
     The small words (13-native-6c-5): the window resized (a real resize, the
@@ -755,6 +848,17 @@ try {
         && !!bare?.canvas && bare.covered === 1 && !bare.by.includes('#cg-intro') && bare.by.length > 0
         && [up, gone, bare].every((c) => c.box[2] > 100 && c.box[3] > 100 && c.ms < 50),
       `splash up: ${cvSay(up)}; splash gone: ${cvSay(gone)}; clear style out: ${cvSay(bare)}; the plate's box ${gone?.box ? `${Math.round(gone.box[2])} x ${Math.round(gone.box[3])}` : 'unread'}${sp?.styled ? '' : '; the clear style was not in the page'}`);
+    const gl = sp?.glass;
+    const pct = (v) => (v === undefined || v === null ? '?' : `${(v * 100).toFixed(2)}%`);
+    const glSay = (g) => (g ? `box ${pct(g.clear)} clear, outside ${pct(g.changed)} changed and ${pct(g.bare)} clear` : 'unread');
+    line('door: in the picture of this page with no backdrop the plate\'s box is clear with the app\'s clear style in and the desk around it is drawn as without the style; the style as it was leaves the box painted and the desk\'s background simply taken off leaves the desk clear (the controls)',
+      d.wall && !!sp?.styled && !!gl?.fixed && !!gl.old && !!gl.naive && !!gl.still
+        && gl.fixed.clear >= GLASS_CLEAR && gl.fixed.changed <= GLASS_CHANGED && gl.fixed.bare <= GLASS_CHANGED
+        && gl.old.clear <= GLASS_PAINTED
+        && gl.naive.clear >= GLASS_CLEAR && gl.naive.bare > GLASS_BARE
+        && gl.still.clear <= GLASS_PAINTED && gl.still.changed === 0
+        && gl.fixed.inside > 10_000 && gl.fixed.outside > 100_000,
+      `clear style in: ${glSay(gl?.fixed)}; as it was: ${glSay(gl?.old)}; background only off: ${glSay(gl?.naive)}; no style: ${glSay(gl?.still)}; ${gl?.fixed ? `${gl.fixed.inside} px in the box, ${gl.fixed.outside} outside` : 'no picture'}`);
 
     // The Preview with a wall up (13-native-6c-2): the wall's door alone, then both.
     const pc = await preview(browser, true);

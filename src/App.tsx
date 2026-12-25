@@ -2773,8 +2773,8 @@ export default function App() {
         onCloseHelp={dh.handlers.onCloseHelp}
       />
 
-      {/* ── Background Glow ────────────────────────────────────── */}
-      <div className="fixed inset-0 pointer-events-none z-0">
+      {/* Background glow; the Mac app's clear style hides it by name (13-native-1h-13) */}
+      <div className="fixed inset-0 pointer-events-none z-0" data-glow>
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[80vw] h-[80vh] bg-blue-500/5 blur-[120px] rounded-full" />
         <div className="absolute top-1/4 left-1/4 w-[40vw] h-[40vh] bg-purple-500/5 blur-[100px] rounded-full" />
       </div>
