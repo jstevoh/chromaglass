@@ -632,6 +632,18 @@
       ]
     },
     {
+      "name": "Main's slow checks run once per five merges or thirty minutes, and a started run is never replaced",
+      "shard": "logic",
+      "run": "npm run mainchecksdue -- --selftest",
+      "why": [
+        "Main's checks were jobs of every deploy, one suite at a time with one waiting, and each",
+        "merge replaced the waiting one: 293 of 399 runs read cancelled in the week to 2026-12-24,",
+        "none green. scripts/mainchecksdue.mjs, known answers: a batch is five commits or thirty",
+        "minutes since the last suite's tree, nothing starts while one runs, and that evening's 51",
+        "merges replayed start suites that all finish; deploy.yml calls it and holds no check itself."
+      ]
+    },
+    {
       "name": "The culprit of a red on main is read from the check's own line, walked back to its last green",
       "shard": "logic",
       "run": "npm run culprit -- --selftest",
@@ -3360,7 +3372,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3384,7 +3396,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3541,7 +3553,7 @@
         "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
         "unbroken; and the lab's real plate drawing it, its mean brightness held",
         "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
+        "One run in parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
         "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
         "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
         "and asks for a WebGPU adapter.",
@@ -3550,29 +3562,33 @@
       ]
     },
     {
-      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): the drive that breaks the pattern into motion",
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twice the threshold a grown pattern holds its place",
       "shard": "lab18",
-      "run": "npm run faraday -- --part=break",
-      "minutes": 25,
+      "run": "npm run faraday -- --part=break2",
+      "minutes": 22,
+      "timeout": 31,
       "why": [
-        "The dish on a shaker (PLAN 48f, src/gpu/faraday.ts), the standing wave the",
-        "music's cord on Shake grows, on the app's own grid and substeps on the GPU",
-        "(scripts/faraday.mjs): no pattern at 0.7 of the threshold and its light",
-        "invisible; at 3x the threshold growth at the Mathieu equation's Floquet rate",
-        "within 20%; the pattern's wavelength within 10% of the dispersion relation's",
-        "root at 20, 50 and 100 Hz, saturated and finite under breaking steepness; and",
-        "the ring-down at the water's damping within 25% once the shake stops; the",
-        "dial's top (2 g at 10 and 150 Hz, and at 10 Hz in 0.1 s frames) finite and",
-        "unbroken; and the lab's real plate drawing it, its mean brightness held",
-        "within 2%, still again after the shaker goes off and on.",
-        "One run in three parts since PLAN.md 19ak-40 (`--part`): whole, on the app's",
-        "own grid and substeps, it ran past the 25 minutes a Measure part has (cut at",
-        "24:55 on main's 445d55f deploy, 8:42 on 2026-11-23). Each part opens the lab",
-        "and asks for a WebGPU adapter.",
-        "In lab18 alone: four dishes at 2x and 12x the threshold, with and without their",
-        "mean flow, for 18 to 38 simulated seconds each. Past 25 minutes on SwiftShader",
-        "(cut at 24:55 on PR #1299's run with riding the flow before it): never finished on",
-        "CI, PLAN.md 19ak-40b."
+        "The dish on a shaker (PLAN 48f, scripts/faraday.mjs), grown from its own noise at 2x the",
+        "threshold: it holds its place over four seconds with its mean flow and without; the mean",
+        "flow does move it; its defects drive a slow stream a perfect stripe does not; and a grown",
+        "square streams only a little. It steps ride's still dishes again for the numbers it is",
+        "judged against, without their lines.",
+        "In lab18 alone, two thirds of what was `--part=break` until 2026-12-25: that part took 32:42",
+        "and 34:09 on the two nights it finished and was cut at the job's 35 on the others (PLAN.md",
+        "19ak-40b). 80 of its 126 simulated seconds, so 21 to 22 minutes at the rate of those nights."
+      ]
+    },
+    {
+      "name": "Faraday waves stand up from the liquid's physics (SwiftShader): at twelve times it the pattern breaks into motion",
+      "shard": "lab50",
+      "run": "npm run faraday -- --part=break12",
+      "minutes": 11.5,
+      "timeout": 22,
+      "why": [
+        "The other half of `--part=break` (above): at 12x the threshold the grown pattern is a",
+        "different one four seconds later and still changing ten seconds on, the same dish with",
+        "its mean flow cut settles, and its defects drive a faster stream than 2x is held under.",
+        "In lab50, away from break2 (PLAN.md 19ak-40b): 41 of the 126 simulated seconds, 11 minutes."
       ]
     },
     {
@@ -3801,19 +3817,22 @@
     },
     {
       "name": "The soap film on the plate",
-      "shard": "lab23",
+      "shard": "lab51",
       "run": "npm run soapplate",
-      "minutes": 5.4,
+      "minutes": 8,
+      "timeout": 16,
       "why": [
         "Soap Film draws the frame's own draining film (PLAN 32d, gpu/soapFilmPlate.ts):",
         "off is the plate to the byte and makes no film; on, the plate's colours follow the",
         "CPU reference's picture of the film's read-back thickness cell for cell and not",
         "upside down; the look is lit, not black, and a rainbow (the 2026-11-12 report's",
         "numbers); the plate's flow moves the film without making or losing any; a drained",
-        "film is drawn again top first; Film Angle follows Snell's law. On the lab's",
+        "film is drawn again top first, its thick film's push asking for no more sub-steps than",
+        "the frame's pace, and no push however hard past the solver's cap; Film Angle follows Snell's law. On the lab's",
         "software WebGPU, beside the soap film's GPU control.",
-        "In lab23 since 19ak-57 (2026-12-14), out of lab2: lab2 added to 21.1 on the slow runner",
-        "(lampzero 12.6)."
+        "In lab51 since 2026-12-25, out of lab23: until then the redraw hung in the thick film's",
+        "sub-steps and no sweep finished lab23; with its new lines lab23 (leandisplay 11.4) had no",
+        "room. Its bound is its own, so a film that stalls again is one red line, not a cut part."
       ]
     },
     {
@@ -4466,7 +4485,7 @@
     },
     {
       "name": "The display cut into two passes draws the one display's picture",
-      "shard": "lab49",
+      "shard": "lab52",
       "run": "npm run halves",
       "minutes": 9,
       "timeout": 20,

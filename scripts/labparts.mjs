@@ -28,8 +28,8 @@
      nothing on each read would move half the lab whenever one was added.
   2. What does not fit goes, longest first, into the part it leaves fullest,
      and into a new part, the lowest number not in use, when none has room.
-  3. A check longer than the room is alone in its part, as faraday's `break`
-     already was: it has nowhere to move, and the job's own bound holds it.
+  3. A check longer than the room is alone in its part, as faraday's `break2`
+     is: it has nowhere to move, and the job's own bound holds it.
   4. A check that says no minutes stays where it is written and weighs
      nothing. It cannot be placed, and it does not need to be: `npm run
      checks` names it and is red until it says them (`unmeasured`, below).
@@ -80,7 +80,7 @@ export const laneShards = (shards) => ({ ...shards, measure: [...new Set((shards
   slower than any measured, about a third. A check alone in its part is
   held by the bound itself (it has nowhere to move; a check past the room
   alone is split with its own `--part`, as faraday's, garden's and
-  satellites' are, or said in PLAN, as faraday's `break` is in 19ak-40b).
+  satellites' are; faraday's `break` was the last, two parts since 19ak-40b).
   The minutes are a reading, not a bar: when a check grows, its line there
   is raised with the run that measured it, and the packing does the rest.
 */

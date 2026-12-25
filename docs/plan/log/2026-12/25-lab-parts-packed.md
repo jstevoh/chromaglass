@@ -27,7 +27,8 @@ to do it.
 | fullest part of two or more checks | 20.9 min | 18.0 min |
 | checks that run in another part than the one written | | 1 of 596 |
 | lab parts | 49 | 50 |
-| fifty more checks merged one at a time | | 0 parts overfilled (80 parts) |
+| the same after PR 2214, which moved that check by hand | 52 parts, 18.0 min | 52 parts, 18.0 min, 0 of 598 moved |
+| fifty more checks merged one at a time, on that tree | | 0 parts overfilled (52 parts to 82) |
 
 The two merges of 12-25 are now a line of the check: the parts as they were written add to 18.4 and
 20.9, and pack to 18 or less.
