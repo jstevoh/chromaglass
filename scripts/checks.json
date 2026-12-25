@@ -1914,6 +1914,31 @@
       ]
     },
     {
+      "name": "A heap or a vmmap the native soak saw does not fail the minutes it held, and nothing else is let off",
+      "shard": "logic",
+      "run": "npm run nativesoakprobe",
+      "timeout": 2,
+      "why": [
+        "macOS's `heap` and `vmmap` hold the process they read for seconds, and the native soak",
+        "read its own probes as frame and gap FAILs (minutes 75, 90 and 178 of the 3 h run of",
+        "2026-12-23, PLAN 54r-1n-e). scripts/nativesoakProbe.mjs has the soak look at the process",
+        "list once a second, keep the stretch a memory tool spent on the app or on a WebKit page",
+        "or GPU process of this soak, and judge frames, the gap, the plate's pace and the page's",
+        "stall on the rest of the minute. This check runs those sums on made soaks with known",
+        "answers: a probe over each pause at minutes 75, 90 and 178 of 180 passes and the rows",
+        "say which; with no probe seen still FAIL, as do a 30 s freeze with a 4 s probe inside",
+        "it, a pause in a minute no probe touched, a pause after the probe in the same minute,",
+        "and a page row that claims its own allowance. The allowance has two caps of its own:",
+        "probes over 5% of the judged minutes fail the probe mark, and so does any one hold over",
+        "20 s, the warm-up and the time after the last minute included, so one tool left running",
+        "cannot cover a freeze. A probe aimed at the caffeinate, at WebKit's Networking process",
+        "or at somebody else's pid with one of our names as a flag's value excuses nothing, and",
+        "a look that came late does not stretch a span back past three seconds. It also finds",
+        "stand-in processes named heap and vmmap in a real `ps`, not look-alikes, and reads the",
+        "soak's source for the wiring. Node only, about five seconds."
+      ]
+    },
+    {
       "name": "Swift's fingers and the ear reach the helper",
       "shard": "logic",
       "run": "npm run enginehop -- --lane-only",
