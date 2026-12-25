@@ -31,13 +31,16 @@ own plate and React's meters are told ten a second, as before. The Mac helper's 
 ride beside its settings and lays it over. Phone: the phone's plate is the same component and
 takes the same `Ear.news`; no phone file or touch handler changed.
 
-**Measured** (`npm run seamwords`, new, 27 lines, node, about a second): of a laptop's four
+**Measured** (`npm run seamwords`, new, 35 lines, node, about a second): of a laptop's four
 screen answers the one that changed is read by the real `probeScreen` in the worker (high
-range false → true; the answers of the open still say false, the control); a marked knock at
+range false → true; with the page's screen turned and no word sent it stays false, the control); a marked knock at
 2.00 s is no kick in the worker's ear and the Mac's, and the frame still counts from the kick
 at 1.00 s; a mark that comes after the knock and before the frame takes it out too, where a
 reader with no marks and one that judged only on arrival both let it through; 60 of 60
-readings a second reach a plate that asks for each, 10 one that does not. `npm run ridewire`
+readings a second reach a plate that asks for each, 10 one that does not. A review broke the
+code in 33 ways and the check as first written stayed green on 28 of them: it looked at the kick
+and never at the beat, which the plate counts by first, and at each part but not the lines that
+join them. All 33 turn it red now. `npm run ridewire`
 44 → 47 lines: with `dishSpread` and `macroZoom` ridden, the page places the hand by the
 engine's number at each of seven steps, and by the desk's settings alone it would not. Letting
 go of a listener, or placing the hand by the desk's settings, turned lines red each time.
