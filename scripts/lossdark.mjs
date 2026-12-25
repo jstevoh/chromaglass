@@ -50,18 +50,22 @@ function newFade(answers = true) {
   return { fade: (now) => ringFade(ring, now), done: (now) => { if (answers) ringDrawn(ring, now); }, ring };
 }
 
-/** The new device's first `ms`: what is on the wall and when, with a first frame that takes `first` ms and 8 ms each after it. */
-function wall(rule, first, ms = first + 2500) {
+/**
+ * The new device's first `ms`: what is on the wall and when, with a first frame that takes `first` ms and 8 ms each after it.
+ * `late`: how long the word of the first frame's finish is on its way. `depth`: how many frames may wait unfinished.
+ */
+function wall(rule, first, ms = first + 2500, { late = 0, depth = DEPTH } = {}) {
   const queue = [], shown = [];
-  let free = 0, told = false;
+  let free = 0, word = Infinity, told = false;
   for (let now = 0; now <= ms; now += REFRESH) {
     while (queue.length && queue[0].done <= now) {
       const f = queue.shift();
       shown.push(f);
-      // The word that the first frame is done comes with its finish, before the next refresh's frame is drawn.
-      if (!told) { told = true; rule.done(f.done); }
+      if (word === Infinity) word = f.done + late;
     }
-    if (queue.length >= DEPTH) continue;
+    // On time, the word that the first frame is done comes with its finish, before the next refresh's frame is drawn.
+    if (!told && word <= now) { told = true; rule.done(word); }
+    if (queue.length >= depth) continue;
     const level = rule.fade(now);
     free = Math.max(free, now) + (shown.length || queue.length ? 8 : first);
     queue.push({ done: free, level });
@@ -96,6 +100,21 @@ for (const first of [8, 400, 2000, 15_500]) {
     `first light at ${lit?.done.toFixed(0)} ms, largest step ${(r.worst * 100).toFixed(0)} %, ends at ${shown.at(-1).level}`);
 }
 
+// 2b. A word that comes after the hold has run out finds the plate rising or up, and does not take it down again.
+for (const [what, first, how] of [
+  ['the word seven seconds late', 30, { late: 7000 }],
+  ['the word late by the hold and half the fade', 30, { late: HOLD_MS + FADE_MS / 2 }],
+  ['a first picture of 5.4 s and no limit on the frames behind it', 5400, { depth: Infinity }],
+  ['a first picture of 15.5 s and no limit on the frames behind it', 15_500, { depth: Infinity }],
+]) {
+  const shown = wall(newFade(), first, 20_000, how), r = rise(shown);
+  check(`2b. ${what}: up once, and never down`, !r.drops && r.worst <= 0.08 && shown.at(-1).level === 1,
+    `largest step ${(r.worst * 100).toFixed(0)} %, ${r.drops ? 'it falls' : 'no fall'}, ends at ${shown.at(-1).level}`);
+}
+
+// 2c. The two lengths themselves, as the plan and checks.json promise them: the bounds above are read from the same constants.
+check('2c. the fade is six tenths of a second, and the black is held for five seconds at most', FADE_MS === 600 && HOLD_MS <= 5000, `${FADE_MS} ms, ${HOLD_MS} ms`);
+
 // 3. No fade where there was no loss, and none left over after one.
 {
   const never = makeLiquidRing();
@@ -120,7 +139,8 @@ for (const first of [8, 400, 2000, 15_500]) {
   const r = ringDrawn(ring, 5710);
   check('4. a loss with two refused asks: 4.71 s in all, cut where each thing was waited on',
     during.darkNow && !ringReport(ring, 5710).darkNow && r && r.ms === 4710 && r.wait === 3010 && r.device === 100 && r.pipelines === 1200 && r.frame === 400 && r.losses === 1
-      && ringReport(ring, 6000).dark === r && ringDrawn(ring, 5720) === null,
+      && ringReport(ring, 6000).dark === r && ringDrawn(ring, 5720) === null
+      && darkLine(r) === 'the plate was dark for 4.71 s: 3.01 s waiting to ask, 0.10 s for the device, 1.20 s for its pipelines, 0.40 s to the first picture',
     r ? darkLine(r) : 'no reading');
 }
 
@@ -141,14 +161,18 @@ for (const first of [8, 400, 2000, 15_500]) {
     r ? darkLine(r) : 'no reading');
 }
 
-// 6. The next loss is its own.
+// 6. The next loss is its own: its clock, and its black. The first one is played as a show plays it, frames asked for
+// before and after the word, since what it leaves behind is what a second fade could start from.
 {
   const { ring } = newFade();
-  ringDrawn(ring, 500);
+  ringFade(ring, 10); ringFade(ring, HOLD_MS + 100); ringDrawn(ring, HOLD_MS + 150); ringFade(ring, HOLD_MS + 200); ringFade(ring, 60_000);
   ringLost(ring, 90_000, true);
   darkAsked(ring.dark, 90_000); darkDevice(ring.dark, 90_050); ringUp(ring, 90_100);
+  const first = ringFade(ring, 90_110);
   const r = ringDrawn(ring, 90_300);
-  check('6. a loss an hour later starts its own clock', r?.ms === 300 && r.losses === 1, r ? darkLine(r) : 'no reading');
+  const half = ringFade(ring, 90_300 + FADE_MS / 2);
+  check('6. a second loss, a minute and a half later, starts its own clock and comes up from black again', r?.ms === 300 && r.losses === 1 && first === 0 && near(half, 0.5),
+    `${r ? darkLine(r) : 'no reading'}; its first frame at ${first}, half way ${half}`);
 }
 
 const passed = checks.filter(Boolean).length;

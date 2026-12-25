@@ -1878,7 +1878,8 @@
         "pipelines had compiled, so a slow first picture came on at most of its",
         "light in one step; it now starts when the GPU has finished the first",
         "picture. The old rule is the control, and a queue that never answers",
-        "holds the plate black for five seconds at most."
+        "holds the plate black for five seconds at most, after which its late",
+        "answer no longer takes a lit plate back down."
       ]
     },
     {
@@ -8377,6 +8378,7 @@
       "name": "The black box",
       "shard": "tools",
       "run": "node scripts/crash.mjs",
+      "timeout": 12,
       "why": [
         "The black box records (crash-plan.md): errors land with a snapshot,",
         "a device loss and its recovery are logged, frames that stop become a",
@@ -8396,6 +8398,7 @@
       "name": "The black box with the engine in its worker",
       "shard": "tools",
       "run": "node scripts/crash.mjs --worker",
+      "timeout": 12,
       "why": [
         "The same black box with ?engine=worker (PLAN 50c-2c): the engine's lines and its",
         "heartbeat are carried from the worker into the page's one log, and a line the engine",

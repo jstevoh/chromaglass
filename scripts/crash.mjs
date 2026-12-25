@@ -78,24 +78,44 @@ const browser = await launchChromium(chromium, { headless: true });
 let crashed = null; // section 8's own browser
 /**
  * The dark after a loss, as the engine timed it (PLAN 54r-4b, engine/lossDark.ts): from the loss
- * to the first new frame the GPU finished, in four parts. Held here is that the reading exists,
- * that its parts are the whole, and that the log says the same, since the log is where a
- * performer's report will carry it from. How long is not held: a bench's own compile time is most
- * of it, so the seconds are printed for whoever reads the run. The line is `gpu` and not
- * `recovery`, because the button's words and half this file count `recovery` lines as comebacks.
+ * to the first new frame the GPU finished, in four parts. The engine's parts add up by the way they
+ * are made, so the reading is held against something it was not made from: the times the page's log
+ * gave the loss, the comeback and the dark's own line. The dark is the time between the first and
+ * the last, and longer than the first to the second, which is written before anything is drawn; a
+ * clock stopped at "a new device" would read short there. And the line's own number is the
+ * reading's, since the log is where a performer's report will carry it from. How long is not held:
+ * a bench's own compile time is most of it, so the seconds are printed for whoever reads the run.
+ * The line is `gpu` and not `recovery`, because the button's words and half this file count
+ * `recovery` lines as comebacks.
+ *
+ * It gives back whether the new solver opened on the liquid, read in the same breath as the dark:
+ * the dark ends only once the new solver has drawn, so the answer is the new one's. Asked any
+ * earlier, a lost solver that had itself opened on a carry (a grid moved by the governor) still
+ * answers yes for it.
  */
 const darkChecks = async (page, eng, what, ms) => {
   // Asked every half second and not once a frame: a page whose frames take half a minute (software
   // WebGPU, just rebuilt) polls once a frame too seldom to see the reading inside its time.
-  const dark = await eng.waitFor(() => window.chromaglassDebug().ring?.()?.dark ?? null, null, { timeout: ms, polling: 500 }).catch(() => null);
-  const parts = dark ? dark.wait + dark.device + dark.pipelines + dark.frame : NaN;
-  const line = await page.waitForFunction(
-    () => window.chromaglassDebug().crash.thisLoad().find((e) => /the plate was dark for/.test(e.msg)) ?? null, null, { timeout: 5000 },
-  ).then((h) => h.jsonValue()).catch(() => null);
-  check(`${what}: how long the plate was dark is timed, and its four parts are the whole of it`,
-    !!dark && dark.ms > 0 && [dark.wait, dark.device, dark.pipelines, dark.frame].every((v) => v >= 0) && Math.abs(parts - dark.ms) < 1,
-    dark ? JSON.stringify(dark) : `no reading in ${ms / 1000} s`);
-  check(`${what}: and the page's log says so, as a GPU line and not a second comeback`, line?.source === 'gpu' && line?.level === 'info', line?.msg ?? 'no line');
+  const read = await eng.waitFor(() => { const r = window.chromaglassDebug().ring?.(); return r?.dark ? { dark: r.dark, opened: r.opened?.[0] === true } : null; }, null, { timeout: ms, polling: 500 }).catch(() => null);
+  const dark = read?.dark ?? null;
+  const lines = await page.waitForFunction(() => {
+    const log = window.chromaglassDebug().crash.thisLoad();
+    const i = log.findIndex((e) => /the plate was dark for/.test(e.msg));
+    if (i < 0) return null;
+    const before = (re) => log.slice(0, i).filter(re).at(-1)?.t ?? null;
+    return { line: log[i], lost: before((e) => /device lost/.test(e.msg)), back: before((e) => e.source === 'recovery') };
+  }, null, { timeout: 5000, polling: 500 }).then((h) => h.jsonValue()).catch(() => null);
+  const line = lines?.line;
+  const said = Number(/dark for ([\d.]+) s/.exec(line?.msg ?? '')?.[1] ?? NaN) * 1000;
+  // A second on a Mac, five where a frame takes seconds and the log's line waits for its turn.
+  const slack = process.platform === 'darwin' ? 1000 : 5000;
+  const byLog = line && lines.lost !== null ? line.t - lines.lost : NaN;
+  const toBack = lines?.back != null && lines.lost !== null ? lines.back - lines.lost : NaN;
+  check(`${what}: how long the plate was dark is timed, by the engine and by the log's own clock alike`,
+    !!dark && dark.losses === 1 && [dark.wait, dark.device, dark.pipelines, dark.frame].every((v) => v >= 0) && Math.abs(byLog - dark.ms) <= slack && dark.ms >= toBack - 50,
+    dark ? `${JSON.stringify(dark)}; by the log ${byLog} ms, the comeback's line at ${toBack} ms` : `no reading in ${ms / 1000} s`);
+  check(`${what}: and the page's log says so, as a GPU line and not a second comeback`, line?.source === 'gpu' && line?.level === 'info' && !!dark && Math.abs(said - dark.ms) <= 51, line?.msg ?? 'no line');
+  return { opened: read?.opened === true };
 };
 try {
   // One context, so the second page sees the first one's localStorage.
@@ -256,12 +276,12 @@ try {
     // 54r-4: and with its liquid (the mix, the ferrofluid, the poured liquids), not its dye alone, faded up from black.
     // Its control on the Mac: the same run with ?ring=0 reads red on both 54r-4 lines.
     // Laid is not taken: the new solver must have opened on the carry (`openedOnCarry`), which a carry on the wrong device would not.
-    const opened = await eng.waitFor(() => window.chromaglassDebug().ring?.()?.opened?.[0] === true, null, { timeout: 15_000 }).then(() => true).catch(() => false);
+    // The dark's own lines come first, since the answer is only the new solver's once it has drawn.
+    const { opened } = await darkChecks(page, eng, 'a destroyed device', 30_000);
     const ringAfter = await eng.evaluate(() => window.chromaglassDebug().ring?.() ?? null);
     check('it comes back with its liquid, laid from the ring and taken by the new solver, not its dye alone',
       /with its liquid/.test(recoveryLine) && ringAfter?.lays >= 1 && opened,
       `${recoveryLine || 'no recovery line'}; ring ${JSON.stringify(ringAfter)}`);
-    await darkChecks(page, eng, 'a destroyed device', 30_000);
 
     // ── 3b. A frame that throws is not the end of the show ───────────
     // It used to be: the next frame was only asked for on the loop's last
@@ -607,17 +627,39 @@ try {
   };
   const says = (t) => (t ?? 'no page').replace(/\s+/g, ' ').slice(0, 90);
   // The plate's own frame, read back through the report's door, has something on it: true, false,
-  // or null when the report carried no picture at all. Asked again every three seconds, since the
+  // or null when the report carried no picture at all. `painted` alone is the painter's word that
+  // it ran, and a plate held at black by the fade after a loss is painted too, all of it black
+  // (the check-skeptic's pass on 54r-4b), so the picture itself is opened: a twentieth of its
+  // pixels must be brighter than a sixth of full. Measured on the looks' own stills
+  // (public/looks/*.webp, 2026-12-25): the darkest, Chemical Garden, has 6.3 % of its pixels over
+  // that, and Classic, the one on the plate here, all of them. Asked again every three seconds, since the
   // first frames after a new device are laid before the liquid is. The report gives its picture
   // two seconds and then goes without (lib/crashLog.ts), and software WebGPU that presents takes
   // about three to draw one frame in a cloud session, so there the answer was null every time
   // (measured 2026-12-25: fourteen reports over 108 s of a healthy plate, no picture in any).
   // Thirty seconds without one is taken as a bench that has none to give.
+  let litShare = 0; // of the last picture opened
   const painted = async (p, ms = 90_000) => {
+    litShare = 0;
     let seen = false;
     for (const from = Date.now(); Date.now() - from < (seen ? ms : 30_000); await p.waitForTimeout(3000)) {
       const shot = await p.evaluate(async () => (await window.chromaglassDebug().crash.report('crash check: is the plate painted'))?.screenshot ?? null).catch(() => null);
-      if (shot?.painted === true) return true;
+      if (shot?.painted === true) {
+        litShare = await p.evaluate(async (url) => {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth; c.height = img.naturalHeight;
+          const x = c.getContext('2d');
+          x.drawImage(img, 0, 0);
+          const d = x.getImageData(0, 0, c.width, c.height).data;
+          let lit = 0;
+          for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 42) lit++;
+          return lit / (d.length / 4);
+        }, shot.dataUrl).catch(() => 0);
+        if (litShare >= 0.05) return true;
+      }
       if (shot) seen = true;
     }
     return seen ? false : null;
@@ -630,7 +672,7 @@ try {
   const paintedLine = async (p, name, came) => {
     const picture = came ? await painted(p) : false;
     if (picture === null && process.platform !== 'darwin') skip(name, 'this bench\'s report carries no picture: its frame is not read back inside the report\'s two seconds');
-    else check(name, picture === true, picture === true ? 'the report\'s frame is painted' : picture === null ? 'the report carried no picture in 30 s' : 'no painted frame in 90 s');
+    else check(name, picture === true, picture === true ? `the report's frame is painted, ${(litShare * 100).toFixed(0)} % of it lit` : picture === null ? 'the report carried no picture in 30 s' : `no painted frame with light in it in 90 s (the last ${(litShare * 100).toFixed(1)} % lit)`);
   };
   // Where presenting was asked for (the Mac; software WebGPU with PW_PRESENT), a load that never
   // draws is a failure, not a reason to skip: a skip there would be green on the one bench that
@@ -786,28 +828,33 @@ try {
     const gpuPid = async () => (await cdp.send('SystemInfo.getProcessInfo')).processInfo.find((p) => p.type === 'GPU')?.id ?? null;
     // Twice the first frame's time: on software WebGPU the liquid's way back from the GPU took 80 s
     // in the worker and over 120 s on the page (measured 2026-12-25), and the dark after the crash
-    // 115 to 145 s. A Mac answers each in seconds, so the time is only spent where it is needed.
-    const slow = drawWait * 2;
+    // 115 to 145 s. A Mac answers each in seconds, and a real failure there must not eat the
+    // shard's own time, so it is given one minute and no more.
+    const slow = process.platform === 'darwin' ? 60_000 : drawWait * 2;
     const kept = await engGpu.waitFor(() => (window.chromaglassDebug().ring?.()?.layers?.[0] ?? 0) >= 1, null, { timeout: slow, polling: 500 }).then(() => true).catch(() => false);
     const pidBefore = await gpuPid();
     const logOf = () => gpuPage.evaluate(() => window.chromaglassDebug().crash.thisLoad());
-    const beatsThen = await gpuPage.evaluate(() => window.chromaglassDebug().crash.beats());
-    const lossesThen = (await logOf()).filter((e) => /device lost/.test(e.msg)).length;
+    const then = await logOf();
+    const lossesThen = then.filter((e) => /device lost/.test(e.msg)).length, comebacksThen = then.filter((e) => e.source === 'recovery').length;
     // Its promise is not waited on: the answer can go down with the process it was asked through.
     void cdp.send('Browser.crashGpuProcess').catch(() => {});
     const lost = await gpuPage.waitForFunction((n) => window.chromaglassDebug().crash.thisLoad().filter((e) => /device lost/.test(e.msg)).length > n, lossesThen, { timeout: 30_000 }).then(() => true).catch(() => false);
-    const back = await gpuPage.waitForFunction((b) => { const c = window.chromaglassDebug().crash; return c.thisLoad().some((e) => e.source === 'recovery') && c.beats() > b; }, beatsThen, { timeout: 150_000 }).then(() => true).catch(() => false);
+    // The comeback's line is written before the new device has drawn anything, so the loop is asked
+    // to turn three times more after it: a count read before the crash is passed by the frames that
+    // were still drawn on the way to the loss.
+    const wordsIn = await gpuPage.waitForFunction((n) => window.chromaglassDebug().crash.thisLoad().filter((e) => e.source === 'recovery').length > n, comebacksThen, { timeout: 150_000, polling: 500 }).then(() => true).catch(() => false);
+    const beatsThen = await gpuPage.evaluate(() => window.chromaglassDebug().crash.beats());
+    const back = wordsIn && await gpuPage.waitForFunction((b) => window.chromaglassDebug().crash.beats() >= b + 3, beatsThen, { timeout: slow, polling: 500 }).then(() => true).catch(() => false);
     let pidAfter = await gpuPid().catch(() => null);
     for (let i = 0; i < 20 && (pidAfter === null || pidAfter === pidBefore); i++) { await gpuPage.waitForTimeout(500); pidAfter = await gpuPid().catch(() => null); }
     const log = await logOf();
     check('the browser\'s GPU process is really crashed, and another started', pidBefore !== null && pidAfter !== null && pidAfter !== pidBefore, `process ${pidBefore}, then ${pidAfter}`);
     check('a crashed GPU process is logged as a lost device', lost, log.find((e) => /device lost/.test(e.msg))?.msg?.slice(0, 120) ?? 'no loss line in 30 s');
-    const words = log.find((e) => e.source === 'recovery')?.msg ?? '';
-    const openedOn = back && await engGpu.waitFor(() => window.chromaglassDebug().ring?.()?.opened?.[0] === true, null, { timeout: 30_000 }).then(() => true).catch(() => false);
+    const words = log.filter((e) => e.source === 'recovery').at(-1)?.msg ?? '';
+    const { opened: openedOn } = await darkChecks(gpuPage, engGpu, 'a crashed GPU process', back ? slow : 5000);
     check('and the plate comes back from it with its liquid, taken by the new solver', kept && back && openedOn && /with its liquid/.test(words),
-      `${words || 'no recovery line'}${kept ? '' : '; no liquid had been kept'}${back ? '' : '; the loop did not turn again in 150 s'}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
-    check('without the "GPU stopped" page', await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0);
-    await darkChecks(gpuPage, engGpu, 'a crashed GPU process', slow);
+      `${words || 'no recovery line in 150 s'}${kept ? '' : '; no liquid had been kept'}${back || !wordsIn ? '' : '; the loop did not turn again'}${openedOn ? '' : '; the new solver did not open on the liquid'}`);
+    check('without the "GPU stopped" page', back && await gpuPage.locator('[data-testid="gpu-stopped"]').count() === 0);
     await paintedLine(gpuPage, 'and the frame it then draws is painted, after the crash', back);
   } else if (mustDraw) {
     check('the plate draws in the browser whose GPU process is crashed', false, `no frame in ${drawWait / 1000} s`);

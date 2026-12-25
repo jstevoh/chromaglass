@@ -82,6 +82,8 @@ export interface LiquidRing {
   fadeAt: number;
   /** When the first frame since `ringUp` asked for its dimmer (−1: none yet): the hold on the black is counted from here. */
   heldAt: number;
+  /** Whether a frame above black was asked for on the hold's own clock, the word not yet in: the fade is then under way and is not begun again. */
+  heldLit: boolean;
   /** Whether the lost device's plate was not to be kept (start.ts: rebuilt twice in a minute), so the look is laid fresh. */
   refused: boolean;
   /** The tries ran out on the last lay. */
@@ -101,7 +103,7 @@ function ringEvery(): number {
 }
 
 export function makeLiquidRing(): LiquidRing {
-  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, dark: makeLossDark(), fadeArmed: false, fadeAt: -1, heldAt: -1, refused: false, spent: false, looping: false, lays: 0, last: '' };
+  return { kept: [], spare: [], busy: [], lastAt: 0, every: ringEvery(), back: 0, laidAt: 0, dark: makeLossDark(), fadeArmed: false, fadeAt: -1, heldAt: -1, heldLit: false, refused: false, spent: false, looping: false, lays: 0, last: '' };
 }
 
 /**
@@ -216,6 +218,7 @@ export function ringLay(ring: LiquidRing, device: GPUDevice, fluids: readonly Fl
 export function ringUp(ring: LiquidRing, now: number): void {
   ring.fadeArmed = true;
   ring.heldAt = -1;
+  ring.heldLit = false;
   darkReady(ring.dark, now);
 }
 
@@ -233,7 +236,7 @@ export function ringUp(ring: LiquidRing, now: number): void {
 export function ringDrawn(ring: LiquidRing, now: number): DarkReading | null {
   if (!ring.fadeArmed) return null;
   ring.fadeArmed = false;
-  ring.fadeAt = now;
+  ring.fadeAt = ring.heldLit ? ring.heldAt + HOLD_MS : now;
   return darkDrawn(ring.dark, now);
 }
 
@@ -245,16 +248,20 @@ export function ringDrawn(ring: LiquidRing, now: number): DarkReading | null {
  * The black is held for `HOLD_MS` at the most. If a queue never says its work
  * is done, a plate waiting for the word would stay black for the rest of the
  * night over a show that is running, which is far worse than a cut. So past
- * the hold the frames come up without the word; and if the word was only late,
- * it starts the fade from its own moment (`ringDrawn`), which is right as
- * well, since a queue finishes in order and nobody has seen a frame yet.
+ * the hold the frames come up without the word. A word that was only late then
+ * finds the plate already rising, on the wall or in the queue behind the first
+ * frame, and leaves that clock alone (`heldLit`): starting the fade again from
+ * its own moment dropped a lit plate back to black, 99 % in one step for a word
+ * seven seconds late (`npm run lossdark`). Where the queue was full and no such
+ * frame was asked for, nothing has risen, and the word starts the fade as usual.
  */
 export function ringFade(ring: LiquidRing, now: number): number {
   let from = ring.fadeAt;
   if (ring.fadeArmed) {
     if (ring.heldAt < 0) ring.heldAt = now;
     from = ring.heldAt + HOLD_MS;
-    if (now < from) return 0;
+    if (now <= from) return 0;
+    ring.heldLit = true;
   }
   if (from < 0) return 1;
   const t = (now - from) / FADE_MS;
