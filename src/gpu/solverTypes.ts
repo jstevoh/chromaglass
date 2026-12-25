@@ -108,6 +108,8 @@ export interface GpuStepParams {
   oilBodies?: number;
   /** Film Hold: the water film between two drops of oil pushes back as it thins, so drops crowd without merging (FILM_WGSL). */
   filmHold?: number;
+  /** Foam Coarsening, 0..1: gas passes through a foam's films from the cells at higher pressure to those at lower, so small cells empty and the foam grows coarse (PLAN 53-21, wgsl/fluid/foamGas.ts). 0, the default, runs nothing. */
+  foamCoarsen?: number;
   /** Meniscus: a drop's edge drawn as the half-round wall it is in the gap, half the gap wide, 0 the field's outline (PLAN 47b-7, wgsl/fluid/meniscus.ts). */
   meniscus?: number;
   /** The ferrofluid's labyrinth under a strong field (Ohta–Kawasaki). */

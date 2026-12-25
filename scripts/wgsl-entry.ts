@@ -26,7 +26,8 @@ import { SURFACE_KERNEL } from '../src/gpu/wgsl/plateSurface';
 import { GLOW_KERNELS } from '../src/gpu/wgsl/glow';
 import { displayGateTests, displayMayMask, gateBit, leanDisplayWgsl, leanDisplayWgslCounted } from '../src/gpu/displayLean';
 import { stripDeadWgsl } from '../src/gpu/wgslStrip';
-import { displayHalves, splitRig, timeHalves, type Shown } from './wgsl-split';
+import { splitRig, timeHalves } from './wgsl-split';
+import { REAL_TEXT_WITHIN, exactGap, halvesLane, sumHalves, type Shown } from './wgsl-split-run';
 import { PRESETS } from '../src/presets';
 import { DEFAULT_SETTINGS } from '../src/types';
 
@@ -258,7 +259,48 @@ function leanMasks(): Map<number, string> {
   return masks;
 }
 
-(window as unknown as { runWgsl: (time?: boolean, halves?: boolean) => Promise<string[]> }).runWgsl = async (time = false, halves = false) => {
+/*
+  `npm run halves` (PLAN 50e-7, scripts/wgsl-split-run.ts): the whole display and every lean one cut in two passes, both halves
+  compiled and built as pipelines, enough lean displays drawn that everything the splitter writes is drawn once and held to the
+  one-pass picture value for value, every carried float sent back through the restores, and two red controls. A run of its own and
+  not a part of `npm run wgsl`, which it was while it was written: there it took that check from 4 min 13 s to 10 min 23 s on the
+  cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on the Mac shard
+  it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The plate does not draw in
+  halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open. `runHalves` does one lane of
+  `lanes` and `sumHalves` adds them up; `scripts/wgsl.mjs` gives each lane a browser of its own.
+*/
+Object.assign(window, {
+  sumHalves,
+  runHalves: async (lane: number, lanes: number) => {
+    const real = plateWgsl(DISPLAY_MAIN), whole = exactGap(real);
+    const masks = leanMasks();
+    const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
+    let least = Infinity, most = 0;
+    // Some of what the splitter writes is there only where two gates are open together, and no look opens just those two: on the
+    // lists above only the whole display holds it, which this rig cannot draw. The second dish's edge (`dish1`: a second plate, and
+    // dishes that spread); the glasses' whole view sent without its phase and oil (the camera, and a second plate, which moves the
+    // cut to where only its gap is still read); and the first dish's own stretch replayed past the cut (the camera, and dishes that
+    // spread). A pair that stops being enough is an error of the run and not a silence: `unshown` in `choose` (wgsl-split-run.ts).
+    const gateOf = (test: string) => {
+      const i = displayGateTests().indexOf(test);
+      if (i < 0) throw new Error(`the halves run: no gate of the display reads \`${test}\` now`);
+      return gateBit(i);
+    };
+    const camera = gateOf('U.cameraOn > 1'), second = gateOf('U.layerCount > 1'), spread = gateOf('U.dishSpread > 0.001');
+    for (const pair of [second + spread, camera + second, camera + spread]) if (!masks.has(pair)) masks.set(pair, '');
+    for (const [m, look] of masks) {
+      const code = leanDisplayWgsl(whole, m);
+      least = Math.min(least, code.length); most = Math.max(most, code.length);
+      shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true, always: look === 'classic' });
+    }
+    // The camera's once more, from the plate's own text: the one place the swapped constant (`exactGap`) shows.
+    shown.push({ label: `plate.display lean ${camera}, the plate's own text`, code: leanDisplayWgsl(real, camera), draw: true, always: true, within: REAL_TEXT_WITHIN });
+    const said = `lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`;
+    return { said, part: await halvesLane(shown, lane, lanes) };
+  },
+});
+
+(window as unknown as { runWgsl: (time?: boolean) => Promise<string[]> }).runWgsl = async (time = false) => {
   const adapter = await navigator.gpu.requestAdapter();
   if (!adapter) return ['no adapter'];
   const device = await adapter.requestDevice();
@@ -269,27 +311,6 @@ function leanMasks(): Map<number, string> {
     if (typeof rig === 'string') return [...timed, rig];
     const classic = PRESETS.find((p) => p.id === 'classic');
     return [...timed, ...await timeHalves(rig, leanDisplayWgsl(plateWgsl(DISPLAY_MAIN), displayMayMask({ ...DEFAULT_SETTINGS, ...classic?.settings })))];
-  }
-  if (halves) {
-    /*
-      `npm run halves` (PLAN 50e-7, scripts/wgsl-split.ts): the whole display and every lean one cut in two passes, both halves
-      compiled and built as pipelines, one lean display's picture for each distinct list of carried values held to the one-pass
-      picture value for value, every carried float sent back through the restores, and two red controls. A run of its own and
-      not a part of `npm run wgsl`, which it was while it was written: there it took that check from 4 min 13 s to 10 min 23 s
-      on the cloud's software adapter, in a nightly part that already runs 19 to 25 minutes of the 35 its job is given, and on
-      the Mac shard it would have asked Metal for a float-for-float picture nobody has read there yet (needs file 50e-7d). The
-      plate does not draw in halves, so nothing a look shows waits on this: it keeps the splitter honest while 50e-7 is open.
-    */
-    const whole = plateWgsl(DISPLAY_MAIN);
-    const masks = leanMasks();
-    const shown: Shown[] = [{ label: 'plate.display whole', code: stripDeadWgsl(whole), draw: false }];
-    let least = Infinity, most = 0;
-    for (const [m, look] of masks) {
-      const code = leanDisplayWgsl(whole, m);
-      least = Math.min(least, code.length); most = Math.max(most, code.length);
-      shown.push({ label: look ? `plate.display lean ${m} (${look})` : `plate.display lean ${m}`, code, draw: true });
-    }
-    return [`lean displays: ${masks.size} to cut, ${(least / 1000).toFixed(1)}–${(most / 1000).toFixed(1)} KB each against ${(whole.length / 1000).toFixed(1)} KB whole`, ...await displayHalves(shown)];
   }
   const out: string[] = [];
   /*

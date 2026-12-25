@@ -4,7 +4,7 @@
  * beside the soap's. The physics is `src/lib/alcohol.ts`; the kernels are
  * `wgsl/fluid/alcohol.ts` and `marangoniFlux` (wgsl/fluid/oil.ts).
  *
- * Kept in a layer of its own between `FluidFilmDrain` and `WebGPUFluid` so
+ * Kept in a layer of its own between `FluidFoamGas` and `WebGPUFluid` so
  * `gpu/fluid.ts` stays under its 100 KB ceiling (`npm run sizes`), as the
  * film drain's is.
  *
@@ -29,7 +29,7 @@
 import type { GpuStepParams } from '../solverTypes';
 import { PingPong, FIELD_USAGE } from '../kit';
 import { RGBA32 } from './constants';
-import { FluidFilmDrain } from './filmDrain';
+import { FluidFoamGas } from './foamGas';
 import { ALCOHOL_BURST_MAX } from './layer';
 import { SOAP_ACCEL, SOAP_DROP } from './soap';
 import { AIR_DENSITY, WALL_JET_FRICTION } from '../../lib/breath';
@@ -41,7 +41,7 @@ const ROOM_K = airTransfer(ROOM_AIR, ROOM_LENGTH);
 const JET_K1 = airTransfer(1, BREATH_LENGTH);
 const TAU_U2 = 2 / (AIR_DENSITY * WALL_JET_FRICTION);
 
-export class FluidAlcohol extends FluidFilmDrain {
+export class FluidAlcohol extends FluidFoamGas {
   static alcoholBuilds(): [string, GPUTextureFormat[], boolean][] {
     // Behind the show: nothing runs them until a look with the dial up pours alcohol or soap.
     return [
@@ -51,6 +51,8 @@ export class FluidAlcohol extends FluidFilmDrain {
       ['alcoholFilmSync', [RGBA32], false],
       ['alcoholVel', [RGBA32], false],
       ['alcoholFilm', [RGBA32], false],
+      // The foam's gas pass, one layer down, listed here so `gpu/fluid.ts` (at its ceiling) need not name it.
+      ...FluidFoamGas.foamGasBuilds(),
     ];
   }
 

@@ -26,8 +26,12 @@
 //     and the other states have been deleted already or are about to be.
 //   - The newest KEEP_FLOOR stay even when asked for fewer.
 //
-// Deleting cannot be undone, so it is never the default, here or in the
-// workflow, and nothing starts it by itself: a person runs it each time.
+// Deleting cannot be undone, so it is never this script's default. Until
+// 2026-12-25 a person started every delete. The store would have filled again
+// within a day or two (62 copies filled it, and each merge adds one), so the
+// owner chose a clean-up in each deploy (PLAN.md 13-train-10): deploy.yml's
+// `Delete old copies of the site` runs `--keep 20 --delete` before it
+// publishes, under the same rules. The hand run stays for a look or a deeper cut.
 //
 // The repository is public and so are its logs. This prints counts, dates and
 // shares of the total; no sizes, and of an error only its code, because

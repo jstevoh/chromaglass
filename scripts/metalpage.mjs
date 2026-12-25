@@ -969,8 +969,12 @@ const server = spawn('./node_modules/.bin/vite', ['preview', '--port', String(PO
 const stopServer = () => { try { process.kill(-server.pid, 'SIGKILL'); } catch { /* gone */ } };
 try {
   await untilServing(PORT, { child: server });
-  // No gesture starts a video in a check.
-  const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required'] });
+  // No gesture starts a video in a check. And text is smoothed in grey, as it
+  // is on the Mac the app runs on: where the machine's fonts ask for subpixel
+  // text (GitHub's Ubuntu runner), Chromium draws it with coloured edges on an
+  // opaque page and in grey on a see-through one, so line 8d read the edges of
+  // the desk's letters as 5% of the desk changed (19ak-88).
+  const browser = await launchChromium(chromium, { args: ['--autoplay-policy=no-user-gesture-required', '--disable-lcd-text'] });
   try {
     const p0 = await plain(browser);
     const c = await phase(browser, false);
