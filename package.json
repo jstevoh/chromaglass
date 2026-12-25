@@ -629,6 +629,7 @@
     "takeduration": "node --experimental-strip-types scripts/takeduration.mjs",
     "liveaudioread": "node --experimental-strip-types scripts/liveaudioread.mjs",
     "carryheld": "node scripts/carryheld.mjs",
+    "carryskip": "node scripts/carryskip.mjs",
     "deskmemo": "esbuild scripts/deskmemo.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/deskmemo.mjs && node node_modules/.cache/deskmemo.mjs",
     "enginehelper": "esbuild scripts/enginehelper.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/enginehelper.mjs && node node_modules/.cache/enginehelper.mjs",
     "enginehop": "esbuild scripts/enginehop.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/enginehop.mjs && node node_modules/.cache/enginehop.mjs",
