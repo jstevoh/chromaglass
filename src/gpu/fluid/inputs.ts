@@ -12,6 +12,7 @@ import { SPLAT_FLOATS, SplatList } from '../splats';
 import type { GpuStepParams, SolverCarry } from '../solverTypes';
 import { SLOSH_N } from '../../lib/slosh';
 import { pressShare } from '../../lib/pressRing';
+import { hypot } from '../../lib/hypot';
 import { dyeAbsorbances } from '../../lib/dye';
 import { pouredOf } from '../../lib/bubbleLiquid';
 import { LIQUID_SIGMA } from '../../lib/bubbles';
@@ -144,7 +145,7 @@ export class FluidInputs extends FluidPasses {
       }
       let fastest = 0;
       for (const [h0, h1] of this.uploads.write(q, this.cpuHandTex!, hands, 16, rows, this.L))
-        for (let k = h0 * this.L * 4; k < (h1 + 1) * this.L * 4; k += 4) if (hands[k + 2] > 0.5) fastest = Math.max(fastest, Math.hypot(hands[k], hands[k + 1]) / hands[k + 2]);
+        for (let k = h0 * this.L * 4; k < (h1 + 1) * this.L * 4; k += 4) if (hands[k + 2] > 0.5) fastest = Math.max(fastest, hypot(hands[k], hands[k + 1]) / hands[k + 2]);
       this.handFastest = fastest;
     }
     if (breath) {
@@ -1246,7 +1247,7 @@ export class FluidInputs extends FluidPasses {
    */
   carryPhase(x: number, y: number, radius: number, ux: number, uy: number, take: number, hop: number, outward = false): void {
     if (!this.phaseLive || !(radius > 0) || !(take > 0) || !(hop > 0)) return;
-    const len = Math.hypot(ux, uy);
+    const len = hypot(ux, uy);
     if (!outward && !(len > 1e-6)) return;
     const enc = this.device.createCommandEncoder({ label: 'carry phase' });
     const pass = enc.beginComputePass({ label: 'carry phase' });
