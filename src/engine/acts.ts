@@ -70,6 +70,7 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
   const { emit, film } = page;
   // Whether a stage holds the plate, told to the page (PLAN 50d-5d-2): the setter it lent before.
   const setStaged = (staged: boolean) => emit({ type: 'event', at: performance.now(), event: { event: 'staged', staged } });
+  const backFree = () => !(stageRef.current || backLookRef.current.active);
   return {
     render: () => renderApiRef.current,
     governor: () => governorRef.current,
@@ -258,8 +259,11 @@ export function makeActs(state: EngineState, inbox: EngineInbox, plate: PlateHel
     },
     rack: (seconds, back, two) => rackStage(clocks, seconds, !!back, !backDyesRef.current, !!two),
     deck: (seconds, to) => rackDeck(clocks, seconds, to),
+    // Said on its own as well, because a page whose engine is a worker answers
+    // `pinBack` before the engine has heard it (`plateWorker.ts`), by this.
+    backFree,
     pinBack: (id, name) => {
-      if (stageRef.current || backLookRef.current.active) return false;
+      if (!backFree()) return false;
       backDyesRef.current = { id, contract: presetContractRef.current, harmony: harmonyRef.current.slice(), styles: injectStyleRef.current, liquids: plateLiquidsRef.current };
       backLookRef.current.send({ ...settingsRef.current }, settingsRef.current, showNow(), 0, id, name);
       return true;

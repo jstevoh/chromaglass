@@ -1974,6 +1974,19 @@
       ]
     },
     {
+      "name": "The small words between the page and its engine",
+      "shard": "logic",
+      "run": "npm run seamwords",
+      "why": [
+        "PLAN 50d-5c-1, 50d-5e-5, 50d-5e-6b, 50d-5e-6c (scripts/seamwords.mjs): what an engine in a",
+        "worker has no window for. The device's one word reaches the right React setter; a screen",
+        "that changes range turns the worker's own media answers (they were frozen at the open);",
+        "the page's events are posted and let go of; a room's own knock is taken out of the beat in",
+        "the worker's ear and the Mac's, a mark that comes late too; a worker hears every reading",
+        "and not the meters' ten a second. Each beside the old way as a control. Node only."
+      ]
+    },
+    {
       "name": "The show server sends a song with its length and in parts",
       "shard": "logic",
       "run": "npm run servefiles",

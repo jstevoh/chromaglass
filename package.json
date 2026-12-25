@@ -63,6 +63,7 @@
     "kicks": "esbuild scripts/kicks.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/kicks.mjs && node node_modules/.cache/kicks.mjs",
     "pulse": "node --experimental-strip-types scripts/pulse.mjs",
     "ridewire": "esbuild scripts/ridewire.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/ridewire.mjs && node node_modules/.cache/ridewire.mjs",
+    "seamwords": "esbuild scripts/seamwords.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/seamwords.mjs && node node_modules/.cache/seamwords.mjs",
     "inputstamp": "esbuild scripts/inputstamp.mjs --bundle --platform=node --format=esm --log-level=warning --outfile=node_modules/.cache/inputstamp.mjs && node node_modules/.cache/inputstamp.mjs",
     "remotestamp": "esbuild scripts/remotestamp.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/remotestamp.mjs && node node_modules/.cache/remotestamp.mjs",
     "touchtime": "esbuild scripts/touchtime.mjs --bundle --platform=node --format=esm --packages=external --log-level=warning --outfile=node_modules/.cache/touchtime.mjs && node node_modules/.cache/touchtime.mjs",
