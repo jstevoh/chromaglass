@@ -105,7 +105,7 @@ that stood here is what it grew from. In short:
 | page → engine | `hands` (pointer samples, each with its event time, mapped with the last `shot`), `cover` (the cover glass's press, a held level per layer, 50d-5e-1b), `gesture` (the phone, a pad, the assistant) | 60 |
 | page → engine | `command` (the handle's acts, one `op` each, the counters included), `ask` (the handle's questions, by id), `render` (a song render) | 10, or on an act |
 | ear → engine | `ear` (the bands and the reading, on the ear's own port; from the Mac ear an optional `heard`, when the tap heard it, PLAN 54i-13a) | 60 |
-| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still) | 2, 20, 30 |
+| page → engine | `tempo` (on a change), `scene` (the room's or the film's reading), `picture` (by reference: a transferred bitmap in a worker, an IOSurface id on the Mac, base64 pixels only for a still, and for the mark where the thread takes no bitmap, at most 256 by 256, PLAN 37x-12e) | 2, 20, 30 |
 | engine → page | `ready`, `shot` (each frame: the closeup camera, the layers' turns), `status`, `phase`, `event` (the component's callbacks), `answer`, `fault`, `clockReply` | `shot` 120, the rest 10 or on an act |
 
 The rules it keeps, each written at length in `messages.ts`:
@@ -269,8 +269,9 @@ same engine runs on the page and each message is a call (Safari's worker support
   `makeWorkerPictures(state, acts, surface?)`, which puts each picture where the frame reads it (the
   film's frame in `filmRef.frame`, a bitmap or, on the Mac helper, a `HostPicture` its
   `SurfaceOpener` made of an IOSurface the app named (13-native-6b-3), the pour's in `pourFrameRef`, a still through
-  `injectImage`, the mark through `loadMark`) and answers the worker's `__cgVideo`
-  (`WorkerPicturesSeen`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
+  `injectImage`, the mark through `loadMark`, or, sent as its pixels by a page whose thread takes
+  no bitmap, kept as `markRef`'s `pixels` with no picture to draw, PLAN 37x-12e) and answers the worker's `__cgVideo`
+  (`WorkerPicturesSeen`; the worker's own `__cgVideo` adds `reveal`, the Logo Reveal's run, for `npm run engineworker`), and `filmFrameIsNew(frame, up, upN)`, the draw's test for a film
   frame not yet copied up: one box is refilled each frame, so a frame is new by its count `n`,
   not by the box (13-native-6b-3c); `workerEar.ts`, `makeWorkerEar(heard)` (`WorkerEar`: `port`,
   `hand`, `hear`, `page`, `state`, `close`), the ear's AudioWorklet's readings on the port the page
@@ -279,11 +280,17 @@ same engine runs on the page and each message is a call (Safari's worker support
   say the operator's own hand made (50d-5e-6c), and
   the worker's `__cgEarPort` (the kicks each way, for `npm run engineworker`). The page's half is `components/plateWorker.ts`, which runs the page's
   half of the pointer and offers `window.__chromaglassFrame`, and
-  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without)`, which sends the
+  `components/plateWorkerPictures.ts`, `makePagePictures(post, boxes, live, bitmaps, without, read)`, which sends the
   videos' new frames each page frame; for a thread that takes no bitmap (`bitmaps()` false: the
   Mac app's helper) it makes none and tells `without` what it went without (`PictureWithout`,
   PLAN 13-native-6c), save the film, which it names by its transport instead (`filmPlay`,
-  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder.
+  `macFilm.ts`, 13-native-6b-3b) for the app's own decoder. The mark is the other exception
+  (PLAN 37x-12e): to such a thread it goes once, when a logo is loaded, as a `pixels` picture read at no more
+  than `MARK_PIXELS` (256×256 of area, in the logo's own shape, never made larger) by a `PixelReader`
+  (`readPixels` by default, the sixth argument for a check's stand-in), so Reveal logo has a logo to
+  pour; `without` hears of the mark only when its pixels cannot be read. `plateWorker.ts` also registers
+  the page's Reveal logo carrier (`lib/logoReveal.ts` `carryLogoReveal`) while its thread is open, and
+  sends each press as the command `logoReveal`.
 - `macWire.ts` (13-native-6b-7): `wireOf(m)` (`MacWire`), which says of every `ToWorker`
   whether it crosses to the Mac app's Dawn helper as a JSON line or stays on the page with a
   reason (the worker's `open` crosses as the engine's `OpenMsg` alone, with an empty
@@ -346,6 +353,7 @@ same engine runs on the page and each message is a call (Safari's worker support
   the owner's word added 50d-5e-1b), `WireReading`, `WireScene`),
   `ENGINE_WIRE_VERSION`, `ENGINE_IN_RATES`/`ENGINE_OUT_RATES` and the type lists made from
   them, the pipe's guards `readEngineIn`/`readEngineOut`, and the two readings' wire forms
+  `bytesToB64`/`bytesFromB64` (bytes as the text a JSON line carries: the mark's pixels, 37x-12e),
   `wireReading`, `wireEar` (an `ear` line with its bands, reading and the tap's `heard`), `wireScene`,
   `sceneFromWire`. The `?debug` report crosses as `Ask` `debug`
   (its values) and `debugCall` (its reads and acts by name, 50c-2b, `reportParts.ts`); a crash

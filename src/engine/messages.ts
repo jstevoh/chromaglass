@@ -103,7 +103,10 @@ export type InputSource = 'desk' | 'ride' | 'remote' | 'midi' | 'preset' | 'evol
  * worker host; it is typed `unknown` here because it is the one field that
  * does not survive JSON, and the Mac host never sends it. `surface` names an
  * IOSurface the app made global (6a's hand-off, read with IOSurfaceLookup).
- * `pixels` is RGBA rows as base64, for a picture sent once.
+ * `pixels` is RGBA rows as base64 (top row first, colour not multiplied by
+ * its alpha, as a canvas's `getImageData` gives them), for a picture sent
+ * once: the mark to a thread that takes no bitmap (PLAN 37x-12e,
+ * `components/plateWorkerPictures.ts`).
  */
 export type PictureRef =
   | { kind: 'bitmap'; bitmap: unknown; width: number; height: number }
@@ -307,6 +310,15 @@ export type Command =
   | { op: 'noteVoice'; event: MidiEvent; target: Extract<MidiTarget, { kind: 'voices' }> }
   | { op: 'stopFilm' }
   | { op: 'clearMark' }
+  /*
+    The Logo Reveal's press (PLAN 37x-12e, lib/logoReveal.ts): the loaded mark
+    poured as thick ink and held. A press is a moment the page's module state
+    held, which no engine in another realm could read; as a command it is
+    asked again in the engine's own realm. `beats` is a song show's hold and
+    is left out of a plain press, which holds for the Logo hold setting (left
+    out, not undefined: a line of JSON has no undefined to carry).
+  */
+  | { op: 'logoReveal'; beats?: number }
   | { op: 'stage'; size: { width: number; height: number } | null }
   | { op: 'snapshot'; act: 'take' | 'restore' | 'drop'; snapshotId: number };
 export interface CommandMsg { type: 'command'; at: SenderMs; source: InputSource; id?: number; command: Command }
@@ -595,17 +607,25 @@ export function wireEar(m: EarMsg): EarMsg {
 }
 
 /** Float32 lattice to base64 and back: bytes, so the floats return to the bit (btoa/atob: page, worker and Node alike). */
-const toB64 = (a: Float32Array): string => {
-  const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+const toB64 = (a: Float32Array): string => bytesToB64(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+const fromB64 = (s: string): Float32Array => new Float32Array(bytesFromB64(s).buffer);
+
+/**
+ * Bytes to base64 and back, as a `pixels` picture carries its RGBA rows (the
+ * mark sent to a thread that takes no bitmap, PLAN 37x-12e). In pieces of
+ * 8 KB, since a spread of a whole picture's bytes is more arguments than a
+ * call may take.
+ */
+export function bytesToB64(u: Uint8Array | Uint8ClampedArray): string {
   let bin = '';
   for (let i = 0; i < u.length; i += 0x2000) bin += String.fromCharCode(...u.subarray(i, i + 0x2000));
   return btoa(bin);
-};
-const fromB64 = (s: string): Float32Array => {
+}
+export function bytesFromB64(s: string): Uint8Array {
   const bin = atob(s), u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-  return new Float32Array(u.buffer);
-};
+  return u;
+}
 
 /** The camera's reading as the wire carries it: its flow lattices as bytes, its motion lattice left behind. */
 export function wireScene(s: SceneReading): WireScene {
