@@ -114,7 +114,10 @@ const HOOKS = () => {
     has done everything so far. done - submit is how long the GPU took to
     clear this frame and whatever was queued before it; with the step flag
     it says whether a stepping frame overflows a refresh where a drawing
-    one does not, and in which kind of run.
+    one does not, and in which kind of run. A step sent after its frame's
+    picture (`stepAfterDraw`, 47p-7c-2g-4) belongs to that frame and not to
+    the next one: `after` is how long after the picture it went, and `all`
+    how long from the picture's submit until the GPU had done both.
   */
   const label = new WeakMap();
   window.__fc.gpu = [];
@@ -130,7 +133,13 @@ const HOOKS = () => {
     const t = performance.now();
     for (const cb of cbs) {
       const l = label.get(cb);
-      if (l === 'step') stepAt = t;
+      if (l === 'step') {
+        const last = window.__fc.gpu.at(-1);
+        if (last && last.f === window.__fc.cur) {
+          last.after = +(t - last.sub).toFixed(2);
+          this.onSubmittedWorkDone().then(() => { last.all = +(performance.now() - last.sub).toFixed(2); });
+        } else stepAt = t;
+      }
       else if (l === 'frame') {
         const row = { f: window.__fc.cur, sub: t, step: stepAt ? +(t - stepAt).toFixed(2) : -1, done: 0 };
         stepAt = 0;
@@ -280,11 +289,13 @@ function gpuRead(rows, stamps) {
   const ok = rows.filter(r => r.done > 0);
   const sum = a => ({ n: a.length, p50: pct(a, 0.5), p90: pct(a, 0.9), p99: pct(a, 0.99), max: Math.max(0, ...a), overRefresh: a.filter(x => x > period).length });
   const step = ok.filter(r => r.step >= 0).map(r => r.done);
-  const draw = ok.filter(r => r.step < 0).map(r => r.done);
+  const split = ok.filter(r => r.after !== undefined);
+  const draw = ok.filter(r => r.step < 0 && r.after === undefined).map(r => r.done);
   const miss = ok.filter(r => beforeMiss.has(r.f));
   return {
     period, unsettled: rows.length - ok.length, framesWithGpu: rows.length,
     stepFrames: sum(step), drawFrames: sum(draw),
+    splitFrames: sum(split.map(r => r.done)), splitAll: sum(split.map(r => r.all).filter(x => x > 0)),
     beforeMiss: { ...sum(miss.map(r => r.done)), withStep: miss.filter(r => r.step >= 0).length },
     // A second frame submitted inside one refresh callback is the loop catching up; none are expected at 30 steps on 60 Hz.
     framesPerRaf: rows.length / Math.max(1, new Set(rows.map(r => r.f)).size),
@@ -513,6 +524,7 @@ try {
     const gd = row.gpuDone;
     const gs = x => `n ${x.n} p50 ${n2(x.p50)} p90 ${n2(x.p90)} p99 ${n2(x.p99)} max ${n2(x.max)} over a refresh ${x.overRefresh}`;
     if (gd) console.log(`  GPU done after submit, ms: stepping frames ${gs(gd.stepFrames)} | drawing frames ${gs(gd.drawFrames)} | before a miss ${gs(gd.beforeMiss)} (with a step ${gd.beforeMiss.withStep}); frames/rAF ${n2(gd.framesPerRaf)} unsettled ${gd.unsettled}`);
+    if (gd?.splitFrames.n) console.log(`  the step sent after the picture: picture done ${gs(gd.splitFrames)} | picture and step done ${gs(gd.splitAll)}`);
     if (row.sys?.length) {
       const ut = k => row.sys.map(x => x[k]).filter(Number.isFinite);
       console.log(`  whole GPU % (ioreg, 1/s): device p50 ${pct(ut('device'), 0.5)} max ${Math.max(0, ...ut('device'))}; renderer p50 ${pct(ut('renderer'), 0.5)}; tiler p50 ${pct(ut('tiler'), 0.5)}`);
