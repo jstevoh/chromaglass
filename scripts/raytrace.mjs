@@ -42,6 +42,11 @@
  *      than the raw frame it was given. A Mac with no denoiser fails this line
  *      unless it is told so (`-- --no-denoiser`): a line that quietly does not
  *      run reads as green.
+ *   0c. (runs anywhere) The page's reader (`decodeRayFields`, PLAN 52-13n) puts
+ *      an off-centre drop of oil under its own cell and not under its
+ *      reflections, and the comparison line 7 uses to hold the app's reading of
+ *      an oil body to the page's agrees with the page's own scene and names each
+ *      of eleven wrong ones (among them the grid mirrored or transposed).
  *   7. The app's own path draws the page's fields (PLAN 52-13d): a body of fields
  *      written by the page's encoder (src/lib/rays.ts) is read by the app's reader
  *      (RayFields.swift), laid out, lit, given its motion and finished to the BGRA
@@ -186,6 +191,98 @@ const RAYS_DISH = 0.2;
     near(h.getFloat32(28, true), 0.83) && near(h.getFloat32(44, true), 0.37) && near(h.getFloat32(48, true), 0.61) && near(h.getFloat32(52, true), 0.25)
       && [28, 44, 48, 52].every((o) => plain.getUint32(o, true) === 0) && b.byteLength === plain.byteLength,
     `turn ${p3(h.getFloat32(28, true))}, centre ${p3(h.getFloat32(44, true))}, ${p3(h.getFloat32(48, true))}, span ${p3(h.getFloat32(52, true))}`);
+}
+// 0c. Oil on water as two surfaces (PLAN 52-13n). The page sends the oil as its own tail and says, through its own
+// reader `decodeRayFields`, what scene those bytes are: the top (air over oil) and the oil's underside (oil over
+// water), each medium with its Cauchy pair. The app's reader, RayFields.swift, has to make the same scene of the
+// same bytes, and line 7 on the Mac asks `cgray-probe live` for the layers and media it built and holds them to the
+// page's. `sameScene` is that comparison, written here so that it is itself held before a Mac is asked anything:
+// a comparison that agreed with everything would pass an app that read the thickness as the top, which is the bug
+// 52-13n was. So it is shown the page's own scene as a report (it must agree) and reports each wrong in one way an
+// app could be wrong (it must name each). The report's shape is what the probe is to print:
+// `layers: [{ side, above, below, heights: [metres, row by row] }]`, upper first, and `media: [[A, B, dye], ...]`.
+//
+// The drop and the dome are off the middle, off both axes and off both diagonals on purpose. The first body had
+// them centred, as raycontract's line 3 has its drop, and a review's control showed what that lets through: a
+// reader that mirrors the oil left to right, or top to bottom, or swaps rows for columns, builds the same scene of
+// a centred round drop and every line passed. Here the drop's cell and its three reflections are four different
+// cells, the oil is under one of them only, and the page's own reader is held to that (the cell is typed here,
+// not read back from the reader) before the app's is held to the page's.
+const OIL_SIDE = 64, OIL_DROP = [0.62, 0.41], OIL_THICK = 0.0004, OIL_DEPTH = 0.002;
+const oilCell = (u, v) => Math.floor(v * OIL_SIDE) * OIL_SIDE + Math.floor(u * OIL_SIDE);
+/** An oil body: `live` is the shape the app is sent while it plays (no heights, so a level top, and the finish's
+ *  tail before the oil's, which a reader has to step past to find the oil); otherwise a domed top and no finish. */
+const oilBody = ({ live = false } = {}) => {
+  const side = OIL_SIDE, depth = OIL_DEPTH, top = new Float32Array(side * side), oil = new Float32Array(side * side);
+  const dye = new Float32Array(side * side * 4), vel = new Float32Array(side * side * 4);
+  for (let i = 0; i < side * side; i++) {
+    const u = ((i % side) + 0.5) / side, v = (Math.floor(i / side) + 0.5) / side;
+    // A domed top (0.3 mm proud at its own off-centre crown) and a 0.4 mm drop of oil, none round it: the two
+    // surfaces differ from each other and from a level one everywhere it matters.
+    top[i] = depth + 0.0003 * Math.max(0, 1 - (Math.hypot(u - 0.44, v - 0.57) / 0.4) ** 2);
+    oil[i] = Math.hypot(u - OIL_DROP[0], v - OIL_DROP[1]) < 0.12 ? OIL_THICK : 0;
+    dye.set([0.4, 0.2, 0.05, 0], i * 4);
+  }
+  return RAYS.encodeRayFields({ frame: 1, lamp: 'dark', heights: live ? null : { side, data: top }, oil: { side, data: oil }, dye: { side, data: dye }, vel: { side, data: vel }, travel: 0, bubbles: { packed: new Float32Array(0), count: 0 }, dyeStrength: 2.2, dish: RAYS_DISH, depth, finish: live ? { dimmer: 0.6, knee: 0.75 } : undefined });
+};
+/** What is different between the scene a reader reports and the page's own reading of the same bytes; empty when they are the same scene. */
+const sameScene = (report, scene) => {
+  const off = [];
+  if (!Array.isArray(report?.layers) || !Array.isArray(report?.media)) return ['the report names no layers or no media'];
+  if (report.layers.length !== scene.layers.length) off.push(`${report.layers.length} layer(s) for the page's ${scene.layers.length}`);
+  if (report.media.length !== scene.media.length) off.push(`${report.media.length} media for the page's ${scene.media.length}`);
+  scene.layers.forEach((want, k) => {
+    // A layer that is not there (JSON's null in its place, or a shorter list) is a difference, not a thing to step
+    // over: stepped over, a report of the right length holding nothing agreed with every scene.
+    const got = report.layers[k]; if (!got || typeof got !== 'object') { off.push(`layer ${k} is not in the report`); return; }
+    if (got.side !== want.side || got.above !== want.above || got.below !== want.below) off.push(`layer ${k} is side ${got.side}, medium ${got.above} over ${got.below}, for the page's side ${want.side}, ${want.above} over ${want.below}`);
+    else if (!Array.isArray(got.heights) || got.heights.length !== want.heights.length) off.push(`layer ${k} has ${got.heights?.length ?? 'no'} heights for the page's ${want.heights.length}`);
+    else {
+      // A height that is no number (NaN, or JSON's null for one) is the worst miss there is and ends the count:
+      // left in a running maximum, the next good cell would have written over it and the line passed.
+      let worst = 0; for (let i = 0; i < want.heights.length; i++) { const miss = Math.abs(got.heights[i] - want.heights[i]); if (!(typeof got.heights[i] === 'number' && miss >= 0)) { worst = NaN; break; } worst = Math.max(worst, miss); }
+      if (!(worst < 1e-7)) off.push(`layer ${k} is up to ${worst.toExponential(2)} m off the page's (bar 1e-7)`);
+    }
+  });
+  scene.media.forEach((want, k) => {
+    const got = report.media[k];
+    // Three numbers, each a number: JSON's null where air's B or dye should be would otherwise count as the 0 it is held to.
+    if (!Array.isArray(got) || got.length < 3 || !got.slice(0, 3).every((x) => typeof x === 'number' && Number.isFinite(x))) { off.push(`medium ${k} is not three numbers in the report`); return; }
+    // A to 1e-4 and B to 1 nm² are a tenth of raycontract's 1e-3 bar on the index at 450 nm; both sides are f32 of the same law.
+    if (!(Math.abs(got[0] - want.a) < 1e-4 && Math.abs(got[1] - want.b) < 1 && Math.abs(got[2] - want.dye) < 1e-4)) off.push(`medium ${k} is A ${got[0]}, B ${got[1]}, dye ${got[2]} for the page's ${want.a}, ${want.b}, ${want.dye}`);
+  });
+  return off;
+};
+{
+  const scene = RAYS.decodeRayFields(oilBody()), live = RAYS.decodeRayFields(oilBody({ live: true }));
+  const asReport = (sc) => ({ layers: sc.layers.map((l) => ({ side: l.side, above: l.above, below: l.below, heights: Array.from(l.heights) })), media: sc.media.map((m) => [m.a, m.b, m.dye]) });
+  const good = asReport(scene), liveGood = asReport(live), S = OIL_SIDE;
+  // Where the oil is, typed here: the drop's own cell, and the three cells a reader that mirrored or transposed the
+  // grid would put it in, where there is none. The page's reader is held to these four before anything else.
+  const [du, dv] = OIL_DROP, spot = oilCell(du, dv), ghosts = [oilCell(1 - du, dv), oilCell(du, 1 - dv), oilCell(dv, du)];
+  const thick = (sc, i) => sc.layers[0].heights[sc.layers[0].side === 1 ? 0 : i] - sc.layers[1]?.heights[i];
+  const placed = (sc) => Math.abs(thick(sc, spot) - OIL_THICK) < 1e-7 && ghosts.every((g) => Math.abs(thick(sc, g)) < 1e-7);
+  // The wrong apps: one that reads the body as it did before 52-13n (one surface, air over water); one that hangs
+  // the underside a tenth of the drop too low; one that types its own oil (olive, 1.47 at 589 nm is A 1.4559: here
+  // A is moved by 2e-3, twice the contract's bar on the index); one that puts the dye in the oil; one with a height
+  // that is no number; three that turn the grid (left for right, top for bottom, rows for columns); two whose
+  // lists are the right length and hold nothing; and, on the live body, one that stops at the finish's tail and
+  // never finds the oil after it.
+  const turned = (to) => { const r = structuredClone(good); for (const l of r.layers) { const src = l.heights.slice(); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) l.heights[y * S + x] = src[to(x, y)]; } return r; };
+  const before = { layers: [good.layers[0]], media: [good.media[0], good.media[2]] };
+  const low = structuredClone(good); low.layers[1].heights[spot] -= 0.00004;
+  const otherOil = structuredClone(good); otherOil.media[1][0] += 0.002;
+  const dyedOil = structuredClone(good); dyedOil.media[1][2] = 2.2;
+  const nan = structuredClone(good); nan.layers[1].heights[spot] = NaN;
+  const noLayer = structuredClone(good); noLayer.layers[1] = null;
+  const noMedium = structuredClone(good); noMedium.media[0] = [1, null, null];
+  const wrong = [before, low, otherOil, dyedOil, nan, turned((x, y) => y * S + (S - 1 - x)), turned((x, y) => (S - 1 - y) * S + x), turned((x, y) => x * S + y), noLayer, noMedium];
+  const trips = wrong.map((r) => sameScene(r, scene));
+  const stopped = sameScene({ layers: [liveGood.layers[0]], media: [liveGood.media[0], liveGood.media[2]] }, live);
+  const two = (sc) => sc.layers.length === 2 && sc.media.length === 3;
+  check('0c. the page\'s reader puts the oil under the drop\'s own cell and under none of its reflections, and the comparison line 7 holds the app to agrees with the page\'s own scene and names each wrong one (one surface, an underside 0.04 mm low, another oil, dye in the oil, a NaN height, the grid turned three ways, a null layer, a null medium, the live body read only as far as its finish)',
+    two(scene) && two(live) && !!live.finish && placed(scene) && placed(live) && sameScene(good, scene).length === 0 && sameScene(liveGood, live).length === 0 && trips.every((t) => t.length > 0) && stopped.length > 0,
+    `${scene.layers.length} layers and ${scene.media.length} media, and the live body's ${live.layers.length} and ${live.media.length} after its finish; the drop ${p3(thick(scene, spot) * 1000)} mm thick at its cell and ${ghosts.map((g) => p3(Math.abs(thick(scene, g)) * 1000)).join(', ')} mm at its reflections; the page's own reports differ in ${sameScene(good, scene).length} and ${sameScene(liveGood, live).length} ways; the wrong ones in ${trips.map((t) => t.length).join(', ')} and ${stopped.length} (${trips[1][0] ?? 'the low underside went unseen'})`);
 }
 if (process.argv.includes('--core')) {
   console.log(' note lines 1 to 10 need Metal ray tracing: run `npm run raytrace` on a Mac');
@@ -392,6 +489,24 @@ for (const nm of [150, 320]) {
     const d = probe('live', at, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-dark.png`);
     const l = probe('live', `${tmp}/fields-bright.bin`, '--tier', 'still', '--frames', '8', '--size', '640x400', '--png', `${tmp}/fields-bright.png`);
     check('7. every bubble the page wrote is read back by the app', d.spheres === 40 && l.spheres === 40, `${d.spheres} and ${l.spheres} spheres of 40`);
+    // The oil (52-13n): the same bytes, the same scene, on both bodies of line 0c (the domed top, and the shape
+    // the app is sent live: no heights, the finish's tail before the oil's). The page's half landed first (the
+    // tail and its reader), so while the app's reader has no word of the oil's tail in its source, this line is
+    // owed and says so without counting: a probe that names no layers cannot be told from one that was never
+    // asked. That is read from RayFields.swift itself and not from the probe's silence, so the line cannot stay
+    // owed for ever: once the reader names the tail (its magic, as text or as the number), the line counts, and a
+    // probe that still prints no layers, or prints them under another name, is red, as is an app that reads the
+    // oil any other way than the page.
+    {
+      const readerBuilt = /CGO1|314f_?4743/i.test(readFileSync('mac/Sources/ChromaGlassRay/RayFields.swift', 'utf8'));
+      for (const [what, oilBytes] of [['under a domed top', oilBody()], ['as it is sent live, after the finish', oilBody({ live: true })]]) {
+        const oilAt = `${tmp}/fields-oil.bin`; writeFileSync(oilAt, oilBytes);
+        const o = probe('live', oilAt, '--tier', 'still', '--frames', '2', '--size', '640x400');
+        const name = `7. the app makes of an oil body ${what} the scene the page's reader makes of it: the top and the oil's underside, air, oil and water (PLAN 52-13n)`;
+        if (!readerBuilt && !Array.isArray(o.layers)) console.log(` owed ${name} — RayFields.swift does not read the CGO1 tail yet and cgray-probe live prints no layers (docs/plan/needs/52-13n-oil-tail-mac-reader.md)`);
+        else { const off = sameScene(o, RAYS.decodeRayFields(oilBytes)); check(name, off.length === 0, off.length ? off.slice(0, 3).join('; ') : `${o.layers.length} layers and ${o.media.length} media, each height within 1e-7 m`); }
+      }
+    }
     // The reader turns the liquid's travel into the denoiser's pixels: a uniform travel (du, dv) = (0.001, -0.0005)
     // in plate uv is, at the picture's centre, previous minus now, -du / aspect of the traced width across and dv of
     // its height down (the picture's top is +v). This holds the units and signs the reader states; whether MetalFX

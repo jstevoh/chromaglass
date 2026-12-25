@@ -1,0 +1,39 @@
+# 54n-4: venue Wi-Fi written down, and the remote's link meter
+
+Ships: 54n-4
+
+The owner, 2026-12-24: the shows run on whatever a venue has, known only on the day. The phones are the controller, and nothing said what to do when a venue's network keeps a phone from the laptop, nor showed a performer that a link was poor before a touch felt late.
+
+**The rules** are `docs/venue-wifi.md` (linked from `docs/README.md`): bring the network (a travel router with nothing in its internet port), the laptop on that network only, the QR code first with a table of what each failure on the phone means, why Chrome's Local Network Access question never arises, the fallbacks (the Mac's own network, a phone's hotspot, the tunnel last), and the meter at soundcheck. Everything not read on a real network is marked owed there and listed in `docs/plan/needs/54n-4-venue-wifi-mac.md` (seven readings by hand).
+
+**The Local Network Access line** in `npm run controller` (`scripts/controller.mjs`): the page a QR code opens is the laptop's own copy and its socket returns to the same origin, so a public page never reaches a private address and Chrome has nothing to ask. The line opens the printed address in a phone-sized Chromium, links, opens Controls and then Songs (both have to open, or the line is red), and fails if any request or socket went anywhere but the laptop. Measured in the cloud: `60 requests and sockets across Draw, Controls (opened true) and Songs (opened true), 0 elsewhere; page heard true, socket heard true, planted request elsewhere heard true`. The planted request (one fetch to the dev server's origin after the count) proves each run that the listener hears another origin. Control: an init script that makes the remote fetch from another origin turned the line red (`61 requests and sockets, 1 elsewhere (localhost:4291)`).
+
+**The meter** (the first half of 54n-5): `src/lib/linkMeter.ts` counts the pings the relay clock already sends (one every two seconds after a burst of eight) and the remote's banner prints, beside "Linked" on Draw, Controls and Songs, the median round trip of the last 30 and the share that came back after 200 ms or not at all: `8 ms`, `8 ms · 3% late`, amber when anything was late or the round trip is past the 100 ms the relay clock trusts. "Late", not "lost": the link is a WebSocket on TCP, so loss on the air arrives as lateness. It starts over when the page is hidden or shown and counts no ping sent while hidden, so a locked phone's nap is not printed as the network's. `src/hooks/useRemoteLink.ts` feeds it for a controller only; the hook's return did not change.
+
+`npm run controller` went from 26 to 44 lines, `44/44 checks passed` in the cloud. Eleven are arithmetic on made pings worked by hand (no answer yet is no reading; 5, 7, 9, 50 read 8 ms; 2 late of 20 reads `6 ms · 10% late`; 200 ms in time and 201 late; the window forgets after 30; reset; and the constants: 30 pings × 2000 ms is the minute, late is past 200 ms, twice the 100 ms trusted). Seven are on the real page against the real show server, on wires the script slows by holding each answer:
+
+- a good wire reads `1 ms`, nothing late, not amber, whole and on the "Linked" line (29 by 16 px in a 54 px banner);
+- a wire held 120 ms reads `128 ms`, nothing late, amber for the round trip alone;
+- a wire held 400 ms reads `100% late`, amber;
+- let go, the same phone has a round trip and a share to say, and on Draw's narrow header (147 px of line) shows `63% late` alone, the banner still 54 px;
+- on Controls (248 px of line) it draws `6 ms · 63% late` whole, with the desk's address still on the line, cut to 61 px;
+- told it was hidden, it shows nothing; shown again it reads `6 ms`, clean.
+
+**What the check found in the meter.** One review of the new lines for ways to pass while measuring nothing returned eight holes; closing them turned two faults up in the page, both fixed here. The longest words (`6 ms · 63% late`, 108 px) did not fit Draw's header: they dropped to a line of their own and the banner grew from 54 to 58 px, which moves the canvas under a hand. Now a block narrower than 14rem shows the share alone. And on Controls the long words pushed the desk's address off the line to sit underneath (101 px wide, banner unchanged, so the height alone did not see it); now the address gives way while both are shown.
+
+Controls, each a temporary edit to the page, restored byte for byte after: answers never counted (the page lines red, readout absent); no start-over on wake (`6 ms · 45% late` left over); pings stamped 1 ms off their answers; half the round trip counted (`64 ms`, the 120 ms line red); pings counted while hidden (a readout where there should be none, the locked line red); the amber class dropped (four lines red, 40 of 44); the trust bar doubled (the 120 ms line red, 43 of 44); the address never giving way (off the line, as above).
+
+Not covered, and said so: a look's name in the banner beside the long readout (the stand-in Mac names no look); a service worker's or a worker's own sockets in the Local Network Access count (the remote has none); a real phone's fonts, where the widths may differ by a few px (reading 7 in the needs file sees it).
+
+Also run in the cloud: `npm run lint`, `npm run sizes`, `npm run planlog`, `npm run needs`, `npm run panel` (`284/284 checks passed`), all green. `npm run quick` reaches 241 checks from this diff and was stopped after 48 had passed, about 25 minutes in on four cores; its one red was the native Mac app's bridge check, which needs Swift and the cloud machine has none.
+
+## Found
+- **54n-4b** (S, open): the Phone · iPad panel draws its code from the first address the show server lists (`info.hosts[0]`, `src/components/desk/DeskPanels.tsx`; the server lists every non-internal IPv4). A laptop on two networks at once may draw the address the phones cannot reach. Until it is fixed the rule is one network on the laptop (`docs/venue-wifi.md`). The fix: prefer the address on the interface that has no default route to the internet when there is a choice, or draw one code per address with the interface's name under it; a check with a made `remote-info.json` of two hosts.
+- **54n-4c** (S, open): `scripts/checks.json`'s entry for `npm run controller` and `docs/checks-map.md`'s row do not yet name the two new parts (Local Network Access, the link meter). Left out of this change because many open pull requests edit both files; add the words once they have landed.
+- **54n-5b** (M, open): the unreliable channel for continuous controls, the rest of 54n-5's row. Not started, on purpose: it should be judged against what the meter reads in real rooms (reading 7 in the needs file), since on a clean travel router there may be nothing for it to fix.
+- **54n-5c** (S, open): the meter's 200 ms late bar and its 30-ping window are first choices, held only by arithmetic; reading 7 in `docs/plan/needs/54n-4-venue-wifi-mac.md` may move them, and the bar is the owner's to move.
+
+## Notes
+- **54n-4**: unmeasured, all in the needs file: a real phone on a travel router with no uplink, the native app's start with no internet, a real Chrome and the Android app showing no Local Network Access question (the Android web view's handling could not be confirmed from any vendor page on 2026-12-25), Internet Sharing as the Mac's own network on current macOS with and without a live cable, and a phone's hotspot.
+- **54n-5**: the meter half is built and held as above; the item stays open for the unreliable channel (54n-5b). The meter costs no traffic: it reads pings the relay clock already sends.
+- **54n-5**: the meter is one module-level instance (`REMOTE_LINK_METER`), so the banner on all three remote screens reads it with no new props and `RemoteControl.tsx`, which two open pull requests change, is not touched.

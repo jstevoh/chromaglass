@@ -101,8 +101,8 @@ const FILL: Record<string, string> = {
 
 const SAYS: Record<Exclude<ScorePhase, 'ready'>, (song: string | null, touch?: boolean) => string> = {
   none: (_s, touch) => touch
-    ? 'No song playing yet. Pick Microphone, Your file, A band in a box or a track on The shelf above and let a song play through once to build its score.'
-    : 'No song playing yet. Start music in Sound (or turn on your microphone) and let a song play through once to build its score.',
+    ? 'No song playing yet. Pick Audio input, Your file, A band in a box or a track on The shelf above and let a song play through once to build its score.'
+    : 'No song playing yet. Start music in Sound (or turn on your microphone or interface) and let a song play through once to build its score.',
   unmapped: (s) => `${s ?? 'This song'} has not been heard through yet. Its score is ready after the first full listen.`,
   hearing: (s) => `Hearing ${s ?? 'this song'} for the first time. Its score is ready when it ends.`,
   analyzing: (s) => `Working out the shape of ${s ?? 'the song'}…`,

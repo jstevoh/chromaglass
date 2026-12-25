@@ -89,8 +89,58 @@ export const oscLeadOf = (time, unixNow) => {
   const lead = time - unixNow;
   return lead > 0 && lead < OSC_STAMP_TRUST_MS ? lead : 0;
 };
-/** Messages held for their time at once, at most: past it a new one is passed on at arrival, so a flood of scheduled packets cannot pile up timers. */
+/** Messages held for their time at once, at most: past it a new one is passed on at arrival, so a flood of scheduled packets cannot pile up here. */
 export const OSC_HELD_MAX = 256;
+/**
+ * The line the held messages wait on, in the order they are due.
+ *
+ * Each held message used to have a `setTimeout` of its own, and they came out
+ * shuffled. Node keeps a timer's length in whole milliseconds and lets timers
+ * go by length, not by the moment they were asked for, and each message of a
+ * bundle asked for a slightly shorter one than the message before it (the
+ * clock had run on meanwhile), so a later message often fell into a shorter
+ * list and went first. `npm run remotestamp` sends 256 in order: every one
+ * arrived, none lost, and in every run some out of order, two of one bundle
+ * among them. A bundle that sets a colour and then drops could so drop the
+ * colour before it. So the messages wait in one array, one timer is armed for
+ * its head, and what is due goes in the array's order.
+ *
+ * The order is the tag's, and among equal tags the order they came. Not the
+ * order of `due`: that is the tag laid on this server's clock through a wall
+ * clock read in whole milliseconds, so two datagrams with one tag come out up
+ * to a millisecond apart either way. The timer is rounded up, so a message is
+ * never sent before the moment it is stamped with (the display trusts no stamp
+ * in its future, src/lib/inputStamp.ts).
+ *
+ * `hold(time, due, item)` takes a message due at `due` on `performance.now()`,
+ * or answers false when `OSC_HELD_MAX` already wait and the caller must pass it
+ * on itself.
+ */
+export const makeOscLine = (pass) => {
+  const line = [];
+  let timer = null;
+  const arm = () => {
+    clearTimeout(timer);
+    timer = null;
+    if (line.length === 0) return;
+    timer = setTimeout(go, Math.max(1, Math.ceil(line[0].due - performance.now())));
+    timer.unref?.();
+  };
+  const go = () => {
+    const now = performance.now();
+    try { while (line.length > 0 && line[0].due <= now) pass(line.shift().item); } finally { arm(); }
+  };
+  return {
+    hold(time, due, item) {
+      if (line.length >= OSC_HELD_MAX) return false;
+      let i = line.length;
+      while (i > 0 && line[i - 1].time > time) i--;
+      line.splice(i, 0, { time, due, item });
+      if (i === 0) arm();
+      return true;
+    },
+  };
+};
 export const readOsc = (buf, time) => {
   let off = 0;
   const str = () => {

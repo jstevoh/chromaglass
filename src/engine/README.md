@@ -188,7 +188,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   `handle.ts`) and `c01`; `lay.ts` `makeLay(state, inbox, palette)`
   (`layPlate`, `layPhase`, `layPlateRef`, `layPhaseRef`); `heldGestures.ts`
   `makeHeldGestures(settingsRef, performGestureBanked)` (`applyGestureAt`, `actAt`, `releaseHeld`,
-  `heldCount`; `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
+  `heldCount`, `landed` (the last lays and frames' heads, for `chromaglassDebug().landed()`; PLAN 54i-2c);
+  `inputDelayOf(settings)` the delay clamped to 0..80 ms; PLAN 54i-2): the Input Delay line, a gesture held until its `at` plus the delay
   and laid by `releaseHeld` at the head of the frame (`frame/loop.ts`, `LoopRefs.releaseHeld`);
   `actAt(act, at?)` holds a struck note or a note's voice on the same line, so a note and the
   gesture made with it land in one frame, in the order they were made (the acts'
@@ -448,7 +449,8 @@ same engine runs on the page and each message is a call (Safari's worker support
   and the flash probe's luminance (its return).
 - `frame/rays.ts`: `raysFrame(view, fluids, dimmer, framing, specks?)`, called by the draw each frame: with Rays above
   Off and the Metal projector open, tells the app the tier and lamp and, while it draws,
-  reads the solver's dye, velocity and heights, and (via `specks`, `plate.glint.readSatellites`)
+  reads the solver's dye, velocity and oil layer (SurfaceHeight, sent as the oil's thickness
+  under a level top and never as the liquid's top, PLAN 52-13n), and (via `specks`, `plate.glint.readSatellites`)
   the glint pass's satellite buffer, and POSTs them to `cgframe://frame/fields`
   (one in flight; PLAN 52-13d, 52-13j), with the plate's dimmer (52-13q) and its view of the lead
   layer, `framing()` asked only on a frame that sends (lib/rays.ts `rayView` of the plate's

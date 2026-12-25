@@ -136,13 +136,18 @@ const api = {
    * on passing for the camera it no longer has. Every dial the look's lines
    * turn on must be there as a number: the check lays a look over a loop that
    * does nothing, so one lost on the way would be read as a camera that is
-   * still, which makes a better maze than the look's own.
+   * still, which makes a better maze than the look's own. A line that asks
+   * about one dial of another look names the dials it needs instead, or
+   * none: Mirror Loop leaves Loop Peaking and Loop Focus at the app's own, so
+   * the maze's list would turn it away for dials its line never reads, and
+   * its line asks for none so that a look with the dial taken out reads as
+   * the dial at 0 and fails by name instead of stopping the run here.
    */
-  look(id: string): LoopSettings {
+  look(id: string, need: string[] = ['feedbackZoom', 'feedbackTurn', 'feedbackDelay', 'feedbackGain', 'feedbackPeaking', 'feedbackContrast', 'feedbackFocus', 'feedbackHue', 'feedbackKey']): LoopSettings {
     const look = VIDEO_LOOKS.find((v) => v.id === id);
     if (!look) throw new Error(`no video look called ${id}`);
     const dials = Object.fromEntries(Object.entries(look.settings).filter(([key]) => key.startsWith('feedback'))) as Record<string, unknown>;
-    for (const key of ['feedbackZoom', 'feedbackTurn', 'feedbackDelay', 'feedbackGain', 'feedbackPeaking', 'feedbackContrast', 'feedbackFocus', 'feedbackHue', 'feedbackKey']) {
+    for (const key of need) {
       if (typeof dials[key] !== 'number' || !Number.isFinite(dials[key])) throw new Error(`the look ${id} has no number for ${key}`);
     }
     return dials as LoopSettings;
