@@ -56,11 +56,16 @@ export const WAX_REACH = 0.22;
 /** The unturned light lost to a plate's width of wax: a third is left behind a body a tenth across. */
 export const WAX_EXTINCTION = 10;
 /** The light a body has all through it, and what the side facing the bulb has on top. */
-export const WAX_TURNED = 0.45;
+export const WAX_TURNED = 0.6;
 export const WAX_FACING = 0.85;
 export const WAX_BULB_Y = 0.1;
-/** How fast the bulb's light falls with height. */
-export const WAX_FALL = 3;
+/**
+ * How fast the bulb's light falls with height. 3 until the lamp's wax was let go of its pool (PLAN 59-37b): with
+ * bodies all the way up the bottle, most of the wax in a film was the dark red of embers (its mean 29 to 46 of 255,
+ * the Mac app, 2026-12-24) and the picture went dim whenever the wax rose. At 1.5, and with 0.6 of the light turned
+ * where 0.45 was, a body half way up has 1.7 times the light it had and the pool is still the brightest.
+ */
+export const WAX_FALL = 1.5;
 
 export const WAX_WGSL = /* wgsl */ `
 /** One cell's oil, from the packed view (viewTexel, view.ts: the second of its first two shares). */
@@ -89,17 +94,45 @@ fn waxEdge(p: vec2f) -> f32 {
   }
   return sum;
 }
+/*
+  The wax along one ray toward the bulb, as a share of the reach. The oil's edge is a cell or two wide and the walk's
+  steps are eleven cells apart on the app's plate, so summed at the steps alone the depth stood still while a step
+  lay inside a body and jumped a whole step as the body's edge crossed it: filmed (2026-12-24), every body wore
+  bands of lighter and darker red 0.022 of the plate apart, each at a fixed distance from its lit edge. So between
+  two steps whose oil differs, which is where an edge lies, the way is walked again in eighths, a cell and a half
+  apart, as fine as the edge is wide, and the depth moves evenly as a body does.
+
+  Tried first and filmed: finding the edge by halving and counting each place as wax or not at the half-full line.
+  It took the bands out as well, and drew hard straight rays through the wax wherever the way to the bulb grazed an
+  edge or a gap, and a grid of dents over one body whose oil dipped under half: a place's share of oil is what
+  keeps a shade soft, so it is still what is summed. More steps everywhere would cost eight times the reads for the
+  same; a jitter would have traded the bands for grain.
+*/
+fn waxAlong(fuv: vec2f, dir: vec2f, side: vec2f, reach: f32) -> f32 {
+  let step = 1.0 / ${WAX_STEPS}.0;
+  var depth = 0.0;
+  var a = waxOil(fuv + side * 0.4);
+  for (var i = 1; i <= ${WAX_STEPS}; i++) {
+    let s = f32(i) * step;
+    let b = waxOil(fuv + dir * (reach * s) + side * (0.4 + s));
+    var part = 0.5 * (a + b);
+    if (abs(b - a) > 0.02) {
+      for (var k = 1; k < 8; k++) {
+        let m = s - step + step * f32(k) / 8.0;
+        part += waxOil(fuv + dir * (reach * m) + side * (0.4 + m));
+      }
+      part /= 8.0;
+    }
+    depth += part;
+    a = b;
+  }
+  return depth * step;
+}
 /** How much wax lies between a place and the bulb, plate widths, over the last WAX_REACH of the way. */
 fn waxDepth(fuv: vec2f, dir: vec2f, far: f32) -> f32 {
   let reach = min(far, ${WAX_REACH});
   let side = vec2f(-dir.y, dir.x) * 0.012;
-  var depth = 0.0;
-  for (var i = 0; i < ${WAX_STEPS}; i++) {
-    let s = (f32(i) + 0.5) / ${WAX_STEPS}.0;
-    let at = fuv + dir * (reach * s);
-    depth += waxOil(at + side * (0.4 + s)) + waxOil(at - side * (0.4 + s));
-  }
-  return depth * 0.5 * reach / ${WAX_STEPS}.0;
+  return 0.5 * reach * (waxAlong(fuv, dir, side, reach) + waxAlong(fuv, dir, -side, reach));
 }
 /** The light through the water with the wax's dye out of it: lamp is the lamp's own light there, ink the wax's absorbance. */
 fn waxWater(ground: vec3f, lamp: vec3f, ink: vec3f) -> vec3f {
@@ -119,7 +152,7 @@ fn waxLamp(ground: vec3f, lamp: vec3f, fuv: vec2f, bulb: f32) -> vec3f {
   let cover = smoothstep(0.42, 0.58, oil);
   if (cover <= 0.0) { return liquid; }
   let depth = waxDepth(fuv, to / max(far, 1e-4), far);
-  let lit = bulb * (${WAX_TURNED} + ${WAX_FACING} * exp(-depth * ${WAX_EXTINCTION}.0)) / (1.0 + far * far * ${WAX_FALL}.0);
+  let lit = bulb * (${WAX_TURNED} + ${WAX_FACING} * exp(-depth * ${WAX_EXTINCTION}.0)) / (1.0 + far * far * ${WAX_FALL.toFixed(2)});
   let wax = vec3f(1.6, 1.3, 0.85) * exp(-strength * (0.12 + depth * 2.2 + far * 0.35)) * lit;
   return mix(liquid, wax, cover);
 }

@@ -118,7 +118,7 @@ PR, does not spend hours retrying something already ruled out. It is not enforce
 check (`checkguard` does not require it).
 
 Two of these lines are read by programs, so keep their shape: `Plan item:` starts a
-line and is followed by the item's id and a space (`ready.yml` copies the id into its
+line and is followed by the item's id and a space (`status.yml` copies the id into its
 `READY` line), and `Review owed:` starts with one of `before-merge`, `sampled` or `none`
 (which PRs owe which is under "Ready, review, merge" below).
 
@@ -317,7 +317,7 @@ reading of the diff. (Until 2026-11-15 physics, taste and check changes owed a r
 before merge and the rest a sampled one after; an older PR's `sampled` reads as `none`.)
 
 **1. Green.** When `Checks` finishes green on an Antigravity PR's head (or any PR
-labelled `review-owed`), `.github/workflows/ready.yml` adds `ready-for-review` and posts
+labelled `review-owed`), `.github/workflows/status.yml` adds `ready-for-review` and posts
 one comment whose first line is
 
 ```

@@ -319,11 +319,11 @@ export const DISPLAY_PHASE_CHEM_WGSL = /* wgsl */ `
       }
     }
     if (!isCamera && U.derivedOn > 0.5) {
-      outColor *= pupilLight(near0, normal0, plateOn, plateAmt, phaseCover) * wallLight0(fuv0);
+      outColor *= pupilLight(near0, dyeNormal0, plateOn, plateAmt, phaseCover) * wallLight0(fuv0);
     } else if (cameraDark) {
       // The camera's bright-field edges belong to the oil rim, meniscus and macroDetail;
       // under Dark Field the ring lights the optical path's bend as on the plate (PLAN 47b-5).
-      outColor *= mix(fieldLight(1.0, oplTheta(near0.z, near0.xy, normal0) / DROP_NA), vec3f(1.0), phaseCover);
+      outColor *= mix(fieldLight(1.0, oplTheta(near0.z, near0.xy, dyeNormal0) / DROP_NA), vec3f(1.0), phaseCover);
     }
     // A lava lamp's own light (wax.ts, PLAN 59-37), over the ground as it was before the oil's dark edge, which is bright field's.
     if (U.waxGlow > 0.001) { outColor = mix(outColor, waxLamp(waxGround, bgColor, fuvBase, U.waxGlow), smoothstep(0.0, 0.2, U.waxGlow)); }
