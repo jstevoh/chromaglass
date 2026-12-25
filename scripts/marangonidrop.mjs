@@ -78,7 +78,8 @@
  *                wavelengths weigh the two terms apart. Bar: every step's
  *                kept share within 2% of that answer at 1 mm and at 0.3 mm.
  *                Before 47g-2 the layer had no curvature term (and its
- *                gravity, explicit, was capped at 0.2 a sub-step): an
+ *                gravity, explicit, had its face conductance capped at
+ *                0.06 a sub-step): an
  *                eight-cell ripple kept 0.452 of its height a step at 1 mm
  *                where the answer is 0.316 (43% off), and 0.979 at 0.3 mm
  *                where it is 0.945. The thirty-two-cell ripple is the
@@ -369,8 +370,12 @@ try {
      is the same on both grids. (c) The carried layer goes on levelling at
      the new grid's own rate: the across ripple is twenty-four cells long at
      192, and line 6's formula with that grid's kG and ℓ² says what share
-     it keeps a step, which holds only if the rest depth came with it and the
-     solve started again from the carried H. The control is the move with
+     it keeps a step. (d) What the steps after the move cannot tell, because
+     every step is handed the depth again: straight after the move, before
+     any step, the depth the plate is handed is the old solver's millimetre
+     and the settle clock reads the old solver's remainder to the bit (a
+     clock that has run two steps down from its 120 s, so neither a fresh
+     layer's 120 nor an unset 0 passes for it). The control is the move with
      nothing handed over, which must leave no layer, so (a) cannot pass on a
      layer the new solver made for itself. */
   const MOVE_TO = 192, ACROSS = 16, DOWN = 64;
@@ -404,7 +409,9 @@ try {
     await lab.regrid(M, false);
     const bare = await lab.solver().readLayer();
     const before = await lay();
+    const clock = lab.solver().layerSettle;
     const up = await lab.regrid(M);
+    const depth = lab.solver().fields.layerMetres, clockAt = lab.solver().layerSettle;
     const at = await lab.solver().readLayer();
     if (!at) return { taken: up.taken, bare: !!bare, layer: false };
     const amps = [ripple(at.data, M)];
@@ -415,11 +422,18 @@ try {
     const fine = (await lab.solver().readLayer()).data;
     await lab.regrid(N);
     const back = await lab.solver().readLayer();
+    /* Pool Depth turned to 0 while the layer is still settling: the plate is
+       handed no layer on that step, and a move after it carries none. */
+    await lay();
+    await lab.step(1, { magnetSeconds: STEP, layerDepth: 0 });
+    const offDepth = lab.solver().fields.layerMetres;
+    await lab.regrid(M);
+    const off = await lab.solver().readLayer();
     return {
       taken: up.taken, bare: !!bare, layer: true, n: at.n,
       up: worst(at.data, area(before, N, M)), upMean: Math.abs(mean(at.data) - mean(before)),
       swing: worst(at.data, new Float32Array(M * M).fill(1)),
-      amps,
+      amps, depth, clock, clockAt, offDepth, off: !!off,
       down: back ? worst(back.data, area(fine, M, N)) : Infinity, downMean: back ? Math.abs(mean(back.data) - mean(fine)) : Infinity,
     };
   }, [N, MOVE_TO, STEP, AMP, ACROSS, DOWN]);
@@ -432,13 +446,16 @@ try {
   const offM = sharesM.length ? Math.max(...sharesM.map((s) => Math.abs(s / wantM - 1))) : Infinity;
   check('7. the layer goes with the plate across a regrid, and goes on levelling at the new grid\'s rate',
     moved.taken && !moved.bare && moved.layer && moved.n === MOVE_TO && moved.swing >= 0.25 * AMP
-      && moved.up <= 1e-5 && moved.upMean <= 1e-5 && moved.down <= 1e-5 && moved.downMean <= 1e-5 && offM <= 0.02,
+      && moved.up <= 1e-5 && moved.upMean <= 1e-5 && moved.down <= 1e-5 && moved.downMean <= 1e-5 && offM <= 0.02
+      && Math.abs(moved.depth - 0.001) <= 1e-9 && moved.clock > 0 && moved.clock < 120 && moved.clockAt === moved.clock
+      && moved.offDepth === 0 && !moved.off,
     !moved.layer
       ? `${N} to ${MOVE_TO}: the new grid has no layer (taken ${moved.taken}; with nothing handed over ${moved.bare ? 'a layer' : 'none'})`
       : `${N} to ${MOVE_TO}: off the old layer's area mean by ≤ ${moved.up.toExponential(1)}, mean H moved ${moved.upMean.toExponential(1)}, the carried layer stands ≤ ${moved.swing.toFixed(4)} off rest;`
         + ` then kept a step ${sharesM.map((s) => s.toFixed(4)).join(', ')} (answer at ${MOVE_TO} ${wantM.toFixed(4)}), off ≤ ${(offM * 100).toFixed(2)}%;`
         + ` ${MOVE_TO} back to ${N}: off by ≤ ${moved.down.toExponential(1)}, mean H moved ${moved.downMean.toExponential(1)};`
-        + ` with nothing handed over ${moved.bare ? 'a layer' : 'no layer'} (bars 1e-5, 2%)`);
+        + ` the plate is handed ${(moved.depth * 1000).toFixed(3)} mm before any step and the settle clock reads ${Number(moved.clockAt).toFixed(2)} s (the old solver's ${Number(moved.clock).toFixed(2)});`
+        + ` with nothing handed over ${moved.bare ? 'a layer' : 'no layer'}; with Pool Depth turned to 0 the plate is handed ${(moved.offDepth * 1000).toFixed(3)} mm and a move carries ${moved.off ? 'a layer' : 'no layer'} (bars 1e-5, 2%)`);
 } finally {
   await close();
 }

@@ -57,8 +57,9 @@
  *
  * Why the levelling is implicit (PLAN 47g-2). Levelling is a diffusion of H
  * with a fourth-order part: the fastest mode on the grid decays at
- * 8 kG H³ (1 + 8 ℓ²) a step, which is 4 at 128 on 0.3 mm and past 10⁴ at 512
- * on 1 mm, where an explicit step is stable only under 2. The layer used to
+ * 8 kG H³ (1 + 8 ℓ²) a step, which at a sixtieth of a second is 2.4 at 128
+ * on 0.3 mm and past 10⁴ at 512 on 1 mm, where an explicit step is stable
+ * only under 2. The layer used to
  * leave the capillary part out and cap the gravity face conductance at 0.06
  * (`LAYER_GRAVITY_CAP`), which slowed levelling below the real rate on fine
  * grids and deep layers. Now each step first solves, once, the linearly

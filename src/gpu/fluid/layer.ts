@@ -69,11 +69,6 @@ const LAYER_MG_COARSEST_SWEEPS = 8;
 /** The solve's kernels, all writing `rgba32float` (wgsl/fluid/layer.ts). */
 const LAYER_MG_KERNELS = ['layerCoef', 'layerCoarsen', 'layerStart', 'layerSmooth', 'layerRestrict', 'layerProlong'];
 
-/**
- * One grid of the levelling solve: its size, ℓ² in its own cells, its face
- * conductances and open weights, its (u, p, f, g), and the names of its two
- * argument buffers (one per colour swept: a name carries one value a step).
- */
 /** What a move to another grid carries of the layer (PLAN 47g-3): H as it stood, the rest depth it was laid at, and the seconds its settle clock had left. */
 interface LayerCarry {
   readonly h: GPUTexture;
@@ -81,6 +76,14 @@ interface LayerCarry {
   readonly settle: number;
 }
 
+/**
+ * One grid of the levelling solve: its size, ℓ² in its own cells, its face
+ * conductances and open weights, its (u, p, f, g), and the names of its two
+ * argument buffers (one per colour swept: a name carries one value a step).
+ * Three `rgba32float` textures a level, about 64 bytes a cell over all the
+ * levels (38 MB at 768 across, 67 MB at 1024), made on the layer's first
+ * step and kept until the solver is disposed (PLAN 47g-14).
+ */
 interface LayerGrid {
   n: number;
   l2: number;
@@ -106,7 +109,7 @@ export class FluidLayer extends FluidWet {
   private layerGrids: LayerGrid[] = [];
   /** True while the finest grid's p is the last step's, so the solve starts from it. */
   private layerWarm = false;
-  /** True once every kernel of the solve is compiled (`layerWanted` asks until then). */
+  /** True once every kernel of the solve is compiled (`carrierWetWanted` asks until then). */
   private layerBuilt = false;
 
   private driveShares(p: GpuStepParams, thin: boolean): [number, number] {
@@ -116,20 +119,40 @@ export class FluidLayer extends FluidWet {
     return [soap > 0.001 ? soap : 0, alc];
   }
 
+  /**
+   * Asked on every step, whether or not the wet stage then runs (fluid.ts), so
+   * the two things the layer owes a step its stage skips are done here and not
+   * in `layerWanted`, which is the last term of the stage's `||` and is never
+   * reached while Dry Time is up or a film is live.
+   *
+   * With Pool Depth up the solve may run on the next pour: its six kernels are
+   * compiled behind the show, asked for on every step until all six answer. A
+   * kernel that is not ready when the layer first steps is compiled there and
+   * then (`run`), which is right for a check and a hitch on a stage.
+   *
+   * With Pool Depth at 0 a layer still settling is dropped at once. The stage
+   * can be skipped on that very step (no film, no Dry Time), so `stepLayer`'s
+   * own reset would never run and the plate would go on drawing a frozen
+   * dimple and rim through `fields`; before 47g-3 a regrid cleared that by
+   * accident, and now a regrid would carry it. Inert at 0 means no layer at 0.
+   */
+  protected override carrierWetWanted(p: GpuStepParams): boolean {
+    if ((p.layerDepth ?? 0) > 0) {
+      if (!this.layerBuilt) {
+        let built = true;
+        for (const name of LAYER_MG_KERNELS) if (!this.builtPipeline(name, RGBA32)) built = false;
+        this.layerBuilt = built;
+      }
+    } else if (this.layerLive || this.layerDepthM > 0) {
+      this.layerLive = false;
+      this.layerDepthM = 0;
+      this.layerWarm = false;
+    }
+    return super.carrierWetWanted(p);
+  }
+
   protected override layerWanted(p: GpuStepParams): boolean {
     if (!((p.layerDepth ?? 0) > 0)) return false;
-    /*
-      Pool Depth is up, so the solve may run on the next pour: compile its
-      kernels behind the show now. A kernel that is not ready when the layer
-      first steps is compiled there and then (`run`), which is right for a
-      check and a hitch on a stage; asking here, every step until all six
-      answer, keeps that off the show.
-    */
-    if (!this.layerBuilt) {
-      let built = true;
-      for (const name of LAYER_MG_KERNELS) if (!this.builtPipeline(name, RGBA32)) built = false;
-      this.layerBuilt = built;
-    }
     if (this.layerLive) return true;
     const [soap, alc] = this.driveShares(p, (p.thinGap ?? 0) > 0.5);
     return soap > 0 || alc > 0;
