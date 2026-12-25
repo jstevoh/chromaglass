@@ -100,18 +100,21 @@ fn sampleScene(uv: vec2f) -> vec3f {
   return tex2(scene, uv).rgb;
 }
 
-fn loadScene(uv: vec2f, dims: vec2i) -> vec3f {
-  let ip = vec2i(floor(uv * vec2f(dims)));
-  if (any(ip < vec2i(0)) || any(ip >= dims)) { return vec3f(0.0); }
-  return textureLoad(scene, ip, 0).rgb;
-}
+/*
+  Axial colour (PLAN 52-9d, src/lib/lensAxial.ts): red, green and blue each have their own focal
+  plane, so one tap is three reads at three radii. The lens holds one iris, so the tap pattern (its
+  polygon, its cat's eye) is laid out once at the widest colour's radius and each colour shrinks it
+  by its own share, rel. With no axial colour every share is 1 and the picture is the old one.
+*/
+fn axialPlanes() -> vec3f { return vec3f(U.axialMm.x, 0.0, U.axialMm.y); }
+fn widest(coc: vec3f) -> f32 { return max(coc.g, max(coc.r, coc.b)); }
 
-fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f) -> vec3f {
+fn gatherIrisTap(uvScene: vec2f, off: vec2f, ca: vec2f, stepScale: vec2f, tap: vec2f, rel: vec3f) -> vec3f {
   let o = tap * stepScale;
   return lightIn(vec3f(
-    sampleScene(uvScene + off + ca + o).r,
-    sampleScene(uvScene + off + o).g,
-    sampleScene(uvScene + off - ca + o).b,
+    sampleScene(uvScene + off + ca + o * rel.r).r,
+    sampleScene(uvScene + off + o * rel.g).g,
+    sampleScene(uvScene + off - ca + o * rel.b).b,
   ));
 }
 
@@ -339,16 +342,20 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
       vig = physicalVig(theta, 0.0);
 
       let zMm = h * ${AUX_HEIGHT_MAX_MM.toFixed(1)};
-      let coc = abs(zMm - U.focus) * U.cocScale;
+      let coc3 = abs(zMm - U.focus - axialPlanes()) * U.cocScale;
+      let coc = widest(coc3);
+      let rel = coc3 / max(coc, 1e-6);
       let r = coc / U.resolution.y;
       if (coc < 0.35) {
         col = vec3f(sampleScene(uv + off + ca).r, sampleScene(uv + off).g, sampleScene(uv + off - ca).b);
       } else {
         col = vec3f(0.0);
-        let dims = vec2i(textureDimensions(scene));
+        // Read between pixels, not at the nearest one: with axial colour a pixel sharp in green comes
+        // through here because its blue is soft, and nearest reads would put its bent and fringed
+        // edges on whole pixels, as steps.
         for (var i = 0; i < 48; i++) {
           let o = DISC48[i] * r * ax;
-          col += lightIn(vec3f(loadScene(uv + off + ca + o, dims).r, loadScene(uv + off + o, dims).g, loadScene(uv + off - ca + o, dims).b));
+          col += lightIn(vec3f(sampleScene(uv + off + ca + o * rel.r).r, sampleScene(uv + off + o * rel.g).g, sampleScene(uv + off - ca + o * rel.b).b));
         }
         col = lightOut(col / 48.0);
       }
@@ -403,16 +410,19 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
     let radMm = pUndist * fMm;
     let rImgMm = length(radMm);
     let petzvalCoc = rImgMm * rImgMm * U.petzvalScale;
-    var baseCoc = (zMm - U.focus) * U.cocScale;
+    let dz = zMm - U.focus - axialPlanes();
+    var baseCoc = dz * U.cocScale;
     if (abs(U.tiltRad) > 1e-5 && U.scheimpflugStop > 0.0) {
       let xImg = dot(radMm, U.tiltDir);
       let sinT = sin(U.tiltRad);
       let di = max(fMm * 1.001, U.scheimpflugSi + xImg * sinT);
-      let doDist = max(1.0, (xImg / max(U.scheimpflugM, 1e-4)) * sinT + (U.scheimpflugSo - (zMm - U.focus)));
+      let doDist = max(vec3f(1.0), (xImg / max(U.scheimpflugM, 1e-4)) * sinT + (U.scheimpflugSo - dz));
       let maxRes = max(U.resolution.x, U.resolution.y);
       baseCoc = 0.5 * (fMm / U.scheimpflugStop) * di * (1.0 / di + 1.0 / doDist - 1.0 / fMm) * (maxRes / max(U.sensorWidthMm, 1.0));
     }
-    let coc = abs(baseCoc - petzvalCoc);
+    let coc3 = abs(baseCoc - petzvalCoc);
+    let coc = widest(coc3);
+    let rel = coc3 / max(coc, 1e-6);
     let r = coc / U.resolution.y;
     let squeeze = vec2f(1.0 / sq, 1.0);
 
@@ -459,7 +469,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
                   accept = (abs(ur) + sShape) * (abs(ur) + sShape) + ut * ut <= 1.0001;
                 }
                 if (accept) {
-                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+                  col += gatherIrisTap(uvScene, off, ca, stepScale, tap, rel);
                   wSum += 1.0;
                 }
               }
@@ -467,7 +477,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
           }
         }
         if (wSum < 0.5) {
-          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0));
+          col = gatherIrisTap(uvScene, off, ca, vec2f(0.0), vec2f(0.0), vec3f(1.0));
           wSum = 1.0;
         }
       } else {
@@ -481,7 +491,7 @@ fn physicalVig(theta: f32, sPupil: f32) -> f32 {
             tap = er * ur + et * ut;
           }
           if (accept) {
-            col += gatherIrisTap(uvScene, off, ca, stepScale, tap);
+            col += gatherIrisTap(uvScene, off, ca, stepScale, tap, rel);
             wSum += 1.0;
           }
         }
