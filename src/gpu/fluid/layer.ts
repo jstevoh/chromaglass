@@ -29,7 +29,8 @@
 
 import { FIELD_USAGE, PingPong } from '../kit';
 import { R32, RGBA32, THIN_GAP_THICKNESS, thinGapViscosity } from './constants';
-import type { GpuStepParams } from '../solverTypes';
+import type { FieldCarry } from './constants';
+import type { GpuStepParams, SolverCarry } from '../solverTypes';
 import { WATER_DENSITY } from '../wgsl/spikes';
 import { OPEN_RIM } from '../../lib/turntable';
 import { ETHANOL_SIGMA, WATER_SIGMA } from '../../lib/alcohol';
@@ -56,6 +57,13 @@ const LAYER_MG_KERNELS = ['layerCoef', 'layerCoarsen', 'layerStart', 'layerSmoot
  * conductances and open weights, its (u, p, f, g), and the names of its two
  * argument buffers (one per colour swept: a name carries one value a step).
  */
+/** What a move to another grid carries of the layer (PLAN 47g-3): H as it stood, the rest depth it was laid at, and the seconds its settle clock had left. */
+interface LayerCarry {
+  readonly h: GPUTexture;
+  readonly depthM: number;
+  readonly settle: number;
+}
+
 interface LayerGrid {
   n: number;
   l2: number;
@@ -351,6 +359,77 @@ export class FluidLayer extends FluidWet {
   async readLayer(): Promise<{ n: number; data: Float32Array } | null> {
     if (!this.dropLayer) return null;
     return { n: this.N, data: await this.readTexR32(this.dropLayer.read) };
+  }
+
+  /**
+   * The layer goes with the plate when the grid changes (PLAN 47g-3).
+   *
+   * A move to another grid (the governor's, a Detail change) handed the dye,
+   * the flow and the gap over and left the layer behind: the new solver had no
+   * `dropLayer`, so its first step with a film live laid a flat one (H = 1)
+   * under dye that still showed the hole the drop had opened, and with no film
+   * live it had no layer at all, so the dimple and rim the plate was drawing
+   * through (47g-4) went flat in one frame. Measured in the lab, a rippled
+   * 1 mm layer moved from 128 to 192 cells read back as nothing
+   * (`npm run marangonidrop`, line 7).
+   *
+   * H is a depth, so it is resampled by area with the same `carryArea` the dye
+   * is: each new cell takes the mean of the old cells under it, weighted by
+   * the overlap, which keeps the water's volume (mean H) to rounding. With it
+   * go the rest depth it was laid at and what is left of its settle clock, so
+   * a layer that was levelling goes on levelling for as long as it had left.
+   * The solve's head is not carried: it is made again from the carried H on
+   * the first step (`layerWarm`), as it is after any other write to H.
+   *
+   * The film that drives the layer is not this class's to carry: it is
+   * `FluidWet`'s, and a pour film's desorption clock is private there. Until
+   * it is carried (PLAN 47g-13) a move while a drop is still spreading keeps
+   * the hole and the rim it had made and then lets them level under weight
+   * and surface tension, where before it erased them. A keep against a lost
+   * device (`handOver(at)`, any `at` above 0) copies no layer, as it copies
+   * no gap (42a-9b).
+   */
+  override handOver(at = 0): FieldCarry | null {
+    const carry = super.handOver(at);
+    const h = this.dropLayer;
+    if (!carry || at > 0 || !this.layerLive || !h || !(this.layerDepthM > 0)) return carry;
+    const [w, hh] = h.size;
+    const t = this.device.createTexture({
+      label: 'carried layer', size: [w, hh], format: R32,
+      usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    });
+    const enc = this.device.createCommandEncoder({ label: 'hand over layer' });
+    enc.copyTextureToTexture({ texture: h.read }, { texture: t }, [w, hh]);
+    this.submit(enc);
+    const layer: LayerCarry = { h: t, depthM: this.layerDepthM, settle: this.layerSettle };
+    const destroy = carry.destroy;
+    return { ...carry, layer, destroy: () => { destroy(); t.destroy(); } } as FieldCarry;
+  }
+
+  /** Lay the carried layer on this grid, then take the rest (super). */
+  override takeOver(c: SolverCarry): boolean {
+    const carry = c as FieldCarry & { layer?: LayerCarry };
+    const l = carry.layer;
+    if (l && carry.device === this.device && !this.disposed) {
+      this.simF[0] = this.N; this.simF[1] = this.L;
+      this.simWrite();
+      if (!this.dropLayer || this.dropLayer.size[0] !== this.N) {
+        this.dropLayer = new PingPong(this.device, this.disposer, [this.N, this.N], R32, 'marangoni layer');
+      }
+      const enc = this.device.createCommandEncoder({ label: 'take over layer' });
+      const pass = enc.beginComputePass({ label: 'take over layer' });
+      for (let i = 0; i < 2; i++) {
+        this.run(pass, 'carryArea', this.dropLayer.write, [l.h], this.arg('carry layer', [carry.n, this.N, 0, 0]));
+        this.dropLayer.swap();
+      }
+      pass.end();
+      this.submit(enc);
+      this.layerLive = true;
+      this.layerDepthM = l.depthM;
+      this.layerSettle = l.settle;
+      this.layerWarm = false;
+    }
+    return super.takeOver(c);
   }
 
   override clear(): void {

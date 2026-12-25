@@ -341,6 +341,90 @@ try {
     levels.every((l) => l.off <= 0.02 && l.drift <= 1e-5 && l.rest <= 0.1 * AMP),
     levels.map((l) => `${l.depth} mm, ${l.cells} cells: kept a step ${l.shares.map((s) => s.toFixed(4)).join(', ')} (answer ${l.want.all.toFixed(4)}; by weight alone ${l.want.weight.toFixed(4)}), off ≤ ${(l.off * 100).toFixed(2)}%, mean H off 1 by ≤ ${l.drift.toExponential(1)}, off the ripple ≤ ${l.rest.toExponential(1)}`).join('; ')
       + ` (bars 2%, 1e-5, ${(0.1 * AMP).toExponential(0)})`);
+
+  /* 7. The layer goes with the plate across a regrid (PLAN 47g-3). The lab's
+     regrid is the app's move: the old solver hands over, a new one at the
+     other size takes it. The layer laid is two ripples, sixteen cells long
+     across and sixty-four down, so a carry that turned or mirrored the plate
+     would read wrong, and it is stepped twice first so what moves is a layer
+     the solver has worked on. Three known answers. (a) Straight after the
+     move, before any step, every new cell is the area mean of the old cells
+     under it: worked out here from the old readback with the overlap
+     weights written out, 128 to 192 (each new cell two thirds of an old one,
+     so most straddle two) and back down. (b) The water's volume, mean H,
+     is the same on both grids. (c) The carried layer goes on levelling at
+     the new grid's own rate: the across ripple is twenty-four cells long at
+     192, and line 6's formula with that grid's kG and ℓ² says what share
+     it keeps a step, which holds only if the rest depth came with it and the
+     solve started again from the carried H. The control is the move with
+     nothing handed over, which must leave no layer, so (a) cannot pass on a
+     layer the new solver made for itself. */
+  const MOVE_TO = 192, ACROSS = 16, DOWN = 64;
+  const moved = await page.evaluate(async ([N, M, STEP, AMP, ACROSS, DOWN]) => {
+    const pattern = (n, i, j) => 1 + AMP * Math.cos((2 * Math.PI * (i + 0.5) * N) / (ACROSS * n)) + 0.5 * AMP * Math.cos((2 * Math.PI * (j + 0.5) * N) / (DOWN * n));
+    /* The area mean, in units of 1 / (from × to) of the plate: old cell x spans
+       [x·to, (x+1)·to), new cell i spans [i·from, (i+1)·from). */
+    const area = (data, from, to) => {
+      const out = new Float64Array(to * to);
+      const span = (i) => { const a = i * from, b = a + from, list = []; for (let x = Math.floor(a / to); x * to < b; x++) list.push([x, Math.min(b, (x + 1) * to) - Math.max(a, x * to)]); return list; };
+      const spans = Array.from({ length: to }, (_, i) => span(i));
+      for (let j = 0; j < to; j++) for (let i = 0; i < to; i++) {
+        let sum = 0;
+        for (const [y, wy] of spans[j]) for (const [x, wx] of spans[i]) sum += wx * wy * data[y * from + x];
+        out[j * to + i] = sum / (from * from);
+      }
+      return out;
+    };
+    const mean = (d) => { let s = 0; for (let k = 0; k < d.length; k++) s += d[k]; return s / d.length; };
+    const worst = (got, want) => { let w = 0; for (let k = 0; k < want.length; k++) w = Math.max(w, Math.abs(got[k] - want[k])); return w; };
+    const ripple = (d, n) => { let a = 0; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) a += (d[j * n + i] - 1) * Math.cos((2 * Math.PI * (i + 0.5) * N) / (ACROSS * n)); return (2 * a) / (n * n); };
+    const lay = async () => {
+      await lab.create(N, N);
+      const laid = new Array(N * N);
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) laid[j * N + i] = pattern(N, i, j);
+      lab.setLayer(laid, 1);
+      await lab.step(2, { magnetSeconds: STEP, layerDepth: 1 });
+      return (await lab.solver().readLayer()).data;
+    };
+    await lay();
+    await lab.regrid(M, false);
+    const bare = await lab.solver().readLayer();
+    const before = await lay();
+    const up = await lab.regrid(M);
+    const at = await lab.solver().readLayer();
+    if (!at) return { taken: up.taken, bare: !!bare, layer: false };
+    const amps = [ripple(at.data, M)];
+    for (let s = 0; s < 3; s++) {
+      await lab.step(1, { magnetSeconds: STEP, layerDepth: 1 });
+      amps.push(ripple((await lab.solver().readLayer()).data, M));
+    }
+    const fine = (await lab.solver().readLayer()).data;
+    await lab.regrid(N);
+    const back = await lab.solver().readLayer();
+    return {
+      taken: up.taken, bare: !!bare, layer: true, n: at.n,
+      up: worst(at.data, area(before, N, M)), upMean: Math.abs(mean(at.data) - mean(before)),
+      swing: worst(at.data, new Float32Array(M * M).fill(1)),
+      amps,
+      down: back ? worst(back.data, area(fine, M, N)) : Infinity, downMean: back ? Math.abs(mean(back.data) - mean(fine)) : Infinity,
+    };
+  }, [N, MOVE_TO, STEP, AMP, ACROSS, DOWN]);
+  const DXM = 0.2 / MOVE_TO;
+  const kGm = (1000 * 9.81 * 1e-9 * STEP) / (3 * 0.05 * DXM * DXM);
+  const l2m = 0.072 / (1000 * 9.81 * DXM * DXM);
+  const lamM = 4 * Math.sin((Math.PI * N) / (ACROSS * MOVE_TO)) ** 2;
+  const wantM = 1 / (1 + kGm * lamM * (1 + l2m * lamM));
+  const sharesM = moved.layer ? moved.amps.slice(1).map((a, i) => a / moved.amps[i]) : [];
+  const offM = sharesM.length ? Math.max(...sharesM.map((s) => Math.abs(s / wantM - 1))) : Infinity;
+  check('7. the layer goes with the plate across a regrid, and goes on levelling at the new grid\'s rate',
+    moved.taken && !moved.bare && moved.layer && moved.n === MOVE_TO && moved.swing >= 0.25 * AMP
+      && moved.up <= 1e-5 && moved.upMean <= 1e-5 && moved.down <= 1e-5 && moved.downMean <= 1e-5 && offM <= 0.02,
+    !moved.layer
+      ? `${N} to ${MOVE_TO}: the new grid has no layer (taken ${moved.taken}; with nothing handed over ${moved.bare ? 'a layer' : 'none'})`
+      : `${N} to ${MOVE_TO}: off the old layer's area mean by ≤ ${moved.up.toExponential(1)}, mean H moved ${moved.upMean.toExponential(1)}, the carried layer stands ≤ ${moved.swing.toFixed(4)} off rest;`
+        + ` then kept a step ${sharesM.map((s) => s.toFixed(4)).join(', ')} (answer at ${MOVE_TO} ${wantM.toFixed(4)}), off ≤ ${(offM * 100).toFixed(2)}%;`
+        + ` ${MOVE_TO} back to ${N}: off by ≤ ${moved.down.toExponential(1)}, mean H moved ${moved.downMean.toExponential(1)};`
+        + ` with nothing handed over ${moved.bare ? 'a layer' : 'no layer'} (bars 1e-5, 2%)`);
 } finally {
   await close();
 }
